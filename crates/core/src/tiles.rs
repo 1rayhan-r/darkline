@@ -44,7 +44,8 @@ impl TileKey {
         Self { doc, page: page as u32, scale_q: Self::quantize(scale), kind: TileKind::Preview }
     }
     fn request(&self) -> RenderRequest {
-        let req = RenderRequest::page(self.page as usize, self.scale());
+        let mut req = RenderRequest::page(self.page as usize, self.scale());
+        req.provisional_ok = true;
         match self.kind {
             TileKind::Preview => req,
             TileKind::Tile { col, row } => req.region(PixelRect::new(col as u32 * TILE, row as u32 * TILE, TILE, TILE)),
@@ -61,6 +62,22 @@ pub struct Tile {
     pub y: u32,
     /// Milliseconds the render took.
     pub ms: f32,
+    /// Every pixel is this colour (RGBA): `bitmap.data` is then empty, and the tile can be shown
+    /// as a filled rectangle (half the tiles of a text page are blank paper).
+    pub solid: Option<[u8; 4]>,
+}
+
+/// The one colour of a bitmap whose pixels are all the same.
+fn solid_colour(data: &[u8]) -> Option<[u8; 4]> {
+    let first: [u8; 4] = data.get(..4)?.try_into().ok()?;
+    data.chunks_exact(4).all(|p| p == first).then_some(first)
+}
+
+impl Tile {
+    /// A placeholder from another scale's display list; the exact tile follows.
+    pub fn provisional(&self) -> bool {
+        self.bitmap.provisional
+    }
 }
 
 #[derive(Clone)]
@@ -199,13 +216,24 @@ impl PageRenderer {
         s.tick += 1;
         let tick = s.tick;
         let mut queue = VecDeque::with_capacity(jobs.len());
+        let mut redo = Vec::new();
         for j in jobs {
-            if let Some(e) = s.cache.get_mut(&j.key) {
+            let exact = s.cache.get_mut(&j.key).map(|e| {
                 e.tick = tick;
-            } else if !s.in_flight.contains_key(&j.key) && !s.failed.contains(&j.key) {
+                !e.tile.provisional()
+            });
+            if exact == Some(true) || s.in_flight.contains_key(&j.key) || s.failed.contains(&j.key) {
+                continue;
+            }
+            // Provisional tiles are asked for again, after every tile without pixels: the exact
+            // one records the page, and the workers asking for it wait on that.
+            if exact.is_some() {
+                redo.push(j);
+            } else {
                 queue.push_back(j);
             }
         }
+        queue.extend(redo);
         s.queue = queue;
         drop(s);
         self.shared.work.notify_all();
@@ -288,14 +316,28 @@ fn worker(shared: Arc<Shared>) {
             }
         };
         let t0 = std::time::Instant::now();
-        let req = job.key.request();
-        let result = job.doc.render(&req, &cancel);
+        let mut req = job.key.request();
+        // A tile that already has a placeholder waits for the exact one.
+        req.provisional_ok = !shared.state.lock().unwrap().cache.contains_key(&job.key);
+        let result = job.doc.render(&req, &cancel).map(|mut bitmap| {
+            let solid = solid_colour(&bitmap.data);
+            if solid.is_some() {
+                bitmap.data = Vec::new();
+            }
+            (bitmap, solid)
+        });
         let ms = t0.elapsed().as_secs_f32() * 1000.0;
         let landed = {
             let mut s = shared.state.lock().unwrap();
             s.in_flight.remove(&job.key);
             match result {
-                Ok(bitmap) => {
+                Ok((bitmap, solid)) => {
+                    // A placeholder: the exact tile goes to the back of the queue, after the
+                    // other placeholders.
+                    if bitmap.provisional && !s.queue.iter().any(|j| j.key == job.key) {
+                        s.queue.push_back(job.clone());
+                        shared.work.notify_one();
+                    }
                     let (x, y) = match job.key.kind {
                         TileKind::Preview => (0, 0),
                         TileKind::Tile { col, row } => (col as u32 * TILE, row as u32 * TILE),
@@ -304,7 +346,9 @@ fn worker(shared: Arc<Shared>) {
                     s.rendered += 1;
                     s.bytes += bitmap.byte_len();
                     let tick = s.tick;
-                    s.cache.insert(job.key, Entry { tile: Arc::new(Tile { key: job.key, bitmap, x, y, ms }), tick });
+                    if let Some(old) = s.cache.insert(job.key, Entry { tile: Arc::new(Tile { key: job.key, bitmap, x, y, ms, solid }), tick }) {
+                        s.bytes -= old.tile.bitmap.byte_len();
+                    }
                     let keep: HashSet<TileKey> = [job.key].into_iter().collect();
                     s.evict(&keep);
                     true

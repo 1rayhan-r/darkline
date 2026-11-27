@@ -20,11 +20,17 @@ pub struct RenderRequest {
     /// Draw a region from the page's cached display list (interpreted once per page and scale)
     /// instead of interpreting the page again. On by default; whole pages always draw directly.
     pub display_list: bool,
+    /// While another thread records this scale's display list, return a placeholder from a
+    /// recorded scale (`Bitmap::provisional`) instead of waiting. Off by default.
+    pub provisional_ok: bool,
+    /// The paper: straight-alpha sRGB the page is drawn onto. Opaque white by default; with
+    /// alpha below 255 the bitmap carries that alpha where nothing is drawn.
+    pub background: [u8; 4],
 }
 
 impl RenderRequest {
     pub fn page(page: usize, scale: f32) -> Self {
-        Self { page, scale, region: None, annotations: true, threads: 0, display_list: true }
+        Self { page, scale, region: None, annotations: true, threads: 0, display_list: true, provisional_ok: false, background: [255, 255, 255, 255] }
     }
     pub fn threads(mut self, threads: u16) -> Self {
         self.threads = threads;
@@ -53,7 +59,7 @@ impl RenderRequest {
 }
 
 /// An RGBA8 image: straight alpha, sRGB, rows top first, `width * height * 4` bytes.
-/// Pages render onto opaque white, so alpha is 255.
+/// Pages render onto the request's background (opaque white unless asked otherwise).
 #[derive(Clone)]
 pub struct Bitmap {
     pub width: u32,
@@ -65,6 +71,9 @@ pub struct Bitmap {
     /// Drawing stopped at the render's budget (a hostile or absurdly heavy page): the bitmap
     /// shows what was drawn until then.
     pub truncated: bool,
+    /// Drawn from the page's display list at another scale while its list at this scale is
+    /// still being recorded: sharp paths, resampled images. Asking again gives the exact tile.
+    pub provisional: bool,
 }
 
 impl std::fmt::Debug for Bitmap {

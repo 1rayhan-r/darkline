@@ -1,10 +1,12 @@
 //! The desktop reader: a thin Rune shell over reader-core.
 
 mod app;
+mod boot;
 mod brand;
 mod chrome;
 mod frames;
 mod keys;
+mod launch;
 mod layout;
 mod ocr;
 mod session;
@@ -20,6 +22,7 @@ use rune::{AppSpec, Cx, El, col, row};
 pub const WINDOW: (f32, f32) = (1180.0, 860.0);
 
 fn view(s: &App, cx: &mut Cx<App>) -> El {
+    launch::mark("app.view.first");
     let dark = cx.system_dark();
     let t = tok::theme(dark);
     let mut body = row().key("body").w_full().grow(1.0);
@@ -27,6 +30,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         body = body.child(side);
     }
     body = body.child(viewer::viewer(s, dark));
+    launch::mark("app.view.built");
     col()
         .key("root")
         .w_full()
@@ -44,6 +48,15 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn main() {
+    launch::start();
+    // The GPU device and pipelines are made on a thread while AppKit starts.
+    if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
+        rune::prewarm_gpu();
+    }
+    // Open the document the first frame shows before Rune starts (not for headless runs).
+    if !rune::is_headless() && std::env::var_os(brand::env_var("NO_BOOT")).is_none() {
+        boot::start(true);
+    }
     let spec = AppSpec {
         setup: Some(app::setup),
         poll: Some(app::poll),
@@ -58,5 +71,7 @@ fn main() {
             }
         })
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| s.save_session(true))
+        .on_frame_encoded(launch::on_encoded)
+        .on_frame_presented(launch::on_presented)
         .run();
 }

@@ -1,0 +1,65 @@
+{
+  "file": "fixture.pdf",
+  "hit_count": 4,
+  "hits": [
+    {
+      "after": " two",
+      "before": " World Second line 123-45-6789 here Go to ",
+      "page": 1,
+      "rects": [
+        [
+          104.69,
+          141.44,
+          131.38,
+          154.64
+        ]
+      ],
+      "text": "page"
+    },
+    {
+      "after": " two Name:",
+      "before": "",
+      "page": 2,
+      "rects": [
+        [
+          72.0,
+          76.16,
+          114.03,
+          95.96
+        ]
+      ],
+      "text": "Page"
+    },
+    {
+      "after": " three Rotated page",
+      "before": "",
+      "page": 3,
+      "rects": [
+        [
+          696.04,
+          72.0,
+          715.84,
+          114.03
+        ]
+      ],
+      "text": "Page"
+    },
+    {
+      "after": "",
+      "before": "Page three Rotated ",
+      "page": 3,
+      "rects": [
+        [
+          677.36,
+          117.36,
+          690.56,
+          144.05
+        ]
+      ],
+      "text": "page"
+    }
+  ],
+  "query": "page",
+  "regex": false,
+  "schema": "reader.search/1"
+}

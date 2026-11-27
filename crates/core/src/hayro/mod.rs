@@ -15,7 +15,7 @@ use crate::outline::OutlineItem;
 use crate::render::{Bitmap, CancelToken, RenderRequest};
 use hayro_interpret::InterpreterSettings;
 use hayro_interpret::hayro_syntax::{DecryptionError, LoadPdfError, Pdf, PdfData};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The bytes of an open file: memory-mapped when the platform allows, else read.
@@ -37,7 +37,15 @@ pub struct HayroBackend {
     pub(crate) id: u64,
     pub(crate) pdf: Arc<Pdf>,
     pub(crate) settings: InterpreterSettings,
-    sizes: Vec<Size>,
+    /// `/Count` pages (pages are read on demand: `Pdf` resolves its page tree lazily).
+    count: usize,
+    /// Every page's size, once something asked for all of them (or an index supplied them).
+    sizes: OnceLock<Vec<Size>>,
+}
+
+fn page_dims(p: &hayro_interpret::hayro_syntax::page::Page<'_>) -> Size {
+    let (w, h) = p.render_dimensions();
+    Size::new(w, h)
 }
 
 impl HayroBackend {
@@ -51,22 +59,27 @@ impl HayroBackend {
             LoadPdfError::Decryption(e) => Error::new(ErrorKind::Encrypted, format!("cannot decrypt the document: {e:?}")),
             LoadPdfError::Invalid => Error::new(ErrorKind::InvalidPdf, "not a PDF the engine can read"),
         })?;
-        let sizes = pdf
-            .pages()
-            .iter()
-            .map(|p| {
-                let (w, h) = p.render_dimensions();
-                Size::new(w, h)
-            })
-            .collect::<Vec<_>>();
-        if sizes.is_empty() {
+        let count = pdf.pages().len();
+        if count == 0 || pdf.pages().get(0).is_none() {
             return Err(Error::new(ErrorKind::InvalidPdf, "the document has no pages the engine can read"));
         }
-        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), sizes })
+        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new() })
     }
 
     fn check(&self, page: usize) -> Result<()> {
-        if page < self.sizes.len() { Ok(()) } else { Err(Error::page(page, self.sizes.len())) }
+        if page < self.count { Ok(()) } else { Err(Error::page(page, self.count)) }
+    }
+
+    /// Every page's size: one walk of the page tree the first time (30-40 ms for 10k pages).
+    fn all_sizes(&self) -> &Vec<Size> {
+        self.sizes.get_or_init(|| {
+            let mut sizes: Vec<Size> = self.pdf.pages().iter().map(page_dims).collect();
+            // A tree that contradicted its `/Count` has fewer pages than promised: those show
+            // as blank A4 and fail to render.
+            sizes.resize(self.count, Size::new(595.0, 842.0));
+            sizes.truncate(self.count);
+            sizes
+        })
     }
 }
 
@@ -89,12 +102,27 @@ impl Backend for HayroBackend {
     }
 
     fn page_count(&self) -> usize {
-        self.sizes.len()
+        self.count
     }
 
     fn page_size(&self, page: usize) -> Result<Size> {
         self.check(page)?;
-        Ok(self.sizes[page])
+        if let Some(s) = self.sizes.get() {
+            return Ok(s[page]);
+        }
+        self.pdf.pages().get(page).map(page_dims).ok_or_else(|| Error::page(page, self.pdf.pages().len()))
+    }
+
+    fn page_sizes(&self) -> Vec<Size> {
+        self.all_sizes().clone()
+    }
+
+    fn page_sizes_known(&self) -> bool {
+        self.sizes.get().is_some() || self.pdf.pages().is_resolved()
+    }
+
+    fn seed_page_sizes(&self, sizes: Vec<Size>) -> bool {
+        sizes.len() == self.count && self.sizes.set(sizes).is_ok()
     }
 
     fn info(&self) -> DocInfo {
@@ -126,6 +154,10 @@ impl Backend for HayroBackend {
 
     fn rasterizer(&self) -> &dyn Rasterizer {
         self
+    }
+
+    fn bytes(&self) -> Option<&[u8]> {
+        Some(self.pdf.data().as_ref())
     }
 }
 

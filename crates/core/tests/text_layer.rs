@@ -33,8 +33,8 @@ fn search_finds_across_the_page_with_rects() {
     // Twice in the abstract, once in the first footnote.
     assert_eq!(hits.len(), 3);
     assert!(hits.iter().all(|h| h.rects.len() == 1 && !h.rects[0].is_empty()));
-    assert_eq!(tp.find("Transformer", SearchOptions { case_sensitive: true, whole_word: true }).len(), 3);
-    assert_eq!(tp.find("Transform", SearchOptions { case_sensitive: false, whole_word: true }).len(), 0);
+    assert_eq!(tp.find("Transformer", SearchOptions { case_sensitive: true, whole_word: true, ..Default::default() }).len(), 3);
+    assert_eq!(tp.find("Transform", SearchOptions { whole_word: true, ..Default::default() }).len(), 0);
     // Whitespace in the query matches a line break.
     assert_eq!(tp.find("permission to reproduce", SearchOptions::default()).len(), 1);
 }

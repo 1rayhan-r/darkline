@@ -68,7 +68,7 @@ fn is_rtl(c: char) -> bool {
 
 /// Scripts written without spaces between words (Chinese, Japanese). Korean is written with
 /// spaces, so Hangul is not one of them.
-fn is_cjk(c: char) -> bool {
+pub(crate) fn is_cjk(c: char) -> bool {
     let u = c as u32;
     matches!(u, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
         && !matches!(u, 0x3130..=0x318F)
@@ -149,6 +149,11 @@ impl TextPage {
                 continue;
             }
             let dir = g.quad.direction();
+            // The first glyph sets the direction: on a rotated page text runs down or up the
+            // page, and starting from left-to-right split its first glyph off.
+            if last.is_none() {
+                cur_dir = dir;
+            }
             let mut parts = split_quad(&g.quad, chars.len());
             // A right-to-left ligature's characters run from its right edge.
             if chars.len() > 1 && is_rtl(chars[0]) {

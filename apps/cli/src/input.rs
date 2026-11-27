@@ -1,0 +1,217 @@
+//! Inputs: file arguments (paths, globs, directories, `-` for stdin), opened lazily as a
+//! `reader-core` document and/or a `reader-ops` inspector over the same bytes.
+
+use crate::out::{Fail, Failures};
+use clap::Args;
+use reader_core::Document;
+use reader_ops::Bytes;
+use reader_ops::inspect::Inspector;
+use std::collections::HashMap;
+use std::io::Read;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// Flags every reading command shares.
+#[derive(Args, Clone, Debug)]
+pub struct Common {
+    /// PDF files: paths, quoted globs (`'docs/*.pdf'`), directories (their PDFs), or `-` for stdin.
+    #[arg(required = true, num_args = 1.., value_name = "FILE")]
+    pub files: Vec<String>,
+    /// Pages, 1-based: `1-5,9`, `3-`, `-2`, `last`, `odd`, `even`, `all` (default).
+    #[arg(short, long, default_value = "all")]
+    pub pages: String,
+    /// Password for encrypted documents.
+    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
+    pub password: Option<String>,
+}
+
+/// One input document.
+pub struct Input {
+    /// As given (`-` for stdin).
+    pub name: String,
+    pub bytes: Arc<Bytes>,
+    password: Option<String>,
+    doc: OnceLock<Result<Document, Fail>>,
+    inspector: OnceLock<Result<Inspector, Fail>>,
+}
+
+impl Input {
+    pub fn open(name: &str, password: Option<&str>) -> Result<Arc<Input>, Fail> {
+        let cache_key = (name != "-").then(|| {
+            let meta = std::fs::metadata(name).ok();
+            (name.to_string(), meta.as_ref().map(|m| m.len()), meta.and_then(|m| m.modified().ok()), password.map(String::from))
+        });
+        if let Some(k) = &cache_key
+            && let Some(hit) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(k).cloned())
+        {
+            return Ok(hit);
+        }
+        let bytes = if name == "-" {
+            let mut v = Vec::new();
+            std::io::stdin().read_to_end(&mut v).map_err(|e| Fail::io(format!("reading stdin: {e}")))?;
+            Bytes::Owned(v)
+        } else {
+            Bytes::open(name).map_err(|e| Fail::from(e).hint("check the path; globs need quotes so the shell doesn't expand them"))?
+        };
+        let input = Arc::new(Input { name: name.to_string(), bytes: Arc::new(bytes), password: password.map(String::from), doc: OnceLock::new(), inspector: OnceLock::new() });
+        if let Some(k) = cache_key
+            && let Some(c) = CACHE.lock().unwrap().as_mut()
+        {
+            if c.len() > 64 {
+                c.clear();
+            }
+            c.insert(k, input.clone());
+        }
+        Ok(input)
+    }
+
+    /// The document for text, rendering and page analysis.
+    pub fn doc(&self) -> Result<&Document, Fail> {
+        self.doc
+            .get_or_init(|| {
+                let pw = self.password.as_deref();
+                if self.name == "-" { Document::from_bytes(self.bytes.as_ref().as_ref().to_vec(), pw) } else { Document::open_with_password(&self.name, pw) }.map_err(|e| Fail::from(e).file(&self.name))
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// The structure inspector (fonts, annotations, forms...).
+    pub fn inspector(&self) -> Result<&Inspector, Fail> {
+        self.inspector.get_or_init(|| Inspector::open(self.bytes.clone(), self.password.as_deref()).map_err(|e| Fail::from(e).file(&self.name))).as_ref().map_err(Clone::clone)
+    }
+
+    pub fn page_count(&self) -> Result<usize, Fail> {
+        match self.doc() {
+            Ok(d) => Ok(d.page_count()),
+            Err(_) => self.inspector().map(|i| i.page_count()),
+        }
+    }
+}
+
+type CacheKey = (String, Option<u64>, Option<std::time::SystemTime>, Option<String>);
+
+/// Open documents kept across jobs in `batch` and `mcp` (off for one-shot commands).
+static CACHE: Mutex<Option<HashMap<CacheKey, Arc<Input>>>> = Mutex::new(None);
+
+pub fn enable_cache() {
+    let mut c = CACHE.lock().unwrap();
+    if c.is_none() {
+        *c = Some(HashMap::new());
+    }
+}
+
+/// Expand paths, globs and directories, in the order given; matches of one glob sorted.
+pub fn expand(patterns: &[String]) -> Result<Vec<String>, Fail> {
+    let mut out = Vec::new();
+    for p in patterns {
+        if p == "-" {
+            out.push(p.clone());
+            continue;
+        }
+        let path = std::path::Path::new(p);
+        if path.is_dir() {
+            let mut v: Vec<String> = std::fs::read_dir(path)
+                .map_err(|e| Fail::io(format!("{p}: {e}")))?
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|q| q.is_file() && q.extension().is_some_and(|x| x.eq_ignore_ascii_case("pdf")))
+                .map(|q| q.to_string_lossy().into_owned())
+                .collect();
+            v.sort();
+            out.extend(v);
+        } else if !path.exists() && p.contains(['*', '?', '[']) {
+            let mut v: Vec<String> = glob::glob(p).map_err(|e| Fail::usage(format!("bad glob `{p}`: {e}")))?.filter_map(|r| r.ok()).filter(|q| q.is_file()).map(|q| q.to_string_lossy().into_owned()).collect();
+            if v.is_empty() {
+                return Err(Fail::usage(format!("no files match `{p}`")));
+            }
+            v.sort();
+            out.extend(v);
+        } else {
+            out.push(p.clone());
+        }
+    }
+    if out.iter().filter(|f| *f == "-").count() > 1 {
+        return Err(Fail::usage("stdin (`-`) can be read only once"));
+    }
+    Ok(out)
+}
+
+/// Pages from a range spec, 0-based. Adds `odd` and `even` to reader-core's syntax and, with
+/// `dups`, keeps repeats (`1,1,2` duplicates page 1).
+pub fn parse_pages(spec: &str, count: usize, dups: bool) -> Result<Vec<usize>, Fail> {
+    let mut out = Vec::new();
+    let mut seen = vec![false; count];
+    for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let got: Vec<usize> = match part.to_ascii_lowercase().as_str() {
+            "odd" => (0..count).step_by(2).collect(),
+            "even" => (1..count).step_by(2).collect(),
+            _ => reader_core::parse_page_range(part, count).map_err(|e| Fail::from(e).hint(format!("the document has {count} pages; ranges look like 1-5,9 or 3- or last")))?,
+        };
+        for p in got {
+            if dups || !seen[p] {
+                seen[p] = true;
+                out.push(p);
+            }
+        }
+    }
+    if out.is_empty() && spec.trim().is_empty() {
+        out = (0..count).collect();
+    }
+    if out.is_empty() {
+        return Err(Fail::usage(format!("`{spec}` selects no pages")));
+    }
+    Ok(out)
+}
+
+/// Flags of commands that read whole documents (no page selection).
+#[derive(Args, Clone, Debug)]
+pub struct Docs {
+    /// PDF files: paths, quoted globs (`'docs/*.pdf'`), directories (their PDFs), or `-` for stdin.
+    #[arg(required = true, num_args = 1.., value_name = "FILE")]
+    pub files: Vec<String>,
+    /// Password for encrypted documents.
+    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
+    pub password: Option<String>,
+}
+
+impl Docs {
+    pub fn each(&self, json: bool, f: impl FnMut(&Input) -> Result<(), Fail>) -> Result<(), Fail> {
+        each_file(&self.files, self.password.as_deref(), json, f)
+    }
+}
+
+/// Open each input in turn and run `f`; a failing file is reported and the run goes on (the
+/// exit status is the first failure's).
+pub fn each_file(patterns: &[String], password: Option<&str>, json: bool, mut f: impl FnMut(&Input) -> Result<(), Fail>) -> Result<(), Fail> {
+    let files = expand(patterns)?;
+    if files.len() == 1 {
+        let input = Input::open(&files[0], password)?;
+        return f(&input).map_err(|e| e.file(&files[0]));
+    }
+    let mut fails = Failures::default();
+    for name in &files {
+        let r = Input::open(name, password).and_then(|i| f(&i));
+        if let Err(e) = r {
+            if e.code == "broken_pipe" {
+                return Err(e);
+            }
+            fails.add(e.file(name), json);
+        }
+    }
+    fails.finish()
+}
+
+impl Common {
+    pub fn inputs(&self) -> Result<Vec<String>, Fail> {
+        expand(&self.files)
+    }
+
+    /// Open each input in turn and run `f`; a failing file is reported and the run goes on.
+    pub fn each(&self, json: bool, f: impl FnMut(&Input) -> Result<(), Fail>) -> Result<(), Fail> {
+        each_file(&self.files, self.password.as_deref(), json, f)
+    }
+
+    pub fn pages(&self, input: &Input) -> Result<Vec<usize>, Fail> {
+        parse_pages(&self.pages, input.page_count()?, false)
+    }
+}

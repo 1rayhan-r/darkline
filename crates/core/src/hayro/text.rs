@@ -7,7 +7,7 @@ use hayro_interpret::font::{Glyph, GlyphRun};
 use hayro_interpret::hayro_cmap::{BfString, WritingMode};
 use hayro_interpret::util::TransformExt;
 use hayro_interpret::{
-    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache, SoftMask,
+    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, SoftMask,
     interpret_page,
 };
 use kurbo::{Affine, BezPath, Rect as KRect};
@@ -84,21 +84,25 @@ impl<'a> Device<'a> for Collect {
 }
 
 pub(crate) fn content(b: &HayroBackend, index: usize) -> PageContent {
-    let page = &b.pdf.pages()[index];
-    let (w, h) = page.render_dimensions();
-    let cache = InterpreterCache::new();
-    let mut ctx = Context::new(
-        page.initial_transform(true).to_kurbo(),
-        KRect::new(0.0, 0.0, w as f64, h as f64),
-        &cache,
-        page.xref(),
-        b.settings.clone(),
-    );
     let mut dev = Collect { out: PageContent::default(), calls: 0 };
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| interpret_page(page, &mut ctx, &mut dev))) {
-        Ok(()) => {}
-        Err(p) if p.is::<super::render::StopRender>() => {}
-        Err(p) => std::panic::resume_unwind(p),
-    }
+    // The thread's render cache holds the document's parsed fonts: a fresh cache per page spent
+    // 37% of extraction parsing them again. A stop at the call cap keeps what was collected.
+    super::raster::guarded(b, || {
+        super::raster::with_cache(b, |pdf, cache| {
+            let Some(page) = pdf.pages().get(index) else { return };
+            // A detached copy: the shared page would keep its decoded content stream for good,
+            // so a pass over every page would hold all of them.
+            let page = &page.detached();
+            let (w, h) = page.render_dimensions();
+            let mut ctx = Context::new(
+                page.initial_transform(true).to_kurbo(),
+                KRect::new(0.0, 0.0, w as f64, h as f64),
+                &cache.interpreter_cache,
+                page.xref(),
+                b.settings.clone(),
+            );
+            interpret_page(page, &mut ctx, &mut dev);
+        })
+    });
     dev.out
 }

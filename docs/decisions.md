@@ -166,6 +166,74 @@ scores 0.909 on Arabic; a naive grouping of hayro's glyphs 0.20.) Korean had los
 spaces (0.764) until Hangul stopped being treated like Chinese and Japanese. Against PDFium's
 own text on the corpus: 0.988–1.000 (`tests/oracle_pdfium.rs`).
 
+## Search
+
+**One normalised string per page.** Search runs on each page's *search text* (`search.rs`):
+whitespace collapsed, lines joined by a space (none between two CJK characters, none after a
+hyphen that splits a word: OCR marks those, and for PDF text a hyphen after a letter with a
+lower-case letter starting the next line, or a soft hyphen, counts), every character expanded
+to its compatibility decomposition (NFKD: ligatures, full-width forms, precomposed accents
+become letter plus mark; Hangul stays composed, as IME queries are), curly quotes and dash
+variants folded to ASCII, then lower-cased (simple case folding, final sigma to sigma). The
+query goes through the same steps, so a match is a substring match (SIMD `memchr::memmem`).
+- **Case-sensitive:** the characters whose case differs are kept as varint exceptions
+  (~0.04 bytes per character in English); a candidate is checked against them.
+- **Diacritic-insensitive:** combining marks are dropped from both sides; pages without marks
+  are searched as they are, others through a filtered view built on the fly. A hit covers the
+  marks after its last letter. Without the option a match never ends inside a letter's marks
+  ("cafe" doesn't find "café").
+- **Whole word**, **regular expressions** (`regex` crate, MIT/Apache; the pattern's own
+  characters are decomposed the same way; case-sensitive patterns see the original case).
+- Matches don't cross pages.
+
+**The text index** (`text_index.rs`, inside `Document`) keeps every page's search text: the
+lower-cased UTF-8 plus the case exceptions, about **1.07–1.18 bytes per character** for
+English (overhead included), 2.1–2.5 for Arabic, Chinese and Japanese, plus 96 bytes per page.
+No glyph boxes: a hit is a byte range (8 bytes), and caret positions and rectangles are
+recomputed from the page's text layer only when a hit is shown
+(`Document::resolve_matches`, a few microseconds once the page's text is cached).
+- **Budget: 128 MiB per document** (`set_default_text_index_budget`,
+  `Document::set_text_index_budget`), ~120 M characters of English, about 30,000 dense pages.
+  The largest real document we have, the 17,150-page Arm manual, takes 34 MB, US Code title 42
+  (9,277 dense pages) 57 MB. Pages past the budget aren't kept: searches extract them again in
+  parallel and keep only hit offsets (the Arm manual with no index: 530 ms a query instead of
+  2 ms). The trade-off, estimated rather than measured: a smaller form (compressed text, UTF-16
+  for CJK) would save a third at most and slow every query; an n-gram or suffix-array index
+  would cost several times the text to speed up queries that already take 0.3–3 ms on 17,000
+  pages. Neither is worth it while plain text and memmem meet the targets with room.
+- **Built lazily:** pages enter the index when a search extracts them; `find` (with
+  `build_index`) or `Document::start_text_index` (at idle after open) also starts a background
+  build: up to 8 threads, half the cores, at background QoS (Apple) or nice 10 (Linux,
+  Android), outward from the current page, skipping pages a search has claimed, holding the
+  document only weakly (closing it stops the build). `set_ocr` and `recognize` drop the page
+  from the index.
+- **Saved index:** `save_text_index` / `load_text_index` write and read it for a file
+  recognised by `content_key` (size, page count and a hash of its first and last 64 KiB);
+  OCR'd pages aren't saved. The Arm manual's 33 MB loads in 20 ms, so a reopened huge file
+  searches warm at once. Where to keep the files is the app's choice (a cache folder).
+- After a pass that interpreted 256+ pages, glibc's arenas are trimmed (~5 ms): they kept
+  ~150 MB the process no longer used.
+
+**Queries** (`Document::find`): pages in search order from the current page (forward with
+wrap-around, or outward), split into chunks of about a millisecond's work (one page to
+extract, or ~64 KB of indexed text) claimed by up to 16 threads in that order. Hits arrive on
+the caller's thread in that order, page by page, with progress every 8 ms; the first hit
+near the current page comes after its chunk alone. Past `max_matches` offsets (100,000 by
+default) pages report only their count, so a one-letter query on 17,000 pages (3 M hits)
+doesn't hold 24 MB of offsets; `find_on_page` gets a page's matches later. Cancellation is
+checked per page and every 2 ms by the delivering thread.
+- **Typing:** the index remembers the last 8 queries with the pages each searched and hit. A
+  query that narrows one of them (same options, literal, contains it; for whole words, starts
+  with it at a word boundary) skips the pages that one searched without a hit. Deleting a
+  letter goes back to an earlier query's pages.
+- `Document::search` (the old page-list API with rectangles) now runs on `find`.
+
+**Memory outside the index** found on the way: hayro-syntax cached every interpreted page's
+decoded content stream in the shared page (the Arm manual: ~700 MB after one search); text
+extraction now interprets a detached copy (`Page::detached`, `vendor/README.md`). The lazy page
+tree still keeps each resolved page (~7 KB a page, 124 MB for the Arm manual after a full
+pass).
+
 ## OCR: text in scans and images
 
 **Engines** (`crates/ocr`, measured in `crates/ocr/README.md`): Apple Vision on macOS and
@@ -204,6 +272,55 @@ mobile get the same behaviour (`crates/core/src/ocr.rs`; `reader-core`'s `ocr` f
   a page that scrolls away is cancelled and asked for again when it returns. A small
   "Recognizing text…" note sits in the page's corner while it runs. Results stay in memory
   per document (no disk cache yet).
+
+## PDF writer: lopdf in reader-ops (reports read through hayro)
+
+**Choice.** Commands that write PDFs (split, merge, pages, rotate, crop, compress, decrypt,
+encrypt, metadata, stamp, number, images-to-pdf, redact) use [lopdf](https://github.com/J-F-Liu/lopdf)
+0.47 (MIT) in `crates/ops` (`reader-ops`). Structure reports (fonts, images, annotations,
+links, outline, forms, attachments, layers, security) read through the same hayro parser and
+interpreter as `reader-core`. `reader-core` stays read-only.
+
+**Evaluated** (2026-11-27):
+
+| Writer | Licence | What it is | Verdict |
+|---|---|---|---|
+| lopdf 0.47 | MIT | Parses and writes whole documents; editable object graph; encryption both ways (RC4, AES-128, AES-256 R6); object and cross-reference streams; incremental saves | **Chosen** |
+| pdf-writer (typst) | MIT/Apache-2.0 | Fast low-level writer, no parser | Every transform would need a copier from hayro objects into it, plus our own encryption: more code for the same result |
+| krilla | MIT/Apache-2.0 | High-level creation (text with embedded, subset fonts; images); embeds existing pages as XObjects through hayro-write | Annotations, links, form fields and outlines don't survive page embedding, so no split/merge. A good fit for future creation features (stamps in any script with embedded fonts) |
+| hayro-write | MIT/Apache-2.0 | Existing pages as XObjects for pdf-writer | Same limits as krilla's page embedding |
+
+**Why lopdf.** It edits at the object level, so pages keep their annotations, links, form
+fields, layers, attachments and metadata, and in-place edits (rotate, crop, metadata,
+encrypt, stamp) leave the rest of the file as it was. Encryption works both ways, the licence is
+permissive, and it is pure Rust. Measured on Linux (Ryzen 9 9950X3D) and the M5 Max: it loads
+every corpus file in 1–10 ms, except the 300k-object Adobe and ISO specs (about 250–330 ms).
+
+**Costs, and what we do about them.**
+- Eager load: every object is parsed up front. That is fine for writing, where everything gets
+  written anyway. For reading, reports go through hayro, which is lazy, already used by the core,
+  and recovers more broken files.
+- Recovery: lopdf fails on 2 of the 13 broken-corpus files that hayro opens (truncated at 50%,
+  zeroed blocks). Writing commands retry with lopdf's reconstruction, then report
+  `invalid_pdf`; reading commands still work on those files.
+- No linearization: the `linearize` save option is not implemented in lopdf 0.47, so
+  `optimize --linearize` says `unsupported`.
+- Every written file is opened again with `reader-core` (and its page count checked)
+  before it is reported; the tests also run `qpdf --check` on outputs when qpdf is installed.
+- **Memory: the whole document is held, and much more than its size.** `ossuary rotate -p 1`
+  (one page changed, the whole file written) on the M5, load ~10, median of 3, peak physical
+  footprint: attention (2 MB) 0.03 s / 39 MB; Pro Git (18 MB) 0.04 s / 75 MB; PostgreSQL manual
+  (15 MB, 3,120 pages) 0.11 s / 180 MB; PDF reference (31 MB, 334k objects) **0.67 s / 952 MB**.
+  That is about 30 times the file for an object-heavy file, against our rule of never letting
+  memory explode. Writes aren't on the viewer's path, so this stands for now; huge-file writes
+  need a streaming or lazy writer later. In-place edits (rotate, crop, metadata, stamp) could
+  append an incremental update that touches only the changed objects; split/merge could copy
+  objects reachable from the chosen pages on demand through hayro.
+- On speed, the startup research's figure for lopdf (`Document::load` 113 s on the PDF
+  reference, 57 s on the PostgreSQL manual) doesn't hold for lopdf 0.47 as reader-ops uses it:
+  0.67 s and 0.11 s above, end to end including the write, which matches the CLI agent's ~240 ms
+  on Linux. Which lopdf configuration gave the 113 s isn't recorded; the measurement here is the
+  one that applies to us.
 
 ## Naming
 

@@ -7,9 +7,10 @@ use crate::hayro::{Bytes, HayroBackend};
 use crate::ocr::{OcrPage, OcrRegion, Recognizer};
 use crate::outline::OutlineItem;
 use crate::render::{Bitmap, CancelToken, RenderRequest};
-use crate::search::{SearchHit, SearchOptions};
+use crate::search::{Query, SearchHit, SearchOptions, TextMatch};
 use crate::selection::Selection;
 use crate::text::TextPage;
+use crate::text_index::{FindEvent, FindRequest, FindSummary, TextIndex, TextIndexStats};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -76,6 +77,17 @@ struct Inner {
     /// What OCR would recognise on each analysed page (from its own text and images).
     regions: Mutex<HashMap<usize, Vec<OcrRegion>>>,
     ocr: Mutex<HashMap<usize, Arc<OcrPage>>>,
+    index: TextIndex,
+}
+
+/// A document handle that doesn't keep it open (background work holds this).
+#[derive(Clone)]
+pub(crate) struct WeakDocument(std::sync::Weak<Inner>);
+
+impl WeakDocument {
+    pub fn upgrade(&self) -> Option<Document> {
+        self.0.upgrade().map(|inner| Document { inner })
+    }
 }
 
 /// How to recognise a page.
@@ -92,6 +104,9 @@ impl Default for OcrParams {
         Self { force: false, dpi: 300.0 }
     }
 }
+
+/// Documents up to this many pages read every page's size at once (under ~2 ms).
+const QUICK_SIZES_MAX: usize = 500;
 
 /// An open PDF. Cheap to clone and safe to share across threads.
 #[derive(Clone)]
@@ -137,6 +152,7 @@ impl Document {
     pub fn from_backend(backend: Box<dyn Backend>) -> Self {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(1);
+        let pages = backend.page_count();
         Document {
             inner: Arc::new(Inner {
                 backend,
@@ -146,6 +162,7 @@ impl Document {
                 analysis: Mutex::new(HashMap::new()),
                 regions: Mutex::new(HashMap::new()),
                 ocr: Mutex::new(HashMap::new()),
+                index: TextIndex::new(pages),
             }),
         }
     }
@@ -166,8 +183,38 @@ impl Document {
     pub fn page_size(&self, page: usize) -> Result<Size> {
         self.inner.backend.page_size(page)
     }
+    /// Every page's size. On a long document whose sizes aren't known yet this reads every
+    /// page (30-40 ms for 10k pages): see `page_sizes_quick`.
     pub fn page_sizes(&self) -> Vec<Size> {
-        (0..self.page_count()).map(|i| self.page_size(i).unwrap_or_default()).collect()
+        self.inner.backend.page_sizes()
+    }
+
+    /// Page sizes without reading every page: exact (`true`) when they are known, else
+    /// provisional (`false`): every page the size of the first, except `exact` pages, read
+    /// one by one. Lay out with them, then re-lay out with `page_sizes` (from a worker).
+    pub fn page_sizes_quick(&self, exact: &[usize]) -> (Vec<Size>, bool) {
+        let n = self.page_count();
+        if self.inner.backend.page_sizes_known() || n <= QUICK_SIZES_MAX {
+            return (self.page_sizes(), true);
+        }
+        let first = self.page_size(0).unwrap_or_default();
+        let mut sizes = vec![first; n];
+        for &i in exact {
+            if let (Some(s), Ok(v)) = (sizes.get_mut(i), self.page_size(i)) {
+                *s = v;
+            }
+        }
+        (sizes, false)
+    }
+
+    /// Whether every page's size is known without reading pages.
+    pub fn page_sizes_known(&self) -> bool {
+        self.inner.backend.page_sizes_known()
+    }
+
+    /// Supply page sizes from an earlier open (an index cache); see `Backend::seed_page_sizes`.
+    pub fn seed_page_sizes(&self, sizes: Vec<Size>) -> bool {
+        self.inner.backend.seed_page_sizes(sizes)
     }
     pub fn info(&self) -> DocInfo {
         self.inner.backend.info()
@@ -221,6 +268,24 @@ impl Document {
         Ok(tp)
     }
 
+    /// The page's text layer without adding it to the text cache (a cached copy is reused), for
+    /// work that walks many pages.
+    pub(crate) fn text_page_transient(&self, page: usize) -> Result<Arc<TextPage>> {
+        let cached = self.inner.text.lock().unwrap().pages.get(&page).map(|(t, _)| t.clone());
+        match cached {
+            Some(t) => Ok(t),
+            None => Ok(Arc::new(self.build(page)?.0)),
+        }
+    }
+
+    pub(crate) fn text_index(&self) -> &TextIndex {
+        &self.inner.index
+    }
+
+    pub(crate) fn downgrade(&self) -> WeakDocument {
+        WeakDocument(Arc::downgrade(&self.inner))
+    }
+
     /// What the page is made of (text, scan, graphics). Interprets the page once.
     pub fn analyze(&self, page: usize) -> Result<PageAnalysis> {
         if let Some(a) = self.inner.analysis.lock().unwrap().get(&page) {
@@ -242,6 +307,7 @@ impl Document {
         self.inner.ocr.lock().unwrap().insert(page, Arc::new(ocr));
         self.inner.text.lock().unwrap().pages.remove(&page);
         self.inner.analysis.lock().unwrap().remove(&page);
+        self.inner.index.invalidate(page);
         Ok(())
     }
 
@@ -306,11 +372,92 @@ impl Document {
         self.inner.ocr.lock().unwrap().insert(page, out.clone());
         self.inner.text.lock().unwrap().pages.remove(&page);
         self.inner.analysis.lock().unwrap().remove(&page);
+        self.inner.index.invalidate(page);
         Ok(out)
     }
 
-    /// Search `pages` in order, calling `on_hit` per page with its hits; stops early when
-    /// `cancel` is set or `on_hit` returns false.
+    /// Search the document on all cores through its text index (see `text_index.rs`): pages in
+    /// `req`'s order from its start page, `on` called on this thread with each page's matches
+    /// in that order and with progress, until it returns false. Pages not yet indexed are
+    /// interpreted and indexed on the way; with `build_index` the rest are indexed in the
+    /// background. A query that narrows a recent one (one more letter typed) only searches the
+    /// pages where that one matched. Returns `cancelled` within milliseconds of `cancel`.
+    pub fn find(&self, req: &FindRequest, cancel: &CancelToken, mut on: impl FnMut(FindEvent) -> bool) -> Result<FindSummary> {
+        self.inner.index.find(self, req, cancel, &mut on)
+    }
+
+    /// One page's matches of `query` (up to `limit` offsets) and their count, from the index
+    /// when the page is in it.
+    pub fn find_on_page(&self, page: usize, query: &Query, limit: usize) -> Result<(usize, Vec<TextMatch>)> {
+        self.page_size(page)?;
+        let (pt, _) = self.inner.index.page_text(self, page)?;
+        let mut out = Vec::new();
+        let n = query.find_in(&pt, &mut crate::search::Scratch::default(), &mut out, limit);
+        Ok((n, out))
+    }
+
+    /// Caret ranges and highlight rectangles for matches on `page` (from `find`), from the
+    /// page's text layer: call it for pages whose hits are shown.
+    pub fn resolve_matches(&self, page: usize, matches: &[TextMatch]) -> Result<Vec<SearchHit>> {
+        Ok(self.text_page(page)?.hits_for(matches))
+    }
+
+    /// Index the document's text in the background now (low-priority threads, outward from
+    /// `start`), e.g. when the app is idle after opening it. `find` starts it otherwise.
+    pub fn start_text_index(&self, start: usize) {
+        self.inner.index.start_build(self, start);
+    }
+
+    /// Stop the background index build (indexed pages stay).
+    pub fn stop_text_index(&self) {
+        self.inner.index.stop_build();
+    }
+
+    /// A key for this file's content (size and a hash of its first and last 64 KiB), for caches
+    /// that outlive the process. 0 when the engine doesn't hold the bytes.
+    pub fn content_key(&self) -> u64 {
+        use std::hash::Hasher;
+        let Some(b) = self.inner.backend.bytes() else { return 0 };
+        let mut h = rustc_hash::FxHasher::default();
+        h.write_usize(b.len());
+        h.write_usize(self.page_count());
+        h.write(&b[..b.len().min(64 << 10)]);
+        h.write(&b[b.len().saturating_sub(64 << 10)..]);
+        h.finish()
+    }
+
+    /// Write the text index to `path` (pages from the PDF's own text; OCR'd pages are left out)
+    /// so a later session can `load_text_index` instead of interpreting every page again.
+    /// Returns the pages written.
+    pub fn save_text_index(&self, path: impl AsRef<Path>) -> Result<usize> {
+        let path = path.as_ref();
+        let (bytes, saved) = self.inner.index.to_bytes(self.content_key());
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        Ok(saved)
+    }
+
+    /// Load a text index `save_text_index` wrote for this same file. A file written for other
+    /// content, or damaged, loads nothing (returns 0). Returns the pages loaded.
+    pub fn load_text_index(&self, path: impl AsRef<Path>) -> Result<usize> {
+        let path = path.as_ref();
+        let bytes = std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        Ok(self.inner.index.load_bytes(&bytes, self.content_key()))
+    }
+
+    pub fn text_index_stats(&self) -> TextIndexStats {
+        self.inner.index.stats()
+    }
+
+    /// The text index's byte budget for this document (default `text_index::DEFAULT_BUDGET`).
+    pub fn set_text_index_budget(&self, bytes: usize) {
+        self.inner.index.set_budget(bytes);
+    }
+
+    /// Search `pages` in order, calling `on_hit` (on this thread, in page order) for each page
+    /// with hits, rectangles included; stops early when `cancel` is set or `on_hit` returns
+    /// false. Runs on `find` (parallel, indexed); `find` with `resolve_matches` for the pages
+    /// on screen avoids computing rectangles for every hit.
     pub fn search(
         &self,
         query: &str,
@@ -319,21 +466,20 @@ impl Document {
         cancel: &CancelToken,
         mut on_hit: impl FnMut(usize, Vec<SearchHit>) -> bool,
     ) -> Result<()> {
-        for p in pages {
-            if cancel.is_cancelled() {
-                return Err(Error::cancelled());
-            }
-            let cached = self.inner.text.lock().unwrap().pages.get(&p).map(|(t, _)| t.clone());
-            // Don't flood the text cache with every page of a long search.
-            let tp = match cached {
-                Some(t) => t,
-                None => Arc::new(self.build(p)?.0),
-            };
-            if !on_hit(p, tp.find(query, opts)) {
-                break;
-            }
-        }
-        Ok(())
+        let Ok(query) = Query::new(query, opts) else { return Ok(()) };
+        let req = FindRequest { pages: Some(pages.into_iter().collect()), max_matches: usize::MAX, ..FindRequest::new(query) };
+        let mut failed = None;
+        self.find(&req, cancel, |e| match e {
+            FindEvent::Page(pm) => match self.text_page_transient(pm.page) {
+                Ok(tp) => on_hit(pm.page, tp.hits_for(&pm.matches)),
+                Err(e) => {
+                    failed = Some(e);
+                    false
+                }
+            },
+            FindEvent::Progress(_) => true,
+        })?;
+        failed.map_or(Ok(()), Err)
     }
 
     /// The text a selection covers, pages joined by a newline.

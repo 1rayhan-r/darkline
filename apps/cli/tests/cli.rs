@@ -1,0 +1,456 @@
+//! End-to-end tests of every command against a fixture built in code (and the corpus, when
+//! `corpus/` is there). Goldens live in tests/golden (UPDATE_GOLDEN=1 rewrites them).
+
+mod common;
+
+use common::*;
+use std::path::Path;
+
+fn s(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+fn text_of(file: &str) -> String {
+    ok(&["text", file])
+}
+
+fn qpdf_check(file: &str) {
+    let qpdf = ["qpdf", "/opt/homebrew/bin/qpdf"].into_iter().map(String::from).chain(std::env::var("HOME").ok().map(|h| format!("{h}/.local/bin/qpdf"))).find(|q| std::process::Command::new(q).arg("--version").output().is_ok());
+    if let Some(q) = qpdf {
+        let o = std::process::Command::new(q).args(["--check", file]).output().unwrap();
+        assert!(o.status.success(), "qpdf --check {file}: {}", String::from_utf8_lossy(&o.stdout));
+    }
+}
+
+#[test]
+fn inspect_goldens() {
+    let d = tmp("inspect");
+    let f = fixture(&d);
+    let f = s(&f);
+    golden("info", json(&["info", f]));
+    golden("outline", json(&["outline", f]));
+    golden("links", json(&["links", f]));
+    golden("annotations", json(&["annotations", f, "--no-raw"]));
+    golden("forms", json(&["forms", f]));
+    golden("attachments", json(&["attachments", f]));
+    golden("fonts", json(&["fonts", f]));
+    golden("layers", json(&["layers", f]));
+    golden("images", json(&["images", f]));
+    golden("text", serde_json::Value::Array(json_lines(&["text", f, "--detail", "words"])));
+    golden("words", serde_json::Value::Array(json_lines(&["words", f, "-p", "1"])));
+    golden("search", json(&["search", f, "page"]));
+    golden("metadata", json(&["metadata", "get", f]));
+}
+
+#[test]
+fn inspect_facts() {
+    let d = tmp("facts");
+    let f = fixture(&d);
+    let f = s(&f);
+    let info = json(&["info", f]);
+    assert_eq!(info["schema"], "reader.info/1");
+    assert_eq!(info["page_count"], 3);
+    assert_eq!(info["title"], "Fixture");
+    assert_eq!(info["structure"]["form_fields"], 1);
+    assert_eq!(info["structure"]["attachments"], 1);
+    assert_eq!(info["structure"]["links"], 2);
+    assert_eq!(info["pages"][2]["rotation"], 90);
+    assert_eq!(info["pages"][2]["width"], 792.0);
+    let links = json(&["links", f]);
+    let by_kind = |k: &str| links["links"].as_array().unwrap().iter().find(|l| l["kind"] == k).unwrap().clone();
+    assert_eq!(by_kind("uri")["uri"], "https://example.com/");
+    assert_eq!(by_kind("uri")["text"], "Hello World");
+    assert_eq!(by_kind("goto")["dest"]["page"], 2);
+    assert_eq!(by_kind("goto")["text"], "Go to page two");
+    let ann = json(&["annotations", f, "--type", "highlight"]);
+    assert_eq!(ann["annotations"][0]["contents"], "check this");
+    assert_eq!(ann["annotations"][0]["author"], "Reviewer");
+    assert!(ann["annotations"][0]["text"].as_str().unwrap().starts_with("Second line"));
+    let forms = json(&["forms", f]);
+    assert_eq!(forms["fields"][0]["name"], "name");
+    assert_eq!(forms["fields"][0]["value"], "Ada");
+    assert_eq!(forms["fields"][0]["widgets"][0]["page"], 2);
+    // Extract the attachment.
+    let out = d.join("att");
+    let a = json(&["attachments", f, "--extract", s(&out)]);
+    assert_eq!(a["extracted"][0]["bytes"], 3);
+    assert_eq!(std::fs::read(out.join("hello.txt")).unwrap(), b"hi\n");
+    assert_eq!(ok(&["attachments", f, "--index", "1", "--stdout"]), "hi\n");
+}
+
+#[test]
+fn text_formats_and_search() {
+    let d = tmp("text");
+    let f = fixture(&d);
+    let f = s(&f);
+    let t = text_of(f);
+    assert!(t.contains("Hello World") && t.contains("Page two") && t.contains('\x0c'));
+    let md = ok(&["text", f, "--format", "markdown"]);
+    assert!(md.contains("<!-- page 1 -->") && md.contains("# Hello World"), "{md}");
+    let hocr = ok(&["text", f, "--format", "hocr", "-p", "1"]);
+    assert!(hocr.contains("class=\"ocrx_word\"") && hocr.contains(">Hello</span>"));
+    let lay = ok(&["text", f, "--layout", "-p", "1"]);
+    assert!(lay.contains("Hello World"));
+    let chars = json_lines(&["chars", f, "-p", "1"]);
+    assert_eq!(chars[0]["chars"][0]["c"], "H");
+    let hits = json(&["search", f, r"\d{3}-\d{2}-\d{4}", "--regex"]);
+    assert_eq!(hits["hit_count"], 1);
+    assert_eq!(hits["hits"][0]["text"], "123-45-6789");
+    // grep: file:page:line, exit 1 on no match.
+    let g = ok(&["grep", "-i", "page t", f]);
+    assert!(g.lines().any(|l| l.ends_with(":2:1:Page two")), "{g}");
+    assert_eq!(run(&["grep", "nothing-like-this", f]).status.code(), Some(1));
+    // Determinism: same input, same bytes.
+    assert_eq!(ok(&["text", f, "--json", "--detail", "words"]), ok(&["text", f, "--json", "--detail", "words"]));
+    // Stdin.
+    let o = run_stdin(&["info", "-", "--json", "--no-analysis"], &std::fs::read(f).unwrap());
+    assert!(o.status.success());
+}
+
+#[test]
+fn render_formats() {
+    let d = tmp("render");
+    let f = fixture(&d);
+    let f = s(&f);
+    let r = json(&["render", f, "-p", "1", "--scale", "1", "-o", s(&d.join("p{page}.png"))]);
+    assert_eq!(r["outputs"][0]["width"], 612);
+    assert_eq!(r["outputs"][0]["height"], 792);
+    let png = std::fs::read(d.join("p1.png")).unwrap();
+    assert!(png.starts_with(b"\x89PNG"));
+    ok(&["render", f, "-p", "3", "--thumbnail", "100", "-o", s(&d.join("t.jpg"))]);
+    assert!(std::fs::read(d.join("t.jpg")).unwrap().starts_with(&[0xFF, 0xD8]));
+    let sheet = json(&["render", f, "--sheet", s(&d.join("sheet.png")), "--columns", "3", "--thumbnail", "64"]);
+    assert_eq!(sheet["sheet"]["tiles"].as_array().unwrap().len(), 3);
+    let o = run(&["render", f, "-p", "1", "--background", "transparent", "--scale", "0.5", "-o", "-"]);
+    assert!(o.stdout.starts_with(b"\x89PNG"));
+}
+
+#[test]
+fn split_merge_round_trip() {
+    let d = tmp("split");
+    let f = fixture(&d);
+    let f = s(&f);
+    let rep = json(&["split", f, "--every", "1", "-o", s(&d.join("part-{n}.pdf"))]);
+    assert_eq!(rep["outputs"].as_array().unwrap().len(), 3);
+    let parts: Vec<String> = (1..=3).map(|i| s(&d.join(format!("part-{i}.pdf"))).to_string()).collect();
+    for p in &parts {
+        qpdf_check(p);
+    }
+    let merged = d.join("merged.pdf");
+    let mut args = vec!["merge"];
+    args.extend(parts.iter().map(String::as_str));
+    args.extend(["-o", s(&merged)]);
+    ok(&args);
+    qpdf_check(s(&merged));
+    assert_eq!(text_of(s(&merged)), text_of(f));
+    // The outline and the internal link survive the round trip.
+    let ol = json(&["outline", s(&merged)]);
+    assert_eq!(ol["count"], 2);
+    // A link survives when its target page comes along (in one piece, it does).
+    let whole = d.join("whole.pdf");
+    ok(&["merge", f, "-o", s(&whole)]);
+    let links = json(&["links", s(&whole)]);
+    assert_eq!(links["links"].as_array().unwrap().iter().find(|l| l["kind"] == "goto").unwrap()["dest"]["page"], 2);
+    // Form fields come along.
+    assert_eq!(json(&["forms", s(&merged)])["fields"][0]["value"], "Ada");
+    // A link into a page left out is dropped.
+    let p1 = json(&["links", &parts[0]]);
+    assert_eq!(p1["count"], 1);
+    // merge with ranges.
+    let m2 = d.join("m2.pdf");
+    ok(&["merge", &format!("{f}:3"), &format!("{f}:1"), "-o", s(&m2)]);
+    assert_eq!(json(&["info", s(&m2), "--no-analysis"])["page_count"], 2);
+    assert!(ok(&["text", s(&m2), "-p", "1"]).contains("Rotated page"));
+}
+
+#[test]
+fn pages_rotate_crop() {
+    let d = tmp("pages");
+    let f = fixture(&d);
+    let f = s(&f);
+    let out = d.join("p.pdf");
+    let rep = json(&["pages", f, "-p", "3,1,1", "-o", s(&out)]);
+    assert_eq!(rep["outputs"][0]["source_pages"], serde_json::json!([3, 1, 1]));
+    qpdf_check(s(&out));
+    assert!(ok(&["text", s(&out), "-p", "1"]).contains("Rotated page"));
+    assert!(ok(&["text", s(&out), "-p", "3"]).contains("Hello World"));
+    let del = d.join("del.pdf");
+    ok(&["pages", f, "--delete", "2", "-o", s(&del)]);
+    assert_eq!(json(&["info", s(&del), "--no-analysis"])["page_count"], 2);
+    let rot = d.join("r.pdf");
+    ok(&["rotate", f, "-d", "90", "-p", "1", "-o", s(&rot)]);
+    let info = json(&["info", s(&rot), "--no-analysis"]);
+    assert_eq!(info["pages"][0]["rotation"], 90);
+    assert_eq!(info["pages"][0]["width"], 792.0);
+    let crop = d.join("c.pdf");
+    ok(&["crop", f, "--box", "50,50,300,200", "-p", "1", "-o", s(&crop)]);
+    let info = json(&["info", s(&crop), "--no-analysis"]);
+    assert_eq!(info["pages"][0]["width"], 300.0);
+    assert_eq!(info["pages"][0]["height"], 200.0);
+    assert!(ok(&["text", s(&crop), "-p", "1"]).contains("Hello World"));
+    let auto = d.join("a.pdf");
+    ok(&["crop", f, "--auto", "-p", "2", "-o", s(&auto)]);
+    assert!(json(&["info", s(&auto), "--no-analysis"])["pages"][1]["width"].as_f64().unwrap() < 612.0);
+}
+
+#[test]
+fn security_and_metadata() {
+    let d = tmp("sec");
+    let f = fixture(&d);
+    let f = s(&f);
+    let enc = d.join("enc.pdf");
+    ok(&["encrypt", f, "--user-password", "pw", "--owner-password", "own", "--allow", "print", "-o", s(&enc)]);
+    let o = run(&["info", s(&enc), "--json"]);
+    assert_eq!(o.status.code(), Some(5));
+    let err: serde_json::Value = serde_json::from_slice(&o.stderr).unwrap();
+    assert_eq!(err["error"]["code"], "encrypted");
+    assert!(err["error"]["hint"].is_string());
+    let info = json(&["info", s(&enc), "--password", "pw"]);
+    assert_eq!(info["structure"]["security"]["method"], "AES-256");
+    assert_eq!(info["structure"]["security"]["permissions"]["copy"], false);
+    assert_eq!(info["structure"]["security"]["permissions"]["print"], true);
+    assert!(ok(&["text", s(&enc), "--password", "pw"]).contains("Hello World"));
+    let dec = d.join("dec.pdf");
+    ok(&["decrypt", s(&enc), "--password", "pw", "-o", s(&dec)]);
+    assert!(text_of(s(&dec)).contains("Hello World"));
+    qpdf_check(s(&dec));
+    let aes128 = d.join("enc128.pdf");
+    ok(&["encrypt", f, "--user-password", "x", "--method", "aes128", "-o", s(&aes128)]);
+    assert_eq!(json(&["info", s(&aes128), "--password", "x"])["structure"]["security"]["method"], "AES-128");
+    let meta = d.join("meta.pdf");
+    ok(&["metadata", "set", f, "--title", "Neu Ü", "--set", "Company=ACME", "--unset", "author", "-o", s(&meta)]);
+    let m = json(&["metadata", "get", s(&meta)]);
+    assert_eq!(m["title"], "Neu Ü");
+    assert_eq!(m["custom"]["Company"], "ACME");
+    assert!(m["author"].is_null());
+}
+
+#[test]
+fn stamp_number_compress_images() {
+    let d = tmp("stamp");
+    let f = fixture(&d);
+    let f = s(&f);
+    let st = d.join("st.pdf");
+    let rep = json(&["stamp", f, "--text", "DRAFT {page}/{pages}", "--diagonal", "-o", s(&st)]);
+    assert_eq!(rep["details"]["stamps"].as_array().unwrap().len(), 3);
+    assert!(ok(&["text", s(&st), "-p", "2"]).contains("DRAFT 2/3"));
+    qpdf_check(s(&st));
+    let num = d.join("num.pdf");
+    ok(&["number", f, "--bates", "X-", "--digits", "4", "--start", "7", "-o", s(&num)]);
+    assert!(ok(&["text", s(&num), "-p", "3"]).contains("X-0009"));
+    // The rotated page's number reads upright at the bottom right of the displayed page.
+    let w = json_lines(&["words", s(&num), "-p", "3"]);
+    let last = w[0]["words"].as_array().unwrap().iter().find(|x| x["text"] == "X-0009").unwrap().clone();
+    assert!(last["bbox"][0].as_f64().unwrap() > 600.0 && last["bbox"][1].as_f64().unwrap() > 500.0, "{last}");
+    let c = d.join("c.pdf");
+    let rep = json(&["compress", f, "-o", s(&c), "--force"]);
+    assert_eq!(rep["schema"], "reader.write/1");
+    assert_eq!(text_of(s(&c)), text_of(f));
+    qpdf_check(s(&c));
+    // Images to PDF: a PNG with alpha and a JPEG.
+    let png_path = d.join("a.png");
+    {
+        let file = std::fs::File::create(&png_path).unwrap();
+        let mut e = png::Encoder::new(file, 4, 2);
+        e.set_color(png::ColorType::Rgba);
+        let mut w = e.write_header().unwrap();
+        w.write_image_data(&[255u8, 0, 0, 128].repeat(8)).unwrap();
+    }
+    let jpg_path = d.join("b.jpg");
+    {
+        let mut buf = Vec::new();
+        jpeg_encoder::Encoder::new(&mut buf, 80).encode(&[0u8, 128, 255].repeat(16 * 8), 16, 8, jpeg_encoder::ColorType::Rgb).unwrap();
+        std::fs::write(&jpg_path, buf).unwrap();
+    }
+    let out = d.join("imgs.pdf");
+    ok(&["images-to-pdf", s(&png_path), s(&jpg_path), "-o", s(&out), "--dpi", "72"]);
+    let info = json(&["info", s(&out)]);
+    assert_eq!(info["page_count"], 2);
+    assert_eq!(info["pages"][1]["width"], 16.0);
+    let imgs = json(&["images", s(&out)]);
+    assert_eq!(imgs["images"][1]["filters"][0], "DCTDecode");
+    assert!(imgs["images"][0]["masked"].as_bool().unwrap());
+    qpdf_check(s(&out));
+}
+
+#[test]
+fn redact_removes_text() {
+    let d = tmp("redact");
+    let f = fixture(&d);
+    let f = s(&f);
+    let out = d.join("red.pdf");
+    let rep = json(&["redact", f, "--regex", r"\d{3}-\d{2}-\d{4}", "--area", "2:110,170,200,30", "-o", s(&out)]);
+    assert_eq!(rep["details"]["verification"]["verified"], true);
+    // The widget in the page 2 area and the highlight over the number on page 1.
+    assert_eq!(rep["details"]["removed"]["annotations_removed"], 2);
+    let t = text_of(s(&out));
+    assert!(!t.contains("123-45-6789") && !t.contains("6789"), "{t}");
+    assert!(t.contains("Second line") && t.contains("here"));
+    // The words after the redaction stay where they were.
+    let before = json_lines(&["words", f, "-p", "1"]);
+    let after = json_lines(&["words", s(&out), "-p", "1"]);
+    let pos = |v: &serde_json::Value| v["words"].as_array().unwrap().iter().find(|w| w["text"] == "here").unwrap()["bbox"].clone();
+    assert_eq!(pos(&before[0]), pos(&after[0]));
+    qpdf_check(s(&out));
+}
+
+#[test]
+fn diffs() {
+    let d = tmp("diff");
+    let f = fixture(&d);
+    let f = s(&f);
+    assert_eq!(run(&["diff", f, f]).status.code(), Some(0));
+    assert_eq!(run(&["textdiff", f, f]).status.code(), Some(0));
+    let st = d.join("st.pdf");
+    ok(&["stamp", f, "--text", "CHANGED", "-p", "2", "--position", "top-right", "-o", s(&st)]);
+    let o = run(&["diff", f, s(&st), "--json", "-o", s(&d.join("d{page}.png"))]);
+    assert_eq!(o.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["identical"], false);
+    let changed: Vec<_> = v["pages"].as_array().unwrap().iter().filter(|p| p["changed"] == true).collect();
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0]["page_a"], 2);
+    let r = &changed[0]["regions"][0]["bbox"];
+    assert!(r[0].as_f64().unwrap() > 400.0 && r[1].as_f64().unwrap() < 100.0, "{r}");
+    assert!(d.join("d2.png").exists());
+    let o = run(&["textdiff", f, s(&st), "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["changes"][0]["op"], "insert");
+    assert_eq!(v["changes"][0]["b"]["lines"][0], "CHANGED");
+}
+
+#[test]
+fn safety() {
+    let d = tmp("safety");
+    let f = fixture(&d);
+    let fs = s(&f);
+    let before = std::fs::read(&f).unwrap();
+    // Never over an input without --in-place.
+    let o = run(&["rotate", fs, "-o", fs, "--json"]);
+    assert_eq!(o.status.code(), Some(2));
+    let err: serde_json::Value = serde_json::from_slice(&o.stderr).unwrap();
+    assert_eq!(err["error"]["code"], "would_overwrite_input");
+    assert_eq!(std::fs::read(&f).unwrap(), before);
+    // --dry-run writes nothing.
+    let out = d.join("dry.pdf");
+    let rep = json(&["rotate", fs, "-o", s(&out), "--dry-run"]);
+    assert_eq!(rep["dry_run"], true);
+    assert!(!out.exists());
+    // --in-place replaces it.
+    let copy = d.join("copy.pdf");
+    std::fs::copy(&f, &copy).unwrap();
+    ok(&["metadata", "set", s(&copy), "--title", "In place", "--in-place"]);
+    assert_eq!(json(&["metadata", "get", s(&copy)])["title"], "In place");
+    // Errors: codes, exit statuses, hints.
+    let o = run(&["info", "/nonexistent.pdf", "--json"]);
+    assert_eq!(o.status.code(), Some(3));
+    let o = run(&["text", fs, "-p", "9", "--json"]);
+    assert_eq!(o.status.code(), Some(2));
+    let err: serde_json::Value = serde_json::from_slice(&o.stderr).unwrap();
+    assert_eq!(err["error"]["code"], "page_out_of_range");
+    let junk = d.join("junk.pdf");
+    std::fs::write(&junk, b"not a pdf").unwrap();
+    assert_eq!(run(&["info", s(&junk)]).status.code(), Some(4));
+    // Many files: one bad file is reported, the rest still print.
+    let o = run(&["info", fs, s(&junk), fs, "--json", "--no-analysis"]);
+    assert_eq!(o.status.code(), Some(4));
+    assert_eq!(String::from_utf8(o.stdout).unwrap().lines().count(), 2);
+    // Globs.
+    let g = json_lines(&["info", &format!("{}/fix*.pdf", d.display()), "--no-analysis"]);
+    assert_eq!(g.len(), 1);
+}
+
+#[test]
+fn agent_surface() {
+    let d = tmp("agent");
+    let f = fixture(&d);
+    let f = s(&f);
+    let cmds = json(&["commands"]);
+    let names: Vec<&str> = cmds["commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    for n in ["info", "text", "split", "merge", "redact", "batch", "mcp", "schema"] {
+        assert!(names.contains(&n), "{n} missing");
+    }
+    // Every advertised output schema exists.
+    for c in cmds["commands"].as_array().unwrap() {
+        for o in c["outputs"].as_array().unwrap() {
+            let sc = json(&["schema", o.as_str().unwrap()]);
+            assert!(sc["type"].is_string() || sc["$schema"].is_string(), "{o}");
+        }
+    }
+    let all = json(&["schema", "--all"]);
+    assert!(all["reader.info/1"].is_object() && all["reader.error/1"].is_object());
+    // Batch: in order, ids kept, a bad job doesn't stop the rest.
+    let jobs = format!("{{\"id\":\"a\",\"args\":[\"info\",\"{f}\",\"--no-analysis\"]}}\n[\"text\",\"{f}\",\"-p\",\"9\"]\n{{\"id\":7,\"command\":\"search\",\"args\":[\"{f}\",\"page\"]}}\n");
+    let o = run_stdin(&["batch"], jobs.as_bytes());
+    let lines: Vec<serde_json::Value> = String::from_utf8(o.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0]["id"], "a");
+    assert_eq!(lines[0]["records"][0]["page_count"], 3);
+    assert_eq!(lines[1]["exit"], 2);
+    assert_eq!(lines[1]["error"]["error"]["code"], "page_out_of_range");
+    assert_eq!(lines[2]["id"], 7);
+    // "page" on pages 1 and 2, and both lines of the rotated page 3.
+    assert_eq!(lines[2]["records"][0]["hit_count"], 4);
+    // MCP: initialize, list tools, call one.
+    let msgs = format!(
+        "{}\n{}\n{}\n{}\n",
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"info","arguments":{"files":[f],"no_analysis":true}}})
+    );
+    let o = run_stdin(&["mcp"], msgs.as_bytes());
+    let replies: Vec<serde_json::Value> = String::from_utf8(o.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let by_id = |id: i64| replies.iter().find(|r| r["id"] == id).unwrap().clone();
+    assert_eq!(by_id(1)["result"]["protocolVersion"], "2025-06-18");
+    let tools = by_id(2)["result"]["tools"].as_array().unwrap().clone();
+    assert!(tools.iter().any(|t| t["name"] == "split" && t["inputSchema"]["properties"]["every"].is_object()));
+    let call = by_id(3)["result"].clone();
+    assert_eq!(call["isError"], false);
+    assert_eq!(call["structuredContent"]["page_count"], 3);
+}
+
+#[test]
+fn corpus_smoke() {
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    if !corpus.join("attention.pdf").exists() {
+        eprintln!("corpus/ missing; skipped");
+        return;
+    }
+    let a = corpus.join("attention.pdf");
+    let a = s(&a);
+    let d = tmp("corpus");
+    // Split then merge gives the same pages back, text and all.
+    ok(&["split", a, "--every", "4", "-o", s(&d.join("a-{n}.pdf"))]);
+    let parts: Vec<String> = (1..=4).map(|i| s(&d.join(format!("a-{i}.pdf"))).to_string()).collect();
+    let mut args = vec!["merge"];
+    args.extend(parts.iter().map(String::as_str));
+    let m = d.join("m.pdf");
+    args.extend(["-o", s(&m)]);
+    ok(&args);
+    assert_eq!(text_of(s(&m)), text_of(a));
+    assert_eq!(json(&["outline", s(&m)])["count"], json(&["outline", a])["count"]);
+    qpdf_check(s(&m));
+    let f1040 = corpus.join("f1040.pdf");
+    if f1040.exists() {
+        let mm = d.join("forms.pdf");
+        ok(&["merge", s(&f1040), s(&f1040), "-o", s(&mm)]);
+        let n = json(&["forms", s(&f1040)])["count"].as_u64().unwrap();
+        assert_eq!(json(&["forms", s(&mm)])["count"].as_u64().unwrap(), 2 * n);
+        qpdf_check(s(&mm));
+    }
+    // Broken files fail cleanly (no panics, a known exit status).
+    let broken = corpus.join("bench/broken");
+    if let Ok(rd) = std::fs::read_dir(&broken) {
+        for e in rd.flatten() {
+            let p = e.path();
+            for cmd in [&["info"][..], &["fonts"], &["annotations"], &["images", "--no-placements"]] {
+                let mut args = cmd.to_vec();
+                args.push(s(&p));
+                let o = run(&args);
+                assert!(matches!(o.status.code(), Some(0 | 2 | 3 | 4 | 5 | 6)), "{args:?}: {:?} {}", o.status, String::from_utf8_lossy(&o.stderr));
+            }
+        }
+    }
+}

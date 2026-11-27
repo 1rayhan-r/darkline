@@ -1,0 +1,310 @@
+//! Self-description for agents: `commands` (every command, flag and output schema, generated
+//! from the same definitions clap parses) and `schema` (JSON Schemas of the outputs, generated
+//! from the output types).
+
+use crate::out::{Fail, line, print_json, schema as schema_name};
+use crate::{Cli, Global, cmd};
+use clap::{Args, CommandFactory};
+use schemars::{JsonSchema, Schema, schema_for};
+use serde::Serialize;
+
+/// What each command is, beyond its flags.
+pub struct CmdMeta {
+    pub name: &'static str,
+    pub category: &'static str,
+    /// Writes files (supports --dry-run; never overwrites inputs without --in-place).
+    pub writes: bool,
+    /// Prints one JSON record per page (JSON Lines) rather than one document per file.
+    pub streams: bool,
+    pub experimental: bool,
+    pub outputs: &'static [&'static str],
+}
+
+const fn m(name: &'static str, category: &'static str, writes: bool, streams: bool, outputs: &'static [&'static str]) -> CmdMeta {
+    CmdMeta { name, category, writes, streams, experimental: false, outputs }
+}
+
+pub const META: &[CmdMeta] = &[
+    m("info", "inspect", false, false, &["info"]),
+    m("outline", "inspect", false, false, &["outline"]),
+    m("links", "inspect", false, false, &["links"]),
+    m("annotations", "inspect", false, false, &["annotations"]),
+    m("forms", "inspect", false, false, &["forms"]),
+    m("attachments", "inspect", true, false, &["attachments"]),
+    m("fonts", "inspect", false, false, &["fonts"]),
+    m("images", "inspect", true, false, &["images"]),
+    m("layers", "inspect", false, false, &["layers"]),
+    m("text", "text", false, true, &["text"]),
+    m("words", "text", false, true, &["words"]),
+    m("chars", "text", false, true, &["chars"]),
+    m("search", "text", false, false, &["search"]),
+    m("grep", "text", false, true, &["grep"]),
+    m("ocr", "text", false, true, &["ocr"]),
+    m("render", "render", true, false, &["render"]),
+    m("diff", "render", true, false, &["diff"]),
+    m("textdiff", "text", false, false, &["textdiff"]),
+    m("split", "transform", true, false, &["write"]),
+    m("merge", "transform", true, false, &["write"]),
+    m("pages", "transform", true, false, &["write"]),
+    m("rotate", "transform", true, false, &["write"]),
+    m("crop", "transform", true, false, &["write"]),
+    m("compress", "transform", true, false, &["write"]),
+    m("optimize", "transform", true, false, &["write"]),
+    m("decrypt", "transform", true, false, &["write"]),
+    m("encrypt", "transform", true, false, &["write"]),
+    m("metadata", "transform", true, false, &["metadata", "write"]),
+    m("stamp", "transform", true, false, &["write"]),
+    m("number", "transform", true, false, &["write"]),
+    m("images-to-pdf", "transform", true, false, &["write"]),
+    CmdMeta { name: "redact", category: "transform", writes: true, streams: false, experimental: true, outputs: &["write"] },
+    m("commands", "agent", false, false, &["commands"]),
+    m("schema", "agent", false, false, &[]),
+    m("batch", "agent", false, true, &["batch"]),
+    m("mcp", "agent", false, false, &[]),
+];
+
+pub fn meta(name: &str) -> Option<&'static CmdMeta> {
+    META.iter().find(|m| m.name == name)
+}
+
+/// The JSON Schema of an output, by short name (`info`) or full name (`reader.info/1`).
+pub fn schema_of(name: &str) -> Option<Schema> {
+    let short = name.strip_prefix("reader.").unwrap_or(name);
+    let short = short.split('/').next().unwrap_or(short);
+    Some(match short {
+        "info" => schema_for!(cmd::info::Info),
+        "outline" => schema_for!(cmd::inspect::OutlineDoc),
+        "links" => schema_for!(cmd::inspect::LinksDoc),
+        "annotations" => schema_for!(cmd::inspect::AnnotationsDoc),
+        "forms" => schema_for!(cmd::inspect::FormsDoc),
+        "attachments" => schema_for!(cmd::inspect::AttachmentsDoc),
+        "fonts" => schema_for!(cmd::inspect::FontsDoc),
+        "layers" => schema_for!(cmd::inspect::LayersDoc),
+        "images" => schema_for!(cmd::images::ImagesDoc),
+        "text" => schema_for!(cmd::text::PageText),
+        "words" => schema_for!(cmd::text::PageWords),
+        "chars" => schema_for!(cmd::text::PageChars),
+        "search" => schema_for!(cmd::search::SearchResult),
+        "grep" => schema_for!(cmd::search::GrepLine),
+        "ocr" => schema_for!(cmd::ocr::PageOcr),
+        "render" => schema_for!(cmd::render::Rendered),
+        "write" => schema_for!(crate::write::WriteReport),
+        "error" => schema_for!(ErrorSchema),
+        "batch" => schema_for!(crate::batch::BatchResult),
+        "commands" => schema_for!(CommandsDoc),
+        _ => return extra_schema(short),
+    })
+}
+
+fn extra_schema(short: &str) -> Option<Schema> {
+    Some(match short {
+        "diff" => schema_for!(cmd::diff::DiffDoc),
+        "textdiff" => schema_for!(cmd::diff::TextdiffDoc),
+        "metadata" => schema_for!(cmd::edit::MetadataDoc),
+        _ => return None,
+    })
+}
+
+/// Every schema name the CLI emits.
+pub const SCHEMAS: &[&str] = &[
+    "info", "outline", "links", "annotations", "forms", "attachments", "fonts", "layers", "images", "text", "words", "chars", "search", "grep", "ocr", "render", "diff",
+    "textdiff", "write", "metadata", "batch", "commands", "error",
+];
+
+/// `reader.error/1`, on stderr.
+#[derive(Serialize, JsonSchema)]
+#[allow(dead_code)]
+struct ErrorSchema {
+    schema: String,
+    error: ErrorBody,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[allow(dead_code)]
+struct ErrorBody {
+    /// Stable code: `invalid_argument`, `page_out_of_range`, `io`, `invalid_pdf`, `encrypted`, `render_failed`, `unsupported`, `cancelled`, `would_overwrite_input`, `write_failed`.
+    code: String,
+    message: String,
+    /// What to do instead, when there is something to say.
+    hint: Option<String>,
+    /// The input the error is about, in a many-file run.
+    file: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ArgDoc {
+    name: String,
+    /// `positional`, `option` (takes a value) or `flag`.
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    long: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    short: Option<char>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value_name: Option<String>,
+    help: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    required: bool,
+    /// Takes several values (repeat the flag or comma-separate where noted).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    multiple: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    choices: Vec<String>,
+    /// Accepted by every command (before or after the command name).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    global: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    env: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct CommandDoc {
+    name: String,
+    about: String,
+    category: &'static str,
+    writes: bool,
+    streams: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    experimental: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<String>,
+    /// Schemas of what it prints with --json.
+    outputs: Vec<String>,
+    args: Vec<ArgDoc>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ExitDoc {
+    exit: u8,
+    codes: Vec<&'static str>,
+    meaning: &'static str,
+}
+
+/// `reader.commands/1`
+#[derive(Serialize, JsonSchema)]
+pub struct CommandsDoc {
+    schema: String,
+    name: String,
+    version: String,
+    commands: Vec<CommandDoc>,
+    exit_codes: Vec<ExitDoc>,
+}
+
+fn arg_doc(a: &clap::Arg) -> ArgDoc {
+    let positional = a.is_positional();
+    let takes = a.get_action().takes_values();
+    let multiple = matches!(a.get_action(), clap::ArgAction::Append) || a.get_num_args().is_some_and(|n| n.max_values() > 1) || a.get_value_delimiter().is_some();
+    let defaults: Vec<String> = a.get_default_values().iter().map(|v| v.to_string_lossy().into_owned()).collect();
+    ArgDoc {
+        name: a.get_id().to_string(),
+        kind: if positional { "positional" } else if takes { "option" } else { "flag" },
+        long: a.get_long().map(String::from),
+        short: a.get_short(),
+        value_name: a.get_value_names().and_then(|v| v.first()).map(|s| s.to_string()),
+        help: a.get_help().map(|h| h.to_string()).unwrap_or_default(),
+        required: a.is_required_set(),
+        multiple,
+        default: (!defaults.is_empty() && takes).then(|| defaults.join(",")),
+        choices: if takes { a.get_possible_values().iter().filter(|v| !v.is_hide_set()).map(|v| v.get_name().to_string()).collect() } else { vec![] },
+        global: a.is_global_set(),
+        env: a.get_env().map(|e| e.to_string_lossy().into_owned()),
+    }
+}
+
+pub fn commands_doc() -> CommandsDoc {
+    let mut root = Cli::command();
+    root.build();
+    let commands = root
+        .get_subcommands()
+        .filter(|c| c.get_name() != "help")
+        .map(|c| {
+            let me = meta(c.get_name());
+            CommandDoc {
+                name: c.get_name().to_string(),
+                about: c.get_about().map(|s| s.to_string()).unwrap_or_default(),
+                category: me.map_or("other", |m| m.category),
+                writes: me.is_some_and(|m| m.writes),
+                streams: me.is_some_and(|m| m.streams),
+                experimental: me.is_some_and(|m| m.experimental),
+                aliases: c.get_visible_aliases().map(String::from).collect(),
+                outputs: me.map(|m| m.outputs.iter().map(|o| schema_name(o)).collect()).unwrap_or_default(),
+                args: c.get_arguments().filter(|a| !matches!(a.get_id().as_str(), "help" | "version") && !a.is_hide_set()).map(arg_doc).collect(),
+            }
+        })
+        .collect();
+    CommandsDoc {
+        schema: schema_name("commands"),
+        name: root.get_name().to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        commands,
+        exit_codes: vec![
+            ExitDoc { exit: 0, codes: vec![], meaning: "success (also when stdout's reader goes away, as with | head)" },
+            ExitDoc { exit: 1, codes: vec!["no_match", "different"], meaning: "grep found nothing; diff and textdiff found differences" },
+            ExitDoc { exit: 2, codes: vec!["invalid_argument", "page_out_of_range", "would_overwrite_input"], meaning: "bad arguments" },
+            ExitDoc { exit: 3, codes: vec!["io"], meaning: "reading or writing a file failed" },
+            ExitDoc { exit: 4, codes: vec!["invalid_pdf"], meaning: "not a PDF the engine can read" },
+            ExitDoc { exit: 5, codes: vec!["encrypted"], meaning: "password missing or wrong" },
+            ExitDoc { exit: 6, codes: vec!["render_failed", "unsupported", "cancelled", "write_failed"], meaning: "the operation failed" },
+        ],
+    }
+}
+
+#[derive(Args, Debug)]
+pub struct CommandsArgs {}
+
+pub fn commands(_: &CommandsArgs, g: &Global) -> Result<(), Fail> {
+    let doc = commands_doc();
+    if g.json {
+        return print_json(&doc);
+    }
+    let mut cat = "";
+    for c in &doc.commands {
+        if c.category != cat {
+            cat = c.category;
+            line(format!("{cat}:"))?;
+        }
+        line(format!("  {:<14} {}{}", c.name, if c.experimental { "[experimental] " } else { "" }, c.about))?;
+    }
+    Ok(())
+}
+
+#[derive(Args, Debug)]
+pub struct SchemaArgs {
+    /// A command (`info`) or schema name (`reader.info/1`). Omit with --all.
+    pub name: Option<String>,
+    /// Every schema, as one object keyed by schema name.
+    #[arg(long, conflicts_with = "name")]
+    pub all: bool,
+}
+
+pub fn schema(a: &SchemaArgs, _g: &Global) -> Result<(), Fail> {
+    if a.all {
+        let mut m = serde_json::Map::new();
+        for s in SCHEMAS {
+            if let Some(sc) = schema_of(s) {
+                m.insert(schema_name(s), serde_json::to_value(sc).unwrap_or_default());
+            }
+        }
+        return print_json(&m);
+    }
+    let name = a.name.as_deref().ok_or_else(|| Fail::usage("name a command or schema, or pass --all"))?;
+    // A command name maps to its outputs.
+    if let Some(me) = meta(name)
+        && !me.outputs.is_empty()
+    {
+        if me.outputs.len() == 1 {
+            return print_json(&schema_of(me.outputs[0]).expect("registered"));
+        }
+        let mut m = serde_json::Map::new();
+        for o in me.outputs {
+            m.insert(schema_name(o), serde_json::to_value(schema_of(o).expect("registered")).unwrap_or_default());
+        }
+        return print_json(&m);
+    }
+    match schema_of(name) {
+        Some(s) => print_json(&s),
+        None => Err(Fail::usage(format!("no schema called `{name}`")).hint(format!("schemas: {}", SCHEMAS.join(", ")))),
+    }
+}

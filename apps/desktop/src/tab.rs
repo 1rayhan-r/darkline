@@ -188,6 +188,37 @@ impl Tab {
         })
     }
 
+    /// The document's exact page sizes replace provisional ones: re-lay out, keeping the page
+    /// at the top of the view where it is (most long documents have one page size, so nothing
+    /// moves but the scroll bar).
+    pub fn set_sizes(&mut self, sizes: std::sync::Arc<Vec<reader_core::Size>>, viewport: [f32; 2], scale: f32) {
+        if sizes.len() != self.layout.len() && self.layout.len() != 0 {
+            // The tree had fewer pages than its count promised: start from the top.
+            self.layout = Layout::new(sizes, self.layout.zoom.max(MIN_ZOOM), viewport[0].max(1.0), scale);
+            self.apply_scroll(viewport, scale);
+            return;
+        }
+        if !self.placed {
+            self.layout = Layout::new(sizes, 1.0, viewport[0].max(1.0), scale);
+            return;
+        }
+        let l = &self.layout;
+        let y = self.scroll[1];
+        let p = l.tops.partition_point(|t| *t <= y).saturating_sub(1).min(l.len().saturating_sub(1));
+        let frac = (y - l.tops[p]) / (l.sizes[p].h * l.zoom + GAP);
+        let zoom = l.zoom;
+        self.layout = Layout::new(sizes, zoom, viewport[0], scale);
+        if let Some(z) = self.fit_zoom(self.fit, viewport)
+            && self.fit != Fit::None
+            && (z - zoom).abs() > 1e-4
+        {
+            self.layout = Layout::new(self.layout.sizes.clone(), z, viewport[0], scale);
+        }
+        let l = &self.layout;
+        self.scroll[1] = l.tops[p] + frac * (l.sizes[p].h * l.zoom + GAP);
+        self.apply_scroll(viewport, scale);
+    }
+
     /// Clamp the scroll to the content and push it to the live offset, on whole device pixels.
     pub fn apply_scroll(&mut self, viewport: [f32; 2], scale: f32) {
         let maxx = (self.layout.width - viewport[0]).max(0.0);

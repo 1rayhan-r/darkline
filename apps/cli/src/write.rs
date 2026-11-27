@@ -1,0 +1,154 @@
+//! Writing PDFs safely: never over an input unless `--in-place`, always atomically (a temporary
+//! file in the target directory, synced, then renamed), checked by re-opening the result, and
+//! not at all with `--dry-run`.
+
+use crate::out::{Fail, emit, line, print_json, schema};
+use clap::Args;
+use schemars::JsonSchema;
+use serde::Serialize;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+#[derive(Args, Clone, Debug, Default)]
+pub struct WriteOpts {
+    /// Output file; `-` writes the PDF to stdout.
+    #[arg(short, long, value_name = "PATH")]
+    pub output: Option<String>,
+    /// Replace the input file (atomically). Without it, an output path naming an input is refused.
+    #[arg(long, conflicts_with = "output")]
+    pub in_place: bool,
+    /// Do all the work and report what would be written, but write nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+/// One file written (or that would be).
+#[derive(Serialize, JsonSchema, Clone, Debug)]
+pub struct Written {
+    pub path: String,
+    pub bytes: u64,
+    pub pages: usize,
+    /// 1-based pages of the inputs it holds, when it holds a selection of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_pages: Option<Vec<usize>>,
+}
+
+/// The result of a writing command.
+#[derive(Serialize, JsonSchema)]
+pub struct WriteReport {
+    pub schema: String,
+    pub command: String,
+    pub inputs: Vec<String>,
+    pub outputs: Vec<Written>,
+    /// Nothing was written (`--dry-run`).
+    pub dry_run: bool,
+    /// Command-specific details (savings for `compress`, the fields set by `metadata set`...).
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    pub details: serde_json::Value,
+    /// Notes worth reading: what was dropped or couldn't be kept.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+impl WriteOpts {
+    /// Where the single output goes: `--output`, the input with `--in-place`, or an error.
+    pub fn target(&self, input: &str, inputs: &[String]) -> Result<String, Fail> {
+        if self.in_place {
+            if input == "-" {
+                return Err(Fail::usage("--in-place needs a file, not stdin"));
+            }
+            return Ok(input.to_string());
+        }
+        let out = self.output.clone().ok_or_else(|| Fail::usage("say where to write: -o OUT.pdf (or -o - for stdout, or --in-place)"))?;
+        check_not_input(&out, inputs)?;
+        Ok(out)
+    }
+}
+
+pub fn check_not_input(out: &str, inputs: &[String]) -> Result<(), Fail> {
+    if out == "-" {
+        return Ok(());
+    }
+    for i in inputs.iter().filter(|i| *i != "-") {
+        if same_file(Path::new(out), Path::new(i)) {
+            return Err(Fail::new("would_overwrite_input", 2, format!("{out} is an input file")).hint("write somewhere else, or pass --in-place to replace the input"));
+        }
+    }
+    Ok(())
+}
+
+/// Check that `bytes` is a PDF reader-core opens with `expect` pages (when given).
+pub fn verify(bytes: &[u8], expect: Option<usize>, password: Option<&str>) -> Result<usize, Fail> {
+    let doc = reader_core::Document::from_bytes(bytes.to_vec(), password)
+        .map_err(|e| Fail::new("write_failed", 6, format!("the written PDF doesn't re-open: {}", e.message)).hint("this is a bug; please report it with the input file"))?;
+    let n = doc.page_count();
+    if let Some(e) = expect
+        && e != n
+    {
+        return Err(Fail::new("write_failed", 6, format!("the written PDF has {n} pages, expected {e}")));
+    }
+    Ok(n)
+}
+
+/// Write `bytes` to `path` atomically (or to stdout for `-`).
+pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), Fail> {
+    if path == "-" {
+        return emit(bytes);
+    }
+    let target = PathBuf::from(path);
+    let dir = target.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    if !dir.is_dir() {
+        return Err(Fail::io(format!("{}: the directory doesn't exist", dir.display())).hint("create it first"));
+    }
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "out.pdf".into());
+    let tmp = dir.join(format!(".{name}.{}-{}.tmp", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let res = (|| -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        // Keep the permissions of a file being replaced.
+        if let Ok(meta) = std::fs::metadata(&target) {
+            let _ = std::fs::set_permissions(&tmp, meta.permissions());
+        }
+        std::fs::rename(&tmp, &target)
+    })();
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(Fail::io(format!("{path}: {e}")));
+    }
+    Ok(())
+}
+
+/// Print a write report: JSON, or a line per output.
+pub fn report(r: WriteReport, json: bool) -> Result<(), Fail> {
+    if r.outputs.iter().any(|o| o.path == "-") && !r.dry_run {
+        // The PDF went to stdout; the report goes to stderr so it doesn't corrupt it.
+        crate::out::note(serde_json::to_string(&r).unwrap_or_default());
+        return Ok(());
+    }
+    if json {
+        return print_json(&r);
+    }
+    for o in &r.outputs {
+        let verb = if r.dry_run { "would write" } else { "wrote" };
+        line(format!("{verb} {} ({} pages, {} bytes)", o.path, o.pages, o.bytes))?;
+    }
+    for w in &r.warnings {
+        crate::out::note(format!("warning: {w}"));
+    }
+    Ok(())
+}
+
+impl WriteReport {
+    pub fn new(command: &str, inputs: Vec<String>, dry_run: bool) -> Self {
+        Self { schema: schema("write"), command: command.into(), inputs, outputs: vec![], dry_run, details: serde_json::Value::Null, warnings: vec![] }
+    }
+}

@@ -1,12 +1,34 @@
-//! Find text on a page: case- and whitespace-insensitive by default, across line breaks.
+//! Find text: case-, diacritic- and whitespace-insensitive by default, across line breaks and
+//! hyphenation, with whole-word and regular-expression modes.
+//!
+//! Every page is searched as one normalised string (its *search text*): whitespace collapsed to
+//! single spaces, lines joined by a space (none between CJK characters, none after a hyphen that
+//! splits a word), each character expanded to its compatibility decomposition (NFKD: ligatures,
+//! full-width forms, precomposed accents become base letter plus mark; Hangul stays composed),
+//! curly quotes and dash variants folded to ASCII, then lower-cased. The same steps turn a query
+//! into a needle, so a match is a plain substring match. Case-sensitive search compares the
+//! characters before lower-casing (kept as a short list of exceptions); diacritic-insensitive
+//! search drops combining marks from both sides.
+//!
+//! `TextPage::find` is the direct, per-page search; `Document::find` searches a whole document
+//! through the text index (`text_index.rs`). Both use this module's normalisation and matching,
+//! so they find the same hits.
 
+use crate::error::{Error, ErrorKind, Result};
 use crate::geom::Rect;
-use crate::text::TextPage;
+use crate::text::{TextPage, is_cjk};
+use memchr::memmem;
+use std::sync::Arc;
+use unicode_normalization::char::{decompose_compatible, is_combining_mark};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SearchOptions {
     pub case_sensitive: bool,
     pub whole_word: bool,
+    /// Match letters regardless of accents and other combining marks ("cafe" finds "café").
+    pub ignore_diacritics: bool,
+    /// The query is a regular expression (`regex` crate syntax) over the page's search text.
+    pub regex: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,72 +42,655 @@ pub struct SearchHit {
     pub rects: Vec<Rect>,
 }
 
-fn fold(c: char, case_sensitive: bool) -> char {
-    if case_sensitive { c } else { c.to_lowercase().next().unwrap_or(c) }
+/// A match as a byte range of the page's search text. Compact (8 bytes) so a search can keep
+/// many; `Document::resolve_matches` turns it into caret positions and rectangles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TextMatch {
+    pub start: u32,
+    pub end: u32,
+}
+
+// ---- Normalisation ----
+
+/// Hangul syllables stay composed: decomposing them would triple Korean text for no gain
+/// (queries typed with an IME are composed too).
+fn is_hangul_syllable(c: char) -> bool {
+    matches!(c as u32, 0xAC00..=0xD7A3)
+}
+
+/// The search form of one character, before lower-casing: zero or more characters.
+#[inline]
+pub(crate) fn expand(c: char, mut out: impl FnMut(char)) {
+    if c.is_ascii() {
+        out(c);
+        return;
+    }
+    match c {
+        // Invisible: soft hyphen, zero-width spaces and joiners, word joiner, BOM.
+        '\u{00AD}' | '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}' => {}
+        '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' | '\u{2032}' | '\u{02BC}' => out('\''),
+        '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{201F}' | '\u{2033}' => out('"'),
+        '\u{2010}'..='\u{2015}' | '\u{2212}' => out('-'),
+        _ if is_hangul_syllable(c) => out(c),
+        _ => decompose_compatible(c, out),
+    }
+}
+
+/// Lower-case one character when it maps to exactly one character (simple case folding);
+/// final sigma folds to sigma.
+#[inline]
+pub(crate) fn fold(c: char) -> char {
+    if c.is_ascii() {
+        return c.to_ascii_lowercase();
+    }
+    if c == 'ς' {
+        return 'σ';
+    }
+    let mut l = c.to_lowercase();
+    match (l.next(), l.next()) {
+        (Some(x), None) => x,
+        _ => c,
+    }
+}
+
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || is_combining_mark(c)
+}
+
+fn is_hyphen(c: char) -> bool {
+    matches!(c, '-' | '\u{00AD}' | '\u{2010}' | '\u{2011}')
+}
+
+/// Walk a page's search text: `emit(c, caret)` gets each character (expanded, not yet
+/// lower-cased) and the caret index of the page character it came from.
+pub(crate) fn walk_page(tp: &TextPage, mut emit: impl FnMut(char, usize)) {
+    let chars = &tp.chars;
+    let mut any = false;
+    // A space waiting to be emitted (collapsed whitespace, a line join) and its caret.
+    let mut space: Option<usize> = None;
+    let mut last = ' ';
+    let mut join = false;
+    for (li, line) in tp.lines.iter().enumerate() {
+        let r = line.chars.clone();
+        if r.is_empty() {
+            continue;
+        }
+        // Where the line's text ends, without trailing whitespace and, when the line splits a
+        // word, without its hyphen.
+        let mut end = r.end;
+        while end > r.start && chars[end - 1].c.is_whitespace() {
+            end -= 1;
+        }
+        let mut hyphenated = line.hyphenated;
+        if end > r.start && is_hyphen(chars[end - 1].c) {
+            // OCR marks its lines; for the PDF's own text, a hyphen right after a letter with a
+            // lower-case letter starting the next line splits a word. A soft hyphen always does.
+            let next_first = tp.lines.get(li + 1).and_then(|n| chars[n.chars.clone()].iter().map(|c| c.c).find(|c| !c.is_whitespace()));
+            let before = end - 1 > r.start && chars[end - 2].c.is_alphabetic();
+            let soft = chars[end - 1].c == '\u{00AD}';
+            hyphenated |= soft || (before && next_first.is_some_and(|c| c.is_lowercase()));
+            if hyphenated {
+                end -= 1;
+            }
+        } else {
+            hyphenated = false;
+        }
+        if any && !join {
+            // Lines join with a space, except between two CJK characters.
+            let first = chars[r.clone()].iter().map(|c| c.c).find(|c| !c.is_whitespace());
+            if !(is_cjk(last) && first.is_some_and(is_cjk)) {
+                space.get_or_insert(r.start);
+            }
+        }
+        join = hyphenated;
+        for (i, ch) in chars.iter().enumerate().take(end).skip(r.start) {
+            expand(ch.c, |e| {
+                if e.is_whitespace() {
+                    if any {
+                        space.get_or_insert(i);
+                    }
+                } else {
+                    if let Some(s) = space.take() {
+                        emit(' ', s);
+                    }
+                    emit(e, i);
+                    last = e;
+                    any = true;
+                }
+            });
+        }
+    }
+}
+
+/// A query's search form: expanded characters, whitespace collapsed and trimmed.
+fn query_chars(q: &str) -> Vec<char> {
+    let mut v = Vec::with_capacity(q.len());
+    let mut space = false;
+    for c in q.chars() {
+        expand(c, |e| {
+            if e.is_whitespace() {
+                space = !v.is_empty();
+            } else {
+                if space {
+                    v.push(' ');
+                    space = false;
+                }
+                v.push(e);
+            }
+        });
+    }
+    v
+}
+
+// ---- A page's search text, compactly ----
+
+/// A page's search text: lower-cased UTF-8, plus the characters whose case differs (for
+/// case-sensitive search). About one byte per character for Latin text.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PageText {
+    pub text: Box<str>,
+    /// Varints: `delta << 1 | 1` for an ASCII capital (the original is the folded letter
+    /// upper-cased), `delta << 1` followed by the original character otherwise. `delta` is the
+    /// byte offset in `text` from the previous exception.
+    pub case: Box<[u8]>,
+    /// The text has combining marks (diacritic-insensitive search needs a filtered view).
+    pub marks: bool,
+    /// Includes OCR words (not saved with the index: they belong to this session).
+    pub ocr: bool,
+}
+
+fn put_varint(out: &mut Vec<u8>, mut v: u32) {
+    while v >= 0x80 {
+        out.push((v as u8) | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
+}
+
+fn get_varint(b: &[u8], i: &mut usize) -> u32 {
+    let mut v = 0u32;
+    let mut shift = 0;
+    while let Some(&x) = b.get(*i) {
+        *i += 1;
+        v |= ((x & 0x7F) as u32) << shift;
+        if x < 0x80 {
+            break;
+        }
+        shift += 7;
+    }
+    v
+}
+
+impl PageText {
+    pub fn build(tp: &TextPage) -> PageText {
+        let mut text = String::with_capacity(tp.chars.len() + tp.lines.len());
+        let mut case = Vec::new();
+        let mut prev = 0u32;
+        let mut marks = false;
+        walk_page(tp, |c, _| {
+            let f = fold(c);
+            if f != c {
+                let at = text.len() as u32;
+                let delta = at - prev;
+                prev = at;
+                if c.is_ascii_uppercase() {
+                    put_varint(&mut case, delta << 1 | 1);
+                } else {
+                    put_varint(&mut case, delta << 1);
+                    put_varint(&mut case, c as u32);
+                }
+            }
+            marks |= !f.is_ascii() && is_combining_mark(f);
+            text.push(f);
+        });
+        PageText { text: text.into_boxed_str(), case: case.into_boxed_slice(), marks, ocr: tp.source != crate::text::TextSource::Pdf }
+    }
+
+    /// Heap bytes held.
+    pub fn bytes(&self) -> usize {
+        self.text.len() + self.case.len()
+    }
+
+    /// The case exceptions as (byte offset, original character), sorted.
+    fn exceptions(&self) -> Vec<(u32, char)> {
+        let mut out = Vec::new();
+        let (mut i, mut at) = (0, 0u32);
+        while i < self.case.len() {
+            let v = get_varint(&self.case, &mut i);
+            at += v >> 1;
+            let c = if v & 1 == 1 {
+                self.text[at as usize..].chars().next().map_or(' ', |c| c.to_ascii_uppercase())
+            } else {
+                char::from_u32(get_varint(&self.case, &mut i)).unwrap_or(' ')
+            };
+            out.push((at, c));
+        }
+        out
+    }
+}
+
+/// The character before lower-casing at byte offset `at` of the search text.
+fn original_at(exc: &[(u32, char)], at: u32, folded: char) -> char {
+    match exc.binary_search_by_key(&at, |e| e.0) {
+        Ok(i) => exc[i].1,
+        Err(_) => folded,
+    }
+}
+
+// ---- Compiled queries ----
+
+#[allow(clippy::large_enum_variant)]
+enum Kind {
+    Literal {
+        finder: memmem::Finder<'static>,
+        /// The needle before lower-casing (for case-sensitive checks).
+        original: Vec<char>,
+        len: usize,
+    },
+    Regex(regex::Regex),
+}
+
+struct QueryInner {
+    text: String,
+    opts: SearchOptions,
+    /// The lower-cased needle (literal queries), for refinement checks.
+    needle: String,
+    original: String,
+    kind: Kind,
+}
+
+/// A compiled query. Cheap to clone and share between threads.
+#[derive(Clone)]
+pub struct Query(Arc<QueryInner>);
+
+impl std::fmt::Debug for Query {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Query({:?}, {:?})", self.0.text, self.0.opts)
+    }
+}
+
+impl Query {
+    /// Compile `text`. Fails with `invalid_argument` for an empty query or a bad regular
+    /// expression.
+    pub fn new(text: &str, opts: SearchOptions) -> Result<Query> {
+        let keep = |c: &char| !(opts.ignore_diacritics && is_combining_mark(*c));
+        let (needle, original, kind) = if opts.regex {
+            // Decompose the pattern's own characters the way the text is.
+            let mut pat = String::with_capacity(text.len());
+            for c in text.chars() {
+                expand(c, |e| {
+                    if keep(&e) {
+                        pat.push(e)
+                    }
+                });
+            }
+            let re = regex::RegexBuilder::new(&pat)
+                .case_insensitive(!opts.case_sensitive)
+                .size_limit(32 << 20)
+                .build()
+                .map_err(|e| Error::new(ErrorKind::InvalidArgument, format!("invalid regular expression: {e}")))?;
+            (String::new(), pat, Kind::Regex(re))
+        } else {
+            let original: Vec<char> = query_chars(text).into_iter().filter(keep).collect();
+            let needle: String = original.iter().map(|c| fold(*c)).collect();
+            let finder = memmem::Finder::new(needle.as_bytes()).into_owned();
+            let len = needle.len();
+            (needle, original.iter().collect::<String>(), Kind::Literal { finder, original, len })
+        };
+        if (opts.regex && text.is_empty()) || (!opts.regex && needle.is_empty()) {
+            return Err(Error::new(ErrorKind::InvalidArgument, "the query is empty"));
+        }
+        Ok(Query(Arc::new(QueryInner { text: text.to_string(), opts, needle, original, kind })))
+    }
+
+    pub fn text(&self) -> &str {
+        &self.0.text
+    }
+    pub fn options(&self) -> SearchOptions {
+        self.0.opts
+    }
+
+    /// Whether every page with a match of `self` also has a match of `prev`, so a search for
+    /// `self` only needs the pages where `prev` matched: the same options, both literal, and the
+    /// needle contains the previous one (as a prefix ending at a word boundary for whole-word
+    /// search).
+    pub fn narrows(&self, prev: &Query) -> bool {
+        let (a, b) = (&self.0, &prev.0);
+        if a.opts != b.opts || a.opts.regex {
+            return false;
+        }
+        let (new, old) = if a.opts.case_sensitive { (&a.original, &b.original) } else { (&a.needle, &b.needle) };
+        if a.opts.whole_word {
+            new.starts_with(old.as_str()) && new[old.len()..].chars().next().is_none_or(|c| !is_word(c))
+        } else {
+            new.contains(old.as_str())
+        }
+    }
+
+    /// Find matches in a page's search text: pushes up to `limit` of them to `out` and returns
+    /// how many there are in all.
+    pub(crate) fn find_in(&self, page: &PageText, scratch: &mut Scratch, out: &mut Vec<TextMatch>, limit: usize) -> usize {
+        let q = &*self.0;
+        let opts = q.opts;
+        let full: &str = &page.text;
+        // The text searched: the page's, a view without marks, or for case-sensitive regular
+        // expressions the original case; `map` takes a view byte offset back to the page text.
+        let filter = opts.ignore_diacritics && page.marks;
+        let need_exc = opts.case_sensitive && !page.case.is_empty();
+        let regex_view = matches!(q.kind, Kind::Regex(_)) && need_exc;
+        let exc = if need_exc { page.exceptions() } else { Vec::new() };
+        let mapped = filter || regex_view;
+        if mapped {
+            scratch.view.clear();
+            scratch.map.clear();
+            for (b, c) in full.char_indices() {
+                if filter && is_combining_mark(c) {
+                    continue;
+                }
+                let c = if regex_view { original_at(&exc, b as u32, c) } else { c };
+                for _ in 0..c.len_utf8() {
+                    scratch.map.push(b as u32);
+                }
+                scratch.view.push(c);
+            }
+            scratch.map.push(full.len() as u32);
+        }
+        let hay: &str = if mapped { &scratch.view } else { full };
+        let map = &scratch.map;
+        let back = |i: usize| -> u32 { if mapped { map[i] } else { i as u32 } };
+        let hb = hay.as_bytes();
+        // Boundary rules: whole words, and no match ending inside a letter's marks.
+        let ok_bounds = |s: usize, e: usize| -> bool {
+            let after = hay[e..].chars().next();
+            if !opts.ignore_diacritics && after.is_some_and(is_combining_mark) {
+                return false;
+            }
+            if opts.whole_word {
+                let before = hay[..s].chars().next_back();
+                if before.is_some_and(is_word) || after.is_some_and(is_word) {
+                    return false;
+                }
+            }
+            true
+        };
+        let mut count = 0;
+        let mut push = |s: usize, e: usize| {
+            if count < limit {
+                out.push(TextMatch { start: back(s), end: back(e) });
+            }
+            count += 1;
+        };
+        match &q.kind {
+            Kind::Literal { finder, original, len } => {
+                let mut pos = 0;
+                while pos + len <= hb.len() {
+                    let Some(i) = finder.find(&hb[pos..]) else { break };
+                    let s = pos + i;
+                    let e = s + len;
+                    let case_ok = !need_exc
+                        || hay[s..e].char_indices().zip(original).all(|((b, c), o)| original_at(&exc, back(s + b), c) == *o);
+                    if case_ok && ok_bounds(s, e) {
+                        push(s, e);
+                        pos = e;
+                    } else {
+                        pos = s + hay[s..].chars().next().map_or(1, |c| c.len_utf8());
+                    }
+                }
+            }
+            Kind::Regex(re) => {
+                for m in re.find_iter(hay) {
+                    if m.start() < m.end() && ok_bounds(m.start(), m.end()) {
+                        push(m.start(), m.end());
+                    }
+                }
+            }
+        }
+        count
+    }
+}
+
+/// Per-thread buffers for `Query::find_in`.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    view: String,
+    map: Vec<u32>,
+}
+
+/// Caret ranges for matches in `tp`'s search text.
+pub(crate) fn caret_ranges(tp: &TextPage, matches: &[TextMatch]) -> Vec<(usize, usize)> {
+    if matches.is_empty() {
+        return Vec::new();
+    }
+    // (byte offset in the search text, caret) per character.
+    let mut at: Vec<(u32, u32)> = Vec::with_capacity(tp.chars.len() + 8);
+    let mut len = 0u32;
+    walk_page(tp, |c, caret| {
+        at.push((len, caret as u32));
+        len += fold(c).len_utf8() as u32;
+    });
+    let index_of = |b: u32| match at.binary_search_by_key(&b, |x| x.0) {
+        Ok(i) => i,
+        Err(i) => i.saturating_sub(1),
+    };
+    matches
+        .iter()
+        .filter(|m| !at.is_empty() && m.start < len && m.start < m.end)
+        .map(|m| {
+            let a = at[index_of(m.start)].1 as usize;
+            let b = at[index_of(m.end.min(len) - 1)].1 as usize + 1;
+            (a, b.max(a + 1))
+        })
+        .collect()
 }
 
 impl TextPage {
-    /// All matches of `query` on this page, in reading order.
+    /// All matches of `query` on this page, in reading order (nothing for an empty query or a
+    /// bad regular expression). To search a whole document use `Document::find`.
     pub fn find(&self, query: &str, opts: SearchOptions) -> Vec<SearchHit> {
-        let needle: Vec<char> = {
-            let mut v = Vec::new();
-            for w in query.split_whitespace() {
-                if !v.is_empty() {
-                    v.push(' ');
-                }
-                v.extend(w.chars().map(|c| fold(c, opts.case_sensitive)));
+        let Ok(q) = Query::new(query, opts) else { return Vec::new() };
+        self.find_query(&q)
+    }
+
+    /// `TextPage::find` with a compiled query.
+    pub fn find_query(&self, q: &Query) -> Vec<SearchHit> {
+        let pt = PageText::build(self);
+        let mut m = Vec::new();
+        q.find_in(&pt, &mut Scratch::default(), &mut m, usize::MAX);
+        self.hits_for(&m)
+    }
+
+    /// Hits with caret ranges and rectangles for matches in this page's search text.
+    pub fn hits_for(&self, matches: &[TextMatch]) -> Vec<SearchHit> {
+        caret_ranges(self, matches)
+            .into_iter()
+            .map(|(start, end)| SearchHit { page: self.page, start, end, rects: self.range_rects(start..end) })
+            .collect()
+    }
+
+    /// The page's search text (normalised and lower-cased; matches are byte ranges of it).
+    pub fn search_text(&self) -> String {
+        PageText::build(self).text.into()
+    }
+}
+
+/// Pages in search order from `start`: forward to the end, then from the first page back to
+/// `start` (the order "next match" walks).
+pub fn pages_from(start: usize, n: usize) -> impl Iterator<Item = usize> {
+    let s = if n == 0 { 0 } else { start.min(n - 1) };
+    (s..n).chain(0..s)
+}
+
+/// Pages outward from `start`: start, start+1, start-1, start+2, ...
+pub fn pages_outward(start: usize, n: usize) -> impl Iterator<Item = usize> {
+    let s = if n == 0 { 0 } else { start.min(n - 1) } as isize;
+    (0..2 * n as isize).filter_map(move |k| {
+        let d = (k + 1) / 2;
+        let p = if k % 2 == 1 { s + d } else { s - d };
+        (0..n as isize).contains(&p).then_some(p as usize)
+    })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::RawGlyph;
+    use crate::geom::{Point, Quad, Size};
+
+    /// A page with one line per string, glyphs left to right (right to left for lines that
+    /// start with a right-to-left letter, as a PDF would draw them).
+    fn page(lines: &[&str]) -> TextPage {
+        let mut glyphs = Vec::new();
+        for (l, s) in lines.iter().enumerate() {
+            let y = 20.0 + 14.0 * l as f32;
+            let chars: Vec<char> = s.chars().collect();
+            let rtl = chars.first().is_some_and(|c| matches!(*c as u32, 0x0590..=0x08FF));
+            for (i, c) in chars.iter().enumerate() {
+                let x = if rtl { 500.0 - 6.0 * (i + 1) as f32 } else { 10.0 + 6.0 * i as f32 };
+                let q = Quad { points: [Point::new(x, y - 9.0), Point::new(x + 6.0, y - 9.0), Point::new(x + 6.0, y + 2.0), Point::new(x, y + 2.0)] };
+                glyphs.push(RawGlyph { text: c.to_string(), quad: q, size: 10.0, invisible: false });
             }
-            v
-        };
-        if needle.is_empty() {
-            return Vec::new();
         }
-        // The page as one string: whitespace collapsed, lines joined by a space; `map` holds
-        // the caret index each folded character came from.
-        let mut hay: Vec<char> = Vec::with_capacity(self.chars.len() + self.lines.len());
-        let mut map: Vec<usize> = Vec::with_capacity(hay.capacity());
-        let mut join = false;
-        for line in &self.lines {
-            if join {
-                // The previous line's word continues here: drop its hyphen, add no space.
-                if hay.last() == Some(&'-') {
-                    hay.pop();
-                    map.pop();
-                }
-            } else if !hay.is_empty() && hay.last() != Some(&' ') {
-                hay.push(' ');
-                map.push(line.chars.start);
-            }
-            join = line.hyphenated;
-            for i in line.chars.clone() {
-                let c = self.chars[i].c;
-                if c.is_whitespace() {
-                    if hay.last() != Some(&' ') {
-                        hay.push(' ');
-                        map.push(i);
-                    }
-                } else {
-                    hay.push(fold(c, opts.case_sensitive));
-                    map.push(i);
-                }
+        TextPage::from_glyphs(0, Size::new(600.0, 800.0), &glyphs)
+    }
+
+    /// Brute force over the page's characters, independent of memmem, case exceptions and views.
+    /// With diacritics ignored, a match covers the marks that follow its last letter.
+    fn naive(tp: &TextPage, query: &str, o: SearchOptions) -> Vec<(usize, usize)> {
+        let mut all: Vec<(char, usize)> = Vec::new();
+        walk_page(tp, |c, caret| all.push((c, caret)));
+        let keep = |c: char| !(o.ignore_diacritics && is_combining_mark(c));
+        // (character, caret, caret after it and any dropped marks that follow)
+        let mut chars: Vec<(char, usize)> = Vec::new();
+        let mut ends: Vec<usize> = Vec::new();
+        for (c, caret) in &all {
+            if keep(*c) {
+                chars.push((*c, *caret));
+                ends.push(caret + 1);
+            } else if let Some(e) = ends.last_mut() {
+                *e = caret + 1;
             }
         }
-        let mut hits = Vec::new();
-        let n = needle.len();
+        let needle: Vec<char> = query_chars(query).into_iter().filter(|c| keep(*c)).collect();
+        let eq = |a: char, b: char| if o.case_sensitive { a == b } else { fold(a) == fold(b) };
+        let word = |c: Option<&(char, usize)>| c.is_some_and(|c| is_word(c.0));
+        let mut out = Vec::new();
         let mut i = 0;
-        while i + n <= hay.len() {
-            if hay[i..i + n] == needle[..] {
-                let word_ok = !opts.whole_word
-                    || ((i == 0 || !hay[i - 1].is_alphanumeric()) && (i + n == hay.len() || !hay[i + n].is_alphanumeric()));
-                if word_ok {
-                    let (start, end) = (map[i], map[i + n - 1] + 1);
-                    hits.push(SearchHit { page: self.page, start, end, rects: self.range_rects(start..end) });
-                    i += n;
-                    continue;
-                }
+        while !needle.is_empty() && i + needle.len() <= chars.len() {
+            let e = i + needle.len();
+            let ok = (0..needle.len()).all(|k| eq(chars[i + k].0, needle[k]))
+                && (o.ignore_diacritics || !chars.get(e).is_some_and(|c| is_combining_mark(c.0)))
+                && (!o.whole_word || (!word(if i > 0 { chars.get(i - 1) } else { None }) && !word(chars.get(e))));
+            if ok {
+                out.push((chars[i].1, ends[e - 1]));
+                i = e;
+            } else {
+                i += 1;
             }
-            i += 1;
         }
-        hits
+        out
+    }
+
+    fn fast(tp: &TextPage, query: &str, o: SearchOptions) -> Vec<(usize, usize)> {
+        tp.find(query, o).into_iter().map(|h| (h.start, h.end)).collect()
+    }
+
+    fn all_opts() -> Vec<SearchOptions> {
+        (0..8).map(|m| SearchOptions { case_sensitive: m & 1 != 0, whole_word: m & 2 != 0, ignore_diacritics: m & 4 != 0, regex: false }).collect()
+    }
+
+    fn check(tp: &TextPage, queries: &[&str]) {
+        for q in queries {
+            for o in all_opts() {
+                assert_eq!(fast(tp, q, o), naive(tp, q, o), "query {q:?} {o:?} on {:?}", tp.text());
+            }
+        }
+    }
+
+    #[test]
+    fn unicode_cases_match_brute_force() {
+        let tp = page(&[
+            "Le café et le cafe\u{301} du CAFÉ",
+            "ﬁnd the ﬂow, ＡＢＣ full width",
+            "don’t stop “quoted” – dash",
+            "ΟΔΟΣ οδος",
+            "inter-",
+            "national and self-",
+            "Contained",
+            "東京都",
+            "庁舎",
+            "مرحبا بالعالم",
+            "concatenate cat CAT cat_s",
+        ]);
+        check(&tp, &["café", "cafe", "CAFE", "e", "find", "flow", "abc", "don't", "\"quoted\"", "-", "οδος", "ΟΔΟΣ", "international", "self- contained", "self-contained", "東京都庁", "都庁舎", "بالعالم", "cat", "Cat", "e du", "a"]);
+        let n = |q: &str, o: SearchOptions| fast(&tp, q, o).len();
+        let d = SearchOptions::default();
+        let ign = SearchOptions { ignore_diacritics: true, ..d };
+        assert_eq!(n("café", d), 3, "precomposed, decomposed and capitalised");
+        assert_eq!(n("cafe", d), 0, "a match never ends inside a letter's marks");
+        assert_eq!(n("cafe", ign), 3);
+        assert_eq!(n("CAFÉ", SearchOptions { case_sensitive: true, ..d }), 1);
+        assert_eq!(n("find", d), 1, "ligature");
+        assert_eq!(n("abc", d), 1, "full width");
+        assert_eq!(n("don't", d), 1, "curly apostrophe");
+        assert_eq!(n("οδος", d), 2, "final sigma");
+        assert_eq!(n("international", d), 1, "hyphenation joined");
+        assert_eq!(n("self- contained", d), 1, "a hyphen before a capital stays");
+        assert_eq!(n("東京都庁", d), 1, "CJK across a line break");
+        assert_eq!(n("بالعالم", d), 1, "right to left");
+        assert_eq!(n("cat", SearchOptions { whole_word: true, ..d }), 2);
+    }
+
+    #[test]
+    fn regex_and_case_exceptions() {
+        let tp = page(&["Register R0 and REGISTER r1 and register X30", "ÉCOLE École école"]);
+        let re = |q: &str, cs: bool| fast(&tp, q, SearchOptions { regex: true, case_sensitive: cs, ..Default::default() }).len();
+        assert_eq!(re(r"register [a-z]\d+", false), 3);
+        assert_eq!(re(r"[A-Z]\d+", true), 2);
+        assert_eq!(re(r"\bÉcole\b", true), 1);
+        assert_eq!(re(r"école", false), 3);
+        assert_eq!(fast(&tp, "École", SearchOptions { case_sensitive: true, ..Default::default() }).len(), 1);
+        assert!(Query::new("(", SearchOptions { regex: true, ..Default::default() }).is_err());
+        assert!(Query::new("  ", SearchOptions::default()).is_err());
+    }
+
+    #[test]
+    fn narrowing() {
+        let q = |s: &str, ww: bool| Query::new(s, SearchOptions { whole_word: ww, ..Default::default() }).unwrap();
+        assert!(q("regi", false).narrows(&q("reg", false)));
+        assert!(q("xregx", false).narrows(&q("reg", false)));
+        assert!(!q("re", false).narrows(&q("reg", false)));
+        assert!(!q("regi", true).narrows(&q("reg", true)));
+        assert!(q("reg x", true).narrows(&q("reg", true)));
+        assert!(!q("reg", true).narrows(&q("reg", false)));
+    }
+
+    #[test]
+    fn corpus_pages_match_brute_force() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+        for (name, queries) in [
+            ("pdf_reference_1-7.pdf", &["the", "cross-reference", "Stream", "obj", "e", "font dictionary", "-"][..]),
+            ("attention.pdf", &["attention", "the", "Transformer", "self-attention", "d"][..]),
+            ("udhr_chn.pdf", &["人人", "的", "权利"][..]),
+            ("udhr_ar.pdf", &["الأمم", "حق", "ال"][..]),
+        ] {
+            let p = dir.join(name);
+            if !p.exists() {
+                continue;
+            }
+            let doc = crate::Document::open(&p).unwrap();
+            let n = doc.page_count();
+            for i in (0..n).step_by((n / 40).max(1)) {
+                check(&doc.text_page(i).unwrap(), queries);
+            }
+        }
+    }
+
+    #[test]
+    fn page_orders() {
+        assert_eq!(pages_from(2, 5).collect::<Vec<_>>(), [2, 3, 4, 0, 1]);
+        assert_eq!(pages_outward(2, 5).collect::<Vec<_>>(), [2, 3, 1, 4, 0]);
+        assert_eq!(pages_outward(0, 3).collect::<Vec<_>>(), [0, 1, 2]);
+        assert_eq!(pages_outward(9, 3).collect::<Vec<_>>(), [2, 1, 0]);
     }
 }

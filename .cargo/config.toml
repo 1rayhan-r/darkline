@@ -1,0 +1,4 @@
+# sccache (the machine-wide rustc-wrapper) can't cache incremental builds, and incremental
+# directories are much of target/'s size. Every worktree of this repo builds without them.
+[build]
+incremental = false

@@ -1,0 +1,155 @@
+//! The first milliseconds: before Rune builds its event loop or window, `main` reads the
+//! session, opens the document the first frame will show and queues that view's renders, so
+//! its pixels are ready when the first frame is built. Everything else (other tabs, outline,
+//! text, OCR) waits until the first page is on screen.
+
+use crate::app::{Opened, RENDER_BUDGET};
+use crate::brand;
+use crate::session::{self, Session};
+use crate::tab::{Fit, Restore};
+use reader_core::{Document, PageRenderer};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
+
+/// A tab the launch will show, in order.
+pub struct BootTab {
+    pub id: u64,
+    pub path: PathBuf,
+    pub fit: Fit,
+    pub restore: Option<Restore>,
+    /// Its document is already being opened.
+    pub started: bool,
+}
+
+pub struct Boot {
+    pub renderer: Arc<PageRenderer>,
+    pub tx: Sender<Opened>,
+    pub rx: Mutex<Option<Receiver<Opened>>>,
+    pub tabs: Mutex<Vec<BootTab>>,
+    pub active: usize,
+    pub sidebar: bool,
+}
+
+static BOOT: OnceLock<Boot> = OnceLock::new();
+static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);
+
+pub fn get() -> Option<&'static Boot> {
+    BOOT.get()
+}
+
+/// Wake the UI (once Rune has given the app its waker).
+pub fn wake() {
+    if let Some(w) = WAKER.lock().unwrap().as_ref() {
+        w();
+    }
+}
+
+pub fn set_waker(w: rune::Waker) {
+    *WAKER.lock().unwrap() = Some(w);
+}
+
+/// The viewer's size before the first layout: the window as it opens, less the chrome.
+pub fn viewport_guess(sidebar: bool) -> [f32; 2] {
+    let side = if sidebar { crate::chrome::SIDEBAR_W } else { 0.0 };
+    [crate::WINDOW.0 - side, crate::WINDOW.1 - crate::chrome::CHROME_H]
+}
+
+/// The display scale the first frame is planned for (Rune reports the real one on the first
+/// poll; a different one re-plans).
+pub const SCALE_GUESS: f32 = 2.0;
+
+/// Called first thing in `main` (not for headless runs, which open synchronously).
+pub fn start(session_on: bool) {
+    let args: Vec<PathBuf> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with("--"))
+        .map(|a| std::fs::canonicalize(&a).unwrap_or_else(|_| PathBuf::from(a)))
+        .collect();
+    let sess: Option<Session> = if session_on {
+        rune::dirs::AppDirs::new(brand::BUNDLE_ID).and_then(|d| session::load(d.state()))
+    } else {
+        None
+    };
+    let mut tabs: Vec<BootTab> = Vec::new();
+    let mut active = 0;
+    let mut sidebar = false;
+    let mut next = 1u64;
+    if let Some(s) = &sess {
+        sidebar = s.sidebar;
+        for t in &s.tabs {
+            tabs.push(BootTab {
+                id: next,
+                path: t.path.clone(),
+                fit: Fit::parse(&t.fit),
+                restore: Some(Restore { page: t.page, page_offset: t.page_offset, zoom: t.zoom }),
+                started: false,
+            });
+            next += 1;
+        }
+        active = s.active.min(tabs.len().saturating_sub(1));
+    }
+    for a in args {
+        match tabs.iter().position(|t| t.path == a) {
+            Some(i) => active = i,
+            None => {
+                tabs.push(BootTab { id: next, path: a, fit: Fit::Width, restore: None, started: false });
+                next += 1;
+                active = tabs.len() - 1;
+            }
+        }
+    }
+    let renderer = Arc::new(PageRenderer::new(0, RENDER_BUDGET));
+    let (tx, rx) = channel();
+    if let Some(t) = tabs.get_mut(active) {
+        t.started = true;
+        open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport_guess(sidebar), SCALE_GUESS)), renderer.clone(), tx.clone());
+    }
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar });
+}
+
+/// Open a document on a worker: send it as soon as it parses (queuing its first view's renders
+/// when `prerender` says how it will be shown), then its outline.
+pub fn open(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f32; 2], f32)>, renderer: Arc<PageRenderer>, tx: Sender<Opened>) {
+    std::thread::Builder::new().name("open".into()).spawn(move || open_now(id, path, prerender, renderer, tx)).expect("spawn open");
+}
+
+pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f32; 2], f32)>, renderer: Arc<PageRenderer>, tx: Sender<Opened>) {
+    let t0 = Instant::now();
+    crate::launch::mark("doc.open.begin");
+    let result = Document::open(&path);
+    crate::launch::mark("doc.open.done");
+    let ms = t0.elapsed().as_secs_f32() * 1000.0;
+    let doc = result.as_ref().ok().cloned();
+    if let (Some(doc), Some((fit, restore, viewport, scale))) = (&doc, prerender) {
+        // A long document is laid out with provisional sizes (exact for the restored page);
+        // the UI does the same, and both re-lay out when the exact sizes arrive below.
+        let anchor: Vec<usize> = restore.map(|r| r.page).into_iter().collect();
+        let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
+        let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, viewport, scale);
+        renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
+        crate::launch::mark("doc.prerender.queued");
+    }
+    let _ = tx.send(Opened::Doc { tab: id, result: result.map_err(|e| e.to_string()), ms });
+    wake();
+    // Every page's size, for a long document whose sizes weren't known (one walk of the page
+    // tree, beside the first renders).
+    if let Some(doc) = &doc
+        && !doc.page_sizes_known()
+    {
+        let sizes = doc.page_sizes();
+        crate::launch::mark("doc.sizes.done");
+        let _ = tx.send(Opened::Sizes { tab: id, sizes });
+        wake();
+    }
+    // The outline can take tens of milliseconds on a big book; it waits for the first page.
+    if let Some(doc) = doc {
+        crate::launch::wait_page_shown();
+        let rows = crate::app::outline_rows(&doc.outline());
+        if !rows.is_empty() {
+            let _ = tx.send(Opened::Outline { tab: id, rows });
+            wake();
+        }
+    }
+}

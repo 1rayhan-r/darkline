@@ -8,7 +8,8 @@ A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/r
 |---|---|---|
 | `crates/core` | `reader-core` | Everything PDF: parsing, page rendering, text extraction and hit-testing, selection, search, background tile rendering. No UI dependencies, so a future mobile app can reuse it. |
 | `crates/ocr` | `reader-ocr` | Text recognition for image content (scans, screenshots, figures), returning words with positions so the app can select them. |
-| `apps/cli` | `reader-cli` | The `ossuary` command: info, text, render, search, with stable JSON output. No Rune. |
+| `crates/ops` | `reader-ops` | A PDF's structure (fonts, images, annotations, forms, attachments, layers) and new PDFs from old ones (split, merge, pages, crop, compress, encrypt, stamps, redaction), with lopdf. |
+| `apps/cli` | `reader-cli` | The `ossuary` command: 36 commands to inspect, extract, render, diff and rewrite PDFs, with versioned JSON output, batch and MCP modes. No Rune. |
 | `apps/desktop` | `reader-desktop` | The Rune desktop app: window, tabs, viewer, selection, copy. |
 
 See `AGENTS.md` for the rules and `docs/` for decisions, performance, the CLI, Rune gaps and the test corpus.

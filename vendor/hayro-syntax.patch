@@ -1,6 +1,6 @@
 diff -ru a/src/filter/lzw_flate.rs hayro-syntax/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-27 04:59:18
-+++ b/src/filter/lzw_flate.rs	2026-11-27 04:59:32
+--- a/src/filter/lzw_flate.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/filter/lzw_flate.rs	2026-11-27 10:33:47
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -49,8 +49,8 @@ diff -ru a/src/filter/lzw_flate.rs hayro-syntax/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ru a/src/filter/run_length.rs hayro-syntax/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-27 04:59:18
-+++ b/src/filter/run_length.rs	2026-11-27 04:59:51
+--- a/src/filter/run_length.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/filter/run_length.rs	2026-11-27 10:33:47
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -67,8 +67,8 @@ diff -ru a/src/filter/run_length.rs hayro-syntax/src/filter/run_length.rs
  
          match length {
 diff -ru a/src/lib.rs hayro-syntax/src/lib.rs
---- a/src/lib.rs	2026-11-27 04:59:18
-+++ b/src/lib.rs	2026-11-27 04:59:32
+--- a/src/lib.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/lib.rs	2026-11-27 10:33:47
 @@ -106,5 +106,20 @@
  pub mod reader;
  
@@ -90,3 +90,704 @@ diff -ru a/src/lib.rs hayro-syntax/src/lib.rs
 +}
  pub use filter::*;
  pub use pdf::*;
+diff -ru a/src/page.rs hayro-syntax/src/page.rs
+--- a/src/page.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/page.rs	2026-11-27 10:33:47
+@@ -10,13 +10,13 @@
+ use crate::object::dict::keys::*;
+ use crate::object::{MaybeRef, Object};
+ use crate::reader::ReaderContext;
+-use crate::sync::{FxHashSet, OnceLock};
++use crate::object::ObjRef;
++use crate::sync::{Arc, FxHashMap, FxHashSet, Mutex, MutexExt, OnceLock};
+ use crate::transform::Transform;
+ use crate::util::FloatExt;
+ use crate::xref::XRef;
+ use alloc::vec;
+ use alloc::vec::Vec;
+-use core::ops::Deref;
+ 
+ /// Attributes that can be inherited.
+ #[derive(Debug, Clone)]
+@@ -40,24 +40,73 @@
+ 
+ /// A structure holding the pages of a PDF document.
+ pub struct Pages<'a> {
+-    pages: Vec<Page<'a>>,
+     xref: &'a XRef,
++    ctx: ReaderContext<'a>,
++    /// The root of a page tree whose `/Count` is trusted: pages are resolved on demand, by
++    /// descending the tree along the kids' counts. `None` when the tree was walked up front.
++    root: Option<Dict<'a>>,
++    /// One slot per page (`/Count` of them), filled on first use.
++    slots: Vec<OnceLock<Option<Page<'a>>>>,
++    /// Every page, from walking the whole tree: up front for a tree whose counts can't be
++    /// trusted, or later when a lookup found them contradicted.
++    walked: OnceLock<Vec<Page<'a>>>,
++    /// Page-tree nodes already read during lookups, by where their dictionary sits in the
++    /// file's bytes (stable, and unique per object; direct and indirect alike).
++    nodes: Mutex<FxHashMap<usize, Arc<Node<'a>>>>,
+ }
+ 
++/// A kid in a page-tree node: an indirect object, or an index into `Node::direct`.
++#[derive(Clone, Copy)]
++enum Kid {
++    Ref(ObjRef),
++    Direct(u32),
++}
++
++/// A page-tree node's kids, read once, so finding a page is a binary search per level.
++struct Node<'a> {
++    kids: Vec<Kid>,
++    direct: Vec<Dict<'a>>,
++    /// Pages up to and including each kid; empty when every kid is a page.
++    ends: Vec<u32>,
++}
++
++/// More pages than this in `/Count` is not believed.
++const MAX_LAZY_PAGES: usize = 1 << 24;
++/// A deeper tree than this is treated as malformed.
++const MAX_TREE_DEPTH: usize = 64;
++
+ impl<'a> Pages<'a> {
+-    /// Create a new `Pages` object.
++    /// Create a new `Pages` object. When the root's `/Count` agrees with its kids, no page is
++    /// read until it is asked for (as PDFium and Poppler do); otherwise the whole tree is walked.
+     pub(crate) fn new(
+         pages_dict: &Dict<'a>,
+         ctx: &ReaderContext<'a>,
+         xref: &'a XRef,
+     ) -> Option<Self> {
++        if let Some(count) = trusted_count(pages_dict, ctx, xref) {
++            return Some(Self {
++                xref,
++                ctx: ctx.clone(),
++                root: Some(pages_dict.clone()),
++                slots: (0..count).map(|_| OnceLock::new()).collect(),
++                walked: OnceLock::new(),
++                nodes: Mutex::new(FxHashMap::default()),
++            });
++        }
++
+         let mut pages = vec![];
+         let pages_ctx = PagesContext::new();
+         resolve_pages(pages_dict, &mut pages, pages_ctx, ctx)?;
+ 
+-        Some(Self { pages, xref })
++        Some(Self::from_walk(pages, ctx, xref))
+     }
+ 
++    fn from_walk(pages: Vec<Page<'a>>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Self {
++        let walked = OnceLock::new();
++        let _ = walked.set(pages);
++        Self { xref, ctx: ctx.clone(), root: None, slots: Vec::new(), walked, nodes: Mutex::new(FxHashMap::default()) }
++    }
++
+     /// Create a new `Pages` object by bruteforce-searching.
+     ///
+     /// Of course this could result in the order of pages being messed up, but
+@@ -77,23 +126,212 @@
+             return None;
+         }
+ 
+-        Some(Self { pages, xref })
++        Some(Self::from_walk(pages, ctx, xref))
+     }
+ 
+     /// Return the xref table (of the document the pages belong to).   
+     pub fn xref(&self) -> &'a XRef {
+         self.xref
+     }
++
++    /// The number of pages. For a lazily read tree this is its `/Count`; it changes only if a
++    /// later lookup finds the tree contradicting its counts (then the whole tree is walked).
++    pub fn len(&self) -> usize {
++        self.walked.get().map_or(self.slots.len(), Vec::len)
++    }
++
++    /// Whether the document has no pages.
++    pub fn is_empty(&self) -> bool {
++        self.len() == 0
++    }
++
++    /// The page at `index`, read on first use.
++    pub fn get(&self, index: usize) -> Option<&Page<'a>> {
++        if let Some(walked) = self.walked.get() {
++            return walked.get(index);
++        }
++        let root = self.root.as_ref()?;
++        let slot = self.slots.get(index)?;
++        match slot.get_or_init(|| self.descend(root, index)) {
++            Some(page) => Some(page),
++            // The tree contradicts its counts: walk it, as for an untrusted tree.
++            None => self.walk().get(index),
++        }
++    }
++
++    /// Whether every page has been read (`iter` and `resolve_all` then cost nothing).
++    pub fn is_resolved(&self) -> bool {
++        self.walked.get().is_some() || self.slots.iter().all(|s| s.get().is_some())
++    }
++
++    /// Read every page by walking the tree once (cheaper than looking each page up).
++    pub fn resolve_all(&self) {
++        if self.is_resolved() {
++            return;
++        }
++        let Some(root) = &self.root else { return };
++        let mut pages = vec![];
++        let _ = resolve_pages(root, &mut pages, PagesContext::new(), &self.ctx);
++        if pages.len() == self.slots.len() {
++            for (slot, page) in self.slots.iter().zip(pages) {
++                let _ = slot.set(Some(page));
++            }
++        } else {
++            let _ = self.walked.set(pages);
++        }
++    }
++
++    /// Every page, in order (reads them all first).
++    pub fn iter(&self) -> impl Iterator<Item = &Page<'a>> + '_ {
++        self.resolve_all();
++        (0..self.len()).filter_map(move |i| self.get(i))
++    }
++
++    fn walk(&self) -> &Vec<Page<'a>> {
++        self.walked.get_or_init(|| {
++            let mut pages = vec![];
++            if let Some(root) = &self.root {
++                let _ = resolve_pages(root, &mut pages, PagesContext::new(), &self.ctx);
++            }
++            pages
++        })
++    }
++
++    fn load_kid(&self, node: &Node<'a>, kid: Kid) -> Option<Dict<'a>> {
++        match kid {
++            Kid::Ref(id) => self.xref.get_with::<Dict<'a>>(id.into(), &self.ctx),
++            Kid::Direct(i) => node.direct.get(i as usize).cloned(),
++        }
++    }
++
++    /// A node's kids and their page counts, read on its first lookup. `None` when a kid's count
++    /// is missing or the kids add up to more than the node's `/Count` allows.
++    fn node(&self, dict: &Dict<'a>) -> Option<Arc<Node<'a>>> {
++        let id = dict.data().as_ptr() as usize;
++        if let Some(n) = self.nodes.get().get(&id) {
++            return Some(n.clone());
++        }
++        let count = node_count(dict)?;
++        let mut node = Node { kids: Vec::new(), direct: Vec::new(), ends: Vec::new() };
++        for kid in dict.get::<Array<'a>>(KIDS)?.raw_iter() {
++            let kid = match kid {
++                MaybeRef::Ref(r) => Kid::Ref(r),
++                MaybeRef::NotRef(o) => {
++                    node.direct.push(o.into_dict().unwrap_or_default());
++                    Kid::Direct(node.direct.len() as u32 - 1)
++                }
++            };
++            node.kids.push(kid);
++        }
++        // As many kids as pages: every kid is a page (checked as each is read).
++        if node.kids.len() != count {
++            let mut end = 0u32;
++            for &kid in &node.kids {
++                // An unreadable kid holds no pages, as in the full walk.
++                end += match self.load_kid(&node, kid) {
++                    Some(d) if is_pages_node(&d) => u32::try_from(node_count(&d)?).ok()?,
++                    Some(_) => 1,
++                    None => 0,
++                };
++                node.ends.push(end);
++            }
++            if end as usize != count {
++                return None;
++            }
++        }
++        let node = Arc::new(node);
++        self.nodes.get().insert(id, node.clone());
++        Some(node)
++    }
++
++    /// Find page `index` by its kids' counts. `None` when the tree contradicts them.
++    fn descend(&self, root: &Dict<'a>, mut index: usize) -> Option<Page<'a>> {
++        let mut dict = root.clone();
++        let mut ctx = PagesContext::new();
++        for _ in 0..MAX_TREE_DEPTH {
++            // Not `PageTreeFrame::new`: reading `/Kids` scans the whole array, which made each
++            // lookup in a flat 50k-page tree cost 0.3 ms. The node holds the kids already.
++            ctx = inherit(&dict, ctx);
++            let node = self.node(&dict)?;
++            let (kid, before) = if node.ends.is_empty() {
++                (*node.kids.get(index)?, 0)
++            } else {
++                let j = node.ends.partition_point(|&e| e as usize <= index);
++                (*node.kids.get(j)?, if j == 0 { 0 } else { node.ends[j - 1] as usize })
++            };
++            let kid = self.load_kid(&node, kid)?;
++            index -= before;
++            if !is_pages_node(&kid) {
++                // A flat node's kid must be a page; any node's leaf is the page asked for.
++                return Page::new(&kid, &ctx, &self.ctx, false);
++            }
++            if node.ends.is_empty() {
++                return None;
++            }
++            dict = kid;
++        }
++        None
++    }
+ }
+ 
+-impl<'a> Deref for Pages<'a> {
+-    type Target = [Page<'a>];
++impl<'a> core::ops::Index<usize> for Pages<'a> {
++    type Output = Page<'a>;
+ 
+-    fn deref(&self) -> &Self::Target {
+-        &self.pages
++    fn index(&self, index: usize) -> &Self::Output {
++        self.get(index).expect("page index out of range")
+     }
+ }
+ 
++/// The attributes a page-tree node passes down to its pages.
++fn inherit<'a>(dict: &Dict<'a>, mut ctx: PagesContext<'a>) -> PagesContext<'a> {
++    ctx.media_box = dict.get::<Rect>(MEDIA_BOX).or(ctx.media_box);
++    ctx.crop_box = dict.get::<Rect>(CROP_BOX).or(ctx.crop_box);
++    ctx.rotate = dict.get::<i32>(ROTATE).or(ctx.rotate);
++    if let Some(resources) = dict.get::<Dict<'a>>(RESOURCES) {
++        ctx.resources = resources;
++    }
++    ctx
++}
++
++fn is_pages_node(dict: &Dict<'_>) -> bool {
++    dict.get::<Name<'_>>(TYPE).as_deref() == Some(PAGES)
++}
++
++fn node_count(dict: &Dict<'_>) -> Option<usize> {
++    usize::try_from(dict.get::<i64>(COUNT)?).ok()
++}
++
++/// The root's `/Count`, when it is believable and its kids' counts add up to it.
++fn trusted_count<'a>(root: &Dict<'a>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Option<usize> {
++    let count = node_count(root)?;
++    if count == 0 || count > MAX_LAZY_PAGES || count > xref.len() {
++        return None;
++    }
++    let kids = root.get::<Array<'a>>(KIDS)?;
++    // A flat tree (every kid a page) is checked page by page as it is read.
++    if kids.raw_iter().count() == count {
++        return Some(count);
++    }
++    let mut n_kids = 0;
++    let mut sum = 0usize;
++    for kid in kids.raw_iter() {
++        n_kids += 1;
++        if n_kids > count {
++            return None;
++        }
++        let dict = match kid {
++            MaybeRef::Ref(id) => xref.get_with::<Dict<'a>>(id.into(), ctx),
++            MaybeRef::NotRef(object) => object.into_dict(),
++        };
++        sum += match &dict {
++            Some(d) if is_pages_node(d) => node_count(d)?,
++            Some(_) => 1,
++            None => 0,
++        };
++    }
++    (sum == count).then_some(count)
++}
++
+ struct PageTreeFrame<'a> {
+     kids: ArrayIter<'a>,
+     ctx: PagesContext<'a>,
+@@ -245,6 +483,21 @@
+         })
+     }
+ 
++    /// Patched: a copy of the page that decodes its content stream on its own instead of
++    /// sharing (and keeping) the cached one, so whole-document passes don't hold every page's
++    /// decoded content.
++    pub fn detached(&self) -> Page<'a> {
++        Page {
++            inner: self.inner.clone(),
++            media_box: self.media_box,
++            crop_box: self.crop_box,
++            rotation: self.rotation,
++            page_streams: OnceLock::new(),
++            resources: self.resources.clone(),
++            ctx: self.ctx.clone(),
++        }
++    }
++
+     fn operations_impl(&self) -> Option<UntypedIter<'_>> {
+         let stream = self.page_stream()?;
+         let iter = UntypedIter::new(stream);
+@@ -537,7 +790,10 @@
+         }
+ 
+         pub(crate) fn get(&self) -> &Pages<'_> {
+-            &self.pages
++            // SAFETY: as in `new`: the 'static stands for the borrow of `_xref`, which lives
++            // as long as `self`. `Pages` is invariant in its lifetime (its pages sit in
++            // `OnceLock`s), so shortening it needs this cast rather than plain subtyping.
++            unsafe { core::mem::transmute::<&Pages<'static>, &Pages<'_>>(&self.pages) }
+         }
+     }
+ }
+diff -ru a/src/reader.rs hayro-syntax/src/reader.rs
+--- a/src/reader.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/reader.rs	2026-11-27 10:33:47
+@@ -166,6 +166,11 @@
+         })
+     }
+ 
++    /// Whether this is a dummy context (no xref, no decryption).
++    pub(crate) fn is_dummy(&self) -> bool {
++        matches!(self.0, ReaderContextInner::Dummy { .. })
++    }
++
+     pub(crate) fn dummy_ref() -> &'static Self {
+         &Self(ReaderContextInner::Dummy {
+             in_content_stream: true,
+diff -ru a/src/xref.rs hayro-syntax/src/xref.rs
+--- a/src/xref.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/xref.rs	2026-11-27 10:33:47
+@@ -71,7 +71,7 @@
+ 
+ fn fallback_xref_map_inner<'a>(
+     data: &'a PdfData,
+-    mut dummy_ctx: ReaderContext<'a>,
++    dummy_ctx: ReaderContext<'a>,
+     recurse: bool,
+     password: &[u8],
+ ) -> (XrefMap, Option<XRefInput<'a>>) {
+@@ -79,101 +79,58 @@
+     let mut trailer_dicts = vec![];
+     let mut root_ref = None;
+ 
+-    let mut r = Reader::new(data.as_ref());
+-
++    // Scan the file (in parallel chunks when it is big and nothing needs decrypting), then
++    // replay what was found in file order: the same map the single scan builds.
++    let bytes: &'a [u8] = data.as_ref();
++    let chunks = scan_chunks(bytes, &dummy_ctx);
++    // Size the map once: growing it to 334k entries was a third of a rebuild.
++    let found: usize = chunks
++        .iter()
++        .flat_map(|(events, _)| events)
++        .map(|(_, e)| match e {
++            ScanEvent::Object(_) => 1,
++            ScanEvent::ObjStm(entries) => entries.len(),
++            _ => 0,
++        })
++        .sum();
++    xref_map.reserve(found.min(MAX_RESERVE));
+     let mut last_obj_num = None;
+-
+-    loop {
+-        let cur_pos = r.offset();
+-
+-        let mut old_r = r.clone();
+-
+-        // First try to check if we have an object identifier.
+-        if r.peek_byte().is_some_and(|b: u8| b.is_ascii_digit()) {
+-            if let Some(obj_id) = r.read::<ObjectIdentifier>(&dummy_ctx) {
+-                let mut cloned = r.clone();
+-                // Check that the object following it is actually valid before inserting it.
+-                cloned.skip_white_spaces_and_comments();
+-                if cloned.skip::<Object<'_>>(false).is_some() {
+-                    xref_map.insert(obj_id, EntryType::Normal(cur_pos));
++    let mut covered = 0;
++    for (events, stop) in chunks {
++        for (pos, event) in events {
++            // The previous chunk's scan ran past this chunk's start: it already saw these.
++            if pos < covered {
++                continue;
++            }
++            match event {
++                ScanEvent::Object(obj_id) => {
++                    xref_map.insert(obj_id, EntryType::Normal(pos));
+                     last_obj_num = Some(obj_id);
+-                    dummy_ctx.set_obj_number(obj_id);
+                 }
+-            } else {
+-                // There must be a white space before the next object number.
+-                r.forward_while(|b| !is_white_space_character(b));
+-            }
+-        } else {
+-            // Then, try to check whether we have a dictionary, in particular a trailer
+-            // dictionary.
+-            let mut probe_reader = r.clone();
+-            if r.peek_bytes(2).is_some_and(|b| b == b"<<")
+-                && let Some(probe) =
+-                    { probe_dict(&mut probe_reader, &dummy_ctx, Some(b"<<"), b">>") }
+-            {
+-                r = probe_reader;
+-                if probe.has_root || probe.has_type {
+-                    let mut dict_reader = Reader::new(probe.data);
+-                    if let Some(dict) = dict_reader.read_with_context::<Dict<'_>>(&dummy_ctx) {
+-                        if probe.has_root && dict.contains_key(ROOT) {
+-                            trailer_dicts.push(dict.clone());
+-                        }
+-
+-                        if dict
+-                            .get::<Name<'_>>(TYPE)
+-                            .is_some_and(|n| n.as_str() == "Catalog")
+-                        {
+-                            root_ref = last_obj_num;
+-                        }
+-
+-                        if dict.get::<Name<'_>>(TYPE).as_deref() == Some(b"ObjStm")
+-                            && {
+-                                let mut after_dict = r.clone();
+-                                after_dict.skip_white_spaces_and_comments();
+-                                after_dict.forward_tag(b"stream").is_some()
+-                            }
+-                            && let Some(stream) = old_r.read::<Stream<'_>>(&dummy_ctx)
+-                            && let Some(last_obj_num) = last_obj_num
+-                            && let Some(obj_stream) = ObjectStream::new(&stream)
+-                        {
+-                            for (idx, (obj_num, offset)) in obj_stream.offsets.iter().enumerate() {
+-                                if offset.is_none() {
+-                                    continue;
++                ScanEvent::Trailer(dict) => trailer_dicts.push(dict),
++                ScanEvent::Catalog => root_ref = last_obj_num,
++                ScanEvent::ObjStm(entries) => {
++                    let Some(last_obj_num) = last_obj_num else { continue };
++                    for (obj_num, idx) in entries {
++                        let id = ObjectIdentifier::new(obj_num, 0);
++                        // If we already found an entry for that object number that was not
++                        // inside an object stream. Somewhat arbitrary and maybe
++                        // we can do better, but that seems to work for the current
++                        // set of tests.
++                        let entry = EntryType::ObjStream(last_obj_num.obj_number, idx);
++                        xref_map
++                            .entry(id)
++                            .and_modify(|e| {
++                                if !matches!(e, EntryType::Normal(_)) {
++                                    *e = entry;
+                                 }
+-
+-                                let id = ObjectIdentifier::new(*obj_num, 0);
+-                                // If we already found an entry for that object number that was not
+-                                // inside an object stream. Somewhat arbitrary and maybe
+-                                // we can do better, but that seems to work for the current
+-                                // set of tests.
+-                                if xref_map
+-                                    .get(&id)
+-                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
+-                                {
+-                                    xref_map.insert(
+-                                        id,
+-                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
+-                                    );
+-                                }
+-                            }
+-                        }
++                            })
++                            .or_insert(entry);
+                     }
+                 }
+-            } else {
+-                // We can skip everything until the next white space character,
+-                // as there cannot possibly be any new dictionary/object identifier
+-                // until then.
+-                let old_pos = r.offset;
+-                r.forward_while(|b| !is_white_space_character(b));
+-                if r.offset == old_pos {
+-                    r.read_byte();
+-                }
+             }
+         }
+-
+-        if r.at_end() {
+-            break;
+-        }
++        covered = covered.max(stop);
+     }
+ 
+     // Try to choose the right trailer dict by doing basic validation.
+@@ -741,6 +698,159 @@
+     populate_xref_impl_inner(data, pos, xref_map, &mut visited)
+ }
+ 
++/// What scanning a broken file finds, in file order.
++enum ScanEvent<'a> {
++    /// `N G obj` followed by a valid object.
++    Object(ObjectIdentifier),
++    /// A dictionary with `/Root` (a trailer candidate).
++    Trailer(Dict<'a>),
++    /// The catalog: the last object found is the root.
++    Catalog,
++    /// An object stream (the last object found) holding these (object number, index) pairs.
++    ObjStm(Vec<(u32, u32)>),
++}
++
++/// Files smaller than this are scanned on one thread.
++const PARALLEL_SCAN_MIN: usize = 4 << 20;
++/// The smallest piece of a file one thread scans at a time.
++const SCAN_CHUNK_MIN: usize = 256 << 10;
++
++/// Scan `data` for objects in chunks, one per core for a big file: each chunk's events and
++/// where its scan stopped (past the chunk's end when its last token ran over).
++fn scan_chunks<'a>(data: &'a [u8], ctx: &ReaderContext<'a>) -> Vec<(Vec<(usize, ScanEvent<'a>)>, usize)> {
++    #[cfg(feature = "std")]
++    {
++        // `HAYRO_SCAN_THREADS` overrides the thread count (tests compare 1 against many).
++        let threads = std::env::var("HAYRO_SCAN_THREADS")
++            .ok()
++            .and_then(|v| v.parse().ok())
++            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()).min(8));
++        // A real context can decrypt, and carries the object number along: keep one scan.
++        if threads > 1 && data.len() >= PARALLEL_SCAN_MIN && ctx.is_dummy() {
++            // Many more chunks than threads, taken in turn: object streams (decoded during the
++            // scan) cluster in parts of a file, and one thread per eighth left the others idle.
++            let n = (threads * 8).min(data.len() / SCAN_CHUNK_MIN).max(threads);
++            let step = data.len().div_ceil(n);
++            let next = core::sync::atomic::AtomicUsize::new(0);
++            let mut done: Vec<(usize, (Vec<(usize, ScanEvent<'a>)>, usize))> = std::thread::scope(|scope| {
++                let handles: Vec<_> = (0..threads)
++                    .map(|_| {
++                        let next = &next;
++                        scope.spawn(move || {
++                            let mut out = vec![];
++                            loop {
++                                let i = next.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++                                if i >= n {
++                                    break out;
++                                }
++                                let end = ((i + 1) * step).min(data.len());
++                                out.push((i, scan_chunk(data, i * step, end, ReaderContext::dummy())));
++                            }
++                        })
++                    })
++                    .collect();
++                handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
++            });
++            done.sort_by_key(|(i, _)| *i);
++            return done.into_iter().map(|(_, c)| c).collect();
++        }
++    }
++    vec![scan_chunk(data, 0, data.len(), ctx.clone())]
++}
++
++/// Scan `data[start..end]` (reading past `end` to finish the last token) for objects, trailer
++/// dictionaries, the catalog and object streams.
++fn scan_chunk<'a>(data: &'a [u8], start: usize, end: usize, mut dummy_ctx: ReaderContext<'a>) -> (Vec<(usize, ScanEvent<'a>)>, usize) {
++    let mut events = vec![];
++    let mut r = Reader::new(data);
++    r.jump(start);
++    // Mid-token: the previous chunk reads this token.
++    if start > 0 && !is_white_space_character(data[start - 1]) {
++        r.forward_while(|b| !is_white_space_character(b));
++    }
++    while !r.at_end() && r.offset() < end {
++        let cur_pos = r.offset();
++
++        let mut old_r = r.clone();
++
++        // First try to check if we have an object identifier.
++        if r.peek_byte().is_some_and(|b: u8| b.is_ascii_digit()) {
++            if let Some(obj_id) = r.read::<ObjectIdentifier>(&dummy_ctx) {
++                let mut cloned = r.clone();
++                // Check that the object following it is actually valid before inserting it.
++                cloned.skip_white_spaces_and_comments();
++                if cloned.skip::<Object<'_>>(false).is_some() {
++                    events.push((cur_pos, ScanEvent::Object(obj_id)));
++                    dummy_ctx.set_obj_number(obj_id);
++                }
++            } else {
++                // There must be a white space before the next object number.
++                r.forward_while(|b| !is_white_space_character(b));
++            }
++        } else {
++            // Then, try to check whether we have a dictionary, in particular a trailer
++            // dictionary.
++            let mut probe_reader = r.clone();
++            if r.peek_bytes(2).is_some_and(|b| b == b"<<")
++                && let Some(probe) =
++                    { probe_dict(&mut probe_reader, &dummy_ctx, Some(b"<<"), b">>") }
++            {
++                r = probe_reader;
++                if probe.has_root || probe.has_type {
++                    let mut dict_reader = Reader::new(probe.data);
++                    if let Some(dict) = dict_reader.read_with_context::<Dict<'_>>(&dummy_ctx) {
++                        if probe.has_root && dict.contains_key(ROOT) {
++                            events.push((cur_pos, ScanEvent::Trailer(dict.clone())));
++                        }
++
++                        if dict
++                            .get::<Name<'_>>(TYPE)
++                            .is_some_and(|n| n.as_str() == "Catalog")
++                        {
++                            events.push((cur_pos, ScanEvent::Catalog));
++                        }
++
++                        // The object stream's own number may sit in the previous chunk: the
++                        // merge pairs these with the last object found.
++                        if dict.get::<Name<'_>>(TYPE).as_deref() == Some(b"ObjStm")
++                            && {
++                                let mut after_dict = r.clone();
++                                after_dict.skip_white_spaces_and_comments();
++                                after_dict.forward_tag(b"stream").is_some()
++                            }
++                            && let Some(stream) = old_r.read::<Stream<'_>>(&dummy_ctx)
++                            && let Some(obj_stream) = ObjectStream::new(&stream)
++                        {
++                            let entries = obj_stream
++                                .offsets
++                                .iter()
++                                .enumerate()
++                                .filter(|(_, (_, offset))| offset.is_some())
++                                .map(|(idx, (obj_num, _))| (*obj_num, idx as u32))
++                                .collect();
++                            events.push((cur_pos, ScanEvent::ObjStm(entries)));
++                        }
++                    }
++                }
++            } else {
++                // We can skip everything until the next white space character,
++                // as there cannot possibly be any new dictionary/object identifier
++                // until then.
++                let old_pos = r.offset;
++                r.forward_while(|b| !is_white_space_character(b));
++                if r.offset == old_pos {
++                    r.read_byte();
++                }
++            }
++        }
++    }
++
++    (events, r.offset())
++}
++
++/// The most xref entries reserved up front from a `/Size` (a lie there can't allocate much).
++const MAX_RESERVE: usize = 1 << 22;
++
+ /// Maximum number of allowed xref `Prev` pointers before we abort.
+ const MAX_XREF_CHAIN_DEPTH: usize = 256;
+ 
+@@ -821,6 +931,11 @@
+         populate_xref_impl_inner(data, xref_stm as usize, insert_map, visited)?;
+     }
+ 
++    // Size the map once for the whole table instead of growing it (-30% on 334k objects).
++    if let Some(size) = trailer.get::<u32>(SIZE) {
++        insert_map.reserve((size as usize).saturating_sub(insert_map.len()).min(MAX_RESERVE));
++    }
++
+     while let Some(header) = reader.read_without_context::<SubsectionHeader>() {
+         reader.skip_white_spaces();
+ 
+@@ -862,6 +977,7 @@
+     }
+ 
+     let size = stream.dict().get::<u32>(SIZE)?;
++    insert_map.reserve((size as usize).saturating_sub(insert_map.len()).min(MAX_RESERVE));
+ 
+     let [f1_len, f2_len, f3_len] = stream.dict().get::<[u8; 3]>(W)?;
+ 

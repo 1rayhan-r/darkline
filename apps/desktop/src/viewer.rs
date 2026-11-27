@@ -27,7 +27,14 @@ fn bitmap(key: &TileKey, s: &Shown, zoom: f32) -> El {
         TileKind::Tile { col, row } => format!("t{}-{col}-{row}", key.scale_q),
         TileKind::Preview => "preview".into(),
     };
-    el().key(name).absolute(s.x as f32 * k, s.y as f32 * k).size(s.w as f32 * k, s.h as f32 * k).pixels(&s.px)
+    show(el().key(name).absolute(s.x as f32 * k, s.y as f32 * k).size(s.w as f32 * k, s.h as f32 * k), s)
+}
+
+fn show(e: El, s: &Shown) -> El {
+    match &s.px {
+        Some(px) => e.pixels(px),
+        None => e.fill(s.solid),
+    }
 }
 
 fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
@@ -45,7 +52,7 @@ fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
     let sz = l.sizes[i];
     let pk = TileKey::preview(id, i, preview_scale(sz.w, sz.h));
     if let Some(s) = app.tiles.get(&pk) {
-        e = e.child(el().absolute(0.0, 0.0).size(r.width(), r.height()).pixels(&s.px));
+        e = e.child(show(el().absolute(0.0, 0.0).size(r.width(), r.height()), s));
     }
     // Older-zoom tiles first, current ones over them.
     let current_q = TileKey::quantize(z * app.scale);
@@ -150,6 +157,7 @@ pub fn viewer(app: &App, dark: bool) -> El {
         .on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut rune::Tx| {
             if (r[2] - s.viewport[0]).abs() > 0.5 || (r[3] - s.viewport[1]).abs() > 0.5 {
                 if s.viewport[0] == 0.0 {
+                    crate::launch::mark("app.viewport");
                     crate::app::mark(s, "viewport laid out");
                 }
                 s.viewport = [r[2], r[3]];

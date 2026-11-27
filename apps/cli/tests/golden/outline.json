@@ -1,0 +1,17 @@
+{
+  "count": 2,
+  "entries": [
+    {
+      "open": false,
+      "page": 1,
+      "title": "Intro"
+    },
+    {
+      "open": false,
+      "page": 2,
+      "title": "Two"
+    }
+  ],
+  "file": "fixture.pdf",
+  "schema": "reader.outline/1"
+}

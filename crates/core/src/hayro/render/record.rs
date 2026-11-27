@@ -84,7 +84,15 @@ impl DisplayList {
     /// Draw the part of the list inside `tile` (device pixels of the recorded page) into
     /// `ctx`, whose origin is the tile's top-left.
     pub(crate) fn replay(&self, ctx: &mut dyn Canvas, tile: Rect) {
-        let off = Affine::translate((-tile.x0, -tile.y0));
+        self.replay_scaled(ctx, tile, 1.0);
+    }
+
+    /// Replay at `ratio` times the recorded scale: `tile` is in the target's pixels. Paths stay
+    /// sharp; images and cached glyph bitmaps are resampled, so this is a placeholder until the
+    /// page is recorded at the target scale.
+    pub(crate) fn replay_scaled(&self, ctx: &mut dyn Canvas, tile: Rect, ratio: f64) {
+        let off = Affine::translate((-tile.x0, -tile.y0)) * Affine::scale(ratio);
+        let tile = Rect::new(tile.x0 / ratio, tile.y0 / ratio, tile.x1 / ratio, tile.y1 / ratio);
         let mut skip_until = 0usize;
         for (i, it) in self.items.iter().enumerate() {
             if i < skip_until && !it.op.is_state() {
