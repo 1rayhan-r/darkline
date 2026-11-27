@@ -32,6 +32,9 @@ replace it).
   `.deb` and `.rpm` are made with nfpm, as Hex's are (versions turn `0.0.0-dev-42` into
   `0.0.0~dev.42`); the tools are pinned by SHA-256.
 - **macOS:** one universal app (arm64 and x86_64), as Deadbolt's, so one DMG serves every Mac.
+  The DMG opens in a styled window, as Hex's does: `.github/release/make-dmg.sh` copies in the
+  background and Finder layout that `apps/desktop/assets/dmg/render.sh` makes (its README), and
+  the app's icon as the volume's.
 - **Windows:** a per-user Inno Setup installer, as Hex's (`packaging/windows/setup.iss`): no
   administrator, the app in `%APPDATA%\<lower>`, the CLI in its `bin`, on the user's `PATH`, a Start
   Menu entry, "Open with" for PDFs, and an Apps & Features entry to uninstall. Settings stay.
