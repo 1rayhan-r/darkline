@@ -1,0 +1,12 @@
+[package]
+name = "reader-log"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Logging for the app and the CLI: a log file written on its own thread, panics with backtraces, a live debug switch."
+
+[dependencies]
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt", "env-filter", "registry"] }
+# `log` records (Rune, wgpu) at warn and above become events too.
+tracing-log = { version = "0.2", default-features = false, features = ["std", "log-tracer"] }

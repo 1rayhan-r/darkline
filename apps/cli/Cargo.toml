@@ -17,6 +17,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 png = "0.18"
 reader-ops = { path = "../../crates/ops" }
+# The log file and the panic hook (docs/logging.md).
+reader-log = { path = "../../crates/log" }
+tracing = "0.1.44"
 schemars = "1"
 regex = "1"
 glob = "0.3"

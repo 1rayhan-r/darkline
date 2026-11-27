@@ -1,6 +1,9 @@
 //! The command-line interface. Conventions (output, exit codes, schemas) are in docs/cli.md.
 
 mod batch;
+// The app's: the log folder is named after the same id.
+#[path = "../../desktop/src/brand.rs"]
+mod brand;
 mod cmd;
 mod input;
 mod mcp;
@@ -201,10 +204,28 @@ pub fn run_captured(argv: &[String], defaults: &Global) -> (u8, out::Captured) {
 }
 
 fn main() -> ExitCode {
+    // The app's log folder, `cli.log`, opened only once there's something to say: a run that
+    // goes well writes nothing. Stderr is the CLI's own (docs/cli.md); `READER_LOG` adds logs.
+    reader_log::init(reader_log::Config {
+        dir: reader_log::logs_dir(brand::BUNDLE_ID),
+        file: "cli.log",
+        header: format!("{} CLI {} ({})", brand::NAME, env!("CARGO_PKG_VERSION"), reader_log::COMMIT),
+        targets: vec!["reader", env!("CARGO_CRATE_NAME")],
+        env: brand::env_var("LOG"),
+        stderr: None,
+        eager: false,
+        debug: true,
+        saved: None,
+    });
     let cli = Cli::parse();
     out::set_quiet(cli.global.quiet);
-    match dispatch(&cli.command, &cli.global) {
+    let code = match dispatch(&cli.command, &cli.global) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(f) => f.report(cli.global.json),
-    }
+        Err(f) => {
+            out::log_failure(&f);
+            f.report(cli.global.json)
+        }
+    };
+    reader_log::flush();
+    code
 }

@@ -88,6 +88,7 @@ pub struct App {
     /// A hand pan (Space or the middle button) in progress: where the pointer was last.
     pub panning: Option<[f32; 2]>,
     pub edit: crate::edit::Edit,
+    pub settings: crate::settings::Settings,
 }
 
 /// How many recent files the empty window lists.
@@ -164,6 +165,7 @@ pub fn init() -> App {
         tab_drag: Default::default(),
         reveal_tab: true,
         edit: Default::default(),
+        settings: Default::default(),
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
         drop_hover: false,
@@ -633,11 +635,9 @@ impl App {
         let Some(dir) = self.dirs.as_ref().map(|d| d.state().to_path_buf()) else { return };
         let sess = self.session();
         if now {
-            let _ = session::save(&dir, &sess);
+            session::save_or_log(&dir, &sess);
         } else {
-            std::thread::spawn(move || {
-                let _ = session::save(&dir, &sess);
-            });
+            std::thread::spawn(move || session::save_or_log(&dir, &sess));
         }
     }
 

@@ -179,6 +179,7 @@ fn apply(s: &mut App) {
     let images = match redact::images_under(&ed.doc, &areas) {
         Ok(i) => i,
         Err(e) => {
+            reader_log::error!("redaction not applied: {e}");
             s.edit.error = Some(format!("Not applied: {e}"));
             return;
         }
@@ -199,6 +200,12 @@ fn apply(s: &mut App) {
             s.edit.rd.confirm = false;
         }
         other => {
+            // Never the text that stayed: it's what was to be removed.
+            reader_log::error!("redaction undone: {}", match &other {
+                Some(Ok((n, _))) => format!("{n} characters remain under the marks"),
+                Some(Err(e)) => format!("the result couldn't be checked ({e})"),
+                None => "no document".into(),
+            });
             super::undo(s);
             if let Some(ed) = s.tab_mut().and_then(|t| t.edit.editor.as_mut()) {
                 ed.doc.forget_redo();
