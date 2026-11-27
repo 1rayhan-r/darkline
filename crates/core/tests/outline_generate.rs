@@ -1,12 +1,17 @@
 //! Generating an outline: from a tagged document's headings (through its role map), and from
 //! the text of an untagged one (sizes and numbering, running heads left out).
 
-use reader_core::outline::OutlineSource;
+use reader_core::outline::{GenerateFrom, OutlineSource};
 use reader_core::{CancelToken, Document, OutlineItem};
 
 /// A PDF of these page contents (Helvetica as /F1) and extra objects after the pages; the
 /// catalog takes `catalog_extra`.
 fn pdf(pages: &[String], extra: &[String], catalog_extra: &str) -> Vec<u8> {
+    pdf_with(pages, &[], extra, catalog_extra)
+}
+
+/// [`pdf`] with each page's `/Annots` array (in order; pages past the list have none).
+fn pdf_with(pages: &[String], annots: &[String], extra: &[String], catalog_extra: &str) -> Vec<u8> {
     let n = pages.len();
     // 1 catalog, 2 pages, 3 font, then (page, content) pairs, then extras.
     let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
@@ -16,7 +21,8 @@ fn pdf(pages: &[String], extra: &[String], catalog_extra: &str) -> Vec<u8> {
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
     ];
     for (i, c) in pages.iter().enumerate() {
-        objs.push(format!("<< /Type /Page /Parent 2 0 R /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> /StructParents {i} >>", 5 + 2 * i));
+        let a = annots.get(i).map(|a| format!("/Annots [{a}]")).unwrap_or_default();
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> /StructParents {i} {a} >>", 5 + 2 * i));
         objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len() + 1));
     }
     objs.extend(extra.iter().cloned());
@@ -61,7 +67,7 @@ fn a_tagged_document_gives_its_headings() {
         "<< /Type /StructElem /S /Title /K << /Type /MCR /Pg 6 0 R /MCID 0 >> >>".into(),
     ];
     let doc = Document::from_bytes(pdf(&[p1, p2], &extra, "/StructTreeRoot 8 0 R /MarkInfo << /Marked true >>"), None).unwrap();
-    let g = doc.generate_outline(&CancelToken::new()).unwrap();
+    let g = doc.generate_outline(reader_core::outline::GenerateFrom::Auto, &CancelToken::new()).unwrap();
     assert_eq!(g.source, OutlineSource::Tagged);
     assert_eq!(tree(&g.items), [(0, "Getting started".into(), Some(0)), (1, "Installing".into(), Some(0)), (0, "Using it".into(), Some(1))]);
     // The heading's top, a little above its letters.
@@ -97,7 +103,7 @@ fn an_untagged_document_gives_its_larger_and_numbered_lines() {
     assert_eq!(reader_core::outline::heading_near(&doc, 2, 0.0, 400.0).as_deref(), Some("2 Methods"));
     assert_eq!(reader_core::outline::heading_near(&doc, 2, 100.0, 400.0).as_deref(), Some("2.1 Data"));
     assert_eq!(reader_core::outline::heading_near(&doc, 1, 300.0, 100.0), None);
-    let g = doc.generate_outline(&CancelToken::new()).unwrap();
+    let g = doc.generate_outline(reader_core::outline::GenerateFrom::Auto, &CancelToken::new()).unwrap();
     assert_eq!(g.source, OutlineSource::Text);
     assert_eq!(
         tree(&g.items),
@@ -110,4 +116,70 @@ fn an_untagged_document_gives_its_larger_and_numbered_lines() {
             (1, "2.1 Data".into(), Some(2)),
         ]
     );
+}
+/// A link annotation over `[x0, y0, x1, y1]` (user space) to the top of page `page` (0-based).
+fn link(r: [f32; 4], page: usize) -> String {
+    format!("<< /Type /Annot /Subtype /Link /Rect [{} {} {} {}] /Border [0 0 0] /Dest [{} 0 R /XYZ 0 760 0] >>", r[0], r[1], r[2], r[3], 4 + 2 * page)
+}
+
+fn body(title: &str) -> String {
+    let mut c = line(16.0, 740.0, title);
+    for k in 0..20 {
+        c += &line(10.0, 700.0 - 14.0 * k as f32, "Body text set in the usual size for reading, line after line.");
+    }
+    c
+}
+
+#[test]
+fn a_contents_page_with_links_gives_its_entries() {
+    // Numbered entries, each line a link, with leaders and page numbers.
+    let entries = [("1 Introduction", 2), ("1.1 Scope", 2), ("1.2 Terms", 3), ("2 Syntax", 4), ("2.1 Objects", 4), ("3 Graphics", 5)];
+    let mut toc = line(18.0, 740.0, "Contents");
+    let mut annots = Vec::new();
+    for (k, (t, p)) in entries.iter().enumerate() {
+        let y = 700.0 - 20.0 * k as f32;
+        toc += &line(11.0, y, &format!("{t} . . . . . . . . . . . . {}", p + 1));
+        annots.push(link([72.0, y - 3.0, 540.0, y + 10.0], *p));
+    }
+    let mut pages = vec![line(20.0, 600.0, "A Title Page"), toc];
+    pages.extend((2..6).map(|p| body(&format!("Page {}", p + 1))));
+    let doc = Document::from_bytes(pdf_with(&pages, &[String::new(), annots.join(" ")], &[], ""), None).unwrap();
+    let g = doc.generate_outline(GenerateFrom::Auto, &CancelToken::new()).unwrap();
+    // Six entries are too few to stand for the contents on their own (auto wants eight)...
+    assert_eq!(g.source, OutlineSource::Text);
+    // ...but asked for, they're the outline.
+    let g = doc.generate_outline(GenerateFrom::Toc, &CancelToken::new()).unwrap();
+    assert_eq!(g.source, OutlineSource::Toc);
+    assert_eq!(
+        tree(&g.items),
+        [
+            (0, "1 Introduction".into(), Some(2)),
+            (1, "1.1 Scope".into(), Some(2)),
+            (1, "1.2 Terms".into(), Some(3)),
+            (0, "2 Syntax".into(), Some(4)),
+            (1, "2.1 Objects".into(), Some(4)),
+            (0, "3 Graphics".into(), Some(5)),
+        ]
+    );
+}
+
+#[test]
+fn indents_give_levels_and_a_number_link_takes_its_line() {
+    // Unnumbered, indented entries over two contents pages; only the page numbers are links.
+    let entries = [(0, "Getting Started", 3), (1, "About Version Control", 3), (1, "A Short History", 4), (0, "Git Basics", 5), (1, "Getting a Repository", 5), (2, "Cloning", 6), (0, "Branching", 7), (1, "Branches in a Nutshell", 7), (1, "Rebasing", 8), (0, "Index", 9)];
+    let mut tocs = [line(18.0, 740.0, "Table of Contents"), String::new()];
+    let mut annots = [Vec::new(), Vec::new()];
+    for (k, (lvl, t, p)) in entries.iter().enumerate() {
+        let (pg, row) = (k / 5, k % 5);
+        let y = 700.0 - 20.0 * row as f32;
+        tocs[pg] += &format!("BT /F1 11 Tf {} {y} Td ({t}) Tj ET\nBT /F1 11 Tf 520 {y} Td ({}) Tj ET\n", 72.0 + 18.0 * *lvl as f32, p + 1);
+        annots[pg].push(link([518.0, y - 3.0, 540.0, y + 10.0], *p));
+    }
+    let mut pages = vec![line(20.0, 600.0, "A Title Page"), tocs[0].clone(), tocs[1].clone()];
+    pages.extend((3..10).map(|p| body(&format!("Chapter page {}", p + 1))));
+    let doc = Document::from_bytes(pdf_with(&pages, &[String::new(), annots[0].join(" "), annots[1].join(" ")], &[], ""), None).unwrap();
+    let g = doc.generate_outline(GenerateFrom::Auto, &CancelToken::new()).unwrap();
+    assert_eq!(g.source, OutlineSource::Toc, "ten entries to eight pages: clearly the contents");
+    let want: Vec<(usize, String, Option<usize>)> = entries.iter().map(|(l, t, p)| (*l, t.to_string(), Some(*p))).collect();
+    assert_eq!(tree(&g.items), want);
 }

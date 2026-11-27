@@ -93,6 +93,32 @@ pub(crate) fn fold(c: char) -> char {
     }
 }
 
+/// A short text (an outline title) in search form, for matching it as the document search does:
+/// case- and diacritic-insensitive, whitespace runs as one space. Appends to `out`, and for each
+/// byte appended the byte offset in `s` of the character it came from to `from` (to highlight a
+/// match in `s`). Allocates nothing when the buffers have room.
+pub fn fold_text(s: &str, out: &mut String, from: &mut Vec<u32>) {
+    let mut space = false;
+    for (i, c) in s.char_indices() {
+        if c.is_whitespace() {
+            space = !out.is_empty();
+            continue;
+        }
+        if space {
+            out.push(' ');
+            from.push(i as u32);
+            space = false;
+        }
+        expand(c, |e| {
+            if !is_combining_mark(e) {
+                let f = fold(e);
+                out.push(f);
+                from.extend(std::iter::repeat_n(i as u32, f.len_utf8()));
+            }
+        });
+    }
+}
+
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || is_combining_mark(c)
 }

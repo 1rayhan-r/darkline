@@ -2,7 +2,10 @@
 //! and count the matches (same page, titles alike).
 //!
 //!   cargo run --release -p reader-core --example outline_eval -- FILE...
+//!
+//! `OUTLINE_FROM=toc|headings` picks the source (default: auto, as the app's Generate).
 
+use reader_core::outline::GenerateFrom;
 use reader_core::{CancelToken, Document, OutlineItem};
 
 fn words(t: &str) -> Vec<String> {
@@ -40,7 +43,12 @@ fn main() {
         let doc = Document::open(&path).expect("open");
         let orig = flat(&doc.outline());
         let t = std::time::Instant::now();
-        let g = doc.generate_outline(&CancelToken::new()).expect("generate");
+        let from = match std::env::var("OUTLINE_FROM").as_deref() {
+            Ok("toc") => GenerateFrom::Toc,
+            Ok("headings") => GenerateFrom::Headings,
+            _ => GenerateFrom::Auto,
+        };
+        let g = doc.generate_outline(from, &CancelToken::new()).expect("generate");
         let ms = t.elapsed().as_millis();
         let made = flat(&g.items);
         let mut used = vec![false; orig.len()];
@@ -71,10 +79,15 @@ fn main() {
         let shallow: Vec<_> = made.iter().filter(|m| m.0 <= deepest).collect();
         let hits_shallow = shallow.iter().filter(|(gd, gt, gp)| orig.iter().any(|(_, t, p)| p.is_some() && gp.is_some_and(|g| p.unwrap().abs_diff(g) <= 1) && alike(t, gt)) && *gd <= deepest).count();
         let p_shallow = if shallow.is_empty() { 0.0 } else { hits_shallow as f64 / shallow.len() as f64 };
+        // The generated depth: a shallower outline (a contents page listing two levels) can only
+        // find the original's entries down to it.
+        let made_deepest = made.iter().map(|m| m.0).max().unwrap_or(0);
+        let upto: Vec<usize> = (0..orig.len()).filter(|i| orig[*i].0 <= made_deepest).collect();
+        let r_upto = if upto.is_empty() { 0.0 } else { upto.iter().filter(|i| used[**i]).count() as f64 / upto.len() as f64 };
         let p = if made.is_empty() { 0.0 } else { hits as f64 / made.len() as f64 };
         let r = if orig.is_empty() { 0.0 } else { hits as f64 / orig.len() as f64 };
         println!(
-            "{}: {:?}, {} pages, original {} entries, generated {}, matched {}, precision {:.1}% ({:.1}% to the original's depth), recall {:.1}%, same level {:.0}% of matches, {} ms",
+            "{}: {:?}, {} pages, original {} entries, generated {}, matched {}, precision {:.1}% ({:.1}% to the original's depth), recall {:.1}% ({:.1}% to its own depth), same level {:.0}% of matches, {} ms",
             std::path::Path::new(&path).file_name().unwrap().to_string_lossy(),
             g.source,
             doc.page_count(),
@@ -84,6 +97,7 @@ fn main() {
             100.0 * p,
             100.0 * p_shallow,
             100.0 * r,
+            100.0 * r_upto,
             if hits > 0 { 100.0 * depth_ok as f64 / hits as f64 } else { 0.0 },
             ms
         );

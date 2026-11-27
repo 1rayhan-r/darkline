@@ -245,10 +245,10 @@ impl Document {
         self.inner.backend.links(page)
     }
 
-    /// An outline made from the document's headings (see [`crate::outline::generate`]), to
-    /// offer when it has none. Reads every page.
-    pub fn generate_outline(&self, cancel: &CancelToken) -> Result<crate::outline::Generated> {
-        crate::outline::generate(self, cancel)
+    /// An outline made from the contents pages' links or the headings (see
+    /// [`crate::outline::generate_from`]), to offer when it has none (or a poor one).
+    pub fn generate_outline(&self, from: crate::outline::GenerateFrom, cancel: &CancelToken) -> Result<crate::outline::Generated> {
+        crate::outline::generate_from(self, from, cancel)
     }
 
     pub(crate) fn backend(&self) -> &dyn Backend {
