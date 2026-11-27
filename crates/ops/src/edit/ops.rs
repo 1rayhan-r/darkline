@@ -33,6 +33,13 @@ pub enum Op {
     SetPages { picks: Vec<Pick>, options: AssembleOptions },
     /// Replace image objects (recompression).
     ReplaceImages(Vec<ReplaceImage>),
+    /// Add a markup annotation to a page; `id` is its unique name and `date` a PDF date
+    /// (`annots::stamp`), kept here so undo and redo rebuild the same objects.
+    AddMarkup { page: usize, markup: super::annots::Markup, id: String, date: String },
+    /// Change a markup annotation.
+    EditMarkup { page: usize, annot: Ref, markup: super::annots::Markup, date: String },
+    /// Remove annotations from pages.
+    DeleteAnnots { items: Vec<(usize, Ref)> },
 }
 
 /// What applying an operation produced, for reports.
@@ -43,6 +50,8 @@ pub enum OpResult {
     /// Page-space boxes of stamps.
     Boxes(Vec<[f64; 4]>),
     Redacted(super::RedactReport),
+    /// The annotation added.
+    Annot(Ref),
 }
 
 impl Op {
@@ -52,6 +61,7 @@ impl Op {
             Op::Redact { .. } => Some("redaction"),
             Op::SetMetadata { changes, clear, strip_xmp } if *clear || *strip_xmp || changes.iter().any(|(_, v)| v.is_none()) => Some("removing metadata"),
             Op::SetPages { .. } => Some("removing pages"),
+            Op::DeleteAnnots { .. } => Some("removing annotations"),
             _ => None,
         }
     }
@@ -82,6 +92,9 @@ impl Op {
                 d.st.assemble = options.clone();
                 Ok(OpResult::None)
             }
+            Op::AddMarkup { page, markup, id, date } => super::annots::add(d, *page, markup, id, date).map(OpResult::Annot),
+            Op::EditMarkup { page, annot, markup, date } => super::annots::edit(d, *page, *annot, markup, date).map(|_| OpResult::None),
+            Op::DeleteAnnots { items } => super::annots::delete(d, items).map(|_| OpResult::None),
             Op::ReplaceImages(list) => {
                 for r in list {
                     let old = d.get_dict(r.image).unwrap_or_default();

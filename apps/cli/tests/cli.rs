@@ -461,3 +461,39 @@ fn corpus_smoke() {
         }
     }
 }
+
+/// Annotations the editor writes (reader-ops) read back through `annotations`, the text under a
+/// highlight included, and the file passes qpdf.
+#[test]
+fn editor_annotations_read_back() {
+    use reader_ops::edit::annots::{Markup, Shape, stamp};
+    use reader_ops::edit::{Op, SaveOptions};
+    let d = tmp("markup");
+    let f = fixture(&d);
+    let words = &json_lines(&["words", s(&f), "-p", "1"])[0]["words"];
+    let bbox = |i: usize| -> [f64; 4] { serde_json::from_value(words[i]["bbox"].clone()).unwrap() };
+    let mut e = reader_ops::edit::open(std::sync::Arc::new(reader_ops::Bytes::open(&f).unwrap()), None, Some(&f)).unwrap();
+    let mut add = |markup: Markup| {
+        let (id, date) = stamp();
+        e.apply(Op::AddMarkup { page: 0, markup, id, date }).unwrap();
+    };
+    add(Markup { shape: Shape::Highlight(vec![bbox(1)]), color: [1.0, 0.85, 0.0], opacity: 0.4, width: 1.0, contents: Some("check the world".into()) });
+    add(Markup { shape: Shape::Note([400.0, 80.0]), color: [1.0, 0.85, 0.0], opacity: 1.0, width: 1.0, contents: Some("a note".into()) });
+    add(Markup { shape: Shape::Ink(vec![vec![[80.0, 300.0], [120.0, 320.0]]]), color: [0.0, 0.0, 0.0], opacity: 1.0, width: 2.0, contents: None });
+    for shape in [Shape::Underline(vec![bbox(0)]), Shape::StrikeOut(vec![bbox(2)]), Shape::Square([300.0, 300.0, 400.0, 380.0]), Shape::Arrow([300.0, 450.0], [420.0, 400.0])] {
+        add(Markup { shape, color: [0.9, 0.1, 0.1], opacity: 1.0, width: 1.5, contents: None });
+    }
+    let out = d.join("marked.pdf");
+    let report = e.save(&out, false, &SaveOptions::default()).unwrap();
+    assert_eq!(report.mode, "incremental");
+    qpdf_check(s(&out));
+    let ann = json(&["annotations", s(&out), "-p", "1"]);
+    let list = ann["annotations"].as_array().unwrap();
+    let mine: Vec<&serde_json::Value> = list.iter().filter(|a| a["subtype"] == "Highlight" && a["contents"] == "check the world").collect();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0]["text"], "World");
+    assert!(list.iter().any(|a| a["subtype"] == "Text" && a["contents"] == "a note"));
+    for t in ["Ink", "Underline", "StrikeOut", "Square", "Line"] {
+        assert!(list.iter().any(|a| a["subtype"] == t && a["appearance"] == true), "{t}");
+    }
+}

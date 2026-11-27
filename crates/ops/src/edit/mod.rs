@@ -10,6 +10,7 @@
 //! Inputs are read lazily from memory-mapped files; stream data is copied as stored unless a
 //! command has to change it. See `docs/decisions.md` (PDF writer, save policy).
 
+pub mod annots;
 pub mod assemble;
 pub mod content;
 mod images;
