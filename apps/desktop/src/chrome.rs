@@ -360,7 +360,10 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .single_line()
         .placeholder("Find".to_string(), c.text_faint)
         .w(176.0)
+        // The kit's 20 pt line centred in the box, so the text shares the card's centre line
+        // with the icon, the count and the buttons.
         .h(24.0)
+        .py(2.0)
         .color(c.text_base)
         .caret(c.text_base, k.selection())
         .on_edit(|s: &mut App| &mut s.search_edit)
