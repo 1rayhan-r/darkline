@@ -15,6 +15,14 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
+# The toolchain: rustup's when it's there (a Homebrew cargo first on the PATH has no x86_64
+# target), and both macOS targets checked before anything is built or removed.
+[ -x "$HOME/.cargo/bin/cargo" ] && PATH="$HOME/.cargo/bin:$PATH" && export PATH
+if command -v rustup >/dev/null 2>&1; then rustup target add aarch64-apple-darwin x86_64-apple-darwin >&2; fi
+for t in aarch64-apple-darwin x86_64-apple-darwin; do
+  [ -d "$(rustc --print sysroot)/lib/rustlib/$t/lib" ] ||
+    { echo "release-macos.sh: $(command -v cargo) ($(rustc --version)) has no $t target: install rustup (https://rustup.rs) or run rustup target add $t" >&2; exit 1; }
+done
 [ -z "${READER_VERSION:-}" ] || scripts/set-crate-version.sh "$ROOT" "$READER_VERSION"
 . scripts/brand.sh
 mkdir -p "${1:-dist}"
@@ -25,7 +33,6 @@ v=$VERSION
 zip="$out/$NAME-$v-macos-universal.zip"
 dmg="$out/$NAME-$v-macos-universal.dmg"
 rm -f "$zip" "$dmg" "$out/$CLI-$v-darwin-arm64.tar.gz" "$out/$CLI-$v-darwin-x64.tar.gz" "$out/install.sh" "$out/SHA256SUMS"
-if command -v rustup >/dev/null 2>&1; then rustup target add aarch64-apple-darwin x86_64-apple-darwin >&2; fi
 
 cargo build --locked --profile "$PROFILE" -p reader-cli --target aarch64-apple-darwin --target x86_64-apple-darwin
 app=$(scripts/bundle-macos.sh --universal)
