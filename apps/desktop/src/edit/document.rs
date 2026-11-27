@@ -1,12 +1,13 @@
-//! Document-wide edits: Compress, Encrypt (and Change Password, Remove Password), Properties,
-//! and the password an encrypted file opens with. Each asks in a rune-kit `Dialog`. Compressing
-//! and passwords write the file (always a rewrite, per the save policy); properties are an edit,
-//! undone with the others and saved with ⌘S.
+//! Document-wide edits: Reduce File Size, Encrypt (on an encrypted file: Change Password and
+//! Remove Password), Properties, and the password an encrypted file opens with. Each asks in a
+//! rune-kit `Dialog`. A reduced copy is saved where the save sheet says; passwords rewrite the
+//! file (always a rewrite, per the save policy); properties are an edit, undone with the others
+//! and saved with ⌘S.
 
 use crate::app::App;
 use reader_core::Document;
 use reader_ops::edit::{self, EditDoc, EncryptOptions, Method, Metadata, Op, SaveMode, SaveOptions};
-use rune::{El, FileDialogOptions, TextEdit, Tx, col, row, text};
+use rune::{El, FileDialogOptions, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Field, Kit, SegmentedControl, TextInput};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -15,14 +16,13 @@ use std::sync::mpsc::{Receiver, channel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which {
-    Compress,
-    /// Encrypt, or with a password already, Change Password.
+    Reduce,
+    /// Encrypt, or with a password already, Password (change it or remove it).
     Encrypt,
-    RemovePassword,
     Properties,
 }
 
-/// A compressed copy written beside the file, waiting for Compress or Save As.
+/// A reduced copy written beside the file, waiting for Save Copy.
 pub struct Compressed {
     temp: PathBuf,
     pub size: u64,
@@ -39,7 +39,7 @@ impl Drop for Compressed {
 #[derive(Default)]
 pub struct State {
     pub open: Option<Which>,
-    /// Compress: 0 lossless, 1 images to 150 dpi, 2 images to 72 dpi.
+    /// Reduce File Size: 0 lossless, 1 images to 150 dpi, 2 images to 72 dpi.
     pub level: usize,
     job: u64,
     rx: Option<Receiver<(u64, Result<Compressed, String>)>>,
@@ -115,22 +115,14 @@ fn encrypted(s: &App) -> bool {
 
 // ---- Menus ----
 
-/// The page menu's document items (the menu bar's File items name the same).
-pub fn menu_items(s: &App, menu: rune::PopupMenu) -> rune::PopupMenu {
-    use rune::PopupItem;
-    let menu = menu.separator().item(PopupItem::new("stamp", "Stamp…")).item(PopupItem::new("number", "Number Pages…")).separator().item(PopupItem::new("properties", "Properties…")).item(PopupItem::new("compress", "Compress…"));
-    if encrypted(s) { menu.item(PopupItem::new("encrypt", "Change Password…")).item(PopupItem::new("decrypt", "Remove Password…")) } else { menu.item(PopupItem::new("encrypt", "Encrypt…")) }
-}
-
-/// A document item picked from a menu.
+/// A document item picked from a menu (File and Edit, the thumbnails').
 pub fn pick(s: &mut App, id: &str, tx: &mut Tx) {
     match id {
         "stamp" => super::stamps::open(s, super::stamps::Kind::Stamp),
         "number" => super::stamps::open(s, super::stamps::Kind::Number),
         "properties" => open(s, Which::Properties, tx),
-        "compress" => open(s, Which::Compress, tx),
+        "reduce" => open(s, Which::Reduce, tx),
         "encrypt" => open(s, Which::Encrypt, tx),
-        "decrypt" => open(s, Which::RemovePassword, tx),
         _ => {}
     }
 }
@@ -139,16 +131,13 @@ pub fn open(s: &mut App, which: Which, tx: &mut Tx) {
     if s.tab().is_none_or(|t| t.doc.is_none()) || super::editor(s).is_none() {
         return;
     }
-    if which == Which::RemovePassword && !encrypted(s) {
-        return;
-    }
     close(s);
     s.popup = None;
     let st = &mut s.edit.dc;
     st.open = Some(which);
     st.error = None;
     match which {
-        Which::Compress => start_compress(s),
+        Which::Reduce => start_compress(s),
         Which::Encrypt => {
             st.pw = TextEdit::new("");
             st.pw2 = TextEdit::new("");
@@ -163,7 +152,6 @@ pub fn open(s: &mut App, which: Which, tx: &mut Tx) {
             s.edit.dc.meta = Some(m);
             tx.focus_when_shown("doc-title", false);
         }
-        Which::RemovePassword => {}
     }
 }
 
@@ -176,7 +164,7 @@ fn close(s: &mut App) {
     st.pw2 = TextEdit::new("");
 }
 
-// ---- Compress ----
+// ---- Reduce File Size ----
 
 const LEVELS: [&str; 3] = ["Lossless", "Balanced", "Smallest"];
 
@@ -236,7 +224,7 @@ pub fn poll(s: &mut App) -> bool {
     let mut changed = false;
     while let Ok((job, r)) = rx.try_recv() {
         // A stale copy is dropped, and so removed, here.
-        if job == st.job && st.open == Some(Which::Compress) {
+        if job == st.job && st.open == Some(Which::Reduce) {
             st.result = Some(r);
             changed = true;
         }
@@ -244,11 +232,12 @@ pub fn poll(s: &mut App) -> bool {
     changed
 }
 
-fn finish_compress(s: &mut App, to: Option<PathBuf>) {
+/// Put the reduced copy at `dest`. The tab stays on its file, unless the save sheet's Replace
+/// made `dest` that file.
+fn finish_compress(s: &mut App, dest: PathBuf) {
     let i = s.active;
     let Some(path) = s.tab().map(|t| t.path.clone()) else { return };
     let Some(Ok(c)) = s.edit.dc.result.take() else { return };
-    let dest = to.unwrap_or_else(|| path.clone());
     let moved = std::fs::rename(&c.temp, &dest).or_else(|_| std::fs::copy(&c.temp, &dest).map(|_| ()));
     let (size, images) = (c.size, c.images);
     drop(c);
@@ -257,7 +246,7 @@ fn finish_compress(s: &mut App, to: Option<PathBuf>) {
         return;
     }
     if s.trace {
-        eprintln!("trace: {:>7.1} ms compressed {} to {} bytes ({} images)", crate::app::process_ms(), dest.display(), size, images);
+        eprintln!("trace: {:>7.1} ms reduced copy {} written, {} bytes ({} images)", crate::app::process_ms(), dest.display(), size, images);
     }
     if dest != path
         && let Some(pw) = password(&path)
@@ -265,15 +254,17 @@ fn finish_compress(s: &mut App, to: Option<PathBuf>) {
         set_password(&dest, Some(pw));
     }
     close(s);
-    super::reopen(s, i, dest);
+    if dest == path {
+        super::reopen(s, i, dest);
+    }
 }
 
-fn compress_as(s: &mut App, tx: &mut Tx) {
-    let name = s.tab().map(|t| t.title.clone()).unwrap_or_default();
-    let options = FileDialogOptions { title: "Save Compressed Copy".into(), file_name: Some(name), ..Default::default() }.filter("PDF", &["pdf"]);
+fn save_copy(s: &mut App, tx: &mut Tx) {
+    let stem = s.tab().and_then(|t| t.path.file_stem().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
+    let options = FileDialogOptions { title: "Save Reduced Copy".into(), file_name: Some(format!("{stem} (reduced).pdf")), ..Default::default() }.filter("PDF", &["pdf"]);
     tx.save_file(options, |s: &mut App, result, _tx| {
         if let Ok(Some(path)) = result {
-            finish_compress(s, Some(path));
+            finish_compress(s, path);
         }
     });
 }
@@ -316,8 +307,7 @@ fn compress_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
     }
     let actions = actions(k)
         .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
-        .child(Button::new("Save As…").variant(ButtonVariant::Outline).disabled(!ready).on_press_tx(compress_as).build(k).key("compress-as"))
-        .child(Button::new("Compress").disabled(!ready).on_press(|s: &mut App| finish_compress(s, None)).build(k).key("compress-ok"));
+        .child(Button::new("Save Copy…").disabled(!ready).on_press_tx(save_copy).build(k).key("reduce-ok"));
     d.child(body).child(actions)
 }
 
@@ -370,21 +360,16 @@ fn encrypt_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
     if let Some(e) = &st.error {
         body = body.child(text(e.clone()).font(k.ty.small).color(k.c.text_base).wrap().w_full().key("doc-error"));
     }
+    let mut actions = actions(k);
+    // An encrypted file's dialog is Password: a new one, or none.
+    if encrypted(s) {
+        actions = actions.child(Button::new("Remove Password").variant(ButtonVariant::Outline).on_press(|s: &mut App| write_protected(s, None)).build(k).key("decrypt-ok")).child(el().grow(1.0));
+    }
     let label = if encrypted(s) { "Change Password" } else { "Encrypt" };
-    let actions = actions(k)
+    let actions = actions
         .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
         .child(Button::new(label).on_press(encrypt).build(k).key("encrypt-ok"));
     d.child(body).child(actions)
-}
-
-fn remove_dialog(s: &App, k: &Kit, mut d: Dialog) -> Dialog {
-    if let Some(e) = &s.edit.dc.error {
-        d = d.child(text(e.clone()).font(k.ty.small).color(k.c.text_base).wrap().w_full().px(16.0).key("doc-error"));
-    }
-    let actions = actions(k)
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
-        .child(Button::new("Remove Password").on_press(|s: &mut App| write_protected(s, None)).build(k).key("decrypt-ok"));
-    d.child(actions)
 }
 
 // ---- Properties ----
@@ -532,10 +517,9 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let name = s.tab().map(|t| t.title.clone()).unwrap_or_default();
     let d = |title: String, desc: &str| Dialog::new("document", title).description(desc.to_string()).width(440.0).fit().open(true).on_close(close);
     let d = match which {
-        Which::Compress => compress_dialog(s, k, d(format!("Compress “{name}”"), "A smaller copy, checked to open with every page.")),
-        Which::Encrypt if encrypted(s) => encrypt_dialog(s, k, d("Change Password".into(), &format!("“{name}” will need the new password to open."))),
+        Which::Reduce => compress_dialog(s, k, d("Reduce File Size".into(), &format!("A smaller copy of “{name}”, checked to open with every page."))),
+        Which::Encrypt if encrypted(s) => encrypt_dialog(s, k, d("Password".into(), &format!("“{name}” needs a password to open. Type a new one to change it, or remove it so anyone can open it."))),
         Which::Encrypt => encrypt_dialog(s, k, d(format!("Encrypt “{name}”"), "Anyone who opens it will need the password (AES-256). A forgotten password can't be recovered.")),
-        Which::RemovePassword => remove_dialog(s, k, d(format!("Remove the password from “{name}”?"), "Anyone will be able to open it.")),
         Which::Properties => properties_dialog(s, k, d("Properties".into(), &name)),
     };
     d.build(k, layer);

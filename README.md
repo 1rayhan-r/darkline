@@ -66,6 +66,6 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | Tab, ⇧Tab | Forms: the next or previous field (click a field to fill it: type in text fields, Space or a click flips check boxes and picks radio buttons, combo and list boxes open their options); ⌘S saves the values as an update appended to the file |
 | ⌘Z, ⇧⌘Z | Undo, redo |
 | ⌘S, ⇧⌘S | Save (an incremental update where the save policy allows), Save As |
-| Right-click a page | Stamp… (a watermark or a stamp at an edge) and Number Pages… (page or Bates numbers), with a preview; Properties… (title, author, subject, keywords); Compress… (lossless, or with images scaled down; the saving shown first); Encrypt… or Change Password… and Remove Password… (also in the File and Edit menus on macOS; encrypted files ask for their password when opened) |
+| File and Edit menus (the titlebar's ≡ off macOS) | Stamp… (a watermark or a stamp at an edge) and Number Pages… (page or Bates numbers), with a preview, also in the thumbnails' menu; Reduce File Size… (lossless, or with images scaled down; the saving shown, then Save Copy…); Encrypt… (on an encrypted file: change or remove its password; encrypted files ask for their password when opened); Properties… (title, author, subject, keywords) |
 | Space, ⇧Space, PageUp/Down, arrows, Home, End | Move through the document |
 | Space-drag, middle-drag; ⇧-wheel | Pan a page wider than the window; scroll sideways |

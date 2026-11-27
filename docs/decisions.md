@@ -417,17 +417,19 @@ pages we can't release one by one; the periodic release bounds it.
   in each page's annotation order (radio groups once); pages asking for structure order
   (`/Tabs /S`) get annotation order too. Values save as an incremental update.
 
-- **Document edits** (Compress, passwords, Properties, Stamp, Number Pages) are dialogs from
-  the page's right-click menu, and on macOS also from the File menu (Properties…, Compress…,
-  Encrypt…, Remove Password…) and the Edit menu (Stamp…, Number Pages…): no toolbar button.
-  The placement is proposed for the design agent; `docs/design.md` doesn't cover these yet.
-  - **Compress** is the CLI's: `edit::compress::options` (a rewrite with object streams, identical
+- **Document edits** (Reduce File Size, Encrypt, Properties, Stamp, Number Pages) are dialogs,
+  placed as `docs/design.md` says: File (Reduce File Size…, Encrypt…, Properties…), Edit and the
+  thumbnails' menu (Stamp…, Number Pages…); off macOS, the titlebar's ≡ opens the same menus.
+  The page's right-click menu keeps to what's under the pointer. No toolbar button.
+  - **Reduce File Size** is the CLI's compress: `edit::compress::options` (a rewrite with object streams, identical
     streams merged, Flate at level 9) and, for Balanced and Smallest, `recompress_images` (images
     finer than 150 or 72 dpi scaled down and saved as JPEG at quality 75 or 60). A worker writes
     the copy beside the file and opens it to count its pages; the dialog shows the size before and
-    after, and Compress moves the copy over the file (Save As… elsewhere). Nothing is offered
+    after, and Save Copy… puts the copy where the save sheet says ("name (reduced).pdf"
+    suggested; replacing the original only through the sheet's own Replace). Nothing is offered
     when it isn't smaller. The copy goes when the dialog does, or the app does.
-  - **Passwords**: Encrypt and Change Password rewrite the file with AES-256 (the password both
+  - **Passwords**: one Encrypt… item; on an encrypted file its dialog is Password, with Change
+    Password and Remove Password. Encrypting and changing rewrite the file with AES-256 (the password both
     opens it and lifts restrictions, everything allowed); Remove Password rewrites it plain. An
     encrypted file asks for its password when it opens; the app keeps it in memory for the
     session only, and saving edits to an encrypted file encrypts it again with it (the save
