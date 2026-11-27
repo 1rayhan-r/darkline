@@ -1,0 +1,340 @@
+//! Images as drawn: each placement with its page-space box and effective resolution, and the
+//! pixels, in the file's own encoding (JPEG, JPEG 2000) or decoded to RGB(A) or gray.
+
+use super::{Inspector, id_str, name, page_transform};
+use crate::util::r2;
+use hayro_interpret::font::GlyphRun;
+use hayro_interpret::hayro_syntax::object::{Array, Dict, Object, Stream};
+use hayro_interpret::{
+    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageData, ImageDrawProps, InterpreterCache, InterpreterSettings, LumaData,
+    SoftMask, interpret_page,
+};
+use kurbo::{Affine, BezPath, Rect as KRect};
+use reader_core::{Error, ErrorKind, Point, Result};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::sync::Mutex;
+
+/// How to hand back an image's pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtractMode {
+    /// The stored bytes when they are a standalone image file (JPEG, JPEG 2000), else decoded.
+    Original,
+    /// Always decoded (colour converted to RGB or gray, with alpha from soft masks).
+    Decoded,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct ImageInfo {
+    /// Object id (`"12 0"`), or `inline-p<page>-<n>` for an inline image.
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bits_per_component: Option<i32>,
+    /// `DeviceRGB`, `DeviceGray`, `DeviceCMYK`, `ICCBased(3)`, `Indexed(DeviceRGB)`, `stencil`...
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_space: Option<String>,
+    /// Stream filters in order (`DCTDecode` is JPEG, `JPXDecode` JPEG 2000, `FlateDecode` zlib...).
+    pub filters: Vec<String>,
+    /// Bytes stored in the file.
+    pub encoded_bytes: usize,
+    /// A one-bit mask painted with the current colour.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stencil: bool,
+    /// Has a soft mask (alpha channel) or a colour-key / stencil mask.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub masked: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inline: bool,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct ImagePlacement {
+    pub page: usize,
+    /// The image drawn (`ImageInfo::id`).
+    pub image: String,
+    /// `[x0, y0, x1, y1]` in page space.
+    pub bbox: [f32; 4],
+    /// The image's corners in page space: its top-left, top-right, bottom-right, bottom-left pixel corners.
+    pub quad: [[f32; 2]; 4],
+    /// Effective resolution as drawn, pixels per inch along the image's width and height.
+    pub dpi: [f32; 2],
+}
+
+/// Decoded or stored pixels of one image.
+pub enum PixelData {
+    /// A standalone file as stored: `ext` is `jpg` or `jp2`.
+    Encoded { bytes: Vec<u8>, ext: &'static str },
+    /// 8-bit samples, row-major: 1 gray, 2 gray+alpha, 3 RGB, 4 RGBA.
+    Raw { width: u32, height: u32, channels: u8, data: Vec<u8> },
+}
+
+/// What one page draws.
+pub struct PageImages {
+    pub placements: Vec<ImagePlacement>,
+    /// Each image drawn on the page, once.
+    pub images: Vec<ImageInfo>,
+    /// Pixels of the images asked for (not those in `already`).
+    pub pixels: Vec<(String, PixelData)>,
+}
+
+struct Stop;
+
+const MAX_CALLS: u64 = 2_000_000;
+
+struct Collect<'s> {
+    page: usize,
+    calls: u64,
+    inline: usize,
+    seen: HashSet<String>,
+    out: PageImages,
+    extract: Option<ExtractMode>,
+    already: &'s Mutex<HashSet<String>>,
+}
+
+impl Collect<'_> {
+    fn charge(&mut self) {
+        self.calls += 1;
+        if self.calls > MAX_CALLS {
+            std::panic::resume_unwind(Box::new(Stop));
+        }
+    }
+}
+
+fn names_of(o: Option<Object<'_>>) -> Vec<String> {
+    match o {
+        Some(Object::Name(n)) => vec![String::from_utf8_lossy(&n).into_owned()],
+        Some(Object::Array(a)) => a.iter::<hayro_interpret::hayro_syntax::object::Name<'_>>().map(|n| String::from_utf8_lossy(&n).into_owned()).collect(),
+        _ => vec![],
+    }
+}
+
+fn color_space(d: &Dict<'_>) -> Option<String> {
+    if d.get::<bool>(b"ImageMask").unwrap_or(false) {
+        return Some("stencil".into());
+    }
+    match d.get::<Object<'_>>(b"ColorSpace")? {
+        Object::Name(n) => Some(String::from_utf8_lossy(&n).into_owned()),
+        Object::Array(a) => {
+            let mut it = a.iter::<Object<'_>>();
+            let head = match it.next()? {
+                Object::Name(n) => String::from_utf8_lossy(&n).into_owned(),
+                _ => return None,
+            };
+            Some(match (head.as_str(), it.next()) {
+                ("ICCBased", Some(Object::Stream(s))) => format!("ICCBased({})", s.dict().get::<i32>(b"N").unwrap_or(0)),
+                ("Indexed", Some(Object::Name(b))) => format!("Indexed({})", String::from_utf8_lossy(&b)),
+                ("Indexed", Some(Object::Array(b))) => format!("Indexed({})", b.iter::<hayro_interpret::hayro_syntax::object::Name<'_>>().next().map(|n| String::from_utf8_lossy(&n).into_owned()).unwrap_or_default()),
+                _ => head,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn info_of(id: &str, s: &Stream<'_>, w: u32, h: u32, stencil: bool, inline: bool) -> ImageInfo {
+    let d = s.dict();
+    ImageInfo {
+        id: id.to_string(),
+        width: d.get::<i32>(b"Width").map(|v| v.max(0) as u32).unwrap_or(w),
+        height: d.get::<i32>(b"Height").map(|v| v.max(0) as u32).unwrap_or(h),
+        bits_per_component: d.get::<i32>(b"BitsPerComponent"),
+        color_space: color_space(d),
+        filters: names_of(d.get::<Object<'_>>(b"Filter")),
+        encoded_bytes: s.raw_data().len(),
+        stencil,
+        masked: d.contains_key(b"SMask") || d.contains_key(b"Mask"),
+        inline,
+    }
+}
+
+fn pt(t: Affine, x: f64, y: f64) -> Point {
+    let q = t * kurbo::Point::new(x, y);
+    Point::new(q.x as f32, q.y as f32)
+}
+
+fn luma_to(alpha: &LumaData, w: u32, h: u32) -> Vec<u8> {
+    if alpha.width == w && alpha.height == h {
+        return alpha.data.clone();
+    }
+    let mut out = Vec::with_capacity((w * h) as usize);
+    for y in 0..h {
+        let sy = (y as u64 * alpha.height as u64 / h.max(1) as u64) as u32;
+        for x in 0..w {
+            let sx = (x as u64 * alpha.width as u64 / w.max(1) as u64) as u32;
+            out.push(alpha.data.get((sy * alpha.width + sx) as usize).copied().unwrap_or(255));
+        }
+    }
+    out
+}
+
+fn raw_pixels(img: ImageData, alpha: Option<LumaData>) -> PixelData {
+    let (w, h) = (img.width(), img.height());
+    let alpha = alpha.map(|a| luma_to(&a, w, h)).filter(|a| a.iter().any(|&v| v != 255));
+    match (img, alpha) {
+        (ImageData::Rgb(d), None) => PixelData::Raw { width: w, height: h, channels: 3, data: d.data },
+        (ImageData::Luma(d), None) => PixelData::Raw { width: w, height: h, channels: 1, data: d.data },
+        (ImageData::Rgb(d), Some(a)) => {
+            let mut out = Vec::with_capacity((w * h * 4) as usize);
+            for (px, a) in d.data.chunks_exact(3).zip(a) {
+                out.extend_from_slice(&[px[0], px[1], px[2], a]);
+            }
+            PixelData::Raw { width: w, height: h, channels: 4, data: out }
+        }
+        (ImageData::Luma(d), Some(a)) => {
+            let mut out = Vec::with_capacity((w * h * 2) as usize);
+            for (g, a) in d.data.iter().zip(a) {
+                out.extend_from_slice(&[*g, a]);
+            }
+            PixelData::Raw { width: w, height: h, channels: 2, data: out }
+        }
+    }
+}
+
+impl<'a> Device<'a> for Collect<'_> {
+    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
+        self.charge();
+    }
+    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
+    fn draw_glyph_run(&mut self, _: &GlyphRun<'_, 'a>, _: DrawProps<'a>, _: &DrawMode) {
+        self.charge();
+    }
+    fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
+        self.charge();
+        let (w, h) = (image.width(), image.height());
+        let (stream, stencil) = match &image {
+            Image::Raster(r) => (r.stream().clone(), false),
+            Image::Stencil(s) => (s.stream().clone(), true),
+        };
+        let oid = stream.obj_id();
+        let inline = oid.obj_number == 0;
+        let id = if inline {
+            self.inline += 1;
+            format!("inline-p{}-{}", self.page + 1, self.inline)
+        } else {
+            id_str(oid)
+        };
+        let t = props.transform;
+        let corners = [pt(t, 0.0, 0.0), pt(t, w as f64, 0.0), pt(t, w as f64, h as f64), pt(t, 0.0, h as f64)];
+        let mut bbox = reader_core::Rect::EMPTY;
+        for c in corners {
+            bbox.add_point(c);
+        }
+        let dist = |a: Point, b: Point| (((a.x - b.x).powi(2) + (a.y - b.y).powi(2)) as f64).sqrt();
+        let dpi = |px: u32, len: f64| if len > 0.0 { r2(px as f64 * 72.0 / len) } else { 0.0 };
+        self.out.placements.push(ImagePlacement {
+            page: self.page + 1,
+            image: id.clone(),
+            bbox: crate::util::rect4(bbox),
+            quad: corners.map(|p| [r2(p.x as f64), r2(p.y as f64)]),
+            dpi: [dpi(w, dist(corners[0], corners[1])), dpi(h, dist(corners[0], corners[3]))],
+        });
+        if !self.seen.insert(id.clone()) {
+            return;
+        }
+        let info = info_of(&id, &stream, w, h, stencil, inline);
+        let Some(mode) = self.extract else {
+            self.out.images.push(info);
+            return;
+        };
+        if !inline && !self.already.lock().unwrap().insert(id.clone()) {
+            self.out.images.push(info);
+            return;
+        }
+        let stored = match info.filters.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+            ["DCTDecode"] | ["DCT"] => Some("jpg"),
+            ["JPXDecode"] => Some("jp2"),
+            _ => None,
+        };
+        let mut px = None;
+        if mode == ExtractMode::Original
+            && let Some(ext) = stored
+        {
+            px = Some(PixelData::Encoded { bytes: stream.raw_data().into_owned(), ext });
+        }
+        if px.is_none() {
+            match &image {
+                Image::Raster(r) => r.with_rgba(|img, alpha| px = Some(raw_pixels(img, alpha)), None),
+                Image::Stencil(s) => s.with_stencil(
+                    |mask, _| {
+                        // Painted where the mask is set: black on transparent.
+                        let data = mask.data.iter().flat_map(|&a| [0u8, a]).collect();
+                        px = Some(PixelData::Raw { width: mask.width, height: mask.height, channels: 2, data });
+                    },
+                    None,
+                ),
+            }
+        }
+        self.out.images.push(info);
+        if let Some(px) = px {
+            self.out.pixels.push((id, px));
+        }
+    }
+    fn pop_clip(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
+}
+
+impl Inspector {
+    /// The images `page` (0-based) draws, by interpreting its content. With `extract`, also
+    /// their pixels, except for ids already in `already` (shared across pages so an image
+    /// repeated on every page is decoded once; ids decoded here are added).
+    pub fn page_images(&self, page: usize, extract: Option<ExtractMode>, already: &Mutex<HashSet<String>>) -> Result<PageImages> {
+        let p = self.page(page)?;
+        let (w, h) = p.render_dimensions();
+        let cache = InterpreterCache::new();
+        let mut ctx = Context::new(page_transform(p), KRect::new(0.0, 0.0, w as f64, h as f64), &cache, p.xref(), InterpreterSettings::default());
+        let mut dev = Collect {
+            page,
+            calls: 0,
+            inline: 0,
+            seen: HashSet::new(),
+            out: PageImages { placements: vec![], images: vec![], pixels: vec![] },
+            extract,
+            already,
+        };
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| interpret_page(p, &mut ctx, &mut dev))) {
+            Ok(()) => {}
+            Err(e) if e.is::<Stop>() => {}
+            Err(_) => return Err(Error::new(ErrorKind::Render, format!("interpreting page {} failed", page + 1))),
+        }
+        Ok(dev.out)
+    }
+
+    /// Distinct image objects in the resources of `pages`, without interpreting content (fast;
+    /// no placements, and images a page lists but never draws are included).
+    pub fn image_objects(&self, pages: &[usize]) -> Vec<(ImageInfo, Vec<usize>)> {
+        let mut out: Vec<(ImageInfo, Vec<usize>)> = Vec::new();
+        let mut index = std::collections::HashMap::new();
+        for &pg in pages {
+            let mut ids = Vec::new();
+            self.walk_page(pg, &mut |r| {
+                if let super::resources::Res::Image(id) = r {
+                    ids.push(id);
+                }
+            });
+            for id in ids {
+                let slot = match index.get(&id) {
+                    Some(&i) => i,
+                    None => {
+                        let Some(s) = self.pdf.xref().get::<Stream<'_>>(id) else { continue };
+                        let stencil = s.dict().get::<bool>(b"ImageMask").unwrap_or(false);
+                        out.push((info_of(&id_str(id), &s, 0, 0, stencil, false), vec![]));
+                        index.insert(id, out.len() - 1);
+                        out.len() - 1
+                    }
+                };
+                if !out[slot].1.contains(&(pg + 1)) {
+                    out[slot].1.push(pg + 1);
+                }
+            }
+        }
+        out
+    }
+}
+
+#[allow(dead_code)]
+fn _names(_: &Array<'_>) -> Option<String> {
+    name(&Dict::default(), b"")
+}
