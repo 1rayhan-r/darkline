@@ -336,14 +336,19 @@ impl Document {
         Ok(())
     }
 
-    /// What OCR would recognise on `page` by itself: the whole page for a scan, else images
-    /// of about an inch or more that the page's own text doesn't cover. Empty for text pages.
+    /// What automatic OCR recognises on `page` ([`crate::ocr::plan`]): the whole page for a scan
+    /// (mostly image, no usable text of its own), nothing otherwise.
     pub fn ocr_regions(&self, page: usize) -> Result<Vec<OcrRegion>> {
         if let Some(r) = self.inner.regions.lock().unwrap().get(&page) {
             return Ok(r.clone());
         }
         self.text_page(page)?;
         Ok(self.inner.regions.lock().unwrap().get(&page).cloned().unwrap_or_default())
+    }
+
+    /// [`Document::ocr_regions`] if the page has been analysed already, without analysing it.
+    pub fn ocr_regions_known(&self, page: usize) -> Option<Vec<OcrRegion>> {
+        self.inner.regions.lock().unwrap().get(&page).cloned()
     }
 
     /// The recognised text of `page`, if it has been recognised.

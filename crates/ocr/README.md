@@ -293,17 +293,13 @@ Other runs (same corpus):
 
 ## Wiring it into the reader
 
-- **What to OCR.** For each page, ask `reader-core` for (a) the page's native
-  text and (b) its image XObjects with their placement. Run OCR when:
-  - the page has no native text but has images covering most of it (a
-    scanned page): OCR the rendered page;
-  - otherwise, for each image larger than about 1 inch square: OCR that region.
-    Render the page at the current zoom (at least about 200 dpi) and pass
-    `OcrOptions::region`, or decode the image itself and pass a transform from
-    image pixels to page space (the image's CTM composed with the
-    pixel-to-unit-square mapping).
-  - Skip pages whose native text already covers the image area (an existing
-    OCR layer, e.g. from a scanner app) unless the user asks.
+- **What to OCR** (`reader_core::ocr::plan`). Automatically, only scans: the
+  whole page when images cover more than half of it, it has no usable text of
+  its own (under 20 characters beside its images, and glyphs over them under
+  10% of their area, so a stamp or page number doesn't count) and no OCR layer
+  (fewer than 5 invisible glyphs). Born-digital pages, figures and screenshots
+  on them included, are recognised only on request (`OcrParams::force`,
+  `derringer ocr --force`).
 - **When.** OCR the visible page first, in the background with `ocr.spawn` (or
   your executor and `recognize_cancellable`), and cancel when it scrolls away.
   Then do neighbours. On non-Apple platforms you can do a `Quality::Fast`

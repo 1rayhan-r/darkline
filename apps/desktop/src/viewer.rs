@@ -207,7 +207,14 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
         // Until every page in view is recognised (or has nothing to recognise, or failed).
         use crate::ocr::State;
         let states: Vec<Option<State>> = vis.clone().map(|i| app.ocr.state(doc.id(), i)).collect();
-        if states.iter().any(|s| matches!(s, Some(State::Running | State::Queued))) {
+        // A queued page counts only once it is known to need OCR (a scan): a text page waits in
+        // the queue only to be told apart, and shows nothing.
+        let will_run = |i: usize, s: &Option<State>| match s {
+            Some(State::Running) => true,
+            Some(State::Queued) => doc.ocr_regions_known(i).is_some_and(|r| !r.is_empty()),
+            _ => false,
+        };
+        if vis.clone().zip(&states).any(|(i, s)| will_run(i, s)) {
             over.push(crate::chrome::pill(if app.ocr.preparing() { "Preparing text recognition (first run)…" } else { "Recognizing text…" }, k));
         } else if states.contains(&Some(State::Failed)) {
             over.push(crate::chrome::pill("Text in this page couldn't be recognized", k));

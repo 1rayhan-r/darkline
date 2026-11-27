@@ -92,17 +92,27 @@ pub trait Recognizer: Send + Sync {
 
 /// The long side, in pixels, past which OCR renders are scaled down.
 pub const OCR_MAX_SIDE: f32 = 6000.0;
-/// Images smaller than this (points, about an inch) aren't worth recognising.
-const MIN_IMAGE_SIDE: f32 = 54.0;
-const MIN_IMAGE_AREA: f32 = 72.0 * 72.0;
-/// An image whose area is already this much covered by the page's own glyphs has a text layer
-/// (an existing OCR layer, or live text over a picture); it isn't recognised again.
-const COVERED: f32 = 0.10;
+/// A page is a scan when its images cover more than this share of it.
+const SCAN_IMAGE_COVER: f32 = 0.5;
+/// ...and its own text covers less than this share of the area its images cover: none at all,
+/// or a stamp, a page number or a "Downloaded from" line over the picture of the page.
+const SCAN_MAX_TEXT: f32 = 0.10;
+/// A page with this many of its own characters beside its images (a caption, a heading, a
+/// paragraph next to a screenshot) has a text layer.
+const TEXT_BESIDE_IMAGES: usize = 20;
+/// Glyphs drawn invisibly (render mode 3) over a page's images: this many or more is an OCR
+/// layer a scanner or archive already added, which is used as it is.
+const LAYER_MIN_GLYPHS: usize = 5;
 
-/// What to recognise on a page: the whole page when it is a scan (no text, mostly images),
-/// else each image of about an inch or more that the page's own text doesn't already cover.
-/// Images under invisible text (`invisible`: glyph boxes drawn in render mode 3, an OCR layer
-/// a scanner or archive already added) are left alone.
+/// What automatic OCR recognises on a page: the whole page when it needs it, nothing otherwise.
+///
+/// A page needs it when it is mostly image (images cover more than half of it), has no usable
+/// text of its own (under 20 characters beside its images, and glyphs over them covering under
+/// 10% of their area: none, or a stamp or page number on the picture) and no OCR layer already
+/// (fewer than 5 invisible glyphs over its images).
+/// Born-digital pages, with a text layer, are never recognised automatically, figures and
+/// screenshots on them included; \`OcrParams::force\` recognises a whole page on request.
+/// \`invisible\`: glyph boxes drawn in render mode 3.
 pub fn plan(size: Size, text: &TextPage, images: &[Rect], invisible: &[Rect]) -> Vec<OcrRegion> {
     let page = Rect::new(0.0, 0.0, size.w, size.h);
     // Merge overlapping image placements (a picture drawn as strips, a mask under an image).
@@ -114,21 +124,65 @@ pub fn plan(size: Size, text: &TextPage, images: &[Rect], invisible: &[Rect]) ->
         }
         rects.push(r);
     }
-    let covered: f32 = rects.iter().map(|r| r.area()).sum::<f32>() / page.area().max(1.0);
-    if text.chars.is_empty() && covered > 0.5 {
-        return vec![OcrRegion { rect: page, whole_page: true }];
+    let image_area: f32 = rects.iter().map(|r| r.area()).sum();
+    if image_area <= SCAN_IMAGE_COVER * page.area().max(1.0) {
+        return Vec::new();
     }
-    let glyphs: Vec<Rect> = text.chars.iter().filter(|c| !c.synthetic).map(|c| c.quad.bbox()).collect();
-    rects
-        .into_iter()
-        .filter(|r| r.width().min(r.height()) >= MIN_IMAGE_SIDE && r.area() >= MIN_IMAGE_AREA)
-        .filter(|r| {
-            let inside: f32 = glyphs.iter().map(|g| g.intersect(r).area()).sum();
-            let layered = invisible.iter().filter(|g| r.contains(g.center())).count() >= 5;
-            inside / r.area() < COVERED && !layered
-        })
-        .map(|r| OcrRegion { rect: r, whole_page: r.area() > 0.9 * page.area() })
-        .collect()
+    // The page's own glyphs over its images (invisible ones count too: an OCR layer is text).
+    let in_images = |g: &Rect| rects.iter().map(|r| g.intersect(r).area()).sum::<f32>();
+    let own: f32 = text.chars.iter().filter(|c| !c.synthetic).map(|c| in_images(&c.quad.bbox())).sum();
+    let beside = text.chars.iter().filter(|c| !c.synthetic && !c.c.is_whitespace() && !rects.iter().any(|r| r.contains(c.quad.bbox().center()))).count();
+    let layered = invisible.iter().filter(|g| rects.iter().any(|r| r.contains(g.center()))).count() >= LAYER_MIN_GLYPHS;
+    if layered || beside >= TEXT_BESIDE_IMAGES || own >= SCAN_MAX_TEXT * image_area {
+        return Vec::new();
+    }
+    vec![OcrRegion { rect: page, whole_page: true }]
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+    use crate::text::TextChar;
+
+    fn page_with(chars: &[(char, Rect)]) -> TextPage {
+        let mut tp = TextPage::empty(0, Size::new(600.0, 800.0));
+        for (c, r) in chars {
+            tp.chars.push(TextChar { c: *c, quad: Quad::from_rect(*r), size: 10.0, synthetic: false });
+        }
+        tp
+    }
+    const SIZE: Size = Size { w: 600.0, h: 800.0 };
+    fn line(y: f32, n: usize) -> Vec<(char, Rect)> {
+        (0..n).map(|i| ('x', Rect::new(50.0 + 6.0 * i as f32, y, 56.0 + 6.0 * i as f32, y + 10.0))).collect()
+    }
+
+    #[test]
+    fn scans_are_recognised() {
+        let full = [Rect::new(0.0, 0.0, 600.0, 800.0)];
+        assert_eq!(plan(SIZE, &page_with(&[]), &full, &[]).len(), 1);
+        // A page number or a stamp on the picture of the page doesn't make it text.
+        let stamp = line(780.0, 60);
+        assert_eq!(plan(SIZE, &page_with(&stamp), &full, &[]).len(), 1);
+        // Image strips that together cover the page.
+        let strips: Vec<Rect> = (0..8).map(|i| Rect::new(0.0, 100.0 * i as f32, 600.0, 100.0 * (i + 1) as f32)).collect();
+        assert_eq!(plan(SIZE, &page_with(&[]), &strips, &[]).len(), 1);
+    }
+
+    #[test]
+    fn born_digital_pages_are_not() {
+        // Text only; text with a figure; a screenshot taking most of the page with a caption.
+        assert!(plan(SIZE, &page_with(&line(100.0, 80)), &[], &[]).is_empty());
+        assert!(plan(SIZE, &page_with(&line(100.0, 80)), &[Rect::new(50.0, 200.0, 550.0, 500.0)], &[]).is_empty());
+        let shot = [Rect::new(20.0, 60.0, 580.0, 700.0)];
+        assert!(plan(SIZE, &page_with(&line(720.0, 30)), &shot, &[]).is_empty());
+        // A scan with an OCR layer (invisible glyphs) already.
+        let full = [Rect::new(0.0, 0.0, 600.0, 800.0)];
+        let layer: Vec<Rect> = line(100.0, 10).iter().map(|c| c.1).collect();
+        assert!(plan(SIZE, &page_with(&[]), &full, &layer).is_empty());
+        // A full-page picture under a page of live text.
+        let text: Vec<(char, Rect)> = (0..60).flat_map(|k| line(20.0 + 12.0 * k as f32, 80)).collect();
+        assert!(plan(SIZE, &page_with(&text), &full, &[]).is_empty());
+    }
 }
 
 fn iou(a: &Rect, b: &Rect) -> f32 {
