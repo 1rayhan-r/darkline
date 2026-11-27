@@ -1,4 +1,6 @@
 //! The desktop reader: a thin Rune shell over reader-core.
+// A Windows GUI program, so opening the app shows no console window (the CLI is the console one).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
 mod boot;

@@ -1,19 +1,41 @@
 #!/bin/sh
-# Make a macOS .app from the release build. The name and bundle id come from
-# apps/desktop/src/brand.rs, the one place they are spelled.
+# Make a macOS .app from the release build, signed ad hoc (or with READER_CODESIGN_IDENTITY). The
+# name and bundle id come from apps/desktop/src/brand.rs, the one place they are spelled.
+#   scripts/bundle-macos.sh               target/<profile>/<Name>.app, for this Mac
+#   scripts/bundle-macos.sh --universal   target/universal/<profile>/<Name>.app, arm64 + x86_64
 set -eu
 cd "$(dirname "$0")/.."
-BRAND=apps/desktop/src/brand.rs
-NAME=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' "$BRAND")
-ID=$(sed -n 's/^pub const BUNDLE_ID: &str = "\(.*\)";/\1/p' "$BRAND")
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/Cargo.toml | head -1)
+ROOT=$PWD
+. scripts/brand.sh
 # The shipping profile (fat LTO, Cargo.toml); PROFILE=release for a quicker local bundle.
 PROFILE=${PROFILE:-dist}
-cargo build --profile "$PROFILE" -p reader-desktop
-APP="target/$PROFILE/$NAME.app"
+case "${1:-}" in
+  "")
+    cargo build --locked --profile "$PROFILE" -p reader-desktop
+    OUT="target/$PROFILE"
+    BIN="$OUT/reader-desktop"
+    ;;
+  --universal)
+    cargo build --locked --profile "$PROFILE" -p reader-desktop --target aarch64-apple-darwin --target x86_64-apple-darwin
+    OUT="target/universal/$PROFILE"
+    BIN="$OUT/reader-desktop"
+    mkdir -p "$OUT"
+    lipo -create -output "$BIN" "target/aarch64-apple-darwin/$PROFILE/reader-desktop" "target/x86_64-apple-darwin/$PROFILE/reader-desktop"
+    ;;
+  *)
+    echo "usage: $0 [--universal]" >&2
+    exit 2
+    ;;
+esac
+# CFBundleVersion must be numbers: a dev build's run number, else X.Y.Z as one number (Hex's).
+case "$VERSION" in
+  0.0.0-dev-[0-9]*) BUILD=${VERSION#0.0.0-dev-} ;;
+  *) BUILD=$(printf '%s\n' "${VERSION%%-*}" | awk -F. '{ print ($1 * 10000) + ($2 * 100) + $3 }') ;;
+esac
+APP="$OUT/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "target/$PROFILE/reader-desktop" "$APP/Contents/MacOS/$NAME"
+cp "$BIN" "$APP/Contents/MacOS/$NAME"
 # The icon (apps/desktop/assets/icon), a plain .icns as Deadbolt's and Knife's bundles carry.
 cp apps/desktop/assets/icon/icon.icns "$APP/Contents/Resources/icon.icns"
 # PP-OCR models (optional on macOS, where Apple Vision is the default): BUNDLE_OCR_MODELS=1
@@ -34,7 +56,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleIdentifier</key><string>$ID</string>
   <key>CFBundleExecutable</key><string>$NAME</string>
   <key>CFBundleIconFile</key><string>icon</string>
-  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -51,4 +73,13 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
+# Ad hoc, as Deadbolt's and Hex's build jobs sign: the Release workflow's sign-macos job signs
+# with the Developer ID when it has one (.github/release/sign-macos.sh).
+IDENTITY=${READER_CODESIGN_IDENTITY:--}
+if [ "$IDENTITY" = - ]; then
+  codesign --force --sign - "$APP" >&2
+else
+  codesign --force --timestamp --options runtime --sign "$IDENTITY" "$APP" >&2
+fi
+codesign --verify --deep --strict "$APP" >&2
 echo "$APP"

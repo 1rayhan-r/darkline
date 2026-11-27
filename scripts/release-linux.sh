@@ -1,0 +1,111 @@
+#!/bin/sh
+# Builds the Linux release for this machine's architecture (x64 or arm64) as the Release
+# workflow's build-linux jobs publish it (docs/releasing.md), into dist/ or <out>:
+#   <cli>-<v>-linux-<arch>.tar.gz        <cli>, <lower>-desktop, its desktop entry and icon
+#   <cli>-<v>-linux-<arch>-musl.tar.gz   <cli> alone, static: Alpine, containers, older glibc
+#   <cli>-<v>-linux-<arch>.deb, .rpm     /usr/bin/<cli> and <lower>-desktop, desktop entry, icon
+#   <cli>-<v>-linux-<arch>.AppImage      the app in one file
+#   install.sh, SHA256SUMS               the install script and the checksums it checks
+# As Deadbolt's, the glibc build runs in manylinux_2_28 (AlmaLinux 8, glibc 2.28), so it runs on
+# any distribution with glibc 2.28 or newer, and the static one with musl-gcc in Debian 12; both
+# in Docker, with this machine's Rust toolchain mounted read-only. Then it checks what Deadbolt's
+# build jobs check: the binaries link only glibc and libgcc_s, need no glibc newer than 2.28, the
+# CLI holds none of the app and runs on AlmaLinux 8 minimal (no desktop libraries), and the musl
+# CLI is static. READER_VERSION stamps a release version first (scripts/set-crate-version.sh; CI
+# does, and never commits it). CARGO_BUILD_JOBS limits the build's jobs.
+#
+#   scripts/release-linux.sh [<out>]
+set -eu
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+[ -z "${READER_VERSION:-}" ] || scripts/set-crate-version.sh "$ROOT" "$READER_VERSION"
+. scripts/brand.sh
+mkdir -p "${1:-dist}"
+out=$(cd "${1:-dist}" && pwd)
+PROFILE=${PROFILE:-dist}
+v=$VERSION
+case "$(uname -m)" in
+  x86_64)
+    label=x64 loader=ld-linux-x86-64.so.2
+    builder=quay.io/pypa/manylinux_2_28_x86_64:2026.10.31-1@sha256:43f7ce12d79ed98b6dbfa3291d5afe389efd40a7e76de089959ffe99501b6edf
+    ;;
+  aarch64)
+    label=arm64 loader=ld-linux-aarch64.so.1
+    builder=quay.io/pypa/manylinux_2_28_aarch64:2026.10.31-1@sha256:724b504247662e1cf122590957c857211ec2d16b113ec134f92c570a2d01250f
+    ;;
+  *) echo "Linux releases are x86_64 or aarch64, not $(uname -m)." >&2; exit 1 ;;
+esac
+musl_builder=debian:12@sha256:d74df7598108a173a621eda4d58a2adbf850b2d9a9d81bc2cca1a6c21174a880
+runner=almalinux:8-minimal@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070c5bc8be907
+musl=$(uname -m)-unknown-linux-musl
+for command in docker rustup readelf objdump strings; do
+  command -v "$command" >/dev/null 2>&1 || { echo "Linux release builds need $command." >&2; exit 1; }
+done
+rm -f "$out/$CLI-$v-linux-$label".* "$out/$CLI-$v-linux-$label-musl.tar.gz" "$out/install.sh" "$out/SHA256SUMS"
+
+# The pinned toolchain (rust-toolchain.toml) and its musl target, mounted into the builders.
+rustup target add "$musl" >&2
+toolchain=$(dirname "$(dirname "$(rustup which cargo)")")
+# Made here, so Docker doesn't make target/ as root.
+mkdir -p target/linux
+# build <image> <setup> <cargo arguments>: cargo in <image> as root, with its own CARGO_HOME
+# under target/linux (nothing of the user's), then the files handed back to the user.
+build() {
+  image=$1 setup=$2
+  shift 2
+  docker run --rm -v "$ROOT:/src" -w /src -v "$toolchain:$toolchain:ro" \
+    -e TOOLCHAIN="$toolchain/bin" -e HOST_ID="$(id -u):$(id -g)" -e CARGO_BUILD_JOBS -e RUSTC_WRAPPER= \
+    -e CARGO_HOME=/src/target/linux/cargo-home -e "CC_$(echo "$musl" | tr - _)=musl-gcc" \
+    "$image" bash -euo pipefail -c "$setup"'
+      export PATH="$TOOLCHAIN:$PATH"
+      status=0
+      cargo "$@" || status=$?
+      chown -R "$HOST_ID" target/linux
+      exit "$status"' cargo "$@"
+}
+# Linked against, then dropped as unused (--as-needed): Rune loads libxkbcommon at run time.
+build "$builder" 'dnf install -y -q libxkbcommon-devel' \
+  build --locked --profile "$PROFILE" -p reader-desktop -p "reader-cli" --target-dir target/linux/gnu
+# C code (blake3) for the musl target goes through musl-gcc.
+build "$musl_builder" 'apt-get update -qq && apt-get install -y -qq gcc musl-tools > /dev/null' \
+  build --locked --profile "$PROFILE" -p reader-cli --target "$musl" --target-dir target/linux/musl
+gnu=target/linux/gnu/$PROFILE
+static=target/linux/musl/$musl/$PROFILE
+
+# Only glibc and libgcc_s, none newer than 2.28: every desktop library is loaded at run time.
+for bin in "$gnu/$CLI" "$gnu/reader-desktop"; do
+  for lib in $(readelf -dW "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+    case "$lib" in
+      "$loader" | libc.so.6 | libm.so.6 | libdl.so.2 | libpthread.so.0 | librt.so.1 | libutil.so.1 | libgcc_s.so.1) ;;
+      *) echo "$bin needs $lib, beyond glibc and libgcc_s." >&2; exit 1 ;;
+    esac
+  done
+  newest=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+  if [ "$(printf '%s\nGLIBC_2.28\n' "$newest" | sort -V | tail -1)" != GLIBC_2.28 ]; then
+    echo "$bin needs $newest, newer than glibc 2.28." >&2
+    exit 1
+  fi
+done
+if strings "$gnu/$CLI" | grep -q wgpu; then
+  echo "$CLI has the app (wgpu) in it." >&2
+  exit 1
+fi
+# The CLI on a glibc 2.28 system with no display and no desktop libraries.
+docker run --rm -v "$ROOT/$gnu/$CLI:/check/$CLI:ro" "$runner" /check/"$CLI" --version | grep -qxF "$CLI $v" ||
+  { echo "$CLI does not run on AlmaLinux 8 minimal, or is not version $v." >&2; exit 1; }
+# Static (x86_64 musl links static-pie, which file(1) doesn't call "statically linked"): no
+# program interpreter, no shared libraries.
+if readelf -lW "$static/$CLI" | grep -q 'Requesting program interpreter' || readelf -dW "$static/$CLI" | grep -q '(NEEDED)'; then
+  echo "The musl $CLI is not static." >&2
+  exit 1
+fi
+"$static/$CLI" --version | grep -qxF "$CLI $v" || { echo "The musl $CLI is not version $v." >&2; exit 1; }
+
+scripts/package-cli.sh "$v" "linux-$label" "$gnu" "$out" >/dev/null
+scripts/package-cli.sh "$v" "linux-$label-musl" "$static" "$out" >/dev/null
+for what in deb rpm appimage; do
+  BIN_DIR=$gnu OUT=$out scripts/package-linux.sh "$what" >/dev/null
+done
+bash .github/release/render-install.sh "$out/install.sh"
+sha256_sums "$out"
+ls -l "$out" >&2

@@ -2,6 +2,16 @@
 
 A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. Fully usable headless: a command-line tool gives scripts and agents every reading tool. Page editing (reorder, rotate, delete, duplicate, insert, extract) and markup (highlights, notes, ink, shapes, saved as standard annotations) with undo; more editing to come. No AI features.
 
+## Install
+
+Releases are on GitHub for macOS (universal), Linux (x64, arm64) and Windows (x64, arm64). On macOS and Linux:
+
+```sh
+curl -fsSL https://github.com/kommander/derringer/releases/latest/download/install.sh | sh
+```
+
+It installs the app (in Applications on macOS; on Linux in `~/.local/bin`, with a launcher entry and icons) and the `derringer` command in `~/.local/bin`, after checking every download against the release's `SHA256SUMS`. `READER_CHANNEL=dev` installs the newest dev build, `READER_VERSION=<x.y.z>` a given release, `sh -s -- uninstall` removes it; on Alpine and other musl systems it installs the static `derringer` alone. Each release also has the DMG, the `.deb`, `.rpm` and AppImage, and the Windows installer. Building and signing releases: `docs/releasing.md`.
+
 ## Layout
 
 | Path | Crate | What it is |
@@ -23,15 +33,16 @@ scripts/fetch-corpus.sh                      # optional: the test PDFs, into cor
 cargo build --release
 target/release/reader-desktop corpus/attention.pdf corpus/progit.pdf   # the app, files open in tabs
 target/release/derringer info corpus/attention.pdf --json                 # the CLI (docs/cli.md)
-scripts/bundle-macos.sh                     # optional: a .app bundle in target/release/
-scripts/package-linux.sh install            # optional, Linux: binaries, desktop entry and icon in ~/.local
+scripts/bundle-macos.sh                     # optional: a .app bundle in target/dist/
+scripts/package-linux.sh install            # optional, Linux: binaries, desktop entry and icons in ~/.local
+scripts/release-macos.sh                    # what a release ships, installers included, into dist/ (also release-linux.sh, release-windows.sh; docs/releasing.md)
 ```
 
 **Linux** (Wayland or X11): linking needs `libxkbcommon-dev` (`sudo apt install libxkbcommon-dev`);
 Wayland, X11, Vulkan and fontconfig are loaded at run time, so the binaries need only libc.
 Without root, `apt-get download libxkbcommon-dev`, unpack it with `dpkg -x` and point
 `LIBRARY_PATH` at its `usr/lib/x86_64-linux-gnu` after re-pointing its `libxkbcommon.so` link at
-the system's `libxkbcommon.so.0`. `scripts/package-linux.sh deb` and `appimage` make packages.
+the system's `libxkbcommon.so.0`. `scripts/package-linux.sh deb`, `rpm` and `appimage` make packages.
 On X11 the app also needs `libxkbcommon-x11-0` at run time (without it Rune panics at start).
 Copying to the clipboard on GNOME goes through Xwayland (`docs/rune-gaps.md`).
 
