@@ -105,8 +105,15 @@ pub fn init() -> App {
     std::thread::Builder::new()
         .name("text-prefetch".into())
         .spawn(move || {
-            while let Ok((doc, page)) = prefetch_rx.recv() {
-                let _ = doc.text_page(page);
+            // Idle a second: let go of closed documents' render caches.
+            loop {
+                match prefetch_rx.recv_timeout(Duration::from_secs(1)) {
+                    Ok((doc, page)) => {
+                        let _ = doc.text_page(page);
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => reader_core::trim_thread_caches(),
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
             }
         })
         .expect("spawn text prefetch");
@@ -505,9 +512,19 @@ impl App {
         }
         if let Some(doc) = &tab.doc {
             self.renderer.forget(doc.id());
+            if let Some(gpu) = &self.gpu {
+                gpu.forget(doc.id());
+            }
             let id = doc.id();
             self.prefetched.retain(|(d, _)| *d != id);
         }
+        drop(tab);
+        // What the document freed goes back to the system once the threads holding its caches
+        // have let go of them.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(1500));
+            crate::ocr::trim_heap();
+        });
         if self.active >= self.tabs.len() {
             self.active = self.tabs.len().saturating_sub(1);
         } else if i < self.active {
@@ -517,7 +534,8 @@ impl App {
         tiles::sync(self);
         self.mark_dirty();
         if self.trace {
-            eprintln!("trace: {:>7.1} ms tab closed, {} open", process_ms(), self.tabs.len());
+            let (lists, _) = reader_core::display_list_usage();
+            eprintln!("trace: {:>7.1} ms tab closed, {} open ({} documents alive, display lists {} MB, tiles {} MB)", process_ms(), self.tabs.len(), reader_core::live_documents(), lists >> 20, self.renderer.stats().bytes >> 20);
         }
     }
 

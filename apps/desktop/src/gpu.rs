@@ -228,6 +228,17 @@ mod imp {
 
         /// The page's scene, when the GPU draws it. Before the first frame decides (`UNDECIDED`)
         /// pages already get their slot, so that frame can draw them once its pipelines are in.
+        /// Drop a closed document's scenes and queued builds, and wake the builders to let go of
+        /// its render caches.
+        pub fn forget(&self, doc: u64) {
+            let (lock, cv) = &*self.shared;
+            let mut st = lock.lock().unwrap();
+            st.map.retain(|(d, _), _| *d != doc);
+            st.queue.retain(|j| j.doc.id() != doc);
+            drop(st);
+            cv.notify_all();
+        }
+
         pub fn get(&self, doc: u64, page: usize) -> Option<Arc<PageScene>> {
             if FAILED.load(Ordering::Relaxed) || self.ready.load(Ordering::Acquire) == CPU_FOR_NOW {
                 return None;
@@ -291,6 +302,13 @@ mod imp {
                         let job = st.queue.remove(0);
                         st.building.insert((job.doc.id(), job.page, job.scale.to_bits()));
                         break job;
+                    }
+                    // Idle: let go of closed documents' render caches (`forget` wakes us).
+                    drop(st);
+                    reader_core::trim_thread_caches();
+                    st = lock.lock().unwrap();
+                    if !st.queue.is_empty() {
+                        continue;
                     }
                     st = cv.wait(st).unwrap();
                 }
@@ -618,6 +636,7 @@ mod imp {
             false
         }
         pub fn want(&self, _doc: &Document, _pages: impl IntoIterator<Item = usize>, _scale: f32) {}
+        pub fn forget(&self, _doc: u64) {}
         pub fn draws(&self, _doc: u64, _page: usize) -> bool {
             false
         }

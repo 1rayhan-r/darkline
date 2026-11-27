@@ -28,7 +28,12 @@ pub mod tiles;
 pub use backend::{Backend, DocInfo, PageContent, Rasterizer, RawGlyph};
 pub use document::{Document, OcrParams, PageAnalysis, PageKind};
 pub use error::{Error, ErrorKind, Result};
-pub use hayro::raster::{display_list_usage, set_display_list_budget};
+pub use hayro::raster::{display_list_usage, set_display_list_budget, trim_thread_caches};
+
+/// Documents open in this process (parsed and not yet dropped).
+pub fn live_documents() -> u64 {
+    hayro::LIVE.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub use geom::{PixelRect, Point, Quad, Rect, Size, Transform};
 #[cfg(feature = "ocr")]
 pub use ocr::OcrEngine;

@@ -249,6 +249,9 @@ impl PageRenderer {
                 s.bytes -= e.tile.bitmap.byte_len();
             }
         }
+        drop(s);
+        // Idle workers wake to drop their render caches of the closed document.
+        self.shared.work.notify_all();
     }
 
     pub fn set_budget(&self, bytes: usize) {
@@ -311,6 +314,13 @@ fn worker(shared: Arc<Shared>) {
                     let cancel = CancelToken::new();
                     s.in_flight.insert(job.key, cancel.clone());
                     break (job, cancel);
+                }
+                // Idle: let go of closed documents' render caches (`forget` wakes us for it).
+                drop(s);
+                crate::hayro::raster::trim_thread_caches();
+                s = shared.state.lock().unwrap();
+                if s.shutdown || !s.queue.is_empty() {
+                    continue;
                 }
                 s = shared.work.wait(s).unwrap();
             }

@@ -13,7 +13,7 @@ use kurbo::{Affine, Rect};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use vello_cpu::color::AlphaColor;
 use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 
@@ -30,6 +30,9 @@ self_cell::self_cell!(
 
 struct Slot {
     id: u64,
+    /// Dead once the document is closed (`HayroBackend::alive`). Not the `Pdf`'s own count:
+    /// every thread's slot holds the `Pdf`, so it never fell to one while others had slots.
+    alive: Weak<()>,
     renders: u32,
     cached: Cached,
 }
@@ -72,18 +75,30 @@ thread_local! {
     static CACHES: RefCell<Vec<Slot>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Drop this thread's render caches of documents that have been closed: each holds the whole
+/// parsed document (page tree, decoded content streams, fonts, glyph bitmaps). Threads that
+/// render call it when they go idle; a closed document is otherwise kept until the thread
+/// renders again.
+pub fn trim_thread_caches() {
+    let _ = CACHES.try_with(|c| {
+        if let Ok(mut slots) = c.try_borrow_mut() {
+            slots.retain(|s| s.alive.strong_count() > 0);
+        }
+    });
+}
+
 pub(super) fn with_cache<R>(b: &HayroBackend, f: impl for<'q> FnOnce(&'q Pdf, &RenderCache<'q>) -> R) -> R {
     CACHES.with(|c| {
         let mut slots = c.borrow_mut();
-        // Forget documents nobody else holds any more, and stale caches.
-        slots.retain(|s| Arc::strong_count(s.cached.borrow_owner()) > 1 && s.renders < RENDERS_PER_CACHE);
+        // Forget closed documents and stale caches.
+        slots.retain(|s| s.alive.strong_count() > 0 && s.renders < RENDERS_PER_CACHE);
         let i = match slots.iter().position(|s| s.id == b.id) {
             Some(i) => i,
             None => {
                 if slots.len() >= SLOTS {
                     slots.remove(0);
                 }
-                slots.push(Slot { id: b.id, renders: 0, cached: Cached::new(b.pdf.clone(), |_| RenderCache::new()) });
+                slots.push(Slot { id: b.id, alive: Arc::downgrade(&b.alive), renders: 0, cached: Cached::new(b.pdf.clone(), |_| RenderCache::new()) });
                 slots.len() - 1
             }
         };

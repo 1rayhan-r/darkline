@@ -41,6 +41,8 @@ pub struct HayroBackend {
     count: usize,
     /// Every page's size, once something asked for all of them (or an index supplied them).
     sizes: OnceLock<Vec<Size>>,
+    /// Threads' render caches of this document hold a `Weak` of it: dropped with the backend.
+    pub(crate) alive: Arc<()>,
 }
 
 fn page_dims(p: &hayro_interpret::hayro_syntax::page::Page<'_>) -> Size {
@@ -68,7 +70,8 @@ impl HayroBackend {
         // resolve to.
         let _ = pages.get(pages.len() - 1);
         let count = pages.len();
-        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new() })
+        LIVE.fetch_add(1, Ordering::Relaxed);
+        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new(), alive: Arc::new(()) })
     }
 
     fn check(&self, page: usize) -> Result<()> {
@@ -95,8 +98,12 @@ fn has_encrypt_key(data: &[u8]) -> bool {
     tail.windows(8).any(|w| w == b"/Encrypt")
 }
 
+/// Open documents (backends alive), for checking that closed ones go.
+pub(crate) static LIVE: AtomicU64 = AtomicU64::new(0);
+
 impl Drop for HayroBackend {
     fn drop(&mut self) {
+        LIVE.fetch_sub(1, Ordering::Relaxed);
         raster::forget_lists(self.id);
     }
 }

@@ -89,7 +89,14 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
                     s = lock.lock().unwrap();
                     continue;
                 }
-                s = cv.wait(s).unwrap();
+                // Idle: let go of closed documents' render caches, now and every second.
+                drop(s);
+                reader_core::trim_thread_caches();
+                s = lock.lock().unwrap();
+                if !s.queue.is_empty() {
+                    continue;
+                }
+                s = cv.wait_timeout(s, std::time::Duration::from_secs(1)).unwrap().0;
             }
         };
         let key = (doc.id(), page);
@@ -118,14 +125,25 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
     }
 }
 
-/// Recognising a page frees hundreds of MB of buffers on the recogniser's threads, which glibc
-/// keeps in per-thread arenas; give them back once the queue is empty (Linux, at rest: the arXiv
-/// paper 542 -> 447 MB, a scan 455 -> 354 MB).
-fn trim_heap() {
+/// Give memory the allocator has freed back to the system. Recognising a page frees hundreds of
+/// MB of buffers on the recogniser's threads, which glibc keeps in per-thread arenas (Linux, at
+/// rest: the arXiv paper 542 -> 447 MB, a scan 455 -> 354 MB); macOS's malloc keeps freed regions
+/// too (closing ten heavy tabs left 305 MB of them).
+pub(crate) fn trim_heap() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: malloc_trim only returns free memory to the system and takes no pointers.
     unsafe {
         libc::malloc_trim(0);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut libc::c_void, goal: usize) -> usize;
+        }
+        // SAFETY: a null zone means every zone; goal 0 releases all it can. Only free pages go.
+        unsafe {
+            malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+        }
     }
 }
 
