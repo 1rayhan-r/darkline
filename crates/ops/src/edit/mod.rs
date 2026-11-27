@@ -19,6 +19,7 @@ pub(crate) mod images;
 pub mod ops;
 mod pages;
 pub mod redact;
+pub mod page_images;
 pub mod picture;
 pub mod sign;
 pub mod text;

@@ -50,6 +50,11 @@ pub enum Op {
     MoveImage { page: usize, id: String, rect: [f64; 4] },
     /// Remove an added image.
     RemoveImage { page: usize, id: String },
+    /// Move or resize image `index` that page `page` draws to fill `rect` (page space; see
+    /// [`super::page_images`]).
+    MovePageImage { page: usize, index: usize, rect: [f64; 4] },
+    /// Remove image `index` that page `page` draws.
+    RemovePageImage { page: usize, index: usize },
     /// Change the text of run `index` of page `page` (see [`super::text`]).
     EditText { page: usize, index: usize, text: String },
     /// Fill form fields (see [`super::forms`]).
@@ -115,6 +120,8 @@ impl Op {
             Op::AddImage { page, rect, image, id } => super::picture::add(d, *page, *rect, image, id).map(|_| OpResult::None),
             Op::MoveImage { page, id, rect } => super::picture::set_rect(d, *page, id, *rect).map(|_| OpResult::None),
             Op::RemoveImage { page, id } => super::picture::remove(d, *page, id).map(|_| OpResult::None),
+            Op::MovePageImage { page, index, rect } => super::page_images::change(d, *page, *index, super::page_images::Change::To(*rect)).map(|_| OpResult::None),
+            Op::RemovePageImage { page, index } => super::page_images::change(d, *page, *index, super::page_images::Change::Remove).map(|_| OpResult::None),
             Op::EditText { page, index, text } => super::text::edit(d, *page, *index, text).map(OpResult::Text),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),

@@ -24,6 +24,11 @@ fn ws(c: u8) -> bool {
 
 /// Parse a content stream. Malformed parts end the parse (what came before is kept).
 pub fn parse(b: &[u8]) -> Vec<Operation> {
+    parse_complete(b).0
+}
+
+/// [`parse`], and whether it read the stream to its end (only then is writing it back safe).
+pub fn parse_complete(b: &[u8]) -> (Vec<Operation>, bool) {
     let mut p = P::new(b, 0);
     let mut ops = Vec::new();
     let mut operands = Vec::new();
@@ -37,7 +42,7 @@ pub fn parse(b: &[u8]) -> Vec<Operation> {
         if operand_start {
             match p.obj(0, 0) {
                 Some(o) => operands.push(o),
-                None => break,
+                None => return (ops, false),
             }
             continue;
         }
@@ -73,7 +78,8 @@ pub fn parse(b: &[u8]) -> Vec<Operation> {
             _ => ops.push(Operation { operator: word, operands: std::mem::take(&mut operands), inline: None }),
         }
     }
-    ops
+    let complete = operands.is_empty();
+    (ops, complete)
 }
 
 pub fn encode(ops: &[Operation]) -> Vec<u8> {
