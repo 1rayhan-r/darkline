@@ -13,7 +13,7 @@ use reader_core::{CancelToken, Document, OcrCache, OcrEngine, OcrParams};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -52,8 +52,15 @@ pub struct Ocr {
     state: HashMap<Key, State>,
     shared: Arc<(Mutex<Shared>, Condvar)>,
     events: Receiver<Event>,
-    /// Vision is preparing its models: this binary's first recognition (`vision_marker`).
-    preparing: Arc<AtomicBool>,
+    /// Pages started while Vision prepares its models (this binary's first run, `vision_marker`)
+    /// and not finished yet. Vision prepares in stages, so the pill says "Preparing" until the
+    /// last of them is done, not just the first.
+    preparing: Arc<AtomicUsize>,
+    engine: Arc<Mutex<Option<Result<OcrEngine, String>>>>,
+    dir: Option<PathBuf>,
+    /// A page has been sent to the recogniser this launch (the warm-up then has nothing to do).
+    job_started: Arc<AtomicBool>,
+    warm_up_asked: bool,
 }
 
 impl Default for Ocr {
@@ -64,12 +71,13 @@ impl Default for Ocr {
         let engine: Arc<Mutex<Option<Result<OcrEngine, String>>>> = Arc::default();
         let dir = crate::app::app_dirs().map(|d| d.cache().join("ocr"));
         let cache = dir.clone().map(|d| OcrCache::new(d, OcrCache::DEFAULT_MAX_BYTES));
-        let preparing = Arc::new(AtomicBool::new(false));
+        let preparing = Arc::new(AtomicUsize::new(0));
+        let job_started = Arc::new(AtomicBool::new(false));
         for i in 0..WORKERS {
-            let (s, tx, engine, cache, dir, preparing) = (shared.clone(), tx.clone(), engine.clone(), cache.clone(), dir.clone(), preparing.clone());
-            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, dir, preparing, i == 0)).expect("spawn OCR worker");
+            let (s, tx, engine, cache, dir, preparing, started) = (shared.clone(), tx.clone(), engine.clone(), cache.clone(), dir.clone(), preparing.clone(), job_started.clone());
+            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, dir, preparing, started, i == 0)).expect("spawn OCR worker");
         }
-        Self { state: HashMap::new(), shared, events, preparing }
+        Self { state: HashMap::new(), shared, events, preparing, engine, dir, job_started, warm_up_asked: false }
     }
 }
 
@@ -80,7 +88,7 @@ impl Ocr {
 
     /// Recognition waits on Vision preparing its models (this binary's first run), not a hang.
     pub fn preparing(&self) -> bool {
-        self.preparing.load(Ordering::Relaxed)
+        self.preparing.load(Ordering::Relaxed) > 0
     }
 
     /// Document `old` gave way to `new` (an edit's preview): pages `(old, new)` keep what was
@@ -107,6 +115,89 @@ impl Ocr {
     }
 }
 
+/// The recogniser both workers and the warm-up use, built on first use.
+fn shared_engine(engine: &Mutex<Option<Result<OcrEngine, String>>>) -> Result<OcrEngine, String> {
+    engine.lock().unwrap().get_or_insert_with(|| OcrEngine::platform_default(bundled_models().as_deref(), Vec::new(), false).map_err(|e| e.to_string())).clone()
+}
+
+impl Ocr {
+    /// Prepare Vision in the background so the first scan doesn't wait for it (macOS only).
+    /// Called on every update once the first frame is up; acts once per launch. About 30 s
+    /// later (`READER_OCR_WARMUP_DELAY`, seconds, for checks), on a utility-QoS thread, it
+    /// recognises a tiny built-in page, but only when this binary and OS haven't prepared
+    /// Vision yet (`vision_marker`), no page has been sent to the recogniser this launch (that
+    /// prepares it anyway), and Low Power Mode is off. Not in headless, scripted or printing
+    /// runs. The marker is written after a recognition that read the page: quitting halfway
+    /// leaves none, and the next launch tries again. It doesn't touch the pill: a scan opened
+    /// meanwhile shows "Preparing…" from its own job.
+    pub fn warm_up(&mut self, headless: bool) {
+        if std::mem::replace(&mut self.warm_up_asked, true) {
+            return;
+        }
+        let scripted = std::env::args().any(|a| matches!(a.as_str(), "--script" | "--window-script" | "--snap"));
+        let printing = std::env::var_os(crate::brand::env_var("PRINT_TO")).is_some();
+        if !cfg!(target_os = "macos") || headless || scripted || printing {
+            return;
+        }
+        let Some(dir) = self.dir.clone() else { return };
+        let (engine, started) = (self.engine.clone(), self.job_started.clone());
+        let delay = std::env::var(crate::brand::env_var("OCR_WARMUP_DELAY")).ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
+        let _ = std::thread::Builder::new().name("ocr-warmup".into()).spawn(move || warm_up(&dir, &engine, &started, delay));
+    }
+}
+
+/// The page the warm-up recognises: two lines of Helvetica, 3 x 0.7 inch.
+#[cfg(target_os = "macos")]
+static WARM_UP_PAGE: &[u8] = include_bytes!("../assets/ocr-warmup.pdf");
+
+#[cfg(not(target_os = "macos"))]
+fn warm_up(_: &Path, _: &Mutex<Option<Result<OcrEngine, String>>>, _: &AtomicBool, _: f32) {}
+
+#[cfg(target_os = "macos")]
+fn warm_up(dir: &Path, engine: &Mutex<Option<Result<OcrEngine, String>>>, started: &AtomicBool, delay: f32) {
+    let trace = std::env::var_os(crate::brand::env_var("TRACE")).is_some();
+    let skip = |why: &str| {
+        if trace {
+            eprintln!("trace: {:>7.1} ms OCR warm-up skipped: {why}", crate::app::process_ms());
+        }
+    };
+    // SAFETY: sets this thread's own QoS class; no pointers.
+    unsafe {
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0);
+    }
+    std::thread::sleep(std::time::Duration::from_secs_f32(delay.max(0.0)));
+    if started.load(Ordering::Relaxed) {
+        return skip("a page was recognised already");
+    }
+    if objc2_foundation::NSProcessInfo::processInfo().isLowPowerModeEnabled() {
+        return skip("Low Power Mode");
+    }
+    let Ok(engine) = shared_engine(engine) else { return skip("no engine") };
+    let Some(marker) = vision_marker(dir, &engine) else { return skip("not Vision") };
+    if marker.exists() {
+        return skip("Vision is prepared for this binary and OS");
+    }
+    let t0 = std::time::Instant::now();
+    if trace {
+        eprintln!("trace: {:>7.1} ms OCR warm-up: preparing Vision", crate::app::process_ms());
+    }
+    let read = Document::from_bytes(WARM_UP_PAGE.to_vec(), None)
+        .and_then(|doc| doc.recognize(0, &engine, OcrParams { force: true, dpi: 144.0 }, &CancelToken::new()))
+        .map(|o| o.word_count());
+    match read {
+        Ok(words) if words > 0 => {
+            let _ = std::fs::create_dir_all(dir);
+            let _ = std::fs::write(&marker, b"");
+            if trace {
+                eprintln!("trace: {:>7.1} ms OCR warm-up done in {:.0} ms ({words} words)", crate::app::process_ms(), t0.elapsed().as_secs_f32() * 1e3);
+            }
+        }
+        // Vision on macOS 27 can return nothing from the first request: no marker, next launch retries.
+        Ok(_) => skip("Vision read nothing; tries again next launch"),
+        Err(e) => skip(&format!("{e}")),
+    }
+}
+
 /// Vision prepares its models on an app binary's first recognition: 25-54 s, again for the same
 /// bytes at another path, and after an OS update. This marker says it's done for this
 /// executable (path, size, modification time) and engine (its fingerprint, the OCR cache key's,
@@ -130,7 +221,8 @@ fn worker(
     engine: Arc<Mutex<Option<Result<OcrEngine, String>>>>,
     cache: Option<OcrCache>,
     dir: Option<PathBuf>,
-    preparing: Arc<AtomicBool>,
+    preparing: Arc<AtomicUsize>,
+    job_started: Arc<AtomicBool>,
     housekeeper: bool,
 ) {
     let mut recognised = false;
@@ -172,17 +264,16 @@ fn worker(
             Ok(r) if r.is_empty() => Event::Nothing(key),
             Ok(_) => {
                 recognised = true;
+                job_started.store(true, Ordering::Relaxed);
                 let _ = tx.send(Event::Started(key));
-                let engine = engine
-                    .lock()
-                    .unwrap()
-                    .get_or_insert_with(|| OcrEngine::platform_default(bundled_models().as_deref(), Vec::new(), false).map_err(|e| e.to_string()))
-                    .clone();
-                match engine {
+                match shared_engine(&engine) {
                     Err(e) => Event::Failed(key, e),
                     Ok(engine) => {
                         let marker = dir.as_deref().and_then(|d| vision_marker(d, &engine)).filter(|m| !m.exists());
-                        if marker.is_some() && !preparing.swap(true, Ordering::Relaxed) && trace {
+                        // Started during preparation: Vision isn't prepared yet, or another page
+                        // that started before it was is still waiting.
+                        let in_preparation = marker.is_some() || preparing.load(Ordering::Relaxed) > 0;
+                        if in_preparation && preparing.fetch_add(1, Ordering::Relaxed) == 0 && trace {
                             eprintln!("trace: {:>7.1} ms OCR: Vision prepares its models (this binary's first run)", crate::app::process_ms());
                         }
                         // One retry: a recogniser can fail once (the Neural Engine busy, memory
@@ -194,9 +285,9 @@ fn worker(
                         if let (Some(m), Ok(_)) = (&marker, &result) {
                             let _ = std::fs::create_dir_all(m.parent().unwrap_or(Path::new(".")));
                             let _ = std::fs::write(m, b"");
-                            if preparing.swap(false, Ordering::Relaxed) && trace {
-                                eprintln!("trace: {:>7.1} ms OCR: Vision ready", crate::app::process_ms());
-                            }
+                        }
+                        if in_preparation && preparing.fetch_sub(1, Ordering::Relaxed) == 1 && trace {
+                            eprintln!("trace: {:>7.1} ms OCR: Vision ready", crate::app::process_ms());
                         }
                         match result {
                             Ok(o) => Event::Finished(key, o.word_count(), o.ms),
