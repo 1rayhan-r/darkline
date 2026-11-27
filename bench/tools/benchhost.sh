@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 export PATH="$HOME/bench/python/bin:$HOME/bench/node/bin:$PATH"
-export BENCH_GIT_SHA="$(cat target/perf/COMMIT)" BENCH_GIT_BRANCH=bench
+export BENCH_GIT_SHA="$(cat target/${BENCH_PROFILE:-perf}/COMMIT)" BENCH_GIT_BRANCH=bench
 V=/tmp/obench/eng/bench/engines/vendor
 [ -d $V/pdfium-mac-arm64 ] || { mkdir -p $V && cp -R pdfium/pdfium-mac-arm64 $V/; }
 exec python3 bench/run.py "$@"

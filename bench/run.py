@@ -18,7 +18,9 @@ import subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGET = ROOT / "target" / "perf"
+# The build measured: target/<BENCH_PROFILE> (perf by default; release when only release binaries exist).
+PROFILE = os.environ.get("BENCH_PROFILE", "perf")
+TARGET = ROOT / "target" / PROFILE
 LOCK = Path("/tmp/reader-bench.lock")
 # The lock's old name, from before the rename: treated as held while its owner lives. Remove once
 # every agent has switched (27 November 2026).
@@ -387,9 +389,24 @@ def launch(cmd, env=None, timeout=5.0, until=()):
         args += ["--until", u]
     out = subprocess.run(args + ["--"] + [str(c) for c in cmd], env={**os.environ, **(env or {})},
                          capture_output=True, text=True, timeout=timeout + 30).stdout
-    events = [json.loads(l) for l in out.splitlines() if l.startswith("{")]
+    events = json_lines(out)
     spawn = next(e["at"] for e in events if e["event"] == "spawn")
     return events, spawn
+
+
+def json_lines(text):
+    """Every JSON object in text, also when two share a line (a writer interleaved them)."""
+    dec, out = json.JSONDecoder(), []
+    for line in text.splitlines():
+        i = line.find("{")
+        while i >= 0:
+            try:
+                obj, end = dec.raw_decode(line, i)
+            except json.JSONDecodeError:
+                break
+            out.append(obj)
+            i = line.find("{", end)
+    return out
 
 
 def app_env(dirs, frames=True):
@@ -851,7 +868,7 @@ def run_reader(reader, files, seconds, env=None):
         return None
     args = [str(LAUNCH), "--timeout", str(seconds), "--tree"] + rc["launch"] + ["--"] + [str(c) for c in rc["cmd"]]
     out = subprocess.run(args, env={**os.environ, **rc.get("env", {}), **(env or {})}, capture_output=True, text=True, timeout=seconds + 60).stdout
-    ev = [json.loads(l) for l in out.splitlines() if l.startswith("{")]
+    ev = json_lines(out)
     spawn = next(e["at"] for e in ev if e["event"] == "spawn")
     tree = next((e for e in ev if e["event"] == "tree"), {})
     win = next((e["at"] - spawn for e in ev if e["event"] == "window"), None)
@@ -924,7 +941,7 @@ def run_ours(files, seconds, script=None, until=(), extra_env=None):
     out = subprocess.run(args + ["--"] + [str(c) for c in cmd], env={**os.environ, **app_env(dirs, frames=False), **(extra_env or {})},
                          capture_output=True, text=True, timeout=seconds + 60).stdout
     shutil.rmtree(dirs, ignore_errors=True)
-    ev = [json.loads(l) for l in out.splitlines() if l.startswith("{")]
+    ev = json_lines(out)
     spawn = next(e["at"] for e in ev if e["event"] == "spawn")
     lines = [(e["at"] - spawn, e["text"]) for e in ev if e["event"] == "line"]
     tree = next((e for e in ev if e["event"] == "tree"), {})
@@ -1703,7 +1720,8 @@ def main():
     ap.add_argument("--warmup", type=int, default=2)
     ap.add_argument("--quick", action="store_true", help="5 reps, 1 warm-up")
     ap.add_argument("--out", default=str(ROOT / "out/bench"))
-    ap.add_argument("--no-lock", action="store_true", help="don't take the quiet-window lock")
+    ap.add_argument("--no-lock", action="store_true", help="don't take the quiet-window lock (bench/tools/locked.sh holds it)")
+    ap.add_argument("--wait-quiet", action="store_true", help="with --no-lock: still wait for idle daemons and CPU before measuring")
     ap.add_argument("--min-idle", type=float, default=75.0, help="idle CPU %% to wait for before measuring")
     ap.add_argument("--max-wait", type=int, default=300, help="seconds to wait for a quiet machine")
     ap.add_argument("--daemon-max", type=float, default=25.0, help="background daemons' CPU %% above which a metric is noisy")
@@ -1740,9 +1758,19 @@ def main():
     QUIET = Quiet(enabled=not a.no_lock, min_idle=a.min_idle, max_wait=a.max_wait, cooldown=a.gap)
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, lambda *_: (QUIET.release(), sys.exit(130)))
+    if a.no_lock and a.wait_quiet:
+        # The lock is held outside (bench/tools/locked.sh); still measure only on a quiet machine.
+        quiet, bg, waited = wait_for_daemons(a.max_wait)
+        t0, calm, idle = time.time(), 0, None
+        while time.time() - t0 < a.max_wait and calm < 2:
+            idle = cpu_idle()
+            calm = calm + 1 if idle is not None and idle >= a.min_idle else 0
+        QUIET.windows.append(dict(why="locked.sh", waited_s=round(waited + time.time() - t0, 1), idle_pct=idle, quiet=quiet and calm >= 2,
+                                  daemons_quiet=quiet, background=bg, load=[round(x, 2) for x in os.getloadavg()],
+                                  holder=os.environ.get("BENCH_LOCK_HOLDER")))
     R, files = Recorder(), Files(a.mode)
     run = dict(schema="reader.bench/1", started=datetime.datetime.now().isoformat(timespec="seconds"), mode=a.mode, reps=a.reps, warmup=a.warmup,
-               tag=a.tag, app=str(APP), app_env=APP_ENV,
+               tag=a.tag, app=str(APP), app_env=APP_ENV, profile=PROFILE, build_note=os.environ.get("BENCH_BUILD_NOTE"),
                seed=SEED, set=a.set, git=dict(sha=git("rev-parse", "HEAD"), branch=git("rev-parse", "--abbrev-ref", "HEAD"), dirty=bool(git("status", "--porcelain", "--untracked-files=no"))),
                machine=machine_info(), docs=docs, states=[])
     out = Path(a.out)

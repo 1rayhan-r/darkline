@@ -20,10 +20,14 @@ import CoreGraphics
 import Foundation
 
 func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+// One line per event, whole: the stderr reader and the main loop both emit.
+let emitLock = NSLock()
 func emit(_ d: [String: Any]) {
-    let data = try! JSONSerialization.data(withJSONObject: d, options: [.sortedKeys])
+    var data = try! JSONSerialization.data(withJSONObject: d, options: [.sortedKeys])
+    data.append(10)
+    emitLock.lock()
     FileHandle.standardOutput.write(data)
-    FileHandle.standardOutput.write("\n".data(using: .utf8)!)
+    emitLock.unlock()
 }
 
 var args = Array(CommandLine.arguments.dropFirst())
