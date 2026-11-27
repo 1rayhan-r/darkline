@@ -599,8 +599,9 @@ pub fn background_priority() {
     }
     #[cfg(any(target_os = "linux", target_os = "android"))]
     #[allow(unsafe_code)]
-    // SAFETY: changes the nice value of the calling thread (its tid) only.
+    // SAFETY: changes the nice value of the calling thread (its tid) only. The tid comes from the
+    // syscall: glibc's gettid() is 2.30 and newer, and releases run on 2.28 (docs/releasing.md).
     unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as _, 10);
+        libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as _, 10);
     }
 }
