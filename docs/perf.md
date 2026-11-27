@@ -14,21 +14,12 @@ page's pixels entered the app's state, on a machine at load 8-12; the harness ti
 shows the page reaching the screen (Metal's present time, or the window server's first sight of
 the window when the page is ready before the window is), in quiet windows.
 
-## Against the bar
+## Where we stand
 
-The bar, as adjusted by the engine benchmark (`docs/engine-benchmark.md` on `engine-bench`):
-
-| Bar | Status (2026-11-27) |
-|---|---|
-| Normal documents: first page ≤ 50 ms after open | **not met**: 71-79 ms from open to the first page on screen (median; 60-61 ms to the page being ready, before the frame is built and the window shown). Launch to first page on screen: 111-121 ms. The page is ready before the window exists; native window creation (~50 ms) and showing the window dominate |
-| Heavy files: usable first image ≤ 200 ms, full quality ≤ 1 s | **met on the default maps** (NPS map: first image on screen 173 ms after launch, sharp 200 ms); **not met on the heavy corpus**: Tisséo, Wuppertal and USGS SIM 3267 previews take 0.8-1.0 s in the core alone |
-| Heavy-page zoom: scaled placeholder at once | **met**: old-zoom tiles and the page preview stay up until new tiles land |
-| Heavy-page zoom: sharp ≤ 100 ms | **not yet**: maps 138-185 ms to sharp on screen; text 29-68 ms |
-| Smooth 120 Hz scrolling | **not met** in a real window: 6-7 dropped frames per 2 s fling on long text documents at 60 Hz (present-to-present); frame CPU p95 7.1 ms. 120 Hz is not measurable here (the window opens on a 60 Hz display) |
-| Explicit memory cap | **not met**: maps with mesh shadings reach 3.5-5.3 GB (Tisséo, USGS SIM 3267); the budgets cover caches, not the memory one interpretation takes. Closing every tab leaves ~670 MB more than an empty window |
-| Fidelity: SSIM ≥ 0.95 vs PDFium, the rest reviewed by eye | **met** on the pages checked (0.954–0.997; one generated page at 0.912 reviewed) |
-| Search, 10k+ pages warm: first hit ≤ 10 ms, all ≤ 100 ms, a keystroke ≤ 16 ms | **met** in the core (linux, 17,150-page Arm manual): 0.24 ms, 1.5–2.9 ms, 1.3–2.9 ms; not yet wired into the app |
-| Search cold: first hit near the current page ≤ 50 ms, index built in the background | **met** in the core: 2.5 ms when the current page has a hit, 22–49 ms for words hundreds of pages away; whole Arm manual 0.7–0.8 s on 16 threads (PDFium page by page: 15.9 s) |
+The only measure is how we compare: against the other readers on the same files (the
+scoreboard in `docs/benchmarks.md`: better or worse, and by how much), and against our own
+previous runs (`bench/run.py --compare bench/baseline.json out/bench/latest.json`, which flags
+regressions beyond noise). There are no fixed targets.
 
 ## Open to first page (windowed app, median of 11, `bench/run.py --suite startup`)
 
@@ -259,7 +250,7 @@ The CPU numbers above don't change: the GPU path is off by default.
 
 ## Next
 
-- Heavy-page zoom ≤ 100 ms: replay the previous scale's list immediately as a sharp placeholder
+- Heavy-page zoom: replay the previous scale's list immediately as a sharp placeholder
   while the exact list records; compact list paths (f32 points) to shrink 90–126 MB lists.
 - Record soft masks as nested lists so masked pages get display lists too.
 - Drop the extra CPU copies of shown tiles (needs Rune support).

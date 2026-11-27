@@ -10777,7 +10777,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary --version"
+   "command": "cli --version"
   },
   {
    "suite": "cli",
@@ -10815,7 +10815,7 @@
      16.757
     ]
    },
-   "command": "ossuary info /Users/kmdr/workspace/pdf-reader-bench/corpus/attention.pdf --json"
+   "command": "cli info /Users/kmdr/workspace/pdf-reader-bench/corpus/attention.pdf --json"
   },
   {
    "suite": "cli",
@@ -10853,7 +10853,7 @@
      7.526
     ]
    },
-   "command": "ossuary text /Users/kmdr/workspace/pdf-reader-bench/corpus/attention.pdf -p 1-50 --json"
+   "command": "cli text /Users/kmdr/workspace/pdf-reader-bench/corpus/attention.pdf -p 1-50 --json"
   },
   {
    "suite": "cli",
@@ -10891,7 +10891,7 @@
      13.27
     ]
    },
-   "command": "ossuary search /Users/kmdr/workspace/pdf-reader-bench/corpus/attention.pdf attention --json"
+   "command": "cli search /Users/kmdr/workspace/pdf-reader-bench/corpus/attention.pdf attention --json"
   },
   {
    "suite": "cli",
@@ -10927,7 +10927,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary info /Users/kmdr/workspace/pdf-reader-bench/corpus/pdf_reference_1-7.pdf --json"
+   "command": "cli info /Users/kmdr/workspace/pdf-reader-bench/corpus/pdf_reference_1-7.pdf --json"
   },
   {
    "suite": "cli",
@@ -10965,7 +10965,7 @@
      27.377
     ]
    },
-   "command": "ossuary text /Users/kmdr/workspace/pdf-reader-bench/corpus/pdf_reference_1-7.pdf -p 1-50 --json"
+   "command": "cli text /Users/kmdr/workspace/pdf-reader-bench/corpus/pdf_reference_1-7.pdf -p 1-50 --json"
   },
   {
    "suite": "cli",
@@ -11001,7 +11001,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary search /Users/kmdr/workspace/pdf-reader-bench/corpus/pdf_reference_1-7.pdf cross-reference --json"
+   "command": "cli search /Users/kmdr/workspace/pdf-reader-bench/corpus/pdf_reference_1-7.pdf cross-reference --json"
   },
   {
    "suite": "cli",
@@ -11037,7 +11037,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary info /Users/kmdr/workspace/pdf-reader-bench/corpus/bench/book_postgresql17_A4.pdf --json"
+   "command": "cli info /Users/kmdr/workspace/pdf-reader-bench/corpus/bench/book_postgresql17_A4.pdf --json"
   },
   {
    "suite": "cli",
@@ -11073,7 +11073,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary text /Users/kmdr/workspace/pdf-reader-bench/corpus/bench/book_postgresql17_A4.pdf -p 1-50 --json"
+   "command": "cli text /Users/kmdr/workspace/pdf-reader-bench/corpus/bench/book_postgresql17_A4.pdf -p 1-50 --json"
   },
   {
    "suite": "cli",
@@ -11109,7 +11109,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary search /Users/kmdr/workspace/pdf-reader-bench/corpus/bench/book_postgresql17_A4.pdf vacuum --json"
+   "command": "cli search /Users/kmdr/workspace/pdf-reader-bench/corpus/bench/book_postgresql17_A4.pdf vacuum --json"
   },
   {
    "suite": "cli",
@@ -11145,7 +11145,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary info /Users/kmdr/workspace/pdf-reader-bench/corpus/map_sf_north.pdf --json"
+   "command": "cli info /Users/kmdr/workspace/pdf-reader-bench/corpus/map_sf_north.pdf --json"
   },
   {
    "suite": "cli",
@@ -11181,7 +11181,7 @@
     ],
     "outliers": []
    },
-   "command": "ossuary render /Users/kmdr/workspace/pdf-reader-bench/corpus/map_sf_north.pdf --scale 1 -o /var/folders/14/hhb3cyz51qv6vm_fjwmc9p7c0000gn/T/tmp3md3r4iq/r.png --json"
+   "command": "cli render /Users/kmdr/workspace/pdf-reader-bench/corpus/map_sf_north.pdf --scale 1 -o /var/folders/14/hhb3cyz51qv6vm_fjwmc9p7c0000gn/T/tmp3md3r4iq/r.png --json"
   },
   {
    "suite": "scroll",
