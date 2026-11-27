@@ -318,7 +318,10 @@ bytes of the input: a 1 GB scan rewrites in 21–32 MB, the 334k-object referenc
 
 **Costs.** The writer is about 3,000 lines we maintain. Repair of damaged files is hayro's (it
 opens all 13 broken-corpus files; lopdf failed on 2); a file whose cross-reference data had to be
-rebuilt is never appended to, only rewritten. Every written file is opened again with reader-core
+rebuilt is never appended to, only rewritten, and a rewrite builds a fresh catalog and page tree
+when the stored tree doesn't give the pages the parser recovered (cyclic trees, non-page kids).
+Corrupt stream data is copied as stored: on the broken corpus, outputs pass `qpdf --check` except
+where the input's own streams don't decode (zeroed blocks), which qpdf reports for the input too. Every written file is opened again with reader-core
 and its page count checked before success is reported; tests run `qpdf --check` on outputs.
 
 **Not yet:** linearization (`optimize --linearize` says `unsupported`; the lazy writer makes it
