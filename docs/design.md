@@ -156,17 +156,20 @@ draws no frames.
 
 ## What it costs
 
-Measured against the build before this design (macOS, M5 Max at load 30–70, so launch totals
-swing 2x run to run and only the app's own slices compare):
+Measured on Rune `601102fc` against `main` before this design (macOS, M5 Max; 20 interleaved
+launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
 
+- **To the first page on screen:** unchanged, 98.1 ms against 99.2 ms (medians; quartiles
+  95–115 and 96–102).
+- **The menu bar:** about 1 ms more in AppKit's window creation (31.6 against 30.5 ms without
+  it), inside the spread.
 - **The theme's kit:** 0.6–1.9 ms to parse its tokens, 0.15 ms more for the other appearance,
   on a thread `main` starts while AppKit does; the first view finds it ready (0.00 ms).
-- **The first view:** 0.15 ms to build, 0.1 ms more than before (icon buttons, tooltips,
-  shadows). Nothing else in the launch moved beyond the noise; the first page renders for the
-  same viewport the window lays out (`the_viewport_guess_is_the_layout`).
-- **Memory:** an empty window +2 MB (58 → 60 MB footprint: the theme's parsed tokens, which
-  `rune-theme-opencode` keeps); with a document open no more (378–391 MB against 403–532 MB,
-  the frame's narrower viewport making slightly smaller tiles).
+- **The first view:** 0.14 ms to build, 0.1 ms more than before (icon buttons, tooltips,
+  shadows); the first frame builds and encodes no slower. The first page renders for the
+  viewport the window lays out (`the_viewport_guess_is_the_layout`).
+- **Memory:** an empty window +2–3 MB (59–60 → 62 MB footprint: the theme's parsed tokens,
+  which `rune-theme-opencode` keeps); with a document open no more (410–424 MB against 414–445).
 - **Binary:** +0.7 MB (the theme's tokens and icons, the menus). No fonts.
 
 ## Wanted from rune-kit

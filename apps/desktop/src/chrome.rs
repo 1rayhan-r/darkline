@@ -180,7 +180,9 @@ fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, k:
         .placeholder(placeholder.to_string(), c.text_faint)
         .w(w)
         .h(28.0)
+        // The kit's 20 pt line, centred in the toolbar's 28 pt controls.
         .px(8.0)
+        .py(4.0)
         .radius(k.radius.md)
         .fill(c.bg_base)
         .border(1.0, c.border_base)
@@ -465,9 +467,10 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .clip_soft(0.0)
         // With no tab there's nothing for the toolbar to say.
         .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
-        .child(content);
-    let f = k.elevate(f, &k.elevation.raised);
-    if s.drop_hover { f.border(2.0, c.border_focus) } else { f }
+        .child(content)
+        // Over the contents, which would paint over a border of the frame's own.
+        .children(s.drop_hover.then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
+    k.elevate(f, &k.elevation.raised)
 }
 
 /// The window's body under the band: the outline (when open) beside the frame. Everything in
