@@ -175,7 +175,7 @@ pub fn set_metadata(d: &mut EditDoc, changes: &[(String, Option<String>)], clear
     Ok(())
 }
 
-fn now_pdf_date() -> String {
+pub(crate) fn now_pdf_date() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
     // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).

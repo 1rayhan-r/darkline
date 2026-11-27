@@ -98,7 +98,7 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
             e = e.child(place(el(), scale_rect(&r, z)).fill(ink().selection));
         }
     }
-    e
+    crate::edit::markup::overlay(app, i, z, k, e)
 }
 
 fn scale_rect(r: &Rect, z: f32) -> Rect {
@@ -111,6 +111,9 @@ fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
 }
 
 fn on_drag(s: &mut App, d: &mut Drag) {
+    if crate::edit::markup::on_drag(s, d) {
+        return;
+    }
     let Some(tab) = s.tab() else { return };
     let Some(doc) = tab.doc.clone() else { return };
     if tab.layout.len() == 0 || tab.pinch != 1.0 {
@@ -146,6 +149,7 @@ fn on_drag(s: &mut App, d: &mut Drag) {
             }
         }
     }
+    crate::edit::markup::after_select(s, d.phase);
 }
 
 /// The pages, with the find bar and the status pill floating over them.
@@ -218,7 +222,7 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     if tab.doc.is_none() {
         return body;
     }
-    body = body.cursor(Cursor::Text);
+    body = body.cursor(crate::edit::markup::cursor(app).unwrap_or(Cursor::Text));
     let l = &tab.layout;
     world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(&tab.offset).live_scale(&tab.scale);
     let vis = l.range(tab.scroll[1] - 1.0, tab.scroll[1] + app.viewport[1] / tab.pinch.min(1.0) + 1.0);

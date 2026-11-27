@@ -1,6 +1,6 @@
 # Derringer
 
-A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. Fully usable headless: a command-line tool gives scripts and agents every reading tool. Page editing (reorder, rotate, delete, duplicate, insert, extract) with undo; more editing to come. No AI features.
+A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. Fully usable headless: a command-line tool gives scripts and agents every reading tool. Page editing (reorder, rotate, delete, duplicate, insert, extract) and markup (highlights, notes, ink, shapes, saved as standard annotations) with undo; more editing to come. No AI features.
 
 ## Layout
 
@@ -51,6 +51,7 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | ⌘A, ⌘C | Select all, copy (drag selects, double-click a word, triple-click a line) |
 | ⌘\\; ⌥⌘2, ⌥⌘3 | Sidebar; its pages, its outline |
 | ⌘L, ⌘R; ⌫ | Rotate the selected pages (or the page in view) left, right; delete the selected pages. Thumbnails: click, ⌘-click, ⇧-click select, drag reorders, right-click for duplicate, insert and extract; drop a PDF on a page to insert it after |
+| ⇧⌘A | Markup: highlight, underline or strike through selected text (recognised text too), notes, ink, rectangles, arrows; Select picks an annotation to move, recolour, retext (notes) or delete (⌫); Esc puts the tool down, then leaves |
 | ⌘Z, ⇧⌘Z | Undo, redo |
 | ⌘S, ⇧⌘S | Save (an incremental update where the save policy allows), Save As |
 | Space, ⇧Space, PageUp/Down, arrows, Home, End | Move through the document |

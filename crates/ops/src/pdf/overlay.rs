@@ -158,6 +158,16 @@ impl EditDoc {
     /// edited objects among its dictionary, contents and annotations. A viewer keeps what it
     /// rendered for pages whose key an edit left alone.
     pub fn page_keys(&self) -> Vec<u64> {
+        self.keys(true)
+    }
+
+    /// Like `page_keys`, leaving annotations out: what the page's own content looks like (text
+    /// recognised on a page stays good while this key does).
+    pub fn content_keys(&self) -> Vec<u64> {
+        self.keys(false)
+    }
+
+    fn keys(&self, with_annots: bool) -> Vec<u64> {
         let picks = self.picks();
         let mut out = Vec::with_capacity(picks.len());
         for (i, p) in picks.iter().enumerate() {
@@ -165,6 +175,11 @@ impl EditDoc {
             let page = self.sources[p.source].page_refs()[p.page];
             let mut h = rustc_hash::FxHasher::default();
             (p.source, p.page, p.rotate).hash(&mut h);
+            let edited_dict = |d: &Dict, h: &mut rustc_hash::FxHasher| {
+                let mut b = Vec::new();
+                super::obj::write_dict(&mut b, d, &mut super::obj::Identity, &[]);
+                b.hash(h);
+            };
             let edited = |r: Ref, h: &mut rustc_hash::FxHasher| {
                 if let Some(o) = self.st.objs.get(&r) {
                     let mut b = Vec::new();
@@ -178,13 +193,23 @@ impl EditDoc {
                     b.hash(h);
                 }
             };
-            edited(page, &mut h);
+            if with_annots {
+                edited(page, &mut h);
+            } else if let Some(mut pd) = self.st.objs.get(&page).and_then(|o| o.as_dict().cloned()) {
+                // Only an edit to the page past its annotation list counts.
+                let mut was = self.sources[p.source].get(page.num, page.gn).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
+                pd.remove(b"Annots");
+                was.remove(b"Annots");
+                if pd != was {
+                    edited_dict(&pd, &mut h);
+                }
+            }
             if self.st.objs.is_empty() {
                 out.push(h.finish());
                 continue;
             }
             if let Some(pd) = self.get_dict(page) {
-                for key in [b"Contents".as_slice(), b"Annots"] {
+                for key in [b"Contents".as_slice(), b"Annots"].into_iter().filter(|k| with_annots || *k != b"Annots") {
                     let mut refs = Vec::new();
                     if let Some(v) = pd.get(key) {
                         v.refs(&mut refs);

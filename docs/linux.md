@@ -50,5 +50,9 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   reach Rune's window there, and its presses don't pick from rune-kit's pop-up menus, so the
   shortcuts and the page menu are checked headless (`--script`). Hot corners are off in the
   nested session (`start.sh`): `pointer.py` homes the pointer in the top-left corner.
+- `scripts/linux-nested/markup.sh [scale]`: markup the same way: the Markup button, a highlight
+  dragged over text, a rectangle, ink, an arrow and a note drawn, the rectangle picked and moved,
+  Save from the question closing asks, the annotations read back by the CLI, `qpdf --check`, the
+  file reopened; screenshots in `out/markup/`.
 - `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
   readers) run on Linux.

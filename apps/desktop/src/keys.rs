@@ -63,6 +63,9 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
+    if crate::edit::markup::on_key(s, e) {
+        return true;
+    }
     match &e.key {
         Key::Command(c) => match c {
             'o' | 't' => open_dialog(tx),
@@ -80,6 +83,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             'f' => open_search(s, tx),
             'g' if e.mods.alt => open_goto(s, tx),
             'g' => s.next_hit(!e.mods.shift),
+            'a' if e.mods.shift => crate::edit::markup::toggle(s),
             'a' => s.select_all(),
             'c' => s.copy(),
             '=' | '+' => s.zoom_step(true),
