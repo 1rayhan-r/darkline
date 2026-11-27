@@ -59,6 +59,8 @@ pub struct App {
     /// Headless frame benchmarks: don't wait for renders (`<NAME>_BENCH`).
     pub bench: bool,
     pub polled: bool,
+    /// GPU page scenes, when the GPU renderer is on (`gpu.rs`).
+    pub gpu: Option<crate::gpu::Scenes>,
     /// Tabs whose documents open after the first page is on screen.
     pub deferred: Vec<(u64, PathBuf)>,
     /// Deferred work (other tabs, text, OCR) has been let go.
@@ -129,6 +131,7 @@ pub fn init() -> App {
         released: false,
         tab_drag: Default::default(),
         reveal_tab: true,
+        gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
     };
     mark(&app, "init");
     crate::launch::mark("app.state");
@@ -206,6 +209,9 @@ pub fn setup(s: &mut App, waker: Waker) {
         landed.store(true, Ordering::Release);
         w();
     });
+    if let Some(g) = &s.gpu {
+        g.set_waker(waker.clone());
+    }
     crate::ocr::set_waker(waker.clone());
     crate::boot::set_waker(waker.clone());
     s.waker = Some(waker);
@@ -290,6 +296,10 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     }
     if s.landed.swap(false, Ordering::AcqRel) {
         changed |= tiles::sync(s);
+    }
+    if s.gpu.as_ref().is_some_and(|g| g.take_landed()) {
+        tiles::sync(s);
+        changed = true;
     }
     if s.headless && !s.bench && s.renderer.busy() {
         s.renderer.wait_idle(Duration::from_secs(10));

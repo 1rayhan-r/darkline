@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/ocr", "crates/ops", "apps/cli", "apps/desktop"]
+members = ["crates/core", "crates/ocr", "crates/ops", "crates/render-gpu", "apps/cli", "apps/desktop"]
 exclude = ["vendor"]
 
 [workspace.package]
@@ -34,6 +34,9 @@ incremental = false
 [patch.crates-io]
 # Decode limits (vendor/README.md).
 hayro-syntax = { path = "vendor/hayro-syntax" }
+# GPU buffers sized per frame, with the GPU's use read back (vendor/README.md); used only by
+# the optional reader-render-gpu.
+vello = { path = "vendor/vello" }
 winit = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
 sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
 parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
