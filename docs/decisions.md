@@ -443,7 +443,9 @@ pages we can't release one by one; the periodic release bounds it.
   line's own font, hinted at the screen's size with the baseline on a whole pixel as the renderer
   does, and filled by the CPU tiles' rasteriser, `reader_core::fill_paths`), so the line doesn't
   change look, weight or place when editing starts or ends; a text field under it, unseen, takes
-  the keys; under it the font is
+  the keys; after a change it stays over the page until the page is drawn anew
+  (`tiles::page_current`: its GPU scene rebuilt, `gpu::Scenes::current`, or its CPU tiles landed,
+  none provisional), so the old text never shows for a frame (checked at 60 fps in real windows); under it the font is
   named, or, before anything changes, which typed characters the embedded subset lacks (its
   program maps them to nothing or to an empty outline) and the standard font that will set them
   (Times, Helvetica or Courier in the line's weight and slant), or that a character can't be set
