@@ -9,6 +9,7 @@ mod gpu;
 mod keys;
 mod launch;
 mod layout;
+mod menu;
 mod ocr;
 mod session;
 mod tab;
@@ -16,8 +17,7 @@ mod tiles;
 mod viewer;
 
 use app::App;
-use rune::tok;
-use rune::{AppSpec, Cx, El, col, row};
+use rune::{AppSpec, Cx, El, PopupMenuRequest, Tx, col};
 
 /// The window size the app opens at.
 pub const WINDOW: (f32, f32) = (1180.0, 860.0);
@@ -29,27 +29,38 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     // The strip's width matters only while the tabs can't all have their full width.
     let fits = chrome::full_strip_w(s.tabs.len());
     let strip_w = cx.layout_with(chrome::STRIP, move |r| (r[2] < fits).then_some(r[2])).flatten();
-    let t = tok::theme(dark);
-    let mut body = row().key("body").w_full().grow(1.0);
-    if let Some(side) = chrome::sidebar(s, &t, dark) {
-        body = body.child(side);
-    }
-    body = body.child(viewer::viewer(s, dark));
-    launch::mark("app.view.built");
-    col()
+    let k = chrome::kit(dark);
+    launch::mark("app.kit");
+    cx.caption_color(chrome::caption(k));
+    let root = col()
         .key("root")
         .w_full()
         .h_full()
-        .fill(t.bg)
-        .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
+        .fill(k.c.bg_deep)
+        .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| {
+            s.drop_hover = false;
             for f in files {
                 s.open_path(f.clone());
             }
         })
+        .on_drop_hover(|s: &mut App, over: bool, tx: &mut Tx| {
+            tx.instant();
+            s.drop_hover = over;
+        })
         .accepts_extensions(&["pdf"])
-        .child(chrome::tab_bar(s, &t, insets, dark, strip_w))
-        .child(chrome::toolbar(s, &t))
-        .child(body)
+        .child(chrome::tab_bar(s, k, insets, strip_w))
+        .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
+    // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
+    let mut layer = Vec::new();
+    if let Some(req) = &s.popup {
+        let _ = rune_kit::Menu::from_popup_menu("popup", req, |s: &mut App, picked, tx: &mut Tx| {
+            s.popup = None;
+            tx.resolve_popup_menu(picked);
+        })
+        .build(k, &mut layer);
+    }
+    launch::mark("app.view.built");
+    rune_kit::root(root, layer)
 }
 
 fn main() {
@@ -58,6 +69,11 @@ fn main() {
     // (scripts/linux-desktop-entry.sh names both after it).
     rune::set_app_id(brand::BUNDLE_ID);
     frames::init();
+    // The theme's kit is parsed from its tokens once per appearance; do it while AppKit starts.
+    std::thread::spawn(|| {
+        chrome::kit(true);
+        chrome::kit(false);
+    });
     // The GPU device and pipelines are made on a thread while AppKit starts.
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
         rune::prewarm_gpu();
@@ -83,13 +99,14 @@ fn main() {
     } else {
         app
     };
-    app
+    let app = app
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
                 s.open_path(f.clone());
             }
         })
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| s.save_session(true))
+        .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
         .on_frame_encoded(|f| {
             launch::on_encoded(f);
             frames::on_encoded(f);
@@ -97,8 +114,9 @@ fn main() {
         .on_frame_presented(|p| {
             launch::on_presented(p);
             frames::on_presented(p);
-        })
-        .run();
+        });
+    // The menu bar names the window's commands (`menu.rs`).
+    menu::items().into_iter().fold(app, rune::App::menu_item).run();
 }
 #[cfg(test)]
 mod tests {
@@ -118,6 +136,21 @@ mod tests {
         rt.frame(1.0 / 60.0);
         let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("tabs-tabs")).expect("tab slot").rect;
         (r[0], r[0] + r[2])
+    }
+
+    /// The first page renders for `chrome::viewport_in` while the window is made; if the laid-out
+    /// viewer were another size, it would be laid out and rendered again.
+    #[test]
+    fn the_viewport_guess_is_the_layout() {
+        let mut rt = rune::Runtime::new(app::init(), view, WINDOW, rune::Env::new(true, 2.0));
+        let mut insets = rune::ChromeInsets::default();
+        insets.leading = 74.0;
+        insets.height = chrome::TITLEBAR_H;
+        rt.set_chrome_insets(insets);
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("viewport")).expect("viewport").rect;
+        assert_eq!([r[2], r[3]], chrome::viewport_in(WINDOW, false));
     }
 
     #[test]

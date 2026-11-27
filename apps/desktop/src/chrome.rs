@@ -1,36 +1,19 @@
-//! Tabs, the toolbar and the outline sidebar: quiet, small, out of the way.
+//! The window around the pages, drawn as OpenCode (Rune) and Deadbolt draw theirs
+//! (docs/design.md): the tabs in the titlebar, the raised frame with its toolbar, the outline
+//! beside it, the find bar, the empty state, the status pill and the context menus. rune-kit
+//! components on the theme both use; quiet, small and out of the way.
 
-use rune_kit::shell::{TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
 use crate::app::App;
 use crate::keys::{shortcut, shortcut_alt};
 use crate::tab::Fit;
-use rune::tok::{self, type_};
-use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text, text_input};
+use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, Shortcut, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune_kit::shell::{Sidebar, SidebarRow, TabDensity, TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use rune_theme_opencode::icons as ic;
 
-/// Heights of the tab bar and toolbar together, and the outline sidebar's width.
-pub const CHROME_H: f32 = TITLEBAR_H + TOOLBAR_H;
-const TOOLBAR_H: f32 = 34.0;
-pub const SIDEBAR_W: f32 = 260.0;
-
-fn button(key: &'static str, label: &str, t: &tok::Theme, help: &str) -> El {
-    button_with(key, text(label.to_string()).font(type_::LABEL).color(t.text_secondary), t, help)
-}
-
-fn button_with(key: &'static str, content: El, t: &tok::Theme, help: &str) -> El {
-    el().key(key).role("button").label(help.to_string()).help(help.to_string()).h(24.0).px(8.0).radius(6.0).center().hover(t.hover).child(content)
-}
-
-/// A mode button that shows when its mode is on.
-fn toggle(key: &'static str, label: &str, on: bool, t: &tok::Theme, help: &str) -> El {
-    let b = button(key, label, t, help);
-    if on { b.fill(t.hover) } else { b }
-}
-
-/// The outline button's three bars. Drawn rather than a ☰: a glyph outside Rune's embedded font
-/// makes Rune load the system's fallback fonts before the first frame (12 ms on Linux).
-fn bars(t: &tok::Theme) -> El {
-    let bar = || el().w(14.0).h(1.5).radius(1.0).fill(t.text_secondary);
-    col().gap(3.0).child(bar()).child(bar()).child(bar())
+/// The theme's kit for an appearance: built once each, then shared.
+pub fn kit(dark: bool) -> &'static Kit {
+    rune_theme_opencode::kit(dark)
 }
 
 /// The titlebar the window declares (`App::titlebar`), as OpenCode (Rune) does for top tabs:
@@ -44,9 +27,32 @@ pub const TRAFFIC_LIGHTS: (f32, f32) = (14.0, TOP_ROW_PAD + 14.0 - 7.0);
 const LIGHTS_W: f32 = 74.0;
 /// The tab strip's key; its width at the last layout is what the tabs share.
 pub const STRIP: &str = "tabs-strip";
+/// The shell's inset around the frame: under the band and at its sides and foot (OpenCode's
+/// `--shell-top-inset`).
+const INSET: f32 = 8.0;
+/// The toolbar at the frame's top, its hairline included.
+const TOOLBAR_H: f32 = 40.0;
+pub const SIDEBAR_W: f32 = 260.0;
+/// The frame's corners (OpenCode's session frame).
+const FRAME_RADIUS: f32 = 10.0;
+/// Tabular figures, so a page number or a zoom that changes keeps its width.
+const TNUM: &str = "'tnum' 1";
+/// The empty state's title (Deadbolt's card title).
+const TITLE: TextStyle = TextStyle::new(17.0, 500.0).lh(22.0);
 
-/// The `+` after the last tab.
-static PLUS: rune::Icon = rune::Icon { name: "plus", view: 16.0, body: r#"<path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-linecap="round"/>"# };
+/// The theme has a chevron down (an up one turned) but none up.
+static CHEVRON_UP: Icon = Icon { name: "chevron-up", view: 16.0, body: r#"<path d="M4.5 9.5L8 6.5L11.5 9.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"# };
+
+/// The viewer's size in a window `window` points large, before anything is laid out: what the
+/// first page renders for while the window is made (`tests::the_viewport_guess_is_the_layout`).
+pub fn viewport_in(window: (f32, f32), sidebar: bool) -> [f32; 2] {
+    let side = if sidebar { SIDEBAR_W + INSET } else { 2.0 * INSET };
+    [window.0 - side, window.1 - TITLEBAR_H - INSET - TOOLBAR_H - INSET]
+}
+
+fn keys(s: &str) -> Shortcut {
+    s.parse().expect("a valid shortcut")
+}
 
 /// The width at which `tabs` tabs at their full 224 pt, their gaps and the `+` all fit: from
 /// there up the strip's width changes nothing, so the view needn't read it.
@@ -59,9 +65,9 @@ pub fn full_strip_w(tabs: usize) -> f32 {
 /// traffic lights on macOS, none in full screen; Rune's caption buttons on Windows and frameless
 /// Wayland), and empty space moves the window (a double click zooms it per the system setting);
 /// its `TabStrip` shares `strip_w` between the tabs, then scrolls, reorders by drag and closes
-/// with a middle click.
-pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool, strip_w: Option<f32>) -> El {
-    let kit = rune_kit::Kit::neutral(dark);
+/// with a middle click. A right-click opens the tab's menu.
+pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32>) -> El {
+    let c = &k.c;
     // Rune draws the window's caption buttons in this row (Windows, frameless Linux).
     let caption_row = cfg!(target_os = "windows") || (cfg!(target_os = "linux") && insets.height > 0.0);
     let (row_pad, leading_pad) = match () {
@@ -73,8 +79,6 @@ pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool, 
         // Under a native frame (X11, KDE) the tabs sit centred in the band.
         _ => (0.0, 8.0),
     };
-    // The same height under every frame, so the view below starts where `CHROME_H` says.
-    let row_h = TITLEBAR_H;
     let ids: Vec<String> = s.tabs.iter().map(|t| t.id.to_string()).collect();
     let active = s.tabs.get(s.active).map(|t| t.id.to_string());
     let items = s.tabs.iter().zip(&ids).map(|(tab, id)| {
@@ -83,25 +87,26 @@ pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool, 
             (None, None) => Some(TabItemStatus::Busy),
             _ => None,
         };
-        TabItem::new(id.as_str(), tab.title.as_str()).icon(&rune_kit::glyphs::FILE_TEXT).status(status)
+        let tab_id = tab.id;
+        TabItem::new(id.as_str(), tab.title.as_str())
+            .icon(&ic::FILE_DOCUMENT)
+            .status(status)
+            .decorate(move |e: El, _: TabDensity| e.on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| tab_menu(s, tab_id, p, tx)))
     });
-    let new_tab = row()
-        .key("new-tab")
-        .role("button")
-        .label(format!("Open a PDF ({})", shortcut("T")))
-        .help(format!("Open a PDF ({})", shortcut("T")))
-        .size(28.0, 28.0)
-        .radius(6.0)
-        .center()
-        .hover(t.hover)
+    let new_tab = IconButton::new(&ic::PLUS)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Large)
+        .help("Open a PDF")
+        .shortcut(shortcut("T"))
         .on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx))
-        .child(rune::icon(&PLUS, 16.0).color(t.text_secondary));
+        .build(k)
+        .key("new-tab");
     let words = TabWords { busy: "Opening", failed: "Couldn't open", ..TabWords::default() };
     let strip = TabStrip::new(STRIP, TabOrientation::Horizontal)
         .tabs(items)
         .active(active.as_deref())
         .viewport_width(strip_w)
-        .fill(t.card)
+        .fill(c.bg_deep)
         .label("Tabs")
         .words(words)
         .trailing_action(new_tab)
@@ -117,48 +122,97 @@ pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool, 
             }
         })
         .on_reorder(|s: &mut App, r, _| s.move_tab(r.from, r.to))
-        .build(&kit);
+        .build(k);
     WindowTitlebar::from_insets(insets)
         .key("tabs")
-        .height(row_h)
+        // The same height under every frame, so the view below starts where `viewport_in` says.
+        .height(TITLEBAR_H)
         .top_padding(row_pad)
         .leading_padding(leading_pad)
-        .fill(t.card)
+        .fill(c.bg_deep)
         .tabs(strip)
-        .build(&kit)
+        .build(k)
 }
 
-fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, t: &tok::Theme) -> El {
-    text_input(edit, type_::LABEL)
+fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
+    let Some(i) = s.tabs.iter().position(|t| t.id == id) else { return };
+    let n = s.tabs.len();
+    let reveal = match () {
+        _ if cfg!(target_os = "macos") => "Show in Finder",
+        _ if cfg!(target_os = "windows") => "Show in Explorer",
+        _ => "Show in Folder",
+    };
+    let menu = PopupMenu::new()
+        .item(PopupItem::new("close", "Close Tab").key_equivalent(keys("mod+w")))
+        .item(PopupItem::new("others", "Close Other Tabs").enabled(n > 1))
+        .item(PopupItem::new("right", "Close Tabs to the Right").enabled(i + 1 < n))
+        .separator()
+        .item(PopupItem::new("reveal", reveal));
+    tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| {
+        let at = s.tabs.iter().position(|t| t.id == id);
+        let close: Vec<u64> = match (picked, at) {
+            (Some("close"), Some(_)) => vec![id],
+            (Some("others"), Some(_)) => s.tabs.iter().map(|t| t.id).filter(|t| *t != id).collect(),
+            (Some("right"), Some(i)) => s.tabs[i + 1..].iter().map(|t| t.id).collect(),
+            (Some("reveal"), Some(i)) => {
+                let _ = tx.reveal_path(&s.tabs[i].path);
+                Vec::new()
+            }
+            _ => Vec::new(),
+        };
+        for id in close {
+            s.close_tab_id(id);
+        }
+    });
+}
+
+/// A toolbar button: OpenCode's ghost-muted 28 pt square, its shortcut in the tooltip.
+fn tool(glyph: &'static Icon, help: &str, keys: String) -> IconButton {
+    IconButton::new(glyph).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(help.to_string()).shortcut(keys)
+}
+
+/// A one-line field in the kit's look: the go-to-page box.
+fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, k: &Kit) -> El {
+    let c = &k.c;
+    text_input(edit, k.ty.ui.features(TNUM))
         .key(key)
         .single_line()
-        .placeholder(placeholder.to_string(), t.text_secondary)
+        .placeholder(placeholder.to_string(), c.text_faint)
         .w(w)
-        .h(24.0)
+        .h(28.0)
         .px(8.0)
-        .radius(6.0)
-        .fill(t.bg)
-        .border(1.0, t.card_border)
-        .color(t.text)
+        .radius(k.radius.md)
+        .fill(c.bg_base)
+        .border(1.0, c.border_base)
+        .color(c.text_base)
+        .caret(c.text_base, k.selection())
 }
 
-pub fn toolbar(s: &App, t: &tok::Theme) -> El {
-    let mut left = row().gap(6.0).items_center();
-    let mut right = row().gap(2.0).items_center();
+/// The frame's first row: the outline toggle and the page at its leading end; zoom and Find at
+/// its trailing end. Empty space moves the window, as the band above does.
+pub fn toolbar(s: &App, k: &Kit) -> El {
+    let c = &k.c;
+    let mut lead = row().gap(2.0).center_y();
+    let mut trail = row().gap(2.0).center_y();
     if let Some(tab) = s.tab()
         && tab.doc.is_some()
     {
         if !tab.outline.is_empty() {
-            left = left.child(button_with("sidebar", bars(t), t, "Outline").on_press(|s: &mut App| {
-                s.sidebar = !s.sidebar;
-                s.mark_dirty();
-            }));
+            lead = lead.child(
+                tool(&ic::SIDEBAR, "Outline", shortcut("\\"))
+                    .expanded(s.sidebar)
+                    .on_press(|s: &mut App| {
+                        s.sidebar = !s.sidebar;
+                        s.mark_dirty();
+                    })
+                    .build(k)
+                    .key("sidebar"),
+            );
         }
         let n = tab.layout.len();
-        let cur = tab.vis.current + 1;
         if s.goto_open {
-            left = left.child(
-                field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, t)
+            lead = lead.child(
+                field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, k)
                     .on_edit(|s: &mut App| &mut s.goto_edit)
                     .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
                         Key::Enter => {
@@ -177,102 +231,302 @@ pub fn toolbar(s: &App, t: &tok::Theme) -> El {
                         _ => false,
                     }),
             );
-            left = left.child(text(format!("of {n}")).font(type_::LABEL).color(t.text_secondary));
+            lead = lead.child(text(format!("of {n}")).font(k.ty.ui.features(TNUM)).color(c.text_muted).ml(6.0));
         } else {
-            left = left.child(
-                button("page", &format!("{cur} / {n}"), t, &format!("Go to page ({})", shortcut_alt("G"))).on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx)),
+            let label = format!("{} / {n}", tab.vis.current + 1);
+            lead = lead.child(
+                Button::new(label.clone())
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Large)
+                    .label_with(move |font, ink| text(label).font(font.features(TNUM)).color(ink))
+                    .help("Go to page")
+                    .shortcut(shortcut_alt("G"))
+                    .on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx))
+                    .build(k)
+                    .key("page"),
             );
         }
-        if s.search_open {
-            let found = &tab.search;
-            let status = match (found.total(), found.position(), found.done) {
-                _ if found.error.is_some() => "Invalid pattern".to_string(),
-                (0, _, true) if !found.query.trim().is_empty() => "No matches".to_string(),
-                (0, _, _) => String::new(),
-                (n, Some(c), done) => format!("{} of {n}{}", c + 1, if done { "" } else { "+" }),
-                (n, None, _) => format!("{n}"),
-            };
-            right = right
-                .child(text(status).font(type_::LABEL).color(t.text_secondary))
-                .child(
-                    field("search", &s.search_edit, "Find", 200.0, t)
-                        .on_edit(|s: &mut App| &mut s.search_edit)
-                        .on_input_change(|s: &mut App, _tx: &mut Tx| {
-                            let q = s.search_edit.text.clone();
-                            s.start_search(q);
-                        })
-                        .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
-                            Key::Enter => {
-                                s.next_hit(!e.mods.shift);
-                                true
-                            }
-                            Key::Escape => {
-                                crate::keys::close_search(s);
-                                true
-                            }
-                            _ => false,
-                        }),
-                )
-                .child(el().w(8.0));
-        }
         let pct = format!("{:.0}%", tab.zoom() * 100.0);
-        right = right
-            .child(button("zoom-out", "−", t, &format!("Zoom out ({})", shortcut("−"))).on_press(|s: &mut App| s.zoom_step(false)))
-            .child(button("zoom", &pct, t, "Actual size").on_press(|s: &mut App| s.set_zoom(1.0, None)))
-            .child(button("zoom-in", "+", t, &format!("Zoom in ({})", shortcut("+"))).on_press(|s: &mut App| s.zoom_step(true)))
-            .child(toggle("fit-width", "Width", tab.fit == Fit::Width, t, &format!("Fit width ({})", shortcut("0"))).on_press(|s: &mut App| s.fit(Fit::Width)))
-            .child(toggle("fit-page", "Page", tab.fit == Fit::Page, t, &format!("Fit page ({})", shortcut_alt("0"))).on_press(|s: &mut App| s.fit(Fit::Page)))
-            .child(button("find", "Find", t, &format!("Find ({})", shortcut("F"))).on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_search(s, tx)));
+        trail = trail
+            .child(tool(&ic::MINUS, "Zoom out", shortcut("−")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out"))
+            .child(
+                Button::new(pct.clone())
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Large)
+                    .label_with(move |font, ink| text(pct).font(font.features(TNUM)).color(ink))
+                    .help("Zoom")
+                    .on_press_tx(|s: &mut App, tx: &mut Tx| zoom_menu(s, tx))
+                    .build(k)
+                    .key("zoom")
+                    .min_w(56.0),
+            )
+            .child(tool(&ic::PLUS, "Zoom in", shortcut("+")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in"))
+            .child(el().w(6.0))
+            .child(
+                tool(&ic::MAGNIFYING_GLASS, "Find", shortcut("F"))
+                    .expanded(s.search_open)
+                    .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                        if s.search_open {
+                            crate::keys::close_search(s);
+                        } else {
+                            crate::keys::open_search(s, tx);
+                        }
+                    })
+                    .build(k)
+                    .key("find"),
+            );
     }
-    // Empty space under the tabs moves the window too, as OpenCode (Rune)'s drag inset does; the
-    // buttons and fields keep their presses.
-    row().key("toolbar").window_drag().w_full().h(TOOLBAR_H).px(10.0).items_center().justify_between().fill(t.card).child(left).child(right)
+    col()
+        .key("toolbar")
+        .w_full()
+        .h(TOOLBAR_H)
+        .child(row().key("toolbar-row").window_drag().w_full().grow(1.0).px(6.0).center_y().justify_between().child(lead).child(trail))
+        .child(el().key("toolbar-rule").w_full().h(1.0).fill(c.border_muted))
 }
 
-pub fn sidebar(s: &App, t: &tok::Theme, dark: bool) -> Option<El> {
+/// The zoom's menu: the fits, then a few set zooms, the one in use checked.
+fn zoom_menu(s: &App, tx: &mut Tx) {
+    let Some(tab) = s.tab() else { return };
+    let z = (tab.zoom() * 100.0).round() as u32;
+    let mut menu = PopupMenu::new()
+        .item(PopupItem::new("width", "Fit Width").checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", "Fit Page").checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
+        .separator();
+    for p in [50, 75, 100, 125, 150, 200, 400] {
+        menu = menu.item(PopupItem::new(p.to_string(), format!("{p}%")).checked(tab.fit == Fit::None && z == p));
+    }
+    tx.popup_menu(menu, "zoom", |s: &mut App, picked, _tx: &mut Tx| match picked {
+        Some("width") => s.fit(Fit::Width),
+        Some("page") => s.fit(Fit::Page),
+        Some(p) => {
+            if let Ok(p) = p.parse::<f32>() {
+                s.set_zoom(p / 100.0, None);
+            }
+        }
+        None => {}
+    });
+}
+
+/// The page's right-click menu.
+pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
+    let Some(tab) = s.tab() else { return };
+    if tab.doc.is_none() {
+        return;
+    }
+    let selected = tab.selection.as_ref().is_some_and(|sel| !sel.is_empty());
+    let menu = PopupMenu::new()
+        .item(PopupItem::new("copy", "Copy").enabled(selected).key_equivalent(keys("mod+c")))
+        .item(PopupItem::new("all", "Select All").key_equivalent(keys("mod+a")))
+        .separator()
+        .item(PopupItem::new("width", "Fit Width").checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", "Fit Page").checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
+    tx.popup_menu(menu, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
+        Some("copy") => s.copy(),
+        Some("all") => s.select_all(),
+        Some("width") => s.fit(Fit::Width),
+        Some("page") => s.fit(Fit::Page),
+        _ => {}
+    });
+}
+
+/// OpenCode's find card, pinned at the top right of the pages: it floats over them, so opening
+/// it moves nothing.
+pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
+    if !s.search_open {
+        return None;
+    }
+    let tab = s.tab()?;
+    let c = &k.c;
+    let found = &tab.search;
+    let count = match (found.total(), found.position(), found.done) {
+        _ if found.error.is_some() => "Invalid pattern".to_string(),
+        (0, _, true) if !found.query.trim().is_empty() => "No matches".to_string(),
+        (0, _, _) => String::new(),
+        (n, Some(i), done) => format!("{}/{n}{}", i + 1, if done { "" } else { "+" }),
+        (n, None, done) => format!("{n}{}", if done { "" } else { "+" }),
+    };
+    let hits = found.total() > 0;
+    let step = |glyph: &'static Icon, help: &str, keys: String, forward: bool| {
+        IconButton::new(glyph)
+            .variant(IconButtonVariant::GhostMuted)
+            .help(help.to_string())
+            .shortcut(keys)
+            .disabled(!hits)
+            .on_press(move |s: &mut App| s.next_hit(forward))
+            .build(k)
+    };
+    let input = text_input(&s.search_edit, k.ty.ui)
+        .key("search")
+        .single_line()
+        .placeholder("Find".to_string(), c.text_faint)
+        .w(176.0)
+        .h(24.0)
+        .color(c.text_base)
+        .caret(c.text_base, k.selection())
+        .on_edit(|s: &mut App| &mut s.search_edit)
+        .on_input_change(|s: &mut App, _tx: &mut Tx| {
+            let q = s.search_edit.text.clone();
+            s.start_search(q);
+        })
+        .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
+            Key::Enter => {
+                s.next_hit(!e.mods.shift);
+                true
+            }
+            Key::Escape => {
+                crate::keys::close_search(s);
+                true
+            }
+            _ => false,
+        });
+    let bar = row()
+        .key("find-bar")
+        .role("search")
+        .pin(None, Some(INSET), Some(INSET), None)
+        .h(32.0)
+        .pl(10.0)
+        .pr(4.0)
+        .gap(6.0)
+        .center_y()
+        .radius(k.radius.md)
+        .fill(c.bg_base)
+        .border(1.0, c.border_base)
+        .hit()
+        .child(icon(&ic::MAGNIFYING_GLASS, 14.0).color(c.icon_muted))
+        .child(input)
+        .child(row().key("find-count").w(80.0).justify_end().child(text(count).font(k.ty.small.features(TNUM)).color(c.text_faint).truncate()))
+        .child(step(&CHEVRON_UP, "Previous match", format!("⇧{}", shortcut("G")), false).key("find-prev"))
+        .child(step(&ic::CHEVRON_DOWN, "Next match", shortcut("G"), true).key("find-next"))
+        .child(
+            IconButton::new(&ic::XMARK_SMALL)
+                .variant(IconButtonVariant::GhostMuted)
+                .help("Close")
+                .on_press(crate::keys::close_search)
+                .build(k)
+                .key("find-close"),
+        );
+    Some(k.elevate(bar, &k.elevation.floating))
+}
+
+/// A quiet note over the bottom of the pages; it takes no input and doesn't animate.
+pub fn pill(words: &str, k: &Kit) -> El {
+    let c = &k.c;
+    let pill = row().key("pill").h(24.0).px(10.0).radius(12.0).center().fill(c.bg_base).child(text(words.to_string()).font(k.ty.small_medium).color(c.text_muted));
+    row().key("pill-row").pin(Some(0.0), None, Some(0.0), Some(12.0)).justify_center().child(k.elevate(pill, &k.elevation.floating))
+}
+
+/// The outline: rune-kit's sidebar beside the frame, the entry the reader is in selected.
+pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     let tab = s.tab()?;
     if !s.sidebar || tab.outline.is_empty() {
         return None;
     }
-    let n = tab.outline.len();
     let current = tab.vis.current;
-    let rows = col().key("outline-rows").w_full().growth(GrowthSpec::default()).virtual_rows(
-        n,
-        26.0,
-        |_: &App, i| format!("o{i}").into(),
-        move |s: &App, i| {
-            let Some(tab) = s.tab() else { return el() };
-            let Some(item) = tab.outline.get(i) else { return el() };
-            let t = tok::theme(dark);
-            let (page, top) = (item.page, item.top);
-            let here = page == Some(current);
-            row()
-                .key(format!("o{i}"))
-                .w_full()
-                .h(26.0)
-                .pl(10.0 + item.depth as f32 * 14.0)
-                .pr(10.0)
-                .gap(8.0)
-                .items_center()
-                .justify_between()
-                .hover(t.hover)
-                .on_press(move |s: &mut App| {
-                    if let Some(p) = page {
-                        s.go_to_page(p, top);
-                    }
-                })
-                .child(text(item.title.clone()).font(type_::LABEL).color(if here { t.text } else { t.text_secondary }).truncate())
-                .child(text(page.map(|p| (p + 1).to_string()).unwrap_or_default()).font(type_::LABEL).color(t.text_secondary))
-        },
-    );
-    Some(
-        col()
-            .key("sidebar")
-            .w(SIDEBAR_W)
-            .h_full()
-            .fill(t.card)
-            .border(0.0, t.card_border)
-            .child(el().h(6.0))
-            .child(col().key("outline").w_full().grow(1.0).scroll(ScrollSpec::default()).child(rows)),
-    )
+    let here = tab.outline.iter().rposition(|o| o.page.is_some_and(|p| p <= current));
+    let list = Sidebar::new()
+        .label("Outline")
+        .virtual_rows(
+            tab.outline.len(),
+            |_: &App, i| format!("o{i}").into(),
+            move |s: &App, i| {
+                let Some(item) = s.tab().and_then(|t| t.outline.get(i)) else { return el() };
+                let (page, top) = (item.page, item.top);
+                let mut r = SidebarRow::new(item.title.clone())
+                    .depth(item.depth.min(u8::MAX as usize) as u8)
+                    .selected(here == Some(i))
+                    .on_select(move |s: &mut App, _tx: &mut Tx| {
+                        if let Some(p) = page {
+                            s.go_to_page(p, top);
+                        }
+                    });
+                if let Some(p) = page {
+                    r = r.detail((p + 1).to_string());
+                }
+                r.build(kit(dark)).key(format!("o{i}"))
+            },
+        )
+        .build(k);
+    Some(col().key("outline").w(SIDEBAR_W).h_full().child(list))
+}
+
+/// The frame: the raised panel the toolbar and pages sit in, ringed in the accent while a PDF
+/// is dragged over the window.
+pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
+    let c = &k.c;
+    let f = col()
+        .key("frame")
+        .grow(1.0)
+        .h_full()
+        .min_w(0.0)
+        .ml(if sidebar { 0.0 } else { INSET })
+        .mr(INSET)
+        .radius(FRAME_RADIUS)
+        .fill(c.bg_base)
+        .clip_soft(0.0)
+        // With no tab there's nothing for the toolbar to say.
+        .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
+        .child(content);
+    let f = k.elevate(f, &k.elevation.raised);
+    if s.drop_hover { f.border(2.0, c.border_focus) } else { f }
+}
+
+/// The window's body under the band: the outline (when open) beside the frame.
+pub fn body(s: &App, k: &Kit, dark: bool, content: El) -> El {
+    let side = sidebar(s, k, dark);
+    let shown = side.is_some();
+    row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).children(side).child(frame(s, k, shown, content))
+}
+
+/// No document: what to do, the files closed last, and the drop target (the whole window).
+pub fn empty(s: &App, k: &Kit) -> El {
+    let c = &k.c;
+    let mut e = col()
+        .key("empty")
+        .w_full()
+        .h_full()
+        .center()
+        .gap(6.0)
+        .child(icon(&ic::FILE_DOCUMENT, 32.0).color(c.icon_faint))
+        .child(el().h(6.0))
+        .child(text("Open a PDF").font(TITLE).color(c.text_base))
+        .child(text(format!("{}, or drop files here", shortcut("O"))).font(k.ty.ui).color(c.text_muted))
+        .child(el().h(10.0))
+        .child(Button::new("Open…").control_size(ControlSize::Large).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)).build(k).key("open"));
+    if !s.recent.is_empty() {
+        let rows = s.recent.iter().enumerate().map(|(i, path)| {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let dir = path.parent().and_then(|d| d.file_name()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+            let open = path.clone();
+            SidebarRow::new(name).icon(&ic::FILE_DOCUMENT).detail(dir).on_select(move |s: &mut App, _tx: &mut Tx| s.open_path(open.clone())).build(k).key(format!("recent-{i}"))
+        });
+        e = e.child(el().h(28.0)).child(
+            col()
+                .key("recent")
+                .role("list")
+                .label("Recent")
+                .w(360.0)
+                .child(text("Recent").font(k.ty.small_medium).color(c.text_faint).px(8.0).pb(4.0))
+                .children(rows),
+        );
+    }
+    e
+}
+
+/// A document that couldn't be opened: its name and why, where the pages would be.
+pub fn failed(title: &str, why: &str, k: &Kit) -> El {
+    let c = &k.c;
+    col()
+        .key("failed")
+        .w_full()
+        .h_full()
+        .center()
+        .gap(6.0)
+        .child(text(format!("Can't open {title}")).font(TITLE).color(c.text_base))
+        .child(text(why.to_string()).font(k.ty.ui).color(c.text_muted))
+}
+
+/// The caption buttons' symbols (Windows, frameless Linux): whichever of white and black reads
+/// better over the band, as OpenCode judges it.
+pub fn caption(k: &Kit) -> Color {
+    if k.c.bg_deep.luminance() < 0.179 { Color::WHITE } else { Color::BLACK }
 }

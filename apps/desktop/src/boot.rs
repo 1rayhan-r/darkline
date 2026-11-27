@@ -30,6 +30,7 @@ pub struct Boot {
     pub tabs: Mutex<Vec<BootTab>>,
     pub active: usize,
     pub sidebar: bool,
+    pub recent: Vec<PathBuf>,
 }
 
 static BOOT: OnceLock<Boot> = OnceLock::new();
@@ -52,8 +53,7 @@ pub fn set_waker(w: rune::Waker) {
 
 /// The viewer's size before the first layout: the window as it opens, less the chrome.
 pub fn viewport_guess(sidebar: bool) -> [f32; 2] {
-    let side = if sidebar { crate::chrome::SIDEBAR_W } else { 0.0 };
-    [crate::WINDOW.0 - side, crate::WINDOW.1 - crate::chrome::CHROME_H]
+    crate::chrome::viewport_in(crate::WINDOW, sidebar)
 }
 
 /// The display scale the first frame is planned for (Rune reports the real one on the first
@@ -107,7 +107,8 @@ pub fn start(session_on: bool) {
         t.started = true;
         open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport_guess(sidebar), SCALE_GUESS)), renderer.clone(), tx.clone());
     }
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar });
+    let recent = sess.map(|s| s.recent).unwrap_or_default();
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders

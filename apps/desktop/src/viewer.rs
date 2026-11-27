@@ -5,16 +5,33 @@ use crate::app::App;
 use crate::tab::Tab;
 use crate::tiles::{Shown, preview_scale};
 use reader_core::{Granularity, Point, Rect, Selection, TileKey, TileKind};
-use rune::tok::{self, type_};
-use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, WheelEvent, col, el, text};
+use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerPress, WheelEvent, el};
+use rune_kit::Kit;
+use std::sync::OnceLock;
 
-pub fn canvas_bg(dark: bool) -> Color {
-    if dark { Color { r: 0.11, g: 0.11, b: 0.12, a: 1.0 } } else { Color { r: 0.90, g: 0.90, b: 0.91, a: 1.0 } }
+/// The ground the pages sit on: a light grey under white paper in light, the frame's own dark
+/// around it in dark (docs/design.md).
+fn canvas(k: &Kit, dark: bool) -> Color {
+    if dark { k.c.bg_base } else { k.c.layer_02 }
 }
 
-const SELECTION: Color = Color { r: 0.20, g: 0.47, b: 0.96, a: 0.32 };
-const HIT: Color = Color { r: 1.0, g: 0.80, b: 0.0, a: 0.40 };
-const HIT_CURRENT: Color = Color { r: 1.0, g: 0.50, b: 0.0, a: 0.55 };
+/// Highlights paint on the paper, which is white in both appearances, so they take the theme's
+/// light colours whatever the mode: hits in amber, the current hit in ember, the selection in
+/// the accent.
+struct Ink {
+    selection: Color,
+    hit: Color,
+    current: Color,
+}
+
+fn ink() -> &'static Ink {
+    static INK: OnceLock<Ink> = OnceLock::new();
+    INK.get_or_init(|| Ink {
+        selection: crate::chrome::kit(false).c.bg_accent.alpha(0.28),
+        hit: rune_theme_opencode::scale("amber", false, 9).alpha(0.40),
+        current: rune_theme_opencode::ember(false, 9).alpha(0.45),
+    })
+}
 
 fn place(e: El, r: Rect) -> El {
     e.absolute(r.x0, r.y0).size(r.width(), r.height())
@@ -37,16 +54,11 @@ fn show(e: El, s: &Shown) -> El {
     }
 }
 
-fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
+fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
     let l = &tab.layout;
     let r = l.page_rect(i);
     let z = l.zoom;
-    let mut e = el()
-        .key(format!("page-{i}"))
-        .absolute(r.x0, r.y0 - tab.origin_y)
-        .size(r.width(), r.height())
-        .fill(Color::WHITE)
-        .shadow(1.0, if dark { 6.0 } else { 3.0 }, Color { r: 0.0, g: 0.0, b: 0.0, a: if dark { 0.5 } else { 0.18 } });
+    let mut e = k.elevate(el().key(format!("page-{i}")).absolute(r.x0, r.y0 - tab.origin_y).size(r.width(), r.height()).fill(Color::WHITE), &k.elevation.raised);
     let Some(doc) = &tab.doc else { return e };
     let id = doc.id();
     let sz = l.sizes[i];
@@ -73,30 +85,17 @@ fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
     }
     // Search hits, then the selection.
     for (n, h) in tab.search.hits_on(i).iter().enumerate() {
-        let color = if tab.search.current == Some((i, n)) { HIT_CURRENT } else { HIT };
+        let color = if tab.search.current == Some((i, n)) { ink().current } else { ink().hit };
         for r in &h.rects {
             e = e.child(place(el(), scale_rect(r, z).inflate(1.0, 1.0)).fill(color).radius(2.0));
         }
-    }
-    // A quiet note while the page's text is being recognised; it takes no input.
-    if app.ocr.state(id, i) == Some(crate::ocr::State::Running) {
-        let w = 128.0;
-        e = e.child(
-            el().key(format!("ocr-{i}"))
-                .absolute((r.width() - w - 10.0).max(4.0), 10.0)
-                .size(w, 20.0)
-                .radius(10.0)
-                .center()
-                .fill(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.5 })
-                .child(text("Recognizing text…").font(type_::LABEL).color(Color { r: 1.0, g: 1.0, b: 1.0, a: 0.92 })),
-        );
     }
     if let Some(sel) = &tab.selection
         && let Some(tp) = doc.text_page(i).ok()
         && let Some(range) = sel.page_range(i, tp.chars.len())
     {
         for r in tp.range_rects(range) {
-            e = e.child(place(el(), scale_rect(&r, z)).fill(SELECTION));
+            e = e.child(place(el(), scale_rect(&r, z)).fill(ink().selection));
         }
     }
     e
@@ -149,16 +148,31 @@ fn on_drag(s: &mut App, d: &mut Drag) {
     }
 }
 
-pub fn viewer(app: &App, dark: bool) -> El {
-    let t = tok::theme(dark);
+/// The pages, with the find bar and the status pill floating over them.
+pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
+    let mut over = Vec::new();
+    over.extend(crate::chrome::find_bar(app, k));
+    if let Some(tab) = app.tab()
+        && let Some(doc) = &tab.doc
+    {
+        // While a page in view has its text recognised.
+        let vis = tab.layout.range(tab.scroll[1], tab.scroll[1] + app.viewport[1]);
+        if vis.clone().any(|i| app.ocr.state(doc.id(), i) == Some(crate::ocr::State::Running)) {
+            over.push(crate::chrome::pill("Recognizing text…", k));
+        }
+    }
+    rune::col().key("canvas").grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark)).children(over)
+}
+
+fn pages(app: &App, k: &Kit, dark: bool) -> El {
     let mut world = el().key("world").absolute(0.0, 0.0).origin(0.0, 0.0);
     let mut body = el()
         .key("viewport")
         .grow(1.0)
-        .h_full()
+        .w_full()
+        .min_h(0.0)
         .clip_soft(0.0)
-        .fill(canvas_bg(dark))
-        .cursor(Cursor::Text)
+        .fill(if app.tab().is_some_and(|t| t.doc.is_some()) { canvas(k, dark) } else { k.c.bg_base })
         .on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut rune::Tx| {
             if (r[2] - s.viewport[0]).abs() > 0.5 || (r[3] - s.viewport[1]).abs() > 0.5 {
                 if s.viewport[0] == 0.0 {
@@ -193,29 +207,23 @@ pub fn viewer(app: &App, dark: bool) -> El {
             }
             true
         })
-        .on_drag(|s: &mut App, d: &mut Drag, _tx: &mut rune::Tx| on_drag(s, d));
+        .on_drag(|s: &mut App, d: &mut Drag, _tx: &mut rune::Tx| on_drag(s, d))
+        .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut rune::Tx| crate::chrome::page_menu(s, p, tx));
     let Some(tab) = app.tab() else {
-        return body.child(
-            col().w_full().h_full().center().gap(8.0)
-                .child(text("Open a PDF").font(type_::TITLE).color(t.text))
-                .child(text(format!("{}, or drop files here", crate::keys::shortcut("O"))).font(type_::BODY).color(t.text_secondary)),
-        );
+        return body.child(crate::chrome::empty(app, k));
     };
     if let Some(err) = &tab.error {
-        return body.child(
-            col().w_full().h_full().center().gap(6.0)
-                .child(text(format!("Can't open {}", tab.title)).font(type_::TITLE).color(t.text))
-                .child(text(err.clone()).font(type_::BODY).color(t.text_secondary)),
-        );
+        return body.child(crate::chrome::failed(&tab.title, err, k));
     }
     if tab.doc.is_none() {
         return body;
     }
+    body = body.cursor(Cursor::Text);
     let l = &tab.layout;
     world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(&tab.offset).live_scale(&tab.scale);
     let vis = l.range(tab.scroll[1] - 1.0, tab.scroll[1] + app.viewport[1] / tab.pinch.min(1.0) + 1.0);
     for i in vis {
-        world = world.child(page(app, tab, i, dark));
+        world = world.child(page(app, tab, i, k));
     }
     body = body.child(world);
     body
