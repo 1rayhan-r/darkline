@@ -438,7 +438,12 @@ pages we can't release one by one; the periodic release bounds it.
   content together; proposed for the design agent). A page's text is glyph runs, not
   paragraphs: `edit::text::runs` reads each text showing operator as a line through its font
   as the renderer does (`hayro-font`: `ToUnicode`, encodings, glyph names; TeX's kerned word
-  spaces read as spaces). A click opens one line for typing over itself; under it the font is
+  spaces read as spaces). A click opens one line for typing over itself, drawn as the edit will
+  draw it (`text::preview`: the edit made on a copy of the document, its glyphs' outlines in the
+  line's own font, hinted at the screen's size with the baseline on a whole pixel as the renderer
+  does, and filled by the CPU tiles' rasteriser, `reader_core::fill_paths`), so the line doesn't
+  change look, weight or place when editing starts or ends; a text field under it, unseen, takes
+  the keys; under it the font is
   named, or, before anything changes, which typed characters the embedded subset lacks (its
   program maps them to nothing or to an empty outline) and the standard font that will set them
   (Times, Helvetica or Courier in the line's weight and slant), or that a character can't be set
