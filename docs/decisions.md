@@ -273,54 +273,103 @@ mobile get the same behaviour (`crates/core/src/ocr.rs`; `reader-core`'s `ocr` f
   "Recognizing text…" note sits in the page's corner while it runs. Results stay in memory
   per document (no disk cache yet).
 
-## PDF writer: lopdf in reader-ops (reports read through hayro)
+## PDF writer: our own streaming writer in reader-ops (lopdf dropped)
 
-**Choice.** Commands that write PDFs (split, merge, pages, rotate, crop, compress, decrypt,
-encrypt, metadata, stamp, number, images-to-pdf, redact) use [lopdf](https://github.com/J-F-Liu/lopdf)
-0.47 (MIT) in `crates/ops` (`reader-ops`). Structure reports (fonts, images, annotations,
-links, outline, forms, attachments, layers, security) read through the same hayro parser and
-interpreter as `reader-core`. `reader-core` stays read-only.
+**Choice.** Commands that write PDFs go through `reader_ops::edit::EditDoc`: inputs are read
+lazily through hayro-syntax (the parser reader-core uses: memory-mapped file, cross-reference
+table up front, objects parsed when asked for), edits live in an overlay of changed and new
+objects, and saving streams objects one at a time to a buffered file with a fresh cross-reference
+section (table or stream, object streams packed and compressed in parallel), then fsync and
+atomic rename. Stream data is copied as stored (no decode, no re-encode) unless the command must
+change it (compress, encrypt and decrypt, stamp and redact content). Encryption (AES-256 R6,
+AES-128 R4, RC4-128 R3) is ours, on the `aes`, `sha2` and `md-5` crates; decryption is hayro's.
+lopdf is no longer a dependency of the product; it stays a dev-dependency that builds test
+fixtures, so the tests don't check our writer against itself.
 
-**Evaluated** (2026-11-27):
+**Why not lopdf any more** (chosen earlier on 2026-11-27 for its object-level editing; see this
+file's history): it parses every object up front and holds the whole document, about 30 times
+the file size for object-heavy files. Measured on Linux (Ryzen 9 9950X3D), wall time and peak RSS,
+before (lopdf) / after (streaming) / qpdf doing the same:
 
-| Writer | Licence | What it is | Verdict |
-|---|---|---|---|
-| lopdf 0.47 | MIT | Parses and writes whole documents; editable object graph; encryption both ways (RC4, AES-128, AES-256 R6); object and cross-reference streams; incremental saves | **Chosen** |
-| pdf-writer (typst) | MIT/Apache-2.0 | Fast low-level writer, no parser | Every transform would need a copier from hayro objects into it, plus our own encryption: more code for the same result |
-| krilla | MIT/Apache-2.0 | High-level creation (text with embedded, subset fonts; images); embeds existing pages as XObjects through hayro-write | Annotations, links, form fields and outlines don't survive page embedding, so no split/merge. A good fit for future creation features (stamps in any script with embedded fonts) |
-| hayro-write | MIT/Apache-2.0 | Existing pages as XObjects for pdf-writer | Same limits as krilla's page embedding |
+| | Before | After | qpdf |
+|---|---:|---:|---:|
+| PDF reference (31 MB, 334k objects), rotate all pages | 0.66 s / 884 MB | 0.46 s / 118 MB | 1.74 s / 533 MB |
+| same, rotate page 1 in place | 0.66 s / 928 MB | 0.04 s / 68 MB | – |
+| PostgreSQL manual (3120 pages), stamp all pages | 8.25 s / 202 MB | 0.22 s / 52 MB | – |
+| 1 GB scan (1920 pages), merge with itself | 2.23 s / 7972 MB | 0.31 s / 28 MB | 0.39 s / 60 MB |
+| 1 GB scan, rotate page 1 in place | 0.88 s / 3959 MB | 0.00 s / 15 MB | – |
 
-**Why lopdf.** It edits at the object level, so pages keep their annotations, links, form
-fields, layers, attachments and metadata, and in-place edits (rotate, crop, metadata,
-encrypt, stamp) leave the rest of the file as it was. Encryption works both ways, the licence is
-permissive, and it is pure Rust. Measured on Linux (Ryzen 9 9950X3D) and the M5 Max: it loads
-every corpus file in 1–10 ms, except the 300k-object Adobe and ISO specs (about 250–330 ms).
+Full table in `docs/cli.md` (Speed, writing). Memory now depends on the object count (the
+renumbering map, the parser's cross-reference table) and on what a command must hold, not on the
+bytes of the input: a 1 GB scan rewrites in 21–32 MB, the 334k-object reference in about 120 MB.
 
-**Costs, and what we do about them.**
-- Eager load: every object is parsed up front. That is fine for writing, where everything gets
-  written anyway. For reading, reports go through hayro, which is lazy, already used by the core,
-  and recovers more broken files.
-- Recovery: lopdf fails on 2 of the 13 broken-corpus files that hayro opens (truncated at 50%,
-  zeroed blocks). Writing commands retry with lopdf's reconstruction, then report
-  `invalid_pdf`; reading commands still work on those files.
-- No linearization: the `linearize` save option is not implemented in lopdf 0.47, so
-  `optimize --linearize` says `unsupported`.
-- Every written file is opened again with `reader-core` (and its page count checked)
-  before it is reported; the tests also run `qpdf --check` on outputs when qpdf is installed.
-- **Memory: the whole document is held, and much more than its size.** `ossuary rotate -p 1`
-  (one page changed, the whole file written) on the M5, load ~10, median of 3, peak physical
-  footprint: attention (2 MB) 0.03 s / 39 MB; Pro Git (18 MB) 0.04 s / 75 MB; PostgreSQL manual
-  (15 MB, 3,120 pages) 0.11 s / 180 MB; PDF reference (31 MB, 334k objects) **0.67 s / 952 MB**.
-  That is about 30 times the file for an object-heavy file, against our rule of never letting
-  memory explode. Writes aren't on the viewer's path, so this stands for now; huge-file writes
-  need a streaming or lazy writer later. In-place edits (rotate, crop, metadata, stamp) could
-  append an incremental update that touches only the changed objects; split/merge could copy
-  objects reachable from the chosen pages on demand through hayro.
-- On speed, the startup research's figure for lopdf (`Document::load` 113 s on the PDF
-  reference, 57 s on the PostgreSQL manual) doesn't hold for lopdf 0.47 as reader-ops uses it:
-  0.67 s and 0.11 s above, end to end including the write, which matches the CLI agent's ~240 ms
-  on Linux. Which lopdf configuration gave the 113 s isn't recorded; the measurement here is the
-  one that applies to us.
+**How memory stays bounded.**
+- Objects are parsed on demand and written immediately; only their offsets stay.
+- Stream bytes are borrowed from the map, written, and their pages handed back to the system
+  (`madvise(DONTNEED)`). Loops over pages and object walks hand mapped pages back every 128
+  pages, because reading dictionaries faults in the file around them (on a scan: image data
+  nobody asked for).
+- Copied stream data (decrypted, recompressed, encrypted) is held one batch at a time; batches
+  shrink when they copy more than 16 MB.
+- Image recompression (`compress --images`) decodes a batch of pages at a time and spills the
+  JPEGs to a temporary file that the save reads back, memory-mapped.
+- Planning a new page list (split, merge, pages) reads single dictionary keys for inherited page
+  attributes instead of converting page-tree nodes with thousands of kids.
+
+**Costs.** The writer is about 3,000 lines we maintain. Repair of damaged files is hayro's (it
+opens all 13 broken-corpus files; lopdf failed on 2); a file whose cross-reference data had to be
+rebuilt is never appended to, only rewritten, and a rewrite builds a fresh catalog and page tree
+when the stored tree doesn't give the pages the parser recovered (cyclic trees, non-page kids).
+Corrupt stream data is copied as stored: on the broken corpus, outputs pass `qpdf --check` except
+where the input's own streams don't decode (zeroed blocks), which qpdf reports for the input too. Every written file is opened again with reader-core
+and its page count checked before success is reported; tests run `qpdf --check` on outputs.
+
+**Not yet:** linearization (`optimize --linearize` says `unsupported`; the lazy writer makes it
+feasible, it needs an object-ordering pass and hint tables). Decrypting the 1 GB scan still
+peaks at about 150 MB (qpdf: 34 MB), because hayro decrypts a stream into a copy whose source
+pages we can't release one by one; the periodic release bounds it.
+
+## Editing API: operations on a document (for the CLI now, the app later)
+
+`reader-ops` has no UI dependency and builds for macOS, iOS and Android like the core.
+- **Operations are values** (`edit::Op`): `Rotate`, `Crop`, `SetMetadata`, `Stamp`, `Redact`,
+  `SetPages` (select, reorder, delete, duplicate, combine documents), `ReplaceImages`. They are
+  applied to an open `EditDoc` with `apply`, which returns what the operation produced (stamp
+  boxes, what a redaction removed). The CLI only parses flags into operations and save options.
+- **Composable and previewable:** any number of operations can be applied before saving; reads
+  (`get`, `page`, `inherited`, metadata) see the edits through the overlay, and `to_bytes` gives
+  the edited document for the core to render, a preview that doesn't touch the file. A
+  reader-core backend that reads the overlay directly, so previews need no serialisation, is the
+  next step.
+- **Undo and redo:** the document keeps the list of operations; `undo` rebuilds the overlay from
+  the remaining ones (cheap: the overlay holds only changed objects), `redo` reapplies. A failed
+  operation changes nothing and isn't recorded.
+- **Saving:** an incremental update by default when the policy below allows it, a full rewrite on
+  demand (`SaveMode`), always atomic, with a `SaveReport` saying which and why. Compression and
+  encryption are save options, not operations, because they rewrite every object.
+
+## Save policy: incremental updates and rewrites
+
+- **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,
+  stamp, number) saved in place: the final state of each changed object is appended, with new
+  objects and one new cross-reference section. One section per save, never one per undo step
+  (the overlay holds net changes).
+- **Never append when data is removed:** redaction, removing metadata (`--unset`, `--clear`,
+  `--strip-xmp`), removing pages, encrypting and decrypting always rewrite, because the old
+  objects of an appended update stay in the file and can be recovered. Operations declare this
+  themselves (`Op::removes_data`), and `--incremental` is refused for them, so it can't be
+  overridden by mistake. Tests check that the removed bytes are absent from the output,
+  compressed streams included.
+- **Compaction:** a save rewrites instead of appending when replaced objects from earlier updates
+  make up 25% of the file, or the file already has 10 update sections. 25% caps the waste at a
+  quarter of the file, the point where paying for one rewrite costs less than carrying the dead
+  bytes in every copy and every open; 10 sections caps the chain a reader walks on open.
+- **Save as / export** (writing to another path) rewrites compactly unless `--incremental`.
+- **Signed documents** (a signature field with a value) are saved incrementally, even to a new
+  path, so existing signatures stay valid; the write report counts the signatures. A rewrite the
+  policy forces (removing data) warns that it invalidates them.
+- **The report** (`reader.write/1`) gives each output's `mode` (`incremental` or `rewrite`) and
+  `reason`.
 
 ## Naming
 

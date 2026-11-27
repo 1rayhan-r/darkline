@@ -105,12 +105,15 @@ fn report_boxes(boxes: &[[f64; 4]], items: &[(usize, String)]) -> serde_json::Va
 
 pub fn stamp(a: &StampArgs, g: &Global) -> Result<(), Fail> {
     let spec = if a.diagonal { a.look.spec(Anchor::Center, 72.0, "gray", 0.25, 45.0)? } else { a.look.spec(Anchor::Center, 36.0, "red", 0.5, 0.0)? };
-    edit_each("stamp", &a.files, g, false, |input, doc| {
-        let n = doc.get_pages().len();
+    edit_each("stamp", &a.files, g, |input, doc| {
+        let n = doc.page_count();
         let pages = parse_pages(&a.look.pages, n, false)?;
         let items: Vec<(usize, String)> = pages.iter().map(|&p| (p, a.text.replace("{page}", &(p + 1).to_string()).replace("{pages}", &n.to_string()).replace("{file}", &crate::cmd::edit::stem(&input.name)))).collect();
-        let boxes = edit::stamp(doc, &items, &spec).map_err(Fail::from)?;
-        Ok((report_boxes(&boxes, &items), vec![]))
+        let boxes = match doc.apply(edit::Op::Stamp { items: items.clone(), spec: spec.clone() }).map_err(Fail::from)? {
+            edit::OpResult::Boxes(b) => b,
+            _ => vec![],
+        };
+        Ok((edit::SaveOptions::default(), report_boxes(&boxes, &items), vec![]))
     })
 }
 
@@ -138,8 +141,8 @@ pub struct NumberArgs {
 pub fn number(a: &NumberArgs, g: &Global) -> Result<(), Fail> {
     let spec = if a.bates.is_some() { a.look.spec(Anchor::BottomRight, 10.0, "black", 1.0, 0.0)? } else { a.look.spec(Anchor::Bottom, 10.0, "black", 1.0, 0.0)? };
     let mut next = a.start;
-    edit_each("number", &a.files, g, false, |_, doc| {
-        let n = doc.get_pages().len();
+    edit_each("number", &a.files, g, |_, doc| {
+        let n = doc.page_count();
         let pages = parse_pages(&a.look.pages, n, false)?;
         let items: Vec<(usize, String)> = pages
             .iter()
@@ -155,7 +158,10 @@ pub fn number(a: &NumberArgs, g: &Global) -> Result<(), Fail> {
         if a.bates.is_none() {
             next = a.start;
         }
-        let boxes = edit::stamp(doc, &items, &spec).map_err(Fail::from)?;
-        Ok((report_boxes(&boxes, &items), vec![]))
+        let boxes = match doc.apply(edit::Op::Stamp { items: items.clone(), spec: spec.clone() }).map_err(Fail::from)? {
+            edit::OpResult::Boxes(b) => b,
+            _ => vec![],
+        };
+        Ok((edit::SaveOptions::default(), report_boxes(&boxes, &items), vec![]))
     })
 }

@@ -2,11 +2,11 @@
 //! font (no embedding), placed in page space so they sit the same way on rotated pages.
 
 use super::images::fmt;
-use super::{PageGeom, inherited, page_ids, resolve};
+use super::{EditDoc, PageGeom};
+use crate::pdf::{Data, Dict, Obj, Ref, StreamObj};
 use crate::util::invalid;
 use kurbo::Affine;
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
-use reader_core::{Error, ErrorKind, Result};
+use reader_core::Result;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StampFont {
@@ -160,113 +160,116 @@ fn pdf_string(b: &[u8]) -> String {
     s
 }
 
-fn bad(e: impl std::fmt::Display) -> Error {
-    Error::new(ErrorKind::InvalidPdf, e.to_string())
+/// A new Flate-compressed stream object.
+pub(crate) fn new_stream(d: &mut EditDoc, data: &[u8]) -> Ref {
+    let mut dict = Dict::new();
+    dict.set("Filter", Obj::name(b"FlateDecode"));
+    d.add(Obj::Stream(Box::new(StreamObj { dict, data: Data::Bytes(crate::pdf::write::deflate(data, 6)) })))
 }
 
-/// The page's resource dictionary as an object it owns or shares by reference, created from
-/// the inherited one when the page has none of its own.
-fn resources_mut(doc: &mut Document, page: ObjectId) -> Result<&mut Dictionary> {
-    let own = doc.get_dictionary(page).map_err(bad)?.get(b"Resources").ok().cloned();
-    let target = match own {
-        Some(Object::Reference(id)) => Some(id),
-        Some(Object::Dictionary(_)) => None,
+/// The page's own resource dictionary, made from the inherited one when it has none. Returns
+/// where it lives: the page dictionary itself (`None`) or a shared referenced object.
+fn resources(d: &EditDoc, page: Ref, pd: &mut Dict) -> Option<Ref> {
+    match pd.get(b"Resources").cloned() {
+        Some(Obj::Ref(r)) => Some(r),
+        Some(Obj::Dict(_)) => None,
         _ => {
-            let inh = inherited(doc, page, b"Resources").map(|o| resolve(doc, o).clone()).and_then(|o| o.as_dict().ok().cloned()).unwrap_or_default();
-            doc.get_dictionary_mut(page).map_err(bad)?.set("Resources", Object::Dictionary(inh));
+            let inh = d.inherited(page, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
+            pd.set("Resources", Obj::Dict(inh));
             None
         }
-    };
-    match target {
-        Some(id) => doc.get_dictionary_mut(id).map_err(bad),
-        None => doc.get_dictionary_mut(page).map_err(bad)?.get_mut(b"Resources").map_err(bad)?.as_dict_mut().map_err(bad),
     }
 }
 
-/// Add `value` under a fresh name in the resource category `cat` (`Font`, `ExtGState`).
-fn add_resource(doc: &mut Document, page: ObjectId, cat: &[u8], prefix: &str, value: ObjectId) -> Result<String> {
-    // The category may be a shared, referenced dictionary.
-    let cat_ref = resources_mut(doc, page)?.get(cat).ok().and_then(|o| o.as_reference().ok());
-    let existing: Vec<Vec<u8>> = match cat_ref {
-        Some(id) => doc.get_dictionary(id).map(|d| d.iter().map(|(k, _)| k.clone()).collect()).unwrap_or_default(),
-        None => resources_mut(doc, page)?.get(cat).ok().and_then(|o| o.as_dict().ok()).map(|d| d.iter().map(|(k, _)| k.clone()).collect()).unwrap_or_default(),
+/// Add `value` under a fresh name in resource category `cat` (`Font`, `ExtGState`, `XObject`)
+/// of the page; changed objects go to the overlay. Returns the name.
+pub(crate) fn add_resource(d: &mut EditDoc, page: Ref, pd: &mut Dict, cat: &[u8], prefix: &str, value: Ref) -> String {
+    let res_ref = resources(d, page, pd);
+    let mut res = match res_ref {
+        Some(r) => d.get_dict(r).unwrap_or_default(),
+        None => pd.get(b"Resources").and_then(|o| o.as_dict().cloned()).unwrap_or_default(),
     };
+    let cat_ref = res.get(cat).and_then(|o| o.as_ref());
+    let mut cd = match cat_ref {
+        Some(r) => d.get_dict(r).unwrap_or_default(),
+        None => res.get(cat).and_then(|o| o.as_dict().cloned()).unwrap_or_default(),
+    };
+    // Already there (a shared resource dictionary another page added it to)?
+    if let Some((k, _)) = cd.iter().find(|(_, v)| v.as_ref() == Some(value)) {
+        return String::from_utf8_lossy(k).into_owned();
+    }
     let mut n = 0;
     let name = loop {
         let cand = format!("{prefix}{n}");
-        if !existing.iter().any(|k| k == cand.as_bytes()) {
+        if !cd.has(cand.as_bytes()) {
             break cand;
         }
         n += 1;
     };
+    cd.set(name.as_bytes(), value);
     match cat_ref {
-        Some(id) => doc.get_dictionary_mut(id).map_err(bad)?.set(name.as_bytes().to_vec(), Object::Reference(value)),
-        None => {
-            let res = resources_mut(doc, page)?;
-            if !matches!(res.get(cat), Ok(Object::Dictionary(_))) {
-                res.set(cat.to_vec(), Object::Dictionary(Dictionary::new()));
-            }
-            res.get_mut(cat).map_err(bad)?.as_dict_mut().map_err(bad)?.set(name.as_bytes().to_vec(), Object::Reference(value));
-        }
+        Some(r) => d.set(r, Obj::Dict(cd)),
+        None => res.set(cat, Obj::Dict(cd)),
     }
-    Ok(name)
+    match res_ref {
+        Some(r) => {
+            if cat_ref.is_none() {
+                d.set(r, Obj::Dict(res));
+            }
+        }
+        None => pd.set("Resources", Obj::Dict(res)),
+    }
+    name
 }
 
-/// Add content around and after (or before, `under`) a page's own.
-pub(crate) fn add_content(doc: &mut Document, page: ObjectId, content: Vec<u8>, under: bool) -> Result<()> {
-    let existing: Vec<Object> = {
-        let d = doc.get_dictionary(page).map_err(bad)?;
-        match d.get(b"Contents").ok().map(|o| (o.clone(), resolve(doc, o).clone())) {
-            Some((Object::Reference(r), Object::Stream(_))) => vec![Object::Reference(r)],
-            Some((_, Object::Array(a))) => a,
-            Some((s @ Object::Stream(_), _)) => vec![Object::Reference(doc.add_object(s))],
-            _ => vec![],
-        }
-    };
-    let mk = |doc: &mut Document, data: Vec<u8>| {
-        let mut s = Stream::new(Dictionary::new(), data);
-        let _ = s.compress();
-        Object::Reference(doc.add_object(s))
+/// Add content after (or before, `under`) the page's own, the original wrapped in q/Q.
+pub(crate) fn add_content(d: &mut EditDoc, pd: &mut Dict, content: &[u8], under: bool) {
+    let existing: Vec<Obj> = match pd.get(b"Contents").cloned() {
+        Some(r @ Obj::Ref(_)) => match d.resolve(&r) {
+            Obj::Array(a) => a,
+            _ => vec![r],
+        },
+        Some(Obj::Array(a)) => a,
+        _ => vec![],
     };
     let mut list = Vec::new();
     if under {
-        list.push(mk(doc, content));
+        list.push(Obj::Ref(new_stream(d, content)));
         list.extend(existing);
     } else {
-        list.push(mk(doc, b"q\n".to_vec()));
+        list.push(Obj::Ref(new_stream(d, b"q\n")));
         list.extend(existing);
         let mut tail = b"\nQ\n".to_vec();
-        tail.extend(content);
-        list.push(mk(doc, tail));
+        tail.extend_from_slice(content);
+        list.push(Obj::Ref(new_stream(d, &tail)));
     }
-    doc.get_dictionary_mut(page).map_err(bad)?.set("Contents", Object::Array(list));
-    Ok(())
+    pd.set("Contents", Obj::Array(list));
 }
 
 /// Stamp `items` (0-based page, text) with `spec`. Returns each stamp's page-space box.
-pub fn stamp(doc: &mut Document, items: &[(usize, String)], spec: &StampSpec) -> Result<Vec<[f64; 4]>> {
+pub fn stamp(d: &mut EditDoc, items: &[(usize, String)], spec: &StampSpec) -> Result<Vec<[f64; 4]>> {
     if !(spec.size > 0.0 && spec.size < 2000.0) {
         return Err(invalid("the font size must be between 0 and 2000 points"));
     }
-    let ids = page_ids(doc);
-    let mut font = Dictionary::new();
-    font.set("Type", Object::Name(b"Font".to_vec()));
-    font.set("Subtype", Object::Name(b"Type1".to_vec()));
-    font.set("BaseFont", Object::Name(spec.font.base().to_vec()));
-    font.set("Encoding", Object::Name(b"WinAnsiEncoding".to_vec()));
-    let font_id = doc.add_object(font);
+    let mut font = Dict::new();
+    font.set("Type", Obj::name(b"Font"));
+    font.set("Subtype", Obj::name(b"Type1"));
+    font.set("BaseFont", Obj::name(spec.font.base()));
+    font.set("Encoding", Obj::name(b"WinAnsiEncoding"));
+    let font_id = d.add(Obj::Dict(font));
     let gs_id = (spec.opacity < 1.0).then(|| {
-        let mut gs = Dictionary::new();
-        gs.set("Type", Object::Name(b"ExtGState".to_vec()));
-        gs.set("ca", Object::Real(spec.opacity.clamp(0.0, 1.0) as f32));
-        gs.set("CA", Object::Real(spec.opacity.clamp(0.0, 1.0) as f32));
-        doc.add_object(gs)
+        let mut gs = Dict::new();
+        gs.set("Type", Obj::name(b"ExtGState"));
+        gs.set("ca", Obj::Real(spec.opacity.clamp(0.0, 1.0)));
+        gs.set("CA", Obj::Real(spec.opacity.clamp(0.0, 1.0)));
+        d.add(Obj::Dict(gs))
     });
     let mut boxes = Vec::new();
-    for (p, text) in items {
-        let id = *ids.get(*p).ok_or_else(|| Error::page(*p, ids.len()))?;
+    for (i, (p, text)) in items.iter().enumerate() {
+        d.relax(i);
+        let id = d.page(*p)?;
         let bytes = win_ansi(text)?;
-        let g = PageGeom::of(doc, id);
+        let g = PageGeom::of(d, id);
         let (pw, ph) = g.size();
         let size = spec.size;
         let w = bytes.iter().map(|&c| spec.font.width(c)).sum::<f64>() * size / 1000.0;
@@ -280,12 +283,9 @@ pub fn stamp(doc: &mut Document, items: &[(usize, String)], spec: &StampSpec) ->
         let ay = [m, ph / 2.0, ph - m][va as usize] + spec.offset.1;
         let dx = [0.0, -w / 2.0, -w][ha as usize];
         let dy = [cap, cap / 2.0, -desc][va as usize];
-        let rot = Affine::rotate(-spec.rotate.to_radians());
-        let local = Affine::translate((ax, ay)) * rot * Affine::translate((dx, dy));
-        let on_page = local * Affine::new([size, 0.0, 0.0, -size, 0.0, 0.0]);
-        let user = g.to_page().inverse() * on_page;
+        let local = Affine::translate((ax, ay)) * Affine::rotate(-spec.rotate.to_radians()) * Affine::translate((dx, dy));
+        let user = g.to_page().inverse() * local * Affine::new([size, 0.0, 0.0, -size, 0.0, 0.0]);
         let c = user.as_coeffs();
-        // The stamp's box in page space, for the report.
         let corners = [(0.0, desc), (w, desc), (w, -cap), (0.0, -cap)].map(|(x, y)| local * kurbo::Point::new(x, y));
         boxes.push([
             corners.iter().map(|p| p.x).fold(f64::INFINITY, f64::min),
@@ -293,26 +293,19 @@ pub fn stamp(doc: &mut Document, items: &[(usize, String)], spec: &StampSpec) ->
             corners.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max),
             corners.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max),
         ]);
-        let fname = add_resource(doc, id, b"Font", "RdrF", font_id)?;
+        let mut pd = d.get_dict(id).ok_or_else(|| invalid("page object missing"))?;
+        let fname = add_resource(d, id, &mut pd, b"Font", "RdrF", font_id);
         let gs = match gs_id {
-            Some(g) => format!("/{} gs ", add_resource(doc, id, b"ExtGState", "RdrGS", g)?),
+            Some(g) => format!("/{} gs ", add_resource(d, id, &mut pd, b"ExtGState", "RdrGS", g)),
             None => String::new(),
         };
         let [r, gg, b] = spec.color;
         let content = format!(
             "q {gs}{} {} {} rg BT /{fname} 1 Tf {} {} {} {} {} {} Tm {} Tj ET Q\n",
-            fmt(r),
-            fmt(gg),
-            fmt(b),
-            fmt(c[0]),
-            fmt(c[1]),
-            fmt(c[2]),
-            fmt(c[3]),
-            fmt(c[4]),
-            fmt(c[5]),
-            pdf_string(&bytes)
+            fmt(r), fmt(gg), fmt(b), fmt(c[0]), fmt(c[1]), fmt(c[2]), fmt(c[3]), fmt(c[4]), fmt(c[5]), pdf_string(&bytes)
         );
-        add_content(doc, id, content.into_bytes(), spec.under)?;
+        add_content(d, &mut pd, content.as_bytes(), spec.under);
+        d.set(id, Obj::Dict(pd));
     }
     Ok(boxes)
 }

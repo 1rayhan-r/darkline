@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-use reader_ops::lopdf::{Dictionary, Document, Object, Stream, StringFormat, dictionary};
+use lopdf::{Dictionary, Document, Object, Stream, StringFormat, dictionary};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -155,4 +155,24 @@ pub fn fixture(dir: &Path) -> PathBuf {
     let path = dir.join("fixture.pdf");
     doc.save(&path).unwrap();
     path
+}
+
+/// The fixture with a signature field that has a value (a stand-in signature, not a valid one).
+pub fn signed_fixture(dir: &Path) -> PathBuf {
+    let path = fixture(dir);
+    let mut doc = Document::load(&path).unwrap();
+    let sig = doc.add_object(dictionary! { "Type" => "Sig", "Filter" => "Adobe.PPKLite", "SubFilter" => "adbe.pkcs7.detached", "Contents" => Object::String(vec![0u8; 64], StringFormat::Hexadecimal) });
+    let pages = doc.get_pages();
+    let p1 = pages[&1];
+    let field = doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Sig", "T" => Object::string_literal("sig"), "V" => sig, "Rect" => vec![0.into(), 0.into(), 0.into(), 0.into()], "P" => p1 });
+    let cat = doc.catalog_mut().unwrap();
+    let mut af = cat.get(b"AcroForm").unwrap().as_dict().unwrap().clone();
+    let mut fields = af.get(b"Fields").unwrap().as_array().unwrap().clone();
+    fields.push(Object::Reference(field));
+    af.set("Fields", Object::Array(fields));
+    af.set("SigFlags", 3);
+    cat.set("AcroForm", Object::Dictionary(af));
+    let p = dir.join("signed.pdf");
+    doc.save(&p).unwrap();
+    p
 }

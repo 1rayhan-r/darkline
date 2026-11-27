@@ -1,143 +1,97 @@
-//! Writing new PDFs with lopdf.
+//! Editing: operations (values) applied to an [`EditDoc`], saved incrementally or rewritten.
 //!
-//! Two kinds of edit:
-//! - [`assemble`] builds a new document from pages of one or more sources (split, merge,
-//!   select, reorder, duplicate), copying only the objects those pages reach and carrying the
-//!   outline, links, form fields, layers and attachments across.
-//! - The rest change a loaded document in place (rotate, crop, metadata, compress, encrypt,
-//!   stamp, redact), which keeps everything else in the file as it was.
+//! - Page operations ([`Op::SetPages`]) pick, reorder, duplicate and combine pages of one or more
+//!   documents; saving writes only the objects the kept pages reach and carries the outline,
+//!   links, form fields, layers and attachments across.
+//! - Object operations (rotate, crop, metadata, stamp, redact, replace images) change a few
+//!   objects; an incremental save appends just those.
+//! - Compression and encryption are save options: they rewrite every object, one at a time.
 //!
-//! Inputs are decrypted on load; outputs are unencrypted unless [`encrypt`] is applied.
+//! Inputs are read lazily from memory-mapped files; stream data is copied as stored unless a
+//! command has to change it. See `docs/decisions.md` (PDF writer, save policy).
 
-mod assemble;
-mod compress;
-mod crypt;
+pub mod assemble;
+pub mod content;
 mod images;
+pub mod ops;
 mod pages;
 pub mod redact;
 mod stamp;
 
-pub use assemble::{AssembleOptions, OutlineMode, Pick, assemble};
-pub use compress::{CompressOptions, CompressReport, compress, replace_image};
-pub use crypt::{EncryptOptions, Method, encrypt};
+pub use crate::pdf::crypt::{EncryptOptions, Method};
+pub use crate::pdf::{CompressOptions, EditDoc, SaveMode, SaveOptions, SaveReport, Source};
 pub use images::{ImageInput, PageSize, images_to_pdf};
-pub use pages::{Metadata, crop, get_metadata, rotate, set_metadata};
-pub use redact::{RedactImage, RedactReport, redact};
-pub use stamp::{Anchor, StampFont, StampSpec, stamp};
+pub use ops::{Op, OpResult, ReplaceImage};
+pub use pages::{Metadata, get_metadata};
+pub use redact::{RedactImage, RedactReport};
+pub use stamp::{Anchor, StampFont, StampSpec};
 
-use crate::util::bad_pdf;
+use crate::pdf::{Obj, Ref};
+use crate::util::Bytes;
 use kurbo::Affine;
-use lopdf::{Dictionary, Document, Object, ObjectId};
-use reader_core::{Error, ErrorKind, Result};
+use reader_core::Result;
+use std::sync::Arc;
 
-/// Load a document for editing, decrypting it with `password` when it is encrypted.
-pub fn load(bytes: &[u8], password: Option<&str>) -> Result<Document> {
-    let opts = |reconstruct: bool| lopdf::LoadOptions {
-        password: password.map(String::from),
-        max_decompressed_size: Some(reader_core_decode_cap()),
-        force_reconstruct: reconstruct,
-        ..Default::default()
-    };
-    // A damaged cross-reference table: rebuild it by scanning the file.
-    let r = Document::load_mem_with_options(bytes, opts(false)).or_else(|e| {
-        let lower = e.to_string().to_lowercase();
-        if lower.contains("password") || lower.contains("decrypt") { Err(e) } else { Document::load_mem_with_options(bytes, opts(true)) }
-    });
-    let doc = r.map_err(|e| {
-        let msg = e.to_string();
-        let lower = msg.to_lowercase();
-        if lower.contains("password") || lower.contains("decrypt") || lower.contains("encrypt") {
-            Error::new(ErrorKind::Encrypted, format!("cannot decrypt the document: {msg}"))
-        } else {
-            bad_pdf(format!("the writer can't read this file: {msg}"))
-        }
-    })?;
-    if doc.get_pages().is_empty() {
-        return Err(bad_pdf("the writer found no pages in this file (it may be damaged; the `info` command shows what the reader recovers)"));
-    }
-    Ok(doc)
+/// One output page: page `page` (0-based) of source `source`, rotated by `rotate` degrees more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pick {
+    pub source: usize,
+    pub page: usize,
+    pub rotate: i32,
 }
 
-/// The most a single stream may decode to while loading (the reader uses the same cap).
-fn reader_core_decode_cap() -> usize {
-    512 << 20
+#[derive(Clone, Debug, Default)]
+pub enum OutlineMode {
+    /// Keep each source's outline entries that point at kept pages (and their parents).
+    #[default]
+    Keep,
+    /// One top-level entry per source, titled with these names, holding that source's outline.
+    Files(Vec<String>),
+    /// No outline.
+    None,
 }
 
-/// How to write a document.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SaveOptions {
-    /// Pack small objects into compressed object streams and write a cross-reference stream
-    /// (PDF 1.5+): smaller files.
-    pub object_streams: bool,
-    /// Flate-compress streams that aren't compressed.
-    pub compress_streams: bool,
-    /// Spend more time for smaller object streams (zlib level 9 instead of 6).
-    pub best: bool,
+#[derive(Clone, Debug)]
+pub struct AssembleOptions {
+    pub outline: OutlineMode,
+    /// Carry form fields whose widgets are on kept pages.
+    pub forms: bool,
+    /// Carry the documents' attachment lists.
+    pub attachments: bool,
+    /// The source whose metadata (info dictionary, XMP) and viewer settings the result takes.
+    pub metadata_from: usize,
 }
 
-/// Serialise `doc`.
-pub fn save(doc: &mut Document, o: SaveOptions) -> Result<Vec<u8>> {
-    if o.compress_streams {
-        doc.compress();
-    }
-    let mut out = Vec::new();
-    let r = if o.object_streams {
-        doc.save_with_options(&mut out, lopdf::SaveOptions::builder().use_object_streams(true).use_xref_streams(true).compression_level(if o.best { 9 } else { 6 }).build())
-    } else {
-        doc.save_to(&mut out)
-    };
-    r.map_err(|e| Error::new(ErrorKind::Io, format!("writing the PDF failed: {e}")))?;
-    Ok(out)
-}
-
-/// Page object ids in page order.
-pub fn page_ids(doc: &Document) -> Vec<ObjectId> {
-    doc.get_pages().into_values().collect()
-}
-
-pub(crate) fn resolve<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
-    let mut cur = o;
-    for _ in 0..32 {
-        match cur {
-            Object::Reference(id) => match doc.get_object(*id) {
-                Ok(next) => cur = next,
-                Err(_) => return &Object::Null,
-            },
-            _ => return cur,
-        }
-    }
-    &Object::Null
-}
-
-pub(crate) fn dict_get<'a>(doc: &'a Document, d: &'a Dictionary, key: &[u8]) -> Option<&'a Object> {
-    d.get(key).ok().map(|o| resolve(doc, o)).filter(|o| !matches!(o, Object::Null))
-}
-
-pub(crate) fn num(o: &Object) -> Option<f64> {
-    match o {
-        Object::Integer(i) => Some(*i as f64),
-        Object::Real(r) => Some(*r as f64),
-        _ => None,
+impl Default for AssembleOptions {
+    fn default() -> Self {
+        Self { outline: OutlineMode::Keep, forms: true, attachments: true, metadata_from: 0 }
     }
 }
 
-pub(crate) fn rect_of(doc: &Document, o: &Object) -> Option<[f64; 4]> {
-    let a = resolve(doc, o).as_array().ok()?;
-    let v: Vec<f64> = a.iter().filter_map(|x| num(resolve(doc, x))).collect();
+/// Open a document for editing (lazily: nothing but the cross-reference table is read).
+pub fn open(bytes: Arc<Bytes>, password: Option<&str>, path: Option<&std::path::Path>) -> Result<EditDoc> {
+    Ok(EditDoc::open(Arc::new(source(bytes, password, path, 0)?)))
+}
+
+pub fn source(bytes: Arc<Bytes>, password: Option<&str>, path: Option<&std::path::Path>, index: u16) -> Result<Source> {
+    let mut s = Source::open(bytes, password, index)?;
+    s.path = path.map(|p| p.to_path_buf());
+    Ok(s)
+}
+
+pub(crate) fn rect_of(doc: &EditDoc, o: &Obj) -> Option<[f64; 4]> {
+    let a = doc.resolve(o);
+    let v: Vec<f64> = a.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();
     (v.len() >= 4).then(|| [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])])
 }
 
-/// A page attribute, inherited from the page tree when the page doesn't set it.
-pub(crate) fn inherited<'a>(doc: &'a Document, page: ObjectId, key: &[u8]) -> Option<&'a Object> {
-    let mut cur = doc.get_dictionary(page).ok()?;
-    for _ in 0..64 {
-        if let Ok(v) = cur.get(key) {
-            return Some(v);
-        }
-        let parent = cur.get(b"Parent").ok()?.as_reference().ok()?;
-        cur = doc.get_dictionary(parent).ok()?;
-    }
-    None
+pub(crate) fn real(v: f64) -> Obj {
+    let r = (v * 1000.0).round() / 1000.0;
+    Obj::from(r)
+}
+
+pub(crate) fn rect_obj(r: [f64; 4]) -> Obj {
+    Obj::Array(r.iter().map(|v| real(*v)).collect())
 }
 
 /// A page's boxes and rotation, resolved through inheritance.
@@ -149,10 +103,10 @@ pub struct PageGeom {
 }
 
 impl PageGeom {
-    pub fn of(doc: &Document, page: ObjectId) -> PageGeom {
-        let media = inherited(doc, page, b"MediaBox").and_then(|o| rect_of(doc, o)).unwrap_or([0.0, 0.0, 612.0, 792.0]);
-        let crop = inherited(doc, page, b"CropBox").and_then(|o| rect_of(doc, o)).unwrap_or(media);
-        let rotate = inherited(doc, page, b"Rotate").and_then(|o| num(resolve(doc, o))).unwrap_or(0.0) as i32;
+    pub fn of(doc: &EditDoc, page: Ref) -> PageGeom {
+        let media = doc.inherited(page, b"MediaBox").and_then(|o| rect_of(doc, &o)).unwrap_or([0.0, 0.0, 612.0, 792.0]);
+        let crop = doc.inherited(page, b"CropBox").and_then(|o| rect_of(doc, &o)).unwrap_or(media);
+        let rotate = doc.inherited(page, b"Rotate").and_then(|o| doc.resolve(&o).as_f64()).unwrap_or(0.0) as i32;
         PageGeom { media, crop, rotate: rotate.rem_euclid(360) / 90 * 90 }
     }
 
@@ -195,13 +149,4 @@ impl PageGeom {
         let ys = pts.map(|p| p.y);
         [xs.iter().cloned().fold(f64::INFINITY, f64::min), ys.iter().cloned().fold(f64::INFINITY, f64::min), xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max), ys.iter().cloned().fold(f64::NEG_INFINITY, f64::max)]
     }
-}
-
-pub(crate) fn real(v: f64) -> Object {
-    let r = (v * 1000.0).round() / 1000.0;
-    if r.fract() == 0.0 && r.abs() < 1e9 { Object::Integer(r as i64) } else { Object::Real(r as f32) }
-}
-
-pub(crate) fn rect_obj(r: [f64; 4]) -> Object {
-    Object::Array(r.iter().map(|v| real(*v)).collect())
 }

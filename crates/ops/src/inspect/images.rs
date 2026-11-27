@@ -307,7 +307,8 @@ impl Inspector {
     pub fn image_objects(&self, pages: &[usize]) -> Vec<(ImageInfo, Vec<usize>)> {
         let mut out: Vec<(ImageInfo, Vec<usize>)> = Vec::new();
         let mut index = std::collections::HashMap::new();
-        for &pg in pages {
+        for (i, &pg) in pages.iter().enumerate() {
+            self.relax(i);
             let mut ids = Vec::new();
             self.walk_page(pg, &mut |r| {
                 if let super::resources::Res::Image(id) = r {

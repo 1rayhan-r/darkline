@@ -2069,7 +2069,6 @@ dependencies = [
  "nom",
  "rand",
  "rangemap",
- "rayon",
  "sha2",
  "stringprep",
  "thiserror 2.0.21",
@@ -3311,8 +3310,10 @@ name = "reader-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "flate2",
  "glob",
  "jpeg-encoder",
+ "lopdf",
  "png 0.18.1",
  "reader-core",
  "reader-ops",
@@ -3383,19 +3384,22 @@ dependencies = [
 name = "reader-ops"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "flate2",
  "getrandom 0.3.4",
  "hayro-interpret",
  "jpeg-encoder",
  "kurbo 0.13.1",
- "lopdf",
+ "md-5",
  "memmap2",
  "png 0.18.1",
  "rayon",
  "reader-core",
+ "rustc-hash 2.1.3",
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

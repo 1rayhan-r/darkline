@@ -1,0 +1,13 @@
+//! The PDF engine for writing: lazy sources, an owned object model for what changes, an edit
+//! session (operations, undo, redo, overlay) and a streaming writer.
+
+pub mod crypt;
+pub mod doc;
+pub mod obj;
+pub mod parse;
+pub mod source;
+pub mod write;
+
+pub use doc::{CompressOptions, EditDoc, SaveMode, SaveOptions, SaveReport};
+pub use obj::{Data, Dict, Obj, Ref, StreamObj};
+pub use source::Source;

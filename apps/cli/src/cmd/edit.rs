@@ -1,18 +1,21 @@
 //! Writing commands: split, merge, pages, rotate, crop, compress, optimize, decrypt, encrypt,
-//! metadata, images-to-pdf. PDF work lives in reader-ops; this is arguments, safety (never over
-//! an input without --in-place, atomic writes, --dry-run) and reports.
+//! metadata, images-to-pdf. They parse flags into operations on an [`EditDoc`] and save
+//! it: an incremental update in place, a streaming rewrite otherwise (the policy is in
+//! docs/decisions.md). Never over an input without --in-place, always atomic, --dry-run writes
+//! nothing.
 
 use crate::Global;
 use crate::input::{Input, expand, parse_pages};
 use crate::out::{Fail, line, par_map, print_json, schema};
-use crate::write::{WriteOpts, WriteReport, Written, check_not_input, report, verify, write_file};
+use crate::write::{WriteOpts, WriteReport, Written, check_not_input, report};
 use clap::{Args, ValueEnum};
-use reader_ops::lopdf::{self, Document};
-use reader_ops::edit::{self, AssembleOptions, OutlineMode, Pick, SaveOptions};
+use reader_ops::edit::{self, AssembleOptions, EditDoc, Op, OutlineMode, Pick, SaveMode, SaveOptions, SaveReport};
+use reader_ops::pdf::{Data, Ref};
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 /// Flags of commands that rewrite their inputs one by one.
 #[derive(Args, Clone, Debug)]
@@ -34,18 +37,74 @@ pub fn stem(name: &str) -> String {
     std::path::Path::new(name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "doc".into())
 }
 
-pub fn load(input: &Input, password: Option<&str>) -> Result<Document, Fail> {
-    edit::load(input.bytes.as_ref().as_ref(), password).map_err(|e| Fail::from(e).file(&input.name))
+/// Open an input for editing (lazily: only its cross-reference table is read).
+pub fn open(input: &Input, password: Option<&str>) -> Result<EditDoc, Fail> {
+    let path = (input.name != "-").then(|| Path::new(&input.name));
+    edit::open(input.bytes.clone(), password, path).map_err(|e| Fail::from(e).file(&input.name))
 }
 
-pub fn save(doc: &mut Document, object_streams: bool) -> Result<Vec<u8>, Fail> {
-    edit::save(doc, SaveOptions { object_streams, compress_streams: false, best: false }).map_err(Fail::from)
+pub fn source(input: &Input, password: Option<&str>, index: u16) -> Result<Arc<edit::Source>, Fail> {
+    let path = (input.name != "-").then(|| Path::new(&input.name));
+    edit::source(input.bytes.clone(), password, path, index).map(Arc::new).map_err(|e| Fail::from(e).file(&input.name))
 }
 
-/// Where one input's result goes.
-fn target(w: &WriteOpts, name: &str, all: &[String], many: bool) -> Result<String, Fail> {
+/// Bytes counted, nothing kept (--dry-run).
+struct Count(u64);
+impl std::io::Write for Count {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0 += b.len() as u64;
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Save `doc` to `out` (`-` for stdout) and check the result opens with `expect` pages.
+/// `in_place`: `out` is the input file itself.
+pub fn save_doc(doc: &EditDoc, out: &str, in_place: bool, w: &WriteOpts, o: SaveOptions, expect: usize) -> Result<Written, Fail> {
+    save_doc_report(doc, out, in_place, w, o, expect).map(|r| r.0)
+}
+
+/// [`save_doc`], with the engine's report.
+pub fn save_doc_report(doc: &EditDoc, out: &str, in_place: bool, w: &WriteOpts, mut o: SaveOptions, expect: usize) -> Result<(Written, SaveReport), Fail> {
+    if w.rewrite {
+        o.mode = SaveMode::Rewrite;
+    } else if w.incremental {
+        o.mode = SaveMode::Incremental;
+    }
+    o.new_file = !in_place;
+    let rep: SaveReport = if w.dry_run {
+        let mut c = Count(0);
+        let mut r = doc.save_to(&mut c, &o).map_err(Fail::from)?;
+        r.bytes = c.0;
+        r
+    } else if out == "-" {
+        let mut v = Vec::new();
+        let r = doc.save_to(&mut v, &o).map_err(Fail::from)?;
+        crate::out::emit(&v)?;
+        r
+    } else {
+        doc.save(Path::new(out), in_place, &o).map_err(Fail::from)?
+    };
+    let mut pages = expect;
+    if !w.dry_run && out != "-" {
+        let encrypted = o.encrypt.is_some();
+        if !encrypted {
+            let d = reader_core::Document::open(out).map_err(|e| Fail::new("write_failed", 6, format!("the written PDF doesn't re-open: {}", e.message)).hint("this is a bug; please report it with the input file"))?;
+            pages = d.page_count();
+            if pages != expect {
+                return Err(Fail::new("write_failed", 6, format!("the written PDF has {pages} pages, expected {expect}")));
+            }
+        }
+    }
+    Ok((Written { path: out.to_string(), bytes: rep.bytes, pages, source_pages: None, mode: Some(rep.mode.clone()), reason: Some(rep.reason.clone()), signatures: (rep.signatures > 0).then_some(rep.signatures) }, rep))
+}
+
+/// Where one input's result goes, and whether that is the input itself.
+fn target(w: &WriteOpts, name: &str, all: &[String], many: bool) -> Result<(String, bool), Fail> {
     if w.in_place {
-        return w.target(name, all);
+        return w.target(name, all).map(|t| (t, true));
     }
     let out = w.output.clone().ok_or_else(|| Fail::usage("say where to write: -o OUT.pdf (or -o - for stdout, or --in-place)"))?;
     if many && !out.contains("{stem}") {
@@ -53,16 +112,16 @@ fn target(w: &WriteOpts, name: &str, all: &[String], many: bool) -> Result<Strin
     }
     let out = out.replace("{stem}", &stem(name));
     check_not_input(&out, all)?;
-    Ok(out)
+    Ok((out, false))
 }
 
-/// Rewrite each input with `f`, which edits the loaded document and returns details and warnings.
+/// Edit each input with `f` (which applies operations and returns save options, details and
+/// warnings), then save it.
 pub fn edit_each(
     command: &str,
     e: &EditFiles,
     g: &Global,
-    object_streams: bool,
-    mut f: impl FnMut(&Input, &mut Document) -> Result<(serde_json::Value, Vec<String>), Fail>,
+    mut f: impl FnMut(&Input, &mut EditDoc) -> Result<(SaveOptions, serde_json::Value, Vec<String>), Fail>,
 ) -> Result<(), Fail> {
     let files = expand(&e.files)?;
     let many = files.len() > 1;
@@ -70,21 +129,19 @@ pub fn edit_each(
     for name in &files {
         let r = (|| -> Result<(), Fail> {
             let input = Input::open(name, e.password.as_deref())?;
-            let mut doc = load(&input, e.password.as_deref())?;
-            let was_encrypted = doc.encryption_state.is_some();
-            let (details, mut warnings) = f(&input, &mut doc)?;
-            let encrypted_now = doc.is_encrypted();
-            let bytes = save(&mut doc, object_streams && !encrypted_now)?;
-            let pages = verify(&bytes, Some(doc.get_pages().len()), None).or_else(|e| if encrypted_now { Ok(doc.get_pages().len()) } else { Err(e) })?;
-            if was_encrypted && command != "decrypt" && !encrypted_now {
+            let mut doc = open(&input, e.password.as_deref())?;
+            let was_encrypted = doc.source(0).trailer.encrypted;
+            let (o, details, mut warnings) = f(&input, &mut doc)?;
+            if was_encrypted && command != "decrypt" && o.encrypt.is_none() {
                 warnings.push("the input was encrypted; the output is not (use `encrypt` to protect it again)".into());
             }
-            let out = target(&e.write, name, &files, many)?;
-            if !e.write.dry_run {
-                write_file(&out, &bytes)?;
+            let (out, in_place) = target(&e.write, name, &files, many)?;
+            let written = save_doc(&doc, &out, in_place, &e.write, o, doc.page_count())?;
+            if written.mode.as_deref() == Some("rewrite") && written.signatures.is_some() {
+                warnings.push("the document was signed; rewriting it invalidates the signatures".into());
             }
             let mut rep = WriteReport::new(command, vec![name.clone()], e.write.dry_run);
-            rep.outputs.push(Written { path: out, bytes: bytes.len() as u64, pages, source_pages: None });
+            rep.outputs.push(written);
             rep.details = details;
             rep.warnings = warnings;
             report(rep, g.json)
@@ -117,17 +174,6 @@ fn outline_mode(o: OutlineArg, names: Vec<String>) -> OutlineMode {
     }
 }
 
-/// Assemble, save, check and write one output.
-fn write_assembled(sources: &[&Document], picks: &[Pick], o: &AssembleOptions, out: &str, dry: bool) -> Result<(Written, Vec<String>), Fail> {
-    let (mut doc, warnings) = edit::assemble(sources, picks, o).map_err(Fail::from)?;
-    let bytes = save(&mut doc, true)?;
-    let pages = verify(&bytes, Some(picks.len()), None)?;
-    if !dry {
-        write_file(out, &bytes)?;
-    }
-    Ok((Written { path: out.to_string(), bytes: bytes.len() as u64, pages, source_pages: Some(picks.iter().map(|p| p.page + 1).collect()) }, warnings))
-}
-
 // ---- split ----
 
 #[derive(Args, Debug)]
@@ -158,8 +204,8 @@ pub struct SplitArgs {
 
 pub fn split(a: &SplitArgs, g: &Global) -> Result<(), Fail> {
     let input = Input::open(&a.file, a.password.as_deref())?;
-    let doc = load(&input, a.password.as_deref())?;
-    let n = doc.get_pages().len();
+    let src = source(&input, a.password.as_deref(), 0)?;
+    let n = src.page_refs().len();
     let parts: Vec<Vec<usize>> = if let Some(r) = &a.ranges {
         r.split(';').map(str::trim).filter(|s| !s.is_empty()).map(|s| parse_pages(s, n, true)).collect::<Result<_, _>>()?
     } else if let Some(at) = &a.at {
@@ -179,10 +225,10 @@ pub fn split(a: &SplitArgs, g: &Global) -> Result<(), Fail> {
         return Err(Fail::usage("several parts need {n} or {start} in -o"));
     }
     let width = parts.len().to_string().len();
-    let o = AssembleOptions { outline: outline_mode(a.outline, vec![]), ..Default::default() };
-    let jobs: Vec<(usize, &Vec<usize>)> = parts.iter().enumerate().collect();
-    let outs: Vec<String> = jobs
+    let options = AssembleOptions { outline: outline_mode(a.outline, vec![]), ..Default::default() };
+    let outs: Vec<String> = parts
         .iter()
+        .enumerate()
         .map(|(i, p)| {
             a.output
                 .replace("{n}", &format!("{:0width$}", i + 1))
@@ -194,19 +240,22 @@ pub fn split(a: &SplitArgs, g: &Global) -> Result<(), Fail> {
     for o in &outs {
         check_not_input(o, std::slice::from_ref(&a.file))?;
     }
-    let results = par_map(&jobs, g.threads, |(i, p)| {
-        let picks: Vec<Pick> = p.iter().map(|&page| Pick { source: 0, page, rotate: 0 }).collect();
-        write_assembled(&[&doc], &picks, &o, &outs[*i], a.dry_run)
+    let w = WriteOpts { dry_run: a.dry_run, ..Default::default() };
+    let jobs: Vec<usize> = (0..parts.len()).collect();
+    // Parts are written in parallel, at most 8 at once (each streams its share of the file).
+    let workers = if g.threads > 0 { g.threads } else { 8 };
+    let results = par_map(&jobs, workers, |&i| -> Result<Written, Fail> {
+        let mut doc = EditDoc::open(src.clone());
+        let picks: Vec<Pick> = parts[i].iter().map(|&page| Pick { source: 0, page, rotate: 0 }).collect();
+        doc.apply(Op::SetPages { picks, options: options.clone() }).map_err(Fail::from)?;
+        let mut wr = save_doc(&doc, &outs[i], false, &w, SaveOptions::default(), parts[i].len())?;
+        wr.source_pages = Some(parts[i].iter().map(|p| p + 1).collect());
+        Ok(wr)
     });
     let mut rep = WriteReport::new("split", vec![a.file.clone()], a.dry_run);
-    let mut warn = HashSet::new();
     for r in results {
-        let (w, ws) = r?;
-        rep.outputs.push(w);
-        warn.extend(ws);
+        rep.outputs.push(r?);
     }
-    rep.warnings = warn.into_iter().collect();
-    rep.warnings.sort();
     report(rep, g.json)
 }
 
@@ -262,28 +311,54 @@ pub fn merge(a: &MergeArgs, g: &Global) -> Result<(), Fail> {
     }
     let names: Vec<String> = specs.iter().map(|(f, _)| f.clone()).collect();
     check_not_input(&a.output, &names)?;
-    let docs: Vec<Document> = par_map(&specs, g.threads, |(f, _)| -> Result<Document, Fail> {
-        let input = Input::open(f, a.password.as_deref())?;
-        load(&input, a.password.as_deref())
-    })
-    .into_iter()
-    .collect::<Result<_, _>>()?;
+    // A file named twice is read once and its objects shared (pages repeat, content is written
+    // once), unless it has form fields: then each mention is its own copy, fields renamed, so
+    // both forms stay fillable.
+    let mut doc: Option<EditDoc> = None;
     let mut picks = Vec::new();
-    for (i, ((_, r), d)) in specs.iter().zip(&docs).enumerate() {
-        let n = d.get_pages().len();
+    let mut shared: HashMap<String, usize> = HashMap::new();
+    for (f, r) in specs.iter() {
+        let reuse = shared.get(f).copied();
+        let si = match reuse {
+            Some(si) => si,
+            None => {
+                let input = Input::open(f, a.password.as_deref())?;
+                let index = doc.as_ref().map_or(0, |d| d.source_count()) as u16;
+                let src = source(&input, a.password.as_deref(), index)?;
+                let si = match doc.as_mut() {
+                    None => {
+                        doc = Some(EditDoc::open(src));
+                        0
+                    }
+                    Some(d) => d.add_source(src),
+                };
+                if !doc.as_ref().expect("opened").has_form_fields(si) {
+                    shared.insert(f.clone(), si);
+                }
+                si
+            }
+        };
+        let n = doc.as_ref().expect("opened").source(si).page_refs().len();
         let pages = match r {
-            Some(r) => parse_pages(r, n, true).map_err(|e| e.file(&specs[i].0))?,
+            Some(r) => parse_pages(r, n, true).map_err(|e| e.file(f))?,
             None => (0..n).collect(),
         };
-        picks.extend(pages.into_iter().map(|page| Pick { source: i, page, rotate: 0 }));
+        picks.extend(pages.into_iter().map(|page| Pick { source: si, page, rotate: 0 }));
     }
-    let o = AssembleOptions { outline: outline_mode(a.outline, specs.iter().map(|(f, _)| stem(f)).collect()), forms: !a.no_forms, attachments: !a.no_attachments, metadata_from: 0 };
-    let refs: Vec<&Document> = docs.iter().collect();
-    let (mut w, warnings) = write_assembled(&refs, &picks, &o, &a.output, a.dry_run)?;
-    w.source_pages = None;
+    let mut doc = doc.ok_or_else(|| Fail::usage("no inputs"))?;
+    let mut by_source: Vec<String> = Vec::new();
+    for (f, _) in &specs {
+        if !shared.contains_key(f) || !by_source.contains(&stem(f)) {
+            by_source.push(stem(f));
+        }
+    }
+    let options = AssembleOptions { outline: outline_mode(a.outline, by_source), forms: !a.no_forms, attachments: !a.no_attachments, metadata_from: 0 };
+    let n = picks.len();
+    doc.apply(Op::SetPages { picks, options }).map_err(Fail::from)?;
+    let w = WriteOpts { dry_run: a.dry_run, ..Default::default() };
+    let written = save_doc(&doc, &a.output, false, &w, SaveOptions::default(), n)?;
     let mut rep = WriteReport::new("merge", names, a.dry_run);
-    rep.outputs.push(w);
-    rep.warnings = warnings;
+    rep.outputs.push(written);
     report(rep, g.json)
 }
 
@@ -318,8 +393,8 @@ pub struct PagesArgs {
 
 pub fn pages(a: &PagesArgs, g: &Global) -> Result<(), Fail> {
     let input = Input::open(&a.file, a.password.as_deref())?;
-    let doc = load(&input, a.password.as_deref())?;
-    let n = doc.get_pages().len();
+    let mut doc = open(&input, a.password.as_deref())?;
+    let n = doc.page_count();
     let mut sel = parse_pages(&a.pages, n, true)?;
     if let Some(d) = &a.delete {
         let del: HashSet<usize> = parse_pages(d, n, false)?.into_iter().collect();
@@ -337,12 +412,13 @@ pub fn pages(a: &PagesArgs, g: &Global) -> Result<(), Fail> {
     }
     let rot_set: Option<HashSet<usize>> = a.rotate_pages.as_deref().map(|s| parse_pages(s, n, false)).transpose()?.map(|v| v.into_iter().collect());
     let picks: Vec<Pick> = sel.iter().map(|&page| Pick { source: 0, page, rotate: if rot_set.as_ref().is_none_or(|s| s.contains(&page)) { rot } else { 0 } }).collect();
-    let out = a.write.target(&a.file, std::slice::from_ref(&a.file))?;
-    let o = AssembleOptions { outline: outline_mode(a.outline, vec![]), ..Default::default() };
-    let (w, warnings) = write_assembled(&[&doc], &picks, &o, &out, a.write.dry_run)?;
+    let (out, in_place) = (a.write.target(&a.file, std::slice::from_ref(&a.file))?, a.write.in_place);
+    let options = AssembleOptions { outline: outline_mode(a.outline, vec![]), ..Default::default() };
+    doc.apply(Op::SetPages { picks, options }).map_err(Fail::from)?;
+    let mut w = save_doc(&doc, &out, in_place, &a.write, SaveOptions::default(), sel.len())?;
+    w.source_pages = Some(sel.iter().map(|p| p + 1).collect());
     let mut rep = WriteReport::new("pages", vec![a.file.clone()], a.write.dry_run);
     rep.outputs.push(w);
-    rep.warnings = warnings;
     report(rep, g.json)
 }
 
@@ -364,10 +440,10 @@ pub struct RotateArgs {
 }
 
 pub fn rotate(a: &RotateArgs, g: &Global) -> Result<(), Fail> {
-    edit_each("rotate", &a.files, g, false, |_, doc| {
-        let pages = parse_pages(&a.pages, doc.get_pages().len(), false)?;
-        edit::rotate(doc, &pages, a.degrees, a.absolute).map_err(Fail::from)?;
-        Ok((serde_json::json!({"pages": pages.iter().map(|p| p + 1).collect::<Vec<_>>(), "degrees": a.degrees, "absolute": a.absolute}), vec![]))
+    edit_each("rotate", &a.files, g, |_, doc| {
+        let pages = parse_pages(&a.pages, doc.page_count(), false)?;
+        doc.apply(Op::Rotate { pages: pages.clone(), degrees: a.degrees, absolute: a.absolute }).map_err(Fail::from)?;
+        Ok((SaveOptions::default(), serde_json::json!({"pages": pages.iter().map(|p| p + 1).collect::<Vec<_>>(), "degrees": a.degrees, "absolute": a.absolute}), vec![]))
     })
 }
 
@@ -425,14 +501,13 @@ pub fn crop(a: &CropArgs, g: &Global) -> Result<(), Fail> {
     if a.rect.is_none() && a.margins.is_none() && !a.auto {
         return Err(Fail::usage("say how to crop: --box x,y,w,h, --margins, or --auto"));
     }
-    edit_each("crop", &a.files, g, false, |input, doc| {
-        let pages = parse_pages(&a.pages, doc.get_pages().len(), false)?;
-        let ids = edit::page_ids(doc);
+    edit_each("crop", &a.files, g, |input, doc| {
+        let pages = parse_pages(&a.pages, doc.page_count(), false)?;
         let mut boxes = Vec::new();
         let mut warnings = Vec::new();
         let core = if a.auto { Some(input.doc()?) } else { None };
         for &p in &pages {
-            let (w, h) = edit::PageGeom::of(doc, ids[p]).size();
+            let (w, h) = edit::PageGeom::of(doc, doc.page(p).map_err(Fail::from)?).size();
             let r = if let Some(s) = &a.rect {
                 match nums(s, "--box")?[..] {
                     [x, y, bw, bh] if bw > 0.0 && bh > 0.0 => [x, y, x + bw, y + bh],
@@ -457,9 +532,9 @@ pub fn crop(a: &CropArgs, g: &Global) -> Result<(), Fail> {
             };
             boxes.push((p, r));
         }
-        let user = edit::crop(doc, &boxes).map_err(Fail::from)?;
-        let details: Vec<serde_json::Value> = boxes.iter().zip(user).map(|((p, r), u)| serde_json::json!({"page": p + 1, "box": r.map(|v| (v * 100.0).round() / 100.0), "crop_box": u.map(|v| (v * 100.0).round() / 100.0)})).collect();
-        Ok((serde_json::json!({ "pages": details }), warnings))
+        doc.apply(Op::Crop { boxes: boxes.clone() }).map_err(Fail::from)?;
+        let details: Vec<serde_json::Value> = boxes.iter().map(|(p, r)| serde_json::json!({"page": p + 1, "box": r.map(|v| (v * 100.0).round() / 100.0)})).collect();
+        Ok((SaveOptions::default(), serde_json::json!({ "pages": details }), warnings))
     })
 }
 
@@ -510,9 +585,10 @@ fn downsample(data: &[u8], w: u32, h: u32, ch: usize, nw: u32, nh: u32) -> Vec<u
     out
 }
 
-/// Re-encode images drawn above `max_dpi` or stored without lossy compression. Returns
-/// (images replaced, bytes saved).
-fn recompress_images(input: &Input, doc: &mut Document, max_dpi: f32, quality: u8, threads: usize) -> Result<(usize, i64), Fail> {
+/// Re-encode images drawn above `max_dpi` or stored without lossy compression, as an operation.
+/// Pixels are decoded one batch of pages at a time and the JPEGs go to a spill file, so memory
+/// stays bounded however many images the document has. Returns (images replaced, bytes saved).
+fn recompress_images(input: &Input, doc: &mut EditDoc, max_dpi: f32, quality: u8, threads: usize) -> Result<(usize, i64), Fail> {
     use reader_ops::inspect::{ExtractMode, PixelData};
     let insp = input.inspector()?;
     let pages: Vec<usize> = (0..insp.page_count()).collect();
@@ -520,15 +596,18 @@ fn recompress_images(input: &Input, doc: &mut Document, max_dpi: f32, quality: u
     let none = Mutex::new(HashSet::new());
     let mut dpi: HashMap<String, f32> = HashMap::new();
     let mut infos = HashMap::new();
-    for r in par_map(&pages, threads, |&p| insp.page_images(p, None, &none)) {
-        let r = r?;
-        for pl in r.placements {
-            let d = dpi.entry(pl.image.clone()).or_insert(0.0);
-            *d = d.max(pl.dpi[0].max(pl.dpi[1]));
+    for chunk in pages.chunks(256) {
+        for r in par_map(chunk, threads, |&p| insp.page_images(p, None, &none)) {
+            let r = r?;
+            for pl in r.placements {
+                let d = dpi.entry(pl.image.clone()).or_insert(0.0);
+                *d = d.max(pl.dpi[0].max(pl.dpi[1]));
+            }
+            for i in r.images {
+                infos.insert(i.id.clone(), i);
+            }
         }
-        for i in r.images {
-            infos.insert(i.id.clone(), i);
-        }
+        input.bytes.release_all();
     }
     let target = |id: &str| -> Option<f32> {
         let i = infos.get(id)?;
@@ -540,49 +619,86 @@ fn recompress_images(input: &Input, doc: &mut Document, max_dpi: f32, quality: u
         if d > max_dpi * 1.1 || !lossy { Some(d) } else { None }
     };
     let wanted: HashSet<String> = infos.keys().filter(|id| target(id).is_some()).cloned().collect();
-    // Pass 2: decode only those (everything else counts as done already).
+    if wanted.is_empty() {
+        return Ok((0, 0));
+    }
+    // Pass 2: decode only those, a batch of pages at a time; JPEGs go to the spill file.
     let skip = Mutex::new(infos.keys().filter(|id| !wanted.contains(*id)).cloned().collect::<HashSet<_>>());
-    let decoded: Vec<(String, PixelData)> = par_map(&pages, threads, |&p| insp.page_images(p, Some(ExtractMode::Decoded), &skip).map(|r| r.pixels))
-        .into_iter()
-        .collect::<Result<Vec<_>, _>>()?
-        .into_iter()
-        .flatten()
-        .collect();
-    // (object, width, height, gray, JPEG bytes)
-    type Jpeg = (lopdf::ObjectId, u32, u32, bool, Vec<u8>);
-    let encoded: Vec<Option<Jpeg>> = par_map(&decoded, threads, |(id, px)| {
-        let PixelData::Raw { width, height, channels, data } = px else { return None };
-        let d = target(id)?;
-        let k = if d > max_dpi { max_dpi / d } else { 1.0 };
-        let (nw, nh) = (((*width as f32 * k).round() as u32).max(1), ((*height as f32 * k).round() as u32).max(1));
-        let ch = *channels as usize;
-        let gray = ch <= 2;
-        // Alpha lives in the image's soft mask; keep colour only.
-        let color: Vec<u8> = match ch {
-            2 => data.as_chunks::<2>().0.iter().map(|c| c[0]).collect(),
-            4 => data.as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect(),
-            _ => data.clone(),
-        };
-        let cc = if gray { 1 } else { 3 };
-        let small = if (nw, nh) != (*width, *height) { downsample(&color, *width, *height, cc, nw, nh) } else { color };
-        let mut jpeg = Vec::new();
-        let enc = jpeg_encoder::Encoder::new(&mut jpeg, quality.clamp(1, 100));
-        enc.encode(&small, nw.min(65535) as u16, nh.min(65535) as u16, if gray { jpeg_encoder::ColorType::Luma } else { jpeg_encoder::ColorType::Rgb }).ok()?;
-        let (n, g) = id.split_once(' ')?;
-        Some(((n.parse().ok()?, g.parse().ok()?), nw, nh, gray, jpeg))
-    });
-    let (mut count, mut saved) = (0, 0i64);
-    for (oid, w, h, gray, jpeg) in encoded.into_iter().flatten() {
-        let old = match doc.get_object(oid) {
-            Ok(lopdf::Object::Stream(s)) => s.content.len() as i64,
-            _ => continue,
-        };
-        if (jpeg.len() as i64) < old * 9 / 10 && edit::replace_image(doc, oid, w, h, gray, jpeg.clone()) {
-            count += 1;
-            saved += old - jpeg.len() as i64;
+    let spill_path = std::env::temp_dir().join(format!("reader-images-{}-{}.bin", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    let mut spill = std::io::BufWriter::new(std::fs::File::create(&spill_path).map_err(|e| Fail::io(e.to_string()))?);
+    let _cleanup = Cleanup(spill_path.clone());
+    let mut placed: Vec<(Ref, u32, u32, bool, u64, usize, i64)> = Vec::new();
+    let mut off = 0u64;
+    // Decoded pixels are big (a 300 dpi page is ~25 MB): at most 8 pages are decoded at once.
+    let batch = if threads > 0 { threads.min(8) } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8) };
+    for chunk in pages.chunks(batch) {
+        let decoded: Vec<(String, PixelData)> = par_map(chunk, batch, |&p| insp.page_images(p, Some(ExtractMode::Decoded), &skip).map(|r| r.pixels)).into_iter().collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect();
+        // (image, width, height, gray, JPEG bytes)
+        type Jpeg = (Ref, u32, u32, bool, Vec<u8>);
+        let encoded: Vec<Option<Jpeg>> = par_map(&decoded, batch, |(id, px)| {
+            let PixelData::Raw { width, height, channels, data } = px else { return None };
+            let d = target(id)?;
+            let k = if d > max_dpi { max_dpi / d } else { 1.0 };
+            let (nw, nh) = (((*width as f32 * k).round() as u32).max(1), ((*height as f32 * k).round() as u32).max(1));
+            let ch = *channels as usize;
+            let gray = ch <= 2;
+            let color: Vec<u8> = match ch {
+                2 => data.as_chunks::<2>().0.iter().map(|c| c[0]).collect(),
+                4 => data.as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect(),
+                _ => data.clone(),
+            };
+            let cc = if gray { 1 } else { 3 };
+            let small = if (nw, nh) != (*width, *height) { downsample(&color, *width, *height, cc, nw, nh) } else { color };
+            let mut jpeg = Vec::new();
+            jpeg_encoder::Encoder::new(&mut jpeg, quality.clamp(1, 100)).encode(&small, nw.min(65535) as u16, nh.min(65535) as u16, if gray { jpeg_encoder::ColorType::Luma } else { jpeg_encoder::ColorType::Rgb }).ok()?;
+            let (n, gn) = id.split_once(' ')?;
+            Some((Ref { src: 0, num: n.parse().ok()?, gn: gn.parse().ok()? }, nw, nh, gray, jpeg))
+        });
+        // The image data just decoded was read through the map: give those pages back.
+        input.bytes.release_all();
+        for (r, w, h, gray, jpeg) in encoded.into_iter().flatten() {
+            let old = match doc.get(r) {
+                Some(reader_ops::pdf::Obj::Stream(s)) => doc.stream_raw(&s.data).map_or(0, |d| d.len()) as i64,
+                _ => continue,
+            };
+            if (jpeg.len() as i64) < old * 9 / 10 {
+                std::io::Write::write_all(&mut spill, &jpeg).map_err(|e| Fail::io(e.to_string()))?;
+                placed.push((r, w, h, gray, off, jpeg.len(), old - jpeg.len() as i64));
+                off += jpeg.len() as u64;
+            }
         }
     }
-    Ok((count, saved))
+    std::io::Write::flush(&mut spill).map_err(|e| Fail::io(e.to_string()))?;
+    drop(spill);
+    let bytes = Arc::new(reader_ops::Bytes::open(&spill_path).map_err(Fail::from)?);
+    let saved = placed.iter().map(|p| p.6).sum();
+    let list: Vec<edit::ReplaceImage> = placed.iter().map(|&(image, width, height, gray, off, len, _)| edit::ReplaceImage { image, width, height, gray, data: Data::Shared { bytes: bytes.clone(), off: off as usize, len } }).collect();
+    let n = list.len();
+    doc.apply(Op::ReplaceImages(list)).map_err(Fail::from)?;
+    Ok((n, saved))
+}
+
+/// Removes a temporary file when dropped (the spill file is mapped, so it goes after saving).
+struct Cleanup(std::path::PathBuf);
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// What `compress` changed.
+#[derive(Clone, Debug, Default, Serialize, JsonSchema)]
+pub struct CompressReport {
+    pub input_bytes: u64,
+    pub output_bytes: u64,
+    /// Negative when the result is larger (then the input is written unchanged unless --force).
+    pub saved_bytes: i64,
+    pub saved_percent: f64,
+    pub duplicates_removed: usize,
+    pub streams_recompressed: usize,
+    pub images_recompressed: usize,
+    /// Bytes saved on images alone.
+    pub image_bytes_saved: i64,
 }
 
 fn compress_run(command: &str, e: &EditFiles, g: &Global, images: Option<(f32, u8)>, force: bool) -> Result<(), Fail> {
@@ -592,34 +708,40 @@ fn compress_run(command: &str, e: &EditFiles, g: &Global, images: Option<(f32, u
     for name in &files {
         let r = (|| -> Result<(), Fail> {
             let input = Input::open(name, e.password.as_deref())?;
-            let mut doc = load(&input, e.password.as_deref())?;
+            let mut doc = open(&input, e.password.as_deref())?;
             let in_bytes = input.bytes.as_ref().as_ref().len() as u64;
-            let mut rep = edit::compress(&mut doc, &edit::CompressOptions::default());
+            let mut rep = CompressReport::default();
+            // The spill file must outlive the save.
+            let mut _keep = None;
             if let Some((dpi, q)) = images {
                 let (n, s) = recompress_images(&input, &mut doc, dpi, q, g.threads)?;
                 rep.images_recompressed = n;
                 rep.image_bytes_saved = s;
+                _keep = Some(());
             }
-            let mut bytes = edit::save(&mut doc, SaveOptions { object_streams: true, compress_streams: false, best: true }).map_err(Fail::from)?;
-            let pages = verify(&bytes, Some(doc.get_pages().len()), None)?;
+            let (out, in_place) = target(&e.write, name, &files, many)?;
+            let o = SaveOptions { mode: SaveMode::Rewrite, object_streams: Some(true), compress: Some(edit::CompressOptions { dedupe: true, recompress: true, level: 9 }), ..Default::default() };
+            let (mut written, srep) = save_doc_report(&doc, &out, in_place, &e.write, o, doc.page_count())?;
+            rep.duplicates_removed = srep.duplicates_merged.unwrap_or(0);
+            rep.streams_recompressed = srep.streams_recompressed.unwrap_or(0);
             let mut warnings = Vec::new();
-            if doc.encryption_state.is_some() {
+            if doc.source(0).trailer.encrypted {
                 warnings.push("the input was encrypted; the output is not".into());
             }
-            if bytes.len() as u64 >= in_bytes && !force && doc.encryption_state.is_none() {
+            if written.bytes >= in_bytes && !force && !doc.source(0).trailer.encrypted && !e.write.dry_run && out != "-" {
                 warnings.push("the rewritten file wasn't smaller; the input is written unchanged (--force keeps the rewrite)".into());
-                bytes = input.bytes.as_ref().as_ref().to_vec();
+                if !in_place {
+                    let tmp = format!("{out}.copy-tmp");
+                    std::fs::copy(name, &tmp).and_then(|_| std::fs::rename(&tmp, &out)).map_err(|e| Fail::io(format!("{out}: {e}")))?;
+                }
+                written.bytes = in_bytes;
             }
             rep.input_bytes = in_bytes;
-            rep.output_bytes = bytes.len() as u64;
-            rep.saved_bytes = in_bytes as i64 - bytes.len() as i64;
+            rep.output_bytes = written.bytes;
+            rep.saved_bytes = in_bytes as i64 - written.bytes as i64;
             rep.saved_percent = if in_bytes > 0 { ((rep.saved_bytes as f64 / in_bytes as f64) * 1000.0).round() / 10.0 } else { 0.0 };
-            let out = target(&e.write, name, &files, many)?;
-            if !e.write.dry_run && !(e.write.in_place && rep.saved_bytes == 0) {
-                write_file(&out, &bytes)?;
-            }
             let mut wr = WriteReport::new(command, vec![name.clone()], e.write.dry_run);
-            wr.outputs.push(Written { path: out, bytes: bytes.len() as u64, pages, source_pages: None });
+            wr.outputs.push(written);
             wr.details = serde_json::to_value(&rep).unwrap_or_default();
             wr.warnings = warnings;
             if !g.json {
@@ -652,7 +774,7 @@ pub struct OptimizeArgs {
 
 pub fn optimize(a: &OptimizeArgs, g: &Global) -> Result<(), Fail> {
     if a.linearize {
-        return Err(Fail::unsupported("linearization isn't supported: the PDF writer (lopdf) doesn't produce hint tables").hint("`optimize` without --linearize compresses losslessly; qpdf --linearize can linearize the result"));
+        return Err(Fail::unsupported("linearization isn't supported yet").hint("`optimize` without --linearize compresses losslessly; qpdf --linearize can linearize the result"));
     }
     compress_run("optimize", &a.files, g, None, false)
 }
@@ -666,11 +788,12 @@ pub struct DecryptArgs {
 }
 
 pub fn decrypt(a: &DecryptArgs, g: &Global) -> Result<(), Fail> {
-    edit_each("decrypt", &a.files, g, false, |input, doc| {
-        if doc.encryption_state.is_none() {
-            return Ok((serde_json::json!({"was_encrypted": false}), vec![format!("{} wasn't encrypted", input.name)]));
+    edit_each("decrypt", &a.files, g, |input, doc| {
+        let o = SaveOptions { mode: SaveMode::Rewrite, ..Default::default() };
+        if !doc.source(0).trailer.encrypted {
+            return Ok((o, serde_json::json!({"was_encrypted": false}), vec![format!("{} wasn't encrypted", input.name)]));
         }
-        Ok((serde_json::json!({"was_encrypted": true}), vec![]))
+        Ok((o, serde_json::json!({"was_encrypted": true}), vec![]))
     })
 }
 
@@ -709,13 +832,13 @@ pub fn encrypt(a: &EncryptArgs, g: &Global) -> Result<(), Fail> {
             return Err(Fail::usage(format!("unknown permission `{s}`")));
         }
     }
-    let o = edit::EncryptOptions {
+    let eo = edit::EncryptOptions {
         user_password: a.user_password.clone(),
         owner_password: a.owner_password.clone().unwrap_or_else(|| a.user_password.clone()),
         method: match a.method {
-            MethodArg::Aes256 => reader_ops::edit::Method::Aes256,
-            MethodArg::Aes128 => reader_ops::edit::Method::Aes128,
-            MethodArg::Rc4 => reader_ops::edit::Method::Rc4,
+            MethodArg::Aes256 => edit::Method::Aes256,
+            MethodArg::Aes128 => edit::Method::Aes128,
+            MethodArg::Rc4 => edit::Method::Rc4,
         },
         print: has("print"),
         print_high_quality: has("print-hq"),
@@ -727,9 +850,12 @@ pub fn encrypt(a: &EncryptArgs, g: &Global) -> Result<(), Fail> {
         assemble: has("assemble"),
         encrypt_metadata: !a.plain_metadata,
     };
-    edit_each("encrypt", &a.files, g, false, |_, doc| {
-        edit::encrypt(doc, &o).map_err(Fail::from)?;
-        Ok((serde_json::json!({"method": format!("{:?}", a.method).to_lowercase(), "user_password": !o.user_password.is_empty(), "allow": a.allow}), vec![]))
+    if eo.user_password.is_empty() && eo.owner_password.is_empty() {
+        return Err(Fail::usage("give a user password, an owner password, or both"));
+    }
+    edit_each("encrypt", &a.files, g, |_, _| {
+        let o = SaveOptions { mode: SaveMode::Rewrite, encrypt: Some(eo.clone()), ..Default::default() };
+        Ok((o, serde_json::json!({"method": format!("{:?}", a.method).to_lowercase(), "user_password": !eo.user_password.is_empty(), "allow": a.allow}), vec![]))
     })
 }
 
@@ -795,7 +921,7 @@ pub struct MetadataDoc {
 pub fn metadata(a: &MetadataArgs, g: &Global) -> Result<(), Fail> {
     if a.action == MetaAction::Get {
         return crate::input::each_file(&a.files.files, a.files.password.as_deref(), g.json, |input| {
-            let doc = load(input, a.files.password.as_deref())?;
+            let doc = open(input, a.files.password.as_deref())?;
             let m = edit::get_metadata(&doc, a.xmp);
             if g.json {
                 return print_json(&MetadataDoc { schema: schema("metadata"), file: input.name.clone(), metadata: m });
@@ -830,14 +956,14 @@ pub fn metadata(a: &MetadataArgs, g: &Global) -> Result<(), Fail> {
     if changes.is_empty() && !a.clear && !a.strip_xmp {
         return Err(Fail::usage("nothing to set: give --title, --set KEY=VALUE, --unset KEY, --clear or --strip-xmp"));
     }
-    edit_each("metadata", &a.files, g, false, |_, doc| {
+    edit_each("metadata", &a.files, g, |_, doc| {
         let had_xmp = edit::get_metadata(doc, false).has_xmp;
-        edit::set_metadata(&mut *doc, &changes, a.clear, a.strip_xmp).map_err(Fail::from)?;
+        doc.apply(Op::SetMetadata { changes: changes.clone(), clear: a.clear, strip_xmp: a.strip_xmp }).map_err(Fail::from)?;
         let mut w = vec![];
         if had_xmp && !a.strip_xmp {
             w.push("the document also has XMP metadata, which some readers show instead; --strip-xmp removes it".into());
         }
-        Ok((serde_json::to_value(edit::get_metadata(doc, false)).unwrap_or_default(), w))
+        Ok((SaveOptions::default(), serde_json::to_value(edit::get_metadata(doc, false)).unwrap_or_default(), w))
     })
 }
 
@@ -900,13 +1026,10 @@ pub fn images_to_pdf(a: &ImagesToPdfArgs, g: &Global) -> Result<(), Fail> {
         }
     };
     let inputs: Vec<edit::ImageInput> = files.iter().map(|f| std::fs::read(f).map(|bytes| edit::ImageInput { name: f.clone(), bytes }).map_err(|e| Fail::io(format!("{f}: {e}")))).collect::<Result<_, _>>()?;
-    let mut doc = edit::images_to_pdf(&inputs, size).map_err(Fail::from)?;
-    let bytes = save(&mut doc, true)?;
-    let pages = verify(&bytes, Some(inputs.len()), None)?;
-    if !a.dry_run {
-        write_file(&a.output, &bytes)?;
-    }
+    let doc = edit::images_to_pdf(&inputs, size).map_err(Fail::from)?;
+    let w = WriteOpts { dry_run: a.dry_run, ..Default::default() };
+    let written = save_doc(&doc, &a.output, false, &w, SaveOptions { object_streams: Some(true), ..Default::default() }, inputs.len())?;
     let mut rep = WriteReport::new("images-to-pdf", files, a.dry_run);
-    rep.outputs.push(Written { path: a.output.clone(), bytes: bytes.len() as u64, pages, source_pages: None });
+    rep.outputs.push(written);
     report(rep, g.json)
 }

@@ -2,11 +2,11 @@
 //! matches, draw boxes over them, then prove it by extracting the text again.
 
 use crate::Global;
-use crate::cmd::edit::{load, save};
+use crate::cmd::edit::{open, save_doc};
 use crate::cmd::search::{build_regex, page_string};
 use crate::input::{Input, parse_pages};
 use crate::out::{Fail, par_map};
-use crate::write::{WriteOpts, WriteReport, Written, report, verify, write_file};
+use crate::write::{WriteOpts, WriteReport, report};
 use clap::Args;
 use reader_core::{Rect, SearchOptions};
 use reader_ops::edit::{self, RedactImage};
@@ -124,23 +124,35 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
                     let (Some(quad), reader_ops::inspect::PixelData::Raw { width, height, channels, data }) = (wanted.get(&id), px) else { continue };
                     let Some((on, og)) = id.split_once(' ') else { continue };
                     let (Ok(on), Ok(og)) = (on.parse::<u32>(), og.parse::<u16>()) else { continue };
-                    images.push(RedactImage { id: (on, og), width, height, channels, data, quad: *quad });
+                    images.push(RedactImage { image: reader_ops::pdf::Ref { src: 0, num: on, gn: og }, width, height, channels, data, quad: *quad });
                 }
             }
         }
     }
-    let mut ldoc = load(&input, a.password.as_deref())?;
+    let mut doc = open(&input, a.password.as_deref())?;
     let fill = if a.fill.eq_ignore_ascii_case("none") {
         None
     } else {
         let c = crate::cmd::render::parse_color(&a.fill)?;
         Some([c[0] as f64 / 255.0, c[1] as f64 / 255.0, c[2] as f64 / 255.0])
     };
-    let rep = edit::redact(&mut ldoc, &areas, &images, fill).map_err(Fail::from)?;
-    let bytes = save(&mut ldoc, true)?;
-    let pages = verify(&bytes, Some(n), None)?;
+    let rep = match doc.apply(edit::Op::Redact { areas: areas.clone(), images, fill }).map_err(Fail::from)? {
+        edit::OpResult::Redacted(r) => r,
+        _ => Default::default(),
+    };
+    // Written to a temporary file beside the target, checked, then moved into place.
+    let out = a.write.target(&a.file, std::slice::from_ref(&a.file))?;
+    let dir = if out == "-" { std::env::temp_dir() } else { std::path::Path::new(&out).parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()).unwrap_or_else(|| ".".into()) };
+    let tmp = dir.join(format!(".redact-{}-{}.pdf", std::process::id(), n));
+    let tmp_s = tmp.to_string_lossy().into_owned();
+    let _cleanup = TmpFile(tmp.clone());
+    let mut w = a.write.clone();
+    w.dry_run = false;
+    w.in_place = false;
+    let mut written = save_doc(&doc, &tmp_s, false, &w, edit::SaveOptions::default(), n)?;
+    let pages = written.pages;
     // Proof: no character of the result has its centre in an area, and the searches find nothing.
-    let check = reader_core::Document::from_bytes(bytes.clone(), None).map_err(Fail::from)?;
+    let check = reader_core::Document::open(&tmp).map_err(Fail::from)?;
     let mut leftover = 0usize;
     let mut left_text = String::new();
     for (p, rects) in &areas {
@@ -155,10 +167,8 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         }
     }
     let mut remaining = 0usize;
-    for p in 0..check.page_count() {
-        if a.text.is_empty() && regexes.is_empty() {
-            break;
-        }
+    let searched = if a.text.is_empty() && regexes.is_empty() { vec![] } else { parse_pages(&a.pages, check.page_count(), false)? };
+    for p in searched {
         let tp = check.text_page(p)?;
         for t in &a.text {
             remaining += tp.find(t, SearchOptions::default()).len();
@@ -172,12 +182,21 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     if !verified && !a.allow_incomplete {
         return Err(Fail::new("redaction_incomplete", 6, format!("after redaction, {leftover} characters remain in the areas ({left_text:?}) and {remaining} matches remain; nothing was written")).hint("the text may be drawn in a way the redactor can't rewrite yet; --allow-incomplete writes the result anyway (boxes drawn), or rasterise those pages"));
     }
-    let out = a.write.target(&a.file, std::slice::from_ref(&a.file))?;
+    drop(check);
     if !a.write.dry_run {
-        write_file(&out, &bytes)?;
+        if out == "-" {
+            crate::out::emit(&std::fs::read(&tmp).map_err(|e| Fail::io(e.to_string()))?)?;
+        } else {
+            if let Ok(meta) = std::fs::metadata(&out) {
+                let _ = std::fs::set_permissions(&tmp, meta.permissions());
+            }
+            std::fs::rename(&tmp, &out).map_err(|e| Fail::io(format!("{out}: {e}")))?;
+        }
     }
+    written.path = out;
+    written.pages = pages;
     let mut wr = WriteReport::new("redact", vec![a.file.clone()], a.write.dry_run);
-    wr.outputs.push(Written { path: out, bytes: bytes.len() as u64, pages, source_pages: None });
+    wr.outputs.push(written);
     wr.details = serde_json::json!({
         "experimental": true,
         "matches": matches,
@@ -190,4 +209,12 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         wr.warnings.push(format!("{leftover} characters remain in the areas and {remaining} matches remain"));
     }
     report(wr, g.json)
+}
+
+/// Removes a temporary file when dropped (if it is still there).
+struct TmpFile(std::path::PathBuf);
+impl Drop for TmpFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
