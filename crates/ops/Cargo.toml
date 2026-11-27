@@ -14,6 +14,8 @@ kurbo = "0.13"
 # Writing is our own streaming writer over hayro (docs/decisions.md); AES, SHA-2 and MD5 for encryption.
 memmap2 = "0.9"
 png = "0.18"
+# Typed signatures: glyph outlines (the version hayro-font uses).
+skrifa = "0.49"
 flate2 = { version = "1", features = ["zlib-rs"] }
 jpeg-encoder = "0.6"
 aes = "0.9"

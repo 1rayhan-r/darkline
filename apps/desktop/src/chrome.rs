@@ -344,14 +344,12 @@ pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
         .separator()
         .item(PopupItem::new("width", "Fit Width").checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
         .item(PopupItem::new("page", "Fit Page").checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
-    let menu = crate::edit::document::menu_items(s, menu);
-    tx.popup_menu(menu, p, |s: &mut App, picked, tx: &mut Tx| match picked {
+    tx.popup_menu(menu, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
         Some("copy") => s.copy(),
         Some("all") => s.select_all(),
         Some("width") => s.fit(Fit::Width),
         Some("page") => s.fit(Fit::Page),
-        Some(other) => crate::edit::document::pick(s, other, tx),
-        None => {}
+        _ => {}
     });
 }
 

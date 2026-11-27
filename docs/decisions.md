@@ -417,17 +417,19 @@ pages we can't release one by one; the periodic release bounds it.
   in each page's annotation order (radio groups once); pages asking for structure order
   (`/Tabs /S`) get annotation order too. Values save as an incremental update.
 
-- **Document edits** (Compress, passwords, Properties, Stamp, Number Pages) are dialogs from
-  the page's right-click menu, and on macOS also from the File menu (Properties…, Compress…,
-  Encrypt…, Remove Password…) and the Edit menu (Stamp…, Number Pages…): no toolbar button.
-  The placement is proposed for the design agent; `docs/design.md` doesn't cover these yet.
-  - **Compress** is the CLI's: `edit::compress::options` (a rewrite with object streams, identical
+- **Document edits** (Reduce File Size, Encrypt, Properties, Stamp, Number Pages) are dialogs,
+  placed as `docs/design.md` says: File (Reduce File Size…, Encrypt…, Properties…), Edit and the
+  thumbnails' menu (Stamp…, Number Pages…); off macOS, the titlebar's ≡ opens the same menus.
+  The page's right-click menu keeps to what's under the pointer. No toolbar button.
+  - **Reduce File Size** is the CLI's compress: `edit::compress::options` (a rewrite with object streams, identical
     streams merged, Flate at level 9) and, for Balanced and Smallest, `recompress_images` (images
     finer than 150 or 72 dpi scaled down and saved as JPEG at quality 75 or 60). A worker writes
     the copy beside the file and opens it to count its pages; the dialog shows the size before and
-    after, and Compress moves the copy over the file (Save As… elsewhere). Nothing is offered
+    after, and Save Copy… puts the copy where the save sheet says ("name (reduced).pdf"
+    suggested; replacing the original only through the sheet's own Replace). Nothing is offered
     when it isn't smaller. The copy goes when the dialog does, or the app does.
-  - **Passwords**: Encrypt and Change Password rewrite the file with AES-256 (the password both
+  - **Passwords**: one Encrypt… item; on an encrypted file its dialog is Password, with Change
+    Password and Remove Password. Encrypting and changing rewrite the file with AES-256 (the password both
     opens it and lifts restrictions, everything allowed); Remove Password rewrites it plain. An
     encrypted file asks for its password when it opens; the app keeps it in memory for the
     session only, and saving edits to an encrypted file encrypts it again with it (the save
@@ -443,6 +445,22 @@ pages we can't release one by one; the periodic release bounds it.
     `edit::stamp_labels` and `edit::number_labels` (shared with the CLI). The preview applies
     the edit to a copy of the document and renders the page in view small on a worker that
     takes only the newest request.
+
+- **Signatures** (fill and sign, not certificate signing) are a Sign button in the markup row,
+  between Arrow and Redact (proposed for the design agent): a pop-up of the signatures kept,
+  each placed by a click on the page, and Create Signature…, a `Dialog` that draws one on a pad,
+  types one or reads one from a picture. `edit::sign` makes them: strokes drawn smooth through
+  the pad's points; typed text as the glyph outlines of Dancing Script (SIL OFL 1.1, bundled
+  with its licence in `apps/desktop/assets`; only outlines go into a document, never the
+  font); a picture drawn through the renderer, its paper taken out against the paper's own shade
+  in 32-pixel blocks (so a photo's uneven light goes too) with the ink unmixed at its edges, and
+  cropped. A placed signature is a `/Stamp` annotation whose appearance is the signature, turned
+  against the page's rotation, so every reader shows and prints it upright; it doesn't touch
+  the page content or any `/Sig` field, so certificate signatures (PAdES) can come later over
+  it. Dragging a stamp moves it, a corner of the picked one resizes it with its shape kept
+  (`Op::SetAnnotRect`: readers fit the appearance to the rectangle), ⌫ deletes it; each is one
+  edit, saved as an incremental update. Signatures are kept in the app's data folder
+  (`signatures/`, readable by the user only): a JSON description each, and a PNG for pictures.
 
 ## Save policy: incremental updates and rewrites
 

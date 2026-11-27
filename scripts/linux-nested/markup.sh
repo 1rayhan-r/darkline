@@ -75,11 +75,11 @@ cp corpus/attention.pdf "$W/red.pdf"
 env RUNE_DIRS_ROOT="$W/dirs3" READER_TRACE=1 "$APP" "$W/red.pdf" > "$W/app3.log" 2>&1 & pid=$!
 sleep 4
 click 1222 72
-click 268 112
+click 298 112
 drag 200 320 1100 520
 sleep 1
 shot redact-marked
-click 561 112
+click 591 112
 sleep 1
 shot redact-confirm
 click 777 442
