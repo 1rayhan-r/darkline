@@ -25,7 +25,7 @@ fn files(a: &[String]) -> Vec<String> {
     let mut out = vec![];
     let mut i = 2;
     while i < a.len() {
-        if a[i] == "--bitmap-glyphs" || a[i] == "--native" { i += 1; } else if a[i].starts_with("--") { i += 2; } else { out.push(a[i].clone()); i += 1; }
+        if a[i] == "--bitmap-glyphs" || a[i] == "--native" || a[i] == "--gpu-only" { i += 1; } else if a[i].starts_with("--") { i += 2; } else { out.push(a[i].clone()); i += 1; }
     }
     out
 }
@@ -56,6 +56,7 @@ fn main() {
     match a.get(1).map(String::as_str) {
         Some("fidelity") => fidelity(&a, &gpu, &mut r),
         Some("zoom") => zoom(&a, &gpu, &mut r),
+        Some("profile") => profile(&a),
         _ => eprintln!("usage: gpu_bench fidelity|zoom ..."),
     }
 }
@@ -101,6 +102,57 @@ fn fidelity(a: &[String], gpu: &Gpu, r: &mut Renderer) {
             }
         }
     }
+}
+
+/// Where a page's GPU scene build goes, in a fresh document each time (no caches): recording the
+/// display list with outline glyphs (interpretation), encoding it for vello, against what the
+/// CPU path does for the same view (its own list with glyph bitmaps; the preview).
+fn profile(a: &[String]) {
+    use reader_core::display::ListOptions;
+    let file = &files(a)[0];
+    let page: usize = flag(a, "--page").and_then(|s| s.parse().ok()).unwrap_or(1) - 1;
+    let scale: f32 = flag(a, "--scale").and_then(|s| s.parse().ok()).unwrap_or(1.34);
+    let runs: usize = flag(a, "--runs").and_then(|s| s.parse().ok()).unwrap_or(3);
+    let med = |mut v: Vec<f64>| { v.sort_by(f64::total_cmp); v[v.len() / 2] };
+    let (mut rec, mut enc, mut rec_cpu, mut prev, mut whole) = (vec![], vec![], vec![], vec![], vec![]);
+    let (mut ops, mut mb, mut scene_mb) = (0, 0.0, 0.0);
+    for _ in 0..runs {
+        let doc = Document::open(file).expect("open");
+        let size = doc.page_size(page).unwrap();
+        let t = Instant::now();
+        let list = doc.display_list(page, scale, ListOptions::default()).expect("list");
+        rec.push(ms(t));
+        let t = Instant::now();
+        let scene = PageScene::from_list(&list, page, (size.w, size.h));
+        enc.push(ms(t));
+        ops = list.ops();
+        mb = list.bytes() as f64 / 1048576.0;
+        scene_mb = scene.bytes() as f64 / 1048576.0;
+        if runs == 1 {
+            eprintln!("scene segments: {}", scene.segments());
+        }
+        if a.iter().any(|x| x == "--gpu-only") {
+            rec_cpu.push(0.0);
+            prev.push(0.0);
+            whole.push(0.0);
+            continue;
+        }
+        let doc = Document::open(file).expect("open");
+        let t = Instant::now();
+        let _ = doc.display_list(page, scale, ListOptions { vector_glyphs: false, ..Default::default() });
+        rec_cpu.push(ms(t));
+        let doc = Document::open(file).expect("open");
+        let t = Instant::now();
+        let _ = doc.render(&RenderRequest::page(page, 640.0 / size.w.max(size.h)), &CancelToken::new());
+        prev.push(ms(t));
+        let t = Instant::now();
+        let _ = doc.render(&RenderRequest::page(page, scale).threads(8), &CancelToken::new());
+        whole.push(ms(t));
+    }
+    println!(
+        "{{\"file\":\"{file}\",\"page\":{},\"scale\":{scale},\"ops\":{ops},\"list_mb\":{mb:.1},\"scene_mb\":{scene_mb:.1},\"gpu_record_ms\":{:.1},\"gpu_encode_ms\":{:.1},\"cpu_record_ms\":{:.1},\"preview_ms\":{:.1},\"cpu_whole_page_8t_ms\":{:.1}}}",
+        page + 1, med(rec), med(enc), med(rec_cpu), med(prev), med(whole)
+    );
 }
 
 /// CPU: record the list at `scale` and draw the view's tiles on `threads` threads.

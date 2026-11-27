@@ -1,8 +1,9 @@
 //! GPU page drawing (cargo feature `gpu`; on unless `READER_GPU=0`).
 //!
-//! The first time a build runs on a machine its GPU pipelines aren't compiled yet: CPU tiles show
-//! while they compile in the background, then pages switch to the GPU once and a marker in the
-//! cache folder says they're compiled. After that the GPU draws from the first frame.
+//! The GPU pipelines build on a worker from the first frame, through a pipeline cache saved in the
+//! cache folder (milliseconds when it's valid). If they're ready within `FIRST_WAIT` pages draw
+//! on the GPU from that frame; otherwise (first run, an update, an evicted shader cache) CPU tiles
+//! draw until they are, then pages switch to the GPU once and the cache is saved.
 //!
 //! Pages with a display list are encoded once (`reader-render-gpu`) on background threads and
 //! drawn by the GPU inside Rune's frame, at whatever size they are shown: a pinch redraws them
@@ -41,28 +42,71 @@ mod imp {
         std::env::var(brand::env_var("GPU")).map_or(true, |v| v != "0")
     }
 
-    /// Where the "pipelines compiled" marker lives, and what it says for this build (the
-    /// executable's size and time, so an update counts as not compiled).
-    fn marker() -> Option<(std::path::PathBuf, String)> {
-        let dirs = rune::dirs::AppDirs::new(brand::BUNDLE_ID)?;
-        let meta = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
-        let time = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
-        Some((dirs.cache().join("gpu-pipelines"), format!("{} {time}", meta.len())))
+    /// The saved pipeline cache.
+    fn cache_file() -> Option<std::path::PathBuf> {
+        Some(rune::dirs::AppDirs::new(brand::BUNDLE_ID)?.cache().join("gpu-pipelines.bin"))
     }
 
-    /// This build's GPU pipelines were compiled on this machine before.
-    fn compiled_before() -> bool {
-        marker().is_some_and(|(path, key)| std::fs::read_to_string(path).is_ok_and(|s| s.split(' ').take(2).eq(key.split(' '))))
+    /// How long the first frame waits for the pipelines (from a valid cache they take 7-8 ms).
+    const FIRST_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+
+    /// The scale a page's scene records at for render scale `rs` (also used to record ahead).
+    pub fn scene_scale(rs: f32) -> f32 {
+        TileKey::quantize(rs.min(MAX_SCALE)) as f32 / 256.0
     }
 
-    fn mark_compiled(adapter: &str) {
-        if let Some((path, key)) = marker() {
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
+    /// Build the scenes of `pages` ahead (at boot, before the window) and hand them to the UI's
+    /// scenes, so the first view already has their GPU slots.
+    pub fn prerecord(doc: &Document, pages: std::ops::Range<usize>, rs: f32) {
+        let (doc, scale) = (doc.clone(), scene_scale(rs));
+        let _ = std::thread::Builder::new().name("gpu-prerecord".into()).spawn(move || {
+            for page in pages {
+                let size = doc.page_size(page).map(|s| (s.w, s.h)).unwrap_or((1.0, 1.0));
+                if let Some(list) = doc.display_list(page, scale, ListOptions::default()) {
+                    deliver(doc.id(), page, scale, Arc::new(PageScene::from_list(&list, page, size)));
+                }
             }
-            let _ = std::fs::write(path, format!("{key} {adapter}"));
+        });
+    }
+
+    /// Scenes built before the UI's `Scenes` existed, and the store once it does.
+    struct Early {
+        /// (document, page, scale, scene) built before the store existed.
+        scenes: Vec<(u64, usize, f32, Arc<PageScene>)>,
+        store: Option<std::sync::Weak<(Mutex<State>, Condvar)>>,
+        landed: Option<Arc<AtomicBool>>,
+    }
+
+    static EARLY: Mutex<Early> = Mutex::new(Early { scenes: Vec::new(), store: None, landed: None });
+
+    fn deliver(doc: u64, page: usize, scale: f32, scene: Arc<PageScene>) {
+        let mut early = EARLY.lock().unwrap();
+        match early.store.as_ref().and_then(|w| w.upgrade()) {
+            Some(shared) => {
+                let waker = {
+                    let mut st = shared.0.lock().unwrap();
+                    let e = st.map.entry((doc, page)).or_default();
+                    if e.scene.is_none() {
+                        e.scene = Some(scene);
+                        e.wanted = scale;
+                    }
+                    st.waker.clone()
+                };
+                if let Some(l) = &early.landed {
+                    l.store(true, Ordering::Release);
+                }
+                if let Some(w) = waker {
+                    w();
+                }
+            }
+            None => early.scenes.push((doc, page, scale, scene)),
         }
     }
+
+    /// Whether pages draw on the GPU yet.
+    const UNDECIDED: u8 = 0;
+    const CPU_FOR_NOW: u8 = 1;
+    const READY: u8 = 2;
 
     #[derive(Default)]
     struct Entry {
@@ -97,9 +141,9 @@ mod imp {
         shared: Arc<(Mutex<State>, Condvar)>,
         landed: Arc<AtomicBool>,
         trace: bool,
-        /// The GPU renderer is (or will be by the first frame) ready to draw pages; until then
-        /// CPU tiles draw them.
-        ready: AtomicBool,
+        /// `UNDECIDED` until the first frame (no CPU tiles yet, previews only), then `READY`, or
+        /// `CPU_FOR_NOW` while the pipelines still compile.
+        ready: std::sync::atomic::AtomicU8,
     }
 
     impl Scenes {
@@ -117,12 +161,21 @@ mod imp {
                     .spawn(move || worker(shared, landed, trace))
                     .expect("spawn gpu scene worker");
             }
-            Some(Self { shared, landed, trace, ready: AtomicBool::new(compiled_before()) })
+            {
+                // Take the scenes boot built, and receive the rest as they finish.
+                let mut early = EARLY.lock().unwrap();
+                let mut st = shared.0.lock().unwrap();
+                for (doc, page, scale, scene) in early.scenes.drain(..) {
+                    st.map.insert((doc, page), Entry { scene: Some(scene), wanted: scale, ..Default::default() });
+                }
+                early.store = Some(Arc::downgrade(&shared));
+                early.landed = Some(landed.clone());
+            }
+            Some(Self { shared, landed, trace, ready: std::sync::atomic::AtomicU8::new(UNDECIDED) })
         }
 
-        /// The renderer finished compiling: pages switch to the GPU.
-        fn set_ready(&self) {
-            self.ready.store(true, Ordering::Release);
+        fn set_ready(&self, state: u8) {
+            self.ready.store(state, Ordering::Release);
             self.landed.store(true, Ordering::Release);
             if let Some(w) = self.shared.0.lock().unwrap().waker.clone() {
                 w();
@@ -141,7 +194,7 @@ mod imp {
         /// Ask for `pages` of `doc` at render scale `scale`, in priority order; replaces what
         /// was queued. Pages keep their current scene until the new one lands.
         pub fn want(&self, doc: &Document, pages: impl IntoIterator<Item = usize>, scale: f32) {
-            let scale = TileKey::quantize(scale.min(MAX_SCALE)) as f32 / 256.0;
+            let scale = scene_scale(scale);
             let (lock, cv) = &*self.shared;
             let mut st = lock.lock().unwrap();
             st.tick += 1;
@@ -173,9 +226,10 @@ mod imp {
             cv.notify_all();
         }
 
-        /// The page's scene, when the GPU draws it.
+        /// The page's scene, when the GPU draws it. Before the first frame decides (`UNDECIDED`)
+        /// pages already get their slot, so that frame can draw them once its pipelines are in.
         pub fn get(&self, doc: u64, page: usize) -> Option<Arc<PageScene>> {
-            if FAILED.load(Ordering::Relaxed) || !self.ready.load(Ordering::Acquire) {
+            if FAILED.load(Ordering::Relaxed) || self.ready.load(Ordering::Acquire) == CPU_FOR_NOW {
                 return None;
             }
             let st = self.shared.0.lock().unwrap();
@@ -188,14 +242,14 @@ mod imp {
         /// Whether the GPU draws this page (or will once its scene lands): the CPU skips its
         /// sharp tiles.
         pub fn draws(&self, doc: u64, page: usize) -> bool {
-            if FAILED.load(Ordering::Relaxed) || !self.ready.load(Ordering::Acquire) {
+            if FAILED.load(Ordering::Relaxed) || self.ready.load(Ordering::Acquire) == CPU_FOR_NOW {
                 return false;
             }
             let st = self.shared.0.lock().unwrap();
             !st.failed.contains(&doc) && !st.map.get(&(doc, page)).is_some_and(|e| e.cpu_only)
         }
 
-        /// The GPU failed drawing \`docs\`: they draw with CPU tiles from now on.
+        /// The GPU failed drawing `docs`: they draw with CPU tiles from now on.
         pub fn fail(&self, docs: &[u64], why: &str) {
             let waker = {
                 let mut st = self.shared.0.lock().unwrap();
@@ -298,30 +352,65 @@ mod imp {
         trace: bool,
         /// Devices lost so far; after the second the GPU path is off.
         losses: u32,
-        /// The pipelines were compiled on this machine before: build the renderer in the frame.
-        compiled: bool,
-        /// A renderer compiling on a background thread, and when it started.
-        pending: Option<(Compiling, std::time::Instant)>,
+        /// The renderer building on a worker.
+        pending: Option<Compiling>,
     }
 
     /// The renderer and presenter a background thread is compiling.
     type Compiling = std::sync::mpsc::Receiver<reader_core::Result<(Renderer, Presenter)>>;
 
     pub fn compositor(trace: bool) -> Compositor {
-        Compositor { trace, compiled: compiled_before(), ..Default::default() }
+        Compositor { trace, ..Default::default() }
+    }
+
+    /// Build the renderer on a worker through Rune's device handle and the saved pipeline cache;
+    /// save the cache again when it didn't hold the pipelines.
+    fn build(handle: rune::compose::GpuHandle, trace: bool) -> Compiling {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("gpu-pipelines".into())
+            .spawn(move || {
+                let file = cache_file();
+                let bytes = file.as_ref().and_then(|f| std::fs::read(f).ok());
+                let t = std::time::Instant::now();
+                let Some((built, cache)) = handle.with(|device, _| {
+                    let cache = reader_render_gpu::pipeline_cache(device, bytes.as_deref());
+                    (Renderer::with_cache(device, cache.clone()).map(|r| (r, Presenter::new(device))), cache)
+                }) else {
+                    return;
+                };
+                let ms = t.elapsed().as_secs_f64() * 1e3;
+                let ok = built.is_ok();
+                if trace {
+                    eprintln!("trace: {:>7.1} ms gpu: pipelines built in {ms:.0} ms ({} cache)", crate::app::process_ms(), if bytes.is_some() { "saved" } else { "no" });
+                }
+                let _ = tx.send(built);
+                // A cache that didn't hold them (none, stale, foreign): save what was compiled.
+                if ok
+                    && (bytes.is_none() || ms > 50.0)
+                    && let (Some(cache), Some(file)) = (cache, file)
+                    && let Some(data) = cache.get_data()
+                {
+                    if let Some(dir) = file.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    let tmp = file.with_extension("tmp");
+                    if std::fs::write(&tmp, &data).is_ok() {
+                        let _ = std::fs::rename(&tmp, &file);
+                    }
+                }
+            })
+            .expect("spawn gpu pipelines");
+        rx
     }
 
     impl Compositor {
         fn install(&mut self, gpu: Gpu, built: reader_core::Result<(Renderer, Presenter)>, scenes: Option<&Scenes>) {
             match built {
                 Ok((renderer, presenter)) => {
-                    if !self.compiled {
-                        mark_compiled(&gpu.adapter);
-                        self.compiled = true;
-                    }
                     self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false });
                     if let Some(s) = scenes {
-                        s.set_ready();
+                        s.set_ready(READY);
                     }
                 }
                 Err(e) => {
@@ -341,34 +430,32 @@ mod imp {
             if self.key != Some(f.device_key()) && !FAILED.load(Ordering::Relaxed) {
                 self.key = Some(f.device_key());
                 self.eng = None;
-                let g = gpu();
-                if self.compiled {
-                    // Compiled before: the system's shader cache makes this quick; draw now.
-                    let t = std::time::Instant::now();
-                    let built = Renderer::new(&g.device).map(|r| (r, Presenter::new(&g.device)));
-                    if self.trace {
-                        eprintln!("trace: gpu: renderer on {} in {:.0} ms", g.adapter, t.elapsed().as_secs_f64() * 1e3);
+                match f.gpu_handle() {
+                    Some(handle) => {
+                        let rx = build(handle, self.trace);
+                        // A valid cache builds them in milliseconds: draw this frame on the GPU.
+                        match rx.recv_timeout(FIRST_WAIT) {
+                            Ok(built) => self.install(gpu(), built, f.rt.state.gpu.as_ref()),
+                            Err(_) => {
+                                if self.trace {
+                                    eprintln!("trace: {:>7.1} ms gpu: pipelines not ready; CPU tiles until they are", crate::app::process_ms());
+                                }
+                                if let Some(s) = &f.rt.state.gpu {
+                                    s.set_ready(CPU_FOR_NOW);
+                                }
+                                self.pending = Some(rx);
+                            }
+                        }
                     }
-                    self.install(g, built, f.rt.state.gpu.as_ref());
-                } else {
-                    // First run of this build: CPU tiles show while the pipelines compile.
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    let device = g.device.clone();
-                    std::thread::Builder::new()
-                        .name("gpu-compile".into())
-                        .spawn(move || {
-                            let _ = tx.send(Renderer::new(&device).map(|r| (r, Presenter::new(&device))));
-                        })
-                        .expect("spawn gpu compile");
-                    self.pending = Some((rx, std::time::Instant::now()));
+                    None => self.install(gpu(), Err(reader_core::Error::new(reader_core::ErrorKind::Unsupported, "no GPU handle")), f.rt.state.gpu.as_ref()),
                 }
                 f.restore_device_callbacks();
             }
-            if let Some((rx, started)) = &self.pending
+            if let Some(rx) = &self.pending
                 && let Ok(built) = rx.try_recv()
             {
                 if self.trace {
-                    eprintln!("trace: {:>7.1} ms gpu: renderer compiled in the background in {:.0} ms; pages switch to the GPU", crate::app::process_ms(), started.elapsed().as_secs_f64() * 1e3);
+                    eprintln!("trace: {:>7.1} ms gpu: pages switch to the GPU", crate::app::process_ms());
                 }
                 self.pending = None;
                 self.install(gpu(), built, f.rt.state.gpu.as_ref());
@@ -439,7 +526,24 @@ mod imp {
                     eng.renderer.render(&eng.gpu, view, w, h, Color::TRANSPARENT, &placements).map(|_| true)
                 };
                 match res {
-                    Ok(unchecked) => eng.unchecked = unchecked,
+                    Ok(unchecked) => {
+                        eng.unchecked = unchecked;
+                        // The view is sharp once every page shown has its scene at this zoom (the
+                        // same "view sharp" mark CPU tiles give, for comparing the two).
+                        let app = &mut f.rt.state;
+                        if let Some(zoom) = app.tab().map(|t| t.layout.zoom) {
+                            let rs = zoom * app.scale;
+                            let key = (sites[0].3, TileKey::quantize(rs));
+                            if app.sharp != Some(key) && sites.iter().all(|s| s.2.scale() == scene_scale(rs)) {
+                                app.sharp = Some(key);
+                                if self.trace {
+                                    let ms = app.sharp_since.map_or(0.0, |(_, t)| t.elapsed().as_secs_f64() * 1000.0);
+                                    eprintln!("trace: {:>7.1} ms view sharp at {:.0}% (GPU), {} page(s), {ms:.1} ms after the scale changed", crate::app::process_ms(), zoom * 100.0, sites.len());
+                                }
+                                crate::frames::mark("view sharp");
+                            }
+                        }
+                    }
                     Err(e) => {
                         let docs: Vec<u64> = sites.iter().map(|s| s.3).collect();
                         if let Some(scenes) = &f.rt.state.gpu {
@@ -522,6 +626,8 @@ mod imp {
         }
         pub fn wait_idle(&self, _timeout: std::time::Duration) {}
     }
+
+    pub fn prerecord(_doc: &Document, _pages: std::ops::Range<usize>, _rs: f32) {}
 
     pub fn effect(_doc: u64, _page: usize) -> El {
         rune::el()
