@@ -178,19 +178,17 @@ fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpre
         let e = l.map.entry(key).or_insert_with(|| ListEntry { cell: Arc::new(OnceLock::new()), tick, bytes: 0 });
         e.tick = tick;
         let cell = e.cell.clone();
-        if cell.get().is_none() {
-            if req.provisional_ok {
-                // Not recorded at this scale yet: draw from the nearest recorded scale meanwhile
-                // (the caller asks again for the exact tile, which records).
-                let nearest = l
-                    .map
-                    .iter()
-                    .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && **k != key)
-                    .filter_map(|(k, e)| e.cell.get().and_then(|v| v.clone()).map(|list| (f32::from_bits(k.scale), list)))
-                    .min_by(|a, b| (a.0 / req.scale).ln().abs().total_cmp(&(b.0 / req.scale).ln().abs()));
-                if let Some((scale, list)) = nearest {
-                    return Source::Nearest(list, scale);
-                }
+        if cell.get().is_none() && req.provisional_ok {
+            // Not recorded at this scale yet: draw from the nearest recorded scale meanwhile
+            // (the caller asks again for the exact tile, which records).
+            let nearest = l
+                .map
+                .iter()
+                .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && **k != key)
+                .filter_map(|(k, e)| e.cell.get().and_then(|v| v.clone()).map(|list| (f32::from_bits(k.scale), list)))
+                .min_by(|a, b| (a.0 / req.scale).ln().abs().total_cmp(&(b.0 / req.scale).ln().abs()));
+            if let Some((scale, list)) = nearest {
+                return Source::Nearest(list, scale);
             }
         }
         cell
