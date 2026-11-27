@@ -1,6 +1,6 @@
 diff -ru a/src/filter/lzw_flate.rs hayro-syntax/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-27 10:04:30
-+++ b/src/filter/lzw_flate.rs	2026-11-27 10:04:30
+--- a/src/filter/lzw_flate.rs	2026-11-27 10:11:34.755576321 +0100
++++ b/src/filter/lzw_flate.rs	2026-11-27 09:43:54.361791992 +0100
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -49,8 +49,8 @@ diff -ru a/src/filter/lzw_flate.rs hayro-syntax/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ru a/src/filter/run_length.rs hayro-syntax/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-27 10:04:30
-+++ b/src/filter/run_length.rs	2026-11-27 10:04:30
+--- a/src/filter/run_length.rs	2026-11-27 10:11:34.755628799 +0100
++++ b/src/filter/run_length.rs	2026-11-27 09:43:54.362057178 +0100
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -67,8 +67,8 @@ diff -ru a/src/filter/run_length.rs hayro-syntax/src/filter/run_length.rs
  
          match length {
 diff -ru a/src/lib.rs hayro-syntax/src/lib.rs
---- a/src/lib.rs	2026-11-27 10:04:30
-+++ b/src/lib.rs	2026-11-27 10:04:30
+--- a/src/lib.rs	2026-11-27 10:11:34.755636554 +0100
++++ b/src/lib.rs	2026-11-27 09:43:54.362057178 +0100
 @@ -106,5 +106,20 @@
  pub mod reader;
  
@@ -91,8 +91,8 @@ diff -ru a/src/lib.rs hayro-syntax/src/lib.rs
  pub use filter::*;
  pub use pdf::*;
 diff -ru a/src/page.rs hayro-syntax/src/page.rs
---- a/src/page.rs	2026-11-27 10:04:30
-+++ b/src/page.rs	2026-11-27 10:04:30
+--- a/src/page.rs	2026-11-27 10:11:34.755838842 +0100
++++ b/src/page.rs	2026-11-27 10:10:49.288952369 +0100
 @@ -10,13 +10,13 @@
  use crate::object::dict::keys::*;
  use crate::object::{MaybeRef, Object};
@@ -109,12 +109,13 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
  
  /// Attributes that can be inherited.
  #[derive(Debug, Clone)]
-@@ -40,24 +40,73 @@
+@@ -40,22 +40,71 @@
  
  /// A structure holding the pages of a PDF document.
  pub struct Pages<'a> {
 -    pages: Vec<Page<'a>>,
      xref: &'a XRef,
+-}
 +    ctx: ReaderContext<'a>,
 +    /// The root of a page tree whose `/Count` is trusted: pages are resolved on demand, by
 +    /// descending the tree along the kids' counts. `None` when the tree was walked up front.
@@ -127,8 +128,8 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
 +    /// Page-tree nodes already read during lookups, by where their dictionary sits in the
 +    /// file's bytes (stable, and unique per object; direct and indirect alike).
 +    nodes: Mutex<FxHashMap<usize, Arc<Node<'a>>>>,
- }
- 
++}
++
 +/// A kid in a page-tree node: an indirect object, or an index into `Node::direct`.
 +#[derive(Clone, Copy)]
 +enum Kid {
@@ -148,7 +149,7 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
 +const MAX_LAZY_PAGES: usize = 1 << 24;
 +/// A deeper tree than this is treated as malformed.
 +const MAX_TREE_DEPTH: usize = 64;
-+
+ 
  impl<'a> Pages<'a> {
 -    /// Create a new `Pages` object.
 +    /// Create a new `Pages` object. When the root's `/Count` agrees with its kids, no page is
@@ -175,18 +176,16 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
  
 -        Some(Self { pages, xref })
 +        Some(Self::from_walk(pages, ctx, xref))
-     }
- 
++    }
++
 +    fn from_walk(pages: Vec<Page<'a>>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Self {
 +        let walked = OnceLock::new();
 +        let _ = walked.set(pages);
 +        Self { xref, ctx: ctx.clone(), root: None, slots: Vec::new(), walked, nodes: Mutex::new(FxHashMap::default()) }
-+    }
-+
+     }
+ 
      /// Create a new `Pages` object by bruteforce-searching.
-     ///
-     /// Of course this could result in the order of pages being messed up, but
-@@ -77,23 +126,212 @@
+@@ -77,21 +126,210 @@
              return None;
          }
  
@@ -337,20 +336,16 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
 +        }
 +        None
 +    }
- }
- 
--impl<'a> Deref for Pages<'a> {
--    type Target = [Page<'a>];
++}
++
 +impl<'a> core::ops::Index<usize> for Pages<'a> {
 +    type Output = Page<'a>;
- 
--    fn deref(&self) -> &Self::Target {
--        &self.pages
++
 +    fn index(&self, index: usize) -> &Self::Output {
 +        self.get(index).expect("page index out of range")
-     }
- }
- 
++    }
++}
++
 +/// The attributes a page-tree node passes down to its pages.
 +fn inherit<'a>(dict: &Dict<'a>, mut ctx: PagesContext<'a>) -> PagesContext<'a> {
 +    ctx.media_box = dict.get::<Rect>(MEDIA_BOX).or(ctx.media_box);
@@ -364,12 +359,16 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
 +
 +fn is_pages_node(dict: &Dict<'_>) -> bool {
 +    dict.get::<Name<'_>>(TYPE).as_deref() == Some(PAGES)
-+}
-+
+ }
+ 
+-impl<'a> Deref for Pages<'a> {
+-    type Target = [Page<'a>];
 +fn node_count(dict: &Dict<'_>) -> Option<usize> {
 +    usize::try_from(dict.get::<i64>(COUNT)?).ok()
 +}
-+
+ 
+-    fn deref(&self) -> &Self::Target {
+-        &self.pages
 +/// The root's `/Count`, when it is believable and its kids' counts add up to it.
 +fn trusted_count<'a>(root: &Dict<'a>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Option<usize> {
 +    let count = node_count(root)?;
@@ -397,14 +396,34 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
 +            Some(_) => 1,
 +            None => 0,
 +        };
-+    }
+     }
 +    (sum == count).then_some(count)
-+}
-+
+ }
+ 
  struct PageTreeFrame<'a> {
-     kids: ArrayIter<'a>,
-     ctx: PagesContext<'a>,
-@@ -537,7 +775,10 @@
+@@ -245,6 +483,21 @@
+         })
+     }
+ 
++    /// Patched: a copy of the page that decodes its content stream on its own instead of
++    /// sharing (and keeping) the cached one, so whole-document passes don't hold every page's
++    /// decoded content.
++    pub fn detached(&self) -> Page<'a> {
++        Page {
++            inner: self.inner.clone(),
++            media_box: self.media_box,
++            crop_box: self.crop_box,
++            rotation: self.rotation,
++            page_streams: OnceLock::new(),
++            resources: self.resources.clone(),
++            ctx: self.ctx.clone(),
++        }
++    }
++
+     fn operations_impl(&self) -> Option<UntypedIter<'_>> {
+         let stream = self.page_stream()?;
+         let iter = UntypedIter::new(stream);
+@@ -537,7 +790,10 @@
          }
  
          pub(crate) fn get(&self) -> &Pages<'_> {
@@ -417,8 +436,8 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
      }
  }
 diff -ru a/src/xref.rs hayro-syntax/src/xref.rs
---- a/src/xref.rs	2026-11-27 10:04:30
-+++ b/src/xref.rs	2026-11-27 10:04:30
+--- a/src/xref.rs	2026-11-27 10:11:34.755912860 +0100
++++ b/src/xref.rs	2026-11-27 10:10:49.283952414 +0100
 @@ -741,6 +741,9 @@
      populate_xref_impl_inner(data, pos, xref_map, &mut visited)
  }

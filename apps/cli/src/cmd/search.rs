@@ -51,7 +51,7 @@ pub fn run(a: &SearchArgs) -> Result<(), Fail> {
     let doc = a.common.open()?;
     let pages = a.common.pages(&doc)?;
     crate::cmd::ocr::prepare(&doc, &pages, a.ocr, &a.ocr_opts)?;
-    let opts = SearchOptions { case_sensitive: a.case_sensitive, whole_word: a.whole_word };
+    let opts = SearchOptions { case_sensitive: a.case_sensitive, whole_word: a.whole_word, ..Default::default() };
     let per_page = par_map(&pages, a.common.threads, |&p| -> Result<Vec<Hit>, Fail> {
         let tp = doc.text_page(p)?;
         let flat = |s: String| s.replace('\n', " ");

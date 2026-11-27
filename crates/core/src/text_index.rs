@@ -1,0 +1,493 @@
+//! The text index: every page's search text, compact and bounded, so a document is searched
+//! without interpreting its pages again.
+//!
+//! - **What it holds:** per page, the normalised, lower-cased search text as UTF-8 plus a short
+//!   list of case exceptions (`search::PageText`): about 1.05 bytes per character for Latin
+//!   text, 3 for CJK, and ~100 bytes of overhead per page. No glyph boxes: a hit's caret range and
+//!   rectangles are recomputed from the page's text layer only when the hit is shown
+//!   (`Document::resolve_matches`).
+//! - **Budget:** a byte cap per document (`DEFAULT_BUDGET`, 128 MiB: ~120 M characters, about
+//!   30,000 dense pages). Pages past it are not kept: searches extract them again in parallel and
+//!   keep only their hit offsets.
+//! - **Built lazily:** pages enter the index when a search extracts them, and a background build
+//!   (low-priority threads, outward from a page) fills in the rest.
+//! - **Searches** run on all cores in chunks claimed in search order (outward or forward from the
+//!   current page) and deliver hits in that order; a query that narrows an earlier one (typing
+//!   one more letter) only re-checks the earlier query's hit pages.
+
+use crate::document::Document;
+use crate::error::{Error, Result};
+use crate::render::CancelToken;
+use crate::search::{PageText, Query, Scratch, TextMatch, pages_from, pages_outward};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Default byte budget for one document's index.
+pub const DEFAULT_BUDGET: usize = 128 << 20;
+
+/// Bytes counted per indexed page beyond its text: the shared pointer, the struct and two heap
+/// blocks' allocator headers.
+const PAGE_OVERHEAD: usize = 96;
+
+/// Earlier queries remembered for narrowing.
+const MEMOS: usize = 8;
+
+static DEFAULT: AtomicUsize = AtomicUsize::new(DEFAULT_BUDGET);
+
+/// Set the index budget for documents opened from now on (bytes).
+pub fn set_default_text_index_budget(bytes: usize) {
+    DEFAULT.store(bytes, Ordering::Relaxed);
+}
+
+/// The order pages are searched and hits delivered in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SearchOrder {
+    /// From the start page to the end, then from the first page back to it ("next match").
+    #[default]
+    Forward,
+    /// The start page, then the pages after and before it alternately.
+    Outward,
+}
+
+/// What to search. `FindRequest::new(query)` searches the whole document forward from page 0.
+#[derive(Clone, Debug)]
+pub struct FindRequest {
+    pub query: Query,
+    /// The page to start at (usually the one on screen).
+    pub start: usize,
+    pub order: SearchOrder,
+    /// Only these pages, in this order (overrides `start` and `order`).
+    pub pages: Option<Vec<usize>>,
+    /// Matches delivered with their offsets; past this, pages report only their count
+    /// (`Document::find_on_page` gets their matches later).
+    pub max_matches: usize,
+    /// Worker threads (0: one per core, at most 16).
+    pub threads: usize,
+    /// Start the background index build if it hasn't started (the app wants this; a one-shot
+    /// command doesn't).
+    pub build_index: bool,
+}
+
+impl FindRequest {
+    pub fn new(query: Query) -> Self {
+        Self { query, start: 0, order: SearchOrder::Forward, pages: None, max_matches: 100_000, threads: 0, build_index: true }
+    }
+}
+
+/// One page's matches, in reading order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageMatches {
+    pub page: usize,
+    /// Matches on the page.
+    pub count: usize,
+    /// Their offsets; fewer than `count` (maybe none) once the search passed `max_matches`.
+    pub matches: Vec<TextMatch>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FindProgress {
+    /// Pages searched and delivered so far, and pages to search.
+    pub pages_searched: usize,
+    pub pages_total: usize,
+    pub hits: usize,
+    pub pages_with_hits: usize,
+}
+
+#[derive(Debug)]
+pub enum FindEvent {
+    /// A page with matches, in search order.
+    Page(PageMatches),
+    /// How far the search is (at most every few milliseconds, and once at the end).
+    Progress(FindProgress),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FindSummary {
+    pub progress: FindProgress,
+    /// Pages skipped because an earlier query this one narrows had no match there.
+    pub pages_skipped: usize,
+    /// Pages that had to be interpreted (not in the index).
+    pub pages_extracted: usize,
+    pub elapsed: Duration,
+}
+
+/// The index's state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct TextIndexStats {
+    pub pages: usize,
+    pub pages_indexed: usize,
+    /// Bytes held (text, case exceptions, per-page overhead).
+    pub bytes: usize,
+    pub budget: usize,
+    /// A page didn't fit: searches re-extract the pages that aren't indexed.
+    pub full: bool,
+    /// Background build threads running.
+    pub building: usize,
+}
+
+struct Memo {
+    query: Query,
+    generation: u64,
+    searched: Box<[AtomicU64]>,
+    hit: Box<[AtomicU64]>,
+}
+
+fn bits(n: usize) -> Box<[AtomicU64]> {
+    (0..n.div_ceil(64)).map(|_| AtomicU64::new(0)).collect()
+}
+
+fn get(b: &[AtomicU64], i: usize) -> bool {
+    b[i / 64].load(Ordering::Relaxed) & (1 << (i % 64)) != 0
+}
+
+fn set(b: &[AtomicU64], i: usize) {
+    b[i / 64].fetch_or(1 << (i % 64), Ordering::Relaxed);
+}
+
+pub(crate) struct TextIndex {
+    pages: Box<[Mutex<Option<Arc<PageText>>>]>,
+    bytes: AtomicUsize,
+    indexed: AtomicUsize,
+    budget: AtomicUsize,
+    full: AtomicBool,
+    /// Bumped whenever a page's text changes (OCR), which makes memos stale.
+    generation: AtomicU64,
+    memos: Mutex<VecDeque<Arc<Memo>>>,
+    build_started: AtomicBool,
+    build_cancel: CancelToken,
+    building: Arc<AtomicUsize>,
+}
+
+impl TextIndex {
+    pub fn new(pages: usize) -> Self {
+        Self {
+            pages: (0..pages).map(|_| Mutex::new(None)).collect(),
+            bytes: AtomicUsize::new(0),
+            indexed: AtomicUsize::new(0),
+            budget: AtomicUsize::new(DEFAULT.load(Ordering::Relaxed)),
+            full: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+            memos: Mutex::new(VecDeque::new()),
+            build_started: AtomicBool::new(false),
+            build_cancel: CancelToken::new(),
+            building: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    pub fn stats(&self) -> TextIndexStats {
+        TextIndexStats {
+            pages: self.pages.len(),
+            pages_indexed: self.indexed.load(Ordering::Relaxed),
+            bytes: self.bytes.load(Ordering::Relaxed),
+            budget: self.budget.load(Ordering::Relaxed),
+            full: self.full.load(Ordering::Relaxed),
+            building: self.building.load(Ordering::Relaxed),
+        }
+    }
+
+    pub fn set_budget(&self, bytes: usize) {
+        self.budget.store(bytes, Ordering::Relaxed);
+        if self.bytes.load(Ordering::Relaxed) > bytes {
+            // Shrinking: drop pages from the end until it fits.
+            for slot in self.pages.iter().rev() {
+                if self.bytes.load(Ordering::Relaxed) <= bytes {
+                    break;
+                }
+                if let Some(pt) = slot.lock().unwrap().take() {
+                    self.bytes.fetch_sub(pt.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
+                    self.indexed.fetch_sub(1, Ordering::Relaxed);
+                }
+            }
+            self.full.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn page(&self, page: usize) -> Option<Arc<PageText>> {
+        self.pages.get(page)?.lock().unwrap().clone()
+    }
+
+    fn insert(&self, page: usize, pt: Arc<PageText>) {
+        let size = pt.bytes() + PAGE_OVERHEAD;
+        let budget = self.budget.load(Ordering::Relaxed);
+        // Reserve first so concurrent inserts can't overshoot.
+        if self.bytes.fetch_add(size, Ordering::Relaxed) + size > budget {
+            self.bytes.fetch_sub(size, Ordering::Relaxed);
+            self.full.store(true, Ordering::Relaxed);
+            return;
+        }
+        let mut slot = self.pages[page].lock().unwrap();
+        if let Some(old) = slot.replace(pt) {
+            self.bytes.fetch_sub(old.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
+        } else {
+            self.indexed.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// The page's text changed (OCR words arrived): forget it and every query memo.
+    pub fn invalidate(&self, page: usize) {
+        if let Some(slot) = self.pages.get(page)
+            && let Some(old) = slot.lock().unwrap().take()
+        {
+            self.bytes.fetch_sub(old.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
+            self.indexed.fetch_sub(1, Ordering::Relaxed);
+        }
+        self.generation.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The page's search text, from the index or extracted (and indexed when it fits).
+    pub fn page_text(&self, doc: &Document, page: usize) -> Result<(Arc<PageText>, bool)> {
+        if let Some(pt) = self.page(page) {
+            return Ok((pt, false));
+        }
+        let epoch = self.generation.load(Ordering::Relaxed);
+        let tp = doc.text_page_transient(page)?;
+        let pt = Arc::new(PageText::build(&tp));
+        // Skip the insert if the page changed while it was being extracted.
+        if self.generation.load(Ordering::Relaxed) == epoch {
+            self.insert(page, pt.clone());
+        }
+        Ok((pt, true))
+    }
+
+    pub fn stop_build(&self) {
+        self.build_cancel.cancel();
+    }
+
+    /// Search `req`; see `Document::find`.
+    pub fn find(&self, doc: &Document, req: &FindRequest, cancel: &CancelToken, on: &mut dyn FnMut(FindEvent) -> bool) -> Result<FindSummary> {
+        let t0 = Instant::now();
+        let n = self.pages.len();
+        let q = &req.query;
+        let mut order: Vec<u32> = match &req.pages {
+            Some(p) => p.iter().copied().filter(|&p| p < n).map(|p| p as u32).collect(),
+            None => match req.order {
+                SearchOrder::Forward => pages_from(req.start, n).map(|p| p as u32).collect(),
+                SearchOrder::Outward => pages_outward(req.start, n).map(|p| p as u32).collect(),
+            },
+        };
+        if req.build_index {
+            self.start_build(doc, req.start);
+        }
+
+        // Narrow by the best earlier query this one narrows: pages it searched without a match
+        // can't match now.
+        let epoch = self.generation.load(Ordering::Relaxed);
+        let memo = Arc::new(Memo { query: q.clone(), generation: epoch, searched: bits(n), hit: bits(n) });
+        let total = order.len();
+        {
+            let mut memos = self.memos.lock().unwrap();
+            let best = memos
+                .iter()
+                .filter(|m| m.generation == epoch && q.narrows(&m.query))
+                .min_by_key(|m| order.iter().filter(|&&p| !get(&m.searched, p as usize) || get(&m.hit, p as usize)).count())
+                .cloned();
+            if let Some(m) = best {
+                order.retain(|&p| {
+                    let p = p as usize;
+                    let skip = get(&m.searched, p) && !get(&m.hit, p);
+                    if skip {
+                        set(&memo.searched, p);
+                    }
+                    !skip
+                });
+            }
+            memos.retain(|m| m.query.text() != q.text() || m.query.options() != q.options());
+            memos.push_front(memo.clone());
+            memos.truncate(MEMOS);
+        }
+        let skipped = total - order.len();
+
+        // Chunks of about a millisecond's work: one page to extract, or ~64 KB of indexed text.
+        let mut chunks: Vec<std::ops::Range<usize>> = Vec::new();
+        let mut cost = 0;
+        let mut begin = 0;
+        for (i, &p) in order.iter().enumerate() {
+            cost += match self.page(p as usize) {
+                Some(pt) => 1 + pt.text.len() / 1024,
+                None => 64,
+            };
+            if cost >= 64 {
+                chunks.push(begin..i + 1);
+                begin = i + 1;
+                cost = 0;
+            }
+        }
+        if begin < order.len() {
+            chunks.push(begin..order.len());
+        }
+
+        let threads = if req.threads > 0 { req.threads } else { std::thread::available_parallelism().map_or(4, |n| n.get()).min(16) }
+            .min(chunks.len())
+            .max(1);
+        let next = AtomicUsize::new(0);
+        let stop = AtomicBool::new(false);
+        let delivered = AtomicUsize::new(0);
+        let extracted = AtomicUsize::new(0);
+        let failure: Mutex<Option<Error>> = Mutex::new(None);
+        let mut progress = FindProgress { pages_total: order.len() + skipped, pages_searched: skipped, ..Default::default() };
+        let mut stopped_by_caller = false;
+        let mut cancelled = false;
+
+        std::thread::scope(|s| {
+            let (tx, rx) = mpsc::channel::<(usize, Vec<(u32, usize, Vec<TextMatch>)>)>();
+            for _ in 0..threads {
+                let tx = tx.clone();
+                let (order, chunks, next, stop, delivered, extracted, failure, memo) =
+                    (&order, &chunks, &next, &stop, &delivered, &extracted, &failure, &memo);
+                s.spawn(move || {
+                    let mut scratch = Scratch::default();
+                    loop {
+                        let k = next.fetch_add(1, Ordering::Relaxed);
+                        if k >= chunks.len() || stop.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let mut out = Vec::new();
+                        for &p in &order[chunks[k].clone()] {
+                            if stop.load(Ordering::Relaxed) || cancel.is_cancelled() {
+                                return;
+                            }
+                            let (pt, fresh) = match self.page_text(doc, p as usize) {
+                                Ok(x) => x,
+                                Err(e) if e.kind == crate::error::ErrorKind::Cancelled => return,
+                                Err(e) => {
+                                    failure.lock().unwrap().get_or_insert(e);
+                                    stop.store(true, Ordering::Relaxed);
+                                    return;
+                                }
+                            };
+                            if fresh {
+                                extracted.fetch_add(1, Ordering::Relaxed);
+                            }
+                            let limit = req.max_matches.saturating_sub(delivered.load(Ordering::Relaxed));
+                            let mut m = Vec::new();
+                            let count = q.find_in(&pt, &mut scratch, &mut m, limit);
+                            set(&memo.searched, p as usize);
+                            if count > 0 {
+                                set(&memo.hit, p as usize);
+                                out.push((p, count, m));
+                            }
+                        }
+                        if tx.send((k, out)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(tx);
+
+            // Deliver chunks in order.
+            let mut pending: BTreeMap<usize, Vec<(u32, usize, Vec<TextMatch>)>> = BTreeMap::new();
+            let mut want = 0;
+            let mut last_progress = Instant::now();
+            'recv: while want < chunks.len() {
+                if cancel.is_cancelled() {
+                    cancelled = true;
+                    break;
+                }
+                match rx.recv_timeout(Duration::from_millis(2)) {
+                    Ok((k, out)) => {
+                        pending.insert(k, out);
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+                while let Some(out) = pending.remove(&want) {
+                    for (p, count, mut m) in out {
+                        let room = req.max_matches.saturating_sub(delivered.load(Ordering::Relaxed));
+                        m.truncate(room);
+                        delivered.fetch_add(m.len(), Ordering::Relaxed);
+                        progress.hits += count;
+                        progress.pages_with_hits += 1;
+                        if !on(FindEvent::Page(PageMatches { page: p as usize, count, matches: m })) {
+                            stopped_by_caller = true;
+                            break 'recv;
+                        }
+                    }
+                    progress.pages_searched += chunks[want].len();
+                    want += 1;
+                    if last_progress.elapsed() >= Duration::from_millis(8) && want < chunks.len() {
+                        last_progress = Instant::now();
+                        if !on(FindEvent::Progress(progress)) {
+                            stopped_by_caller = true;
+                            break 'recv;
+                        }
+                    }
+                }
+            }
+            stop.store(true, Ordering::Relaxed);
+        });
+        if let Some(e) = failure.into_inner().unwrap() {
+            return Err(e);
+        }
+        if cancelled || cancel.is_cancelled() {
+            return Err(Error::cancelled());
+        }
+        if !stopped_by_caller {
+            on(FindEvent::Progress(progress));
+        }
+        Ok(FindSummary { progress, pages_skipped: skipped, pages_extracted: extracted.into_inner(), elapsed: t0.elapsed() })
+    }
+
+    /// Start indexing the rest of the document in the background, outward from `start`, on
+    /// low-priority threads (once per document; stops when the document is dropped, the budget
+    /// is full or `stop_build` is called).
+    pub fn start_build(&self, doc: &Document, start: usize) {
+        if self.build_started.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let n = self.pages.len();
+        let order: Arc<Vec<u32>> = Arc::new(pages_outward(start, n).map(|p| p as u32).collect());
+        let next = Arc::new(AtomicUsize::new(0));
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 8);
+        for _ in 0..threads {
+            let (order, next, weak, cancel, building) = (order.clone(), next.clone(), doc.downgrade(), self.build_cancel.clone(), self.building.clone());
+            building.fetch_add(1, Ordering::Relaxed);
+            let spawned = std::thread::Builder::new().name("text-index".into()).spawn(move || {
+                background_priority();
+                const CHUNK: usize = 8;
+                'work: loop {
+                    let k = next.fetch_add(CHUNK, Ordering::Relaxed);
+                    if k >= order.len() {
+                        break;
+                    }
+                    // Hold the document only for one chunk, so closing it stops the build.
+                    let Some(doc) = weak.upgrade() else { break };
+                    let index = doc.text_index();
+                    for &p in &order[k..(k + CHUNK).min(order.len())] {
+                        if cancel.is_cancelled() || index.full.load(Ordering::Relaxed) {
+                            break 'work;
+                        }
+                        if index.page(p as usize).is_none() {
+                            let _ = index.page_text(&doc, p as usize);
+                        }
+                    }
+                }
+                building.fetch_sub(1, Ordering::Relaxed);
+            });
+            if spawned.is_err() {
+                self.building.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+/// Lower the calling thread's priority so background indexing never competes with the UI or
+/// rendering (background QoS on Apple platforms, nice 10 on Linux and Android).
+pub fn background_priority() {
+    #[cfg(target_vendor = "apple")]
+    #[allow(unsafe_code)]
+    // SAFETY: sets the calling thread's own QoS class; no pointers involved.
+    unsafe {
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0);
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[allow(unsafe_code)]
+    // SAFETY: changes the nice value of the calling thread (its tid) only.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as _, 10);
+    }
+}

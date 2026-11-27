@@ -90,6 +90,9 @@ pub(crate) fn content(b: &HayroBackend, index: usize) -> PageContent {
     super::raster::guarded(b, || {
         super::raster::with_cache(b, |pdf, cache| {
             let Some(page) = pdf.pages().get(index) else { return };
+            // A detached copy: the shared page would keep its decoded content stream for good,
+            // so a pass over every page would hold all of them.
+            let page = &page.detached();
             let (w, h) = page.render_dimensions();
             let mut ctx = Context::new(
                 page.initial_transform(true).to_kurbo(),

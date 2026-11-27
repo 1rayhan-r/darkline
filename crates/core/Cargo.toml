@@ -26,8 +26,15 @@ rustc-hash = "2"
 memmap2 = "0.9"
 self_cell = "1"
 unicode-normalization = "0.1"
+# Search: SIMD substring search and regular expressions (src/search.rs).
+memchr = "2"
+regex = "1"
 serde = { version = "1", features = ["derive"], optional = true }
 reader-ocr = { path = "../ocr", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+# Background thread priority for the text index build.
+libc = "0.2"
 
 [dev-dependencies]
 # PDFium as a test oracle only (tests/oracle_pdfium.rs, opt-in via READER_PDFIUM_LIB); never

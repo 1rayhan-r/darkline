@@ -68,7 +68,7 @@ fn is_rtl(c: char) -> bool {
 
 /// Scripts written without spaces between words (Chinese, Japanese). Korean is written with
 /// spaces, so Hangul is not one of them.
-fn is_cjk(c: char) -> bool {
+pub(crate) fn is_cjk(c: char) -> bool {
     let u = c as u32;
     matches!(u, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
         && !matches!(u, 0x3130..=0x318F)

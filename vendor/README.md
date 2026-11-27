@@ -14,7 +14,10 @@
   `Index`, `iter` (reads every page first) and `resolve_all`. 10k pages: `Pdf::new` 8.2 →
   0.8 ms; 50k pages 43 → 3.5 ms.
 - The xref map is sized from the trailer's `/Size` before it is filled (the 334k-object PDF
-  reference: open 10.9 → 5.1 ms with the lazy tree). Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
+  reference: open 10.9 → 5.1 ms with the lazy tree).
+- `Page::detached` copies a page without its cached decoded content stream: text extraction
+  interprets the copy, so a pass over every page (search, `text`) doesn't keep all of them
+  (the 17,150-page Arm manual held ~700 MB of decoded streams after one search). Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
 
