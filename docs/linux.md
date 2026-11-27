@@ -40,7 +40,16 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   settings and runtime dir, at a fractional scale, and checks rendering, copy, the portal dialog,
   drag and drop and session restore in real Wayland windows, with screenshots in `out/linux/`. Its
   helpers drive input through Mutter's RemoteDesktop API and take screenshots through the portal;
-  they refuse to run outside the nested session, so they never touch your desktop.
+  they refuse to run outside the nested session, so they never touch your desktop. The headless
+  shell doesn't give a new window keyboard focus: click into it (`mouse.py SCALE at X Y click`)
+  before sending keys, or they reach nothing. `mouse.py` types text (`type 'Ada Lovelace'`, Shift
+  for capitals and symbols), and takes `key Tab`, `shift Tab`, `key BackSpace`, `ctrl s` and the
+  like. Mutter drops the first key event of a RemoteDesktop session typing into a window an
+  earlier session typed into (in GTK too); `mouse.py` and `rd.py` open each session with a Shift
+  tap and a 0.1 s pause, so no character is lost.
+- In-window pop-up menus (right-click, the zoom menu) don't take clicks on their items with
+  Rune `e2d2af0`: Rune cancels the pointer every frame while one is open (`docs/rune-gaps.md`
+  item 20). Keyboard picks work.
 - `scripts/linux-nested/titlebar.sh [scale]` does the same for the tabs in the titlebar, on Wayland
   and X11: a normal window, 12 and 40 tabs, maximised by a double click and by the button, restored,
   moved by dragging empty titlebar space, full screen; screenshots in `out/titlebar/` to look at.

@@ -1,8 +1,13 @@
 #!/usr/bin/python3 -I
 # Pointer and keys in the nested shell through Mutter's RemoteDesktop API, in screenshot pixels
 # (divided by SCALE into logical points). Positions are reached by parking the pointer in the
-# top-left corner and moving relatively, so no ScreenCast stream is needed.
-#   mouse.py SCALE at X Y | click | dbl | middle | down | up | drag DX DY | wheel N | hwheel N | shiftwheel N | key NAME | super NAME | sleep S ...
+# top-left corner and moving relatively, so no ScreenCast stream is needed. Keys go to the window
+# with keyboard focus, and the headless shell doesn't focus a newly opened window: click into it
+# first (`at X Y click`), or keys reach nothing.
+#   mouse.py SCALE at X Y | click | dbl | right | middle | down | up | drag DX DY | wheel N | hwheel N
+#                  | shiftwheel N | type TEXT | key NAME | shift NAME | ctrl NAME | alt NAME | super NAME | sleep S ...
+# `type` holds Shift for capitals and the shifted symbols of a US layout; `key` takes the names in
+# NAMED (Tab, BackSpace, Return, arrows...) or one character. `shift Tab` is Shift+Tab.
 import os, sys
 # Synthetic input and screenshots stay inside scripts/linux-nested/start.sh's session, never the
 # desktop you're logged into.
@@ -23,8 +28,34 @@ call(rd, S, "Start")
 def rel(dx, dy): call(rd, S, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
 def button(b, down): call(rd, S, "NotifyPointerButton", GLib.Variant("(ib)", (b, down)))
 def keysym(k, down): call(rd, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (k, down)))
-LEFT, MIDDLE = 0x110, 0x112
-NAMED = {"Up": 0xff52, "Down": 0xff54, "f": 0x66, "F11": 0xffc8, "Escape": 0xff1b}
+# Mutter drops the first key event of a new session typing into a window an earlier session
+# typed into (GTK and Rune alike: "Ada Lovelace" arrived as "da Lovelace"). A Shift tap and a
+# short pause take that loss, so the first real key arrives.
+keysym(0xffe1, True); keysym(0xffe1, False); time.sleep(0.1)
+LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
+NAMED = {
+    "Up": 0xff52, "Down": 0xff54, "Left": 0xff51, "Right": 0xff53, "Home": 0xff50, "End": 0xff57,
+    "PageUp": 0xff55, "PageDown": 0xff56, "Return": 0xff0d, "Enter": 0xff0d, "Escape": 0xff1b,
+    "Tab": 0xff09, "BackSpace": 0xff08, "Delete": 0xffff, "space": 0x20, "F11": 0xffc8,
+}
+SHIFT, CTRL, ALT, SUPER = 0xffe1, 0xffe3, 0xffe9, 0xffeb
+# Characters a US layout types with Shift.
+SHIFTED = set('~!@#$%^&*()_+{}|:"<>?')
+def sym(name):
+    """A key name from NAMED, or a single character (its keysym: Latin-1 as is, else 0x01000000 + code point)."""
+    if name in NAMED: return NAMED[name]
+    if len(name) != 1: sys.exit(f"unknown key {name!r}")
+    c = ord(name)
+    return c if c < 0x100 else 0x01000000 + c
+def tap(k):
+    keysym(k, True); time.sleep(0.03); keysym(k, False); time.sleep(0.03)
+def chord(mod, k):
+    keysym(mod, True); time.sleep(0.02); tap(k); keysym(mod, False); time.sleep(0.05)
+def type_text(text):
+    for ch in text:
+        k = sym("Return" if ch == "\n" else "Tab" if ch == "\t" else ch)
+        if ch.isupper() or ch in SHIFTED: chord(SHIFT, k)
+        else: tap(k)
 while args:
     op = args.pop(0)
     if op == "at":
@@ -38,6 +69,8 @@ while args:
     elif op == "dbl":
         for _ in range(2): button(LEFT, True); time.sleep(0.04); button(LEFT, False); time.sleep(0.08)
         time.sleep(0.3)
+    elif op == "right":
+        button(RIGHT, True); time.sleep(0.05); button(RIGHT, False); time.sleep(0.4)
     elif op == "middle":
         button(MIDDLE, True); time.sleep(0.05); button(MIDDLE, False); time.sleep(0.2)
     elif op == "down":
@@ -65,12 +98,12 @@ while args:
         for _ in range(abs(steps)):
             call(rd, S, "NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (0, 1 if steps > 0 else -1))); time.sleep(0.03)
         keysym(0xffe1, False); time.sleep(0.3)
-    elif op == "super":
-        k = NAMED[args.pop(0)]
-        keysym(0xffeb, True); keysym(k, True); time.sleep(0.05); keysym(k, False); keysym(0xffeb, False); time.sleep(0.5)
+    elif op == "type":
+        type_text(args.pop(0)); time.sleep(0.2)
+    elif op in ("shift", "ctrl", "alt", "super"):
+        chord({"shift": SHIFT, "ctrl": CTRL, "alt": ALT, "super": SUPER}[op], sym(args.pop(0))); time.sleep(0.3)
     elif op == "key":
-        k = NAMED[args.pop(0)]
-        keysym(k, True); time.sleep(0.05); keysym(k, False); time.sleep(0.3)
+        tap(sym(args.pop(0))); time.sleep(0.25)
     elif op == "sleep":
         time.sleep(float(args.pop(0)))
     else:

@@ -99,6 +99,15 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
 19. **The tab row must be shorter than the band.** `TabStrip::row_height` equal to the band's height
     (our first try) made tabs run into the window's top edge, and Rune's 5 pt top resize edge then
     covers the band above them. Worth a note in `WindowTitlebar`'s docs.
+20. **Clicks never pick items in the in-window pop-up menu** (Linux, `App::on_popup_menu` with
+    `rune_kit::Menu::from_popup_menu`; rev `e2d2af0`). Items highlight, but a click does nothing;
+    Escape, a click outside and Down/Enter work. `runtime/frame.rs:461` runs
+    `release_pointer_for_popup()` every frame, which cancels the pointer while `host.popups` isn't
+    empty: right for a native menu, but the fallback's request stays there while the menu is open,
+    so every press is cancelled before its release. Skipping that release while
+    `popup_fallback.is_active()` fixes it headless and in real windows; minimal reproduction and the
+    one-line patch on the `linux` machine in `~/workspace/tmp/osl/rune-popup-repro/`. Not reported
+    to Rune.
 
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line
