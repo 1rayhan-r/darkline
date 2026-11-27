@@ -73,6 +73,20 @@ measured. `--compare` flags a metric as a regression when its median moved by mo
 more than twice the baseline's coefficient of variation, *and* a Mann-Whitney U test gives p < 0.01;
 it exits non-zero if any did. `bench/baseline.json` is the run these tables come from.
 
+
+**Benchmarking another branch** (the `search` branch, the GPU renderer): the core, CLI, open and
+render suites work on any branch whose `reader-core` keeps `Document::open`, `render`,
+`text_page` and `search`; the window suites need the app's trace hooks
+(`apps/desktop/src/frames.rs` and about twenty trace lines in `app.rs` and `tiles.rs`, all behind
+`OSSUARY_TRACE`). Merge `bench` into the branch (they are small and conflict-free so far), build
+with `--profile perf`, run the same suites, and compare:
+
+```sh
+git worktree add ../reader-search origin/search && cd ../reader-search && git merge origin/bench
+cargo build --profile perf -p reader-desktop -p reader-cli -p reader-bench
+bench/run.py --suite search_huge,startup && bench/run.py --compare ../pdf-reader-bench/bench/baseline.json out/bench/latest.json
+```
+
 `bench/` is a workspace member (`reader-bench`) rather than a standalone crate so that it measures
 the `reader-core` the app ships: same compiler, lockfile and `perf` profile, no second build of
 hayro. It has no dependency besides `reader-core` and `libc` (for the footprint).
@@ -113,6 +127,9 @@ without them. Checks that the clocks agree:
   differ by 0.08-0.2 ms (`trace_clock_offset`, median over every line of every launch).
 - The window server's first sight of the window and Rune's `window.uncovered` mark agree within
   3 ms.
+- The window server reports the window on screen when it is ordered in; its first composited
+  frame can follow by up to one refresh (16.7 ms here), so "on screen" for frames drawn before the
+  window appeared is good to about one frame.
 - Before this harness, "first page visible" was logged when the page's pixels entered the view
   state. That is 12-20 ms before the page is on screen for text documents, and up to 40 ms for maps
   (the frame still has to be built, uploaded and presented, and the window shown).
@@ -191,7 +208,9 @@ two consecutive one-second samples with at least 75% idle CPU, and records what 
 `bench/corpus/gen.py` refuses to run while the lock is held.
 
 The machine never gets quieter than about 4 busy cores: `coreaudiod` uses 1.8-1.9 cores
-continuously and two `CGPDFService` processes about one core each, none of them ours. During the
+continuously and two `CGPDFService` processes about one core each, none of them ours. Another agent's
+run hung the GPU from about 10:04 to 10:23 on 27 November; reader comparisons taken in that
+window were measured again afterwards (the core and engine numbers are CPU work and unaffected). During the
 runs below idle CPU was 75-87% and the load average 5-13; other agents' compiles still ran
 during some windows. See "How noisy" for what that does to each metric.
 
@@ -380,6 +399,71 @@ Every file opened and rendered; none crashed, hung or hit a budget (no `truncate
   [2026 macOS scrolling regression in Chrome 146](https://issuetracker.google.com/issues/499717573).
   The engine benchmark measured PDFium at 1.4-2.1 s for the USGS map's first page.
 - **MuPDF** draws the hidden map layers too and took 2.9 s on the USGS map in the engine benchmark.
+
+
+## Where we lose, and the bottlenecks behind it
+
+Ranked by how much they cost the user, with the evidence. Profiles are Time Profiler traces
+(`bench/tools/profile.sh`, summarised by `bench/tools/xctrace_top.py`); raw files in
+`out/bench/diag/`.
+
+1. **Memory explodes on pages with mesh shadings (3.5-5.3 GB).** Tisséo map: 3.5 GB at rest,
+   4.6-5.3 GB peak in the app; USGS SIM 3267: 3.6 GB peak; Preview and Chrome stay under 0.9 GB on
+   both. In the core alone, *one* whole-page render of the Tisséo map at 607×643 px peaks at
+   2.0 GB, at 3568×3780 px 2.1 GB: memory does not depend on output size. The profile of that render:
+   90% of the time under `ShadingPattern::encode`, in hayro-interpret's
+   `TensorProductPatch::to_triangles` (26%), `SmallVec::clone` of the triangles (23%),
+   `encode::sample_triangles` (20%) and `TensorProductPatch::interpolate` (16%). The page has no
+   raster images, but 37 shadings, 339 transparency groups and 17 soft masks. Each mesh patch is
+   tessellated at a fixed density on every render, never cached, and these pages get **no display
+   list** (`list_mb 0`: soft masks are not recorded), so every 512 px tile re-interprets the whole
+   page (0.7-0.8 s each) and the app's eight workers do it at once. What would fix it: tessellate
+   to the device resolution of the tile, cache the tessellation per shading object, record soft
+   masks and mesh shadings into display lists, and let one worker interpret a page that cannot be
+   listed while the others wait.
+2. **Open time and first-page time grow with page count.** `HayroBackend::open` builds every page
+   object and reads every page's size before returning: 9 ms for 1,310 pages, 60 ms for 9,277,
+   178 ms for the Intel SDM (5,057), **489 ms for the Arm manual (17,150)**, 332 ms when the xref
+   must be rebuilt. CoreGraphics opens the Arm manual and draws its first page in 25 ms, PDFKit in
+   38 ms (ours 111 ms in that run); its peak footprint is 72-88 MB against our 185 MB. Fix: read the
+   page tree lazily (the page count is in the root; sizes on demand, or from the leaves of the
+   first screen), and keep the rest off the open path.
+3. **Zoom re-interprets the page at every new scale.** The first tile at a new scale records the
+   page's display list at that scale: 1-7 ms on text pages where PDFium, CoreGraphics and PDFKit
+   draw the same 8x tile in 0.1-0.7 ms, and 86-108 ms on the USGS map where PDFium takes 5.3 ms
+   (it keeps the parsed page and culls). In the app this is 138-185 ms to sharp on maps (bar:
+   100 ms). Fix: a scale-independent list (page space, transformed at replay), recorded once per
+   page.
+4. **Startup is Rune's window path.** Launch to first page on screen is 111-121 ms; the page is
+   ready ~15 ms before the window is on screen. Rune's marks: native window creation 49-52 ms
+   (`window.create` → `window.native`), the first frame's GPU work 23-44 ms, then the window is
+   ordered in; frames drawn before that are reported unpresented by Metal. The reader's own work
+   (open, plan, first tile) finishes by 50 ms. Fix belongs in Rune: create the native window and
+   GPU surface earlier (in parallel with `init`), and present the first content frame as the
+   window appears rather than one frame later. We are still 3-21× faster than the other readers.
+5. **Search does a full pass per query, on one thread, from page 1, keeping nothing.** 1.0 s on
+   1,310 pages, 2.2-2.6 s on 3,120, 14.3 s on the Arm manual, the same again for a repeat or a
+   new keystroke; the first hit from the middle of the document waits for every page before it
+   (840 ms on the spec at page 900). PDFKit is 3× slower the first time but repeats in 12-163 ms;
+   it pays 1.2-6.9 GB for that. The CLI already parallelises (242 ms vs 1,016 ms). Searching the
+   Arm manual grows our process to 966 MB (caches filled while extracting every page). Fix:
+   extract in parallel, keep a compact per-document text index (strings only, a few MB per
+   thousand pages) after the first pass, search outward from the current page, refine a longer
+   query within the previous hits. (A search index is being built on the `search` branch;
+   `--suite search_huge` measures it as soon as it is merged here.)
+6. **Memory on small documents and scans is above Preview's.** Paper 312 MB at rest vs 225 MB,
+   Codex Gigas 439 vs 140 MB, peaks 636 and 904 MB; an empty window is 55 MB. Each shown tile
+   exists up to four times (core cache, `Pixels`, Rune's CPU atlas, the GPU texture), prefetch fills
+   the 256 MB render budget, and OCR loads Vision's models for image pages. The
+   `vmmap` breakdowns in `out/bench/diag/` split it by region.
+7. **Closing tabs keeps the memory.** Six tabs closed: 723 MB against 55 MB for an empty window.
+   `close_tab` clears the shown tiles and the renderer's cache, but a document's display lists and
+   caches go only when the last `Document` clone drops, and background holders (text prefetch, OCR,
+   queued jobs) keep clones. Fix: drop every holder on close and call `forget_lists` explicitly.
+8. **Scrolling drops frames that the CPU does not explain.** 6-7 dropped frames per 2 s fling at
+   60 Hz with frame CPU p95 7.1 ms: the drops line up with frames that upload new tiles (the frame
+   logs in `out/bench/diag/` have per-frame update and encode times). Tile uploads go through
+   `Pixels` into Rune's atlas and then to the GPU in the frame that shows them.
 
 ## Scoreboard: us against the other readers
 
