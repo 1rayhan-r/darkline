@@ -5,7 +5,7 @@ C=corpus
 E=/Users/kmdr/workspace/pdf-reader-engines/bench/engines/corpus
 OUT=${1:-/tmp/gpu-fid-all.jsonl}
 : > $OUT
-run() { f=$1; p=$2; $B fidelity --scale 2 --pages $p --out /tmp/gpu-fid-all "$f" 2>/dev/null >> $OUT || echo "{\"file\":\"$f\",\"error\":true}" >> $OUT; }
+run() { f=$1; p=$2; $B fidelity ${GPU_BENCH_FLAGS:-} --scale 2 --pages $p --out /tmp/gpu-fid-all "$f" 2>/dev/null >> $OUT || echo "{\"file\":\"$f\",\"error\":true}" >> $OUT; }
 run $C/attention.pdf 1-15
 run $C/f1040.pdf 1-2
 run $C/udhr_chn.pdf 1-3

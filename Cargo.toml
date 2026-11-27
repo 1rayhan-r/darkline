@@ -37,11 +37,11 @@ hayro-syntax = { path = "vendor/hayro-syntax" }
 # GPU buffers sized per frame, with the GPU's use read back (vendor/README.md); used only by
 # the optional reader-render-gpu.
 vello = { path = "vendor/vello" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }

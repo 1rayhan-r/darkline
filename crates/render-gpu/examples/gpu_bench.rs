@@ -25,7 +25,7 @@ fn files(a: &[String]) -> Vec<String> {
     let mut out = vec![];
     let mut i = 2;
     while i < a.len() {
-        if a[i] == "--bitmap-glyphs" { i += 1; } else if a[i].starts_with("--") { i += 2; } else { out.push(a[i].clone()); i += 1; }
+        if a[i] == "--bitmap-glyphs" || a[i] == "--native" { i += 1; } else if a[i].starts_with("--") { i += 2; } else { out.push(a[i].clone()); i += 1; }
     }
     out
 }
@@ -37,10 +37,20 @@ fn save(path: &str, w: u32, h: u32, d: &[u8]) {
     e.write_header().unwrap().write_image_data(d).unwrap();
 }
 
+/// `--native`: Rune's native Metal backend (what the app draws with on macOS); else wgpu's.
+fn device(a: &[String]) -> reader_core::Result<Gpu> {
+    #[cfg(target_os = "macos")]
+    if a.iter().any(|x| x == "--native") {
+        return Gpu::from_instance(rune_gpu::metal::instance());
+    }
+    let _ = a;
+    Gpu::headless()
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let t = Instant::now();
-    let gpu = Gpu::headless().expect("gpu");
+    let gpu = device(&a).expect("gpu");
     let mut r = Renderer::new(&gpu.device).expect("renderer");
     eprintln!("adapter {}, device + renderer {:.0} ms", gpu.adapter, ms(t));
     match a.get(1).map(String::as_str) {

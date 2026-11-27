@@ -41,7 +41,12 @@ pub struct Gpu {
 impl Gpu {
     /// A device of the system's default adapter, with no window (CLI, tests, benchmarks).
     pub fn headless() -> Result<Self> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        Self::from_instance(wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()))
+    }
+
+    /// A device of `instance`'s default adapter (a host's own wgpu instance, e.g. Rune's native
+    /// Metal one in benchmarks).
+    pub fn from_instance(instance: wgpu::Instance) -> Result<Self> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             ..Default::default()
