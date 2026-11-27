@@ -89,7 +89,7 @@ pub fn start(session_on: bool) {
                 id: next,
                 path: t.path.clone(),
                 fit: Fit::parse(&t.fit),
-                restore: Some(Restore { page: t.page, page_offset: t.page_offset, zoom: t.zoom }),
+                restore: Some(t.restore()),
                 started: false,
             });
             next += 1;
@@ -138,10 +138,18 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
         // the UI does the same, and both re-lay out when the exact sizes arrive below.
         let anchor: Vec<usize> = restore.map(|r| r.page).into_iter().collect();
         let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
-        let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, viewport, scale);
+        // A restored spread or grid as the tab will show it (the file's hints read only then).
+        let arrange = match restore.filter(|r| r.per_row > 1) {
+            Some(r) => {
+                let info = doc.info();
+                crate::layout::Arrange { per_row: r.per_row, cover: r.cover.unwrap_or(info.cover_alone()), r2l: r.r2l.unwrap_or(info.right_to_left()) }
+            }
+            None => crate::layout::Arrange::default(),
+        };
+        let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, arrange, viewport, scale);
         // With the GPU on, previews only: the GPU draws the pages (CPU tiles come later only if
-        // its pipelines aren't ready); record their display lists meanwhile.
-        if crate::gpu::enabled() {
+        // its pipelines aren't ready); record their display lists meanwhile. Not the grid's.
+        if crate::gpu::enabled() && !arrange.grid() {
             let plan = crate::tiles::plan_with(doc, &layout, scroll, viewport, scale, &|_| true);
             renderer.want(plan.jobs);
             crate::gpu::prerecord(doc, plan.vis, layout.zoom * scale);

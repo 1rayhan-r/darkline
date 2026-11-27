@@ -7,7 +7,7 @@
 //! (`open_url`), its address shown in a pill while the pointer is over it.
 
 use crate::app::App;
-use crate::layout::Layout;
+use crate::layout::{Arrange, Layout};
 use crate::tab::{Fit, Tab};
 use reader_core::{LinkTarget, PageLink};
 use rune::{PointerButton, PointerEvent, Tx};
@@ -25,12 +25,15 @@ pub struct Spot {
     pub at: [f32; 2],
     pub zoom: f32,
     pub fit: Fit,
+    /// Pages per row and the spread's options: going back from a page opened in the grid shows
+    /// the grid.
+    pub arrange: Arrange,
 }
 
 impl Spot {
     /// The same view, within a point on screen.
     fn near(&self, o: &Spot) -> bool {
-        self.page == o.page && self.fit == o.fit && (self.zoom - o.zoom).abs() < 1e-3 && (0..2).all(|i| ((self.at[i] - o.at[i]) * self.zoom).abs() < 1.0)
+        self.page == o.page && self.fit == o.fit && self.arrange == o.arrange && (self.zoom - o.zoom).abs() < 1e-3 && (0..2).all(|i| ((self.at[i] - o.at[i]) * self.zoom).abs() < 1.0)
     }
 }
 
@@ -111,7 +114,7 @@ impl Tab {
             return None;
         }
         let page = l.page_at(self.scroll[1]);
-        Some(Spot { page, at: [(self.scroll[0] - l.lefts[page]) / l.zoom, (self.scroll[1] - l.tops[page]) / l.zoom], zoom: l.zoom, fit: self.fit })
+        Some(Spot { page, at: [(self.scroll[0] - l.lefts[page]) / l.zoom, (self.scroll[1] - l.tops[page]) / l.zoom], zoom: l.zoom, fit: self.fit, arrange: l.arrange })
     }
 
     /// Back to view `to`: its zoom (a fit worked out again for the window now), then where it was.
@@ -125,9 +128,15 @@ impl Tab {
             f => self.fit_zoom(f, viewport).unwrap_or(to.zoom),
         };
         self.fit = to.fit;
-        if (zoom - self.layout.zoom).abs() > 1e-4 {
-            self.layout = Layout::new(self.layout.sizes.clone(), zoom, viewport, scale);
+        let from = self.layout.arrange;
+        if to.arrange.grid() && !from.grid() {
+            self.back = Some((from, self.layout.zoom, self.fit));
         }
+        if (zoom - self.layout.zoom).abs() > 1e-4 || to.arrange != from {
+            self.layout = Layout::arranged(self.layout.sizes.clone(), zoom, viewport, scale, to.arrange);
+        }
+        // The grid rings the page in view.
+        self.current = None;
         let l = &self.layout;
         self.scroll = [l.lefts[page] + to.at[0] * l.zoom, l.tops[page] + to.at[1] * l.zoom];
         self.apply_scroll(viewport, scale);
@@ -267,7 +276,7 @@ mod tests {
     use super::*;
 
     fn at(page: usize, y: f32) -> Spot {
-        Spot { page, at: [0.0, y], zoom: 1.5, fit: Fit::Width }
+        Spot { page, at: [0.0, y], zoom: 1.5, fit: Fit::Width, arrange: Arrange::default() }
     }
 
     #[test]
@@ -297,6 +306,9 @@ mod tests {
         assert_eq!(h.back.len(), 1);
         h.push(Spot { zoom: 2.0, ..at(1, 0.0) });
         assert_eq!(h.back.len(), 2, "another zoom is another place");
+        h.push(Spot { arrange: Arrange { per_row: 4, ..Arrange::default() }, ..at(1, 0.0) });
+        assert_eq!(h.back.len(), 3, "the grid is another place");
+        h.back.pop_back();
         for i in 0..250 {
             h.push(at(i, 0.0));
         }

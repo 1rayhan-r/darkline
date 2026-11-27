@@ -92,6 +92,9 @@ pub struct Summary {
     pub page_layout: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page_mode: Option<String>,
+    /// The order pages are read in: `/ViewerPreferences /Direction`, `L2R` or `R2L`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
     pub fonts: usize,
     /// Distinct image objects referenced from page resources.
     pub images: usize,
@@ -255,6 +258,7 @@ impl Inspector {
             lang: cat.as_ref().and_then(|c| text(c, b"Lang")),
             page_layout: cat.as_ref().and_then(|c| name(c, b"PageLayout")),
             page_mode: cat.as_ref().and_then(|c| name(c, b"PageMode")),
+            direction: cat.as_ref().and_then(|c| c.get::<Dict<'_>>(b"ViewerPreferences")).and_then(|v| name(&v, b"Direction")),
             fonts: res.fonts,
             images: res.images,
             links: annotation_types.get("Link").copied().unwrap_or(0),

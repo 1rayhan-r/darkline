@@ -81,6 +81,28 @@ pub fn sync(s: &mut App, doc: &Document) -> bool {
     changed
 }
 
+/// A page picked in the grid, as a press on its thumbnail picks it: alone, or ⌘ to add or take
+/// away, ⇧ for the run from the last one. It becomes the grid's current page.
+pub fn pick(s: &mut App, i: usize, mods: rune::Mods) {
+    let Some(tab) = s.tab_mut() else { return };
+    let sel = &mut tab.edit.selected;
+    if mods.cmd {
+        if !sel.remove(&i) {
+            sel.insert(i);
+        }
+        tab.edit.anchor = Some(i);
+    } else if mods.shift {
+        let a = tab.edit.anchor.unwrap_or(i);
+        *sel = (a.min(i)..=a.max(i)).collect();
+    } else {
+        *sel = [i].into();
+        tab.edit.anchor = Some(i);
+    }
+    tab.current = Some(i);
+    // The ring, the thumbnails' and the page field follow at once.
+    tab.vis.current = i;
+}
+
 /// Click selects (and shows the page), ⌘-click and ⇧-click add; a drag moves the selected pages.
 fn on_drag(s: &mut App, i: usize, d: &mut Drag, mods: rune::Mods) {
     // The keys held at the press decide, whatever is held at the release.

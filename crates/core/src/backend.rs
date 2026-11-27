@@ -29,6 +29,23 @@ pub struct DocInfo {
     /// `"1.7"`, `"2.0"`...
     pub pdf_version: String,
     pub encrypted: bool,
+    /// The catalog's `/PageLayout` (`"SinglePage"`, `"TwoPageRight"`...): how the file asks to be
+    /// shown.
+    pub page_layout: Option<String>,
+    /// `/ViewerPreferences /Direction`: `"L2R"` or `"R2L"`, the order pages are read in.
+    pub direction: Option<String>,
+}
+
+impl DocInfo {
+    /// Two pages side by side with page 1 alone, as the file asks (`/PageLayout TwoPageRight`
+    /// or `TwoColumnRight`).
+    pub fn cover_alone(&self) -> bool {
+        matches!(self.page_layout.as_deref(), Some("TwoPageRight" | "TwoColumnRight"))
+    }
+    /// Pages read right to left (`/Direction /R2L`).
+    pub fn right_to_left(&self) -> bool {
+        self.direction.as_deref() == Some("R2L")
+    }
 }
 
 /// One glyph as the engine positioned it, in content-stream order.

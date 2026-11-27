@@ -8,43 +8,118 @@ use std::sync::Arc;
 pub const GAP: f32 = 12.0;
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 16.0;
+/// Under each page of the grid, its number in `ty.small` (docs/design.md).
+pub const LABEL: f32 = 18.0;
+
+/// How the pages are set out: pages per row (1, a column; 2, a spread; 4 to 16, a grid), page 1
+/// alone on the right of the first spread (`cover`), and rows read right to left (`r2l`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Arrange {
+    pub per_row: u8,
+    pub cover: bool,
+    pub r2l: bool,
+}
+
+impl Default for Arrange {
+    fn default() -> Self {
+        Self { per_row: 1, cover: false, r2l: false }
+    }
+}
+
+impl Arrange {
+    /// The steps, like the zoom levels of Photos' grid.
+    pub const COUNTS: [u8; 5] = [1, 2, 4, 8, 16];
+
+    pub fn grid(self) -> bool {
+        self.per_row >= 4
+    }
+}
+
+/// The zoom at which `n` columns of pages `max_w` wide fill `width` (the grid's).
+pub fn grid_zoom(max_w: f32, width: f32, n: usize) -> f32 {
+    ((width - (n + 1) as f32 * GAP) / (n as f32 * max_w.max(1.0))).max(0.005)
+}
 
 #[derive(Clone, Default)]
 pub struct Layout {
     pub zoom: f32,
+    pub arrange: Arrange,
+    /// The display scale it was laid out for.
+    pub scale: f32,
     pub sizes: Arc<Vec<Size>>,
     pub tops: Vec<f32>,
-    pub bottoms: Vec<f32>,
     pub lefts: Vec<f32>,
+    /// Each page's row, top to bottom (its label included): equal along a row, and never
+    /// decreasing, so the pages in a band are found by binary search whatever the arrangement.
+    pub row_tops: Vec<f32>,
+    pub row_bottoms: Vec<f32>,
     /// The scrollable content's size in view points.
     pub width: f32,
     pub height: f32,
 }
 
 impl Layout {
-    /// Pages centred in `viewport`, each edge on a device pixel at `scale`. An axis scrolls only
-    /// where the pages overflow the view: the margins around them give way first (`GAP` once
-    /// they overflow by twice that), and on an axis they fit they sit in the middle, as PDFKit's.
+    /// One column (`arranged` with the default).
     pub fn new(sizes: Arc<Vec<Size>>, zoom: f32, viewport: [f32; 2], scale: f32) -> Self {
+        Self::arranged(sizes, zoom, viewport, scale, Arrange::default())
+    }
+
+    /// Pages in rows of `a.per_row`, centred in `viewport`, each edge on a device pixel at
+    /// `scale`. An axis scrolls only where the pages overflow the view: the margins around them
+    /// give way first (`GAP` once they overflow by twice that), and on an axis they fit they sit
+    /// in the middle, as PDFKit's. A spread's pages meet at the spine, `GAP` apart; a grid's are
+    /// centred in equal cells that fill the width (its `zoom` is the grid's own), each with its
+    /// number under it.
+    pub fn arranged(sizes: Arc<Vec<Size>>, zoom: f32, viewport: [f32; 2], scale: f32, a: Arrange) -> Self {
         let snap = |v: f32| (v * scale).round() / scale;
+        let n = a.per_row.max(1) as usize;
+        let max_w = sizes.iter().map(|s| s.w).fold(0.0, f32::max);
+        let zoom = if a.grid() { grid_zoom(max_w, viewport[0], n) } else { zoom };
         // Tiles render at a scale quantised to 1/256 (`TileKey::quantize`); a zoom on the same
         // grid draws them one device pixel per pixel, so nothing is resampled.
         let zoom = reader_core::TileKey::quantize(zoom * scale) as f32 / 256.0 / scale;
-        let max_w = sizes.iter().map(|s| s.w).fold(0.0, f32::max) * zoom;
-        let pages_h = sizes.iter().map(|s| s.h * zoom).sum::<f32>() + GAP * sizes.len().saturating_sub(1) as f32;
+        let label = if a.grid() { LABEL } else { 0.0 };
+        let cover = a.cover && n == 2;
+        // The rows as page ranges: page 1 alone first for a cover, then `n` at a time.
+        let first = if cover { 1.min(sizes.len()) } else { 0 };
+        let rows = (first > 0).then_some(0..first).into_iter().chain((first..sizes.len()).step_by(n).map(|s| s..(s + n).min(sizes.len())));
+        let row_h = |r: &Range<usize>| sizes[r.clone()].iter().map(|s| s.h).fold(0.0, f32::max) * zoom + label;
+        let (cell, count) = (max_w * zoom, rows.clone().count());
+        let row_w = n as f32 * cell + (n - 1) as f32 * GAP;
+        let pages_h = rows.clone().map(|r| row_h(&r)).sum::<f32>() + GAP * count.saturating_sub(1) as f32;
         let margin = |pages: f32, view: f32| ((pages - view) * 0.5).clamp(0.0, GAP);
-        let width = viewport[0].max(max_w + 2.0 * margin(max_w, viewport[0]));
+        let width = viewport[0].max(row_w + 2.0 * margin(row_w, viewport[0]));
         let height = viewport[1].max(pages_h + 2.0 * margin(pages_h, viewport[1]));
-        let (mut tops, mut bottoms, mut lefts) = (Vec::with_capacity(sizes.len()), Vec::with_capacity(sizes.len()), Vec::with_capacity(sizes.len()));
+        let x0 = (width - row_w) * 0.5;
+        let len = sizes.len();
+        let (mut tops, mut lefts) = (Vec::with_capacity(len), Vec::with_capacity(len));
+        let (mut row_tops, mut row_bottoms) = (Vec::with_capacity(len), Vec::with_capacity(len));
         let mut y = (height - pages_h) * 0.5;
-        for s in sizes.iter() {
-            let top = snap(y);
-            tops.push(top);
-            bottoms.push(top + s.h * zoom);
-            lefts.push(snap((width - s.w * zoom) * 0.5));
-            y = top + s.h * zoom + GAP;
+        for r in rows {
+            let (top, h) = (snap(y), row_h(&r));
+            // The cover sits in the second cell, beside the spine.
+            let skip = if cover && r.start == 0 { 1 } else { 0 };
+            for (k, i) in r.clone().enumerate() {
+                let (pw, ph) = (sizes[i].w * zoom, sizes[i].h * zoom);
+                let slot = k + skip;
+                let col = if a.r2l { n - 1 - slot } else { slot };
+                let cx = x0 + col as f32 * (cell + GAP);
+                let left = match n {
+                    1 => (width - pw) * 0.5,
+                    // A spread's pages meet at the spine.
+                    2 if col == 0 => cx + cell - pw,
+                    2 => cx,
+                    _ => cx + (cell - pw) * 0.5,
+                };
+                let t = snap(top + (h - label - ph) * 0.5);
+                tops.push(t);
+                lefts.push(snap(left));
+                row_tops.push(top);
+                row_bottoms.push(top + h);
+            }
+            y = top + h + GAP;
         }
-        Self { zoom, sizes, tops, bottoms, lefts, width, height }
+        Self { zoom, arrange: a, scale, sizes, tops, lefts, row_tops, row_bottoms, width, height }
     }
 
     pub fn len(&self) -> usize {
@@ -56,25 +131,44 @@ impl Layout {
         Rect::from_xywh(self.lefts[i], self.tops[i], s.w * self.zoom, s.h * self.zoom)
     }
 
-    /// Pages that intersect the band `y0..y1`.
+    /// Pages whose rows intersect the band `y0..y1`.
     pub fn range(&self, y0: f32, y1: f32) -> Range<usize> {
-        let first = self.bottoms.partition_point(|b| *b <= y0);
-        let last = self.tops.partition_point(|t| *t < y1);
+        let first = self.row_bottoms.partition_point(|b| *b <= y0);
+        let last = self.row_tops.partition_point(|t| *t < y1);
         first..last.max(first)
     }
 
-    /// The page at height `y`, the nearer one in a gap.
+    /// A page in the row at height `y` (its last), the nearer row in a gap.
     pub fn page_at(&self, y: f32) -> usize {
         if self.tops.is_empty() {
             return 0;
         }
-        let i = self.tops.partition_point(|t| *t <= y).saturating_sub(1);
-        if i + 1 < self.len() && y > (self.bottoms[i] + self.tops[i + 1]) * 0.5 { i + 1 } else { i }
+        let i = self.row_tops.partition_point(|t| *t <= y).saturating_sub(1);
+        if i + 1 < self.len() && y > (self.row_bottoms[i] + self.row_tops[i + 1]) * 0.5 { i + 1 } else { i }
+    }
+
+    /// The pages of `i`'s row.
+    pub fn row_of(&self, i: usize) -> Range<usize> {
+        let t = self.row_tops[i];
+        self.row_tops.partition_point(|r| *r < t)..self.row_tops.partition_point(|r| *r <= t)
+    }
+
+    /// The page at content point `w`: in its row, the one nearest across.
+    pub fn page_at_point(&self, w: Point) -> usize {
+        let i = self.page_at(w.y);
+        if self.arrange.per_row <= 1 || self.tops.is_empty() {
+            return i;
+        }
+        let off = |j: &usize| {
+            let (x0, x1) = (self.lefts[*j], self.lefts[*j] + self.sizes[*j].w * self.zoom);
+            (x0 - w.x).max(w.x - x1).max(0.0)
+        };
+        self.row_of(i).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(i)
     }
 
     /// A content point as a page and a page-space point.
     pub fn to_page(&self, w: Point) -> (usize, Point) {
-        let i = self.page_at(w.y);
+        let i = self.page_at_point(w);
         (i, Point::new((w.x - self.lefts[i]) / self.zoom, (w.y - self.tops[i]) / self.zoom))
     }
 
@@ -116,5 +210,43 @@ mod tests {
         // 4 pt wider: margins of 2, so 8 pt to scroll; 24 pt or more wider: the full GAP.
         assert_eq!(Layout::new(sizes.clone(), 1.0, [596.0, 500.0], 2.0).width, 604.0);
         assert_eq!(Layout::new(sizes, 1.0, [500.0, 500.0], 2.0).width, 624.0);
+    }
+
+    fn spread(cover: bool, r2l: bool) -> Layout {
+        let sizes = Arc::new(vec![Size::new(500.0, 800.0); 5]);
+        Layout::arranged(sizes, 0.5, [1000.0, 600.0], 2.0, Arrange { per_row: 2, cover, r2l })
+    }
+
+    #[test]
+    fn a_spread_meets_at_the_spine_and_the_cover_sits_alone_on_the_right() {
+        // Two cells of 250 and the spine's 12 make 512, centred in 1000: 244..494, 506..756.
+        let l = spread(false, false);
+        assert_eq!((l.lefts[0], l.lefts[1], l.lefts[2]), (244.0, 506.0, 244.0));
+        assert_eq!(l.tops[0], l.tops[1]);
+        assert_eq!((l.range(0.0, 100.0), l.range(500.0, 520.0)), (0..2, 2..4));
+        let l = spread(true, false);
+        assert_eq!((l.lefts[0], l.lefts[1], l.lefts[2]), (506.0, 244.0, 506.0));
+        assert_eq!((l.row_of(0), l.row_of(2)), (0..1, 1..3));
+        // Right to left: page 1 on the right, the cover on the left.
+        assert_eq!((spread(false, true).lefts[0], spread(true, true).lefts[0]), (506.0, 244.0));
+    }
+
+    #[test]
+    fn a_grid_fills_the_width_and_finds_pages_across_its_rows() {
+        let sizes = Arc::new(vec![Size::new(600.0, 800.0); 10]);
+        let l = Layout::arranged(sizes, 3.0, [1000.0, 700.0], 2.0, Arrange { per_row: 4, cover: true, r2l: false });
+        // Its own zoom (four columns and five gaps fill 1000), no cover, no sideways scrolling.
+        assert!((l.zoom - (1000.0 - 60.0) / 2400.0).abs() < 0.005, "{}", l.zoom);
+        assert_eq!(l.width, 1000.0);
+        assert_eq!((l.row_of(0), l.row_of(5), l.row_of(9)), (0..4, 4..8, 8..10));
+        // Each row holds its pages and their numbers.
+        assert_eq!(l.row_bottoms[0] - l.row_tops[0], 800.0 * l.zoom + LABEL);
+        let p6 = l.page_rect(6);
+        assert_eq!(l.page_at_point(Point::new(p6.x0 + 3.0, p6.y0 + 3.0)), 6);
+        let (p, pt) = l.to_page(Point::new(p6.x1 - 1.0, p6.y0 + 10.0));
+        assert_eq!((p, l.to_view(p, pt).x), (6, p6.x1 - 1.0));
+        // Right to left mirrors the columns.
+        let r = Layout::arranged(l.sizes.clone(), 1.0, [1000.0, 700.0], 2.0, Arrange { per_row: 4, cover: false, r2l: true });
+        assert_eq!((r.lefts[0], r.lefts[3]), (l.lefts[3], l.lefts[0]));
     }
 }

@@ -30,6 +30,10 @@ pub struct Entry {
     enabled: Option<fn(&App) -> bool>,
 }
 
+/// Single Page, Two Pages and Page Grid: ⌃⌘1–3 on macOS; Ctrl+Shift+1–3 elsewhere, where
+/// Ctrl+Alt+2 and 3 are the sidebar's.
+const LAYOUT_KEYS: [&str; 3] = if cfg!(target_os = "macos") { ["ctrl+mod+1", "ctrl+mod+2", "ctrl+mod+3"] } else { ["mod+shift+1", "mod+shift+2", "mod+shift+3"] };
+
 /// The menus in the order the pop-up shows them.
 const MENUS: [&str; 5] = ["File", "Edit", "View", "Bookmarks", "Window"];
 
@@ -156,6 +160,12 @@ fn table() -> Vec<Entry> {
         separator("View"),
         item("View", "Fit Width", "mod+0", |s, _| s.fit(Fit::Width)),
         item("View", "Fit Page", "mod+alt+0", |s, _| s.fit(Fit::Page)),
+        separator("View"),
+        item("View", "Single Page", LAYOUT_KEYS[0], |s, _| crate::arrange::set(s, 1)).tool("single-page", &crate::arrange::SINGLE),
+        item("View", "Two Pages", LAYOUT_KEYS[1], |s, _| crate::arrange::set(s, 2)).tool("two-pages", &crate::arrange::TWO),
+        item("View", "Page Grid", LAYOUT_KEYS[2], |s, _| crate::arrange::set(s, crate::arrange::per_row(s).max(4))).tool("page-grid", &crate::arrange::GRID),
+        plain("View", "Cover Page Alone", |s, _| crate::arrange::toggle_cover(s)).tool("cover-page", &crate::arrange::COVER),
+        plain("View", "Right to Left", |s, _| crate::arrange::toggle_r2l(s)).tool("right-to-left", &crate::arrange::R2L),
         separator("View"),
         item("View", "Go to Page…", "mod+alt+g", crate::keys::open_goto),
         item("View", "Back", if cfg!(target_os = "macos") { "mod+bracketleft" } else { "alt+left" }, |s, _| crate::nav::back(s)).tool("back", &ic::ARROW_LEFT).when(crate::nav::can_back),

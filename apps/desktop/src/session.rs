@@ -14,6 +14,29 @@ pub struct SavedTab {
     pub zoom: f32,
     /// `"width"`, `"page"` or `"none"`.
     pub fit: String,
+    /// Pages per row (1, 2, 4, 8 or 16), and the spread options the reader chose (unset: as
+    /// the file asks).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub per_row: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r2l: Option<bool>,
+}
+
+fn one() -> u8 {
+    1
+}
+
+fn is_one(n: &u8) -> bool {
+    *n == 1
+}
+
+impl SavedTab {
+    pub fn restore(&self) -> crate::tab::Restore {
+        let per_row = if crate::layout::Arrange::COUNTS.contains(&self.per_row) { self.per_row } else { 1 };
+        crate::tab::Restore { page: self.page, page_offset: self.page_offset, zoom: self.zoom, per_row, cover: self.cover, r2l: self.r2l }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -67,5 +90,23 @@ pub fn save(state_dir: &Path, s: &Session) -> std::io::Result<()> {
 pub fn save_or_log(state_dir: &Path, s: &Session) {
     if let Err(e) = save(state_dir, s) {
         tracing::warn!("can't save the session in {}: {e}", state_dir.display());
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn pages_per_row_and_the_spread_options_come_back_and_single_saves_as_before() {
+        let one = SavedTab { path: "a.pdf".into(), page: 3, zoom: 1.0, fit: "width".into(), per_row: 1, ..Default::default() };
+        let json = serde_json::to_string(&one).unwrap();
+        assert!(!json.contains("per_row") && !json.contains("cover"), "{json}");
+        let old: SavedTab = serde_json::from_str(r#"{"path":"a.pdf","page":3,"page_offset":0.0,"zoom":1.0,"fit":"width"}"#).unwrap();
+        assert_eq!(old.restore().per_row, 1);
+        let grid = SavedTab { per_row: 8, r2l: Some(true), ..one };
+        let back: SavedTab = serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
+        assert_eq!((back.restore().per_row, back.restore().cover, back.restore().r2l), (8, None, Some(true)));
+        assert_eq!(SavedTab { per_row: 3, ..back }.restore().per_row, 1);
     }
 }

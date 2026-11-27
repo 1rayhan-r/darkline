@@ -3,6 +3,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod arrange;
 mod boot;
 mod brand;
 mod chrome;
@@ -74,6 +75,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .build(k, &mut layer);
     }
     edit::markup::layers(s, k, &mut layer);
+    arrange::layers(s, k, &mut layer);
     edit::redact::dialog(s, k, &mut layer);
     edit::dialogs(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);

@@ -1,7 +1,7 @@
 //! One open document: its camera (zoom, scroll, pinch), selection, search and outline.
 
-use crate::layout::{GAP, Layout, MAX_ZOOM, MIN_ZOOM};
-use reader_core::{CancelToken, Document, FindProgress, PageMatches, Point, SearchHit, Selection};
+use crate::layout::{Arrange, GAP, Layout, MAX_ZOOM, MIN_ZOOM};
+use reader_core::{CancelToken, Document, FindProgress, PageMatches, Point, Rect, SearchHit, Selection};
 use rune::{GesturePhase, Live, Spring, WheelEvent};
 use std::path::PathBuf;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -18,6 +18,19 @@ const BOUNCE: f32 = 6.0;
 const BOUNCE_HOLD: Duration = Duration::from_millis(50);
 /// A pause that ends a gesture from a device without phases (most trackpads off macOS).
 const IDLE: Duration = Duration::from_millis(100);
+/// The spring pages move on when the layout changes (docs/design.md: `.35/0`).
+pub const MOVE: Spring = Spring::new(0.35, 0.0);
+
+/// A page on screen moving to its place in a new layout (`Tab::rearrange`): it's drawn at its
+/// new place, its live offset and scale starting where it was and springing to rest; a page
+/// that wasn't on screen fades in. Released a frame after the view that binds them.
+pub struct Flip {
+    pub offset: Live<[f32; 2]>,
+    pub scale: Live<f32>,
+    pub opacity: Live<f32>,
+    /// Where it started (offset, scale), for picking it up mid-flight.
+    from: ([f32; 2], f32),
+}
 
 /// Where a trackpad gesture is (`Tab::wheel`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -163,6 +176,10 @@ pub struct Restore {
     pub page: usize,
     pub page_offset: f32,
     pub zoom: f32,
+    /// Pages per row, and the spread options the reader chose (unset: as the file asks).
+    pub per_row: u8,
+    pub cover: Option<bool>,
+    pub r2l: Option<bool>,
 }
 
 /// The parts of the view that, when they change, need the view rebuilt (rather than only the
@@ -177,11 +194,12 @@ pub struct VisKey {
 
 /// The layout and scroll a freshly opened document starts at: a saved position, or the top at
 /// the fit zoom.
-pub fn initial_view(sizes: std::sync::Arc<Vec<reader_core::Size>>, fit: Fit, restore: Option<Restore>, viewport: [f32; 2], scale: f32) -> (Layout, [f32; 2]) {
+pub fn initial_view(sizes: std::sync::Arc<Vec<reader_core::Size>>, fit: Fit, restore: Option<Restore>, arrange: Arrange, viewport: [f32; 2], scale: f32) -> (Layout, [f32; 2]) {
     let probe = Layout::new(sizes.clone(), 1.0, viewport, scale);
     let m = probe.max_page_size();
+    let cols = if arrange.per_row == 2 { 2.0 } else { 1.0 };
     let fit_zoom = |fit: Fit| {
-        let zw = (viewport[0] - 2.0 * GAP) / m.w.max(1.0);
+        let zw = (viewport[0] - (cols + 1.0) * GAP) / (cols * m.w.max(1.0));
         let zh = (viewport[1] - 2.0 * GAP) / m.h.max(1.0);
         match fit {
             Fit::Page => zw.min(zh),
@@ -192,7 +210,7 @@ pub fn initial_view(sizes: std::sync::Arc<Vec<reader_core::Size>>, fit: Fit, res
         Some(r) if fit == Fit::None => r.zoom,
         _ => fit_zoom(fit),
     };
-    let layout = Layout::new(sizes, zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale);
+    let layout = Layout::arranged(sizes, zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale, arrange);
     let mut scroll = [0.0, 0.0];
     if let Some(r) = restore
         && r.page < layout.len()
@@ -246,6 +264,21 @@ pub struct Tab {
     /// live offset shows it; `scroll` stays inside the content.
     pub over: [f32; 2],
     pub gesture: Gesture,
+    /// The spread options the reader chose, unset while they follow the file's `/PageLayout`
+    /// and `/Direction` (`hints`, read the first time a layout needs them).
+    pub cover: Option<bool>,
+    pub r2l: Option<bool>,
+    pub hints: Option<(bool, bool)>,
+    /// The grid's current page (ringed), while it's on screen; otherwise the one in view is.
+    pub current: Option<usize>,
+    /// The layout before the grid (with its zoom and fit), where opening a page goes back to.
+    pub back: Option<(Arrange, f32, Fit)>,
+    /// Pages moving to a new layout, `flip_first` onwards; released after `flip_arm` polls,
+    /// at `flip_at`.
+    pub flips: Vec<Flip>,
+    pub flip_first: usize,
+    pub flip_arm: u8,
+    pub flip_at: Option<Instant>,
     /// The overlay scroll bars' thumbs (vertical, horizontal) in the viewer's points, and how
     /// much they show.
     pub bars: [Live<[f32; 4]>; 2],
@@ -283,6 +316,15 @@ impl Tab {
             scale: Live::new(1.0),
             over: [0.0, 0.0],
             gesture: Gesture::Idle,
+            cover: None,
+            r2l: None,
+            hints: None,
+            current: None,
+            back: None,
+            flips: Vec::new(),
+            flip_first: 0,
+            flip_arm: 0,
+            flip_at: None,
             bars: [Live::new([0.0; 4]), Live::new([0.0; 4])],
             bars_shown: Live::new(0.0),
             selection: None,
@@ -304,11 +346,18 @@ impl Tab {
 
     /// The zoom a fit mode gives for a viewport.
     pub fn fit_zoom(&self, fit: Fit, viewport: [f32; 2]) -> Option<f32> {
+        self.fit_zoom_in(self.layout.arrange, fit, viewport)
+    }
+
+    /// The zoom a fit mode gives arranged as `a` (none in the grid, whose zoom is its own).
+    pub fn fit_zoom_in(&self, a: Arrange, fit: Fit, viewport: [f32; 2]) -> Option<f32> {
         let m = self.layout.max_page_size();
-        if m.w <= 0.0 || viewport[0] <= 0.0 {
+        if m.w <= 0.0 || viewport[0] <= 0.0 || a.grid() {
             return None;
         }
-        let zw = (viewport[0] - 2.0 * GAP) / m.w;
+        // A spread fits two pages and the spine between them across.
+        let cols = if a.per_row == 2 { 2.0 } else { 1.0 };
+        let zw = (viewport[0] - (cols + 1.0) * GAP) / (cols * m.w);
         let zh = (viewport[1] - 2.0 * GAP) / m.h;
         Some(match fit {
             Fit::Width => zw.min(4.0),
@@ -323,12 +372,12 @@ impl Tab {
     pub fn set_sizes(&mut self, sizes: std::sync::Arc<Vec<reader_core::Size>>, viewport: [f32; 2], scale: f32) {
         if sizes.len() != self.layout.len() && self.layout.len() != 0 {
             // The tree had fewer pages than its count promised: start from the top.
-            self.layout = Layout::new(sizes, self.layout.zoom.max(MIN_ZOOM), [viewport[0].max(1.0), viewport[1]], scale);
+            self.layout = Layout::arranged(sizes, self.layout.zoom.max(MIN_ZOOM), [viewport[0].max(1.0), viewport[1]], scale, self.layout.arrange);
             self.apply_scroll(viewport, scale);
             return;
         }
         if !self.placed {
-            self.layout = Layout::new(sizes, 1.0, [viewport[0].max(1.0), viewport[1]], scale);
+            self.layout = Layout::arranged(sizes, 1.0, [viewport[0].max(1.0), viewport[1]], scale, self.layout.arrange);
             return;
         }
         let l = &self.layout;
@@ -336,12 +385,12 @@ impl Tab {
         let p = l.tops.partition_point(|t| *t <= y).saturating_sub(1).min(l.len().saturating_sub(1));
         let frac = (y - l.tops[p]) / (l.sizes[p].h * l.zoom + GAP);
         let zoom = l.zoom;
-        self.layout = Layout::new(sizes, zoom, viewport, scale);
+        self.layout = Layout::arranged(sizes, zoom, viewport, scale, self.layout.arrange);
         if let Some(z) = self.fit_zoom(self.fit, viewport)
             && self.fit != Fit::None
             && (z - zoom).abs() > 1e-4
         {
-            self.layout = Layout::new(self.layout.sizes.clone(), z, viewport, scale);
+            self.layout = Layout::arranged(self.layout.sizes.clone(), z, viewport, scale, self.layout.arrange);
         }
         let l = &self.layout;
         self.scroll[1] = l.tops[p] + frac * (l.sizes[p].h * l.zoom + GAP);
@@ -475,7 +524,7 @@ impl Tab {
     pub fn pinched(&self, f: f32, off: [f32; 2], anchor: [f32; 2], viewport: [f32; 2], scale: f32) -> (Layout, [f32; 2], [f32; 2]) {
         let w = Point::new((anchor[0] - off[0]) / f, (anchor[1] - off[1]) / f + self.origin_y);
         let (page, pt) = self.layout.to_page(w);
-        let layout = Layout::new(self.layout.sizes.clone(), (self.layout.zoom * f).clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale);
+        let layout = Layout::arranged(self.layout.sizes.clone(), (self.layout.zoom * f).clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale, self.layout.arrange);
         let nw = layout.to_view(page, pt);
         let max = [(layout.width - viewport[0]).max(0.0), (layout.height - viewport[1]).max(0.0)];
         let scroll = [(nw.x - anchor[0]).clamp(0.0, max[0]), (nw.y - anchor[1]).clamp(0.0, max[1])];
@@ -549,24 +598,148 @@ impl Tab {
         }
         let w = Point::new(self.scroll[0] + anchor[0], self.scroll[1] + anchor[1]);
         let (page, pt) = self.layout.to_page(w);
-        self.layout = Layout::new(self.layout.sizes.clone(), zoom, viewport, scale);
+        self.layout = Layout::arranged(self.layout.sizes.clone(), zoom, viewport, scale, self.layout.arrange);
         let nw = self.layout.to_view(page, pt);
         self.scroll = [nw.x - anchor[0], nw.y - anchor[1]];
         self.apply_scroll(viewport, scale);
     }
 
-    /// The page most of the view's upper part shows.
+    /// The page most of the view's upper part shows (the first of its row); in the grid, the
+    /// current page while it's on screen.
     pub fn current_page(&self, viewport: [f32; 2]) -> usize {
-        self.layout.page_at(self.scroll[1] + viewport[1] * 0.3)
+        let l = &self.layout;
+        if l.len() == 0 {
+            return 0;
+        }
+        if let Some(c) = self.current.filter(|c| *c < l.len() && l.arrange.grid() && l.range(self.scroll[1], self.scroll[1] + viewport[1]).contains(c)) {
+            return c;
+        }
+        l.row_of(l.page_at(self.scroll[1] + viewport[1] * 0.3)).start
     }
 
     pub fn go_to(&mut self, page: usize, top: Option<f32>, viewport: [f32; 2], scale: f32) {
         if page >= self.layout.len() {
             return;
         }
-        let y = self.layout.tops[page] + top.unwrap_or(0.0) * self.layout.zoom - if top.is_some() { 24.0 } else { GAP };
-        self.scroll[1] = y;
+        let l = &self.layout;
+        if l.arrange.grid() {
+            // The grid moves its ring there and only scrolls as far as it must.
+            self.current = Some(page);
+            let (t, b) = (l.row_tops[page] - GAP, l.row_bottoms[page] + GAP);
+            self.scroll[1] = self.scroll[1].min(t).max(b - viewport[1]);
+        } else {
+            self.scroll[1] = l.tops[page] + top.unwrap_or(0.0) * l.zoom - if top.is_some() { 24.0 } else { GAP };
+        }
         self.apply_scroll(viewport, scale);
+    }
+
+    /// The arrangement `per_row` gives this document: the spread options the reader chose, or
+    /// as the file asks (read here the first time, so a document shown one page per row never
+    /// reads them).
+    pub fn arrangement(&mut self, per_row: u8) -> Arrange {
+        if per_row <= 1 {
+            return Arrange::default();
+        }
+        let hints = match (self.hints, &self.doc) {
+            (Some(h), _) => h,
+            (None, Some(doc)) => {
+                let info = doc.info();
+                *self.hints.insert((info.cover_alone(), info.right_to_left()))
+            }
+            (None, None) => (false, false),
+        };
+        Arrange { per_row, cover: self.cover.unwrap_or(hints.0), r2l: self.r2l.unwrap_or(hints.1) }
+    }
+
+    /// Where page `i` is drawn now, in view points: through the pinch's live camera, and any
+    /// move to a new layout still under way.
+    fn drawn(&self, i: usize, now: Instant) -> Rect {
+        let (off, f) = (self.offset.get(), self.pinch);
+        let r = self.layout.page_rect(i);
+        let (mut d, mut s) = ([0.0, 0.0], 1.0);
+        if let (Some(fl), Some(at)) = (i.checked_sub(self.flip_first).and_then(|k| self.flips.get(k)), self.flip_at) {
+            let t = now.saturating_duration_since(at).as_secs_f32();
+            d = [MOVE.sample(fl.from.0[0], 0.0, 0.0, t).0, MOVE.sample(fl.from.0[1], 0.0, 0.0, t).0];
+            s = MOVE.sample(fl.from.1, 0.0, 1.0, t).0;
+        }
+        let (x, y) = (off[0] + f * (r.x0 + d[0]), off[1] + f * (r.y0 - self.origin_y + d[1]));
+        Rect::from_xywh(x, y, r.width() * f * s, r.height() * f * s)
+    }
+
+    /// Lay the pages out as `a` at `zoom`, keeping the content point drawn at `anchor` (view
+    /// points) where it is, or with `page`'s top at the view's when given. The pages on screen
+    /// move from where they were drawn to their new places on `MOVE` (`Flip`), picked up
+    /// mid-flight when the last change is still moving; Reduce Motion lands them at once (Rune
+    /// does that for smoothed live values).
+    pub fn rearrange(&mut self, a: Arrange, zoom: f32, anchor: [f32; 2], page: Option<usize>, viewport: [f32; 2], scale: f32) {
+        if self.layout.len() == 0 {
+            return;
+        }
+        let now = Instant::now();
+        let vh = viewport[1] / self.pinch.min(1.0);
+        let was = self.layout.range(self.scroll[1] - 1.0, self.scroll[1] + vh + 1.0);
+        let old: Vec<Rect> = was.clone().map(|i| self.drawn(i, now)).collect();
+        let (off, f) = (self.offset.get(), self.pinch);
+        let w = Point::new((anchor[0] - off[0]) / f, (anchor[1] - off[1]) / f + self.origin_y);
+        let (at, pt) = self.layout.to_page(w);
+        self.layout = Layout::arranged(self.layout.sizes.clone(), zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale, a);
+        let nw = self.layout.to_view(at, pt);
+        self.scroll = [nw.x - anchor[0], nw.y - anchor[1]];
+        self.pinch_at = None;
+        self.over = [0.0, 0.0];
+        self.gesture = Gesture::Idle;
+        if !a.grid() {
+            self.current = None;
+        }
+        match page {
+            Some(p) => self.go_to(p, None, viewport, scale),
+            None => self.apply_scroll(viewport, scale),
+        }
+        // Each page on screen now starts where it was drawn (a fade where it wasn't).
+        let vis = self.layout.range(self.scroll[1], self.scroll[1] + viewport[1]);
+        self.flips = vis
+            .clone()
+            .map(|i| {
+                let r = self.layout.page_rect(i);
+                let to = [r.x0 - self.scroll[0], r.y0 - self.scroll[1]];
+                match i.checked_sub(was.start).and_then(|k| old.get(k)) {
+                    Some(o) if r.width() > 0.0 => {
+                        let from = ([o.x0 - to[0], o.y0 - to[1]], o.width() / r.width());
+                        Flip { offset: Live::new(from.0), scale: Live::new(from.1), opacity: Live::new(1.0), from }
+                    }
+                    _ => Flip { offset: Live::new([0.0, 0.0]), scale: Live::new(1.0), opacity: Live::new(0.0), from: ([0.0, 0.0], 1.0) },
+                }
+            })
+            .collect();
+        self.flip_first = vis.start;
+        self.flip_arm = 2;
+        self.flip_at = None;
+    }
+
+    /// One poll after the view bound the flips: they go to rest. True while there's more to do.
+    pub fn release_flips(&mut self) -> bool {
+        match self.flip_arm {
+            0 => false,
+            1 => {
+                self.flip_arm = 0;
+                self.flip_at = Some(Instant::now());
+                for fl in &self.flips {
+                    fl.offset.set([0.0, 0.0]);
+                    fl.scale.set(1.0);
+                    fl.opacity.set(1.0);
+                }
+                false
+            }
+            _ => {
+                self.flip_arm -= 1;
+                true
+            }
+        }
+    }
+
+    /// The flip binding page `i`, while there is one.
+    pub fn flip(&self, i: usize) -> Option<&Flip> {
+        i.checked_sub(self.flip_first).and_then(|k| self.flips.get(k))
     }
 }
 #[cfg(test)]
