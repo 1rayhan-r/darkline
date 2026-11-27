@@ -239,6 +239,20 @@ every corpus file in 1–10 ms, except the 300k-object Adobe and ISO specs (abou
   `optimize --linearize` says `unsupported`.
 - Every written file is opened again with `reader-core` (and its page count checked)
   before it is reported; the tests also run `qpdf --check` on outputs when qpdf is installed.
+- **Memory: the whole document is held, and much more than its size.** `ossuary rotate -p 1`
+  (one page changed, the whole file written) on the M5, load ~10, median of 3, peak physical
+  footprint: attention (2 MB) 0.03 s / 39 MB; Pro Git (18 MB) 0.04 s / 75 MB; PostgreSQL manual
+  (15 MB, 3,120 pages) 0.11 s / 180 MB; PDF reference (31 MB, 334k objects) **0.67 s / 952 MB**.
+  That is about 30 times the file for an object-heavy file, against our rule of never letting
+  memory explode. Writes aren't on the viewer's path, so this stands for now; huge-file writes
+  need a streaming or lazy writer later. In-place edits (rotate, crop, metadata, stamp) could
+  append an incremental update that touches only the changed objects; split/merge could copy
+  objects reachable from the chosen pages on demand through hayro.
+- On speed, the startup research's figure for lopdf (`Document::load` 113 s on the PDF
+  reference, 57 s on the PostgreSQL manual) doesn't hold for lopdf 0.47 as reader-ops uses it:
+  0.67 s and 0.11 s above, end to end including the write, which matches the CLI agent's ~240 ms
+  on Linux. Which lopdf configuration gave the 113 s isn't recorded; the measurement here is the
+  one that applies to us.
 
 ## Naming
 
