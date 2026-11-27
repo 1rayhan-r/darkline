@@ -316,6 +316,24 @@ mod imp {
             self.get(doc, page).is_some()
         }
 
+        /// Whether the GPU draws this page from the document as it is now: false while it's still
+        /// the scene from before an edit (or none yet), until the rebuilt one lands; none when the
+        /// CPU draws it.
+        pub fn current(&self, doc: u64, page: usize) -> Option<bool> {
+            if FAILED.load(Ordering::Relaxed) || self.ready.load(Ordering::Acquire) == CPU_FOR_NOW {
+                return None;
+            }
+            let st = self.shared.0.lock().unwrap();
+            if st.failed.contains(&doc) {
+                return None;
+            }
+            match st.map.get(&(doc, page)) {
+                Some(e) if e.cpu_only => None,
+                Some(e) => Some(!e.stale && e.scene.is_some()),
+                None => Some(false),
+            }
+        }
+
         /// Block until nothing is queued or building (headless snapshots), at most `timeout`.
         pub fn wait_idle(&self, timeout: std::time::Duration) {
             let t = std::time::Instant::now();
@@ -724,6 +742,9 @@ mod imp {
         }
         pub fn has(&self, _doc: u64, _page: usize) -> bool {
             false
+        }
+        pub fn current(&self, _doc: u64, _page: usize) -> Option<bool> {
+            None
         }
         pub fn wait_idle(&self, _timeout: std::time::Duration) {}
     }

@@ -121,6 +121,24 @@ pub fn plan_with(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2
     Plan { jobs, show, tiles, vis }
 }
 
+/// Whether page `page` of the active tab is drawn from its document as it is now, not from pixels
+/// kept from before an edit: its GPU scene rebuilt, or its CPU tiles on screen and none of them
+/// provisional. (A line just edited stays drawn over the page until then.)
+pub fn page_current(s: &App, page: usize) -> bool {
+    let Some(id) = s.tab().and_then(|t| t.doc.as_ref()).map(|d| d.id()) else { return true };
+    if let Some(ready) = s.gpu.as_ref().and_then(|g| g.current(id, page)) {
+        return ready;
+    }
+    let mut any = false;
+    for (_, sh) in s.tiles.iter().filter(|(k, _)| k.doc == id && k.page as usize == page && matches!(k.kind, TileKind::Tile { .. })) {
+        if sh.provisional {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
 /// Bring requests and shown pixels in line with the active tab's camera. Returns true when
 /// what the view shows changed.
 pub fn sync(s: &mut App) -> bool {
