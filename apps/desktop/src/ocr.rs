@@ -75,7 +75,7 @@ impl Default for Ocr {
         let job_started = Arc::new(AtomicBool::new(false));
         for i in 0..WORKERS {
             let (s, tx, engine, cache, dir, preparing, started) = (shared.clone(), tx.clone(), engine.clone(), cache.clone(), dir.clone(), preparing.clone(), job_started.clone());
-            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, dir, preparing, started, i == 0)).expect("spawn OCR worker");
+            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, dir, preparing, started)).expect("spawn OCR worker");
         }
         Self { state: HashMap::new(), shared, events, preparing, engine, dir, job_started, warm_up_asked: false }
     }
@@ -223,7 +223,6 @@ fn worker(
     dir: Option<PathBuf>,
     preparing: Arc<AtomicUsize>,
     job_started: Arc<AtomicBool>,
-    housekeeper: bool,
 ) {
     let mut recognised = false;
     let trace = std::env::var_os(crate::brand::env_var("TRACE")).is_some();
@@ -247,12 +246,11 @@ fn worker(
                     s = lock.lock().unwrap();
                     continue;
                 }
-                // Idle: let go of closed documents' render caches, now and every second.
-                if housekeeper {
-                    drop(s);
-                    reader_core::trim_thread_caches();
-                    s = lock.lock().unwrap();
-                }
+                // Idle: let go of closed documents' render caches, now and every second. Each
+                // worker has its own (thread-local, each holding the parsed documents).
+                drop(s);
+                reader_core::trim_thread_caches();
+                s = lock.lock().unwrap();
                 if !s.queue.is_empty() {
                     continue;
                 }
