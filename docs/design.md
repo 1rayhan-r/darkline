@@ -296,10 +296,7 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
   built button; a builder option, or that as the kit's default on macOS, would do it once.
 - **The drawn menu (`Menu::from_popup_menu`, Linux):** shortcuts as keycaps (`Ctrl+Shift+G`, not
   the accelerator string `ctrl+shift+g`), and submenus as wide as their longest label and
-  shortcut (Edit's "Find Previous" is cut short). And in Rune, clicks on its items: Rune cancels
-  the pointer every frame while a pop-up request is pending, so on Linux an item highlights but
-  a click never picks it; the keyboard works (`docs/rune-gaps.md` 20 on `linux` has the cause and
-  a one-line patch).
+  shortcut (Edit's "Find Previous" is cut short).
 - **Icons the tools row borrows:** a counter-clockwise rotate (the row mirrors the clockwise one),
   a stamp (`outline-text` stands in), page numbers (`bullet-list`), insert pages (`folder-add-left`)
   and a tools glyph (`grid-plus`); a printer, which the theme lacks, is drawn in `tools.rs`.
