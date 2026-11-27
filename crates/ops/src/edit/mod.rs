@@ -13,6 +13,7 @@
 pub mod annots;
 pub mod assemble;
 pub mod content;
+pub mod forms;
 mod images;
 pub mod ops;
 mod pages;

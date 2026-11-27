@@ -27,6 +27,8 @@ pub enum Opened {
     Outline { tab: u64, rows: Vec<OutlineRow> },
     /// Every page's size, for a document opened with provisional ones.
     Sizes { tab: u64, sizes: Vec<reader_core::Size> },
+    /// The document's form fields.
+    Form { tab: u64, fields: Vec<reader_ops::edit::forms::FormField> },
 }
 
 pub struct App {
@@ -429,6 +431,14 @@ impl App {
                     t.set_sizes(Arc::new(sizes), viewport, scale);
                 }
                 tiles::sync(self);
+                return;
+            }
+            Opened::Form { tab, fields } => {
+                if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab)
+                    && t.edit.editor.is_none()
+                {
+                    t.edit.fields = fields;
+                }
                 return;
             }
             Opened::Doc { tab, result, ms } => (tab, result, ms),

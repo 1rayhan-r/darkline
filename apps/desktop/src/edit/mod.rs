@@ -3,6 +3,7 @@
 //! the tab shows them through a preview, the original document with the edits' objects in place
 //! (`Document::with_overlay`), so nothing is written until the user saves.
 
+pub mod forms;
 pub mod markup;
 pub mod pages;
 pub mod redact;
@@ -40,6 +41,8 @@ pub struct TabEdit {
     /// Pages selected in the sidebar (indices into the shown document).
     pub selected: BTreeSet<usize>,
     pub anchor: Option<usize>,
+    /// The document's form fields (none without a form), read again after each edit.
+    pub fields: Vec<reader_ops::edit::forms::FormField>,
 }
 
 impl TabEdit {
@@ -86,6 +89,8 @@ pub struct Edit {
     pub mk: markup::State,
     /// Areas marked for redaction.
     pub rd: redact::State,
+    /// The form field being filled.
+    pub fm: forms::State,
 }
 
 // ---- The sidebar ----
@@ -294,6 +299,7 @@ fn show(s: &mut App, i: usize) {
     let frac = if l.len() > 0 { (tab.scroll[1] - l.tops[top]) / (l.sizes[top].h * l.zoom + crate::layout::GAP) } else { 0.0 };
     let new_top = pairs.iter().find(|(p, _)| *p == top).map_or(top.min(keys.len().saturating_sub(1)), |(_, j)| *j);
     ed.keys = keys;
+    tab.edit.fields = edit::forms::fields(&ed.doc);
     let old = tab.doc.replace(doc.clone());
     tab.selection = None;
     let old_sizes = tab.layout.sizes.clone();
@@ -551,6 +557,9 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit:
 /// Save tab `i` to its file (an incremental update where the save policy allows, else a
 /// rewrite), or to `to` (Save As: a compact rewrite), then show the saved file.
 pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
+    if i == s.active {
+        forms::commit(s);
+    }
     let Some(tab) = s.tabs.get_mut(i) else { return false };
     let path = to.clone().unwrap_or_else(|| tab.path.clone());
     let in_place = to.as_ref().is_none_or(|p| *p == tab.path);
@@ -658,6 +667,9 @@ pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
 
 /// Closing tab `i` with unsaved changes asks first: true when it asked.
 pub fn ask_before_closing(s: &mut App, i: usize) -> bool {
+    if i == s.active {
+        forms::commit(s);
+    }
     match s.tabs.get(i) {
         Some(t) if t.edit.dirty() => {
             s.edit.closing = Some(Closing::Tab(t.id));

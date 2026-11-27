@@ -40,6 +40,8 @@ pub enum Op {
     EditMarkup { page: usize, annot: Ref, markup: super::annots::Markup, date: String },
     /// Remove annotations from pages.
     DeleteAnnots { items: Vec<(usize, Ref)> },
+    /// Fill form fields (see [`super::forms`]).
+    SetFields { values: Vec<(Ref, super::forms::Value)> },
 }
 
 /// What applying an operation produced, for reports.
@@ -95,6 +97,7 @@ impl Op {
             Op::AddMarkup { page, markup, id, date } => super::annots::add(d, *page, markup, id, date).map(OpResult::Annot),
             Op::EditMarkup { page, annot, markup, date } => super::annots::edit(d, *page, *annot, markup, date).map(|_| OpResult::None),
             Op::DeleteAnnots { items } => super::annots::delete(d, items).map(|_| OpResult::None),
+            Op::SetFields { values } => super::forms::set(d, values).map(|_| OpResult::None),
             Op::ReplaceImages(list) => {
                 for r in list {
                     let old = d.get_dict(r.image).unwrap_or_default();
