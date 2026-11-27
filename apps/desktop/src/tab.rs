@@ -63,6 +63,8 @@ pub struct Search {
     pub progress: FindProgress,
     /// The current hit: its page and its index on the page.
     pub current: Option<(usize, usize)>,
+    /// The last jump went to the previous hit: the hit pages that way are prefetched.
+    pub back: bool,
     /// Hit rectangles of the pages asked for (on screen, or the current hit's).
     pub resolved: HashMap<usize, Vec<SearchHit>>,
     asked: HashSet<usize>,
@@ -90,6 +92,18 @@ impl Search {
     pub fn position(&self) -> Option<usize> {
         let (p, k) = self.current?;
         Some(self.pages.range(..p).map(|(_, c)| c).sum::<usize>() + k)
+    }
+
+    /// The next `n` pages with hits after the current hit's, the way the last jump went, wrapping
+    /// around as jumps do: what holding cmd-G shows next.
+    pub fn ahead(&self, n: usize) -> Vec<usize> {
+        let Some((p, _)) = self.current else { return Vec::new() };
+        let pages: Vec<usize> = if self.back {
+            self.pages.range(..p).rev().chain(self.pages.range(p + 1..).rev()).map(|(p, _)| *p).take(n).collect()
+        } else {
+            self.pages.range(p + 1..).chain(self.pages.range(..p)).map(|(p, _)| *p).take(n).collect()
+        };
+        pages
     }
 
     /// Resolve a page's hit rectangles on the worker, once.
@@ -314,5 +328,21 @@ impl Tab {
         let y = self.layout.tops[page] + top.unwrap_or(0.0) * self.layout.zoom - if top.is_some() { 24.0 } else { GAP };
         self.scroll[1] = y;
         self.apply_scroll(viewport, scale);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hit_pages_ahead_follow_the_jumps_and_wrap() {
+        let mut s = Search::new("x".into());
+        s.pages = [(2, 1), (5, 3), (9, 1), (14, 2)].into_iter().collect();
+        assert!(s.ahead(3).is_empty());
+        s.current = Some((5, 1));
+        assert_eq!(s.ahead(2), [9, 14]);
+        assert_eq!(s.ahead(9), [9, 14, 2]);
+        s.back = true;
+        assert_eq!(s.ahead(9), [2, 14, 9]);
     }
 }

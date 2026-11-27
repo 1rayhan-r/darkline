@@ -137,13 +137,26 @@ pub fn sync(s: &mut App) -> bool {
     }
     let id = doc.id();
     let rs = tab.layout.zoom * scale;
+    // Stepping through search hits (holding cmd-G): the next hit pages the way the jumps go, and
+    // the pages beside them a jump can show, so each jump finds its page ready.
+    let near = tab.layout.range(tab.scroll[1] - vh, tab.scroll[1] + vh * 2.0);
+    let hits = tab.search.ahead(3);
+    for &h in &hits {
+        // Their hit rectangles on the search worker, so a jump doesn't resolve them here.
+        tab.search.want(h);
+    }
+    let mut prefetch: Vec<usize> = Vec::new();
+    for i in hits.iter().copied().chain(hits.iter().flat_map(|&h| [h.wrapping_sub(1), h + 1])) {
+        if i < tab.layout.len() && !near.contains(&i) && !prefetch.contains(&i) {
+            prefetch.push(i);
+        }
+    }
     let Plan { mut jobs, show, tiles, vis } = match &s.gpu {
         Some(g) => {
-            // Scenes for what's on screen, then the pages next to it.
+            // Scenes for what's on screen, then the pages next to it, then the hit pages ahead.
             let l = &tab.layout;
-            let near = l.range(tab.scroll[1] - vh, tab.scroll[1] + vh * 2.0);
             let on = l.range(tab.scroll[1], tab.scroll[1] + vh);
-            g.want(&doc, on.clone().chain(near.filter(|i| !on.contains(i))), rs);
+            g.want(&doc, on.clone().chain(near.clone().filter(|i| !on.contains(i))).chain(prefetch.iter().copied()), rs);
             if s.headless && !s.bench {
                 // A snapshot plans once: know which pages the GPU can't draw (no display list)
                 // before planning, so they get CPU tiles.
@@ -154,6 +167,9 @@ pub fn sync(s: &mut App) -> bool {
         }
         None => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
     };
+    // Previews of the hit pages ahead right after the on-screen ones (`plan` puts those first).
+    let n = vis.len().min(jobs.len());
+    jobs.splice(n..n, prefetch.iter().map(|&i| TileJob { doc: doc.clone(), key: preview_key(&tab.layout, id, i) }));
     jobs.extend(thumbs);
     s.renderer.want(jobs);
     if s.headless && !s.bench {
@@ -277,6 +293,27 @@ pub fn sync(s: &mut App) -> bool {
             eprintln!("trace: {:>7.1} ms view sharp at {:.0}%, {} tiles, {ms:.1} ms after the scale changed", crate::app::process_ms(), tab.layout.zoom * 100.0, tiles.len());
         }
         crate::frames::mark("view sharp");
+    }
+
+    // A search jump's page: when it first shows (a preview or better) and when it's sharp.
+    if let Some((p, at, shown)) = s.jump {
+        let mine: Vec<&TileKey> = tiles.iter().filter(|k| k.page as usize == p).collect();
+        let on_gpu = s.gpu.as_ref().is_some_and(|g| g.draws(id, p));
+        let sharp = if on_gpu { s.gpu.as_ref().is_some_and(|g| g.has(id, p)) } else { !mine.is_empty() && mine.iter().all(|k| s.tiles.contains_key(k)) };
+        let visible = sharp || s.tiles.contains_key(&preview_key(&tab.layout, id, p)) || mine.iter().any(|k| s.tiles.contains_key(k));
+        let ms = at.elapsed().as_secs_f64() * 1000.0;
+        if visible && !shown {
+            s.jump = Some((p, at, true));
+            if s.trace {
+                eprintln!("trace: {:>7.1} ms hit page {} shown {ms:.1} ms after the jump", crate::app::process_ms(), p + 1);
+            }
+        }
+        if sharp {
+            s.jump = None;
+            if s.trace {
+                eprintln!("trace: {:>7.1} ms hit page {} sharp {ms:.1} ms after the jump", crate::app::process_ms(), p + 1);
+            }
+        }
     }
 
     // Progress through long documents, every hundred pages.

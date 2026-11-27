@@ -63,6 +63,8 @@ pub struct App {
     /// scale) the view waits on with when it started: traced as "view sharp".
     pub sharp: Option<(u64, u32)>,
     pub sharp_since: Option<((u64, u32), Instant)>,
+    /// The page a search jump went to, when, and whether it has shown yet (traced: "hit page").
+    pub jump: Option<(usize, Instant, bool)>,
     /// GPU page scenes, when the GPU renderer is on (`gpu.rs`).
     pub gpu: Option<crate::gpu::Scenes>,
     /// Tabs whose documents open after the first page is on screen.
@@ -150,6 +152,7 @@ pub fn init() -> App {
         polled: false,
         sharp: None,
         sharp_since: None,
+        jump: None,
         deferred: Vec::new(),
         released: false,
         tab_drag: Default::default(),
@@ -931,12 +934,21 @@ impl App {
             },
         };
         tab.search.current = Some(next);
+        tab.search.back = !forward;
         let (p, k) = next;
+        if trace {
+            eprintln!("trace: {:>7.1} ms jump to hit on page {}", process_ms(), p + 1);
+        }
+        let jump = Some((p, Instant::now(), false));
         if !tab.search.resolved.contains_key(&p)
             && let (Some(doc), Ok(q)) = (tab.doc.clone(), Query::new(&tab.search.query, SearchOptions::default()))
         {
+            let t = Instant::now();
             let hits = doc.find_on_page(p, &q, usize::MAX).and_then(|(_, m)| doc.resolve_matches(p, &m)).unwrap_or_default();
             tab.search.put(p, hits);
+            if trace {
+                eprintln!("trace: {:>7.1} ms hit page {} resolved on the UI thread in {:.1} ms", process_ms(), p + 1, t.elapsed().as_secs_f64() * 1e3);
+            }
         }
         let Some(h) = tab.search.resolved.get(&p).and_then(|v| v.get(k)).cloned() else { return };
         if let Some(r) = h.rects.first() {
@@ -954,6 +966,7 @@ impl App {
                 eprintln!("trace: hit {p}/{k} -> scroll {:?} origin {}", tab.scroll, tab.origin_y);
             }
         }
+        self.jump = jump;
         tiles::sync(self);
     }
 }
