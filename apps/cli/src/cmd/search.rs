@@ -30,6 +30,9 @@ pub struct SearchArgs {
     pub case_sensitive: bool,
     #[arg(long, short = 'w')]
     pub whole_word: bool,
+    /// Match letters regardless of accents ("cafe" finds "café").
+    #[arg(long)]
+    pub ignore_diacritics: bool,
     /// Characters of context around each hit.
     #[arg(long, default_value_t = 40)]
     pub context: usize,
@@ -113,30 +116,38 @@ pub fn run(a: &SearchArgs, g: &Global) -> Result<(), Fail> {
     let doc = input.doc()?;
     let pages = crate::input::parse_pages(&a.pages, doc.page_count(), false)?;
     crate::cmd::ocr::prepare(doc, &pages, a.ocr, &a.ocr_opts)?;
-    let re = if a.regex { Some(build_regex(&a.query, false, a.case_sensitive, a.whole_word)?) } else { None };
-    let opts = SearchOptions { case_sensitive: a.case_sensitive, whole_word: a.whole_word, ..Default::default() };
-    let per_page = par_map(&pages, g.threads, |&p| -> Result<Vec<Hit>, Fail> {
-        let tp = doc.text_page(p)?;
+    let opts = SearchOptions { case_sensitive: a.case_sensitive, whole_word: a.whole_word, ignore_diacritics: a.ignore_diacritics, regex: a.regex };
+    let query = reader_core::Query::new(&a.query, opts).map_err(|e| Fail::from(e).hint("regexes use Rust syntax (https://docs.rs/regex)"))?;
+    // The core's search: its text index when the document stays open (batch, mcp), page by
+    // page otherwise.
+    let mut req = reader_core::FindRequest::new(query);
+    req.pages = Some(pages.clone());
+    req.threads = g.threads;
+    req.build_index = crate::input::cached();
+    if a.max_hits > 0 {
+        req.max_matches = a.max_hits;
+    }
+    let mut found = Vec::new();
+    doc.find(&req, &reader_core::CancelToken::new(), |ev| {
+        if let reader_core::FindEvent::Page(pm) = ev
+            && !pm.matches.is_empty()
+        {
+            found.push(pm);
+        }
+        true
+    })
+    .map_err(Fail::from)?;
+    let per_page = par_map(&found, g.threads, |pm| -> Result<Vec<Hit>, Fail> {
+        let tp = doc.text_page(pm.page)?;
         let flat = |s: String| s.replace('\n', " ");
-        let ranges: Vec<(usize, usize, Vec<reader_core::Rect>)> = match &re {
-            None => tp.find(&a.query, opts).into_iter().map(|h| (h.start, h.end, h.rects)).collect(),
-            Some(re) => {
-                let (s, map) = page_string(&tp);
-                re.find_iter(&s)
-                    .filter(|m| !m.is_empty())
-                    .map(|m| {
-                        let (start, end) = (map[m.start()], map[m.end() - 1] + 1);
-                        (start, end, tp.range_rects(start..end))
-                    })
-                    .collect()
-            }
-        };
-        Ok(ranges
+        Ok(doc
+            .resolve_matches(pm.page, &pm.matches)?
             .into_iter()
-            .map(|(start, end, rects)| {
+            .map(|h| {
+                let (start, end) = (h.start, h.end);
                 let before = tp.text_range(start.saturating_sub(a.context)..start);
                 let after = tp.text_range(end..(end + a.context).min(tp.chars.len()));
-                Hit { page: p + 1, text: flat(tp.text_range(start..end)), before: flat(before), after: flat(after), rects: rects.iter().map(rect).collect() }
+                Hit { page: pm.page + 1, text: flat(tp.text_range(start..end)), before: flat(before), after: flat(after), rects: h.rects.iter().map(rect).collect() }
             })
             .collect())
     });

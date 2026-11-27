@@ -93,6 +93,11 @@ type CacheKey = (String, Option<u64>, Option<std::time::SystemTime>, Option<Stri
 /// Open documents kept across jobs in `batch` and `mcp` (off for one-shot commands).
 static CACHE: Mutex<Option<HashMap<CacheKey, Arc<Input>>>> = Mutex::new(None);
 
+/// Documents stay open across jobs (batch, mcp).
+pub fn cached() -> bool {
+    CACHE.lock().unwrap().is_some()
+}
+
 pub fn enable_cache() {
     let mut c = CACHE.lock().unwrap();
     if c.is_none() {
