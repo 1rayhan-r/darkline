@@ -386,6 +386,9 @@ mod imp {
     pub fn prewarm(handle: rune::compose::GpuHandle) {
         let trace = std::env::var_os(brand::env_var("TRACE")).is_some();
         let key = handle.key();
+        if trace {
+            eprintln!("trace: {:>7.1} ms gpu: pipeline build starts on the prewarmed device {key:?}", crate::app::process_ms());
+        }
         *PREWARMED.lock().unwrap() = Some((key, build(handle, trace)));
     }
 
@@ -463,8 +466,18 @@ mod imp {
                 self.eng = None;
                 // The build started on the prewarmed device, if this frame draws on that device;
                 // else (another device, or the handle was lost) one on this frame's device.
-                let early = PREWARMED.lock().unwrap().take().filter(|(key, _)| *key == f.device_key()).map(|(_, rx)| rx);
-                let start = |f: &rune::Frame<'_, App>| f.gpu_handle().map(|h| build(h, self.trace));
+                let prewarmed = PREWARMED.lock().unwrap().take();
+                if self.trace {
+                    eprintln!("trace: {:>7.1} ms gpu: first frame on device {:?}; prewarmed build: {:?}", crate::app::process_ms(), f.device_key(), prewarmed.as_ref().map(|(k, _)| *k));
+                }
+                let early = prewarmed.filter(|(key, _)| *key == f.device_key()).map(|(_, rx)| rx);
+                let trace = self.trace;
+                let start = |f: &rune::Frame<'_, App>| {
+                    if trace {
+                        eprintln!("trace: {:>7.1} ms gpu: pipeline build starts in the frame", crate::app::process_ms());
+                    }
+                    f.gpu_handle().map(|h| build(h, trace))
+                };
                 let mut rx = early.or_else(|| start(f));
                 // A valid cache builds them in milliseconds: draw this frame on the GPU. A snapshot
                 // takes this one frame and planned it for GPU pages, so it waits for the build
