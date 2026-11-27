@@ -66,6 +66,31 @@ around it. None of these block v1.
 14. **Headless GNOME paces Rune windows at about 7 frames a second** (`gnome-shell --headless
     --virtual-monitor`): `--window-script` drags take seconds. The real session runs at full rate.
 
+### rune-kit `WindowTitlebar` and `TabStrip` (real windows, GNOME 50 at 1.5, Wayland and X11)
+
+Checked with `scripts/linux-nested/titlebar.sh`. What works: tabs keep clear of Rune's caption
+buttons and share their centre line, shrink then scroll, the active tab scrolls into view, empty
+titlebar space moves the window and a double click maximises (Wayland and X11), the maximise
+button turns into restore, full screen drops the buttons, tabs reorder by drag.
+
+15. **Without `viewport_width` a horizontal strip never shrinks.** The tabs take their widest
+    (224 pt) and the strip scrolls from the fourth or fifth tab; the default overflow policy says
+    "shrink then scroll" but needs the app to read the strip's last width back with
+    `cx.layout_size(key)` and pass it in. Our app missed it and so would the next one. Wanted: the
+    strip measures its own width, or a debug warning when the policy can't apply.
+16. **A vertical mouse wheel doesn't scroll a horizontal strip.** Only a horizontal axis (touchpad,
+    tilt wheel) moves it; with 40 tabs a plain mouse can reach the hidden tabs only by keyboard.
+    (Synthetic Shift+wheel didn't scroll it either.) Browsers' tab strips take the vertical wheel.
+17. **The band is 44 pt under a native frame.** `WindowTitlebar::from_insets` falls back to 44 when
+    `ChromeInsets::height` is 0 (X11, KDE), so an app sized for its declared titlebar (36 here) is
+    8 pt off unless it sets `.height`. And on X11 the window manager's title bar sits above the
+    band, two bars with the title twice; collapsing the band to the tabs alone there would help.
+18. **Full screen has no way out by mouse.** The caption buttons go (right), but nothing replaces
+    them; GNOME apps show a restore button. Small.
+19. **The tab row must be shorter than the band.** `TabStrip::row_height` equal to the band's height
+    (our first try) made tabs run into the window's top edge, and Rune's 5 pt top resize edge then
+    covers the band above them. Worth a note in `WindowTitlebar`'s docs.
+
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line
 selection, `virtual_rows` for a 1000-entry outline, `on_drop_files`, `open_files`, `set_title`,

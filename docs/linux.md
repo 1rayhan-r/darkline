@@ -23,7 +23,8 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
 
 | | |
 |---|---|
-| Window | Wayland (GNOME), X11 (Xwayland); Rune draws the title bar where GNOME draws none |
+| Window | Wayland (GNOME), X11 (Xwayland); Rune draws the caption buttons over our tab row where GNOME draws no frame; on X11 the window manager's frame sits above it |
+| Tabs in the titlebar | rune-kit `WindowTitlebar` and `TabStrip`: clear of the caption buttons and centred with them, shrink then scroll, empty space moves the window, a double click maximises |
 | Fractional scaling | crisp at 1.25, 1.333, 1.5: tiles render at zoom × the compositor's scale |
 | Tabs, selection, copy | yes; copy reaches the Wayland clipboard through Xwayland (Rune gap 8) |
 | Shortcuts | Ctrl for ⌘, Ctrl+Alt for ⌥⌘; tooltips and hints say so |
@@ -40,5 +41,8 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   drag and drop and session restore in real Wayland windows, with screenshots in `out/linux/`. Its
   helpers drive input through Mutter's RemoteDesktop API and take screenshots through the portal;
   they refuse to run outside the nested session, so they never touch your desktop.
+- `scripts/linux-nested/titlebar.sh [scale]` does the same for the tabs in the titlebar, on Wayland
+  and X11: a normal window, 12 and 40 tabs, maximised by a double click and by the button, restored,
+  moved by dragging empty titlebar space, full screen; screenshots in `out/titlebar/` to look at.
 - `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
   readers) run on Linux.

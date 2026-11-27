@@ -24,6 +24,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     launch::mark("app.view.first");
     let dark = cx.system_dark();
     let insets = cx.chrome_insets();
+    let strip_w = cx.layout_size(chrome::STRIP).map(|z| z[0]);
     let t = tok::theme(dark);
     let mut body = row().key("body").w_full().grow(1.0);
     if let Some(side) = chrome::sidebar(s, &t, dark) {
@@ -42,7 +43,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
             }
         })
         .accepts_extensions(&["pdf"])
-        .child(chrome::tab_bar(s, &t, insets, dark))
+        .child(chrome::tab_bar(s, &t, insets, strip_w, dark))
         .child(chrome::toolbar(s, &t))
         .child(body)
 }

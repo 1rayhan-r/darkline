@@ -34,6 +34,11 @@ fn bars(t: &tok::Theme) -> El {
 
 /// The titlebar band's height (`App::titlebar`): the tab row.
 pub const TABS_H: f32 = 36.0;
+/// A tab's height, centred in the band like the window's controls (rune-kit's own default). A
+/// tab as tall as the band ran into the window's top edge.
+const TAB_H: f32 = 28.0;
+/// The tab strip's key.
+pub const STRIP: &str = "tabs-strip";
 /// macOS: the close button's top-left, so the 14 pt traffic lights sit centred on the tab row
 /// (AppKit's own spot, 7 × 6, is above its middle).
 pub const TRAFFIC_LIGHTS: (f32, f32) = (12.0, (TABS_H - 14.0) / 2.0);
@@ -43,7 +48,9 @@ pub const TRAFFIC_LIGHTS: (f32, f32) = (12.0, (TABS_H - 14.0) / 2.0);
 /// the caption buttons Rune draws on Windows and frameless Wayland) and makes empty space move
 /// the window (a double click zooms it per the system setting); its `TabStrip` shrinks tabs then
 /// scrolls them, reorders them by drag and closes them with a middle click.
-pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool) -> El {
+/// `strip_w` is the strip's width from the last layout (`STRIP` in `Cx::layout_size`): without it
+/// the tabs keep their widest and scroll instead of shrinking first.
+pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, strip_w: Option<f32>, dark: bool) -> El {
     let kit = rune_kit::Kit::neutral(dark);
     let ids: Vec<String> = s.tabs.iter().map(|t| t.id.to_string()).collect();
     let active = s.tabs.get(s.active).map(|t| t.id.to_string());
@@ -52,11 +59,12 @@ pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool) 
         TabItem::new(id.as_str(), tab.title.as_str()).icon(&rune_kit::glyphs::FILE_TEXT).status(busy.then_some(TabItemStatus::Busy))
     });
     let new_tab = button("new-tab", "+", t, &format!("Open a PDF ({})", shortcut("T"))).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx));
-    let strip = TabStrip::new("tabs-strip", TabOrientation::Horizontal)
+    let strip = TabStrip::new(STRIP, TabOrientation::Horizontal)
         .tabs(items)
         .active(active.as_deref())
+        .viewport_width(strip_w)
         .fill(t.card)
-        .row_height(TABS_H)
+        .row_height(TAB_H)
         .label("Tabs")
         .trailing_action(new_tab)
         .drag_state(&s.tab_drag, |s: &mut App| &mut s.tab_drag)
@@ -72,7 +80,9 @@ pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool) 
         })
         .on_reorder(|s: &mut App, r, _| s.move_tab(r.from, r.to))
         .build(&kit);
-    WindowTitlebar::from_insets(insets).key("tabs").fill(t.card).tabs(strip).build(&kit)
+    // 36 pt everywhere: under a native frame (X11, KDE) the insets have no height and the band
+    // would fall back to rune-kit's 44, off from `CHROME_H`.
+    WindowTitlebar::from_insets(insets).key("tabs").height(TABS_H).fill(t.card).tabs(strip).build(&kit)
 }
 
 fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, t: &tok::Theme) -> El {
