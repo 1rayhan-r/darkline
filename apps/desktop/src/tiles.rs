@@ -189,6 +189,8 @@ pub fn sync(s: &mut App) -> bool {
             changed = true;
         }
     }
+    // Only on-screen tiles are uploaded, so only they can cover the first page.
+    let top_tiles_up = tiles.iter().filter(|k| k.page as usize == vis.start && on_screen(k)).all(|k| s.tiles.contains_key(k));
     // Old-zoom tiles stay under the new ones until a page's new tiles have all landed.
     let current_q = TileKey::quantize(rs);
     let incomplete: HashSet<u32> =
@@ -217,9 +219,7 @@ pub fn sync(s: &mut App) -> bool {
     let Some(tab) = s.tabs.get_mut(s.active) else { return changed };
     // The first page counts as shown once its preview or all of its on-screen tiles are up.
     let top = vis.start;
-    let covered = !vis.is_empty()
-        && (s.tiles.contains_key(&preview_key(&tab.layout, id, top))
-            || tiles.iter().filter(|k| k.page as usize == top).all(|k| s.tiles.contains_key(k)));
+    let covered = !vis.is_empty() && (s.tiles.contains_key(&preview_key(&tab.layout, id, top)) || top_tiles_up);
     if covered {
         crate::launch::page_committed();
     }

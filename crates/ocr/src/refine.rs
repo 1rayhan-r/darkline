@@ -205,8 +205,8 @@ fn otsu(hist: &[u32; 256], total: u32) -> (u8, f32) {
     let (mut sum_b, mut w_b) = (0f64, 0f64);
     let (mut best, mut best_t) = (0f64, 128u8);
     let mut sep = 0f32;
-    for t in 0..256 {
-        w_b += hist[t] as f64;
+    for (t, &count) in hist.iter().enumerate() {
+        w_b += count as f64;
         if w_b == 0.0 {
             continue;
         }
@@ -214,7 +214,7 @@ fn otsu(hist: &[u32; 256], total: u32) -> (u8, f32) {
         if w_f == 0.0 {
             break;
         }
-        sum_b += t as f64 * hist[t] as f64;
+        sum_b += t as f64 * count as f64;
         let m_b = sum_b / w_b;
         let m_f = (sum - sum_b) / w_f;
         let between = w_b * w_f * (m_b - m_f) * (m_b - m_f);
@@ -303,8 +303,8 @@ fn snap_to_ink(gray: &GrayImage, q: &Quad, words: &mut [WorkWord], cjk: bool) ->
     // Ink segments: runs of ink columns, merging gaps narrower than a letter gap.
     let gap = (0.2 * height).max(2.0) as usize;
     let mut segs: Vec<(usize, usize)> = Vec::new();
-    for x in 0..cw {
-        if col_ink[x] {
+    for (x, &inked) in col_ink.iter().enumerate() {
+        if inked {
             match segs.last_mut() {
                 Some(s) if x - s.1 <= gap => s.1 = x + 1,
                 _ => segs.push((x, x + 1)),

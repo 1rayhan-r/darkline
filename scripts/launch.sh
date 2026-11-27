@@ -16,15 +16,23 @@ VARIANTS=${VARIANTS:-default:}
 P=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs | tr '[:lower:]' '[:upper:]')
 TRACE=$(mktemp)
 STATE=$(mktemp -d)
+loadavg() { sysctl -n vm.loadavg 2>/dev/null || cut -d' ' -f1-3 /proc/loadavg; }
+# Linux records a process's start in 10 ms ticks: pass the exec time instead (launch.rs).
+EXEC=
+if [ "$(uname)" = Linux ]; then
+  EXEC="$STATE/exec-timed"
+  printf '#!/usr/bin/python3 -I\nimport os, sys, time\nos.environ["%s_EXEC_TIME"] = repr(time.time())\nos.execv(sys.argv[1], sys.argv[1:])\n' "$P" > "$EXEC"
+  chmod +x "$EXEC"
+fi
 while [ -e /tmp/ossuary-bench.lock ]; do sleep 5; done
-echo "load before: $(sysctl -n vm.loadavg)"
+echo "load before: $(loadavg)"
 i=0
 while [ $i -lt "$RUNS" ]; do
   for f in $FILES; do
     for v in $VARIANTS; do
       label=${v%%:*}
       extra=${v#*:}
-      env RUNE_DIRS_ROOT="$STATE" ${P}_LAUNCH_TRACE="$TRACE" ${P}_LAUNCH_EXIT=1 ${P}_LAUNCH_LABEL="$label" $extra ${EXTRA_ENV:-} "$APP" "$f" >/dev/null 2>&1 &
+      env RUNE_DIRS_ROOT="$STATE" ${P}_LAUNCH_TRACE="$TRACE" ${P}_LAUNCH_EXIT=1 ${P}_LAUNCH_LABEL="$label" $extra ${EXTRA_ENV:-} $EXEC "$APP" "$f" >/dev/null 2>&1 &
       pid=$!
       n=0
       while kill -0 $pid 2>/dev/null && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
@@ -34,7 +42,7 @@ while [ $i -lt "$RUNS" ]; do
   done
   i=$((i + 1))
 done
-echo "load after: $(sysctl -n vm.loadavg)"
+echo "load after: $(loadavg)"
 python3 -I - "$TRACE" "${MARKS:-}" <<'EOF'
 import json, sys, statistics
 runs = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]

@@ -1,0 +1,44 @@
+# Linux
+
+Checked on Ubuntu 26.04, GNOME 50 on Wayland (and X11 through Xwayland), NVIDIA RTX 5090 beside
+an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side issues in
+`docs/rune-gaps.md` (items 7–14).
+
+## Build and packages
+
+- **Build:** `libxkbcommon-dev` is the only build dependency (see the README for a way without
+  root). The binaries link only libc; Rune loads Wayland, X11, xkbcommon, Vulkan and fontconfig at
+  run time.
+- **Run time:** a Vulkan driver (`libvulkan1` with Mesa or NVIDIA), `libwayland-client0`,
+  `libxkbcommon0`, fontconfig, `xdg-desktop-portal` for the file dialog, and on X11
+  `libxkbcommon-x11-0` (Rune panics at start without it).
+- **Install and packages:** `scripts/package-linux.sh install` (`~/.local`), `deb`, `appimage`.
+  The desktop entry, icon and Wayland `app_id` are all `BUNDLE_ID` from `apps/desktop/src/brand.rs`;
+  the desktop binary is `<name>-desktop`, next to the CLI. `BUNDLE_OCR_MODELS=1` puts the PP-OCR
+  models in `share/<BUNDLE_ID>/ocr-models`, where the app finds them.
+- **CI:** `.github/workflows/ci.yml` builds, runs clippy and the release tests on Linux and macOS,
+  checks core and OCR for Android and iOS, and caches the toolchain, target and test data.
+
+## What works
+
+| | |
+|---|---|
+| Window | Wayland (GNOME), X11 (Xwayland); Rune draws the title bar where GNOME draws none |
+| Fractional scaling | crisp at 1.25, 1.333, 1.5: tiles render at zoom × the compositor's scale |
+| Tabs, selection, copy | yes; copy reaches the Wayland clipboard through Xwayland (Rune gap 8) |
+| Shortcuts | Ctrl for ⌘, Ctrl+Alt for ⌥⌘; tooltips and hints say so |
+| File dialog | the XDG portal (GNOME's chooser), filtered to PDFs |
+| Drag and drop | files from other apps open in tabs |
+| Session restore | `$XDG_STATE_HOME/<BUNDLE_ID>/session.json` |
+| OCR | PP-OCR (models from `crates/ocr/scripts/fetch-models.sh`) |
+
+## Testing on Linux
+
+- Headless snapshots work as on macOS (`--snap`, `--script`, `docs/cli.md`).
+- `scripts/linux-nested/check.sh [scale]` starts a headless GNOME Shell on its own D-Bus session,
+  settings and runtime dir, at a fractional scale, and checks rendering, copy, the portal dialog,
+  drag and drop and session restore in real Wayland windows, with screenshots in `out/linux/`. Its
+  helpers drive input through Mutter's RemoteDesktop API and take screenshots through the portal;
+  they refuse to run outside the nested session, so they never touch your desktop.
+- `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
+  readers) run on Linux.

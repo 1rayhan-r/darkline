@@ -4,6 +4,16 @@ use crate::app::App;
 use crate::tab::Fit;
 use rune::{FileDialogOptions, Key, KeyEvent, Tx};
 
+/// A shortcut as this platform writes it: `shortcut("T")` is ⌘T on macOS and Ctrl+T elsewhere
+/// (Rune's `Key::Command` is Ctrl there); `shortcut_alt` adds ⌥ or Alt.
+pub fn shortcut(key: &str) -> String {
+    if cfg!(target_os = "macos") { format!("⌘{key}") } else { format!("Ctrl+{key}") }
+}
+
+pub fn shortcut_alt(key: &str) -> String {
+    if cfg!(target_os = "macos") { format!("⌥⌘{key}") } else { format!("Ctrl+Alt+{key}") }
+}
+
 pub fn open_dialog(tx: &mut Tx) {
     let options = FileDialogOptions { title: "Open PDF".into(), ..Default::default() }.filter("PDF", &["pdf"]);
     tx.open_files(options, |s: &mut App, result, _tx| {

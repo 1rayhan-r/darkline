@@ -70,7 +70,7 @@ pub struct Tile {
 /// The one colour of a bitmap whose pixels are all the same.
 fn solid_colour(data: &[u8]) -> Option<[u8; 4]> {
     let first: [u8; 4] = data.get(..4)?.try_into().ok()?;
-    data.chunks_exact(4).all(|p| p == first).then_some(first)
+    data.as_chunks::<4>().0.iter().all(|p| *p == first).then_some(first)
 }
 
 impl Tile {

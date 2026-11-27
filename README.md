@@ -24,9 +24,20 @@ cargo build --release
 target/release/reader-desktop corpus/attention.pdf corpus/progit.pdf   # the app, files open in tabs
 target/release/ossuary info corpus/attention.pdf --json                 # the CLI (docs/cli.md)
 scripts/bundle-macos.sh                     # optional: a .app bundle in target/release/
+scripts/package-linux.sh install            # optional, Linux: binaries, desktop entry and icon in ~/.local
 ```
 
+**Linux** (Wayland or X11): linking needs `libxkbcommon-dev` (`sudo apt install libxkbcommon-dev`);
+Wayland, X11, Vulkan and fontconfig are loaded at run time, so the binaries need only libc.
+Without root, `apt-get download libxkbcommon-dev`, unpack it with `dpkg -x` and point
+`LIBRARY_PATH` at its `usr/lib/x86_64-linux-gnu` after re-pointing its `libxkbcommon.so` link at
+the system's `libxkbcommon.so.0`. `scripts/package-linux.sh deb` and `appimage` make packages.
+On X11 the app also needs `libxkbcommon-x11-0` at run time (without it Rune panics at start).
+Copying to the clipboard on GNOME goes through Xwayland (`docs/rune-gaps.md`).
+
 The app restores the open tabs, each tab's page and zoom, on the next launch. Text in scanned pages and images is recognised in the background (Apple Vision on macOS; PP-OCR elsewhere, models via `crates/ocr/scripts/fetch-models.sh`) and then selects, copies and searches like any other text.
+
+⌘ is Ctrl and ⌥ is Alt on Linux and Windows.
 
 | Keys | |
 |---|---|

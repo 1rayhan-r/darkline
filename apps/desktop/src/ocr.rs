@@ -5,6 +5,7 @@
 
 use crate::app::App;
 use reader_core::{CancelToken, Document, OcrEngine, OcrParams};
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
@@ -67,6 +68,7 @@ impl Ocr {
 
 fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
     let mut engine: Option<Result<OcrEngine, String>> = None;
+    let mut recognised = false;
     loop {
         let (doc, page, cancel) = {
             let (lock, cv) = &*shared;
@@ -81,6 +83,12 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
                     let _ = tx.send(Event::Cancelled((doc.id(), page)));
                     continue;
                 }
+                if std::mem::take(&mut recognised) {
+                    drop(s);
+                    trim_heap();
+                    s = lock.lock().unwrap();
+                    continue;
+                }
                 s = cv.wait(s).unwrap();
             }
         };
@@ -88,6 +96,7 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
         let event = match doc.ocr_regions(page) {
             Ok(r) if r.is_empty() => Event::Nothing(key),
             Ok(_) => {
+                recognised = true;
                 let _ = tx.send(Event::Started(key));
                 let engine = engine.get_or_insert_with(|| OcrEngine::platform_default(bundled_models().as_deref(), Vec::new(), false).map_err(|e| e.to_string()));
                 match engine {
@@ -109,13 +118,25 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
     }
 }
 
-/// PP-OCR models shipped inside the app bundle (`Contents/Resources/ocr-models`), if any;
-/// otherwise reader-ocr looks in `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`. On
-/// macOS Apple Vision needs no models.
+/// Recognising a page frees hundreds of MB of buffers on the recogniser's threads, which glibc
+/// keeps in per-thread arenas; give them back once the queue is empty (Linux, at rest: the arXiv
+/// paper 542 -> 447 MB, a scan 455 -> 354 MB).
+fn trim_heap() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim only returns free memory to the system and takes no pointers.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+/// PP-OCR models shipped with the app, if any: inside the macOS bundle
+/// (`Contents/Resources/ocr-models`) or a Linux package (`<prefix>/share/<BUNDLE_ID>/ocr-models`,
+/// next to `<prefix>/bin`); otherwise reader-ocr looks in `$READER_OCR_MODELS` or
+/// `~/.cache/reader-ocr/models`. On macOS Apple Vision needs no models.
 fn bundled_models() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?.parent()?.join("Resources/ocr-models");
-    dir.is_dir().then_some(dir)
+    let root = exe.parent()?.parent()?;
+    [root.join("Resources/ocr-models"), root.join("share").join(crate::brand::BUNDLE_ID).join("ocr-models")].into_iter().find(|d| d.is_dir())
 }
 
 static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);
@@ -142,16 +163,16 @@ pub fn visible(s: &mut App, doc: &Document, vis: std::ops::Range<usize>) {
     }
     let mut added = false;
     for p in vis.clone().rev() {
-        if !s.ocr.state.contains_key(&(id, p)) {
+        if let Entry::Vacant(e) = s.ocr.state.entry((id, p)) {
             sh.queue.push_front((doc.clone(), p));
-            s.ocr.state.insert((id, p), State::Queued);
+            e.insert(State::Queued);
             added = true;
         }
     }
     for p in near {
-        if !s.ocr.state.contains_key(&(id, p)) {
+        if let Entry::Vacant(e) = s.ocr.state.entry((id, p)) {
             sh.queue.push_back((doc.clone(), p));
-            s.ocr.state.insert((id, p), State::Queued);
+            e.insert(State::Queued);
             added = true;
         }
     }

@@ -3349,6 +3349,7 @@ dependencies = [
 name = "reader-desktop"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "reader-core",
  "rune",
  "serde",

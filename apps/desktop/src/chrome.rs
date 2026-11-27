@@ -1,6 +1,7 @@
 //! Tabs, the toolbar and the outline sidebar: quiet, small, out of the way.
 
 use crate::app::App;
+use crate::keys::{shortcut, shortcut_alt};
 use crate::tab::Fit;
 use rune::tok::{self, type_};
 use rune::{Color, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text, text_input};
@@ -10,16 +11,24 @@ pub const CHROME_H: f32 = 70.0;
 pub const SIDEBAR_W: f32 = 260.0;
 
 fn button(key: &'static str, label: &str, t: &tok::Theme, help: &str) -> El {
-    el().key(key)
-        .role("button")
-        .label(help.to_string())
-        .help(help.to_string())
-        .h(24.0)
-        .px(8.0)
-        .radius(6.0)
-        .center()
-        .hover(t.hover)
-        .child(text(label.to_string()).font(type_::LABEL).color(t.text_secondary))
+    button_with(key, text(label.to_string()).font(type_::LABEL).color(t.text_secondary), t, help)
+}
+
+fn button_with(key: &'static str, content: El, t: &tok::Theme, help: &str) -> El {
+    el().key(key).role("button").label(help.to_string()).help(help.to_string()).h(24.0).px(8.0).radius(6.0).center().hover(t.hover).child(content)
+}
+
+/// A mode button that shows when its mode is on.
+fn toggle(key: &'static str, label: &str, on: bool, t: &tok::Theme, help: &str) -> El {
+    let b = button(key, label, t, help);
+    if on { b.fill(t.hover) } else { b }
+}
+
+/// The outline button's three bars. Drawn rather than a ☰: a glyph outside Rune's embedded font
+/// makes Rune load the system's fallback fonts before the first frame (12 ms on Linux).
+fn bars(t: &tok::Theme) -> El {
+    let bar = || el().w(14.0).h(1.5).radius(1.0).fill(t.text_secondary);
+    col().gap(3.0).child(bar()).child(bar()).child(bar())
 }
 
 pub fn tab_bar(s: &App, t: &tok::Theme) -> El {
@@ -61,7 +70,7 @@ pub fn tab_bar(s: &App, t: &tok::Theme) -> El {
                 .child(close),
         );
     }
-    bar.child(button("new-tab", "+", t, "Open a PDF (⌘T)").on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)))
+    bar.child(button("new-tab", "+", t, &format!("Open a PDF ({})", shortcut("T"))).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)))
 }
 
 fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, t: &tok::Theme) -> El {
@@ -85,7 +94,7 @@ pub fn toolbar(s: &App, t: &tok::Theme) -> El {
         && tab.doc.is_some()
     {
         if !tab.outline.is_empty() {
-            left = left.child(button("sidebar", "☰", t, "Outline").on_press(|s: &mut App| {
+            left = left.child(button_with("sidebar", bars(t), t, "Outline").on_press(|s: &mut App| {
                 s.sidebar = !s.sidebar;
                 s.mark_dirty();
             }));
@@ -116,7 +125,7 @@ pub fn toolbar(s: &App, t: &tok::Theme) -> El {
             left = left.child(text(format!("of {n}")).font(type_::LABEL).color(t.text_secondary));
         } else {
             left = left.child(
-                button("page", &format!("{cur} / {n}"), t, "Go to page (⌥⌘G)").on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx)),
+                button("page", &format!("{cur} / {n}"), t, &format!("Go to page ({})", shortcut_alt("G"))).on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx)),
             );
         }
         if s.search_open {
@@ -152,12 +161,12 @@ pub fn toolbar(s: &App, t: &tok::Theme) -> El {
         }
         let pct = format!("{:.0}%", tab.zoom() * 100.0);
         right = right
-            .child(button("zoom-out", "−", t, "Zoom out (⌘−)").on_press(|s: &mut App| s.zoom_step(false)))
+            .child(button("zoom-out", "−", t, &format!("Zoom out ({})", shortcut("−"))).on_press(|s: &mut App| s.zoom_step(false)))
             .child(button("zoom", &pct, t, "Actual size").on_press(|s: &mut App| s.set_zoom(1.0, None)))
-            .child(button("zoom-in", "+", t, "Zoom in (⌘+)").on_press(|s: &mut App| s.zoom_step(true)))
-            .child(button("fit-width", if tab.fit == Fit::Width { "▣ Width" } else { "Width" }, t, "Fit width (⌘0)").on_press(|s: &mut App| s.fit(Fit::Width)))
-            .child(button("fit-page", if tab.fit == Fit::Page { "▣ Page" } else { "Page" }, t, "Fit page (⌥⌘0)").on_press(|s: &mut App| s.fit(Fit::Page)))
-            .child(button("find", "Find", t, "Find (⌘F)").on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_search(s, tx)));
+            .child(button("zoom-in", "+", t, &format!("Zoom in ({})", shortcut("+"))).on_press(|s: &mut App| s.zoom_step(true)))
+            .child(toggle("fit-width", "Width", tab.fit == Fit::Width, t, &format!("Fit width ({})", shortcut("0"))).on_press(|s: &mut App| s.fit(Fit::Width)))
+            .child(toggle("fit-page", "Page", tab.fit == Fit::Page, t, &format!("Fit page ({})", shortcut_alt("0"))).on_press(|s: &mut App| s.fit(Fit::Page)))
+            .child(button("find", "Find", t, &format!("Find ({})", shortcut("F"))).on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_search(s, tx)));
     }
     row().key("toolbar").w_full().h(34.0).px(10.0).items_center().justify_between().fill(t.card).child(left).child(right)
 }

@@ -190,3 +190,114 @@ frames over the 8.33 ms budget. Headless frame CPU leaves out GPU upload and pre
   while the exact list records; compact list paths (f32 points) to shrink 90–126 MB lists.
 - Record soft masks as nested lists so masked pages get display lists too.
 - Drop the extra CPU copies of shown tiles (needs Rune support).
+
+## Linux (2026-11-27)
+
+**Machine:** AMD Ryzen 9 9950X3D (16 cores, 32 threads), 121 GB, NVIDIA RTX 5090 (driver
+595.99) driving one display at scale 1, GNOME 50 on Wayland, Ubuntu 26.04, Rust 1.99.1. Shared
+with other agents' builds: load average 3–14 during the runs, so compare medians from one session.
+
+Linux reports a process's start in 10 ms ticks, so `scripts/launch.sh` and `scripts/perf.sh` pass
+the time they exec the app (`OSSUARY_EXEC_TIME`); Rune reports presentation only on macOS, so
+"first page drawn" is the first frame encoded with the page in it.
+
+### Launch to first page (`scripts/launch.sh 10`, ms since exec, median)
+
+| File | Document open | Window made | Page ready | **First page drawn** | Before the toolbar fix |
+|---|---:|---:|---:|---:|---:|
+| attention.pdf (paper) | 1.5 | 11.0 | 12.6 | **22.4** | 30.1 |
+| pdf_reference_1-7.pdf (1310 pages) | 17.2 | 8.3 | 29.7 | **41.5** | 52.3 |
+| scan_harryallen.pdf (scan) | 1.5 | 9.7 | 28.6 | **35.1** | 48.8 |
+| map_sf_north.pdf (USGS map) | 1.4 | 9.3 | 158.4 | **161.3** | 155.5 |
+
+The toolbar fix: its ☰ and ▣ weren't in Rune's embedded font, so Rune loaded the system's fallback
+fonts (fontconfig, 12 ms on the UI thread) before the first frame; the app now draws them.
+
+**Where the paper's 22 ms go** (Rune's marks and the app's):
+
+| Step | ms |
+|---|---:|
+| exec to `main` (dynamic loading, Rust runtime) | 0.8 |
+| open the document, plan and queue the first view (on a worker from here) | 0.7 |
+| event loop: Wayland connection, registry | 1.7 |
+| window: `xdg_toplevel`, first configure, CSD frame | 3.5 |
+| Rune's CPU presenter set-up (`window.framed` → `cpu.side`) | 4.9 |
+| first poll, sync, view | 1.5 |
+| first layout | 2.2 |
+| first frame painted on the CPU (text, page tiles) | 5.6 |
+
+About 20 of the 22 ms are Rune's; the app's own work is ~2 ms, and the page's tiles are rendered
+(6 ms) before the window exists.
+
+**X11** (Xwayland on the same session, `WAYLAND_DISPLAY` unset): paper 20.8 ms, USGS map 191 ms
+(window made at 5.7–6.5 ms; on X11 the map's first page arrives with the GPU handover rather than
+on a CPU frame).
+
+**GPU (NVIDIA, Vulkan):** Rune starts the GPU when the window exists (13–30 ms; `prewarm_gpu` does
+nothing on Linux), the adapter is ready 34 ms later and the device 70 ms after that; GPU frames take
+over at about 143 ms. Until then Rune paints on the CPU, so the first page never waits for the GPU.
+Only NVIDIA's driver is loaded (Rune loads the compositor's driver directly). Rune-side notes are in
+`docs/rune-gaps.md`.
+
+### `scripts/perf.sh 5`
+
+**Open to first page** (the app's trace; "process age" is when the page's pixels are committed to
+the view, before the frame is drawn): paper 11.4 ms, progit 30.2, pdf_reference 25.6, scan 32.4,
+300 dpi scan 31.6, USGS map 148.7, Yosemite 117.2, CAD 11.2.
+
+**Tiles at 8x** (one thread): USGS map direct 60–63 ms, from the display list 4.9–6.1 ms (first
+tile 90 ms, records the page); Yosemite 87–89 → 2.2–2.4 ms; CAD 2.7–3.5 → 0.4–0.6 ms; scan (6x)
+84–95 → 0.7–0.8 ms; paper 0.7–1.0 → 0.1–0.3 ms. Display-list tiles are pixel-identical to direct
+ones on Linux too.
+
+**CLI cold start:** `info attention.pdf` 9.2 ms, `info pdf_reference_1-7.pdf` (1310 pages analysed)
+126 ms, `text … -p 1-50` 26.8 ms, `search … cross-reference` 91.4 ms, `render map_sf_north.pdf
+--scale 1` 132 ms.
+
+**Scrolling** (headless, the 1310-page file at 4,200 pt/s, 120 Hz): frame CPU p50 0.09 ms, p95 1.6,
+p99 2.2, max 8.9; 1 of 259 frames over 8.33 ms.
+
+**Memory at rest** (RSS, 3.5 s after launch): paper 447 MB, scan 354 MB, USGS map 506 MB, 1310-page
+spec 212 MB. PP-OCR (Linux has no Apple Vision) peaks at ~740 MB while it reads the paper's figure
+page; glibc kept the freed buffers in per-thread arenas (542 MB at rest) until the OCR worker
+started calling `malloc_trim` when its queue empties. `MALLOC_ARENA_MAX=2` would save another
+~100 MB but slowed tile rendering slightly (map first page +7–9 ms, within noise), so it isn't set.
+
+### Against other Linux readers (`scripts/compare-linux.sh 5`)
+
+**Engines**, one process per run, open and render the first page at 144 dpi to PNG (ms, median
+of 5): this app's CLI (hayro with display lists), Poppler 26.01 (`pdftoppm`; `pdftocairo` is
+the cairo path Evince and zathura draw through), MuPDF 1.27 (`mutool draw`), PDFium 160.0.8179
+(Chrome's engine, through the `engine-bench` binary), pdf.js 6.5 (Firefox's engine, in Node with
+a Skia canvas; Firefox itself wasn't run):
+
+| File | This app | Poppler | Poppler (cairo) | MuPDF | PDFium | pdf.js |
+|---|---:|---:|---:|---:|---:|---:|
+| map_sf_north.pdf (USGS map) | **250** | 4,462 | 3,644 | 3,201 | 1,073 | 5,202 |
+| map_nps_yosemite.pdf | **153** | 5,859 | 6,020 | 873 | 251 | 1,370 |
+| cad_dod_421-80-08_drawings.pdf | 56 | 437 | 459 | 143 | **39** | 550 |
+| scan_300dpi_imageonly.pdf | **36** | 849 | 1,004 | 162 | 38 | 567 |
+| pdf_reference_1-7.pdf (1310 pages) | **22** | 74 | 78 | 48 | 45 | 302 |
+| book_postgresql17_A4.pdf (3,000+ pages) | 16 | 66 | 69 | 28 | **13** | 236 |
+
+**Apps**, real windows on the GNOME session (`scripts/settle.py`: exec to the first frame on the
+window's surface / to its last commit before it goes quiet for 0.6 s; ms, median of 5). The first
+views differ: this app opens 1180×860 at fit width with sharp tiles, Evince opens a smaller window
+at fit page with a thumbnail sidebar, zathura fits the page; Okular (191 KDE packages) wasn't
+installed. This app's "settled" includes the switch from CPU to GPU frames (~140 ms) and, on the
+scan and the paper, background OCR finishing; its "first frame" on the maps is the window before the
+page, so its first-page time from the launch trace is given too.
+
+| File | This app: first frame / page drawn / settled | Evince | zathura |
+|---|---|---|---|
+| attention.pdf | 17.6 / 22.4 / 605 (OCR) | 286 / 338 | 78 / 95 |
+| map_sf_north.pdf | 13.5 / 161 / 259 | 280 / 296 | 130 / 148 |
+| map_nps_yosemite.pdf | 11.5 / 126 / 210 | 314 / 688 | 89 / 378 |
+| cad_dod_421-80-08_drawings.pdf | 19.8 / 19.3 / 150 | 281 / 341 | 85 / 129 |
+| scan_300dpi_imageonly.pdf | 14.8 / 33.5 / 1,337 (OCR) | 291 / 357 | 103 / 156 |
+| pdf_reference_1-7.pdf | 11.3 / 41.5 / 132 | 276 / 492 | 209 / 227 |
+| book_postgresql17_A4.pdf | 14.8 / 33.8 / 163 | 275 / 543 | 495 / 517 |
+
+Evince spends ~275 ms before its first frame whatever the file (GTK 4 and its GL renderer);
+zathura shows small files in 80–130 ms but parses big documents before its first frame (0.2–0.5 s).
+Neither renders the maps at this app's resolution in that time: at 144 dpi Poppler needs 3.6–6 s.

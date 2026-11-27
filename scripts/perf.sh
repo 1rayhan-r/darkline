@@ -10,6 +10,14 @@ CLI=target/release/$(awk '/^\[\[bin\]\]/{b=1} b && /^name/{gsub(/"/,"",$3); prin
 # brand::env_var's prefix: NAME from apps/desktop/src/brand.rs, upper-cased.
 ENVP=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs | tr '[:lower:]' '[:upper:]')
 STATE=$(mktemp -d)
+# Linux records a process's start in 10 ms ticks: the app reads its exec time from the launcher
+# instead (apps/desktop/src/launch.rs).
+EXEC=
+if [ "$(uname)" = Linux ]; then
+  EXEC="$STATE/exec-timed"
+  printf '#!/usr/bin/python3 -I\nimport os, sys, time\nos.environ["%s_EXEC_TIME"] = repr(time.time())\nos.execv(sys.argv[1], sys.argv[1:])\n' "$ENVP" > "$EXEC"
+  chmod +x "$EXEC"
+fi
 median() { sort -n | awk '{a[NR]=$1} END {if (NR==0) print "-"; else print a[int((NR+1)/2)]}'; }
 
 echo "== open to first page (windowed, $RUNS runs, median ms)"
@@ -18,7 +26,7 @@ for f in attention progit pdf_reference_1-7 scan_harryallen bench/scan_300dpi_im
   : > "$STATE/o"; : > "$STATE/f"; : > "$STATE/a"
   i=0
   while [ $i -lt "$RUNS" ]; do
-    env RUNE_DIRS_ROOT="$STATE/dirs" ${ENVP}_TRACE=1 "$APP" "corpus/$f.pdf" > "$STATE/log" 2>&1 &
+    env RUNE_DIRS_ROOT="$STATE/dirs" ${ENVP}_TRACE=1 $EXEC "$APP" "corpus/$f.pdf" > "$STATE/log" 2>&1 &
     pid=$!
     sleep 2
     kill $pid 2>/dev/null || true
@@ -52,8 +60,10 @@ for c in "info corpus/attention.pdf --json" "info corpus/pdf_reference_1-7.pdf -
 done
 
 echo "== scroll (headless, 1310-page file, 4200 pt/s for 2 s at 120 Hz)"
-env ${ENVP}_BENCH=1 /usr/bin/time -l "$APP" --script scripts/scroll-bench.json --frames 260 --fps 120 --size 1180x860 --scale 2 corpus/pdf_reference_1-7.pdf 2>&1 \
-  | grep -E 'frame cpu|over budget|maximum resident|peak memory'
+TIMEV=-l
+[ "$(uname)" = Linux ] && TIMEV=-v
+env ${ENVP}_BENCH=1 /usr/bin/time $TIMEV "$APP" --script scripts/scroll-bench.json --frames 260 --fps 120 --size 1180x860 --scale 2 corpus/pdf_reference_1-7.pdf 2>&1 \
+  | grep -iE 'frame cpu|over budget|maximum resident|peak memory'
 
 echo "== memory at rest (windowed, physical footprint)"
 for f in attention pdf_reference_1-7 map_sf_north; do
@@ -61,7 +71,11 @@ for f in attention pdf_reference_1-7 map_sf_north; do
   env RUNE_DIRS_ROOT="$STATE/dirs" "$APP" "corpus/$f.pdf" > /dev/null 2>&1 &
   pid=$!
   sleep 3
-  echo "$f: $(vmmap --summary $pid 2>/dev/null | grep -E '^Physical footprint' | tr -s ' ' | tr '\n' ' ')"
+  if [ "$(uname)" = Linux ]; then
+    echo "$f: $(grep -E '^(Rss|Pss):' /proc/$pid/smaps_rollup 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
+  else
+    echo "$f: $(vmmap --summary $pid 2>/dev/null | grep -E '^Physical footprint' | tr -s ' ' | tr '\n' ' ')"
+  fi
   kill $pid 2>/dev/null || true
   wait $pid 2>/dev/null || true
 done

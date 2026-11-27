@@ -48,6 +48,9 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
 
 fn main() {
     launch::start();
+    // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
+    // (scripts/linux-desktop-entry.sh names both after it).
+    rune::set_app_id(brand::BUNDLE_ID);
     // The GPU device and pipelines are made on a thread while AppKit starts.
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
         rune::prewarm_gpu();
