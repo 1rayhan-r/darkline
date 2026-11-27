@@ -644,6 +644,69 @@ before a dialog opens; huge files cost about their own bytes, not a copy (resear
 - **The report** (`reader.write/1`) gives each output's `mode` (`incremental` or `rewrite`) and
   `reason`.
 
+## Never losing work: a journal of unsaved edits, and saves that can't tear
+
+Silent data loss is the second most common complaint in reviews of PDF readers. Two halves:
+
+- **A recovery journal** (`reader_ops::edit::journal`, the app's `recovery.rs`). Each edited
+  tab's unsaved operations, the same `Op` values undo replays (serializable since this; bytes as
+  base64), go to `<data>/recovery/<hash of the path>.journal` in the app's data folder
+  (`brand::BUNDLE_ID`). It names the file by identity (path, size, modified time, SHA-256 of
+  its size and first and last 64 KiB) and the other documents pages came from (by identity, or a
+  blank page's few bytes). It's written on a thread of its own a second after the last edit (five
+  at most during a stream of edits), whole each time: a temporary file, synced, renamed over the
+  last, the folder synced, under a header with the body's SHA-256 and length, so a journal read
+  back is always complete or refused. Rewriting it whole is simpler than appending records and
+  fast enough (a journal is the operations, not the document; added images are the big part).
+  Saving deletes it, Don't Save deletes it, and undoing back to the saved state deletes it. Folder
+  0700, files 0600: a journal holds what was typed.
+- **After a crash or a kill**, once the first page is on screen (the only startup cost: one
+  directory listing, on that thread), journals whose process is gone are offered back in a
+  dialog: per document, how many changes and when, Restore or Discard. Each found journal is moved
+  to a name of its own first, so this session's journal of the same file can't replace it before
+  it's answered. Restore opens the file as it is and replays the operations into the tab's
+  history, unsaved: the tab shows Edited, and they can be reviewed, undone or saved; nothing
+  touches the file until Save. A file that changed on disk since (size, hash or modified time
+  differ) is said so in the row, with Restore Anyway; replay stops at the first operation that no
+  longer applies and says how many did. Closing the dialog keeps the journals for next time.
+- **Saves replace the file whole** (`EditDoc::save`, `pdf::durable`). An incremental update no
+  longer appends to the file itself: a kill mid-append left it torn (the old file plus half an
+  update). It goes onto a copy (`std::fs::copy`: a clone on APFS and Btrfs, an in-kernel copy on
+  ext4), after checking the file on disk is still the one opened (length, first and last 64 KiB).
+  Rewrites go to a temporary file beside the original as before. Either way the new file is
+  synced (`F_FULLFSYNC` on macOS, which `File::sync_all` is), read back before anything is
+  replaced (its cross-reference data parses, an update's is the one at the end, and it has the
+  document's pages), takes the original's permissions and extended attributes (Finder tags), is
+  renamed over it, and the folder is synced. Redaction saves and Compress's copy go through the
+  same replace. A failure leaves the original as it was and the journal kept, and says so (below). Temporary files a killed
+  save left are removed at the next save of that file.
+- **Nothing writes to a document but an explicit save** (Save, Save As, Encrypt / Remove Password,
+  Compress's Save Copy onto it): checked across `apps/desktop`; restoring, journaling and
+  closing never do.
+- **The receipt:** "Saved 14:32" in the toolbar after the page number, faint and small, until the
+  next edit. Not the window title: the tabs sit in the titlebar, so the title isn't drawn.
+- **A failed save asks:** "Couldn't save “name.pdf”" in a dialog with the reason, that the file
+  is as it was and the changes are kept, and Save As… (the sidebar's error line alone went unseen
+  with the sidebar closed).
+- **Checked** (`scripts/crashloop.py` with the `crashloop` example, `scripts/linux-nested/recovery.sh`,
+  `scripts/diskfull.sh`): 740 SIGKILLs at random moments mid-edit and mid-save (incremental and
+  rewrite, alternating) on 13 corpus files from 200 KB to 39 MB, 540 on Linux (ext4) and 200 on
+  macOS (APFS): every time the file was the old version or a complete new one (`qpdf --check`,
+  opens with every page), and the journal left read back whole and replayed every edit it held, or
+  (the save had just replaced the file) said the file changed. The real app in nested GNOME: killed
+  mid-edit, the file untouched, the prompt on the next launch, Restore putting both edits back
+  unsaved, Save writing them and deleting the journal, the receipt; a file changed since offered as
+  Restore Anyway; killed 40 times mid-save, never a torn file. A full disk (a 20 MB disk image on
+  macOS): the CLI's update and rewrite and the app's Save refused with "No space left on device",
+  the file as it was, no temporary file left, the edit journaled, and the save going through once
+  there was room.
+- **Cost:** launch unchanged (15 interleaved launches on the M5: first page committed 65.1 ms on
+  `main`, 64.2 ms here; the journal scan comes after it). A save in place costs a copy and a read
+  back that `main` didn't pay: `rotate --in-place` on the M5 went from about 22 to 31 ms on a
+  2 MB paper and 24 to 30 ms on the 39 MB map (the clone is free), and from about 30 to 90-160 ms
+  on a 500-page book (the read-back walks every page); on ext4 from about 10 to 20-30 ms for 18-39
+  MB files. The app no longer opens the saved file a second time to count its pages.
+
 ## Naming
 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and
