@@ -18,4 +18,4 @@ pub mod pdf;
 mod util;
 
 pub use reader_core::{Error, ErrorKind, Result};
-pub use util::Bytes;
+pub use util::{Bytes, par_map};

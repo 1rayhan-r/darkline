@@ -23,7 +23,7 @@ pub struct State {
 /// The fields of the file at `path` (none without a form), read on the opening worker.
 pub fn load(path: &std::path::Path) -> Vec<FormField> {
     let Ok(b) = reader_ops::Bytes::open(path) else { return vec![] };
-    reader_ops::edit::open(std::sync::Arc::new(b), None, None).map(|d| forms::fields(&d)).unwrap_or_default()
+    reader_ops::edit::open(std::sync::Arc::new(b), super::document::password(path).as_deref(), None).map(|d| forms::fields(&d)).unwrap_or_default()
 }
 
 fn fillable(f: &FormField) -> bool {

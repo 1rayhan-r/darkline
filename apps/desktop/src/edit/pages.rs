@@ -152,7 +152,10 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         .separator()
         .item(PopupItem::new("blank", "Insert Blank Page"))
         .item(PopupItem::new("insert", "Insert from File…"))
-        .item(PopupItem::new("extract", "Extract…"));
+        .item(PopupItem::new("extract", "Extract…"))
+        .separator()
+        .item(PopupItem::new("stamp", "Stamp…"))
+        .item(PopupItem::new("number", "Number Pages…"));
     tx.popup_menu(menu, p, |s: &mut App, picked, tx: &mut Tx| match picked {
         Some("left") => super::rotate(s, -90),
         Some("right") => super::rotate(s, 90),
@@ -161,6 +164,8 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         Some("blank") => super::insert_blank(s),
         Some("insert") => super::insert_dialog(s, tx),
         Some("extract") => super::extract_dialog(s, tx),
+        Some("stamp") => super::stamps::open(s, super::stamps::Kind::Stamp),
+        Some("number") => super::stamps::open(s, super::stamps::Kind::Number),
         _ => {}
     });
 }

@@ -417,6 +417,33 @@ pages we can't release one by one; the periodic release bounds it.
   in each page's annotation order (radio groups once); pages asking for structure order
   (`/Tabs /S`) get annotation order too. Values save as an incremental update.
 
+- **Document edits** (Compress, passwords, Properties, Stamp, Number Pages) are dialogs from
+  the page's right-click menu, and on macOS also from the File menu (Properties…, Compress…,
+  Encrypt…, Remove Password…) and the Edit menu (Stamp…, Number Pages…): no toolbar button.
+  The placement is proposed for the design agent; `docs/design.md` doesn't cover these yet.
+  - **Compress** is the CLI's: `edit::compress::options` (a rewrite with object streams, identical
+    streams merged, Flate at level 9) and, for Balanced and Smallest, `recompress_images` (images
+    finer than 150 or 72 dpi scaled down and saved as JPEG at quality 75 or 60). A worker writes
+    the copy beside the file and opens it to count its pages; the dialog shows the size before and
+    after, and Compress moves the copy over the file (Save As… elsewhere). Nothing is offered
+    when it isn't smaller. The copy goes when the dialog does, or the app does.
+  - **Passwords**: Encrypt and Change Password rewrite the file with AES-256 (the password both
+    opens it and lifts restrictions, everything allowed); Remove Password rewrites it plain. An
+    encrypted file asks for its password when it opens; the app keeps it in memory for the
+    session only, and saving edits to an encrypted file encrypts it again with it (the save
+    policy rewrites encrypted files). A separate owner password or restricted permissions the
+    file had are not kept.
+  - **Properties** edit title, author, subject and keywords as one `Op::SetMetadata` (undone like
+    any edit, saved with ⌘S), with the modification date; the XMP packet, which Acrobat and
+    macOS prefer, gets the same changes (`edit::xmp`: only those properties, the rest of the
+    packet kept). Clearing a field removes it, so that save is a rewrite.
+  - **Stamp** (a watermark across the page, or a stamp at one of nine places) and **Number
+    Pages** (page numbers in four formats, or Bates numbers: prefix, digits, start) are one
+    `Op::Stamp` each, on all pages or the ones selected in the sidebar, with the labels from
+    `edit::stamp_labels` and `edit::number_labels` (shared with the CLI). The preview applies
+    the edit to a copy of the document and renders the page in view small on a worker that
+    takes only the newest request.
+
 ## Save policy: incremental updates and rewrites
 
 - **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,

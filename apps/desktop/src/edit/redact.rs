@@ -118,16 +118,16 @@ pub fn controls(s: &App, k: &Kit, tool: bool) -> Option<El> {
     };
     let mut r = row().key("redact-controls").gap(2.0).center_y().child(text(label).font(k.ty.small).color(k.c.text_muted).px(6.0));
     if hits > 0 {
-        r = r.child(Button::new("Mark Hit").variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!current).help("Mark the current search hit").on_press(mark_hit).build(k).key("redact-hit"));
-        r = r.child(Button::new(format!("Mark All {hits}")).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!done).help("Mark every search hit").on_press(mark_all).build(k).key("redact-all"));
+        r = r.child(Button::new("Mark Hit").variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!current).help("Mark the current search hit").on_press(mark_hit).build(k).key("redact-hit").preserve_focus_on_press(true));
+        r = r.child(Button::new(format!("Mark All {hits}")).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!done).help("Mark every search hit").on_press(mark_all).build(k).key("redact-all").preserve_focus_on_press(true));
     }
     if n > 0 {
         r = r
-            .child(Button::new("Clear").variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(|s: &mut App| s.edit.rd.marks.clear()).build(k).key("redact-clear"))
+            .child(Button::new("Clear").variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(|s: &mut App| s.edit.rd.marks.clear()).build(k).key("redact-clear").preserve_focus_on_press(true))
             .child(Button::new("Apply Redactions…").variant(ButtonVariant::Danger).control_size(ControlSize::Large).on_press(|s: &mut App| {
                 s.edit.error = None;
                 s.edit.rd.confirm = true;
-            }).build(k).key("redact-apply"));
+            }).build(k).key("redact-apply").preserve_focus_on_press(true));
     }
     Some(r)
 }

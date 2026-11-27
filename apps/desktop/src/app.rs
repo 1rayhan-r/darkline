@@ -300,6 +300,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         s.relayout();
         changed = true;
     }
+    changed |= crate::edit::poll(s);
     while let Ok(o) = s.opened_rx.try_recv() {
         s.on_opened(o);
         changed = true;
@@ -402,7 +403,7 @@ impl App {
         self.mark_dirty();
     }
 
-    fn start_open(&mut self, id: u64, path: PathBuf) {
+    pub(crate) fn start_open(&mut self, id: u64, path: PathBuf) {
         let active = self.tabs.get(self.active).is_some_and(|t| t.id == id);
         let (viewport, scale, renderer) = (self.guess_viewport(), self.scale, self.renderer.clone());
         let mut view = None;
