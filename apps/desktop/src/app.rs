@@ -1,0 +1,615 @@
+//! App state and the commands the UI and keys call. PDF work goes through reader-core; this
+//! only moves documents between threads and the view.
+
+use crate::brand;
+use crate::layout::{GAP, Layout};
+use crate::session::{self, SavedTab, Session};
+use crate::tab::{Fit, OutlineRow, Restore, Tab};
+use crate::tiles::{self, Shown};
+use reader_core::{CancelToken, Document, OutlineItem, PageRenderer, SearchOptions, Selection, TextPos, TileKey};
+use rune::dirs::AppDirs;
+use rune::{TextEdit, Tx, Waker};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+/// Bytes of rendered pixels the core keeps (previews and tiles together).
+pub const RENDER_BUDGET: usize = 384 << 20;
+
+/// A document opened on a worker thread.
+pub struct Opened {
+    pub tab: u64,
+    pub result: Result<(Document, Vec<OutlineRow>), String>,
+}
+
+pub struct App {
+    pub tabs: Vec<Tab>,
+    pub active: usize,
+    pub next_id: u64,
+    pub renderer: Arc<PageRenderer>,
+    pub landed: Arc<AtomicBool>,
+    pub tiles: HashMap<TileKey, Shown>,
+    /// The viewer's size in points, and the display's pixels per point.
+    pub viewport: [f32; 2],
+    pub scale: f32,
+    pub waker: Option<Waker>,
+    pub opened_tx: Sender<Opened>,
+    pub opened_rx: Receiver<Opened>,
+    pub prefetch: Sender<(Document, usize)>,
+    pub prefetched: HashSet<(u64, usize)>,
+    pub copy_rx: Option<Receiver<String>>,
+    pub sidebar: bool,
+    pub search_open: bool,
+    pub search_edit: TextEdit,
+    pub goto_open: bool,
+    pub goto_edit: TextEdit,
+    pub session_dirty: Option<Instant>,
+    pub dirs: Option<AppDirs>,
+    pub trace: bool,
+    pub headless: bool,
+}
+
+pub fn process_ms() -> f64 {
+    rune::process_age().map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+}
+
+fn outline_rows(items: &[OutlineItem]) -> Vec<OutlineRow> {
+    let mut flat = Vec::new();
+    OutlineItem::walk(items, &mut flat, 0);
+    flat.into_iter().map(|(depth, i)| OutlineRow { depth, title: i.title.clone(), page: i.page, top: i.top }).collect()
+}
+
+pub fn init() -> App {
+    let (opened_tx, opened_rx) = channel();
+    let (prefetch, prefetch_rx) = channel::<(Document, usize)>();
+    std::thread::Builder::new()
+        .name("text-prefetch".into())
+        .spawn(move || {
+            while let Ok((doc, page)) = prefetch_rx.recv() {
+                let _ = doc.text_page(page);
+            }
+        })
+        .expect("spawn text prefetch");
+    let headless = rune::is_headless();
+    let mut app = App {
+        tabs: Vec::new(),
+        active: 0,
+        next_id: 1,
+        renderer: Arc::new(PageRenderer::new(0, RENDER_BUDGET)),
+        landed: Arc::new(AtomicBool::new(false)),
+        tiles: HashMap::new(),
+        viewport: [0.0, 0.0],
+        scale: 2.0,
+        waker: None,
+        opened_tx,
+        opened_rx,
+        prefetch,
+        prefetched: HashSet::new(),
+        copy_rx: None,
+        sidebar: false,
+        search_open: false,
+        search_edit: TextEdit::new(""),
+        goto_open: false,
+        goto_edit: TextEdit::new(""),
+        session_dirty: None,
+        dirs: AppDirs::new(brand::BUNDLE_ID),
+        trace: std::env::var_os(brand::env_var("TRACE")).is_some(),
+        headless,
+    };
+    let args: Vec<PathBuf> = rune::extra_args().iter().filter(|a| !a.starts_with("--")).map(PathBuf::from).collect();
+    // Restore the last session (headless runs only open what they are given).
+    let restored = if headless { None } else { app.dirs.as_ref().and_then(|d| session::load(d.state())) };
+    if let Some(sess) = restored {
+        app.sidebar = sess.sidebar;
+        for t in &sess.tabs {
+            if t.path.exists() {
+                let id = app.add_tab(t.path.clone());
+                let tab = app.tabs.last_mut().unwrap();
+                tab.fit = Fit::parse(&t.fit);
+                tab.restore = Some(Restore { page: t.page, page_offset: t.page_offset, zoom: t.zoom });
+                let _ = id;
+            }
+        }
+        app.active = sess.active.min(app.tabs.len().saturating_sub(1));
+    }
+    for p in args {
+        app.open_path(p);
+    }
+    app
+}
+
+pub fn setup(s: &mut App, waker: Waker) {
+    let landed = s.landed.clone();
+    let w = waker.clone();
+    s.renderer.set_notify(move || {
+        landed.store(true, Ordering::Release);
+        w();
+    });
+    s.waker = Some(waker);
+    // Documents queued before the waker existed start now.
+    let pending: Vec<(u64, PathBuf)> = s.tabs.iter().filter(|t| t.doc.is_none() && t.error.is_none()).map(|t| (t.id, t.path.clone())).collect();
+    for (id, path) in pending {
+        s.start_open(id, path);
+    }
+}
+
+pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    let scale = tx.scale();
+    if scale > 0.0 && (scale - s.scale).abs() > 1e-3 {
+        s.scale = scale;
+        s.relayout();
+        changed = true;
+    }
+    while let Ok(o) = s.opened_rx.try_recv() {
+        s.on_opened(o);
+        changed = true;
+    }
+    if let Some(rx) = &s.copy_rx
+        && let Ok(text) = rx.try_recv()
+    {
+        tx.copy(text);
+        s.copy_rx = None;
+    }
+    changed |= s.drain_search();
+    // A wheel zoom (no gesture end) settles after a short pause.
+    if let Some(tab) = s.tabs.get(s.active)
+        && let Some(at) = tab.pinch_at
+    {
+        if at.elapsed() > Duration::from_millis(160) {
+            s.commit_pinch();
+            changed = true;
+        } else {
+            tx.wake_after(Duration::from_millis(40));
+        }
+    }
+    if s.landed.swap(false, Ordering::AcqRel) {
+        changed |= tiles::sync(s);
+    }
+    if s.headless && s.renderer.busy() {
+        s.renderer.wait_idle(Duration::from_secs(10));
+        changed |= tiles::sync(s);
+    }
+    if let Some(t) = s.session_dirty
+        && t.elapsed() > Duration::from_millis(800)
+    {
+        s.session_dirty = None;
+        s.save_session(false);
+    } else if s.session_dirty.is_some() {
+        tx.wake_after(Duration::from_millis(900));
+    }
+    changed
+}
+
+impl App {
+    pub fn tab(&self) -> Option<&Tab> {
+        self.tabs.get(self.active)
+    }
+    pub fn tab_mut(&mut self) -> Option<&mut Tab> {
+        self.tabs.get_mut(self.active)
+    }
+
+    fn add_tab(&mut self, path: PathBuf) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.tabs.push(Tab::new(id, path));
+        id
+    }
+
+    /// Open a file in a new tab (or switch to it if it is open).
+    pub fn open_path(&mut self, path: PathBuf) {
+        let path = std::fs::canonicalize(&path).unwrap_or(path);
+        if let Some(i) = self.tabs.iter().position(|t| t.path == path) {
+            self.activate(i);
+            return;
+        }
+        let id = self.add_tab(path.clone());
+        self.active = self.tabs.len() - 1;
+        if self.waker.is_some() || self.headless {
+            self.start_open(id, path);
+        }
+        self.mark_dirty();
+    }
+
+    fn start_open(&mut self, id: u64, path: PathBuf) {
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+            t.opened_at = Instant::now();
+        }
+        let tx = self.opened_tx.clone();
+        let waker = self.waker.clone();
+        let work = move || {
+            let result = Document::open(&path).map(|d| {
+                let rows = outline_rows(&d.outline());
+                (d, rows)
+            });
+            let _ = tx.send(Opened { tab: id, result: result.map_err(|e| e.to_string()) });
+            if let Some(w) = waker {
+                w();
+            }
+        };
+        if self.headless {
+            work();
+            while let Ok(o) = self.opened_rx.try_recv() {
+                self.on_opened(o);
+            }
+        } else {
+            std::thread::Builder::new().name("open".into()).spawn(work).expect("spawn open");
+        }
+    }
+
+    fn on_opened(&mut self, o: Opened) {
+        let (viewport, scale, trace) = (self.viewport, self.scale, self.trace);
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == o.tab) else { return };
+        match o.result {
+            Err(e) => tab.error = Some(e),
+            Ok((doc, outline)) => {
+                if trace {
+                    eprintln!("trace: opened {} ({} pages) in {:.1} ms", tab.title, doc.page_count(), tab.opened_at.elapsed().as_secs_f32() * 1000.0);
+                }
+                let sizes = Arc::new(doc.page_sizes());
+                tab.doc = Some(doc);
+                tab.outline = outline;
+                tab.layout = Layout::new(sizes, 1.0, viewport[0].max(1.0), scale);
+                if viewport[0] > 0.0 {
+                    Self::place(tab, viewport, scale);
+                }
+            }
+        }
+        tiles::sync(self);
+    }
+
+    /// First placement once both the document and the viewport size are known.
+    fn place(tab: &mut Tab, viewport: [f32; 2], scale: f32) {
+        let zoom = match tab.restore {
+            Some(r) if tab.fit == Fit::None => r.zoom,
+            _ => tab.fit_zoom(tab.fit, viewport).unwrap_or(1.0),
+        };
+        tab.layout = Layout::new(tab.layout.sizes.clone(), zoom.clamp(crate::layout::MIN_ZOOM, crate::layout::MAX_ZOOM), viewport[0], scale);
+        tab.scroll = [0.0, 0.0];
+        if let Some(r) = tab.restore.take()
+            && r.page < tab.layout.len()
+        {
+            let h = tab.layout.sizes[r.page].h * tab.layout.zoom;
+            tab.scroll[1] = tab.layout.tops[r.page] - GAP + r.page_offset * (h + GAP);
+        }
+        tab.apply_scroll(viewport, scale);
+    }
+
+    /// The viewer resized or the display scale changed: keep fit modes fitting and the
+    /// reading position still.
+    pub fn relayout(&mut self) {
+        let (viewport, scale) = (self.viewport, self.scale);
+        if viewport[0] <= 0.0 {
+            return;
+        }
+        for tab in &mut self.tabs {
+            if tab.doc.is_none() {
+                continue;
+            }
+            if tab.restore.is_some() || tab.layout.zoom == 0.0 {
+                Self::place(tab, viewport, scale);
+                continue;
+            }
+            let zoom = tab.fit_zoom(tab.fit, viewport).unwrap_or(tab.layout.zoom);
+            tab.zoom_to(zoom, [viewport[0] * 0.5, 0.0], viewport, scale);
+        }
+        self.tiles.clear();
+        tiles::sync(self);
+    }
+
+    pub fn activate(&mut self, i: usize) {
+        if i < self.tabs.len() && i != self.active {
+            self.active = i;
+            self.tiles.clear();
+            self.search_open = false;
+            self.goto_open = false;
+            tiles::sync(self);
+            self.mark_dirty();
+        }
+    }
+
+    pub fn close_tab(&mut self, i: usize) {
+        if i >= self.tabs.len() {
+            return;
+        }
+        let mut tab = self.tabs.remove(i);
+        tab.search.stop();
+        if let Some(doc) = &tab.doc {
+            self.renderer.forget(doc.id());
+            let id = doc.id();
+            self.prefetched.retain(|(d, _)| *d != id);
+        }
+        if self.active >= self.tabs.len() {
+            self.active = self.tabs.len().saturating_sub(1);
+        } else if i < self.active {
+            self.active -= 1;
+        }
+        self.tiles.clear();
+        tiles::sync(self);
+        self.mark_dirty();
+    }
+
+    pub fn close_tab_id(&mut self, id: u64) {
+        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+            self.close_tab(i);
+        }
+    }
+
+    pub fn mark_dirty(&mut self) {
+        if self.session_dirty.is_none() {
+            self.session_dirty = Some(Instant::now());
+        }
+    }
+
+    pub fn session(&self) -> Session {
+        let viewport = self.viewport;
+        Session {
+            version: session::VERSION,
+            active: self.active,
+            sidebar: self.sidebar,
+            tabs: self
+                .tabs
+                .iter()
+                .map(|t| {
+                    let (page, page_offset) = if t.layout.len() > 0 {
+                        let p = t.layout.page_at(t.scroll[1] + GAP);
+                        let h = t.layout.sizes[p].h * t.layout.zoom + GAP;
+                        (p, ((t.scroll[1] - (t.layout.tops[p] - GAP)) / h).clamp(0.0, 1.0))
+                    } else if let Some(r) = t.restore {
+                        (r.page, r.page_offset)
+                    } else {
+                        (0, 0.0)
+                    };
+                    let _ = viewport;
+                    SavedTab { path: t.path.clone(), page, page_offset, zoom: if t.layout.zoom > 0.0 { t.layout.zoom } else { 1.0 }, fit: t.fit.as_str().into() }
+                })
+                .collect(),
+        }
+    }
+
+    /// Save the session: on a worker thread, or right here when quitting.
+    pub fn save_session(&self, now: bool) {
+        if self.headless {
+            return;
+        }
+        let Some(dir) = self.dirs.as_ref().map(|d| d.state().to_path_buf()) else { return };
+        let sess = self.session();
+        if now {
+            let _ = session::save(&dir, &sess);
+        } else {
+            std::thread::spawn(move || {
+                let _ = session::save(&dir, &sess);
+            });
+        }
+    }
+
+    // ---- Camera commands ----
+
+    pub fn scroll_by(&mut self, dx: f32, dy: f32) -> bool {
+        let (viewport, scale) = (self.viewport, self.scale);
+        let Some(tab) = self.tab_mut() else { return false };
+        tab.scroll[0] += dx;
+        tab.scroll[1] += dy;
+        tab.apply_scroll(viewport, scale);
+        let key = tiles::vis_key(tab, viewport, scale);
+        if key != tab.vis {
+            self.mark_dirty();
+            tiles::sync(self);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_zoom(&mut self, zoom: f32, anchor: Option<[f32; 2]>) {
+        let (viewport, scale) = (self.viewport, self.scale);
+        let Some(tab) = self.tab_mut() else { return };
+        tab.fit = Fit::None;
+        let a = anchor.unwrap_or([viewport[0] * 0.5, viewport[1] * 0.5]);
+        tab.zoom_to(zoom, a, viewport, scale);
+        tiles::sync(self);
+        self.mark_dirty();
+    }
+
+    pub fn zoom_step(&mut self, up: bool) {
+        let Some(z) = self.tab().map(|t| t.zoom()) else { return };
+        const STEPS: [f32; 15] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 16.0];
+        let next = if up { STEPS.iter().copied().find(|s| *s > z * 1.01) } else { STEPS.iter().rev().copied().find(|s| *s < z * 0.99) };
+        if let Some(n) = next {
+            self.set_zoom(n, None);
+        }
+    }
+
+    pub fn fit(&mut self, fit: Fit) {
+        let (viewport, scale) = (self.viewport, self.scale);
+        let Some(tab) = self.tab_mut() else { return };
+        tab.fit = fit;
+        if let Some(z) = tab.fit_zoom(fit, viewport) {
+            let page = tab.current_page(viewport);
+            tab.zoom_to(z, [viewport[0] * 0.5, 0.0], viewport, scale);
+            if fit == Fit::Page {
+                tab.go_to(page, None, viewport, scale);
+            }
+        }
+        tiles::sync(self);
+        self.mark_dirty();
+    }
+
+    /// A pinch step about `p` (view points): only the live camera moves.
+    pub fn pinch(&mut self, delta: f32, p: [f32; 2]) {
+        let Some(tab) = self.tab_mut() else { return };
+        if tab.layout.len() == 0 {
+            return;
+        }
+        let z = tab.layout.zoom;
+        let f0 = tab.pinch;
+        let f1 = (f0 * (1.0 + delta)).clamp(crate::layout::MIN_ZOOM / z, crate::layout::MAX_ZOOM / z);
+        let off = tab.offset.get();
+        let w = [(p[0] - off[0]) / f0, (p[1] - off[1]) / f0];
+        tab.pinch = f1;
+        tab.offset.set([p[0] - f1 * w[0], p[1] - f1 * w[1]]);
+        tab.scale.set(f1);
+        tab.pinch_at = Some(Instant::now());
+    }
+
+    /// The pinch ended: lay out at the new zoom, keeping what's under the view's middle.
+    pub fn commit_pinch(&mut self) {
+        let (viewport, scale) = (self.viewport, self.scale);
+        let Some(tab) = self.tab_mut() else { return };
+        tab.pinch_at = None;
+        if (tab.pinch - 1.0).abs() < 1e-4 {
+            return;
+        }
+        let f = tab.pinch;
+        let off = tab.offset.get();
+        let c = [viewport[0] * 0.5, viewport[1] * 0.5];
+        // The content point under the middle, in unpinched content coordinates.
+        let wx = (c[0] - off[0]) / f;
+        let wy = (c[1] - off[1]) / f + tab.origin_y;
+        tab.scroll = [wx - c[0], wy - c[1]];
+        tab.fit = Fit::None;
+        let z = tab.layout.zoom * f;
+        tab.pinch = 1.0;
+        tab.zoom_to(z, c, viewport, scale);
+        tiles::sync(self);
+        self.mark_dirty();
+    }
+
+    pub fn go_to_page(&mut self, page: usize, top: Option<f32>) {
+        let (viewport, scale) = (self.viewport, self.scale);
+        if let Some(tab) = self.tab_mut() {
+            tab.go_to(page, top, viewport, scale);
+        }
+        tiles::sync(self);
+        self.mark_dirty();
+    }
+
+    // ---- Selection ----
+
+    pub fn select_all(&mut self) {
+        let Some(tab) = self.tab_mut() else { return };
+        let n = tab.layout.len();
+        if n == 0 {
+            return;
+        }
+        let end = TextPos::new(n - 1, usize::MAX);
+        tab.selection = Some(Selection { anchor_start: TextPos::new(0, 0), anchor_end: end, focus: end, granularity: reader_core::Granularity::Char });
+    }
+
+    /// Copy the selection; the text is gathered on a worker (a whole-book selection reads
+    /// every page) and lands on the clipboard from `poll`.
+    pub fn copy(&mut self) {
+        let Some(tab) = self.tab() else { return };
+        let (Some(doc), Some(sel)) = (tab.doc.clone(), tab.selection) else { return };
+        if sel.is_empty() {
+            return;
+        }
+        let (tx, rx) = channel();
+        self.copy_rx = Some(rx);
+        let waker = self.waker.clone();
+        std::thread::spawn(move || {
+            if let Ok(text) = doc.selection_text(&sel) {
+                let _ = tx.send(text);
+                if let Some(w) = waker {
+                    w();
+                }
+            }
+        });
+    }
+
+    // ---- Search ----
+
+    pub fn start_search(&mut self, query: String) {
+        let waker = self.waker.clone();
+        let Some(tab) = self.tab_mut() else { return };
+        tab.search.stop();
+        tab.search = crate::tab::Search { query: query.clone(), ..Default::default() };
+        let Some(doc) = tab.doc.clone() else { return };
+        if query.trim().is_empty() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let cancel = CancelToken::new();
+        tab.search.rx = Some(rx);
+        tab.search.cancel = Some(cancel.clone());
+        std::thread::spawn(move || {
+            let n = doc.page_count();
+            let _ = doc.search(&query, SearchOptions::default(), 0..n, &cancel, |_, hits| {
+                let some = !hits.is_empty();
+                if tx.send(hits).is_err() {
+                    return false;
+                }
+                if some && let Some(w) = &waker {
+                    w();
+                }
+                true
+            });
+            let _ = tx.send(Vec::new());
+            if let Some(w) = &waker {
+                w();
+            }
+        });
+    }
+
+    fn drain_search(&mut self) -> bool {
+        let Some(tab) = self.tab_mut() else { return false };
+        let Some(rx) = &tab.search.rx else { return false };
+        let mut changed = false;
+        loop {
+            match rx.try_recv() {
+                Ok(hits) => {
+                    if !hits.is_empty() {
+                        tab.search.hits.extend(hits);
+                        changed = true;
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    tab.search.done = true;
+                    tab.search.rx = None;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if changed && tab.search.current.is_none() && !tab.search.hits.is_empty() {
+            self.next_hit(true);
+        }
+        changed
+    }
+
+    pub fn next_hit(&mut self, forward: bool) {
+        let (viewport, scale) = (self.viewport, self.scale);
+        let Some(tab) = self.tab_mut() else { return };
+        let n = tab.search.hits.len();
+        if n == 0 {
+            return;
+        }
+        let i = match tab.search.current {
+            None => {
+                let page = tab.current_page(viewport);
+                tab.search.hits.iter().position(|h| h.page >= page).unwrap_or(0)
+            }
+            Some(c) if forward => (c + 1) % n,
+            Some(c) => (c + n - 1) % n,
+        };
+        tab.search.current = Some(i);
+        let h = &tab.search.hits[i];
+        if let Some(r) = h.rects.first() {
+            let top = tab.layout.tops[h.page] + r.y0 * tab.layout.zoom;
+            let bottom = tab.layout.tops[h.page] + r.y1 * tab.layout.zoom;
+            if top < tab.scroll[1] || bottom > tab.scroll[1] + viewport[1] {
+                tab.scroll[1] = top - viewport[1] * 0.35;
+            }
+            let x0 = tab.layout.lefts[h.page] + r.x0 * tab.layout.zoom;
+            if x0 < tab.scroll[0] || x0 > tab.scroll[0] + viewport[0] {
+                tab.scroll[0] = x0 - viewport[0] * 0.3;
+            }
+            tab.apply_scroll(viewport, scale);
+        }
+        tiles::sync(self);
+    }
+}

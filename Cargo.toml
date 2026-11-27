@@ -5,3 +5,26 @@ members = ["crates/core", "crates/ocr", "apps/cli", "apps/desktop"]
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
+
+[profile.release]
+codegen-units = 16
+incremental = true
+
+# Measured builds (docs/perf.md).
+[profile.perf]
+inherits = "release"
+codegen-units = 1
+lto = "thin"
+incremental = false
+
+# Rune vendors patched crates; an app that builds Rune applies the same patches, from the same
+# rev as the `rune` dependency in apps/desktop/Cargo.toml.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }

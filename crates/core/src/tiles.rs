@@ -242,6 +242,18 @@ impl PageRenderer {
         }
     }
 
+    /// Block until the queue drains or `timeout` passes (headless snapshots, tests, CLI).
+    pub fn wait_idle(&self, timeout: std::time::Duration) -> bool {
+        let t0 = std::time::Instant::now();
+        while self.busy() {
+            if t0.elapsed() > timeout {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        true
+    }
+
     /// True while there is queued or running work.
     pub fn busy(&self) -> bool {
         let s = self.shared.state.lock().unwrap();

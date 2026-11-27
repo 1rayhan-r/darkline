@@ -1,0 +1,207 @@
+//! Tabs, the toolbar and the outline sidebar: quiet, small, out of the way.
+
+use crate::app::App;
+use crate::tab::Fit;
+use rune::tok::{self, type_};
+use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text, text_input};
+
+fn button(key: &'static str, label: &str, t: &tok::Theme, help: &str) -> El {
+    el().key(key)
+        .role("button")
+        .label(help.to_string())
+        .help(help.to_string())
+        .h(24.0)
+        .px(8.0)
+        .radius(6.0)
+        .center()
+        .hover(t.hover)
+        .child(text(label.to_string()).font(type_::LABEL).color(t.text_secondary))
+}
+
+pub fn tab_bar(s: &App, t: &tok::Theme) -> El {
+    let mut bar = row().key("tabs").w_full().h(36.0).px(8.0).gap(4.0).items_center().fill(t.card);
+    for (i, tab) in s.tabs.iter().enumerate() {
+        let active = i == s.active;
+        let id = tab.id;
+        let close = el()
+            .key(format!("close-{id}"))
+            .role("button")
+            .label(format!("Close {}", tab.title))
+            .size(16.0, 16.0)
+            .radius(4.0)
+            .center()
+            .hover(t.press)
+            .on_press(move |s: &mut App| s.close_tab_id(id))
+            .child(text("×").font(type_::LABEL).color(t.text_secondary));
+        let busy = tab.doc.is_none() && tab.error.is_none();
+        let title = if busy { format!("{} …", tab.title) } else { tab.title.clone() };
+        bar = bar.child(
+            row()
+                .key(format!("tab-{id}"))
+                .role("tab")
+                .label(tab.title.clone())
+                .h(26.0)
+                .px(10.0)
+                .gap(6.0)
+                .items_center()
+                .max_w(240.0)
+                .radius(6.0)
+                .fill(if active { t.bg } else { Color::TRANSPARENT })
+                .hover(if active { t.bg } else { t.hover })
+                .on_press(move |s: &mut App| {
+                    if let Some(i) = s.tabs.iter().position(|t| t.id == id) {
+                        s.activate(i);
+                    }
+                })
+                .child(text(title).font(type_::LABEL).color(if active { t.text } else { t.text_secondary }).truncate())
+                .child(close),
+        );
+    }
+    bar.child(button("new-tab", "+", t, "Open a PDF (⌘T)").on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)))
+}
+
+fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, t: &tok::Theme) -> El {
+    text_input(edit, type_::LABEL)
+        .key(key)
+        .single_line()
+        .placeholder(placeholder.to_string(), t.text_secondary)
+        .w(w)
+        .h(24.0)
+        .px(8.0)
+        .radius(6.0)
+        .fill(t.bg)
+        .border(1.0, t.card_border)
+        .color(t.text)
+}
+
+pub fn toolbar(s: &App, t: &tok::Theme) -> El {
+    let mut left = row().gap(6.0).items_center();
+    let mut right = row().gap(2.0).items_center();
+    if let Some(tab) = s.tab()
+        && tab.doc.is_some()
+    {
+        if !tab.outline.is_empty() {
+            left = left.child(button("sidebar", "☰", t, "Outline").on_press(|s: &mut App| {
+                s.sidebar = !s.sidebar;
+                s.mark_dirty();
+            }));
+        }
+        let n = tab.layout.len();
+        let cur = tab.vis.current + 1;
+        if s.goto_open {
+            left = left.child(
+                field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, t)
+                    .on_edit(|s: &mut App| &mut s.goto_edit)
+                    .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
+                        Key::Enter => {
+                            if let Ok(p) = s.goto_edit.text.trim().parse::<usize>()
+                                && p >= 1
+                            {
+                                s.go_to_page(p - 1, None);
+                            }
+                            s.goto_open = false;
+                            true
+                        }
+                        Key::Escape => {
+                            s.goto_open = false;
+                            true
+                        }
+                        _ => false,
+                    }),
+            );
+            left = left.child(text(format!("of {n}")).font(type_::LABEL).color(t.text_secondary));
+        } else {
+            left = left.child(
+                button("page", &format!("{cur} / {n}"), t, "Go to page (⌥⌘G)").on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx)),
+            );
+        }
+        if s.search_open {
+            let found = &tab.search;
+            let status = match (found.hits.len(), found.current, found.done) {
+                (0, _, true) if !found.query.trim().is_empty() => "No matches".to_string(),
+                (0, _, _) => String::new(),
+                (n, Some(c), done) => format!("{} of {n}{}", c + 1, if done { "" } else { "+" }),
+                (n, None, _) => format!("{n}"),
+            };
+            right = right
+                .child(text(status).font(type_::LABEL).color(t.text_secondary))
+                .child(
+                    field("search", &s.search_edit, "Find", 200.0, t)
+                        .on_edit(|s: &mut App| &mut s.search_edit)
+                        .on_input_change(|s: &mut App, _tx: &mut Tx| {
+                            let q = s.search_edit.text.clone();
+                            s.start_search(q);
+                        })
+                        .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
+                            Key::Enter => {
+                                s.next_hit(!e.mods.shift);
+                                true
+                            }
+                            Key::Escape => {
+                                crate::keys::close_search(s);
+                                true
+                            }
+                            _ => false,
+                        }),
+                )
+                .child(el().w(8.0));
+        }
+        let pct = format!("{:.0}%", tab.zoom() * 100.0);
+        right = right
+            .child(button("zoom-out", "−", t, "Zoom out (⌘−)").on_press(|s: &mut App| s.zoom_step(false)))
+            .child(button("zoom", &pct, t, "Actual size").on_press(|s: &mut App| s.set_zoom(1.0, None)))
+            .child(button("zoom-in", "+", t, "Zoom in (⌘+)").on_press(|s: &mut App| s.zoom_step(true)))
+            .child(button("fit-width", if tab.fit == Fit::Width { "▣ Width" } else { "Width" }, t, "Fit width (⌘0)").on_press(|s: &mut App| s.fit(Fit::Width)))
+            .child(button("fit-page", if tab.fit == Fit::Page { "▣ Page" } else { "Page" }, t, "Fit page (⌥⌘0)").on_press(|s: &mut App| s.fit(Fit::Page)))
+            .child(button("find", "Find", t, "Find (⌘F)").on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_search(s, tx)));
+    }
+    row().key("toolbar").w_full().h(34.0).px(10.0).items_center().justify_between().fill(t.card).child(left).child(right)
+}
+
+pub fn sidebar(s: &App, t: &tok::Theme, dark: bool) -> Option<El> {
+    let tab = s.tab()?;
+    if !s.sidebar || tab.outline.is_empty() {
+        return None;
+    }
+    let n = tab.outline.len();
+    let current = tab.vis.current;
+    let rows = col().key("outline-rows").w_full().virtual_rows(
+        n,
+        26.0,
+        |_: &App, i| format!("o{i}").into(),
+        move |s: &App, i| {
+            let Some(tab) = s.tab() else { return el() };
+            let Some(item) = tab.outline.get(i) else { return el() };
+            let t = tok::theme(dark);
+            let (page, top) = (item.page, item.top);
+            let here = page == Some(current);
+            row()
+                .key(format!("o{i}"))
+                .w_full()
+                .h(26.0)
+                .pl(10.0 + item.depth as f32 * 14.0)
+                .pr(10.0)
+                .gap(8.0)
+                .items_center()
+                .justify_between()
+                .hover(t.hover)
+                .on_press(move |s: &mut App| {
+                    if let Some(p) = page {
+                        s.go_to_page(p, top);
+                    }
+                })
+                .child(text(item.title.clone()).font(type_::LABEL).color(if here { t.text } else { t.text_secondary }).truncate())
+                .child(text(page.map(|p| (p + 1).to_string()).unwrap_or_default()).font(type_::LABEL).color(t.text_secondary))
+        },
+    );
+    Some(
+        col()
+            .key("sidebar")
+            .w(260.0)
+            .h_full()
+            .fill(t.card)
+            .border(0.0, t.card_border)
+            .child(el().h(6.0))
+            .child(col().key("outline").w_full().grow(1.0).scroll(ScrollSpec::default()).child(rows)),
+    )
+}

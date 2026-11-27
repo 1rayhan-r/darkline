@@ -1,0 +1,125 @@
+//! Keyboard shortcuts.
+
+use crate::app::App;
+use crate::tab::Fit;
+use rune::{FileDialogOptions, Key, KeyEvent, Tx};
+
+pub fn open_dialog(tx: &mut Tx) {
+    let options = FileDialogOptions { title: "Open PDF".into(), ..Default::default() }.filter("PDF", &["pdf"]);
+    tx.open_files(options, |s: &mut App, result, _tx| {
+        if let Ok(Some(paths)) = result {
+            for p in paths {
+                s.open_path(p);
+            }
+        }
+    });
+}
+
+pub fn open_search(s: &mut App, tx: &mut Tx) {
+    if s.tab().is_none_or(|t| t.doc.is_none()) {
+        return;
+    }
+    s.search_open = true;
+    if let Some(q) = s.tab().map(|t| t.search.query.clone()) {
+        s.search_edit = rune::TextEdit::new(q);
+    }
+    tx.focus("search", false);
+}
+
+pub fn close_search(s: &mut App) {
+    s.search_open = false;
+    if let Some(tab) = s.tab_mut() {
+        tab.search.stop();
+        tab.search = Default::default();
+    }
+}
+
+pub fn open_goto(s: &mut App, tx: &mut Tx) {
+    if s.tab().is_none_or(|t| t.doc.is_none()) {
+        return;
+    }
+    s.goto_open = true;
+    s.goto_edit = rune::TextEdit::new("");
+    tx.focus("goto", false);
+}
+
+pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    let page_h = s.viewport[1] - 40.0;
+    match &e.key {
+        Key::Command(c) => match c {
+            'o' | 't' => open_dialog(tx),
+            'w' => {
+                let i = s.active;
+                s.close_tab(i);
+            }
+            'f' => open_search(s, tx),
+            'g' if e.mods.alt => open_goto(s, tx),
+            'g' => s.next_hit(!e.mods.shift),
+            'a' => s.select_all(),
+            'c' => s.copy(),
+            '=' | '+' => s.zoom_step(true),
+            '-' => s.zoom_step(false),
+            '0' if e.mods.alt => s.fit(Fit::Page),
+            '0' => s.fit(Fit::Width),
+            '\\' => {
+                s.sidebar = !s.sidebar;
+                s.mark_dirty();
+            }
+            '1'..='8' => {
+                let i = (*c as u8 - b'1') as usize;
+                if i < s.tabs.len() {
+                    s.activate(i);
+                }
+            }
+            '9' => {
+                let last = s.tabs.len().saturating_sub(1);
+                s.activate(last);
+            }
+            _ => return false,
+        },
+        Key::Tab if e.mods.ctrl => {
+            let n = s.tabs.len();
+            if n > 1 {
+                let i = if e.mods.shift { (s.active + n - 1) % n } else { (s.active + 1) % n };
+                s.activate(i);
+            }
+        }
+        Key::Escape => {
+            if s.search_open {
+                close_search(s);
+            } else if s.goto_open {
+                s.goto_open = false;
+            } else if let Some(t) = s.tab_mut() {
+                t.selection = None;
+            }
+        }
+        Key::PageDown => {
+            s.scroll_by(0.0, page_h);
+        }
+        Key::PageUp => {
+            s.scroll_by(0.0, -page_h);
+        }
+        Key::Text(t) if t == " " => {
+            s.scroll_by(0.0, if e.mods.shift { -page_h } else { page_h });
+        }
+        Key::Down => {
+            s.scroll_by(0.0, 48.0);
+        }
+        Key::Up => {
+            s.scroll_by(0.0, -48.0);
+        }
+        Key::Right => {
+            s.scroll_by(48.0, 0.0);
+        }
+        Key::Left => {
+            s.scroll_by(-48.0, 0.0);
+        }
+        Key::Home => s.go_to_page(0, None),
+        Key::End => {
+            let last = s.tab().map(|t| t.layout.len().saturating_sub(1)).unwrap_or(0);
+            s.go_to_page(last, None);
+        }
+        _ => return false,
+    }
+    true
+}

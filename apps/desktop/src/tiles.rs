@@ -1,0 +1,184 @@
+//! Keeps the active tab's visible pages fed: asks the core renderer for previews and sharp
+//! tiles in priority order, and turns finished bitmaps into Rune `Pixels` for the view.
+
+use crate::app::App;
+use crate::tab::VisKey;
+use reader_core::{Rect, TILE, TileJob, TileKey, TileKind};
+use rune::Pixels;
+use std::collections::HashSet;
+
+/// A bitmap the view shows, and where it sits on its page (pixels at its own scale).
+pub struct Shown {
+    pub px: Pixels,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// Preview scale for a page: about 640 pixels on its long side, whatever the zoom, so one
+/// preview serves every zoom and a long scroll stays cheap.
+pub fn preview_scale(w: f32, h: f32) -> f32 {
+    (640.0 / w.max(h).max(1.0)).clamp(0.2, 1.5)
+}
+
+/// The tiles of `page_rect` (view points) that intersect `view` at render scale `rs`.
+fn tiles_in(doc: u64, page: usize, page_rect: Rect, view: Rect, zoom: f32, rs: f32, out: &mut Vec<TileKey>) {
+    let r = page_rect.intersect(&view);
+    if r.is_empty() {
+        return;
+    }
+    let k = rs / zoom; // pixels per view point
+    let fw = (page_rect.width() * k).ceil();
+    let fh = (page_rect.height() * k).ceil();
+    let t = TILE as f32;
+    let c0 = (((r.x0 - page_rect.x0) * k) / t).floor().max(0.0) as u32;
+    let c1 = (((r.x1 - page_rect.x0) * k).min(fw) / t).ceil() as u32;
+    let r0 = (((r.y0 - page_rect.y0) * k) / t).floor().max(0.0) as u32;
+    let r1 = (((r.y1 - page_rect.y0) * k).min(fh) / t).ceil() as u32;
+    for row in r0..r1 {
+        for col in c0..c1 {
+            out.push(TileKey::tile(doc, page, rs, col, row));
+        }
+    }
+}
+
+/// Bring requests and shown pixels in line with the active tab's camera. Returns true when
+/// what the view shows changed.
+pub fn sync(s: &mut App) -> bool {
+    let (vw, vh) = (s.viewport[0], s.viewport[1]);
+    let scale = s.scale;
+    let Some(tab) = s.tabs.get_mut(s.active) else { return false };
+    let Some(doc) = tab.doc.clone() else { return false };
+    if vw <= 0.0 || tab.layout.len() == 0 {
+        return false;
+    }
+    let l = &tab.layout;
+    let zoom = l.zoom;
+    let rs = zoom * scale;
+    let half_tile = TILE as f32 / scale * 0.5;
+    let view = Rect::from_xywh(tab.scroll[0], tab.scroll[1], vw, vh);
+    let shown_view = view.inflate(half_tile, half_tile);
+    let vis = l.range(view.y0, view.y1);
+    let near = l.range(view.y0 - vh, view.y1 + vh);
+    let id = doc.id();
+
+    let mut jobs: Vec<TileJob> = Vec::new();
+    let mut show: HashSet<TileKey> = HashSet::new();
+    let job = |k: TileKey| TileJob { doc: doc.clone(), key: k };
+    let preview = |i: usize| {
+        let sz = l.sizes[i];
+        TileKey::preview(id, i, preview_scale(sz.w, sz.h))
+    };
+    // 1. Previews of what's on screen: fast, and the fallback everything else draws over.
+    for i in vis.clone() {
+        let k = preview(i);
+        jobs.push(job(k));
+        show.insert(k);
+    }
+    // 2. Sharp tiles on screen, from the middle out.
+    let mut tiles = Vec::new();
+    for i in vis.clone() {
+        tiles_in(id, i, l.page_rect(i), shown_view, zoom, rs, &mut tiles);
+    }
+    let centre = view.center();
+    let tile_centre = |k: &TileKey| {
+        let (TileKind::Tile { col, row }, r) = (k.kind, l.page_rect(k.page as usize)) else { return 0.0 };
+        let px = TILE as f32 * scale.recip();
+        let (x, y) = (r.x0 + (col as f32 + 0.5) * px, r.y0 + (row as f32 + 0.5) * px);
+        (x - centre.x).powi(2) + (y - centre.y).powi(2)
+    };
+    tiles.sort_by(|a, b| tile_centre(a).total_cmp(&tile_centre(b)));
+    for k in &tiles {
+        jobs.push(job(*k));
+        show.insert(*k);
+    }
+    // 3. Previews a screen above and below, then sharp tiles half a screen ahead.
+    for i in near.clone() {
+        if !vis.contains(&i) {
+            let k = preview(i);
+            jobs.push(job(k));
+            show.insert(k);
+        }
+    }
+    let mut ahead = Vec::new();
+    let ahead_view = Rect::new(view.x0, view.y0 - vh * 0.5, view.x1, view.y1 + vh * 0.5);
+    for i in l.range(ahead_view.y0, ahead_view.y1) {
+        tiles_in(id, i, l.page_rect(i), ahead_view, zoom, rs, &mut ahead);
+    }
+    jobs.extend(ahead.into_iter().filter(|k| !show.contains(k)).map(job));
+    s.renderer.want(jobs);
+    if s.headless {
+        // A snapshot shows finished pages: wait for this view's work.
+        s.renderer.wait_idle(std::time::Duration::from_secs(20));
+    }
+
+    // Pixels for whatever has landed.
+    let mut changed = false;
+    for k in &show {
+        if !s.tiles.contains_key(k)
+            && let Some(t) = s.renderer.get(k)
+        {
+            let px = Pixels::new();
+            px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
+            s.tiles.insert(*k, Shown { px, x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
+            changed = true;
+        }
+    }
+    // Old-zoom tiles stay under the new ones until a page's new tiles have all landed.
+    let current_q = TileKey::quantize(rs);
+    let incomplete: HashSet<u32> =
+        tiles.iter().filter(|k| !s.tiles.contains_key(k)).map(|k| k.page).collect();
+    let before = s.tiles.len();
+    s.tiles.retain(|k, _| {
+        show.contains(k)
+            || (k.doc == id
+                && matches!(k.kind, TileKind::Tile { .. })
+                && k.scale_q != current_q
+                && vis.contains(&(k.page as usize))
+                && incomplete.contains(&k.page))
+    });
+    changed |= s.tiles.len() != before;
+
+    // Text for what's on screen, so a click selects at once.
+    for i in vis.clone() {
+        if s.prefetched.insert((id, i)) {
+            let _ = s.prefetch.send((doc.clone(), i));
+        }
+    }
+    if tab.first_paint.is_none() && vis.clone().all(|i| s.tiles.contains_key(&preview_key(&tab.layout, id, i))) && !vis.is_empty() {
+        let ms = tab.opened_at.elapsed().as_secs_f32() * 1000.0;
+        tab.first_paint = Some(ms);
+        if s.trace {
+            eprintln!("trace: first page visible {ms:.1} ms after open ({}), process age {:.1} ms", tab.title, crate::app::process_ms());
+        }
+    }
+
+    let key = vis_key(tab, [vw, vh], scale);
+    if tab.pinch == 1.0 && key != tab.vis || tab.origin_y != tab.layout.tops[vis.start.min(tab.layout.len() - 1)] {
+        tab.vis = key;
+        tab.origin_y = tab.layout.tops[vis.start.min(tab.layout.len() - 1)];
+        tab.apply_scroll([vw, vh], scale);
+        changed = true;
+    }
+    changed
+}
+
+fn preview_key(l: &crate::layout::Layout, id: u64, i: usize) -> TileKey {
+    let sz = l.sizes[i];
+    TileKey::preview(id, i, preview_scale(sz.w, sz.h))
+}
+
+/// What, if it changes while scrolling, needs the view rebuilt: the visible pages, the
+/// current page, and which half-tile cell the view's corner is in.
+pub fn vis_key(tab: &crate::tab::Tab, viewport: [f32; 2], scale: f32) -> VisKey {
+    let l = &tab.layout;
+    let vis = l.range(tab.scroll[1], tab.scroll[1] + viewport[1]);
+    let cell = TILE as f32 / scale * 0.5;
+    VisKey {
+        first: vis.start,
+        last: vis.end,
+        current: tab.current_page(viewport),
+        cell: ((tab.scroll[0] / cell).floor() as i32, (tab.scroll[1] / cell).floor() as i32),
+    }
+}

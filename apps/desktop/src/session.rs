@@ -1,0 +1,43 @@
+//! Open tabs, each tab's page and zoom, saved off the UI thread and restored on launch.
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SavedTab {
+    pub path: PathBuf,
+    /// 0-based page at the top of the view, and how far down it the view starts (0..1).
+    pub page: usize,
+    pub page_offset: f32,
+    pub zoom: f32,
+    /// `"width"`, `"page"` or `"none"`.
+    pub fit: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Session {
+    pub version: u32,
+    pub active: usize,
+    pub sidebar: bool,
+    pub tabs: Vec<SavedTab>,
+}
+
+pub fn file(state_dir: &Path) -> PathBuf {
+    state_dir.join("session.json")
+}
+
+pub fn load(state_dir: &Path) -> Option<Session> {
+    let bytes = std::fs::read(file(state_dir)).ok()?;
+    let s: Session = serde_json::from_slice(&bytes).ok()?;
+    (s.version == VERSION).then_some(s)
+}
+
+/// Write atomically (temp file and rename). Call off the UI thread, or at quit.
+pub fn save(state_dir: &Path, s: &Session) -> std::io::Result<()> {
+    std::fs::create_dir_all(state_dir)?;
+    let tmp = state_dir.join("session.json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?)?;
+    std::fs::rename(tmp, file(state_dir))
+}

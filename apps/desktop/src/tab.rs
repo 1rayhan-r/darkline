@@ -1,0 +1,198 @@
+//! One open document: its camera (zoom, scroll, pinch), selection, search and outline.
+
+use crate::layout::{GAP, Layout, MAX_ZOOM, MIN_ZOOM};
+use reader_core::{CancelToken, Document, Point, SearchHit, Selection};
+use rune::Live;
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Fit {
+    #[default]
+    Width,
+    Page,
+    None,
+}
+
+impl Fit {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Fit::Width => "width",
+            Fit::Page => "page",
+            Fit::None => "none",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "page" => Fit::Page,
+            "none" => Fit::None,
+            _ => Fit::Width,
+        }
+    }
+}
+
+pub struct OutlineRow {
+    pub depth: usize,
+    pub title: String,
+    pub page: Option<usize>,
+    pub top: Option<f32>,
+}
+
+#[derive(Default)]
+pub struct Search {
+    pub query: String,
+    /// Sorted by page, then position.
+    pub hits: Vec<SearchHit>,
+    pub current: Option<usize>,
+    pub cancel: Option<CancelToken>,
+    pub rx: Option<Receiver<Vec<SearchHit>>>,
+    pub done: bool,
+}
+
+impl Search {
+    pub fn hits_on(&self, page: usize) -> &[SearchHit] {
+        let a = self.hits.partition_point(|h| h.page < page);
+        let b = self.hits.partition_point(|h| h.page <= page);
+        &self.hits[a..b]
+    }
+    pub fn stop(&mut self) {
+        if let Some(c) = self.cancel.take() {
+            c.cancel();
+        }
+        self.rx = None;
+    }
+}
+
+/// Where to put the view once the document is open (from the saved session).
+#[derive(Clone, Copy, Debug)]
+pub struct Restore {
+    pub page: usize,
+    pub page_offset: f32,
+    pub zoom: f32,
+}
+
+/// The parts of the view that, when they change, need the view rebuilt (rather than only the
+/// live camera values moved).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VisKey {
+    pub first: usize,
+    pub last: usize,
+    pub current: usize,
+    pub cell: (i32, i32),
+}
+
+pub struct Tab {
+    pub id: u64,
+    pub path: PathBuf,
+    pub title: String,
+    pub doc: Option<Document>,
+    pub error: Option<String>,
+    pub layout: Layout,
+    pub fit: Fit,
+    /// The view's top-left in content points (at `layout.zoom`).
+    pub scroll: [f32; 2],
+    /// Content y the world element is placed from, so coordinates stay small in long files.
+    pub origin_y: f32,
+    /// Extra scale while a pinch is in progress (1 at rest), and when it last moved.
+    pub pinch: f32,
+    pub pinch_at: Option<Instant>,
+    pub offset: Live<[f32; 2]>,
+    pub scale: Live<f32>,
+    pub selection: Option<Selection>,
+    pub search: Search,
+    pub outline: Vec<OutlineRow>,
+    pub restore: Option<Restore>,
+    pub vis: VisKey,
+    pub opened_at: Instant,
+    pub first_paint: Option<f32>,
+}
+
+impl Tab {
+    pub fn new(id: u64, path: PathBuf) -> Self {
+        let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        Self {
+            id,
+            path,
+            title,
+            doc: None,
+            error: None,
+            layout: Layout::default(),
+            fit: Fit::Width,
+            scroll: [0.0, 0.0],
+            origin_y: 0.0,
+            pinch: 1.0,
+            pinch_at: None,
+            offset: Live::new([0.0, 0.0]),
+            scale: Live::new(1.0),
+            selection: None,
+            search: Search::default(),
+            outline: Vec::new(),
+            restore: None,
+            vis: VisKey::default(),
+            opened_at: Instant::now(),
+            first_paint: None,
+        }
+    }
+
+    pub fn zoom(&self) -> f32 {
+        self.layout.zoom
+    }
+
+    /// The zoom a fit mode gives for a viewport.
+    pub fn fit_zoom(&self, fit: Fit, viewport: [f32; 2]) -> Option<f32> {
+        let m = self.layout.max_page_size();
+        if m.w <= 0.0 || viewport[0] <= 0.0 {
+            return None;
+        }
+        let zw = (viewport[0] - 2.0 * GAP) / m.w;
+        let zh = (viewport[1] - 2.0 * GAP) / m.h;
+        Some(match fit {
+            Fit::Width => zw.min(4.0),
+            Fit::Page => zw.min(zh),
+            Fit::None => return None,
+        })
+    }
+
+    /// Clamp the scroll to the content and push it to the live offset, on whole device pixels.
+    pub fn apply_scroll(&mut self, viewport: [f32; 2], scale: f32) {
+        let maxx = (self.layout.width - viewport[0]).max(0.0);
+        let maxy = (self.layout.height - viewport[1]).max(0.0);
+        let snap = |v: f32| (v * scale).round() / scale;
+        self.scroll = [snap(self.scroll[0].clamp(0.0, maxx)), snap(self.scroll[1].clamp(0.0, maxy))];
+        if self.layout.width <= viewport[0] {
+            self.scroll[0] = 0.0;
+        }
+        self.offset.set([-self.scroll[0], -(self.scroll[1] - self.origin_y)]);
+        self.scale.set(1.0);
+        self.pinch = 1.0;
+    }
+
+    /// Re-lay out at `zoom`, keeping the content point under `anchor` (view points) still.
+    pub fn zoom_to(&mut self, zoom: f32, anchor: [f32; 2], viewport: [f32; 2], scale: f32) {
+        let zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        if self.layout.len() == 0 {
+            return;
+        }
+        let w = Point::new(self.scroll[0] + anchor[0], self.scroll[1] + anchor[1]);
+        let (page, pt) = self.layout.to_page(w);
+        self.layout = Layout::new(self.layout.sizes.clone(), zoom, viewport[0], scale);
+        let nw = self.layout.to_view(page, pt);
+        self.scroll = [nw.x - anchor[0], nw.y - anchor[1]];
+        self.apply_scroll(viewport, scale);
+    }
+
+    /// The page most of the view's upper part shows.
+    pub fn current_page(&self, viewport: [f32; 2]) -> usize {
+        self.layout.page_at(self.scroll[1] + viewport[1] * 0.3)
+    }
+
+    pub fn go_to(&mut self, page: usize, top: Option<f32>, viewport: [f32; 2], scale: f32) {
+        if page >= self.layout.len() {
+            return;
+        }
+        let y = self.layout.tops[page] + top.unwrap_or(0.0) * self.layout.zoom - if top.is_some() { 24.0 } else { GAP };
+        self.scroll[1] = y;
+        self.apply_scroll(viewport, scale);
+    }
+}
