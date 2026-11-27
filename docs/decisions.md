@@ -534,6 +534,14 @@ pages we can't release one by one; the periodic release bounds it.
   and /RD move with the content. Scale to Fit matches the print layout's fit (checked against
   `print_document`'s pixels); Keep Size centres at 100%. Crop, Reset Crop and resize remove nothing,
   so they save incrementally; printing already bakes a crop in (`needs_rewrite`: "cropped pages").
+- **Folding the outline is a view state.** The sidebar starts from each entry's open state in
+  the file (`/Count` positive), and folding or unfolding changes only the view
+  (`apps/desktop/src/outline.rs`): the document isn't dirtied, nothing is written, and the
+  session keeps what the reader folded per document (`session.json`, `folds`, while the outline
+  has the same number of entries). An edit of the tree (add, rename, move, nest, delete, retarget)
+  writes the whole tree, and then each entry's `/Count` sign is the sidebar's folding at that
+  moment; until then the file's own signs stay as they were. The filter is a view too: it lists
+  the matches and their ancestors over the folding, and Esc gives the folding back.
 ## Printing: a print-ready PDF, the system's own print path and dialog
 
 Research and the reasons: `pdf-reader-research/printing.md` (2026-11-27). The core makes one

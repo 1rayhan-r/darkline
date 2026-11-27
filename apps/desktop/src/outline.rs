@@ -222,26 +222,30 @@ pub fn loaded(s: &mut App, tab: u64) {
     s.folds = folds;
 }
 
+/// Change the active tab's folding with `f`, and keep it.
+fn fold(s: &mut App, what: &str, f: impl FnOnce(&[OutlineRow], &mut View)) {
+    let t0 = std::time::Instant::now();
+    let Some((rows, v)) = tab_view(s) else { return };
+    f(rows, v);
+    remember(s);
+    if s.trace {
+        let n = s.tab().map_or(0, |t| t.ov.shown.len());
+        eprintln!("trace: {:>7.1} ms outline {what}: {n} rows listed in {:.3} ms", crate::app::process_ms(), t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    s.mark_dirty();
+}
+
 /// Fold or unfold row `r` (with `all`, everything below it too).
 pub fn toggle(s: &mut App, r: usize, all: bool) {
-    let Some((rows, v)) = tab_view(s) else { return };
-    v.toggle(rows, r, all);
-    remember(s);
-    s.mark_dirty();
+    fold(s, if all { "fold all below" } else { "fold" }, |rows, v| v.toggle(rows, r, all));
 }
 
 pub fn set(s: &mut App, r: usize, open: bool) {
-    let Some((rows, v)) = tab_view(s) else { return };
-    v.set(rows, r, open, false);
-    remember(s);
-    s.mark_dirty();
+    fold(s, if open { "unfold" } else { "fold" }, |rows, v| v.set(rows, r, open, false));
 }
 
 pub fn set_all(s: &mut App, open: bool) {
-    let Some((rows, v)) = tab_view(s) else { return };
-    v.set_all(rows, open);
-    remember(s);
-    s.mark_dirty();
+    fold(s, if open { "expand all" } else { "collapse all" }, |rows, v| v.set_all(rows, open));
 }
 
 pub fn has_folds(s: &App) -> bool {
@@ -301,6 +305,9 @@ pub fn filter_close(s: &mut App, tx: &mut rune::Tx) {
     }
     s.edit.ol.filter = rune::TextEdit::default();
     s.edit.ol.filter_tab = None;
+    if s.trace {
+        eprintln!("trace: {:>7.1} ms outline filter cleared: {} rows", crate::app::process_ms(), s.tab().map_or(0, |t| t.ov.shown.len()));
+    }
     tx.focus("sidebar-list", false);
     s.mark_dirty();
 }
