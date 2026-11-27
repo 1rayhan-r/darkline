@@ -298,6 +298,11 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
         s.print.error = Some(("Printing isn't available on this system yet; use Save as PDF".into(), Instant::now()));
         return;
     }
+    if let Some(why) = headless_refusal(rune::is_headless()) {
+        trace(&format!("print skipped: {why}"));
+        s.print.error = Some((why.into(), Instant::now()));
+        return;
+    }
     s.print.busy = true;
     s.print.preparing = Some(Instant::now());
     s.print.error = None;
@@ -329,6 +334,15 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
             .ok();
         ev.send(Event::Ready(Box::new(Job { doc, path, title, current, selected, permission, sizes, snapshot, rewrite })));
     });
+}
+
+/// Why a headless run (`--snap`, scripts) doesn't print, when it is one: nobody can answer the
+/// system's dialog, which would wait for a reply that never comes (macOS's panel: some 1,000 s,
+/// then "printed: false"; Linux's portal would ask on the desktop). Without a window macOS's
+/// print operation doesn't print even unattended (`READER_PRINT_TO`: "printed: false" at once,
+/// no file), so a headless run never starts it. A real window always gets the dialog.
+fn headless_refusal(headless: bool) -> Option<&'static str> {
+    headless.then_some("A headless run doesn't print: there's no print dialog to answer")
 }
 
 /// Remove job files a run that ended before cleaning up left behind (a crash, a kill).
@@ -447,5 +461,16 @@ fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::headless_refusal;
+
+    #[test]
+    fn a_headless_run_never_shows_the_dialog() {
+        assert_eq!(headless_refusal(false), None, "a real window gets the dialog");
+        assert!(headless_refusal(true).is_some(), "a headless run never starts the system's print");
     }
 }
