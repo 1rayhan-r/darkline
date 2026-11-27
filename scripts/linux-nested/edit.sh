@@ -33,8 +33,7 @@ export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # Sidebar on (the toolbar's button), then page 1 dragged below page 2. (Keys the compositor sends
-# don't reach Rune's window here, nor do its presses pick from rune-kit's pop-up menus; the
-# shortcuts and the page menu are checked headless.)
+# don't reach Rune's window here, so the shortcuts and the page menu are checked headless.)
 click 20 72
 sleep 2
 python3 -I $HERE/pointer.py "$SCALE" "$(px 130)" "$(px 222 32)" "$(px 130)" "$(px 520 32)" >/dev/null

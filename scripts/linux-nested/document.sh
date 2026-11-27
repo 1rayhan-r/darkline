@@ -3,8 +3,8 @@
 # right-click menu with the document items (Stamp…, Number Pages…, Properties…, Compress…,
 # Encrypt…), then an encrypted file: the password asked for, a wrong one refused, the right one
 # opening it. Input comes from the app's own replay (--window-script), as keys the compositor
-# sends don't reach Rune's window here. Picking from the pop-up menu doesn't work in this session
-# (nor for its older items), so the dialogs are checked headless. Screenshots go to out/document/.
+# sends don't reach Rune's window here. Clicks pick from the pop-up menu (Rune e4274abe), but the
+# dialogs themselves are checked headless. Screenshots go to out/document/.
 #   scripts/linux-nested/document.sh [SCALE]
 set -u
 cd "$(dirname "$0")/../.."
