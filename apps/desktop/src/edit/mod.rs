@@ -10,6 +10,7 @@ pub mod pages;
 pub mod redact;
 pub mod sign;
 pub mod stamps;
+pub mod text_edit;
 
 use crate::app::App;
 use crate::layout::Layout;
@@ -100,6 +101,8 @@ pub struct Edit {
     pub st: stamps::State,
     /// Signatures: saved, being made, being placed.
     pub sg: sign::State,
+    /// A line of text being edited.
+    pub te: text_edit::State,
 }
 
 /// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view
@@ -582,11 +585,12 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit:
 pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
     if i == s.active {
         forms::commit(s);
+        text_edit::commit(s);
     }
     let Some(tab) = s.tabs.get_mut(i) else { return false };
     let path = to.clone().unwrap_or_else(|| tab.path.clone());
     let in_place = to.as_ref().is_none_or(|p| *p == tab.path);
-    if tab.edit.editor.is_none() && in_place {
+    if (tab.edit.editor.is_none() || !tab.edit.dirty()) && in_place {
         return true;
     }
     if tab.edit.editor.is_none() {
@@ -646,6 +650,10 @@ fn reopen(s: &mut App, i: usize, path: PathBuf) {
         s.ocr.carry(o, nid, &pairs);
         s.prefetched.retain(|(d, _)| *d != o);
     }
+    // Markup's tools read the page through the editor: back for the next edit.
+    if s.edit.mk.on && i == s.active {
+        let _ = editor(s);
+    }
     s.mark_dirty();
     crate::tiles::sync(s);
 }
@@ -693,6 +701,7 @@ pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
 pub fn ask_before_closing(s: &mut App, i: usize) -> bool {
     if i == s.active {
         forms::commit(s);
+        text_edit::commit(s);
     }
     match s.tabs.get(i) {
         Some(t) if t.edit.dirty() => {

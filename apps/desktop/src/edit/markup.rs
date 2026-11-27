@@ -26,6 +26,8 @@ pub enum Tool {
     Rect,
     Arrow,
     Redact,
+    /// Edit Text: changes the page's own text (see `text_edit`).
+    Text,
 }
 
 /// The six colours: the theme's light scales, since annotations sit on paper in both modes.
@@ -92,6 +94,8 @@ pub fn toggle(s: &mut App) {
     if !on {
         close_note(s);
         super::sign::reset(s);
+        super::text_edit::commit(s);
+        s.edit.te.note = None;
         s.edit.mk = State { color: s.edit.mk.color, ..Default::default() };
         // Marks not applied go with the mode.
         s.edit.rd = Default::default();
@@ -105,6 +109,8 @@ pub fn toggle(s: &mut App) {
 
 fn set_tool(s: &mut App, t: Tool) {
     close_note(s);
+    super::text_edit::commit(s);
+    s.edit.te.note = None;
     s.edit.mk.tool = t;
     s.edit.mk.picked = None;
     // A text tool picked with text selected marks it at once.
@@ -164,10 +170,12 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .child(tool_button(s, k, Tool::Arrow, &ic::ARROW_UP_RIGHT, "Arrow", "markup-arrow"))
         .child(super::sign::button(s, k))
         .child(tool_button(s, k, Tool::Redact, &REDACT, "Redact", "markup-redact"))
+        .child(tool_button(s, k, Tool::Text, &super::text_edit::ICON, "Edit Text", "markup-text"))
         .child(el().w(6.0))
         .child(color_popover(s, k).build(k, &mut Vec::new()))
         .children(super::redact::controls(s, k, s.edit.mk.tool == Tool::Redact))
-        .children(super::sign::hint(s, k));
+        .children(super::sign::hint(s, k))
+        .children(super::text_edit::hint(s, k));
     let history = row()
         .gap(2.0)
         .center_y()
@@ -384,6 +392,12 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
     let tool = s.edit.mk.tool;
     match tool {
         Tool::Highlight | Tool::Underline | Tool::StrikeOut => false,
+        Tool::Text => {
+            if d.phase == Phase::Down {
+                super::text_edit::press(s, page, pt);
+            }
+            true
+        }
         Tool::Select => match d.phase {
             Phase::Down => {
                 close_note(s);
@@ -503,7 +517,7 @@ pub fn cursor(s: &App) -> Option<Cursor> {
         return Some(c);
     }
     match mk.tool {
-        Tool::Select | Tool::Highlight | Tool::Underline | Tool::StrikeOut => None,
+        Tool::Select | Tool::Highlight | Tool::Underline | Tool::StrikeOut | Tool::Text => None,
         _ => Some(Cursor::Crosshair),
     }
 }
@@ -512,7 +526,7 @@ pub fn cursor(s: &App) -> Option<Cursor> {
 /// the mode. True when it took the key.
 pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
     let mk = &s.edit.mk;
-    if !mk.on || mk.note_open || s.edit.rd.confirm || s.edit.sg.create.is_some() {
+    if !mk.on || mk.note_open || s.edit.rd.confirm || s.edit.sg.create.is_some() || s.edit.te.open.is_some() {
         return false;
     }
     if e.key == Key::Escape && super::sign::escape(s) {
@@ -570,6 +584,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         e = e.child(canvas(shape).key("markup-drawing").absolute(0.0, 0.0).size(w, h));
     }
     e = super::sign::overlay(s, i, z, k, e);
+    e = super::text_edit::overlay(s, i, z, k, e);
     if let Some((p, a)) = picked_annot(s)
         && p == i
         && !super::sign::frames(&a.subtype)
