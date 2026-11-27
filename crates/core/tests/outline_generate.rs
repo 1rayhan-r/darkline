@@ -5,7 +5,7 @@ use reader_core::outline::OutlineSource;
 use reader_core::{CancelToken, Document, OutlineItem};
 
 /// A PDF of these page contents (Helvetica as /F1) and extra objects after the pages; the
-/// catalog takes \`catalog_extra\`.
+/// catalog takes `catalog_extra`.
 fn pdf(pages: &[String], extra: &[String], catalog_extra: &str) -> Vec<u8> {
     let n = pages.len();
     // 1 catalog, 2 pages, 3 font, then (page, content) pairs, then extras.

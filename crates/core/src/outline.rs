@@ -47,7 +47,7 @@ impl OutlineItem {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
 pub enum OutlineSource {
-    /// The tagged structure's headings (\`H1\`-\`H6\`).
+    /// The tagged structure's headings (`H1`-`H6`).
     Tagged,
     /// Lines that look like headings: larger or bolder than the body text, numbered.
     Text,
@@ -66,7 +66,7 @@ struct Line {
     page: usize,
     text: String,
     size: f32,
-    /// Mean ink of its letters (see \`RawGlyph::ink\`), 0 when unmeasured.
+    /// Mean ink of its letters (see `RawGlyph::ink`), 0 when unmeasured.
     ink: f32,
     weight: u16,
     top: f32,
@@ -167,7 +167,7 @@ fn numbering(text: &str) -> Option<(usize, usize)> {
     roman.then_some((1, first.len()))
 }
 
-/// Text normalised for telling repeated headers and footers: digits as \`#\`, lower case.
+/// Text normalised for telling repeated headers and footers: digits as `#`, lower case.
 fn furniture_key(t: &str) -> String {
     t.chars().map(|c| if c.is_ascii_digit() { '#' } else { c.to_ascii_lowercase() }).filter(|c| !c.is_whitespace()).collect()
 }
@@ -430,7 +430,7 @@ fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Option<(S
 
 /// Generate an outline: from the structure tree's headings when the document is tagged, else
 /// from lines that look like headings (larger or bolder than the body, numbered like "2.1",
-/// not repeated as a header or footer). Reads every page; \`cancel\` stops it.
+/// not repeated as a header or footer). Reads every page; `cancel` stops it.
 pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Result<Generated> {
     let n = doc.page_count();
     let styled = |p: usize| doc.backend().content_styled(p);

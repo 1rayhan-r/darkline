@@ -5,7 +5,7 @@
 use reader_core::{Bitmap, CancelToken, Document, OcrCache, OcrLine, OcrPage, OcrParams, OcrWord, Quad, Rect, Recognizer, Result};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// A one-page PDF; \`label\` makes files with different bytes.
+/// A one-page PDF; `label` makes files with different bytes.
 fn pdf(label: &str) -> Vec<u8> {
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),

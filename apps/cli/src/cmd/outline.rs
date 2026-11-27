@@ -1,6 +1,6 @@
-//! Editing the outline: \`outline get\` prints it as JSON for \`outline set\` to write back (changed
-//! by hand or by a script), \`outline generate\` makes one from the headings. All three go
-//! through reader-ops' outline (\`Op::SetOutline\`), as the app's sidebar does.
+//! Editing the outline: `outline get` prints it as JSON for `outline set` to write back (changed
+//! by hand or by a script), `outline generate` makes one from the headings. All three go
+//! through reader-ops' outline (`Op::SetOutline`), as the app's sidebar does.
 
 use super::edit::{EditFiles, edit_each, open};
 use crate::Global;
@@ -17,15 +17,15 @@ use std::collections::HashMap;
 
 #[derive(Subcommand, Debug)]
 pub enum OutlineAction {
-    /// The outline as JSON (\`reader.bookmarks/1\`), the form \`outline set\` takes.
+    /// The outline as JSON (`reader.bookmarks/1`), the form `outline set` takes.
     Get(GetArgs),
-    /// Replace the outline with a JSON tree (\`reader.bookmarks/1\` or its \`entries\`): an entry with
-    /// \`page\` goes there (\`top\`, \`left\`, \`zoom\` optional), one with \`uri\` opens it, and one
-    /// with the \`id\` \`get\` printed keeps that entry's own target and style when unchanged.
+    /// Replace the outline with a JSON tree (`reader.bookmarks/1` or its `entries`): an entry with
+    /// `page` goes there (`top`, `left`, `zoom` optional), one with `uri` opens it, and one
+    /// with the `id` `get` printed keeps that entry's own target and style when unchanged.
     Set(SetArgs),
     /// Make an outline from the document's headings (its tagged structure, else lines set larger
     /// or bolder than the text, numbered like "2.1"). Without -o or --in-place it prints the
-    /// tree for review (\`reader.bookmarks/1\`, ready for \`outline set\`).
+    /// tree for review (`reader.bookmarks/1`, ready for `outline set`).
     Generate(GenerateArgs),
 }
 
@@ -37,7 +37,7 @@ pub struct GetArgs {
 
 #[derive(Args, Debug)]
 pub struct SetArgs {
-    /// The tree: a JSON file, or \`-\` for stdin.
+    /// The tree: a JSON file, or `-` for stdin.
     #[arg(long, value_name = "JSON")]
     pub from: String,
     #[command(flatten)]
@@ -53,7 +53,7 @@ pub struct GenerateArgs {
     pub replace: bool,
 }
 
-/// One entry. Pages are 1-based; \`top\` and \`left\` are page-space points from the displayed
+/// One entry. Pages are 1-based; `top` and `left` are page-space points from the displayed
 /// top-left.
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, Default)]
 pub struct Bookmark {
@@ -68,27 +68,27 @@ pub struct Bookmark {
     pub zoom: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uri: Option<String>,
-    /// What it does when it isn't a page or a link (\`Named\`, \`Launch\`, \`GoToR\`...), kept from the
-    /// entry \`id\` names.
+    /// What it does when it isn't a page or a link (`Named`, `Launch`, `GoToR`...), kept from the
+    /// entry `id` names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
     /// Shown with its children open.
     #[serde(default)]
     pub open: bool,
-    /// The entry's object in the file (\`set\` keeps its target and style by it).
+    /// The entry's object in the file (`set` keeps its target and style by it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Bookmark>,
 }
 
-/// \`reader.bookmarks/1\`
+/// `reader.bookmarks/1`
 #[derive(Serialize, JsonSchema)]
 pub struct BookmarksDoc {
     schema: String,
     file: String,
     count: usize,
-    /// For a generated outline: \`tagged\` (the structure's headings) or \`text\` (lines that look
+    /// For a generated outline: `tagged` (the structure's headings) or `text` (lines that look
     /// like headings).
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
@@ -121,7 +121,7 @@ fn doc_of(name: &str, entries: &[Entry], source: Option<String>) -> BookmarksDoc
     BookmarksDoc { schema: schema("bookmarks"), file: name.to_string(), count: outline::flatten(entries).len(), source, entries: entries.iter().map(bookmark).collect() }
 }
 
-/// An entry from JSON: the original's target and style where \`id\` names one and the target is
+/// An entry from JSON: the original's target and style where `id` names one and the target is
 /// the same.
 fn entry(b: &Bookmark, orig: &HashMap<u32, &Entry>, pages: usize) -> Result<Entry, Fail> {
     let was = b.id.and_then(|id| orig.get(&id).copied());

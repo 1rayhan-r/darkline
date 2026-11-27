@@ -2,7 +2,7 @@
 //! rename one in place (double-click or Return), delete it (⌫), drag rows to reorder and nest
 //! them, Tab and Shift-Tab to indent and outdent, point one at the view, and generate an
 //! outline from the headings, shown for review before it replaces the document's. Each change
-//! is one \`Op::SetOutline\` of the whole tree (reader-ops' outline, as the CLI's), so undo and
+//! is one `Op::SetOutline` of the whole tree (reader-ops' outline, as the CLI's), so undo and
 //! redo take it back like any edit.
 
 use crate::app::App;
@@ -80,7 +80,7 @@ fn view(s: &App) -> Option<(usize, f32)> {
     if l.len() == 0 {
         return None;
     }
-    // \`Tab::go_to\` puts a top 24 points under the window's top.
+    // `Tab::go_to` puts a top 24 points under the window's top.
     let y = tab.scroll[1] + 24.0;
     let p = l.page_at(y);
     let top = ((y - l.tops[p]) / l.zoom).clamp(0.0, l.sizes[p].h);
@@ -187,7 +187,7 @@ pub fn outdent(s: &mut App) {
     }
 }
 
-/// A drag's drop: row \`from\` and its children where row \`to\` was.
+/// A drag's drop: row `from` and its children where row `to` was.
 pub fn drop_row(s: &mut App, from: usize, to: usize) {
     let Some(mut items) = entries(s) else { return };
     let under = s.tab().map_or(0, |t| t.outline[from + 1..].iter().take_while(|r| r.depth > t.outline[from].depth).count());
@@ -206,7 +206,7 @@ pub fn retarget(s: &mut App) {
     commit(s, items, Some(i));
 }
 
-/// Make an outline from the headings, off the main thread; it shows for review (\`accept\`).
+/// Make an outline from the headings, off the main thread; it shows for review (`accept`).
 pub fn generate(s: &mut App) {
     let Some(tab) = s.tab() else { return };
     let (Some(doc), id) = (tab.doc.clone(), tab.id) else { return };

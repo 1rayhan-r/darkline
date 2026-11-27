@@ -1,7 +1,7 @@
 //! The outline writer: a replaced tree reads back as written (titles, targets, nesting, open
-//! state), its links are the spec's (\`/Parent\`, \`/Prev\`, \`/Next\`, \`/First\`, \`/Last\`, \`/Count\`),
+//! state), its links are the spec's (`/Parent`, `/Prev`, `/Next`, `/First`, `/Last`, `/Count`),
 //! saving appends it, undo brings the old one back, and page edits carry it. Other readers check
-//! it when they're there: \`qpdf --check\`, and PDFium (\`READER_PDFIUM_LIB\`). \`READER_OUTLINE_OUT\`
+//! it when they're there: `qpdf --check`, and PDFium (`READER_PDFIUM_LIB`). `READER_OUTLINE_OUT`
 //! keeps the written file (for Preview).
 
 use reader_core::{Document, OutlineItem};
@@ -64,8 +64,8 @@ fn entry(title: &str, target: Target, open: bool, children: Vec<Entry>) -> Entry
     Entry { title: title.into(), target, open, children, ..Default::default() }
 }
 
-/// Every entry's links agree with the tree: each child's \`/Parent\` is its parent, \`/Prev\` and
-/// \`/Next\` chain the siblings from \`/First\` to \`/Last\`, \`/Count\` is the visible descendants
+/// Every entry's links agree with the tree: each child's `/Parent` is its parent, `/Prev` and
+/// `/Next` chain the siblings from `/First` to `/Last`, `/Count` is the visible descendants
 /// (negative when closed). Returns the visible count.
 fn check_links(d: &EditDoc, parent: Ref, depth: usize) -> i64 {
     let p = d.get_dict(parent).unwrap();
@@ -338,7 +338,7 @@ fn pdfium_reads(bytes: &[u8], ours: &[(usize, String, Option<usize>, Option<i32>
     assert_eq!(theirs, ours, "PDFium's reading");
     eprintln!("PDFium reads the outline as written: {} entries", theirs.len());
 }
-/// A tree from \`"A(B C(D)) E"\`-like nesting, for the row operations.
+/// A tree from `"A(B C(D)) E"`-like nesting, for the row operations.
 fn tree(spec: &[(usize, &str)]) -> Vec<Entry> {
     let mut items: Vec<Entry> = Vec::new();
     for (depth, title) in spec {

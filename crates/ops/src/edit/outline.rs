@@ -1,11 +1,11 @@
 //! The outline (bookmarks) as a tree of entries: read from the edited document, and replaced
-//! whole by [\`Op::SetOutline\`](super::Op::SetOutline), so every change (add, rename, move,
+//! whole by [`Op::SetOutline`](super::Op::SetOutline), so every change (add, rename, move,
 //! nest, retarget, generate) is one undoable value.
 //!
 //! The new tree is new objects (an incremental save appends them) linked as the spec says:
-//! \`/Parent\`, \`/Prev\`, \`/Next\`, \`/First\`, \`/Last\`, and \`/Count\` (visible descendants,
+//! `/Parent`, `/Prev`, `/Next`, `/First`, `/Last`, and `/Count` (visible descendants,
 //! negative for a closed entry). Destinations point at the source's page objects, so a later page
-//! edit ([\`super::assemble\`]) carries them like any other outline.
+//! edit ([`super::assemble`]) carries them like any other outline.
 
 use super::assemble::Ctx;
 use super::{EditDoc, PageGeom};
@@ -21,10 +21,10 @@ const MAX_ENTRIES: usize = 20_000;
 pub struct Entry {
     pub title: String,
     pub target: Target,
-    /// Shown with its children open (\`/Count\` positive).
+    /// Shown with its children open (`/Count` positive).
     pub open: bool,
     pub children: Vec<Entry>,
-    /// Colour and style (\`/C\`, \`/F\`), carried as the file had them.
+    /// Colour and style (`/C`, `/F`), carried as the file had them.
     pub style: Vec<(Vec<u8>, Obj)>,
     /// The object it was read from (reports name entries by it); ignored when writing.
     pub id: Option<Ref>,
@@ -34,11 +34,11 @@ pub struct Entry {
 pub enum Target {
     #[default]
     None,
-    /// A view of a page of the edited document (0-based): \`left\` and \`top\` in page space, \`zoom\`
-    /// a factor; \`None\` leaves the viewer's.
+    /// A view of a page of the edited document (0-based): `left` and `top` in page space, `zoom`
+    /// a factor; `None` leaves the viewer's.
     Page(View),
     Uri(String),
-    /// The destination or action the file had (\`/Dest\` or \`/A\`, as stored: a named
+    /// The destination or action the file had (`/Dest` or `/A`, as stored: a named
     /// destination, another file, a named action), and the page it goes to, when one.
     Kept { key: Vec<u8>, value: Obj, page: Option<usize>, top: Option<f64> },
 }
@@ -181,7 +181,7 @@ fn round(v: f64) -> f64 {
 
 // ---- Changing a tree by its rows (the sidebar's flat list, depth-first) ----
 
-/// Where row \`flat\` is: child indices from the top.
+/// Where row `flat` is: child indices from the top.
 pub fn path(items: &[Entry], flat: usize) -> Option<Vec<usize>> {
     fn walk(items: &[Entry], left: &mut usize, at: &mut Vec<usize>) -> bool {
         for (i, e) in items.iter().enumerate() {
@@ -216,14 +216,14 @@ fn siblings_mut<'a>(items: &'a mut Vec<Entry>, path: &[usize]) -> Option<&'a mut
     }
 }
 
-/// Take row \`flat\` out, with its children.
+/// Take row `flat` out, with its children.
 pub fn remove(items: &mut Vec<Entry>, flat: usize) -> Option<Entry> {
     let p = path(items, flat)?;
     let list = siblings_mut(items, &p)?;
     Some(list.remove(*p.last()?))
 }
 
-/// Put \`e\` where row \`flat\` is now (at the end for \`flat\` past the last), nested by its
+/// Put `e` where row `flat` is now (at the end for `flat` past the last), nested by its
 /// neighbours: the first child of the row above when the row below is that row's child, else
 /// that row's next sibling.
 pub fn insert(items: &mut Vec<Entry>, flat: usize, e: Entry) {
@@ -246,12 +246,12 @@ pub fn insert(items: &mut Vec<Entry>, flat: usize, e: Entry) {
     }
 }
 
-/// Rows under row \`flat\` (its children's rows, all the way down).
+/// Rows under row `flat` (its children's rows, all the way down).
 fn rows_under(e: &Entry) -> usize {
     e.children.iter().map(|c| 1 + rows_under(c)).sum()
 }
 
-/// A drag's drop: row \`from\` (with its children) lands where row \`to\` was, below it when
+/// A drag's drop: row `from` (with its children) lands where row `to` was, below it when
 /// moving down. False when it would land inside itself.
 pub fn move_row(items: &mut Vec<Entry>, from: usize, to: usize) -> bool {
     let Some(p) = path(items, from) else { return false };
@@ -266,7 +266,7 @@ pub fn move_row(items: &mut Vec<Entry>, from: usize, to: usize) -> bool {
     true
 }
 
-/// Row \`flat\` becomes the last child of the entry above it at its level. False at the top of
+/// Row `flat` becomes the last child of the entry above it at its level. False at the top of
 /// its list.
 pub fn indent(items: &mut Vec<Entry>, flat: usize) -> bool {
     let Some(p) = path(items, flat) else { return false };
@@ -283,7 +283,7 @@ pub fn indent(items: &mut Vec<Entry>, flat: usize) -> bool {
     true
 }
 
-/// Row \`flat\` moves out a level, after its parent; the entries after it at its level become its
+/// Row `flat` moves out a level, after its parent; the entries after it at its level become its
 /// children, so the rows keep their order. False at the top level.
 pub fn outdent(items: &mut Vec<Entry>, flat: usize) -> bool {
     let Some(p) = path(items, flat) else { return false };
@@ -307,7 +307,7 @@ fn visible(items: &[Entry]) -> i64 {
     items.iter().map(|e| 1 + if e.open { visible(&e.children) } else { 0 }).sum()
 }
 
-/// Replace the outline with \`items\` (none removes it).
+/// Replace the outline with `items` (none removes it).
 pub(crate) fn set(d: &mut EditDoc, items: &[Entry]) -> Result<()> {
     let root = d.root().ok_or_else(|| reader_core::Error::new(reader_core::ErrorKind::Unsupported, "the document has no catalog"))?;
     let mut cat = d.get_dict(root).unwrap_or_default();
@@ -408,7 +408,7 @@ impl Writer<'_> {
         Ok((ids[0], *ids.last().unwrap()))
     }
 
-    /// \`[page /XYZ left top zoom]\` in the page's user space.
+    /// `[page /XYZ left top zoom]` in the page's user space.
     fn dest(&self, v: &View) -> Result<Obj> {
         let page = self.d.page(v.page)?;
         let inv = PageGeom::of(self.d, page).to_page().inverse();
