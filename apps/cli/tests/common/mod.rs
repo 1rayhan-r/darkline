@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-use reader_ops::lopdf::{Dictionary, Document, Object, Stream, StringFormat, dictionary};
+use lopdf::{Dictionary, Document, Object, Stream, StringFormat, dictionary};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 

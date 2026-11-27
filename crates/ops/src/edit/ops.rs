@@ -1,0 +1,110 @@
+//! Operations: values that describe one edit. Applying one changes the document's overlay; the
+//! document keeps the list, so undo is rebuilding without the last one.
+
+use super::{AssembleOptions, EditDoc, Pick, StampSpec};
+use crate::pdf::{Data, Dict, Obj, Ref, StreamObj};
+use reader_core::Result;
+
+/// An image's new pixels (already encoded), replacing image object `image`.
+#[derive(Clone, Debug)]
+pub struct ReplaceImage {
+    pub image: Ref,
+    pub width: u32,
+    pub height: u32,
+    pub gray: bool,
+    /// JPEG bytes (in memory or spilled to a file).
+    pub data: Data,
+}
+
+#[derive(Clone, Debug)]
+pub enum Op {
+    /// Rotate pages (0-based) by a multiple of 90 degrees, or set their rotation.
+    Rotate { pages: Vec<usize>, degrees: i32, absolute: bool },
+    /// Set crop boxes: page-space rectangles (points from the displayed top-left).
+    Crop { boxes: Vec<(usize, [f64; 4])> },
+    /// Change the info dictionary: `Some` sets, `None` removes; `clear` starts empty;
+    /// `strip_xmp` removes the XMP packet.
+    SetMetadata { changes: Vec<(String, Option<String>)>, clear: bool, strip_xmp: bool },
+    /// Draw text on pages.
+    Stamp { items: Vec<(usize, String)>, spec: StampSpec },
+    /// Remove what is under areas (see [`super::redact`]).
+    Redact { areas: Vec<(usize, Vec<[f64; 4]>)>, images: Vec<super::RedactImage>, fill: Option<[f64; 3]> },
+    /// Replace the page list: pages of any source, in any order, repeated or rotated.
+    SetPages { picks: Vec<Pick>, options: AssembleOptions },
+    /// Replace image objects (recompression).
+    ReplaceImages(Vec<ReplaceImage>),
+}
+
+/// What applying an operation produced, for reports.
+#[derive(Clone, Debug, Default)]
+pub enum OpResult {
+    #[default]
+    None,
+    /// Page-space boxes of stamps.
+    Boxes(Vec<[f64; 4]>),
+    Redacted(super::RedactReport),
+}
+
+impl Op {
+    /// Whether the operation removes data (and so may only be saved by rewriting).
+    pub fn removes_data(&self) -> Option<&'static str> {
+        match self {
+            Op::Redact { .. } => Some("redaction"),
+            Op::SetMetadata { changes, clear, strip_xmp } if *clear || *strip_xmp || changes.iter().any(|(_, v)| v.is_none()) => Some("removing metadata"),
+            Op::SetPages { .. } => Some("removing pages"),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn apply(&self, d: &mut EditDoc) -> Result<OpResult> {
+        if let Some(why) = self.removes_data()
+            && !d.st.removes_data.iter().any(|r| r == why)
+        {
+            d.st.removes_data.push(why.to_string());
+        }
+        match self {
+            Op::Rotate { pages, degrees, absolute } => super::pages::rotate(d, pages, *degrees, *absolute).map(|_| OpResult::None),
+            Op::Crop { boxes } => super::pages::crop(d, boxes).map(OpResult::Boxes),
+            Op::SetMetadata { changes, clear, strip_xmp } => super::pages::set_metadata(d, changes, *clear, *strip_xmp).map(|_| OpResult::None),
+            Op::Stamp { items, spec } => super::stamp::stamp(d, items, spec).map(OpResult::Boxes),
+            Op::Redact { areas, images, fill } => super::redact::redact(d, areas, images, *fill).map(OpResult::Redacted),
+            Op::SetPages { picks, options } => {
+                if picks.is_empty() {
+                    return Err(reader_core::Error::new(reader_core::ErrorKind::InvalidArgument, "no pages selected"));
+                }
+                for p in picks {
+                    let n = d.sources.get(p.source).map_or(0, |s| s.page_refs().len());
+                    if p.page >= n {
+                        return Err(reader_core::Error::page(p.page, n));
+                    }
+                }
+                d.st.pages = Some(picks.clone());
+                d.st.assemble = options.clone();
+                Ok(OpResult::None)
+            }
+            Op::ReplaceImages(list) => {
+                for r in list {
+                    let old = d.get_dict(r.image).unwrap_or_default();
+                    let mut nd = Dict::new();
+                    nd.set("Type", Obj::name(b"XObject"));
+                    nd.set("Subtype", Obj::name(b"Image"));
+                    nd.set("Width", Obj::Int(r.width as i64));
+                    nd.set("Height", Obj::Int(r.height as i64));
+                    nd.set("ColorSpace", Obj::name(if r.gray { b"DeviceGray" } else { b"DeviceRGB" }));
+                    nd.set("BitsPerComponent", Obj::Int(8));
+                    nd.set("Filter", Obj::name(b"DCTDecode"));
+                    for k in [b"SMask".as_slice(), b"Interpolate", b"OC", b"Metadata", b"Intent", b"StructParent", b"Name"] {
+                        if let Some(v) = old.get(k) {
+                            nd.set(k, v.clone());
+                        }
+                    }
+                    if let Some(m @ Obj::Ref(_)) = old.get(b"Mask") {
+                        nd.set("Mask", m.clone());
+                    }
+                    d.set(r.image, Obj::Stream(Box::new(StreamObj { dict: nd, data: r.data.clone() })));
+                }
+                Ok(OpResult::None)
+            }
+        }
+    }
+}

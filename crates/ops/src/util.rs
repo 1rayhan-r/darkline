@@ -23,6 +23,32 @@ impl Bytes {
     }
 }
 
+impl Bytes {
+    /// Hand the pages under `part` (a slice of these bytes) back to the system once they have
+    /// been read: a file streamed through a write is then never resident all at once. Harmless if
+    /// they are needed again (they are read back from the file).
+    pub fn release(&self, part: &[u8]) {
+        #[cfg(unix)]
+        if let Bytes::Mapped(m) = self {
+            const PAGE: usize = 16 << 10; // a multiple of every platform's page size
+            let (base, p) = (m.as_ptr() as usize, part.as_ptr() as usize);
+            if part.len() < PAGE || p < base || p + part.len() > base + m.len() {
+                return;
+            }
+            let start = (p - base) / PAGE * PAGE;
+            let end = ((p - base + part.len()) / PAGE * PAGE).min(m.len());
+            if end > start {
+                // SAFETY: a read-only file mapping; dropped pages are read back on access.
+                #[allow(unsafe_code)]
+                unsafe {
+                    let _ = m.unchecked_advise_range(memmap2::UncheckedAdvice::DontNeed, start, end - start);
+                }
+            }
+        }
+        let _ = part;
+    }
+}
+
 impl AsRef<[u8]> for Bytes {
     fn as_ref(&self) -> &[u8] {
         match self {

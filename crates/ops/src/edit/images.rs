@@ -1,8 +1,8 @@
 //! PDFs from images: JPEG embedded as it is (no re-encoding), PNG losslessly (Flate, with
 //! its alpha channel as a soft mask).
 
+use crate::pdf::{Data, Dict, EditDoc, Obj, StreamObj};
 use crate::util::invalid;
-use lopdf::{Dictionary, Document, Object, Stream};
 use reader_core::Result;
 
 pub struct ImageInput {
@@ -22,7 +22,7 @@ struct Decoded {
     w: u32,
     h: u32,
     dpi: Option<f64>,
-    dict: Dictionary,
+    dict: Dict,
     data: Vec<u8>,
     smask: Option<Vec<u8>>,
 }
@@ -58,18 +58,18 @@ fn jpeg(b: &[u8]) -> Option<Decoded> {
                 let h = u16::from_be_bytes([seg[1], seg[2]]) as u32;
                 let w = u16::from_be_bytes([seg[3], seg[4]]) as u32;
                 let comps = seg[5];
-                let mut d = Dictionary::new();
-                d.set("ColorSpace", Object::Name(match comps {
+                let mut d = Dict::new();
+                d.set("ColorSpace", Obj::Name(match comps {
                     1 => b"DeviceGray".to_vec(),
                     4 => b"DeviceCMYK".to_vec(),
                     _ => b"DeviceRGB".to_vec(),
                 }));
                 if comps == 4 && adobe {
                     // Adobe CMYK JPEGs store inverted values.
-                    d.set("Decode", Object::Array([1, 0, 1, 0, 1, 0, 1, 0].iter().map(|v| Object::Integer(*v)).collect()));
+                    d.set("Decode", Obj::Array([1, 0, 1, 0, 1, 0, 1, 0].iter().map(|v| Obj::Int(*v)).collect()));
                 }
-                d.set("BitsPerComponent", Object::Integer(8));
-                d.set("Filter", Object::Name(b"DCTDecode".to_vec()));
+                d.set("BitsPerComponent", Obj::Int(8));
+                d.set("Filter", Obj::Name(b"DCTDecode".to_vec()));
                 return Some(Decoded { w, h, dpi, dict: d, data: b.to_vec(), smask: None });
             }
             0xDA => break,
@@ -101,20 +101,20 @@ fn png(b: &[u8]) -> Option<std::result::Result<Decoded, String>> {
             png::ColorType::Indexed => return Err("indexed PNG was not expanded".into()),
         };
         let smask = smask.filter(|a: &Vec<u8>| a.iter().any(|&v| v != 255));
-        let mut d = Dictionary::new();
-        d.set("ColorSpace", Object::Name(if gray { b"DeviceGray".to_vec() } else { b"DeviceRGB".to_vec() }));
-        d.set("BitsPerComponent", Object::Integer(8));
+        let mut d = Dict::new();
+        d.set("ColorSpace", Obj::Name(if gray { b"DeviceGray".to_vec() } else { b"DeviceRGB".to_vec() }));
+        d.set("BitsPerComponent", Obj::Int(8));
         Ok(Decoded { w, h, dpi, dict: d, data, smask })
     })())
 }
 
 /// One page per image, in order.
-pub fn images_to_pdf(images: &[ImageInput], size: PageSize) -> Result<Document> {
+pub fn images_to_pdf(images: &[ImageInput], size: PageSize) -> Result<EditDoc> {
     if images.is_empty() {
         return Err(invalid("no images given"));
     }
-    let mut doc = Document::with_version("1.7");
-    let pages_id = doc.new_object_id();
+    let mut doc = EditDoc::blank();
+    let pages_id = doc.add(Obj::Null);
     let mut kids = Vec::new();
     for img in images {
         let dec = match jpeg(&img.bytes) {
@@ -129,30 +129,30 @@ pub fn images_to_pdf(images: &[ImageInput], size: PageSize) -> Result<Document> 
             return Err(invalid(format!("{}: the image has no pixels", img.name)));
         }
         let mut dict = dec.dict;
-        dict.set("Type", Object::Name(b"XObject".to_vec()));
-        dict.set("Subtype", Object::Name(b"Image".to_vec()));
-        dict.set("Width", Object::Integer(dec.w as i64));
-        dict.set("Height", Object::Integer(dec.h as i64));
-        let jpeg_data = dict.get(b"Filter").is_ok();
+        dict.set("Type", Obj::name(b"XObject"));
+        dict.set("Subtype", Obj::name(b"Image"));
+        dict.set("Width", Obj::Int(dec.w as i64));
+        dict.set("Height", Obj::Int(dec.h as i64));
+        let jpeg_data = dict.has(b"Filter");
         if let Some(a) = dec.smask {
-            let mut md = Dictionary::new();
-            md.set("Type", Object::Name(b"XObject".to_vec()));
-            md.set("Subtype", Object::Name(b"Image".to_vec()));
-            md.set("Width", Object::Integer(dec.w as i64));
-            md.set("Height", Object::Integer(dec.h as i64));
-            md.set("ColorSpace", Object::Name(b"DeviceGray".to_vec()));
-            md.set("BitsPerComponent", Object::Integer(8));
-            let mut ms = Stream::new(md, a);
-            let _ = ms.compress();
-            dict.set("SMask", Object::Reference(doc.add_object(ms)));
+            let mut md = Dict::new();
+            md.set("Type", Obj::name(b"XObject"));
+            md.set("Subtype", Obj::name(b"Image"));
+            md.set("Width", Obj::Int(dec.w as i64));
+            md.set("Height", Obj::Int(dec.h as i64));
+            md.set("ColorSpace", Obj::name(b"DeviceGray"));
+            md.set("BitsPerComponent", Obj::Int(8));
+            md.set("Filter", Obj::name(b"FlateDecode"));
+            let m = doc.add(Obj::Stream(Box::new(StreamObj { dict: md, data: Data::Bytes(crate::pdf::write::deflate(&a, 6)) })));
+            dict.set("SMask", m);
         }
-        let mut stream = Stream::new(dict, dec.data);
-        if jpeg_data {
-            stream = stream.with_compression(false);
+        let data = if jpeg_data {
+            dec.data
         } else {
-            let _ = stream.compress();
-        }
-        let im = doc.add_object(stream);
+            dict.set("Filter", Obj::name(b"FlateDecode"));
+            crate::pdf::write::deflate(&dec.data, 6)
+        };
+        let im = doc.add(Obj::Stream(Box::new(StreamObj { dict, data: Data::Bytes(data) })));
         let (pw, ph, x, y, dw, dh) = match size {
             PageSize::Fit { dpi } => {
                 let dpi = dpi.or(dec.dpi).unwrap_or(96.0);
@@ -167,31 +167,29 @@ pub fn images_to_pdf(images: &[ImageInput], size: PageSize) -> Result<Document> 
             }
         };
         let content = format!("q {} 0 0 {} {} {} cm /Im0 Do Q\n", fmt(dw), fmt(dh), fmt(x), fmt(y));
-        let mut cs = Stream::new(Dictionary::new(), content.into_bytes());
-        let _ = cs.compress();
-        let contents = doc.add_object(cs);
-        let mut xo = Dictionary::new();
-        xo.set("Im0", Object::Reference(im));
-        let mut res = Dictionary::new();
-        res.set("XObject", Object::Dictionary(xo));
-        let mut page = Dictionary::new();
-        page.set("Type", Object::Name(b"Page".to_vec()));
-        page.set("Parent", Object::Reference(pages_id));
+        let contents = super::stamp::new_stream(&mut doc, content.as_bytes());
+        let mut xo = Dict::new();
+        xo.set("Im0", im);
+        let mut res = Dict::new();
+        res.set("XObject", Obj::Dict(xo));
+        let mut page = Dict::new();
+        page.set("Type", Obj::name(b"Page"));
+        page.set("Parent", pages_id);
         page.set("MediaBox", super::rect_obj([0.0, 0.0, pw, ph]));
-        page.set("Resources", Object::Dictionary(res));
-        page.set("Contents", Object::Reference(contents));
-        kids.push(Object::Reference(doc.add_object(page)));
+        page.set("Resources", Obj::Dict(res));
+        page.set("Contents", contents);
+        kids.push(Obj::Ref(doc.add(Obj::Dict(page))));
     }
-    let mut pages = Dictionary::new();
-    pages.set("Type", Object::Name(b"Pages".to_vec()));
-    pages.set("Count", Object::Integer(kids.len() as i64));
-    pages.set("Kids", Object::Array(kids));
-    doc.objects.insert(pages_id, Object::Dictionary(pages));
-    let mut cat = Dictionary::new();
-    cat.set("Type", Object::Name(b"Catalog".to_vec()));
-    cat.set("Pages", Object::Reference(pages_id));
-    let root = doc.add_object(cat);
-    doc.trailer.set("Root", Object::Reference(root));
+    let mut pages = Dict::new();
+    pages.set("Type", Obj::name(b"Pages"));
+    pages.set("Count", Obj::Int(kids.len() as i64));
+    pages.set("Kids", Obj::Array(kids));
+    doc.set(pages_id, Obj::Dict(pages));
+    let mut cat = Dict::new();
+    cat.set("Type", Obj::name(b"Catalog"));
+    cat.set("Pages", pages_id);
+    let root = doc.add(Obj::Dict(cat));
+    doc.st.root = Some(root);
     Ok(doc)
 }
 

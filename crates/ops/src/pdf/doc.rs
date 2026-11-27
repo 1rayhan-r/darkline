@@ -1,0 +1,840 @@
+//! An open document being edited: operations are values applied to it (undoable), reads see
+//! the edits through an overlay of changed and new objects, and saving writes either an
+//! incremental update (only what changed, appended) or a full rewrite (every reachable object,
+//! streamed from the source one at a time).
+
+use super::crypt::{EncryptOptions, Encryptor};
+use super::obj::{Data, Dict, Obj, Ref, RefMap, write_obj};
+use super::source::Source;
+use super::write::{PdfWriter, deflate, fixed, stream_dict_bytes};
+use crate::edit::ops::Op;
+use reader_core::{Error, ErrorKind, Result};
+use rayon::prelude::*;
+use serde::Serialize;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::Arc;
+
+/// The edits so far, as an overlay over the sources.
+#[derive(Clone, Default)]
+pub struct State {
+    /// Changed objects of the sources, and new objects (`Ref::NEW`).
+    pub objs: HashMap<Ref, Obj>,
+    pub next: u32,
+    /// A new page list (reorder, delete, duplicate, pages from other documents).
+    pub pages: Option<Vec<crate::edit::Pick>>,
+    pub assemble: crate::edit::AssembleOptions,
+    /// The trailer's /Info, when an edit replaced it.
+    pub info: Option<Ref>,
+    /// The catalog of a document made from nothing (images to PDF).
+    pub root: Option<Ref>,
+    /// Why this can only be saved by rewriting: the edits remove data, which an incremental
+    /// update would leave recoverable in the file.
+    pub removes_data: Vec<String>,
+}
+
+pub struct EditDoc {
+    pub(crate) sources: Vec<Arc<Source>>,
+    history: Vec<Op>,
+    redo: Vec<Op>,
+    pub(crate) st: State,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SaveMode {
+    /// Incremental when allowed and worthwhile, else a rewrite (see `docs/decisions.md`).
+    #[default]
+    Auto,
+    /// Append an update; refused where the policy forbids it.
+    Incremental,
+    /// Rewrite everything reachable.
+    Rewrite,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CompressOptions {
+    /// Merge identical streams.
+    pub dedupe: bool,
+    /// Recompress Flate (and uncompressed) streams.
+    pub recompress: bool,
+    /// zlib level for recompressed streams.
+    pub level: u32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SaveOptions {
+    pub mode: SaveMode,
+    /// Pack small objects into object streams (default: when the source used them).
+    pub object_streams: Option<bool>,
+    pub compress: Option<CompressOptions>,
+    pub encrypt: Option<EncryptOptions>,
+    /// The output is a new file ("save as", export): rewrite unless told otherwise.
+    pub new_file: bool,
+}
+
+/// How a save went.
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct SaveReport {
+    /// `incremental` or `rewrite`.
+    pub mode: String,
+    /// Why that mode.
+    pub reason: String,
+    pub bytes: u64,
+    /// Objects written.
+    pub objects: usize,
+    /// Signature fields with a value (an incremental save keeps them valid; a rewrite doesn't).
+    pub signatures: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duplicates_merged: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub streams_recompressed: Option<usize>,
+    /// What couldn't be carried over.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+/// Compact (rewrite) instead of appending when earlier updates left this share of the file dead,
+/// or this many update sections.
+pub const COMPACT_DEAD_SHARE: f64 = 0.25;
+pub const COMPACT_SECTIONS: usize = 10;
+
+/// Data written for one object: the body (non-stream) or dictionary and data (stream).
+enum Prepared<'a> {
+    Plain(Obj),
+    Stream(Dict, Cow<'a, [u8]>, Option<u16>),
+    Missing,
+}
+
+impl EditDoc {
+    pub fn open(source: Arc<Source>) -> EditDoc {
+        let mut d = EditDoc { sources: vec![source], history: vec![], redo: vec![], st: State::default() };
+        d.st = d.fresh_state();
+        d
+    }
+
+    /// A document with no source (built from new objects only).
+    pub fn blank() -> EditDoc {
+        EditDoc { sources: vec![], history: vec![], redo: vec![], st: State::default() }
+    }
+
+    fn fresh_state(&self) -> State {
+        State { next: 1, ..Default::default() }
+    }
+
+    /// Add another document pages can come from; returns its index for `Pick::source`.
+    pub fn add_source(&mut self, s: Arc<Source>) -> usize {
+        self.sources.push(s);
+        self.sources.len() - 1
+    }
+
+    pub fn source(&self, i: usize) -> &Source {
+        &self.sources[i]
+    }
+
+    // ---- Operations, undo, redo ----
+
+    pub fn apply(&mut self, op: Op) -> Result<crate::edit::OpResult> {
+        let saved = self.st.clone();
+        match op.apply(self) {
+            Ok(r) => {
+                self.history.push(op);
+                self.redo.clear();
+                Ok(r)
+            }
+            Err(e) => {
+                self.st = saved;
+                Err(e)
+            }
+        }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.history.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Take back the last operation (the state is rebuilt from the remaining ones).
+    pub fn undo(&mut self) -> Result<()> {
+        let Some(op) = self.history.pop() else { return Ok(()) };
+        self.redo.push(op);
+        self.st = self.fresh_state();
+        for op in self.history.clone() {
+            op.apply(self)?;
+        }
+        Ok(())
+    }
+
+    pub fn redo(&mut self) -> Result<()> {
+        let Some(op) = self.redo.pop() else { return Ok(()) };
+        op.apply(self)?;
+        self.history.push(op);
+        Ok(())
+    }
+
+    pub fn history(&self) -> &[Op] {
+        &self.history
+    }
+
+    // ---- Reading through the overlay ----
+
+    pub fn get(&self, r: Ref) -> Option<Obj> {
+        if let Some(o) = self.st.objs.get(&r) {
+            return Some(o.clone());
+        }
+        if r.is_new() {
+            return None;
+        }
+        self.sources.get(r.src as usize)?.get(r.num, r.gn)
+    }
+
+    /// Follow references to a direct value.
+    pub fn resolve(&self, o: &Obj) -> Obj {
+        let mut cur = o.clone();
+        for _ in 0..32 {
+            match cur {
+                Obj::Ref(r) => cur = self.get(r).unwrap_or(Obj::Null),
+                other => return other,
+            }
+        }
+        Obj::Null
+    }
+
+    pub fn get_dict(&self, r: Ref) -> Option<Dict> {
+        match self.get(r)? {
+            Obj::Dict(d) => Some(d),
+            Obj::Stream(s) => Some(s.dict),
+            _ => None,
+        }
+    }
+
+    /// A dictionary entry with references followed.
+    pub fn dget(&self, d: &Dict, k: &[u8]) -> Option<Obj> {
+        d.get(k).map(|v| self.resolve(v)).filter(|v| !matches!(v, Obj::Null))
+    }
+
+    pub fn set(&mut self, r: Ref, o: Obj) {
+        self.st.objs.insert(r, o);
+    }
+
+    pub fn add(&mut self, o: Obj) -> Ref {
+        let r = Ref::new_obj(self.st.next);
+        self.st.next += 1;
+        self.st.objs.insert(r, o);
+        r
+    }
+
+    /// A stream's bytes as stored.
+    pub fn stream_raw<'a>(&'a self, data: &'a Data) -> Option<Cow<'a, [u8]>> {
+        match data {
+            Data::Bytes(b) => Some(Cow::Borrowed(b)),
+            Data::Shared { bytes, off, len } => bytes.as_ref().as_ref().get(*off..off + len).map(Cow::Borrowed),
+            Data::Source { src, num, gn } => self.sources.get(*src as usize)?.raw(*num, *gn),
+        }
+    }
+
+    /// A stream's bytes as stored, taking the data (in-memory bytes are moved, not copied).
+    pub fn stream_take(&self, data: Data) -> Option<Cow<'_, [u8]>> {
+        match data {
+            Data::Bytes(b) => Some(Cow::Owned(b)),
+            Data::Shared { bytes, off, len } => bytes.as_ref().as_ref().get(off..off + len).map(|s| Cow::Owned(s.to_vec())),
+            Data::Source { src, num, gn } => self.sources.get(src as usize)?.raw(num, gn),
+        }
+    }
+
+    /// A stream's bytes decoded (filters applied).
+    pub fn stream_decoded(&self, s: &super::obj::StreamObj) -> Option<Vec<u8>> {
+        match &s.data {
+            Data::Source { src, num, gn } => self.sources.get(*src as usize)?.decoded(*num, *gn),
+            Data::Bytes(_) | Data::Shared { .. } => {
+                let b = self.stream_raw(&s.data)?;
+                match s.dict.get(b"Filter") {
+                    None => Some(b.into_owned()),
+                    Some(Obj::Name(n)) if n == b"FlateDecode" => inflate(&b),
+                    _ => None,
+                }
+            }
+        }
+    }
+
+    pub fn root(&self) -> Option<Ref> {
+        self.st.root.or_else(|| self.sources.first().map(|s| s.root()))
+    }
+
+    pub fn catalog(&self) -> Option<Dict> {
+        self.get_dict(self.root()?)
+    }
+
+    pub fn info_ref(&self) -> Option<Ref> {
+        self.st.info.or_else(|| self.sources.first().and_then(|s| s.trailer.info))
+    }
+
+    /// The pages, in order: source page objects (a duplicated page appears twice).
+    pub fn pages(&self) -> Vec<Ref> {
+        match &self.st.pages {
+            Some(picks) => picks.iter().map(|p| self.sources[p.source].page_refs()[p.page]).collect(),
+            None => self.sources.first().map(|s| s.page_refs().to_vec()).unwrap_or_default(),
+        }
+    }
+
+    pub fn page_count(&self) -> usize {
+        match &self.st.pages {
+            Some(p) => p.len(),
+            None => self.sources.first().map_or(0, |s| s.page_refs().len()),
+        }
+    }
+
+    pub fn page(&self, i: usize) -> Result<Ref> {
+        let r = match &self.st.pages {
+            Some(picks) => picks.get(i).and_then(|p| self.sources.get(p.source)?.page_refs().get(p.page).copied()),
+            None => self.sources.first().and_then(|s| s.page_refs().get(i).copied()),
+        };
+        r.ok_or_else(|| Error::page(i, self.page_count()))
+    }
+
+    /// One entry of a dictionary object (overlay first), without converting the rest.
+    pub fn key(&self, r: Ref, key: &[u8]) -> Option<Obj> {
+        if let Some(o) = self.st.objs.get(&r) {
+            return o.as_dict()?.get(key).cloned();
+        }
+        if r.is_new() {
+            return None;
+        }
+        self.sources.get(r.src as usize)?.get_key(r.num, r.gn, key)
+    }
+
+    /// A page attribute, inherited through /Parent when the page doesn't set it.
+    pub fn inherited(&self, page: Ref, key: &[u8]) -> Option<Obj> {
+        let mut cur = page;
+        for _ in 0..64 {
+            if let Some(v) = self.key(cur, key) {
+                return Some(v);
+            }
+            cur = self.key(cur, b"Parent")?.as_ref()?;
+        }
+        None
+    }
+
+    /// Signature fields that carry a value.
+    pub fn signatures(&self) -> usize {
+        let Some(cat) = self.catalog() else { return 0 };
+        let Some(Obj::Dict(af)) = self.dget(&cat, b"AcroForm") else { return 0 };
+        let mut n = 0;
+        let mut stack: Vec<Obj> = self.dget(&af, b"Fields").and_then(|f| f.as_array().cloned()).unwrap_or_default();
+        let mut seen = HashSet::new();
+        while let Some(f) = stack.pop() {
+            if let Obj::Ref(r) = f
+                && !seen.insert(r)
+            {
+                continue;
+            }
+            if seen.len() > 100_000 {
+                break;
+            }
+            let Some(d) = self.resolve(&f).as_dict().cloned() else { continue };
+            if d.name(b"FT") == Some(b"Sig") && d.has(b"V") {
+                n += 1;
+            }
+            if let Some(Obj::Array(k)) = self.dget(&d, b"Kids") {
+                stack.extend(k);
+            }
+        }
+        n
+    }
+
+    // ---- Saving ----
+
+    /// Decide incremental or rewrite, and why.
+    fn decide(&self, o: &SaveOptions) -> (bool, String) {
+        let base = self.sources.first();
+        if !self.st.removes_data.is_empty() {
+            return (false, format!("{}: an incremental update would leave the removed data in the file", self.st.removes_data.join(", ")));
+        }
+        if o.encrypt.is_some() {
+            return (false, "encrypting: every object is written again".into());
+        }
+        if o.compress.is_some() {
+            return (false, "compressing: every stream is written again".into());
+        }
+        let Some(base) = base else { return (false, "a new document".into()) };
+        if base.trailer.encrypted {
+            return (false, "the input is encrypted; the output is written decrypted".into());
+        }
+        if self.st.pages.is_some() || self.sources.len() > 1 {
+            return (false, "the page list changed: only the kept pages are written".into());
+        }
+        if base.trailer.startxref.is_none() {
+            return (false, "the file's cross-reference data is damaged, so nothing can be appended to it".into());
+        }
+        match o.mode {
+            SaveMode::Rewrite => return (false, "a rewrite was asked for".into()),
+            SaveMode::Incremental => return (true, "an incremental update was asked for".into()),
+            SaveMode::Auto => {}
+        }
+        let signed = self.signatures() > 0;
+        if o.new_file && !signed {
+            return (false, "a new file (save as): written compactly".into());
+        }
+        if signed {
+            return (true, "the document is signed: appending keeps the signatures valid".into());
+        }
+        let sections = base.sections();
+        let (dead, n) = super::parse::dead_bytes(base.data(), &sections);
+        let share = dead as f64 / base.data().len().max(1) as f64;
+        if n >= COMPACT_SECTIONS {
+            return (false, format!("the file already has {n} update sections: compacted"));
+        }
+        if share >= COMPACT_DEAD_SHARE {
+            return (false, format!("{:.0}% of the file is replaced objects from earlier updates: compacted", share * 100.0));
+        }
+        (true, "only the changed objects are appended".into())
+    }
+
+    /// Save to `path` atomically. `in_place` means `path` is the base document's file.
+    pub fn save(&self, path: &Path, in_place: bool, o: &SaveOptions) -> Result<SaveReport> {
+        let (incremental, reason) = self.decide(o);
+        if matches!(o.mode, SaveMode::Incremental) && !incremental {
+            return Err(Error::new(ErrorKind::Unsupported, format!("can't append an update: {reason}")));
+        }
+        let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{}: {e}", path.display()));
+        let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let mut report = SaveReport { reason, signatures: self.signatures(), ..Default::default() };
+        if incremental && in_place {
+            // Append to the file itself; on failure cut it back to its old length.
+            let len = self.sources[0].data().len() as u64;
+            let mut f = std::fs::OpenOptions::new().append(true).open(path).map_err(io)?;
+            if f.metadata().map_err(io)?.len() != len {
+                return Err(Error::new(ErrorKind::Io, format!("{} changed while it was open", path.display())));
+            }
+            let r = self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report);
+            match r.and_then(|_| f.sync_all().map_err(io)) {
+                Ok(()) => {}
+                Err(e) => {
+                    let _ = f.set_len(len);
+                    return Err(e);
+                }
+            }
+            report.mode = "incremental".into();
+            report.bytes = f.metadata().map_err(io)?.len();
+            return Ok(report);
+        }
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "out.pdf".into());
+        let tmp = dir.join(format!(".{name}.{}-{}.tmp", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let res = (|| -> Result<()> {
+            if incremental {
+                // A copy of the original (copy_file_range: no bytes through this process), then the update.
+                let src_path = self.sources[0].path.clone().ok_or_else(|| Error::new(ErrorKind::Io, "the input has no file to copy"))?;
+                std::fs::copy(&src_path, &tmp).map_err(io)?;
+                let len = self.sources[0].data().len() as u64;
+                let mut f = std::fs::OpenOptions::new().append(true).open(&tmp).map_err(io)?;
+                self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report)?;
+                f.sync_all().map_err(io)?;
+                report.mode = "incremental".into();
+            } else {
+                let mut f = std::fs::File::create(&tmp).map_err(io)?;
+                self.write_full(std::io::BufWriter::with_capacity(1 << 20, &mut f), o, &mut report)?;
+                f.sync_all().map_err(io)?;
+                report.mode = "rewrite".into();
+            }
+            if let Ok(meta) = std::fs::metadata(path) {
+                let _ = std::fs::set_permissions(&tmp, meta.permissions());
+            }
+            std::fs::rename(&tmp, path).map_err(io)
+        })();
+        if let Err(e) = res {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        report.bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        Ok(report)
+    }
+
+    /// Write to any sink (stdout, memory, a counting sink for --dry-run).
+    pub fn save_to(&self, w: impl Write, o: &SaveOptions) -> Result<SaveReport> {
+        let (incremental, reason) = self.decide(o);
+        let mut report = SaveReport { reason, signatures: self.signatures(), ..Default::default() };
+        if incremental {
+            // A sink can't be appended to: copy the original first.
+            let mut w = std::io::BufWriter::with_capacity(1 << 20, w);
+            w.write_all(self.sources[0].data()).map_err(|e| Error::new(ErrorKind::Io, e.to_string()))?;
+            let len = self.sources[0].data().len() as u64;
+            report.bytes = self.write_incremental(w, len, &mut report)?;
+            report.mode = "incremental".into();
+        } else {
+            report.bytes = self.write_full(std::io::BufWriter::with_capacity(1 << 20, w), o, &mut report)?;
+            report.mode = "rewrite".into();
+        }
+        Ok(report)
+    }
+
+    /// The update section: changed objects with their numbers, new and foreign objects
+    /// reachable from them with fresh numbers. Returns the end position.
+    fn write_incremental(&self, w: impl Write, start: u64, report: &mut SaveReport) -> Result<u64> {
+        let base = &self.sources[0];
+        let io = |e: std::io::Error| Error::new(ErrorKind::Io, e.to_string());
+        let mut wr = PdfWriter::new(w, start);
+        wr.raw(b"\n").map_err(io)?;
+        let mut m = IncMap { map: HashMap::new(), queue: VecDeque::new(), next: base.trailer.size.max(1) };
+        let mut changed: Vec<Ref> = self.st.objs.keys().filter(|r| r.src == 0).copied().collect();
+        changed.sort();
+        let info = self.info_ref();
+        if let Some(i) = info {
+            m.map(i);
+        }
+        let mut written = 0;
+        for r in changed {
+            let o = self.st.objs[&r].clone();
+            self.emit(&mut wr, &mut m, r.num, r.gn, o, None)?;
+            written += 1;
+        }
+        while let Some(r) = m.queue.pop_front() {
+            let num = m.map[&r];
+            let o = self.get(r).unwrap_or(Obj::Null);
+            self.emit(&mut wr, &mut m, num, 0, o, None)?;
+            written += 1;
+        }
+        let mut t = Dict::new();
+        t.set("Root", fixed(base.root().num, base.root().gn));
+        if let Some(i) = info {
+            let (n, g) = m.map(i).unwrap_or((i.num, i.gn));
+            t.set("Info", fixed(n, g));
+        }
+        if let Some(id) = &base.trailer.id
+            && let Some(first) = id.first()
+        {
+            let mut fresh = [0u8; 16];
+            let _ = super::crypt::random(&mut fresh);
+            t.set("ID", Obj::Array(vec![Obj::Str(first.clone()), Obj::Str(fresh.to_vec())]));
+        }
+        t.set("Prev", Obj::Int(base.trailer.startxref.unwrap_or(0) as i64));
+        let next = m.next;
+        let end = {
+            let (_, mut w) = wr.finish(next, t, base.trailer.xref_stream, None).map_err(io)?;
+            w.flush().map_err(io)?;
+            drop(w);
+            0
+        };
+        let _ = end;
+        report.objects = written;
+        Ok(start)
+    }
+
+    /// Serialise one object (stream data from wherever it lives) with references through `m`.
+    fn emit<W: Write>(&self, wr: &mut PdfWriter<W>, m: &mut dyn RefMap, num: u32, gn: u16, o: Obj, crypt: Option<&Encryptor>) -> Result<()> {
+        let io = |e: std::io::Error| Error::new(ErrorKind::Io, e.to_string());
+        match o {
+            Obj::Stream(s) => {
+                let s = *s;
+                let data = self.stream_take(s.data).unwrap_or(Cow::Borrowed(&[]));
+                let data: Cow<[u8]> = match crypt {
+                    Some(c) => Cow::Owned(c.encrypt(num, gn, &data)),
+                    None => data,
+                };
+                let mut d = s.dict;
+                strip_crypt_filter(&mut d);
+                let mut em = Enc { inner: m, crypt, num, gn };
+                let dict = stream_dict_bytes(&d, &mut em, data.len());
+                wr.stream(num, gn, &dict, &data).map_err(io)
+            }
+            other => {
+                let mut b = Vec::with_capacity(64);
+                let mut em = Enc { inner: m, crypt, num, gn };
+                write_obj(&mut b, &other, &mut em);
+                wr.object(num, gn, b, false).map_err(io)
+            }
+        }
+    }
+
+    /// Every reachable object, renumbered from 1 and streamed in breadth-first order.
+    fn write_full(&self, w: impl Write, o: &SaveOptions, report: &mut SaveReport) -> Result<u64> {
+        let io = |e: std::io::Error| Error::new(ErrorKind::Io, e.to_string());
+        // The page list changed: a save-time overlay holds the new catalog and page tree.
+        let plan = if self.st.pages.is_some() || self.sources.len() > 1 { Some(crate::edit::assemble::plan(self)?) } else { None };
+        if let Some(p) = &plan {
+            report.warnings = p.warnings.clone();
+        }
+        let (extra, drop, root, info) = match &plan {
+            Some(p) => (&p.objs, &p.drop, p.root, p.info),
+            None => (&HashMap::new() as &HashMap<Ref, Obj>, &HashSet::new() as &HashSet<Ref>, self.root().ok_or_else(|| Error::new(ErrorKind::InvalidPdf, "no catalog"))?, self.info_ref()),
+        };
+        let fetch = |r: Ref| -> Option<Obj> { extra.get(&r).cloned().or_else(|| self.get(r)) };
+        let base = self.sources.first();
+        let id0: Vec<u8> = base.and_then(|b| b.trailer.id.as_ref()).and_then(|i| i.first().cloned()).unwrap_or_else(|| {
+            let mut v = vec![0u8; 16];
+            let _ = super::crypt::random(&mut v);
+            v
+        });
+        let crypt = o.encrypt.as_ref().map(|e| Encryptor::new(e, &id0)).transpose()?;
+        let mut version = self.sources.iter().map(|s| s.version()).max().unwrap_or_else(|| "1.7".into());
+        if let Some(c) = &crypt
+            && version.as_str() < c.min_version()
+        {
+            version = c.min_version().into();
+        }
+        let packing = o.object_streams.unwrap_or_else(|| o.compress.is_some() || base.is_some_and(|b| b.trailer.xref_stream));
+        if packing && version.as_str() < "1.5" {
+            version = "1.5".into();
+        }
+        // Identical streams, found before writing so every reference can point at one copy.
+        let dupes = match &o.compress {
+            Some(c) if c.dedupe => self.find_duplicates(root, info, &fetch, drop),
+            _ => HashMap::new(),
+        };
+        report.duplicates_merged = o.compress.as_ref().map(|_| dupes.len());
+        let mut wr = PdfWriter::new(w, 0);
+        wr.object_streams = packing;
+        wr.level = o.compress.as_ref().map_or(6, |c| c.level.clamp(1, 9));
+        wr.header(&version).map_err(io)?;
+        let mut m = FullMap { map: HashMap::new(), queue: VecDeque::new(), next: 1, drop, dupes: &dupes };
+        let root_n = m.map(root).expect("root");
+        let info_n = info.and_then(|i| m.map(i));
+        let mut written = 0usize;
+        let recompressed = std::sync::atomic::AtomicUsize::new(0);
+        while !m.queue.is_empty() {
+            let batch: Vec<Ref> = m.queue.drain(..m.queue.len().min(512)).collect();
+            // Reading and (re)compressing run in parallel; numbering and writing stay in order.
+            let prepared: Vec<Prepared> = batch
+                .par_iter()
+                .map(|&r| {
+                    let Some(obj) = fetch(r) else { return Prepared::Missing };
+                    match obj {
+                        Obj::Stream(s) => {
+                            let mut d = s.dict;
+                            strip_crypt_filter(&mut d);
+                            let data = self.stream_take(s.data.clone()).unwrap_or(Cow::Borrowed(&[]));
+                            if let Some(c) = &o.compress
+                                && c.recompress
+                                && let Some(packed) = recompress(&d, &data, c.level)
+                            {
+                                recompressed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                if !d.has(b"Filter") {
+                                    d.set("Filter", Obj::name(b"FlateDecode"));
+                                }
+                                if let Data::Source { src, .. } = s.data {
+                                    // The original was only read to recompress it.
+                                    if let Cow::Borrowed(b) = &data {
+                                        self.sources[src as usize].release(b);
+                                    }
+                                }
+                                return Prepared::Stream(d, Cow::Owned(packed), None);
+                            }
+                            let src = if let Data::Source { src, .. } = s.data { Some(src) } else { None };
+                            Prepared::Stream(d, data, src)
+                        }
+                        other => Prepared::Plain(other),
+                    }
+                })
+                .collect();
+            for (r, p) in batch.into_iter().zip(prepared) {
+                let num = m.map[&r];
+                written += 1;
+                match p {
+                    Prepared::Missing => wr.object(num, 0, b"null".to_vec(), true).map_err(io)?,
+                    Prepared::Plain(obj) => {
+                        let mut b = Vec::with_capacity(64);
+                        // Inside an object stream strings aren't encrypted one by one (the
+                        // whole stream is).
+                        let mut em = Enc { inner: &mut m, crypt: if packing { None } else { crypt.as_ref() }, num, gn: 0 };
+                        write_obj(&mut b, &obj, &mut em);
+                        wr.object(num, 0, b, true).map_err(io)?;
+                    }
+                    Prepared::Stream(d, data, src) => {
+                        let meta_plain = d.is_type(b"Metadata") && o.encrypt.as_ref().is_some_and(|e| !e.encrypt_metadata);
+                        let data: Cow<[u8]> = match (&crypt, meta_plain) {
+                            (Some(c), false) => Cow::Owned(c.encrypt(num, 0, &data)),
+                            _ => data,
+                        };
+                        let mut em = Enc { inner: &mut m, crypt: crypt.as_ref(), num, gn: 0 };
+                        let dict = stream_dict_bytes(&d, &mut em, data.len());
+                        wr.stream(num, 0, &dict, &data).map_err(io)?;
+                        if let (Some(src), Cow::Borrowed(b)) = (src, &data) {
+                            self.sources[src as usize].release(b);
+                        }
+                    }
+                }
+            }
+        }
+        report.objects = written;
+        report.streams_recompressed = o.compress.as_ref().map(|_| recompressed.into_inner());
+        let mut t = Dict::new();
+        t.set("Root", fixed(root_n.0, 0));
+        if let Some((n, _)) = info_n {
+            t.set("Info", fixed(n, 0));
+        }
+        let mut next = m.next;
+        if let Some(c) = &crypt {
+            let mut b = Vec::new();
+            write_obj(&mut b, &Obj::Dict(c.dict().clone()), &mut super::obj::Identity);
+            wr.object(next, 0, b, false).map_err(io)?;
+            t.set("Encrypt", fixed(next, 0));
+            next += 1;
+        }
+        let mut id1 = vec![0u8; 16];
+        let _ = super::crypt::random(&mut id1);
+        t.set("ID", Obj::Array(vec![Obj::Str(id0), Obj::Str(id1)]));
+        let (_, mut w) = wr.finish(next, t, packing, crypt.as_ref()).map_err(io)?;
+        w.flush().map_err(io)?;
+        Ok(0)
+    }
+
+    /// Streams with the same dictionary and data, reachable from `root`: duplicate -> first.
+    fn find_duplicates(&self, root: Ref, info: Option<Ref>, fetch: &(dyn Fn(Ref) -> Option<Obj> + Sync), drop: &HashSet<Ref>) -> HashMap<Ref, Ref> {
+        let mut seen = HashSet::new();
+        let mut queue: VecDeque<Ref> = VecDeque::from([root]);
+        queue.extend(info);
+        let mut streams = Vec::new();
+        while let Some(r) = queue.pop_front() {
+            if drop.contains(&r) || !seen.insert(r) {
+                continue;
+            }
+            let Some(o) = fetch(r) else { continue };
+            if matches!(o, Obj::Stream(_)) {
+                streams.push(r);
+            }
+            let mut refs = Vec::new();
+            o.refs(&mut refs);
+            queue.extend(refs.into_iter().filter(|x| !seen.contains(x)));
+        }
+        let keyed: Vec<(Ref, u64, u64, usize)> = streams
+            .par_iter()
+            .filter_map(|&r| {
+                let Obj::Stream(s) = fetch(r)? else { return None };
+                if s.dict.is_type(b"XRef") || s.dict.is_type(b"ObjStm") {
+                    return None;
+                }
+                let data = self.stream_take(s.data.clone())?;
+                if let (Data::Source { src, .. }, Cow::Borrowed(b)) = (&s.data, &data) {
+                    self.sources[*src as usize].release(b);
+                }
+                let mut db = Vec::new();
+                super::obj::write_dict(&mut db, &s.dict, &mut super::obj::Identity, &[b"Length"]);
+                let h1 = { let mut h = rustc_hash::FxHasher::default(); std::hash::Hasher::write(&mut h, &db); std::hash::Hasher::write(&mut h, &data); std::hash::Hasher::finish(&h) };
+                let h2 = { let mut h = std::collections::hash_map::DefaultHasher::new(); std::hash::Hasher::write(&mut h, &data); std::hash::Hasher::write(&mut h, &db); std::hash::Hasher::finish(&h) };
+                Some((r, h1, h2, data.len()))
+            })
+            .collect();
+        let mut first: HashMap<(u64, u64, usize), Ref> = HashMap::new();
+        let mut out = HashMap::new();
+        for (r, h1, h2, len) in keyed {
+            match first.get(&(h1, h2, len)) {
+                Some(&f) => {
+                    out.insert(r, f);
+                }
+                None => {
+                    first.insert((h1, h2, len), r);
+                }
+            }
+        }
+        out
+    }
+
+    /// The document as bytes (small documents and previews; files should use `save`).
+    pub fn to_bytes(&self, o: &SaveOptions) -> Result<Vec<u8>> {
+        let mut v = Vec::new();
+        self.save_to(&mut v, o)?;
+        Ok(v)
+    }
+}
+
+fn inflate(b: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(b.len() * 3);
+    flate2::read::ZlibDecoder::new(b).take(1 << 31).read_to_end(&mut out).ok()?;
+    Some(out)
+}
+
+fn strip_crypt_filter(d: &mut Dict) {
+    if let Some(Obj::Array(a)) = d.get_mut(b"Filter") {
+        a.retain(|f| f.as_name() != Some(b"Crypt"));
+        if a.len() == 1 {
+            let only = a[0].clone();
+            d.set("Filter", only);
+        }
+    } else if d.name(b"Filter") == Some(b"Crypt") {
+        d.remove(b"Filter");
+        d.remove(b"DecodeParms");
+    }
+}
+
+/// Recompress a stream at `level` if that makes it smaller: Flate streams (predictor data
+/// stays as it is, so DecodeParms holds) and uncompressed ones.
+fn recompress(d: &Dict, data: &[u8], level: u32) -> Option<Vec<u8>> {
+    if d.is_type(b"Metadata") || d.is_type(b"XRef") || d.is_type(b"ObjStm") || data.len() < 64 {
+        return None;
+    }
+    let plain = match d.get(b"Filter") {
+        None => Cow::Borrowed(data),
+        Some(Obj::Name(n)) if n == b"FlateDecode" || n == b"Fl" => Cow::Owned(inflate(data)?),
+        Some(Obj::Array(a)) if a.len() == 1 && matches!(a[0].as_name(), Some(b"FlateDecode")) => Cow::Owned(inflate(data)?),
+        _ => return None,
+    };
+    let packed = deflate(&plain, level);
+    (packed.len() + 16 < data.len()).then_some(packed)
+}
+
+struct IncMap {
+    map: HashMap<Ref, u32>,
+    queue: VecDeque<Ref>,
+    next: u32,
+}
+
+impl RefMap for IncMap {
+    fn map(&mut self, r: Ref) -> Option<(u32, u16)> {
+        if r.src == 0 {
+            return Some((r.num, r.gn));
+        }
+        if let Some(&n) = self.map.get(&r) {
+            return Some((n, 0));
+        }
+        let n = self.next;
+        self.next += 1;
+        self.map.insert(r, n);
+        self.queue.push_back(r);
+        Some((n, 0))
+    }
+}
+
+struct FullMap<'a> {
+    map: HashMap<Ref, u32>,
+    queue: VecDeque<Ref>,
+    next: u32,
+    drop: &'a HashSet<Ref>,
+    dupes: &'a HashMap<Ref, Ref>,
+}
+
+impl RefMap for FullMap<'_> {
+    fn map(&mut self, r: Ref) -> Option<(u32, u16)> {
+        if self.drop.contains(&r) {
+            return None;
+        }
+        let r = *self.dupes.get(&r).unwrap_or(&r);
+        if let Some(&n) = self.map.get(&r) {
+            return Some((n, 0));
+        }
+        let n = self.next;
+        self.next += 1;
+        self.map.insert(r, n);
+        self.queue.push_back(r);
+        Some((n, 0))
+    }
+}
+
+/// A reference map that also encrypts the strings of the object being written.
+struct Enc<'a, 'b> {
+    inner: &'a mut (dyn RefMap + 'b),
+    crypt: Option<&'a Encryptor>,
+    num: u32,
+    gn: u16,
+}
+
+impl RefMap for Enc<'_, '_> {
+    fn map(&mut self, r: Ref) -> Option<(u32, u16)> {
+        self.inner.map(r)
+    }
+    fn string(&mut self, s: &[u8]) -> Option<Vec<u8>> {
+        self.crypt.map(|c| c.encrypt(self.num, self.gn, s))
+    }
+}

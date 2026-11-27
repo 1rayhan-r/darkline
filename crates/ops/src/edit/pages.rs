@@ -1,47 +1,54 @@
-//! In-place page and document edits: rotation, crop boxes, metadata.
+//! Page and document edits: rotation, crop boxes, metadata.
 
-use super::{PageGeom, dict_get, page_ids, rect_obj, resolve};
+use super::{EditDoc, PageGeom, rect_obj};
+use crate::pdf::{Dict, Obj};
 use crate::util::{decode_text, encode_text, invalid, pdf_date, to_pdf_date};
-use lopdf::{Dictionary, Document, Object, StringFormat};
-use reader_core::{Error, ErrorKind, Result};
+use reader_core::Result;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// Rotate `pages` (0-based) by `degrees` (a multiple of 90), or set their rotation to it with `absolute`.
-pub fn rotate(doc: &mut Document, pages: &[usize], degrees: i32, absolute: bool) -> Result<()> {
+/// Rotate pages by `degrees` (a multiple of 90), or set their rotation with `absolute`.
+pub fn rotate(d: &mut EditDoc, pages: &[usize], degrees: i32, absolute: bool) -> Result<()> {
     if degrees % 90 != 0 {
         return Err(invalid(format!("rotation must be a multiple of 90, not {degrees}")));
     }
-    let ids = page_ids(doc);
+    // With a new page list, rotation belongs to the picked page (duplicates turn separately).
+    if let Some(picks) = d.st.pages.as_mut() {
+        let n = picks.len();
+        for &p in pages {
+            let pick = picks.get_mut(p).ok_or_else(|| reader_core::Error::page(p, n))?;
+            pick.rotate = if absolute { degrees } else { pick.rotate + degrees };
+        }
+        return Ok(());
+    }
     for &p in pages {
-        let id = *ids.get(p).ok_or_else(|| Error::page(p, ids.len()))?;
-        let cur = PageGeom::of(doc, id).rotate;
-        let new = if absolute { degrees } else { cur + degrees }.rem_euclid(360);
-        let d = doc.get_dictionary_mut(id).map_err(|e| Error::new(ErrorKind::InvalidPdf, e.to_string()))?;
-        d.set("Rotate", Object::Integer(new as i64));
+        let r = d.page(p)?;
+        let cur = PageGeom::of(d, r).rotate;
+        let mut page = d.get_dict(r).ok_or_else(|| invalid("page object missing"))?;
+        page.set("Rotate", Obj::Int((if absolute { degrees } else { cur + degrees }).rem_euclid(360) as i64));
+        d.set(r, Obj::Dict(page));
     }
     Ok(())
 }
 
-/// Set each page's crop box to a page-space rectangle (points from the displayed top-left).
-/// Returns the new boxes in user space.
-pub fn crop(doc: &mut Document, boxes: &[(usize, [f64; 4])]) -> Result<Vec<[f64; 4]>> {
-    let ids = page_ids(doc);
+/// Set each page's crop box to a page-space rectangle. Returns the boxes in user space.
+pub fn crop(d: &mut EditDoc, boxes: &[(usize, [f64; 4])]) -> Result<Vec<[f64; 4]>> {
     let mut out = Vec::new();
     for &(p, r) in boxes {
-        let id = *ids.get(p).ok_or_else(|| Error::page(p, ids.len()))?;
-        let g = PageGeom::of(doc, id);
+        let pr = d.page(p)?;
+        let g = PageGeom::of(d, pr);
         let u = g.user_rect(r);
         let m = g.media;
         let b = [u[0].max(m[0]), u[1].max(m[1]), u[2].min(m[2]), u[3].min(m[3])];
         if b[2] - b[0] < 1.0 || b[3] - b[1] < 1.0 {
             return Err(invalid(format!("the crop box for page {} is empty or outside the page", p + 1)));
         }
-        let d = doc.get_dictionary_mut(id).map_err(|e| Error::new(ErrorKind::InvalidPdf, e.to_string()))?;
-        d.set("CropBox", rect_obj(b));
+        let mut page = d.get_dict(pr).ok_or_else(|| invalid("page object missing"))?;
+        page.set("CropBox", rect_obj(b));
         // A trim or art box larger than the new crop box would contradict it.
-        d.remove(b"TrimBox");
-        d.remove(b"ArtBox");
+        page.remove(b"TrimBox");
+        page.remove(b"ArtBox");
+        d.set(pr, Obj::Dict(page));
         out.push(b);
     }
     Ok(out)
@@ -82,31 +89,31 @@ const KEYS: [(&str, &str); 8] = [
     ("modification_date", "ModDate"),
 ];
 
-fn info_dict(doc: &Document) -> Option<&Dictionary> {
-    doc.trailer.get(b"Info").ok().map(|o| resolve(doc, o)).and_then(|o| o.as_dict().ok())
+fn xmp(d: &EditDoc) -> Option<Vec<u8>> {
+    let cat = d.catalog()?;
+    match d.dget(&cat, b"Metadata")? {
+        Obj::Stream(s) => d.stream_decoded(&s),
+        _ => None,
+    }
 }
 
-fn xmp(doc: &Document) -> Option<Vec<u8>> {
-    let cat = doc.catalog().ok()?;
-    let s = dict_get(doc, cat, b"Metadata")?.as_stream().ok()?;
-    s.decompressed_content().ok().or_else(|| Some(s.content.clone()))
-}
-
-pub fn get_metadata(doc: &Document, with_xmp: bool) -> Metadata {
+pub fn get_metadata(d: &EditDoc, with_xmp: bool) -> Metadata {
     let mut m = Metadata::default();
-    let x = xmp(doc);
+    let x = xmp(d);
     m.has_xmp = x.is_some();
     if with_xmp {
         m.xmp = x.map(|b| String::from_utf8_lossy(&b).into_owned());
     }
-    let Some(info) = info_dict(doc) else { return m };
+    let Some(info) = d.info_ref().and_then(|r| d.get_dict(r)) else { return m };
     for (k, v) in info.iter() {
-        let text = match resolve(doc, v) {
-            Object::String(s, _) => decode_text(s),
-            Object::Name(n) => String::from_utf8_lossy(n).into_owned(),
-            other => format!("{other:?}"),
+        let text = match d.resolve(v) {
+            Obj::Str(s) => decode_text(&s),
+            Obj::Name(n) => String::from_utf8_lossy(&n).into_owned(),
+            Obj::Int(i) => i.to_string(),
+            Obj::Real(r) => r.to_string(),
+            Obj::Bool(b) => b.to_string(),
+            _ => continue,
         };
-        let date = |s: &str| pdf_date(s);
         match k.as_slice() {
             b"Title" => m.title = Some(text),
             b"Author" => m.author = Some(text),
@@ -114,8 +121,8 @@ pub fn get_metadata(doc: &Document, with_xmp: bool) -> Metadata {
             b"Keywords" => m.keywords = Some(text),
             b"Creator" => m.creator = Some(text),
             b"Producer" => m.producer = Some(text),
-            b"CreationDate" => m.creation_date = Some(date(&text)),
-            b"ModDate" => m.modification_date = Some(date(&text)),
+            b"CreationDate" => m.creation_date = Some(pdf_date(&text)),
+            b"ModDate" => m.modification_date = Some(pdf_date(&text)),
             b"Trapped" => m.trapped = Some(text),
             other => {
                 m.custom.insert(String::from_utf8_lossy(other).into_owned(), text);
@@ -125,11 +132,10 @@ pub fn get_metadata(doc: &Document, with_xmp: bool) -> Metadata {
     m
 }
 
-/// Apply changes to the info dictionary: `(field, Some(value))` sets, `(field, None)` removes.
-/// Fields are the [`Metadata`] names (`title`, `creation_date`...) or any other info key as
-/// written (`Company`). `strip_xmp` removes the XMP packet so readers don't show stale values.
-pub fn set_metadata(doc: &mut Document, changes: &[(String, Option<String>)], clear: bool, strip_xmp: bool) -> Result<()> {
-    let mut info = if clear { Dictionary::new() } else { info_dict(doc).cloned().unwrap_or_default() };
+/// Apply changes to the info dictionary (see [`super::Op::SetMetadata`]).
+pub fn set_metadata(d: &mut EditDoc, changes: &[(String, Option<String>)], clear: bool, strip_xmp: bool) -> Result<()> {
+    let cur = d.info_ref();
+    let mut info = if clear { Dict::new() } else { cur.and_then(|r| d.get_dict(r)).unwrap_or_default() };
     for (field, value) in changes {
         let key = KEYS.iter().find(|(f, k)| f.eq_ignore_ascii_case(field) || k.eq_ignore_ascii_case(field)).map(|(_, k)| k.to_string()).unwrap_or_else(|| field.clone());
         if key.is_empty() || key.contains(['/', ' ', '(', ')', '<', '>', '[', ']', '{', '}', '%']) {
@@ -141,25 +147,28 @@ pub fn set_metadata(doc: &mut Document, changes: &[(String, Option<String>)], cl
             }
             Some(v) => {
                 let bytes = if key == "CreationDate" || key == "ModDate" {
-                    let d = if v == "now" { now_pdf_date() } else { to_pdf_date(v).ok_or_else(|| invalid(format!("`{v}` is not a date (use ISO 8601, e.g. 2024-05-01T12:00:00Z, or now)")))? };
-                    d.into_bytes()
+                    let s = if v == "now" { now_pdf_date() } else { to_pdf_date(v).ok_or_else(|| invalid(format!("`{v}` is not a date (use ISO 8601, e.g. 2024-05-01T12:00:00Z, or now)")))? };
+                    s.into_bytes()
                 } else {
                     encode_text(v)
                 };
-                info.set(key.as_bytes().to_vec(), Object::String(bytes, StringFormat::Literal));
+                info.set(key.as_bytes(), Obj::Str(bytes));
             }
         }
     }
-    let id = match doc.trailer.get(b"Info").and_then(|o| o.as_reference()) {
-        Ok(id) => {
-            doc.objects.insert(id, Object::Dictionary(info));
-            id
+    match cur.filter(|r| !matches!(d.get(*r), None | Some(Obj::Null))) {
+        Some(r) => d.set(r, Obj::Dict(info)),
+        None => {
+            let r = d.add(Obj::Dict(info));
+            d.st.info = Some(r);
         }
-        Err(_) => doc.add_object(Object::Dictionary(info)),
-    };
-    doc.trailer.set("Info", Object::Reference(id));
-    if strip_xmp && let Ok(cat) = doc.catalog_mut() {
-        cat.remove(b"Metadata");
+    }
+    if strip_xmp
+        && let Some(root) = d.root()
+        && let Some(mut cat) = d.get_dict(root)
+        && cat.remove(b"Metadata").is_some()
+    {
+        d.set(root, Obj::Dict(cat));
     }
     Ok(())
 }
@@ -175,8 +184,8 @@ fn now_pdf_date() -> String {
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
+    let dd = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("D:{y:04}{m:02}{d:02}{:02}{:02}{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!("D:{y:04}{m:02}{dd:02}{:02}{:02}{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }

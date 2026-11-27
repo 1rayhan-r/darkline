@@ -11,12 +11,15 @@ reader-core = { path = "../core" }
 # reader-core's; hayro-syntax is the patched copy in vendor/).
 hayro-interpret = "0.9"
 kurbo = "0.13"
-# Writing: lopdf (MIT). Why lopdf and not pdf-writer or krilla: docs/decisions.md.
-lopdf = { version = "0.47", default-features = false, features = ["rayon"] }
+# Writing is our own streaming writer over hayro (docs/decisions.md); AES, SHA-2 and MD5 for encryption.
 memmap2 = "0.9"
 png = "0.18"
-flate2 = "1"
+flate2 = { version = "1", features = ["zlib-rs"] }
 jpeg-encoder = "0.6"
+aes = "0.9"
+sha2 = "0.11"
+md-5 = "0.11"
+rustc-hash = "2"
 getrandom = "0.3"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }

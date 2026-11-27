@@ -20,6 +20,13 @@ pub struct WriteOpts {
     /// Do all the work and report what would be written, but write nothing.
     #[arg(long)]
     pub dry_run: bool,
+    /// Rewrite the whole file (compact) instead of appending an incremental update.
+    #[arg(long, conflicts_with = "incremental")]
+    pub rewrite: bool,
+    /// Append an incremental update even when writing a new file (a copy of the input plus the
+    /// changes); refused where an update would leave removed data behind.
+    #[arg(long)]
+    pub incremental: bool,
 }
 
 /// One file written (or that would be).
@@ -31,6 +38,15 @@ pub struct Written {
     /// 1-based pages of the inputs it holds, when it holds a selection of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_pages: Option<Vec<usize>>,
+    /// `incremental` (changes appended) or `rewrite` (every object written again).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// Why that mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Signatures in the document (kept valid by incremental saves).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signatures: Option<usize>,
 }
 
 /// The result of a writing command.
@@ -82,19 +98,6 @@ pub fn check_not_input(out: &str, inputs: &[String]) -> Result<(), Fail> {
         }
     }
     Ok(())
-}
-
-/// Check that `bytes` is a PDF reader-core opens with `expect` pages (when given).
-pub fn verify(bytes: &[u8], expect: Option<usize>, password: Option<&str>) -> Result<usize, Fail> {
-    let doc = reader_core::Document::from_bytes(bytes.to_vec(), password)
-        .map_err(|e| Fail::new("write_failed", 6, format!("the written PDF doesn't re-open: {}", e.message)).hint("this is a bug; please report it with the input file"))?;
-    let n = doc.page_count();
-    if let Some(e) = expect
-        && e != n
-    {
-        return Err(Fail::new("write_failed", 6, format!("the written PDF has {n} pages, expected {e}")));
-    }
-    Ok(n)
 }
 
 /// Write `bytes` to `path` atomically (or to stdout for `-`).
