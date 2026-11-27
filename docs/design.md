@@ -89,12 +89,15 @@ keeps reading the default: nothing about editing shows until it's asked for.
   as Preview's do; a rune-kit `SegmentedControl` (Pages, Outline) heads it in a 40 pt row level
   with the frame's toolbar. ⌘\ shows or hides the sidebar; ⌥⌘2 opens Pages and ⌥⌘3 Outline
   (Preview's chords). A document without an outline shows Pages with no switch. Width 260.
-- **Thumbnails:** virtual rows (only those near the view are built), each drawn from the page's
-  preview the viewer already has (no extra render), white with `elevation.raised` like the pages,
-  its number under it in `ty.small`; the current page ringed 2 pt in `border_focus`, selected
-  ones on `c.pressed`. Click selects, ⌘-click and ⇧-click add; drag reorders (rune-kit
-  `Reorder`); ⌫ deletes the selected pages; right-click: Rotate Left, Rotate Right, Delete,
-  Insert Blank Page, Insert from File…, Extract….
+- **Thumbnails:** virtual rows (only those near the view are built), each rendered at about
+  320 px through the page renderer: a quarter of the pixels of the viewer's 640 px previews, and
+  most pages in the sidebar have no preview yet anyway. So a thumbnail is drawn no wider than
+  160 pt, where 320 px stays sharp at 2x. White with `elevation.raised` like the pages, its
+  number under it in `ty.small`; the current page ringed 2 pt in `border_focus`, selected ones
+  on `c.pressed`. Click selects, ⌘-click and ⇧-click add; dragging moves the whole selection
+  together (the editor's own drag: rune-kit's `Reorder` moves one `SidebarRow`); ⌫ deletes the
+  selected pages; right-click: Rotate Left, Rotate Right, Duplicate, Delete, Insert Blank Page,
+  Insert from File…, Extract….
 - **Markup is a mode.** A Markup button (the theme's pencil, ⇧⌘A as in Preview) in the toolbar's
   trailing group, before Find, opens a second 40 pt row under the toolbar: the tools as ghost
   icon buttons (Select, Highlight, Underline, Strike-through, Note, Ink, Shapes, Redact), the
@@ -116,8 +119,8 @@ keeps reading the default: nothing about editing shows until it's asked for.
 - **Forms:** fields get an accent wash (`bg_accent` at 10%) and the accent focus ring; Tab and
   ⇧Tab move between them.
 - **Menus:** File gains Save ⌘S and Save As… ⇧⌘S; Edit takes Undo and Redo (Rune's standard
-  items), then Rotate Left ⌘L, Rotate Right ⌘R, Delete Pages, Insert Blank Page, Insert from
-  File… and Extract Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All `keys_first`.
+  items), then Rotate Left ⌘L, Rotate Right ⌘R, Duplicate Pages, Delete Pages, Insert Blank
+  Page, Insert from File… and Extract Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All `keys_first`.
 - **Where it plugs in:** `chrome.rs` and `viewer.rs` are the design branch's. The editor adds
   its button to `chrome::toolbar`'s trailing group, its row to `chrome::frame` under the
   toolbar and the switch to `chrome::sidebar`, each a call into `edit::`, and keeps everything
@@ -186,6 +189,9 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
 - **Pop-up menus off macOS and Windows without plumbing.** Linux needs app state, an
   `App::on_popup_menu` hook and an overlay layer in the view for `Menu::from_popup_menu`; Rune
   drawing the kit's menu itself would make `Tx::popup_menu` one call everywhere.
+- **Reordering several items at once.** `Reorder` works only through `SidebarRow` and moves one
+  row; page thumbnails move a whole selection, so the editor drags them itself. A multi-item
+  `Reorder` for any element would replace that drag.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
 - **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
   `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.
