@@ -1,7 +1,7 @@
-//! Outline (bookmarks) and destinations.
+//! Outline (bookmarks), links within the document, and destinations.
 
 use super::strings::decode_text_string;
-use crate::outline::OutlineItem;
+use crate::outline::{OutlineItem, PageLink};
 use hayro_interpret::util::TransformExt;
 use hayro_interpret::hayro_syntax::Pdf;
 use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjRef, String as PdfString};
@@ -17,18 +17,43 @@ struct Ctx<'a> {
     count: usize,
 }
 
-pub(crate) fn read(pdf: &Pdf) -> Vec<OutlineItem> {
+fn context(pdf: &Pdf) -> Option<Ctx<'_>> {
     let xref = pdf.xref();
-    let Some(root) = xref.get::<Dict<'_>>(xref.root_id()) else { return Vec::new() };
-    let Some(outlines) = root.get::<Dict<'_>>(b"Outlines") else { return Vec::new() };
+    let root = xref.get::<Dict<'_>>(xref.root_id())?;
     let pages = pdf
         .pages()
         .iter()
         .enumerate()
         .filter_map(|(i, p)| p.raw().obj_id().map(|id| (ObjRef::from(id), i)))
         .collect();
-    let mut ctx = Ctx { pdf, root, pages, seen: HashSet::new(), count: 0 };
+    Some(Ctx { pdf, root, pages, seen: HashSet::new(), count: 0 })
+}
+
+pub(crate) fn read(pdf: &Pdf) -> Vec<OutlineItem> {
+    let Some(mut ctx) = context(pdf) else { return Vec::new() };
+    let Some(outlines) = ctx.root.get::<Dict<'_>>(b"Outlines") else { return Vec::new() };
     children(&mut ctx, &outlines, 0)
+}
+
+/// Page `page`'s links to places in the document (not to files or the web).
+pub(crate) fn links(pdf: &Pdf, page: usize) -> Vec<PageLink> {
+    let Some(p) = pdf.pages().get(page) else { return Vec::new() };
+    let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return Vec::new() };
+    let Some(ctx) = context(pdf) else { return Vec::new() };
+    let tr = p.initial_transform(true).to_kurbo();
+    let mut out = Vec::new();
+    for a in annots.iter::<Dict<'_>>().take(MAX_ITEMS) {
+        if a.get::<Name<'_>>(b"Subtype").is_none_or(|s| s.as_str() != "Link") {
+            continue;
+        }
+        let Some((Some(to), top)) = destination(&ctx, &a) else { continue };
+        let Some(r) = a.get::<Array<'_>>(b"Rect").map(|r| r.iter::<f64>().collect::<Vec<_>>()).filter(|r| r.len() == 4) else { continue };
+        let pts = [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])].map(|(x, y)| tr * kurbo::Point::new(x, y));
+        let (xs, ys) = (pts.map(|p| p.x as f32), pts.map(|p| p.y as f32));
+        let rect = [xs.iter().copied().fold(f32::MAX, f32::min), ys.iter().copied().fold(f32::MAX, f32::min), xs.iter().copied().fold(f32::MIN, f32::max), ys.iter().copied().fold(f32::MIN, f32::max)];
+        out.push(PageLink { rect, page: to, top });
+    }
+    out
 }
 
 fn children(ctx: &mut Ctx<'_>, parent: &Dict<'_>, depth: usize) -> Vec<OutlineItem> {

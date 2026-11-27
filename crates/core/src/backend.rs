@@ -87,6 +87,10 @@ pub trait Backend: Send + Sync {
     }
     fn info(&self) -> DocInfo;
     fn outline(&self) -> Vec<OutlineItem>;
+    /// The page's links to places in the document.
+    fn links(&self, _page: usize) -> Vec<crate::outline::PageLink> {
+        Vec::new()
+    }
     /// Interpret the page and collect its glyphs and images (no pixels).
     fn content(&self, page: usize) -> Result<PageContent>;
     /// The rasteriser for this document.

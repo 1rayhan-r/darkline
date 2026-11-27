@@ -53,6 +53,10 @@ impl Entry {
     fn tool(self, id: &'static str, icon: &'static Icon) -> Self {
         Self { tool: Some((id, icon)), enabled: Some(has_document), ..self }
     }
+    /// Enabled only while `f` says so.
+    fn when(self, f: fn(&App) -> bool) -> Self {
+        Self { enabled: Some(f), ..self }
+    }
     pub fn title(&self) -> &'static str {
         self.title
     }
@@ -151,6 +155,8 @@ fn table() -> Vec<Entry> {
         item("View", "Fit Page", "mod+alt+0", |s, _| s.fit(Fit::Page)),
         separator("View"),
         item("View", "Go to Page…", "mod+alt+g", crate::keys::open_goto),
+        item("View", "Back", if cfg!(target_os = "macos") { "mod+bracketleft" } else { "alt+left" }, |s, _| crate::nav::back(s)).tool("back", &ic::ARROW_LEFT).when(crate::nav::can_back),
+        item("View", "Forward", if cfg!(target_os = "macos") { "mod+bracketright" } else { "alt+right" }, |s, _| crate::nav::forward(s)).tool("forward", &ic::ARROW_RIGHT).when(crate::nav::can_forward),
         item("View", "Toggle Sidebar", "mod+backslash", |s, _| crate::edit::toggle_sidebar(s)),
         item("View", "Pages", "mod+alt+2", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
         item("View", "Outline", "mod+alt+3", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),

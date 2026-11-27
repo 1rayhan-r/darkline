@@ -84,6 +84,12 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   cancels that drag), then dropped lands where it's dropped, moved by its body, resized by a corner with its shape kept,
   BackSpace removes it and Ctrl+Z brings it back, Ctrl+S; the CLI lists it, the original bytes
   kept (an update), `qpdf --check`; screenshots in `out/image/`.
+- `scripts/linux-nested/nav.sh [scale]`: Back and Forward in the paper: Go to Page from the page
+  number, a citation link followed, then Alt+Left, mouse button 4 (`mouse.py ... back`), mouse
+  button 5 (`forward`) and Alt+Right, each place back within a point (`scripts/nav-check.py` on the
+  trace; `scripts/nav-check.sh` is the same headless); screenshots in `out/nav/`. Other agents run
+  their own nested sessions on this machine: give yours its own `NESTED_ROOT`
+  (`NESTED_ROOT=/tmp/reader-nested-nav`), or one's `start.sh` or `stop.sh` ends another's shell.
 - `scripts/linux-nested/document.sh [scale]`: the page's right-click menu with the document
   items, and an encrypted file asking for its password (a wrong one refused, the right one
   opening it), replayed by the app (`--window-script`); screenshots in `out/document/`. Picking

@@ -38,7 +38,7 @@ pub use geom::{PixelRect, Point, Quad, Rect, Size, Transform};
 #[cfg(feature = "ocr")]
 pub use ocr::{OcrCache, OcrEngine};
 pub use ocr::{OcrLine, OcrPage, OcrRegion, OcrWord, Recognizer};
-pub use outline::OutlineItem;
+pub use outline::{OutlineItem, PageLink};
 pub use pages::parse_page_range;
 pub use render::{Bitmap, CancelToken, RenderRequest};
 pub use search::{Query, SearchHit, SearchOptions, TextMatch, pages_from, pages_outward};

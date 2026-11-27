@@ -260,6 +260,8 @@ pub struct Tab {
     /// Laid out for a real viewport (not yet when the document beat the first layout).
     pub placed: bool,
     pub edit: crate::edit::TabEdit,
+    /// Back and Forward.
+    pub nav: crate::nav::Nav,
 }
 
 impl Tab {
@@ -292,6 +294,7 @@ impl Tab {
             first_paint: None,
             placed: false,
             edit: Default::default(),
+            nav: Default::default(),
         }
     }
 

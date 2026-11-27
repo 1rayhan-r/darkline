@@ -239,6 +239,10 @@ impl Document {
     pub fn outline(&self) -> Vec<OutlineItem> {
         self.inner.backend.outline()
     }
+    /// Page `page`'s links to places in the document (read from the file each time: cache them).
+    pub fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
+        self.inner.backend.links(page)
+    }
 
     /// Rasterise a page region. Call from any thread.
     pub fn render(&self, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap> {

@@ -258,7 +258,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                             if let Ok(p) = s.goto_edit.text.trim().parse::<usize>()
                                 && p >= 1
                             {
-                                s.go_to_page(p - 1, None);
+                                crate::nav::jump(s, |s| s.go_to_page(p - 1, None));
                             }
                             s.goto_open = false;
                             true
@@ -486,7 +486,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
                     .selected(here == Some(i))
                     .on_select(move |s: &mut App, _tx: &mut Tx| {
                         if let Some(p) = page {
-                            s.go_to_page(p, top);
+                            crate::nav::jump(s, |s| s.go_to_page(p, top));
                         }
                     });
                 if let Some(p) = page {

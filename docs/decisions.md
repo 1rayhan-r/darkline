@@ -238,6 +238,29 @@ extraction now interprets a detached copy (`Page::detached`, `vendor/README.md`)
 tree still keeps each resolved page (~7 KB a page, 124 MB for the Arm manual after a full
 pass).
 
+## Back and Forward
+
+- **Per tab, as in a browser** (`apps/desktop/src/nav.rs`): before each jump the view is kept
+  (the page at its top-left, the point there in page space, the zoom and fit), at most 100 per
+  tab; Back and Forward walk them and restore the view at once (no animation), through the usual
+  scroll clamping and centring; a fit is worked out again for the window as it is now. Scrolling
+  never keeps a place, Home and End don't either, and a jump after going back drops what was
+  ahead. A jump keeps the place only if the view moved.
+- **Jumps** go through `nav::jump` around `App::go_to_page`: a link followed, an outline entry,
+  Go to Page, a thumbnail (a grid of pages should jump through it too). A search hit keeps the
+  place only when reaching it scrolls (the hit was off screen), and a run of ⌘G or ⇧⌘G is one
+  place: the one before the run, as long as the view is where the last hit left it.
+- **Links** within the document are followed by a click (a press and release without a drag,
+  so selecting text across a link still works), not in markup mode. `Document::links` reads a
+  page's link annotations with `GoTo` actions or destinations, resolved as the outline's are;
+  the app reads them the first time the pointer is over the page (cached per document shown) to
+  show the pointing hand, and rebuilds the view only when that changes. Links to files and the
+  web aren't followed yet.
+- **Keys and menus:** ⌘[ and ⌘] on macOS (Preview's), Alt+Left and Alt+Right elsewhere (the
+  browsers' there; plain arrows still scroll), mouse buttons 4 and 5 everywhere (the root's
+  `on_button`). View ▸ Back and Forward after Go to Page, in the `menu.rs` table with tool ids
+  `back` and `forward` (not in the default tools row), greyed out with nowhere to go.
+
 ## OCR: text in scans and images
 
 **Engines** (`crates/ocr`, measured in `crates/ocr/README.md`): Apple Vision on macOS and

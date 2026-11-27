@@ -165,6 +165,10 @@ impl Backend for HayroBackend {
         outline::read(&self.pdf)
     }
 
+    fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
+        outline::links(&self.pdf, page)
+    }
+
     fn content(&self, page: usize) -> Result<PageContent> {
         self.check(page)?;
         Ok(text::content(self, page))
