@@ -405,7 +405,7 @@ fn content_box(doc: &reader_core::Document, p: usize) -> Result<Option<[f64; 4]>
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
     for y in 0..bm.height {
         let row = &bm.data[(y * bm.width * 4) as usize..((y + 1) * bm.width * 4) as usize];
-        for (x, px) in row.chunks_exact(4).enumerate() {
+        for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
             if px[0].min(px[1]).min(px[2]) < 245 {
                 let x = x as u32;
                 x0 = x0.min(x);
@@ -548,7 +548,9 @@ fn recompress_images(input: &Input, doc: &mut Document, max_dpi: f32, quality: u
         .into_iter()
         .flatten()
         .collect();
-    let encoded: Vec<Option<(lopdf::ObjectId, u32, u32, bool, Vec<u8>)>> = par_map(&decoded, threads, |(id, px)| {
+    // (object, width, height, gray, JPEG bytes)
+    type Jpeg = (lopdf::ObjectId, u32, u32, bool, Vec<u8>);
+    let encoded: Vec<Option<Jpeg>> = par_map(&decoded, threads, |(id, px)| {
         let PixelData::Raw { width, height, channels, data } = px else { return None };
         let d = target(id)?;
         let k = if d > max_dpi { max_dpi / d } else { 1.0 };
@@ -557,8 +559,8 @@ fn recompress_images(input: &Input, doc: &mut Document, max_dpi: f32, quality: u
         let gray = ch <= 2;
         // Alpha lives in the image's soft mask; keep colour only.
         let color: Vec<u8> = match ch {
-            2 => data.chunks_exact(2).map(|c| c[0]).collect(),
-            4 => data.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect(),
+            2 => data.as_chunks::<2>().0.iter().map(|c| c[0]).collect(),
+            4 => data.as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect(),
             _ => data.clone(),
         };
         let cc = if gray { 1 } else { 3 };

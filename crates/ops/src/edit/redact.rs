@@ -17,7 +17,7 @@ use super::{PageGeom, dict_get, num, page_ids, resolve};
 use super::images::fmt;
 use kurbo::{Affine, Point};
 use lopdf::content::{Content, Operation};
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use reader_core::{Error, ErrorKind, Result};
 use std::collections::HashMap;
 
@@ -422,7 +422,7 @@ fn paint_image(img: &RedactImage, areas: &[[f64; 4]]) -> Option<Vec<u8>> {
         for y in y0..y1 {
             for x in x0..x1 {
                 let i = ((y * img.width + x) as usize) * ch;
-                for c in 0..ch.min(3).max(1) {
+                for c in 0..ch.clamp(1, 3) {
                     data[i + c] = 0;
                 }
                 any = true;
@@ -520,6 +520,5 @@ pub fn redact(doc: &mut Document, areas: &[(usize, Vec<[f64; 4]>)], images: &[Re
         doc.objects.insert(img.id, Object::Stream(s));
         report.images_redacted += 1;
     }
-    let _ = StringFormat::Literal;
     Ok(report)
 }

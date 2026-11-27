@@ -84,8 +84,11 @@ fn px(bm: &Bitmap, x: u32, y: u32) -> [u8; 3] {
     [bm.data[i], bm.data[i + 1], bm.data[i + 2]]
 }
 
+/// A diff image: width, height, RGBA.
+type DiffImage = (u32, u32, Vec<u8>);
+
 /// Changed regions: changed pixels marked on an 8-pixel grid, cells joined into components.
-fn compare(a: &Bitmap, b: &Bitmap, threshold: u8, min_pixels: u32, scale: f32, image: bool) -> (u64, Vec<Region>, Option<(u32, u32, Vec<u8>)>) {
+fn compare(a: &Bitmap, b: &Bitmap, threshold: u8, min_pixels: u32, scale: f32, image: bool) -> (u64, Vec<Region>, Option<DiffImage>) {
     const CELL: u32 = 8;
     let (w, h) = (a.width.max(b.width), a.height.max(b.height));
     let (cw, ch) = (w.div_ceil(CELL), h.div_ceil(CELL));

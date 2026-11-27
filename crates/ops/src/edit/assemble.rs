@@ -277,7 +277,7 @@ fn read_outline(c: &mut Copier, first: Option<ObjectId>, depth: usize, seen: &mu
             }
             None => d.get(b"A").ok().map(|a| (b"A".to_vec(), c.object(a))),
         };
-        let open = d.get(b"Count").ok().and_then(|n| num(n)).is_some_and(|n| n > 0.0);
+        let open = d.get(b"Count").ok().and_then(num).is_some_and(|n| n > 0.0);
         let extra = [b"C".as_slice(), b"F"].iter().filter_map(|k| d.get(k).ok().map(|v| (k.to_vec(), v.clone()))).collect();
         if target.is_none() && points_elsewhere {
             // An entry for a page left out: its kept children take its place, so pieces of a

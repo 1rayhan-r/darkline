@@ -257,7 +257,7 @@ impl Inspector {
                     let page = w.obj_id().and_then(|id| pages.get(&id).copied()).or_else(|| w.get_ref(b"P").and_then(|r| self.page_index(r.into())));
                     let rect = match (page.and_then(|p| self.pdf.pages().get(p)), rect_of(w, b"Rect")) {
                         (Some(p), Some(r)) => rect4(user_rect(page_transform(p), r)),
-                        (None, Some(r)) => r.map(|v| crate::util::r2(v)),
+                        (None, Some(r)) => r.map(crate::util::r2),
                         _ => [0.0; 4],
                     };
                     Widget { page: page.map(|p| p + 1), rect, on_state: if kind == "checkbox" || kind == "radio" { on_state(w) } else { None }, id: w.obj_id().map(id_str) }

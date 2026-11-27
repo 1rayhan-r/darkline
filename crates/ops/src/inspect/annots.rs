@@ -224,7 +224,7 @@ impl Inspector {
                 dest.y = y.map(|_| r2(q.y as f64));
             }
             if fit == "XYZ" {
-                dest.zoom = n(2).filter(|z| *z > 0.0).map(|z| r2(z));
+                dest.zoom = n(2).filter(|z| *z > 0.0).map(r2);
             }
         }
         dest
@@ -285,7 +285,7 @@ impl Inspector {
             let Some(Object::Dict(d)) = self.get(m) else { continue };
             let subtype = name(&d, b"Subtype").unwrap_or_else(|| "Unknown".into());
             let flags = d.get::<i32>(b"F").unwrap_or(0);
-            let color = d.get::<Array<'_>>(b"C").map(|a| a.iter::<f64>().map(|v| r2(v)).collect::<Vec<_>>()).filter(|c| !c.is_empty());
+            let color = d.get::<Array<'_>>(b"C").map(|a| a.iter::<f64>().map(r2).collect::<Vec<_>>()).filter(|c| !c.is_empty());
             let field = (subtype == "Widget").then(|| self.field_name(&d)).flatten();
             out.push(Annotation {
                 page: page + 1,
@@ -350,7 +350,7 @@ impl Inspector {
             let action = self.action_of(&d);
             let page = action.as_ref().and_then(|a| a.dest.as_ref()).filter(|_| action.as_ref().is_some_and(|a| a.kind == "goto")).and_then(|d| d.page);
             let flags = d.get::<i32>(b"F").unwrap_or(0);
-            let color = d.get::<Array<'_>>(b"C").map(|a| a.iter::<f64>().map(|v| r2(v)).collect::<Vec<_>>()).filter(|c| c.len() == 3 && c.iter().any(|v| *v != 0.0)).map(|c| [c[0], c[1], c[2]]);
+            let color = d.get::<Array<'_>>(b"C").map(|a| a.iter::<f64>().map(r2).collect::<Vec<_>>()).filter(|c| c.len() == 3 && c.iter().any(|v| *v != 0.0)).map(|c| [c[0], c[1], c[2]]);
             let children = d.get::<Dict<'_>>(b"First").map(|f| self.outline_level(f, depth + 1, seen, budget)).unwrap_or_default();
             out.push(OutlineEntry {
                 title: text(&d, b"Title").unwrap_or_default(),

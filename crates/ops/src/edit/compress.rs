@@ -5,7 +5,7 @@
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use rayon::prelude::*;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 
@@ -211,6 +211,3 @@ pub fn replace_image(doc: &mut Document, id: ObjectId, width: u32, height: u32, 
     doc.objects.insert(id, Object::Stream(Stream::new(d, jpeg).with_compression(false)));
     true
 }
-
-#[allow(dead_code)]
-fn _unused(_: HashSet<u8>) {}

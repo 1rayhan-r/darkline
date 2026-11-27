@@ -1,10 +1,10 @@
 //! Images as drawn: each placement with its page-space box and effective resolution, and the
 //! pixels, in the file's own encoding (JPEG, JPEG 2000) or decoded to RGB(A) or gray.
 
-use super::{Inspector, id_str, name, page_transform};
+use super::{Inspector, id_str, page_transform};
 use crate::util::r2;
 use hayro_interpret::font::GlyphRun;
-use hayro_interpret::hayro_syntax::object::{Array, Dict, Object, Stream};
+use hayro_interpret::hayro_syntax::object::{Dict, Object, Stream};
 use hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageData, ImageDrawProps, InterpreterCache, InterpreterSettings, LumaData,
     SoftMask, interpret_page,
@@ -177,7 +177,7 @@ fn raw_pixels(img: ImageData, alpha: Option<LumaData>) -> PixelData {
         (ImageData::Luma(d), None) => PixelData::Raw { width: w, height: h, channels: 1, data: d.data },
         (ImageData::Rgb(d), Some(a)) => {
             let mut out = Vec::with_capacity((w * h * 4) as usize);
-            for (px, a) in d.data.chunks_exact(3).zip(a) {
+            for (px, a) in d.data.as_chunks::<3>().0.iter().zip(a) {
                 out.extend_from_slice(&[px[0], px[1], px[2], a]);
             }
             PixelData::Raw { width: w, height: h, channels: 4, data: out }
@@ -332,9 +332,4 @@ impl Inspector {
         }
         out
     }
-}
-
-#[allow(dead_code)]
-fn _names(_: &Array<'_>) -> Option<String> {
-    name(&Dict::default(), b"")
 }

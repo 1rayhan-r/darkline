@@ -259,7 +259,7 @@ fn finish(mut ctx: RenderContext, w: u16, h: u16, background: [u8; 4]) -> Vec<u8
     let mut data = pixmap.data_as_u8_slice().to_vec();
     // Over an opaque background premultiplied equals straight alpha; otherwise unpremultiply.
     if a < 255 {
-        for px in data.chunks_exact_mut(4) {
+        for px in data.as_chunks_mut::<4>().0 {
             let a = px[3] as u32;
             if a > 0 && a < 255 {
                 for c in &mut px[..3] {

@@ -312,7 +312,7 @@ pub(crate) fn rect_of(d: &Dict<'_>, key: &[u8]) -> Option<[f64; 4]> {
 pub(crate) fn quads_of(t: Affine, d: &Dict<'_>) -> Vec<Quad> {
     let Some(a) = d.get::<Array<'_>>(b"QuadPoints") else { return vec![] };
     let v: Vec<f64> = a.iter::<f64>().collect();
-    v.chunks_exact(8).map(|c| Quad { points: [apply(t, c[0], c[1]), apply(t, c[2], c[3]), apply(t, c[6], c[7]), apply(t, c[4], c[5])] }).collect()
+    v.as_chunks::<8>().0.iter().map(|c| Quad { points: [apply(t, c[0], c[1]), apply(t, c[2], c[3]), apply(t, c[6], c[7]), apply(t, c[4], c[5])] }).collect()
 }
 
 pub(crate) fn name(d: &Dict<'_>, key: &[u8]) -> Option<String> {

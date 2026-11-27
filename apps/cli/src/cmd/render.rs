@@ -141,7 +141,7 @@ pub fn encode(bm_w: u32, bm_h: u32, rgba: &[u8], fmt: ImgFormat, quality: u8, ou
     match fmt {
         ImgFormat::Png => crate::cmd::images::encode_png(bm_w, bm_h, 4, rgba, out),
         ImgFormat::Jpeg => {
-            let rgb: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+            let rgb: Vec<u8> = rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
             let enc = jpeg_encoder::Encoder::new(out, quality.clamp(1, 100));
             enc.encode(&rgb, bm_w.min(65535) as u16, bm_h.min(65535) as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| Fail::io(format!("JPEG: {e}")))
         }
@@ -261,7 +261,7 @@ fn contact_sheet(path: &str, pages: &[(String, usize, Bitmap)], columns: u32, ti
     let (w, h) = (cols * tile + (cols + 1) * gap, rows * tile + (rows + 1) * gap);
     let back = if bg[3] == 0 { [255, 255, 255, 0] } else { [235, 235, 235, 255] };
     let mut img = vec![0u8; (w * h * 4) as usize];
-    for px in img.chunks_exact_mut(4) {
+    for px in img.as_chunks_mut::<4>().0 {
         px.copy_from_slice(&back);
     }
     let mut tiles = Vec::new();

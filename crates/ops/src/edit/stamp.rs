@@ -2,7 +2,7 @@
 //! font (no embedding), placed in page space so they sit the same way on rotated pages.
 
 use super::images::fmt;
-use super::{PageGeom, dict_get, inherited, page_ids, resolve};
+use super::{PageGeom, inherited, page_ids, resolve};
 use crate::util::invalid;
 use kurbo::Affine;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
@@ -314,6 +314,5 @@ pub fn stamp(doc: &mut Document, items: &[(usize, String)], spec: &StampSpec) ->
         );
         add_content(doc, id, content.into_bytes(), spec.under)?;
     }
-    let _ = dict_get;
     Ok(boxes)
 }

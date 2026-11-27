@@ -91,13 +91,13 @@ fn png(b: &[u8]) -> Option<std::result::Result<Decoded, String>> {
         let mut buf = vec![0; r.output_buffer_size().ok_or("image too large")?];
         let info = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
         buf.truncate(info.buffer_size());
-        let dpi = r.info().pixel_dims.and_then(|p| (p.unit == png::Unit::Meter && p.xppu > 0).then(|| p.xppu as f64 * 0.0254));
+        let dpi = r.info().pixel_dims.and_then(|p| (p.unit == png::Unit::Meter && p.xppu > 0).then_some(p.xppu as f64 * 0.0254));
         let (w, h) = (info.width, info.height);
         let (data, smask, gray) = match info.color_type {
             png::ColorType::Grayscale => (buf, None, true),
-            png::ColorType::GrayscaleAlpha => (buf.chunks_exact(2).map(|c| c[0]).collect(), Some(buf.chunks_exact(2).map(|c| c[1]).collect::<Vec<u8>>()), true),
+            png::ColorType::GrayscaleAlpha => (buf.as_chunks::<2>().0.iter().map(|c| c[0]).collect(), Some(buf.as_chunks::<2>().0.iter().map(|c| c[1]).collect::<Vec<u8>>()), true),
             png::ColorType::Rgb => (buf, None, false),
-            png::ColorType::Rgba => (buf.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect(), Some(buf.chunks_exact(4).map(|c| c[3]).collect()), false),
+            png::ColorType::Rgba => (buf.as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect(), Some(buf.as_chunks::<4>().0.iter().map(|c| c[3]).collect()), false),
             png::ColorType::Indexed => return Err("indexed PNG was not expanded".into()),
         };
         let smask = smask.filter(|a: &Vec<u8>| a.iter().any(|&v| v != 255));
