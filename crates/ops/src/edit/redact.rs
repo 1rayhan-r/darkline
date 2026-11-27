@@ -23,13 +23,14 @@ use reader_core::{Error, ErrorKind, Result};
 use std::collections::HashMap;
 
 /// Decoded pixels of an image drawn on a redacted page, and where it is drawn (page space).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RedactImage {
     pub image: Ref,
     pub width: u32,
     pub height: u32,
     /// 1 gray, 2 gray+alpha, 3 RGB, 4 RGBA.
     pub channels: u8,
+    #[serde(with = "crate::util::b64")]
     pub data: Vec<u8>,
     /// The image's top-left, top-right, bottom-right, bottom-left pixel corners on the page.
     pub quad: [[f64; 2]; 4],

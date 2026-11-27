@@ -8,7 +8,7 @@ use crate::util::invalid;
 use kurbo::Affine;
 use reader_core::Result;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum StampFont {
     Helvetica,
     HelveticaBold,
@@ -62,7 +62,7 @@ pub(crate) fn standard_width(base: &[u8], code: u8) -> Option<f64> {
 }
 
 /// Where on the page a stamp sits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Anchor {
     TopLeft,
     Top,
@@ -106,7 +106,7 @@ impl Anchor {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct StampSpec {
     pub font: StampFont,
     pub size: f64,

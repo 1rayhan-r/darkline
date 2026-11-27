@@ -1,0 +1,223 @@
+//! Replacing a file so that a crash or a kill at any moment leaves the old file or the new one,
+//! never a mix (docs/decisions.md, "Never losing work"): the new bytes go to a temporary file in
+//! the same folder, are synced, checked by the caller, then renamed over the old file, and the
+//! folder is synced so the rename itself survives a power cut.
+
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// A temporary file's name beside `dest` (hidden, unique to this process and call).
+pub fn temp_beside(dest: &Path, what: &str) -> PathBuf {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = dest.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "out".into());
+    dir.join(format!(".{name}.{what}-{}-{}.tmp", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+}
+
+/// Remove what saves of `dest` killed partway left beside it: `temp_beside` files whose process
+/// is gone (older than ten minutes where that can't be asked).
+pub fn sweep(dest: &Path) {
+    let dir = dest.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let Some(name) = dest.file_name().map(|n| format!(".{}.", n.to_string_lossy())) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let f = e.file_name().to_string_lossy().into_owned();
+        let Some(rest) = f.strip_prefix(&name).and_then(|r| r.strip_suffix(".tmp")) else { continue };
+        let pid = rest.rsplit('-').nth(1).and_then(|p| p.parse::<u32>().ok());
+        let stale = match pid {
+            Some(p) if p == std::process::id() => false,
+            #[cfg(unix)]
+            Some(p) => {
+                // SAFETY: signal 0 only asks whether the process exists.
+                #[allow(unsafe_code)]
+                let r = unsafe { libc::kill(p as libc::pid_t, 0) };
+                r != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+            }
+            _ => e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 600),
+        };
+        if stale {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Make `tmp` (written and synced, in `dest`'s folder) the file at `dest`. It takes `dest`'s
+/// permissions and extended attributes (Finder tags and labels on macOS), replaces it in one
+/// rename, and the folder is synced. On failure `dest` is as it was and `tmp` is left for the
+/// caller to remove.
+pub fn replace(tmp: &Path, dest: &Path) -> io::Result<()> {
+    if let Ok(meta) = std::fs::metadata(dest) {
+        std::fs::set_permissions(tmp, meta.permissions())?;
+        copy_xattrs(dest, tmp);
+    }
+    std::fs::rename(tmp, dest)?;
+    sync_dir(dest)
+}
+
+/// Sync the folder `path` is in, so a file made or renamed there stays after a power cut.
+/// (`File::sync_all` is `F_FULLFSYNC` on macOS, so the drive's cache is flushed too.)
+pub fn sync_dir(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        match File::open(dir).and_then(|d| d.sync_all()) {
+            // Some file systems can't sync a folder (and macOS can't F_FULLFSYNC one): the
+            // rename is as durable as they make it.
+            Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput | io::ErrorKind::PermissionDenied) => Ok(()),
+            r => r,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Ok(())
+    }
+}
+
+/// Write `bytes` to `dest` atomically (temporary file, synced, renamed, folder synced),
+/// readable by this user only.
+pub fn write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let tmp = temp_beside(dest, "w");
+    let r = (|| {
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+        let mut f = o.open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, dest)?;
+        sync_dir(dest)
+    })();
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// Extended attributes, best effort: an attribute the target can't take (a security label) is
+/// skipped.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[allow(unsafe_code)]
+fn copy_xattrs(from: &Path, to: &Path) {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let (Ok(f), Ok(t)) = (CString::new(from.as_os_str().as_bytes()), CString::new(to.as_os_str().as_bytes())) else { return };
+    // SAFETY: every buffer passed is valid for the length given; the paths are NUL-terminated.
+    unsafe {
+        #[cfg(target_os = "macos")]
+        let list = |buf: *mut libc::c_char, n: usize| libc::listxattr(f.as_ptr(), buf, n, 0);
+        #[cfg(target_os = "linux")]
+        let list = |buf: *mut libc::c_char, n: usize| libc::listxattr(f.as_ptr(), buf, n);
+        let n = list(std::ptr::null_mut(), 0);
+        if n <= 0 {
+            return;
+        }
+        let mut names = vec![0u8; n as usize];
+        let n = list(names.as_mut_ptr().cast(), names.len());
+        if n <= 0 {
+            return;
+        }
+        names.truncate(n as usize);
+        for name in names.split(|b| *b == 0).filter(|n| !n.is_empty()) {
+            let Ok(name) = CString::new(name) else { continue };
+            #[cfg(target_os = "macos")]
+            let get = |buf: *mut libc::c_void, n: usize| libc::getxattr(f.as_ptr(), name.as_ptr(), buf, n, 0, 0);
+            #[cfg(target_os = "linux")]
+            let get = |buf: *mut libc::c_void, n: usize| libc::getxattr(f.as_ptr(), name.as_ptr(), buf, n);
+            let size = get(std::ptr::null_mut(), 0);
+            if size < 0 {
+                continue;
+            }
+            let mut value = vec![0u8; size as usize];
+            let size = get(value.as_mut_ptr().cast(), value.len());
+            if size < 0 {
+                continue;
+            }
+            #[cfg(target_os = "macos")]
+            libc::setxattr(t.as_ptr(), name.as_ptr(), value.as_ptr().cast(), size as usize, 0, 0);
+            #[cfg(target_os = "linux")]
+            libc::setxattr(t.as_ptr(), name.as_ptr(), value.as_ptr().cast(), size as usize, 0);
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn copy_xattrs(_: &Path, _: &Path) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replace_keeps_permissions_and_attributes() {
+        let dir = std::env::temp_dir().join(format!("reader-durable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("a.pdf");
+        std::fs::write(&dest, b"old").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o640)).unwrap();
+        }
+        let tagged = set_xattr(&dest, "user.reader.test", b"tag");
+        let tmp = temp_beside(&dest, "t");
+        std::fs::write(&tmp, b"new").unwrap();
+        replace(&tmp, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new");
+        assert!(!tmp.exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&dest).unwrap().permissions().mode() & 0o777, 0o640);
+        }
+        if tagged {
+            assert_eq!(get_xattr(&dest, "user.reader.test").as_deref(), Some(b"tag".as_slice()));
+        }
+        write(&dir.join("b"), b"atomic").unwrap();
+        assert_eq!(std::fs::read(dir.join("b")).unwrap(), b"atomic");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Whether the file system took the attribute (tmpfs may not).
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[allow(unsafe_code)]
+    fn set_xattr(p: &Path, name: &str, v: &[u8]) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        let (p, n) = (std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap(), std::ffi::CString::new(name).unwrap());
+        // SAFETY: valid NUL-terminated strings and a buffer of the length given.
+        #[cfg(target_os = "macos")]
+        let r = unsafe { libc::setxattr(p.as_ptr(), n.as_ptr(), v.as_ptr().cast(), v.len(), 0, 0) };
+        #[cfg(target_os = "linux")]
+        let r = unsafe { libc::setxattr(p.as_ptr(), n.as_ptr(), v.as_ptr().cast(), v.len(), 0) };
+        r == 0
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[allow(unsafe_code)]
+    fn get_xattr(p: &Path, name: &str) -> Option<Vec<u8>> {
+        use std::os::unix::ffi::OsStrExt;
+        let (p, n) = (std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap(), std::ffi::CString::new(name).unwrap());
+        let mut buf = vec![0u8; 64];
+        // SAFETY: as above.
+        #[cfg(target_os = "macos")]
+        let r = unsafe { libc::getxattr(p.as_ptr(), n.as_ptr(), buf.as_mut_ptr().cast(), buf.len(), 0, 0) };
+        #[cfg(target_os = "linux")]
+        let r = unsafe { libc::getxattr(p.as_ptr(), n.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
+        (r >= 0).then(|| buf[..r as usize].to_vec())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn set_xattr(_: &Path, _: &str, _: &[u8]) -> bool {
+        false
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn get_xattr(_: &Path, _: &str) -> Option<Vec<u8>> {
+        None
+    }
+}

@@ -212,3 +212,61 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> 
     });
     slots.into_iter().map(|m| m.into_inner().unwrap().expect("every slot filled")).collect()
 }
+
+/// Base64 (standard alphabet, padded), for bytes kept in JSON (`#[serde(with = "crate::util::b64")]`).
+pub mod b64 {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    pub fn encode(b: &[u8]) -> String {
+        let mut s = String::with_capacity(b.len().div_ceil(3) * 4);
+        for c in b.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            s.push(T[(n >> 18) as usize & 63] as char);
+            s.push(T[(n >> 12) as usize & 63] as char);
+            s.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+            s.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        }
+        s
+    }
+
+    pub fn decode(s: &str) -> Option<Vec<u8>> {
+        let s = s.trim_end_matches('=').as_bytes();
+        let val = |c: u8| T.iter().position(|&t| t == c).map(|v| v as u32);
+        let mut out = Vec::with_capacity(s.len() * 3 / 4);
+        for c in s.chunks(4) {
+            if c.len() == 1 {
+                return None;
+            }
+            let mut n = 0;
+            for (i, &x) in c.iter().enumerate() {
+                n |= val(x)? << (18 - 6 * i);
+            }
+            out.push((n >> 16) as u8);
+            if c.len() > 2 {
+                out.push((n >> 8) as u8);
+            }
+            if c.len() > 3 {
+                out.push(n as u8);
+            }
+        }
+        Some(out)
+    }
+
+    pub fn serialize<S: serde::Serializer>(b: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&encode(b))
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let s = <String as serde::Deserialize>::deserialize(d)?;
+        decode(&s).ok_or_else(|| serde::de::Error::custom("not base64"))
+    }
+
+    #[test]
+    fn round_trips() {
+        for n in 0..10 {
+            let b: Vec<u8> = (0..n as u8).map(|i| i.wrapping_mul(97)).collect();
+            assert_eq!(decode(&encode(&b)).unwrap(), b);
+        }
+        assert_eq!(encode(b"hello"), "aGVsbG8=");
+    }
+}

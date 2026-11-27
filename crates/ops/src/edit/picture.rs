@@ -24,6 +24,29 @@ pub struct ImageData {
     pub bytes: Arc<Vec<u8>>,
 }
 
+impl serde::Serialize for ImageData {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut st = s.serialize_struct("ImageData", 2)?;
+        st.serialize_field("name", &self.name)?;
+        st.serialize_field("bytes", &crate::util::b64::encode(&self.bytes))?;
+        st.end()
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ImageData {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        struct Repr {
+            name: String,
+            #[serde(with = "crate::util::b64")]
+            bytes: Vec<u8>,
+        }
+        let r = Repr::deserialize(d)?;
+        Ok(ImageData { name: r.name, bytes: Arc::new(r.bytes) })
+    }
+}
+
 impl std::fmt::Debug for ImageData {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "ImageData({}, {} bytes)", self.name, self.bytes.len())

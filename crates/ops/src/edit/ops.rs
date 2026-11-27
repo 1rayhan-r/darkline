@@ -6,7 +6,7 @@ use crate::pdf::{Data, Dict, Obj, Ref, StreamObj};
 use reader_core::Result;
 
 /// An image's new pixels (already encoded), replacing image object `image`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ReplaceImage {
     pub image: Ref,
     pub width: u32,
@@ -16,7 +16,8 @@ pub struct ReplaceImage {
     pub data: Data,
 }
 
-#[derive(Clone, Debug)]
+/// Serializable, so a recovery journal can keep the edits not yet saved (`super::journal`).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Op {
     /// Rotate pages (0-based) by a multiple of 90 degrees, or set their rotation.
     Rotate { pages: Vec<usize>, degrees: i32, absolute: bool },

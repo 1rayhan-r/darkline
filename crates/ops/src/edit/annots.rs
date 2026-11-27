@@ -10,7 +10,7 @@ use kurbo::{Affine, Point};
 use reader_core::Result;
 use std::fmt::Write;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     /// Text marks: one page-space rectangle per line of marked text.
     Highlight(Vec<[f64; 4]>),
@@ -26,7 +26,7 @@ pub enum Shape {
     Arrow([f64; 2], [f64; 2]),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Markup {
     pub shape: Shape,
     /// RGB, 0..1.

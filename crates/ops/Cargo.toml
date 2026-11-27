@@ -30,6 +30,10 @@ serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rayon = "1"
 
+[target.'cfg(unix)'.dependencies]
+# Extended attributes carried across a save (pdf/durable.rs).
+libc = "0.2"
+
 [dev-dependencies]
 # PDFium as a test oracle only (tests/page_images.rs, opt-in via READER_PDFIUM_LIB); never
 # linked into the product.

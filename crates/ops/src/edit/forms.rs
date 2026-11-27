@@ -22,7 +22,7 @@ pub enum Kind {
     Other,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Value {
     Text(String),
     /// Check boxes and radio groups: the on-state set, or none (`/Off`).

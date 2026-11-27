@@ -3,6 +3,7 @@
 
 pub mod crypt;
 pub mod doc;
+pub mod durable;
 pub mod obj;
 mod overlay;
 pub mod parse;
