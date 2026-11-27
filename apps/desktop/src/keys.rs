@@ -71,7 +71,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     if s.settings.open {
         return false;
     }
-    if crate::edit::markup::on_key(s, e) {
+    if crate::edit::crop::on_key(s, e) || crate::edit::markup::on_key(s, e) {
         return true;
     }
     match &e.key {
@@ -105,6 +105,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             '2' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Pages),
             '3' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Outline),
             'l' => crate::edit::rotate(s, -90),
+            'k' => crate::edit::crop::open(s, tx),
             'r' => crate::edit::rotate(s, 90),
             '1'..='8' => {
                 let i = (*c as u8 - b'1') as usize;

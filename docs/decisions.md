@@ -336,7 +336,7 @@ pages we can't release one by one; the periodic release bounds it.
 ## Editing API: operations on a document (for the CLI now, the app later)
 
 `reader-ops` has no UI dependency and builds for macOS, iOS and Android like the core.
-- **Operations are values** (`edit::Op`): `Rotate`, `Crop`, `SetMetadata`, `Stamp`, `Redact`,
+- **Operations are values** (`edit::Op`): `Rotate`, `Crop`, `Uncrop`, `Resize`, `SetMetadata`, `Stamp`, `Redact`,
   `SetPages` (select, reorder, delete, duplicate, combine documents), `ReplaceImages`. They are
   applied to an open `EditDoc` with `apply`, which returns what the operation produced (stamp
   boxes, what a redaction removed). The CLI only parses flags into operations and save options.
@@ -501,6 +501,22 @@ pages we can't release one by one; the periodic release bounds it.
 - **An incremental save with nothing changed appends nothing.** It used to append an empty
   cross-reference section, which made the file invalid (⌘S on an untouched document in markup
   mode); the app also skips writing a tab with no unsaved changes.
+- **Crop hides, Redact removes.** A crop sets the crop box: what's outside is still in the file,
+  and the crop row says so. One page-space box (from the shown page's top-left) goes to every
+  chosen page, clipped to each; pages it misses are skipped. Fit to Content and `derringer crop
+  --auto` share `edit::crop::content_bounds`: the page rendered at up to a pixel a point (under
+  16 M pixels), anything darker than 245 counting. Reset Crop (`Op::Uncrop`) removes the crop box,
+  or sets it to the media box when the page would inherit one.
+- **Page sizes without touching content.** `Op::Resize` puts a page's visible part on new paper:
+  a media box `[0 0 w h]` in the page's own units (divided by UserUnit, swapped for /Rotate 90 and
+  270, the paper turned to the page's orientation), and two new content streams around the
+  page's own, as stored: `q s 0 0 s tx ty cm x y w h re W n` before and `Q` after (the old visible
+  box clips, so what was hidden stays hidden). Nothing is decoded or re-encoded. The crop, bleed,
+  trim and art boxes and /Thumb go; annotations' /Rect, /QuadPoints, /L, /Vertices, /CL, /InkList
+  and /RD move with the content. Scale to Fit matches the print layout's fit (checked against
+  `print_document`'s pixels); Keep Size centres at 100%. Crop, Reset Crop and resize remove nothing,
+  so they save incrementally; printing already bakes a crop in (`needs_rewrite`: "cropped pages").
+
 ## Printing: a print-ready PDF, the system's own print path and dialog
 
 Research and the reasons: `pdf-reader-research/printing.md` (2026-11-27). The core makes one
@@ -597,8 +613,8 @@ before a dialog opens; huge files cost about their own bytes, not a copy (resear
 
 ## Save policy: incremental updates and rewrites
 
-- **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,
-  stamp, number) saved in place: the final state of each changed object is appended, with new
+- **Incremental by default** for edits that change a few objects (rotate, crop, uncrop, resize,
+  metadata set, stamp, number) saved in place: the final state of each changed object is appended, with new
   objects and one new cross-reference section. One section per save, never one per undo step
   (the overlay holds net changes).
 - **Never append when data is removed:** redaction, removing metadata (`--unset`, `--clear`,

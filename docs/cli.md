@@ -73,7 +73,8 @@ target/release/derringer commands --json      # every command, flag and output s
 | `merge FILE[:PAGES]... -o OUT` | Join files or page ranges (`a.pdf:1-3`, `b.pdf:last`). `--outline keep|files|none`, `--no-forms`, `--no-attachments`. Form fields with clashing names are renamed (`name_2`). |
 | `pages FILE -o OUT` | Select, reorder and duplicate (`-p 3,1,1,2-`), `--delete 4-5`, `--reverse`, `--rotate 90` (`--rotate-pages`). |
 | `rotate FILE...` | `-d 90` (multiples of 90, negative is counter-clockwise), `--absolute`, `-p`. In place: everything else stays as it was. |
-| `crop FILE...` | Set the crop box: `--box x,y,w,h` (page space), `--margins t,r,b,l`, or `--auto` (content bounds found by rendering, `--padding`). |
+| `crop FILE...` | Set the crop box: `--box x,y,w,h` (page space), `--margins t,r,b,l`, or `--auto` (content bounds found by rendering, `--padding`); `--reset` removes it (the whole media box shows again). Cropping hides; `redact` removes. |
+| `resize FILE...` | Put pages on other paper: `--size a4` (a3, a5, b5, letter, legal, tabloid) or `WxH` with a unit (`210x297mm`, `8.5x11in`, points without one); each page keeps its orientation. The content is scaled to fit, or kept at its size and centred with `--center`, by a `cm` around the page's content streams (never re-encoded); annotations move with it. `-p` picks pages. |
 | `compress FILE...` | Lossless: drop unreachable objects, merge identical streams and font dictionaries, recompress Flate streams at the best level, pack objects into object streams. `--images`: also downsample images drawn above `--max-dpi` (150) and re-encode as JPEG at `--quality` (75), each kept only if 10% smaller. Reports savings; writes the input unchanged if the result isn't smaller (`--force` keeps it). |
 | `optimize FILE...` | Lossless compression. `--linearize` is not supported (see decisions). |
 | `decrypt FILE... --password PW` | Remove encryption. |
@@ -91,7 +92,7 @@ Writing commands print `reader.write/1`: `inputs`, `outputs` (`path`, `bytes`, `
 
 **How files are saved.** Inputs are read lazily from the memory-mapped file and stream data is
 copied as stored, so memory follows what the output needs, not the input's size. In-place edits
-(`--in-place` with `rotate`, `crop`, `metadata set`, `stamp`, `number`) append an
+(`--in-place` with `rotate`, `crop`, `resize`, `metadata set`, `stamp`, `number`) append an
 incremental update with only the changed objects: instant on a 1 GB file. `--rewrite` writes the
 whole file instead; `--incremental` appends even when writing a new file. Edits that remove data
 (`redact`, `encrypt`, `decrypt`, removing metadata or pages) always rewrite, so the removed

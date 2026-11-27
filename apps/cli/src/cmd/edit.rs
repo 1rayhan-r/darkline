@@ -453,8 +453,11 @@ pub struct CropArgs {
     #[command(flatten)]
     pub files: EditFiles,
     /// The visible area in page points from the displayed top-left: `x,y,w,h`.
-    #[arg(long = "box", value_name = "X,Y,W,H", conflicts_with_all = ["margins", "auto"])]
+    #[arg(long = "box", value_name = "X,Y,W,H", conflicts_with_all = ["margins", "auto", "reset"])]
     pub rect: Option<String>,
+    /// Remove the crop: the pages show their whole media box again.
+    #[arg(long, conflicts_with_all = ["margins", "auto"])]
+    pub reset: bool,
     /// Trim from the edges: `all`, `vertical,horizontal` or `top,right,bottom,left` (points).
     #[arg(long, value_name = "T,R,B,L", conflicts_with = "auto")]
     pub margins: Option<String>,
@@ -473,35 +476,17 @@ fn nums(s: &str, what: &str) -> Result<Vec<f64>, Fail> {
     s.split(',').map(|p| p.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| Fail::usage(format!("{what} `{s}` is not a list of numbers")))
 }
 
-/// The page-space box of what a page draws (non-white pixels at 72 dpi), if anything.
-fn content_box(doc: &reader_core::Document, p: usize) -> Result<Option<[f64; 4]>, Fail> {
-    let scale = 1.0;
-    let (bm, _) = crate::cmd::render::render_page(doc, p, scale, None, true, 0, [255, 255, 255, 255])?;
-    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
-    for y in 0..bm.height {
-        let row = &bm.data[(y * bm.width * 4) as usize..((y + 1) * bm.width * 4) as usize];
-        for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
-            if px[0].min(px[1]).min(px[2]) < 245 {
-                let x = x as u32;
-                x0 = x0.min(x);
-                x1 = x1.max(x + 1);
-                y0 = y0.min(y);
-                y1 = y1.max(y + 1);
-            }
-        }
-    }
-    if x0 == u32::MAX {
-        return Ok(None);
-    }
-    Ok(Some([x0 as f64 / scale as f64, y0 as f64 / scale as f64, x1 as f64 / scale as f64, y1 as f64 / scale as f64]))
-}
-
 pub fn crop(a: &CropArgs, g: &Global) -> Result<(), Fail> {
-    if a.rect.is_none() && a.margins.is_none() && !a.auto {
-        return Err(Fail::usage("say how to crop: --box x,y,w,h, --margins, or --auto"));
+    if a.rect.is_none() && a.margins.is_none() && !a.auto && !a.reset {
+        return Err(Fail::usage("say how to crop: --box x,y,w,h, --margins, --auto, or --reset"));
     }
     edit_each("crop", &a.files, g, |input, doc| {
         let pages = parse_pages(&a.pages, doc.page_count(), false)?;
+        if a.reset {
+            doc.apply(Op::Uncrop { pages: pages.clone() }).map_err(Fail::from)?;
+            let details: Vec<serde_json::Value> = pages.iter().map(|p| serde_json::json!({"page": p + 1, "box": null})).collect();
+            return Ok((SaveOptions::default(), serde_json::json!({ "pages": details }), vec![]));
+        }
         let mut boxes = Vec::new();
         let mut warnings = Vec::new();
         let core = if a.auto { Some(input.doc()?) } else { None };
@@ -521,7 +506,7 @@ pub fn crop(a: &CropArgs, g: &Global) -> Result<(), Fail> {
                 };
                 [l, t, w - r, h - b]
             } else {
-                match content_box(core.expect("auto"), p)? {
+                match edit::crop::content_bounds(core.expect("auto"), p).map_err(Fail::from)? {
                     Some(c) => [(c[0] - a.padding).max(0.0), (c[1] - a.padding).max(0.0), (c[2] + a.padding).min(w), (c[3] + a.padding).min(h)],
                     None => {
                         warnings.push(format!("page {} draws nothing; left as it was", p + 1));
@@ -531,9 +516,63 @@ pub fn crop(a: &CropArgs, g: &Global) -> Result<(), Fail> {
             };
             boxes.push((p, r));
         }
+        if boxes.is_empty() {
+            return Ok((SaveOptions::default(), serde_json::json!({ "pages": [] }), warnings));
+        }
         doc.apply(Op::Crop { boxes: boxes.clone() }).map_err(Fail::from)?;
         let details: Vec<serde_json::Value> = boxes.iter().map(|(p, r)| serde_json::json!({"page": p + 1, "box": r.map(|v| (v * 100.0).round() / 100.0)})).collect();
         Ok((SaveOptions::default(), serde_json::json!({ "pages": details }), warnings))
+    })
+}
+
+#[derive(Args, Debug)]
+pub struct ResizeArgs {
+    #[command(flatten)]
+    pub files: EditFiles,
+    /// The new page size: a4, a3, a5, b5, letter, legal, tabloid, or WxH with a unit (`210x297mm`, `8.5x11in`, `612x792pt`; points without one). Its orientation follows each page's.
+    #[arg(long, value_name = "SIZE")]
+    pub size: String,
+    /// Keep the content at its size, centred, instead of scaling it to fit the new size.
+    #[arg(long)]
+    pub center: bool,
+    /// Pages to resize (default all).
+    #[arg(short, long, default_value = "all")]
+    pub pages: String,
+}
+
+/// A page size as `--size` takes it, in points.
+pub fn page_size(s: &str) -> Result<[f64; 2], Fail> {
+    if let Some((w, h)) = reader_ops::print::Sheet::paper(s) {
+        return Ok([w, h]);
+    }
+    let t = s.trim().to_ascii_lowercase();
+    let (body, k) = match () {
+        _ if t.ends_with("mm") => (&t[..t.len() - 2], 72.0 / 25.4),
+        _ if t.ends_with("cm") => (&t[..t.len() - 2], 72.0 / 2.54),
+        _ if t.ends_with("in") => (&t[..t.len() - 2], 72.0),
+        _ if t.ends_with("pt") => (&t[..t.len() - 2], 1.0),
+        _ => (t.as_str(), 1.0),
+    };
+    match body.split('x').map(|v| v.trim().parse::<f64>()).collect::<Result<Vec<_>, _>>().as_deref() {
+        Ok([w, h]) if *w > 0.0 && *h > 0.0 => Ok([w * k, h * k]),
+        _ => Err(Fail::usage(format!("--size `{s}` is not a paper name or WxH (210x297mm, 8.5x11in)"))),
+    }
+}
+
+pub fn resize(a: &ResizeArgs, g: &Global) -> Result<(), Fail> {
+    let size = page_size(&a.size)?;
+    let fit = if a.center { edit::crop::Fit::Centre } else { edit::crop::Fit::Scale };
+    edit_each("resize", &a.files, g, |_, doc| {
+        let pages = parse_pages(&a.pages, doc.page_count(), false)?;
+        doc.apply(Op::Resize { pages: pages.clone(), size, fit }).map_err(Fail::from)?;
+        let details: Vec<serde_json::Value> = pages
+            .iter()
+            .map(|&p| {
+                let (w, h) = doc.page(p).map(|r| edit::PageGeom::of(doc, r).size()).unwrap_or((0.0, 0.0));
+                serde_json::json!({"page": p + 1, "size": [(w * 100.0).round() / 100.0, (h * 100.0).round() / 100.0]})
+            })
+            .collect();
+        Ok((SaveOptions::default(), serde_json::json!({ "pages": details, "fit": if a.center { "center" } else { "scale" } }), vec![]))
     })
 }
 

@@ -98,7 +98,8 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
             e = e.child(place(el(), scale_rect(&r, z)).fill(ink().selection));
         }
     }
-    crate::edit::markup::overlay(app, i, z, k, e)
+    let e = crate::edit::markup::overlay(app, i, z, k, e);
+    crate::edit::crop::overlay(app, i, z, k, e)
 }
 
 fn scale_rect(r: &Rect, z: f32) -> Rect {
@@ -111,7 +112,7 @@ fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
 }
 
 fn on_drag(s: &mut App, d: &mut Drag) {
-    if crate::edit::markup::on_drag(s, d) {
+    if crate::edit::crop::on_drag(s, d) || crate::edit::markup::on_drag(s, d) {
         return;
     }
     let Some(tab) = s.tab() else { return };
@@ -156,7 +157,7 @@ fn on_drag(s: &mut App, d: &mut Drag) {
 /// Acrobat and design tools. A markup drawing tool keeps Space-drag for drawing.
 fn pan_drag(s: &mut App, d: &Drag, button: PointerButton, tx: &mut rune::Tx) -> bool {
     if d.phase == Phase::Down {
-        let space = s.space.is_some() && crate::edit::markup::cursor(s).is_none();
+        let space = s.space.is_some() && crate::edit::markup::cursor(s).is_none() && !s.edit.cr.on;
         if button != PointerButton::Middle && !space {
             return false;
         }
@@ -293,7 +294,7 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     }
     let cursor = match () {
         _ if app.panning.is_some() => Cursor::Grabbing,
-        _ => crate::edit::markup::cursor(app).unwrap_or(if app.space.is_some() { Cursor::Grab } else { Cursor::Text }),
+        _ => crate::edit::crop::cursor(app).or_else(|| crate::edit::markup::cursor(app)).unwrap_or(if app.space.is_some() { Cursor::Grab } else { Cursor::Text }),
     };
     body = body.cursor(cursor);
     let l = &tab.layout;

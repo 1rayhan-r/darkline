@@ -3,6 +3,7 @@
 //! the tab shows them through a preview, the original document with the edits' objects in place
 //! (`Document::with_overlay`), so nothing is written until the user saves.
 
+pub mod crop;
 pub mod document;
 pub mod forms;
 pub mod markup;
@@ -106,6 +107,8 @@ pub struct Edit {
     pub te: text_edit::State,
     /// Added images: the picked one, and files dragged over a page.
     pub pi: picture::State,
+    /// Crop mode and the Page Size dialog.
+    pub cr: crop::State,
 }
 
 /// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view
@@ -117,6 +120,7 @@ pub fn poll(s: &mut App) -> bool {
 /// The document dialogs, over everything else.
 pub fn dialogs(s: &App, k: &Kit, layer: &mut Vec<El>) {
     stamps::layers(s, k, layer);
+    crop::layers(s, k, layer);
     document::layers(s, k, layer);
 }
 
@@ -525,7 +529,7 @@ fn redactions(doc: &EditDoc) -> Vec<(usize, Vec<[f64; 4]>)> {
     let mut out = Vec::new();
     for (i, op) in h.iter().enumerate() {
         if let Op::Redact { areas, .. } = op
-            && !h[i + 1..].iter().any(|o| matches!(o, Op::SetPages { .. } | Op::Rotate { .. } | Op::Crop { .. }))
+            && !h[i + 1..].iter().any(|o| matches!(o, Op::SetPages { .. } | Op::Rotate { .. } | Op::Crop { .. } | Op::Uncrop { .. } | Op::Resize { .. }))
         {
             out.extend(areas.iter().cloned());
         }

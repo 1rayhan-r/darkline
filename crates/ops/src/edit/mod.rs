@@ -14,6 +14,7 @@ pub mod annots;
 pub mod assemble;
 pub mod compress;
 pub mod content;
+pub mod crop;
 pub mod forms;
 pub(crate) mod images;
 pub mod ops;

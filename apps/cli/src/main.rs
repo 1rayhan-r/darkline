@@ -96,6 +96,8 @@ pub enum Command {
     Rotate(cmd::edit::RotateArgs),
     /// Set the visible area of pages: a box, margins, or the content's bounds (--auto).
     Crop(cmd::edit::CropArgs),
+    /// Put pages on other paper (a4, letter, WxH): content scaled to fit, or kept at its size and centred.
+    Resize(cmd::edit::ResizeArgs),
     /// Make the file smaller: recompress streams and images, drop duplicates and unused objects; reports savings.
     Compress(cmd::edit::CompressArgs),
     /// Rewrite for fast web view (linearized), with compression.
@@ -153,6 +155,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Pages(a) => cmd::edit::pages(a, g),
         Command::Rotate(a) => cmd::edit::rotate(a, g),
         Command::Crop(a) => cmd::edit::crop(a, g),
+        Command::Resize(a) => cmd::edit::resize(a, g),
         Command::Compress(a) => cmd::edit::compress(a, g),
         Command::Optimize(a) => cmd::edit::optimize(a, g),
         Command::Decrypt(a) => cmd::edit::decrypt(a, g),

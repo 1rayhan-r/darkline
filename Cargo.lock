@@ -3566,6 +3566,7 @@ dependencies = [
  "kurbo 0.13.1",
  "md-5",
  "memmap2",
+ "pdfium-render",
  "png 0.18.1",
  "rayon",
  "reader-core",

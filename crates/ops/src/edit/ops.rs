@@ -22,6 +22,10 @@ pub enum Op {
     Rotate { pages: Vec<usize>, degrees: i32, absolute: bool },
     /// Set crop boxes: page-space rectangles (points from the displayed top-left).
     Crop { boxes: Vec<(usize, [f64; 4])> },
+    /// Give pages their whole media box again (no crop).
+    Uncrop { pages: Vec<usize> },
+    /// Put pages on other paper: `size` in points (its orientation follows each page's).
+    Resize { pages: Vec<usize>, size: [f64; 2], fit: super::crop::Fit },
     /// Change the info dictionary: `Some` sets, `None` removes; `clear` starts empty;
     /// `strip_xmp` removes the XMP packet.
     SetMetadata { changes: Vec<(String, Option<String>)>, clear: bool, strip_xmp: bool },
@@ -91,6 +95,8 @@ impl Op {
         match self {
             Op::Rotate { pages, degrees, absolute } => super::pages::rotate(d, pages, *degrees, *absolute).map(|_| OpResult::None),
             Op::Crop { boxes } => super::pages::crop(d, boxes).map(OpResult::Boxes),
+            Op::Uncrop { pages } => super::crop::uncrop(d, pages).map(|_| OpResult::None),
+            Op::Resize { pages, size, fit } => super::crop::resize(d, pages, *size, *fit).map(|_| OpResult::None),
             Op::SetMetadata { changes, clear, strip_xmp } => super::pages::set_metadata(d, changes, *clear, *strip_xmp).map(|_| OpResult::None),
             Op::Stamp { items, spec } => super::stamp::stamp(d, items, spec).map(OpResult::Boxes),
             Op::Redact { areas, images, fill } => super::redact::redact(d, areas, images, *fill).map(OpResult::Redacted),
