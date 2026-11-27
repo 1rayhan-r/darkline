@@ -41,7 +41,7 @@ ours_spool() {
   rm -f "$WORK"/spool/*
   env RUNE_DIRS_ROOT="$WORK/state" ${P}_TRACE=1 ${P}_PRINT_TO=printer:$QUEUE ${RANGE:+${P}_PRINT_RANGE=$RANGE} "$APP" --window-script "$WORK/cmdp.json" "$1" >"$WORK/log" 2>&1 &
   pid=$!
-  n=0; until grep -q 'print operation done' "$WORK/log" || [ $n -ge 3000 ]; do sleep 0.2; n=$((n + 1)); done
+  n=0; until grep -q 'print handed off\|printing: ' "$WORK/log" || [ $n -ge 3000 ]; do sleep 0.2; n=$((n + 1)); done
   kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true
   received
 }

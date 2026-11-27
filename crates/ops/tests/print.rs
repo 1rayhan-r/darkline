@@ -389,6 +389,39 @@ fn long_jobs_get_a_balanced_page_tree() {
     assert!(depth > 1);
 }
 
+/// A file prints as it is only when nothing in it needs the print rules applied.
+#[test]
+fn which_files_print_as_they_are() {
+    let plain = ["<< /Type /Catalog /Pages 2 0 R >>".to_string(), "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(), "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Annots [5 0 R] >>".into(), stream("0 g 0 0 9 9 re f"), "<< /Type /Annot /Subtype /Link /F 4 /Rect [0 0 9 9] /A << /S /URI /URI (https://example.com) >> >>".into()];
+    let plain = open(&pdf(&plain.iter().map(String::as_str).collect::<Vec<_>>()));
+    assert_eq!(print::needs_rewrite(&plain), None, "links never print");
+    assert_eq!(print::needs_rewrite(&open(&annotated())), Some("form fields"));
+    assert_eq!(print::needs_rewrite(&open(&turned())), Some("cropped pages"));
+    assert_eq!(print::needs_rewrite(&open(&layered(true))), Some("layers hidden for printing"));
+    assert_eq!(print::needs_rewrite(&open(&encrypted(true, true))), Some("encrypted"));
+    let mut edited = plain.clone();
+    edited.apply(Op::Rotate { pages: vec![0], degrees: 90, absolute: false }).unwrap();
+    assert_eq!(print::needs_rewrite(&edited), Some("edited"));
+    // A stamp with the Print flag, and no form.
+    let objs = ["<< /Type /Catalog /Pages 2 0 R >>".to_string(), "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(), "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [<< /Type /Annot /Subtype /Stamp /F 4 /Rect [0 0 9 9] /AP << /N 4 0 R >> >>] >>".into(), form("0 0 9 9", "0 g 0 0 9 9 re f")];
+    assert_eq!(print::needs_rewrite(&open(&pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>()))), Some("annotations that print"));
+}
+
+/// The job streamed into a sink is the job written to a file, byte for byte but for the
+/// writer's fresh document ID.
+#[test]
+fn a_job_streams_into_a_pipe() {
+    let d = open(&annotated());
+    let (file, _) = job(&d, &PrintOptions::all(1), "piped-file.pdf");
+    let mut sink = Vec::new();
+    let r = print::print_to(&d, &PrintOptions::all(1), &mut sink).unwrap();
+    assert_eq!(r.bytes as usize, sink.len());
+    assert_eq!(sink.len(), std::fs::read(&file).unwrap().len());
+    let mut img = Vec::new();
+    print::print_to(&d, &PrintOptions { as_image: Some(72.0), ..PrintOptions::all(1) }, &mut img).unwrap();
+    assert!(Document::from_bytes(img, None).unwrap().page_count() == 1);
+}
+
 /// Corpus files, when they are there (`scripts/fetch-corpus.sh`): the filled IRS forms and the
 /// rest print with the same pixels the reader shows (every annotation in them prints), and pass
 /// `qpdf --check`.

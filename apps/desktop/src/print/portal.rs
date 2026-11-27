@@ -1,7 +1,9 @@
 //! Linux: the XDG desktop portal's Print interface (GNOME's or KDE's dialog, and the Flatpak
 //! route). `PreparePrint` shows the dialog, parented to the window; we write the job with what it
 //! chose (the pages, the scale, each page laid out on the paper, so CUPS has nothing to scale
-//! again); `Print` hands it over as a file descriptor. CUPS applies copies, collation, odd or
+//! again); `Print` gets a pipe the job is written into as it is made. We always write the job,
+//! even for every page: CUPS's pdftopdf takes time and memory in proportion to the whole file it
+//! gets, so the original would cost more than our job. CUPS applies copies, collation, odd or
 //! even, page order, pages per sheet, two-sided, colour and the tray; we don't, so nothing is
 //! applied twice. The portal takes no options of ours: comments and markups print, Print as
 //! image is off (`READER_PRINT_AS_IMAGE=1` until the settings page has them).
@@ -25,10 +27,6 @@ static LAST: Mutex<Option<(Vars, Vars)>> = Mutex::new(None);
 pub struct Portal;
 
 impl PrintPath for Portal {
-    fn before_dialog(&self, _: &Job) -> Option<PrintOptions> {
-        None
-    }
-
     fn print(&self, job: Job, window: Option<&rune::WindowHandle>, events: Events) {
         let parent = window.map(super::parent::window).unwrap_or_default();
         super::trace(&format!("print portal parent {parent:?}"));
@@ -119,19 +117,35 @@ fn run(job: Job, parent: &str) -> Result<(), Fail> {
     if let Some(s) = &options.sheet {
         super::trace(&format!("print job of {} pages on {:.2}x{:.2} pt, margins {:?}, scale {:?}", options.pages.len(), s.width, s.height, s.margins, s.scale));
     }
-    let handoff = super::prepare(&job.doc, &options).map_err(Fail::Other)?;
-    let file = std::fs::File::open(handoff.path()).map_err(|e| Fail::Other(reader_log::chain(&e)));
-    // The portal reads it through the descriptor.
-    handoff.done();
-    let file = file?;
+    // The job goes straight into a pipe the portal reads (it copies it into its own file and
+    // prints that): no file of ours, and its copy overlaps our writing.
+    let (reader, writer) = std::io::pipe().map_err(|e| Fail::Other(reader_log::chain(&e)))?;
+    let doc = job.doc.clone();
+    let writing = std::thread::Builder::new()
+        .name("print-pipe".into())
+        .spawn(move || {
+            let t = std::time::Instant::now();
+            let mut w = std::io::BufWriter::with_capacity(1 << 20, writer);
+            let r = reader_ops::print::print_to(&doc, &options, &mut w).map_err(|e| reader_log::chain(&e));
+            let r = r.and_then(|r| std::io::Write::flush(&mut w).map(|_| r).map_err(|e| reader_log::chain(&e)));
+            if let Ok(r) = &r {
+                super::trace(&format!("print job: {} pages, {} bytes into the portal's pipe in {:.1} ms", r.pages, r.bytes, t.elapsed().as_secs_f64() * 1000.0));
+            }
+            r.map(|_| ())
+        })
+        .map_err(|e| Fail::Other(reader_log::chain(&e)))?;
     let t = token();
     let mut o: HashMap<&str, Value> = HashMap::new();
     o.insert("handle_token", Value::from(t.as_str()));
     o.insert("modal", Value::from(true));
     o.insert("token", Value::from(ptoken));
-    let fd = Fd::from(std::os::fd::OwnedFd::from(file));
-    request(&conn, "Print", &(parent, job.title.as_str(), fd, o), &t)?;
-    Ok(())
+    // Our end of the pipe closes once the call is made, so a portal that stops reading ends the
+    // writer (a broken pipe) instead of leaving it waiting.
+    let fd = Fd::from(std::os::fd::OwnedFd::from(reader));
+    let sent = request(&conn, "Print", &(parent, job.title.as_str(), fd, o), &t);
+    let written = writing.join().unwrap_or_else(|_| Err("the job's writer stopped".into()));
+    sent?;
+    written.map_err(Fail::Other)
 }
 
 trait CloneAll {

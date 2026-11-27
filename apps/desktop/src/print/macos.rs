@@ -1,43 +1,99 @@
 //! macOS: `NSPrintOperation` run as a sheet on the window, with the system print panel (its
 //! preview, printer, copies, pages, paper, layout, two-sided, presets and PDF menu) and a small
-//! accessory with our two options, Comments and Markups and Print as Image. A view draws each
-//! page of the print-ready PDF with CoreGraphics (vector) where core's layout function places it
-//! on the paper; Print as Image draws our own rendering of it instead. So the panel's preview
-//! is what prints. macOS applies the range, copies, pages per sheet, odd or even, page order,
-//! paper and the panel's Scale; the view applies shrink-oversized and auto-rotate.
+//! accessory with our two options, Comments and Markups and Print as Image.
 //!
-//! `READER_PRINT_TO=path.pdf` saves the job through the same operation without the panel
-//! (the panel's "Save as PDF"), and `READER_PRINT_TO=printer:NAME` sends it to that queue, for
-//! checking the output without paper; `READER_PRINT_RANGE=FIRST-LAST` (1-based) prints those
-//! pages, as the panel's Pages field would.
+//! Nothing is written before the panel (`pdf-reader-research/printing-fast.md`). Its preview
+//! asks only for the pages it shows; the view makes each a print-ready page on demand (a few
+//! milliseconds) and draws it with CoreGraphics where core's layout function puts it on the
+//! paper, or draws our rendering of it (Print as Image). On Print, the view's `beginDocument`
+//! (the job's pass, `preferredRenderingQuality` `.best`; the preview's is `.responsive`)
+//! cancels AppKit's own job and hands the spooler a file, once per click, from a worker
+//! (`PMPrinterPrintWithFile`):
+//! - every page, the file printing right as it is (`reader_ops::print::needs_rewrite`), every
+//!   page fitting the paper: the document's own file, as the APFS clone taken at ⌘P;
+//! - otherwise our writer, those pages only (a range, the selection), with no range sent along:
+//!   the hand-off ignores PrintCore's page fields, and a range covering the whole file makes
+//!   macOS's filter draw every page again (minutes for 17,150 pages);
+//! - pages larger than the paper laid out on it by core (shrink oversized, auto-rotate).
+//!
+//! macOS applies copies, pages per sheet, two-sided, odd or even, page order and paper to the
+//! file; the panel's Scale it ignores there, so a scaled job is ours, laid out at that scale. Saving as PDF from the panel writes the same file there; other
+//! destinations (PDF workflows, fax) let AppKit draw the view, as does any failure before the
+//! hand-off. AppKit's cancelled job stays in CUPS's history as "canceled by user".
+//!
+//! `READER_PRINT_TO=path.pdf` saves through the same operation without the panel (the panel's
+//! "Save as PDF"), and `READER_PRINT_TO=printer:NAME` sends it to that queue, for checking the
+//! output without paper; `READER_PRINT_RANGE=FIRST-LAST` (1-based) prints those pages, as the
+//! panel's Pages field would; `READER_PRINT_OPTIONS=copies=2,nup=2,duplex,odd,even,reverse,scale=50`
+//! sets what the panel's other fields would, through the same print settings.
 
 use super::{Event, Events, Failure, Handoff, Job, PrintPath};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSGraphicsContext, NSPrintInfo, NSPrintJobDisposition, NSPrintJobSavingURL, NSPrintOperation,
-    NSPrintPanelAccessorizing, NSPrintPanelAccessorySummaryItemDescriptionKey, NSPrintPanelAccessorySummaryItemNameKey, NSPrintPanelOptions, NSPrintSaveJob,
-    NSPrintAllPages, NSPrintFirstPage, NSPrintLastPage, NSPrinter, NSPrintingPaginationMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView, NSViewController, NSWindow,
+    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSGraphicsContext, NSPrintAllPages, NSPrintCancelJob, NSPrintFirstPage, NSPrintInfo, NSPrintJobDisposition,
+    NSPrintJobSavingURL, NSPrintLastPage, NSPrintOperation, NSPrintPanelAccessorizing, NSPrintPanelAccessorySummaryItemDescriptionKey, NSPrintPanelAccessorySummaryItemNameKey,
+    NSPrintPanelOptions, NSPrintRenderingQuality, NSPrintSaveJob, NSPrinter, NSPrintingPaginationMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView, NSViewController,
+    NSWindow,
 };
-use objc2_core_foundation::{CFData, CFRetained, CFURL, CGAffineTransform, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CFData, CFRetained, CFString, CFURL, CGAffineTransform, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
     CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGContext, CGDataProvider, CGImage, CGImageAlphaInfo, CGInterpolationQuality, CGPDFBox, CGPDFDocument, CGPDFPage,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSEdgeInsets, NSInteger, NSNumber, NSPoint, NSRange, NSRect, NSSet, NSSize, NSString, NSURL, ns_string};
-use reader_ops::print::{PrintOptions, PrintPermission, Sheet, place};
+use reader_ops::print::{PrintOptions, PrintPermission, Scale, Sheet, place};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Instant;
+
+/// PrintCore, the print system under AppKit (ApplicationServices, part of macOS): handing a
+/// file to the spooler, which AppKit has no call for.
+#[allow(non_snake_case)]
+mod pm {
+    use std::ffi::c_void;
+    pub type Obj = *mut c_void;
+    pub const DESTINATION_PRINTER: u16 = 1;
+    pub const DESTINATION_FILE: u16 = 2;
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        pub fn PMSessionGetCurrentPrinter(session: Obj, printer: *mut Obj) -> i32;
+        pub fn PMSessionGetDestinationType(session: Obj, settings: Obj, dest: *mut u16) -> i32;
+        pub fn PMSessionCopyDestinationLocation(session: Obj, settings: Obj, url: *mut *const c_void) -> i32;
+        pub fn PMPrinterPrintWithFile(printer: Obj, settings: Obj, format: Obj, mime: *const c_void, url: *const c_void) -> i32;
+        pub fn PMCreatePrintSettings(out: *mut Obj) -> i32;
+        pub fn PMCopyPrintSettings(src: Obj, dst: Obj) -> i32;
+        pub fn PMCreatePageFormat(out: *mut Obj) -> i32;
+        pub fn PMCopyPageFormat(src: Obj, dst: Obj) -> i32;
+        pub fn PMSetCopies(settings: Obj, copies: u32, lock: u8) -> i32;
+        pub fn PMSetDuplex(settings: Obj, mode: u32) -> i32;
+        pub fn PMSetScale(format: Obj, scale: f64) -> i32;
+        pub fn PMGetScale(format: Obj, scale: *mut f64) -> i32;
+        pub fn PMPrintSettingsSetValue(settings: Obj, key: *const c_void, value: *const c_void, lock: u8) -> i32;
+        pub fn PMRetain(o: Obj) -> i32;
+        pub fn PMRelease(o: Obj) -> i32;
+    }
+
+    /// A PrintCore object we hold a reference to, released when dropped. PrintCore objects are
+    /// reference counted like CoreFoundation's; each is used by one thread at a time.
+    pub struct Held(pub Obj);
+    // SAFETY: owned references, used by one thread at a time (copies made for the worker).
+    unsafe impl Send for Held {}
+    impl Drop for Held {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: a reference we own.
+                unsafe { PMRelease(self.0) };
+            }
+        }
+    }
+}
 
 /// The print panel as a sheet.
 pub struct Panel;
 
 impl PrintPath for Panel {
-    fn before_dialog(&self, job: &Job) -> Option<PrintOptions> {
-        // Every page: the panel picks the range (and "Selection" maps to ours).
-        Some(PrintOptions::all(job.doc.page_count()))
-    }
-
     fn print(&self, job: Job, window: Option<&rune::WindowHandle>, events: Events) {
         let (title, path) = (job.title.clone(), job.path.clone());
         if let Err(e) = run(job, window, &events) {
@@ -52,20 +108,27 @@ const PREVIEW_DPI: f32 = 144.0;
 
 struct State {
     job: Job,
-    /// What the view draws from (the job's PDF).
-    handoff: Handoff,
-    pdf: CFRetained<CGPDFDocument>,
-    /// The job's page count (sizes are read per page as it is drawn).
     pages: usize,
     markups: bool,
     as_image: bool,
-    /// The job in our renderer, for Print as image.
-    raster: Option<reader_core::Document>,
+    /// Print-ready pages made for the preview: page → its one-page job and that job opened.
+    made: HashMap<usize, (PathBuf, CFRetained<CGPDFDocument>)>,
+    /// Why the file can't print as it is, once the check is in.
+    rewrite: Option<Option<&'static str>>,
+    /// This run's job is handed off (one per Print click).
+    handed: bool,
+    events: Events,
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        self.clear_made();
+    }
 }
 
 impl State {
-    /// How many of the job's pages this run prints: all, or the "Selection" (pages selected in
-    /// the sidebar, else the current page).
+    /// How many of the document's pages this run prints: all, or the "Selection" (pages selected
+    /// in the sidebar, else the current page).
     fn shown(&self, selection: bool) -> usize {
         match (selection, self.job.selected.len()) {
             (false, _) => self.pages,
@@ -74,7 +137,7 @@ impl State {
         }
     }
 
-    /// The job page the `k`th printed page (0-based) shows.
+    /// The page the `k`th printed page (0-based) shows.
     fn shown_at(&self, selection: bool, k: usize) -> Option<usize> {
         let p = match (selection, self.job.selected.is_empty()) {
             (false, _) => k,
@@ -84,33 +147,84 @@ impl State {
         (p < self.pages).then_some(p)
     }
 
-    /// Page `idx`'s size, points (its media box: core baked in crop and rotation).
-    fn size(&self, idx: usize) -> Option<(f64, f64)> {
-        let p = CGPDFDocument::page(Some(&self.pdf), idx + 1)?;
+    /// Page `idx` made print-ready (annotations by their Print flag, form values, layers, crop),
+    /// on demand: what the preview draws.
+    fn made(&mut self, idx: usize) -> Option<&(PathBuf, CFRetained<CGPDFDocument>)> {
+        if !self.made.contains_key(&idx) {
+            let out = super::job_path();
+            let o = PrintOptions { pages: vec![idx], markups: self.markups, sheet: None, as_image: None };
+            if let Err(e) = reader_ops::print::print_document(&self.job.doc, &o, &out) {
+                let _ = std::fs::remove_file(&out);
+                // Cold path: this page stays blank in the preview.
+                reader_log::error!("printing: page {} of {} for the preview: {}", idx + 1, self.job.path.display(), reader_log::chain(&e));
+                return None;
+            }
+            let pdf = CFURL::from_file_path(&out).and_then(|u| CGPDFDocument::with_url(Some(&u)));
+            match pdf {
+                Some(pdf) => {
+                    self.made.insert(idx, (out, pdf));
+                }
+                None => {
+                    let _ = std::fs::remove_file(&out);
+                    return None;
+                }
+            }
+        }
+        self.made.get(&idx)
+    }
+
+    fn clear_made(&mut self) {
+        for (_, (path, _)) in self.made.drain() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    /// Page `idx`'s size, points (core baked crop and rotation into its media box).
+    fn size(&mut self, idx: usize) -> Option<(f64, f64)> {
+        let (_, pdf) = self.made(idx)?;
+        let p = CGPDFDocument::page(Some(pdf), 1)?;
         let r = CGPDFPage::box_rect(Some(&p), CGPDFBox::MediaBox);
         Some((r.size.width, r.size.height))
     }
 
-    /// Write the job again (comments and markups switched).
-    fn rebuild(&mut self) -> Result<(), String> {
-        let o = PrintOptions { markups: self.markups, ..PrintOptions::all(self.job.doc.page_count()) };
-        let h = super::prepare(&self.job.doc, &o)?;
-        let (pdf, pages) = load(h.path())?;
-        std::mem::replace(&mut self.handoff, h).done();
-        self.pdf = pdf;
-        self.pages = pages;
-        self.raster = None;
-        Ok(())
+    /// The check's answer (waits for it: it has had the panel's time to run).
+    fn rewrite(&mut self) -> Option<&'static str> {
+        if self.rewrite.is_none() {
+            let r = match self.job.rewrite.take() {
+                Some(h) => h.join().unwrap_or(Some("the check failed")),
+                None => Some("not checked"),
+            };
+            self.rewrite = Some(r);
+        }
+        self.rewrite.flatten()
     }
-}
 
-/// The job opened by CoreGraphics, and its page count. Pages are looked up only as they are
-/// drawn: each lookup walks the page tree from its root.
-fn load(path: &std::path::Path) -> Result<(CFRetained<CGPDFDocument>, usize), String> {
-    let url = CFURL::from_file_path(path).ok_or("the job's path")?;
-    let pdf = CGPDFDocument::with_url(Some(&url)).ok_or("CoreGraphics can't read the print job")?;
-    let n = CGPDFDocument::number_of_pages(Some(&pdf));
-    Ok((pdf, n))
+    /// Page `idx` drawn by our renderer at `dpi` (on the paper), as a CoreGraphics image.
+    fn image(&mut self, idx: usize, dpi: f32) -> Option<CFRetained<CGImage>> {
+        let (path, _) = self.made(idx)?;
+        let doc = reader_core::Document::open(path).ok()?;
+        let req = reader_core::RenderRequest::page(0, (dpi / 72.0).clamp(0.1, 12.0)).threads(4);
+        let b = doc.render(&req, &reader_core::CancelToken::new()).ok()?;
+        let data = CFData::from_bytes(&b.data);
+        let provider = CGDataProvider::with_cf_data(Some(&data))?;
+        let rgb = CGColorSpace::new_device_rgb()?;
+        // SAFETY: the provider holds width * height * 4 bytes, rows of width * 4.
+        unsafe {
+            CGImage::new(
+                b.width as usize,
+                b.height as usize,
+                8,
+                32,
+                b.width as usize * 4,
+                Some(&rgb),
+                CGBitmapInfo(CGImageAlphaInfo::NoneSkipLast.0),
+                Some(&provider),
+                std::ptr::null(),
+                true,
+                CGColorRenderingIntent::RenderingIntentDefault,
+            )
+        }
+    }
 }
 
 fn current_info(mtm: MainThreadMarker) -> Option<Retained<NSPrintInfo>> {
@@ -133,6 +247,21 @@ fn sheet(info: &NSPrintInfo) -> Sheet {
 fn area(s: &Sheet) -> NSSize {
     let [_, _, w, h] = s.printable();
     NSSize::new(w, h)
+}
+
+/// The panel's page range over the `n` pages printed (1-based, inclusive).
+fn range(info: &NSPrintInfo, n: usize) -> (usize, usize) {
+    // SAFETY: AppKit's dictionary, read for documented keys holding numbers.
+    let d = unsafe { info.dictionary() };
+    let num = |k: &NSString| d.objectForKey(k).and_then(|o| o.downcast::<NSNumber>().ok());
+    // SAFETY: AppKit's statics.
+    let (all, first, last) = unsafe { (num(NSPrintAllPages), num(NSPrintFirstPage), num(NSPrintLastPage)) };
+    if all.is_none_or(|a| a.boolValue()) {
+        return (1, n);
+    }
+    let first = first.map_or(1, |v| v.integerValue().max(1) as usize).min(n);
+    let last = last.map_or(n, |v| v.integerValue().max(1) as usize).clamp(first, n);
+    (first, last)
 }
 
 pub struct ViewIvars {
@@ -190,6 +319,14 @@ define_class!(
         fn draw_rect(&self, _dirty: NSRect) {
             self.draw_page();
         }
+
+        /// Both passes start here: the preview's and, after Print, the job's.
+        #[unsafe(method(beginDocument))]
+        fn begin_document(&self) {
+            self.hand_off();
+            // SAFETY: NSView's own.
+            unsafe { msg_send![super(self), beginDocument] }
+        }
     }
 );
 
@@ -210,19 +347,10 @@ impl PrintView {
         let shown = st.shown(selection);
         let k = (op.currentPage().max(1) as usize).min(shown.max(1));
         let Some(idx) = st.shown_at(selection, k - 1) else { return };
+        let t0 = Instant::now();
         let Some(size) = st.size(idx) else { return };
         let sheet = sheet(&info);
         let p = place(size, &sheet);
-        super::trace(&format!(
-            "print page {} of the job ({}) on {:.2}x{:.2} pt, margins {:?}, scale {:.4}{}",
-            idx + 1,
-            if gc.isDrawingToScreen() { "preview" } else { "printing" },
-            sheet.width,
-            sheet.height,
-            sheet.margins,
-            p.scale,
-            if p.rotated { ", turned" } else { "" }
-        ));
         let cg = gc.CGContext();
         let c = Some(&*cg);
         let a = area(&sheet);
@@ -240,43 +368,209 @@ impl PrintView {
                 CGContext::set_interpolation_quality(c, CGInterpolationQuality::High);
                 CGContext::draw_image(c, CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(size.0, size.1)), Some(&img));
             }
-        } else {
-            let page = CGPDFDocument::page(Some(&st.pdf), idx + 1);
+        } else if let Some((_, pdf)) = st.made(idx) {
+            let page = CGPDFDocument::page(Some(pdf), 1);
             CGContext::draw_pdf_page(c, page.as_deref());
         }
         CGContext::restore_g_state(c);
+        super::trace(&format!(
+            "print page {} drawn ({}) in {:.1} ms on {:.2}x{:.2} pt, scale {:.4}{}",
+            idx + 1,
+            if op.preferredRenderingQuality() == NSPrintRenderingQuality::Best { "job" } else { "preview" },
+            t0.elapsed().as_secs_f64() * 1000.0,
+            sheet.width,
+            sheet.height,
+            p.scale,
+            if p.rotated { ", turned" } else { "" }
+        ));
+    }
+
+    /// On the job's pass (after Print): cancel AppKit's own job and hand the spooler a file,
+    /// once. Anything that stops it before the cancel leaves AppKit to draw the job itself.
+    fn hand_off(&self) {
+        let mtm = self.mtm();
+        let Some(op) = NSPrintOperation::currentOperation(mtm) else { return };
+        let quality = op.preferredRenderingQuality();
+        super::trace(&format!("print begin document (quality {})", quality.0));
+        if quality != NSPrintRenderingQuality::Best {
+            return;
+        }
+        let info = op.printInfo();
+        let mut st = self.ivars().state.borrow_mut();
+        if st.handed {
+            return;
+        }
+        let t0 = Instant::now();
+        let (session, settings, format) = (info.PMPrintSession().as_ptr(), info.PMPrintSettings().as_ptr(), info.PMPageFormat().as_ptr());
+        let mut dest = 0u16;
+        // SAFETY: the operation's PrintCore objects, alive for this call.
+        unsafe { pm::PMSessionGetDestinationType(session, settings, &mut dest) };
+        let to_file = match dest {
+            pm::DESTINATION_PRINTER => None,
+            pm::DESTINATION_FILE => match location(session, settings) {
+                Some(p) => Some(p),
+                None => return,
+            },
+            // PDF workflows, fax, preview: AppKit draws the view.
+            _ => return,
+        };
+        // What prints: the panel's range (or Selection) of the document's pages.
+        let selection = info.isSelectionOnly();
+        let n = st.shown(selection);
+        let (first, last) = range(&info, n);
+        let pages: Vec<usize> = (first..=last).filter_map(|k| st.shown_at(selection, k - 1)).collect();
+        if pages.is_empty() {
+            return;
+        }
+        let everything = !selection && pages.len() == st.pages;
+        let paper = sheet(&info);
+        let oversized = pages.iter().any(|&i| st.job.sizes.get(i).is_some_and(|s| s.w as f64 > paper.width + 0.5 || s.h as f64 > paper.height + 0.5));
+        let image = st.as_image && st.job.permission == PrintPermission::Allowed;
+        // The panel's Scale is in the page format, which the hand-off ignores: we apply it.
+        let mut scale = 100.0f64;
+        // SAFETY: the operation's page format, alive for this call.
+        unsafe { pm::PMGetScale(format, &mut scale) };
+        let scaled = (scale - 100.0).abs() > 0.01 && scale > 0.0;
+        let rewrite = st.rewrite();
+        let original = everything && rewrite.is_none() && !oversized && !image && !scaled;
+        // Copies of what the worker needs, made here on the main thread.
+        let printer = match to_file {
+            Some(_) => pm::Held(std::ptr::null_mut()),
+            None => {
+                let mut p: pm::Obj = std::ptr::null_mut();
+                // SAFETY: the session's printer, retained for the worker.
+                if unsafe { pm::PMSessionGetCurrentPrinter(session, &mut p) } != 0 || p.is_null() {
+                    return;
+                }
+                unsafe { pm::PMRetain(p) };
+                pm::Held(p)
+            }
+        };
+        let (mut s2, mut f2): (pm::Obj, pm::Obj) = (std::ptr::null_mut(), std::ptr::null_mut());
+        // SAFETY: fresh objects filled from the operation's own.
+        let copied = unsafe { pm::PMCreatePrintSettings(&mut s2) == 0 && pm::PMCopyPrintSettings(settings, s2) == 0 && pm::PMCreatePageFormat(&mut f2) == 0 && pm::PMCopyPageFormat(format, f2) == 0 };
+        let (s2, f2) = (pm::Held(s2), pm::Held(f2));
+        if !copied {
+            return;
+        }
+        if scaled {
+            // Laid out at that scale by us: the spooler mustn't scale again.
+            // SAFETY: our own copy of the page format.
+            unsafe { pm::PMSetScale(f2.0, 100.0) };
+        }
+        st.handed = true;
+        // SAFETY: AppKit's own value: AppKit's job is cancelled, the spooler gets ours.
+        info.setJobDisposition(unsafe { NSPrintCancelJob });
+        let plan = if original {
+            let snapshot = st.job.snapshot.take();
+            Plan::Original(snapshot.as_ref().map_or(st.job.path.clone(), |s| s.path().to_path_buf()), snapshot)
+        } else {
+            let sheet = if scaled {
+                Some(Sheet { scale: Scale::Percent(scale), auto_rotate: true, ..paper })
+            } else {
+                oversized.then_some(Sheet { scale: Scale::Shrink, auto_rotate: true, ..paper })
+            };
+            Plan::Write(PrintOptions { pages, markups: st.markups, sheet, as_image: image.then_some(IMAGE_DPI) })
+        };
+        let why = if original { "the document's own file" } else { rewrite.unwrap_or(if image { "print as image" } else if scaled { "scaled" } else if oversized { "pages larger than the paper" } else { "a range" }) };
+        let (doc, path, title, events) = (st.job.doc.clone(), st.job.path.clone(), st.job.title.clone(), st.events.clone());
+        drop(st);
+        super::trace(&format!("print hand-off decided in {:.1} ms: {why}", t0.elapsed().as_secs_f64() * 1000.0));
+        let _ = std::thread::Builder::new().name("print-handoff".into()).spawn(move || {
+            let t = Instant::now();
+            let r = submit(plan, &doc, to_file, printer, s2, f2);
+            match r {
+                Ok((pages, bytes)) => super::trace(&format!("print handed off: {pages} pages, {bytes} bytes in {:.1} ms", t.elapsed().as_secs_f64() * 1000.0)),
+                Err(e) => events.send(Event::Failed(Failure::new(format!("Can't print {title}"), e, &path))),
+            }
+        });
     }
 }
 
-impl State {
-    /// Page `idx` of the job drawn by our renderer at `dpi` (on the paper), as a CoreGraphics image.
-    fn image(&mut self, idx: usize, dpi: f32) -> Option<CFRetained<CGImage>> {
-        if self.raster.is_none() {
-            self.raster = reader_core::Document::open(self.handoff.path()).ok();
+/// The file the spooler gets.
+enum Plan {
+    Original(PathBuf, Option<super::Snapshot>),
+    Write(PrintOptions),
+}
+
+/// Make the file and hand it over (on a worker): to the printer, or copied where the panel's
+/// Save as PDF said. Returns the pages and bytes handed over; the file goes afterwards, whatever
+/// happened.
+fn submit(plan: Plan, doc: &reader_ops::edit::EditDoc, to_file: Option<PathBuf>, printer: pm::Held, settings: pm::Held, format: pm::Held) -> Result<(usize, u64), String> {
+    let (handoff, pages) = match plan {
+        Plan::Original(p, snapshot) => (Handoff::Original(p, snapshot), doc.page_count()),
+        Plan::Write(o) => {
+            let n = o.pages.len();
+            (super::prepare(doc, &o)?, n)
         }
-        let doc = self.raster.as_ref()?;
-        let req = reader_core::RenderRequest::page(idx, (dpi / 72.0).clamp(0.1, 12.0)).threads(4);
-        let b = doc.render(&req, &reader_core::CancelToken::new()).ok()?;
-        let data = CFData::from_bytes(&b.data);
-        let provider = CGDataProvider::with_cf_data(Some(&data))?;
-        let rgb = CGColorSpace::new_device_rgb()?;
-        // SAFETY: the provider holds width * height * 4 bytes, rows of width * 4.
+    };
+    let bytes = std::fs::metadata(handoff.path()).map(|m| m.len()).unwrap_or(0);
+    let r = match &to_file {
+        Some(dst) => std::fs::copy(handoff.path(), dst).map(|_| ()).map_err(|e| reader_log::chain(&e)),
+        None => {
+            let url = CFURL::from_file_path(handoff.path()).ok_or("the job's path")?;
+            let mime = CFString::from_static_str("application/pdf");
+            // SAFETY: our own copies of the session's printer, settings and page format, and a
+            // file URL and MIME type that live through the call.
+            let status = unsafe {
+                pm::PMPrinterPrintWithFile(printer.0, settings.0, format.0, (&*mime as *const CFString).cast(), (&*url as *const CFURL).cast())
+            };
+            if status == 0 { Ok(()) } else { Err(format!("the print system refused the job (PrintCore error {status})")) }
+        }
+    };
+    handoff.done();
+    r.map(|_| (pages, bytes))
+}
+
+/// Checks only (`READER_PRINT_OPTIONS`): set the panel's fields in the print settings as the panel
+/// does (PrintCore's setters, and its keys for layout, page set and order).
+fn set_options(info: &NSPrintInfo, spec: &str) {
+    let (s, f) = (info.PMPrintSettings().as_ptr(), info.PMPageFormat().as_ptr());
+    let set = |key: &str, value: &AnyObject| {
+        let key = NSString::from_str(key);
+        // SAFETY: the info's own settings; NSString and NSNumber are CFString and CFNumber.
+        unsafe { pm::PMPrintSettingsSetValue(s, (&*key as *const NSString).cast(), (value as *const AnyObject).cast(), 0) };
+    };
+    for part in spec.split(',').map(str::trim) {
+        let (k, v) = part.split_once('=').unwrap_or((part, ""));
+        // SAFETY: the info's own PrintCore objects.
         unsafe {
-            CGImage::new(
-                b.width as usize,
-                b.height as usize,
-                8,
-                32,
-                b.width as usize * 4,
-                Some(&rgb),
-                CGBitmapInfo(CGImageAlphaInfo::NoneSkipLast.0),
-                Some(&provider),
-                std::ptr::null(),
-                true,
-                CGColorRenderingIntent::RenderingIntentDefault,
-            )
+            match k {
+                "copies" => {
+                    pm::PMSetCopies(s, v.parse().unwrap_or(1), 0);
+                }
+                "nup" => {
+                    set("com.apple.print.PrintSettings.PMLayoutNUp", &NSNumber::numberWithBool(true));
+                    set("com.apple.print.PrintSettings.PMLayoutRows", &NSNumber::numberWithInteger(1));
+                    set("com.apple.print.PrintSettings.PMLayoutColumns", &NSNumber::numberWithInteger(v.parse().unwrap_or(2)));
+                }
+                "duplex" => {
+                    pm::PMSetDuplex(s, 2);
+                }
+                "odd" | "even" => set("page-set", &NSString::from_str(k)),
+                "reverse" => set("OutputOrder", &NSString::from_str("Reverse")),
+                "scale" => {
+                    pm::PMSetScale(f, v.parse().unwrap_or(100.0));
+                }
+                _ => {}
+            }
         }
     }
+    info.updateFromPMPrintSettings();
+    info.updateFromPMPageFormat();
+}
+
+/// Where the panel's Save as PDF writes.
+fn location(session: pm::Obj, settings: pm::Obj) -> Option<PathBuf> {
+    let mut url: *const std::ffi::c_void = std::ptr::null();
+    // SAFETY: the operation's PrintCore objects; the URL comes back retained (a Copy call).
+    if unsafe { pm::PMSessionCopyDestinationLocation(session, settings, &mut url) } != 0 {
+        return None;
+    }
+    let url = std::ptr::NonNull::new(url as *mut CFURL)?;
+    // SAFETY: the +1 reference the call returned.
+    let url: CFRetained<CFURL> = unsafe { CFRetained::from_raw(url) };
+    url.to_file_path()
 }
 
 pub struct OptionsIvars {
@@ -336,11 +630,9 @@ define_class!(
                 let mut st = view.ivars().state.borrow_mut();
                 st.as_image = image;
                 if st.markups != markups {
+                    // The preview's pages are made again with the new setting.
                     st.markups = markups;
-                    if let Err(e) = st.rebuild() {
-                        // Cold path: the job keeps its old setting; the preview shows that.
-                        reader_log::error!("printing: rewriting {} with comments and markups {}: {e}", st.job.path.display(), if markups { "on" } else { "off" });
-                    }
+                    st.clear_made();
                 }
             }
             // The panel observes `generation` (`keyPathsForValuesAffectingPreview`).
@@ -434,8 +726,12 @@ pub fn release() {
     KEEP.with(|k| k.borrow_mut().take());
 }
 
+/// The operation is over: the preview's pages and an unused snapshot go now (a job being handed
+/// off owns its own file and removes it when it's spooled).
 fn finish(view: &PrintView, events: &Events) {
-    view.ivars().state.borrow().handoff.done();
+    let mut st = view.ivars().state.borrow_mut();
+    st.clear_made();
+    st.job.snapshot.take();
     events.send(Event::Done);
 }
 
@@ -456,15 +752,12 @@ fn ns_window(w: &rune::WindowHandle) -> Option<Retained<NSWindow>> {
 
 fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result<(), String> {
     let mtm = MainThreadMarker::new().ok_or("printing must start on the main thread")?;
-    let mut job = job;
-    let handoff = job.handoff.take().ok_or("the print job wasn't prepared")?;
-    let t0 = std::time::Instant::now();
-    let (pdf, pages) = load(handoff.path())?;
-    super::trace(&format!("print job opened by CoreGraphics in {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0));
     let title = job.title.clone();
+    let pages = job.doc.page_count();
     // Print as Image starts off (`READER_PRINT_AS_IMAGE=1`: on, for checks and until settings have it).
     let as_image = std::env::var_os(crate::brand::env_var("PRINT_AS_IMAGE")).is_some();
-    let view = PrintView::new(mtm, State { job, handoff, pdf, pages, markups: true, as_image, raster: None });
+    let state = State { job, pages, markups: true, as_image, made: HashMap::new(), rewrite: None, handed: false, events: events.clone() };
+    let view = PrintView::new(mtm, state);
     // A copy of the app's print info: the panel's last choices (printer, paper) carry over.
     // SAFETY: NSPrintInfo implements NSCopying.
     let info: Retained<NSPrintInfo> = unsafe { msg_send![&*NSPrintInfo::sharedPrintInfo(), copy] };
@@ -495,6 +788,9 @@ fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result
             d.setObject_forKey(&NSNumber::numberWithInteger(a), ProtocolObject::from_ref(NSPrintFirstPage));
             d.setObject_forKey(&NSNumber::numberWithInteger(b), ProtocolObject::from_ref(NSPrintLastPage));
         }
+    }
+    if let Ok(spec) = std::env::var(crate::brand::env_var("PRINT_OPTIONS")) {
+        set_options(&info, &spec);
     }
     if let Some(to) = &save_to {
         // SAFETY: the documented keys and value types.

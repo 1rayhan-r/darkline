@@ -151,8 +151,72 @@ fn source_permission(s: &crate::pdf::Source) -> PrintPermission {
     }
 }
 
+/// Why the document's own file can't go to the print system as it is, or `None` when it prints
+/// right untouched (the common case: then the original, or a clone of it, is the job).
+/// CoreGraphics and CUPS's filters draw page content only, not annotations or form fields, and
+/// draw hidden layers; they print the media box, not the crop box. Reads single dictionary keys,
+/// so the 17,150-page Arm manual's 177k link annotations cost little.
+pub fn needs_rewrite(d: &EditDoc) -> Option<&'static str> {
+    if !d.history().is_empty() || d.source_count() != 1 {
+        return Some("edited");
+    }
+    let s = d.source(0);
+    if s.trailer.encrypted {
+        return Some("encrypted");
+    }
+    if s.trailer.startxref.is_none() {
+        return Some("cross-reference table repaired");
+    }
+    if d.has_form_fields(0) {
+        return Some("form fields");
+    }
+    if Layers::read(d).any_off() {
+        return Some("layers hidden for printing");
+    }
+    for (i, &p) in s.page_refs().iter().enumerate() {
+        d.relax(i);
+        let g = PageGeom::of(d, p);
+        if g.visible() != g.media {
+            return Some("cropped pages");
+        }
+        if d.key(p, b"UserUnit").is_some() {
+            return Some("UserUnit");
+        }
+        let Some(annots) = d.key(p, b"Annots").map(|a| d.resolve(&a)) else { continue };
+        for a in annots.as_array().into_iter().flatten() {
+            let key = |k: &[u8]| match a {
+                Obj::Ref(r) => d.key(*r, k).map(|v| d.resolve(&v)),
+                other => other.as_dict().and_then(|x| x.get(k).map(|v| d.resolve(v))),
+            };
+            if matches!(key(b"Subtype").as_ref().and_then(|t| t.as_name()), Some(b"Link" | b"Popup")) {
+                continue;
+            }
+            let flags = key(b"F").and_then(|f| f.as_f64()).unwrap_or(0.0) as i64;
+            if flags & 4 != 0 && flags & 2 == 0 && key(b"AP").is_some() {
+                return Some("annotations that print");
+            }
+        }
+    }
+    None
+}
+
 /// Write the print-ready PDF for `o` to `out`.
 pub fn print_document(doc: &EditDoc, o: &PrintOptions, out: &Path) -> Result<PrintReport> {
+    write_job(doc, o, Out::File(out))
+}
+
+/// Write the print-ready PDF for `o` into `sink` as it is made (a pipe to the print system):
+/// nothing is kept on disk, except while pages are made into images.
+pub fn print_to(doc: &EditDoc, o: &PrintOptions, sink: &mut dyn std::io::Write) -> Result<PrintReport> {
+    write_job(doc, o, Out::Sink(sink))
+}
+
+enum Out<'a> {
+    File(&'a Path),
+    Sink(&'a mut dyn std::io::Write),
+}
+
+fn write_job(doc: &EditDoc, o: &PrintOptions, out: Out) -> Result<PrintReport> {
     let perm = permission(doc);
     if perm == PrintPermission::Denied {
         return Err(Error::new(ErrorKind::Unsupported, "the document doesn't allow printing"));
@@ -211,13 +275,25 @@ pub fn print_document(doc: &EditDoc, o: &PrintOptions, out: &Path) -> Result<Pri
         (_, a) => a,
     };
     let save = SaveOptions { mode: SaveMode::Rewrite, object_streams: Some(false), new_file: true, ..Default::default() };
-    let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{}: {e}", out.display()));
+    let io = |e: std::io::Error| Error::new(ErrorKind::Io, e.to_string());
     if dpi.is_none() && hidden_layers.is_empty() {
-        let f = std::fs::File::create(out).map_err(io)?;
-        report.warnings.extend(d.save_to(f, &save)?.warnings);
+        let mut n = 0u64;
+        let r = match out {
+            Out::File(p) => d.save_to(Counted { inner: std::fs::File::create(p).map_err(io)?, n: &mut n }, &save)?,
+            Out::Sink(w) => d.save_to(Counted { inner: w, n: &mut n }, &save)?,
+        };
+        report.bytes = n;
+        report.warnings.extend(r.warnings);
         report.timings.write_ms = ms(t);
     } else {
-        // Pages as images: the vector job first, then its pages drawn by our renderer.
+        // Pages as images: the vector job first, then its pages drawn by our renderer (into a
+        // file next to the output, or a temporary one copied into the sink).
+        let (target, sink) = match out {
+            Out::File(p) => (p.to_path_buf(), None),
+            Out::Sink(w) => (scratch("job.pdf"), Some(w)),
+        };
+        let out = target.as_path();
+        let to_sink = sink.is_some();
         let vector = out.with_extension("vector.tmp");
         let f = std::fs::File::create(&vector).map_err(io)?;
         let r = d.save_to(f, &save).and_then(|_| {
@@ -231,11 +307,44 @@ pub fn print_document(doc: &EditDoc, o: &PrintOptions, out: &Path) -> Result<Pri
             r
         });
         let _ = std::fs::remove_file(&vector);
+        let r = r.and_then(|_| {
+            report.bytes = std::fs::metadata(out).map(|m| m.len()).unwrap_or(0);
+            match sink {
+                Some(w) => std::fs::File::open(out).and_then(|mut f| std::io::copy(&mut f, w)).map(|_| ()).map_err(io),
+                None => Ok(()),
+            }
+        });
+        if to_sink {
+            let _ = std::fs::remove_file(out);
+        }
         r?;
     }
-    report.bytes = std::fs::metadata(out).map(|m| m.len()).unwrap_or(0);
     report.timings.total_ms = ms(t0);
     Ok(report)
+}
+
+/// A writer that counts what goes through it.
+struct Counted<'a, W: std::io::Write> {
+    inner: W,
+    n: &'a mut u64,
+}
+
+impl<W: std::io::Write> std::io::Write for Counted<'_, W> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        let k = self.inner.write(b)?;
+        *self.n += k as u64;
+        Ok(k)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// A fresh path in the system's temporary folder.
+fn scratch(name: &str) -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    std::env::temp_dir().join(format!("reader-print-{}-{}-{name}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
 }
 
 /// A small new stream, stored unfiltered: the few bytes that place a page or an annotation
