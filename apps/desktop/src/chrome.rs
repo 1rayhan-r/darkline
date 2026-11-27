@@ -486,14 +486,9 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     // otherwise the rows listed are the folding's or the filter's (`outline::View`).
     let preview = bookmarks::preview(s);
     let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.ov.shown.len()), |p| p.rows.len()) };
-    // Rows are keyed by their entry, so an entry still listed after a fold or a keystroke keeps
-    // its row (a generated outline's by place).
     let mut list = Sidebar::new().label("Outline").virtual_rows(
         rows(s),
-        |s: &App, i| match (bookmarks::preview(s), s.tab()) {
-            (None, Some(t)) => format!("o{}", t.ov.shown.get(i).copied().unwrap_or(i as u32)).into(),
-            _ => format!("o{i}").into(),
-        },
+        |_: &App, i| format!("o{i}").into(),
         move |s: &App, i| {
             let Some(tab) = s.tab() else { return el() };
             let k = kit(dark);
@@ -522,7 +517,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             // The picked entry, or the one it's folded into.
             let picked = bookmarks::target(s).and_then(|p| tab.ov.listed_at(p));
             if tab.ov.filtering() {
-                return filtered_row(tab, r, picked == Some(i), k, dark).on_press_tx(go).key(format!("o{r}"));
+                return filtered_row(tab, r, picked == Some(i), k, dark).on_press_tx(go).key(format!("o{i}"));
             }
             let mut row_ = SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).selected(picked == Some(i)).on_select(go);
             if tab.ov.nested {
@@ -538,7 +533,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
                     .on_double_click(move |s: &mut App, _: &mut Tx| bookmarks::rename(s, r))
                     .reorder(&s.edit.ol.reorder, i, tab.ov.shown.len(), |s: &mut App| &mut s.edit.ol.reorder, bookmarks::drop_row);
             }
-            row_.build(k).key(format!("o{r}"))
+            row_.build(k).key(format!("o{i}"))
         },
     );
     let c = &k.c;
