@@ -1,0 +1,237 @@
+//! A core display list replayed into a vello scene.
+
+use reader_core::display::vello_cpu::peniko::{self, BlendMode, Compose, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat, Mix};
+use reader_core::display::vello_cpu::kurbo::{Affine, BezPath, Rect, Stroke};
+use reader_core::display::vello_cpu::{ImageSource, PaintType, Pixmap, Tint, TintMode};
+use reader_core::display::Sink;
+use std::collections::HashMap;
+use std::sync::Arc;
+use vello::Scene;
+
+/// A pixmap's bytes as a blob without copying them.
+struct PixmapBytes(Arc<Pixmap>);
+
+impl AsRef<[u8]> for PixmapBytes {
+    fn as_ref(&self) -> &[u8] {
+        self.0.data_as_u8_slice()
+    }
+}
+
+/// Images seen so far, by pixmap and tint, so each is one blob (vello keeps one atlas entry
+/// per blob across frames).
+#[derive(Default)]
+pub(crate) struct Images {
+    map: HashMap<(usize, Option<[u8; 4]>), ImageData>,
+    pub(crate) bytes: usize,
+}
+
+impl Images {
+    fn get(&mut self, px: &Arc<Pixmap>, tint: Option<Tint>) -> ImageData {
+        let tkey = tint.map(|t| t.color.to_rgba8().to_u8_array());
+        let key = (Arc::as_ptr(px) as usize, tkey);
+        if let Some(d) = self.map.get(&key) {
+            return d.clone();
+        }
+        let (w, h) = (px.width() as u32, px.height() as u32);
+        let data = match tint {
+            None => peniko::Blob::new(Arc::new(PixmapBytes(px.clone()))),
+            Some(t) => {
+                self.bytes += px.data_as_u8_slice().len();
+                peniko::Blob::new(Arc::new(tinted(px, t)))
+            }
+        };
+        let d = ImageData { data, format: ImageFormat::Rgba8, alpha_type: ImageAlphaType::AlphaPremultiplied, width: w, height: h };
+        self.map.insert(key, d.clone());
+        d
+    }
+}
+
+/// vello has no tints: apply one to a copy (premultiplied).
+fn tinted(px: &Pixmap, t: Tint) -> Vec<u8> {
+    let c = t.color.premultiply().to_rgba8().to_u8_array();
+    let mut out = px.data_as_u8_slice().to_vec();
+    for p in out.as_chunks_mut::<4>().0 {
+        match t.mode {
+            TintMode::AlphaMask => {
+                let a = p[3] as u32;
+                for i in 0..4 {
+                    p[i] = ((c[i] as u32 * a + 127) / 255) as u8;
+                }
+            }
+            TintMode::Multiply => {
+                for i in 0..4 {
+                    p[i] = ((p[i] as u32 * c[i] as u32 + 127) / 255) as u8;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Records sink calls into a scene, tracking the state vello takes per call.
+pub(crate) struct Encoder<'a> {
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) images: &'a mut Images,
+    /// Applied in front of every transform (list space to the scene's space).
+    view: Affine,
+    /// The page in list space, for layers without a clip.
+    bounds: Rect,
+    transform: Affine,
+    fill: Fill,
+    paint: PaintType,
+    brush: Option<peniko::Brush>,
+    paint_transform: Affine,
+    stroke: Stroke,
+    blend: BlendMode,
+    tint: Option<Tint>,
+    /// Draws vello can't do and dropped (external images).
+    pub(crate) dropped: usize,
+}
+
+fn default_paint() -> PaintType {
+    PaintType::Solid(peniko::color::palette::css::BLACK)
+}
+
+impl<'a> Encoder<'a> {
+    pub(crate) fn new(scene: &'a mut Scene, images: &'a mut Images, view: Affine, bounds: Rect) -> Self {
+        Self {
+            scene,
+            images,
+            view,
+            bounds,
+            transform: Affine::IDENTITY,
+            fill: Fill::NonZero,
+            paint: default_paint(),
+            brush: None,
+            paint_transform: Affine::IDENTITY,
+            stroke: Stroke::default(),
+            blend: BlendMode::default(),
+            tint: None,
+            dropped: 0,
+        }
+    }
+
+    fn brush(&mut self) -> Option<peniko::Brush> {
+        if self.brush.is_none() {
+            self.brush = match &self.paint {
+                PaintType::Solid(c) => Some(peniko::Brush::Solid(*c)),
+                PaintType::Gradient(g) => Some(peniko::Brush::Gradient(g.clone())),
+                PaintType::Image(img) => match &img.image {
+                    ImageSource::Pixmap(px) => {
+                        let image = self.images.get(px, self.tint);
+                        Some(peniko::Brush::Image(ImageBrush { image, sampler: img.sampler }))
+                    }
+                    _ => None,
+                },
+            };
+        }
+        self.brush.clone()
+    }
+
+    fn t(&self) -> Affine {
+        self.view * self.transform
+    }
+
+    fn brush_transform(&self) -> Option<Affine> {
+        (self.paint_transform != Affine::IDENTITY).then_some(self.paint_transform)
+    }
+
+    /// Non-isolated blending: vello blends only in layers, so a draw with a blend mode gets its
+    /// own layer clipped to its shape.
+    fn blended(&self) -> bool {
+        self.blend.mix != Mix::Normal || self.blend.compose != Compose::SrcOver
+    }
+
+    fn draw(&mut self, shape: &impl vello::kurbo::Shape, stroke: bool) {
+        let Some(brush) = self.brush() else {
+            self.dropped += 1;
+            return;
+        };
+        let t = self.t();
+        let bt = self.brush_transform();
+        let blended = self.blended();
+        if blended {
+            let clip = shape.bounding_box();
+            let clip = if stroke { clip.inflate(self.stroke.width * 2.0 + 1.0, self.stroke.width * 2.0 + 1.0) } else { clip };
+            self.scene.push_layer(Fill::NonZero, self.blend, 1.0, t, &clip);
+        }
+        if stroke {
+            self.scene.stroke(&self.stroke, t, &brush, bt, shape);
+        } else {
+            self.scene.fill(self.fill, t, &brush, bt, shape);
+        }
+        if blended {
+            self.scene.pop_layer();
+        }
+    }
+}
+
+impl Sink for Encoder<'_> {
+    fn set_transform(&mut self, t: Affine) {
+        self.transform = t;
+    }
+    fn set_fill_rule(&mut self, f: Fill) {
+        self.fill = f;
+    }
+    fn set_paint(&mut self, p: &PaintType) {
+        self.paint = p.clone();
+        self.brush = None;
+    }
+    fn set_paint_transform(&mut self, t: Affine) {
+        self.paint_transform = t;
+    }
+    fn set_stroke(&mut self, s: &Stroke) {
+        self.stroke = s.clone();
+    }
+    fn set_blend_mode(&mut self, b: BlendMode) {
+        self.blend = b;
+    }
+    fn set_tint(&mut self, t: Option<Tint>) {
+        if self.tint != t {
+            self.tint = t;
+            self.brush = None;
+        }
+    }
+    fn set_aliasing_threshold(&mut self, _a: Option<u8>) {
+        // vello anti-aliases everything; only image stencils ask for aliased edges.
+    }
+    fn reset_state(&mut self) {
+        self.transform = Affine::IDENTITY;
+        self.fill = Fill::NonZero;
+        self.paint = default_paint();
+        self.brush = None;
+        self.paint_transform = Affine::IDENTITY;
+        self.stroke = Stroke::default();
+        self.blend = BlendMode::default();
+        self.tint = None;
+    }
+    fn fill_path(&mut self, p: &BezPath) {
+        self.draw(p, false);
+    }
+    fn stroke_path(&mut self, p: &BezPath) {
+        self.draw(p, true);
+    }
+    fn fill_rect(&mut self, r: &Rect) {
+        self.draw(r, false);
+    }
+    fn push_clip_path(&mut self, p: &BezPath) {
+        self.scene.push_clip_layer(self.fill, self.t(), p);
+    }
+    fn push_clip_rect(&mut self, r: &Rect) {
+        self.scene.push_clip_layer(Fill::NonZero, self.t(), r);
+    }
+    fn pop_clip(&mut self) {
+        self.scene.pop_layer();
+    }
+    fn push_layer(&mut self, clip: Option<&BezPath>, blend: Option<BlendMode>, opacity: Option<f32>) {
+        let blend = blend.unwrap_or_default();
+        let alpha = opacity.unwrap_or(1.0);
+        match clip {
+            Some(c) => self.scene.push_layer(self.fill, blend, alpha, self.t(), c),
+            None => self.scene.push_layer(Fill::NonZero, blend, alpha, self.view, &self.bounds),
+        }
+    }
+    fn pop_layer(&mut self) {
+        self.scene.pop_layer();
+    }
+}

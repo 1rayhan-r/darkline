@@ -5,6 +5,7 @@ mod boot;
 mod brand;
 mod chrome;
 mod frames;
+mod gpu;
 mod keys;
 mod launch;
 mod layout;
@@ -73,8 +74,16 @@ fn main() {
         ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
     };
     // The tabs sit in the titlebar band, the traffic lights centred on them.
-    rune::App::new(spec)
-        .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
+    let app = rune::App::new(spec)
+        .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1));
+    // GPU pages draw in Rune's frame through a compositor; without one the frame is Rune's own.
+    #[cfg(feature = "gpu")]
+    let app = if gpu::enabled() {
+        app.compositor(gpu::compositor(std::env::var_os(brand::env_var("TRACE")).is_some()))
+    } else {
+        app
+    };
+    app
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
                 s.open_path(f.clone());

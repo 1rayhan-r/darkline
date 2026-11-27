@@ -1,0 +1,23 @@
+[package]
+name = "reader-render-gpu"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Optional GPU page renderer: replays reader-core's display lists with vello on wgpu."
+
+[dependencies]
+reader-core = { path = "../core" }
+# Same wgpu as the desktop app's UI framework, so the app can share its device.
+wgpu = "30"
+# Classic vello: paths are flattened and rasterised on the GPU, so a page encoded once redraws
+# at any zoom without CPU work per frame (docs/gpu.md has the comparison with vello_gpu).
+vello = "0.11"
+pollster = "0.4"
+
+[dev-dependencies]
+png = "0.18"
+
+# Benchmarks and tests only (`--native`): Rune's native Metal device, the one the desktop app
+# draws with. The library never depends on Rune.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }

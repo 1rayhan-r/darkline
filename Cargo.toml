@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/ocr", "crates/ops", "apps/cli", "apps/desktop", "bench"]
+members = ["crates/core", "crates/ocr", "crates/ops", "crates/render-gpu", "apps/cli", "apps/desktop", "bench"]
 exclude = ["vendor"]
 
 [workspace.package]
@@ -34,11 +34,16 @@ incremental = false
 [patch.crates-io]
 # Decode limits (vendor/README.md).
 hayro-syntax = { path = "vendor/hayro-syntax" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
+# GPU buffers sized per frame, with the GPU's use read back (vendor/README.md); used only by
+# the optional reader-render-gpu.
+vello = { path = "vendor/vello" }
+# vello's shaders, with the fine stage bounded against inconsistent command lists (vendor/README.md).
+vello_shaders = { path = "vendor/vello_shaders" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }

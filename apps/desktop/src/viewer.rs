@@ -65,6 +65,12 @@ fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
     for (k, s) in tiles {
         e = e.child(bitmap(k, s, z));
     }
+    // The GPU draws the page here once its scene is ready (over the preview).
+    if let Some(g) = &app.gpu
+        && g.has(id, i)
+    {
+        e = e.child(crate::gpu::effect(id, i).key("gpu").absolute(0.0, 0.0).size(r.width(), r.height()));
+    }
     // Search hits, then the selection.
     for (n, h) in tab.search.hits_on(i).iter().enumerate() {
         let color = if tab.search.current == Some((i, n)) { HIT_CURRENT } else { HIT };

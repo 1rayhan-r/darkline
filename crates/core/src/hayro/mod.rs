@@ -4,7 +4,7 @@
 
 mod outline;
 pub(crate) mod raster;
-mod render;
+pub(crate) mod render;
 mod strings;
 mod text;
 
@@ -163,6 +163,13 @@ impl Backend for HayroBackend {
 
     fn bytes(&self) -> Option<&[u8]> {
         Some(self.pdf.data().as_ref())
+    }
+
+    fn display_list(&self, page: usize, scale: f32, opts: crate::display::ListOptions) -> Option<crate::display::PageList> {
+        if self.check(page).is_err() || !(scale.is_finite() && scale > 0.0 && scale <= 64.0) {
+            return None;
+        }
+        raster::page_list(self, page, scale, opts).map(|list| crate::display::PageList { list, scale })
     }
 }
 

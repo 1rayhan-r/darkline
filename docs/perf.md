@@ -208,6 +208,12 @@ Re-measured 2026-11-27 (median of 11, quiet window; previously 18, 249, 38, 249 
   pixel, across worker threads.
 - `tests/text_accuracy.rs`, `tests/robustness.rs`, and the opt-in `tests/oracle_pdfium.rs`.
 
+## Optional GPU renderer
+
+The GPU draws pages by default (`reader-render-gpu`, vello on Rune's native Metal; `OSSUARY_GPU=0` for CPU tiles). Numbers
+against this CPU path (fidelity, zoom frame times, time to sharp, memory) are in `docs/gpu.md`.
+The CPU numbers above don't change: the GPU path is off by default.
+
 ## Next
 
 - Heavy-page zoom ≤ 100 ms: replay the previous scale's list immediately as a sharp placeholder
