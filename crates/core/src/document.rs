@@ -209,6 +209,11 @@ impl Document {
         Ok(self.inner.analysis.lock().unwrap()[&page])
     }
 
+    /// The page's analysis if it has been computed (never interprets the page).
+    pub fn cached_analysis(&self, page: usize) -> Option<PageAnalysis> {
+        self.inner.analysis.lock().unwrap().get(&page).copied()
+    }
+
     /// The OCR hook: words recognised on `page`, in page space, become part of its text
     /// layer (whole page if it has no text, else only where it has none).
     pub fn set_ocr(&self, page: usize, ocr: OcrPage) -> Result<()> {
@@ -217,6 +222,18 @@ impl Document {
         self.inner.text.lock().unwrap().pages.remove(&page);
         self.inner.analysis.lock().unwrap().remove(&page);
         Ok(())
+    }
+
+    /// Render `page` at `dpi` (capped at [`crate::ocr::OCR_MAX_SIDE`] pixels), recognise it,
+    /// and add the words to its text layer. Returns how many words were found.
+    pub fn recognize(&self, page: usize, dpi: f32, r: &dyn crate::ocr::Recognizer, cancel: &CancelToken) -> Result<usize> {
+        let size = self.page_size(page)?;
+        let scale = (dpi / 72.0).min(crate::ocr::OCR_MAX_SIDE / size.w.max(size.h).max(1.0));
+        let image = self.render(&RenderRequest { annotations: false, ..RenderRequest::page(page, scale) }, cancel)?;
+        let ocr = r.recognize(&image, cancel)?;
+        let words = ocr.lines.iter().map(|l| l.words.len()).sum();
+        self.set_ocr(page, ocr)?;
+        Ok(words)
     }
 
     /// Search `pages` in order, calling `on_hit` per page with its hits; stops early when

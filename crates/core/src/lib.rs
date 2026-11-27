@@ -27,7 +27,7 @@ pub use backend::{Backend, DocInfo, PageContent, Rasterizer, RawGlyph};
 pub use document::{Document, PageAnalysis, PageKind};
 pub use error::{Error, ErrorKind, Result};
 pub use geom::{PixelRect, Point, Quad, Rect, Size, Transform};
-pub use ocr::{OcrLine, OcrPage, OcrWord};
+pub use ocr::{OcrLine, OcrPage, OcrWord, Recognizer};
 pub use outline::OutlineItem;
 pub use pages::parse_page_range;
 pub use render::{Bitmap, CancelToken, RenderRequest};

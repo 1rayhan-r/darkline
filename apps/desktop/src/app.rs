@@ -17,7 +17,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// Bytes of rendered pixels the core keeps (previews and tiles together).
-pub const RENDER_BUDGET: usize = 384 << 20;
+pub const RENDER_BUDGET: usize = 256 << 20;
 
 /// What the open worker reports: the document as soon as it parses, its outline after.
 pub enum Opened {
@@ -50,6 +50,9 @@ pub struct App {
     pub dirs: Option<AppDirs>,
     pub trace: bool,
     pub headless: bool,
+    pub ocr: crate::ocr::Ocr,
+    /// Headless frame benchmarks: don't wait for renders (`<NAME>_BENCH`).
+    pub bench: bool,
     pub polled: bool,
 }
 
@@ -99,6 +102,8 @@ pub fn init() -> App {
         dirs: AppDirs::new(brand::BUNDLE_ID),
         trace: std::env::var_os(brand::env_var("TRACE")).is_some(),
         headless,
+        ocr: Default::default(),
+        bench: std::env::var_os(brand::env_var("BENCH")).is_some(),
         polled: false,
     };
     mark(&app, "init");
@@ -178,6 +183,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         s.copy_rx = None;
     }
     changed |= s.drain_search();
+    changed |= crate::ocr::finished(s);
     // A wheel zoom (no gesture end) settles after a short pause.
     if let Some(tab) = s.tabs.get(s.active)
         && let Some(at) = tab.pinch_at
@@ -192,7 +198,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     if s.landed.swap(false, Ordering::AcqRel) {
         changed |= tiles::sync(s);
     }
-    if s.headless && s.renderer.busy() {
+    if s.headless && !s.bench && s.renderer.busy() {
         s.renderer.wait_idle(Duration::from_secs(10));
         changed |= tiles::sync(s);
     }

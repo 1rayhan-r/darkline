@@ -124,7 +124,7 @@ pub fn sync(s: &mut App) -> bool {
     let rs = tab.layout.zoom * scale;
     let Plan { jobs, show, tiles, vis } = plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale);
     s.renderer.want(jobs);
-    if s.headless {
+    if s.headless && !s.bench {
         // A snapshot shows finished pages: wait for this view's work.
         s.renderer.wait_idle(std::time::Duration::from_secs(20));
     }
@@ -169,12 +169,14 @@ pub fn sync(s: &mut App) -> bool {
     });
     changed |= s.tiles.len() != before;
 
-    // Text for what's on screen, so a click selects at once.
+    // Text for what's on screen, so a click selects at once; OCR for scans.
     for i in vis.clone() {
         if s.prefetched.insert((id, i)) {
             let _ = s.prefetch.send((doc.clone(), i));
         }
     }
+    crate::ocr::visible(s, &doc, vis.clone());
+    let Some(tab) = s.tabs.get_mut(s.active) else { return changed };
     // The first page counts as shown once its preview or all of its on-screen tiles are up.
     let top = vis.start;
     let covered = !vis.is_empty()

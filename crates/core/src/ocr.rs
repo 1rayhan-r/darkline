@@ -6,8 +6,20 @@
 //! [`crate::Document::set_ocr`] in page space. From then on the words take part in
 //! selection, copy and search like PDF text. The core never runs OCR itself.
 
+use crate::error::Result;
 use crate::geom::{Quad, Rect};
+use crate::render::{Bitmap, CancelToken};
 use crate::text::{TextPage, TextSource};
+
+/// Turns a page image into words. The OCR crate implements it; the core only calls it.
+pub trait Recognizer: Send + Sync {
+    /// `image` is RGBA; `image.page_to_pixel` maps page space to its pixels. Return the
+    /// words in page space (apply the inverse of `page_to_pixel` to pixel quads).
+    fn recognize(&self, image: &Bitmap, cancel: &CancelToken) -> Result<OcrPage>;
+}
+
+/// The long side, in pixels, past which OCR renders are scaled down.
+pub const OCR_MAX_SIDE: f32 = 6000.0;
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

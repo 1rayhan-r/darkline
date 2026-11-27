@@ -5,6 +5,7 @@ mod brand;
 mod chrome;
 mod keys;
 mod layout;
+mod ocr;
 mod session;
 mod tab;
 mod tiles;
