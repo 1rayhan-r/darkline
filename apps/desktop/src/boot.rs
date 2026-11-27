@@ -34,6 +34,7 @@ pub struct Boot {
     pub tools: bool,
     pub markup: bool,
     pub tool_ids: Option<Vec<String>>,
+    pub folds: Vec<crate::session::Folds>,
 }
 
 static BOOT: OnceLock<Boot> = OnceLock::new();
@@ -112,8 +113,8 @@ pub fn start(session_on: bool) {
         t.started = true;
         open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport_guess(sidebar, row), SCALE_GUESS)), renderer.clone(), tx.clone());
     }
-    let (recent, tools, markup, tool_ids) = sess.map(|s| (s.recent, s.tools, s.markup, s.tool_ids)).unwrap_or_default();
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids });
+    let (recent, tools, markup, tool_ids, folds) = sess.map(|s| (s.recent, s.tools, s.markup, s.tool_ids, s.folds)).unwrap_or_default();
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids, folds });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders

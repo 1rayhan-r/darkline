@@ -82,6 +82,8 @@ pub struct App {
     /// The tools row is asked for (`tools.rs`), and its own list of tool ids (unset: the default).
     pub tools: bool,
     pub tool_ids: Option<Vec<String>>,
+    /// Outline folding the reader changed, per document (`outline::remember`).
+    pub folds: Vec<session::Folds>,
     /// The tools row being customised (`tools::Custom`).
     pub custom: crate::tools::Custom,
     /// A PDF is being dragged over the window.
@@ -111,7 +113,7 @@ pub fn process_ms() -> f64 {
 pub(crate) fn outline_rows(items: &[OutlineItem]) -> Vec<OutlineRow> {
     let mut flat = Vec::new();
     OutlineItem::walk(items, &mut flat, 0);
-    flat.into_iter().map(|(depth, i)| OutlineRow { depth, title: i.title.clone(), page: i.page, top: i.top }).collect()
+    flat.into_iter().map(|(depth, i)| OutlineRow { depth, title: i.title.clone(), page: i.page, top: i.top, open: i.open }).collect()
 }
 
 /// The app's folders (state, data, cache, logs). Tests get none: the user's own session and
@@ -189,6 +191,7 @@ pub fn init() -> App {
         recent: Vec::new(),
         tools: false,
         tool_ids: None,
+        folds: Vec::new(),
         custom: Default::default(),
         drop_hover: false,
         popup: None,
@@ -204,6 +207,7 @@ pub fn init() -> App {
         app.recent = b.recent.clone();
         app.tools = b.tools;
         app.tool_ids = b.tool_ids.clone();
+        app.folds = b.folds.clone();
         // Markup mode comes back as it was; its editor opens on its first use, as ever.
         app.edit.mk.on = b.markup;
         app.viewport = crate::boot::viewport_guess(b.sidebar, b.tools || b.markup);
@@ -234,6 +238,7 @@ pub fn init() -> App {
         app.recent = sess.recent.clone();
         app.tools = sess.tools;
         app.tool_ids = sess.tool_ids.clone();
+        app.folds = sess.folds.clone();
         app.edit.mk.on = sess.markup;
         for t in &sess.tabs {
             if t.path.exists() {
@@ -481,6 +486,7 @@ impl App {
                 if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab) {
                     t.outline = rows;
                 }
+                crate::outline::loaded(self, tab);
                 return;
             }
             Opened::Sizes { tab, sizes } => {
@@ -662,6 +668,7 @@ impl App {
             tools: self.tools,
             markup: self.edit.mk.on,
             tool_ids: self.tool_ids.clone(),
+            folds: self.folds.clone(),
             tabs: self
                 .tabs
                 .iter()

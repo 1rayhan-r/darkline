@@ -77,6 +77,8 @@ pub struct OutlineRow {
     pub title: String,
     pub page: Option<usize>,
     pub top: Option<f32>,
+    /// Open in the file (`/Count` positive).
+    pub open: bool,
 }
 
 /// What the search's threads send the view.
@@ -286,6 +288,8 @@ pub struct Tab {
     pub selection: Option<Selection>,
     pub search: Search,
     pub outline: Vec<OutlineRow>,
+    /// The sidebar's folding and filter of `outline`.
+    pub ov: crate::outline::View,
     pub restore: Option<Restore>,
     pub vis: VisKey,
     pub opened_at: Instant,
@@ -330,6 +334,7 @@ impl Tab {
             selection: None,
             search: Search::default(),
             outline: Vec::new(),
+            ov: Default::default(),
             restore: None,
             vis: VisKey::default(),
             opened_at: Instant::now(),

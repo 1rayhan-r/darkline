@@ -7,7 +7,7 @@
 
 use crate::app::App;
 use crate::tab::OutlineRow;
-use reader_core::outline::{Generated, OutlineSource};
+use reader_core::outline::{GenerateFrom, Generated, OutlineSource};
 use reader_ops::edit::Op;
 use reader_ops::edit::outline::{self, Entry, Target, View};
 use rune::{Key, KeyEvent, TextEdit, Tx};
@@ -25,12 +25,27 @@ pub struct State {
     /// A generated outline waiting to be used or dropped.
     pub preview: Option<Preview>,
     /// Generating: the tab, and where the result arrives.
-    job: Option<(u64, Receiver<Result<Generated, String>>)>,
+    job: Option<Job>,
+    /// The outline's filter: what's typed, and the tab it's open for.
+    pub filter: TextEdit,
+    pub filter_tab: Option<u64>,
 }
+
+/// Generating: the tab, where the result arrives, and the source asked for.
+type Job = (u64, Receiver<Result<Generated, String>>, GenerateFrom);
 
 impl Default for State {
     fn default() -> Self {
-        State { reorder: Reorder::new().landing(ReorderLanding::HalfRow), selected: None, renaming: None, name: TextEdit::default(), preview: None, job: None }
+        State {
+            reorder: Reorder::new().landing(ReorderLanding::HalfRow),
+            selected: None,
+            renaming: None,
+            name: TextEdit::default(),
+            preview: None,
+            job: None,
+            filter: TextEdit::default(),
+            filter_tab: None,
+        }
     }
 }
 
@@ -47,18 +62,30 @@ pub fn preview(s: &App) -> Option<&Preview> {
 }
 
 pub fn generating(s: &App) -> bool {
-    s.edit.ol.job.as_ref().is_some_and(|(t, _)| s.tab().is_some_and(|tab| tab.id == *t))
+    s.edit.ol.job.as_ref().is_some_and(|(t, ..)| s.tab().is_some_and(|tab| tab.id == *t))
 }
 
-/// The outline as entries, row for row as the sidebar lists it.
+/// The outline as entries, row for row as the sidebar lists it. An edit writes the tree, so it
+/// takes the sidebar's folding as each entry's open state (`docs/decisions.md`).
 fn entries(s: &mut App) -> Option<Vec<Entry>> {
+    let open = s.tab()?.ov.open.clone();
     let rows = s.tab()?.outline.len();
     let ed = super::editor(s)?;
-    let items = outline::read(&ed.doc);
+    let mut items = outline::read(&ed.doc);
     if outline::flatten(&items).len() != rows {
         s.edit.error = Some("The outline is still being read; try again in a moment.".into());
         return None;
     }
+    fn fold(items: &mut [Entry], open: &[bool], r: &mut usize) {
+        for e in items {
+            if let Some(&o) = open.get(*r) {
+                e.open = o;
+            }
+            *r += 1;
+            fold(&mut e.children, open, r);
+        }
+    }
+    fold(&mut items, &open, &mut 0);
     Some(items)
 }
 
@@ -187,13 +214,21 @@ pub fn outdent(s: &mut App) {
     }
 }
 
-/// A drag's drop: row `from` and its children where row `to` was.
+/// A drag's drop, in listed rows (folded entries hide theirs): listed row `from` and its
+/// children land where listed row `to` was, below it when moving down.
 pub fn drop_row(s: &mut App, from: usize, to: usize) {
+    let Some(t) = s.tab() else { return };
+    let (shown, rows) = (&t.ov.shown, &t.outline);
+    let at = |i: usize| shown.get(i).map(|&r| r as usize);
+    let Some(f) = at(from) else { return };
+    let under = shown[from + 1..].iter().take_while(|&&r| rows[r as usize].depth > rows[f].depth).count();
+    if to > from && to <= from + under {
+        return;
+    }
+    let (above, below) = if to > from { (at(to), at(to + 1)) } else { (to.checked_sub(1).and_then(at), at(to)) };
     let Some(mut items) = entries(s) else { return };
-    let under = s.tab().map_or(0, |t| t.outline[from + 1..].iter().take_while(|r| r.depth > t.outline[from].depth).count());
-    if outline::move_row(&mut items, from, to) {
-        let at = if to > from { to - under } else { to };
-        commit(s, items, Some(at));
+    if let Some(r) = outline::move_between(&mut items, f, above, below) {
+        commit(s, items, Some(r));
     }
 }
 
@@ -206,16 +241,28 @@ pub fn retarget(s: &mut App) {
     commit(s, items, Some(i));
 }
 
-/// Make an outline from the headings, off the main thread; it shows for review (`accept`).
+/// Make an outline, from the contents pages' links when they're clearly there, else the
+/// headings, off the main thread; it shows for review (`accept`).
 pub fn generate(s: &mut App) {
+    generate_from(s, GenerateFrom::Auto);
+}
+
+/// The preview's other source: the headings for an outline made from the contents pages, and
+/// the other way round.
+pub fn generate_other(s: &mut App) {
+    let from = if preview(s).is_some_and(|p| p.source == OutlineSource::Toc) { GenerateFrom::Headings } else { GenerateFrom::Toc };
+    generate_from(s, from);
+}
+
+pub fn generate_from(s: &mut App, from: GenerateFrom) {
     let Some(tab) = s.tab() else { return };
     let (Some(doc), id) = (tab.doc.clone(), tab.id) else { return };
     let (tx, rx) = channel();
-    s.edit.ol.job = Some((id, rx));
+    s.edit.ol.job = Some((id, rx, from));
     s.edit.ol.preview = None;
     let waker = s.waker.clone();
     std::thread::spawn(move || {
-        let r = doc.generate_outline(&reader_core::CancelToken::new()).map_err(|e| e.to_string());
+        let r = doc.generate_outline(from, &reader_core::CancelToken::new()).map_err(|e| e.to_string());
         let _ = tx.send(r);
         if let Some(w) = waker {
             w();
@@ -226,11 +273,12 @@ pub fn generate(s: &mut App) {
 
 /// A generated outline arrived: true when the view changed.
 pub fn poll(s: &mut App) -> bool {
-    let Some((tab, rx)) = &s.edit.ol.job else { return false };
+    let Some((tab, rx, from)) = &s.edit.ol.job else { return false };
     let Ok(r) = rx.try_recv() else { return false };
-    let tab = *tab;
+    let (tab, from) = (*tab, *from);
     s.edit.ol.job = None;
     match r {
+        Ok(g) if g.items.is_empty() && from == GenerateFrom::Toc => s.edit.error = Some("No contents pages with links found to make an outline from.".into()),
         Ok(g) if g.items.is_empty() => s.edit.error = Some("No headings found to make an outline from.".into()),
         Ok(g) => {
             s.edit.ol.preview = Some(Preview { tab, items: outline::from_items(&g.items), rows: crate::app::outline_rows(&g.items), source: g.source });
@@ -255,7 +303,7 @@ pub fn dismiss(s: &mut App) {
 }
 
 /// Keys while the outline list has focus (a row's rename field keeps its own).
-pub fn on_key(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
+pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     if preview(s).is_some() {
         if e.key == Key::Escape {
             dismiss(s);
@@ -264,6 +312,21 @@ pub fn on_key(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
         return false;
     }
     match &e.key {
+        Key::Command('f') if !e.mods.shift && !e.mods.alt => crate::outline::filter_open(s, tx),
+        Key::Left | Key::Right if !crate::outline::filtering(s) => {
+            let Some(t) = s.tab() else { return false };
+            let Some(r) = target(s).and_then(|r| t.ov.listed_at(r)).map(|i| t.ov.shown[i] as usize) else { return false };
+            let (open, kids) = (t.ov.open[r], t.ov.has_children(r));
+            match (e.key == Key::Right, open && kids) {
+                // ←: fold an open entry, else up to its parent; →: unfold, else down to its first child.
+                (false, true) => crate::outline::set(s, r, false),
+                (false, false) => s.edit.ol.selected = crate::outline::parent(&t.outline, r).or(Some(r)),
+                (true, false) if kids => crate::outline::set(s, r, true),
+                (true, true) => s.edit.ol.selected = Some(r + 1),
+                (true, false) => s.edit.ol.selected = Some(r),
+            }
+            s.mark_dirty();
+        }
         Key::Enter if !(e.mods.shift || e.mods.cmd || e.mods.alt || e.mods.ctrl) => match target(s) {
             Some(i) => rename(s, i),
             None => return false,

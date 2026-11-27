@@ -18,6 +18,7 @@ mod menu;
 mod nav;
 mod open_url;
 mod ocr;
+mod outline;
 mod print;
 mod recovery;
 mod session;

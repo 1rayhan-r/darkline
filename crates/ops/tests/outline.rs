@@ -6,7 +6,7 @@
 
 use reader_core::{Document, OutlineItem};
 use reader_ops::Bytes;
-use reader_ops::edit::outline::{self, Entry, Target, View, indent, insert, move_row, outdent, remove};
+use reader_ops::edit::outline::{self, Entry, Target, View, indent, insert, move_between, move_row, outdent, remove};
 use reader_ops::edit::{self, EditDoc, Op, Pick, SaveMode, SaveOptions};
 use reader_ops::pdf::{Obj, Ref};
 use std::sync::Arc;
@@ -390,4 +390,30 @@ fn rows_move_nest_and_unnest() {
     assert_eq!(rows(&t), "0A 1B 1C 2D 2N 0E 0Z");
     assert_eq!(remove(&mut t, 2).map(|e| e.title), Some("C".into()));
     assert_eq!(rows(&t), "0A 1B 0E 0Z");
+}
+#[test]
+fn a_drop_between_listed_rows_skips_folded_children() {
+    let base = || tree(&[(0, "A"), (1, "B"), (1, "C"), (2, "D"), (0, "E"), (0, "F")]);
+    let rows = |t: &[Entry]| titles(t).into_iter().map(|(d, t)| format!("{d}{t}")).collect::<Vec<_>>().join(" ");
+    // A folded: listed A, E, F. E dropped between A and F: after A (and its hidden children).
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 4, Some(0), Some(5)), Some(4));
+    assert_eq!(rows(&t), "0A 1B 1C 2D 0E 0F");
+    // F dropped above E (between A, folded, and E): after A's subtree, before E.
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 5, Some(0), Some(4)), Some(4));
+    assert_eq!(rows(&t), "0A 1B 1C 2D 0F 0E");
+    // A open: F between A and B becomes A's first child.
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 5, Some(0), Some(1)), Some(1));
+    assert_eq!(rows(&t), "0A 1F 1B 1C 2D 0E");
+    // To the top; C (with D) after E; into itself: nothing.
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 4, None, Some(0)), Some(0));
+    assert_eq!(rows(&t), "0E 0A 1B 1C 2D 0F");
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 2, Some(4), Some(5)), Some(3));
+    assert_eq!(rows(&t), "0A 1B 0E 0C 1D 0F");
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 2, Some(3), Some(4)), None);
 }

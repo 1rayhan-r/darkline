@@ -364,7 +364,11 @@ fn show(s: &mut App, i: usize) {
     tab.apply_scroll(viewport, scale);
     let query = tab.search.query.clone();
     // The outline follows page edits and its own (`Op::SetOutline`), and their undoing.
-    tab.outline = crate::app::outline_rows(&doc.outline());
+    let rows = crate::app::outline_rows(&doc.outline());
+    // A page edit leaves the entries as they were, and the reader's folding with them.
+    let keep = crate::outline::same(&tab.outline, &rows);
+    tab.outline = rows;
+    tab.ov.rebuild(&tab.outline, keep);
     let rows = tab.outline.len();
     s.edit.ol.selected = s.edit.ol.selected.filter(|i| *i < rows);
     s.edit.ol.renaming = s.edit.ol.renaming.filter(|i| *i < rows);

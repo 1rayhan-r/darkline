@@ -266,6 +266,68 @@ pub fn move_row(items: &mut Vec<Entry>, from: usize, to: usize) -> bool {
     true
 }
 
+/// A drop between two rows as listed (folded entries hide their children): row `from` and its
+/// children land after `above`, or become its first child when `below` is listed as one;
+/// first of all with no `above`. Returns its row then; none when it would land inside itself.
+pub fn move_between(items: &mut Vec<Entry>, from: usize, above: Option<usize>, below: Option<usize>) -> Option<usize> {
+    let fp = path(items, from)?;
+    let k = 1 + rows_under(at_mut(items, &fp)?);
+    let inside = |r: usize| r >= from && r < from + k;
+    if above.is_some_and(inside) || below.is_some_and(|b| inside(b) && b != from) {
+        return None;
+    }
+    let first_child = match (above, below) {
+        (Some(a), Some(b)) => path(items, b)?.len() > path(items, a)?.len(),
+        _ => false,
+    };
+    let above = match above {
+        Some(a) => Some(path(items, a)?),
+        None => None,
+    };
+    // Paths after `from` in its own list shift up by one when it's taken out.
+    let above = above.map(|mut ap| {
+        let n = fp.len();
+        if ap.len() >= n && ap[..n - 1] == fp[..n - 1] && ap[n - 1] > fp[n - 1] {
+            ap[n - 1] -= 1;
+        }
+        ap
+    });
+    let e = remove(items, from)?;
+    let to = match above {
+        None => {
+            items.insert(0, e);
+            vec![0]
+        }
+        Some(ap) if first_child => {
+            at_mut(items, &ap)?.children.insert(0, e);
+            let mut ap = ap;
+            ap.push(0);
+            ap
+        }
+        Some(mut ap) => {
+            let i = *ap.last()?;
+            siblings_mut(items, &ap)?.insert(i + 1, e);
+            *ap.last_mut()? = i + 1;
+            ap
+        }
+    };
+    Some(flat_of(items, &to))
+}
+
+/// The row of the entry at `path`.
+fn flat_of(items: &[Entry], path: &[usize]) -> usize {
+    let mut row = 0;
+    let mut list = items;
+    for (lvl, &i) in path.iter().enumerate() {
+        row += list[..i].iter().map(|e| 1 + rows_under(e)).sum::<usize>();
+        if lvl + 1 < path.len() {
+            row += 1;
+            list = &list[i].children;
+        }
+    }
+    row
+}
+
 /// Row `flat` becomes the last child of the entry above it at its level. False at the top of
 /// its list.
 pub fn indent(items: &mut Vec<Entry>, flat: usize) -> bool {
