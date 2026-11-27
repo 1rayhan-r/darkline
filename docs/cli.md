@@ -17,9 +17,32 @@ target/release/ossuary --help
 | `text FILE` | Text per page in reading order. `--detail lines` or `words` adds boxes (with `--json`). |
 | `render FILE` | Pages or a region to PNG: `--scale`, `--dpi` or `--width`; `--region x,y,w,h` in points; `-o page-{page}.png` (default), or `-o -` for one PNG on stdout. |
 | `search FILE QUERY` | Hits with page, matched text, context and highlight rectangles. `--case-sensitive`, `--whole-word`, `--context N`, `--max-hits N`. |
+| `ocr FILE` | Recognise text in scanned pages and images (pages without text, images of about an inch or more): words with quads and confidence, per page as JSON Lines. `--force` recognises every page whole. |
 
-Planned (a dedicated CLI agent extends this): `split`, `merge`, `images` (extract), `ocr`,
-`diff`, `outline`, `annotations`.
+`text` and `search` take `--ocr off|auto|force` (default `off`): `auto` recognises what `ocr`
+would and merges it with the PDF's own text (duplicates dropped, blocks in reading order,
+hyphenation joined); `force` recognises every selected page whole. OCR lines in `text --json
+--detail lines` carry `"ocr": true`. Recognition options, shared by all three: `--lang en,de`
+(BCP-47 hints; default automatic), `--fast`, `--dpi 300`, `--engine vision|paddle`,
+`--models DIR` (PP-OCR models; default `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`,
+fetched by `crates/ocr/scripts/fetch-models.sh`). On macOS the default engine is Apple Vision
+and needs no models.
+
+`reader.ocr/1`, one line per page: `page`, `width`, `height`, `engine`, `ms`, `regions`
+(`[{rect, whole_page}]`, what was recognised; empty when the page needed nothing), `word_count`,
+`text` (copy text, hyphenation joined), and `lines`: `{text, bbox, block, rtl?, hyphenated?,
+words: [{text, quad, confidence}]}`. Quads are in page space with corners in reading order.
+Output is deterministic for one engine on one machine; different engines (Vision vs PP-OCR)
+give different results.
+
+```sh
+ossuary ocr scan.pdf -p 12 --json
+ossuary text scan.pdf --ocr auto > scan.txt
+ossuary search scan.pdf "national glory" --ocr auto --json
+```
+
+Planned (a dedicated CLI agent extends this): `split`, `merge`, `images` (extract), `diff`,
+`outline`, `annotations`, a disk cache for OCR results.
 
 ## Conventions every command follows
 
@@ -36,7 +59,7 @@ Planned (a dedicated CLI agent extends this): `split`, `merge`, `images` (extrac
   (after rotation and the crop box), y down. Boxes are `[x0, y0, x1, y1]`; quads are four
   `[x, y]` corners: top-left, top-right, bottom-right, bottom-left of the text.
 - **Schemas:** every JSON object has `"schema": "reader.<name>/<version>"` (`reader.info/1`,
-  `reader.text/1`, `reader.search/1`, `reader.render/1`, `reader.error/1`). Fields are only
+  `reader.text/1`, `reader.search/1`, `reader.render/1`, `reader.ocr/1`, `reader.error/1`). Fields are only
   added within a version; removing or changing one bumps the version.
 - **Errors:** non-zero exit and, with `--json`, one JSON object on stderr:
   `{"schema":"reader.error/1","error":{"code":"page_out_of_range","message":"..."}}`.

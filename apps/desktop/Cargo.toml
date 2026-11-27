@@ -10,8 +10,7 @@ name = "reader-desktop"
 path = "src/main.rs"
 
 [dependencies]
-reader-core = { path = "../../crates/core" }
-reader-ocr = { path = "../../crates/ocr" }
+reader-core = { path = "../../crates/core", features = ["ocr"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb", features = ["native-file-dialog", "tooling"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

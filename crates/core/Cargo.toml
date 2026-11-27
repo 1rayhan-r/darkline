@@ -9,6 +9,8 @@ description = "Everything PDF behind a small, UI-free API: open, render, text, s
 default = []
 # Serialize the public data types (the CLI's JSON output uses this).
 serde = ["dep:serde"]
+# OcrEngine: text recognition through reader-ocr (Apple Vision, PP-OCR).
+ocr = ["dep:reader-ocr"]
 
 [dependencies]
 # The PDF engine: hayro's interpreter, and its renderer vendored in src/hayro/render (see
@@ -25,6 +27,7 @@ memmap2 = "0.9"
 self_cell = "1"
 unicode-normalization = "0.1"
 serde = { version = "1", features = ["derive"], optional = true }
+reader-ocr = { path = "../ocr", optional = true }
 
 [dev-dependencies]
 # PDFium as a test oracle only (tests/oracle_pdfium.rs, opt-in via READER_PDFIUM_LIB); never

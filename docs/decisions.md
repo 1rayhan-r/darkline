@@ -166,6 +166,45 @@ scores 0.909 on Arabic; a naive grouping of hayro's glyphs 0.20.) Korean had los
 spaces (0.764) until Hangul stopped being treated like Chinese and Japanese. Against PDFium's
 own text on the corpus: 0.988–1.000 (`tests/oracle_pdfium.rs`).
 
+## OCR: text in scans and images
+
+**Engines** (`crates/ocr`, measured in `crates/ocr/README.md`): Apple Vision on macOS and
+iOS (about 0.7 s per 300 dpi page here, word F1 95–99.7% on the OCR benchmark, Arabic 99.6),
+PP-OCRv6 small through the pure-Rust `rten` runtime elsewhere and as Apple's fallback for
+vertical CJK. ocrs is excluded (CC-BY-SA models); Tesseract isn't linked.
+
+**Apple Vision behind the `Engine` trait (native framework).** On macOS and iOS the OS ships a
+text recogniser that is faster and at least as accurate as the best permissive pure-Rust option
+on Latin text, and better on Arabic, with no model download. It is used through
+`objc2-vision` (Zlib/Apache/MIT) inside `crates/ocr/src/vision.rs`, only for
+`cfg(target_vendor = "apple")`. Everything else (layout, boxes, filtering, JSON) is shared Rust,
+and PP-OCR via rten is the portable engine.
+
+**Models.** The macOS app ships none: Vision needs no files. PP-OCR models (Apache-2.0,
+31 MB for detection + recognition, 52 MB with Arabic and orientation) are fetched with
+`crates/ocr/scripts/fetch-models.sh` into `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`;
+`BUNDLE_OCR_MODELS=1 scripts/bundle-macos.sh` copies det + rec into the app
+(`Contents/Resources/ocr-models`, found automatically). Linux and Android builds need the
+models next to the binary or in that cache; a download-on-first-use step is still to build.
+
+**Where the logic lives.** Core decides what to recognise and how words merge, so the CLI and
+mobile get the same behaviour (`crates/core/src/ocr.rs`; `reader-core`'s `ocr` feature adds
+`OcrEngine`, the adapter to `reader-ocr`):
+- **What:** the whole page when it has no text and images cover most of it; otherwise each
+  image of about an inch or more whose area the page's own glyphs cover less than 10%. Images
+  under an invisible text layer (render mode 3, an OCR layer a scanner or archive added) are
+  skipped.
+- **Merge:** OCR words overlapping native words (IoU > 0.5) or with their middle on a native
+  glyph are dropped. Each OCR block goes into reading order before the first native line
+  below its top in the same column (else the first line below it, else the end). Hyphenated
+  line ends join for copy and search. OCR lines are marked (`TextLine::ocr`) and otherwise
+  behave exactly like native lines: hit-testing, word and line selection, highlights, copy,
+  search.
+- **When (app):** pages on screen first, then two either side, on one background worker;
+  a page that scrolls away is cancelled and asked for again when it returns. A small
+  "Recognizing text…" note sits in the page's corner while it runs. Results stay in memory
+  per document (no disk cache yet).
+
 ## Naming
 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and

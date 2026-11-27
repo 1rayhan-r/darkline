@@ -11,6 +11,10 @@ license = "MIT OR Apache-2.0"
 codegen-units = 16
 incremental = true
 
+# OCR inference is unusably slow unoptimised.
+[profile.dev.package.rten]
+opt-level = 3
+
 # Measured builds (docs/perf.md).
 [profile.perf]
 inherits = "release"

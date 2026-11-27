@@ -73,6 +73,28 @@ USGS map all sharp in 239–261 ms, Yosemite 215–224 ms, the paper 40–52 ms.
 
 A render cancelled mid-page stops within milliseconds (`cancel_stops_a_render_mid_page`).
 
+## OCR (2026-11-27)
+
+One page per process (`ossuary ocr FILE -p N --json`, the `ms` field: render at 300 dpi plus
+recognition), Apple Vision unless noted, load average ~11:
+
+| Page | Words | Time |
+|---|---:|---:|
+| 300 dpi scan (`scan_300dpi_imageonly.pdf`), body pages 12–15 | 354–432 | 654–774 ms |
+| same, `--fast` | 353–391 | 404–478 ms |
+| same, PP-OCRv6 small (`--engine paddle`) | 354 | 1,302 ms |
+| same, PP-OCR `--fast` | 354 | 324 ms |
+| Phone photo of menu boards (`photo_menu.pdf`, 3000 px) | 221 | 594 ms (PP-OCR: 217 words, 1,303 ms) |
+| arXiv figure (attention.pdf p. 3, raster diagram) | 42 | 401 ms |
+| arXiv figures (attention p. 4; GQA paper p. 1, p. 2) | 16–18 | 273–409 ms |
+| Whole 40-page scan, `text --ocr auto` (4 pages at a time) | 4,452 | 7.0 s |
+
+In the app, windowed: the scan's first page still shows at 90–122 ms process age (OCR doesn't
+delay it) and is recognised by 320–390 ms; the arXiv paper's figure page by 410–475 ms. In a
+headless run a visible scan page is recognised in about 0.5 s after it is shown,
+its neighbours follow; text pages cost nothing (no regions). Recognition runs on one
+background worker, so it never blocks scrolling or tiles.
+
 ## Scrolling (headless)
 
 The 1310-page spec at fit width (218%), 2x, scrolled at 4,200 pt/s for 2 s with 120 Hz wheel

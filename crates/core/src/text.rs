@@ -37,6 +37,11 @@ pub struct TextLine {
     pub bbox: Rect,
     /// The line's base direction is right-to-left.
     pub rtl: bool,
+    /// The line ends in a hyphen that splits a word continued on the next line (copy and
+    /// search join the halves).
+    pub hyphenated: bool,
+    /// Recognised by OCR rather than drawn as text.
+    pub ocr: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -276,22 +281,29 @@ impl TextPage {
         if let Some((ws, wb)) = word.take() {
             self.words.push(TextWord { chars: ws..self.chars.len(), bbox: wb });
         }
-        self.lines.push(TextLine { chars: start..self.chars.len(), words: wstart..self.words.len(), bbox, rtl });
+        self.lines.push(TextLine { chars: start..self.chars.len(), words: wstart..self.words.len(), bbox, rtl, hyphenated: false, ocr: false });
     }
 
-    /// The text of `range` (caret positions), lines joined by `\n`.
+    /// The text of `range` (caret positions), lines joined by `\n`; a word hyphenated across
+    /// two lines is joined back without its hyphen.
     pub fn text_range(&self, range: Range<usize>) -> String {
         let mut s = String::new();
         let (a, b) = (range.start.min(self.chars.len()), range.end.min(self.chars.len()));
+        let mut join = false;
         for line in &self.lines {
             let (la, lb) = (line.chars.start.max(a), line.chars.end.min(b));
             if la >= lb {
                 continue;
             }
-            if !s.is_empty() {
+            if join {
+                if s.ends_with('-') {
+                    s.pop();
+                }
+            } else if !s.is_empty() {
                 s.push('\n');
             }
             s.extend(self.chars[la..lb].iter().map(|c| c.c));
+            join = line.hyphenated && lb == line.chars.end;
         }
         s
     }

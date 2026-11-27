@@ -44,11 +44,19 @@ impl TextPage {
         // the caret index each folded character came from.
         let mut hay: Vec<char> = Vec::with_capacity(self.chars.len() + self.lines.len());
         let mut map: Vec<usize> = Vec::with_capacity(hay.capacity());
+        let mut join = false;
         for line in &self.lines {
-            if !hay.is_empty() && hay.last() != Some(&' ') {
+            if join {
+                // The previous line's word continues here: drop its hyphen, add no space.
+                if hay.last() == Some(&'-') {
+                    hay.pop();
+                    map.pop();
+                }
+            } else if !hay.is_empty() && hay.last() != Some(&' ') {
                 hay.push(' ');
                 map.push(line.chars.start);
             }
+            join = line.hyphenated;
             for i in line.chars.clone() {
                 let c = self.chars[i].c;
                 if c.is_whitespace() {

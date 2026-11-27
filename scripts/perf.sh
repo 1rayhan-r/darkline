@@ -14,7 +14,7 @@ median() { sort -n | awk '{a[NR]=$1} END {if (NR==0) print "-"; else print a[int
 
 echo "== open to first page (windowed, $RUNS runs, median ms)"
 echo "file | open | first page after open | process age at first page"
-for f in attention progit pdf_reference_1-7 scan_harryallen map_sf_north bench/map_nps_yosemite bench/cad_dod_421-80-08_drawings; do
+for f in attention progit pdf_reference_1-7 scan_harryallen bench/scan_300dpi_imageonly map_sf_north bench/map_nps_yosemite bench/cad_dod_421-80-08_drawings; do
   : > "$STATE/o"; : > "$STATE/f"; : > "$STATE/a"
   i=0
   while [ $i -lt "$RUNS" ]; do

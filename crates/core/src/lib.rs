@@ -24,11 +24,13 @@ pub mod text;
 pub mod tiles;
 
 pub use backend::{Backend, DocInfo, PageContent, Rasterizer, RawGlyph};
-pub use document::{Document, PageAnalysis, PageKind};
+pub use document::{Document, OcrParams, PageAnalysis, PageKind};
 pub use error::{Error, ErrorKind, Result};
 pub use hayro::raster::{display_list_usage, set_display_list_budget};
 pub use geom::{PixelRect, Point, Quad, Rect, Size, Transform};
-pub use ocr::{OcrLine, OcrPage, OcrWord, Recognizer};
+#[cfg(feature = "ocr")]
+pub use ocr::OcrEngine;
+pub use ocr::{OcrLine, OcrPage, OcrRegion, OcrWord, Recognizer};
 pub use outline::OutlineItem;
 pub use pages::parse_page_range;
 pub use render::{Bitmap, CancelToken, RenderRequest};

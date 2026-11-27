@@ -47,6 +47,8 @@ enum Command {
     Render(cmd::render::RenderArgs),
     /// Find text; hits come with their page and highlight rectangles.
     Search(cmd::search::SearchArgs),
+    /// Recognise text in scanned pages and images: words with quads and confidence.
+    Ocr(cmd::ocr::OcrArgs),
 }
 
 impl Common {
@@ -74,6 +76,7 @@ fn main() -> ExitCode {
         Command::Text(a) => (a.common.json, cmd::text::run(a)),
         Command::Render(a) => (a.common.json, cmd::render::run(a)),
         Command::Search(a) => (a.common.json, cmd::search::run(a)),
+        Command::Ocr(a) => (a.common.json, cmd::ocr::run(a)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

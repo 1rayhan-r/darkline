@@ -22,6 +22,12 @@ pub struct TextArgs {
     /// How much layout to include (JSON only adds boxes).
     #[arg(long, value_enum, default_value_t = Detail::Plain)]
     pub detail: Detail,
+    /// Recognise text in scanned pages and images: `off`, `auto` (pages and images without
+    /// text) or `force` (every page).
+    #[arg(long, value_enum, default_value_t = crate::cmd::ocr::OcrMode::Off)]
+    pub ocr: crate::cmd::ocr::OcrMode,
+    #[command(flatten)]
+    pub ocr_opts: crate::cmd::ocr::OcrOpts,
 }
 
 #[derive(Serialize)]
@@ -37,6 +43,9 @@ struct Line {
     bbox: [f32; 4],
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     rtl: bool,
+    /// Recognised by OCR rather than drawn as text.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    ocr: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     words: Option<Vec<Word>>,
 }
@@ -61,6 +70,7 @@ fn page_json(tp: &TextPage, detail: Detail) -> PageText {
                 text: tp.text_range(l.chars.clone()),
                 bbox: rect(&l.bbox),
                 rtl: l.rtl,
+                ocr: l.ocr,
                 words: (detail == Detail::Words).then(|| {
                     tp.words[l.words.clone()]
                         .iter()
@@ -81,6 +91,7 @@ fn page_json(tp: &TextPage, detail: Detail) -> PageText {
 pub fn run(a: &TextArgs) -> Result<(), Fail> {
     let doc = a.common.open()?;
     let pages = a.common.pages(&doc)?;
+    crate::cmd::ocr::prepare(&doc, &pages, a.ocr, &a.ocr_opts)?;
     let texts = par_map(&pages, a.common.threads, |&p| doc.text_page(p));
     let mut out = std::io::stdout().lock();
     for (i, tp) in texts.into_iter().enumerate() {

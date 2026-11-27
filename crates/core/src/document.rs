@@ -4,7 +4,7 @@ use crate::backend::{Backend, DocInfo, PageContent};
 use crate::error::{Error, ErrorKind, Result};
 use crate::geom::{Rect, Size};
 use crate::hayro::{Bytes, HayroBackend};
-use crate::ocr::OcrPage;
+use crate::ocr::{OcrPage, OcrRegion, Recognizer};
 use crate::outline::OutlineItem;
 use crate::render::{Bitmap, CancelToken, RenderRequest};
 use crate::search::{SearchHit, SearchOptions};
@@ -73,7 +73,24 @@ struct Inner {
     id: u64,
     text: Mutex<TextCache>,
     analysis: Mutex<HashMap<usize, PageAnalysis>>,
+    /// What OCR would recognise on each analysed page (from its own text and images).
+    regions: Mutex<HashMap<usize, Vec<OcrRegion>>>,
     ocr: Mutex<HashMap<usize, Arc<OcrPage>>>,
+}
+
+/// How to recognise a page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OcrParams {
+    /// Recognise the whole page even when it has text and no large images.
+    pub force: bool,
+    /// Resolution to render at (whole pages are capped at `OCR_MAX_SIDE` pixels).
+    pub dpi: f32,
+}
+
+impl Default for OcrParams {
+    fn default() -> Self {
+        Self { force: false, dpi: 300.0 }
+    }
 }
 
 /// An open PDF. Cheap to clone and safe to share across threads.
@@ -127,6 +144,7 @@ impl Document {
                 id: NEXT.fetch_add(1, Ordering::Relaxed),
                 text: Mutex::new(TextCache { pages: HashMap::new(), tick: 0 }),
                 analysis: Mutex::new(HashMap::new()),
+                regions: Mutex::new(HashMap::new()),
                 ocr: Mutex::new(HashMap::new()),
             }),
         }
@@ -168,9 +186,12 @@ impl Document {
         let content = self.inner.backend.content(page)?;
         let mut analysis = analyze(size, &content);
         let mut tp = TextPage::from_glyphs(page, size, &content.glyphs);
+        let images: Vec<Rect> = content.images.iter().map(|q| q.bbox()).collect();
+        let invisible: Vec<Rect> = content.glyphs.iter().filter(|g| g.invisible && !g.text.trim().is_empty()).map(|g| g.quad.bbox()).collect();
+        self.inner.regions.lock().unwrap().insert(page, crate::ocr::plan(size, &tp, &images, &invisible));
         if let Some(ocr) = self.inner.ocr.lock().unwrap().get(&page).cloned() {
             tp = tp.with_ocr(&ocr);
-            analysis.ocr = true;
+            analysis.ocr = ocr.word_count() > 0;
         }
         Ok((tp, analysis))
     }
@@ -224,16 +245,68 @@ impl Document {
         Ok(())
     }
 
-    /// Render `page` at `dpi` (capped at [`crate::ocr::OCR_MAX_SIDE`] pixels), recognise it,
-    /// and add the words to its text layer. Returns how many words were found.
-    pub fn recognize(&self, page: usize, dpi: f32, r: &dyn crate::ocr::Recognizer, cancel: &CancelToken) -> Result<usize> {
+    /// What OCR would recognise on `page` by itself: the whole page for a scan, else images
+    /// of about an inch or more that the page's own text doesn't cover. Empty for text pages.
+    pub fn ocr_regions(&self, page: usize) -> Result<Vec<OcrRegion>> {
+        if let Some(r) = self.inner.regions.lock().unwrap().get(&page) {
+            return Ok(r.clone());
+        }
+        self.text_page(page)?;
+        Ok(self.inner.regions.lock().unwrap().get(&page).cloned().unwrap_or_default())
+    }
+
+    /// The recognised text of `page`, if it has been recognised.
+    pub fn ocr_page(&self, page: usize) -> Option<Arc<OcrPage>> {
+        self.inner.ocr.lock().unwrap().get(&page).cloned()
+    }
+
+    /// Recognise `page` (its [`Document::ocr_regions`], or all of it with `force`) and join the
+    /// words to its text layer, so text, selection and search include them. Pages with nothing
+    /// to recognise get an empty result. Already-recognised pages return the stored result.
+    pub fn recognize(&self, page: usize, r: &dyn Recognizer, params: OcrParams, cancel: &CancelToken) -> Result<Arc<OcrPage>> {
+        if let Some(done) = self.ocr_page(page)
+            && (!params.force || done.regions.iter().any(|g| g.whole_page))
+        {
+            return Ok(done);
+        }
+        let t0 = std::time::Instant::now();
         let size = self.page_size(page)?;
-        let scale = (dpi / 72.0).min(crate::ocr::OCR_MAX_SIDE / size.w.max(size.h).max(1.0));
-        let image = self.render(&RenderRequest { annotations: false, ..RenderRequest::page(page, scale) }, cancel)?;
-        let ocr = r.recognize(&image, cancel)?;
-        let words = ocr.lines.iter().map(|l| l.words.len()).sum();
-        self.set_ocr(page, ocr)?;
-        Ok(words)
+        let regions = if params.force {
+            vec![OcrRegion { rect: Rect::new(0.0, 0.0, size.w, size.h), whole_page: true }]
+        } else {
+            self.ocr_regions(page)?
+        };
+        let mut out = OcrPage { regions: regions.clone(), ..Default::default() };
+        for (n, region) in regions.iter().enumerate() {
+            if cancel.is_cancelled() {
+                return Err(Error::cancelled());
+            }
+            let long = region.rect.width().max(region.rect.height()).max(1.0);
+            let scale = (params.dpi / 72.0).min(crate::ocr::OCR_MAX_SIDE / long);
+            let mut req = RenderRequest { annotations: false, ..RenderRequest::page(page, scale) };
+            if !region.whole_page {
+                let r = region.rect;
+                req = req.region(crate::geom::PixelRect::new(
+                    (r.x0 * scale).floor() as u32,
+                    (r.y0 * scale).floor() as u32,
+                    (r.width() * scale).ceil() as u32,
+                    (r.height() * scale).ceil() as u32,
+                ));
+            }
+            let image = self.render(&req, cancel)?;
+            let mut got = r.recognize(&image, cancel)?;
+            for l in &mut got.lines {
+                l.block += 1000 * n as u32;
+            }
+            out.engine = got.engine;
+            out.lines.extend(got.lines);
+        }
+        out.ms = t0.elapsed().as_secs_f32() * 1000.0;
+        let out = Arc::new(out);
+        self.inner.ocr.lock().unwrap().insert(page, out.clone());
+        self.inner.text.lock().unwrap().pages.remove(&page);
+        self.inner.analysis.lock().unwrap().remove(&page);
+        Ok(out)
     }
 
     /// Search `pages` in order, calling `on_hit` per page with its hits; stops early when

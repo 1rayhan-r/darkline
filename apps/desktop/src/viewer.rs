@@ -66,6 +66,19 @@ fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
             e = e.child(place(el(), scale_rect(r, z).inflate(1.0, 1.0)).fill(color).radius(2.0));
         }
     }
+    // A quiet note while the page's text is being recognised; it takes no input.
+    if app.ocr.state(id, i) == Some(crate::ocr::State::Running) {
+        let w = 128.0;
+        e = e.child(
+            el().key(format!("ocr-{i}"))
+                .absolute((r.width() - w - 10.0).max(4.0), 10.0)
+                .size(w, 20.0)
+                .radius(10.0)
+                .center()
+                .fill(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.5 })
+                .child(text("Recognizing text…").font(type_::LABEL).color(Color { r: 1.0, g: 1.0, b: 1.0, a: 0.92 })),
+        );
+    }
     if let Some(sel) = &tab.selection
         && let Some(tp) = doc.text_page(i).ok()
         && let Some(range) = sel.page_range(i, tp.chars.len())

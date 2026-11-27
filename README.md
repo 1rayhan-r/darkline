@@ -25,7 +25,7 @@ target/release/ossuary info corpus/attention.pdf --json                 # the CL
 scripts/bundle-macos.sh                     # optional: a .app bundle in target/release/
 ```
 
-The app restores the open tabs, each tab's page and zoom, on the next launch.
+The app restores the open tabs, each tab's page and zoom, on the next launch. Text in scanned pages and images is recognised in the background (Apple Vision on macOS; PP-OCR elsewhere, models via `crates/ocr/scripts/fetch-models.sh`) and then selects, copies and searches like any other text.
 
 | Keys | |
 |---|---|

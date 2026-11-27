@@ -159,6 +159,7 @@ pub fn setup(s: &mut App, waker: Waker) {
         landed.store(true, Ordering::Release);
         w();
     });
+    crate::ocr::set_waker(waker.clone());
     s.waker = Some(waker);
 }
 
@@ -188,7 +189,11 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         s.copy_rx = None;
     }
     changed |= s.drain_search();
-    changed |= crate::ocr::finished(s);
+    let recognised = crate::ocr::finished(s);
+    if !recognised.is_empty() {
+        changed = true;
+        s.on_recognised(&recognised);
+    }
     let title = match s.tab() {
         Some(t) => format!("{} — {}", t.title, brand::NAME),
         None => brand::NAME.to_string(),
@@ -214,6 +219,19 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     if s.headless && !s.bench && s.renderer.busy() {
         s.renderer.wait_idle(Duration::from_secs(10));
         changed |= tiles::sync(s);
+    }
+    // A snapshot shows recognised text (for checking selection on scans).
+    if s.headless && !s.bench && s.ocr.busy() {
+        let t0 = Instant::now();
+        while s.ocr.busy() && t0.elapsed() < Duration::from_secs(30) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        let recognised = crate::ocr::finished(s);
+        if !recognised.is_empty() {
+            changed = true;
+            s.on_recognised(&recognised);
+        }
     }
     if let Some(t) = s.session_dirty
         && t.elapsed() > Duration::from_millis(800)
@@ -572,6 +590,31 @@ impl App {
         }
         tiles::sync(self);
         self.mark_dirty();
+    }
+
+    /// Pages whose OCR state changed: redraw; a search in their document runs again to take
+    /// in the new words.
+    fn on_recognised(&mut self, pages: &[(u64, usize)]) {
+        let done: Vec<(u64, usize)> = pages.iter().copied().filter(|k| matches!(self.ocr.state(k.0, k.1), Some(crate::ocr::State::Done(n)) if n > 0)).collect();
+        if done.is_empty() {
+            return;
+        }
+        let active = self.tab().and_then(|t| t.doc.as_ref().map(|d| d.id()));
+        for k in &done {
+            self.prefetched.remove(k);
+        }
+        if let Some(id) = active
+            && done.iter().any(|k| k.0 == id)
+            && let Some(q) = self.tab().map(|t| t.search.query.clone())
+            && !q.trim().is_empty()
+        {
+            let current = self.tab().and_then(|t| t.search.current);
+            self.start_search(q);
+            if let Some(t) = self.tab_mut() {
+                t.search.current = None;
+                let _ = current;
+            }
+        }
     }
 
     // ---- Selection ----

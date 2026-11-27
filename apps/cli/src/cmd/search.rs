@@ -20,6 +20,11 @@ pub struct SearchArgs {
     /// Stop after this many hits (0: no limit).
     #[arg(long, default_value_t = 0)]
     pub max_hits: usize,
+    /// Recognise text in scanned pages and images first: `off`, `auto` or `force`.
+    #[arg(long, value_enum, default_value_t = crate::cmd::ocr::OcrMode::Off)]
+    pub ocr: crate::cmd::ocr::OcrMode,
+    #[command(flatten)]
+    pub ocr_opts: crate::cmd::ocr::OcrOpts,
 }
 
 #[derive(Serialize)]
@@ -45,6 +50,7 @@ pub fn run(a: &SearchArgs) -> Result<(), Fail> {
     }
     let doc = a.common.open()?;
     let pages = a.common.pages(&doc)?;
+    crate::cmd::ocr::prepare(&doc, &pages, a.ocr, &a.ocr_opts)?;
     let opts = SearchOptions { case_sensitive: a.case_sensitive, whole_word: a.whole_word };
     let per_page = par_map(&pages, a.common.threads, |&p| -> Result<Vec<Hit>, Fail> {
         let tp = doc.text_page(p)?;

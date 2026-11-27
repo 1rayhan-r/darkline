@@ -12,6 +12,14 @@ APP="target/release/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp target/release/reader-desktop "$APP/Contents/MacOS/$NAME"
+# PP-OCR models (optional on macOS, where Apple Vision is the default): BUNDLE_OCR_MODELS=1
+# copies the detection and recognition models (31 MB) from crates/ocr/scripts/fetch-models.sh's
+# directory into the bundle, for vertical CJK and as a fallback.
+if [ "${BUNDLE_OCR_MODELS:-0}" = 1 ]; then
+  M="${READER_OCR_MODELS:-$HOME/.cache/reader-ocr/models}"
+  mkdir -p "$APP/Contents/Resources/ocr-models"
+  for m in PP-OCRv6_small_det PP-OCRv6_small_rec; do cp -R "$M/$m" "$APP/Contents/Resources/ocr-models/"; done
+fi
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

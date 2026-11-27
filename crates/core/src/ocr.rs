@@ -1,31 +1,22 @@
-//! The hook where OCR results become selectable text.
+//! OCR words as text: what to recognise on a page, and how recognised words join the page's
+//! own text so selection, copy and search treat them the same.
 //!
-//! The OCR crate turns a page image into words with quads; the app (or the CLI) renders the
-//! image with [`crate::Document::render`], whose [`crate::Bitmap::page_to_pixel`] says how
-//! pixels map back to page space, runs OCR, and hands the words to
-//! [`crate::Document::set_ocr`] in page space. From then on the words take part in
-//! selection, copy and search like PDF text. The core never runs OCR itself.
+//! The core decides *what* to OCR ([`plan`]) and *how the result merges*
+//! ([`TextPage::with_ocr`]); recognition itself is a [`Recognizer`]. With the `ocr` feature,
+//! [`OcrEngine`] is one, backed by the `reader-ocr` crate (Apple Vision on macOS and iOS,
+//! PP-OCR elsewhere). [`crate::Document::recognize`] ties them together.
 
 use crate::error::Result;
-use crate::geom::{Quad, Rect};
+use crate::geom::{Point, Quad, Rect, Size};
 use crate::render::{Bitmap, CancelToken};
-use crate::text::{TextPage, TextSource};
-
-/// Turns a page image into words. The OCR crate implements it; the core only calls it.
-pub trait Recognizer: Send + Sync {
-    /// `image` is RGBA; `image.page_to_pixel` maps page space to its pixels. Return the
-    /// words in page space (apply the inverse of `page_to_pixel` to pixel quads).
-    fn recognize(&self, image: &Bitmap, cancel: &CancelToken) -> Result<OcrPage>;
-}
-
-/// The long side, in pixels, past which OCR renders are scaled down.
-pub const OCR_MAX_SIDE: f32 = 6000.0;
+use crate::text::{TextChar, TextLine, TextPage, TextSource, TextWord};
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct OcrWord {
     pub text: String,
-    /// In page space.
+    /// In page space; corners in reading order (top-left, top-right, bottom-right,
+    /// bottom-left of the text as read), so rotated text keeps its direction.
     pub quad: Quad,
     /// 0..=1.
     pub confidence: f32,
@@ -35,69 +26,316 @@ pub struct OcrWord {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct OcrLine {
     pub words: Vec<OcrWord>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub rtl: bool,
+    /// Ends in a hyphen that splits a word continued on the next line.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub hyphenated: bool,
+    /// Lines of one block (a paragraph or label) share a number.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub block: u32,
 }
 
-/// Recognised text of one page (or of image regions on it), in reading order.
+impl OcrLine {
+    pub fn text(&self) -> String {
+        self.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ")
+    }
+    pub fn bbox(&self) -> Rect {
+        self.words.iter().fold(Rect::EMPTY, |r, w| r.union(&w.quad.bbox()))
+    }
+}
+
+/// A part of a page that was (or should be) recognised.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct OcrRegion {
+    /// In page space.
+    pub rect: Rect,
+    /// The whole page (a scan), rather than one image on it.
+    pub whole_page: bool,
+}
+
+/// Recognised text of one page, in reading order, in page space.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct OcrPage {
     pub lines: Vec<OcrLine>,
+    /// The engine that produced it (`"vision"`, `"paddle:…"`).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub engine: String,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub regions: Vec<OcrRegion>,
+    /// Milliseconds spent rendering and recognising.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub ms: f32,
+}
+
+impl OcrPage {
+    pub fn word_count(&self) -> usize {
+        self.lines.iter().map(|l| l.words.len()).sum()
+    }
+}
+
+/// Turns an image into words. The OCR crate implements it (see [`OcrEngine`]); the core only
+/// calls it.
+pub trait Recognizer: Send + Sync {
+    /// `image` is RGBA; `image.page_to_pixel` maps page space to its pixels. Return the words
+    /// in page space.
+    fn recognize(&self, image: &Bitmap, cancel: &CancelToken) -> Result<OcrPage>;
+}
+
+/// The long side, in pixels, past which OCR renders are scaled down.
+pub const OCR_MAX_SIDE: f32 = 6000.0;
+/// Images smaller than this (points, about an inch) aren't worth recognising.
+const MIN_IMAGE_SIDE: f32 = 54.0;
+const MIN_IMAGE_AREA: f32 = 72.0 * 72.0;
+/// An image whose area is already this much covered by the page's own glyphs has a text layer
+/// (an existing OCR layer, or live text over a picture); it isn't recognised again.
+const COVERED: f32 = 0.10;
+
+/// What to recognise on a page: the whole page when it is a scan (no text, mostly images),
+/// else each image of about an inch or more that the page's own text doesn't already cover.
+/// Images under invisible text (`invisible`: glyph boxes drawn in render mode 3, an OCR layer
+/// a scanner or archive already added) are left alone.
+pub fn plan(size: Size, text: &TextPage, images: &[Rect], invisible: &[Rect]) -> Vec<OcrRegion> {
+    let page = Rect::new(0.0, 0.0, size.w, size.h);
+    // Merge overlapping image placements (a picture drawn as strips, a mask under an image).
+    let mut rects: Vec<Rect> = Vec::new();
+    for r in images.iter().map(|r| r.intersect(&page)).filter(|r| !r.is_empty()) {
+        let mut r = r;
+        while let Some(i) = rects.iter().position(|o| o.intersects(&r.inflate(1.0, 1.0))) {
+            r = r.union(&rects.remove(i));
+        }
+        rects.push(r);
+    }
+    let covered: f32 = rects.iter().map(|r| r.area()).sum::<f32>() / page.area().max(1.0);
+    if text.chars.is_empty() && covered > 0.5 {
+        return vec![OcrRegion { rect: page, whole_page: true }];
+    }
+    let glyphs: Vec<Rect> = text.chars.iter().filter(|c| !c.synthetic).map(|c| c.quad.bbox()).collect();
+    rects
+        .into_iter()
+        .filter(|r| r.width().min(r.height()) >= MIN_IMAGE_SIDE && r.area() >= MIN_IMAGE_AREA)
+        .filter(|r| {
+            let inside: f32 = glyphs.iter().map(|g| g.intersect(r).area()).sum();
+            let layered = invisible.iter().filter(|g| r.contains(g.center())).count() >= 5;
+            inside / r.area() < COVERED && !layered
+        })
+        .map(|r| OcrRegion { rect: r, whole_page: r.area() > 0.9 * page.area() })
+        .collect()
+}
+
+fn iou(a: &Rect, b: &Rect) -> f32 {
+    let i = a.intersect(b).area();
+    if i <= 0.0 { 0.0 } else { i / (a.area() + b.area() - i) }
+}
+
+/// Split a quad into `n` equal parts along its reading direction.
+fn split(q: &Quad, n: usize) -> Vec<Quad> {
+    let [tl, tr, br, bl] = q.points;
+    let lerp = |a: Point, b: Point, t: f32| Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+    (0..n.max(1))
+        .map(|i| {
+            let (t0, t1) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+            Quad { points: [lerp(tl, tr, t0), lerp(tl, tr, t1), lerp(bl, br, t1), lerp(bl, br, t0)] }
+        })
+        .collect()
 }
 
 impl TextPage {
-    /// Build a text layer from OCR lines.
-    pub fn from_ocr(page: usize, size: crate::geom::Size, ocr: &OcrPage) -> TextPage {
-        let glyphs = ocr_glyphs(ocr, None);
-        let mut tp = TextPage::from_glyphs(page, size, &glyphs);
-        tp.source = TextSource::Ocr;
+    /// Build a text layer from OCR lines alone.
+    pub fn from_ocr(page: usize, size: Size, ocr: &OcrPage) -> TextPage {
+        TextPage::empty(page, size).with_ocr(ocr)
+    }
+
+    /// This page's text with OCR words joined in:
+    /// - OCR words that overlap the page's own words (IoU > 0.5) or whose middle falls on one
+    ///   of its glyphs are dropped, so live text over an image isn't doubled;
+    /// - each OCR block goes into reading order where it sits: before the first native line
+    ///   that starts below its top and overlaps it horizontally (else the first line below it,
+    ///   else the end).
+    pub fn with_ocr(&self, ocr: &OcrPage) -> TextPage {
+        let native_words: Vec<Rect> = self.words.iter().map(|w| w.bbox).collect();
+        let glyphs: Vec<Rect> = self.chars.iter().filter(|c| !c.synthetic).map(|c| c.quad.bbox()).collect();
+        let lines: Vec<OcrLine> = ocr
+            .lines
+            .iter()
+            .map(|l| OcrLine {
+                words: l
+                    .words
+                    .iter()
+                    .filter(|w| !w.text.trim().is_empty())
+                    .filter(|w| {
+                        let b = w.quad.bbox();
+                        let c = b.center();
+                        !native_words.iter().any(|n| iou(n, &b) > 0.5) && !glyphs.iter().any(|g| g.contains(c))
+                    })
+                    .cloned()
+                    .collect(),
+                ..l.clone()
+            })
+            .filter(|l| !l.words.is_empty())
+            .collect();
+        if lines.is_empty() {
+            return self.clone();
+        }
+        // Where each block goes: an index into the native lines (len = after the last).
+        let mut blocks: Vec<(u32, Rect, usize)> = Vec::new();
+        for l in &lines {
+            match blocks.iter_mut().find(|(b, ..)| *b == l.block) {
+                Some((_, r, _)) => *r = r.union(&l.bbox()),
+                None => blocks.push((l.block, l.bbox(), 0)),
+            }
+        }
+        for (_, r, at) in &mut blocks {
+            // Prefer a line in the same column; else any line below; else the end.
+            *at = self
+                .lines
+                .iter()
+                .position(|n| n.bbox.y0 >= r.y0 - 1.0 && n.bbox.x0 < r.x1 && n.bbox.x1 > r.x0)
+                .or_else(|| self.lines.iter().position(|n| n.bbox.y0 >= r.y0 - 1.0))
+                .unwrap_or(self.lines.len());
+        }
+        let anchor = |l: &OcrLine| blocks.iter().find(|(b, ..)| *b == l.block).map_or(self.lines.len(), |b| b.2);
+        let mut tp = TextPage::empty(self.page, self.size);
+        for i in 0..=self.lines.len() {
+            for l in lines.iter().filter(|l| anchor(l) == i) {
+                tp.push_ocr_line(l);
+            }
+            if let Some(n) = self.lines.get(i) {
+                tp.push_line_from(self, n);
+            }
+        }
+        tp.source = if self.chars.is_empty() { TextSource::Ocr } else { TextSource::Mixed };
         tp
     }
 
-    /// Add OCR lines that don't overlap this page's own text (image regions in a mixed page).
-    pub fn with_ocr(&self, ocr: &OcrPage) -> TextPage {
-        if self.chars.is_empty() {
-            return TextPage::from_ocr(self.page, self.size, ocr);
+    fn push_line_from(&mut self, src: &TextPage, line: &TextLine) {
+        let (c0, w0) = (self.chars.len(), self.words.len());
+        self.chars.extend_from_slice(&src.chars[line.chars.clone()]);
+        let shift = c0 as isize - line.chars.start as isize;
+        let at = |i: usize| (i as isize + shift) as usize;
+        self.words.extend(src.words[line.words.clone()].iter().map(|w| TextWord { chars: at(w.chars.start)..at(w.chars.end), bbox: w.bbox }));
+        self.lines.push(TextLine { chars: c0..self.chars.len(), words: w0..self.words.len(), ..line.clone() });
+    }
+
+    fn push_ocr_line(&mut self, l: &OcrLine) {
+        let (c0, w0) = (self.chars.len(), self.words.len());
+        let mut bbox = Rect::EMPTY;
+        let mut prev: Option<&OcrWord> = None;
+        for w in &l.words {
+            let size = {
+                let [tl, _, _, bl] = w.quad.points;
+                ((tl.x - bl.x).powi(2) + (tl.y - bl.y).powi(2)).sqrt().max(1.0) / 1.1
+            };
+            if let Some(p) = prev {
+                let [_, ptr, pbr, _] = p.quad.points;
+                let [wtl, _, _, wbl] = w.quad.points;
+                self.chars.push(TextChar { c: ' ', quad: Quad { points: [ptr, wtl, wbl, pbr] }, size, synthetic: true });
+            }
+            let chars: Vec<char> = w.text.chars().filter(|c| !c.is_whitespace()).collect();
+            let start = self.chars.len();
+            for (c, q) in chars.iter().zip(split(&w.quad, chars.len())) {
+                self.chars.push(TextChar { c: *c, quad: q, size, synthetic: false });
+            }
+            let wb = w.quad.bbox();
+            bbox = bbox.union(&wb);
+            self.words.push(TextWord { chars: start..self.chars.len(), bbox: wb });
+            prev = Some(w);
         }
-        let taken: Vec<Rect> = self.lines.iter().map(|l| l.bbox).collect();
-        let extra = ocr_glyphs(ocr, Some(&taken));
-        if extra.is_empty() {
-            return self.clone();
-        }
-        let more = TextPage::from_glyphs(self.page, self.size, &extra);
-        let mut tp = self.clone();
-        let (c0, w0) = (tp.chars.len(), tp.words.len());
-        tp.chars.extend(more.chars);
-        tp.words.extend(more.words.into_iter().map(|mut w| {
-            w.chars = w.chars.start + c0..w.chars.end + c0;
-            w
-        }));
-        tp.lines.extend(more.lines.into_iter().map(|mut l| {
-            l.chars = l.chars.start + c0..l.chars.end + c0;
-            l.words = l.words.start + w0..l.words.end + w0;
-            l
-        }));
-        tp.source = TextSource::Mixed;
-        tp
+        self.lines.push(TextLine { chars: c0..self.chars.len(), words: w0..self.words.len(), bbox, rtl: l.rtl, hyphenated: l.hyphenated, ocr: true });
     }
 }
 
-/// OCR words as glyph runs: one glyph per word, a space glyph between words.
-fn ocr_glyphs(ocr: &OcrPage, skip_overlapping: Option<&[Rect]>) -> Vec<crate::backend::RawGlyph> {
-    let mut out = Vec::new();
-    for line in &ocr.lines {
-        let words: Vec<&OcrWord> = line
-            .words
-            .iter()
-            .filter(|w| !w.text.trim().is_empty())
-            .filter(|w| skip_overlapping.is_none_or(|taken| !taken.iter().any(|t| t.intersects(&w.quad.bbox().inflate(-0.5, -0.5)))))
-            .collect();
-        for (i, w) in words.iter().enumerate() {
-            let size = w.quad.bbox().height().max(1.0) / 1.1;
-            if i > 0 {
-                out.push(crate::backend::RawGlyph { text: " ".into(), quad: w.quad, size, invisible: true });
-            }
-            out.push(crate::backend::RawGlyph { text: w.text.clone(), quad: w.quad, size, invisible: true });
+#[cfg(feature = "ocr")]
+pub use engine::OcrEngine;
+
+#[cfg(feature = "ocr")]
+mod engine {
+    use super::{OcrLine, OcrPage, OcrWord, Recognizer};
+    use crate::error::{Error, ErrorKind, Result};
+    use crate::geom::{Point, Quad};
+    use crate::render::{Bitmap, CancelToken};
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// The `reader-ocr` crate as a [`Recognizer`]: Apple Vision on macOS and iOS, PP-OCR
+    /// elsewhere (and as Apple's fallback when its models are installed).
+    #[derive(Clone)]
+    pub struct OcrEngine {
+        ocr: reader_ocr::Ocr,
+        options: reader_ocr::OcrOptions,
+    }
+
+    impl OcrEngine {
+        /// The platform's default engines; `models_dir` holds PP-OCR models (default
+        /// `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`). `languages` are BCP-47 tags
+        /// (empty: automatic); `fast` trades accuracy for speed.
+        pub fn platform_default(models_dir: Option<&Path>, languages: Vec<String>, fast: bool) -> Result<Self> {
+            let ocr = reader_ocr::Ocr::platform_default(models_dir).map_err(|e| Error::new(ErrorKind::Unsupported, e.to_string()))?;
+            let options = reader_ocr::OcrOptions {
+                languages,
+                quality: if fast { reader_ocr::Quality::Fast } else { reader_ocr::Quality::Accurate },
+                ..Default::default()
+            };
+            Ok(Self { ocr, options })
+        }
+
+        /// Use this engine (`"vision"`, `"paddle"`) instead of the platform default.
+        pub fn with_engine(mut self, id: Option<String>) -> Self {
+            self.options.engine = id;
+            self
+        }
+
+        /// The engine a recognition would use.
+        pub fn engine_name(&self) -> String {
+            self.ocr.pick(&self.options).map(|e| e.id().to_string()).unwrap_or_default()
         }
     }
-    out
+
+    impl Recognizer for OcrEngine {
+        fn recognize(&self, image: &Bitmap, cancel: &CancelToken) -> Result<OcrPage> {
+            let img = reader_ocr::ImageRef::new(&image.data, image.width, image.height, image.width as usize * 4)
+                .map_err(|e| Error::new(ErrorKind::InvalidArgument, e.to_string()))?;
+            let inv = image.page_to_pixel.invert().ok_or_else(|| Error::new(ErrorKind::InvalidArgument, "singular page transform"))?;
+            let t = reader_ocr::Affine { a: inv.a, b: inv.b, c: inv.c, d: inv.d, e: inv.e, f: inv.f };
+            let req = reader_ocr::OcrRequest::new(img).with_transform(t).with_options(self.options.clone());
+            // Bridge our cancel flag to the OCR crate's token.
+            let token = reader_ocr::CancelToken::new();
+            let done = Arc::new(AtomicBool::new(false));
+            let watcher = {
+                let (token, done, cancel) = (token.clone(), done.clone(), cancel.clone());
+                std::thread::spawn(move || {
+                    while !done.load(Ordering::Acquire) {
+                        if cancel.is_cancelled() {
+                            token.cancel();
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                    }
+                })
+            };
+            let layer = self.ocr.recognize_cancellable(&req, &token);
+            done.store(true, Ordering::Release);
+            let _ = watcher.join();
+            let layer = layer.map_err(|e| match e {
+                reader_ocr::OcrError::Cancelled => Error::cancelled(),
+                e => Error::new(ErrorKind::Unsupported, format!("OCR failed: {e}")),
+            })?;
+            let quad = |q: &reader_ocr::Quad| Quad { points: q.0.map(|p| Point::new(p.x, p.y)) };
+            let mut lines = Vec::new();
+            for (bi, block) in layer.blocks.iter().enumerate() {
+                for l in &block.lines {
+                    lines.push(OcrLine {
+                        words: l.words.iter().map(|w| OcrWord { text: w.text.clone(), quad: quad(&w.quad), confidence: w.confidence }).collect(),
+                        rtl: matches!(l.direction, reader_ocr::Direction::Rtl),
+                        hyphenated: l.hyphenated,
+                        block: bi as u32,
+                    });
+                }
+            }
+            Ok(OcrPage { lines, engine: layer.engine.clone(), regions: Vec::new(), ms: 0.0 })
+        }
+    }
 }
