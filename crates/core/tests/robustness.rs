@@ -46,7 +46,9 @@ fn cancel_stops_a_render_mid_page() {
     // From the cancel, not the start: on a loaded machine the cancelling thread can wake late.
     let took = end.saturating_duration_since(t.join().unwrap());
     assert!(r.is_err(), "the render should report cancellation");
-    assert!(took < Duration::from_millis(80), "stopped {took:?} after the cancel");
+    // Well under a whole render (about 600 ms under load), with room for the other tests in
+    // this binary (the flate bomb) taking the CPU meanwhile.
+    assert!(took < Duration::from_millis(200), "stopped {took:?} after the cancel");
 }
 #[test]
 fn a_page_tree_listing_itself_renders_the_pages_it_has() {
