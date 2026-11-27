@@ -13,7 +13,7 @@ See docs/benchmarks.md.
 Needs: cargo build --profile perf -p reader-desktop -p reader-cli -p reader-bench, and the corpus
 (scripts/fetch-corpus.sh; bench/corpus/fetch.sh for --set heavy). Python 3.11+, standard library only.
 """
-import argparse, ctypes, datetime, fcntl, json, math, mmap, os, random, re, shutil, signal, statistics
+import argparse, collections, ctypes, datetime, fcntl, json, math, mmap, os, random, re, shutil, signal, statistics
 import subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
 
@@ -43,6 +43,23 @@ DOCS = {
     "cad":      dict(path="corpus/bench/cad_dod_421-80-08_drawings.pdf", kind="cad", pages="1-4"),
 }
 SUITES = ["startup", "open", "render", "text", "search", "ocr", "cli", "scroll", "zoom", "memory"]
+EXTRA_SUITES = ["readers", "engines", "memory_scenarios", "search_huge"]
+CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+FIREFOX = Path("/Applications/Firefox.app/Contents/MacOS/firefox")
+PROFILES = Path(tempfile.gettempdir()) / "reader-bench-profiles"
+FIREFOX_PREFS = """user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("startup.homepage_welcome_url", "");
+user_pref("startup.homepage_welcome_url.additional", "");
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.startup.page", 0);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("app.update.auto", false);
+user_pref("pdfjs.disabled", false);
+"""
 QUICK = dict(reps=5, warmup=1)
 
 
@@ -686,6 +703,460 @@ def suite_memory(R, docs, a, files):
     R.add("memory", "tabs", "retained_after_close_mb", [c - e if c is not None and e is not None else None for c, e in zip(closed, empty)], unit="MB")
 
 
+# ---------------------------------------------------------------------------- other readers
+
+def reader_cmd(reader, files):
+    """How each reader is started on files, the window it is watched by, and the processes its
+    memory and CPU are summed over (browsers: every child process; Preview: its render services)."""
+    files = [str(Path(f).resolve()) for f in files]
+    urls = ["file://" + f for f in files]
+    if reader == "ours":
+        return dict(cmd=[APP] + files, launch=[])
+    if reader == "preview":
+        return dict(cmd=["/usr/bin/open", "-n", "-F", "-W", "-a", "Preview"] + files,
+                    launch=["--window-owner", "Preview", "--also", "Preview", "--also", "CGPDFService", "--kill-also"])
+    if reader == "chrome" and CHROME.exists():
+        prof = PROFILES / "chrome"
+        return dict(cmd=[CHROME, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--disable-sync",
+                         "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--window-size=1180,860", "--new-window"] + urls, launch=[])
+    if reader == "firefox" and FIREFOX.exists():
+        prof = PROFILES / "firefox"
+        prof.mkdir(parents=True, exist_ok=True)
+        (prof / "user.js").write_text(FIREFOX_PREFS)
+        return dict(cmd=[FIREFOX, "-no-remote", "-profile", str(prof), "-width", "1180", "-height", "860"] + urls, launch=[])
+    return None
+
+
+def run_reader(reader, files, seconds, env=None):
+    rc = reader_cmd(reader, files)
+    if rc is None:
+        return None
+    args = [str(LAUNCH), "--timeout", str(seconds), "--tree"] + rc["launch"] + ["--"] + [str(c) for c in rc["cmd"]]
+    out = subprocess.run(args, env={**os.environ, **(env or {})}, capture_output=True, text=True, timeout=seconds + 60).stdout
+    ev = [json.loads(l) for l in out.splitlines() if l.startswith("{")]
+    spawn = next(e["at"] for e in ev if e["event"] == "spawn")
+    tree = next((e for e in ev if e["event"] == "tree"), {})
+    win = next((e["at"] - spawn for e in ev if e["event"] == "window"), None)
+    return dict(window=win, settled=(tree.get("busy_until", spawn) - spawn) if tree else None, cpu_ms=tree.get("cpu_ms"),
+                footprint=tree.get("footprint_mb"), peak=tree.get("peak_footprint_mb"), procs=sorted(set(tree.get("procs", []))),
+                events=ev, spawn=spawn)
+
+
+READERS = ["ours", "preview", "chrome", "firefox"]
+READER_DOCS = ["paper", "book3120", "scan", "map_usgs", "map_nps", "cad", "arm_arm", "intel_sdm", "omnibus_2021", "uscode_t42",
+               "map_tisseo", "map_usgs_sim3267", "cad_hastings", "codex_gigas", "cjk_whitepaper"]
+TABS10 = ["arm_arm", "intel_sdm", "uscode_t42", "omnibus_2021", "map_tisseo", "map_usgs_sim3267", "cad_hastings", "britannica_32",
+          "map_usgs", "scan"]
+
+
+def suite_readers(R, docs, a, files):
+    """App-level comparison: the same files in each reader, watched for the same time. What can be
+    measured without screen recording or accessibility permissions: when the window is on screen,
+    when the reader's processes stop using CPU (a proxy for "done drawing"), and physical
+    footprint over all of its processes at the end and at the peak."""
+    alldocs = {**DOCS, **heavy_docs()}
+    readers = [r for r in (a.readers.split(",") if a.readers else READERS) if reader_cmd(r, ["/dev/null"]) is not None]
+    names = [d for d in (a.docs.split(",") if a.docs else READER_DOCS) if d in alldocs and (ROOT / alldocs[d]["path"]).exists()]
+    for reader in readers:
+        # A first launch per reader: profiles made, caches warm (every reader gets this).
+        run_reader(reader, [ROOT / alldocs[names[0]]["path"]], 8)
+    for name in names:
+        d = alldocs[name]
+        seconds = 10 if d["kind"] in ("map", "cad") or name in ("arm_arm", "codex_gigas") else 6
+        for reader in readers:
+            cols = {k: [] for k in ("window", "settled", "footprint", "peak")}
+            procs = []
+            for i, warm in reps_loop(max(3, a.reps // 3), 0, "readers"):
+                dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+                r = run_reader(reader, [ROOT / d["path"]], seconds, env={"RUNE_DIRS_ROOT": dirs} if reader == "ours" else None)
+                shutil.rmtree(dirs, ignore_errors=True)
+                for k in cols:
+                    cols[k].append(r[k])
+                procs = r["procs"]
+            R.add("readers", f"{name}:{reader}", "window_on_screen_ms", cols["window"], reader=reader, doc=name)
+            R.add("readers", f"{name}:{reader}", "cpu_settled_ms", cols["settled"], reader=reader, doc=name, observed_s=seconds)
+            R.add("readers", f"{name}:{reader}", "footprint_end_mb", cols["footprint"], unit="MB", reader=reader, doc=name, procs=procs)
+            R.add("readers", f"{name}:{reader}", "footprint_peak_mb", cols["peak"], unit="MB", reader=reader, doc=name)
+    # Ten heavy documents at once.
+    tabs = [ROOT / alldocs[t]["path"] for t in TABS10 if t in alldocs and (ROOT / alldocs[t]["path"]).exists()]
+    if len(tabs) >= 5:
+        for reader in readers:
+            cols = {k: [] for k in ("footprint", "peak", "settled")}
+            for i, warm in reps_loop(max(2, a.reps // 5), 0, "readers"):
+                dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+                r = run_reader(reader, tabs, 25, env={"RUNE_DIRS_ROOT": dirs} if reader == "ours" else None)
+                shutil.rmtree(dirs, ignore_errors=True)
+                for k in cols:
+                    cols[k].append(r[k])
+            R.add("readers", f"tabs{len(tabs)}:{reader}", "footprint_end_mb", cols["footprint"], unit="MB", reader=reader, doc=f"tabs{len(tabs)}")
+            R.add("readers", f"tabs{len(tabs)}:{reader}", "footprint_peak_mb", cols["peak"], unit="MB", reader=reader, doc=f"tabs{len(tabs)}")
+            R.add("readers", f"tabs{len(tabs)}:{reader}", "cpu_settled_ms", cols["settled"], reader=reader, doc=f"tabs{len(tabs)}", observed_s=25)
+
+
+# ---------------------------------------------------------------------------- memory scenarios, search on huge documents
+
+def run_ours(files, seconds, script=None, until=(), extra_env=None):
+    """Our app under the launcher with tracing and process-tree sampling: (lines with their ms since
+    spawn, tree event, events)."""
+    dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+    cmd = [APP] + (["--window-script", window_script(script, Path(dirs) / "script.json")] if script else []) + [str(f) for f in files]
+    args = [str(LAUNCH), "--timeout", str(seconds), "--tree"]
+    for u in until:
+        args += ["--until", u]
+    out = subprocess.run(args + ["--"] + [str(c) for c in cmd], env={**os.environ, **app_env(dirs, frames=False), **(extra_env or {})},
+                         capture_output=True, text=True, timeout=seconds + 60).stdout
+    shutil.rmtree(dirs, ignore_errors=True)
+    ev = [json.loads(l) for l in out.splitlines() if l.startswith("{")]
+    spawn = next(e["at"] for e in ev if e["event"] == "spawn")
+    lines = [(e["at"] - spawn, e["text"]) for e in ev if e["event"] == "line"]
+    tree = next((e for e in ev if e["event"] == "tree"), {})
+    return lines, tree, ev
+
+
+def series_at(series, t):
+    """Footprint (MB) at t ms since spawn, from the launcher's 100 ms series."""
+    before = [f for at, f in series if at <= t]
+    return before[-1] if before else None
+
+
+def doc_path(name):
+    d = {**DOCS, **heavy_docs()}.get(name)
+    return (ROOT / d["path"]) if d and (ROOT / d["path"]).exists() else None
+
+
+def page_count(path):
+    j, _ = core(["open", path])
+    return j.get("pages")
+
+
+def suite_memory_scenarios(R, docs, a, files):
+    reps = max(2, a.reps // 5)
+    # Baseline: an empty window.
+    empty = []
+    for i, _ in reps_loop(reps, 0, "memory"):
+        _, tree, _ = run_ours([], 3.0)
+        empty.append(tree.get("footprint_mb"))
+    R.add("memory_scenarios", "empty", "footprint_mb", empty, unit="MB")
+    base = statistics.median([e for e in empty if e]) if any(empty) else 0
+
+    # Memory against page count: open, settle, footprint at rest and the peak.
+    curve = []
+    for name in ["paper", "book500", "spec1310", "omnibus_2021", "book3120", "intel_sdm", "uscode_t42", "arm_arm", "gigabyte"]:
+        path = doc_path(name)
+        if not path:
+            continue
+        pages = page_count(path)
+        rest, peak = [], []
+        for i, _ in reps_loop(reps, 0, "memory"):
+            _, tree, _ = run_ours([path], 5.0)
+            rest.append(tree.get("footprint_mb"))
+            peak.append(tree.get("peak_footprint_mb"))
+        R.add("memory_scenarios", f"open:{name}", "footprint_rest_mb", rest, unit="MB", pages=pages)
+        R.add("memory_scenarios", f"open:{name}", "footprint_peak_mb", peak, unit="MB", pages=pages)
+        curve.append(dict(doc=name, pages=pages, rest=statistics.median([x for x in rest if x]), peak=statistics.median([x for x in peak if x])))
+
+    # Scroll through long documents end to end (a wheel stream far faster than a hand, so the
+    # whole document passes by in a minute), with the footprint against pages reached.
+    for name in ["arm_arm", "uscode_t42", "intel_sdm"]:
+        path = doc_path(name)
+        if not path:
+            continue
+        pages = page_count(path)
+        seconds = 75 if pages > 10000 else 45
+        speed = pages * 1520 / (seconds - 8)  # pt/s: fit-width pages are ~1,500 pt tall here
+        ev = [{"t": 3.0 + k / 120, "type": "wheel", "dx": 0, "dy": -speed / 120, "x": 600, "y": 450,
+               "phase": "began" if k == 0 else "moved"} for k in range(int((seconds - 6) * 120))]
+        lines, tree, _ = run_ours([path], seconds, script=ev)
+        reached = [(t, int(m.group(1))) for t, l in lines for m in [re.search(r"at page (\d+)", l)] if m]
+        series = tree.get("footprint_series", [])
+        R.add("memory_scenarios", f"scroll:{name}", "footprint_peak_mb", [tree.get("peak_footprint_mb")], unit="MB", pages=pages,
+              pages_reached=reached[-1][1] if reached else None)
+        R.add("memory_scenarios", f"scroll:{name}", "footprint_end_mb", [tree.get("footprint_mb")], unit="MB")
+        R.add("memory_scenarios", f"scroll:{name}", "curve", [0], unit="info",
+              points=[[p, series_at(series, t)] for t, p in reached], series=series[::5])
+
+    # Zoom in and out on the heaviest map, repeatedly.
+    for name in ["map_usgs_sim3267", "map_tisseo", "map_usgs"]:
+        path = doc_path(name)
+        if not path:
+            continue
+        ev, t, ends = [], 4.0, []
+        for cycle in range(3):
+            for k in range(4):
+                ev.append({"t": t, "type": "key", "name": "=", "cmd": True}); t += 1.5
+            for k in range(4):
+                ev.append({"t": t, "type": "key", "name": "-", "cmd": True}); t += 1.5
+            ends.append(t * 1000)
+        lines, tree, _ = run_ours([path], t + 3)
+        lines, tree, _ = run_ours([path], t + 3, script=ev)
+        series = tree.get("footprint_series", [])
+        at_ends = [series_at(series, e) for e in ends]
+        R.add("memory_scenarios", f"zoomloop:{name}", "footprint_peak_mb", [tree.get("peak_footprint_mb")], unit="MB")
+        R.add("memory_scenarios", f"zoomloop:{name}", "footprint_after_each_cycle_mb", at_ends, unit="MB")
+        R.add("memory_scenarios", f"zoomloop:{name}", "growth_cycle1_to_3_mb",
+              [at_ends[-1] - at_ends[0] if None not in at_ends[:1] + at_ends[-1:] else None], unit="MB")
+        break
+
+    # Ten heavy documents in tabs, switch through them, close them all.
+    tabs = [doc_path(t) for t in TABS10 if doc_path(t)]
+    if len(tabs) >= 5:
+        n = len(tabs)
+        ev = [{"t": 9.0 + 0.6 * k, "type": "key", "name": "Tab", "ctrl": True} for k in range(2 * n)]
+        t_switch = 9.0 + 0.6 * 2 * n
+        ev += [{"t": t_switch + 1.0 + 0.4 * k, "type": "key", "name": "w", "cmd": True} for k in range(n)]
+        t_closed = t_switch + 1.0 + 0.4 * n
+        cols = collections.defaultdict(list)
+        for i, _ in reps_loop(reps, 0, "memory"):
+            lines, tree, _ = run_ours(tabs, t_closed + 6, script=ev)
+            series = tree.get("footprint_series", [])
+            closed = [l for _, l in lines if "tab closed, 0 open" in l]
+            cols["open"].append(series_at(series, 8800))
+            cols["switching"].append(max([f for at, f in series if 9000 <= at <= t_switch * 1000] or [None]) if series else None)
+            cols["closed"].append(series_at(series, (t_closed + 5) * 1000))
+            cols["peak"].append(tree.get("peak_footprint_mb"))
+            cols["all_closed"].append(1 if closed else 0)
+        R.add("memory_scenarios", f"tabs{n}", "footprint_after_open_mb", cols["open"], unit="MB")
+        R.add("memory_scenarios", f"tabs{n}", "footprint_while_switching_mb", cols["switching"], unit="MB")
+        R.add("memory_scenarios", f"tabs{n}", "footprint_peak_mb", cols["peak"], unit="MB")
+        R.add("memory_scenarios", f"tabs{n}", "footprint_after_close_all_mb", cols["closed"], unit="MB", closed_all=cols["all_closed"])
+        R.add("memory_scenarios", f"tabs{n}", "retained_after_close_all_mb", [c - base if c else None for c in cols["closed"]], unit="MB")
+    plot_memory(curve, R)
+
+
+def plot_memory(curve, R):
+    """docs/img/memory-vs-pages.svg: footprint at rest and at the peak against page count (log)."""
+    pts = [c for c in curve if c.get("pages")]
+    if len(pts) < 2:
+        return
+    W, H, L, B = 640, 360, 60, 40
+    xs = [math.log10(c["pages"]) for c in pts]
+    ymax = max(max(c["peak"] for c in pts), 100) * 1.1
+    x = lambda v: L + (v - math.floor(min(xs))) / (math.ceil(max(xs)) - math.floor(min(xs))) * (W - L - 20)
+    y = lambda v: H - B - v / ymax * (H - B - 20)
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" font-family="sans-serif" font-size="11">',
+           f'<rect width="{W}" height="{H}" fill="white"/>',
+           f'<text x="{W / 2}" y="14" text-anchor="middle">Physical footprint against page count (app, after opening)</text>']
+    for e in range(math.floor(min(xs)), math.ceil(max(xs)) + 1):
+        svg.append(f'<line x1="{x(e)}" y1="{H - B}" x2="{x(e)}" y2="20" stroke="#eee"/><text x="{x(e)}" y="{H - B + 14}" text-anchor="middle">{10 ** e:,}</text>')
+    for v in range(0, int(ymax) + 1, 200):
+        svg.append(f'<line x1="{L}" y1="{y(v)}" x2="{W - 20}" y2="{y(v)}" stroke="#eee"/><text x="{L - 6}" y="{y(v) + 4}" text-anchor="end">{v}</text>')
+    for key, colour in (("rest", "#1f77b4"), ("peak", "#d62728")):
+        path = " ".join(f"{'M' if i == 0 else 'L'}{x(math.log10(c['pages'])):.1f},{y(c[key]):.1f}" for i, c in enumerate(sorted(pts, key=lambda c: c["pages"])))
+        svg.append(f'<path d="{path}" fill="none" stroke="{colour}" stroke-width="2"/>')
+        for c in pts:
+            svg.append(f'<circle cx="{x(math.log10(c["pages"])):.1f}" cy="{y(c[key]):.1f}" r="3" fill="{colour}"><title>{c["doc"]}: {c[key]:.0f} MB</title></circle>')
+    svg += [f'<text x="{W - 150}" y="40" fill="#1f77b4">at rest</text>', f'<text x="{W - 150}" y="56" fill="#d62728">peak</text>',
+            f'<text x="{W / 2}" y="{H - 8}" text-anchor="middle">pages (log scale)</text>',
+            f'<text x="14" y="{H / 2}" transform="rotate(-90 14 {H / 2})" text-anchor="middle">MB</text>', "</svg>"]
+    (ROOT / "docs/img").mkdir(parents=True, exist_ok=True)
+    (ROOT / "docs/img/memory-vs-pages.svg").write_text("\n".join(svg))
+    R.add("memory_scenarios", "curve", "points", [0], unit="info", points=pts)
+
+
+SEARCH_DOCS = ["omnibus_2021", "book3120", "intel_sdm", "uscode_t42", "arm_arm"]
+
+
+def suite_search_huge(R, docs, a, files):
+    """Search on 2,000-17,000-page documents: core (cold file and warm), per keystroke, the CLI,
+    the app (go to the middle, type the query), PDFKit and pdf.js on the same files."""
+    alldocs = {**DOCS, **heavy_docs()}
+    names = [d for d in (a.docs.split(",") if a.docs else SEARCH_DOCS) if doc_path(d) and alldocs[d].get("query")]
+    pdfjs = dict(PDFJS_DIST=str(TOOLS / "pdfjs/node_modules/pdfjs-dist"))
+    reps = max(3, a.reps // 3)
+    for name in names:
+        d, path = alldocs[name], doc_path(name)
+        q = d["query"]
+        pages = page_count(path)
+        mid = pages // 2
+        for mode in ("cold", "warm"):
+            cols = collections.defaultdict(list)
+            for i, warm in reps_loop(reps, 1 if mode == "warm" else 0, "search"):
+                p = cold_copy(path, files.tmp) if mode == "cold" else path
+                j, _, f = timed([CORE, "search", p, q, mid], timeout=600)
+                if mode == "cold":
+                    Path(p).unlink(missing_ok=True)
+                if warm or "error" in j:
+                    continue
+                for k in ("ms", "first_hit_ms", "first_hit_from_ms", "warm_ms", "footprint_peak_mb"):
+                    cols[k].append(j.get(k))
+                cols["process_footprint"].append(f)
+            tag = f"{name}:ours"
+            R.add("search_huge", tag, f"{mode}_whole_ms", cols["ms"], pages=pages, query=q, reader="ours", doc=name)
+            R.add("search_huge", tag, f"{mode}_first_hit_ms", cols["first_hit_ms"], reader="ours", doc=name)
+            R.add("search_huge", tag, f"{mode}_first_hit_from_middle_ms", cols["first_hit_from_ms"], reader="ours", doc=name, from_page=mid + 1)
+            R.add("search_huge", tag, f"{mode}_again_same_process_ms", cols["warm_ms"], reader="ours", doc=name)
+            R.add("search_huge", tag, f"{mode}_peak_footprint_mb", cols["process_footprint"], unit="MB", reader="ours", doc=name)
+        # Typing: every prefix is a new whole-document search, as the find field does.
+        j, _, f = timed([CORE, "type", path, q], timeout=900)
+        ks = j.get("keystrokes", [])
+        R.add("search_huge", f"{name}:ours", "per_keystroke_whole_ms", [k["ms"] for k in ks], reader="ours", doc=name, prefixes=[k["query"] for k in ks])
+        R.add("search_huge", f"{name}:ours", "per_keystroke_first_hit_ms", [k["first_hit_ms"] for k in ks], reader="ours", doc=name)
+        # The CLI (parallel per page).
+        xs = []
+        for i, warm in reps_loop(reps, 1, "search"):
+            t = time.perf_counter()
+            subprocess.run([str(CLI), "search", str(path), q, "--json"], capture_output=True, timeout=600)
+            if not warm:
+                xs.append((time.perf_counter() - t) * 1000)
+        R.add("search_huge", f"{name}:cli", "warm_whole_ms", xs, reader="cli", doc=name)
+        # The app: go to the middle page, open find, type the query a key every 250 ms.
+        script = [{"t": 3.0, "type": "key", "name": "g", "cmd": True, "alt": True},
+                  {"t": 3.3, "type": "type", "text": str(mid + 1), "every": 0.03},
+                  {"t": 3.8, "type": "key", "name": "Enter"},
+                  {"t": 4.3, "type": "key", "name": "f", "cmd": True},
+                  {"t": 4.6, "type": "type", "text": q, "every": 0.25}]
+        budget = 8 + len(q) * 0.25 + pages * 0.0012 * 2
+        cols = collections.defaultdict(list)
+        for i, warm in reps_loop(max(2, reps - 1), 0, "search"):
+            lines, tree, _ = run_ours([path], budget, script=script, until=[f'search done "{q}"'])
+            per = parse_app_search(lines)
+            series = tree.get("footprint_series", [])
+            if per:
+                full = [p for p in per if p["query"] == q]
+                if full and full[-1].get("done") is not None:
+                    cols["full_done"].append(full[-1]["done"] - full[-1]["start"])
+                if full and full[-1].get("near") is not None:
+                    cols["full_near"].append(full[-1]["near"] - full[-1]["start"])
+                firsts = [p["first"] - p["start"] for p in per if p.get("first") is not None]
+                cols["key_first"] += firsts
+                t0 = per[0]["start"]
+                before = series_at(series, t0)
+                during = max([f for at, f in series if at >= t0] or [None]) if series else None
+                cols["search_mem"].append(during - before if before and during else None)
+        R.add("search_huge", f"{name}:app", "full_query_done_ms", cols["full_done"], reader="ours_app", doc=name)
+        R.add("search_huge", f"{name}:app", "full_query_first_hit_from_current_ms", cols["full_near"], reader="ours_app", doc=name)
+        R.add("search_huge", f"{name}:app", "keystroke_to_first_hit_ms", cols["key_first"], reader="ours_app", doc=name)
+        R.add("search_huge", f"{name}:app", "search_memory_growth_mb", cols["search_mem"], unit="MB", reader="ours_app", doc=name)
+        # PDFKit (Preview) and pdf.js (Firefox) on the same file and query.
+        for eng, cmd, env in (("pdfkit", [TOOLS / "pdfkit", "search", path, q, mid + 1], None),
+                              ("pdfjs", ["node", ROOT / "bench/tools/pdfjs.mjs", "search", path, q, mid + 1], pdfjs)):
+            cols = collections.defaultdict(list)
+            for i, warm in reps_loop(2, 0, "search"):
+                j, _, f = timed(cmd, timeout=900, env=env)
+                for k in ("ms", "first_hit_ms", "first_hit_from_ms", "warm_ms"):
+                    cols[k].append(j.get(k))
+                cols["fp"].append(f)
+            R.add("search_huge", f"{name}:{eng}", "warm_whole_ms", cols["ms"], reader=eng, doc=name)
+            R.add("search_huge", f"{name}:{eng}", "warm_first_hit_ms", cols["first_hit_ms"], reader=eng, doc=name)
+            if any(cols["warm_ms"]):
+                R.add("search_huge", f"{name}:{eng}", "warm_again_same_process_ms", cols["warm_ms"], reader=eng, doc=name)
+            R.add("search_huge", f"{name}:{eng}", "warm_peak_footprint_mb", cols["fp"], unit="MB", reader=eng, doc=name)
+
+
+def parse_app_search(lines):
+    """Per query typed: started, first hit, first hit from the current page, done (process age, ms)."""
+    per = []
+    for _, l in lines:
+        m = TRACE_RE.search(l)
+        if not m:
+            continue
+        t, what = float(m.group(1)), m.group(2)
+        if (s := re.match(r'search started "(.*)" from page (\d+)', what)):
+            per.append(dict(query=s.group(1), start=t, first=None, near=None, done=None))
+        elif per and what.startswith("search first hit from page"):
+            per[-1]["near"] = per[-1]["near"] or t
+        elif per and what.startswith("search first hit on page"):
+            per[-1]["first"] = per[-1]["first"] or t
+        elif per and re.match(r'search (done|stopped) "', what):
+            q = re.match(r'search (?:done|stopped) "(.*)":', what)
+            for p in reversed(per):
+                if q and p["query"] == q.group(1) and p["done"] is None:
+                    p["done"] = t if what.startswith("search done") else None
+                    p["stopped"] = what.startswith("search stopped")
+                    break
+    return per
+
+
+# ---------------------------------------------------------------------------- other engines
+
+TOOLS = ROOT / "target" / "bench-tools"
+ENGINE_DOCS = ["paper", "book3120", "scan", "map_usgs", "map_nps", "cad", "arm_arm", "intel_sdm", "uscode_t42", "omnibus_2021",
+               "map_tisseo", "map_wuppertal", "map_usgs_sim3267", "cad_hastings", "codex_gigas", "britannica_32", "cjk_whitepaper",
+               "gigabyte", "broken_t42", "pdfjs_paths_map"]
+
+
+def timed(cmd, timeout=90, env=None):
+    """Run cmd under /usr/bin/time -l: (last JSON line of stdout, wall ms, peak physical footprint MB)."""
+    t = time.perf_counter()
+    try:
+        p = subprocess.run(["/usr/bin/time", "-l"] + [str(c) for c in cmd], capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, **(env or {})})
+    except subprocess.TimeoutExpired:
+        return dict(error="timeout"), timeout * 1000, None
+    wall = (time.perf_counter() - t) * 1000
+    m = re.search(r"(\d+)\s+peak memory footprint", p.stderr)
+    lines = [l for l in p.stdout.splitlines() if l.startswith("{")]
+    try:
+        j = json.loads(lines[-1]) if lines else dict(error=p.stderr[-300:])
+    except json.JSONDecodeError:
+        j = dict(error=lines[-1][:300])
+    return j, wall, int(m.group(1)) / 1048576 if m else None
+
+
+def engine_runs(engine, path, query=None, from_page=None):
+    """One fresh process per measurement: open + first page at 2x, the first 512 px tile at 8x,
+    and a search, each with its process's peak footprint."""
+    pdfjs = dict(PDFJS_DIST=str(TOOLS / "pdfjs/node_modules/pdfjs-dist"))
+    out = {}
+    if engine == "ours":
+        j, _, f = timed([CORE, "open", path])
+        out["first_page_2x"] = (j.get("open_ms", 0) + j["page_2x_mt8_ms"]) if "page_2x_mt8_ms" in j else None
+        out["open"], out["open_footprint"] = j.get("open_ms"), f
+        j, _, _ = timed([CORE, "render", path, 0, 8])
+        out["tile_8x"] = j.get("first_ms")
+        if query:
+            j, _, f = timed([CORE, "search", path, query, from_page or 1], timeout=300)
+            out.update(search=j.get("ms"), search_warm=j.get("warm_ms"), first_hit=j.get("first_hit_ms"), first_hit_from=j.get("first_hit_from_ms"), search_footprint=f)
+    elif engine in ("pdfium", "cg", "pdfkit", "mupdf"):
+        exe = TOOLS / ("engbench-mupdf" if engine == "mupdf" else "engbench")
+        j, _, f = timed([exe, "open", engine, path, "--warm", "1"])
+        out["first_page_2x"], out["open"], out["open_footprint"] = j.get("ttfp_2x_ms"), j.get("open_cold_ms"), f
+        if "error" in j:
+            out["error"] = j["error"][:200]
+        j, _, _ = timed([exe, "tile", engine, path, "--scale", "8", "--size", "512", "--reps", "1"])
+        out["tile_8x"] = j.get("tile_first_ms")
+        if query and engine == "pdfkit":
+            j, _, f = timed([TOOLS / "pdfkit", "search", path, query, from_page or 1], timeout=300)
+            out.update(search=j.get("ms"), search_warm=j.get("warm_ms"), first_hit=j.get("first_hit_ms"), search_footprint=f)
+    elif engine == "pdfjs":
+        j, _, f = timed(["node", ROOT / "bench/tools/pdfjs.mjs", "open", path], env=pdfjs)
+        out["first_page_2x"] = (j.get("open_ms", 0) + j["first_page_2x_ms"]) if "first_page_2x_ms" in j else None
+        out["open"], out["open_footprint"] = j.get("open_ms"), f
+        if query:
+            j, _, f = timed(["node", ROOT / "bench/tools/pdfjs.mjs", "search", path, query, from_page or 1], timeout=300, env=pdfjs)
+            out.update(search=j.get("ms"), first_hit=j.get("first_hit_ms"), first_hit_from=j.get("first_hit_from_ms"), search_footprint=f)
+    return out
+
+
+ENGINES = ["ours", "pdfium", "cg", "pdfkit", "pdfjs", "mupdf"]
+ENGINE_METRICS = dict(first_page_2x="open_first_page_2x_ms", open="open_ms", open_footprint="open_peak_footprint_mb", tile_8x="zoom_tile_8x_ms",
+                      search="search_whole_ms", search_warm="search_again_ms", first_hit="search_first_hit_ms",
+                      first_hit_from="search_first_hit_from_middle_ms", search_footprint="search_peak_footprint_mb")
+
+
+def suite_engines(R, docs, a, files):
+    """Engine-level comparison: each engine in a fresh process on the same file and page, the work
+    a reader does to show a page, zoom into it and search it. PDFium is Chrome's engine,
+    CoreGraphics and PDFKit are Preview's, pdf.js (under Node) is Firefox's, MuPDF is a reference."""
+    alldocs = {**DOCS, **heavy_docs()}
+    engines = [e for e in (a.readers.split(",") if a.readers else ENGINES)]
+    names = [d for d in (a.docs.split(",") if a.docs else ENGINE_DOCS) if d in alldocs and (ROOT / alldocs[d]["path"]).exists()]
+    for name in names:
+        d = alldocs[name]
+        path = ROOT / d["path"]
+        for engine in engines:
+            cols = collections.defaultdict(list)
+            err = None
+            for i, warm in reps_loop(3, 0, "engines"):
+                o = engine_runs(engine, path, d.get("query"), int(re.split(r"[-,]", d.get("pages", "1"))[0]))
+                err = o.pop("error", err)
+                for k, v in o.items():
+                    cols[k].append(v)
+            for k, metric in ENGINE_METRICS.items():
+                if k in cols and any(v is not None for v in cols[k]):
+                    R.add("engines", f"{name}:{engine}", metric, cols[k], unit="MB" if "footprint" in metric else "ms", reader=engine, doc=name, error=err)
+
+
 # ---------------------------------------------------------------------------- output
 
 def git(*args):
@@ -711,7 +1182,8 @@ def markdown(run):
         if not s.get("n"):
             out.append(f"| {r['case']} | {r['metric']} | – | – | – | – | 0 | |")
             continue
-        out.append(f"| {r['case']} | {r['metric']} | {s['median']:g} {r['unit']} | {s['p95']:g} | {s['ci95'][0]:g}–{s['ci95'][1]:g} | {s['cv'] if s['cv'] is not None else '–'} | {s['n']} | {len(s['outliers'])} |")
+        flag = " **over 1 GB**" if r["unit"] == "MB" and s["median"] > 1024 else ""
+        out.append(f"| {r['case']} | {r['metric']} | {s['median']:g} {r['unit']}{flag} | {s['p95']:g} | {s['ci95'][0]:g}–{s['ci95'][1]:g} | {s['cv'] if s['cv'] is not None else '–'} | {s['n']} | {len(s['outliers'])} |")
     return "\n".join(out) + "\n"
 
 
@@ -777,11 +1249,12 @@ def main():
     ap.add_argument("--quick", action="store_true", help="5 reps, 1 warm-up")
     ap.add_argument("--out", default=str(ROOT / "out/bench"))
     ap.add_argument("--no-lock", action="store_true", help="don't take the quiet-window lock")
-    ap.add_argument("--min-idle", type=float, default=85.0, help="idle CPU %% to wait for before measuring")
+    ap.add_argument("--min-idle", type=float, default=75.0, help="idle CPU %% to wait for before measuring")
     ap.add_argument("--max-wait", type=int, default=300, help="seconds to wait for a quiet machine")
     ap.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"))
     ap.add_argument("--threshold", type=float, default=0.05)
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--readers", help="readers for --suite readers (ours,preview,chrome,firefox) or engines")
     a = ap.parse_args()
     if a.compare:
         sys.exit(compare(*a.compare, a.threshold))
@@ -789,13 +1262,15 @@ def main():
         a.reps, a.warmup = QUICK["reps"], QUICK["warmup"]
     docs = heavy_docs() if a.set == "heavy" else DOCS
     if a.list:
-        print("suites:", ", ".join(SUITES))
-        for k, d in docs.items():
-            print(f"  {k:12} {d['kind']:5} {d['path']}{'' if (ROOT / d['path']).exists() else '  (missing)'}")
+        print("suites:", ", ".join(SUITES + EXTRA_SUITES))
+        for k, d in {**DOCS, **heavy_docs()}.items():
+            print(f"  {k:18} {d['kind']:5} {d['path']}{'' if (ROOT / d['path']).exists() else '  (missing)'}")
         return
     if a.docs:
-        docs = {k: v for k, v in docs.items() if k in a.docs.split(",")}
+        docs = {k: v for k, v in {**DOCS, **heavy_docs()}.items() if k in a.docs.split(",")}
     docs = {k: v for k, v in docs.items() if (ROOT / v["path"]).exists()}
+    if not docs and not any(x in EXTRA_SUITES for x in a.suite.split(",")):
+        sys.exit("no documents")
     ensure_tools()
     QUIET = Quiet(enabled=not a.no_lock, min_idle=a.min_idle, max_wait=a.max_wait)
     for s in (signal.SIGINT, signal.SIGTERM):
@@ -804,6 +1279,17 @@ def main():
     run = dict(schema="reader.bench/1", started=datetime.datetime.now().isoformat(timespec="seconds"), mode=a.mode, reps=a.reps, warmup=a.warmup,
                seed=SEED, set=a.set, git=dict(sha=git("rev-parse", "HEAD"), branch=git("rev-parse", "--abbrev-ref", "HEAD"), dirty=bool(git("status", "--porcelain", "--untracked-files=no"))),
                machine=machine_info(), docs=docs, states=[])
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = out / f"{run['started'].replace(':', '').replace('-', '')}-{a.set}-{a.mode}-{a.suite.replace(',', '+')[:40]}"
+
+    def save():
+        # After every suite, so an interrupted run keeps what it measured.
+        run.update(results=R.results, quiet_windows=QUIET.windows, cold_residency=files.residency, finished=datetime.datetime.now().isoformat(timespec="seconds"))
+        stem.with_suffix(".json").write_text(json.dumps(run, indent=1))
+        stem.with_suffix(".md").write_text(markdown(run))
+        shutil.copy(stem.with_suffix(".json"), out / "latest.json")
+
     try:
         for suite in a.suite.split(","):
             QUIET.acquire(suite)
@@ -812,16 +1298,11 @@ def main():
             globals()[f"suite_{suite}"](R, docs, a, files)
             run["states"].append(dict(suite=suite, before=before, after=machine_state(quick=True)))
             QUIET.release()
+            save()
     finally:
         QUIET.release()
         shutil.rmtree(files.tmp, ignore_errors=True)
-    run.update(results=R.results, quiet_windows=QUIET.windows, cold_residency=files.residency, finished=datetime.datetime.now().isoformat(timespec="seconds"))
-    out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
-    stamp = run["started"].replace(":", "").replace("-", "")
-    (out / f"{stamp}-{a.set}-{a.mode}.json").write_text(json.dumps(run, indent=1))
-    (out / f"{stamp}-{a.set}-{a.mode}.md").write_text(markdown(run))
-    shutil.copy(out / f"{stamp}-{a.set}-{a.mode}.json", out / "latest.json")
+    save()
     print(markdown(run))
 
 

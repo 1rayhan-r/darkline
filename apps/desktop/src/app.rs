@@ -427,6 +427,9 @@ impl App {
         self.tiles.clear();
         tiles::sync(self);
         self.mark_dirty();
+        if self.trace {
+            eprintln!("trace: {:>7.1} ms tab closed, {} open", process_ms(), self.tabs.len());
+        }
     }
 
     pub fn close_tab_id(&mut self, id: u64) {
@@ -659,8 +662,9 @@ impl App {
     // ---- Search ----
 
     pub fn start_search(&mut self, query: String) {
-        let waker = self.waker.clone();
+        let (waker, trace, viewport) = (self.waker.clone(), self.trace, self.viewport);
         let Some(tab) = self.tab_mut() else { return };
+        let from = tab.current_page(viewport);
         tab.search.stop();
         tab.search = crate::tab::Search { query: query.clone(), ..Default::default() };
         let Some(doc) = tab.doc.clone() else { return };
@@ -671,10 +675,24 @@ impl App {
         let cancel = CancelToken::new();
         tab.search.rx = Some(rx);
         tab.search.cancel = Some(cancel.clone());
+        if trace {
+            eprintln!("trace: {:>7.1} ms search started {query:?} from page {}", process_ms(), from + 1);
+        }
         std::thread::spawn(move || {
             let n = doc.page_count();
-            let _ = doc.search(&query, SearchOptions::default(), 0..n, &cancel, |_, hits| {
+            let (mut found, mut pages, mut first, mut near) = (0usize, 0usize, false, false);
+            let done = doc.search(&query, SearchOptions::default(), 0..n, &cancel, |p, hits| {
                 let some = !hits.is_empty();
+                if trace && some {
+                    found += hits.len();
+                    pages += 1;
+                    if !std::mem::replace(&mut first, true) {
+                        eprintln!("trace: {:>7.1} ms search first hit on page {}", process_ms(), p + 1);
+                    }
+                    if p >= from && !std::mem::replace(&mut near, true) {
+                        eprintln!("trace: {:>7.1} ms search first hit from page {} on page {}", process_ms(), from + 1, p + 1);
+                    }
+                }
                 if tx.send(hits).is_err() {
                     return false;
                 }
@@ -683,6 +701,10 @@ impl App {
                 }
                 true
             });
+            if trace {
+                let how = if done.is_ok() { "done" } else { "stopped" };
+                eprintln!("trace: {:>7.1} ms search {how} {query:?}: {found} hits on {pages} pages", process_ms());
+            }
             let _ = tx.send(Vec::new());
             if let Some(w) = &waker {
                 w();

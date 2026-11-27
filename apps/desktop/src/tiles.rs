@@ -207,6 +207,12 @@ pub fn sync(s: &mut App) -> bool {
         crate::frames::mark("view sharp");
     }
 
+    // Progress through long documents, every hundred pages.
+    static AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(usize::MAX);
+    if s.trace && AT.swap(vis.start / 100, std::sync::atomic::Ordering::Relaxed) != vis.start / 100 {
+        eprintln!("trace: {:>7.1} ms at page {}", crate::app::process_ms(), vis.start + 1);
+    }
+
     let key = vis_key(tab, [vw, vh], scale);
     if tab.pinch == 1.0 && key != tab.vis || tab.origin_y != tab.layout.tops[vis.start.min(tab.layout.len() - 1)] {
         tab.vis = key;

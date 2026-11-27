@@ -4,7 +4,9 @@
 //!   reader-bench open FILE                       open, page sizes, first page preview and 2x
 //!   reader-bench render FILE PAGE SCALE          whole page (scale <= 2) or a centre tile (> 2)
 //!   reader-bench text FILE PAGES                 text layer per page (`1-5,9`)
-//!   reader-bench search FILE QUERY               whole-document search
+//!   reader-bench search FILE QUERY [FROM]        whole-document search, twice (cold, then warm),
+//!                                                with the first hit and the first from page FROM
+//!   reader-bench type FILE QUERY                 search each prefix of QUERY, as typing does
 //!   reader-bench pages FILE N                    first N pages at 2x one after another (memory)
 
 use reader_core::{CancelToken, Document, PixelRect, RenderRequest, SearchOptions, TILE};
@@ -17,6 +19,46 @@ fn ms(t: Instant) -> f64 {
 fn die(msg: impl std::fmt::Display) -> ! {
     println!("{{\"error\":{:?}}}", msg.to_string());
     std::process::exit(1)
+}
+
+/// Physical footprint now and its peak so far, in MB (macOS `phys_footprint`, what Activity
+/// Monitor and jetsam count).
+#[cfg(target_os = "macos")]
+fn footprint() -> (f64, f64) {
+    let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    // SAFETY: `info` is a writable rusage_info_v4, the flavour asked for.
+    let ok = unsafe { libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V4, (&raw mut info).cast()) };
+    if ok != 0 {
+        return (0.0, 0.0);
+    }
+    (info.ri_phys_footprint as f64 / 1048576.0, info.ri_lifetime_max_phys_footprint as f64 / 1048576.0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn footprint() -> (f64, f64) {
+    (0.0, 0.0)
+}
+
+/// One whole-document search: total ms, first hit ms, first hit at or after page `from` ms, hits.
+fn search_once(doc: &Document, q: &str, from: usize, c: &CancelToken) -> (f64, Option<f64>, Option<f64>, usize) {
+    let t = Instant::now();
+    let (mut hits, mut first, mut near) = (0usize, None, None);
+    doc.search(q, SearchOptions::default(), 0..doc.page_count(), c, |p, h| {
+        if !h.is_empty() {
+            first.get_or_insert_with(|| ms(t));
+            if p >= from {
+                near.get_or_insert_with(|| ms(t));
+            }
+        }
+        hits += h.len();
+        true
+    })
+    .unwrap_or_else(|e| die(e));
+    (ms(t), first, near, hits)
+}
+
+fn o(v: Option<f64>) -> String {
+    v.map_or("null".into(), |v| v.to_string())
 }
 
 fn open(path: &str) -> (Document, f64) {
@@ -107,18 +149,29 @@ fn main() {
         "search" => {
             let (doc, open_ms) = open(&arg(2));
             let q = arg(3);
-            let t = Instant::now();
-            let mut hits = 0usize;
-            let mut first_hit = None;
-            doc.search(&q, SearchOptions::default(), 0..doc.page_count(), &c, |_, h| {
-                if first_hit.is_none() && !h.is_empty() {
-                    first_hit = Some(ms(t));
-                }
-                hits += h.len();
-                true
-            })
-            .unwrap_or_else(|e| die(e));
-            println!("{{\"open_ms\":{open_ms},\"ms\":{},\"first_hit_ms\":{},\"hits\":{hits},\"pages\":{}}}", ms(t), first_hit.map_or("null".into(), |v| v.to_string()), doc.page_count());
+            let from: usize = a.get(4).and_then(|s| s.parse::<usize>().ok()).map_or(0, |p| p.saturating_sub(1));
+            let (f0, _) = footprint();
+            let (cold, first, near, hits) = search_once(&doc, &q, from, &c);
+            let (f1, peak) = footprint();
+            let (warm, wfirst, wnear, _) = search_once(&doc, &q, from, &c);
+            println!(
+                "{{\"open_ms\":{open_ms},\"ms\":{cold},\"first_hit_ms\":{},\"first_hit_from_ms\":{},\"warm_ms\":{warm},\"warm_first_hit_ms\":{},\"warm_first_hit_from_ms\":{},\"hits\":{hits},\"pages\":{},\"from\":{},\"footprint_before_mb\":{f0:.1},\"footprint_after_mb\":{f1:.1},\"footprint_peak_mb\":{peak:.1}}}",
+                o(first), o(near), o(wfirst), o(wnear), doc.page_count(), from + 1
+            );
+        }
+        "type" => {
+            // Each keystroke starts a new whole-document search for the longer query, as the app does.
+            let (doc, _) = open(&arg(2));
+            let q = arg(3);
+            let chars: Vec<char> = q.chars().collect();
+            let mut out = Vec::new();
+            for n in 1..=chars.len() {
+                let prefix: String = chars[..n].iter().collect();
+                let (total, first, _, hits) = search_once(&doc, &prefix, 0, &c);
+                out.push(format!("{{\"query\":{prefix:?},\"ms\":{total},\"first_hit_ms\":{},\"hits\":{hits}}}", o(first)));
+            }
+            let (_, peak) = footprint();
+            println!("{{\"keystrokes\":[{}],\"footprint_peak_mb\":{peak:.1}}}", out.join(","));
         }
         "pages" => {
             let (doc, _) = open(&arg(2));
