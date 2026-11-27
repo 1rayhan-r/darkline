@@ -5,8 +5,8 @@
 #   scripts/launch.sh [runs] [file.pdf ...]
 #   VARIANTS="base:READER_NO_BOOT=1 new:" scripts/launch.sh 10 corpus/attention.pdf
 # Variants run interleaved, round by round. MARKS="a b" limits the summary to those marks.
-# Waits while /tmp/reader-bench.lock (or its old name, /tmp/ossuary-bench.lock) exists: someone
-# is measuring.
+# Waits while /tmp/reader-bench.lock (or its old name, /tmp/ossuary-bench.lock) is held by someone
+# else: a script that took the lock itself sets BENCH_LOCK_HOLDER to the PID it wrote there.
 set -eu
 cd "$(dirname "$0")/.."
 RUNS=${1:-10}
@@ -25,7 +25,16 @@ if [ "$(uname)" = Linux ]; then
   printf '#!/usr/bin/python3 -I\nimport os, sys, time\nos.environ["%s_EXEC_TIME"] = repr(time.time())\nos.execv(sys.argv[1], sys.argv[1:])\n' "$P" > "$EXEC"
   chmod +x "$EXEC"
 fi
-while [ -e /tmp/reader-bench.lock ] || [ -e /tmp/ossuary-bench.lock ]; do sleep 5; done
+held_by_other() {
+  for l in /tmp/reader-bench.lock /tmp/ossuary-bench.lock; do
+    [ -e "$l" ] || continue
+    pid=$(sed -n 's/.*"pid": *\([0-9]*\).*/\1/p' "$l")
+    [ -n "${BENCH_LOCK_HOLDER:-}" ] && [ "$pid" = "$BENCH_LOCK_HOLDER" ] && continue
+    return 0
+  done
+  return 1
+}
+while held_by_other; do sleep 5; done
 echo "load before: $(loadavg)"
 i=0
 while [ $i -lt "$RUNS" ]; do
