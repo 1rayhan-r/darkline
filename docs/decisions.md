@@ -202,7 +202,9 @@ pass).
   address shows in a pill while the pointer is over the link, so it's seen before the click.
   Nothing else opens: not `file:` (other PDFs included), `javascript:` or any other scheme,
   nor addresses with spaces or control characters; Launch, `GoToR` and JavaScript actions aren't
-  even read. A link that won't open says "(not opened)" in its pill. Scripted runs and
+  even read. A link that won't open says "(not opened)" in its pill. In markup and Crop modes
+  links aren't followed and show no pill. Pills over the pages stack (`chrome::pills`), the
+  link's on top, so one never covers another. Scripted runs and
   `READER_LINKS_DRY=1` only trace what would open.
 - **Keys and menus:** ⌘[ and ⌘] on macOS (Preview's), Alt+Left and Alt+Right elsewhere (the
   browsers' there; plain arrows still scroll), mouse buttons 4 and 5 everywhere (the root's

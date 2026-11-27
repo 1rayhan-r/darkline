@@ -249,6 +249,7 @@ fn scroll_bars(app: &App, k: &Kit) -> Option<El> {
 /// The pages, with the find bar and the status pill floating over them.
 pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
     let mut over = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
     over.extend(scroll_bars(app, k));
     over.extend(crate::tools::grid_el(app, k));
     over.extend(crate::chrome::find_bar(app, k));
@@ -268,20 +269,16 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
             _ => false,
         };
         if vis.clone().zip(&states).any(|(i, s)| will_run(i, s)) {
-            over.push(crate::chrome::pill(if app.ocr.preparing() { "Preparing text recognition (first run)…" } else { "Recognizing text…" }, k));
+            notes.push(if app.ocr.preparing() { "Preparing text recognition (first run)…" } else { "Recognizing text…" }.to_string());
         } else if states.contains(&Some(State::Failed)) {
-            over.push(crate::chrome::pill("Text in this page couldn't be recognized", k));
+            notes.push("Text in this page couldn't be recognized".to_string());
         }
     }
-    if let Some(words) = crate::print::pill(app) {
-        over.push(crate::chrome::pill(&words, k));
-    }
-    if let Some(words) = crate::nav::pill(app) {
-        over.push(crate::chrome::pill(&words, k));
-    }
-    if let Some(words) = crate::edit::picture::pill(app) {
-        over.push(crate::chrome::pill(&words, k));
-    }
+    // Stacked, the link under the pointer on top.
+    notes.extend(crate::print::pill(app));
+    notes.extend(crate::edit::picture::pill(app));
+    notes.extend(crate::nav::pill(app));
+    over.extend(crate::chrome::pills(&notes, k));
     rune::col().key("canvas").grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark)).children(over)
 }
 

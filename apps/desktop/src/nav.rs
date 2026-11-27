@@ -235,7 +235,8 @@ pub fn on_button(s: &mut App, b: PointerButton, _tx: &mut Tx) -> bool {
 /// The pointer over the pages: the hand over a link (the view is built again only when that
 /// changes).
 pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
-    let markup = s.edit.mk.on;
+    // Markup and Crop take the pointer for themselves: no link under it.
+    let markup = s.edit.mk.on || s.edit.cr.on;
     let Some(tab) = s.tab_mut() else { return };
     let over = (!markup && !p.pressing).then(|| tab.link_at(p.x, p.y).map(|l| l.target)).flatten();
     if over == tab.nav.over_link {
@@ -247,6 +248,9 @@ pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
 
 /// The address of the web or mail link under the pointer, for the pill over the pages.
 pub fn pill(s: &App) -> Option<String> {
+    if s.edit.cr.on {
+        return None;
+    }
     let Some(LinkTarget::Uri(u)) = &s.tab()?.nav.over_link else { return None };
     let shown: String = if u.chars().count() > 120 { u.chars().take(119).chain(['…']).collect() } else { u.clone() };
     Some(if crate::open_url::allowed(u) { shown } else { format!("{shown} (not opened)") })
@@ -255,7 +259,7 @@ pub fn pill(s: &App) -> Option<String> {
 /// A click at view point (x, y): a link followed, as a jump, or opened (a web or mail link).
 /// Whether there was one.
 pub fn follow(s: &mut App, x: f32, y: f32) -> bool {
-    if s.edit.mk.on {
+    if s.edit.mk.on || s.edit.cr.on {
         return false;
     }
     let Some(link) = s.tab_mut().and_then(|t| t.link_at(x, y)) else { return false };
