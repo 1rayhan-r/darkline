@@ -234,7 +234,7 @@ impl Inspector {
         let mut annotation_types = BTreeMap::new();
         let mut annotations = 0;
         let per = par_pages(self.page_count(), |i| {
-            let p = &self.pdf.pages()[i];
+            let Some(p) = self.pdf.pages().get(i) else { return Vec::new() };
             p.raw().get::<Array<'_>>(b"Annots").map(|a| a.iter::<Dict<'_>>().map(|d| name(&d, b"Subtype").unwrap_or_else(|| "Unknown".into())).collect::<Vec<_>>()).unwrap_or_default()
         });
         for t in per.into_iter().flatten() {

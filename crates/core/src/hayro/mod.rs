@@ -59,10 +59,15 @@ impl HayroBackend {
             LoadPdfError::Decryption(e) => Error::new(ErrorKind::Encrypted, format!("cannot decrypt the document: {e:?}")),
             LoadPdfError::Invalid => Error::new(ErrorKind::InvalidPdf, "not a PDF the engine can read"),
         })?;
-        let count = pdf.pages().len();
-        if count == 0 || pdf.pages().get(0).is_none() {
+        let pages = pdf.pages();
+        if pages.is_empty() || pages.get(0).is_none() {
             return Err(Error::new(ErrorKind::InvalidPdf, "the document has no pages the engine can read"));
         }
+        // A tree whose counts lie (a node listing itself as a kid) is walked in full by the first
+        // lookup that finds out. Looking up the last page too makes the count the one the pages
+        // resolve to.
+        let _ = pages.get(pages.len() - 1);
+        let count = pages.len();
         Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new() })
     }
 

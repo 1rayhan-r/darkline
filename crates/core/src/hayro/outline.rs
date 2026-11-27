@@ -107,12 +107,11 @@ fn explicit(ctx: &Ctx<'_>, a: &Array<'_>) -> (Option<usize>, Option<f32>) {
     };
     // PDF user space (y up) to page space (y down, rotated, cropped).
     let top = match (page, top) {
-        (Some(p), Some(t)) => {
-            let page = &ctx.pdf.pages()[p];
+        (Some(p), Some(t)) => ctx.pdf.pages().get(p).map(|page| {
             let tr = page.initial_transform(true).to_kurbo();
             let pt = tr * kurbo::Point::new(0.0, t as f64);
-            Some(pt.y.max(0.0) as f32)
-        }
+            pt.y.max(0.0) as f32
+        }),
         _ => None,
     };
     (page, top)

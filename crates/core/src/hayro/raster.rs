@@ -228,11 +228,12 @@ fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::Int
     if w > u16::MAX as u32 || h > u16::MAX as u32 {
         return None;
     }
+    b.pdf.pages().get(req.page)?;
     let mut rec = Recorder::new(w as u16, h as u16, LIST_MAX_BYTES);
     let guard = Guard::new(None, DRAW_BUDGET, MAX_CALLS);
     let done = guarded(b, || {
         with_cache(b, |pdf, cache| {
-            let page = &pdf.pages()[req.page];
+            let Some(page) = pdf.pages().get(req.page) else { return };
             render_into(page, cache, settings, &RenderSettings::default(), &mut rec, page_transform(page, req.scale as f64), guard.clone());
         })
     });
@@ -308,13 +309,16 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     }
 
     // A whole page (or a page that can't be recorded): interpret and draw directly.
+    if b.pdf.pages().get(req.page).is_none() {
+        return Err(Error::page(req.page, b.pdf.pages().len()));
+    }
     let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
     let guard = Guard::new(Some(cancel.clone()), DRAW_BUDGET, MAX_CALLS);
     {
         let mut tracked = Tracked::new(&mut ctx);
         let finished = guarded(b, || {
             with_cache(b, |pdf, cache| {
-                let page = &pdf.pages()[req.page];
+                let Some(page) = pdf.pages().get(req.page) else { return };
                 let transform = Affine::translate((-(region.x as f64), -(region.y as f64))) * page_transform(page, req.scale as f64);
                 render_into(page, cache, &settings, &RenderSettings::default(), &mut tracked, transform, guard.clone());
             })

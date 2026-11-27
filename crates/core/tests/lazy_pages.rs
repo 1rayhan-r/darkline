@@ -1,7 +1,7 @@
 //! The page tree is read lazily (vendored hayro-syntax): pages found through the kids' counts
 //! must be the pages the full walk finds, and trees whose counts lie must still open.
 
-use reader_core::{Document, Size};
+use reader_core::Document;
 use std::path::Path;
 
 /// A PDF whose page tree has `leaves` pages under nodes as `tree` describes. Each page's
@@ -107,14 +107,14 @@ fn missing_count_walks() {
 
 #[test]
 fn inner_count_lies() {
-    // The root adds up, but a node claims 3 pages and holds 2: lookups in it fall back to the walk.
+    // The root adds up, but a node claims 3 pages and holds 2: the open finds out (it looks up
+    // the last page) and counts the 5 pages there are.
     let t = node(Some(6), vec![node(Some(3), pages(2)), node(Some(3), pages(3))]);
     let doc = Document::from_bytes(build(t), None).unwrap();
-    assert_eq!(doc.page_count(), 6);
-    // The walk finds 5 pages; the sixth promised page fails instead of showing another's.
-    let w: Vec<Option<f32>> = (0..6).map(|i| doc.page_size(i).ok().map(|s: Size| s.w)).collect();
-    assert_eq!(&w[..5], &expect(5).into_iter().map(Some).collect::<Vec<_>>()[..]);
-    assert_eq!(w[5], None);
+    assert_eq!(doc.page_count(), 5);
+    let w: Vec<f32> = (0..5).map(|i| doc.page_size(i).unwrap().w).collect();
+    assert_eq!(w, expect(5));
+    assert!(doc.page_size(5).is_err());
 }
 
 #[test]

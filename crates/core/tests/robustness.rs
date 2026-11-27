@@ -48,3 +48,16 @@ fn cancel_stops_a_render_mid_page() {
     assert!(r.is_err(), "the render should report cancellation");
     assert!(took < Duration::from_millis(80), "stopped {took:?} after the cancel");
 }
+#[test]
+fn a_page_tree_listing_itself_renders_the_pages_it_has() {
+    // The root's /Kids holds the root itself and one page; /Count 2 agrees with the two kids.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/bench/broken/cyclic_page_tree.pdf");
+    let Ok(doc) = Document::open(&path) else { return };
+    assert_eq!(doc.page_count(), 1);
+    assert_eq!(doc.page_sizes().len(), 1);
+    for i in 0..doc.page_count() {
+        doc.render(&RenderRequest::page(i, 1.0), &CancelToken::new()).unwrap();
+        doc.text_page(i).unwrap();
+    }
+    assert!(doc.render(&RenderRequest::page(1, 1.0), &CancelToken::new()).is_err());
+}
