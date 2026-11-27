@@ -32,7 +32,7 @@ pub struct DocInfo {
 }
 
 /// One glyph as the engine positioned it, in content-stream order.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct RawGlyph {
     /// The Unicode text the glyph stands for (empty when the font has no mapping; can be
     /// several characters for a ligature).
@@ -43,6 +43,26 @@ pub struct RawGlyph {
     pub size: f32,
     /// Drawn in render mode 3 (invisible, e.g. an OCR layer under a scan).
     pub invisible: bool,
+    /// The marked-content id it was drawn in (tagged PDFs), innermost first.
+    pub mcid: Option<i32>,
+    /// Only from [`Backend::content_styled`] (0 otherwise): a key for the glyph's font (equal
+    /// for glyphs of one font), its weight when the font says (100-900), and its ink, the
+    /// share of the glyph's advance box its outline covers (bold type covers more).
+    pub font: u32,
+    pub weight: u16,
+    pub ink: f32,
+}
+
+/// A heading in a tagged PDF's structure tree (`H1`-`H6`, or `H`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StructHeading {
+    /// 1-6 (`H` counts as 1).
+    pub level: u8,
+    pub page: Option<usize>,
+    /// The marked-content ids of its text on `page`.
+    pub mcids: Vec<i32>,
+    /// Its `/ActualText`, `/Alt` or `/T`, when it has one.
+    pub text: Option<String>,
 }
 
 /// What a page draws, for text extraction and for telling text pages from image-only ones.
@@ -89,6 +109,15 @@ pub trait Backend: Send + Sync {
     fn outline(&self) -> Vec<OutlineItem>;
     /// Interpret the page and collect its glyphs and images (no pixels).
     fn content(&self, page: usize) -> Result<PageContent>;
+    /// [`Backend::content`] with each glyph's font, weight and ink (`RawGlyph::font`), for
+    /// telling headings from body text. Slower: it measures glyph outlines.
+    fn content_styled(&self, page: usize) -> Result<PageContent> {
+        self.content(page)
+    }
+    /// The headings of the document's structure tree, in document order (none when untagged).
+    fn structure_headings(&self) -> Vec<StructHeading> {
+        Vec::new()
+    }
     /// The rasteriser for this document.
     fn rasterizer(&self) -> &dyn Rasterizer;
     /// The file's bytes, when the engine holds them (to recognise the file, e.g. for caches).

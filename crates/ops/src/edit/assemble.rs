@@ -25,14 +25,20 @@ struct Src {
     names: Option<HashMap<Vec<u8>, Obj>>,
 }
 
-struct Ctx<'a> {
-    d: &'a EditDoc,
+pub(super) struct Ctx<'a> {
+    pub(super) d: &'a EditDoc,
     srcs: Vec<Src>,
     objs: HashMap<Ref, Obj>,
     next: u32,
 }
 
-impl Ctx<'_> {
+impl<'a> Ctx<'a> {
+    /// Destinations of `d`'s sources, read outside a plan (`outline::read`).
+    pub(super) fn new(d: &'a EditDoc) -> Ctx<'a> {
+        let srcs = d.sources.iter().map(|_| Src { all: HashSet::new(), kept: HashSet::new(), annot_page: HashMap::new(), names: None }).collect();
+        Ctx { d, srcs, objs: HashMap::new(), next: 0 }
+    }
+
     fn add(&mut self, o: Obj) -> Ref {
         let r = Ref::new_obj(self.next);
         self.next += 1;
@@ -107,7 +113,7 @@ impl Ctx<'_> {
 
     /// Where a link or outline item goes inside its document: `Some(Some(page))`, `Some(None)`
     /// for a destination that resolves to nothing, `None` when it isn't a go-to.
-    fn target(&mut self, s: usize, d: &Dict) -> Option<Option<(Ref, Vec<Obj>)>> {
+    pub(super) fn target(&mut self, s: usize, d: &Dict) -> Option<Option<(Ref, Vec<Obj>)>> {
         if let Some(dest) = d.get(b"Dest").cloned() {
             return Some(self.explicit(s, &dest, 0).and_then(|e| Some((e.first()?.as_ref()?, e))));
         }
@@ -139,7 +145,7 @@ fn read_outline(c: &mut Ctx, s: usize, first: Option<Ref>, depth: usize, seen: &
         let children = read_outline(c, s, d.get(b"First").and_then(|f| f.as_ref()), depth + 1, seen, budget);
         let mut elsewhere = false;
         let target = match c.target(s, &d) {
-            Some(Some((p, e))) if c.srcs[s].kept.contains(&p) => Some((b"Dest".to_vec(), Obj::Array(e))),
+            Some(Some((p, e))) if c.srcs.get(p.src as usize).is_some_and(|x| x.kept.contains(&p)) => Some((b"Dest".to_vec(), Obj::Array(e))),
             Some(_) => {
                 elsewhere = true;
                 None
@@ -348,12 +354,14 @@ pub fn plan(d: &EditDoc) -> Result<Plan> {
     // Outline.
     let mut top = Vec::new();
     if !matches!(o.outline, OutlineMode::None) {
-        for s in 0..d.sources.len() {
+        // An edited outline is the whole outline: it already holds what it kept of the others.
+        let n = if d.st.outline_set { 1 } else { d.sources.len() };
+        for s in 0..n {
             let first = d.dget(&cats[s], b"Outlines").and_then(|ol| ol.as_dict().and_then(|x| x.get(b"First")).and_then(|f| f.as_ref()));
             let mut budget = 200_000;
             let items = read_outline(&mut c, s, first, 0, &mut HashSet::new(), &mut budget);
             match &o.outline {
-                OutlineMode::Files(names) => {
+                OutlineMode::Files(names) if !d.st.outline_set => {
                     let Some(&fp) = first_page_of.get(&s) else { continue };
                     let title = names.get(s).cloned().unwrap_or_else(|| format!("Document {}", s + 1));
                     top.push(OItem { title: Obj::Str(encode_text(&title)), target: Some((b"Dest".to_vec(), Obj::Array(vec![Obj::Ref(fp), Obj::name(b"Fit")]))), open: false, extra: vec![], children: items });

@@ -38,7 +38,7 @@ fn ocr_words_select_copy_and_search_like_text() {
 #[test]
 fn ocr_words_over_native_text_are_dropped_and_blocks_go_in_reading_order() {
     // Native text: a caption above a figure, and a paragraph below it.
-    let glyph = |c: &str, x: f32, y: f32| reader_core::RawGlyph { text: c.into(), quad: Quad::from_rect(Rect::new(x, y, x + 8.0, y + 10.0)), size: 10.0, invisible: false };
+    let glyph = |c: &str, x: f32, y: f32| reader_core::RawGlyph { text: c.into(), quad: Quad::from_rect(Rect::new(x, y, x + 8.0, y + 10.0)), size: 10.0, ..Default::default() };
     let mut glyphs = Vec::new();
     for (i, c) in "Above".chars().enumerate() {
         glyphs.push(glyph(&c.to_string(), 20.0 + i as f32 * 8.0, 20.0));

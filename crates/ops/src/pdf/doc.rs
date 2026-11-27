@@ -33,6 +33,8 @@ pub struct State {
     /// Why this can only be saved by rewriting: the edits remove data, which an incremental
     /// update would leave recoverable in the file.
     pub removes_data: Vec<String>,
+    /// The outline was replaced (`Op::SetOutline`): source 0's is the document's whole outline.
+    pub outline_set: bool,
 }
 
 /// Cloning is cheap: sources are shared, the overlay holds only what changed.

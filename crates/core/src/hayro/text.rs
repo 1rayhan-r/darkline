@@ -19,6 +19,10 @@ const DESCENT: f64 = -220.0;
 struct Collect {
     out: PageContent,
     calls: u64,
+    /// Measure fonts and ink (`Backend::content_styled`).
+    styled: bool,
+    /// Marked-content ids, innermost last (`None` for a sequence without one).
+    marked: Vec<Option<i32>>,
 }
 
 /// Device calls one page's text extraction may take (the heaviest real page makes ~41 k).
@@ -54,6 +58,26 @@ impl<'a> Device<'a> for Collect {
         self.charge();
         let invisible = matches!(mode, DrawMode::Invisible);
         let vertical = run.writing_mode() == WritingMode::Vertical;
+        let mcid = self.marked.iter().rev().find_map(|m| *m);
+        // The run's font, from its first outline glyph (Type 1 fonts say nothing: key 0).
+        let (font, weight) = if self.styled {
+            run.glyphs()
+                .iter()
+                .find_map(|g| match &**g {
+                    Glyph::Outline(o) => Some(o.font_data()),
+                    _ => None,
+                })
+                .flatten()
+                .map(|f| {
+                    let name = f.postscript_name.unwrap_or_default();
+                    let bold = ["bold", "black", "heavy", "semibold", "demi"].iter().any(|w| name.to_ascii_lowercase().contains(w));
+                    let weight = f.weight.unwrap_or(if bold { 700 } else { 400 }).max(if bold { 700 } else { 0 });
+                    ((f.cache_key as u32).max(1), weight.min(1000) as u16)
+                })
+                .unwrap_or((0, 0))
+        } else {
+            (0, 0)
+        };
         for g in run.glyphs() {
             let t = props.transform * g.transform();
             let advance = match &**g {
@@ -70,8 +94,20 @@ impl<'a> Device<'a> for Collect {
                 Some(BfString::String(s)) => s,
                 None => String::new(),
             };
-            self.out.glyphs.push(RawGlyph { text, quad: q, size, invisible });
+            let ink = match &**g {
+                Glyph::Outline(o) if self.styled && text.chars().next().is_some_and(|c| c.is_alphanumeric()) => {
+                    (kurbo::Shape::area(&o.outline()).abs() / (advance * 1000.0)) as f32
+                }
+                _ => 0.0,
+            };
+            self.out.glyphs.push(RawGlyph { text, quad: q, size, invisible, mcid, font, weight, ink });
         }
+    }
+    fn begin_marked_content(&mut self, _tag: &[u8], properties: Option<&hayro_interpret::hayro_syntax::object::Dict<'_>>) {
+        self.marked.push(properties.and_then(|p| p.get::<i32>(b"MCID")));
+    }
+    fn end_marked_content(&mut self) {
+        self.marked.pop();
     }
     fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
         self.charge();
@@ -84,7 +120,15 @@ impl<'a> Device<'a> for Collect {
 }
 
 pub(crate) fn content(b: &HayroBackend, index: usize) -> PageContent {
-    let mut dev = Collect { out: PageContent::default(), calls: 0 };
+    collect(b, index, false)
+}
+
+pub(crate) fn content_styled(b: &HayroBackend, index: usize) -> PageContent {
+    collect(b, index, true)
+}
+
+fn collect(b: &HayroBackend, index: usize, styled: bool) -> PageContent {
+    let mut dev = Collect { out: PageContent::default(), calls: 0, styled, marked: Vec::new() };
     // The thread's render cache holds the document's parsed fonts: a fresh cache per page spent
     // 37% of extraction parsing them again. A stop at the call cap keeps what was collected.
     super::raster::guarded(b, || {
