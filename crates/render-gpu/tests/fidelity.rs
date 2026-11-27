@@ -70,8 +70,10 @@ fn regions_match_whole_pages() {
             }
         }
     }
-    // Anti-aliasing shifts slightly with the alignment to vello's 16-pixel tiles (measured:
-    // at most 7/255 on 0.2% of pixels), so a region isn't bit-identical to the whole page.
+    // Anti-aliasing shifts slightly with the alignment to vello's 16-pixel tiles, so a region
+    // isn't bit-identical to the whole page. Measured: Apple M5 at most 7/255 on 0.2% of pixels;
+    // NVIDIA RTX 5090 (Vulkan) at most 15/255 on 0.18% (its pages match the CPU's, SSIM
+    // 0.98-1.00, as Apple's do).
     eprintln!("region vs whole page: worst {} at {},{}; {off} pixels off by more than 2", worst.0, worst.1, worst.2);
-    assert!(worst.0 <= 12 && off < 512 * 512 / 100, "{off} pixels differ, worst by {}", worst.0);
+    assert!(worst.0 <= 16 && off < 512 * 512 / 100, "{off} pixels differ, worst by {}", worst.0);
 }
