@@ -15,6 +15,11 @@ def call(path, iface, method, args=None, rtype=None):
 (session,) = call("/org/gnome/Mutter/RemoteDesktop", "org.gnome.Mutter.RemoteDesktop", "CreateSession", None, "(o)").unpack()
 S = "org.gnome.Mutter.RemoteDesktop.Session"
 call(session, S, "Start")
+# Mutter drops the first key event of a new session typing into a window an earlier session typed
+# into ("Ada Lovelace" arrived as "da Lovelace"): a Shift tap and a short pause take that loss.
+call(session, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (0xffe1, True)))
+call(session, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (0xffe1, False)))
+time.sleep(0.1)
 KEYSYMS = {"Return": 0xff0d, "Escape": 0xff1b, "ctrl": 0xffe3, "slash": 0x2f, "Tab": 0xff09, "F4": 0xffc1, "BackSpace": 0xff08}
 def sym(ch): return KEYSYMS.get(ch) or ord(ch)
 def tap(k, delay=0.02):
