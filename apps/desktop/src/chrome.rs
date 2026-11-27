@@ -45,9 +45,22 @@ static CHEVRON_UP: Icon = Icon { name: "chevron-up", view: 16.0, body: r#"<path 
 
 /// The viewer's size in a window `window` points large, before anything is laid out: what the
 /// first page renders for while the window is made (`tests::the_viewport_guess_is_the_layout`).
-pub fn viewport_in(window: (f32, f32), sidebar: bool) -> [f32; 2] {
+pub fn viewport_in(window: (f32, f32), sidebar: bool, row: bool) -> [f32; 2] {
     let side = if sidebar { SIDEBAR_W + INSET } else { 2.0 * INSET };
-    [window.0 - side, window.1 - TITLEBAR_H - INSET - TOOLBAR_H - INSET]
+    let row = if row { ROW_H } else { 0.0 };
+    [window.0 - side, window.1 - TITLEBAR_H - INSET - TOOLBAR_H - row - INSET]
+}
+
+/// Below this frame width the toolbar drops zoom − and +.
+const NARROW: f32 = 380.0;
+
+/// The second row under the toolbar (the tools row, or markup mode's), its hairline included.
+pub const ROW_H: f32 = 40.0;
+
+/// How every `El::help` tooltip looks: rune-kit's compact tooltip, drawn and timed as OpenCode's
+/// (on macOS too, in place of AppKit's late plain one), with a shortcut's keycaps.
+pub fn help_look(k: &Kit) -> rune::HelpLook {
+    rune_kit::TooltipStyle::from_kit(k, rune_kit::TooltipAppearance::Compact).help_look()
 }
 
 fn keys(s: &str) -> Shortcut {
@@ -145,7 +158,7 @@ fn menu_button(k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .help("Menu")
-        .on_press_tx(|_: &mut App, tx: &mut Tx| tx.popup_menu(crate::menu::popup(), "app-menu", |s: &mut App, picked, tx: &mut Tx| {
+        .on_press_tx(|s: &mut App, tx: &mut Tx| tx.popup_menu(crate::menu::popup(s), "app-menu", |s: &mut App, picked, tx: &mut Tx| {
             if let Some(id) = picked {
                 crate::menu::pick(s, id, tx);
             }
@@ -220,7 +233,10 @@ fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, k:
 /// its trailing end. Empty space moves the window, as the band above does.
 pub fn toolbar(s: &App, k: &Kit) -> El {
     let c = &k.c;
-    let mut lead = row().gap(2.0).center_y();
+    // A narrow frame (a small window with the sidebar open) drops zoom − and + (the zoom's menu
+    // and ⌘− ⌘+ stay), and the page number gives way before Markup, Tools and Find do.
+    let narrow = s.viewport[0] > 0.0 && s.viewport[0] < NARROW;
+    let mut lead = row().gap(2.0).center_y().shrink().min_w(0.0).clip_soft(0.0);
     let mut trail = row().gap(2.0).center_y();
     if let Some(tab) = s.tab()
         && tab.doc.is_some()
@@ -270,8 +286,10 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
             );
         }
         let pct = format!("{:.0}%", tab.zoom() * 100.0);
+        if !narrow {
+            trail = trail.child(tool(&ic::MINUS, "Zoom out", shortcut("−")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
+        }
         trail = trail
-            .child(tool(&ic::MINUS, "Zoom out", shortcut("−")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true))
             .child(
                 Button::new(pct.clone())
                     .variant(ButtonVariant::GhostMuted)
@@ -283,9 +301,10 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .key("zoom").preserve_focus_on_press(true)
                     .min_w(56.0),
             )
-            .child(tool(&ic::PLUS, "Zoom in", shortcut("+")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true))
+            .children((!narrow).then(|| tool(&ic::PLUS, "Zoom in", shortcut("+")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)))
             .child(el().w(6.0))
             .child(crate::edit::markup::button(s, k))
+            .child(crate::tools::button(s, k))
             .child(
                 tool(&ic::MAGNIFYING_GLASS, "Find", shortcut("F"))
                     .expanded(s.search_open)
@@ -496,7 +515,8 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .clip_soft(0.0)
         // With no tab there's nothing for the toolbar to say.
         .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
-        .children(crate::edit::markup::row_el(s, k))
+        .children((!s.tabs.is_empty()).then(|| crate::edit::markup::row_el(s, k)).flatten())
+        .children(crate::tools::row_el(s, k))
         .child(content)
         // Over the contents, which would paint over a border of the frame's own.
         .children(s.drop_hover.then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));

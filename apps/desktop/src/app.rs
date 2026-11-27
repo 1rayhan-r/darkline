@@ -79,6 +79,9 @@ pub struct App {
     pub reveal_tab: bool,
     /// Files closed most recently, newest first: the empty window offers them.
     pub recent: Vec<PathBuf>,
+    /// The tools row is asked for (`tools.rs`), and its own list of tool ids (unset: the default).
+    pub tools: bool,
+    pub tool_ids: Option<Vec<String>>,
     /// A PDF is being dragged over the window.
     pub drop_hover: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
@@ -168,6 +171,8 @@ pub fn init() -> App {
         settings: Default::default(),
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
+        tools: false,
+        tool_ids: None,
         drop_hover: false,
         popup: None,
         space: None,
@@ -180,7 +185,11 @@ pub fn init() -> App {
     if let Some(b) = boot {
         app.sidebar = b.sidebar;
         app.recent = b.recent.clone();
-        app.viewport = crate::boot::viewport_guess(b.sidebar);
+        app.tools = b.tools;
+        app.tool_ids = b.tool_ids.clone();
+        // Markup mode comes back as it was; its editor opens on its first use, as ever.
+        app.edit.mk.on = b.markup;
+        app.viewport = crate::boot::viewport_guess(b.sidebar, b.tools || b.markup);
         app.scale = crate::boot::SCALE_GUESS;
         for t in b.tabs.lock().unwrap().drain(..) {
             let mut tab = Tab::new(t.id, t.path.clone());
@@ -206,6 +215,9 @@ pub fn init() -> App {
     if let Some(sess) = restored {
         app.sidebar = sess.sidebar;
         app.recent = sess.recent.clone();
+        app.tools = sess.tools;
+        app.tool_ids = sess.tool_ids.clone();
+        app.edit.mk.on = sess.markup;
         for t in &sess.tabs {
             if t.path.exists() {
                 let id = app.add_tab(t.path.clone());
@@ -488,7 +500,7 @@ impl App {
         if self.viewport[0] > 0.0 {
             return self.viewport;
         }
-        crate::chrome::viewport_in(crate::WINDOW, self.sidebar)
+        crate::chrome::viewport_in(crate::WINDOW, self.sidebar, crate::tools::shown(self) || self.edit.mk.on)
     }
 
     /// The viewer resized or the display scale changed: keep fit modes fitting and the
@@ -600,6 +612,9 @@ impl App {
             active: self.active,
             sidebar: self.sidebar,
             recent: self.recent.clone(),
+            tools: self.tools,
+            markup: self.edit.mk.on,
+            tool_ids: self.tool_ids.clone(),
             tabs: self
                 .tabs
                 .iter()

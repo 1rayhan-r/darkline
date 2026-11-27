@@ -19,6 +19,7 @@ mod session;
 mod settings;
 mod tab;
 mod tiles;
+mod tools;
 mod viewer;
 
 use app::App;
@@ -37,6 +38,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     let k = chrome::kit(dark);
     launch::mark("app.kit");
     cx.caption_color(chrome::caption(k));
+    cx.help_look(chrome::help_look(k));
     let root = col()
         .key("root")
         .w_full()
@@ -157,7 +159,8 @@ mod tests {
 
     /// The tab row's left and right ends of its tabs, with the window's controls taking
     /// `leading` and `trailing` points (as the native window reports them: the traffic lights at
-    /// the leading edge on macOS, at the trailing edge right to left, none in full screen).
+    /// the leading edge on macOS, at the trailing edge right to left, none in full screen). Off
+    /// macOS the menu button comes first in the row: the start is counted from where it ends.
     fn tab_span(leading: f32, trailing: f32) -> (f32, f32) {
         let mut rt = rune::Runtime::new(app::init(), view, (1180.0, 860.0), rune::Env::new(true, 2.0));
         let mut insets = rune::ChromeInsets::default();
@@ -167,26 +170,40 @@ mod tests {
         rt.set_chrome_insets(insets);
         rt.frame(0.0);
         rt.frame(1.0 / 60.0);
-        let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("tabs-tabs")).expect("tab slot").rect;
-        (r[0], r[0] + r[2])
+        let rect = |key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect);
+        let r = rect("tabs-tabs").expect("tab slot");
+        let menu = match rect("app-menu") {
+            Some(m) => {
+                if cfg!(target_os = "macos") {
+                    panic!("macOS has a menu bar, not a menu button");
+                }
+                assert!(r[0] >= m[0] + m[2], "the tabs start under the menu button");
+                m[0] + m[2] - leading
+            }
+            None => 0.0,
+        };
+        (r[0] - menu, r[0] + r[2])
     }
 
     /// The first page renders for `chrome::viewport_in` while the window is made; if the laid-out
     /// viewer were another size, it would be laid out and rendered again. (A launch with a tab:
-    /// a window with none has no toolbar.)
+    /// a window with none has no toolbar.) With the tools row restored too.
     #[test]
     fn the_viewport_guess_is_the_layout() {
-        let mut state = app::init();
-        state.open_path("no-such.pdf".into());
-        let mut rt = rune::Runtime::new(state, view, WINDOW, rune::Env::new(true, 2.0));
-        let mut insets = rune::ChromeInsets::default();
-        insets.leading = 74.0;
-        insets.height = chrome::TITLEBAR_H;
-        rt.set_chrome_insets(insets);
-        rt.frame(0.0);
-        rt.frame(1.0 / 60.0);
-        let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("viewport")).expect("viewport").rect;
-        assert_eq!([r[2], r[3]], chrome::viewport_in(WINDOW, false));
+        for row in [false, true] {
+            let mut state = app::init();
+            state.open_path("no-such.pdf".into());
+            state.tools = row;
+            let mut rt = rune::Runtime::new(state, view, WINDOW, rune::Env::new(true, 2.0));
+            let mut insets = rune::ChromeInsets::default();
+            insets.leading = 74.0;
+            insets.height = chrome::TITLEBAR_H;
+            rt.set_chrome_insets(insets);
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("viewport")).expect("viewport").rect;
+            assert_eq!([r[2], r[3]], chrome::viewport_in(WINDOW, false, row), "with the tools row {row}");
+        }
     }
 
     #[test]
