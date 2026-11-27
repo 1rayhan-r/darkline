@@ -1,1 +1,328 @@
-//! Text recognition for image content. No UI dependencies.
+//! Text recognition for image content in PDFs (scans, screenshots, figures).
+//!
+//! Give it an RGBA image, optionally a transform from image pixels to page
+//! space, and options; get back a [`TextLayer`] of blocks, lines and words in
+//! reading order, each with a quad and a confidence, ready for text selection
+//! and copy. No UI dependencies.
+//!
+//! ```no_run
+//! use reader_ocr::{Ocr, OcrRequest, OcrOptions, ImageRef};
+//! # let (rgba, w, h) = (vec![255u8; 4 * 100 * 100], 100, 100);
+//! let ocr = Ocr::platform_default(None)?;
+//! let image = ImageRef::new(&rgba, w, h, w as usize * 4)?;
+//! let layer = ocr.recognize(&OcrRequest::new(image))?;
+//! println!("{}", layer.text());
+//! # Ok::<(), reader_ocr::OcrError>(())
+//! ```
+
+mod cancel;
+mod engine;
+mod geom;
+mod hash;
+mod image;
+mod layout;
+mod refine;
+mod task;
+mod types;
+
+#[cfg(feature = "paddle")]
+pub mod paddle;
+
+#[cfg(all(feature = "vision", target_vendor = "apple"))]
+pub mod vision;
+
+#[cfg(feature = "ocrs")]
+pub mod ocrs_engine;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+pub use cancel::CancelToken;
+pub use engine::{Engine, RawLine, RawWord};
+pub use geom::Affine;
+pub use hash::{cache_key, image_hash};
+pub use image::{GrayImage, ImageRef, OwnedImage, PixelRect};
+pub use task::OcrTask;
+pub use types::*;
+
+/// Speed/quality trade-off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    /// Lower resolution detection and faster models. For a first quick pass.
+    Fast,
+    /// Best results.
+    #[default]
+    Accurate,
+}
+
+/// OCR options.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OcrOptions {
+    /// BCP-47 language tags in order of preference (`"en"`, `"de"`,
+    /// `"zh-Hans"`, `"ja"`, `"ar"`, ...). Empty means detect automatically.
+    pub languages: Vec<String>,
+    pub quality: Quality,
+    /// Only recognise inside this rectangle, in image pixels.
+    pub region: Option<Rect>,
+    /// Words below this confidence are dropped. Lines whose words all go are
+    /// dropped. This is what keeps photos and charts free of phantom text.
+    pub min_confidence: f32,
+    /// Force an engine by id (`"vision"`, `"paddle"`). `None` picks the
+    /// platform default for the requested languages.
+    pub engine: Option<String>,
+    /// Snap word and line boxes to the visible glyphs.
+    pub refine_boxes: bool,
+    /// Detect pages rotated by 90/180/270 degrees.
+    pub detect_orientation: bool,
+}
+
+impl Default for OcrOptions {
+    fn default() -> Self {
+        OcrOptions {
+            languages: Vec::new(),
+            quality: Quality::Accurate,
+            region: None,
+            min_confidence: 0.5,
+            engine: None,
+            refine_boxes: true,
+            detect_orientation: true,
+        }
+    }
+}
+
+/// One OCR job: an image, an optional pixel-to-page transform, and options.
+#[derive(Clone, Debug)]
+pub struct OcrRequest<'a> {
+    pub image: ImageRef<'a>,
+    pub transform: Option<Affine>,
+    pub options: OcrOptions,
+}
+
+impl<'a> OcrRequest<'a> {
+    pub fn new(image: ImageRef<'a>) -> Self {
+        OcrRequest { image, transform: None, options: OcrOptions::default() }
+    }
+    pub fn with_transform(mut self, t: Affine) -> Self {
+        self.transform = Some(t);
+        self
+    }
+    pub fn with_options(mut self, o: OcrOptions) -> Self {
+        self.options = o;
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum OcrError {
+    InvalidImage(String),
+    /// No engine is available for the request (e.g. models not found).
+    NoEngine(String),
+    /// A model failed to load or run.
+    Model(String),
+    /// The platform OCR API failed.
+    Platform(String),
+    Cancelled,
+}
+
+impl std::fmt::Display for OcrError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OcrError::InvalidImage(s) => write!(f, "invalid image: {s}"),
+            OcrError::NoEngine(s) => write!(f, "no OCR engine: {s}"),
+            OcrError::Model(s) => write!(f, "model error: {s}"),
+            OcrError::Platform(s) => write!(f, "platform OCR error: {s}"),
+            OcrError::Cancelled => write!(f, "cancelled"),
+        }
+    }
+}
+
+impl std::error::Error for OcrError {}
+
+fn wants_cjk(langs: &[String]) -> bool {
+    langs.iter().any(|l| matches!(l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase().as_str(), "zh" | "ja" | "ko" | "yue"))
+}
+
+/// Where model files live by default: `$READER_OCR_MODELS`, else
+/// `~/.cache/reader-ocr/models`. Apps should pass their own bundle path.
+pub fn default_models_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("READER_OCR_MODELS") {
+        return PathBuf::from(p);
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    home.join(".cache/reader-ocr/models")
+}
+
+/// The OCR front end: a list of engines in order of preference, plus the
+/// shared post-processing (filtering, box refinement, layout, transform).
+#[derive(Clone, Default)]
+pub struct Ocr {
+    engines: Vec<Arc<dyn Engine>>,
+}
+
+impl Ocr {
+    pub fn new() -> Self {
+        Ocr { engines: Vec::new() }
+    }
+
+    /// Add an engine. Engines added first are preferred.
+    pub fn with_engine(mut self, e: impl Engine + 'static) -> Self {
+        self.engines.push(Arc::new(e));
+        self
+    }
+
+    pub fn push_engine(&mut self, e: Arc<dyn Engine>) {
+        self.engines.push(e);
+    }
+
+    pub fn engines(&self) -> impl Iterator<Item = &dyn Engine> {
+        self.engines.iter().map(|e| e.as_ref())
+    }
+
+    /// The default set for this platform (see the README for why):
+    /// Apple Vision first on macOS/iOS, then PP-OCR if its models are in
+    /// `models_dir` (default [`default_models_dir`]).
+    pub fn platform_default(models_dir: Option<&Path>) -> Result<Ocr, OcrError> {
+        #[allow(unused_mut)]
+        let mut ocr = Ocr::new();
+        #[cfg(all(feature = "vision", target_vendor = "apple"))]
+        ocr.push_engine(Arc::new(vision::VisionEngine::new()));
+        #[cfg(feature = "paddle")]
+        {
+            let dir = models_dir.map(Path::to_path_buf).unwrap_or_else(default_models_dir);
+            match paddle::PaddleEngine::from_models_dir(&dir) {
+                Ok(p) => ocr.push_engine(Arc::new(p)),
+                Err(e) if ocr.engines.is_empty() => return Err(e),
+                Err(_) => {}
+            }
+        }
+        let _ = models_dir;
+        if ocr.engines.is_empty() {
+            return Err(OcrError::NoEngine("no engine compiled in for this platform".into()));
+        }
+        Ok(ocr)
+    }
+
+    /// The engine a request would use.
+    pub fn pick(&self, options: &OcrOptions) -> Result<&Arc<dyn Engine>, OcrError> {
+        if let Some(id) = &options.engine {
+            return self
+                .engines
+                .iter()
+                .find(|e| e.id() == id || e.name() == *id)
+                .ok_or_else(|| OcrError::NoEngine(format!("engine {id:?} not available")));
+        }
+        self.engines
+            .iter()
+            .find(|e| e.supports(&options.languages))
+            .ok_or_else(|| OcrError::NoEngine(format!("no engine supports {:?}", options.languages)))
+    }
+
+    /// Cache key for this request with the engine it would use.
+    pub fn cache_key(&self, req: &OcrRequest<'_>) -> Result<String, OcrError> {
+        let e = self.pick(&req.options)?;
+        Ok(cache_key(&image_hash(&req.image), &req.options, &e.name()))
+    }
+
+    pub fn recognize(&self, req: &OcrRequest<'_>) -> Result<TextLayer, OcrError> {
+        self.recognize_cancellable(req, &CancelToken::new())
+    }
+
+    pub fn recognize_cancellable(&self, req: &OcrRequest<'_>, cancel: &CancelToken) -> Result<TextLayer, OcrError> {
+        let engine = self.pick(&req.options)?.clone();
+        let image = req.image;
+        let opts = &req.options;
+        let region = match opts.region {
+            Some(r) => {
+                let x0 = r.x.max(0.0).floor() as u32;
+                let y0 = r.y.max(0.0).floor() as u32;
+                let x1 = (r.right().ceil() as u32).min(image.width());
+                let y1 = (r.bottom().ceil() as u32).min(image.height());
+                if x1 <= x0 || y1 <= y0 {
+                    return Err(OcrError::InvalidImage("region is outside the image".into()));
+                }
+                PixelRect { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+            }
+            None => PixelRect { x: 0, y: 0, width: image.width(), height: image.height() },
+        };
+        let sub = image.crop(region);
+        let mut engine = engine;
+        let mut raw = engine.recognize(sub, opts, cancel)?;
+        cancel.check()?;
+        // Vision cannot read vertical CJK and returns nothing for it. When the
+        // caller says the page is Chinese, Japanese or Korean, try the next
+        // engine that supports the request.
+        if raw.is_empty() && opts.engine.is_none() && wants_cjk(&opts.languages)
+            && let Some(next) = self.engines.iter().find(|e| !Arc::ptr_eq(e, &engine) && e.supports(&opts.languages)) {
+                engine = next.clone();
+                raw = engine.recognize(sub, opts, cancel)?;
+                cancel.check()?;
+            }
+        let gray = if opts.refine_boxes { Some(sub.to_gray()) } else { None };
+        let lines = refine::finish_lines(raw, gray.as_ref(), opts.min_confidence);
+        let offset = Point::new(region.x as f32, region.y as f32);
+        let lines = lines
+            .into_iter()
+            .map(|mut l| {
+                let shift = |p: Point| Point::new(p.x + offset.x, p.y + offset.y);
+                l.quad = l.quad.map(shift);
+                for w in &mut l.words {
+                    w.quad = w.quad.map(shift);
+                }
+                l
+            })
+            .collect();
+        let blocks = layout::build_blocks(lines);
+        let mut layer = TextLayer {
+            schema: SCHEMA_VERSION,
+            engine: engine.name(),
+            input_hash: cache_key(&image_hash(&image), opts, &engine.name()),
+            width: image.width(),
+            height: image.height(),
+            space: Space::Image,
+            transform: None,
+            blocks,
+        };
+        if let Some(t) = req.transform {
+            layer = layer.with_transform(t);
+        }
+        Ok(layer)
+    }
+
+    /// Run OCR on a background thread. The returned task is a `Future` and
+    /// can also be waited on or cancelled.
+    pub fn spawn(&self, image: OwnedImage, transform: Option<Affine>, options: OcrOptions) -> OcrTask {
+        let cancel = CancelToken::new();
+        let c2 = cancel.clone();
+        let ocr = self.clone();
+        task::spawn(cancel, move || {
+            let req = OcrRequest { image: image.as_ref(), transform, options };
+            ocr.recognize_cancellable(&req, &c2)
+        })
+    }
+}
+
+impl TextLayer {
+    /// Map every quad through `t` (image pixels to page space). Only valid on
+    /// a layer in image space.
+    pub fn with_transform(mut self, t: Affine) -> TextLayer {
+        if self.space == Space::Page {
+            return self;
+        }
+        for b in &mut self.blocks {
+            b.quad = b.quad.map(|p| t.apply(p));
+            for l in &mut b.lines {
+                l.quad = l.quad.map(|p| t.apply(p));
+                for w in &mut l.words {
+                    w.quad = w.quad.map(|p| t.apply(p));
+                }
+            }
+        }
+        self.space = Space::Page;
+        self.transform = Some(t);
+        self
+    }
+}
