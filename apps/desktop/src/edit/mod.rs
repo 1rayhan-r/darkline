@@ -1,0 +1,641 @@
+//! Editing: pages (reorder, rotate, delete, duplicate, insert from other files, extract), undo
+//! and redo, and saving. The edits are reader-ops' (`EditDoc`, values applied to the file);
+//! the tab shows them through a preview, the original document with the edits' objects in place
+//! (`Document::with_overlay`), so nothing is written until the user saves.
+
+pub mod pages;
+
+use crate::app::App;
+use crate::layout::Layout;
+use crate::tiles::Shown;
+use reader_core::{Document, TileKey};
+use reader_ops::Bytes;
+use reader_ops::edit::{self, EditDoc, Op, Pick, SaveOptions};
+use rune::{El, FileDialogOptions, Tx, col, row};
+use rune_kit::{Kit, SegmentedControl};
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// A tab's edits: the operations so far and the original document previews are made over.
+pub struct Editor {
+    pub doc: EditDoc,
+    pub base: Document,
+    /// The history's length when last saved (or opened); `usize::MAX` once that state can't
+    /// come back (undone past, then edited).
+    saved: usize,
+    /// `EditDoc::page_keys` of what the tab shows: pages whose key an edit keeps keep their
+    /// rendered pixels.
+    keys: Vec<u64>,
+}
+
+/// A tab's editing state.
+#[derive(Default)]
+pub struct TabEdit {
+    pub editor: Option<Editor>,
+    /// Pages selected in the sidebar (indices into the shown document).
+    pub selected: BTreeSet<usize>,
+    pub anchor: Option<usize>,
+}
+
+impl TabEdit {
+    pub fn dirty(&self) -> bool {
+        self.editor.as_ref().is_some_and(|e| e.doc.history().len() != e.saved)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Panel {
+    #[default]
+    Pages,
+    Outline,
+}
+
+/// What to do once unsaved changes are settled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closing {
+    Tab(u64),
+    Window,
+}
+
+/// The app's editing state.
+#[derive(Default)]
+pub struct Edit {
+    pub panel: Panel,
+    /// Thumbnails shown in the sidebar.
+    pub thumbs: HashMap<TileKey, Shown>,
+    /// The sidebar's visible rows.
+    pub rows: std::ops::Range<usize>,
+    /// The modifier keys held when a thumbnail was pressed.
+    pub press: rune::Mods,
+    /// Pages being dragged in the sidebar: where they would go (an insertion index).
+    pub drag: Option<usize>,
+    /// A PDF dragged over the sidebar: where its pages would go.
+    pub drop_at: Option<usize>,
+    /// The unsaved-changes question is open.
+    pub closing: Option<Closing>,
+    /// The last edit or save that failed, shown in the sidebar until the next one.
+    pub error: Option<String>,
+}
+
+// ---- The sidebar ----
+
+/// Whether the sidebar shows the outline (the document has one and it was picked).
+pub fn shows_outline(s: &App) -> bool {
+    s.edit.panel == Panel::Outline && s.tab().is_some_and(|t| !t.outline.is_empty())
+}
+
+pub fn toggle_sidebar(s: &mut App) {
+    s.sidebar = !s.sidebar;
+    s.mark_dirty();
+    crate::tiles::sync(s);
+}
+
+pub fn show_panel(s: &mut App, panel: Panel) {
+    s.edit.panel = panel;
+    s.sidebar = true;
+    s.mark_dirty();
+    crate::tiles::sync(s);
+}
+
+/// The sidebar's column: the Pages and Outline switch (when the document has an outline, in a
+/// row level with the frame's toolbar) over the pages, or over `outline`.
+pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
+    let has_outline = s.tab().is_some_and(|t| !t.outline.is_empty());
+    let mut side = col().key("sidebar").w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0);
+    if has_outline {
+        let pick = SegmentedControl::new(&["Pages", "Outline"], Some(outline.is_some() as usize))
+            .width(Some(crate::chrome::SIDEBAR_W - 16.0))
+            .label("Sidebar")
+            .shortcut(0, crate::keys::shortcut_alt("2"))
+            .shortcut(1, crate::keys::shortcut_alt("3"))
+            .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, if i == 0 { Panel::Pages } else { Panel::Outline }));
+        side = side.child(row().key("sidebar-switch").w_full().h(40.0).px(8.0).center_y().child(pick.build(k)));
+    }
+    match outline {
+        Some(o) => side.child(o),
+        None => side.child(pages::panel(s, k, dark)),
+    }
+}
+
+/// Insert a blank page (the size of the one before it) after the selection or the page in view.
+pub fn insert_blank(s: &mut App) {
+    let Some(tab) = s.tab() else { return };
+    let at = tab.edit.selected.last().copied().unwrap_or(tab.vis.current) + 1;
+    let sz = tab.layout.sizes.get(at - 1).copied().unwrap_or(reader_core::Size::new(612.0, 792.0));
+    let Some(ed) = editor(s) else { return };
+    let index = ed.doc.source_count();
+    let src = match edit::source(Arc::new(Bytes::Owned(blank_pdf(sz.w, sz.h))), None, None, index as u16) {
+        Ok(src) => src,
+        Err(e) => {
+            s.edit.error = Some(e.to_string());
+            return;
+        }
+    };
+    let k = ed.doc.add_source(Arc::new(src));
+    let mut all = ed.doc.picks();
+    let at = at.min(all.len());
+    all.insert(at, Pick { source: k, page: 0, rotate: 0 });
+    set_pages(s, all, [at].into());
+}
+
+/// A one-page PDF with nothing on its page.
+fn blank_pdf(w: f32, h: f32) -> Vec<u8> {
+    let objs = [
+        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_string(),
+        format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w:.2} {h:.2}]/Resources<<>>>>"),
+    ];
+    let mut out = b"%PDF-1.4
+".to_vec();
+    let mut at = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        at.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj
+{o}
+endobj
+", i + 1).as_bytes());
+    }
+    let x = out.len();
+    out.extend_from_slice(format!("xref
+0 {}
+0000000000 65535 f
+", objs.len() + 1).as_bytes());
+    for o in at {
+        out.extend_from_slice(format!("{o:010} 00000 n
+").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer
+<</Size {}/Root 1 0 R>>
+startxref
+{x}
+%%EOF
+", objs.len() + 1).as_bytes());
+    out
+}
+
+fn open_bytes(path: &Path) -> reader_core::Result<Arc<Bytes>> {
+    Bytes::open(path).map(Arc::new)
+}
+
+/// The active tab's editor, opened on its first edit.
+fn editor(s: &mut App) -> Option<&mut Editor> {
+    let tab = s.tabs.get_mut(s.active)?;
+    if tab.edit.editor.is_none() {
+        let base = tab.doc.clone()?;
+        let doc = match open_bytes(&tab.path).and_then(|b| edit::open(b, None, Some(&tab.path))) {
+            Ok(d) => d,
+            Err(e) => {
+                s.edit.error = Some(format!("Can't edit {}: {e}", tab.title));
+                return None;
+            }
+        };
+        let keys = doc.page_keys();
+        tab.edit.editor = Some(Editor { doc, base, saved: 0, keys });
+    }
+    tab.edit.editor.as_mut()
+}
+
+/// Apply an operation to the active tab and show the result.
+pub fn apply(s: &mut App, op: Op) -> bool {
+    let Some(ed) = editor(s) else { return false };
+    let before = ed.doc.history().len();
+    match ed.doc.apply(op) {
+        Ok(_) => {
+            if before < ed.saved {
+                ed.saved = usize::MAX;
+            }
+            s.edit.error = None;
+            show(s, s.active);
+            true
+        }
+        Err(e) => {
+            s.edit.error = Some(e.to_string());
+            false
+        }
+    }
+}
+
+pub fn undo(s: &mut App) {
+    let Some(ed) = s.tab_mut().and_then(|t| t.edit.editor.as_mut()) else { return };
+    if !ed.doc.can_undo() {
+        return;
+    }
+    if let Err(e) = ed.doc.undo() {
+        s.edit.error = Some(e.to_string());
+    }
+    clamp_selection(s);
+    show(s, s.active);
+}
+
+pub fn redo(s: &mut App) {
+    let Some(ed) = s.tab_mut().and_then(|t| t.edit.editor.as_mut()) else { return };
+    if !ed.doc.can_redo() {
+        return;
+    }
+    if let Err(e) = ed.doc.redo() {
+        s.edit.error = Some(e.to_string());
+    }
+    clamp_selection(s);
+    show(s, s.active);
+}
+
+fn clamp_selection(s: &mut App) {
+    let Some(tab) = s.tab_mut() else { return };
+    let n = tab.edit.editor.as_ref().map_or(0, |e| e.doc.page_count());
+    tab.edit.selected.retain(|p| *p < n);
+}
+
+/// Show tab `i`'s edits: a new preview replaces the shown document, keeping what was rendered
+/// (and recognised) for pages the edit didn't change, and the page in view.
+fn show(s: &mut App, i: usize) {
+    let (viewport, scale) = (s.viewport, s.scale);
+    let Some(tab) = s.tabs.get_mut(i) else { return };
+    let Some(ed) = tab.edit.editor.as_mut() else { return };
+    let t0 = std::time::Instant::now();
+    let doc = if ed.doc.history().is_empty() && ed.doc.source_count() == 1 {
+        Ok(ed.base.clone())
+    } else {
+        ed.doc.overlay().and_then(|o| ed.base.with_overlay(o))
+    };
+    let doc = match doc {
+        Ok(d) => d,
+        Err(e) => {
+            s.edit.error = Some(format!("Can't show the edit: {e}"));
+            return;
+        }
+    };
+    let keys = ed.doc.page_keys();
+    let mut first: HashMap<u64, usize> = HashMap::new();
+    for (p, k) in ed.keys.iter().enumerate() {
+        first.entry(*k).or_insert(p);
+    }
+    let pairs: Vec<(usize, usize)> = keys.iter().enumerate().filter_map(|(j, k)| first.get(k).map(|&p| (p, j))).collect();
+    // The page in view stays in view (where it went, if it moved).
+    let l = &tab.layout;
+    let top = if l.len() > 0 { l.page_at(tab.scroll[1]) } else { 0 };
+    let frac = if l.len() > 0 { (tab.scroll[1] - l.tops[top]) / (l.sizes[top].h * l.zoom + crate::layout::GAP) } else { 0.0 };
+    let new_top = pairs.iter().find(|(p, _)| *p == top).map_or(top.min(keys.len().saturating_sub(1)), |(_, j)| *j);
+    ed.keys = keys;
+    let old = tab.doc.replace(doc.clone());
+    tab.selection = None;
+    let sizes = Arc::new(doc.page_sizes());
+    tab.layout = Layout::new(sizes, tab.layout.zoom, viewport[0].max(1.0), scale);
+    if let Some(z) = tab.fit_zoom(tab.fit, viewport)
+        && tab.fit != crate::tab::Fit::None
+    {
+        tab.layout = Layout::new(tab.layout.sizes.clone(), z, viewport[0].max(1.0), scale);
+    }
+    let l = &tab.layout;
+    if l.len() > 0 {
+        tab.scroll[1] = l.tops[new_top] + frac * (l.sizes[new_top].h * l.zoom + crate::layout::GAP);
+    }
+    tab.apply_scroll(viewport, scale);
+    let query = tab.search.query.clone();
+    let outline = tab.edit.editor.as_ref().is_some_and(|e| e.doc.source_count() > 1 || e.doc.history().iter().any(|o| matches!(o, Op::SetPages { .. })));
+    if outline {
+        tab.outline = crate::app::outline_rows(&doc.outline());
+    }
+    if let Some(old) = old {
+        let (o, n) = (old.id(), doc.id());
+        s.renderer.replace_doc(o, n, &pairs);
+        let to: HashMap<usize, Vec<usize>> = pairs.iter().fold(HashMap::new(), |mut m, &(a, b)| {
+            m.entry(a).or_default().push(b);
+            m
+        });
+        for map in [&mut s.tiles, &mut s.edit.thumbs] {
+            let moved: Vec<(TileKey, Shown)> = map.extract_if(|k, _| k.doc == o).collect();
+            for (k, sh) in moved {
+                // Pixels are shared handles: a duplicated page shows the same ones twice.
+                for &p in to.get(&(k.page as usize)).into_iter().flatten() {
+                    map.insert(TileKey { doc: n, page: p as u32, ..k }, Shown { px: sh.px.clone(), ..sh });
+                }
+            }
+        }
+        for &(p, j) in &pairs {
+            if let Some(ocr) = old.ocr_page(p) {
+                let _ = doc.set_ocr(j, (*ocr).clone());
+            }
+        }
+        s.ocr.carry(o, n, &pairs);
+        s.prefetched.retain(|(d, _)| *d != o);
+    }
+    if s.trace {
+        eprintln!("trace: {:>7.1} ms edit shown: {} pages in {:.1} ms, {} kept", crate::app::process_ms(), doc.page_count(), t0.elapsed().as_secs_f32() * 1000.0, pairs.len());
+    }
+    if !query.trim().is_empty() {
+        s.start_search(query);
+    }
+    crate::tiles::sync(s);
+}
+
+// ---- Page operations on the active tab's selection ----
+
+/// The selected pages, or the page in view when none is selected.
+fn targets(s: &App) -> Vec<usize> {
+    let Some(tab) = s.tab() else { return vec![] };
+    if tab.edit.selected.is_empty() { vec![tab.vis.current.min(tab.layout.len().saturating_sub(1))] } else { tab.edit.selected.iter().copied().collect() }
+}
+
+fn picks(s: &mut App) -> Option<Vec<Pick>> {
+    editor(s).map(|e| e.doc.picks())
+}
+
+fn set_pages(s: &mut App, picks: Vec<Pick>, select: BTreeSet<usize>) {
+    if apply(s, Op::SetPages { picks, options: Default::default() })
+        && let Some(tab) = s.tab_mut()
+    {
+        tab.edit.anchor = select.first().copied();
+        tab.edit.selected = select;
+    }
+}
+
+pub fn rotate(s: &mut App, degrees: i32) {
+    let pages = targets(s);
+    if !pages.is_empty() {
+        apply(s, Op::Rotate { pages, degrees, absolute: false });
+    }
+}
+
+pub fn delete(s: &mut App) {
+    let pages = targets(s);
+    let Some(all) = picks(s) else { return };
+    if pages.len() >= all.len() {
+        s.edit.error = Some("A document needs at least one page".into());
+        return;
+    }
+    let first = pages[0];
+    let kept: Vec<Pick> = all.into_iter().enumerate().filter(|(i, _)| !pages.contains(i)).map(|(_, p)| p).collect();
+    let at = first.min(kept.len() - 1);
+    set_pages(s, kept, [at].into());
+}
+
+pub fn duplicate(s: &mut App) {
+    let pages = targets(s);
+    let Some(all) = picks(s) else { return };
+    let mut out = Vec::with_capacity(all.len() + pages.len());
+    let mut copies = BTreeSet::new();
+    for (i, p) in all.into_iter().enumerate() {
+        out.push(p);
+        if pages.contains(&i) {
+            copies.insert(out.len());
+            out.push(p);
+        }
+    }
+    set_pages(s, out, copies);
+}
+
+/// Move the selected pages to before page `to` (`to` = the page count: to the end).
+pub fn move_to(s: &mut App, to: usize) {
+    let pages = targets(s);
+    let Some(all) = picks(s) else { return };
+    let to = to.min(all.len());
+    let moving: Vec<Pick> = pages.iter().map(|&i| all[i]).collect();
+    let at = to - pages.iter().filter(|&&i| i < to).count();
+    let mut rest: Vec<Pick> = all.iter().enumerate().filter(|(i, _)| !pages.contains(i)).map(|(_, p)| *p).collect();
+    let n = moving.len();
+    rest.splice(at..at, moving);
+    if rest == all {
+        return;
+    }
+    set_pages(s, rest, (at..at + n).collect());
+}
+
+/// Insert every page of `files` before page `at`.
+pub fn insert_files(s: &mut App, files: &[PathBuf], at: usize) {
+    let Some(mut all) = picks(s) else { return };
+    let at = at.min(all.len());
+    let mut new = Vec::new();
+    for f in files {
+        let Some(ed) = s.tab_mut().and_then(|t| t.edit.editor.as_mut()) else { return };
+        let index = ed.doc.source_count();
+        match open_bytes(f).and_then(|b| edit::source(b, None, Some(f), index as u16)) {
+            Ok(src) => {
+                let n = src.page_refs().len();
+                let k = ed.doc.add_source(Arc::new(src));
+                new.extend((0..n).map(|page| Pick { source: k, page, rotate: 0 }));
+            }
+            Err(e) => {
+                s.edit.error = Some(format!("Can't insert {}: {e}", f.display()));
+                return;
+            }
+        }
+    }
+    let n = new.len();
+    all.splice(at..at, new);
+    set_pages(s, all, (at..at + n).collect());
+}
+
+pub fn insert_dialog(s: &mut App, tx: &mut Tx) {
+    let at = s.tab().and_then(|t| t.edit.selected.last().map(|p| p + 1)).unwrap_or(usize::MAX);
+    let options = FileDialogOptions { title: "Insert pages from".into(), ..Default::default() }.filter("PDF", &["pdf"]);
+    tx.open_files(options, move |s: &mut App, result, _tx| {
+        if let Ok(Some(paths)) = result {
+            insert_files(s, &paths, at);
+        }
+    });
+}
+
+/// Write the selected pages (as edited) to a new file.
+pub fn extract_dialog(s: &mut App, tx: &mut Tx) {
+    let Some(tab) = s.tab() else { return };
+    let stem = tab.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let options = FileDialogOptions { title: "Extract pages to".into(), file_name: Some(format!("{stem} (pages).pdf")), ..Default::default() }.filter("PDF", &["pdf"]);
+    let pages = targets(s);
+    tx.save_file(options, move |s: &mut App, result, _tx| {
+        if let Ok(Some(path)) = result {
+            extract(s, &pages, &path);
+        }
+    });
+}
+
+pub fn extract(s: &mut App, pages: &[usize], path: &Path) {
+    let Some(ed) = editor(s) else { return };
+    let mut doc = ed.doc.clone();
+    let all = doc.picks();
+    let picks: Vec<Pick> = pages.iter().filter_map(|&i| all.get(i).copied()).collect();
+    let res = doc.apply(Op::SetPages { picks, options: Default::default() }).map_err(|e| e.to_string()).and_then(|_| write(&doc, path, false));
+    s.edit.error = res.err();
+}
+
+// ---- Saving ----
+
+/// Save atomically, then check the file opens with the pages it should have.
+fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit::SaveReport, String> {
+    let o = SaveOptions { new_file: !in_place, ..Default::default() };
+    let report = doc.save(path, in_place, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
+    match Document::open(path) {
+        Ok(d) if d.page_count() == doc.page_count() => Ok(report),
+        Ok(d) => Err(format!("{} was written but has {} pages instead of {}", path.display(), d.page_count(), doc.page_count())),
+        Err(e) => Err(format!("{} was written but doesn't open: {e}", path.display())),
+    }
+}
+
+/// Save tab `i` to its file (an incremental update where the save policy allows, else a
+/// rewrite), or to `to` (Save As: a compact rewrite), then show the saved file.
+pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
+    let Some(tab) = s.tabs.get_mut(i) else { return false };
+    let path = to.clone().unwrap_or_else(|| tab.path.clone());
+    let in_place = to.as_ref().is_none_or(|p| *p == tab.path);
+    if tab.edit.editor.is_none() && in_place {
+        return true;
+    }
+    if tab.edit.editor.is_none() {
+        let active = s.active;
+        s.active = i;
+        let ok = editor(s).is_some();
+        s.active = active;
+        if !ok {
+            return false;
+        }
+    }
+    let tab = &mut s.tabs[i];
+    let ed = tab.edit.editor.as_ref().expect("editor");
+    let t0 = std::time::Instant::now();
+    match write(&ed.doc, &path, in_place) {
+        Ok(r) => {
+            if s.trace {
+                eprintln!("trace: {:>7.1} ms saved {} ({}: {}) in {:.1} ms", crate::app::process_ms(), path.display(), r.mode, r.reason, t0.elapsed().as_secs_f32() * 1000.0);
+            }
+            s.edit.error = None;
+        }
+        Err(e) => {
+            s.edit.error = Some(e);
+            return false;
+        }
+    }
+    reopen(s, i, path);
+    true
+}
+
+/// Show the file just saved: same pages, so everything rendered stays; the history starts again.
+fn reopen(s: &mut App, i: usize, path: PathBuf) {
+    let Ok(doc) = Document::open(&path) else { return };
+    let tab = &mut s.tabs[i];
+    tab.edit.editor = None;
+    if tab.path != path {
+        tab.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        tab.path = path;
+    }
+    let n = doc.page_count();
+    let old = tab.doc.replace(doc.clone());
+    if let Some(old) = old {
+        let pairs: Vec<(usize, usize)> = (0..n).map(|p| (p, p)).collect();
+        let (o, nid) = (old.id(), doc.id());
+        s.renderer.replace_doc(o, nid, &pairs);
+        for map in [&mut s.tiles, &mut s.edit.thumbs] {
+            let moved: Vec<(TileKey, Shown)> = map.extract_if(|k, _| k.doc == o).collect();
+            map.extend(moved.into_iter().map(|(k, sh)| (TileKey { doc: nid, ..k }, sh)));
+        }
+        for p in 0..n {
+            if let Some(ocr) = old.ocr_page(p) {
+                let _ = doc.set_ocr(p, (*ocr).clone());
+            }
+        }
+        s.ocr.carry(o, nid, &pairs);
+        s.prefetched.retain(|(d, _)| *d != o);
+    }
+    s.mark_dirty();
+    crate::tiles::sync(s);
+}
+
+pub fn save_as_dialog(s: &mut App, tx: &mut Tx) {
+    let Some(tab) = s.tab() else { return };
+    if tab.doc.is_none() {
+        return;
+    }
+    let (id, name) = (tab.id, tab.path.file_name().map(|n| n.to_string_lossy().into_owned()));
+    let options = FileDialogOptions { title: "Save As".into(), file_name: name, directory: tab.path.parent().map(Path::to_path_buf), ..Default::default() }.filter("PDF", &["pdf"]);
+    tx.save_file(options, move |s: &mut App, result, _tx| {
+        if let Ok(Some(path)) = result
+            && let Some(i) = s.tabs.iter().position(|t| t.id == id)
+        {
+            save(s, i, Some(path));
+        }
+    });
+}
+
+// ---- Unsaved changes ----
+
+/// "Save changes to …?" while closing a tab or the window with unsaved edits.
+pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
+    use rune_kit::{Button, ButtonVariant, Dialog};
+    let Some(closing) = s.edit.closing else { return };
+    let Some(tab) = asked(s, closing).and_then(|i| s.tabs.get(i)) else { return };
+    let title = format!("Save changes to \u{201c}{}\u{201d}?", tab.title);
+    let actions = rune::row()
+        .w_full()
+        .padding(16.0)
+        .gap(8.0)
+        .child(Button::new("Don't Save").variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(false), tx)).build(k).key("dont-save"))
+        .child(rune::el().grow(1.0))
+        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, None, tx)).build(k).key("cancel"))
+        .child(Button::new("Save").shortcut("↩").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save"));
+    let mut d = Dialog::new("closing", title).description("Your changes are lost if you don't save them.").width(420.0).fit().open(true).on_close(|s: &mut App| s.edit.closing = None).child(actions);
+    if let Some(e) = &s.edit.error {
+        d = d.child(rune::text(e.clone()).font(k.ty.ui).color(k.c.text_muted).wrap().w_full().px(16.0));
+    }
+    d.build(k, layer);
+}
+
+/// Closing tab `i` with unsaved changes asks first: true when it asked.
+pub fn ask_before_closing(s: &mut App, i: usize) -> bool {
+    match s.tabs.get(i) {
+        Some(t) if t.edit.dirty() => {
+            s.edit.closing = Some(Closing::Tab(t.id));
+            if i != s.active {
+                s.activate(i);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The window's close button: ask when any tab has unsaved changes.
+pub fn on_close_request(s: &mut App, _tx: &mut Tx) -> rune::CloseResponse {
+    match s.tabs.iter().position(|t| t.edit.dirty()) {
+        Some(i) => {
+            s.edit.closing = Some(Closing::Window);
+            s.activate(i);
+            rune::CloseResponse::Defer
+        }
+        None => rune::CloseResponse::Close,
+    }
+}
+
+/// The answer to the unsaved-changes question: save (`Some(true)`), discard (`Some(false)`) or
+/// cancel (`None`).
+pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
+    let Some(closing) = s.edit.closing.take() else { return };
+    let Some(keep) = save_first else { return };
+    let Some(i) = asked(s, closing) else { return };
+    if keep {
+        if !save(s, i, None) {
+            // The question stays, with why the save failed under it.
+            s.edit.closing = Some(closing);
+            return;
+        }
+    } else if let Some(ed) = s.tabs[i].edit.editor.as_mut() {
+        ed.saved = ed.doc.history().len();
+    }
+    match closing {
+        Closing::Tab(id) => s.close_tab_id(id),
+        // The window asks about each edited tab in turn.
+        Closing::Window => match s.tabs.iter().position(|t| t.edit.dirty()) {
+            Some(next) => {
+                s.activate(next);
+                s.edit.closing = Some(Closing::Window);
+            }
+            None => tx.close_window(),
+        },
+    }
+}
+
+/// The tab the question is about.
+fn asked(s: &App, closing: Closing) -> Option<usize> {
+    match closing {
+        Closing::Tab(id) => s.tabs.iter().position(|t| t.id == id),
+        Closing::Window => s.tabs.iter().position(|t| t.edit.dirty()),
+    }
+}

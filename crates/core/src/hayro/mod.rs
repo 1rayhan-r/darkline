@@ -43,6 +43,8 @@ pub struct HayroBackend {
     sizes: OnceLock<Vec<Size>>,
     /// Threads' render caches of this document hold a `Weak` of it: dropped with the backend.
     pub(crate) alive: Arc<()>,
+    /// Shows an edit (`with_overlay`): the file's bytes no longer say what it holds.
+    edited: bool,
 }
 
 fn page_dims(p: &hayro_interpret::hayro_syntax::page::Page<'_>) -> Size {
@@ -52,7 +54,6 @@ fn page_dims(p: &hayro_interpret::hayro_syntax::page::Page<'_>) -> Size {
 
 impl HayroBackend {
     pub(crate) fn open(bytes: Bytes, password: Option<&str>) -> Result<Self> {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
         let data: PdfData = Arc::new(bytes).into();
         let pdf = Pdf::new_with_password(data, password.unwrap_or("")).map_err(|e| match e {
             LoadPdfError::Decryption(DecryptionError::PasswordProtected) => {
@@ -61,6 +62,11 @@ impl HayroBackend {
             LoadPdfError::Decryption(e) => Error::new(ErrorKind::Encrypted, format!("cannot decrypt the document: {e:?}")),
             LoadPdfError::Invalid => Error::new(ErrorKind::InvalidPdf, "not a PDF the engine can read"),
         })?;
+        Self::from_pdf(pdf, false)
+    }
+
+    fn from_pdf(pdf: Pdf, edited: bool) -> Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         let pages = pdf.pages();
         if pages.is_empty() || pages.get(0).is_none() {
             return Err(Error::new(ErrorKind::InvalidPdf, "the document has no pages the engine can read"));
@@ -71,7 +77,7 @@ impl HayroBackend {
         let _ = pages.get(pages.len() - 1);
         let count = pages.len();
         LIVE.fetch_add(1, Ordering::Relaxed);
-        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new(), alive: Arc::new(()) })
+        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited })
     }
 
     fn check(&self, page: usize) -> Result<()> {
@@ -169,7 +175,17 @@ impl Backend for HayroBackend {
     }
 
     fn bytes(&self) -> Option<&[u8]> {
-        Some(self.pdf.data().as_ref())
+        (!self.edited).then(|| self.pdf.data().as_ref())
+    }
+
+    fn with_overlay(&self, o: crate::backend::Overlay) -> Option<Result<Box<dyn Backend>>> {
+        use hayro_interpret::hayro_syntax::object::ObjectIdentifier;
+        let objects = o.objects.into_iter().map(|(n, g, at)| (ObjectIdentifier::new(n, g as i32), at)).collect();
+        let overlay = hayro_interpret::hayro_syntax::xref::Overlay { data: o.data, objects };
+        Some(match self.pdf.with_overlay(overlay) {
+            Ok(pdf) => Self::from_pdf(pdf, true).map(|b| Box::new(b) as Box<dyn Backend>),
+            Err(_) => Err(Error::new(ErrorKind::InvalidPdf, "the edited document can't be read")),
+        })
     }
 
     fn display_list(&self, page: usize, scale: f32, opts: crate::display::ListOptions) -> Option<crate::display::PageList> {

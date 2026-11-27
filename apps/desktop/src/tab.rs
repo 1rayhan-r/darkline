@@ -192,6 +192,7 @@ pub struct Tab {
     pub first_paint: Option<f32>,
     /// Laid out for a real viewport (not yet when the document beat the first layout).
     pub placed: bool,
+    pub edit: crate::edit::TabEdit,
 }
 
 impl Tab {
@@ -219,6 +220,7 @@ impl Tab {
             opened_at: Instant::now(),
             first_paint: None,
             placed: false,
+            edit: Default::default(),
         }
     }
 

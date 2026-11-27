@@ -4,6 +4,7 @@
 pub mod crypt;
 pub mod doc;
 pub mod obj;
+mod overlay;
 pub mod parse;
 pub mod source;
 pub mod write;

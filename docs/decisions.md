@@ -342,15 +342,43 @@ pages we can't release one by one; the periodic release bounds it.
   boxes, what a redaction removed). The CLI only parses flags into operations and save options.
 - **Composable and previewable:** any number of operations can be applied before saving; reads
   (`get`, `page`, `inherited`, metadata) see the edits through the overlay, and `to_bytes` gives
-  the edited document for the core to render, a preview that doesn't touch the file. A
-  reader-core backend that reads the overlay directly, so previews need no serialisation, is the
-  next step.
+  the edited document for the core to render, a preview that doesn't touch the file.
+- **Previews without serialising:** `EditDoc::overlay` gives the edits as the objects an
+  incremental update would append (changed objects with their numbers, new ones and pages of other
+  documents with fresh ones; a new page list adds a flat page tree and catalog, its pages carrying
+  what they inherited), in memory. `Document::with_overlay` opens the original document with
+  them in place, through `Pdf::with_overlay` in the vendored hayro-syntax: the file's bytes,
+  cross-reference map and decoded object streams are shared, nothing is copied but the changed
+  objects. The 500-page Pro Git with a page turned, two swapped and one deleted: 7 ms for the
+  overlay, under 1 ms more for the preview with every page size. Pages of another document are
+  copied into the overlay (their objects only, not that document's tree). `EditDoc::page_keys`
+  tells which pages an edit changed, so a viewer keeps what it rendered for the others.
 - **Undo and redo:** the document keeps the list of operations; `undo` rebuilds the overlay from
   the remaining ones (cheap: the overlay holds only changed objects), `redo` reapplies. A failed
   operation changes nothing and isn't recorded.
 - **Saving:** an incremental update by default when the policy below allows it, a full rewrite on
   demand (`SaveMode`), always atomic, with a `SaveReport` saying which and why. Compression and
   encryption are save options, not operations, because they rewrite every object.
+
+## Editing in the app
+
+- **A tab shows a preview, not a file.** The first edit opens the tab's file a second time as an
+  `EditDoc` (lazily, as the CLI does); every edit, undo and redo then replaces the tab's document
+  with `Document::with_overlay` over the original (`apps/desktop/src/edit/`). Pro Git (500
+  pages): a page turned in 4–6 ms, a page deleted or moved in 10–12 ms, overlay to laid-out view.
+- **What an edit leaves alone stays rendered.** `EditDoc::page_keys` says which pages an edit
+  changed; `PageRenderer::replace_doc` moves the other pages' tiles, previews and thumbnails to
+  the new document's ids (a moved page keeps its pixels at its new place), and their recognised
+  text goes with them. Display lists aren't carried yet: an unchanged page is interpreted again the
+  next time it renders at a new scale.
+- **Thumbnails are their own small renders** (fit to 200 × 160 pt, about 320 px on a 2x
+  display) through the same renderer and byte budget as the pages, only for the rows on screen
+  and four either side, queued after the view's own work; none while the sidebar is closed.
+- **Saving** follows the save policy below (`SaveMode::Auto` in place, a compact rewrite for
+  Save As), then opens the written file and checks its page count before the tab switches to it.
+  Undo history starts again after a save: the saved file is the new original.
+- **Pages from other files** (drop on the sidebar, Insert from File…) are `EditDoc` sources; the
+  preview copies only the inserted pages' objects. A blank page is a one-page PDF made in memory.
 
 ## Save policy: incremental updates and rewrites
 

@@ -16,6 +16,8 @@ gpu = ["dep:reader-render-gpu"]
 
 [dependencies]
 reader-core = { path = "../../crates/core", features = ["ocr"] }
+# Editing (src/edit): operations, previews, saving.
+reader-ops = { path = "../../crates/ops" }
 reader-render-gpu = { path = "../../crates/render-gpu", optional = true }
 rune = { git = "https://github.com/anomalyco/rune", rev = "e2d2af0cb5b80371553f17020a212e5bedc767c2", features = ["native-file-dialog", "tooling"] }
 # The shell components (src/chrome.rs); no syntax highlighting or Markdown.

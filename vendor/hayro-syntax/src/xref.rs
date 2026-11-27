@@ -225,6 +225,22 @@ fn fallback_xref_map_inner<'a>(
 
 const DUMMY_XREF: XRef = XRef(Inner::Dummy);
 
+/// Objects that replace or add to a file's (an edit shown without writing the file): their
+/// bytes, `N G obj ... endobj` one after another, unencrypted, and where each one starts.
+#[derive(Debug, Default, Clone)]
+pub struct Overlay {
+    /// The objects' bytes.
+    pub data: Vec<u8>,
+    /// Each object and the offset in `data` where it starts.
+    pub objects: Vec<(ObjectIdentifier, usize)>,
+}
+
+#[derive(Debug)]
+struct OverlayRepr {
+    data: Vec<u8>,
+    map: FxHashMap<ObjectIdentifier, usize>,
+}
+
 /// An xref table.
 #[derive(Debug, Clone)]
 pub struct XRef(Inner);
@@ -250,6 +266,7 @@ impl XRef {
             metadata: Arc::new(Metadata::default()),
             trailer_data,
             password: password.to_vec(),
+            overlay: None,
         })));
 
         // We read the trailer twice, once to determine the encryption used and then a second
@@ -339,6 +356,29 @@ impl XRef {
 
     pub(crate) fn dummy() -> &'static Self {
         &DUMMY_XREF
+    }
+
+    /// This table with `overlay`'s objects in place of (or beside) the file's. The file's
+    /// bytes, entries and decoded object streams are shared, not copied. The catalog may be one
+    /// of the objects, so the page tree and layers are looked up again.
+    pub(crate) fn with_overlay(&self, overlay: Overlay) -> Option<XRef> {
+        let Inner::Some(r) = &self.0 else { return None };
+        let mut repr = SomeRepr::clone(r);
+        repr.overlay = Some(Arc::new(OverlayRepr { data: overlay.data, map: overlay.objects.into_iter().collect() }));
+        let mut xref = XRef(Inner::Some(Arc::new(repr)));
+        let (pages_ref, has_ocgs, version) = {
+            let root = xref.get::<Dict<'_>>(xref.root_id())?;
+            let pages: ObjectIdentifier = root.get_ref(PAGES)?.into();
+            let version = root.get::<Name<'_>>(VERSION).and_then(|v| PdfVersion::from_bytes(v.deref()));
+            (pages, root.get::<Dict<'_>>(OCPROPERTIES).is_some(), version)
+        };
+        if let Inner::Some(r) = &mut xref.0 {
+            let m = Arc::make_mut(r);
+            m.trailer_data.pages_ref = pages_ref;
+            m.trailer_data.version = version.or(m.trailer_data.version);
+            m.has_ocgs = has_ocgs;
+        }
+        Some(xref)
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -488,6 +528,20 @@ impl XRef {
         let Inner::Some(repr) = &self.0 else {
             return None;
         };
+
+        if let Some(o) = &repr.overlay
+            && let Some(&offset) = o.map.get(&id)
+        {
+            let mut r = Reader::new(&o.data);
+            let mut ctx = ctx.clone();
+            ctx.set_obj_number(id);
+            ctx.set_in_content_stream(false);
+            // Overlay objects are written in the clear: read them as objects of an object
+            // stream are, which aren't decrypted one by one.
+            ctx.set_in_object_stream(true);
+            r.jump(offset);
+            return r.read_with_context::<IndirectObject<T>>(&ctx).filter(|obj| obj.id() == &id).map(|obj| obj.get());
+        }
 
         // The flag must describe the map this entry came from.
         let (entry, was_repaired) = {
@@ -645,6 +699,7 @@ struct SomeRepr {
     has_ocgs: bool,
     password: Vec<u8>,
     trailer_data: TrailerData,
+    overlay: Option<Arc<OverlayRepr>>,
 }
 
 #[derive(Debug, Clone)]

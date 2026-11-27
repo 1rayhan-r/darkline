@@ -15,7 +15,7 @@ def call(path, iface, method, args=None, rtype=None):
 (session,) = call("/org/gnome/Mutter/RemoteDesktop", "org.gnome.Mutter.RemoteDesktop", "CreateSession", None, "(o)").unpack()
 S = "org.gnome.Mutter.RemoteDesktop.Session"
 call(session, S, "Start")
-KEYSYMS = {"Return": 0xff0d, "Escape": 0xff1b, "ctrl": 0xffe3, "slash": 0x2f, "Tab": 0xff09, "F4": 0xffc1}
+KEYSYMS = {"Return": 0xff0d, "Escape": 0xff1b, "ctrl": 0xffe3, "slash": 0x2f, "Tab": 0xff09, "F4": 0xffc1, "BackSpace": 0xff08}
 def sym(ch): return KEYSYMS.get(ch) or ord(ch)
 def tap(k, delay=0.02):
     call(session, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (k, True))); time.sleep(delay)

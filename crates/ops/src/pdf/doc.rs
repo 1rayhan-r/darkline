@@ -35,6 +35,8 @@ pub struct State {
     pub removes_data: Vec<String>,
 }
 
+/// Cloning is cheap: sources are shared, the overlay holds only what changed.
+#[derive(Clone)]
 pub struct EditDoc {
     pub(crate) sources: Vec<Arc<Source>>,
     history: Vec<Op>,
@@ -846,12 +848,17 @@ fn inflate(b: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Drop a Crypt filter (the output is decrypted or encrypted as a whole) and its parameters.
+/// Other filter arrays stay as they are: a one-entry array whose parameters are an array too
+/// must not become a name, or readers lose the parameters (a PNG predictor, garbling images).
 fn strip_crypt_filter(d: &mut Dict) {
     if let Some(Obj::Array(a)) = d.get_mut(b"Filter") {
-        a.retain(|f| f.as_name() != Some(b"Crypt"));
-        if a.len() == 1 {
-            let only = a[0].clone();
-            d.set("Filter", only);
+        let Some(i) = a.iter().position(|f| f.as_name() == Some(b"Crypt")) else { return };
+        a.remove(i);
+        if let Some(Obj::Array(p)) = d.get_mut(b"DecodeParms")
+            && i < p.len()
+        {
+            p.remove(i);
         }
     } else if d.name(b"Filter") == Some(b"Crypt") {
         d.remove(b"Filter");

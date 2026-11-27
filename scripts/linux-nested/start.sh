@@ -18,6 +18,9 @@ experimental-features=['scale-monitor-framebuffer']
 
 [org/gnome/desktop/notifications]
 show-banners=false
+
+[org/gnome/desktop/interface]
+enable-hot-corners=false
 EOF
 export XDG_CONFIG_HOME=$ROOT/cfg XDG_RUNTIME_DIR=$ROOT/rt GSETTINGS_BACKEND=keyfile
 unset WAYLAND_DISPLAY DISPLAY

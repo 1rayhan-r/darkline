@@ -148,6 +148,18 @@ impl Document {
         Ok(Self::from_backend(Box::new(HayroBackend::open(Bytes::Owned(bytes), password)?)))
     }
 
+    /// This document with an edit's objects in place of (or beside) its own (`reader-ops`'s
+    /// `EditDoc::overlay`), for showing the edit without writing the file. The file's bytes and
+    /// parsed structure are shared; text, OCR and rendered pages start afresh (it is another
+    /// document, with its own `id`). Previews of further edits are made from the original
+    /// document, not from a preview.
+    pub fn with_overlay(&self, overlay: crate::backend::Overlay) -> Result<Self> {
+        let backend = self.inner.backend.with_overlay(overlay).ok_or_else(|| Error::new(ErrorKind::Unsupported, format!("the {} engine can't show edits", self.engine())))??;
+        let mut doc = Self::from_backend(backend);
+        Arc::get_mut(&mut doc.inner).expect("fresh").path = self.inner.path.clone();
+        Ok(doc)
+    }
+
     /// Wrap any backend.
     pub fn from_backend(backend: Box<dyn Backend>) -> Self {
         use std::sync::atomic::{AtomicU64, Ordering};

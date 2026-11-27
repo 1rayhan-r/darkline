@@ -125,6 +125,11 @@ pub fn sync(s: &mut App) -> bool {
     crate::launch::mark("app.sync.first");
     let (vw, vh) = (s.viewport[0], s.viewport[1]);
     let scale = s.scale;
+    // Sidebar thumbnails, after the view's own work.
+    let mut thumbs = Vec::new();
+    if let Some(doc) = s.tab().and_then(|t| t.doc.clone()) {
+        crate::edit::pages::jobs(s, &doc, &mut thumbs);
+    }
     let Some(tab) = s.tabs.get_mut(s.active) else { return false };
     let Some(doc) = tab.doc.clone() else { return false };
     if vw <= 0.0 || tab.layout.len() == 0 {
@@ -132,7 +137,7 @@ pub fn sync(s: &mut App) -> bool {
     }
     let id = doc.id();
     let rs = tab.layout.zoom * scale;
-    let Plan { jobs, show, tiles, vis } = match &s.gpu {
+    let Plan { mut jobs, show, tiles, vis } = match &s.gpu {
         Some(g) => {
             // Scenes for what's on screen, then the pages next to it.
             let l = &tab.layout;
@@ -143,6 +148,7 @@ pub fn sync(s: &mut App) -> bool {
         }
         None => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
     };
+    jobs.extend(thumbs);
     s.renderer.want(jobs);
     if s.headless && !s.bench {
         // A snapshot shows finished pages: wait for this view's work.
@@ -284,6 +290,7 @@ pub fn sync(s: &mut App) -> bool {
         tab.apply_scroll([vw, vh], scale);
         changed = true;
     }
+    changed |= crate::edit::pages::sync(s, &doc);
     changed
 }
 
