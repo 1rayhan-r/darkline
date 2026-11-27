@@ -1,0 +1,459 @@
+//! Stamps (a watermark across the page, or a stamp at an edge) and page or Bates numbers, in a
+//! rune-kit `Dialog` with a live preview of the page they'd change: the edit applied to a copy
+//! of the document (cheap: the copy shares the file) and the page drawn small on a worker that
+//! always takes the newest request, so dragging a slider or typing never waits for a render.
+//! Applying is one `Op::Stamp`, undone like any edit.
+
+use crate::app::App;
+use reader_core::{CancelToken, Document, RenderRequest};
+use reader_ops::edit::{Anchor, EditDoc, Numbering, Op, StampFont, StampSpec, number_labels, stamp_labels};
+use rune::{Color, El, Pixels, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Dialog, Field, Kit, SegmentedControl, Slider, TextInput};
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Stamp,
+    Number,
+}
+
+pub struct State {
+    pub open: Option<Kind>,
+    pub text: TextEdit,
+    pub watermark: bool,
+    /// 0..9, top-left to bottom-right.
+    pub anchor: usize,
+    pub size: f32,
+    pub color: usize,
+    pub opacity: f32,
+    pub selected_only: bool,
+    pub bates: bool,
+    pub format: usize,
+    pub start: TextEdit,
+    pub prefix: TextEdit,
+    pub digits: TextEdit,
+    job: u64,
+    jobs: Option<Sender<Job>>,
+    rx: Option<Receiver<(u64, Rendered)>>,
+    pub preview: Option<(Pixels, f32, f32)>,
+    pub error: Option<String>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            open: None,
+            text: TextEdit::new("CONFIDENTIAL"),
+            watermark: true,
+            anchor: 2,
+            size: 72.0,
+            color: 5,
+            opacity: 0.25,
+            selected_only: false,
+            bates: false,
+            format: 0,
+            start: TextEdit::new("1"),
+            prefix: TextEdit::new(""),
+            digits: TextEdit::new("6"),
+            job: 0,
+            jobs: None,
+            rx: None,
+            preview: None,
+            error: None,
+        }
+    }
+}
+
+/// A preview's pixels (width, height, RGBA), or why it couldn't be drawn.
+type Rendered = Result<(u32, u32, Vec<u8>), String>;
+
+struct Job {
+    job: u64,
+    doc: EditDoc,
+    base: Document,
+    page: usize,
+    items: Vec<(usize, String)>,
+    spec: StampSpec,
+    scale: f32,
+}
+
+const ANCHORS: [(Anchor, &str); 9] = [
+    (Anchor::TopLeft, "Top left"),
+    (Anchor::Top, "Top"),
+    (Anchor::TopRight, "Top right"),
+    (Anchor::Left, "Left"),
+    (Anchor::Center, "Centre"),
+    (Anchor::Right, "Right"),
+    (Anchor::BottomLeft, "Bottom left"),
+    (Anchor::Bottom, "Bottom"),
+    (Anchor::BottomRight, "Bottom right"),
+];
+const FORMATS: [(&str, &str); 4] = [("1", "{n}"), ("Page 1", "Page {n}"), ("1 of 9", "{n} of {pages}"), ("1 / 9", "{n} / {pages}")];
+/// The preview's box, in points.
+const PREVIEW: [f32; 2] = [232.0, 300.0];
+
+pub fn open(s: &mut App, kind: Kind) {
+    if s.tab().is_none_or(|t| t.doc.is_none()) || super::editor(s).is_none() {
+        return;
+    }
+    let selected = s.tab().is_some_and(|t| !t.edit.selected.is_empty() && t.edit.selected.len() < t.layout.len() && super::pages::open(s));
+    let st = &mut s.edit.st;
+    if st.open != Some(kind) {
+        // Each opens with its own defaults for what they share.
+        match kind {
+            Kind::Stamp => {
+                (st.size, st.opacity) = if st.watermark { (72.0, 0.25) } else { (36.0, 0.6) };
+                st.color = if st.watermark { 5 } else { 4 };
+            }
+            Kind::Number => {
+                st.size = 10.0;
+                st.anchor = if st.bates { 8 } else { 7 };
+            }
+        }
+    }
+    st.open = Some(kind);
+    st.selected_only = selected;
+    s.popup = None;
+    let st = &mut s.edit.st;
+    st.error = None;
+    st.preview = None;
+    let (jobs, rx) = worker();
+    st.jobs = Some(jobs);
+    st.rx = Some(rx);
+    refresh(s);
+}
+
+fn close(s: &mut App) {
+    let st = &mut s.edit.st;
+    st.open = None;
+    // The worker ends with its channel.
+    st.jobs = None;
+    st.rx = None;
+    st.preview = None;
+}
+
+/// The preview worker: renders the newest job, dropping the ones it hasn't started.
+fn worker() -> (Sender<Job>, Receiver<(u64, Rendered)>) {
+    let (jobs, inbox) = channel::<Job>();
+    let (out, rx) = channel();
+    std::thread::Builder::new()
+        .name("stamp-preview".into())
+        .spawn(move || {
+            while let Ok(mut job) = inbox.recv() {
+                while let Ok(newer) = inbox.try_recv() {
+                    job = newer;
+                }
+                let id = job.job;
+                if out.send((id, render(job))).is_err() {
+                    break;
+                }
+                crate::boot::wake();
+            }
+        })
+        .expect("spawn preview");
+    (jobs, rx)
+}
+
+fn render(job: Job) -> Rendered {
+    let mut d = job.doc;
+    if !job.items.is_empty() {
+        d.apply(Op::Stamp { items: job.items, spec: job.spec }).map_err(|e| e.to_string())?;
+    }
+    let doc = d.overlay().and_then(|o| job.base.with_overlay(o)).map_err(|e| e.to_string())?;
+    let b = doc.render(&RenderRequest::page(job.page, job.scale), &CancelToken::new()).map_err(|e| e.to_string())?;
+    Ok((b.width, b.height, b.data))
+}
+
+/// The pages the edit goes on.
+fn targets(s: &App) -> Vec<usize> {
+    let Some(tab) = s.tab() else { return vec![] };
+    if s.edit.st.selected_only && !tab.edit.selected.is_empty() {
+        return tab.edit.selected.iter().copied().collect();
+    }
+    (0..tab.layout.len()).collect()
+}
+
+fn rgb(c: Color) -> [f64; 3] {
+    [c.r as f64, c.g as f64, c.b as f64]
+}
+
+fn spec(s: &App) -> StampSpec {
+    let st = &s.edit.st;
+    let (font, anchor, rotate, color, opacity) = match st.open {
+        Some(Kind::Number) => (StampFont::Helvetica, ANCHORS[st.anchor].0, 0.0, [0.0; 3], 1.0),
+        _ if st.watermark => (StampFont::HelveticaBold, Anchor::Center, 45.0, rgb(super::markup::color(st.color, false)), st.opacity as f64),
+        _ => (StampFont::HelveticaBold, ANCHORS[st.anchor].0, 0.0, rgb(super::markup::color(st.color, false)), st.opacity as f64),
+    };
+    StampSpec { font, size: st.size as f64, color, opacity, rotate, anchor, margin: 28.0, offset: (0.0, 0.0), under: false }
+}
+
+fn number(t: &TextEdit) -> Option<u64> {
+    t.text.trim().parse().ok()
+}
+
+/// What goes on each target page, or why nothing can.
+fn items(s: &App) -> Result<Vec<(usize, String)>, &'static str> {
+    let st = &s.edit.st;
+    let Some(tab) = s.tab() else { return Err("") };
+    let pages = targets(s);
+    let n = tab.layout.len();
+    match st.open {
+        Some(Kind::Number) => {
+            let start = number(&st.start).ok_or("Start at takes a whole number.")?;
+            let bates = if st.bates {
+                let digits = number(&st.digits).filter(|d| (1..=12).contains(d)).ok_or("Digits takes 1 to 12.")? as usize;
+                Some((st.prefix.text.trim().to_string(), digits))
+            } else {
+                None
+            };
+            let format = if st.bates { "{n}" } else { FORMATS[st.format].1 };
+            Ok(number_labels(&Numbering { format: format.into(), start, bates }, &pages, n))
+        }
+        _ => {
+            let t = st.text.text.trim();
+            if t.is_empty() {
+                return Err("Type the stamp's text.");
+            }
+            let file = tab.path.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            Ok(stamp_labels(t, &pages, n, &file))
+        }
+    }
+}
+
+/// Ask for a new preview of the page in view (or the first page the edit goes on).
+fn refresh(s: &mut App) {
+    let pages = targets(s);
+    let (viewport, scale) = (s.viewport, s.scale);
+    let Some(tab) = s.tab() else { return };
+    let here = tab.current_page(viewport);
+    let page = if pages.contains(&here) { here } else { pages.first().copied().unwrap_or(0) };
+    let Some(size) = tab.layout.sizes.get(page).copied() else { return };
+    let items: Vec<(usize, String)> = items(s).unwrap_or_default().into_iter().filter(|(p, _)| *p == page).collect();
+    let spec = spec(s);
+    let Some(ed) = super::editor(s) else { return };
+    let (doc, base) = (ed.doc.clone(), ed.base.clone());
+    let fit = (PREVIEW[0] / size.w).min(PREVIEW[1] / size.h);
+    let st = &mut s.edit.st;
+    st.job += 1;
+    st.error = None;
+    if let Some(jobs) = &st.jobs {
+        let _ = jobs.send(Job { job: st.job, doc, base, page, items, spec, scale: fit * scale.max(1.0) });
+    }
+}
+
+/// The preview worker's results. True when the dialog changed.
+pub fn poll(s: &mut App) -> bool {
+    let scale = s.scale.max(1.0);
+    let st = &mut s.edit.st;
+    let Some(rx) = &st.rx else { return false };
+    let mut changed = false;
+    while let Ok((job, r)) = rx.try_recv() {
+        match r {
+            Ok((w, h, data)) => {
+                // An older one still beats an empty box; the newest replaces it.
+                if job == st.job || st.preview.is_none() {
+                    let px = Pixels::new();
+                    px.set(w, h, data);
+                    st.preview = Some((px, w as f32 / scale, h as f32 / scale));
+                    changed = true;
+                }
+            }
+            Err(e) if job == st.job => {
+                st.error = Some(e);
+                changed = true;
+            }
+            Err(_) => {}
+        }
+    }
+    changed
+}
+
+fn apply(s: &mut App) {
+    let Ok(items) = items(s) else { return };
+    let spec = spec(s);
+    close(s);
+    super::apply(s, Op::Stamp { items, spec });
+}
+
+// ---- The dialog ----
+
+/// Where on the page: a small sheet of paper with a spot for each of the nine places.
+fn grid(s: &App, k: &Kit) -> El {
+    let paper = crate::chrome::kit(false);
+    let mut g = col().key("stamp-position").role("radiogroup").label("Position").size(64.0, 80.0).padding(6.0).justify_between().radius(4.0).fill(paper.c.bg_base).border(1.0, k.c.border_base);
+    for r in 0..3 {
+        let mut line = row().w_full().justify_between();
+        for c in 0..3 {
+            let i = r * 3 + c;
+            let on = s.edit.st.anchor == i;
+            let dot = el().size(10.0, 10.0).radius(5.0).fill(if on { k.c.border_focus } else { paper.c.border_base });
+            line = line.child(
+                el().key(format!("stamp-at-{i}"))
+                    .role("radio")
+                    .label(ANCHORS[i].1)
+                    .help(ANCHORS[i].1)
+                    .checked(on)
+                    .size(16.0, 16.0)
+                    .center()
+                    .cursor(rune::Cursor::Pointer)
+                    .child(dot)
+                    .on_press(move |s: &mut App| {
+                        s.edit.st.anchor = i;
+                        refresh(s);
+                    }),
+            );
+        }
+        g = g.child(line);
+    }
+    g
+}
+
+fn swatches(s: &App, k: &Kit) -> El {
+    row().gap(6.0).role("radiogroup").label("Colour").children((0..super::markup::COLORS.len()).map(|i| {
+        let on = i == s.edit.st.color;
+        let ring = if on { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
+        let name = super::markup::COLORS[i].0;
+        el().key(format!("stamp-color-{i}"))
+            .role("radio")
+            .label(name)
+            .help(name)
+            .checked(on)
+            .padding(2.0)
+            .radius(12.0)
+            .border(2.0, ring)
+            .child(super::markup::swatch(super::markup::color(i, false), 16.0, k))
+            .on_press(move |s: &mut App| {
+                s.edit.st.color = i;
+                refresh(s);
+            })
+    }))
+}
+
+/// A labelled slider with its value shown beside the label; fractions step by 5%, the rest by 1.
+fn slider(key: &str, label: &str, value: f32, range: std::ops::RangeInclusive<f32>, shown: String, set: fn(&mut App, f32), k: &Kit) -> El {
+    let step = if *range.end() <= 1.0 { 0.05 } else { 1.0 };
+    let head = row().w_full().justify_between().child(text(label.to_string()).font(k.ty.ui_medium).color(k.c.text_base)).child(text(shown.clone()).font(k.ty.ui).color(k.c.text_muted));
+    let s = Slider::new(key, value)
+        .range(range)
+        .step(step)
+        .label(label)
+        .hide_label()
+        .value_text(shown)
+        .width(296.0)
+        .on_change(move |s: &mut App, v, _done| {
+            set(s, v);
+            refresh(s);
+        })
+        .build(k);
+    col().w_full().gap(6.0).child(head).child(s)
+}
+
+fn input(edit: &TextEdit, key: &str, label: &str, pick: fn(&mut App) -> &mut TextEdit, invalid: bool, k: &Kit) -> El {
+    TextInput::new(edit).label(label).width(None).invalid(invalid).on_edit(pick).on_change(|s: &mut App, _tx: &mut Tx| refresh(s)).on_submit(|s: &mut App, _tx: &mut Tx| apply(s)).build(k).key(key.to_string())
+}
+
+fn controls(s: &App, k: &Kit) -> El {
+    let st = &s.edit.st;
+    let mut c = col().w(296.0).gap(14.0);
+    match st.open {
+        Some(Kind::Number) => {
+            let style = SegmentedControl::new(&["Page Numbers", "Bates"], Some(st.bates as usize)).width(Some(296.0)).label("Style").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                s.edit.st.bates = i == 1;
+                s.edit.st.anchor = if i == 1 { 8 } else { 7 };
+                refresh(s);
+            });
+            c = c.child(style.build(k).key("number-style"));
+            if st.bates {
+                c = c.child(Field::new().label("Prefix").control(input(&st.prefix, "number-prefix", "Prefix", |s| &mut s.edit.st.prefix, false, k)).build(k));
+                c = c.child(
+                    row()
+                        .w_full()
+                        .gap(12.0)
+                        .child(col().grow(1.0).child(Field::new().label("Start at").control(input(&st.start, "number-start", "Start at", |s| &mut s.edit.st.start, number(&st.start).is_none(), k)).build(k)))
+                        .child(col().grow(1.0).child(Field::new().label("Digits").control(input(&st.digits, "number-digits", "Digits", |s| &mut s.edit.st.digits, number(&st.digits).is_none_or(|d| !(1..=12).contains(&d)), k)).build(k))),
+                );
+            } else {
+                let labels: Vec<&str> = FORMATS.iter().map(|f| f.0).collect();
+                let format = SegmentedControl::new(&labels, Some(st.format)).width(Some(296.0)).label("Format").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                    s.edit.st.format = i;
+                    refresh(s);
+                });
+                c = c.child(Field::new().label("Format").control(format.build(k).key("number-format")).build(k));
+                c = c.child(Field::new().label("Start at").control(input(&st.start, "number-start", "Start at", |s| &mut s.edit.st.start, number(&st.start).is_none(), k)).build(k));
+            }
+            c = c.child(Field::new().label("Position").control(grid(s, k)).build(k));
+            c = c.child(slider("number-size", "Size", st.size, 6.0..=24.0, format!("{:.0} pt", st.size), |s, v| s.edit.st.size = v, k));
+        }
+        _ => {
+            let style = SegmentedControl::new(&["Watermark", "Stamp"], Some(!st.watermark as usize)).width(Some(296.0)).label("Style").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                let st = &mut s.edit.st;
+                if st.watermark != (i == 0) {
+                    st.watermark = i == 0;
+                    (st.size, st.opacity, st.color) = if st.watermark { (72.0, 0.25, 5) } else { (36.0, 0.6, 4) };
+                }
+                refresh(s);
+            });
+            c = c.child(style.build(k).key("stamp-style"));
+            c = c.child(
+                col()
+                    .w_full()
+                    .gap(6.0)
+                    .child(Field::new().label("Text").control(input(&st.text, "stamp-text", "Text", |s| &mut s.edit.st.text, st.text.text.trim().is_empty(), k)).build(k))
+                    .child(text("{page}, {pages} and {file} are filled in.").font(k.ty.small).color(k.c.text_muted)),
+            );
+            if !st.watermark {
+                c = c.child(Field::new().label("Position").control(grid(s, k)).build(k));
+            }
+            c = c.child(Field::new().label("Colour").control(swatches(s, k)).build(k));
+            c = c.child(slider("stamp-size", "Size", st.size, 12.0..=144.0, format!("{:.0} pt", st.size), |s, v| s.edit.st.size = v, k));
+            c = c.child(slider("stamp-opacity", "Opacity", st.opacity, 0.1..=1.0, format!("{:.0}%", st.opacity * 100.0), |s, v| s.edit.st.opacity = v, k));
+        }
+    }
+    // Which pages, when some are selected in the sidebar.
+    if let Some(tab) = s.tab()
+        && !tab.edit.selected.is_empty()
+        && tab.edit.selected.len() < tab.layout.len()
+        && super::pages::open(s)
+    {
+        let n = tab.edit.selected.len();
+        let selected = if n == 1 { "Selected Page".to_string() } else { format!("{n} Selected Pages") };
+        let pick = SegmentedControl::new(&["All Pages".to_string(), selected], Some(st.selected_only as usize)).width(Some(296.0)).label("Pages").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+            s.edit.st.selected_only = i == 1;
+            refresh(s);
+        });
+        c = c.child(Field::new().label("Pages").control(pick.build(k).key("stamp-pages")).build(k));
+    }
+    c
+}
+
+fn preview(s: &App, k: &Kit) -> El {
+    let frame = col().key("stamp-preview").w(PREVIEW[0]).h(PREVIEW[1]).center();
+    match &s.edit.st.preview {
+        // On paper in both modes, the page's own edge.
+        Some((px, w, h)) => frame.child(el().key("stamp-preview-page").size(*w, *h).pixels(px).border(1.0, k.c.border_base).label("Preview")),
+        None => frame.child(text("Preview").font(k.ty.small).color(k.c.text_muted)),
+    }
+}
+
+pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    let Some(kind) = s.edit.st.open else { return };
+    let (title, desc, ok) = match kind {
+        Kind::Number => ("Number Pages", "Page numbers, or Bates numbers for legal productions, drawn on the pages.", "Number Pages"),
+        Kind::Stamp => ("Stamp", "A watermark across the pages, or a stamp at an edge.", "Add Stamp"),
+    };
+    let n = targets(s).len();
+    let why = items(s).err();
+    let mut foot = row().w_full().padding(16.0).gap(8.0).center_y();
+    let note = match (&s.edit.st.error, why) {
+        (Some(e), _) => e.clone(),
+        (None, Some(w)) => w.to_string(),
+        (None, None) if n == 1 => "On 1 page.".into(),
+        (None, None) => format!("On {n} pages."),
+    };
+    foot = foot
+        .child(text(note).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0).key("stamp-note"))
+        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("stamp-cancel"))
+        .child(Button::new(ok).disabled(why.is_some()).on_press(apply).build(k).key("stamp-ok"));
+    let body = row().w_full().px(16.0).gap(20.0).items_start().child(controls(s, k)).child(preview(s, k));
+    Dialog::new("stamps", title).description(desc).width(600.0).fit().open(true).on_close(close).child(body).child(foot).build(k, layer);
+}

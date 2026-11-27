@@ -120,7 +120,7 @@ pub fn open(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f3
 pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f32; 2], f32)>, renderer: Arc<PageRenderer>, tx: Sender<Opened>) {
     let t0 = Instant::now();
     crate::launch::mark("doc.open.begin");
-    let result = Document::open(&path);
+    let result = Document::open_with_password(&path, crate::edit::document::password(&path).as_deref());
     crate::launch::mark("doc.open.done");
     let ms = t0.elapsed().as_secs_f32() * 1000.0;
     let doc = result.as_ref().ok().cloned();

@@ -63,6 +63,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     }
     edit::markup::layers(s, k, &mut layer);
     edit::redact::dialog(s, k, &mut layer);
+    edit::dialogs(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
     launch::mark("app.view.built");
     rune_kit::root(root, layer)

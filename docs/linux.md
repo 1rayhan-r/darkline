@@ -59,5 +59,9 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   pointer: check boxes clicked on and off, a text field opened and left, Save from the question
   closing asks, the values read back by the CLI's `forms`, the original bytes kept (an update),
   `qpdf --check`, the file reopened; screenshots in `out/forms/`.
+- `scripts/linux-nested/document.sh [scale]`: the page's right-click menu with the document
+  items, and an encrypted file asking for its password (a wrong one refused, the right one
+  opening it), replayed by the app (`--window-script`); screenshots in `out/document/`. Picking
+  from pop-up menus doesn't work in the nested session, so the dialogs are checked headless.
 - `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
   readers) run on Linux.

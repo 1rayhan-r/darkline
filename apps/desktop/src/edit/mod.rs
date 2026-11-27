@@ -3,10 +3,12 @@
 //! the tab shows them through a preview, the original document with the edits' objects in place
 //! (`Document::with_overlay`), so nothing is written until the user saves.
 
+pub mod document;
 pub mod forms;
 pub mod markup;
 pub mod pages;
 pub mod redact;
+pub mod stamps;
 
 use crate::app::App;
 use crate::layout::Layout;
@@ -91,6 +93,22 @@ pub struct Edit {
     pub rd: redact::State,
     /// The form field being filled.
     pub fm: forms::State,
+    /// Compress, passwords, properties.
+    pub dc: document::State,
+    /// Stamps and page numbers.
+    pub st: stamps::State,
+}
+
+/// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view
+/// changed.
+pub fn poll(s: &mut App) -> bool {
+    document::poll(s) | stamps::poll(s)
+}
+
+/// The document dialogs, over everything else.
+pub fn dialogs(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    stamps::layers(s, k, layer);
+    document::layers(s, k, layer);
 }
 
 // ---- The sidebar ----
@@ -198,7 +216,7 @@ fn editor(s: &mut App) -> Option<&mut Editor> {
     let tab = s.tabs.get_mut(s.active)?;
     if tab.edit.editor.is_none() {
         let base = tab.doc.clone()?;
-        let doc = match open_bytes(&tab.path).and_then(|b| edit::open(b, None, Some(&tab.path))) {
+        let doc = match open_bytes(&tab.path).and_then(|b| edit::open(b, document::password(&tab.path).as_deref(), Some(&tab.path))) {
             Ok(d) => d,
             Err(e) => {
                 s.edit.error = Some(format!("Can't edit {}: {e}", tab.title));
@@ -512,13 +530,14 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = dir.join(format!(".{name}.redacted-{}.pdf", std::process::id()));
-    let o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
+    let mut o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
+    document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
     let res = (|| {
         let report = doc.save(&tmp, false, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
         if report.mode != "rewrite" {
             return Err(format!("Not saved: {} would have been appended to, not rewritten", path.display()));
         }
-        let check = Document::open(&tmp).map_err(|e| format!("Not saved: the result doesn't open ({e})"))?;
+        let check = Document::open_with_password(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(|e| format!("Not saved: the result doesn't open ({e})"))?;
         if check.page_count() != doc.page_count() {
             return Err(format!("Not saved: the result has {} pages instead of {}", check.page_count(), doc.page_count()));
         }
@@ -545,9 +564,10 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit:
     if doc.history().iter().any(|o| matches!(o, Op::Redact { .. })) {
         return write_redacted(doc, path, in_place, &redactions(doc));
     }
-    let o = SaveOptions { new_file: !in_place, ..Default::default() };
+    let mut o = SaveOptions { new_file: !in_place, ..Default::default() };
+    document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
     let report = doc.save(path, in_place, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
-    match Document::open(path) {
+    match Document::open_with_password(path, o.encrypt.as_ref().map(|e| e.user_password.as_str())) {
         Ok(d) if d.page_count() == doc.page_count() => Ok(report),
         Ok(d) => Err(format!("{} was written but has {} pages instead of {}", path.display(), d.page_count(), doc.page_count())),
         Err(e) => Err(format!("{} was written but doesn't open: {e}", path.display())),
@@ -596,7 +616,7 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
 
 /// Show the file just saved: same pages, so everything rendered stays; the history starts again.
 fn reopen(s: &mut App, i: usize, path: PathBuf) {
-    let Ok(doc) = Document::open(&path) else { return };
+    let Ok(doc) = Document::open_with_password(&path, document::password(&path).as_deref()) else { return };
     s.edit.mk.picked = None;
     let tab = &mut s.tabs[i];
     tab.edit.editor = None;

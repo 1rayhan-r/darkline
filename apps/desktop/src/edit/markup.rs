@@ -29,7 +29,7 @@ pub enum Tool {
 }
 
 /// The six colours: the theme's light scales, since annotations sit on paper in both modes.
-const COLORS: [(&str, &str); 6] = [("Yellow", "solaris"), ("Green", "apple"), ("Blue", "blue"), ("Purple", "lilac"), ("Red", "ember"), ("Black", "ink")];
+pub(super) const COLORS: [(&str, &str); 6] = [("Yellow", "solaris"), ("Green", "apple"), ("Blue", "blue"), ("Purple", "lilac"), ("Red", "ember"), ("Black", "ink")];
 /// Ink, rectangles and arrows, in points.
 const WIDTH: f64 = 2.0;
 /// Highlights are the colour's step 9 at this opacity (as search hits); the rest step 11, opaque.
@@ -53,7 +53,7 @@ pub struct State {
     note_open: bool,
 }
 
-fn color(i: usize, highlight: bool) -> Color {
+pub(super) fn color(i: usize, highlight: bool) -> Color {
     rune_theme_opencode::scale(COLORS[i % COLORS.len()].1, false, if highlight { 9 } else { 11 })
 }
 
@@ -84,6 +84,7 @@ pub fn button(s: &App, k: &Kit) -> El {
         .on_press(toggle)
         .build(k)
         .key("markup")
+        .preserve_focus_on_press(true)
 }
 
 pub fn toggle(s: &mut App) {
@@ -120,9 +121,10 @@ fn tool_button(s: &App, k: &Kit, t: Tool, glyph: &'static Icon, help: &str, key:
         .on_press(move |s: &mut App| set_tool(s, t))
         .build(k)
         .key(key)
+        .preserve_focus_on_press(true)
 }
 
-fn swatch(c: Color, size: f32, k: &Kit) -> El {
+pub(super) fn swatch(c: Color, size: f32, k: &Kit) -> El {
     el().size(size, size).radius(size / 2.0).fill(c).border(1.0, k.c.border_base)
 }
 
@@ -136,7 +138,8 @@ fn color_popover(s: &App, k: &Kit) -> Popover {
         .help("Colour")
         .on_press(|s: &mut App| s.edit.mk.color_open = !s.edit.mk.color_open)
         .build(k)
-        .key("markup-color");
+        .key("markup-color")
+        .preserve_focus_on_press(true);
     Popover::new("markup-colors").label("Colour").trigger(trigger).open(s.edit.mk.color_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.mk.color_open = false)
 }
 
@@ -165,8 +168,8 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let history = row()
         .gap(2.0)
         .center_y()
-        .child(IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Undo").shortcut(shortcut("Z")).disabled(!can_undo).on_press(super::undo).build(k).key("markup-undo"))
-        .child(IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Redo").shortcut(format!("⇧{}", shortcut("Z"))).disabled(!can_redo).on_press(super::redo).build(k).key("markup-redo"));
+        .child(IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Undo").shortcut(shortcut("Z")).disabled(!can_undo).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true))
+        .child(IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Redo").shortcut(format!("⇧{}", shortcut("Z"))).disabled(!can_redo).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true));
     Some(
         col()
             .key("markup-row")
