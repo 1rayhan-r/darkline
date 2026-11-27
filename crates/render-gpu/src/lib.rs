@@ -164,6 +164,10 @@ impl PageScene {
     pub fn bytes(&self) -> usize {
         self.bytes
     }
+    /// Path segments in the encoding (what the GPU's work buffers scale with).
+    pub fn segments(&self) -> u32 {
+        self.scene.encoding().n_path_segments
+    }
     /// Drawing operations the GPU path couldn't do and left out.
     pub fn dropped(&self) -> usize {
         self.dropped
@@ -277,6 +281,10 @@ impl Renderer {
             // need; a stage that overflowed stops the ones after it counting, so those grow by
             // the same ratio meanwhile.
             let ratio = pairs.iter().map(|(size, used)| *used as f64 / (**size).max(1) as f64).fold(1.0f64, f64::max).clamp(2.0, 4.0);
+            // Stages after the first overflow report nothing; size them from the line count with
+            // generous ratios measured on maps and text (tiles ~2.1x lines, segments ~0.5x, command
+            // list ~0.7x, bins ~0.03x), so a heavy page needs one retry instead of one per stage.
+            let lines = used.lines as f64;
             for (size, used) in pairs {
                 let want = if used as u64 * 4 >= *size as u64 * 3 {
                     used as f64 * 1.5
@@ -287,6 +295,16 @@ impl Renderer {
                 };
                 *size = (want as u64).max(*size as u64).min(max as u64) as u32;
             }
+            let at_least = |size: &mut u32, k: f64, stage_used: u32| {
+                if stage_used == 0 && lines > 0.0 {
+                    *size = ((lines * k) as u64).max(*size as u64).min(max as u64) as u32;
+                }
+            };
+            at_least(&mut s.tile, 2.5, used.tile);
+            at_least(&mut s.seg_counts, 0.6, used.seg_counts);
+            at_least(&mut s.segments, 0.6, used.segments);
+            at_least(&mut s.ptcl, 1.0, used.ptcl);
+            at_least(&mut s.binning, 0.05, used.binning);
             // vello writes segments where path counting reserved seg_counts, without a bounds
             // check of its own: a smaller segments buffer corrupts the frame (or hangs the GPU).
             s.segments = s.segments.max(s.seg_counts);
@@ -324,6 +342,22 @@ impl Renderer {
             }
         }
         fit
+    }
+
+    /// Before drawing new scenes, raise the work buffers to what `segments` path segments
+    /// usually need (measured on maps and text: lines 1.7-2.8x segments, tiles 6-9.4x), so a
+    /// heavy page's first frame doesn't retry. The trim after a complete frame takes back the
+    /// excess.
+    fn presize(&mut self, segments: u64) {
+        let before = self.sizes;
+        let max = self.max_elems as u64;
+        let s = &mut self.sizes;
+        for (size, k) in [(&mut s.lines, 3.0), (&mut s.tile, 10.0), (&mut s.seg_counts, 1.5), (&mut s.segments, 1.5), (&mut s.ptcl, 1.5), (&mut s.binning, 0.15)] {
+            *size = ((segments as f64 * k) as u64).max(*size as u64).min(max) as u32;
+        }
+        if self.work_bytes() > MAX_WORK_BYTES {
+            self.sizes = before;
+        }
     }
 
     /// Size the work buffers at 1.5x what a complete frame used, and let go of the larger ones
@@ -426,6 +460,7 @@ impl Renderer {
     /// [`Renderer::render`], then wait for the GPU and draw again (with larger work
     /// buffers) until the frame is complete.
     pub fn render_complete(&mut self, gpu: &Gpu, target: &wgpu::TextureView, width: u32, height: u32, background: Color, pages: &[Placement<'_>]) -> Result<()> {
+        self.presize(pages.iter().map(|p| p.scene.segments() as u64).sum());
         for _ in 0..RETRIES {
             self.render(gpu, target, width, height, background, pages)?;
             if let Fault::Timeout(n) = self.fault

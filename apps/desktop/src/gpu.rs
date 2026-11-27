@@ -55,15 +55,52 @@ mod imp {
         TileKey::quantize(rs.min(MAX_SCALE)) as f32 / 256.0
     }
 
-    /// Record the display lists of `pages` ahead (at boot, before the window), so their scenes
-    /// only encode when the UI asks.
+    /// Build the scenes of `pages` ahead (at boot, before the window) and hand them to the UI's
+    /// scenes, so the first view already has their GPU slots.
     pub fn prerecord(doc: &Document, pages: std::ops::Range<usize>, rs: f32) {
         let (doc, scale) = (doc.clone(), scene_scale(rs));
         let _ = std::thread::Builder::new().name("gpu-prerecord".into()).spawn(move || {
             for page in pages {
-                let _ = doc.display_list(page, scale, ListOptions::default());
+                let size = doc.page_size(page).map(|s| (s.w, s.h)).unwrap_or((1.0, 1.0));
+                if let Some(list) = doc.display_list(page, scale, ListOptions::default()) {
+                    deliver(doc.id(), page, scale, Arc::new(PageScene::from_list(&list, page, size)));
+                }
             }
         });
+    }
+
+    /// Scenes built before the UI's `Scenes` existed, and the store once it does.
+    struct Early {
+        /// (document, page, scale, scene) built before the store existed.
+        scenes: Vec<(u64, usize, f32, Arc<PageScene>)>,
+        store: Option<std::sync::Weak<(Mutex<State>, Condvar)>>,
+        landed: Option<Arc<AtomicBool>>,
+    }
+
+    static EARLY: Mutex<Early> = Mutex::new(Early { scenes: Vec::new(), store: None, landed: None });
+
+    fn deliver(doc: u64, page: usize, scale: f32, scene: Arc<PageScene>) {
+        let mut early = EARLY.lock().unwrap();
+        match early.store.as_ref().and_then(|w| w.upgrade()) {
+            Some(shared) => {
+                let waker = {
+                    let mut st = shared.0.lock().unwrap();
+                    let e = st.map.entry((doc, page)).or_default();
+                    if e.scene.is_none() {
+                        e.scene = Some(scene);
+                        e.wanted = scale;
+                    }
+                    st.waker.clone()
+                };
+                if let Some(l) = &early.landed {
+                    l.store(true, Ordering::Release);
+                }
+                if let Some(w) = waker {
+                    w();
+                }
+            }
+            None => early.scenes.push((doc, page, scale, scene)),
+        }
     }
 
     /// Whether pages draw on the GPU yet.
@@ -124,6 +161,16 @@ mod imp {
                     .spawn(move || worker(shared, landed, trace))
                     .expect("spawn gpu scene worker");
             }
+            {
+                // Take the scenes boot built, and receive the rest as they finish.
+                let mut early = EARLY.lock().unwrap();
+                let mut st = shared.0.lock().unwrap();
+                for (doc, page, scale, scene) in early.scenes.drain(..) {
+                    st.map.insert((doc, page), Entry { scene: Some(scene), wanted: scale, ..Default::default() });
+                }
+                early.store = Some(Arc::downgrade(&shared));
+                early.landed = Some(landed.clone());
+            }
             Some(Self { shared, landed, trace, ready: std::sync::atomic::AtomicU8::new(UNDECIDED) })
         }
 
@@ -179,9 +226,10 @@ mod imp {
             cv.notify_all();
         }
 
-        /// The page's scene, when the GPU draws it.
+        /// The page's scene, when the GPU draws it. Before the first frame decides (`UNDECIDED`)
+        /// pages already get their slot, so that frame can draw them once its pipelines are in.
         pub fn get(&self, doc: u64, page: usize) -> Option<Arc<PageScene>> {
-            if FAILED.load(Ordering::Relaxed) || self.ready.load(Ordering::Acquire) != READY {
+            if FAILED.load(Ordering::Relaxed) || self.ready.load(Ordering::Acquire) == CPU_FOR_NOW {
                 return None;
             }
             let st = self.shared.0.lock().unwrap();
@@ -201,7 +249,7 @@ mod imp {
             !st.failed.contains(&doc) && !st.map.get(&(doc, page)).is_some_and(|e| e.cpu_only)
         }
 
-        /// The GPU failed drawing \`docs\`: they draw with CPU tiles from now on.
+        /// The GPU failed drawing `docs`: they draw with CPU tiles from now on.
         pub fn fail(&self, docs: &[u64], why: &str) {
             let waker = {
                 let mut st = self.shared.0.lock().unwrap();

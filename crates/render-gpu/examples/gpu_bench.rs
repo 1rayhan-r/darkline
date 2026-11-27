@@ -25,7 +25,7 @@ fn files(a: &[String]) -> Vec<String> {
     let mut out = vec![];
     let mut i = 2;
     while i < a.len() {
-        if a[i] == "--bitmap-glyphs" || a[i] == "--native" { i += 1; } else if a[i].starts_with("--") { i += 2; } else { out.push(a[i].clone()); i += 1; }
+        if a[i] == "--bitmap-glyphs" || a[i] == "--native" || a[i] == "--gpu-only" { i += 1; } else if a[i].starts_with("--") { i += 2; } else { out.push(a[i].clone()); i += 1; }
     }
     out
 }
@@ -128,6 +128,13 @@ fn profile(a: &[String]) {
         ops = list.ops();
         mb = list.bytes() as f64 / 1048576.0;
         scene_mb = scene.bytes() as f64 / 1048576.0;
+        if runs == 1 {
+            eprintln!("scene segments: {}", scene.segments());
+        }
+        if a.iter().any(|x| x == "--gpu-only") {
+            (rec_cpu.push(0.0), prev.push(0.0), whole.push(0.0));
+            continue;
+        }
         let doc = Document::open(file).expect("open");
         let t = Instant::now();
         let _ = doc.display_list(page, scale, ListOptions { vector_glyphs: false, ..Default::default() });
