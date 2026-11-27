@@ -359,6 +359,18 @@ mod imp {
     /// The renderer and presenter a background thread is compiling.
     type Compiling = std::sync::mpsc::Receiver<reader_core::Result<(Renderer, Presenter)>>;
 
+    /// The pipeline build started on Rune's prewarmed device before the first frame, with the key
+    /// of that device.
+    static PREWARMED: Mutex<Option<(rune::compose::DeviceKey, Compiling)>> = Mutex::new(None);
+
+    /// Start the pipeline build as soon as Rune's prewarmed device exists (`rune::prewarm_gpu_with`,
+    /// ~14 ms after start on macOS), so the first frame finds it done.
+    pub fn prewarm(handle: rune::compose::GpuHandle) {
+        let trace = std::env::var_os(brand::env_var("TRACE")).is_some();
+        let key = handle.key();
+        *PREWARMED.lock().unwrap() = Some((key, build(handle, trace)));
+    }
+
     pub fn compositor(trace: bool) -> Compositor {
         Compositor { trace, ..Default::default() }
     }
@@ -430,11 +442,20 @@ mod imp {
             if self.key != Some(f.device_key()) && !FAILED.load(Ordering::Relaxed) {
                 self.key = Some(f.device_key());
                 self.eng = None;
-                match f.gpu_handle() {
-                    Some(handle) => {
-                        let rx = build(handle, self.trace);
-                        // A valid cache builds them in milliseconds: draw this frame on the GPU.
-                        match rx.recv_timeout(FIRST_WAIT) {
+                // The build started on the prewarmed device, if this frame draws on that device;
+                // else (another device, or the handle was lost) one on this frame's device.
+                let early = PREWARMED.lock().unwrap().take().filter(|(key, _)| *key == f.device_key()).map(|(_, rx)| rx);
+                let start = |f: &rune::Frame<'_, App>| f.gpu_handle().map(|h| build(h, self.trace));
+                let mut rx = early.or_else(|| start(f));
+                // A valid cache builds them in milliseconds: draw this frame on the GPU.
+                let mut first = rx.as_ref().map(|rx| rx.recv_timeout(FIRST_WAIT));
+                if matches!(first, Some(Err(std::sync::mpsc::RecvTimeoutError::Disconnected))) {
+                    rx = start(f);
+                    first = rx.as_ref().map(|rx| rx.recv_timeout(FIRST_WAIT));
+                }
+                match (rx, first) {
+                    (Some(rx), Some(first)) => {
+                        match first {
                             Ok(built) => self.install(gpu(), built, f.rt.state.gpu.as_ref()),
                             Err(_) => {
                                 if self.trace {
@@ -447,7 +468,7 @@ mod imp {
                             }
                         }
                     }
-                    None => self.install(gpu(), Err(reader_core::Error::new(reader_core::ErrorKind::Unsupported, "no GPU handle")), f.rt.state.gpu.as_ref()),
+                    _ => self.install(gpu(), Err(reader_core::Error::new(reader_core::ErrorKind::Unsupported, "no GPU handle")), f.rt.state.gpu.as_ref()),
                 }
                 f.restore_device_callbacks();
             }
@@ -628,6 +649,8 @@ mod imp {
     }
 
     pub fn prerecord(_doc: &Document, _pages: std::ops::Range<usize>, _rs: f32) {}
+
+    pub fn prewarm(_handle: rune::compose::GpuHandle) {}
 
     pub fn effect(_doc: u64, _page: usize) -> El {
         rune::el()

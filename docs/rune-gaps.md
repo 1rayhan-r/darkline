@@ -1,6 +1,6 @@
 # Rune gaps
 
-What the reader needed from Rune (rev `7a7ed14e`; the gpu branch pins `893e8e70` on `embedded-gpu-renderers`) that it doesn't have, and how the app works
+What the reader needed from Rune (rev `7a7ed14e`; the gpu branch pins `e2d2af0c` on `embedded-gpu-renderers`) that it doesn't have, and how the app works
 around it. None of these block v1.
 
 1. **Shown images are copied several times.** A rendered tile is our RGBA buffer, then the
