@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "target" / "perf"
 LOCK = Path("/tmp/ossuary-bench.lock")
+# When the lock was last released: the next hold waits for the machine to have been free this long.
+LAST = Path("/tmp/ossuary-bench.last")
 NAME = re.search(r'pub const NAME: &str = "(.*)";', (ROOT / "apps/desktop/src/brand.rs").read_text()).group(1)
 ENV = NAME.upper()
 CLI_BIN = re.search(r'\[\[bin\]\]\s*name\s*=\s*"([^"]+)"', (ROOT / "apps/cli/Cargo.toml").read_text()).group(1)
@@ -43,7 +45,7 @@ DOCS = {
     "cad":      dict(path="corpus/bench/cad_dod_421-80-08_drawings.pdf", kind="cad", pages="1-4"),
 }
 SUITES = ["startup", "open", "render", "text", "search", "ocr", "cli", "scroll", "zoom", "memory"]
-EXTRA_SUITES = ["readers", "engines", "memory_scenarios", "search_huge"]
+EXTRA_SUITES = ["readers", "engines", "memory_scenarios", "search_huge", "startup_cold", "open_cold", "diag"]
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 FIREFOX = Path("/Applications/Firefox.app/Contents/MacOS/firefox")
 PROFILES = Path(tempfile.gettempdir()) / "reader-bench-profiles"
@@ -166,16 +168,25 @@ def machine_info():
 
 class Quiet:
     """Holds /tmp/ossuary-bench.lock while measuring (other agents pause heavy builds while it
-    exists), for at most max_hold seconds at a time, and waits for an idle CPU before measuring."""
+    exists), for at most max_hold seconds at a time, then leaves the machine free for at least
+    cooldown seconds (recorded in /tmp/ossuary-bench.last, so separate runs respect it too), and
+    waits for an idle CPU before measuring. One hold spans as many suites as fit."""
 
-    def __init__(self, enabled=True, min_idle=85.0, max_wait=300, max_hold=540, cooldown=45):
+    def __init__(self, enabled=True, min_idle=85.0, max_wait=300, max_hold=540, cooldown=600):
         self.enabled, self.min_idle, self.max_wait, self.max_hold, self.cooldown = enabled, min_idle, max_wait, max_hold, cooldown
         self.since = None
         self.windows = []
 
     def acquire(self, why):
-        if not self.enabled:
+        if not self.enabled or self.since is not None:
             return
+        try:
+            free_for = time.time() - float(LAST.read_text().strip())
+        except (FileNotFoundError, ValueError):
+            free_for = 1e9
+        if free_for < self.cooldown:
+            log(f"the machine has been free for {free_for:.0f} s; waiting {self.cooldown - free_for:.0f} s more before taking the lock")
+            time.sleep(self.cooldown - free_for)
         while True:
             try:
                 fd = os.open(LOCK, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
@@ -207,6 +218,7 @@ class Quiet:
             try:
                 if json.loads(LOCK.read_text()).get("pid") == os.getpid():
                     LOCK.unlink()
+                    LAST.write_text(str(time.time()))
             except (FileNotFoundError, json.JSONDecodeError):
                 pass
             self.since = None
@@ -215,8 +227,7 @@ class Quiet:
         """Between repetitions: hand the machine back for a while once the hold is long."""
         if self.enabled and self.since is not None and time.time() - self.since > self.max_hold:
             self.release()
-            log(f"held the lock {self.max_hold}s; releasing for {self.cooldown}s")
-            time.sleep(self.cooldown)
+            log(f"held the lock {self.max_hold}s; leaving the machine free for {self.cooldown}s")
             self.acquire(why)
 
 
@@ -369,6 +380,7 @@ def on_screen(r, event):
 class Recorder:
     def __init__(self):
         self.results = []
+        self.on_add = None
 
     def add(self, suite, case, metric, samples, unit="ms", **extra):
         rec = dict(suite=suite, case=case, metric=metric, unit=unit, samples=[None if s is None else round(s, 3) for s in samples],
@@ -377,6 +389,8 @@ class Recorder:
         s = rec["stats"]
         if s.get("n") and unit != "info":
             log(f"  {suite}/{case}/{metric}: median {s['median']} {unit} p95 {s['p95']} cv {s['cv']} (n={s['n']})")
+        if self.on_add:
+            self.on_add()
         return rec
 
 
@@ -618,7 +632,7 @@ def suite_scroll(R, docs, a, files):
 
 
 def suite_zoom(R, docs, a, files):
-    for case in [c for c in ("paper", "map_usgs", "map_nps", "cad", "scan") if c in docs]:
+    for case in [c for c in ("paper", "map_usgs", "map_nps", "cad", "scan", "map_tisseo", "map_usgs_sim3267", "cad_hastings") if c in docs]:
         d = docs[case]
         steps = 3
         gap = 2.0 if d["kind"] in ("map", "cad") else 1.0
@@ -960,7 +974,7 @@ def suite_search_huge(R, docs, a, files):
     """Search on 2,000-17,000-page documents: core (cold file and warm), per keystroke, the CLI,
     the app (go to the middle, type the query), PDFKit and pdf.js on the same files."""
     alldocs = {**DOCS, **heavy_docs()}
-    names = [d for d in (a.docs.split(",") if a.docs else SEARCH_DOCS) if doc_path(d) and alldocs[d].get("query")]
+    names = [d for d in SEARCH_DOCS if doc_path(d) and alldocs[d].get("query")]
     pdfjs = dict(PDFJS_DIST=str(TOOLS / "pdfjs/node_modules/pdfjs-dist"))
     reps = max(3, a.reps // 3)
     for name in names:
@@ -1068,6 +1082,89 @@ def parse_app_search(lines):
     return per
 
 
+# ---------------------------------------------------------------------------- cold variants, diagnostics
+
+COLD_DOCS = ["paper", "spec1310", "book3120", "map_usgs", "arm_arm", "intel_sdm"]
+
+
+def _cold(suite_fn, name, R, a):
+    cold = Files("cold")
+    sub = {k: v for k, v in {**DOCS, **heavy_docs()}.items() if k in COLD_DOCS and (ROOT / v["path"]).exists()}
+    inner = Recorder()
+    try:
+        suite_fn(inner, sub, a, cold)
+    finally:
+        shutil.rmtree(cold.tmp, ignore_errors=True)
+    for r in inner.results:
+        r["suite"] = name
+        r["cold_resident_share"] = round(statistics.fmean(cold.residency), 4) if cold.residency else None
+        R.results.append(r)
+    if R.on_add:
+        R.on_add()
+
+
+def suite_startup_cold(R, docs, a, files):
+    """Launches on fresh F_NOCACHE copies of the files (see "Cold" in docs/benchmarks.md)."""
+    _cold(suite_startup, "startup_cold", R, a)
+
+
+def suite_open_cold(R, docs, a, files):
+    _cold(suite_open, "open_cold", R, a)
+
+
+def suite_diag(R, docs, a, files):
+    """Evidence for the bottlenecks, kept in out/bench/diag/: frame logs of real scrolls, a Time
+    Profiler trace of a launch and of the slowest core paths, and what the footprint is made of."""
+    D = ROOT / "out/bench/diag"
+    D.mkdir(parents=True, exist_ok=True)
+    sc = window_script(scroll_events(1.5, 2.0, 4200), D / "scroll.json")
+    for name in ("spec1310", "book3120"):
+        dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+        env = app_env(dirs)
+        launch([APP, "--window-script", sc, ROOT / DOCS[name]["path"]], env, timeout=6.5, until=["rune-script-done"])
+        shutil.copy(Path(dirs) / "frames.jsonl", D / f"frames-{name}.jsonl")
+        shutil.rmtree(dirs, ignore_errors=True)
+
+    def profile(out, cmd, env=None, limit=None):
+        trace = D / f"{out}.trace"
+        shutil.rmtree(trace, ignore_errors=True)
+        args = ["xcrun", "xctrace", "record", "--quiet", "--template", "Time Profiler", "--output", str(trace)]
+        if limit:
+            args += ["--time-limit", limit]
+        subprocess.run(args + ["--launch", "--"] + [str(c) for c in cmd], capture_output=True, env={**os.environ, **(env or {})}, timeout=300)
+        for extra, suffix in (([], ""), (["--thread", "main", "--to", "400"], "-main")):
+            top = subprocess.run(["python3", ROOT / "bench/tools/xctrace_top.py", trace, "--top", "40"] + extra, capture_output=True, text=True).stdout
+            (D / f"{out}{suffix}-top.txt").write_text(top)
+
+    dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+    profile("launch", [APP, ROOT / DOCS["paper"]["path"]], {"RUNE_DIRS_ROOT": dirs}, limit="3s")
+    for out, cmd in (("tisseo", [CORE, "render", doc_path("map_tisseo"), 0, 0.34]),
+                     ("sim3267", [CORE, "render", doc_path("map_usgs_sim3267"), 0, 0.34]),
+                     ("search", [CORE, "search", ROOT / DOCS["book3120"]["path"], "vacuum"]),
+                     ("open-arm", [CORE, "open", doc_path("arm_arm")])):
+        if all(c is not None for c in cmd):
+            profile(out, cmd)
+    for name, path in (("paper", ROOT / DOCS["paper"]["path"]), ("codex", doc_path("codex_gigas")), ("book3120", ROOT / DOCS["book3120"]["path"])):
+        if not path:
+            continue
+        d = tempfile.mkdtemp(prefix="reader-dirs-")
+        proc = subprocess.Popen([str(APP), str(path)], env={**os.environ, "RUNE_DIRS_ROOT": d}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(5)
+        (D / f"vmmap-{name}.txt").write_text(sh(f"vmmap --summary {proc.pid}", 30))
+        proc.terminate(); proc.wait()
+    tabs = [ROOT / DOCS[c]["path"] for c in ("paper", "book500", "spec1310", "map_usgs", "scan", "cad")]
+    d = tempfile.mkdtemp(prefix="reader-dirs-")
+    sc = window_script([{"t": 3.0 + 0.3 * k, "type": "key", "name": "w", "cmd": True} for k in range(len(tabs))], D / "close.json")
+    proc = subprocess.Popen([str(APP), "--window-script", str(sc)] + [str(t) for t in tabs], env={**os.environ, "RUNE_DIRS_ROOT": d, f"{ENV}_TRACE": "1"},
+                            stdout=subprocess.DEVNULL, stderr=open(D / "close-trace.txt", "w"))
+    time.sleep(2.8)
+    (D / "vmmap-6tabs-open.txt").write_text(sh(f"vmmap --summary {proc.pid}", 30))
+    time.sleep(5)
+    (D / "vmmap-6tabs-closed.txt").write_text(sh(f"vmmap --summary {proc.pid}", 30))
+    proc.terminate(); proc.wait()
+    R.add("diag", "files", "written", [0], unit="info", dir=str(D))
+
+
 # ---------------------------------------------------------------------------- other engines
 
 TOOLS = ROOT / "target" / "bench-tools"
@@ -1141,7 +1238,7 @@ def suite_engines(R, docs, a, files):
     CoreGraphics and PDFKit are Preview's, pdf.js (under Node) is Firefox's, MuPDF is a reference."""
     alldocs = {**DOCS, **heavy_docs()}
     engines = [e for e in (a.readers.split(",") if a.readers else ENGINES)]
-    names = [d for d in (a.docs.split(",") if a.docs else ENGINE_DOCS) if d in alldocs and (ROOT / alldocs[d]["path"]).exists()]
+    names = [d for d in (a.engine_docs.split(",") if a.engine_docs else ENGINE_DOCS) if d in alldocs and (ROOT / alldocs[d]["path"]).exists()]
     for name in names:
         d = alldocs[name]
         path = ROOT / d["path"]
@@ -1255,6 +1352,7 @@ def main():
     ap.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"))
     ap.add_argument("--threshold", type=float, default=0.05)
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--engine-docs", help="documents for --suite engines (default: ENGINE_DOCS)")
     ap.add_argument("--readers", help="readers for --suite readers (ours,preview,chrome,firefox) or engines")
     a = ap.parse_args()
     if a.compare:
@@ -1284,21 +1382,28 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     stem = out / f"{run['started'].replace(':', '').replace('-', '')}-{a.set}-{a.mode}-{a.suite.replace(',', '+')[:40]}"
 
-    def save():
-        # After every suite, so an interrupted run keeps what it measured.
+    saved = [0.0]
+
+    def save(force=True):
+        # As results come in, so an interrupted run keeps what it measured.
+        if not force and time.time() - saved[0] < 20:
+            return
+        saved[0] = time.time()
         run.update(results=R.results, quiet_windows=QUIET.windows, cold_residency=files.residency, finished=datetime.datetime.now().isoformat(timespec="seconds"))
         stem.with_suffix(".json").write_text(json.dumps(run, indent=1))
         stem.with_suffix(".md").write_text(markdown(run))
         shutil.copy(stem.with_suffix(".json"), out / "latest.json")
 
+    R.on_add = lambda: save(False)
     try:
         for suite in a.suite.split(","):
+            # One hold covers as many suites as fit in it; checkpoint() hands the machine back.
+            QUIET.checkpoint(suite)
             QUIET.acquire(suite)
             before = machine_state()
             log(f"{suite}: load {before['load']}, idle {before.get('cpu_idle_pct')}%, {before['thermal']}, {before['power']}")
             globals()[f"suite_{suite}"](R, docs, a, files)
             run["states"].append(dict(suite=suite, before=before, after=machine_state(quick=True)))
-            QUIET.release()
             save()
     finally:
         QUIET.release()

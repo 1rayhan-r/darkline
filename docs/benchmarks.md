@@ -207,6 +207,121 @@ installed binary** costs 0.4-0.9 s before `main` (the system's code-signature an
 first execution); warm-ups absorb it, and it is reported once below.
 
 <!-- results:start -->
+## Results on the default documents (warm, 27 November 2026)
+
+Medians of 11 launches or processes unless noted; p95 and the 95% confidence interval of the
+median are in `bench/baseline.json` and `out/bench/`. Commit `9949211` (app at `main` `b8f8908` plus
+the trace hooks, which cost nothing when off).
+
+### Launch to first page
+
+| Document | init | First frame encoded | Window on screen | First page ready (old metric) | **First page on screen** | View sharp on screen | Open to first page on screen |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| (no document) | 36 | 75 | 93 | | | | |
+| Paper, 15 pages | 38 | 80 | 106 | 99 | **116** | 116 | 78 |
+| Book, 501 pages | 41 | 82 | 113 | 101 | **116** | 116 | 78 |
+| Spec, 1,310 pages | 41 | 79 | 109 | 98 | **113** | 113 | 71 |
+| Book, 3,120 pages | 40 | 78 | 106 | 96 | **111** | 111 | 72 |
+| Scan | 40 | 88 | 121 | 109 | **121** | 121 | 79 |
+| NPS Yosemite map | 43 | 90 | 119 | 149 | **173** | 200 | 128 |
+
+All in ms; CV 6-13%. The USGS map, the CAD set and the 300 dpi scan ran while the heavy corpus was
+downloading (CV 37-75%) and are re-measured below. Where the time goes on a text document
+(Rune's marks, paper): process start to the event loop 30 ms, AppKit launch 15 ms, **native window
+creation 49-52 ms** (`window.create` to `window.native`), first frame 6 ms, then 23-44 ms of GPU
+work on the first frame (`frame.first.gpu_done`) and the window ordered in. The document is open
+and its first page rendered long before the window exists: the first tile lands 7 ms after
+`init`. **Startup is Rune's window path, not the reader.**
+
+**First launch of a new binary:** 0.4-0.9 s before `main` (seen on every fresh build: `init` at
+935-976 ms), the system's first-execution checks. Users see it once after installing or updating.
+
+### Opening and rendering (core, fresh process)
+
+| Document | Open | Preview (~640 px) | First tile 2x | Page 2x (8 threads) | Tile 8x: first (records list) | from list | direct |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Paper | 0.16 | 3.0 | 2.0 | 1.8 | 5.9 | 0.16 | 0.70 |
+| Book, 501 pages | 1.1 | 6.4 | 5.3 | 6.4 | | | |
+| Spec, 1,310 pages | 9.2 | 0.63 | 0.45 | 0.74 | 4.0 | 0.11 | 0.40 |
+| Book, 3,120 pages | 5.9 | 0.54 | 0.33 | 1.2 | | | |
+| Scan | 0.18 | 18 | 25 | 23 | | | |
+| USGS map | 0.15 | 102 | 59 | 75 | 86 | 2.6 | 43 |
+| NPS map | 0.11 | 87 | 86 | 86 | 78 | 1.4 | 59 |
+| CAD set | 0.27 | 2.1 | 1.3 | 8.7 | 3.5 | 0.12 | 1.7 |
+
+ms. **Open time grows with page count** (page tree walked at open): 9 ms for 1,310 pages, 60 ms for
+9,277, 178 ms for the 5,057-page Intel SDM and **489 ms for the 17,150-page Arm manual**; a
+destroyed xref costs 332 ms on 9,277 pages (heavy corpus table below).
+
+### Zoom to sharp (real window, ⌘= steps, on screen)
+
+| Document | Step 1 | Step 2 | Step 3 |
+|---|---:|---:|---:|
+| Paper | 29 | 63 | 68 |
+| USGS map | 138 | 150 | 149 |
+| NPS map | 151 | 164 | 185 |
+
+ms, median of 5, CV 6-20%. The bar is 100 ms.
+
+### Scrolling (real window, 2 s of 120 Hz wheel events, 60 Hz display)
+
+| Document | Present interval p50 / p95 / p99 | Dropped frames per run | Frame CPU p50 / p95 |
+|---|---|---:|---|
+| Spec, 1,310 pages (4,200 pt/s) | 16.7 / 33.3 / 33.3 ms | 7 | 1.2 / 7.1 ms |
+| Book, 3,120 pages (4,200 pt/s) | 16.7 / 16.7 / 33.3 ms | 6 | 1.4 / 7.1 ms |
+| USGS map (2,400 pt/s) | 16.7 / 16.7 / 31.0 ms | 2 | 0.2 / 0.4 ms |
+| Scan (4,200 pt/s) | 16.7 / 16.7 / 16.7 ms | 1 | 0.3 / 3.2 ms |
+
+Median of 5 runs, ~120 frames each. Frame CPU stays under the 8.3 ms budget of 120 Hz at p95, so
+the drops are not the app's CPU time: see bottleneck 4.
+
+### Text, search, OCR, CLI
+
+| What | Median |
+|---|---:|
+| Text layer per page: paper / 501-page book / spec / 3,120-page book | 1.3 / 0.32 / 0.80 / 0.75 ms |
+| Whole-document search, core (one thread): paper / 501 p / 1,310 p / 3,120 p | 24 ms / 191 ms / **1,016 ms** / **2,198 ms** |
+| First hit | 1.2-9.4 ms |
+| OCR, 300 dpi scan page (Vision, accurate / `--fast`) | 683 / 401 ms (p95 830 / 498) |
+| CLI `--version` | 3.6 ms |
+| CLI `info`: paper / 1,310 p / 3,120 p / USGS map | 11.5 / 229 / 527 / 83 ms |
+| CLI `text -p 1-50`: paper / 1,310 p / 3,120 p | 3.9 / 31 / 34 ms |
+| CLI `search` (parallel): paper / 1,310 p / 3,120 p | 12 / 242 / 513 ms |
+| CLI `render --scale 1`, USGS map | 116 ms |
+
+### Memory (app, physical footprint)
+
+| Document | At rest (3.5 s) | Peak |
+|---|---:|---:|
+| Empty window | 55 MB | |
+| Paper, 15 pages | 308 MB | 633 MB |
+| Spec, 1,310 pages | 185 MB | 379 MB |
+| Book, 3,120 pages | 186 MB | 381 MB |
+| USGS map | 403 MB | 597 MB |
+| NPS map | 375 MB | 569 MB |
+| Scan | 426 MB | 766 MB |
+| Six tabs open | 816 MB | |
+| **Six tabs, all closed** | **723 MB** | |
+
+CV under 3% except the tabs (9%).
+
+### How noisy, and which metrics to trust
+
+| Metric | CV here | Trust |
+|---|---|---|
+| Clock agreement (process age vs external) | offset 0.08-0.2 ms | **High.** The in-app trace and the external clock agree. |
+| Launch, first page, window (text documents) | 6-13% | **Good for differences above ~15 ms.** Window creation varies with the window server. |
+| Launch on heavy files (maps, CAD) | 6-10% quiet, up to 75% under load | **Only in a quiet window.** It needs eight cores; other agents' builds double it. |
+| Core open, render, tiles (≥ 1 ms) | 1-5% | **High.** Sub-millisecond numbers carry timer and scheduling noise (CV 10-40%). |
+| Search, text layer | 1-6% | **High.** |
+| OCR | 10% | Good. |
+| CLI | 2-15% | Good. |
+| Zoom to sharp | 6-20% | Good for differences above ~20%. |
+| Scroll: present intervals | quantised to 16.7 ms | Good for p50/p95. **Dropped-frame counts vary 20-80% run to run**: trust "drops happen", not the exact count. |
+| Memory footprint | 0.3-3% | **High**, except right after a heavy page (10-20%). |
+| Readers: window on screen | 1-16% | Good. |
+| Readers: CPU settled | up to 80% | **Low**; a proxy, large gaps only. |
+| Readers: memory | 0.5-3% | High (the tabs scenario 1-16%). |
 <!-- results:end -->
 
 
@@ -293,14 +408,14 @@ Every file opened and rendered; none crashed, hung or hit a budget (no `truncate
 
 <!-- scoreboard:start -->
 
-Generated by `bench/scoreboard.py` from `20261127T095504-default-warm.json`.
+Generated by `bench/scoreboard.py` from `20261127T095504-default-warm.json`, `20261127T1018-engines-partial.json`.
 Each cell shows the other reader's median, then whether **we** are better or worse and by what factor (theirs ÷ ours for
 times and memory; lower is better). Within 5% counts as the same.
 
-**Tally: better in 96, worse in 19, the same in 2 of 117 comparisons.**
+**Tally: better in 133, worse in 48, the same in 5 of 186 comparisons.**
 
 **Over 1 GB, ours:** map_tisseo 3,461 MB at rest; tabs10 1,133 MB at rest; map_tisseo 4,589 MB peak; map_usgs_sim3267 3,554 MB peak; tabs10 1,467 MB peak.
-**Over 1 GB, others** (documents): Chrome 5 (arm_arm, codex_gigas, intel_sdm, tabs10, uscode_t42); Firefox 10 (arm_arm, book3120, codex_gigas, intel_sdm, map_tisseo, map_usgs, map_usgs_sim3267, paper, tabs10, uscode_t42); Preview 2 (map_usgs, tabs10).
+**Over 1 GB, others** (documents): Chrome 5 (arm_arm, codex_gigas, intel_sdm, tabs10, uscode_t42); Firefox 10 (arm_arm, book3120, codex_gigas, intel_sdm, map_tisseo, map_usgs, map_usgs_sim3267, paper, tabs10, uscode_t42); Preview 2 (map_usgs, tabs10); pdf.js (Firefox) 1 (map_usgs); PDFKit (Preview) 2 (arm_arm, book3120).
 
 ### App level: real launches, same files, same observation window
 
@@ -364,5 +479,64 @@ times and memory; lower is better). Within 5% counts as the same.
 | tabs10 | 1,467 | 1,767 · better ×1.2 | 3,960 · better ×2.7 | 8,646 · better ×5.9 |
 
 ### Engine level: each engine in a fresh process, same file, page and scale
+
+**Open + first page at 2x, fresh process (ms)**
+
+| document | Ours | PDFium (Chrome) | CoreGraphics (Preview) | PDFKit (Preview) | pdf.js (Firefox) | MuPDF (ref.) |
+|---|---:|---:|---:|---:|---:|---:|
+| arm_arm | 111 | 166 · better ×1.5 | 25.1 · **worse ×4.4** | 38.3 · **worse ×2.9** | – | – |
+| book3120 | 10.0 | 23.4 · better ×2.3 | 9.54 · **worse ×1.1** | 28.1 · better ×2.8 | 87.7 · better ×8.7 | 18.4 · better ×1.8 |
+| map_usgs | 90.6 | 1,194 · better ×13.2 | 1,995 · better ×22.0 | 2,013 · better ×22.2 | 5,051 · better ×55.7 | 3,568 · better ×39.4 |
+| paper | 2.44 | 19.7 · better ×8.0 | 11.0 · better ×4.5 | 23.7 · better ×9.7 | 76.8 · better ×31.4 | 13.0 · better ×5.3 |
+
+**First 512 px tile at 8x, the zoom (ms)**
+
+| document | Ours | PDFium (Chrome) | CoreGraphics (Preview) | PDFKit (Preview) | MuPDF (ref.) |
+|---|---:|---:|---:|---:|---:|
+| arm_arm | 1.51 | 0.15 · **worse ×10.3** | 0.18 · **worse ×8.2** | 0.16 · **worse ×9.6** | – |
+| book3120 | 1.05 | 0.13 · **worse ×7.8** | 0.11 · **worse ×9.5** | 0.12 · **worse ×8.9** | 1.08 · same |
+| map_usgs | 108 | 5.33 · **worse ×20.2** | 306 · better ×2.8 | 445 · better ×4.1 | 447 · better ×4.2 |
+| paper | 6.70 | 0.71 · **worse ×9.4** | 0.52 · **worse ×13.0** | 0.52 · **worse ×13.0** | 6.11 · **worse ×1.1** |
+
+**Peak footprint of that process (MB)**
+
+| document | Ours | PDFium (Chrome) | CoreGraphics (Preview) | PDFKit (Preview) | pdf.js (Firefox) | MuPDF (ref.) |
+|---|---:|---:|---:|---:|---:|---:|
+| arm_arm | 185 | 88.4 · **worse ×2.1** | 71.7 · **worse ×2.6** | 74.5 · **worse ×2.5** | – | – |
+| book3120 | 35.5 | 32.7 · **worse ×1.1** | 22.9 · **worse ×1.5** | 25.0 · **worse ×1.4** | 111 · better ×3.1 | 29.2 · **worse ×1.2** |
+| map_usgs | 314 | 235 · **worse ×1.3** | 264 · **worse ×1.2** | 311 · same | 1,692 · better ×5.4 | 507 · better ×1.6 |
+| paper | 29.5 | 30.7 · same | 21.8 · **worse ×1.4** | 23.3 · **worse ×1.3** | 73.1 · better ×2.5 | 24.9 · **worse ×1.2** |
+
+**Search the whole document (ms)**
+
+| document | Ours | PDFKit (Preview) | pdf.js (Firefox) |
+|---|---:|---:|---:|
+| arm_arm | 14,322 | 41,429 · better ×2.9 | – |
+| book3120 | 2,622 | 8,411 · better ×3.2 | 5,181 · better ×2.0 |
+| paper | 25.8 | 67.6 · better ×2.6 | 149 · better ×5.8 |
+
+**Same search again in the same process (ms)**
+
+| document | Ours | PDFKit (Preview) |
+|---|---:|---:|
+| arm_arm | 13,697 | 163 · **worse ×83.9** |
+| book3120 | 2,565 | 38.0 · **worse ×67.5** |
+| paper | 24.6 | 0.37 · **worse ×66.8** |
+
+**Time to the first hit (ms)**
+
+| document | Ours | PDFKit (Preview) | pdf.js (Firefox) |
+|---|---:|---:|---:|
+| arm_arm | 9.31 | 27.4 · better ×2.9 | – |
+| book3120 | 11.4 | 47.6 · better ×4.2 | 67.9 · better ×6.0 |
+| paper | 1.49 | 6.11 · better ×4.1 | 36.6 · better ×24.5 |
+
+**Peak footprint while searching (MB)**
+
+| document | Ours | PDFKit (Preview) | pdf.js (Firefox) |
+|---|---:|---:|---:|
+| arm_arm | 966 | 6,874 · better ×7.1 | – |
+| book3120 | 90.0 | 1,155 · better ×12.8 | 351 · better ×3.9 |
+| paper | 5.69 | 31.7 · better ×5.6 | 109 · better ×19.1 |
 
 <!-- scoreboard:end -->
