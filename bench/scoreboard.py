@@ -20,9 +20,16 @@ ENGINE_METRICS = [("open_first_page_2x_ms", "Open + first page at 2x, fresh proc
                   ("search_first_hit_ms", "Time to the first hit (ms)"),
                   ("search_peak_footprint_mb", "Peak footprint while searching (MB)")]
 # Brave is left out while another Brave instance runs on the bench machine (a second one exits at once).
+MOTION_METRICS = [("scroll_new_frame_share", "Scrolling: share of refreshes that show new content (higher is better)"),
+                  ("scroll_missed_refreshes", "Scrolling: refreshes without new content during a 2 s fling"),
+                  ("scroll_longest_stall_ms", "Scrolling: longest stall (ms)"),
+                  ("scroll_settle_ms", "Scrolling: time for the view to stop changing after the fling (ms)"),
+                  ("zoom_first_change_ms", "Zoom: first visible change after a step (ms)"),
+                  ("zoom_settled_ms", "Zoom: time until the view stops changing, i.e. sharp (ms)")]
+MOTION_READERS = ["ours", "ours_cpu", "ours_gpu", "chrome", "firefox"]
 APP_READERS = ["ours", "ours_cpu", "ours_gpu", "preview", "chrome", "firefox"]
 ENGINES = ["ours", "pdfium", "cg", "pdfkit", "pdfjs", "mupdf"]
-NAMES = dict(ours="Ours", ours_cpu="Ours, GPU branch, CPU", ours_gpu="Ours, GPU branch, GPU", brave="Brave", preview="Preview", chrome="Chrome", firefox="Firefox", pdfium="PDFium (Chrome)", cg="CoreGraphics (Preview)",
+NAMES = dict(ours="Ours", ours_cpu="Ours, CPU tiles", ours_gpu="Ours, GPU pages", brave="Brave", preview="Preview", chrome="Chrome", firefox="Firefox", pdfium="PDFium (Chrome)", cg="CoreGraphics (Preview)",
              pdfkit="PDFKit (Preview)", pdfjs="pdf.js (Firefox)", mupdf="MuPDF (ref.)")
 
 
@@ -30,12 +37,16 @@ def fmt(v):
     return "–" if v is None else (f"{v:,.0f}" if v >= 100 else f"{v:.1f}" if v >= 10 else f"{v:.2f}")
 
 
-def cell(ours, other, tally):
+# Metrics where more is better (everything else: less is better).
+HIGHER_BETTER = {"scroll_new_frame_share"}
+
+
+def cell(ours, other, tally, higher=False):
     if other is None:
         return "–"
     if ours is None or ours == 0 or other == 0:
         return fmt(other)
-    r = other / ours
+    r = ours / other if higher else other / ours
     if 0.95 <= r <= 1.05:
         tally["tie"] += 1
         return f"{fmt(other)} · same"
@@ -52,8 +63,11 @@ def load(files):
         run = json.loads(Path(f).read_text())
         tag = run.get("tag") or "main"
         for r in run["results"]:
-            if r["suite"] in ("readers", "engines") and (r["stats"].get("n") or r["samples"]):
+            if r["suite"] in ("readers", "engines", "motion") and (r["stats"].get("n") or r["samples"]):
                 res[(r["suite"], r.get("doc"), r.get("reader"), r["metric"])] = r
+            elif r["suite"] == "gpu_ab" and r["stats"].get("n"):
+                name, renderer, label = r["case"].split(":")
+                res[("variant", "gpu_ab", f"{name} ({label})", r["metric"], renderer)] = r
             elif r["suite"] in VARIANT_METRICS and r["stats"].get("n") and r["unit"] != "info":
                 res[("variant", r["suite"], r["case"], r["metric"], tag)] = r
     return res
@@ -64,7 +78,8 @@ VARIANT_METRICS = {"startup": ["first_page_on_screen", "view_sharp_on_screen", "
                    "zoom": ["step1_to_sharp_on_screen_ms", "step2_to_sharp_on_screen_ms", "step3_to_sharp_on_screen_ms"],
                    "memory": ["footprint_at_rest_mb", "footprint_peak_mb"],
                    "pinch": ["frame_cpu_p95_ms", "frame_cpu_max_ms", "frame_cpu_mean_ms"],
-                   "gpu_idle": ["gpu_util_idle_pct", "gpu_util_scroll_pct"]}
+                   "gpu_idle": ["gpu_util_idle_pct", "gpu_util_scroll_pct"],
+                   "gpu_ab": ["first_image_age_ms", "view_sharp_age_ms"]}
 
 
 def variants(res, tally):
@@ -74,9 +89,9 @@ def variants(res, tally):
         return []
     bt = chr(96)
     out = ["### Our app: CPU renderer against the GPU renderer", "",
-           f"The GPU branch built with the bench hooks, {bt}READER_GPU=0{bt} (CPU) and {bt}=1{bt} (GPU), against current {bt}main{bt}.",
-           "The last column says whether the GPU path is better than the CPU path of the same build (lower is better).", "",
-           "| suite | case | metric | main | GPU branch, CPU | GPU branch, GPU | GPU vs CPU |", "|---|---|---|---:|---:|---:|---|"]
+           f"The app with {bt}READER_GPU=0{bt} (CPU tiles) and {bt}=1{bt} (GPU pages, the default).",
+           "The last column says whether the GPU path is better than the CPU path (lower is better).", "",
+           "| suite | case | metric | default | CPU tiles | GPU pages | GPU vs CPU |", "|---|---|---|---:|---:|---:|---|"]
     for suite, case, metric in keys:
         if metric not in VARIANT_METRICS.get(suite, []):
             continue
@@ -89,7 +104,7 @@ def variants(res, tally):
     return out + [""]
 
 
-def table(res, suite, metric, title, readers, tally, over_gb):
+def table(res, suite, metric, title, readers, tally):
     docs = sorted({k[1] for k in res if k[0] == suite and k[3] == metric}, key=lambda d: (d.startswith("tabs"), d))
     if not docs:
         return []
@@ -106,12 +121,7 @@ def table(res, suite, metric, title, readers, tally, over_gb):
                 tally["better"] += 1
                 row.append("none within the window · better")
                 continue
-            row.append(cell(ours, get(c), tally))
-        if metric.endswith("_mb"):
-            for c in cols:
-                v = get(c)
-                if v is not None and v > 1024:
-                    over_gb.append((c, d, v, "peak" if "peak" in metric else "at rest"))
+            row.append(cell(ours, get(c), tally, metric in HIGHER_BETTER))
         noisy = any(res.get((suite, d, c, metric), {}).get("noisy") for c in cols)
         out.append(f"| {d}{' (noisy)' if noisy else ''} | " + " | ".join(row) + " |")
     return out + [""]
@@ -120,27 +130,23 @@ def table(res, suite, metric, title, readers, tally, over_gb):
 def build(files):
     res = load(files)
     tally = dict(better=0, worse=0, tie=0)
-    over_gb = []
     out = [START, "", f"Generated by {chr(96)}bench/scoreboard.py{chr(96)} from " + ", ".join(f"{chr(96)}{Path(f).name}{chr(96)}" for f in files) + ".",
            "Each cell shows the other reader's median, then whether **we** are better or worse and by what factor (theirs ÷ ours for",
            "times and memory; lower is better). Within 5% counts as the same.", ""]
     body = ["### App level: real launches, same files, same observation window", ""]
     for m, t in APP_METRICS:
-        body += table(res, "readers", m, t, APP_READERS, tally, over_gb)
+        body += table(res, "readers", m, t, APP_READERS, tally)
+    motion = []
+    for m, t in MOTION_METRICS:
+        motion += table(res, "motion", m, t, MOTION_READERS, tally)
+    if motion:
+        body += ["### Scrolling and zoom in real windows (captured from outside, driven through each app's own channel)", ""] + motion
     body += variants(res, dict(better=0, worse=0, tie=0))
     body += ["### Engine level: each engine in a fresh process, same file, page and scale", ""]
     for m, t in ENGINE_METRICS:
-        body += table(res, "engines", m, t, ENGINES, tally, over_gb)
+        body += table(res, "engines", m, t, ENGINES, tally)
     total = sum(tally.values())
     out += [f"**Tally: better in {tally['better']}, worse in {tally['worse']}, the same in {tally['tie']} of {total} comparisons.**", ""]
-    if over_gb:
-        ours = [f"{d} {v:,.0f} MB {k}" for c, d, v, k in over_gb if c == "ours"]
-        others = {}
-        for c, d, v, k in over_gb:
-            if c != "ours":
-                others.setdefault(NAMES[c], set()).add(d)
-        out += ["**Over 1 GB, ours:** " + ("; ".join(ours) if ours else "none") + ".",
-                "**Over 1 GB, others** (documents): " + "; ".join(f"{n} {len(s)} ({', '.join(sorted(s))})" for n, s in others.items()) + ".", ""]
     return "\n".join(out + body + [END])
 
 

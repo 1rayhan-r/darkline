@@ -2,7 +2,7 @@
 # Run bench/run.py on the dedicated bench machine (macbook-m4): no Xcode, so a standalone Python
 # and Node from ~/bench (see docs/benchmarks.md, "Reference machine"), the build's commit from the
 # packed COMMIT files, and PDFium where the engine harness was built to find it.
-#   ~/bench.noindex/ossuary/bench/tools/benchhost.sh --suite readers ...
+#   ~/bench.noindex/reader/bench/tools/benchhost.sh --suite readers ...
 set -eu
 cd "$(dirname "$0")/../.."
 export PATH="$HOME/bench/python/bin:$HOME/bench/node/bin:$PATH"

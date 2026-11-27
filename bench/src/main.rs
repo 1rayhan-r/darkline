@@ -7,9 +7,13 @@
 //!   reader-bench search FILE QUERY [FROM]        whole-document search, twice (cold, then warm),
 //!                                                with the first hit and the first from page FROM
 //!   reader-bench type FILE QUERY                 search each prefix of QUERY, as typing does
+//!   reader-bench find FILE QUERY [FROM]          the text index (Document::find, all cores, from page
+//!                                                FROM as the app does): cold, then warm
+//!   reader-bench findtype FILE QUERY [FROM]      each prefix through the index, on a cold document
+//!                                                and again once it is indexed
 //!   reader-bench pages FILE N                    first N pages at 2x one after another (memory)
 
-use reader_core::{CancelToken, Document, PixelRect, RenderRequest, SearchOptions, TILE};
+use reader_core::{CancelToken, Document, FindEvent, FindRequest, PixelRect, Query, RenderRequest, SearchOptions, TILE};
 use std::time::Instant;
 
 fn ms(t: Instant) -> f64 {
@@ -55,6 +59,23 @@ fn search_once(doc: &Document, q: &str, from: usize, c: &CancelToken) -> (f64, O
     })
     .unwrap_or_else(|e| die(e));
     (ms(t), first, near, hits)
+}
+
+/// One search through the text index: total ms, first hit ms, hits, pages interpreted.
+fn find_once(doc: &Document, q: &str, from: usize, c: &CancelToken) -> (f64, Option<f64>, usize, usize) {
+    let query = Query::new(q, SearchOptions::default()).unwrap_or_else(|e| die(e));
+    let req = FindRequest { start: from, ..FindRequest::new(query) };
+    let t = Instant::now();
+    let mut first = None;
+    let s = doc
+        .find(&req, c, |e| {
+            if let FindEvent::Page(_) = e {
+                first.get_or_insert_with(|| ms(t));
+            }
+            true
+        })
+        .unwrap_or_else(|e| die(e));
+    (ms(t), first, s.progress.hits, s.pages_extracted)
 }
 
 fn o(v: Option<f64>) -> String {
@@ -172,6 +193,51 @@ fn main() {
             }
             let (_, peak) = footprint();
             println!("{{\"keystrokes\":[{}],\"footprint_peak_mb\":{peak:.1}}}", out.join(","));
+        }
+        "find" => {
+            let (doc, open_ms) = open(&arg(2));
+            let q = arg(3);
+            let from: usize = a.get(4).and_then(|s| s.parse::<usize>().ok()).map_or(0, |p| p.saturating_sub(1));
+            let (f0, _) = footprint();
+            let (cold, first, hits, extracted) = find_once(&doc, &q, from, &c);
+            let (f1, peak) = footprint();
+            let (mut warm, mut wfirst) = (Vec::new(), Vec::new());
+            for _ in 0..5 {
+                let (w, wf, _, _) = find_once(&doc, &q, from, &c);
+                warm.push(w);
+                wfirst.extend(wf);
+            }
+            warm.sort_by(f64::total_cmp);
+            wfirst.sort_by(f64::total_cmp);
+            let wfirst = wfirst.get(wfirst.len() / 2).copied();
+            let (f2, peak2) = footprint();
+            println!(
+                "{{\"open_ms\":{open_ms},\"ms\":{cold},\"first_hit_ms\":{},\"warm_ms\":{},\"warm_first_hit_ms\":{},\"hits\":{hits},\"pages_extracted\":{extracted},\"pages\":{},\"from\":{},\"footprint_before_mb\":{f0:.1},\"footprint_after_mb\":{f1:.1},\"footprint_warm_mb\":{f2:.1},\"footprint_peak_mb\":{:.1}}}",
+                o(first), warm[warm.len() / 2], o(wfirst), doc.page_count(), from + 1, peak.max(peak2)
+            );
+        }
+        "findtype" => {
+            let path = arg(2);
+            let q = arg(3);
+            let from: usize = a.get(4).and_then(|s| s.parse::<usize>().ok()).map_or(0, |p| p.saturating_sub(1));
+            let chars: Vec<char> = q.chars().collect();
+            let mut out = Vec::new();
+            for pass in ["cold", "warm"] {
+                // Cold: a fresh document, as when the user types into a just-opened file.
+                let doc = open(&path).0;
+                if pass == "warm" {
+                    find_once(&doc, &q, from, &c);
+                }
+                let mut keys = Vec::new();
+                for n in 1..=chars.len() {
+                    let prefix: String = chars[..n].iter().collect();
+                    let (total, first, hits, extracted) = find_once(&doc, &prefix, from, &c);
+                    keys.push(format!("{{\"query\":{prefix:?},\"ms\":{total},\"first_hit_ms\":{},\"hits\":{hits},\"pages_extracted\":{extracted}}}", o(first)));
+                }
+                out.push(format!("\"{pass}\":[{}]", keys.join(",")));
+            }
+            let (_, peak) = footprint();
+            println!("{{{},\"footprint_peak_mb\":{peak:.1}}}", out.join(","));
         }
         "pages" => {
             let (doc, _) = open(&arg(2));

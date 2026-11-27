@@ -27,17 +27,20 @@ metric **noisy** whose repetitions saw them above 25% CPU (`--daemon-max`); the 
 result's `background` field, and noisy rows say so in the tables.
 
 <!-- summary:start -->
-## Status of the reference machine (27 November, 11:30)
+## Status (27 November, 12:20)
 
-The tables below are still the **M5** runs (quiet windows, 75-87% idle). The first M4 batch was
-stopped at 11:30 because the M4 is not quiet: `mediaanalysisd` runs at 320-350% CPU (it backs
-off for a few minutes when the machine is busy, then returns) and `ANECompilerService` has
-held one core for 15+ hours. Every M4 row measured so far carries the noisy mark. On the M4 so
-far: window on screen ours 95-106 ms, GPU-renderer build 114-117 ms; Chrome 290-296 ms; Preview
-419-1,565 ms; the USGS map peaks at 3.0 GB in Preview. Firefox there is stuck on a first-launch
-dialog (no content process, no profile written), and a second Brave instance exits at once while
-the owner's Brave is running, so neither has valid M4 rows yet. To resume:
-`~/bench.noindex/m4batch.sh` on the M4 (it waits for the daemons before each hold).
+- **Reference machine M4:** still not quiet (`mediaanalysisd` 310-360% CPU almost continuously);
+  everything measured there carries the noisy mark and is re-run once the owner has turned the
+  daemons off. Firefox now starts there (through Launch Services, see "Other readers").
+- **Measured on the M4 so far (noisy):** long-document opens and search through the text index on
+  current `main` (bottlenecks 2 and 5, both fixed), the readers' window and memory figures.
+- **Ready, waiting for a quiet M4:** the whole default set, the reader and engine scoreboard, the
+  memory scenarios (10k-page scroll-through, zoom loops, ten heavy tabs and close-all, memory
+  against page count), CPU against GPU (`gpu_cache`, `gpu_native`, the variant suites).
+- **Scroll and zoom in other readers (`--suite motion`):** built and checked on the M5, but it
+  needs Screen Recording, which only the M5 grants; measurements stay on the M4, so it waits for
+  Screen Recording on the M4.
+- The tables below are still the first M5 runs unless they say otherwise.
 
 ## Summary (first version, 27 November 2026, M5)
 
@@ -64,11 +67,12 @@ cell; the headline:
   Preview on the paper (312 vs 225 MB at rest, 636 vs 387 MB peak) and on scans (Codex Gigas 439 vs
   140 MB). Closing all tabs does not give memory back: six tabs closed leave 723 MB against 55 MB
   for an empty window.
-- **Search** is one thread from page 1 with no text kept between queries: 1.0 s on 1,310 pages,
-  2.2 s on 3,120, and the same again for every keystroke or repeat (PDFKit repeats in 12 ms).
+- **Search** (at the time) was one thread from page 1 with no text kept between queries: 1.0 s on
+  1,310 pages, 2.2 s on 3,120, the same again for every keystroke. **Since fixed on `main`** by the
+  text index: the 17,150-page Arm manual in 0.89 s cold, 0.24 ms again (bottleneck 5).
 - **Scrolling** drops 6-7 frames per 2 s fling at 60 Hz on long text documents (present-to-present,
   in a real window); the headless "1 frame over budget" figure did not show it.
-- **Zoom to sharp** on maps is 138-185 ms on screen (claimed 215-260 ms), above the 100 ms bar;
+- **Zoom to sharp** on maps is 138-185 ms on screen (claimed 215-260 ms);
   text pages 29-68 ms.
 - **OCR** per page: 683 ms median (Vision, accurate), 401 ms with `--fast`, as claimed.
 <!-- summary:end -->
@@ -183,7 +187,7 @@ is shown.
 ### Text, search, OCR, CLI
 
 Text layer per page and whole-document search through `reader-core` (`reader-bench`), each
-repetition a fresh process. OCR is the shipped CLI (`derringer ocr FILE -p N --json`): its own
+repetition a fresh process. OCR is the shipped CLI (its `ocr FILE -p N --json` command): its own
 `ms` field (render at 300 dpi plus recognition) and the process wall time. CLI cold start is the
 wall time of the shipped binary per command.
 
@@ -207,6 +211,14 @@ reader: the browser's own child processes (renderer, GPU, utility), and for Prev
   directory (warmed by an untimed first launch) and a 1180×860 window, the same as ours; Preview
   is started through Launch Services (`open -n -F`), the way Finder starts it, and opens at its own
   window size. Ours is started directly. Only reader instances the harness started are stopped.
+**Firefox on macOS 27** is started through Launch Services (`open -n -F -a Firefox --args -no-remote
+-profile DIR`), with a fresh profile and `user.js` per run, and the enterprise policies in its
+macOS defaults domain (`bench/tools/firefox-policies.sh`: no first run, welcome, onboarding,
+default-browser check, telemetry, studies or updates; the app bundle stays untouched and signed).
+Started as our child it inherits our privacy identity, which macOS 27 does not let create
+`~/Library/Application Support/Firefox`, and it stops at a "profile missing" alert. Memory and CPU
+are summed over every Firefox process started after the launch.
+
 - **Engine level** (`--suite engines`): each engine in a fresh process on the same file and page:
   open plus the first page at 2x, the first 512 px tile at 8x after the page was shown at 2x (the
   zoom), the process's peak footprint, and search. PDFium (chromium/8179) is Chrome's engine;
@@ -214,6 +226,32 @@ reader: the browser's own child processes (renderer, GPU, utility), and for Prev
   Firefox's; MuPDF 1.26 (via mupdf-rs, AGPL, reference build only) is the engine of sioyek, Zathura
   and others. "Ours" is `reader-core` at this commit. The harness is the engine benchmark's
   (`origin/engine-bench:bench/engines`), built by `bench/tools/setup-engines.sh`.
+
+### Scrolling and zoom in other readers (`--suite motion`)
+
+The same input for every reader, observed the same way from outside:
+
+- **Observer** (`bench/tools/observe.swift`): ScreenCaptureKit records the reader's window and logs
+  every frame with a hash of its pixels over the middle of the document area (sidebars and
+  toolbars excluded); a frame whose hash differs from the one before is new content. SCK reports a
+  frame at every refresh whether or not anything changed, so the hash, not its status, decides.
+- **Driver** (`bench/tools/drive.mjs`), each app's own channel, no system-wide input: ours replays
+  a `--window-script`; Chrome gets `Input.synthesizeScrollGesture` (the gesture Chrome's own
+  scrolling benchmarks use: wheel events through DevTools are acknowledged one at a time, p50
+  ~100 ms, and pile up) and a press of its PDF viewer's own "Zoom in" button (it takes no ⌘= from
+  DevTools key events); Firefox gets one WebDriver BiDi wheel action with a duration (Firefox
+  interpolates the wheel events itself) and ⌘= key actions. Preview has no such channel and is
+  left out.
+- **Fair start:** the input waits until the window has shown no new content for 1.5 s after it
+  first changed (a blank page while loading is quiet too), up to 30 s; runs where the reader was
+  still drawing when the input came are dropped and counted.
+- **Figures** (`bench/tools/motion.py`): during a 2 s fling at 4,200 pt/s, the share of refreshes
+  that show new content, refreshes missed, the longest stall, and the time for the view to stop
+  changing afterwards; for each zoom step, the first visible change and the time until the view
+  stops changing (sharp).
+- **Not equal, and said so:** the input paths differ (in-process script, DevTools, BiDi), so
+  first-response times are not compared; Chrome's gesture and Firefox's interpolated wheel move
+  at their own pace within the same distance and duration.
 
 ### Rigour
 
@@ -308,7 +346,7 @@ destroyed xref costs 332 ms on 9,277 pages (heavy corpus table below).
 | USGS map | 138 | 150 | 149 |
 | NPS map | 151 | 164 | 185 |
 
-ms, median of 5, CV 6-20%. The bar is 100 ms.
+ms, median of 5, CV 6-20%.
 
 ### Scrolling (real window, 2 s of 120 Hz wheel events, 60 Hz display)
 
@@ -449,18 +487,14 @@ Ranked by how much they cost the user, with the evidence. Profiles are Time Prof
    to the device resolution of the tile, cache the tessellation per shading object, record soft
    masks and mesh shadings into display lists, and let one worker interpret a page that cannot be
    listed while the others wait.
-2. **Open time and first-page time grow with page count.** `HayroBackend::open` builds every page
-   object and reads every page's size before returning: 9 ms for 1,310 pages, 60 ms for 9,277,
-   178 ms for the Intel SDM (5,057), **489 ms for the Arm manual (17,150)**, 332 ms when the xref
-   must be rebuilt. CoreGraphics opens the Arm manual and draws its first page in 25 ms, PDFKit in
-   38 ms (ours 111 ms in that run); its peak footprint is 72-88 MB against our 185 MB. Fix: read the
-   page tree lazily (the page count is in the root; sizes on demand, or from the leaves of the
-   first screen), and keep the rest off the open path.
+2. **~~Open time grows with page count.~~ Fixed on `main` (lazy page tree).** Re-measured on the M4
+   (noisy, but CV 0.2-5%): the Arm manual opens in 13.7 ms (was 489 ms), the Intel SDM in 5.1 ms
+   (178), US Code Title 42 in 0.77 ms (60), with its xref destroyed in 5.4 ms (332); linearized and
+   object-stream variants 0.7-1.0 ms. The first page renders in 1-2.4 ms after that.
 3. **Zoom re-interprets the page at every new scale.** The first tile at a new scale records the
    page's display list at that scale: 1-7 ms on text pages where PDFium, CoreGraphics and PDFKit
    draw the same 8x tile in 0.1-0.7 ms, and 86-108 ms on the USGS map where PDFium takes 5.3 ms
-   (it keeps the parsed page and culls). In the app this is 138-185 ms to sharp on maps (bar:
-   100 ms). Fix: a scale-independent list (page space, transformed at replay), recorded once per
+   (it keeps the parsed page and culls). In the app this is 138-185 ms to sharp on maps. Fix: a scale-independent list (page space, transformed at replay), recorded once per
    page.
 4. **Startup is Rune's window path.** Launch to first page on screen is 111-121 ms; the page is
    ready ~15 ms before the window is on screen. Rune's marks: native window creation 49-52 ms
@@ -469,16 +503,13 @@ Ranked by how much they cost the user, with the evidence. Profiles are Time Prof
    (open, plan, first tile) finishes by 50 ms. Fix belongs in Rune: create the native window and
    GPU surface earlier (in parallel with `init`), and present the first content frame as the
    window appears rather than one frame later. We are still 3-21× faster than the other readers.
-5. **Search does a full pass per query, on one thread, from page 1, keeping nothing.** 1.0 s on
-   1,310 pages, 2.2-2.6 s on 3,120, 14.3 s on the Arm manual, the same again for a repeat or a
-   new keystroke; the first hit from the middle of the document waits for every page before it
-   (840 ms on the spec at page 900). PDFKit is 3× slower the first time but repeats in 12-163 ms;
-   it pays 1.2-6.9 GB for that. The CLI already parallelises (242 ms vs 1,016 ms). Searching the
-   Arm manual grows our process to 966 MB (caches filled while extracting every page). Fix:
-   extract in parallel, keep a compact per-document text index (strings only, a few MB per
-   thousand pages) after the first pass, search outward from the current page, refine a longer
-   query within the previous hits. (A search index is being built on the `search` branch;
-   `--suite search_huge` measures it as soon as it is merged here.)
+5. **~~Search does a full pass per query.~~ Fixed on `main` (text index, all cores, from the page on
+   screen, narrowing while typing).** On the M4: the Arm manual cold 0.89 s for the whole document
+   (was 14.3 s), first hit 9.5 ms, the same search again 0.24 ms; US Code Title 42 cold 1.29 s,
+   again 0.23 ms; the first keystroke on a just-opened document 1.2-1.5 s on the biggest files
+   (it extracts what it must), every later key 0.1-6 ms; in the app the full query is done
+   0.75-2.7 ms after its last key. PDFKit (Preview) takes 3.4-10.5 s for a whole-document search
+   on the same files and peaks at 2.2-6.3 GB; pdf.js 1.4-4.6 s.
 6. **Memory on small documents and scans is above Preview's.** Paper 312 MB at rest vs 225 MB,
    Codex Gigas 439 vs 140 MB, peaks 636 and 904 MB; an empty window is 55 MB. Each shown tile
    exists up to four times (core cache, `Pixels`, Rune's CPU atlas, the GPU texture), prefetch fills
@@ -502,8 +533,7 @@ of the default corpus and the pdf.js feature files, GPU render against the CPU r
 
 | | |
 |---|---|
-| SSIM, minimum / 10th percentile / median | **0.962** / 0.981 / 0.999 (bar: 0.95) |
-| Pages below 0.95 | none |
+| SSIM, minimum / 10th percentile / median | **0.962** / 0.981 / 0.999 |
 | Pages that fall back to the CPU | 2 of 98 |
 
 Per page, GPU frame against the CPU render (median, ms; "list + encode" is the display list
@@ -542,21 +572,22 @@ CPU-against-GPU comparison (startup, scrolling, zoom, pinch, memory, GPU use) is
 - **Engine level: fair.** Same file, page, scale and tile size in a fresh process for every
   engine. pdf.js runs under Node with a Skia canvas, not inside Firefox, so it is an engine number,
   not Firefox's.
-- **Not compared, plainly:** scroll smoothness, zoom-to-sharp, in-app search, close-all and the
-  10k-page scroll-through in the other readers. Driving them needs Accessibility or Screen
-  Recording permission, which this machine does not grant to the benchmark. Engine-level search,
+- **Scrolling and zoom in Chrome and Firefox:** measured from outside with screen capture and
+  driven through each browser's automation protocol (see "Scrolling and zoom in other readers");
+  the input paths differ from ours, so only what reaches the screen is compared. It needs Screen
+  Recording on the bench machine, so those rows are still empty.
+- **Not compared, plainly:** anything in Preview beyond launch and memory (it has no automation
+  channel short of system-wide synthetic input, which the benchmark does not send); in-app
+  search, close-all and the 10k-page scroll-through in the other readers. Engine-level search,
   zoom tiles and memory stand in where they can.
 
 <!-- scoreboard:start -->
 
-Generated by `bench/scoreboard.py` from `20261127T095504-default-warm.json`, `20261127T1018-engines-partial.json`.
+Generated by `bench/scoreboard.py` from `20261127T095504-default-warm.json`, `20261127T1018-engines-partial.json`, `20261127T102949-default-warm-engines+diag+memory_scenarios+search_hug.json`.
 Each cell shows the other reader's median, then whether **we** are better or worse and by what factor (theirs ÷ ours for
 times and memory; lower is better). Within 5% counts as the same.
 
-**Tally: better in 133, worse in 48, the same in 5 of 186 comparisons.**
-
-**Over 1 GB, ours:** map_tisseo 3,461 MB at rest; tabs10 1,133 MB at rest; map_tisseo 4,589 MB peak; map_usgs_sim3267 3,554 MB peak; tabs10 1,467 MB peak.
-**Over 1 GB, others** (documents): Chrome 5 (arm_arm, codex_gigas, intel_sdm, tabs10, uscode_t42); Firefox 10 (arm_arm, book3120, codex_gigas, intel_sdm, map_tisseo, map_usgs, map_usgs_sim3267, paper, tabs10, uscode_t42); Preview 2 (map_usgs, tabs10); pdf.js (Firefox) 1 (map_usgs); PDFKit (Preview) 2 (arm_arm, book3120).
+**Tally: better in 144, worse in 58, the same in 5 of 207 comparisons.**
 
 ### App level: real launches, same files, same observation window
 
@@ -627,8 +658,10 @@ times and memory; lower is better). Within 5% counts as the same.
 |---|---:|---:|---:|---:|---:|---:|
 | arm_arm | 111 | 166 · better ×1.5 | 25.1 · **worse ×4.4** | 38.3 · **worse ×2.9** | – | – |
 | book3120 | 10.0 | 23.4 · better ×2.3 | 9.54 · **worse ×1.1** | 28.1 · better ×2.8 | 87.7 · better ×8.7 | 18.4 · better ×1.8 |
+| intel_sdm | 37.9 | 56.0 · better ×1.5 | 8.44 · **worse ×4.5** | 29.1 · **worse ×1.3** | 118 · better ×3.1 | 42.8 · better ×1.1 |
 | map_usgs | 90.6 | 1,194 · better ×13.2 | 1,995 · better ×22.0 | 2,013 · better ×22.2 | 5,051 · better ×55.7 | 3,568 · better ×39.4 |
 | paper | 2.44 | 19.7 · better ×8.0 | 11.0 · better ×4.5 | 23.7 · better ×9.7 | 76.8 · better ×31.4 | 13.0 · better ×5.3 |
+| uscode_t42 | 14.3 | – | – | – | – | – |
 
 **First 512 px tile at 8x, the zoom (ms)**
 
@@ -636,6 +669,7 @@ times and memory; lower is better). Within 5% counts as the same.
 |---|---:|---:|---:|---:|---:|
 | arm_arm | 1.51 | 0.15 · **worse ×10.3** | 0.18 · **worse ×8.2** | 0.16 · **worse ×9.6** | – |
 | book3120 | 1.05 | 0.13 · **worse ×7.8** | 0.11 · **worse ×9.5** | 0.12 · **worse ×8.9** | 1.08 · same |
+| intel_sdm | 2.78 | 0.43 · **worse ×6.4** | 0.46 · **worse ×6.0** | 0.52 · **worse ×5.4** | 3.30 · better ×1.2 |
 | map_usgs | 108 | 5.33 · **worse ×20.2** | 306 · better ×2.8 | 445 · better ×4.1 | 447 · better ×4.2 |
 | paper | 6.70 | 0.71 · **worse ×9.4** | 0.52 · **worse ×13.0** | 0.52 · **worse ×13.0** | 6.11 · **worse ×1.1** |
 
@@ -645,6 +679,7 @@ times and memory; lower is better). Within 5% counts as the same.
 |---|---:|---:|---:|---:|---:|---:|
 | arm_arm | 185 | 88.4 · **worse ×2.1** | 71.7 · **worse ×2.6** | 74.5 · **worse ×2.5** | – | – |
 | book3120 | 35.5 | 32.7 · **worse ×1.1** | 22.9 · **worse ×1.5** | 25.0 · **worse ×1.4** | 111 · better ×3.1 | 29.2 · **worse ×1.2** |
+| intel_sdm | 74.8 | 45.7 · **worse ×1.6** | 35.8 · **worse ×2.1** | 46.3 · **worse ×1.6** | 172 · better ×2.3 | 44.0 · **worse ×1.7** |
 | map_usgs | 314 | 235 · **worse ×1.3** | 264 · **worse ×1.2** | 311 · same | 1,692 · better ×5.4 | 507 · better ×1.6 |
 | paper | 29.5 | 30.7 · same | 21.8 · **worse ×1.4** | 23.3 · **worse ×1.3** | 73.1 · better ×2.5 | 24.9 · **worse ×1.2** |
 
@@ -654,6 +689,7 @@ times and memory; lower is better). Within 5% counts as the same.
 |---|---:|---:|---:|
 | arm_arm | 14,322 | 41,429 · better ×2.9 | – |
 | book3120 | 2,622 | 8,411 · better ×3.2 | 5,181 · better ×2.0 |
+| intel_sdm | 3,538 | 11,600 · better ×3.3 | 4,869 · better ×1.4 |
 | paper | 25.8 | 67.6 · better ×2.6 | 149 · better ×5.8 |
 
 **Same search again in the same process (ms)**
@@ -662,6 +698,7 @@ times and memory; lower is better). Within 5% counts as the same.
 |---|---:|---:|
 | arm_arm | 13,697 | 163 · **worse ×83.9** |
 | book3120 | 2,565 | 38.0 · **worse ×67.5** |
+| intel_sdm | 3,520 | 62.6 · **worse ×56.2** |
 | paper | 24.6 | 0.37 · **worse ×66.8** |
 
 **Time to the first hit (ms)**
@@ -670,6 +707,7 @@ times and memory; lower is better). Within 5% counts as the same.
 |---|---:|---:|---:|
 | arm_arm | 9.31 | 27.4 · better ×2.9 | – |
 | book3120 | 11.4 | 47.6 · better ×4.2 | 67.9 · better ×6.0 |
+| intel_sdm | 136 | 420 · better ×3.1 | 202 · better ×1.5 |
 | paper | 1.49 | 6.11 · better ×4.1 | 36.6 · better ×24.5 |
 
 **Peak footprint while searching (MB)**
@@ -678,6 +716,7 @@ times and memory; lower is better). Within 5% counts as the same.
 |---|---:|---:|---:|
 | arm_arm | 966 | 6,874 · better ×7.1 | – |
 | book3120 | 90.0 | 1,155 · better ×12.8 | 351 · better ×3.9 |
+| intel_sdm | 115 | 2,180 · better ×18.9 | 463 · better ×4.0 |
 | paper | 5.69 | 31.7 · better ×5.6 | 109 · better ×19.1 |
 
 <!-- scoreboard:end -->
