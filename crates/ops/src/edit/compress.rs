@@ -32,7 +32,7 @@ pub struct CompressReport {
     pub output_bytes: u64,
     /// Negative when the result is larger (then the CLI keeps the original unless forced).
     pub saved_bytes: i64,
-    pub saved_percent: f32,
+    pub saved_percent: f64,
     pub unused_removed: usize,
     pub duplicates_removed: usize,
     pub streams_recompressed: usize,

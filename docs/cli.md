@@ -1,83 +1,263 @@
 # Command line
 
-`ossuary` (crate `reader-cli`, `apps/cli`) is the headless way to work with PDFs. It uses
-only `reader-core` (no Rune, no GPU), so it builds and runs on servers. It is built for
-scripts and agents first.
+`ossuary` (crate `reader-cli`, `apps/cli`) is the headless way to work with PDFs: inspect,
+extract, search, render, OCR, diff and rewrite them. It is built for scripts and agents first:
+every command has versioned JSON output with a JSON Schema, stable error codes with hints,
+deterministic output, many files per call, a batch mode and an MCP server. It uses
+`reader-core` (reading, rendering, text) and `reader-ops` (structure reports, writing), and no
+Rune or GPU, so it builds and runs on servers (Linux and macOS).
 
 ```sh
 cargo build --release -p reader-cli
 target/release/ossuary --help
+target/release/ossuary commands --json      # every command, flag and output schema
 ```
+
+## For agents: start here
+
+- `ossuary commands --json` describes every command: its flags (name, kind, default, choices,
+  help), whether it writes files, whether it streams JSON Lines, and its output schemas. It is
+  generated from the same definitions the parser uses, so it is always current.
+- `ossuary schema info` prints the JSON Schema of a command's output (`schema --all` prints all
+  of them). Schemas are generated from the output types.
+- `--json` on any command gives machine output. Per-page commands (`text`, `words`, `chars`,
+  `ocr`, `grep`) print JSON Lines, one record per page (or match); the others print one JSON
+  document per input file.
+- `ossuary batch` runs many commands in one process (JSON Lines in, JSON Lines out), with
+  documents opened once and shared. 200 `info` calls take 41 ms instead of 450 ms.
+- `ossuary mcp` serves every command as a Model Context Protocol tool over stdio.
+- Writing commands never overwrite an input unless you pass `--in-place`, write atomically,
+  re-open what they wrote before reporting success, and take `--dry-run`.
 
 ## Commands
 
+### Inspect
+
+| Command | What it gives | Schema |
+|---|---|---|
+| `info FILE...` | Page count, page sizes and rotation, metadata, outline, PDF version, and a structure summary: file size, object count, linearized, incremental updates, tagged, page labels, JavaScript, XMP and PDF/A claim, counts of fonts, images, annotations (by type), links, form fields (XFA), signatures, attachments and layers, and security (method, revision, key size, permissions). Per page: what it is made of (`text`, `image_only` = a scan, `graphics`, `empty`), characters, images, image coverage, annotations. `--no-analysis` skips interpreting pages; `--no-structure` skips the summary. | `reader.info/1` |
+| `outline FILE...` | Bookmarks as a tree: title, target page, action (URI, other file, named action), open, bold, italic, colour. `--flat` gives a list with `level`. | `reader.outline/1` |
+| `links FILE...` | Link annotations: area, kind (`goto`, `uri`, `goto_remote`, `launch`, `named`, `javascript`...), target page and point, URI, and the text under the link. | `reader.links/1` |
+| `annotations FILE...` | Every annotation: type, area, contents, author, subject, modified date, flags, colour, quads, action, form field name, the text under highlights, and the raw dictionary as JSON. `--type Highlight,Text`, `--markup-only`, `--no-raw`. | `reader.annotations/1` |
+| `forms FILE...` | Form fields: full name, type (`text`, `checkbox`, `radio`, `button`, `combo`, `list`, `signature`), value, default, checked, options, label, flags, max length, signed, and each widget's page and area. `--filled` keeps fields with a value. | `reader.forms/1` |
+| `attachments FILE...` | Embedded files (the document's list and file attachment annotations): name, size, MIME type, dates, relationship. `--extract DIR` saves them; `--index N --stdout` writes one to stdout. | `reader.attachments/1` |
+| `fonts FILE...` | Fonts: name, subset, type (and CID type), embedded format or standard-14, encoding, ToUnicode, pages. | `reader.fonts/1` |
+| `images FILE...` | Images as drawn: each image once (id, size, bits, colour space, filters, stored bytes, masks) with its pages, plus every placement (page-space box, corner quad, effective DPI). `--extract DIR --format original|png` saves them (JPEG and JPEG 2000 as stored, others decoded to PNG). `--no-placements` lists from resources without interpreting pages. `--min-size PX`. | `reader.images/1` |
+| `layers FILE...` | Optional content groups: name, visible by default, locked, intent, print/export usage, pages that use them. | `reader.layers/1` |
+
+### Text
+
+| Command | What it gives | Schema |
+|---|---|---|
+| `text FILE...` | Text per page in reading order. `--format plain` (pages separated by form feeds), `markdown` (headings from font size, paragraphs, lists, tables as best effort, `<!-- page N -->` markers), `json` (= `--json`; `--detail lines|words` adds boxes and quads), `hocr` (HTML with line and word boxes in points). `--layout` keeps columns and indentation with spaces. `--ocr auto|force` adds recognised text. | `reader.text/1` per page |
+| `words FILE...` | Words with box, quad and line index, per page (TSV without `--json`). | `reader.words/1` per page |
+| `chars FILE...` | Characters with box, quad and font size, per page. `--spaces` includes inserted spaces. | `reader.chars/1` per page |
+| `search FILE QUERY` | Hits with page, matched text, context and highlight rectangles. Whitespace in the query matches any whitespace, across line breaks. `--regex` (Rust syntax), `--case-sensitive`, `--whole-word`, `--context N`, `--max-hits N`, `--ocr`. | `reader.search/1` |
+| `grep PATTERN FILE...` | grep over many PDFs: `FILE:PAGE:LINE:text`, or JSON Lines with match spans and rectangles. Regex by default; `-F`, `-i`, `-w`, `-c`, `-l`, `-m N`. Exit 1 when nothing matches. | `reader.grep/1` per match |
+| `ocr FILE...` | Recognised words with quads and confidence for scanned pages and images (see OCR below). | `reader.ocr/1` per page |
+| `textdiff A B` | Line diff of two documents' text across all pages (inserted pages don't shift the rest), with page and line numbers on both sides. Whitespace runs count as one unless `--exact`; `-i`. Exit 1 when they differ. | `reader.textdiff/1` |
+
+### Render
+
+| Command | What it gives | Schema |
+|---|---|---|
+| `render FILE...` | Pages or a region (`--region x,y,w,h`, alias `--crop`) to PNG or JPEG (by extension or `--format`, `--quality`): `--scale`, `--dpi`, `--width`, `--height` or `--thumbnail PX`; `--background white|transparent|#rrggbb`; `-o 'page-{page}.png'` (`{stem}` for many files), `-o -` for stdout; `--sheet sheet.png --columns N` composes a contact sheet (tile positions in the JSON). | `reader.render/1` |
+| `diff A B` | Visual diff: each page pair rendered at `--dpi` and compared; changed regions as page-space boxes with pixel counts, `-o 'diff-{page}.png'` writes diff images (red only in A, green only in B, orange changed, blue boxes). `--threshold`, `--min-pixels`, `--pages-b`. Exit 1 when they differ. | `reader.diff/1` |
+
+### Transform (write new PDFs)
+
 | Command | What it does |
 |---|---|
-| `info FILE` | Page count, page sizes, metadata, outline, and per page whether it has text, is image-only (a scan), is graphics, or is empty. `--no-analysis` skips interpreting pages. |
-| `text FILE` | Text per page in reading order. `--detail lines` or `words` adds boxes (with `--json`). |
-| `render FILE` | Pages or a region to PNG: `--scale`, `--dpi` or `--width`; `--region x,y,w,h` in points; `-o page-{page}.png` (default), or `-o -` for one PNG on stdout. |
-| `search FILE QUERY` | Hits with page, matched text, context and highlight rectangles. `--case-sensitive`, `--whole-word`, `--context N`, `--max-hits N`. |
-| `ocr FILE` | Recognise text in scanned pages and images (pages without text, images of about an inch or more): words with quads and confidence, per page as JSON Lines. `--force` recognises every page whole. |
+| `split FILE` | `--every N` (default 1), `--at 5,10` (new file at each page), or `--ranges '1-3;4,6;7-'`. `-o '{stem}-{n}.pdf'` (`{n}` zero-padded, `{start}`, `{end}`). Parts are written in parallel. |
+| `merge FILE[:PAGES]... -o OUT` | Join files or page ranges (`a.pdf:1-3`, `b.pdf:last`). `--outline keep|files|none`, `--no-forms`, `--no-attachments`. Form fields with clashing names are renamed (`name_2`). |
+| `pages FILE -o OUT` | Select, reorder and duplicate (`-p 3,1,1,2-`), `--delete 4-5`, `--reverse`, `--rotate 90` (`--rotate-pages`). |
+| `rotate FILE...` | `-d 90` (multiples of 90, negative is counter-clockwise), `--absolute`, `-p`. In place: everything else stays as it was. |
+| `crop FILE...` | Set the crop box: `--box x,y,w,h` (page space), `--margins t,r,b,l`, or `--auto` (content bounds found by rendering, `--padding`). |
+| `compress FILE...` | Lossless: drop unreachable objects, merge identical streams and font dictionaries, recompress Flate streams at the best level, pack objects into object streams. `--images`: also downsample images drawn above `--max-dpi` (150) and re-encode as JPEG at `--quality` (75), each kept only if 10% smaller. Reports savings; writes the input unchanged if the result isn't smaller (`--force` keeps it). |
+| `optimize FILE...` | Lossless compression. `--linearize` is not supported (see decisions). |
+| `decrypt FILE... --password PW` | Remove encryption. |
+| `encrypt FILE...` | AES-256 (default), `--method aes128|rc4`; `--user-password`, `--owner-password` (or `READER_USER_PASSWORD`, `READER_OWNER_PASSWORD`); `--allow all|none|print,print-hq,modify,copy,annotate,fill,accessibility,assemble`. |
+| `metadata get FILE...` / `metadata set FILE...` | Read (`reader.metadata/1`, `--xmp` includes the XMP packet) or change the info dictionary: `--title`, `--author`, `--subject`, `--keywords`, `--creator`, `--producer`, `--creation-date`, `--modification-date` (ISO 8601 or `now`), `--set Key=Value`, `--unset Key`, `--clear`, `--strip-xmp`. |
+| `stamp FILE...` (alias `watermark`) | Text on pages: `--text 'DRAFT {page}/{pages}'`, `--position` (9 places), `--size`, `--font helvetica|helvetica-bold|courier|courier-bold`, `--color`, `--opacity`, `--rotate`, `--margin`, `--offset`, `--under`, `--diagonal` (a large light watermark). Placed in page space, so it sits right on rotated pages. Latin-1 text. |
+| `number FILE...` | Page numbers (`--format 'Page {n} of {pages}'`, `--start`) or Bates numbers (`--bates ACME- --digits 6`, counting on across all input files), with the same look options as `stamp`. |
+| `images-to-pdf IMAGE... -o OUT` | One page per JPEG (embedded as is) or PNG (lossless, alpha as a soft mask). `--page-size fit|a4|letter|legal|a3|a5|WxH`, `--dpi`, `--margin`, `--landscape`. |
+| `redact FILE -o OUT` | **Experimental.** `--area PAGE:x,y,w,h`, `--text TEXT`, `--regex PATTERN` (repeatable). Removes the glyphs under each area from the content streams (text around them keeps its position), paints over image pixels, removes inline images and annotations touching an area, and draws a `--fill` box. Then it extracts the text of the result again; if any character remains in an area or any search still matches, it fails with `redaction_incomplete` and writes nothing (`--allow-incomplete` overrides). |
 
-`text` and `search` take `--ocr off|auto|force` (default `off`): `auto` recognises what `ocr`
-would and merges it with the PDF's own text (duplicates dropped, blocks in reading order,
-hyphenation joined); `force` recognises every selected page whole. OCR lines in `text --json
---detail lines` carry `"ocr": true`. Recognition options, shared by all three: `--lang en,de`
-(BCP-47 hints; default automatic), `--fast`, `--dpi 300`, `--engine vision|paddle`,
-`--models DIR` (PP-OCR models; default `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`,
-fetched by `crates/ocr/scripts/fetch-models.sh`). On macOS the default engine is Apple Vision
-and needs no models.
+Writing commands print `reader.write/1`: `inputs`, `outputs` (`path`, `bytes`, `pages`,
+`source_pages`), `dry_run`, command `details` (savings for `compress`, boxes for `crop` and
+`stamp`, what `redact` removed and its verification, the resulting metadata) and
+`warnings` (what could not be carried over, such as XFA data or the structure tree).
+
+Commands that rewrite files one by one (`rotate`, `crop`, `compress`, `optimize`, `decrypt`,
+`encrypt`, `metadata set`, `stamp`, `number`) take several files with `--in-place` or an
+`-o` containing `{stem}` (`-o 'out/{stem}.pdf'`).
+
+What carries over when pages are copied (`split`, `merge`, `pages`): page content and
+resources, inherited attributes, annotations (links whose target page is left out are dropped),
+named destinations (made explicit), the outline (entries for left-out pages give way to their
+children), form fields with widgets on kept pages, layers, attachments, the info dictionary,
+XMP, viewer preferences. The structure tree (tags), page labels, JavaScript and XFA data are
+not carried over, and the report says so. Encrypted inputs are decrypted with `--password`;
+outputs are not encrypted (run `encrypt` afterwards).
+
+### Agent tools
+
+| Command | What it does |
+|---|---|
+| `commands` | Every command (`--json`: `reader.commands/1`, with flags, categories, outputs and exit codes). |
+| `schema NAME` | JSON Schema of a command's output or a schema (`schema info`, `schema reader.write/1`, `schema --all`). |
+| `batch` | Jobs as JSON Lines on stdin: `{"id": "a", "args": ["info", "x.pdf"]}`, `{"id": 2, "command": "text", "args": ["x.pdf", "-p", "1"]}` or a bare argument array. `--json` is added unless `"json": false`. Results stream as `reader.batch/1`: `id`, `exit`, `ok`, `records` (the command's JSON output, one value per line), `stdout` (text output), `stdout_base64` (binary), `error` (`reader.error/1`), `stderr`, `ms`. In input order (`--unordered` for completion order); `--jobs N`; `--fail-fast`. Opened documents are cached across jobs. |
+| `mcp` | MCP over stdio (JSON-RPC 2.0, one message per line): `initialize`, `tools/list` (one tool per command; the input schema comes from the command's flags), `tools/call` (runs the command with `--json`; `structuredContent` holds a single JSON document, images come back as image content). Calls run concurrently. |
+
+```sh
+ossuary info report.pdf --json
+ossuary text report.pdf -p 1-3 --format markdown
+ossuary search report.pdf 'net income' --json
+ossuary grep -i 'invoice (no|number)' 'invoices/*.pdf' --json
+ossuary images scan.pdf --extract imgs/ --format png --json
+ossuary render report.pdf -p 1 --dpi 150 -o page1.png
+ossuary diff v1.pdf v2.pdf -o 'diff-{page}.png' --json
+ossuary split book.pdf --at 12,40 -o 'chapter-{n}.pdf'
+ossuary merge cover.pdf body.pdf:2- appendix.pdf -o out.pdf --outline files
+ossuary compress big.pdf --images --max-dpi 150 -o small.pdf --json
+ossuary redact contract.pdf --regex '\d{3}-\d{2}-\d{4}' -o redacted.pdf --json
+printf '%s\n' '["info","a.pdf"]' '["text","b.pdf","-p","1"]' | ossuary batch
+```
+
+### OCR
+
+`text`, `words` and `search` take `--ocr off|auto|force` (default `off`): `auto` recognises what
+`ocr` would (pages without text, images of about an inch or more) and merges it with the PDF's
+own text (duplicates dropped, blocks in reading order, hyphenation joined); `force` recognises
+every selected page whole. OCR lines in `text --json --detail lines` carry `"ocr": true`.
+Recognition options: `--lang en,de` (BCP-47 hints; default automatic), `--fast`, `--dpi 300`,
+`--engine vision|paddle`, `--models DIR` (PP-OCR models; default `$READER_OCR_MODELS` or
+`~/.cache/reader-ocr/models`, fetched by `crates/ocr/scripts/fetch-models.sh`).
 
 `reader.ocr/1`, one line per page: `page`, `width`, `height`, `engine`, `ms`, `regions`
 (`[{rect, whole_page}]`, what was recognised; empty when the page needed nothing), `word_count`,
 `text` (copy text, hyphenation joined), and `lines`: `{text, bbox, block, rtl?, hyphenated?,
-words: [{text, quad, confidence}]}`. Quads are in page space with corners in reading order.
-Output is deterministic for one engine on one machine; different engines (Vision vs PP-OCR)
-give different results.
+words: [{text, quad, confidence}]}`. Output is deterministic for one engine on one machine.
 
-```sh
-ossuary ocr scan.pdf -p 12 --json
-ossuary text scan.pdf --ocr auto > scan.txt
-ossuary search scan.pdf "national glory" --ocr auto --json
-```
-
-Planned (a dedicated CLI agent extends this): `split`, `merge`, `images` (extract), `diff`,
-`outline`, `annotations`, a disk cache for OCR results.
+**macOS vs Linux:** on macOS the default engine is Apple Vision (no models needed); on Linux it
+is PP-OCR (run `crates/ocr/scripts/fetch-models.sh` once; about 47 MB). The engines give
+different results, and `engine` in the output says which ran.
 
 ## Conventions every command follows
 
-- **Input:** a path, or `-` to read the PDF from stdin. `--password` (or `READER_PDF_PASSWORD`)
-  for encrypted files. Never prompts.
+- **Input:** paths, quoted globs (`'docs/*.pdf'`, expanded and sorted by the CLI), directories
+  (their PDFs, sorted), or `-` for stdin. `--password` (or `READER_PDF_PASSWORD`) for encrypted
+  files. Never prompts.
+- **Many files:** each input gives its own JSON document (one per line); every record has
+  `file`. A file that fails is reported on stderr (with `file` in the error) and the others still
+  run; the exit status is the first failure's.
 - **Pages:** `-p/--pages` takes 1-based ranges: `1-5,9`, `3-` (to the end), `-2` (first two),
-  `last`, `all` (default), `5-3` (reversed). Duplicates are dropped; order is kept.
-- **Output:** human-readable by default; `--json` gives machine output on stdout. Commands that
-  produce one record per page (`text`) print JSON Lines, one page per line; the others print one
-  JSON document. Numbers in page space are rounded to 0.01 pt. Output is deterministic: the
-  same file and flags give the same bytes (per-page work runs in parallel but prints in order;
-  `--threads` sets the worker count).
-- **Coordinates:** page space, in points, origin at the top-left of the page as displayed
-  (after rotation and the crop box), y down. Boxes are `[x0, y0, x1, y1]`; quads are four
-  `[x, y]` corners: top-left, top-right, bottom-right, bottom-left of the text.
-- **Schemas:** every JSON object has `"schema": "reader.<name>/<version>"` (`reader.info/1`,
-  `reader.text/1`, `reader.search/1`, `reader.render/1`, `reader.ocr/1`, `reader.error/1`). Fields are only
-  added within a version; removing or changing one bumps the version.
+  `last`, `odd`, `even`, `all` (default), `5-3` (reversed). Duplicates are dropped except in
+  `pages` and `merge`, where they duplicate pages; order is kept.
+- **Output:** human-readable by default; `--json` gives machine output on stdout. Numbers in page
+  space are rounded to 0.01 pt. Output is deterministic: the same files and flags give the same
+  bytes (work runs in parallel but prints in order). `--threads N` sets the workers (0: one per
+  core). `--quiet` drops notes and warnings on stderr. `--json` and `--quiet` go before or after
+  the command name.
+- **Coordinates:** page space, in points, origin at the top-left of the page as displayed (after
+  rotation and the crop box), y down. Boxes are `[x0, y0, x1, y1]`; quads are four `[x, y]`
+  corners: top-left, top-right, bottom-right, bottom-left.
+- **Schemas:** every JSON object has `"schema": "reader.<name>/<version>"`. Fields are only added
+  within a version; removing or changing one bumps the version. `ossuary schema --all` lists them:
+  `info`, `outline`, `links`, `annotations`, `forms`, `attachments`, `fonts`, `layers`, `images`,
+  `text`, `words`, `chars`, `search`, `grep`, `ocr`, `render`, `diff`, `textdiff`, `write`,
+  `metadata`, `batch`, `commands`, `error`.
+- **Writes:** never over an input unless `--in-place` (`would_overwrite_input` otherwise); written
+  to a temporary file in the target directory, synced, then renamed; re-opened and its page
+  count checked before success is reported; `--dry-run` does the work and reports without
+  writing; `-o -` writes the PDF to stdout (the report then goes to stderr).
 - **Errors:** non-zero exit and, with `--json`, one JSON object on stderr:
-  `{"schema":"reader.error/1","error":{"code":"page_out_of_range","message":"..."}}`.
+  `{"schema":"reader.error/1","error":{"code":"page_out_of_range","message":"...","hint":"...","file":"..."}}`.
+  `hint` says what to do instead when there is something to say.
 
 | Exit | Codes |
 |---:|---|
-| 0 | success (also when stdout's reader goes away, as with `| head`) |
-| 2 | `invalid_argument`, `page_out_of_range` (and clap's usage errors) |
+| 0 | success (also when stdout's reader goes away, as with `\| head`) |
+| 1 | `grep` found nothing; `diff` and `textdiff` found differences (their output is still printed) |
+| 2 | `invalid_argument`, `page_out_of_range`, `would_overwrite_input` (and usage errors) |
 | 3 | `io` |
 | 4 | `invalid_pdf` |
 | 5 | `encrypted` |
-| 6 | `render_failed`, `unsupported`, `cancelled` |
+| 6 | `render_failed`, `unsupported`, `cancelled`, `write_failed`, `redaction_incomplete` |
+
+## Speed
+
+`scripts/cli-bench.sh` measures every command (hyperfine, perf profile, one process per run).
+Linux, AMD Ryzen 9 9950X3D (16 cores, 32 threads), Ubuntu 26.04, 2026-11-27; the machine was
+shared with other builds (load 10–15), so treat small differences as noise. Files from
+`corpus/` (`docs/corpus.md`).
+
+| Command | Mean | σ (ms) |
+|---|---:|---:|
+| --version | 0.7 ms | 0.1 |
+| info f1040.pdf --no-analysis --no-structure | 1.0 ms | 0.1 |
+| info f1040.pdf (2 pages, full) | 4.4 ms | 0.3 |
+| info attention.pdf (15 pages, full) | 9.7 ms | 0.5 |
+| info pdf_reference (1310 pages, full) | 181.5 ms | 7.9 |
+| info pdf_reference --no-analysis | 117.5 ms | 4.0 |
+| text pdf_reference (1310 pages) | 90.0 ms | 1.3 |
+| text book_postgresql (3120 pages) | 148.9 ms | 2.0 |
+| text pdf_reference --format markdown | 164.9 ms | 4.3 |
+| text pdf_reference --layout | 104.4 ms | 5.0 |
+| words pdf_reference --json | 182.9 ms | 3.6 |
+| search pdf_reference 'cross-reference' | 87.2 ms | 4.4 |
+| grep -i 'xref' over 3 files (4,100 pages) | 230.6 ms | 1.3 |
+| fonts pdf_reference | 69.1 ms | 2.0 |
+| images pdf_reference (placements) | 90.2 ms | 2.3 |
+| images --no-placements pdf_reference | 69.2 ms | 4.2 |
+| annotations pdf_reference | 210.0 ms | 34.6 |
+| links pdf_reference | 290.9 ms | 19.1 |
+| outline pdf_reference | 87.4 ms | 19.3 |
+| forms f1040 | 1.6 ms | 0.2 |
+| layers map_sf_north | 1.4 ms | 0.1 |
+| render map_sf_north p1 at 2x (PNG) | 227.5 ms | 30.4 |
+| render attention, 15 pages at 2x | 85.3 ms | 8.9 |
+| render pdf_reference contact sheet (1310 thumbs) | 263.2 ms | 13.5 |
+| ocr scan p1 (PP-OCR / Vision) | 539.6 ms | 26.3 |
+| diff attention vs stamped | 74.0 ms | 5.0 |
+| textdiff pdf_reference vs itself | 220.5 ms | 2.2 |
+| split pdf_reference --every 1 (1310 files) | 4864.9 ms | 95.8 |
+| split pdf_reference --every 100 | 552.7 ms | 36.8 |
+| merge 3 parts back (1310 pages) | 197.8 ms | 22.3 |
+| pages pdf_reference --reverse | 1194.4 ms | 44.9 |
+| rotate pdf_reference all pages | 1174.8 ms | 104.1 |
+| compress pdf_reference (lossless) | 2230.2 ms | 167.3 |
+| compress scan --images (150 dpi, q75) | 172.0 ms | 3.1 |
+| encrypt pdf_reference (AES-256) | 947.0 ms | 20.0 |
+| stamp pdf_reference all pages | 739.2 ms | 7.6 |
+| number pdf_reference --bates | 751.1 ms | 24.0 |
+| redact pdf_reference --text PDF (all pages) | 4690.4 ms | 102.3 |
+| metadata set pdf_reference | 706.4 ms | 14.7 |
+| batch: 200 x info f1040 in one process | 42.3 ms | |
+| the same as 200 processes | 472.7 ms | |
+
+Compression (`compress`, lossless unless noted): pdf_reference 32.5 MB to 18.7 MB (-42%),
+progit 18.8 MB to 13.2 MB (-30%), attention 2.2 MB to 1.7 MB (-23%); scan_300dpi_imageonly
+gains nothing losslessly (its pages are JPEG 2000 already) and goes from 21.5 MB to 4.5 MB (-79%)
+with `--images` (150 dpi, quality 75). Outputs pass `qpdf --check`.
+
+Notes: start-up does no work before parsing arguments (no OCR models, fonts or thread pools are
+loaded until a command needs them). Reading commands open files lazily (memory-mapped, only the
+cross-reference table and page tree up front). Writing commands load the whole document with
+lopdf (about 240 ms of the times above for the 1310-page, 334,000-object reference) and save it
+again; split and merge copy only the objects the pages reach. `info` with its structure summary
+reads every page's resources and annotations; `--no-structure` and `--no-analysis` make it
+cheaper on huge files.
 
 ## Adding a command
 
-Add a module under `apps/cli/src/cmd/` with an `Args` struct that flattens `Common` (file,
-`--pages`, `--json`, `--password`, `--threads`), a `run` that returns `Result<(), Fail>`, and a
-schema name for its JSON. Put PDF logic in `reader-core`, not in the command.
+Add a module (or a function) under `apps/cli/src/cmd/` with an `Args` struct that flattens
+`Common` (files and `--pages`), `Docs` (files only) or `EditFiles` (files and write options),
+and a `run(args, &Global) -> Result<(), Fail>`. Print through `out::print_json`, `out::line` and
+`out::emit` (so `batch` and `mcp` can capture it), give the JSON output type `Serialize` and
+`JsonSchema`, register it in `main.rs` (`Command`, `dispatch`) and `meta.rs` (`META`,
+`schema_of`). `commands`, `schema`, `batch` and `mcp` then pick it up. PDF logic belongs in
+`reader-core` (reading) or `reader-ops` (structure and writing), not in the command.
 
 ## The desktop app, headless
 

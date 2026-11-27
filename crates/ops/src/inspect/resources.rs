@@ -140,20 +140,23 @@ impl Inspector {
     }
 
     pub(crate) fn resource_summary(&self) -> ResourceCounts {
-        let mut fonts = HashSet::new();
-        let mut inline_fonts = 0;
-        let mut images = HashSet::new();
-        for i in 0..self.page_count() {
+        let per = super::par_pages(self.page_count(), |i| {
+            let (mut fonts, mut images, mut inline) = (Vec::new(), Vec::new(), 0usize);
             self.walk_page(i, &mut |r| match r {
-                Res::Font(Some(id), _) => {
-                    fonts.insert(id);
-                }
-                Res::Font(None, _) => inline_fonts += 1,
-                Res::Image(id) => {
-                    images.insert(id);
-                }
+                Res::Font(Some(id), _) => fonts.push(id),
+                Res::Font(None, _) => inline += 1,
+                Res::Image(id) => images.push(id),
                 _ => {}
             });
+            (fonts, images, inline)
+        });
+        let mut fonts = HashSet::new();
+        let mut images = HashSet::new();
+        let mut inline_fonts = 0;
+        for (f, i, n) in per {
+            fonts.extend(f);
+            images.extend(i);
+            inline_fonts += n;
         }
         ResourceCounts { fonts: fonts.len() + inline_fonts, images: images.len() }
     }

@@ -39,7 +39,7 @@ pub fn load(input: &Input, password: Option<&str>) -> Result<Document, Fail> {
 }
 
 pub fn save(doc: &mut Document, object_streams: bool) -> Result<Vec<u8>, Fail> {
-    edit::save(doc, SaveOptions { object_streams, compress_streams: false }).map_err(Fail::from)
+    edit::save(doc, SaveOptions { object_streams, compress_streams: false, best: false }).map_err(Fail::from)
 }
 
 /// Where one input's result goes.
@@ -598,7 +598,7 @@ fn compress_run(command: &str, e: &EditFiles, g: &Global, images: Option<(f32, u
                 rep.images_recompressed = n;
                 rep.image_bytes_saved = s;
             }
-            let mut bytes = save(&mut doc, true)?;
+            let mut bytes = edit::save(&mut doc, SaveOptions { object_streams: true, compress_streams: false, best: true }).map_err(Fail::from)?;
             let pages = verify(&bytes, Some(doc.get_pages().len()), None)?;
             let mut warnings = Vec::new();
             if doc.encryption_state.is_some() {
@@ -611,7 +611,7 @@ fn compress_run(command: &str, e: &EditFiles, g: &Global, images: Option<(f32, u
             rep.input_bytes = in_bytes;
             rep.output_bytes = bytes.len() as u64;
             rep.saved_bytes = in_bytes as i64 - bytes.len() as i64;
-            rep.saved_percent = if in_bytes > 0 { ((rep.saved_bytes as f64 / in_bytes as f64) * 1000.0).round() as f32 / 10.0 } else { 0.0 };
+            rep.saved_percent = if in_bytes > 0 { ((rep.saved_bytes as f64 / in_bytes as f64) * 1000.0).round() / 10.0 } else { 0.0 };
             let out = target(&e.write, name, &files, many)?;
             if !e.write.dry_run && !(e.write.in_place && rep.saved_bytes == 0) {
                 write_file(&out, &bytes)?;

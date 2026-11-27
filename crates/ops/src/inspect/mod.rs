@@ -226,13 +226,13 @@ impl Inspector {
         let res = self.resource_summary();
         let mut annotation_types = BTreeMap::new();
         let mut annotations = 0;
-        for p in self.pdf.pages().iter() {
-            if let Some(a) = p.raw().get::<Array<'_>>(b"Annots") {
-                for d in a.iter::<Dict<'_>>() {
-                    annotations += 1;
-                    *annotation_types.entry(name(&d, b"Subtype").unwrap_or_else(|| "Unknown".into())).or_insert(0) += 1;
-                }
-            }
+        let per = par_pages(self.page_count(), |i| {
+            let p = &self.pdf.pages()[i];
+            p.raw().get::<Array<'_>>(b"Annots").map(|a| a.iter::<Dict<'_>>().map(|d| name(&d, b"Subtype").unwrap_or_else(|| "Unknown".into())).collect::<Vec<_>>()).unwrap_or_default()
+        });
+        for t in per.into_iter().flatten() {
+            annotations += 1;
+            *annotation_types.entry(t).or_insert(0) += 1;
         }
         let form = self.form_summary();
         Summary {
@@ -261,6 +261,22 @@ impl Inspector {
             security: self.security(),
         }
     }
+}
+
+/// `f` for pages `0..n` on all cores, results in page order.
+pub(crate) fn par_pages<R: Send>(n: usize, f: impl Fn(usize) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map(|t| t.get()).unwrap_or(4).min(n.div_ceil(32)).max(1);
+    if threads == 1 {
+        return (0..n).map(f).collect();
+    }
+    let chunk = n.div_ceil(threads);
+    std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads).map(|t| {
+            let f = &f;
+            s.spawn(move || (t * chunk..((t + 1) * chunk).min(n)).map(f).collect::<Vec<R>>())
+        }).collect();
+        handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+    })
 }
 
 /// The page-space transform of a page: PDF user space to the displayed page, y down.

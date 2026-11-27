@@ -71,6 +71,8 @@ pub struct SaveOptions {
     pub object_streams: bool,
     /// Flate-compress streams that aren't compressed.
     pub compress_streams: bool,
+    /// Spend more time for smaller object streams (zlib level 9 instead of 6).
+    pub best: bool,
 }
 
 /// Serialise `doc`.
@@ -80,7 +82,7 @@ pub fn save(doc: &mut Document, o: SaveOptions) -> Result<Vec<u8>> {
     }
     let mut out = Vec::new();
     let r = if o.object_streams {
-        doc.save_with_options(&mut out, lopdf::SaveOptions::builder().use_object_streams(true).use_xref_streams(true).compression_level(9).build())
+        doc.save_with_options(&mut out, lopdf::SaveOptions::builder().use_object_streams(true).use_xref_streams(true).compression_level(if o.best { 9 } else { 6 }).build())
     } else {
         doc.save_to(&mut out)
     };

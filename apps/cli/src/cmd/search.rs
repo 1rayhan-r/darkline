@@ -259,8 +259,9 @@ pub fn grep(a: &GrepArgs, g: &Global) -> Result<(), Fail> {
     let re = build_regex(&a.pattern, a.fixed_strings, !a.ignore_case, a.word)?;
     let files = expand(&a.files)?;
     let many = files.len() > 1;
-    // Parallel across files; one file alone parallelises its pages instead.
-    let (outer, inner) = if many { (g.threads, 1) } else { (1, g.threads) };
+    // Many small files: one file per worker. A few files: one at a time, pages in parallel.
+    let cores = if g.threads > 0 { g.threads } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) };
+    let (outer, inner) = if files.len() >= cores { (cores, 1) } else { (1, cores) };
     let mut any = false;
     let mut fails = crate::out::Failures::default();
     let mut err = None;
