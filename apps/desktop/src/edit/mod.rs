@@ -56,6 +56,8 @@ pub enum Panel {
 pub enum Closing {
     Tab(u64),
     Window,
+    /// The app is quitting (⌘Q, the Dock, logout).
+    Quit,
 }
 
 /// The app's editing state.
@@ -604,6 +606,19 @@ pub fn on_close_request(s: &mut App, _tx: &mut Tx) -> rune::CloseResponse {
     }
 }
 
+/// Quitting (⌘Q, the Dock's Quit, logout; macOS) asks about each edited tab first, as closing
+/// the window does.
+pub fn on_quit_request(s: &mut App, _tx: &mut Tx) -> rune::QuitResponse {
+    match s.tabs.iter().position(|t| t.edit.dirty()) {
+        Some(i) => {
+            s.edit.closing = Some(Closing::Quit);
+            s.activate(i);
+            rune::QuitResponse::Defer
+        }
+        None => rune::QuitResponse::Quit,
+    }
+}
+
 /// The answer to the unsaved-changes question: save (`Some(true)`), discard (`Some(false)`) or
 /// cancel (`None`).
 pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
@@ -629,6 +644,14 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
             }
             None => tx.close_window(),
         },
+        Closing::Quit => match s.tabs.iter().position(|t| t.edit.dirty()) {
+            Some(next) => {
+                s.activate(next);
+                s.edit.closing = Some(Closing::Quit);
+            }
+            // Quitting now doesn't ask again.
+            None => tx.quit(),
+        },
     }
 }
 
@@ -636,6 +659,6 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
 fn asked(s: &App, closing: Closing) -> Option<usize> {
     match closing {
         Closing::Tab(id) => s.tabs.iter().position(|t| t.id == id),
-        Closing::Window => s.tabs.iter().position(|t| t.edit.dirty()),
+        Closing::Window | Closing::Quit => s.tabs.iter().position(|t| t.edit.dirty()),
     }
 }

@@ -115,6 +115,7 @@ fn main() {
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| s.save_session(true))
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
         .on_close_request(edit::on_close_request)
+        .on_quit_request(edit::on_quit_request)
         .on_frame_encoded(|f| {
             launch::on_encoded(f);
             frames::on_encoded(f);
