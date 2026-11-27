@@ -4,11 +4,16 @@
 //! `reader_ops::edit::picture`), and picked, with markup's Select tool, so it can be dragged
 //! into place, resized by its corners with its shape kept, or removed with ⌫. Each step is one
 //! edit, undone like the others; saving is an incremental update.
+//!
+//! Select picks the images the page itself draws the same way, under any annotation (see
+//! `reader_ops::edit::page_images`); one clipped with other drawing is picked to be removed, with
+//! a pill saying why it can't move.
 
 use super::markup::Tool;
 use super::sign::{corner_at, dragged, frame};
 use crate::app::App;
 use reader_ops::edit::Op;
+use reader_ops::edit::page_images::{self, PageImage};
 use reader_ops::edit::picture::{self as engine, ImageData, Placed};
 use rune::{El, FileDialogOptions, PointerEvent, Tx, el};
 use rune_kit::Kit;
@@ -20,43 +25,79 @@ use std::sync::Arc;
 
 const KINDS: [&str; 3] = ["png", "jpg", "jpeg"];
 
+/// A picked image: one added here (its id) or one the page's own content draws (its index).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pick {
+    Added(String),
+    Drawn(usize),
+}
+
 #[derive(Clone)]
 struct Grab {
     page: usize,
-    id: String,
+    what: Pick,
     from: [f64; 2],
     start: [f64; 4],
     rect: [f64; 4],
     corner: Option<usize>,
+    /// Where it can go (page space).
+    room: [f64; 4],
 }
 
-/// Each page's added images, for the document shown (keyed by its id: an edit shows a new one).
-type Images = RefCell<HashMap<(u64, usize), Rc<Vec<Placed>>>>;
+/// Each page's images, for the document shown (keyed by its id: an edit shows a new one).
+type Cache<T> = RefCell<HashMap<(u64, usize), Rc<Vec<T>>>>;
 
 #[derive(Default)]
 pub struct State {
-    /// The picked image: its page and id.
-    pub picked: Option<(usize, String)>,
+    /// The picked image and its page.
+    pub picked: Option<(usize, Pick)>,
     grab: Option<Grab>,
     /// Where files being dragged over a page are: the page and the point (page space).
     drop_at: Option<(usize, [f64; 2])>,
     /// The page images are being dragged over, ringed in the accent.
     drop_over: Option<usize>,
-    cache: Images,
+    cache: Cache<Placed>,
+    drawn: Cache<PageImage>,
 }
 
-fn placed(s: &App, page: usize) -> Rc<Vec<Placed>> {
+/// Page `page`'s images from `cache`, read with `read` when the document shown is new.
+fn cached<T>(s: &App, page: usize, cache: &Cache<T>, read: impl Fn(&reader_ops::edit::EditDoc) -> Vec<T>) -> Rc<Vec<T>> {
     let Some(tab) = s.tab() else { return Rc::default() };
     let (Some(doc), Some(ed)) = (tab.doc.as_ref(), tab.edit.editor.as_ref()) else { return Rc::default() };
     let key = (doc.id(), page);
-    let mut cache = s.edit.pi.cache.borrow_mut();
+    let mut cache = cache.borrow_mut();
     if let Some(p) = cache.get(&key) {
         return p.clone();
     }
     cache.retain(|k, _| k.0 == key.0);
-    let p = Rc::new(engine::placed(&ed.doc, page).unwrap_or_default());
+    let p = Rc::new(read(&ed.doc));
     cache.insert(key, p.clone());
     p
+}
+
+fn placed(s: &App, page: usize) -> Rc<Vec<Placed>> {
+    cached(s, page, &s.edit.pi.cache, |d| engine::placed(d, page).unwrap_or_default())
+}
+
+/// The images the page's own content draws (those added here included, marked).
+fn drawn(s: &App, page: usize) -> Rc<Vec<PageImage>> {
+    cached(s, page, &s.edit.pi.drawn, |d| page_images::list(d, page).unwrap_or_default())
+}
+
+fn inside(r: &[f64; 4], pt: [f64; 2]) -> bool {
+    pt[0] >= r[0] && pt[0] <= r[2] && pt[1] >= r[1] && pt[1] <= r[3]
+}
+
+/// The picked image drawn by the page, if that's what's picked.
+fn picked_drawn(s: &App, page: usize) -> Option<PageImage> {
+    let Some((p, Pick::Drawn(i))) = &s.edit.pi.picked else { return None };
+    (*p == page).then(|| drawn(s, page).get(*i).cloned()).flatten()
+}
+
+/// Why the picked image can't be moved, for the pill over the pages.
+pub fn pill(s: &App) -> Option<String> {
+    let (page, _) = s.edit.pi.picked.as_ref().filter(|_| s.edit.mk.on)?;
+    picked_drawn(s, *page)?.fixed
 }
 
 /// Put the image in file `path` on page `page`, centred on `at` (page space), and pick it.
@@ -94,7 +135,7 @@ fn insert(s: &mut App, page: usize, at: [f64; 2], path: &Path) {
         }
         s.edit.mk.tool = Tool::Select;
         s.edit.mk.picked = None;
-        s.edit.pi.picked = Some((page, id));
+        s.edit.pi.picked = Some((page, Pick::Added(id)));
     }
 }
 
@@ -149,10 +190,19 @@ pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     if !s.edit.mk.on {
         return e;
     }
-    let rect = match &s.edit.pi.grab {
-        Some(g) if g.page == i => Some(g.rect),
-        Some(_) => None,
-        None => s.edit.pi.picked.as_ref().filter(|p| p.0 == i).and_then(|(_, id)| placed(s, i).iter().find(|p| &p.id == id).map(|p| p.rect)),
+    let rect = match (&s.edit.pi.grab, &s.edit.pi.picked) {
+        (Some(g), _) if g.page == i => Some(g.rect),
+        (Some(_), _) => None,
+        (None, Some((p, Pick::Added(id)))) if *p == i => placed(s, i).iter().find(|p| &p.id == id).map(|p| p.rect),
+        (None, Some((p, Pick::Drawn(_)))) if *p == i => match picked_drawn(s, i) {
+            // One that stays put: its outline, no handles.
+            Some(im) if im.fixed.is_some() => {
+                let [x0, y0, x1, y1] = im.rect.map(|v| v as f32 * z);
+                return e.child(el().key("sign-frame").absolute(x0 - 1.5, y0 - 1.5).size(x1 - x0 + 3.0, y1 - y0 + 3.0).radius(2.0).border(1.5, k.c.border_focus));
+            }
+            im => im.map(|im| im.rect),
+        },
+        _ => None,
     };
     match rect {
         Some(r) => frame(e, r, z, k),
@@ -160,8 +210,9 @@ pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     }
 }
 
-/// With markup's Select tool: an added image grabbed to move or (by a corner of the picked one)
-/// resize. False leaves the press to markup.
+/// With markup's Select tool: an image grabbed to move or (by a corner of the picked one) resize,
+/// one added here first, then (under any annotation) one the page draws. False leaves the press
+/// to markup.
 pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
     use rune::Phase;
     match d.phase {
@@ -171,31 +222,55 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             }
             let z = s.tab().map_or(1.0, |t| t.layout.zoom);
             let list = placed(s, page);
-            let picked = s.edit.pi.picked.as_ref().filter(|p| p.0 == page).and_then(|(_, id)| list.iter().find(|p| &p.id == id));
+            let picked = match &s.edit.pi.picked {
+                Some((p, Pick::Added(id))) if *p == page => list.iter().find(|a| &a.id == id),
+                _ => None,
+            };
             let corner = picked.and_then(|p| corner_at(&p.rect, pt, z).map(|c| (p.clone(), Some(c))));
             let body = || list.iter().rev().find(|p| pt[0] >= p.rect[0] && pt[0] <= p.rect[2] && pt[1] >= p.rect[1] && pt[1] <= p.rect[3]).map(|p| (p.clone(), None));
+            let room = s.tab().and_then(|t| t.layout.sizes.get(page).copied()).map_or([0.0; 4], |p| [0.0, 0.0, p.w as f64, p.h as f64]);
+            if let Some((p, corner)) = corner.or_else(body) {
+                s.edit.mk.picked = None;
+                s.edit.pi.picked = Some((page, Pick::Added(p.id.clone())));
+                s.edit.pi.grab = Some(Grab { page, what: Pick::Added(p.id), from: pt, start: p.rect, rect: p.rect, corner, room });
+                return true;
+            }
+            // Annotations are over the page's drawing.
+            if super::markup::pick(s, page, pt).is_some() {
+                s.edit.pi.picked = None;
+                return false;
+            }
+            let list = drawn(s, page);
+            let corner = picked_drawn(s, page).filter(|p| p.fixed.is_none()).and_then(|p| corner_at(&p.rect, pt, z).map(|c| (p, Some(c))));
+            let body = || list.iter().rev().find(|p| p.added.is_none() && inside(&p.rect, pt)).map(|p| (p.clone(), None));
             let Some((p, corner)) = corner.or_else(body) else {
                 s.edit.pi.picked = None;
                 return false;
             };
             s.edit.mk.picked = None;
-            s.edit.pi.picked = Some((page, p.id.clone()));
-            s.edit.pi.grab = Some(Grab { page, id: p.id, from: pt, start: p.rect, rect: p.rect, corner });
+            s.edit.pi.picked = Some((page, Pick::Drawn(p.index)));
+            // One that can't move is picked to be removed; the pill says why.
+            if p.fixed.is_none() {
+                s.edit.pi.grab = Some(Grab { page, what: Pick::Drawn(p.index), from: pt, start: p.rect, rect: p.rect, corner, room: p.room });
+            }
             true
         }
         Phase::Move => {
-            let Some(size) = s.edit.pi.grab.as_ref().and_then(|g| s.tab().and_then(|t| t.layout.sizes.get(g.page).copied())) else { return false };
             let Some(g) = s.edit.pi.grab.as_mut() else { return false };
-            g.rect = dragged(g.start, g.corner, g.from, pt, [size.w as f64, size.h as f64]);
+            g.rect = dragged(g.start, g.corner, g.from, pt, g.room);
             true
         }
         Phase::Up => {
-            let Some(g) = s.edit.pi.grab.take() else { return false };
+            let Some(g) = s.edit.pi.grab.take() else { return s.edit.pi.picked.as_ref().is_some_and(|p| matches!(p.1, Pick::Drawn(_))) };
             if g.rect.iter().zip(g.start).any(|(a, b)| (a - b).abs() > 0.25) {
                 if s.trace {
                     eprintln!("trace: image moved on page {} to {:?}", g.page + 1, g.rect.map(|v| v.round()));
                 }
-                super::apply(s, Op::MoveImage { page: g.page, id: g.id, rect: g.rect });
+                let op = match g.what {
+                    Pick::Added(id) => Op::MoveImage { page: g.page, id, rect: g.rect },
+                    Pick::Drawn(index) => Op::MovePageImage { page: g.page, index, rect: g.rect },
+                };
+                super::apply(s, op);
             }
             true
         }
@@ -204,8 +279,17 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
 
 /// ⌫ on the picked image.
 pub fn delete(s: &mut App) -> bool {
-    let Some((page, id)) = s.edit.pi.picked.take() else { return false };
-    super::apply(s, Op::RemoveImage { page, id });
+    let Some((page, what)) = s.edit.pi.picked.take() else { return false };
+    if s.trace {
+        eprintln!("trace: image removed from page {}: {what:?}", page + 1);
+    }
+    super::apply(
+        s,
+        match what {
+            Pick::Added(id) => Op::RemoveImage { page, id },
+            Pick::Drawn(index) => Op::RemovePageImage { page, index },
+        },
+    );
     true
 }
 

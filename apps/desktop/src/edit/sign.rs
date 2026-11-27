@@ -301,22 +301,21 @@ pub(super) fn corners(r: &[f64; 4]) -> [[f64; 2]; 4] {
     [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]
 }
 
-/// Rectangle `r` (page space, on a `page`-sized page) dragged from `from` to `pt`: moved, kept on
-/// the page, or by `corner` resized with the opposite corner staying and the shape kept.
-pub(super) fn dragged(r: [f64; 4], corner: Option<usize>, from: [f64; 2], pt: [f64; 2], page: [f64; 2]) -> [f64; 4] {
-    let [pw, ph] = page;
+/// Rectangle `r` (page space) dragged from `from` to `pt`: moved, kept in `area` (the page, or
+/// less), or by `corner` resized with the opposite corner staying and the shape kept.
+pub(super) fn dragged(r: [f64; 4], corner: Option<usize>, from: [f64; 2], pt: [f64; 2], area: [f64; 4]) -> [f64; 4] {
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
     match corner {
         None => {
-            let x = (r[0] + pt[0] - from[0]).clamp(0.0, (pw - w).max(0.0));
-            let y = (r[1] + pt[1] - from[1]).clamp(0.0, (ph - h).max(0.0));
+            let x = (r[0] + pt[0] - from[0]).clamp(area[0], (area[2] - w).max(area[0]));
+            let y = (r[1] + pt[1] - from[1]).clamp(area[1], (area[3] - h).max(area[1]));
             [x, y, x + w, y + h]
         }
         Some(c) => {
             let anchor = corners(&r)[3 - c];
             let (left, top) = (c % 2 == 0, c < 2);
-            let room_w = if left { anchor[0] } else { pw - anchor[0] };
-            let room_h = if top { anchor[1] } else { ph - anchor[1] };
+            let room_w = if left { anchor[0] - area[0] } else { area[2] - anchor[0] };
+            let room_h = if top { anchor[1] - area[1] } else { area[3] - anchor[1] };
             let aspect = w / h.max(1e-3);
             let nw = (pt[0] - anchor[0]).abs().max((pt[1] - anchor[1]).abs() * aspect).clamp(12.0, room_w.min(room_h * aspect).max(12.0));
             let nh = nw / aspect;
@@ -371,7 +370,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
         Phase::Move => {
             let Some(size) = s.edit.sg.grab.and_then(|g| s.tab().and_then(|t| t.layout.sizes.get(g.page).copied())) else { return false };
             let Some(g) = s.edit.sg.grab.as_mut() else { return false };
-            g.rect = dragged(g.start, g.corner, g.from, pt, [size.w as f64, size.h as f64]);
+            g.rect = dragged(g.start, g.corner, g.from, pt, [0.0, 0.0, size.w as f64, size.h as f64]);
             true
         }
         Phase::Up => {

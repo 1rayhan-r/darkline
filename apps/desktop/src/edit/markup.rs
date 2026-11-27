@@ -350,7 +350,7 @@ fn shifted(shape: &Shape, d: [f64; 2]) -> Option<Shape> {
 }
 
 /// The annotation under a page point, topmost first.
-fn pick(s: &App, page: usize, pt: [f64; 2]) -> Option<Ref> {
+pub(super) fn pick(s: &App, page: usize, pt: [f64; 2]) -> Option<Ref> {
     let ed = s.tab()?.edit.editor.as_ref()?;
     let inside = |r: &[f64; 4], pad: f64| pt[0] >= r[0] - pad && pt[0] <= r[2] + pad && pt[1] >= r[1] - pad && pt[1] <= r[3] + pad;
     annots::list(&ed.doc, page).ok()?.into_iter().rev().find(|a| match &a.markup {

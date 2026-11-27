@@ -75,6 +75,10 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   markup row's Sign button, placed and moved, Save from the question closing asks, the stamp
   read back by the CLI, the original bytes kept (an update), `qpdf --check`; a second launch
   finds it kept; screenshots in `out/sign/`.
+- `scripts/linux-nested/page-image.sh [scale]`: the paper's figure (page 3, extracted) picked by a
+  click with markup's Select, dragged, shrunk by its top-right corner with its shape kept,
+  BackSpace and Ctrl+Z, Ctrl+S; the CLI reads it back where it was put, the original bytes kept
+  (an update), `qpdf --check`; screenshots in `out/page-image/`.
 - `scripts/linux-nested/image.sh [scale]`: a transparent PNG dragged from a GTK window over page 1
   rings the page in the accent (`POINTER_HOLD` keeps the button down for the screenshot, which
   cancels that drag), then dropped lands where it's dropped, moved by its body, resized by a corner with its shape kept,

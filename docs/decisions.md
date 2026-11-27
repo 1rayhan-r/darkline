@@ -496,8 +496,34 @@ pages we can't release one by one; the periodic release bounds it.
   then picked in markup's Select, sharing the signatures' frame, drag and corner resizing
   (`sign::dragged`, `frame`); ⌫ removes it. Each step is one edit
   (`Op::AddImage`, `MoveImage`, `RemoveImage`; the file's bytes shared by undo, not copied),
-  saved as an incremental update. Images already in a page's content (not added here) aren't
-  picked: moving those is editing the page's own drawing, left for later.
+  saved as an incremental update. Images the page itself draws are picked too (next bullet).
+- **The page's own images** (as Acrobat's Edit PDF does for images) are picked with markup's
+  Select under any annotation, with the same frame, handles and drag; ⌫ removes one. Each is one
+  edit (`Op::MovePageImage`, `RemovePageImage`; `derringer edit-image` in the CLI), by page and
+  the image's place among those the page draws, the order `derringer images` lists them in
+  (checked to agree on the corpus: images in hidden optional content are left out, as the
+  renderer leaves them out). `edit::page_images` walks the content with the graphics state into
+  form XObjects (not into patterns, Type 3 glyphs or annotations, whose images aren't picked)
+  and changes only that one paint; the image itself is never written again.
+  - *What moves:* the outermost `q … Q` block or form around the paint that paints nothing
+    else, so a clip or soft mask set in it goes along (Word's `q re W n q cm /Im Do Q Q`
+    figures move with their clip); else the paint alone. Moving rewrites the block's own leading
+    `cm` (the usual `q w 0 0 h x y cm /Im Do Q`) or wraps it once in `q cm … Q`, so moving it
+    again rewrites the same matrix. The matrix keeps the image upright on turned pages: it's the
+    page-space move conjugated by the transform in force.
+  - *Clips:* a clip that leaves the page showing doesn't count. A rectangle around the image set
+    outside what moves (a form's box, the page's text area) stays put and only limits where it
+    can go (the drag stops there; the op refuses a box past it). A clip that cuts into the image,
+    any other shape, a soft mask or text clip set outside what moves, or a rectangle holding it
+    where it is, makes it removable but not movable; the app says so in a pill when it's picked.
+  - *Never other pages or uses:* the page's content is written as a new stream of its own (pages
+    sharing a content stream keep theirs), and a change inside a form goes into a page-local
+    copy of the form and of each form around it, registered under a new name, with only that
+    `Do` pointing at it. A content stream that doesn't parse to its end isn't rewritten.
+  - *Saving* follows the save policy: an incremental update. Removing an image, even its last
+    use, doesn't make the save a rewrite: as with editing text, the image stays in the earlier
+    revision and its object stays in the file until a rewrite (Save As, `compress`) drops it as
+    unreachable; it isn't a way to take content out for good (redaction is).
 - **An incremental save with nothing changed appends nothing.** It used to append an empty
   cross-reference section, which made the file invalid (⌘S on an untouched document in markup
   mode); the app also skips writing a tab with no unsaved changes.
