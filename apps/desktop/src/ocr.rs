@@ -68,6 +68,7 @@ impl Ocr {
 
 fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
     let mut engine: Option<Result<OcrEngine, String>> = None;
+    let mut recognised = false;
     loop {
         let (doc, page, cancel) = {
             let (lock, cv) = &*shared;
@@ -82,6 +83,12 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
                     let _ = tx.send(Event::Cancelled((doc.id(), page)));
                     continue;
                 }
+                if std::mem::take(&mut recognised) {
+                    drop(s);
+                    trim_heap();
+                    s = lock.lock().unwrap();
+                    continue;
+                }
                 s = cv.wait(s).unwrap();
             }
         };
@@ -89,6 +96,7 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
         let event = match doc.ocr_regions(page) {
             Ok(r) if r.is_empty() => Event::Nothing(key),
             Ok(_) => {
+                recognised = true;
                 let _ = tx.send(Event::Started(key));
                 let engine = engine.get_or_insert_with(|| OcrEngine::platform_default(bundled_models().as_deref(), Vec::new(), false).map_err(|e| e.to_string()));
                 match engine {
@@ -107,6 +115,17 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
         if let Some(w) = WAKER.lock().unwrap().as_ref() {
             w();
         }
+    }
+}
+
+/// Recognising a page frees hundreds of MB of buffers on the recogniser's threads, which glibc
+/// keeps in per-thread arenas; give them back once the queue is empty (Linux, at rest: the arXiv
+/// paper 542 -> 447 MB, a scan 455 -> 354 MB).
+fn trim_heap() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim only returns free memory to the system and takes no pointers.
+    unsafe {
+        libc::malloc_trim(0);
     }
 }
 
