@@ -203,9 +203,39 @@ pub struct PaddleEngine {
 /// Default model directory names, best first.
 pub const DEFAULT_DET: &[&str] = &["PP-OCRv6_small_det", "PP-OCRv5_mobile_det"];
 pub const DEFAULT_REC: &[&str] = &["PP-OCRv6_small_rec", "PP-OCRv5_mobile_rec"];
+/// Models used for `Quality::Fast` when present (Latin and Chinese only).
+pub const FAST_DET: &str = "PP-OCRv6_tiny_det";
+pub const FAST_REC: &str = "PP-OCRv6_tiny_rec";
 pub const ARABIC_REC: &str = "arabic_PP-OCRv5_mobile_rec";
 pub const ORIENTATION: &str = "PP-LCNet_x1_0_doc_ori";
-const ARABIC_LANGS: &[&str] = &["ar", "fa", "ur", "ug", "ps", "ku", "sd"];
+
+/// Script-specific recognisers picked up by [`PaddleEngine::from_models_dir`]
+/// when present, with the languages they read.
+pub const EXTRA_RECS: &[(&str, &[&str])] = &[
+    (ARABIC_REC, &["ar", "fa", "ur", "ug", "ps", "ku", "sd"]),
+    ("korean_PP-OCRv5_mobile_rec", &["ko"]),
+    ("eslav_PP-OCRv5_mobile_rec", &["ru", "uk", "be"]),
+    ("cyrillic_PP-OCRv5_mobile_rec", &["sr", "bg", "mk", "kk", "ky", "mn", "tg", "tt", "ba", "cv"]),
+    ("el_PP-OCRv5_mobile_rec", &["el"]),
+    ("th_PP-OCRv5_mobile_rec", &["th"]),
+    ("devanagari_PP-OCRv5_mobile_rec", &["hi", "mr", "ne", "sa"]),
+    ("ta_PP-OCRv5_mobile_rec", &["ta"]),
+    ("te_PP-OCRv5_mobile_rec", &["te"]),
+];
+
+/// Languages the default recogniser cannot read; they need an extra one.
+const NEEDS_EXTRA: &[&str] = &[
+    "ar", "fa", "ur", "ug", "ps", "ku", "sd", "ko", "ru", "uk", "be", "sr", "bg", "mk", "kk", "ky", "mn", "tg", "tt", "ba", "cv",
+    "el", "th", "hi", "mr", "ne", "sa", "ta", "te", "he", "yi", "bn", "km", "lo", "my", "ka", "hy", "am", "si",
+];
+
+/// The fast (tiny) recogniser reads Latin script and Chinese only.
+fn fast_rec_ok(langs: &[String]) -> bool {
+    langs.iter().all(|l| {
+        let p = l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+        !NEEDS_EXTRA.contains(&p.as_str()) && p != "ja"
+    })
+}
 
 impl PaddleEngine {
     pub fn new(det: Detector, rec: Recognizer) -> Self {
@@ -224,8 +254,13 @@ impl PaddleEngine {
         let det = find(DEFAULT_DET).ok_or_else(|| OcrError::NoEngine(format!("no detection model in {}", root.display())))?;
         let rec = find(DEFAULT_REC).ok_or_else(|| OcrError::NoEngine(format!("no recognition model in {}", root.display())))?;
         let mut e = Self::new(Detector::load(&det)?, Recognizer::load(&rec, &[])?);
-        if root.join(ARABIC_REC).join("inference.onnx").exists() {
-            e = e.with_recognizer(Recognizer::load(&root.join(ARABIC_REC), ARABIC_LANGS)?);
+        for (name, langs) in EXTRA_RECS {
+            if root.join(name).join("inference.onnx").exists() {
+                e = e.with_recognizer(Recognizer::load(&root.join(name), langs)?);
+            }
+        }
+        if root.join(FAST_DET).join("inference.onnx").exists() && root.join(FAST_REC).join("inference.onnx").exists() {
+            e = e.with_fast(Detector::load(&root.join(FAST_DET))?, Recognizer::load(&root.join(FAST_REC), &[])?);
         }
         if root.join(ORIENTATION).join("inference.onnx").exists() {
             e = e.with_orientation(Orientation::load(&root.join(ORIENTATION))?);
@@ -263,7 +298,7 @@ impl PaddleEngine {
     fn pick_rec<'a>(&'a self, default: &'a Recognizer, langs: &[String]) -> &'a Recognizer {
         for l in langs {
             let primary = l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
-            if let Some(r) = self.extra.iter().find(|r| r.languages.iter().any(|x| *x == primary)) {
+            if let Some(r) = self.extra.iter().find(|r| r.languages.contains(&primary)) {
                 return r;
             }
             if !primary.is_empty() {
@@ -316,19 +351,18 @@ impl Engine for PaddleEngine {
     }
 
     fn supports(&self, languages: &[String]) -> bool {
-        // The default model reads Latin-script languages, Chinese, Japanese,
-        // and more; extra recognisers add scripts. Reject only scripts we know
-        // we cannot read.
-        const UNSUPPORTED: &[&str] = &["he", "yi", "hi", "mr", "ne", "bn", "ta", "te", "th", "km", "lo", "my", "ka", "hy", "am", "si"];
+        // The default model reads Latin-script languages, Chinese and
+        // Japanese; extra recognisers add other scripts.
         languages.iter().all(|l| {
             let p = l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
-            !UNSUPPORTED.contains(&p.as_str()) || self.extra.iter().any(|r| r.languages.contains(&p))
+            !NEEDS_EXTRA.contains(&p.as_str()) || self.extra.iter().any(|r| r.languages.contains(&p))
         })
     }
 
     fn recognize(&self, image: ImageRef<'_>, options: &OcrOptions, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
         let (det, rec, max_side) = match (&options.quality, &self.fast) {
-            (Quality::Fast, Some((d, r))) => (d, r, self.config.det_max_side_fast),
+            (Quality::Fast, Some((d, r))) if fast_rec_ok(&options.languages) => (d, r, self.config.det_max_side_fast),
+            (Quality::Fast, Some((d, _))) => (d, &self.rec, self.config.det_max_side_fast),
             (Quality::Fast, None) => (&self.det, &self.rec, self.config.det_max_side_fast),
             (Quality::Accurate, _) => (&self.det, &self.rec, self.config.det_max_side_accurate),
         };
@@ -462,7 +496,7 @@ fn curved_strip(r: &Region, along: (f32, f32), len: f32, band: f32, d: f32, w: u
         lo[k] = lo[k].min(b);
         hi[k] = hi[k].max(b);
     }
-    if lo.iter().any(|v| *v == f32::MAX) {
+    if lo.contains(&f32::MAX) {
         return None;
     }
     // Smooth centre and half-thickness over neighbouring slices.

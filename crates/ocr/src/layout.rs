@@ -134,11 +134,10 @@ fn mark_hyphens(lines: &mut [Line]) {
         let mut it = lines[k].text.chars().rev();
         let (last, before) = (it.next(), it.next());
         let next_first = lines[k + 1].text.chars().next();
-        if let (Some(h), Some(b), Some(n)) = (last, before, next_first) {
-            if matches!(h, '-' | '\u{2010}' | '\u{00AD}') && b.is_alphabetic() && n.is_lowercase() {
+        if let (Some(h), Some(b), Some(n)) = (last, before, next_first)
+            && matches!(h, '-' | '\u{2010}' | '\u{00AD}') && b.is_alphabetic() && n.is_lowercase() {
                 lines[k].hyphenated = true;
             }
-        }
     }
 }
 

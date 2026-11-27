@@ -142,6 +142,10 @@ impl std::fmt::Display for OcrError {
 
 impl std::error::Error for OcrError {}
 
+fn wants_cjk(langs: &[String]) -> bool {
+    langs.iter().any(|l| matches!(l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase().as_str(), "zh" | "ja" | "ko" | "yue"))
+}
+
 /// Where model files live by default: `$READER_OCR_MODELS`, else
 /// `~/.cache/reader-ocr/models`. Apps should pass their own bundle path.
 pub fn default_models_dir() -> PathBuf {
@@ -245,8 +249,18 @@ impl Ocr {
             None => PixelRect { x: 0, y: 0, width: image.width(), height: image.height() },
         };
         let sub = image.crop(region);
-        let raw = engine.recognize(sub, opts, cancel)?;
+        let mut engine = engine;
+        let mut raw = engine.recognize(sub, opts, cancel)?;
         cancel.check()?;
+        // Vision cannot read vertical CJK and returns nothing for it. When the
+        // caller says the page is Chinese, Japanese or Korean, try the next
+        // engine that supports the request.
+        if raw.is_empty() && opts.engine.is_none() && wants_cjk(&opts.languages)
+            && let Some(next) = self.engines.iter().find(|e| !Arc::ptr_eq(e, &engine) && e.supports(&opts.languages)) {
+                engine = next.clone();
+                raw = engine.recognize(sub, opts, cancel)?;
+                cancel.check()?;
+            }
         let gray = if opts.refine_boxes { Some(sub.to_gray()) } else { None };
         let lines = refine::finish_lines(raw, gray.as_ref(), opts.min_confidence);
         let offset = Point::new(region.x as f32, region.y as f32);

@@ -165,11 +165,10 @@ fn finish_line(mut raw: RawLine, gray: Option<&GrayImage>, min_conf: f32) -> Opt
         (t - 0.5).abs() > 0.2
     });
     let mut quad = raw.quad;
-    if let (Some(gray), true) = (gray, direction != Direction::Ttb && !curved) {
-        if let Some(q) = snap_to_ink(gray, &raw.quad, &mut words, cjk > 0) {
+    if let (Some(gray), true) = (gray, direction != Direction::Ttb && !curved)
+        && let Some(q) = snap_to_ink(gray, &raw.quad, &mut words, cjk > 0) {
             quad = q;
         }
-    }
 
     // Build the text and ranges.
     let mut text = String::new();
