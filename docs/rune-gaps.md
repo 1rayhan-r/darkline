@@ -35,6 +35,33 @@ around it. None of these block v1.
    first poll (window and GPU), on a busy machine. Most of the reader's time-to-first-page is
    now Rune's start.
 
+### Linux (Ubuntu 26.04, GNOME 50 on Wayland, NVIDIA RTX 5090; numbers in `docs/perf.md`)
+
+7. **A glyph outside the embedded fonts loads the system's fallback fonts before the first
+   frame**, on the UI thread: fontconfig parses ~120 config files and scans the font directories
+   (12 ms, `text.fallback.*` marks), and a worker thread does the same again. The toolbar's ☰ and ▣
+   did this; the app now draws them (first page 33 → 22 ms). Wanted: fallback loaded off the UI
+   thread (or lazily for the glyphs that need it), and once.
+8. **Copy needs Xwayland on GNOME.** Rune copies through arboard, whose Wayland path is the
+   data-control protocol; Mutter offers only `wl_data_device_manager` and primary selection, so
+   arboard falls back to X11. With `DISPLAY` set (the normal GNOME session) the text reaches the
+   Wayland clipboard; in a Wayland-only session the copy is silently lost. Wanted: set the
+   selection with `wl_data_device` on the window's own connection, seat and last input serial.
+9. **No presentation feedback off macOS.** `App::on_frame_presented` never runs on Linux, though
+   Wayland has `wp_presentation`; the app's launch trace ends at the encoded frame there.
+10. **`process_age` counts in 10 ms ticks on Linux** (`/proc/self/stat` and `/proc/uptime`).
+    The launch scripts pass the exec time instead (`<NAME>_EXEC_TIME`).
+11. **`prewarm_gpu` does nothing on Linux.** Vulkan starts when the window exists (13–30 ms) and
+    NVIDIA then needs about 115 ms (adapter 34 ms, device 70 ms) before the GPU draws; Rune's CPU
+    path paints the first frames meanwhile, so the first page doesn't wait, but sharp GPU frames
+    do. Wanted: create the instance and load the compositor's driver from `main`.
+12. **`std::process::exit` during the GPU warm-up crashes in NVIDIA's driver**: exit handlers
+    unload the driver while `rune-gpu-warm` is inside `vkCreateDevice` (SIGSEGV or SIGABRT).
+    Closing the window that early is fine (Rune shuts the warm-up down first); the launch harness,
+    which exits from the app, uses `_exit`. Wanted: a Rune call that quits cleanly from anywhere.
+13. **Headless GNOME paces Rune windows at about 7 frames a second** (`gnome-shell --headless
+    --virtual-monitor`): `--window-script` drags take seconds. The real session runs at full rate.
+
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line
 selection, `virtual_rows` for a 1000-entry outline, `on_drop_files`, `open_files`, `set_title`,
