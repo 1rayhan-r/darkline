@@ -1,0 +1,161 @@
+//! Outline (bookmarks) and destinations.
+
+use super::strings::decode_text_string;
+use crate::outline::OutlineItem;
+use hayro::hayro_interpret::util::TransformExt;
+use hayro::hayro_syntax::Pdf;
+use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjRef, String as PdfString};
+use std::collections::{HashMap, HashSet};
+
+const MAX_ITEMS: usize = 20_000;
+
+struct Ctx<'a> {
+    pdf: &'a Pdf,
+    root: Dict<'a>,
+    pages: HashMap<ObjRef, usize>,
+    seen: HashSet<ObjRef>,
+    count: usize,
+}
+
+pub(crate) fn read(pdf: &Pdf) -> Vec<OutlineItem> {
+    let xref = pdf.xref();
+    let Some(root) = xref.get::<Dict<'_>>(xref.root_id()) else { return Vec::new() };
+    let Some(outlines) = root.get::<Dict<'_>>(b"Outlines") else { return Vec::new() };
+    let pages = pdf
+        .pages()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| p.raw().obj_id().map(|id| (ObjRef::from(id), i)))
+        .collect();
+    let mut ctx = Ctx { pdf, root, pages, seen: HashSet::new(), count: 0 };
+    children(&mut ctx, &outlines, 0)
+}
+
+fn children(ctx: &mut Ctx<'_>, parent: &Dict<'_>, depth: usize) -> Vec<OutlineItem> {
+    let mut out = Vec::new();
+    if depth > 64 {
+        return out;
+    }
+    let mut next = parent.get::<Dict<'_>>(b"First");
+    while let Some(item) = next {
+        if let Some(id) = item.obj_id() {
+            if !ctx.seen.insert(id.into()) {
+                break;
+            }
+        }
+        ctx.count += 1;
+        if ctx.count > MAX_ITEMS {
+            break;
+        }
+        let title = item.get::<PdfString<'_>>(b"Title").map(|s| decode_text_string(s.as_bytes())).unwrap_or_default();
+        let (page, top) = destination(ctx, &item).unwrap_or((None, None));
+        let kids = children(ctx, &item, depth + 1);
+        out.push(OutlineItem { title, page, top, children: kids });
+        next = item.get::<Dict<'_>>(b"Next");
+    }
+    out
+}
+
+fn destination(ctx: &Ctx<'_>, item: &Dict<'_>) -> Option<(Option<usize>, Option<f32>)> {
+    if let Some(d) = item.get::<Object<'_>>(b"Dest") {
+        return resolve(ctx, d, 0);
+    }
+    let action = item.get::<Dict<'_>>(b"A")?;
+    let kind = action.get::<Name<'_>>(b"S")?;
+    if kind.as_str() != "GoTo" {
+        return None;
+    }
+    resolve(ctx, action.get::<Object<'_>>(b"D")?, 0)
+}
+
+fn resolve(ctx: &Ctx<'_>, dest: Object<'_>, depth: u8) -> Option<(Option<usize>, Option<f32>)> {
+    if depth > 4 {
+        return None;
+    }
+    match dest {
+        Object::Array(a) => Some(explicit(ctx, &a)),
+        Object::Dict(d) => resolve(ctx, d.get::<Object<'_>>(b"D")?, depth + 1),
+        Object::Name(n) => resolve(ctx, named(ctx, n.as_ref())?, depth + 1),
+        Object::String(s) => resolve(ctx, named(ctx, s.as_bytes())?, depth + 1),
+        _ => None,
+    }
+}
+
+fn explicit(ctx: &Ctx<'_>, a: &Array<'_>) -> (Option<usize>, Option<f32>) {
+    let mut it = a.raw_iter();
+    let page = match it.next() {
+        Some(MaybeRef::Ref(r)) => ctx.pages.get(&r).copied(),
+        Some(MaybeRef::NotRef(Object::Number(n))) => Some(n.as_f64().max(0.0) as usize),
+        _ => None,
+    };
+    let page = page.filter(|p| *p < ctx.pages.len().max(1));
+    let mut flex = a.flex_iter();
+    let _ = flex.next::<Object<'_>>();
+    let kind = flex.next::<Name<'_>>();
+    let top = match kind.as_ref().map(|n| n.as_str()) {
+        Some("XYZ") => {
+            let _left = flex.next::<f32>();
+            flex.next::<f32>()
+        }
+        Some("FitH") | Some("FitBH") => flex.next::<f32>(),
+        Some("FitR") => {
+            let _l = flex.next::<f32>();
+            let _b = flex.next::<f32>();
+            let _r = flex.next::<f32>();
+            flex.next::<f32>()
+        }
+        _ => None,
+    };
+    // PDF user space (y up) to page space (y down, rotated, cropped).
+    let top = match (page, top) {
+        (Some(p), Some(t)) => {
+            let page = &ctx.pdf.pages()[p];
+            let tr = page.initial_transform(true).to_kurbo();
+            let pt = tr * hayro::kurbo::Point::new(0.0, t as f64);
+            Some(pt.y.max(0.0) as f32)
+        }
+        _ => None,
+    };
+    (page, top)
+}
+
+fn named<'a>(ctx: &Ctx<'a>, name: &[u8]) -> Option<Object<'a>> {
+    if let Some(names) = ctx.root.get::<Dict<'_>>(b"Names")
+        && let Some(tree) = names.get::<Dict<'_>>(b"Dests")
+        && let Some(found) = name_tree(&tree, name, 0)
+    {
+        return Some(found);
+    }
+    ctx.root.get::<Dict<'_>>(b"Dests")?.get::<Object<'_>>(name)
+}
+
+fn name_tree<'a>(node: &Dict<'a>, key: &[u8], depth: u8) -> Option<Object<'a>> {
+    if depth > 32 {
+        return None;
+    }
+    if let Some(names) = node.get::<Array<'_>>(b"Names") {
+        let mut it = names.flex_iter();
+        loop {
+            let k = it.next::<PdfString<'_>>()?;
+            let v = it.next::<Object<'_>>()?;
+            if k.as_bytes() == key {
+                return Some(v);
+            }
+        }
+    }
+    let kids = node.get::<Array<'_>>(b"Kids")?;
+    for kid in kids.iter::<Dict<'_>>() {
+        if let Some(limits) = kid.get::<Array<'_>>(b"Limits") {
+            let mut l = limits.flex_iter();
+            if let (Some(lo), Some(hi)) = (l.next::<PdfString<'_>>(), l.next::<PdfString<'_>>())
+                && (key < lo.as_bytes() || key > hi.as_bytes())
+            {
+                continue;
+            }
+        }
+        if let Some(found) = name_tree(&kid, key, depth + 1) {
+            return Some(found);
+        }
+    }
+    None
+}

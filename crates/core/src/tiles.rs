@@ -1,0 +1,311 @@
+//! Background page rendering: a pool of worker threads, a priority queue the caller replaces
+//! as the view moves (so stale work is dropped), and an LRU tile cache with a hard byte budget.
+//!
+//! A page is drawn as a low-resolution **preview** (the whole page, cheap, cached for many
+//! pages) under sharp **tiles** (`TILE`-pixel squares at the display's exact scale). A UI
+//! shows previews while moving and asks for tiles once the zoom settles.
+
+use crate::document::Document;
+use crate::geom::PixelRect;
+use crate::render::{Bitmap, CancelToken, RenderRequest};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Condvar, Mutex};
+
+/// Tile side in device pixels.
+pub const TILE: u32 = 512;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TileKind {
+    Preview,
+    Tile { col: u16, row: u16 },
+}
+
+/// Identifies one rendered bitmap. `scale_q` is the scale in 1/256ths, so nearby zooms share
+/// nothing and exact zooms are reproducible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TileKey {
+    pub doc: u64,
+    pub page: u32,
+    pub scale_q: u32,
+    pub kind: TileKind,
+}
+
+impl TileKey {
+    pub fn quantize(scale: f32) -> u32 {
+        (scale * 256.0).round().max(1.0) as u32
+    }
+    pub fn scale(&self) -> f32 {
+        self.scale_q as f32 / 256.0
+    }
+    pub fn tile(doc: u64, page: usize, scale: f32, col: u32, row: u32) -> Self {
+        Self { doc, page: page as u32, scale_q: Self::quantize(scale), kind: TileKind::Tile { col: col as u16, row: row as u16 } }
+    }
+    pub fn preview(doc: u64, page: usize, scale: f32) -> Self {
+        Self { doc, page: page as u32, scale_q: Self::quantize(scale), kind: TileKind::Preview }
+    }
+    fn request(&self) -> RenderRequest {
+        let req = RenderRequest::page(self.page as usize, self.scale());
+        match self.kind {
+            TileKind::Preview => req,
+            TileKind::Tile { col, row } => req.region(PixelRect::new(col as u32 * TILE, row as u32 * TILE, TILE, TILE)),
+        }
+    }
+}
+
+/// A rendered bitmap and where it sits on its page, in pixels at its scale.
+#[derive(Debug)]
+pub struct Tile {
+    pub key: TileKey,
+    pub bitmap: Bitmap,
+    pub x: u32,
+    pub y: u32,
+    /// Milliseconds the render took.
+    pub ms: f32,
+}
+
+#[derive(Clone)]
+pub struct TileJob {
+    pub doc: Document,
+    pub key: TileKey,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct CacheStats {
+    pub bytes: usize,
+    pub budget: usize,
+    pub entries: usize,
+    pub rendered: u64,
+    pub evicted: u64,
+    pub queued: usize,
+    pub in_flight: usize,
+}
+
+struct Entry {
+    tile: Arc<Tile>,
+    tick: u64,
+}
+
+struct State {
+    queue: VecDeque<TileJob>,
+    in_flight: HashMap<TileKey, CancelToken>,
+    cache: HashMap<TileKey, Entry>,
+    failed: HashSet<TileKey>,
+    bytes: usize,
+    budget: usize,
+    tick: u64,
+    rendered: u64,
+    evicted: u64,
+    shutdown: bool,
+}
+
+impl State {
+    fn evict(&mut self, keep: &HashSet<TileKey>) {
+        while self.bytes > self.budget {
+            // Tiles go before previews: a preview is the fallback everything else draws on.
+            let victim = self
+                .cache
+                .iter()
+                .filter(|(k, _)| !keep.contains(k))
+                .min_by_key(|(k, e)| (matches!(k.kind, TileKind::Preview), e.tick))
+                .map(|(k, _)| *k);
+            let Some(k) = victim else { break };
+            if let Some(e) = self.cache.remove(&k) {
+                self.bytes -= e.tile.bitmap.byte_len();
+                self.evicted += 1;
+            }
+        }
+    }
+}
+
+type Notify = Arc<dyn Fn() + Send + Sync>;
+
+struct Shared {
+    state: Mutex<State>,
+    work: Condvar,
+    notify: Mutex<Option<Notify>>,
+}
+
+/// Renders tiles on background threads into a bounded cache.
+pub struct PageRenderer {
+    shared: Arc<Shared>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl PageRenderer {
+    /// `threads` workers (0 picks from the core count), `budget` bytes of cached pixels.
+    pub fn new(threads: usize, budget: usize) -> Self {
+        let threads = if threads == 0 {
+            std::thread::available_parallelism().map(|n| n.get().saturating_sub(2)).unwrap_or(4).clamp(2, 8)
+        } else {
+            threads
+        };
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State {
+                queue: VecDeque::new(),
+                in_flight: HashMap::new(),
+                cache: HashMap::new(),
+                failed: HashSet::new(),
+                bytes: 0,
+                budget,
+                tick: 0,
+                rendered: 0,
+                evicted: 0,
+                shutdown: false,
+            }),
+            work: Condvar::new(),
+            notify: Mutex::new(None),
+        });
+        let threads = (0..threads)
+            .map(|i| {
+                let shared = shared.clone();
+                std::thread::Builder::new().name(format!("page-render-{i}")).spawn(move || worker(shared)).expect("spawn render worker")
+            })
+            .collect();
+        Self { shared, threads }
+    }
+
+    /// Called from a worker thread whenever a tile lands (wake the UI here).
+    pub fn set_notify(&self, f: impl Fn() + Send + Sync + 'static) {
+        *self.shared.notify.lock().unwrap() = Some(Arc::new(f));
+    }
+
+    /// A cached tile, marked as recently used.
+    pub fn get(&self, key: &TileKey) -> Option<Arc<Tile>> {
+        let mut s = self.shared.state.lock().unwrap();
+        s.tick += 1;
+        let tick = s.tick;
+        s.cache.get_mut(key).map(|e| {
+            e.tick = tick;
+            e.tile.clone()
+        })
+    }
+
+    pub fn has(&self, key: &TileKey) -> bool {
+        self.shared.state.lock().unwrap().cache.contains_key(key)
+    }
+
+    /// Replace the queue with `jobs` (highest priority first). Jobs already cached or in
+    /// flight are skipped; in-flight jobs no longer wanted are told to cancel. Cached entries
+    /// for these jobs are kept out of eviction.
+    pub fn want(&self, jobs: Vec<TileJob>) {
+        let mut s = self.shared.state.lock().unwrap();
+        let wanted: HashSet<TileKey> = jobs.iter().map(|j| j.key).collect();
+        for (k, c) in &s.in_flight {
+            if !wanted.contains(k) {
+                c.cancel();
+            }
+        }
+        s.tick += 1;
+        let tick = s.tick;
+        let mut queue = VecDeque::with_capacity(jobs.len());
+        for j in jobs {
+            if let Some(e) = s.cache.get_mut(&j.key) {
+                e.tick = tick;
+            } else if !s.in_flight.contains_key(&j.key) && !s.failed.contains(&j.key) {
+                queue.push_back(j);
+            }
+        }
+        s.queue = queue;
+        drop(s);
+        self.shared.work.notify_all();
+    }
+
+    /// Drop everything cached or queued for a document (its tab closed).
+    pub fn forget(&self, doc: u64) {
+        let mut s = self.shared.state.lock().unwrap();
+        s.queue.retain(|j| j.key.doc != doc);
+        let keys: Vec<TileKey> = s.cache.keys().filter(|k| k.doc == doc).copied().collect();
+        for k in keys {
+            if let Some(e) = s.cache.remove(&k) {
+                s.bytes -= e.tile.bitmap.byte_len();
+            }
+        }
+    }
+
+    pub fn set_budget(&self, bytes: usize) {
+        let mut s = self.shared.state.lock().unwrap();
+        s.budget = bytes;
+        s.evict(&HashSet::new());
+    }
+
+    pub fn stats(&self) -> CacheStats {
+        let s = self.shared.state.lock().unwrap();
+        CacheStats {
+            bytes: s.bytes,
+            budget: s.budget,
+            entries: s.cache.len(),
+            rendered: s.rendered,
+            evicted: s.evicted,
+            queued: s.queue.len(),
+            in_flight: s.in_flight.len(),
+        }
+    }
+
+    /// True while there is queued or running work.
+    pub fn busy(&self) -> bool {
+        let s = self.shared.state.lock().unwrap();
+        !s.queue.is_empty() || !s.in_flight.is_empty()
+    }
+}
+
+impl Drop for PageRenderer {
+    fn drop(&mut self) {
+        self.shared.state.lock().unwrap().shutdown = true;
+        self.shared.work.notify_all();
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
+    }
+}
+
+fn worker(shared: Arc<Shared>) {
+    loop {
+        let (job, cancel) = {
+            let mut s = shared.state.lock().unwrap();
+            loop {
+                if s.shutdown {
+                    return;
+                }
+                if let Some(job) = s.queue.pop_front() {
+                    let cancel = CancelToken::new();
+                    s.in_flight.insert(job.key, cancel.clone());
+                    break (job, cancel);
+                }
+                s = shared.work.wait(s).unwrap();
+            }
+        };
+        let t0 = std::time::Instant::now();
+        let req = job.key.request();
+        let result = job.doc.render(&req, &cancel);
+        let ms = t0.elapsed().as_secs_f32() * 1000.0;
+        let landed = {
+            let mut s = shared.state.lock().unwrap();
+            s.in_flight.remove(&job.key);
+            match result {
+                Ok(bitmap) => {
+                    let (x, y) = match job.key.kind {
+                        TileKind::Preview => (0, 0),
+                        TileKind::Tile { col, row } => (col as u32 * TILE, row as u32 * TILE),
+                    };
+                    s.tick += 1;
+                    s.rendered += 1;
+                    s.bytes += bitmap.byte_len();
+                    let tick = s.tick;
+                    s.cache.insert(job.key, Entry { tile: Arc::new(Tile { key: job.key, bitmap, x, y, ms }), tick });
+                    let keep: HashSet<TileKey> = [job.key].into_iter().collect();
+                    s.evict(&keep);
+                    true
+                }
+                Err(e) if e.kind == crate::error::ErrorKind::Cancelled => false,
+                Err(_) => {
+                    s.failed.insert(job.key);
+                    false
+                }
+            }
+        };
+        if landed && let Some(n) = shared.notify.lock().unwrap().clone() {
+            n();
+        }
+    }
+}

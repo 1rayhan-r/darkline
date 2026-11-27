@@ -1,1 +1,37 @@
-//! PDF core: parsing, rendering, text. No UI dependencies.
+//! `reader-core`: everything PDF behind a small, UI-free API.
+//!
+//! - [`Document`]: open (lazily), page count and sizes, metadata, outline, render a page region
+//!   into an RGBA buffer, the text layer of a page, search, the OCR hook.
+//! - [`TextPage`]: characters, words and lines with quads in page space, plus hit-testing.
+//! - [`Selection`]: caret ranges across pages by character, word or line.
+//! - [`PageRenderer`]: background, cancellable tile rendering into a byte-bounded LRU cache.
+//! - [`backend`]: the engine boundary (document model and rasteriser are separate traits).
+//!
+//! Coordinates are in page space: points, origin top-left of the displayed page, y down.
+
+pub mod backend;
+pub mod document;
+pub mod error;
+pub mod geom;
+mod hayro;
+pub mod ocr;
+pub mod outline;
+pub mod pages;
+pub mod render;
+pub mod search;
+pub mod selection;
+pub mod text;
+pub mod tiles;
+
+pub use backend::{Backend, DocInfo, PageContent, Rasterizer, RawGlyph};
+pub use document::{Document, PageAnalysis, PageKind};
+pub use error::{Error, ErrorKind, Result};
+pub use geom::{PixelRect, Point, Quad, Rect, Size, Transform};
+pub use ocr::{OcrLine, OcrPage, OcrWord};
+pub use outline::OutlineItem;
+pub use pages::parse_page_range;
+pub use render::{Bitmap, CancelToken, RenderRequest};
+pub use search::{SearchHit, SearchOptions};
+pub use selection::{Granularity, Selection, TextPos};
+pub use text::{TextChar, TextLine, TextPage, TextSource, TextWord};
+pub use tiles::{CacheStats, PageRenderer, TILE, Tile, TileJob, TileKey, TileKind};

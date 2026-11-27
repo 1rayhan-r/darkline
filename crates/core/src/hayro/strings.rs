@@ -1,0 +1,48 @@
+//! PDF text strings, dates and versions.
+
+use hayro::hayro_syntax::PdfVersion;
+use hayro::hayro_syntax::object::DateTime;
+
+/// PDFDocEncoding 0x80..=0xA0 (the rest matches Latin-1 closely enough).
+const PDF_DOC_HIGH: [char; 33] = [
+    '\u{2022}', '\u{2020}', '\u{2021}', '\u{2026}', '\u{2014}', '\u{2013}', '\u{0192}', '\u{2044}', '\u{2039}', '\u{203A}', '\u{2212}',
+    '\u{2030}', '\u{201E}', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}', '\u{201A}', '\u{2122}', '\u{FB01}', '\u{FB02}', '\u{0141}',
+    '\u{0152}', '\u{0160}', '\u{0178}', '\u{017D}', '\u{0131}', '\u{0142}', '\u{0153}', '\u{0161}', '\u{017E}', '\u{FFFD}', '\u{20AC}',
+];
+
+/// Decode a PDF text string: UTF-16BE or UTF-8 with a byte-order mark, else PDFDocEncoding.
+pub(crate) fn decode_text_string(b: &[u8]) -> String {
+    let s = if let Some(rest) = b.strip_prefix(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(rest) = b.strip_prefix(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        String::from_utf8_lossy(rest).into_owned()
+    } else {
+        b.iter().map(|&c| if (0x80..=0xA0).contains(&c) { PDF_DOC_HIGH[(c - 0x80) as usize] } else { c as char }).collect()
+    };
+    s.chars().filter(|c| !c.is_control() || *c == '\n').collect::<String>().trim().to_string()
+}
+
+pub(crate) fn format_date(d: &DateTime) -> String {
+    let mut s = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", d.year, d.month, d.day, d.hour, d.minute, d.second);
+    if d.utc_offset_hour == 0 && d.utc_offset_minute == 0 {
+        s.push('Z');
+    } else {
+        let sign = if d.utc_offset_hour < 0 { '-' } else { '+' };
+        s.push_str(&format!("{sign}{:02}:{:02}", d.utc_offset_hour.unsigned_abs(), d.utc_offset_minute));
+    }
+    s
+}
+
+pub(crate) fn version(v: PdfVersion) -> String {
+    let s = format!("{v:?}");
+    // `Pdf17` -> `1.7`
+    let digits: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
+    match digits.len() {
+        2 => format!("{}.{}", &digits[..1], &digits[1..]),
+        _ => s,
+    }
+}
