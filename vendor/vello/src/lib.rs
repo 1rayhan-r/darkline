@@ -568,6 +568,12 @@ impl Renderer {
         Ok(())
     }
 
+    /// Release the GPU buffers kept between frames for reuse (work buffers of every size used
+    /// so far); the next render allocates what it needs. (Patch: vendor/README.md.)
+    pub fn free_pooled_buffers(&mut self) {
+        self.engine.free_pool();
+    }
+
     /// The buffer use the GPU reported for the last [`Self::render_to_texture_sized`], once
     /// it has arrived (`wait`: block until it has). `None` while it hasn't.
     pub fn bump_usage(&mut self, device: &Device, wait: bool) -> Option<BumpAllocators> {

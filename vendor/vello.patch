@@ -1,6 +1,6 @@
 diff -ru a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-11-27 09:25:01
-+++ b/src/lib.rs	2026-11-27 09:25:01
+--- a/src/lib.rs	2026-11-27 10:32:40
++++ b/src/lib.rs	2026-11-27 10:32:40
 @@ -145,7 +145,7 @@
  pub use wgpu;
  
@@ -36,7 +36,7 @@ diff -ru a/src/lib.rs b/src/lib.rs
              #[cfg(feature = "debug_layers")]
              debug,
              #[cfg(feature = "wgpu-profiler")]
-@@ -514,6 +517,70 @@
+@@ -514,6 +517,76 @@
          }
  
          Ok(())
@@ -91,6 +91,12 @@ diff -ru a/src/lib.rs b/src/lib.rs
 +        Ok(())
 +    }
 +
++    /// Release the GPU buffers kept between frames for reuse (work buffers of every size used
++    /// so far); the next render allocates what it needs. (Patch: vendor/README.md.)
++    pub fn free_pooled_buffers(&mut self) {
++        self.engine.free_pool();
++    }
++
 +    /// The buffer use the GPU reported for the last [`Self::render_to_texture_sized`], once
 +    /// it has arrived (`wait`: block until it has). `None` while it hasn't.
 +    pub fn bump_usage(&mut self, device: &Device, wait: bool) -> Option<BumpAllocators> {
@@ -108,8 +114,8 @@ diff -ru a/src/lib.rs b/src/lib.rs
  
      /// Overwrite `image` with `texture`.
 diff -ru a/src/render.rs b/src/render.rs
---- a/src/render.rs	2026-11-27 09:25:01
-+++ b/src/render.rs	2026-11-27 09:25:01
+--- a/src/render.rs	2026-11-27 10:32:40
++++ b/src/render.rs	2026-11-27 10:32:40
 @@ -21,6 +21,9 @@
  
  /// State for a render in progress.
@@ -166,12 +172,17 @@ diff -ru a/src/render.rs b/src/render.rs
          if (cpu_config.workgroup_counts.coarse.0
              * cpu_config.workgroup_counts.coarse.1
 diff -ru a/src/wgpu_engine.rs b/src/wgpu_engine.rs
---- a/src/wgpu_engine.rs	2026-11-27 09:25:01
-+++ b/src/wgpu_engine.rs	2026-11-27 09:25:01
-@@ -780,6 +780,10 @@
+--- a/src/wgpu_engine.rs	2026-11-27 10:32:40
++++ b/src/wgpu_engine.rs	2026-11-27 10:32:40
+@@ -780,6 +780,15 @@
          self.downloads.get(&buf.id)
      }
  
++    /// Drop the buffers kept for reuse. (Patch: vendor/README.md.)
++    pub fn free_pool(&mut self) {
++        self.pool.bufs.clear();
++    }
++
 +    pub fn take_download(&mut self, buf: BufferProxy) -> Option<Buffer> {
 +        self.downloads.remove(&buf.id)
 +    }

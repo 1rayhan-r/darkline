@@ -199,16 +199,23 @@ pub struct Renderer {
     sizes: BumpAllocators,
     max_elems: u32,
     quiet_frames: u32,
+    /// The most of each buffer frames used since the last trim.
+    peak: BumpAllocators,
+    /// The fixed part of the last frame's command list, in words.
+    ptcl_fixed: u64,
     /// The last frame ran out of room: its output is incomplete.
     failed: bool,
 }
 
 use vello::BumpAllocators;
 
-/// vello's hand-picked sizes, the floor.
-const DEFAULT_SIZES: BumpAllocators = BumpAllocators { failed: 0, binning: 1 << 18, ptcl: 1 << 23, tile: 1 << 21, seg_counts: 1 << 21, segments: 1 << 21, blend: 0, lines: 1 << 21 };
+/// Where the work buffers start and the floor they shrink back to: about 20 MB, an eighth of
+/// vello's hand-picked 161 MB, enough for text pages; maps grow them (to 160-300 MB).
+const DEFAULT_SIZES: BumpAllocators = BumpAllocators { failed: 0, binning: 1 << 16, ptcl: 1 << 21, tile: 1 << 18, seg_counts: 1 << 18, segments: 1 << 18, blend: 0, lines: 1 << 18 };
+/// Words of command list vello reserves per tile (`PTCL_INITIAL_ALLOC` in its shaders).
+const PTCL_INITIAL_ALLOC: u64 = 64;
 /// Retries of a frame that ran out of room, when the caller waits for the result.
-const RETRIES: usize = 6;
+const RETRIES: usize = 12;
 
 impl Renderer {
     pub fn new(device: &wgpu::Device) -> Result<Self> {
@@ -219,7 +226,7 @@ impl Renderer {
         .map_err(|e| Error::new(ErrorKind::Render, format!("GPU renderer: {e}")))?;
         // The largest element is 24 bytes (a line); stay inside one binding.
         let max_elems = (device.limits().max_storage_buffer_binding_size / 24).min(1 << 28) as u32;
-        Ok(Self { vello, frame: vello::Scene::new(), sizes: DEFAULT_SIZES, max_elems, quiet_frames: 0, failed: false })
+        Ok(Self { vello, frame: vello::Scene::new(), sizes: DEFAULT_SIZES, max_elems, quiet_frames: 0, peak: BumpAllocators { lines: 0, binning: 0, tile: 0, seg_counts: 0, segments: 0, ptcl: 0, ..DEFAULT_SIZES }, ptcl_fixed: 0, failed: false })
     }
 
     /// Fold the GPU's report on a frame into the buffer sizes. True when the frame fit.
@@ -229,26 +236,76 @@ impl Renderer {
         let fit = used.failed == 0;
         let pairs = [(&mut s.lines, used.lines), (&mut s.binning, used.binning), (&mut s.tile, used.tile), (&mut s.seg_counts, used.seg_counts), (&mut s.segments, used.segments), (&mut s.ptcl, used.ptcl)];
         if !fit {
-            // A stage that overflowed stops the ones after it counting, so grow every buffer
-            // that ran out (or near it) and retry.
+            // The GPU keeps counting past a full buffer, so an overflowing one learns its real
+            // need; a stage that overflowed stops the ones after it counting, so those grow by
+            // the same ratio meanwhile.
+            let ratio = pairs.iter().map(|(size, used)| *used as f64 / (**size).max(1) as f64).fold(1.0f64, f64::max).clamp(2.0, 4.0);
             for (size, used) in pairs {
-                if used as u64 * 4 >= *size as u64 * 3 {
-                    *size = (used.max(*size) as u64 * 2).min(max as u64) as u32;
-                }
+                let want = if used as u64 * 4 >= *size as u64 * 3 {
+                    used as f64 * 1.5
+                } else if used == 0 {
+                    *size as f64 * ratio
+                } else {
+                    *size as f64
+                };
+                *size = (want as u64).max(*size as u64).min(max as u64) as u32;
             }
+            // vello writes segments where path counting reserved seg_counts, without a bounds
+            // check of its own: a smaller segments buffer corrupts the frame (or hangs the GPU).
+            s.segments = s.segments.max(s.seg_counts);
             self.quiet_frames = 0;
-        } else if pairs.iter().all(|(size, used)| (*used as u64) * 4 < **size as u64) {
-            self.quiet_frames += 1;
-            if self.quiet_frames > 120 {
-                for ((size, _), floor) in pairs.into_iter().zip([DEFAULT_SIZES.lines, DEFAULT_SIZES.binning, DEFAULT_SIZES.tile, DEFAULT_SIZES.seg_counts, DEFAULT_SIZES.segments, DEFAULT_SIZES.ptcl]) {
-                    *size = (*size / 2).max(floor);
+        } else {
+            // Fitted: remember the peak, and once 60 frames in a row left at least half of some
+            // buffer empty, trim every buffer to 1.5x its peak (not below the floor).
+            let p = &mut self.peak;
+            for (peak, used) in [(&mut p.lines, used.lines), (&mut p.binning, used.binning), (&mut p.tile, used.tile), (&mut p.seg_counts, used.seg_counts), (&mut p.segments, used.segments), (&mut p.ptcl, used.ptcl)] {
+                *peak = (*peak).max(used);
+            }
+            let roomy = pairs.iter().any(|(size, used)| (*used as u64) * 2 < **size as u64 && **size > DEFAULT_SIZES.lines.min(DEFAULT_SIZES.ptcl));
+            self.quiet_frames = if roomy { self.quiet_frames + 1 } else { 0 };
+            if self.quiet_frames >= 60 {
+                let p = self.peak;
+                let s = &mut self.sizes;
+                for (size, peak, floor) in [
+                    (&mut s.lines, p.lines, DEFAULT_SIZES.lines),
+                    (&mut s.binning, p.binning, DEFAULT_SIZES.binning),
+                    (&mut s.tile, p.tile, DEFAULT_SIZES.tile),
+                    (&mut s.seg_counts, p.seg_counts, DEFAULT_SIZES.seg_counts),
+                    (&mut s.segments, p.segments, DEFAULT_SIZES.segments),
+                    (&mut s.ptcl, p.ptcl, DEFAULT_SIZES.ptcl),
+                ] {
+                    *size = ((peak as u64 * 2) as u32).max(floor).min(*size);
                 }
+                self.sizes.segments = self.sizes.segments.max(self.sizes.seg_counts);
+                self.peak = BumpAllocators { lines: 0, binning: 0, tile: 0, seg_counts: 0, segments: 0, ptcl: 0, ..DEFAULT_SIZES };
                 self.quiet_frames = 0;
             }
-        } else {
-            self.quiet_frames = 0;
         }
         fit
+    }
+
+    /// Size the work buffers at 1.5x what a complete frame used, and let go of the larger ones
+    /// kept from before (a settled view keeps only what it needs; growing back costs a retry).
+    fn trim_to(&mut self, used: BumpAllocators) {
+        let s = &mut self.sizes;
+        let before = *s;
+        for (size, used, floor) in [
+            (&mut s.lines, used.lines, DEFAULT_SIZES.lines),
+            (&mut s.binning, used.binning, DEFAULT_SIZES.binning),
+            (&mut s.tile, used.tile, DEFAULT_SIZES.tile),
+            (&mut s.seg_counts, used.seg_counts, DEFAULT_SIZES.seg_counts),
+            (&mut s.segments, used.segments, DEFAULT_SIZES.segments),
+            (&mut s.ptcl, used.ptcl, DEFAULT_SIZES.ptcl),
+        ] {
+            *size = ((used as u64 * 2) as u32).max(floor).min(*size);
+        }
+        // ptcl overflows leave the fine stage reading partial command lists: keep it roomy.
+        s.ptcl = ((used.ptcl as u64 * 3) as u32).max(DEFAULT_SIZES.ptcl).min(before.ptcl).max(s.ptcl);
+        s.segments = s.segments.max(s.seg_counts);
+        let k = |b: &BumpAllocators| [b.lines, b.binning, b.tile, b.seg_counts, b.segments, b.ptcl];
+        if k(&self.sizes) != k(&before) {
+            self.vello.free_pooled_buffers();
+        }
     }
 
     /// Whether the last frame was complete: `Some(false)` when it ran out of room (draw it
@@ -257,6 +314,9 @@ impl Renderer {
     pub fn last_frame_ok(&mut self, gpu: &Gpu, wait: bool) -> Option<bool> {
         let used = self.vello.bump_usage(&gpu.device, wait)?;
         let ok = self.account(used);
+        if std::env::var_os("READER_GPU_DEBUG").is_some() {
+            eprintln!("gpu work buffers: used {:?}\n  sizes now {:?}", used, self.sizes);
+        }
         self.failed = !ok;
         Some(ok)
     }
@@ -264,7 +324,7 @@ impl Renderer {
     /// Bytes of GPU work buffers the next frame will use.
     pub fn work_bytes(&self) -> u64 {
         let s = &self.sizes;
-        s.lines as u64 * 24 + s.binning as u64 * 4 + s.tile as u64 * 8 + s.seg_counts as u64 * 8 + s.segments as u64 * 24 + s.ptcl as u64 * 4
+        s.lines as u64 * 24 + s.binning as u64 * 4 + s.tile as u64 * 8 + s.seg_counts as u64 * 8 + s.segments as u64 * 24 + s.ptcl as u64 * 4 + self.ptcl_fixed * 4
     }
 
     /// Draw `pages` over `background` into `target` (a view of a [`target_texture`] of
@@ -285,8 +345,14 @@ impl Renderer {
         // Learn from the previous frame first, if its report is in.
         self.last_frame_ok(gpu, false);
         let params = vello::RenderParams { base_color: background, width, height, antialiasing_method: vello::AaConfig::Area };
+        // The command list starts with a fixed allocation per 16x16 tile of the target; the
+        // GPU reports only the dynamic part, which is what `sizes.ptcl` tracks.
+        let tiles = width.div_ceil(16) as u64 * height.div_ceil(16) as u64;
+        let ptcl = (tiles * PTCL_INITIAL_ALLOC + self.sizes.ptcl as u64).min(self.max_elems as u64 * 6) as u32;
+        let sizes = BumpAllocators { ptcl, ..self.sizes };
+        self.ptcl_fixed = tiles * PTCL_INITIAL_ALLOC;
         self.vello
-            .render_to_texture_sized(&gpu.device, &gpu.queue, &self.frame, target, &params, &self.sizes)
+            .render_to_texture_sized(&gpu.device, &gpu.queue, &self.frame, target, &params, &sizes)
             .map_err(|e| Error::new(ErrorKind::Render, format!("GPU render: {e}")))
     }
 
@@ -295,8 +361,23 @@ impl Renderer {
     pub fn render_complete(&mut self, gpu: &Gpu, target: &wgpu::TextureView, width: u32, height: u32, background: Color, pages: &[Placement<'_>]) -> Result<()> {
         for _ in 0..RETRIES {
             self.render(gpu, target, width, height, background, pages)?;
-            if self.last_frame_ok(gpu, true) != Some(false) {
-                return Ok(());
+            let used = self.vello.bump_usage(&gpu.device, true);
+            if let Some(u) = &used
+                && std::env::var_os("READER_GPU_DEBUG").is_some()
+            {
+                eprintln!("gpu work buffers: used {u:?}\n  sizes were {:?}", self.sizes);
+            }
+            match used {
+                Some(used) if !self.account(used) => {
+                    self.failed = true;
+                    continue;
+                }
+                Some(used) => {
+                    self.failed = false;
+                    self.trim_to(used);
+                    return Ok(());
+                }
+                None => return Ok(()),
             }
         }
         Err(Error::new(ErrorKind::Render, "the page needs more GPU memory than the device allows"))

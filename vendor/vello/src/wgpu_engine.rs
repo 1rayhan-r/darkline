@@ -780,6 +780,11 @@ impl WgpuEngine {
         self.downloads.get(&buf.id)
     }
 
+    /// Drop the buffers kept for reuse. (Patch: vendor/README.md.)
+    pub fn free_pool(&mut self) {
+        self.pool.bufs.clear();
+    }
+
     pub fn take_download(&mut self, buf: BufferProxy) -> Option<Buffer> {
         self.downloads.remove(&buf.id)
     }

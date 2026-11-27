@@ -16,17 +16,26 @@ around it. None of these block v1.
 3. **No display scale before the first frame.** The first view is planned before the window
    exists (to render while it's made); the app assumes 2x until `Tx::scale` reports. Wanted: the
    scale the window will open at, from `init`.
-4. **In-frame GPU drawing for a future GPU page renderer.** Today the reader draws pages as
-   `Pixels`. To draw pages with wgpu inside Rune's frame it would need:
-   - access to Rune's `wgpu::Device` and `Queue` outside a compositor (to upload glyph atlases
-     and display lists from worker threads ahead of time);
-   - an element that shows a wgpu texture the app owns, positioned, clipped and scaled like
-     `pixels`, with no copy (`NativeSurface` does this for IOSurface/CVPixelBuffer on macOS only);
-   - or a paint callback inside Rune's render pass with the element's device rect, clip and
-     transform, so a page could be drawn straight into the frame (`Compositor` gives device,
-     queue, encoder and target view, but runs over the whole frame after Rune draws, finds
-     elements only through `El::mark` and `presented`, and on macOS needs
-     `App::gpu_backend(GpuBackend::Wgpu)` because the default path is native Metal).
+4. **In-frame GPU drawing (the optional GPU renderer, `docs/gpu.md`).** Rune has it:
+   `El::effect` slots plus a `Compositor` that draws the frame with `Renderer::draw_with`, whose
+   hook runs at each slot in painter order inside Rune's pass, scissored to the slot's clip,
+   with its device rect (live transforms applied) in `Frame::rt.instances` beforehand. The GPU
+   pages use exactly that, unchanged. Limits met, as general capabilities:
+   - **Compute with indirect dispatch on the native Metal backend.** Rune's Metal backend
+     implements compute pipelines but panics on `dispatch_workgroups_indirect`; any embedded
+     compute renderer that sizes its work on the GPU (vello does) needs it. Meanwhile the app
+     opts into `App::gpu_backend(GpuBackend::Wgpu)` when the GPU renderer is on.
+   - **The device and queue outside a compositor** (Rune issue #230): scenes are encoded on
+     worker threads, but every GPU upload (scene buffers, images) happens on the main thread in
+     `Compositor::render`; uploading ahead from workers would take that off the frame.
+   - **A slot's layer origin before drawing.** Inside an isolated layer the pass target has
+     another origin, known only in the hook (`EffectSite::origin`); per-draw values can then
+     only travel as immediates. A slot's target origin (or layer membership) in the instance
+     record would let a compositor prepare uniforms ahead. The pages are never in a layer today,
+     so they skip that case.
+   - **Asking for another frame from a compositor** goes through `animating()` (the display
+     link keeps running while true); a one-shot "draw again" would be lighter for a renderer
+     that needs one more frame after a GPU readback.
 5. **Page zoom while pinching shows only what was built.** The pinch scales the built pages with
    `live_scale`; pinching out shows background where pages weren't built until the pinch ends.
    This is the app's choice (rebuilding mid-pinch would commit every frame), but a cheap way

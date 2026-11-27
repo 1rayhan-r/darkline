@@ -127,6 +127,12 @@ frames over the 8.33 ms budget. Headless frame CPU leaves out GPU upload and pre
   pixel, across worker threads.
 - `tests/text_accuracy.rs`, `tests/robustness.rs`, and the opt-in `tests/oracle_pdfium.rs`.
 
+## Optional GPU renderer
+
+`OSSUARY_GPU=1` draws pages with `reader-render-gpu` (vello on wgpu) inside Rune's frame. Numbers
+against this CPU path (fidelity, zoom frame times, time to sharp, memory) are in `docs/gpu.md`.
+The CPU numbers above don't change: the GPU path is off by default.
+
 ## Next
 
 - Heavy-page zoom ≤ 100 ms: replay the previous scale's list immediately as a sharp placeholder
