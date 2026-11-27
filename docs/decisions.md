@@ -479,8 +479,9 @@ pages we can't release one by one; the periodic release bounds it.
   text without Unicode in its font, and text inside form XObjects can't be edited. An edit set
   partly in a substitute becomes separate runs. Saved as an incremental update, so the earlier
   revision (with the old text) stays in the file; redaction is the way to remove text for good.
-- **Adding images** (Edit ▸ Insert Image…, after Number Pages; or a PNG or JPEG dropped on a
-  page, where it's dropped; proposed for the design agent) draws the image into the page's
+- **Adding images** (Edit ▸ Add Image…, with Sign, Stamp and Number Pages, tool id `image` but
+  not in the default row; or a PNG or JPEG dropped on a page, where it's dropped, the page
+  ringed in the accent while it's over it; `docs/design.md`) draws the image into the page's
   content, not as an annotation: an added picture or logo is part of the page, so it prints
   without "print annotations", survives flattening, and isn't listed with the comments, as with
   Acrobat's Add Image (signatures stay stamps, the fill-and-sign convention). `edit::picture`

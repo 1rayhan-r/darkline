@@ -54,10 +54,26 @@ im = Image.open('$OUT/before-drop.png').convert('RGB'); w, h = im.size; px = im.
 pts = [(x, y) for y in range(0, h, 4) for x in range(0, w, 4) if px[x, y] == (255, 0, 255)]
 xs = [p[0] for p in pts] or [w / 2]; ys = [p[1] for p in pts] or [h / 2]
 print((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)")
+# Is the page's left edge (x 21) at mid-height in screenshot $1 the accent?
+ringed() { python3 -I -c "
+from PIL import Image
+import sys
+im = Image.open('$OUT/$1.png').convert('RGB'); px = im.load(); s = $SCALE
+c = [px[round((21 + d) * s), round((400 + 32) * s)] for d in (0, 1)]
+sys.exit(not any(b > r + 60 and b > 150 for r, g, b in c))"; }
+# Held over the page for a screenshot: the page ringed in the accent. (A screenshot during a drag
+# cancels it, so this one doesn't drop; the next does.)
+POINTER_HOLD=3 python3 -I $HERE/pointer.py "$SCALE" "$X0" "$Y0" "$(px 640)" "$(px 520 32)" >/dev/null & drag_pid=$!
+sleep 5.5
+shot hover
+wait $drag_pid
+ringed hover && ok "the page ringed in the accent while the image is over it ($OUT/hover.png)" || fail "no ring over the page"
+sleep 1
 python3 -I $HERE/pointer.py "$SCALE" "$X0" "$Y0" "$(px 640)" "$(px 520 32)" >/dev/null
 kill $src 2>/dev/null
 sleep 2
 shot dropped
+ringed dropped && fail "the ring stays after the drop" || ok "the ring gone after the drop"
 grep -q 'image logo.png added to page 1' "$W/app.log" && ok "dropped on page 1, picked ($OUT/dropped.png)" || fail "drop"
 # Dragged up by its body, then made larger by its bottom-right corner.
 read -r a b c d < <(rect)

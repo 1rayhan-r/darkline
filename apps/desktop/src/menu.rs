@@ -136,7 +136,7 @@ fn table() -> Vec<Entry> {
         plain("Edit", "Sign…", |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
         plain("Edit", "Stamp…", |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &ic::OUTLINE_TEXT),
         plain("Edit", "Number Pages…", |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &ic::BULLET_LIST),
-        plain("Edit", "Insert Image…", crate::edit::picture::insert_dialog).after_standard(),
+        plain("Edit", "Add Image…", crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
         separator("Edit").after_standard(),
         item("Edit", "Find…", "mod+f", crate::keys::open_search).after_standard(),
         item("Edit", "Find Next", "mod+g", |s, _| s.next_hit(true)).after_standard(),

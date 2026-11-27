@@ -1,4 +1,4 @@
-//! Adding images: a PNG or JPEG dropped on a page lands where it's dropped; Edit ▸ Insert Image…
+//! Adding images: a PNG or JPEG dropped on a page lands where it's dropped; Edit ▸ Add Image…
 //! puts one in the middle of the page in view. Either way it's placed at the size its file
 //! records (at most half the page), drawn into the page's content as an image (see
 //! `reader_ops::edit::picture`), and picked, with markup's Select tool, so it can be dragged
@@ -10,7 +10,7 @@ use super::sign::{corner_at, dragged, frame};
 use crate::app::App;
 use reader_ops::edit::Op;
 use reader_ops::edit::picture::{self as engine, ImageData, Placed};
-use rune::{El, FileDialogOptions, PointerEvent, Tx};
+use rune::{El, FileDialogOptions, PointerEvent, Tx, el};
 use rune_kit::Kit;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -40,6 +40,8 @@ pub struct State {
     grab: Option<Grab>,
     /// Where files being dragged over a page are: the page and the point (page space).
     drop_at: Option<(usize, [f64; 2])>,
+    /// The page images are being dragged over, ringed in the accent.
+    drop_over: Option<usize>,
     cache: Images,
 }
 
@@ -96,12 +98,12 @@ fn insert(s: &mut App, page: usize, at: [f64; 2], path: &Path) {
     }
 }
 
-/// Edit ▸ Insert Image…: the middle of the page in view.
-pub fn insert_dialog(s: &mut App, tx: &mut Tx) {
+/// Edit ▸ Add Image…: the middle of the page in view.
+pub fn add_dialog(s: &mut App, tx: &mut Tx) {
     if !s.tab().is_some_and(|t| t.doc.is_some()) {
         return;
     }
-    let options = FileDialogOptions { title: "Insert Image".into(), ..Default::default() }.filter("Images", &KINDS);
+    let options = FileDialogOptions { title: "Add Image".into(), ..Default::default() }.filter("Images", &KINDS);
     tx.open_files(options, |s: &mut App, result, _tx| {
         let Ok(Some(paths)) = result else { return };
         let viewport = s.viewport;
@@ -122,8 +124,17 @@ pub fn insert_dialog(s: &mut App, tx: &mut Tx) {
 pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     e = e
         .accepts_extensions(&KINDS)
+        .on_drop_hover(move |s: &mut App, over: bool, tx: &mut Tx| {
+            tx.instant();
+            if over {
+                s.edit.pi.drop_over = Some(i);
+            } else if s.edit.pi.drop_over == Some(i) {
+                s.edit.pi.drop_over = None;
+            }
+        })
         .on_drop_move(move |s: &mut App, p: PointerEvent, _tx: &mut Tx| s.edit.pi.drop_at = Some((i, [(p.x / z) as f64, (p.y / z) as f64])))
         .on_drop_files(move |s: &mut App, files: &[PathBuf], _tx: &mut Tx| {
+            s.edit.pi.drop_over = None;
             let at = s.edit.pi.drop_at.take().filter(|d| d.0 == i).map(|d| d.1);
             let Some(size) = s.tab().and_then(|t| t.layout.sizes.get(i).copied()) else { return };
             let at = at.unwrap_or([size.w as f64 / 2.0, size.h as f64 / 2.0]);
@@ -131,6 +142,10 @@ pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
                 insert(s, i, [at[0] + 18.0 * n as f64, at[1] + 18.0 * n as f64], f);
             }
         });
+    // Pinned over the page, since the tiles paint over the page's own border.
+    if s.edit.pi.drop_over == Some(i) {
+        e = e.child(el().key("image-drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).border(2.0, k.c.border_focus));
+    }
     if !s.edit.mk.on {
         return e;
     }
