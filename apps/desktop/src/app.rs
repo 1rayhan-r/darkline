@@ -92,6 +92,7 @@ pub struct App {
     pub panning: Option<[f32; 2]>,
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
+    pub print: crate::print::Printing,
 }
 
 /// How many recent files the empty window lists.
@@ -169,6 +170,7 @@ pub fn init() -> App {
         reveal_tab: true,
         edit: Default::default(),
         settings: Default::default(),
+        print: Default::default(),
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
         tools: false,
@@ -330,6 +332,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         s.copy_rx = None;
     }
     changed |= s.drain_search();
+    changed |= crate::print::poll(s, tx);
     let recognised = crate::ocr::finished(s);
     if !recognised.is_empty() {
         changed = true;

@@ -481,6 +481,83 @@ pages we can't release one by one; the periodic release bounds it.
 - **An incremental save with nothing changed appends nothing.** It used to append an empty
   cross-reference section, which made the file invalid (⌘S on an untouched document in markup
   mode); the app also skips writing a tab with no unsaved changes.
+## Printing: a print-ready PDF, the system's own print path and dialog
+
+Research and the reasons: `pdf-reader-research/printing.md` (2026-11-27). The core makes one
+print-ready PDF per job (`reader_ops::print`), and each platform hands it to its own print path
+through its own dialog. There is no print dialog of ours.
+
+- **The job** (`print_document`, also `derringer print`): only the job's pages, in order;
+  annotations flattened into the page content by the print rules (drawn when the Print flag is
+  set and Hidden isn't; NoView doesn't stop printing, so a print-only watermark prints; pop-ups
+  don't), with the matrix of ISO 32000 §12.5.5 and NoRotate kept upright; form fields drawn with
+  their values (`forms::ensure_appearances`, which also redraws a form marked
+  `NeedAppearances`); nothing interactive left (no annotations, form, XFA, JavaScript, actions,
+  outline, tags, attachments), so no filter downstream can drop or redraw form data; the crop
+  box as the page, rotation and `UserUnit` baked in; a fresh, decrypted rewrite without object
+  streams. hayro's screen rules (it skips Hidden and NoView and ignores Print) are left alone:
+  the print rule lives only here.
+- **A catalog of its own** (`EditDoc`'s `st.root`, set by the job as by images to PDF): the
+  writer then writes that catalog as it is and skips page reassembly (`assemble::plan`), even
+  with a new page list or several sources. So any edit that sets `st.root` must build its own
+  page tree, with every page's `/Parent`, and carry whatever else the catalog needs; the job
+  builds a balanced tree (`print::page_tree`).
+- **Comments and markups** (on by default): off leaves out notes, highlights, drawings and
+  shapes; stamps, watermarks and form values still print (Acrobat's "Document and Stamps").
+- **Layers** print in their print state: the default configuration, with the Print event's
+  usage (`/AS`) applied. A page whose content can be in a layer that is off for printing is
+  printed as an image (CoreGraphics draws hidden layers; printers' interpreters vary). Stripping
+  the hidden content instead would keep such pages vector (later).
+- **Permission:** no print bit refuses; "low quality only" prints as 150 dpi images.
+- **Print as image** (off by default): every page drawn by our renderer at 300 dpi, in bands,
+  grey when nothing on it has colour, spilled to a file so memory stays bounded. On macOS it is
+  a switch in the print view (our rendering drawn instead of the PDF page).
+- **Layout** (`print::place`, one function for every platform that lays pages out): shrink
+  oversized (default: a page that fits the paper prints at its size, centred on the paper;
+  larger ones shrink to the printable area), fit, actual size, a percentage; auto-rotate turns
+  pages whose orientation differs from the paper's a quarter counter-clockwise (IPP's
+  landscape), always the same way, so two-sided printing keeps its edge.
+- **Cost:** about a copy of the pages. The 17,150-page Arm manual in 1.3 s and 317 MB (most of
+  it opening the file), the 1 GB scan in 0.33 s and 28 MB (Linux).
+- **Checked** pixel for pixel against our render of the source with screen rules on the corpus
+  (identical on 1,500+ pages where every annotation prints), and with `qpdf --check`.
+
+**Per platform** (`apps/desktop/src/print/`, behind the `PrintPath` trait; the job is
+written on a worker):
+- **macOS:** `NSPrintOperation` as a sheet on the window, the system panel with its preview,
+  and an accessory with our two options (Comments and Markups, Print as Image). A view draws each
+  page of the job with `CGContextDrawPDFPage` (vector) where `place` puts it on the panel's
+  paper, inside its imageable area. macOS applies the range, copies, layout (pages per sheet),
+  odd/even, page order, paper, two-sided and the panel's Scale; the panel's "Selection" prints
+  the pages selected in the sidebar, or the current page. AppKit, CoreGraphics and the objc2
+  crates (Zlib/Apache/MIT) are the platform's own; no library is bundled. AppKit puts each
+  page's rect at the printer's printable area whatever the margins say, so the view's pages
+  are the printable area and drawing shifts back to the paper's corner (otherwise every page
+  lands a margin off).
+  - Checked (`scripts/print-check-macos.sh`): ⌘P in the real window, the operation the panel
+    runs, CUPS, an `ippeveprinter` queue; what the printer receives against our render of the
+    same job on the same paper, 144 dpi: 13 files, filled IRS forms and the annotation cases
+    included, at most 0.7% of a page's pixels differ (CoreGraphics' antialiasing), except a CJK
+    page whose bold CoreGraphics synthesises and hayro doesn't (1.8%).
+  - Against Preview's own path (PDFKit's `printOperation`, `scripts/print-compare-macos.sh`):
+    the printer receives the same bytes or fewer (filled forms half to a third). Scans in
+    JPEG 2000 grow 20x on the way (2.2 to 44 MB for 76 pages) for both: Quartz re-encodes the
+    images it draws. Handing such files to CUPS as they are (`PMPrinterPrintWithFile`, no
+    panel preview) would avoid it; not done.
+- **Linux:** the desktop portal's `Print` over D-Bus (zbus, as Rune's file dialog):
+  `PreparePrint` (modal, parented: `x11:XID`, or on Wayland the window exported with
+  xdg-foreign v2 on its own connection), then the job written with the dialog's pages and scale,
+  each page laid out on the chosen paper so CUPS has nothing to scale again, then `Print` with
+  its file descriptor. CUPS applies copies, collation, odd/even, page order, pages per sheet,
+  two-sided, colour and tray. No portal: Save as PDF, with a note. GNOME's and GTK's portal
+  backends (50, 1.15) ignore `has_current_page`, so their "Current Page" stays greyed; we pass
+  it for backends that read it.
+  - Checked (`scripts/linux-nested/print.sh`, nested GNOME 50): the dialog parented to the
+    window through xdg-foreign, the test printer picked and Print pressed in it, all pages and
+    then pages 2-3 typed into it; the printer received our pages pixel for pixel, and no
+    `page-ranges` went along. Ctrl+P to the portal request: 18 ms.
+- **Windows** comes with a Windows machine to test on: our renderer's pages into Direct2D's
+  print control behind the same trait (the research, §1).
 
 ## Save policy: incremental updates and rewrites
 

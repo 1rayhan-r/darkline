@@ -25,7 +25,6 @@ mod select;
 pub use layout::{Placement, Scale, Sheet, place};
 pub use select::{PageSet, Subset, select};
 
-use crate::edit::stamp::new_stream;
 use crate::edit::{EditDoc, PageGeom, SaveMode, SaveOptions, forms, rect_of};
 use crate::edit::images::fmt;
 use crate::pdf::{Dict, Obj, Ref, StreamObj};
@@ -88,8 +87,28 @@ pub struct PrintReport {
     /// Form fields with a value and no appearance, drawn for printing.
     pub fields_drawn: usize,
     pub bytes: u64,
+    /// Where the time went.
+    pub timings: PrintTimings,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+}
+
+/// Milliseconds per step of [`print_document`].
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct PrintTimings {
+    /// Drawing form fields that have a value and no appearance.
+    pub fields_ms: f64,
+    /// Building the job's pages (annotations flattened, layout).
+    pub pages_ms: f64,
+    /// Writing the job (the vector job, before any images).
+    pub write_ms: f64,
+    /// Rendering pages as images and writing them.
+    pub images_ms: f64,
+    pub total_ms: f64,
+}
+
+fn ms(t: std::time::Instant) -> f64 {
+    (t.elapsed().as_secs_f64() * 1e5).round() / 100.0
 }
 
 /// Annotation types that are comments and markups (left out with `markups` off).
@@ -150,35 +169,32 @@ pub fn print_document(doc: &EditDoc, o: &PrintOptions, out: &Path) -> Result<Pri
     {
         return Err(invalid("the image resolution must be between 10 and 2400 dpi"));
     }
+    let t0 = std::time::Instant::now();
     let mut d = doc.clone();
     let mut report = PrintReport { pages: o.pages.len(), ..Default::default() };
     match forms::ensure_appearances(&mut d) {
         Ok(k) => report.fields_drawn = k,
         Err(e) => report.warnings.push(format!("form fields without an appearance print blank: {}", e.message)),
     }
+    report.timings.fields_ms = ms(t0);
+    let t = std::time::Instant::now();
     let layers = Layers::read(&d);
     let refs = d.pages();
     let turns: Vec<i32> = match &d.st.pages {
         Some(picks) => picks.iter().map(|p| p.rotate).collect(),
         None => vec![0; refs.len()],
     };
-    let tree = d.add(Obj::Null);
     let mut kids = Vec::with_capacity(o.pages.len());
     let mut hidden_layers = Vec::new();
     for (i, &p) in o.pages.iter().enumerate() {
         d.relax(i);
-        let (mut page, needs_image) = build_page(&mut d, refs[p], turns[p], o, &layers, &mut report);
-        page.set("Parent", tree);
-        kids.push(Obj::Ref(d.add(Obj::Dict(page))));
+        let (page, needs_image) = build_page(&mut d, refs[p], turns[p], o, &layers, &mut report);
+        kids.push((d.add(Obj::Dict(page)), 1));
         if needs_image {
             hidden_layers.push(i);
         }
     }
-    let mut pages = Dict::new();
-    pages.set("Type", Obj::name(b"Pages"));
-    pages.set("Count", Obj::Int(kids.len() as i64));
-    pages.set("Kids", Obj::Array(kids));
-    d.set(tree, Obj::Dict(pages));
+    let tree = page_tree(&mut d, kids);
     let mut cat = Dict::new();
     cat.set("Type", Obj::name(b"Catalog"));
     cat.set("Pages", tree);
@@ -187,6 +203,8 @@ pub fn print_document(doc: &EditDoc, o: &PrintOptions, out: &Path) -> Result<Pri
     }
     let root = d.add(Obj::Dict(cat));
     d.st.root = Some(root);
+    report.timings.pages_ms = ms(t);
+    let t = std::time::Instant::now();
 
     let dpi = match (perm, o.as_image) {
         (PrintPermission::LowQuality, a) => Some(a.unwrap_or(LOW_QUALITY_DPI).min(LOW_QUALITY_DPI)),
@@ -197,21 +215,64 @@ pub fn print_document(doc: &EditDoc, o: &PrintOptions, out: &Path) -> Result<Pri
     if dpi.is_none() && hidden_layers.is_empty() {
         let f = std::fs::File::create(out).map_err(io)?;
         report.warnings.extend(d.save_to(f, &save)?.warnings);
+        report.timings.write_ms = ms(t);
     } else {
         // Pages as images: the vector job first, then its pages drawn by our renderer.
         let vector = out.with_extension("vector.tmp");
         let f = std::fs::File::create(&vector).map_err(io)?;
         let r = d.save_to(f, &save).and_then(|_| {
+            report.timings.write_ms = ms(t);
+            let t = std::time::Instant::now();
             let which: Vec<usize> = if dpi.is_some() { (0..o.pages.len()).collect() } else { hidden_layers.clone() };
             report.image_dpi = Some(dpi.unwrap_or(IMAGE_DPI));
             report.image_pages = which.len();
-            raster::pages_as_images(&vector, out, &which, dpi.unwrap_or(IMAGE_DPI), dpi.is_some(), &mut report.warnings)
+            let r = raster::pages_as_images(&vector, out, &which, dpi.unwrap_or(IMAGE_DPI), dpi.is_some(), &mut report.warnings);
+            report.timings.images_ms = ms(t);
+            r
         });
         let _ = std::fs::remove_file(&vector);
         r?;
     }
     report.bytes = std::fs::metadata(out).map(|m| m.len()).unwrap_or(0);
+    report.timings.total_ms = ms(t0);
     Ok(report)
+}
+
+/// A small new stream, stored unfiltered: the few bytes that place a page or an annotation
+/// aren't worth a compressor's set-up, once per page.
+fn plain_stream(d: &mut EditDoc, data: &[u8]) -> Ref {
+    d.add(Obj::Stream(Box::new(StreamObj { dict: Dict::new(), data: crate::pdf::Data::Bytes(data.to_vec()) })))
+}
+
+/// Kids per page-tree node.
+const FANOUT: usize = 32;
+
+/// A balanced page tree over `pages` (each with its page count): a flat one with thousands of
+/// kids makes readers that look a page up from the root walk them all for every page
+/// (CoreGraphics took minutes for the 17,150-page Arm manual).
+fn page_tree(d: &mut EditDoc, mut level: Vec<(Ref, i64)>) -> Ref {
+    loop {
+        if level.len() <= FANOUT {
+            return pages_node(d, &level);
+        }
+        level = level.chunks(FANOUT).map(|c| (pages_node(d, c), c.iter().map(|k| k.1).sum())).collect();
+    }
+}
+
+/// A `/Pages` node holding `kids`, which get it as their `/Parent`.
+fn pages_node(d: &mut EditDoc, kids: &[(Ref, i64)]) -> Ref {
+    let node = d.add(Obj::Null);
+    for &(k, _) in kids {
+        let mut kd = d.get_dict(k).unwrap_or_default();
+        kd.set("Parent", node);
+        d.set(k, Obj::Dict(kd));
+    }
+    let mut pages = Dict::new();
+    pages.set("Type", Obj::name(b"Pages"));
+    pages.set("Count", Obj::Int(kids.iter().map(|k| k.1).sum()));
+    pages.set("Kids", Obj::Array(kids.iter().map(|k| Obj::Ref(k.0)).collect()));
+    d.set(node, Obj::Dict(pages));
+    node
 }
 
 /// The output page for source page `page`, and whether it must print as an image.
@@ -254,7 +315,7 @@ fn build_page(d: &mut EditDoc, page: Ref, turn: i32, o: &PrintOptions, layers: &
         "q {} {} {} {} {} {} cm {} {} {} {} re W n q\n",
         fmt(c[0]), fmt(c[1]), fmt(c[2]), fmt(c[3]), fmt(c[4]), fmt(c[5]), fmt(v[0]), fmt(v[1]), fmt(v[2] - v[0]), fmt(v[3] - v[1])
     );
-    let mut contents = vec![Obj::Ref(new_stream(d, head.as_bytes()))];
+    let mut contents = vec![Obj::Ref(plain_stream(d, head.as_bytes()))];
     match pd.get(b"Contents").cloned() {
         Some(r @ Obj::Ref(_)) => match d.resolve(&r) {
             Obj::Array(a) => contents.extend(a),
@@ -264,7 +325,7 @@ fn build_page(d: &mut EditDoc, page: Ref, turn: i32, o: &PrintOptions, layers: &
         Some(Obj::Array(a)) => contents.extend(a),
         _ => {}
     }
-    contents.push(Obj::Ref(new_stream(d, format!("\nQ\n{draw}Q\n").as_bytes())));
+    contents.push(Obj::Ref(plain_stream(d, format!("\nQ\n{draw}Q\n").as_bytes())));
     let mut out = Dict::new();
     out.set("Type", Obj::name(b"Page"));
     out.set("MediaBox", Obj::Array([0.0, 0.0, sheet_w, sheet_h].iter().map(|x| crate::edit::real(*x)).collect()));

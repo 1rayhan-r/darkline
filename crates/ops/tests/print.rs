@@ -353,6 +353,42 @@ fn edits_print_as_shown() {
     }
 }
 
+/// A long job gets a balanced page tree (a flat one makes CoreGraphics walk every page for each
+/// page), its pages in order.
+#[test]
+fn long_jobs_get_a_balanced_page_tree() {
+    let n = 1500;
+    let mut objs = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_string()];
+    objs.push(format!("<< /Type /Pages /Kids [{}] /Count {n} >>", (0..n).map(|i| format!("{} 0 R", i + 4)).collect::<Vec<_>>().join(" ")));
+    objs.push(stream("0 g 0 0 10 10 re f"));
+    for i in 0..n {
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} 200] /Contents 3 0 R >>", 100 + i));
+    }
+    let d = open(&pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>()));
+    let pages: Vec<usize> = (0..n).rev().collect();
+    let (out, r) = job(&d, &PrintOptions { pages, ..PrintOptions::all(n) }, "long.pdf");
+    assert_eq!(r.pages, n);
+    assert_clean(&out);
+    let p = Document::open(&out).unwrap();
+    assert_eq!(p.page_count(), n);
+    for i in [0, 1, 31, 32, 33, 700, n - 1] {
+        assert_eq!(p.page_size(i).unwrap().w, (100 + n - 1 - i) as f32, "page {i} in order");
+    }
+    let j = edit::open(Arc::new(Bytes::open(&out).unwrap()), None, None).unwrap();
+    let mut stack = vec![j.catalog().and_then(|c| c.get(b"Pages").and_then(|p| p.as_ref())).unwrap()];
+    let mut depth = 0;
+    while let Some(node) = stack.pop() {
+        let nd = j.get_dict(node).unwrap();
+        if nd.name(b"Type") == Some(b"Pages") {
+            let kids = j.dget(&nd, b"Kids").and_then(|k| k.as_array().cloned()).unwrap();
+            assert!(kids.len() <= 32, "{} kids in one node", kids.len());
+            stack.extend(kids.iter().filter_map(|k| k.as_ref()));
+            depth += 1;
+        }
+    }
+    assert!(depth > 1);
+}
+
 /// Corpus files, when they are there (`scripts/fetch-corpus.sh`): the filled IRS forms and the
 /// rest print with the same pixels the reader shows (every annotation in them prints), and pass
 /// `qpdf --check`.
@@ -380,5 +416,36 @@ fn corpus_jobs_look_like_the_screen() {
             let x = differ(&a, &b);
             assert!(x < 0.003, "{f} page {} differs {x}", i + 1);
         }
+    }
+}
+
+/// `READER_PRINT_FIXTURES=DIR`: write the files the platform checks print through the app
+/// (scripts/print-check-macos.sh): the annotation cases, the turned and cropped page, layers, and
+/// the IRS forms filled.
+#[test]
+fn write_fixtures_for_platform_checks() {
+    let Some(dir) = std::env::var_os("READER_PRINT_FIXTURES").map(PathBuf::from) else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("annotations.pdf"), annotated()).unwrap();
+    std::fs::write(dir.join("turned.pdf"), turned()).unwrap();
+    std::fs::write(dir.join("layers.pdf"), layered(true)).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    for f in ["form_irs_fw4.pdf", "form_irs_f1040.pdf", "f1040.pdf"] {
+        let path = root.join(f);
+        let Ok(bytes) = Bytes::open(&path) else { continue };
+        let mut d = edit::open(Arc::new(bytes), None, Some(&path)).unwrap();
+        let fs = edit::forms::fields(&d);
+        let mut values = Vec::new();
+        for (i, f) in fs.iter().filter(|f| !f.read_only).enumerate() {
+            let v = match &f.kind {
+                edit::forms::Kind::Text { comb: false, .. } => edit::forms::Value::Text(format!("Filled {}", i + 1)),
+                edit::forms::Kind::Check if i % 2 == 0 => edit::forms::Value::On(f.widgets.iter().find_map(|w| w.on.clone())),
+                _ => continue,
+            };
+            values.push((f.field, v));
+        }
+        d.apply(Op::SetFields { values }).unwrap();
+        let out = dir.join(f.replace(".pdf", "_filled.pdf"));
+        d.save(&out, false, &SaveOptions { new_file: true, mode: edit::SaveMode::Incremental, ..Default::default() }).unwrap();
     }
 }

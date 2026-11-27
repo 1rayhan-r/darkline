@@ -619,7 +619,8 @@ impl EditDoc {
         let io = |e: std::io::Error| Error::new(ErrorKind::Io, e.to_string());
         // The page list changed: a save-time overlay holds the new catalog and page tree.
         // A new page list, or a damaged page tree: a save-time overlay with a fresh catalog and tree.
-        // A catalog the edits made (images to PDF, a print job) is written as it is.
+        // A catalog the edits made (images to PDF, a print job) is written as it is: such an edit
+        // builds its own page tree, since page reassembly is skipped (docs/decisions.md, Printing).
         let plan = if self.st.root.is_none() && (self.st.pages.is_some() || self.sources.len() > 1 || !self.page_tree_sound()) { Some(crate::edit::assemble::plan(self)?) } else { None };
         if let Some(p) = &plan {
             report.warnings = p.warnings.clone();

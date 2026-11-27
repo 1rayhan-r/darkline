@@ -75,8 +75,8 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
   - **One table:** a tool is a `menu.rs` entry with a tool id and icon (`Entry::tool`), so it runs,
     names and greys out exactly as its menu item does; the row adds no logic. It shows an
     ordered list of ids, `tools::DEFAULT` (`|` between groups) unless the session holds the
-    user's own (`tool_ids`): a later Customize… only edits and saves that list. Print and Sign
-    join as entries with tool ids and an id in `DEFAULT`.
+    user's own (`tool_ids`): a later Customize… only edits and saves that list. Print (`print`,
+    after Encrypt) and Sign join as entries with tool ids and an id in `DEFAULT`.
   - **Narrow windows:** what doesn't fit the frame's width goes into ⋯ at the row's end, worked
     out from the buttons' known widths, no layout read back.
   - **Remembered:** whether the tools row and markup mode are on is saved with the session and
@@ -211,7 +211,7 @@ has to be crammed into a context menu to be reachable.
 
 | Menu | Items |
 |---|---|
-| File | Open… ⌘O, Close Tab ⌘W |
+| File | Open… ⌘O, Close Tab ⌘W, Save as PDF…, Print… ⌘P (the system's print panel; `docs/decisions.md`, Printing) |
 | Edit | Rune's standard items (Undo … Select All), then Find ⌘F, Find Next ⌘G, Find Previous ⇧⌘G |
 | View | Zoom In ⌘+, Zoom Out ⌘−, Fit Width ⌘0, Fit Page ⌥⌘0, Go to Page… ⌥⌘G, Show Outline ⌘\ |
 | Window | Rune's standard items, then Next Tab ⌃Tab, Previous Tab ⌃⇧Tab |
@@ -285,7 +285,7 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
   a one-line patch).
 - **Icons the tools row borrows:** a counter-clockwise rotate (the row mirrors the clockwise one),
   a stamp (`outline-text` stands in), page numbers (`bullet-list`), insert pages (`folder-add-left`)
-  and a tools glyph (`grid-plus`).
+  and a tools glyph (`grid-plus`); a printer, which the theme lacks, is drawn in `tools.rs`.
 - **Overflow in `Toolbar`.** rune-kit's `Toolbar` clips; the tools row works out its own ⋯. A
   toolbar that moves what doesn't fit into a ⋯ menu would do it for every app.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.

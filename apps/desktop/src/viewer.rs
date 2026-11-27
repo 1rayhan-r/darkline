@@ -208,6 +208,9 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
             over.push(crate::chrome::pill("Recognizing text…", k));
         }
     }
+    if let Some(words) = crate::print::pill(app) {
+        over.push(crate::chrome::pill(&words, k));
+    }
     rune::col().key("canvas").grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark)).children(over)
 }
 
