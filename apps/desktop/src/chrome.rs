@@ -482,54 +482,77 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
         return Some(crate::edit::sidebar(s, k, dark, None));
     }
     use crate::edit::bookmarks;
-    // A generated outline under review stands in for the document's until it's used or dropped.
+    // A generated outline under review stands in for the document's until it's used or dropped;
+    // otherwise the rows listed are the folding's or the filter's (`outline::View`).
     let preview = bookmarks::preview(s);
-    let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.outline.len()), |p| p.rows.len()) };
+    let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.ov.shown.len()), |p| p.rows.len()) };
     let mut list = Sidebar::new().label("Outline").virtual_rows(
         rows(s),
         |_: &App, i| format!("o{i}").into(),
         move |s: &App, i| {
             let Some(tab) = s.tab() else { return el() };
-            let reviewing = bookmarks::preview(s);
-            let Some(item) = reviewing.map_or(tab.outline.get(i), |p| p.rows.get(i)) else { return el() };
-            let (page, top) = (item.page, item.top);
-            let picked = if reviewing.is_some() { None } else { bookmarks::target(s) };
-            let mut r = SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).selected(picked == Some(i)).on_select(move |s: &mut App, _tx: &mut Tx| {
-                if bookmarks::preview(s).is_none() {
-                    s.edit.ol.selected = Some(i);
+            let k = kit(dark);
+            if let Some(p) = bookmarks::preview(s) {
+                let Some(item) = p.rows.get(i) else { return el() };
+                let (page, top) = (item.page, item.top);
+                let mut r = SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).on_select(move |s: &mut App, _tx: &mut Tx| {
+                    if let Some(p) = page {
+                        crate::nav::jump(s, |s| s.go_to_page(p, top));
+                    }
+                });
+                if let Some(p) = page {
+                    r = r.detail((p + 1).to_string());
                 }
+                return r.build(k).key(format!("o{i}"));
+            }
+            let Some(r) = tab.ov.shown.get(i).map(|&r| r as usize) else { return el() };
+            let item = &tab.outline[r];
+            let (page, top) = (item.page, item.top);
+            let go = move |s: &mut App, _tx: &mut Tx| {
+                s.edit.ol.selected = Some(r);
                 if let Some(p) = page {
                     crate::nav::jump(s, |s| s.go_to_page(p, top));
                 }
-            });
+            };
+            // The picked entry, or the one it's folded into.
+            let picked = bookmarks::target(s).and_then(|p| tab.ov.listed_at(p));
+            if tab.ov.filtering() {
+                return filtered_row(tab, r, picked == Some(i), k, dark).on_press_tx(go).key(format!("o{i}"));
+            }
+            let mut row_ = SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).selected(picked == Some(i)).on_select(go);
+            if tab.ov.nested {
+                row_ = row_.avatar(disclosure(tab, r, k));
+            }
             if let Some(p) = page {
-                r = r.detail((p + 1).to_string());
+                row_ = row_.detail((p + 1).to_string());
             }
-            if reviewing.is_none() {
-                if s.edit.ol.renaming == Some(i) {
-                    r = r.renaming(&s.edit.ol.name, |s: &mut App| &mut s.edit.ol.name, |s: &mut App, _: &mut Tx| bookmarks::rename_commit(s), |s: &mut App, _: &mut Tx| bookmarks::rename_cancel(s));
-                } else {
-                    r = r
-                        .on_double_click(move |s: &mut App, _: &mut Tx| bookmarks::rename(s, i))
-                        .reorder(&s.edit.ol.reorder, i, tab.outline.len(), |s: &mut App| &mut s.edit.ol.reorder, bookmarks::drop_row);
-                }
+            if s.edit.ol.renaming == Some(r) {
+                row_ = row_.renaming(&s.edit.ol.name, |s: &mut App| &mut s.edit.ol.name, |s: &mut App, _: &mut Tx| bookmarks::rename_commit(s), |s: &mut App, _: &mut Tx| bookmarks::rename_cancel(s));
+            } else {
+                row_ = row_
+                    .on_double_click(move |s: &mut App, _: &mut Tx| bookmarks::rename(s, r))
+                    .reorder(&s.edit.ol.reorder, i, tab.ov.shown.len(), |s: &mut App| &mut s.edit.ol.reorder, bookmarks::drop_row);
             }
-            r.build(kit(dark)).key(format!("o{i}"))
+            row_.build(k).key(format!("o{i}"))
         },
     );
     let c = &k.c;
     let note = |words: String| text(words).font(k.ty.small).color(c.text_muted).wrap().w_full();
     if let Some(p) = preview {
-        let from = match p.source {
-            reader_core::outline::OutlineSource::Tagged => "the document's tagged headings",
-            reader_core::outline::OutlineSource::Text => "lines that look like headings",
+        use reader_core::outline::OutlineSource;
+        let (from, other) = match p.source {
+            OutlineSource::Toc => ("the contents pages' links", "From Headings"),
+            OutlineSource::Tagged => ("the document's tagged headings", "From Contents"),
+            OutlineSource::Text => ("lines that look like headings", "From Contents"),
         };
         let actions = row()
             .key("outline-review")
             .w_full()
             .gap(6.0)
             .child(Button::new("Use").on_press(bookmarks::accept).build(k).key("outline-use"))
-            .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel"));
+            .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel"))
+            .child(el().grow(1.0))
+            .child(Button::new(other).variant(ButtonVariant::Ghost).disabled(bookmarks::generating(s)).on_press(bookmarks::generate_other).build(k).key("outline-other"));
         let what = if tab.outline.is_empty() { "" } else { " It replaces the outline the document has." };
         list = list.header(note(format!("{} entries made from {from}.{what}", p.rows.len())).key("outline-made")).header(actions);
     } else {
@@ -547,7 +570,52 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             .on_press(bookmarks::generate)
             .build(k)
             .key("outline-generate");
-        list = list.header(row().key("outline-tools").w_full().center_y().child(text("Outline").font(k.ty.text_xsmall_medium).color(c.text_muted).grow(1.0)).child(generate).child(add));
+        let find = IconButton::new(&ic::MAGNIFYING_GLASS)
+            .variant(IconButtonVariant::GhostMuted)
+            .help("Filter")
+            .shortcut(shortcut("F"))
+            .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                if crate::outline::filtering(s) {
+                    crate::outline::filter_close(s, tx)
+                } else {
+                    crate::outline::filter_open(s, tx)
+                }
+            })
+            .build(k)
+            .key("outline-find");
+        list = list.header(row().key("outline-tools").w_full().center_y().child(text("Outline").font(k.ty.text_xsmall_medium).color(c.text_muted).grow(1.0)).child(find).child(generate).child(add));
+        if crate::outline::filtering(s) {
+            let field = text_input(&s.edit.ol.filter, k.ty.ui)
+                .key("outline-filter")
+                .single_line()
+                .label("Filter the outline")
+                .placeholder("Filter".to_string(), c.text_faint)
+                .w_full()
+                .h(24.0)
+                .py(2.0)
+                .px(8.0)
+                .radius(k.radius.md)
+                .fill(c.layer_03)
+                .color(c.text_base)
+                .caret(c.text_base, k.selection())
+                .on_edit(|s: &mut App| &mut s.edit.ol.filter)
+                .on_input_change(|s: &mut App, _tx: &mut Tx| crate::outline::filter_changed(s))
+                .on_input_key(|s: &mut App, e: &KeyEvent, tx: &mut Tx| match e.key {
+                    Key::Enter => {
+                        crate::outline::filter_jump(s);
+                        true
+                    }
+                    Key::Escape => {
+                        crate::outline::filter_close(s, tx);
+                        true
+                    }
+                    _ => false,
+                });
+            list = list.header(field);
+            if tab.ov.filtering() && tab.ov.shown.is_empty() {
+                list = list.header(note("No entries match.".into()).key("outline-none"));
+            }
+        }
         if bookmarks::generating(s) {
             list = list.header(note("Looking for headings…".into()).key("outline-busy"));
         } else if tab.outline.is_empty() {
@@ -559,6 +627,60 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
         panel = panel.child(note(e.clone()).px(12.0).py(6.0).key("edit-error"));
     }
     Some(crate::edit::sidebar(s, k, dark, Some(panel.child(list.build(k)))))
+}
+
+/// An outline row's disclosure arrow (room for one on entries without children): a click folds
+/// or unfolds it, Option-click everything below it too.
+fn disclosure(tab: &crate::tab::Tab, r: usize, k: &Kit) -> El {
+    if !tab.ov.has_children(r) {
+        return el().size(16.0, 16.0);
+    }
+    let open = tab.ov.open[r];
+    let glyph = if open { k.glyph.triangle_down } else { k.glyph.triangle_right };
+    row()
+        .key("disclosure")
+        .size(16.0, 16.0)
+        .center()
+        .role("button")
+        .label(if open { "Collapse" } else { "Expand" })
+        .expanded(open)
+        .focusable(false)
+        .child(icon(glyph, 12.0).color(k.c.icon_faint))
+        .on_press_tx(move |s: &mut App, tx: &mut Tx| crate::outline::toggle(s, r, tx.mods().alt))
+}
+
+/// A row while the outline is filtered: matches with what matched marked, their ancestors
+/// dimmed for context. Pressing goes there; the filter field keeps the focus.
+fn filtered_row(tab: &crate::tab::Tab, r: usize, picked: bool, k: &Kit, dark: bool) -> El {
+    let c = &k.c;
+    let item = &tab.outline[r];
+    let hit = tab.ov.hit[r] == 2;
+    let mut title = text(item.title.clone()).key("label").font(k.ty.ui).color(if hit { c.text_base } else { c.text_faint }).truncate().grow(1.0).shrink().a11y_hidden();
+    if let Some((a, b)) = tab.ov.matched(&tab.outline, r) {
+        let mut span = rune::Span::new(a, b);
+        span.bg = Some(rune_theme_opencode::scale("amber", dark, 9).alpha(0.40));
+        span.bg_pad = 1.0;
+        title = title.spans(vec![span]);
+    }
+    let mut e = row()
+        .label(item.title.clone())
+        .description(if hit { "Matches" } else { "" }.to_string())
+        .w_full()
+        .h(28.0)
+        .pl(8.0 + item.depth.min(16) as f32 * 16.0)
+        .pr(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(k.radius.md)
+        .preserve_focus_on_press(true)
+        .child(title);
+    if let Some(p) = item.page {
+        e = e.child(text((p + 1).to_string()).key("detail").font(k.ty.small).color(c.text_faint).a11y_hidden());
+    }
+    if picked {
+        e = e.fill(c.pressed);
+    }
+    k.interactive(e)
 }
 
 /// The frame: the raised panel the toolbar and pages sit in, ringed in the accent while a PDF

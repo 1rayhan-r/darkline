@@ -1,12 +1,13 @@
-//! Editing the outline: \`outline get\` prints it as JSON for \`outline set\` to write back (changed
-//! by hand or by a script), \`outline generate\` makes one from the headings. All three go
-//! through reader-ops' outline (\`Op::SetOutline\`), as the app's sidebar does.
+//! Editing the outline: `outline get` prints it as JSON for `outline set` to write back (changed
+//! by hand or by a script), `outline generate` makes one from the headings. All three go
+//! through reader-ops' outline (`Op::SetOutline`), as the app's sidebar does.
 
 use super::edit::{EditFiles, edit_each, open};
 use crate::Global;
 use crate::input::Docs;
-use crate::out::{Fail, line, print_json, schema};
-use clap::{Args, Subcommand};
+use crate::out::{Fail, line, note, print_json, schema};
+use clap::{Args, Subcommand, ValueEnum};
+use reader_core::outline::GenerateFrom;
 use reader_core::CancelToken;
 use reader_ops::edit::outline::{self, Entry, Target, View};
 use reader_ops::edit::{EditDoc, Op, SaveOptions};
@@ -17,15 +18,16 @@ use std::collections::HashMap;
 
 #[derive(Subcommand, Debug)]
 pub enum OutlineAction {
-    /// The outline as JSON (\`reader.bookmarks/1\`), the form \`outline set\` takes.
+    /// The outline as JSON (`reader.bookmarks/1`), the form `outline set` takes.
     Get(GetArgs),
-    /// Replace the outline with a JSON tree (\`reader.bookmarks/1\` or its \`entries\`): an entry with
-    /// \`page\` goes there (\`top\`, \`left\`, \`zoom\` optional), one with \`uri\` opens it, and one
-    /// with the \`id\` \`get\` printed keeps that entry's own target and style when unchanged.
+    /// Replace the outline with a JSON tree (`reader.bookmarks/1` or its `entries`): an entry with
+    /// `page` goes there (`top`, `left`, `zoom` optional), one with `uri` opens it, and one
+    /// with the `id` `get` printed keeps that entry's own target and style when unchanged.
     Set(SetArgs),
-    /// Make an outline from the document's headings (its tagged structure, else lines set larger
-    /// or bolder than the text, numbered like "2.1"). Without -o or --in-place it prints the
-    /// tree for review (\`reader.bookmarks/1\`, ready for \`outline set\`).
+    /// Make an outline from the contents pages' links, or from the document's headings (its
+    /// tagged structure, else lines set larger or bolder than the text, numbered like "2.1").
+    /// Without -o or --in-place it prints the tree for review (`reader.bookmarks/1`, ready for
+    /// `outline set`).
     Generate(GenerateArgs),
 }
 
@@ -37,7 +39,7 @@ pub struct GetArgs {
 
 #[derive(Args, Debug)]
 pub struct SetArgs {
-    /// The tree: a JSON file, or \`-\` for stdin.
+    /// The tree: a JSON file, or `-` for stdin.
     #[arg(long, value_name = "JSON")]
     pub from: String,
     #[command(flatten)]
@@ -51,9 +53,30 @@ pub struct GenerateArgs {
     /// Replace an outline the document already has (else that is refused).
     #[arg(long)]
     pub replace: bool,
+    /// `toc`: the contents pages' links; `headings`: the headings; `auto`: the contents pages
+    /// when they're clearly there, else the headings.
+    #[arg(long, value_enum, default_value = "auto")]
+    pub from: From,
 }
 
-/// One entry. Pages are 1-based; \`top\` and \`left\` are page-space points from the displayed
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum From {
+    Auto,
+    Toc,
+    Headings,
+}
+
+impl From {
+    fn core(self) -> GenerateFrom {
+        match self {
+            From::Auto => GenerateFrom::Auto,
+            From::Toc => GenerateFrom::Toc,
+            From::Headings => GenerateFrom::Headings,
+        }
+    }
+}
+
+/// One entry. Pages are 1-based; `top` and `left` are page-space points from the displayed
 /// top-left.
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, Default)]
 pub struct Bookmark {
@@ -68,28 +91,28 @@ pub struct Bookmark {
     pub zoom: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uri: Option<String>,
-    /// What it does when it isn't a page or a link (\`Named\`, \`Launch\`, \`GoToR\`...), kept from the
-    /// entry \`id\` names.
+    /// What it does when it isn't a page or a link (`Named`, `Launch`, `GoToR`...), kept from the
+    /// entry `id` names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
     /// Shown with its children open.
     #[serde(default)]
     pub open: bool,
-    /// The entry's object in the file (\`set\` keeps its target and style by it).
+    /// The entry's object in the file (`set` keeps its target and style by it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Bookmark>,
 }
 
-/// \`reader.bookmarks/1\`
+/// `reader.bookmarks/1`
 #[derive(Serialize, JsonSchema)]
 pub struct BookmarksDoc {
     schema: String,
     file: String,
     count: usize,
-    /// For a generated outline: \`tagged\` (the structure's headings) or \`text\` (lines that look
-    /// like headings).
+    /// For a generated outline: `toc` (the contents pages' links), `tagged` (the structure's
+    /// headings) or `text` (lines that look like headings).
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
     entries: Vec<Bookmark>,
@@ -121,7 +144,7 @@ fn doc_of(name: &str, entries: &[Entry], source: Option<String>) -> BookmarksDoc
     BookmarksDoc { schema: schema("bookmarks"), file: name.to_string(), count: outline::flatten(entries).len(), source, entries: entries.iter().map(bookmark).collect() }
 }
 
-/// An entry from JSON: the original's target and style where \`id\` names one and the target is
+/// An entry from JSON: the original's target and style where `id` names one and the target is
 /// the same.
 fn entry(b: &Bookmark, orig: &HashMap<u32, &Entry>, pages: usize) -> Result<Entry, Fail> {
     let was = b.id.and_then(|id| orig.get(&id).copied());
@@ -178,11 +201,14 @@ pub fn run(a: &OutlineAction, g: &Global) -> Result<(), Fail> {
             let w = &a.files.write;
             if w.output.is_none() && !w.in_place && !w.dry_run {
                 return crate::input::each_file(&a.files.files, a.files.password.as_deref(), g.json, |input| {
-                    let made = input.doc()?.generate_outline(&CancelToken::new()).map_err(Fail::from)?;
+                    let made = input.doc()?.generate_outline(a.from.core(), &CancelToken::new()).map_err(Fail::from)?;
                     let entries = outline::from_items(&made.items);
                     let doc = doc_of(&input.name, &entries, Some(source_name(made.source)));
                     if g.json {
                         return print_json(&doc);
+                    }
+                    if entries.is_empty() {
+                        note(format!("{}: {}", input.name, nothing_found(a.from)));
                     }
                     for (depth, e) in outline::flatten(&entries) {
                         let page = e.target.page().map(|p| format!("  p.{}", p + 1)).unwrap_or_default();
@@ -195,9 +221,9 @@ pub fn run(a: &OutlineAction, g: &Global) -> Result<(), Fail> {
                 if !a.replace && !outline::read(d).is_empty() {
                     return Err(Fail::usage("the document has an outline: --replace replaces it"));
                 }
-                let made = input.doc()?.generate_outline(&CancelToken::new()).map_err(Fail::from)?;
+                let made = input.doc()?.generate_outline(a.from.core(), &CancelToken::new()).map_err(Fail::from)?;
                 if made.items.is_empty() {
-                    return Err(Fail::from(reader_core::Error::new(reader_core::ErrorKind::Unsupported, "found no headings to make an outline from")));
+                    return Err(Fail::from(reader_core::Error::new(reader_core::ErrorKind::Unsupported, nothing_found(a.from))));
                 }
                 let items = outline::from_items(&made.items);
                 let n = outline::flatten(&items).len();
@@ -208,10 +234,18 @@ pub fn run(a: &OutlineAction, g: &Global) -> Result<(), Fail> {
     }
 }
 
+fn nothing_found(from: From) -> &'static str {
+    match from {
+        From::Toc => "found no contents pages with links to make an outline from",
+        _ => "found no headings to make an outline from",
+    }
+}
+
 fn source_name(s: reader_core::outline::OutlineSource) -> String {
     match s {
         reader_core::outline::OutlineSource::Tagged => "tagged".into(),
         reader_core::outline::OutlineSource::Text => "text".into(),
+        reader_core::outline::OutlineSource::Toc => "toc".into(),
     }
 }
 

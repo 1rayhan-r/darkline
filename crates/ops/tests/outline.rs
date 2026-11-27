@@ -1,12 +1,12 @@
 //! The outline writer: a replaced tree reads back as written (titles, targets, nesting, open
-//! state), its links are the spec's (\`/Parent\`, \`/Prev\`, \`/Next\`, \`/First\`, \`/Last\`, \`/Count\`),
+//! state), its links are the spec's (`/Parent`, `/Prev`, `/Next`, `/First`, `/Last`, `/Count`),
 //! saving appends it, undo brings the old one back, and page edits carry it. Other readers check
-//! it when they're there: \`qpdf --check\`, and PDFium (\`READER_PDFIUM_LIB\`). \`READER_OUTLINE_OUT\`
+//! it when they're there: `qpdf --check`, and PDFium (`READER_PDFIUM_LIB`). `READER_OUTLINE_OUT`
 //! keeps the written file (for Preview).
 
 use reader_core::{Document, OutlineItem};
 use reader_ops::Bytes;
-use reader_ops::edit::outline::{self, Entry, Target, View, indent, insert, move_row, outdent, remove};
+use reader_ops::edit::outline::{self, Entry, Target, View, indent, insert, move_between, move_row, outdent, remove};
 use reader_ops::edit::{self, EditDoc, Op, Pick, SaveMode, SaveOptions};
 use reader_ops::pdf::{Obj, Ref};
 use std::sync::Arc;
@@ -64,8 +64,8 @@ fn entry(title: &str, target: Target, open: bool, children: Vec<Entry>) -> Entry
     Entry { title: title.into(), target, open, children, ..Default::default() }
 }
 
-/// Every entry's links agree with the tree: each child's \`/Parent\` is its parent, \`/Prev\` and
-/// \`/Next\` chain the siblings from \`/First\` to \`/Last\`, \`/Count\` is the visible descendants
+/// Every entry's links agree with the tree: each child's `/Parent` is its parent, `/Prev` and
+/// `/Next` chain the siblings from `/First` to `/Last`, `/Count` is the visible descendants
 /// (negative when closed). Returns the visible count.
 fn check_links(d: &EditDoc, parent: Ref, depth: usize) -> i64 {
     let p = d.get_dict(parent).unwrap();
@@ -338,7 +338,7 @@ fn pdfium_reads(bytes: &[u8], ours: &[(usize, String, Option<usize>, Option<i32>
     assert_eq!(theirs, ours, "PDFium's reading");
     eprintln!("PDFium reads the outline as written: {} entries", theirs.len());
 }
-/// A tree from \`"A(B C(D)) E"\`-like nesting, for the row operations.
+/// A tree from `"A(B C(D)) E"`-like nesting, for the row operations.
 fn tree(spec: &[(usize, &str)]) -> Vec<Entry> {
     let mut items: Vec<Entry> = Vec::new();
     for (depth, title) in spec {
@@ -390,4 +390,30 @@ fn rows_move_nest_and_unnest() {
     assert_eq!(rows(&t), "0A 1B 1C 2D 2N 0E 0Z");
     assert_eq!(remove(&mut t, 2).map(|e| e.title), Some("C".into()));
     assert_eq!(rows(&t), "0A 1B 0E 0Z");
+}
+#[test]
+fn a_drop_between_listed_rows_skips_folded_children() {
+    let base = || tree(&[(0, "A"), (1, "B"), (1, "C"), (2, "D"), (0, "E"), (0, "F")]);
+    let rows = |t: &[Entry]| titles(t).into_iter().map(|(d, t)| format!("{d}{t}")).collect::<Vec<_>>().join(" ");
+    // A folded: listed A, E, F. E dropped between A and F: after A (and its hidden children).
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 4, Some(0), Some(5)), Some(4));
+    assert_eq!(rows(&t), "0A 1B 1C 2D 0E 0F");
+    // F dropped above E (between A, folded, and E): after A's subtree, before E.
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 5, Some(0), Some(4)), Some(4));
+    assert_eq!(rows(&t), "0A 1B 1C 2D 0F 0E");
+    // A open: F between A and B becomes A's first child.
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 5, Some(0), Some(1)), Some(1));
+    assert_eq!(rows(&t), "0A 1F 1B 1C 2D 0E");
+    // To the top; C (with D) after E; into itself: nothing.
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 4, None, Some(0)), Some(0));
+    assert_eq!(rows(&t), "0E 0A 1B 1C 2D 0F");
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 2, Some(4), Some(5)), Some(3));
+    assert_eq!(rows(&t), "0A 1B 0E 0C 1D 0F");
+    let mut t = base();
+    assert_eq!(move_between(&mut t, 2, Some(3), Some(4)), None);
 }

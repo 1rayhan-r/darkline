@@ -111,8 +111,8 @@ const LAYER_MIN_GLYPHS: usize = 5;
 /// 10% of their area: none, or a stamp or page number on the picture) and no OCR layer already
 /// (fewer than 5 invisible glyphs over its images).
 /// Born-digital pages, with a text layer, are never recognised automatically, figures and
-/// screenshots on them included; \`OcrParams::force\` recognises a whole page on request.
-/// \`invisible\`: glyph boxes drawn in render mode 3.
+/// screenshots on them included; `OcrParams::force` recognises a whole page on request.
+/// `invisible`: glyph boxes drawn in render mode 3.
 pub fn plan(size: Size, text: &TextPage, images: &[Rect], invisible: &[Rect]) -> Vec<OcrRegion> {
     let page = Rect::new(0.0, 0.0, size.w, size.h);
     // Merge overlapping image placements (a picture drawn as strips, a mask under an image).
@@ -328,7 +328,7 @@ mod cache {
     /// Recognised pages on disk, so a reopened scan isn't recognised again.
     ///
     /// One small file per page result, named by its key: a BLAKE3 hash of the file's bytes,
-    /// the page, the render settings and the recogniser's [\`super::Recognizer::cache_id\`]
+    /// the page, the render settings and the recogniser's [`super::Recognizer::cache_id`]
     /// (engine, model, OS and crate versions, options). Any change to the file, the engine or
     /// a version gives a new key, so a stale entry is never read; it ages out. Each entry
     /// carries its key and a checksum of its content: one that doesn't match, doesn't parse
@@ -353,10 +353,10 @@ mod cache {
             &self.dir
         }
 
-        /// The cache folder an app with this id uses, as \`rune::dirs::AppDirs::cache\` places
-        /// it (so a CLI without Rune finds the app's cache): \`~/Library/Caches/<id>\` on macOS,
-        /// \`%LOCALAPPDATA%\<id>\Cache\` on Windows, \`$XDG_CACHE_HOME/<id>\` (\`~/.cache\`)
-        /// elsewhere, \`<RUNE_DIRS_ROOT>/cache/<id>\` when that is set; then \`ocr\` inside.
+        /// The cache folder an app with this id uses, as `rune::dirs::AppDirs::cache` places
+        /// it (so a CLI without Rune finds the app's cache): `~/Library/Caches/<id>` on macOS,
+        /// `%LOCALAPPDATA%\<id>\Cache` on Windows, `$XDG_CACHE_HOME/<id>` (`~/.cache`)
+        /// elsewhere, `<RUNE_DIRS_ROOT>/cache/<id>` when that is set; then `ocr` inside.
         pub fn default_dir(app_id: &str) -> Option<PathBuf> {
             let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
             if let Some(root) = var("RUNE_DIRS_ROOT") {
@@ -389,7 +389,7 @@ mod cache {
             self.dir.join(format!("{key}.json"))
         }
 
-        /// The stored result for \`key\`, if there is a sound one.
+        /// The stored result for `key`, if there is a sound one.
         pub fn get(&self, key: &str) -> Option<OcrPage> {
             let path = self.path(key);
             let bytes = std::fs::read(&path).ok()?;

@@ -1,4 +1,4 @@
-//! A tagged PDF's structure tree, for its headings (\`H1\`-\`H6\`, \`H\`).
+//! A tagged PDF's structure tree, for its headings (`H1`-`H6`, `H`).
 
 use super::strings::decode_text_string;
 use crate::backend::StructHeading;
@@ -47,7 +47,7 @@ fn level(s: &[u8]) -> Option<u8> {
 }
 
 
-/// Walk an element's /K. \`heading\` collects marked-content ids for the heading being read.
+/// Walk an element's /K. `heading` collects marked-content ids for the heading being read.
 fn kids(ctx: &mut Ctx<'_>, elem: &Dict<'_>, page: Option<usize>, heading: Option<usize>, depth: usize) {
     if depth > 64 {
         return;

@@ -8,6 +8,9 @@ pub struct OutlineItem {
     pub page: Option<usize>,
     /// The destination's top in page space, when it names one.
     pub top: Option<f32>,
+    /// Shown with its children open (`/Count` positive), as the file has it.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub open: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub children: Vec<OutlineItem>,
 }
@@ -47,10 +50,24 @@ impl OutlineItem {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
 pub enum OutlineSource {
-    /// The tagged structure's headings (\`H1\`-\`H6\`).
+    /// The tagged structure's headings (`H1`-`H6`).
     Tagged,
     /// Lines that look like headings: larger or bolder than the body text, numbered.
     Text,
+    /// The links of the contents pages.
+    Toc,
+}
+
+/// What to make an outline from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GenerateFrom {
+    /// The contents pages' links when they are clearly there, else the headings.
+    #[default]
+    Auto,
+    /// The contents pages' links only.
+    Toc,
+    /// The headings only (tagged, else the text).
+    Headings,
 }
 
 /// A generated outline, to show as a preview before it replaces the document's.
@@ -66,7 +83,7 @@ struct Line {
     page: usize,
     text: String,
     size: f32,
-    /// Mean ink of its letters (see \`RawGlyph::ink\`), 0 when unmeasured.
+    /// Mean ink of its letters (see `RawGlyph::ink`), 0 when unmeasured.
     ink: f32,
     weight: u16,
     top: f32,
@@ -167,7 +184,7 @@ fn numbering(text: &str) -> Option<(usize, usize)> {
     roman.then_some((1, first.len()))
 }
 
-/// Text normalised for telling repeated headers and footers: digits as \`#\`, lower case.
+/// Text normalised for telling repeated headers and footers: digits as `#`, lower case.
 fn furniture_key(t: &str) -> String {
     t.chars().map(|c| if c.is_ascii_digit() { '#' } else { c.to_ascii_lowercase() }).filter(|c| !c.is_whitespace()).collect()
 }
@@ -356,7 +373,7 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
             open.pop();
         }
         open.push((r, level, c.number.is_some()));
-        flat.push((level, OutlineItem { title: c.text.clone(), page: Some(c.page), top: Some((c.top - 0.2 * c.size).max(0.0)), children: Vec::new() }));
+        flat.push((level, OutlineItem { title: c.text.clone(), page: Some(c.page), top: Some((c.top - 0.2 * c.size).max(0.0)), ..Default::default() }));
     }
     nest(flat)
 }
@@ -430,7 +447,26 @@ fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Option<(S
 
 /// Generate an outline: from the structure tree's headings when the document is tagged, else
 /// from lines that look like headings (larger or bolder than the body, numbered like "2.1",
-/// not repeated as a header or footer). Reads every page; \`cancel\` stops it.
+/// not repeated as a header or footer). Reads every page; `cancel` stops it.
+pub fn generate_from(doc: &crate::Document, from: GenerateFrom, cancel: &crate::CancelToken) -> crate::Result<Generated> {
+    if from != GenerateFrom::Headings {
+        let items = from_contents(doc, cancel)?;
+        if from == GenerateFrom::Toc || clearly(&items) {
+            return Ok(Generated { items, source: OutlineSource::Toc });
+        }
+    }
+    generate(doc, cancel)
+}
+
+/// Enough entries, to enough places, to stand for the document's contents.
+fn clearly(items: &[OutlineItem]) -> bool {
+    let mut flat = Vec::new();
+    OutlineItem::walk(items, &mut flat, 0);
+    let pages: std::collections::HashSet<usize> = flat.iter().filter_map(|(_, i)| i.page).collect();
+    flat.len() >= 8 && pages.len() >= 6
+}
+
+/// An outline from the headings only (see [`generate_from`]).
 pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Result<Generated> {
     let n = doc.page_count();
     let styled = |p: usize| doc.backend().content_styled(p);
@@ -446,7 +482,7 @@ pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Re
             let glyphs = cache.entry(p).or_insert_with(|| styled(p).map(|c| c.glyphs).unwrap_or_default());
             let found = heading_text(glyphs, &h.mcids);
             let Some((title, top)) = found.or_else(|| h.text.clone().map(|t| (t, f32::MAX))) else { continue };
-            flat.push((h.level as usize, OutlineItem { title, page: Some(p), top: (top < f32::MAX).then_some(top), children: Vec::new() }));
+            flat.push((h.level as usize, OutlineItem { title, page: Some(p), top: (top < f32::MAX).then_some(top), ..Default::default() }));
         }
         if flat.len() >= 2 {
             return Ok(Generated { items: nest(flat), source: OutlineSource::Tagged });
@@ -481,4 +517,213 @@ pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Re
     let mut pages = results;
     pages.sort_by_key(|(p, ..)| *p);
     Ok(Generated { items: from_text(&pages), source: OutlineSource::Text })
+}
+// ---- An outline from the contents pages' links ----
+
+/// Pages a contents page is looked for in: the front of the document.
+fn front(n: usize) -> usize {
+    n.min((n / 5).clamp(12, 60))
+}
+
+/// A link into the document: where it is, the page it goes to and the top there.
+#[derive(Clone, Copy)]
+struct Link {
+    rect: [f32; 4],
+    page: usize,
+    top: Option<f32>,
+}
+
+/// A contents page's links: several, on separate lines, going forward through the document in
+/// order (an index or a page of cross-references doesn't).
+fn contents_links(doc: &crate::Document, p: usize, min: usize) -> Option<Vec<Link>> {
+    let mut links: Vec<Link> = doc
+        .links(p)
+        .into_iter()
+        .filter_map(|l| match l.target {
+            LinkTarget::Page { page, top } if page != p => Some(Link { rect: l.rect, page, top }),
+            _ => None,
+        })
+        .collect();
+    if links.len() < min {
+        return None;
+    }
+    links.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]).then(a.rect[0].total_cmp(&b.rect[0])));
+    let mut rows = 0;
+    let mut last_y = f32::MIN;
+    for l in &links {
+        if l.rect[1] > last_y + 2.0 {
+            rows += 1;
+            last_y = l.rect[1];
+        }
+    }
+    let forward = links.iter().filter(|l| l.page > p).count();
+    let ordered = links.windows(2).filter(|w| w[1].page >= w[0].page).count();
+    (rows >= min && forward * 10 >= links.len() * 8 && ordered * 10 >= (links.len() - 1) * 8).then_some(links)
+}
+
+/// The first words of a page, lower-cased, without spaces.
+fn page_start(doc: &crate::Document, p: usize) -> String {
+    doc.text_page(p).map(|t| t.chars.iter().filter(|c| !c.c.is_whitespace()).take(300).flat_map(|c| c.c.to_lowercase()).collect()).unwrap_or_default()
+}
+
+/// The text under a rectangle (page space), in reading order.
+fn text_in(tp: &crate::text::TextPage, r: [f32; 4]) -> String {
+    let mut s = String::new();
+    let mut prev: Option<crate::geom::Rect> = None;
+    for c in &tp.chars {
+        let b = c.quad.bbox();
+        let m = b.center();
+        if m.x >= r[0] - 1.0 && m.x <= r[2] + 1.0 && m.y >= r[1] - 1.0 && m.y <= r[3] + 1.0 {
+            // A gap or a new line between runs the page has no space for.
+            if let Some(p) = prev
+                && !s.ends_with(' ')
+                && (b.x0 - p.x1 > 0.25 * c.size || (m.y - p.center().y).abs() > 0.5 * c.size)
+            {
+                s.push(' ');
+            }
+            s.push(c.c);
+            prev = Some(b);
+        }
+    }
+    s
+}
+
+/// A contents line as a title: dot leaders and the page number at its end taken off.
+fn toc_title(s: &str) -> String {
+    let leader = |c: char| matches!(c, '.' | '…' | '·' | ' ' | '\u{2002}' | '\u{2003}' | '_');
+    let mut t: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Leaders inside (a link over the title, leaders and number): cut at the first run of dots.
+    if let Some(i) = t.find(". . .").or_else(|| t.find("...")).or_else(|| t.find('…')) {
+        t.truncate(i);
+    }
+    loop {
+        let before = t.len();
+        t = t.trim_end_matches(leader).to_string();
+        match t.rsplit_once(' ') {
+            Some((head, last)) if last.len() <= 5 && (last.chars().all(|c| c.is_ascii_digit()) || last.chars().all(|c| "ivxlcm".contains(c))) => t = head.to_string(),
+            None if t.chars().all(|c| c.is_ascii_digit()) => t.clear(),
+            _ => {}
+        }
+        if t.len() == before {
+            break;
+        }
+    }
+    t
+}
+
+fn letters(t: &str) -> usize {
+    t.chars().filter(|c| c.is_alphabetic()).count()
+}
+
+/// An outline from the links of the contents pages near the front: one entry per entry line,
+/// titled with the text under its link (leaders and page number off; the line's text when the
+/// link covers only the number), nested by its numbering ("1.2.3") or, failing that, by how far
+/// it is indented. Empty when there are no such pages.
+pub fn from_contents(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Result<Vec<OutlineItem>> {
+    let n = doc.page_count();
+    let mut pages: Vec<(usize, Vec<Link>)> = Vec::new();
+    for p in 0..front(n) {
+        if cancel.is_cancelled() {
+            return Err(crate::Error::cancelled());
+        }
+        let started = !pages.is_empty();
+        let start = page_start(doc, p);
+        let named = start.contains("contents");
+        // A list of figures or tables after the contents isn't part of them.
+        if started && !named && ["listof", "figures", "tables", "illustrations"].iter().any(|w| start.chars().take(40).collect::<String>().contains(w)) {
+            break;
+        }
+        match contents_links(doc, p, if named || started { 3 } else { 8 }) {
+            Some(links) => pages.push((p, links)),
+            None if started => break,
+            None => {}
+        }
+    }
+    struct Line {
+        title: String,
+        x: f32,
+        page: usize,
+        top: Option<f32>,
+    }
+    let mut lines: Vec<Line> = Vec::new();
+    for (p, links) in pages {
+        let Ok(tp) = doc.text_page(p) else { continue };
+        // Links of one entry (its title and its number, or a title over two lines) are one.
+        let mut merged: Vec<Link> = Vec::new();
+        for l in links {
+            if let Some(m) = merged.last_mut()
+                && m.page == l.page
+                && m.top.zip(l.top).is_none_or(|(a, b)| (a - b).abs() < 1.0)
+                && {
+                    let h = (m.rect[3] - m.rect[1]).max(4.0);
+                    // On one line, or the rest of a title the line above didn't finish (no page
+                    // number at its end).
+                    l.rect[1] < m.rect[3] - 0.3 * h
+                        || (l.rect[1] < m.rect[3] + 0.8 * h && !text_in(&tp, m.rect).trim_end().ends_with(|c: char| c.is_ascii_digit()))
+                }
+            {
+                m.rect = [m.rect[0].min(l.rect[0]), m.rect[1].min(l.rect[1]), m.rect[2].max(l.rect[2]), m.rect[3].max(l.rect[3])];
+                continue;
+            }
+            merged.push(l);
+        }
+        let mut on_page: Vec<Line> = Vec::new();
+        for l in &merged {
+            let mut r = l.rect;
+            let mut title = toc_title(&text_in(&tp, r));
+            if letters(&title) < 2 {
+                // The link covers only the page number: the entry is the text before it on its line.
+                r = [0.0, l.rect[1], l.rect[2], l.rect[3]];
+                title = toc_title(&text_in(&tp, r));
+            }
+            if letters(&title) < 2 {
+                continue;
+            }
+            // Where its text starts.
+            let x = tp
+                .chars
+                .iter()
+                .filter(|c| !c.c.is_whitespace())
+                .map(|c| c.quad.bbox())
+                .filter(|b| {
+                    let m = b.center();
+                    m.y >= r[1] - 1.0 && m.y <= r[3] + 1.0 && m.x >= r[0] - 1.0 && m.x <= r[2] + 1.0
+                })
+                .map(|b| b.x0)
+                .fold(f32::MAX, f32::min);
+            on_page.push(Line { title, x: if x < f32::MAX { x } else { r[0] }, page: l.page, top: l.top });
+        }
+        // Indents from the page's own left edge (left and right pages are set apart).
+        let edge = on_page.iter().map(|l| l.x).fold(f32::MAX, f32::min);
+        lines.extend(on_page.into_iter().map(|l| Line { x: l.x - edge, ..l }));
+    }
+    if lines.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Indent levels: the starts, clustered.
+    let mut xs: Vec<f32> = lines.iter().map(|l| l.x).collect();
+    xs.sort_by(|a, b| a.total_cmp(b));
+    let mut stops: Vec<f32> = Vec::new();
+    for x in xs {
+        if stops.last().is_none_or(|s| x - s > 6.0) {
+            stops.push(x);
+        }
+    }
+    let indent = |x: f32| stops.iter().rposition(|s| x >= s - 0.01).unwrap_or(0) + 1;
+    let numbered = lines.iter().filter(|l| numbering(&l.title).is_some()).count();
+    let by_number = numbered * 10 >= lines.len() * 6;
+    let mut flat = Vec::new();
+    let mut last = 1;
+    for l in lines {
+        let level = match (by_number, numbering(&l.title)) {
+            (true, Some((d, _))) => d,
+            // Unnumbered among numbered (a preface, an index): by its indent, at most one below.
+            (true, None) => indent(l.x).min(last + 1),
+            _ => indent(l.x),
+        }
+        .clamp(1, 6);
+        last = level;
+        flat.push((level, OutlineItem { title: l.title, page: Some(l.page), top: l.top, ..Default::default() }));
+    }
+    Ok(nest(flat))
 }

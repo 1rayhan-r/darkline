@@ -79,7 +79,8 @@ fn children(ctx: &mut Ctx<'_>, parent: &Dict<'_>, depth: usize) -> Vec<OutlineIt
         let title = item.get::<PdfString<'_>>(b"Title").map(|s| decode_text_string(s.as_bytes())).unwrap_or_default();
         let (page, top) = destination(ctx, &item).unwrap_or((None, None));
         let kids = children(ctx, &item, depth + 1);
-        out.push(OutlineItem { title, page, top, children: kids });
+        let open = item.get::<i64>(b"Count").is_some_and(|n| n > 0);
+        out.push(OutlineItem { title, page, top, open, children: kids });
         next = item.get::<Dict<'_>>(b"Next");
     }
     out

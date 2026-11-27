@@ -56,6 +56,18 @@ pub struct Session {
     /// The tools row's own order of tool ids (`tools::SEP` between groups); unset is the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_ids: Option<Vec<String>>,
+    /// Outline entries the reader folded or unfolded, per document, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folds: Vec<Folds>,
+}
+
+/// A document's outline entries whose open state the reader changed from the file's (rows in
+/// the sidebar's order), kept while the outline has `rows` entries.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Folds {
+    pub path: PathBuf,
+    pub rows: usize,
+    pub changed: Vec<u32>,
 }
 
 pub fn file(state_dir: &Path) -> PathBuf {
