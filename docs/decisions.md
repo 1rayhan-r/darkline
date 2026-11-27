@@ -333,6 +333,16 @@ pages we can't release one by one; the periodic release bounds it.
 
 ## Editing in the app
 
+- **Images dropped as pages go into the page tree in place.** `Op::InsertImages` makes each
+  page with the images code `from-images` uses (JPEG as it is, PNG lossless with its alpha; the
+  page the image's size at its recorded resolution, else 72 dpi, between an inch and 200 inches)
+  and links the pages into source 0's own tree (the parent's `Kids`, the `Count`s above), so an
+  incremental save appends only them, where inserting a PDF (`SetPages`) rewrites. Picks of
+  source 0 index the edited list (`EditDoc::source_pages`), so later page edits keep the new
+  pages; once the page list has changed, dropped images come in as another source, as PDFs do.
+  Page keys hash the page object, not its index, so pages after an insertion keep their pixels.
+  A document made from images dropped on an empty window lives in the cache as an untitled tab
+  until saved (Save asks where; closing asks to save; not restored with the session).
 - **A tab shows a preview, not a file.** The first edit opens the tab's file a second time as an
   `EditDoc` (lazily, as the CLI does); every edit, undo and redo then replaces the tab's document
   with `Document::with_overlay` over the original (`apps/desktop/src/edit/`). Pro Git (500

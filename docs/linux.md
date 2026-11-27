@@ -99,6 +99,13 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   headless runs and `READER_LINKS_DRY=1` never open links); screenshots in `out/nav/`. Other agents run
   their own nested sessions on this machine: give yours its own `NESTED_ROOT`
   (`NESTED_ROOT=/tmp/reader-nested-nav`), or one's `start.sh` or `stop.sh` ends another's shell.
+- `scripts/linux-nested/image-drop.sh [scale]`: PNGs and JPEGs dragged from a GTK window into
+  the page sidebar (the line between pages 1 and 2 while hovering; two pages inserted there,
+  saved as an update, `qpdf --check`, sizes read back), onto an empty window (a new untitled
+  document; Ctrl+S opens the portal's save dialog suggesting `Untitled.pdf`; pages in order,
+  the JPEGs byte for byte, the cache file gone once saved) and onto a page (added to it);
+  screenshots in `out/image-drop/`. Runs in its own nested session (`NESTED_ROOT` defaults to
+  `/tmp/reader-nested-image-drop`).
 - `scripts/linux-nested/document.sh [scale]`: the page's right-click menu with the document
   items, and an encrypted file asking for its password (a wrong one refused, the right one
   opening it), replayed by the app (`--window-script`); screenshots in `out/document/`. Picking
