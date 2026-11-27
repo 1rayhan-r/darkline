@@ -34,7 +34,7 @@ export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # Markup, then Sign: the pad is at (416, 326), 448 x 160 points.
-click 1222 72
+click 1192 72
 click 268 112
 sleep 1
 drag 450 430 620 380
@@ -61,10 +61,9 @@ grep -q 'saved .*doc.pdf (incremental' "$W/app.log" && cmp -s -n "$(stat -c %s c
 types=$("$CLI" annotations "$W/doc.pdf" -p 1 --no-raw --json | python3 -c "import json,sys; print(' '.join(a['subtype'] + ('+appearance' if a.get('appearance') else '') for a in json.load(sys.stdin)['annotations']))")
 [ "$types" = "Stamp+appearance" ] && ok "the CLI reads back: $types" || fail "annotations read back: $types"
 qpdf --check "$W/doc.pdf" >/dev/null 2>&1 && ok "qpdf --check" || fail "qpdf: $(qpdf --check "$W/doc.pdf" 2>&1 | tail -1)"
-# Again: the Sign button now opens the kept signatures.
+# Again: the Sign button now opens the kept signatures (markup mode is back with the session).
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app2.log" 2>&1 & pid=$!
 sleep 4
-click 1222 72
 click 268 112
 sleep 1
 shot kept

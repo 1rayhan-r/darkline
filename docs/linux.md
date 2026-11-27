@@ -78,6 +78,10 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   markup row's Sign button, placed and moved, Save from the question closing asks, the stamp
   read back by the CLI, the original bytes kept (an update), `qpdf --check`; a second launch
   finds it kept; screenshots in `out/sign/`.
+- `scripts/linux-nested/image.sh [scale]`: a transparent PNG dragged from a GTK window onto page 1
+  lands where it's dropped, moved by its body, resized by a corner with its shape kept,
+  BackSpace removes it and Ctrl+Z brings it back, Ctrl+S; the CLI lists it, the original bytes
+  kept (an update), `qpdf --check`; screenshots in `out/image/`.
 - `scripts/linux-nested/document.sh [scale]`: the page's right-click menu with the document
   items, and an encrypted file asking for its password (a wrong one refused, the right one
   opening it), replayed by the app (`--window-script`); screenshots in `out/document/`. Picking

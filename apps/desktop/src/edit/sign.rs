@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 /// Dancing Script (SIL Open Font License 1.1, assets/DancingScript-OFL.txt): typed signatures'
 /// outlines. Only the outlines go into a document, never the font.
 static FONT: &[u8] = include_bytes!("../../assets/DancingScript.ttf");
-static SIGN: Icon = Icon { name: "markup-sign", view: 16.0, body: r#"<path d="M2.5 10C3.5 6.5 5 4 6 5C7 6 4.8 10.5 6.2 10.5C7.5 10.5 8 7.5 9 8C10 8.5 9.6 10 10.6 10C11.5 10 12.3 8.8 13.5 8.8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 13H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
+pub static SIGN: Icon = Icon { name: "markup-sign", view: 16.0, body: r#"<path d="M2.5 10C3.5 6.5 5 4 6 5C7 6 4.8 10.5 6.2 10.5C7.5 10.5 8 7.5 9 8C10 8.5 9.6 10 10.6 10C11.5 10 12.3 8.8 13.5 8.8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 13H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
 
 /// The inks: the theme's light scales (signatures sit on paper), step 12, the darkest, as a pen's.
 const INKS: [(&str, &str); 2] = [("Black", "ink"), ("Blue", "blue")];
@@ -297,8 +297,52 @@ fn stamps(s: &App, page: usize) -> Vec<(Ref, [f64; 4])> {
 }
 
 /// Top left, top right, bottom left, bottom right.
-fn corners(r: &[f64; 4]) -> [[f64; 2]; 4] {
+pub(super) fn corners(r: &[f64; 4]) -> [[f64; 2]; 4] {
     [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]
+}
+
+/// Rectangle `r` (page space, on a `page`-sized page) dragged from `from` to `pt`: moved, kept on
+/// the page, or by `corner` resized with the opposite corner staying and the shape kept.
+pub(super) fn dragged(r: [f64; 4], corner: Option<usize>, from: [f64; 2], pt: [f64; 2], page: [f64; 2]) -> [f64; 4] {
+    let [pw, ph] = page;
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    match corner {
+        None => {
+            let x = (r[0] + pt[0] - from[0]).clamp(0.0, (pw - w).max(0.0));
+            let y = (r[1] + pt[1] - from[1]).clamp(0.0, (ph - h).max(0.0));
+            [x, y, x + w, y + h]
+        }
+        Some(c) => {
+            let anchor = corners(&r)[3 - c];
+            let (left, top) = (c % 2 == 0, c < 2);
+            let room_w = if left { anchor[0] } else { pw - anchor[0] };
+            let room_h = if top { anchor[1] } else { ph - anchor[1] };
+            let aspect = w / h.max(1e-3);
+            let nw = (pt[0] - anchor[0]).abs().max((pt[1] - anchor[1]).abs() * aspect).clamp(12.0, room_w.min(room_h * aspect).max(12.0));
+            let nh = nw / aspect;
+            let x0 = if left { anchor[0] - nw } else { anchor[0] };
+            let y0 = if top { anchor[1] - nh } else { anchor[1] };
+            [x0, y0, x0 + nw, y0 + nh]
+        }
+    }
+}
+
+/// The corner of page-space `r` that `pt` is on (within a handle's reach at zoom `z`), if any.
+pub(super) fn corner_at(r: &[f64; 4], pt: [f64; 2], z: f32) -> Option<usize> {
+    let reach = ((HANDLE + 4.0) / z) as f64;
+    corners(r).iter().position(|c| (c[0] - pt[0]).abs() <= reach && (c[1] - pt[1]).abs() <= reach)
+}
+
+/// A picked object's frame and corner handles, for page-space `r` at zoom `z`.
+pub(super) fn frame(mut e: El, r: [f64; 4], z: f32, k: &Kit) -> El {
+    let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
+    e = e.child(el().key("sign-frame").absolute(x0 - 1.5, y0 - 1.5).size(x1 - x0 + 3.0, y1 - y0 + 3.0).radius(2.0).border(1.5, k.c.border_focus));
+    let paper = crate::chrome::kit(false);
+    for (n, c) in corners(&[x0 as f64, y0 as f64, x1 as f64, y1 as f64]).iter().enumerate() {
+        let h = HANDLE;
+        e = e.child(el().key(format!("sign-handle-{n}")).absolute(c[0] as f32 - h / 2.0, c[1] as f32 - h / 2.0).size(h, h).radius(2.0).fill(paper.c.bg_base).border(1.5, k.c.border_focus));
+    }
+    e
 }
 
 /// The pointer on the pages, in markup mode: placing a signature, or a stamp grabbed to move or
@@ -319,6 +363,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
             let corner = picked.and_then(|(r, rect)| corners(&rect).iter().position(|c| (c[0] - pt[0]).abs() <= reach && (c[1] - pt[1]).abs() <= reach).map(|i| (r, rect, Some(i))));
             let body = || list.iter().rev().find(|(_, r)| pt[0] >= r[0] && pt[0] <= r[2] && pt[1] >= r[1] && pt[1] <= r[3]).map(|&(a, r)| (a, r, None));
             let Some((annot, rect, corner)) = corner.or_else(body) else { return false };
+            s.edit.pi.picked = None;
             s.edit.mk.picked = Some((page, annot));
             s.edit.sg.grab = Some(Grab { page, annot, from: pt, start: rect, rect, corner });
             true
@@ -326,29 +371,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
         Phase::Move => {
             let Some(size) = s.edit.sg.grab.and_then(|g| s.tab().and_then(|t| t.layout.sizes.get(g.page).copied())) else { return false };
             let Some(g) = s.edit.sg.grab.as_mut() else { return false };
-            let (pw, ph) = (size.w as f64, size.h as f64);
-            let r = g.start;
-            let (w, h) = (r[2] - r[0], r[3] - r[1]);
-            g.rect = match g.corner {
-                None => {
-                    let x = (r[0] + pt[0] - g.from[0]).clamp(0.0, (pw - w).max(0.0));
-                    let y = (r[1] + pt[1] - g.from[1]).clamp(0.0, (ph - h).max(0.0));
-                    [x, y, x + w, y + h]
-                }
-                Some(c) => {
-                    // The opposite corner stays; the size follows the pointer, the shape kept.
-                    let anchor = corners(&r)[3 - c];
-                    let (left, top) = (c % 2 == 0, c < 2);
-                    let room_w = if left { anchor[0] } else { pw - anchor[0] };
-                    let room_h = if top { anchor[1] } else { ph - anchor[1] };
-                    let aspect = w / h.max(1e-3);
-                    let nw = (pt[0] - anchor[0]).abs().max((pt[1] - anchor[1]).abs() * aspect).clamp(12.0, room_w.min(room_h * aspect).max(12.0));
-                    let nh = nw / aspect;
-                    let x0 = if left { anchor[0] - nw } else { anchor[0] };
-                    let y0 = if top { anchor[1] - nh } else { anchor[1] };
-                    [x0, y0, x0 + nw, y0 + nh]
-                }
-            };
+            g.rect = dragged(g.start, g.corner, g.from, pt, [size.w as f64, size.h as f64]);
             true
         }
         Phase::Up => {
@@ -362,21 +385,16 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
 }
 
 /// The picked stamp on page `i` (as dragged, while it is): its frame and corner handles.
-pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
     let rect = match s.edit.sg.grab {
         Some(g) if g.page == i => Some(g.rect),
         Some(_) => None,
         None => s.edit.mk.picked.filter(|p| p.0 == i).and_then(|(_, r)| stamps(s, i).into_iter().find(|a| a.0 == r)).map(|a| a.1),
     };
-    let Some(r) = rect else { return e };
-    let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
-    e = e.child(el().key("sign-frame").absolute(x0 - 1.5, y0 - 1.5).size(x1 - x0 + 3.0, y1 - y0 + 3.0).radius(2.0).border(1.5, k.c.border_focus));
-    let paper = crate::chrome::kit(false);
-    for (n, c) in corners(&[x0 as f64, y0 as f64, x1 as f64, y1 as f64]).iter().enumerate() {
-        let h = HANDLE;
-        e = e.child(el().key(format!("sign-handle-{n}")).absolute(c[0] as f32 - h / 2.0, c[1] as f32 - h / 2.0).size(h, h).radius(2.0).fill(paper.c.bg_base).border(1.5, k.c.border_focus));
+    match rect {
+        Some(r) => frame(e, r, z, k),
+        None => e,
     }
-    e
 }
 
 /// Whether markup's own frame for the picked annotation gives way to the one above.
@@ -406,6 +424,17 @@ pub fn reset(s: &mut App) {
 }
 
 // ---- The row's button, its menu and the dialog ----
+
+/// Edit ▸ Sign… and the tools row: markup mode on, and the Sign button's pop-up open under it
+/// (or New Signature, with none kept yet), so signing always happens in one place.
+pub fn start(s: &mut App) {
+    if !s.edit.mk.on {
+        super::markup::toggle(s);
+    }
+    if s.edit.mk.on && !s.edit.sg.menu_open {
+        open_menu(s);
+    }
+}
 
 fn open_menu(s: &mut App) {
     if s.edit.sg.menu_open {
