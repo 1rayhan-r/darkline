@@ -6,6 +6,7 @@ mod outline;
 pub(crate) mod raster;
 pub(crate) mod render;
 mod strings;
+mod structure;
 mod text;
 
 use crate::backend::{Backend, DocInfo, PageContent, Rasterizer};
@@ -172,6 +173,15 @@ impl Backend for HayroBackend {
     fn content(&self, page: usize) -> Result<PageContent> {
         self.check(page)?;
         Ok(text::content(self, page))
+    }
+
+    fn content_styled(&self, page: usize) -> Result<PageContent> {
+        self.check(page)?;
+        Ok(text::content_styled(self, page))
+    }
+
+    fn structure_headings(&self) -> Vec<crate::backend::StructHeading> {
+        structure::headings(&self.pdf)
     }
 
     fn rasterizer(&self) -> &dyn Rasterizer {

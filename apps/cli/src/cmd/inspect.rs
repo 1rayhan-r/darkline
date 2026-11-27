@@ -34,7 +34,10 @@ pub fn text_under(input: &Input, page: usize, areas: &[[f32; 4]]) -> Option<Stri
 // ---- outline ----
 
 #[derive(Args, Debug)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub struct OutlineArgs {
+    #[command(subcommand)]
+    pub action: Option<super::outline::OutlineAction>,
     #[command(flatten)]
     pub docs: Docs,
     /// One entry per line with its depth, instead of a tree.
@@ -73,6 +76,9 @@ fn flatten(e: Vec<OutlineEntry>, level: usize, out: &mut Vec<FlatEntry>) {
 }
 
 pub fn outline(a: &OutlineArgs, g: &Global) -> Result<(), Fail> {
+    if let Some(action) = &a.action {
+        return super::outline::run(action, g);
+    }
     a.docs.each(g.json, |input| {
         let tree = input.inspector()?.outline();
         let n = count(&tree);

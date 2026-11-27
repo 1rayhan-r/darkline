@@ -59,6 +59,8 @@ pub enum Op {
     EditText { page: usize, index: usize, text: String },
     /// Fill form fields (see [`super::forms`]).
     SetFields { values: Vec<(Ref, super::forms::Value)> },
+    /// Replace the outline (bookmarks) with this tree (see [`super::outline`]).
+    SetOutline { items: Vec<super::outline::Entry> },
 }
 
 /// What applying an operation produced, for reports.
@@ -117,6 +119,7 @@ impl Op {
             Op::EditMarkup { page, annot, markup, date } => super::annots::edit(d, *page, *annot, markup, date).map(|_| OpResult::None),
             Op::DeleteAnnots { items } => super::annots::delete(d, items).map(|_| OpResult::None),
             Op::SetFields { values } => super::forms::set(d, values).map(|_| OpResult::None),
+            Op::SetOutline { items } => super::outline::set(d, items).map(|_| OpResult::None),
             Op::AddImage { page, rect, image, id } => super::picture::add(d, *page, *rect, image, id).map(|_| OpResult::None),
             Op::MoveImage { page, id, rect } => super::picture::set_rect(d, *page, id, *rect).map(|_| OpResult::None),
             Op::RemoveImage { page, id } => super::picture::remove(d, *page, id).map(|_| OpResult::None),

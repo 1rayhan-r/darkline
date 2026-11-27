@@ -20,10 +20,14 @@ struct Map<'a> {
     queue: VecDeque<Ref>,
     next: u32,
     cut: &'a HashSet<Ref>,
+    /// Other documents' pages and the new objects shown for them (a destination there lands on
+    /// the page shown, its first copy).
+    shown: &'a HashMap<Ref, Ref>,
 }
 
 impl RefMap for Map<'_> {
     fn map(&mut self, r: Ref) -> Option<(u32, u16)> {
+        let r = self.shown.get(&r).copied().unwrap_or(r);
         if r.src == 0 {
             return Some((r.num, r.gn));
         }
@@ -50,13 +54,14 @@ impl EditDoc {
         let base = self.sources.first().ok_or_else(|| Error::new(ErrorKind::Unsupported, "a new document has no file to show edits over"))?;
         let mut extra: HashMap<Ref, Obj> = HashMap::new();
         let mut cut = HashSet::new();
+        let mut shown = HashMap::new();
         if let Some(picks) = &self.st.pages {
             for s in &self.sources[1..] {
                 cut.extend(s.page_refs().iter().copied());
             }
-            self.page_tree(picks, &mut extra)?;
+            shown = self.page_tree(picks, &mut extra)?;
         }
-        let mut m = Map { map: HashMap::new(), queue: VecDeque::new(), next: base.trailer.size.max(1), cut: &cut };
+        let mut m = Map { map: HashMap::new(), queue: VecDeque::new(), next: base.trailer.size.max(1), cut: &cut, shown: &shown };
         let mut changed: Vec<Ref> = self.st.objs.keys().chain(extra.keys()).filter(|r| r.src == 0).copied().collect();
         changed.sort();
         changed.dedup();
@@ -93,7 +98,8 @@ impl EditDoc {
     /// A flat page tree for `picks` under source 0's catalog. A page's first use of source 0
     /// keeps its object; repeats and other documents' pages are new objects (repeats without
     /// form widgets, which stay on the first copy, as a rewrite does).
-    fn page_tree(&self, picks: &[Pick], extra: &mut HashMap<Ref, Obj>) -> Result<()> {
+    /// Returns other documents' pages and the objects shown for them.
+    fn page_tree(&self, picks: &[Pick], extra: &mut HashMap<Ref, Obj>) -> Result<HashMap<Ref, Ref>> {
         let root = self.root().ok_or_else(|| Error::new(ErrorKind::InvalidPdf, "no catalog"))?;
         let mut next = self.st.next;
         let mut fresh = || {
@@ -102,6 +108,7 @@ impl EditDoc {
         };
         let tree = fresh();
         let mut seen = HashSet::new();
+        let mut shown = HashMap::new();
         let mut kids = Vec::with_capacity(picks.len());
         for (i, p) in picks.iter().enumerate() {
             self.relax(i);
@@ -114,6 +121,9 @@ impl EditDoc {
                 pd.set("Annots", Obj::Array(kept));
             }
             let me = if first && p.source == 0 { src_page } else { fresh() };
+            if first && p.source != 0 {
+                shown.insert(src_page, me);
+            }
             extra.insert(me, Obj::Dict(pd));
             kids.push(Obj::Ref(me));
         }
@@ -125,7 +135,7 @@ impl EditDoc {
         let mut cat = self.get_dict(root).unwrap_or_default();
         cat.set("Pages", tree);
         extra.insert(root, Obj::Dict(cat));
-        Ok(())
+        Ok(shown)
     }
 
     /// A page's dictionary with what it inherits set on it, turned `rotate` degrees more.

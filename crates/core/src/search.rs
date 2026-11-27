@@ -548,7 +548,7 @@ mod tests {
             for (i, c) in chars.iter().enumerate() {
                 let x = if rtl { 500.0 - 6.0 * (i + 1) as f32 } else { 10.0 + 6.0 * i as f32 };
                 let q = Quad { points: [Point::new(x, y - 9.0), Point::new(x + 6.0, y - 9.0), Point::new(x + 6.0, y + 2.0), Point::new(x, y + 2.0)] };
-                glyphs.push(RawGlyph { text: c.to_string(), quad: q, size: 10.0, invisible: false });
+                glyphs.push(RawGlyph { text: c.to_string(), quad: q, size: 10.0, ..Default::default() });
             }
         }
         TextPage::from_glyphs(0, Size::new(600.0, 800.0), &glyphs)

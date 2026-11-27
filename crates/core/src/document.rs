@@ -244,6 +244,16 @@ impl Document {
         self.inner.backend.links(page)
     }
 
+    /// An outline made from the document's headings (see [`crate::outline::generate`]), to
+    /// offer when it has none. Reads every page.
+    pub fn generate_outline(&self, cancel: &CancelToken) -> Result<crate::outline::Generated> {
+        crate::outline::generate(self, cancel)
+    }
+
+    pub(crate) fn backend(&self) -> &dyn Backend {
+        self.inner.backend.as_ref()
+    }
+
     /// Rasterise a page region. Call from any thread.
     pub fn render(&self, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap> {
         self.inner.backend.rasterizer().render(req, cancel)

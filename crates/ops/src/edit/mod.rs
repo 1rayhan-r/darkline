@@ -17,6 +17,7 @@ pub mod content;
 pub mod forms;
 pub(crate) mod images;
 pub mod ops;
+pub mod outline;
 mod pages;
 pub mod redact;
 pub mod page_images;

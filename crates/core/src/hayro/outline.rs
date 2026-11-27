@@ -116,25 +116,27 @@ fn explicit(ctx: &Ctx<'_>, a: &Array<'_>) -> (Option<usize>, Option<f32>) {
     let mut flex = a.flex_iter();
     let _ = flex.next::<Object<'_>>();
     let kind = flex.next::<Name<'_>>();
-    let top = match kind.as_ref().map(|n| n.as_str()) {
+    // The view's top-left corner in user space (a null left counts as 0).
+    let corner = match kind.as_ref().map(|n| n.as_str()) {
         Some("XYZ") => {
-            let _left = flex.next::<f32>();
-            flex.next::<f32>()
+            let left = flex.next::<f32>();
+            flex.next::<f32>().map(|t| (left, t))
         }
-        Some("FitH") | Some("FitBH") => flex.next::<f32>(),
+        Some("FitH") | Some("FitBH") => flex.next::<f32>().map(|t| (None, t)),
         Some("FitR") => {
-            let _l = flex.next::<f32>();
+            let left = flex.next::<f32>();
             let _b = flex.next::<f32>();
             let _r = flex.next::<f32>();
-            flex.next::<f32>()
+            flex.next::<f32>().map(|t| (left, t))
         }
         _ => None,
     };
-    // PDF user space (y up) to page space (y down, rotated, cropped).
-    let top = match (page, top) {
-        (Some(p), Some(t)) => ctx.pdf.pages().get(p).map(|page| {
+    // PDF user space (y up) to page space (y down, rotated, cropped): on a page turned a
+    // quarter, the top comes from the corner's x.
+    let top = match (page, corner) {
+        (Some(p), Some((l, t))) => ctx.pdf.pages().get(p).map(|page| {
             let tr = page.initial_transform(true).to_kurbo();
-            let pt = tr * kurbo::Point::new(0.0, t as f64);
+            let pt = tr * kurbo::Point::new(l.unwrap_or(0.0) as f64, t as f64);
             pt.y.max(0.0) as f32
         }),
         _ => None,
