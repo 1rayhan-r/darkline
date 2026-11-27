@@ -7,11 +7,13 @@ BRAND=apps/desktop/src/brand.rs
 NAME=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' "$BRAND")
 ID=$(sed -n 's/^pub const BUNDLE_ID: &str = "\(.*\)";/\1/p' "$BRAND")
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/Cargo.toml | head -1)
-cargo build --release -p reader-desktop
-APP="target/release/$NAME.app"
+# The shipping profile (fat LTO, Cargo.toml); PROFILE=release for a quicker local bundle.
+PROFILE=${PROFILE:-dist}
+cargo build --profile "$PROFILE" -p reader-desktop
+APP="target/$PROFILE/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp target/release/reader-desktop "$APP/Contents/MacOS/$NAME"
+cp "target/$PROFILE/reader-desktop" "$APP/Contents/MacOS/$NAME"
 # PP-OCR models (optional on macOS, where Apple Vision is the default): BUNDLE_OCR_MODELS=1
 # copies the detection and recognition models (31 MB) from crates/ocr/scripts/fetch-models.sh's
 # directory into the bundle, for vertical CJK and as a fallback.
