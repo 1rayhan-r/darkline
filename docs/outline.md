@@ -123,7 +123,7 @@ ids (`bookmark`, `outline-generate`) for the tools row, not in its default set.
 
 Entries with children have a disclosure arrow: a click folds or unfolds one, Option-click
 everything below it too, ← and → the picked one (← again goes to its parent, → to its first
-child), and Bookmarks ▸ Expand All and Collapse All the whole outline. Folding starts from the
+child; ⌥← and ⌥→ everything below it), and Bookmarks ▸ Expand All and Collapse All the whole outline. Folding starts from the
 file's open state and is a view state (`docs/decisions.md`). The filter (⌘F while the outline has
 focus, the list's magnifier, or Bookmarks ▸ Filter Outline) lists the matching entries with their
 ancestors dimmed, the match marked; it ignores case and accents as the document search does

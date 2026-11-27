@@ -317,11 +317,18 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             let Some(t) = s.tab() else { return false };
             let Some(r) = target(s).and_then(|r| t.ov.listed_at(r)).map(|i| t.ov.shown[i] as usize) else { return false };
             let (open, kids) = (t.ov.open[r], t.ov.has_children(r));
+            if e.mods.alt {
+                // ⌥← and ⌥→: everything below the entry, as Option-click on its arrow.
+                if kids {
+                    crate::outline::set(s, r, e.key == Key::Right, true);
+                }
+                return true;
+            }
             match (e.key == Key::Right, open && kids) {
                 // ←: fold an open entry, else up to its parent; →: unfold, else down to its first child.
-                (false, true) => crate::outline::set(s, r, false),
+                (false, true) => crate::outline::set(s, r, false, false),
                 (false, false) => s.edit.ol.selected = crate::outline::parent(&t.outline, r).or(Some(r)),
-                (true, false) if kids => crate::outline::set(s, r, true),
+                (true, false) if kids => crate::outline::set(s, r, true, false),
                 (true, true) => s.edit.ol.selected = Some(r + 1),
                 (true, false) => s.edit.ol.selected = Some(r),
             }

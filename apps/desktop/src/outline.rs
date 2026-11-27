@@ -240,8 +240,15 @@ pub fn toggle(s: &mut App, r: usize, all: bool) {
     fold(s, if all { "fold all below" } else { "fold" }, |rows, v| v.toggle(rows, r, all));
 }
 
-pub fn set(s: &mut App, r: usize, open: bool) {
-    fold(s, if open { "unfold" } else { "fold" }, |rows, v| v.set(rows, r, open, false));
+/// Fold or unfold row `r` (with `all`, everything below it too).
+pub fn set(s: &mut App, r: usize, open: bool, all: bool) {
+    let what = match (open, all) {
+        (true, false) => "unfold",
+        (false, false) => "fold",
+        (true, true) => "unfold all below",
+        (false, true) => "fold all below",
+    };
+    fold(s, what, |rows, v| v.set(rows, r, open, all));
 }
 
 pub fn set_all(s: &mut App, open: bool) {
