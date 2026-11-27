@@ -150,6 +150,7 @@ pub fn viewer(app: &App, dark: bool) -> El {
         .on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut rune::Tx| {
             if (r[2] - s.viewport[0]).abs() > 0.5 || (r[3] - s.viewport[1]).abs() > 0.5 {
                 if s.viewport[0] == 0.0 {
+                    crate::launch::mark("app.viewport");
                     crate::app::mark(s, "viewport laid out");
                 }
                 s.viewport = [r[2], r[3]];

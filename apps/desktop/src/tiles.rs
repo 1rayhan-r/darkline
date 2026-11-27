@@ -12,6 +12,8 @@ use std::collections::HashSet;
 /// A bitmap the view shows, and where it sits on its page (pixels at its own scale).
 pub struct Shown {
     pub px: Pixels,
+    /// From another zoom's display list; replaced when the exact tile lands.
+    pub provisional: bool,
     pub x: u32,
     pub y: u32,
     pub w: u32,
@@ -129,11 +131,35 @@ pub fn sync(s: &mut App) -> bool {
         s.renderer.wait_idle(std::time::Duration::from_secs(20));
     }
 
-    // Pixels for whatever has landed.
+    // Pixels for what has landed and is on screen now: tiles inside the view, and a page's
+    // preview only while some of its on-screen tiles are missing. Bitmaps already made for the
+    // margin are kept; new ones wait until they scroll in (a scroll that reaches them syncs in
+    // the same frame). Each made bitmap is copied and uploaded, so the first frame stays light.
+    let view = Rect::from_xywh(tab.scroll[0], tab.scroll[1], vw, vh);
+    let on_screen = |k: &TileKey| -> bool {
+        let r = tab.layout.page_rect(k.page as usize);
+        match k.kind {
+            TileKind::Tile { col, row } => {
+                let px = TILE as f32 / scale;
+                let x0 = r.x0 + col as f32 * px;
+                let y0 = r.y0 + row as f32 * px;
+                Rect::new(x0, y0, x0 + px, y0 + px).intersects(&view)
+            }
+            TileKind::Preview => r.intersects(&view),
+        }
+    };
+    let missing_tiles: HashSet<u32> = tiles.iter().filter(|k| on_screen(k) && s.renderer.get(k).is_none() && !s.tiles.contains_key(k)).map(|k| k.page).collect();
     let mut changed = false;
     for k in &show {
-        if !s.tiles.contains_key(k)
+        let wanted_now = on_screen(k) && match k.kind {
+            TileKind::Preview => missing_tiles.contains(&k.page),
+            TileKind::Tile { .. } => true,
+        };
+        let stale = s.tiles.get(k).is_some_and(|sh| sh.provisional);
+        if wanted_now
+            && (stale || !s.tiles.contains_key(k))
             && let Some(t) = s.renderer.get(k)
+            && !(stale && t.provisional())
         {
             let px = Pixels::new();
             if std::env::var_os("PAD_TILES").is_some() && matches!(k.kind, TileKind::Tile { .. }) {
@@ -143,14 +169,14 @@ pub fn sync(s: &mut App) -> bool {
                     buf[y * TILE as usize * 4..y * TILE as usize * 4 + w * 4].copy_from_slice(&t.bitmap.data[y * w * 4..(y + 1) * w * 4]);
                 }
                 px.set(TILE, TILE, buf);
-                s.tiles.insert(*k, Shown { px, x: t.x, y: t.y, w: TILE, h: TILE });
+                s.tiles.insert(*k, Shown { px, provisional: t.provisional(), x: t.x, y: t.y, w: TILE, h: TILE });
                 continue;
             }
             px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
             if s.trace {
-                eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms)", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms);
+                eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms){}", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms, if t.provisional() { " provisional" } else { "" });
             }
-            s.tiles.insert(*k, Shown { px, x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
+            s.tiles.insert(*k, Shown { px, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
             changed = true;
         }
     }
@@ -169,19 +195,25 @@ pub fn sync(s: &mut App) -> bool {
     });
     changed |= s.tiles.len() != before;
 
-    // Text for what's on screen, so a click selects at once; OCR for scans.
-    for i in vis.clone() {
-        if s.prefetched.insert((id, i)) {
-            let _ = s.prefetch.send((doc.clone(), i));
+    // Text for what's on screen, so a click selects at once; OCR for scans. Both wait for the
+    // first page to be on screen.
+    if crate::launch::page_shown() {
+        for i in vis.clone() {
+            if s.prefetched.insert((id, i)) {
+                let _ = s.prefetch.send((doc.clone(), i));
+            }
         }
+        crate::ocr::visible(s, &doc, vis.clone());
     }
-    crate::ocr::visible(s, &doc, vis.clone());
     let Some(tab) = s.tabs.get_mut(s.active) else { return changed };
     // The first page counts as shown once its preview or all of its on-screen tiles are up.
     let top = vis.start;
     let covered = !vis.is_empty()
         && (s.tiles.contains_key(&preview_key(&tab.layout, id, top))
             || tiles.iter().filter(|k| k.page as usize == top).all(|k| s.tiles.contains_key(k)));
+    if covered {
+        crate::launch::page_committed();
+    }
     if tab.first_paint.is_none() && covered {
         let ms = tab.opened_at.elapsed().as_secs_f32() * 1000.0;
         tab.first_paint = Some(ms);
