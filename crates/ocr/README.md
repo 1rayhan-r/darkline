@@ -84,12 +84,17 @@ turned 90 degrees, or vertical Japanese, still has correct quads.
 
 Why:
 
-- **Vision on Apple:** It ties with or beats PP-OCRv6 on Latin text and is
-  about 4x faster per 300 dpi page on an M5 Max (about 0.85 s vs 3–3.8 s). It is also
-  clearly better on Arabic, ships with the OS (no model download, no app size),
-  and handles rotated pages natively. Its gaps: no vertical CJK (it returns
-  nothing), and weaker on hard photos and faded scans (about 95% vs 98.5% word
-  F1) and at 100 dpi.
+- **Vision on Apple:** On clean, phone, multi-column and rotated pages it is
+  within 0.3 points of PP-OCRv6 small, and it is about 4x faster per 300 dpi
+  page on an M5 Max (about 0.85 s vs 3–3.8 s). It is clearly better on Arabic
+  (99.6 vs 94.4 word F1), reads more languages (Korean, Cyrillic, Thai,
+  Vietnamese, ...) with no extra models, ships with the OS (no download, no
+  app size) and handles rotation itself. PP-OCRv6 small is more accurate on
+  degraded input: hard photos 98.7 vs 95.7, faded scans 98.5 vs 94.8, 100 dpi
+  99.4 vs 96.6. Vision cannot read vertical CJK at all (it returns nothing).
+  So Vision is the interactive default, and PP-OCR is the fallback for
+  vertical CJK. PP-OCR is also a good "thorough re-OCR" action for bad scans
+  (`OcrOptions::engine = Some("paddle")`).
 - **PP-OCRv6 small elsewhere:** It is the most accurate pure-Rust option
   measured, and the only one here with CJK, vertical text, Arabic (with the
   extra model) and curved lines. v6 tiny is about 4x faster and as good on clean
