@@ -187,12 +187,21 @@ keeps reading the default: nothing about editing shows until it's asked for.
 
 ## Moving around the pages
 
-As Preview, Acrobat and Chrome's viewer do, on both axes whenever the pages are wider or taller
-than the view (pages narrower than the view stay centred and don't move sideways):
+As Preview, Acrobat and Chrome's viewer do, on each axis where the pages are wider or taller than
+the view. On an axis they fit they sit in the middle and don't scroll, as in Preview; the margins
+around them give way before an axis scrolls, so a page about as wide as the view doesn't move
+sideways.
 
-- **Trackpad:** two fingers pan freely, with the system's momentum; past an edge the view pulls
-  against a rubber band (UIScrollView's curve) and springs back when the fingers lift or the
-  coast ends. The pull lives only in the live offset, so it costs no layout and no tiles.
+- **Trackpad:** two fingers pan, with the system's momentum. A gesture moves one axis, the one it
+  starts along (or the only one that scrolls), and its coast keeps it, as AppKit's
+  predominant-axis scrolling does. On macOS the fingers pull past an edge against a rubber band
+  (UIScrollView's curve, after 10 points of slack), vertically even when the pages fit, never
+  sideways where they fit; lifting them springs the pull back and drops that gesture's coast. A
+  coast that reaches an edge bounces once and stops there; it never pulls. A new touch catches a
+  spring-back where it is. The pull lives only in the live offset, so it costs no layout and no
+  tiles. On Linux and Windows the edges stop a trackpad without a pull.
+- **Pinch:** zooms about the fingers; the edges and the centring hold the pages during the pinch,
+  so it ends where it is drawn.
 - **Mouse:** the wheel scrolls down, Shift+wheel and a tilt or horizontal wheel sideways.
 - **Hand:** hold Space and drag, or drag with the middle button; the cursor is Rune's open hand
   while Space is held and the closed hand while panning. Space pages when it's let go without a
