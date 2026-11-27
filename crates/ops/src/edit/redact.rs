@@ -46,17 +46,17 @@ pub struct RedactReport {
     pub strings_removed_whole: usize,
 }
 
-struct FontInfo {
-    two_byte: bool,
-    widths: HashMap<u32, f64>,
-    default: f64,
-    scale: f64,
-    ascent: f64,
-    descent: f64,
-    known: bool,
+pub(crate) struct FontInfo {
+    pub(crate) two_byte: bool,
+    pub(crate) widths: HashMap<u32, f64>,
+    pub(crate) default: f64,
+    pub(crate) scale: f64,
+    pub(crate) ascent: f64,
+    pub(crate) descent: f64,
+    pub(crate) known: bool,
 }
 
-fn font_info(d: &EditDoc, font: &Dict) -> FontInfo {
+pub(crate) fn font_info(d: &EditDoc, font: &Dict) -> FontInfo {
     let subtype = font.name(b"Subtype").unwrap_or(b"").to_vec();
     let mut f = FontInfo { two_byte: false, widths: HashMap::new(), default: 500.0, scale: 0.001, ascent: 0.8, descent: -0.2, known: true };
     let desc = |x: &Dict| d.dget(x, b"FontDescriptor").and_then(|o| o.as_dict().cloned());

@@ -20,6 +20,7 @@ pub mod ops;
 mod pages;
 pub mod redact;
 pub mod sign;
+pub mod text;
 mod stamp;
 pub mod xmp;
 
@@ -30,6 +31,11 @@ pub use ops::{Op, OpResult, ReplaceImage};
 pub use pages::{Metadata, get_metadata};
 pub use redact::{RedactImage, RedactReport};
 pub use stamp::{Anchor, Numbering, StampFont, StampSpec, number_labels, stamp_labels};
+
+/// Whether the standard fonts (WinAnsi) can set `c`.
+pub fn stamp_encodes(c: char) -> bool {
+    stamp::win_ansi(&c.to_string()).is_ok()
+}
 
 use crate::pdf::{Obj, Ref};
 use crate::util::Bytes;
