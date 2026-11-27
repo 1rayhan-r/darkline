@@ -342,9 +342,17 @@ pages we can't release one by one; the periodic release bounds it.
   boxes, what a redaction removed). The CLI only parses flags into operations and save options.
 - **Composable and previewable:** any number of operations can be applied before saving; reads
   (`get`, `page`, `inherited`, metadata) see the edits through the overlay, and `to_bytes` gives
-  the edited document for the core to render, a preview that doesn't touch the file. A
-  reader-core backend that reads the overlay directly, so previews need no serialisation, is the
-  next step.
+  the edited document for the core to render, a preview that doesn't touch the file.
+- **Previews without serialising:** `EditDoc::overlay` gives the edits as the objects an
+  incremental update would append (changed objects with their numbers, new ones and pages of other
+  documents with fresh ones; a new page list adds a flat page tree and catalog, its pages carrying
+  what they inherited), in memory. `Document::with_overlay` opens the original document with
+  them in place, through `Pdf::with_overlay` in the vendored hayro-syntax: the file's bytes,
+  cross-reference map and decoded object streams are shared, nothing is copied but the changed
+  objects. The 500-page Pro Git with a page turned, two swapped and one deleted: 7 ms for the
+  overlay, under 1 ms more for the preview with every page size. Pages of another document are
+  copied into the overlay (their objects only, not that document's tree). `EditDoc::page_keys`
+  tells which pages an edit changed, so a viewer keeps what it rendered for the others.
 - **Undo and redo:** the document keeps the list of operations; `undo` rebuilds the overlay from
   the remaining ones (cheap: the overlay holds only changed objects), `redo` reapplies. A failed
   operation changes nothing and isn't recorded.
