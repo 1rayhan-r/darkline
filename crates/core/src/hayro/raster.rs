@@ -293,6 +293,19 @@ fn raster_settings(threads: u16) -> vello_cpu::RenderSettings {
     vello_cpu::RenderSettings { num_threads: threads, ..vello_cpu::RenderSettings::default() }
 }
 
+/// Paths (in pixels) filled in one colour over a background by the rasteriser the CPU tiles use,
+/// so shapes drawn beside a page (a line being edited) look as the page's own would: `w` x `h`
+/// RGBA8 pixels.
+pub fn fill_paths(paths: &[kurbo::BezPath], color: [u8; 4], background: [u8; 4], w: u16, h: u16) -> Vec<u8> {
+    let mut ctx = RenderContext::new_with(w, h, raster_settings(1));
+    let [r, g, b, a] = color;
+    ctx.set_paint(AlphaColor::from_rgba8(r, g, b, a));
+    for p in paths {
+        ctx.fill_path(p);
+    }
+    finish(ctx, w, h, background)
+}
+
 fn finish(mut ctx: RenderContext, w: u16, h: u16, background: [u8; 4]) -> Vec<u8> {
     ctx.flush();
     let mut pixmap = Pixmap::new(w, h);

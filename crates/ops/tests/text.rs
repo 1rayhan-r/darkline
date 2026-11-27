@@ -125,3 +125,39 @@ fn irs_form_subset() {
     assert_eq!(s.substitute, None);
     assert!(page_text(d.to_bytes(&SaveOptions::default()).unwrap(), 0).contains("Internal Revenue Service"));
 }
+
+/// The line being typed looks as it will on the page: the preview is the edit's own glyphs, in
+/// the line's embedded font (NimbusRomNo9L-Regu here), where the renderer draws them; a character
+/// the subset lacks comes from the regular standard font, never a bold one.
+#[test]
+fn the_preview_draws_what_the_edit_will() {
+    let Some(base) = corpus("attention.pdf") else { return };
+    let d = open(&base);
+    let (page, run) = (0..d.page_count())
+        .find_map(|p| text::runs(&d, p).unwrap().into_iter().find(|r| r.text.contains("beam size of")).map(|r| (p, r)))
+        .expect("the beam search line");
+    assert!(run.font.contains("NimbusRomNo9L-Regu"), "{}", run.font);
+    let same = text::preview(&d, page, run.index, &run.text, 0.0).unwrap();
+    let n = run.text.chars().count();
+    assert_eq!(same.carets.len(), n + 1);
+    assert!(same.carets.windows(2).all(|w| w[1] >= w[0] - 1e-6), "carets out of order");
+    assert!(same.glyphs.len() >= run.text.chars().filter(|c| !c.is_whitespace()).count());
+    assert_eq!(same.color, [0.0; 3]);
+    let r = run.rect;
+    let ink = same.glyphs.iter().map(kurbo::Shape::bounding_box).reduce(|a, b| a.union(b)).unwrap();
+    assert!(ink.x0 >= r[0] - 1.0 && ink.x1 <= r[2] + 1.0 && ink.y0 >= r[1] - 2.0 && ink.y1 <= r[3] + 2.0, "{ink:?} outside {r:?}");
+    // Where the renderer puts ink on the line, the preview's glyphs are: the same extent.
+    let bm = Document::from_bytes(base.clone(), None).unwrap().render(&RenderRequest::page(page, 2.0), &CancelToken::new()).unwrap();
+    let dark = |x: u32| ((r[1] * 2.0) as u32..(r[3] * 2.0) as u32).any(|y| bm.data[((y * bm.width + x) * 4) as usize] < 128);
+    let cols: Vec<u32> = ((r[0] * 2.0) as u32 - 4..(r[2] * 2.0) as u32 + 4).filter(|x| dark(*x)).collect();
+    let (left, right) = (*cols.first().unwrap() as f64 / 2.0, (*cols.last().unwrap() + 1) as f64 / 2.0);
+    assert!((left - ink.x0).abs() < 1.0 && (right - ink.x1).abs() < 1.0, "rendered ink {left:.1}..{right:.1}, preview {:.1}..{:.1}", ink.x0, ink.x1);
+    // A character the subset lacks: the regular standard font sets it.
+    let more = text::preview(&d, page, run.index, &format!("{} ñ", run.text), 0.0).unwrap();
+    assert_eq!(more.setting.substitute, Some("Times-Roman"));
+    assert_eq!(more.carets.len(), n + 3);
+    // The ñ (the run's spaces are word spaces between glyphs, not glyphs).
+    assert_eq!(more.glyphs.len(), same.glyphs.len() + 1);
+    assert!(more.carets[n + 2] > more.carets[n + 1], "the ñ has no width");
+}
+

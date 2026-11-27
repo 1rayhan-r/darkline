@@ -69,6 +69,8 @@ struct Piece {
     ch: String,
     kind: Kind,
     pre: f64,
+    /// Where it starts on the page (x, page space).
+    x: f64,
 }
 
 struct Show {
@@ -80,6 +82,12 @@ struct Show {
     rect: [f64; 4],
     page_size: f64,
     blocked: Option<String>,
+    /// Each glyph drawn: its program's code and the matrix taking its outline (1000 units to
+    /// the em) to page space.
+    glyphs: Vec<(u32, Affine)>,
+    /// Where it ends (x, page space), and the fill colour it's drawn in.
+    end: f64,
+    color: [f32; 3],
 }
 
 /// A run's font: its widths, its program (when it loads), and the map back from characters.
@@ -230,6 +238,18 @@ struct GState {
     th: f64,
     tl: f64,
     rise: f64,
+    fill: [f32; 3],
+}
+
+/// A fill colour from gray, RGB or CMYK components.
+fn device_color(v: &[f64]) -> Option<[f32; 3]> {
+    let c = |x: f64| x.clamp(0.0, 1.0) as f32;
+    match v {
+        [g] => Some([c(*g); 3]),
+        [r, g, b] => Some([c(*r), c(*g), c(*b)]),
+        [cy, m, y, k] => Some([c((1.0 - cy) * (1.0 - k)), c((1.0 - m) * (1.0 - k)), c((1.0 - y) * (1.0 - k))]),
+        _ => None,
+    }
 }
 
 fn affine_of(ops: &[Obj]) -> Option<Affine> {
@@ -265,7 +285,7 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
     let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
     let fonts = d.dget(&res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let ops = parse(&content);
-    let mut gs = GState { ctm: Affine::IDENTITY, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 };
+    let mut gs = GState { ctm: Affine::IDENTITY, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0, fill: [0.0; 3] };
     let mut stack: Vec<GState> = Vec::new();
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
     let mut shows = Vec::new();
@@ -288,6 +308,12 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
             "Tf" => {
                 gs.font = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec());
                 gs.size = n(1);
+            }
+            "g" | "rg" | "k" | "sc" | "scn" => {
+                let v: Vec<f64> = o.iter().filter_map(|x| x.as_f64()).collect();
+                if let Some(c) = device_color(&v) {
+                    gs.fill = c;
+                }
             }
             "Tc" => gs.tc = n(0),
             "Tw" => gs.tw = n(0),
@@ -345,7 +371,8 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                 } else if gs.size == 0.0 || m[1].abs() > 1e-3 * m[0].abs() || m[2].abs() > 1e-3 * m[3].abs() || m[0] <= 0.0 || m[3] >= 0.0 {
                     blocked = Some("Turned or slanted text can't be edited yet.".into());
                 }
-                let (mut pieces, mut pre) = (Vec::new(), 0.0);
+                let (mut pieces, mut pre, mut glyphs) = (Vec::new(), 0.0, Vec::new());
+                let x_at = |tm: Affine| (to_page * trm(tm) * Point::ZERO).x;
                 let mut bb = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
                 let mut grow = |t: Affine, w: f64| {
                     for (x, y) in [(0.0, f.info.descent), (w, f.info.descent), (0.0, f.info.ascent), (w, f.info.ascent)] {
@@ -361,6 +388,8 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                                 let code = cb.iter().fold(0u32, |a, &b| a << 8 | b as u32);
                                 let w0 = f.info.widths.get(&code).copied().unwrap_or(f.info.default) * f.info.scale;
                                 grow(trm(tm), w0);
+                                let x = x_at(tm);
+                                glyphs.push((code, to_page * trm(tm) * Affine::scale(0.001)));
                                 let space = if step == 1 && code == 32 { gs.tw } else { 0.0 };
                                 tm *= Affine::translate(((w0 * gs.size + gs.tc + space) * gs.th, 0.0));
                                 let ch = f.decode(code).unwrap_or_else(|| {
@@ -369,14 +398,15 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                                     }
                                     "\u{FFFD}".into()
                                 });
-                                pieces.push(Piece { ch, kind: Kind::Code(cb.to_vec()), pre: std::mem::take(&mut pre) });
+                                pieces.push(Piece { ch, kind: Kind::Code(cb.to_vec()), pre: std::mem::take(&mut pre), x });
                             }
                         }
                         other => {
                             let Some(v) = other.as_f64() else { continue };
+                            let x = x_at(tm);
                             tm *= Affine::translate((-v / 1000.0 * gs.size * gs.th, 0.0));
                             if v + pre <= WORD && !pieces.is_empty() {
-                                pieces.push(Piece { ch: " ".into(), kind: Kind::Gap(v + pre), pre: 0.0 });
+                                pieces.push(Piece { ch: " ".into(), kind: Kind::Gap(v + pre), pre: 0.0, x });
                                 pre = 0.0;
                             } else {
                                 pre += v;
@@ -388,7 +418,8 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                 if bb[0] > bb[2] {
                     bb = [0.0; 4];
                 }
-                shows.push(Show { op: i, font: fname, size: gs.size, pieces, trailing: pre, rect: bb, page_size, blocked });
+                let end = x_at(tm);
+                shows.push(Show { op: i, font: fname, size: gs.size, pieces, trailing: pre, rect: bb, page_size, blocked, glyphs, end, color: gs.fill });
             }
             _ => {}
         }
@@ -419,6 +450,93 @@ pub fn coverage(d: &EditDoc, page: usize, index: usize) -> Result<Coverage> {
     // Spaces are always possible: as the space glyph, or as a word space between glyphs.
     chars.insert(' ');
     Ok(Coverage { font: f.name.clone(), chars, embedded: f.embedded, substitute: f.substitute() })
+}
+
+/// How run `index` looks set to `text`: what [`edit`] draws, glyph by glyph, worked out by making
+/// the edit on a copy, so the line being typed looks as it will on the page.
+#[derive(Clone, Debug, Default)]
+pub struct Preview {
+    /// Each glyph's outline, in page space.
+    pub glyphs: Vec<kurbo::BezPath>,
+    /// Where the caret goes before each character of the text, and after the last (x, page
+    /// space).
+    pub carets: Vec<f64>,
+    /// The line's area (page space) and its fill colour.
+    pub rect: [f64; 4],
+    pub color: [f32; 3],
+    pub setting: Setting,
+}
+
+/// A standard font as the edit registers its substitute (WinAnsi-encoded, not embedded), for a
+/// run whose font is one of those new objects, which the font loader can't read from the file.
+fn standard<'a>(cache: &FontCache<'a>, name: &str) -> Option<hayro_font::Font<'a>> {
+    macro_rules! dict {
+        ($($n:literal),*) => {
+            match name {
+                $($n => concat!("<</Type/Font/Subtype/Type1/BaseFont/", $n, "/Encoding/WinAnsiEncoding>> BX").as_bytes(),)*
+                _ => return None,
+            }
+        };
+    }
+    let bytes: &'static [u8] = dict!("Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic", "Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique", "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique");
+    let mut ops = hayro_interpret::hayro_syntax::content::UntypedIter::new(bytes);
+    let dict = match ops.next()?.operands().next()? {
+        hayro_interpret::hayro_syntax::object::Object::Dict(d) => d,
+        _ => return None,
+    };
+    cache.font(dict, &resolver(), &cmaps())
+}
+
+/// [`Preview`] glyphs for a screen drawing page space at `scale` device pixels per point: hinted
+/// at their size there with the baseline on a whole pixel, as the renderer draws them (horizontal
+/// text from 4 to 128 pixels to the em), so the line looks the same while it's typed.
+pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64) -> Result<Preview> {
+    let hinting = hayro_font::HintingCache::new();
+    let before = runs(d, page)?.len();
+    let mut copy = d.clone();
+    let setting = edit(&mut copy, page, index, text)?;
+    let cache = FontCache::new();
+    let mut faces = HashMap::new();
+    let w = walk(&copy, page, &cache, &mut faces)?;
+    // The edit's runs: one, or more where a substitute font takes over and hands back.
+    let shows = w.shows.get(index..=index + w.shows.len().saturating_sub(before)).unwrap_or_default();
+    let mut set: Vec<(char, f64)> = Vec::new();
+    let mut p = Preview { setting, rect: [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], color: shows.first().map_or([0.0; 3], |s| s.color), ..Default::default() };
+    for s in shows {
+        let f = &faces[&s.font];
+        if let Some(font) = f.font.clone().or_else(|| standard(&cache, &f.name).filter(|_| !f.embedded)) {
+            for (code, m) in &s.glyphs {
+                if let FontGlyph::Outline(g) = font.glyph(font.map_code(*code), *code) {
+                    let device = Affine::scale(scale) * *m;
+                    let [a, b, c, dd, e, f] = device.as_coeffs();
+                    let ppem = dd.abs() * 1000.0;
+                    let hinted = (scale > 0.0 && b == 0.0 && (4.0..=128.0).contains(&ppem)).then(|| g.hinted_outline(ppem as f32, &hinting)).flatten();
+                    p.glyphs.push(match hinted {
+                        Some(h) => Affine::scale(1.0 / scale) * Affine::new([a, b, c, dd, e, f.round()]) * h,
+                        None => *m * g.outline(),
+                    });
+                }
+            }
+        }
+        for (k, piece) in s.pieces.iter().enumerate() {
+            let next = s.pieces.get(k + 1).map_or(s.end, |n| n.x);
+            let n = piece.ch.chars().count().max(1);
+            set.extend(piece.ch.chars().enumerate().map(|(i, c)| (c, piece.x + (next - piece.x) * i as f64 / n as f64)));
+        }
+        p.rect = [p.rect[0].min(s.rect[0]), p.rect[1].min(s.rect[1]), p.rect[2].max(s.rect[2]), p.rect[3].max(s.rect[3])];
+    }
+    // A caret before each typed character: where its glyph starts, or (one the edit folded into
+    // its neighbour, as two spaces into one word space) where the next one does.
+    let end = shows.last().map_or(0.0, |s| s.end);
+    let mut k = 0;
+    for ch in text.chars() {
+        p.carets.push(set.get(k).map_or(end, |g| g.1));
+        if set.get(k).is_some_and(|g| g.0 == ch) {
+            k += 1;
+        }
+    }
+    p.carets.push(end);
+    Ok(p)
 }
 
 /// The placeholder a substitute font's name takes until it is registered in the page's resources.
@@ -471,7 +589,7 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
                 impossible.push(ch);
                 continue;
             };
-            let p = Piece { ch: ch.to_string(), kind: piece.1, pre: 0.0 };
+            let p = Piece { ch: ch.to_string(), kind: piece.1, pre: 0.0, x: 0.0 };
             match segs.last_mut() {
                 Some((sub, v)) if *sub == piece.0 => v.push(p),
                 _ => segs.push((piece.0, vec![p])),

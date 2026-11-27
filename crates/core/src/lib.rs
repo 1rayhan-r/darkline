@@ -28,7 +28,7 @@ pub mod tiles;
 pub use backend::{Backend, DocInfo, Overlay, PageContent, Rasterizer, RawGlyph, StructHeading};
 pub use document::{Document, OcrParams, PageAnalysis, PageKind};
 pub use error::{Error, ErrorKind, Result};
-pub use hayro::raster::{display_list_usage, set_display_list_budget, trim_thread_caches};
+pub use hayro::raster::{display_list_usage, fill_paths, set_display_list_budget, trim_thread_caches};
 
 /// Documents open in this process (parsed and not yet dropped).
 pub fn live_documents() -> u64 {
