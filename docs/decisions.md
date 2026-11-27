@@ -401,6 +401,21 @@ pages we can't release one by one; the periodic release bounds it.
   with redactions is always a rewrite to a file beside the target whose text is extracted again
   (redactions followed by page moves, turns or crops were checked when applied) before it
   replaces the target. Vector graphics under a mark are covered, not removed (as in the CLI).
+- **Forms** are filled where they are, without a mode (as in Preview): `edit::forms::fields`
+  reads the AcroForm's terminal fields (read once on the opening worker, after the first page,
+  and again after each edit), and `Op::SetFields` writes values where readers look (`/V`, `/AS`,
+  `/I`) with an appearance stream for every widget, drawn from the field's `/DA` with the form's
+  own fonts (an IRS form keeps its navy Helvetica Bold), so other readers and printing show the
+  values without regenerating anything; `edit::forms::ensure_appearances` draws the fields that
+  have a value but no appearance, for printing. A check box keeps its own on and off
+  appearances; one without gets a check (a radio button a dot). Filling drops the form's XFA,
+  which XFA readers would show instead of the values, and the usage-rights signature, which
+  filling breaks; the AcroForm is what's filled. Fields get the accent wash and focus ring; a
+  text field is typed in place (a Rune `text_input` over the widget, kept to `/MaxLen`), check
+  boxes and radio buttons change on a click or Space, combo and list boxes open a rune-kit
+  `Menu`. Each change is one operation, so one undo. Tab goes through the fields page by page
+  in each page's annotation order (radio groups once); pages asking for structure order
+  (`/Tabs /S`) get annotation order too. Values save as an incremental update.
 
 ## Save policy: incremental updates and rewrites
 

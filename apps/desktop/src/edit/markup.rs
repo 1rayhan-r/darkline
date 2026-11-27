@@ -179,6 +179,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
 
 /// The colour popover and the note editor, in the window's layer.
 pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    super::forms::layers(s, k, layer);
     let mk = &s.edit.mk;
     if mk.color_open {
         let swatches = row().gap(6.0).children((0..COLORS.len()).map(|i| {
@@ -518,6 +519,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
 /// What markup draws on page `i` (at zoom `z`): the shape being drawn, and the picked
 /// annotation's outline (where it would go while it's dragged).
 pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+    e = super::forms::overlay(s, i, z, k, e);
     let mk = &s.edit.mk;
     if !mk.on {
         return e;

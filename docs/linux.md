@@ -55,5 +55,9 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   Save from the question closing asks, the annotations read back by the CLI, `qpdf --check`, the
   file reopened; then a redaction marked with the Redact tool, confirmed and applied, and saved as
   a checked rewrite; screenshots in `out/markup/`.
+- `scripts/linux-nested/forms.sh [scale]`: the IRS W-4 (`corpus/form_irs_fw4.pdf`) filled by
+  pointer: check boxes clicked on and off, a text field opened and left, Save from the question
+  closing asks, the values read back by the CLI's `forms`, the original bytes kept (an update),
+  `qpdf --check`, the file reopened; screenshots in `out/forms/`.
 - `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
   readers) run on Linux.

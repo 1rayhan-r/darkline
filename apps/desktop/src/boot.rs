@@ -161,5 +161,14 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
             let _ = tx.send(Opened::Outline { tab: id, rows });
             wake();
         }
+        let t0 = Instant::now();
+        let fields = crate::edit::forms::load(&path);
+        if !fields.is_empty() {
+            if std::env::var_os(crate::brand::env_var("TRACE")).is_some() {
+                eprintln!("trace: form: {} fields read in {:.1} ms", fields.len(), t0.elapsed().as_secs_f32() * 1000.0);
+            }
+            let _ = tx.send(Opened::Form { tab: id, fields });
+            wake();
+        }
     }
 }

@@ -52,6 +52,7 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | ⌘\\; ⌥⌘2, ⌥⌘3 | Sidebar; its pages, its outline |
 | ⌘L, ⌘R; ⌫ | Rotate the selected pages (or the page in view) left, right; delete the selected pages. Thumbnails: click, ⌘-click, ⇧-click select, drag reorders, right-click for duplicate, insert and extract; drop a PDF on a page to insert it after |
 | ⇧⌘A | Markup: highlight, underline or strike through selected text (recognised text too), notes, ink, rectangles, arrows; Select picks an annotation to move, recolour, retext (notes) or delete (⌫); Redact marks areas (or the current search hit, or all of them) and Apply Redactions removes what's under them, checked by extracting the text again; Esc puts the tool down, then leaves |
+| Tab, ⇧Tab | Forms: the next or previous field (click a field to fill it: type in text fields, Space or a click flips check boxes and picks radio buttons, combo and list boxes open their options); ⌘S saves the values as an update appended to the file |
 | ⌘Z, ⇧⌘Z | Undo, redo |
 | ⌘S, ⇧⌘S | Save (an incremental update where the save policy allows), Save As |
 | Space, ⇧Space, PageUp/Down, arrows, Home, End | Move through the document |
