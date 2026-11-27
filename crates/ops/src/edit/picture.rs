@@ -15,7 +15,7 @@ use reader_core::{Error, ErrorKind, Result};
 use std::sync::Arc;
 
 /// The marked-content tag of an added image.
-const TAG: &[u8] = b"RdrImage";
+pub(crate) const TAG: &[u8] = b"RdrImage";
 
 /// An image file's bytes, as an operation carries them (shared, not copied, by undo and redo).
 #[derive(Clone)]

@@ -469,6 +469,50 @@ pub struct CropArgs {
     pub pages: String,
 }
 
+// ---- edit-image ----
+
+#[derive(Args, Debug)]
+pub struct EditImageArgs {
+    #[command(flatten)]
+    pub files: EditFiles,
+    /// The page (1-based).
+    #[arg(short, long)]
+    pub page: usize,
+    /// The image: its place among the images the page draws, 1-based, in the order `images --json` lists the page's placements.
+    #[arg(short, long)]
+    pub index: usize,
+    /// Move or resize it to fill this box (its bounding box), in page points from the displayed top-left: `x,y,w,h`.
+    #[arg(long, value_name = "X,Y,W,H", allow_hyphen_values = true, conflicts_with = "remove", required_unless_present = "remove")]
+    pub to: Option<String>,
+    /// Remove it.
+    #[arg(long)]
+    pub remove: bool,
+}
+
+pub fn edit_image(a: &EditImageArgs, g: &Global) -> Result<(), Fail> {
+    edit_each("edit-image", &a.files, g, |_, doc| {
+        let page = a.page.checked_sub(1).filter(|p| *p < doc.page_count()).ok_or_else(|| Fail::usage(format!("page {} is not in the document ({} pages)", a.page, doc.page_count())))?;
+        let list = reader_ops::edit::page_images::list(doc, page).map_err(Fail::from)?;
+        let image = a.index.checked_sub(1).and_then(|i| list.get(i)).ok_or_else(|| Fail::usage(format!("page {} draws {} images; there's no image {}", a.page, list.len(), a.index)))?;
+        let index = image.index;
+        let mut details = serde_json::json!({"page": a.page, "index": a.index, "object": image.object, "inline": image.inline, "from": image.rect.map(|v| (v * 100.0).round() / 100.0)});
+        match &a.to {
+            Some(to) => {
+                let v = nums(to, "--to")?;
+                let [x, y, w, h] = v[..] else { return Err(Fail::usage(format!("--to `{to}` needs x,y,w,h"))) };
+                let rect = [x, y, x + w, y + h];
+                doc.apply(Op::MovePageImage { page, index, rect }).map_err(Fail::from)?;
+                details["to"] = serde_json::json!(rect);
+            }
+            None => {
+                doc.apply(Op::RemovePageImage { page, index }).map_err(Fail::from)?;
+                details["removed"] = serde_json::json!(true);
+            }
+        }
+        Ok((SaveOptions::default(), details, vec![]))
+    })
+}
+
 fn nums(s: &str, what: &str) -> Result<Vec<f64>, Fail> {
     s.split(',').map(|p| p.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| Fail::usage(format!("{what} `{s}` is not a list of numbers")))
 }

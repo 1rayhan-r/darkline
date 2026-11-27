@@ -113,6 +113,8 @@ pub enum Command {
     Number(cmd::stamp::NumberArgs),
     /// Make a PDF from images (JPEG embedded as is, PNG lossless), one per page.
     ImagesToPdf(cmd::edit::ImagesToPdfArgs),
+    /// Move, resize (--to) or remove (--remove) an image a page draws, given by page and its place among the page's images.
+    EditImage(cmd::edit::EditImageArgs),
     /// EXPERIMENTAL: remove text, image pixels and annotations under areas or search matches, verified by re-extracting.
     Redact(cmd::redact::RedactArgs),
     // Agent
@@ -161,6 +163,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Stamp(a) => cmd::stamp::stamp(a, g),
         Command::Number(a) => cmd::stamp::number(a, g),
         Command::ImagesToPdf(a) => cmd::edit::images_to_pdf(a, g),
+        Command::EditImage(a) => cmd::edit::edit_image(a, g),
         Command::Redact(a) => cmd::redact::run(a, g),
         Command::Commands(a) => meta::commands(a, g),
         Command::Schema(a) => meta::schema(a, g),
