@@ -64,12 +64,17 @@ pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool, 
     let kit = rune_kit::Kit::neutral(dark);
     // Rune draws the window's caption buttons in this row (Windows, frameless Linux).
     let caption_row = cfg!(target_os = "windows") || (cfg!(target_os = "linux") && insets.height > 0.0);
-    let (row_h, row_pad, leading_pad) = match () {
-        _ if caption_row => (TITLEBAR_H, 0.0, 14.0),
+    let (row_pad, leading_pad) = match () {
+        _ if caption_row => (0.0, 14.0),
         // `WindowTitlebar` keeps the lights' own width clear; 74 and 10 more from the edge.
-        _ if insets.leading > 0.0 => (TITLEBAR_H, TOP_ROW_PAD, (LIGHTS_W - insets.leading).max(0.0) + 10.0),
-        _ => (36.0, TOP_ROW_PAD, 8.0),
+        _ if insets.leading > 0.0 => (TOP_ROW_PAD, (LIGHTS_W - insets.leading).max(0.0) + 10.0),
+        // macOS in full screen: the band keeps its height, the lights are gone.
+        _ if cfg!(target_os = "macos") => (TOP_ROW_PAD, 8.0),
+        // Under a native frame (X11, KDE) the tabs sit centred in the band.
+        _ => (0.0, 8.0),
     };
+    // The same height under every frame, so the view below starts where `CHROME_H` says.
+    let row_h = TITLEBAR_H;
     let ids: Vec<String> = s.tabs.iter().map(|t| t.id.to_string()).collect();
     let active = s.tabs.get(s.active).map(|t| t.id.to_string());
     let items = s.tabs.iter().zip(&ids).map(|(tab, id)| {
