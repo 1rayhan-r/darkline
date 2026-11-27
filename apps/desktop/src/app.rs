@@ -344,6 +344,10 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         changed = true;
         s.on_recognised(&recognised);
     }
+    // After the first frame: prepare Vision in the background (once; see ocr::warm_up).
+    if crate::launch::page_shown() {
+        s.ocr.warm_up(s.headless);
+    }
     let title = match s.tab() {
         Some(t) if t.edit.dirty() => format!("{} — Edited — {}", t.title, brand::NAME),
         Some(t) => format!("{} — {}", t.title, brand::NAME),
