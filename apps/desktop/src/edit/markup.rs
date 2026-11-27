@@ -25,6 +25,7 @@ pub enum Tool {
     Ink,
     Rect,
     Arrow,
+    Redact,
 }
 
 /// The six colours: the theme's light scales, since annotations sit on paper in both modes.
@@ -66,6 +67,7 @@ static UNDERLINE: Icon = Icon { name: "markup-underline", view: 16.0, body: r#"<
 static STRIKE: Icon = Icon { name: "markup-strike", view: 16.0, body: r#"<path d="M11 4.5C10.5 3.3 9.4 2.5 8 2.5C6.3 2.5 5 3.6 5 5C5 6.4 6.2 7.2 8 7.6M5 11.5C5.5 12.7 6.6 13.5 8 13.5C9.7 13.5 11 12.4 11 11C11 10.2 10.6 9.6 10 9.2M2.5 8.5H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
 static INK: Icon = Icon { name: "markup-ink", view: 16.0, body: r#"<path d="M2.5 11.5C4 8 5.5 6 7 8C8.5 10 9.5 11 11 8C12 6 13 4.5 13.5 4.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
 static RECT: Icon = Icon { name: "markup-rect", view: 16.0, body: r#"<rect x="2.5" y="3.5" width="11" height="9" rx="0.5" stroke="currentColor"/>"# };
+static REDACT: Icon = Icon { name: "markup-redact", view: 16.0, body: r#"<rect x="2.5" y="4.5" width="11" height="7" rx="0.5" fill="currentColor"/><path d="M2.5 2.5H13.5M2.5 13.5H9.5" stroke="currentColor" stroke-linecap="round"/>"# };
 static UNDO: Icon = Icon { name: "markup-undo", view: 16.0, body: r#"<path d="M5.5 3.5L2.5 6.5L5.5 9.5M2.5 6.5H10C11.93 6.5 13.5 8.07 13.5 10C13.5 11.93 11.93 13.5 10 13.5H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
 static REDO: Icon = Icon { name: "markup-redo", view: 16.0, body: r#"<path d="M10.5 3.5L13.5 6.5L10.5 9.5M13.5 6.5H6C4.07 6.5 2.5 8.07 2.5 10C2.5 11.93 4.07 13.5 6 13.5H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
 
@@ -89,6 +91,8 @@ pub fn toggle(s: &mut App) {
     if !on {
         close_note(s);
         s.edit.mk = State { color: s.edit.mk.color, ..Default::default() };
+        // Marks not applied go with the mode.
+        s.edit.rd = Default::default();
         return;
     }
     // Reading the annotations to pick them needs the editor (opening it changes nothing).
@@ -154,8 +158,10 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .child(tool_button(s, k, Tool::Ink, &INK, "Ink", "markup-ink"))
         .child(tool_button(s, k, Tool::Rect, &RECT, "Rectangle", "markup-rect"))
         .child(tool_button(s, k, Tool::Arrow, &ic::ARROW_UP_RIGHT, "Arrow", "markup-arrow"))
+        .child(tool_button(s, k, Tool::Redact, &REDACT, "Redact", "markup-redact"))
         .child(el().w(6.0))
-        .child(color_popover(s, k).build(k, &mut Vec::new()));
+        .child(color_popover(s, k).build(k, &mut Vec::new()))
+        .children(super::redact::controls(s, k, s.edit.mk.tool == Tool::Redact));
     let history = row()
         .gap(2.0)
         .center_y()
@@ -421,7 +427,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
             }
             true
         }
-        Tool::Ink | Tool::Rect | Tool::Arrow => {
+        Tool::Ink | Tool::Rect | Tool::Arrow | Tool::Redact => {
             match d.phase {
                 Phase::Down => {
                     close_note(s);
@@ -448,6 +454,16 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                     if let Some((page, pts)) = s.edit.mk.drawing.take() {
                         let (a, b) = (pts[0], *pts.last().unwrap_or(&pts[0]));
                         let size = (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
+                        let r = [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])];
+                        if tool == Tool::Redact {
+                            // A drag marks an area; a click on a mark takes it away.
+                            if size > 2.0 {
+                                super::redact::add(s, page, r);
+                            } else {
+                                super::redact::remove_at(s, page, a);
+                            }
+                            return true;
+                        }
                         let shape = match tool {
                             Tool::Ink => Some(Shape::Ink(vec![pts])),
                             Tool::Rect if size > 2.0 => Some(Shape::Square([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])),
@@ -474,7 +490,7 @@ pub fn cursor(s: &App) -> Option<Cursor> {
     }
     match mk.tool {
         Tool::Select | Tool::Highlight | Tool::Underline | Tool::StrikeOut => None,
-        _ => Some(Cursor::Default),
+        _ => Some(Cursor::Crosshair),
     }
 }
 
@@ -482,11 +498,14 @@ pub fn cursor(s: &App) -> Option<Cursor> {
 /// the mode. True when it took the key.
 pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
     let mk = &s.edit.mk;
-    if !mk.on || mk.note_open {
+    if !mk.on || mk.note_open || s.edit.rd.confirm {
         return false;
     }
     match e.key {
         Key::Backspace | Key::Delete if mk.picked.is_some() => delete_picked(s),
+        Key::Backspace | Key::Delete if mk.tool == Tool::Redact => {
+            super::redact::remove_last(s);
+        }
         Key::Escape if mk.color_open => s.edit.mk.color_open = false,
         Key::Escape if mk.picked.is_some() => s.edit.mk.picked = None,
         Key::Escape if mk.tool != Tool::Select => s.edit.mk.tool = Tool::Select,
@@ -506,6 +525,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     let Some(tab) = s.tab() else { return e };
     let Some(sz) = tab.layout.sizes.get(i) else { return e };
     let (w, h) = (sz.w * z, sz.h * z);
+    e = super::redact::overlay(s, i, z, k, e);
     if let Some((p, pts)) = &mk.drawing
         && *p == i
     {
@@ -516,6 +536,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         let shape = match mk.tool {
             Tool::Ink => Drawn::new().stroke(pts.iter().map(zp).collect::<Vec<_>>(), lw, c),
             Tool::Rect => Drawn::new().stroke(vec![a, [b[0], a[1]], b, [a[0], b[1]], a], lw, c),
+            Tool::Redact => Drawn::new().stroke(vec![a, [b[0], a[1]], b, [a[0], b[1]], a], 1.5, crate::chrome::kit(false).c.border_strong),
             _ => {
                 let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
                 let len = (dx * dx + dy * dy).sqrt().max(1e-3);

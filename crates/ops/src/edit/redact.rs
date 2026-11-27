@@ -523,3 +523,103 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
     }
     Ok(report)
 }
+
+
+/// The images drawn under `areas` (pages of `d` as edited, page space), decoded, for
+/// [`super::Op::Redact`] to paint their pixels over. They're found in each page's own file and placed
+/// through the page as it is now (turned or cropped since); an image an earlier redaction already
+/// painted is taken as painted, so painting again keeps what that one removed. Inline images
+/// aren't listed (the redactor removes them).
+pub fn images_under(d: &EditDoc, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<Vec<RedactImage>> {
+    use crate::inspect::{ExtractMode, Inspector, PixelData};
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    let picks = d.picks();
+    let mut inspectors: HashMap<usize, Inspector> = HashMap::new();
+    let mut out: Vec<RedactImage> = Vec::new();
+    let mut seen: HashSet<Ref> = HashSet::new();
+    for (p, rects) in areas {
+        let Some(pick) = picks.get(*p).copied() else { return Err(Error::page(*p, picks.len())) };
+        let src = d.sources[pick.source].clone();
+        if let std::collections::hash_map::Entry::Vacant(e) = inspectors.entry(pick.source) {
+            e.insert(Inspector::open(src.bytes.clone(), None)?);
+        }
+        let insp = &inspectors[&pick.source];
+        // From the file's own page space to the page's as edited.
+        let page_ref = src.page_refs()[pick.page];
+        let was = PageGeom::of(&EditDoc::open(src.clone()), page_ref);
+        let mut now = PageGeom::of(d, page_ref);
+        now.rotate = (now.rotate + pick.rotate).rem_euclid(360) / 90 * 90;
+        let map = now.to_page() * was.to_page().inverse();
+        let none = Mutex::new(HashSet::new());
+        let found = insp.page_images(pick.page, None, &none)?;
+        let mut wanted: HashMap<String, [[f64; 2]; 4]> = HashMap::new();
+        for pl in found.placements.iter().filter(|pl| !pl.image.starts_with("inline")) {
+            let quad = pl.quad.map(|q| {
+                let t = map * Point::new(q[0] as f64, q[1] as f64);
+                [t.x, t.y]
+            });
+            let (xs, ys) = (quad.map(|q| q[0]), quad.map(|q| q[1]));
+            let b = [xs.iter().copied().fold(f64::INFINITY, f64::min), ys.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max), ys.iter().copied().fold(f64::NEG_INFINITY, f64::max)];
+            if rects.iter().any(|r| b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]) {
+                wanted.insert(pl.image.clone(), quad);
+            }
+        }
+        if wanted.is_empty() {
+            continue;
+        }
+        let id_ref = |id: &str| -> Option<Ref> {
+            let (n, g) = id.split_once(' ')?;
+            Some(Ref { src: pick.source as u16, num: n.parse().ok()?, gn: g.parse().ok()? })
+        };
+        // Painted by an earlier redaction: its pixels as they are now (8-bit gray or RGB).
+        let mut fresh = HashSet::new();
+        for (id, quad) in &wanted {
+            let Some(r) = id_ref(id) else { continue };
+            if !seen.insert(r) {
+                continue;
+            }
+            match d.st.objs.get(&r) {
+                Some(Obj::Stream(s)) => {
+                    let (Some(w), Some(h)) = (s.dict.get(b"Width").and_then(|x| x.as_f64()), s.dict.get(b"Height").and_then(|x| x.as_f64())) else { continue };
+                    let channels = if s.dict.name(b"ColorSpace") == Some(b"DeviceGray") { 1 } else { 3 };
+                    if let Some(data) = d.stream_decoded(s).filter(|x| x.len() == w as usize * h as usize * channels as usize) {
+                        out.push(RedactImage { image: r, width: w as u32, height: h as u32, channels, data, quad: *quad });
+                    }
+                }
+                _ => {
+                    fresh.insert(id.clone());
+                }
+            }
+        }
+        if fresh.is_empty() {
+            continue;
+        }
+        let skip: HashSet<String> = found.images.iter().map(|i| i.id.clone()).filter(|i| !fresh.contains(i)).collect();
+        for (id, px) in insp.page_images(pick.page, Some(ExtractMode::Decoded), &Mutex::new(skip))?.pixels {
+            let (Some(r), Some(quad), PixelData::Raw { width, height, channels, data }) = (id_ref(&id), wanted.get(&id), px) else { continue };
+            out.push(RedactImage { image: r, width, height, channels, data, quad: *quad });
+        }
+    }
+    Ok(out)
+}
+
+/// Re-extraction: the characters of `doc` (the redacted document) whose centres fall in an area,
+/// whitespace left out: how many, and the first few. Zero proves the text under the areas is gone.
+pub fn leftover(doc: &reader_core::Document, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<(usize, String)> {
+    let (mut n, mut sample) = (0usize, String::new());
+    for (p, rects) in areas {
+        let tp = doc.text_page(*p)?;
+        for c in tp.chars.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()) {
+            let m = c.quad.bbox().center();
+            let (x, y) = (m.x as f64, m.y as f64);
+            if rects.iter().any(|a| x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3]) {
+                n += 1;
+                if sample.chars().count() < 40 {
+                    sample.push(c.c);
+                }
+            }
+        }
+    }
+    Ok((n, sample))
+}

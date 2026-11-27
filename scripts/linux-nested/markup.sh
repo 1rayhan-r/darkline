@@ -69,5 +69,29 @@ shot reopened
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
 grep -q 'first page visible' "$W/app2.log" && ok "the saved file reopens with its annotations ($OUT/reopened.png)" || fail "reopen"
 
+# Redaction: the Redact tool marks an area over the text, Apply Redactions asks (a danger button),
+# the result is checked by extracting the text again; Save rewrites the file, checked again.
+cp corpus/attention.pdf "$W/red.pdf"
+env RUNE_DIRS_ROOT="$W/dirs3" READER_TRACE=1 "$APP" "$W/red.pdf" > "$W/app3.log" 2>&1 & pid=$!
+sleep 4
+click 1222 72
+click 268 112
+drag 200 320 1100 520
+sleep 1
+shot redact-marked
+click 561 112
+sleep 1
+shot redact-confirm
+click 777 442
+sleep 2
+shot redacted
+grep -q 'redacted 1 areas: .*glyphs_removed: [1-9]' "$W/app3.log" && ok "marked, confirmed and applied, the text gone on re-extraction ($OUT/redacted.png)" || fail "redaction"
+python3 -I $HERE/rd.py alt F4 >/dev/null 2>&1
+sleep 2
+click 806 422
+for _ in $(seq 100); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
+kill $pid 2>/dev/null; wait $pid 2>/dev/null
+grep -q 'saved .*red.pdf (rewrite' "$W/app3.log" && qpdf --check "$W/red.pdf" >/dev/null 2>&1 && ok "saved as a checked rewrite; qpdf --check" || fail "redacted save"
+
 $HERE/stop.sh
 cp "$W"/app*.log "$OUT"/ 2>/dev/null; rm -rf "$W"

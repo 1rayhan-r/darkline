@@ -53,6 +53,7 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
 - `scripts/linux-nested/markup.sh [scale]`: markup the same way: the Markup button, a highlight
   dragged over text, a rectangle, ink, an arrow and a note drawn, the rectangle picked and moved,
   Save from the question closing asks, the annotations read back by the CLI, `qpdf --check`, the
-  file reopened; screenshots in `out/markup/`.
+  file reopened; then a redaction marked with the Redact tool, confirmed and applied, and saved as
+  a checked rewrite; screenshots in `out/markup/`.
 - `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
   readers) run on Linux.
