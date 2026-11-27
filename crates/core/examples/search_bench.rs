@@ -35,7 +35,8 @@ struct Run {
 
 fn run(doc: &Document, q: &str, opts: SearchOptions, start: usize, build: bool) -> Run {
     let query = Query::new(q, opts).unwrap();
-    let req = FindRequest { start, order: SearchOrder::Forward, build_index: build, ..FindRequest::new(query) };
+    let threads = std::env::var("SEARCH_THREADS").ok().and_then(|t| t.parse().ok()).unwrap_or(0);
+    let req = FindRequest { start, order: SearchOrder::Forward, build_index: build, threads, ..FindRequest::new(query) };
     let t0 = Instant::now();
     let mut first = None;
     let s = doc
@@ -119,7 +120,31 @@ fn main() {
         rss_mb(),
         rss_mb() - rss0
     );
-    println!("after malloc_trim: heap in use {:.0} MB, RSS {:.0} MB", heap_mb(), rss_mb());
+    let t = Instant::now();
+    let heap = heap_mb();
+    println!("after malloc_trim ({} ms): heap in use {:.0} MB, RSS {:.0} MB", ms(t.elapsed()), heap, rss_mb());
+    let file = std::env::temp_dir().join("search_bench.idx");
+    let t = Instant::now();
+    let saved = doc.save_text_index(&file).unwrap();
+    println!("save: {saved} pages in {} ms, {:.1} MB on disk", ms(t.elapsed()), std::fs::metadata(&file).unwrap().len() as f64 / 1048576.0);
+    {
+        let t = Instant::now();
+        let d = Document::open(path).unwrap();
+        let opened = t.elapsed();
+        let loaded = d.load_text_index(&file).unwrap();
+        let load = t.elapsed();
+        let r = run(&d, &queries[0], SearchOptions::default(), start, false);
+        println!(
+            "reopen: open {} ms + load {loaded} pages {} ms, then {:?} first hit {} ms, all {} ms ({} pages interpreted)",
+            ms(opened),
+            ms(load - opened),
+            queries[0],
+            r.first.map_or("-".into(), ms),
+            ms(r.total),
+            r.extracted
+        );
+    }
+    let _ = std::fs::remove_file(&file);
 
     // Warm.
     let mut all = queries.clone();

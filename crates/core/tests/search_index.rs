@@ -191,3 +191,32 @@ fn caller_can_stop_after_the_first_page() {
     .unwrap();
     assert_eq!(pages, 1);
 }
+
+#[test]
+fn saved_index_loads_for_the_same_file_only() {
+    let (Some(doc), Some(other)) = (open("progit.pdf"), open("attention.pdf")) else { return };
+    let want = find_all(&doc, &req("branch", SearchOptions::default()));
+    let file = std::env::temp_dir().join(format!("search-index-test-{}.idx", std::process::id()));
+    assert_eq!(doc.save_text_index(&file).unwrap(), doc.page_count());
+    let again = open("progit.pdf").unwrap();
+    assert_eq!(again.load_text_index(&file).unwrap(), doc.page_count());
+    let mut extracted = usize::MAX;
+    let got = {
+        let mut v = Vec::new();
+        let s = again
+            .find(&req("branch", SearchOptions::default()), &CancelToken::new(), |e| {
+                if let FindEvent::Page(p) = e {
+                    v.push(p);
+                }
+                true
+            })
+            .unwrap();
+        extracted = extracted.min(s.pages_extracted);
+        v
+    };
+    assert_eq!(got, want);
+    assert_eq!(extracted, 0, "all pages came from the saved index");
+    assert_eq!(other.load_text_index(&file).unwrap(), 0, "another file's index is ignored");
+    let _ = std::fs::remove_file(&file);
+}
+

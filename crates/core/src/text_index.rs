@@ -20,7 +20,7 @@ use crate::error::{Error, Result};
 use crate::render::CancelToken;
 use crate::search::{PageText, Query, Scratch, TextMatch, pages_from, pages_outward};
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -150,6 +150,10 @@ fn set(b: &[AtomicU64], i: usize) {
 
 pub(crate) struct TextIndex {
     pages: Box<[Mutex<Option<Arc<PageText>>>]>,
+    /// Text length + 1 per indexed page (0: not indexed), to plan chunks without locking.
+    lens: Box<[AtomicU32]>,
+    /// Pages a search or the build is extracting or has extracted, so the build skips them.
+    claimed: Box<[AtomicU64]>,
     bytes: AtomicUsize,
     indexed: AtomicUsize,
     budget: AtomicUsize,
@@ -166,6 +170,8 @@ impl TextIndex {
     pub fn new(pages: usize) -> Self {
         Self {
             pages: (0..pages).map(|_| Mutex::new(None)).collect(),
+            lens: (0..pages).map(|_| AtomicU32::new(0)).collect(),
+            claimed: bits(pages),
             bytes: AtomicUsize::new(0),
             indexed: AtomicUsize::new(0),
             budget: AtomicUsize::new(DEFAULT.load(Ordering::Relaxed)),
@@ -202,6 +208,11 @@ impl TextIndex {
                     self.indexed.fetch_sub(1, Ordering::Relaxed);
                 }
             }
+            for (i, l) in self.lens.iter().enumerate() {
+                if self.pages[i].lock().unwrap().is_none() {
+                    l.store(0, Ordering::Relaxed);
+                }
+            }
             self.full.store(true, Ordering::Relaxed);
         }
     }
@@ -220,6 +231,7 @@ impl TextIndex {
             return;
         }
         let mut slot = self.pages[page].lock().unwrap();
+        self.lens[page].store(pt.text.len() as u32 + 1, Ordering::Relaxed);
         if let Some(old) = slot.replace(pt) {
             self.bytes.fetch_sub(old.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
         } else {
@@ -235,6 +247,10 @@ impl TextIndex {
             self.bytes.fetch_sub(old.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
             self.indexed.fetch_sub(1, Ordering::Relaxed);
         }
+        if page < self.lens.len() {
+            self.lens[page].store(0, Ordering::Relaxed);
+            self.claimed[page / 64].fetch_and(!(1 << (page % 64)), Ordering::Relaxed);
+        }
         self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -244,6 +260,7 @@ impl TextIndex {
             return Ok((pt, false));
         }
         let epoch = self.generation.load(Ordering::Relaxed);
+        set(&self.claimed, page);
         let tp = doc.text_page_transient(page)?;
         let pt = Arc::new(PageText::build(&tp));
         // Skip the insert if the page changed while it was being extracted.
@@ -306,9 +323,9 @@ impl TextIndex {
         let mut cost = 0;
         let mut begin = 0;
         for (i, &p) in order.iter().enumerate() {
-            cost += match self.page(p as usize) {
-                Some(pt) => 1 + pt.text.len() / 1024,
-                None => 64,
+            cost += match self.lens[p as usize].load(Ordering::Relaxed) {
+                0 => 64,
+                len => 1 + len as usize / 1024,
             };
             if cost >= 64 {
                 chunks.push(begin..i + 1);
@@ -429,7 +446,12 @@ impl TextIndex {
         if !stopped_by_caller {
             on(FindEvent::Progress(progress));
         }
-        Ok(FindSummary { progress, pages_skipped: skipped, pages_extracted: extracted.into_inner(), elapsed: t0.elapsed() })
+        let extracted = extracted.into_inner();
+        let elapsed = t0.elapsed();
+        if extracted >= 256 {
+            release_memory();
+        }
+        Ok(FindSummary { progress, pages_skipped: skipped, pages_extracted: extracted, elapsed })
     }
 
     /// Start indexing the rest of the document in the background, outward from `start`, on
@@ -461,17 +483,94 @@ impl TextIndex {
                         if cancel.is_cancelled() || index.full.load(Ordering::Relaxed) {
                             break 'work;
                         }
-                        if index.page(p as usize).is_none() {
+                        if !get(&index.claimed, p as usize) {
                             let _ = index.page_text(&doc, p as usize);
                         }
                     }
                 }
-                building.fetch_sub(1, Ordering::Relaxed);
+                if building.fetch_sub(1, Ordering::Relaxed) == 1 {
+                    release_memory();
+                }
             });
             if spawned.is_err() {
                 self.building.fetch_sub(1, Ordering::Relaxed);
             }
         }
+    }
+}
+
+const MAGIC: &[u8; 8] = b"RDTXIDX";
+
+impl TextIndex {
+    /// The index as bytes for `save`: magic, `key`, page count, then per page its text length
+    /// (`u32::MAX`: not indexed), case-exception length, flags, text and exceptions.
+    pub fn to_bytes(&self, key: u64) -> (Vec<u8>, usize) {
+        let mut out = Vec::with_capacity(self.bytes.load(Ordering::Relaxed) + 64);
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&key.to_le_bytes());
+        out.extend_from_slice(&(self.pages.len() as u32).to_le_bytes());
+        let mut saved = 0;
+        for slot in self.pages.iter() {
+            match slot.lock().unwrap().clone().filter(|pt| !pt.ocr) {
+                Some(pt) => {
+                    out.extend_from_slice(&(pt.text.len() as u32).to_le_bytes());
+                    out.extend_from_slice(&(pt.case.len() as u32).to_le_bytes());
+                    out.push(pt.marks as u8);
+                    out.extend_from_slice(pt.text.as_bytes());
+                    out.extend_from_slice(&pt.case);
+                    saved += 1;
+                }
+                None => out.extend_from_slice(&u32::MAX.to_le_bytes()),
+            }
+        }
+        (out, saved)
+    }
+
+    /// Load pages from `to_bytes` output written for the same `key` (other data is ignored).
+    /// Pages already indexed stay; the budget applies. Returns the pages loaded.
+    pub fn load_bytes(&self, b: &[u8], key: u64) -> usize {
+        let n = self.pages.len();
+        if b.len() < 20 || &b[..8] != MAGIC || b[8..16] != key.to_le_bytes() || b[16..20] != (n as u32).to_le_bytes() {
+            return 0;
+        }
+        let u32_at = |i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes(s.try_into().unwrap()));
+        let epoch = self.generation.load(Ordering::Relaxed);
+        let (mut i, mut loaded) = (20, 0);
+        for page in 0..n {
+            let Some(tl) = u32_at(i) else { break };
+            i += 4;
+            if tl == u32::MAX {
+                continue;
+            }
+            let (Some(cl), Some(&marks)) = (u32_at(i), b.get(i + 4)) else { break };
+            i += 5;
+            let (tl, cl) = (tl as usize, cl as usize);
+            let (Some(text), Some(case)) = (b.get(i..i + tl), b.get(i + tl..i + tl + cl)) else { break };
+            i += tl + cl;
+            let Ok(text) = std::str::from_utf8(text) else { break };
+            if self.page(page).is_some() || self.generation.load(Ordering::Relaxed) != epoch {
+                continue;
+            }
+            set(&self.claimed, page);
+            self.insert(page, Arc::new(PageText { text: text.into(), case: case.into(), marks: marks != 0, ocr: false }));
+            loaded += 1;
+            if self.full.load(Ordering::Relaxed) {
+                break;
+            }
+        }
+        loaded
+    }
+}
+
+/// Hand memory freed by a pass over many pages back to the system. glibc keeps it in per-thread
+/// arenas otherwise: after interpreting the 17,150-page Arm manual on 16 threads the process
+/// held ~150 MB more than it used; trimming takes ~5 ms. Other allocators return it themselves.
+fn release_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[allow(unsafe_code)]
+    // SAFETY: glibc call without pointers.
+    unsafe {
+        libc::malloc_trim(0);
     }
 }
 

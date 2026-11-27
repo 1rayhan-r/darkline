@@ -413,6 +413,38 @@ impl Document {
         self.inner.index.stop_build();
     }
 
+    /// A key for this file's content (size and a hash of its first and last 64 KiB), for caches
+    /// that outlive the process. 0 when the engine doesn't hold the bytes.
+    pub fn content_key(&self) -> u64 {
+        use std::hash::Hasher;
+        let Some(b) = self.inner.backend.bytes() else { return 0 };
+        let mut h = rustc_hash::FxHasher::default();
+        h.write_usize(b.len());
+        h.write_usize(self.page_count());
+        h.write(&b[..b.len().min(64 << 10)]);
+        h.write(&b[b.len().saturating_sub(64 << 10)..]);
+        h.finish()
+    }
+
+    /// Write the text index to `path` (pages from the PDF's own text; OCR'd pages are left out)
+    /// so a later session can `load_text_index` instead of interpreting every page again.
+    /// Returns the pages written.
+    pub fn save_text_index(&self, path: impl AsRef<Path>) -> Result<usize> {
+        let path = path.as_ref();
+        let (bytes, saved) = self.inner.index.to_bytes(self.content_key());
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        Ok(saved)
+    }
+
+    /// Load a text index `save_text_index` wrote for this same file. A file written for other
+    /// content, or damaged, loads nothing (returns 0). Returns the pages loaded.
+    pub fn load_text_index(&self, path: impl AsRef<Path>) -> Result<usize> {
+        let path = path.as_ref();
+        let bytes = std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        Ok(self.inner.index.load_bytes(&bytes, self.content_key()))
+    }
+
     pub fn text_index_stats(&self) -> TextIndexStats {
         self.inner.index.stats()
     }
@@ -422,8 +454,10 @@ impl Document {
         self.inner.index.set_budget(bytes);
     }
 
-    /// Search `pages` in order on this thread, calling `on_hit` per page with its hits; stops
-    /// early when `cancel` is set or `on_hit` returns false. `find` is the fast way.
+    /// Search `pages` in order, calling `on_hit` (on this thread, in page order) for each page
+    /// with hits, rectangles included; stops early when `cancel` is set or `on_hit` returns
+    /// false. Runs on `find` (parallel, indexed); `find` with `resolve_matches` for the pages
+    /// on screen avoids computing rectangles for every hit.
     pub fn search(
         &self,
         query: &str,
@@ -432,21 +466,20 @@ impl Document {
         cancel: &CancelToken,
         mut on_hit: impl FnMut(usize, Vec<SearchHit>) -> bool,
     ) -> Result<()> {
-        for p in pages {
-            if cancel.is_cancelled() {
-                return Err(Error::cancelled());
-            }
-            let cached = self.inner.text.lock().unwrap().pages.get(&p).map(|(t, _)| t.clone());
-            // Don't flood the text cache with every page of a long search.
-            let tp = match cached {
-                Some(t) => t,
-                None => Arc::new(self.build(p)?.0),
-            };
-            if !on_hit(p, tp.find(query, opts)) {
-                break;
-            }
-        }
-        Ok(())
+        let Ok(query) = Query::new(query, opts) else { return Ok(()) };
+        let req = FindRequest { pages: Some(pages.into_iter().collect()), max_matches: usize::MAX, ..FindRequest::new(query) };
+        let mut failed = None;
+        self.find(&req, cancel, |e| match e {
+            FindEvent::Page(pm) => match self.text_page_transient(pm.page) {
+                Ok(tp) => on_hit(pm.page, tp.hits_for(&pm.matches)),
+                Err(e) => {
+                    failed = Some(e);
+                    false
+                }
+            },
+            FindEvent::Progress(_) => true,
+        })?;
+        failed.map_or(Ok(()), Err)
     }
 
     /// The text a selection covers, pages joined by a newline.

@@ -155,6 +155,10 @@ impl Backend for HayroBackend {
     fn rasterizer(&self) -> &dyn Rasterizer {
         self
     }
+
+    fn bytes(&self) -> Option<&[u8]> {
+        Some(self.pdf.data().as_ref())
+    }
 }
 
 impl Rasterizer for HayroBackend {

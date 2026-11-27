@@ -81,6 +81,10 @@ pub trait Backend: Send + Sync {
     fn content(&self, page: usize) -> Result<PageContent>;
     /// The rasteriser for this document.
     fn rasterizer(&self) -> &dyn Rasterizer;
+    /// The file's bytes, when the engine holds them (to recognise the file, e.g. for caches).
+    fn bytes(&self) -> Option<&[u8]> {
+        None
+    }
 }
 
 /// The pixel half of an engine: rasterise a page region on the CPU.
