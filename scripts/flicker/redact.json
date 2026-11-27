@@ -1,0 +1,1 @@
+{"events":[{"t":2,"type":"key","name":"a","cmd":true,"shift":true},{"t":2.8,"type":"click","x":313,"y":104},{"t":3.3,"type":"drag","x":415,"y":412,"dx":350,"dy":30,"dur":0.3},{"t":4.2,"type":"click","x":636,"y":104},{"t":5.2,"type":"click","x":727,"y":488}]}

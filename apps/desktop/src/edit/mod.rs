@@ -357,6 +357,9 @@ fn show(s: &mut App, i: usize) {
     if let Some(old) = old {
         let (o, n) = (old.id(), doc.id());
         s.renderer.replace_doc(o, n, &pairs);
+        if let Some(g) = &s.gpu {
+            g.replace_doc(o, n, &pairs, &redrawn);
+        }
         let to: HashMap<usize, Vec<usize>> = pairs.iter().fold(HashMap::new(), |mut m, &(a, b)| {
             m.entry(a).or_default().push(b);
             m
@@ -644,6 +647,9 @@ fn reopen(s: &mut App, i: usize, path: PathBuf) {
         let pairs: Vec<(usize, usize)> = (0..n).map(|p| (p, p)).collect();
         let (o, nid) = (old.id(), doc.id());
         s.renderer.replace_doc(o, nid, &pairs);
+        if let Some(g) = &s.gpu {
+            g.replace_doc(o, nid, &pairs, &Default::default());
+        }
         for map in [&mut s.tiles, &mut s.edit.thumbs] {
             let moved: Vec<(TileKey, Shown)> = map.extract_if(|k, _| k.doc == o).collect();
             map.extend(moved.into_iter().map(|(k, sh)| (TileKey { doc: nid, ..k }, sh)));

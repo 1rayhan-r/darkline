@@ -108,7 +108,7 @@ mod imp {
     const CPU_FOR_NOW: u8 = 1;
     const READY: u8 = 2;
 
-    #[derive(Default)]
+    #[derive(Clone, Default)]
     struct Entry {
         scene: Option<Arc<PageScene>>,
         /// The scale asked for last (built or not).
@@ -116,6 +116,9 @@ mod imp {
         /// The page has no list: the CPU draws it.
         cpu_only: bool,
         tick: u64,
+        /// The page changed (an edit) since `scene` was built: it's still drawn, so the page never
+        /// goes blank, until the rebuilt scene replaces it.
+        stale: bool,
     }
 
     struct Job {
@@ -205,7 +208,7 @@ mod imp {
                 let building = st.building.contains(&(id, page, scale.to_bits()));
                 let e = st.map.entry((id, page)).or_default();
                 e.tick = tick;
-                if e.cpu_only || building || (e.wanted == scale && e.scene.as_ref().is_some_and(|s| s.scale() == scale)) {
+                if e.cpu_only || building || (!e.stale && e.wanted == scale && e.scene.as_ref().is_some_and(|s| s.scale() == scale)) {
                     continue;
                 }
                 e.wanted = scale;
@@ -228,6 +231,41 @@ mod imp {
 
         /// The page's scene, when the GPU draws it. Before the first frame decides (`UNDECIDED`)
         /// pages already get their slot, so that frame can draw them once its pipelines are in.
+        /// The tab's document changed (an edit, or the file reopened after a save): pages `pairs`
+        /// (old page, new page) kept their content, so their scenes move to the new document and
+        /// aren't built again; pages `redrawn` changed in place and keep drawing their old scene
+        /// until the rebuilt one lands, swapped in one frame. The old document keeps its scenes
+        /// (an undo comes back to it), until the least recently wanted go past `KEEP`.
+        pub fn replace_doc(&self, old: u64, new: u64, pairs: &[(usize, usize)], redrawn: &HashSet<usize>) {
+            let (lock, cv) = &*self.shared;
+            let mut st = lock.lock().unwrap();
+            let olds: HashMap<usize, Entry> = st.map.iter().filter(|((d, _), _)| *d == old).map(|((_, p), e)| (*p, e.clone())).collect();
+            for &(p, j) in pairs {
+                if let Some(e) = olds.get(&p) {
+                    st.map.insert((new, j), e.clone());
+                }
+            }
+            for &j in redrawn {
+                match olds.get(&j) {
+                    // A page the CPU draws (no display list) stays the CPU's: its old tiles stay up
+                    // until the new ones land, as with the GPU off.
+                    Some(e) if e.cpu_only => {
+                        st.map.entry((new, j)).or_insert(Entry { scene: None, ..e.clone() });
+                    }
+                    Some(e) if e.scene.is_some() => {
+                        st.map.entry((new, j)).or_insert(Entry { stale: true, ..e.clone() });
+                    }
+                    _ => {}
+                }
+            }
+            st.queue.retain(|j| j.doc.id() != old);
+            if st.failed.remove(&old) {
+                st.failed.insert(new);
+            }
+            drop(st);
+            cv.notify_all();
+        }
+
         /// Drop a closed document's scenes and queued builds, and wake the builders to let go of
         /// its render caches.
         pub fn forget(&self, doc: u64) {
@@ -334,8 +372,11 @@ mod imp {
                 if let Some(e) = st.map.get_mut(&(id, job.page)) {
                     match scene {
                         Some(s) => e.scene = Some(s),
+                        // A changed page the GPU can't draw any more: CPU tiles, not its old scene.
+                        None if e.stale => (e.cpu_only, e.scene) = (true, None),
                         None => e.cpu_only = true,
                     }
+                    e.stale = false;
                 }
                 st.waker.clone()
             };
@@ -677,6 +718,7 @@ mod imp {
         }
         pub fn want(&self, _doc: &Document, _pages: impl IntoIterator<Item = usize>, _scale: f32) {}
         pub fn forget(&self, _doc: u64) {}
+        pub fn replace_doc(&self, _old: u64, _new: u64, _pairs: &[(usize, usize)], _redrawn: &std::collections::HashSet<usize>) {}
         pub fn draws(&self, _doc: u64, _page: usize) -> bool {
             false
         }

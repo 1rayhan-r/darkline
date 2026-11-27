@@ -550,6 +550,18 @@ pages we can't release one by one; the periodic release bounds it.
 - **An incremental save with nothing changed appends nothing.** It used to append an empty
   cross-reference section, which made the file invalid (⌘S on an untouched document in markup
   mode); the app also skips writing a tab with no unsaved changes.
+- **An edit never blanks a page.** Every edit gives the tab a new `Document`, and the GPU's page
+  scenes were keyed by document, so after an edit no page had a scene until it was built again:
+  a frame or two of white pages (seen frame by frame in real windows: highlights, undo and redo,
+  form fields, text edits, moving images, redactions, scans, soft-mask pages). `Scenes::replace_doc`
+  now does what the CPU tiles already did: pages the edit didn't touch keep their scenes under
+  the new document (no rebuild), a changed page keeps drawing its old scene until the rebuilt one
+  replaces it in one frame (the compositor waits for the GPU on a new scene), and a page the CPU
+  draws stays the CPU's, with its old tiles up until the new ones land. The old document keeps
+  its scenes, so an undo, which goes back to it, draws at once (4 ms, not 32 ms with a rebuild);
+  that costs memory until they age out of the 24 kept: 184 MB against 173 MB after twelve rounds
+  of highlight, undo and redo on attention.pdf. Speed first. `scripts/flicker-check.sh` records a
+  real window frame by frame and flags blank or blurred frames (scenarios in `scripts/flicker/`).
 ## Printing: a print-ready PDF, the system's own print path and dialog
 
 Research and the reasons: `pdf-reader-research/printing.md` (2026-11-27). The core makes one
