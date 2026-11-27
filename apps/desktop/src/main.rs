@@ -183,6 +183,8 @@ fn main() {
             for t in s.tabs.iter().filter(|t| t.edit.untitled) {
                 edit::image_pages::forget(&t.path);
             }
+            // The process may end inside Rune's quit (macOS): no GPU build may outlive it.
+            gpu::settle();
             reader_log::flush();
         })
         .on_window(print::on_window)
@@ -205,6 +207,8 @@ fn main() {
     // To put the user's changed shortcuts in the menu bar (`menu::refresh`).
     menu::set_handle(app.handle());
     app.run();
+    // A run that returns (headless, and Linux windows) exits next: no GPU build may outlive it.
+    gpu::settle();
 }
 #[cfg(test)]
 mod tests {
