@@ -62,6 +62,11 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
   Fit Width, Fit Page and 50–400%), zoom in, and Find. With no tab open there is no toolbar. Ghost icon buttons, muted
   until hovered, as OpenCode's titlebar buttons. Fit Width and Fit Page live in the zoom's menu
   and the View menu rather than as two more buttons.
+- **Buttons don't take focus from a click**, as on macOS: every button in the chrome (the
+  toolbar's, the find card's, the markup row's, `+`) is built with
+  `preserve_focus_on_press(true)`, so after a click Space still pages and pans and a field
+  keeps its caret. Tab still reaches them as the system's keyboard navigation setting asks
+  (Rune follows it).
 - **Sidebar (outline):** rune-kit's `Sidebar` with `SidebarRow`s on `bg_deep`, beside the frame
   as OpenCode's sidebar sits beside its session. Rows indent by depth and show their page at the
   end; the entry the reader is in (the last one at or before the current page) is selected.
@@ -130,6 +135,27 @@ keeps reading the default: nothing about editing shows until it's asked for.
   annotations and the cursor over the pages each call into `edit::markup`. Everything else
   stays in its own module, so the branches meet in those few lines.
 
+## Moving around the pages
+
+As Preview, Acrobat and Chrome's viewer do, on both axes whenever the pages are wider or taller
+than the view (pages narrower than the view stay centred and don't move sideways):
+
+- **Trackpad:** two fingers pan freely, with the system's momentum; past an edge the view pulls
+  against a rubber band (UIScrollView's curve) and springs back when the fingers lift or the
+  coast ends. The pull lives only in the live offset, so it costs no layout and no tiles.
+- **Mouse:** the wheel scrolls down, Shift+wheel and a tilt or horizontal wheel sideways.
+- **Hand:** hold Space and drag, or drag with the middle button; the cursor is Rune's open hand
+  while Space is held and the closed hand while panning. Space pages when it's let go without a
+  drag. A plain drag still selects text, and a markup drawing tool keeps Space-drag for
+  drawing. No hand-tool mode.
+- **Keys:** the arrows scroll both axes; Space, Page Up/Down, Home and End page.
+- **Zoom** keeps the point under the pointer still (pinch, ⌘+wheel) or the view's centre (⌘+,
+  ⌘−, the zoom menu), on both axes.
+- **Scroll bars:** two thin overlay thumbs (`text_faint` at 80% with a light edge, as the system's read over any
+  page; 6 pt, inset 2 pt), shown while
+  scrolling and faded after, or always when the system says so. They follow live values, so
+  scrolling never rebuilds the view. They don't take drags.
+
 ## Menus and context menus
 
 The native menu bar (macOS; Rune has none elsewhere), every item `keys_first`, so the window's
@@ -196,6 +222,13 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
 - **Reordering several items at once.** `Reorder` works only through `SidebarRow` and moves one
   row; page thumbnails move a whole selection, so the editor drags them itself. A multi-item
   `Reorder` for any element would replace that drag.
+- **Scroll bars for an app's own camera.** rune-kit's `ScrollBar` follows only a Rune scroll
+  view (`El::scroll`); the pages are a camera the app moves (`live_offset`), so the viewer draws
+  display-only thumbs. A `ScrollBar` fed the offset, content and view sizes as live values,
+  with its drag and track presses, would replace them.
+- **Buttons that leave focus alone on a click.** `Button` and `IconButton` take keyboard focus
+  when clicked; macOS buttons don't. The app adds `El::preserve_focus_on_press(true)` to each
+  built button; a builder option, or that as the kit's default on macOS, would do it once.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
 - **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
   `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.

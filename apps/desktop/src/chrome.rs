@@ -102,7 +102,7 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         .shortcut(shortcut("T"))
         .on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx))
         .build(k)
-        .key("new-tab");
+        .key("new-tab").preserve_focus_on_press(true);
     let words = TabWords { busy: "Opening", failed: "Couldn't open", unread: "Edited", ..TabWords::default() };
     let strip = TabStrip::new(STRIP, TabOrientation::Horizontal)
         .tabs(items)
@@ -169,6 +169,11 @@ fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
 }
 
 /// A toolbar button: OpenCode's ghost-muted 28 pt square, its shortcut in the tooltip.
+///
+/// Every button in the window's chrome is built with `preserve_focus_on_press(true)`: as on
+/// macOS, a click doesn't move keyboard focus to it (so Space still pages and pans, and a find
+/// field keeps its caret), while Tab still reaches it as the system's keyboard navigation setting
+/// asks (Rune follows it).
 fn tool(glyph: &'static Icon, help: &str, keys: String) -> IconButton {
     IconButton::new(glyph).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(help.to_string()).shortcut(keys)
 }
@@ -206,7 +211,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                 .expanded(s.sidebar)
                 .on_press(crate::edit::toggle_sidebar)
                 .build(k)
-                .key("sidebar"),
+                .key("sidebar").preserve_focus_on_press(true),
         );
         let n = tab.layout.len();
         if s.goto_open {
@@ -242,12 +247,12 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .shortcut(shortcut_alt("G"))
                     .on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx))
                     .build(k)
-                    .key("page"),
+                    .key("page").preserve_focus_on_press(true),
             );
         }
         let pct = format!("{:.0}%", tab.zoom() * 100.0);
         trail = trail
-            .child(tool(&ic::MINUS, "Zoom out", shortcut("−")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out"))
+            .child(tool(&ic::MINUS, "Zoom out", shortcut("−")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true))
             .child(
                 Button::new(pct.clone())
                     .variant(ButtonVariant::GhostMuted)
@@ -256,10 +261,10 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .help("Zoom")
                     .on_press_tx(|s: &mut App, tx: &mut Tx| zoom_menu(s, tx))
                     .build(k)
-                    .key("zoom")
+                    .key("zoom").preserve_focus_on_press(true)
                     .min_w(56.0),
             )
-            .child(tool(&ic::PLUS, "Zoom in", shortcut("+")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in"))
+            .child(tool(&ic::PLUS, "Zoom in", shortcut("+")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true))
             .child(el().w(6.0))
             .child(crate::edit::markup::button(s, k))
             .child(
@@ -273,7 +278,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                         }
                     })
                     .build(k)
-                    .key("find"),
+                    .key("find").preserve_focus_on_press(true),
             );
     }
     col()
@@ -360,7 +365,10 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .single_line()
         .placeholder("Find".to_string(), c.text_faint)
         .w(176.0)
+        // The kit's 20 pt line centred in the box, so the text shares the card's centre line
+        // with the icon, the count and the buttons.
         .h(24.0)
+        .py(2.0)
         .color(c.text_base)
         .caret(c.text_base, k.selection())
         .on_edit(|s: &mut App| &mut s.search_edit)
@@ -395,15 +403,15 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .child(icon(&ic::MAGNIFYING_GLASS, 14.0).color(c.icon_muted))
         .child(input)
         .child(row().key("find-count").w(80.0).justify_end().child(text(count).font(k.ty.small.features(TNUM)).color(c.text_faint).truncate()))
-        .child(step(&CHEVRON_UP, "Previous match", format!("⇧{}", shortcut("G")), false).key("find-prev"))
-        .child(step(&ic::CHEVRON_DOWN, "Next match", shortcut("G"), true).key("find-next"))
+        .child(step(&CHEVRON_UP, "Previous match", format!("⇧{}", shortcut("G")), false).key("find-prev").preserve_focus_on_press(true))
+        .child(step(&ic::CHEVRON_DOWN, "Next match", shortcut("G"), true).key("find-next").preserve_focus_on_press(true))
         .child(
             IconButton::new(&ic::XMARK_SMALL)
                 .variant(IconButtonVariant::GhostMuted)
                 .help("Close")
                 .on_press(crate::keys::close_search)
                 .build(k)
-                .key("find-close"),
+                .key("find-close").preserve_focus_on_press(true),
         );
     Some(k.elevate(bar, &k.elevation.floating))
 }

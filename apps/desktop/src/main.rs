@@ -49,6 +49,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
             s.drop_hover = over;
         })
         .accepts_extensions(&["pdf"])
+        .on_key_up(keys::on_key_up)
         .child(chrome::tab_bar(s, k, insets, strip_w))
         .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.

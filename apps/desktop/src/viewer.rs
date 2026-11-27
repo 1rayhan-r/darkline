@@ -5,7 +5,7 @@ use crate::app::App;
 use crate::tab::Tab;
 use crate::tiles::{Shown, preview_scale};
 use reader_core::{Granularity, Point, Rect, Selection, TileKey, TileKind};
-use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerPress, WheelEvent, el};
+use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, PointerPress, Spring, WheelEvent, el};
 use rune_kit::Kit;
 use std::sync::OnceLock;
 
@@ -152,9 +152,52 @@ fn on_drag(s: &mut App, d: &mut Drag) {
     crate::edit::markup::after_select(s, d.phase);
 }
 
+/// Hold Space and drag, or drag with the middle button: the pages follow the hand, as in
+/// Acrobat and design tools. A markup drawing tool keeps Space-drag for drawing.
+fn pan_drag(s: &mut App, d: &Drag, button: PointerButton, tx: &mut rune::Tx) -> bool {
+    if d.phase == Phase::Down {
+        let space = s.space.is_some() && crate::edit::markup::cursor(s).is_none();
+        if button != PointerButton::Middle && !space {
+            return false;
+        }
+        if let Some(used) = &mut s.space {
+            *used = true;
+        }
+        s.panning = Some([d.x, d.y]);
+        return true;
+    }
+    let Some(from) = s.panning else { return false };
+    let moved = s.pan(from[0] - d.x, from[1] - d.y, false);
+    if d.phase == Phase::Up {
+        s.panning = None;
+    } else {
+        s.panning = Some([d.x, d.y]);
+        if !moved {
+            tx.live_only();
+        }
+    }
+    true
+}
+
+/// The overlay scroll bars: thumbs only, dark with a light edge like the system's so they read
+/// over any page, placed through live values (`Tab::place_bars`), so
+/// scrolling moves them without a rebuild. Shown while scrolling or, under the system's
+/// "always", whenever the content overflows.
+fn scroll_bars(app: &App, k: &Kit) -> Option<El> {
+    let tab = app.tab()?;
+    tab.doc.as_ref()?;
+    let always = !rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay());
+    let thumb = |i: usize| {
+        let e = el().key(if i == 0 { "bar-y" } else { "bar-x" }).absolute(0.0, 0.0).live_rect(&tab.bars[i]).radius(3.0).fill(k.c.text_faint.alpha(0.8)).border(1.0, k.c.bg_base.alpha(0.5));
+        if always { e } else { e.live_opacity(tab.bars_shown.smooth(Spring::new(0.2, 0.0))) }
+    };
+    Some(el().key("bars").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(thumb(0)).child(thumb(1)))
+}
+
 /// The pages, with the find bar and the status pill floating over them.
 pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
     let mut over = Vec::new();
+    over.extend(scroll_bars(app, k));
     over.extend(crate::chrome::find_bar(app, k));
     if let Some(tab) = app.tab()
         && let Some(doc) = &tab.doc
@@ -196,7 +239,15 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
                 tx.live_only();
                 return true;
             }
-            if !s.scroll_by(-e.dx, -e.dy) {
+            // Shift turns a mouse wheel sideways (macOS has already made it dx itself); a tilt or
+            // horizontal wheel and a trackpad bring dx. A trackpad pulls past the ends and springs
+            // back when the fingers lift or the coast ends.
+            let (dx, dy) = if e.mods.shift && e.dx == 0.0 { (e.dy, 0.0) } else { (e.dx, e.dy) };
+            let moved = s.pan(-dx, -dy, e.precise && !e.notch && !e.touch);
+            if e.phase == GesturePhase::Ended {
+                s.settle();
+            }
+            if !moved {
                 tx.live_only();
             }
             true
@@ -211,7 +262,13 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
             }
             true
         })
-        .on_drag(|s: &mut App, d: &mut Drag, _tx: &mut rune::Tx| on_drag(s, d))
+        .pointer_buttons([PointerButton::Primary, PointerButton::Middle])
+        .on_drag(|s: &mut App, d: &mut Drag, tx: &mut rune::Tx| {
+            let button = tx.button();
+            if !pan_drag(s, d, button, tx) && button == PointerButton::Primary {
+                on_drag(s, d);
+            }
+        })
         .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut rune::Tx| crate::chrome::page_menu(s, p, tx));
     let Some(tab) = app.tab() else {
         return body.child(crate::chrome::empty(app, k));
@@ -222,9 +279,15 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     if tab.doc.is_none() {
         return body;
     }
-    body = body.cursor(crate::edit::markup::cursor(app).unwrap_or(Cursor::Text));
+    let cursor = match () {
+        _ if app.panning.is_some() => Cursor::Grabbing,
+        _ => crate::edit::markup::cursor(app).unwrap_or(if app.space.is_some() { Cursor::Grab } else { Cursor::Text }),
+    };
+    body = body.cursor(cursor);
     let l = &tab.layout;
-    world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(&tab.offset).live_scale(&tab.scale);
+    // The offset lands at once (`Live::snap`) but for a trackpad's pull past the ends, which
+    // springs back on the render thread (`Tab::settle`).
+    world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(tab.offset.smooth(Spring::new(0.4, 0.0))).live_scale(&tab.scale);
     let vis = l.range(tab.scroll[1] - 1.0, tab.scroll[1] + app.viewport[1] / tab.pinch.min(1.0) + 1.0);
     for i in vis {
         world = world.child(page(app, tab, i, k));

@@ -56,3 +56,4 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | ⌘Z, ⇧⌘Z | Undo, redo |
 | ⌘S, ⇧⌘S | Save (an incremental update where the save policy allows), Save As |
 | Space, ⇧Space, PageUp/Down, arrows, Home, End | Move through the document |
+| Space-drag, middle-drag; ⇧-wheel | Pan a page wider than the window; scroll sideways |

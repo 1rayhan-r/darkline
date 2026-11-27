@@ -83,6 +83,10 @@ pub struct App {
     pub drop_hover: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
     pub popup: Option<rune::PopupMenuRequest>,
+    /// Space is held: Some, and true once a drag used it to pan (its release then doesn't page).
+    pub space: Option<bool>,
+    /// A hand pan (Space or the middle button) in progress: where the pointer was last.
+    pub panning: Option<[f32; 2]>,
     pub edit: crate::edit::Edit,
 }
 
@@ -164,6 +168,8 @@ pub fn init() -> App {
         recent: Vec::new(),
         drop_hover: false,
         popup: None,
+        space: None,
+        panning: None,
     };
     mark(&app, "init");
     crate::launch::mark("app.state");
@@ -636,11 +642,19 @@ impl App {
     // ---- Camera commands ----
 
     pub fn scroll_by(&mut self, dx: f32, dy: f32) -> bool {
+        self.pan(dx, dy, false)
+    }
+
+    /// Scroll by (dx, dy) content points; a trackpad (`elastic`) pulls past the ends against a
+    /// rubber band. The overlay scroll bars show while it moves. True when the pages in view
+    /// changed (the view rebuilds), false when only the live offset moved.
+    pub fn pan(&mut self, dx: f32, dy: f32, elastic: bool) -> bool {
         let (viewport, scale) = (self.viewport, self.scale);
         let Some(tab) = self.tab_mut() else { return false };
-        tab.scroll[0] += dx;
-        tab.scroll[1] += dy;
-        tab.apply_scroll(viewport, scale);
+        tab.pan([dx, dy], elastic, viewport, scale);
+        if rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay()) {
+            tab.bars_shown.pulse(1.0, 0.0, Duration::from_millis(800));
+        }
         let key = tiles::vis_key(tab, viewport, scale);
         if key != tab.vis {
             self.mark_dirty();
@@ -648,6 +662,14 @@ impl App {
             true
         } else {
             false
+        }
+    }
+
+    /// A trackpad's pull past the ends springs back.
+    pub fn settle(&mut self) {
+        let viewport = self.viewport;
+        if let Some(tab) = self.tab_mut() {
+            tab.settle(viewport);
         }
     }
 
@@ -697,7 +719,7 @@ impl App {
         let off = tab.offset.get();
         let w = [(p[0] - off[0]) / f0, (p[1] - off[1]) / f0];
         tab.pinch = f1;
-        tab.offset.set([p[0] - f1 * w[0], p[1] - f1 * w[1]]);
+        tab.offset.snap([p[0] - f1 * w[0], p[1] - f1 * w[1]]);
         tab.scale.set(f1);
         tab.pinch_at = Some(Instant::now());
     }

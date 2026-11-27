@@ -197,6 +197,14 @@ pub struct Tab {
     pub pinch_at: Option<Instant>,
     pub offset: Live<[f32; 2]>,
     pub scale: Live<f32>,
+    /// How far a trackpad has pulled the view past the content's ends, in points before the
+    /// rubber band's resistance: positive past the end, negative before the start. Only the
+    /// live offset shows it; `scroll` stays inside the content.
+    pub over: [f32; 2],
+    /// The overlay scroll bars' thumbs (vertical, horizontal) in the viewer's points, and how
+    /// much they show.
+    pub bars: [Live<[f32; 4]>; 2],
+    pub bars_shown: Live<f32>,
     pub selection: Option<Selection>,
     pub search: Search,
     pub outline: Vec<OutlineRow>,
@@ -226,6 +234,9 @@ impl Tab {
             pinch_at: None,
             offset: Live::new([0.0, 0.0]),
             scale: Live::new(1.0),
+            over: [0.0, 0.0],
+            bars: [Live::new([0.0; 4]), Live::new([0.0; 4])],
+            bars_shown: Live::new(0.0),
             selection: None,
             search: Search::default(),
             outline: Vec::new(),
@@ -297,9 +308,78 @@ impl Tab {
         if self.layout.width <= viewport[0] {
             self.scroll[0] = 0.0;
         }
-        self.offset.set([-self.scroll[0], -(self.scroll[1] - self.origin_y)]);
+        // `snap`: the view binds the offset with a spring for the rubber band's return, which
+        // nothing else should wait on.
+        self.offset.snap(self.shown_offset(viewport));
         self.scale.set(1.0);
         self.pinch = 1.0;
+        self.place_bars(viewport);
+    }
+
+    /// The world's offset: the scroll, and any pull past the ends through the rubber band
+    /// (UIScrollView's curve: it gives less the further it's pulled, never past the viewport).
+    fn shown_offset(&self, viewport: [f32; 2]) -> [f32; 2] {
+        let band = |over: f32, size: f32| if over == 0.0 || size <= 0.0 { 0.0 } else { over.signum() * (1.0 - 1.0 / (over.abs() * 0.55 / size + 1.0)) * size };
+        [-self.scroll[0] - band(self.over[0], viewport[0]), -(self.scroll[1] - self.origin_y) - band(self.over[1], viewport[1])]
+    }
+
+    /// Scroll by `d` content points on both axes. A trackpad's pan (`elastic`) pulls past the
+    /// ends instead of stopping there, except sideways while the pages fit across; scrolling
+    /// back gives up a pull before it scrolls.
+    pub fn pan(&mut self, d: [f32; 2], elastic: bool, viewport: [f32; 2], scale: f32) {
+        let max = [(self.layout.width - viewport[0]).max(0.0), (self.layout.height - viewport[1]).max(0.0)];
+        for a in 0..2 {
+            let mut d = d[a];
+            if self.over[a] != 0.0 && d != 0.0 && d.signum() != self.over[a].signum() {
+                let back = d.abs().min(self.over[a].abs()) * d.signum();
+                self.over[a] += back;
+                d -= back;
+            }
+            let to = self.scroll[a] + d;
+            self.scroll[a] = to.clamp(0.0, max[a]);
+            if elastic && !(a == 0 && max[0] == 0.0) {
+                self.over[a] += to - self.scroll[a];
+            } else {
+                self.over[a] = 0.0;
+            }
+        }
+        self.apply_scroll(viewport, scale);
+    }
+
+    /// The fingers lifted or the coast ended: a pull springs back (the view's spring on the
+    /// offset, so the render thread runs it).
+    pub fn settle(&mut self, viewport: [f32; 2]) {
+        if self.over != [0.0, 0.0] {
+            self.over = [0.0, 0.0];
+            self.offset.set(self.shown_offset(viewport));
+        }
+    }
+
+    /// The thumbs for the current scroll: as long as the view is of the content, at least
+    /// 24 pt, inset 2 pt from the edges; none on an axis the content fits.
+    fn place_bars(&self, viewport: [f32; 2]) {
+        const W: f32 = 6.0;
+        const INSET: f32 = 2.0;
+        let [vw, vh] = viewport;
+        let thumb = |content: f32, view: f32, scroll: f32, track: f32| {
+            let len = (view / content * track).clamp(24.0_f32.min(track), track);
+            let at = scroll / (content - view).max(1.0) * (track - len);
+            (at, len)
+        };
+        let v = if self.layout.height > vh {
+            let (at, len) = thumb(self.layout.height, vh, self.scroll[1], vh - 2.0 * INSET - W);
+            [vw - W - INSET, INSET + at, W, len]
+        } else {
+            [0.0; 4]
+        };
+        let h = if self.layout.width > vw {
+            let (at, len) = thumb(self.layout.width, vw, self.scroll[0], vw - 2.0 * INSET - W);
+            [INSET + at, vh - W - INSET, len, W]
+        } else {
+            [0.0; 4]
+        };
+        self.bars[0].set(v);
+        self.bars[1].set(h);
     }
 
     /// Re-lay out at `zoom`, keeping the content point under `anchor` (view points) still.
