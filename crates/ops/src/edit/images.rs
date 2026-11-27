@@ -117,42 +117,7 @@ pub fn images_to_pdf(images: &[ImageInput], size: PageSize) -> Result<EditDoc> {
     let pages_id = doc.add(Obj::Null);
     let mut kids = Vec::new();
     for img in images {
-        let dec = match jpeg(&img.bytes) {
-            Some(d) => d,
-            None => match png(&img.bytes) {
-                Some(Ok(d)) => d,
-                Some(Err(e)) => return Err(invalid(format!("{}: {e}", img.name))),
-                None => return Err(invalid(format!("{}: only JPEG and PNG images are supported", img.name))),
-            },
-        };
-        if dec.w == 0 || dec.h == 0 {
-            return Err(invalid(format!("{}: the image has no pixels", img.name)));
-        }
-        let mut dict = dec.dict;
-        dict.set("Type", Obj::name(b"XObject"));
-        dict.set("Subtype", Obj::name(b"Image"));
-        dict.set("Width", Obj::Int(dec.w as i64));
-        dict.set("Height", Obj::Int(dec.h as i64));
-        let jpeg_data = dict.has(b"Filter");
-        if let Some(a) = dec.smask {
-            let mut md = Dict::new();
-            md.set("Type", Obj::name(b"XObject"));
-            md.set("Subtype", Obj::name(b"Image"));
-            md.set("Width", Obj::Int(dec.w as i64));
-            md.set("Height", Obj::Int(dec.h as i64));
-            md.set("ColorSpace", Obj::name(b"DeviceGray"));
-            md.set("BitsPerComponent", Obj::Int(8));
-            md.set("Filter", Obj::name(b"FlateDecode"));
-            let m = doc.add(Obj::Stream(Box::new(StreamObj { dict: md, data: Data::Bytes(crate::pdf::write::deflate(&a, 6)) })));
-            dict.set("SMask", m);
-        }
-        let data = if jpeg_data {
-            dec.data
-        } else {
-            dict.set("Filter", Obj::name(b"FlateDecode"));
-            crate::pdf::write::deflate(&dec.data, 6)
-        };
-        let im = doc.add(Obj::Stream(Box::new(StreamObj { dict, data: Data::Bytes(data) })));
+        let (im, dec) = image_object(&mut doc, &img.name, &img.bytes)?;
         let (pw, ph, x, y, dw, dh) = match size {
             PageSize::Fit { dpi } => {
                 let dpi = dpi.or(dec.dpi).unwrap_or(96.0);
@@ -197,4 +162,52 @@ pub(crate) fn fmt(v: f64) -> String {
     let s = format!("{:.4}", v);
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s.is_empty() || s == "-0" { "0".into() } else { s.to_string() }
+}
+
+/// What [`image_object`] made: the image's size in pixels and the resolution its file records.
+pub(crate) struct ImageMade {
+    pub(crate) w: u32,
+    pub(crate) h: u32,
+    pub(crate) dpi: Option<f64>,
+}
+
+/// An image XObject (and its soft mask) from a JPEG (kept as it is) or a PNG (Flate).
+pub(crate) fn image_object(doc: &mut EditDoc, name: &str, bytes: &[u8]) -> Result<(crate::pdf::Ref, ImageMade)> {
+    let dec = match jpeg(bytes) {
+        Some(d) => d,
+        None => match png(bytes) {
+            Some(Ok(d)) => d,
+            Some(Err(e)) => return Err(invalid(format!("{}: {e}", name))),
+            None => return Err(invalid(format!("{}: only JPEG and PNG images are supported", name))),
+        },
+    };
+    if dec.w == 0 || dec.h == 0 {
+        return Err(invalid(format!("{}: the image has no pixels", name)));
+    }
+    let mut dict = dec.dict;
+    dict.set("Type", Obj::name(b"XObject"));
+    dict.set("Subtype", Obj::name(b"Image"));
+    dict.set("Width", Obj::Int(dec.w as i64));
+    dict.set("Height", Obj::Int(dec.h as i64));
+    let jpeg_data = dict.has(b"Filter");
+    if let Some(a) = dec.smask {
+        let mut md = Dict::new();
+        md.set("Type", Obj::name(b"XObject"));
+        md.set("Subtype", Obj::name(b"Image"));
+        md.set("Width", Obj::Int(dec.w as i64));
+        md.set("Height", Obj::Int(dec.h as i64));
+        md.set("ColorSpace", Obj::name(b"DeviceGray"));
+        md.set("BitsPerComponent", Obj::Int(8));
+        md.set("Filter", Obj::name(b"FlateDecode"));
+        let m = doc.add(Obj::Stream(Box::new(StreamObj { dict: md, data: Data::Bytes(crate::pdf::write::deflate(&a, 6)) })));
+        dict.set("SMask", m);
+    }
+    let data = if jpeg_data {
+        dec.data
+    } else {
+        dict.set("Filter", Obj::name(b"FlateDecode"));
+        crate::pdf::write::deflate(&dec.data, 6)
+    };
+    let im = doc.add(Obj::Stream(Box::new(StreamObj { dict, data: Data::Bytes(data) })));
+    Ok((im, ImageMade { w: dec.w, h: dec.h, dpi: dec.dpi }))
 }
