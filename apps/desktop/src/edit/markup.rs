@@ -94,6 +94,7 @@ pub fn toggle(s: &mut App) {
     if !on {
         close_note(s);
         super::sign::reset(s);
+        super::picture::reset(s);
         super::text_edit::commit(s);
         s.edit.te.note = None;
         s.edit.mk = State { color: s.edit.mk.color, ..Default::default() };
@@ -169,6 +170,8 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .child(tool_button(s, k, Tool::Rect, &RECT, "Rectangle", "markup-rect"))
         .child(tool_button(s, k, Tool::Arrow, &ic::ARROW_UP_RIGHT, "Arrow", "markup-arrow"))
         .child(super::sign::button(s, k))
+        // What annotates, then what changes the page itself.
+        .child(el().key("markup-divider").w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted))
         .child(tool_button(s, k, Tool::Redact, &REDACT, "Redact", "markup-redact"))
         .child(tool_button(s, k, Tool::Text, &super::text_edit::ICON, "Edit Text", "markup-text"))
         .child(el().w(6.0))
@@ -386,7 +389,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
         _ => tab.layout.to_page(Point::new(tab.scroll[0] + d.x, tab.scroll[1] + d.y)).0,
     };
     let Some(pt) = page_point(s, page, d) else { return false };
-    if super::sign::on_drag(s, page, pt, d) {
+    if super::sign::on_drag(s, page, pt, d) || super::picture::on_drag(s, page, pt, d) {
         return true;
     }
     let tool = s.edit.mk.tool;
@@ -529,7 +532,10 @@ pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
     if !mk.on || mk.note_open || s.edit.rd.confirm || s.edit.sg.create.is_some() || s.edit.te.open.is_some() {
         return false;
     }
-    if e.key == Key::Escape && super::sign::escape(s) {
+    if e.key == Key::Escape && (super::sign::escape(s) || super::picture::reset(s)) {
+        return true;
+    }
+    if matches!(e.key, Key::Backspace | Key::Delete) && super::picture::delete(s) {
         return true;
     }
     let mk = &s.edit.mk;
@@ -551,6 +557,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
 /// annotation's outline (where it would go while it's dragged).
 pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     e = super::forms::overlay(s, i, z, k, e);
+    e = super::picture::page(s, i, z, k, e);
     let mk = &s.edit.mk;
     if !mk.on {
         return e;

@@ -447,7 +447,8 @@ pages we can't release one by one; the periodic release bounds it.
     takes only the newest request.
 
 - **Signatures** (fill and sign, not certificate signing) are a Sign button in the markup row,
-  between Arrow and Redact (proposed for the design agent): a pop-up of the signatures kept,
+  after Arrow, the last of the annotating tools (`docs/design.md`; Edit ▸ Sign… and the tools
+  row's Sign turn markup on and open its pop-up, `sign::start`): a pop-up of the signatures kept,
   each placed by a click on the page, and Create Signature…, a `Dialog` that draws one on a pad,
   types one or reads one from a picture. `edit::sign` makes them: strokes drawn smooth through
   the pad's points; typed text as the glyph outlines of Dancing Script (SIL OFL 1.1, bundled
@@ -478,6 +479,25 @@ pages we can't release one by one; the periodic release bounds it.
   text without Unicode in its font, and text inside form XObjects can't be edited. An edit set
   partly in a substitute becomes separate runs. Saved as an incremental update, so the earlier
   revision (with the old text) stays in the file; redaction is the way to remove text for good.
+- **Adding images** (Edit ▸ Add Image…, with Sign, Stamp and Number Pages, tool id `image` but
+  not in the default row; or a PNG or JPEG dropped on a page, where it's dropped, the page
+  ringed in the accent while it's over it; `docs/design.md`) draws the image into the page's
+  content, not as an annotation: an added picture or logo is part of the page, so it prints
+  without "print annotations", survives flattening, and isn't listed with the comments, as with
+  Acrobat's Add Image (signatures stay stamps, the fill-and-sign convention). `edit::picture`
+  appends `/RdrImage <</Id (…)>> BDC q a b c d e f cm /RdrImN Do Q EMC` after the page's own
+  content (closed in `q … Q` by `add_content`), the image an XObject made as `images_to_pdf`
+  makes them (`images::image_object`: JPEG kept as it is, PNG losslessly with its alpha as a
+  soft mask). The matrix is the page's own transform inverted times the image's rectangle as
+  shown, so the image stands upright on turned pages. The marked section, found again by its id
+  also in a saved file, is how a later edit moves or resizes it (its `cm` rewritten) or removes
+  it (the section dropped; the XObject goes with the next rewrite). It's placed at the size its
+  file records (at most half the page), centred where it's dropped or in the page in view,
+  then picked in markup's Select, sharing the signatures' frame, drag and corner resizing
+  (`sign::dragged`, `frame`); ⌫ removes it. Each step is one edit
+  (`Op::AddImage`, `MoveImage`, `RemoveImage`; the file's bytes shared by undo, not copied),
+  saved as an incremental update. Images already in a page's content (not added here) aren't
+  picked: moving those is editing the page's own drawing, left for later.
 - **An incremental save with nothing changed appends nothing.** It used to append an empty
   cross-reference section, which made the file invalid (⌘S on an untouched document in markup
   mode); the app also skips writing a tab with no unsaved changes.

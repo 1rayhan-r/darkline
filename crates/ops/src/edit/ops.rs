@@ -44,6 +44,12 @@ pub enum Op {
     AddSignature { page: usize, rect: [f64; 4], sig: super::sign::Signature, id: String, date: String },
     /// Move or resize an annotation (a signature, any stamp): `rect` in page space.
     SetAnnotRect { page: usize, annot: Ref, rect: [f64; 4], date: String },
+    /// Add an image to a page, filling `rect` (page space), marked `id` (see [`super::picture`]).
+    AddImage { page: usize, rect: [f64; 4], image: super::picture::ImageData, id: String },
+    /// Move or resize an added image.
+    MoveImage { page: usize, id: String, rect: [f64; 4] },
+    /// Remove an added image.
+    RemoveImage { page: usize, id: String },
     /// Change the text of run `index` of page `page` (see [`super::text`]).
     EditText { page: usize, index: usize, text: String },
     /// Fill form fields (see [`super::forms`]).
@@ -106,6 +112,9 @@ impl Op {
             Op::EditMarkup { page, annot, markup, date } => super::annots::edit(d, *page, *annot, markup, date).map(|_| OpResult::None),
             Op::DeleteAnnots { items } => super::annots::delete(d, items).map(|_| OpResult::None),
             Op::SetFields { values } => super::forms::set(d, values).map(|_| OpResult::None),
+            Op::AddImage { page, rect, image, id } => super::picture::add(d, *page, *rect, image, id).map(|_| OpResult::None),
+            Op::MoveImage { page, id, rect } => super::picture::set_rect(d, *page, id, *rect).map(|_| OpResult::None),
+            Op::RemoveImage { page, id } => super::picture::remove(d, *page, id).map(|_| OpResult::None),
             Op::EditText { page, index, text } => super::text::edit(d, *page, *index, text).map(OpResult::Text),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),

@@ -2,6 +2,7 @@
 # Drag with Mutter's RemoteDesktop pointer from (x0,y0) to (x1,y1), in screenshot pixels, using
 # relative motion from the top-left corner (no ScreenCast stream needed).
 #   pointer.py SCALE x0 y0 x1 y1 [right]
+# POINTER_HOLD=s holds the button at the end for s seconds before letting go (default 0.5).
 import os, sys
 # Synthetic input and screenshots stay inside scripts/linux-nested/start.sh's session, never the
 # desktop you're logged into.
@@ -30,7 +31,7 @@ time.sleep(0.3)
 button(True); time.sleep(0.2)
 for i in range(40):
     rel((x1 - x0) / 40, (y1 - y0) / 40); time.sleep(0.05)
-time.sleep(0.5)
+time.sleep(float(os.environ.get("POINTER_HOLD", "0.5")))
 button(False); time.sleep(1.0)
 call(rd, S, "Stop")
 print("dragged")

@@ -7,6 +7,7 @@ pub mod document;
 pub mod forms;
 pub mod markup;
 pub mod pages;
+pub mod picture;
 pub mod redact;
 pub mod sign;
 pub mod stamps;
@@ -103,6 +104,8 @@ pub struct Edit {
     pub sg: sign::State,
     /// A line of text being edited.
     pub te: text_edit::State,
+    /// Added images: the picked one, and files dragged over a page.
+    pub pi: picture::State,
 }
 
 /// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view

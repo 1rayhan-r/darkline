@@ -34,7 +34,7 @@ export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # The Markup button (before Find), then the tools in its row.
-click 1222 72
+click 1192 72
 sleep 1
 shot row
 click 58 112; drag 300 330 900 470
@@ -74,12 +74,12 @@ grep -q 'first page visible' "$W/app2.log" && ok "the saved file reopens with it
 cp corpus/attention.pdf "$W/red.pdf"
 env RUNE_DIRS_ROOT="$W/dirs3" READER_TRACE=1 "$APP" "$W/red.pdf" > "$W/app3.log" 2>&1 & pid=$!
 sleep 4
-click 1222 72
-click 298 112
+click 1192 72
+click 313 112
 drag 200 320 1100 520
 sleep 1
 shot redact-marked
-click 591 112
+click 606 112
 sleep 1
 shot redact-confirm
 click 777 442

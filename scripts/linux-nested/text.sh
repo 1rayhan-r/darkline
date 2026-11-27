@@ -36,8 +36,8 @@ sleep 4
 # Into the window (keys need its focus), Markup, Edit Text, then the title's last word: the page
 # fits the width (zoom (1280 - 42) / 612), the title is at (211..400, 150..166) on it.
 click 640 600
-click 1222 72
-click 328 112
+click 1192 72
+click 343 112
 click 760 463
 keys key End type " ñ"
 sleep 1

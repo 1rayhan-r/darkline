@@ -19,6 +19,7 @@ mod images;
 pub mod ops;
 mod pages;
 pub mod redact;
+pub mod picture;
 pub mod sign;
 pub mod text;
 mod stamp;
