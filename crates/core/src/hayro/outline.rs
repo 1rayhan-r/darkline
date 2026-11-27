@@ -38,11 +38,10 @@ fn children(ctx: &mut Ctx<'_>, parent: &Dict<'_>, depth: usize) -> Vec<OutlineIt
     }
     let mut next = parent.get::<Dict<'_>>(b"First");
     while let Some(item) = next {
-        if let Some(id) = item.obj_id() {
-            if !ctx.seen.insert(id.into()) {
+        if let Some(id) = item.obj_id()
+            && !ctx.seen.insert(id.into()) {
                 break;
             }
-        }
         ctx.count += 1;
         if ctx.count > MAX_ITEMS {
             break;

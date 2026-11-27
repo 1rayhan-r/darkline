@@ -37,7 +37,7 @@ pub struct Selection {
 
 /// Snap a caret to the start or end of its word or line.
 pub fn snap(page: &TextPage, pos: usize, g: Granularity, to_end: bool) -> usize {
-    let probe = if to_end { pos.saturating_sub(1).max(0) } else { pos };
+    let probe = if to_end { pos.saturating_sub(1) } else { pos };
     match g {
         Granularity::Char => pos,
         Granularity::Word => match page.word_of(probe.min(page.chars.len().saturating_sub(1))) {
