@@ -41,9 +41,26 @@ pub fn wait_page_shown() {
 }
 
 pub fn start() {
-    let age = rune::process_age().unwrap_or_default();
+    let age = process_age();
     BOOT.get_or_init(|| (rune::time::now(), age));
     rune::marks::mark("main.entered");
+}
+
+/// How long the process had run when `main` began. Linux records a process's start in 10 ms
+/// ticks, so a launcher can pass the time it exec'd the app as `<NAME>_EXEC_TIME` (Unix
+/// seconds) for microseconds; `scripts/launch.sh` does on Linux.
+fn process_age() -> Duration {
+    let exec = std::env::var(brand::env_var("EXEC_TIME")).ok().and_then(|v| v.parse::<f64>().ok());
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok();
+    match (exec, now) {
+        (Some(exec), Some(now)) => now.saturating_sub(Duration::from_secs_f64(exec)),
+        _ => rune::process_age().unwrap_or_default(),
+    }
+}
+
+/// Milliseconds since the process started, on the same clock as the marks.
+pub fn age_ms() -> f64 {
+    micros(rune::time::now()) as f64 / 1000.0
 }
 
 pub fn mark(name: &'static str) {
@@ -66,17 +83,35 @@ pub fn on_encoded(f: &rune::FrameEncoded) {
     if WAITING.load(Ordering::Acquire) && f.outcome() == rune::FrameOutcome::Drawn && PAGE_FRAME.load(Ordering::Acquire) == u64::MAX {
         PAGE_FRAME.store(f.seq(), Ordering::Release);
         mark("page.first.encoded");
+        // Rune reports presentation only on macOS (`App::on_frame_presented`); elsewhere the
+        // encoded frame is the last step the app sees.
+        #[cfg(not(target_os = "macos"))]
+        finish(None);
     }
 }
 
 pub fn on_presented(p: &rune::FramePresented) {
-    if p.seq() != PAGE_FRAME.load(Ordering::Acquire) || DONE.swap(true, Ordering::AcqRel) {
+    if p.seq() != PAGE_FRAME.load(Ordering::Acquire) {
         return;
     }
     mark("page.first.presented.callback");
+    finish(p.presented_at().map(micros));
+}
+
+fn finish(shown: Option<u128>) {
+    if DONE.swap(true, Ordering::AcqRel) {
+        return;
+    }
     release();
-    let shown = p.presented_at().map(micros);
     report(shown);
+}
+
+fn loadavg() -> String {
+    #[cfg(target_os = "linux")]
+    let load = std::fs::read_to_string("/proc/loadavg").map(|s| s.split_whitespace().take(3).collect::<Vec<_>>().join(" "));
+    #[cfg(not(target_os = "linux"))]
+    let load = std::process::Command::new("sysctl").args(["-n", "vm.loadavg"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    load.unwrap_or_default()
 }
 
 fn report(shown: Option<u128>) {
@@ -86,7 +121,7 @@ fn report(shown: Option<u128>) {
     if let Some(us) = shown {
         parts.push(format!("\"page.first.presented\":{us}"));
     }
-    let load = std::process::Command::new("sysctl").args(["-n", "vm.loadavg"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let load = loadavg();
     let label = std::env::var(brand::env_var("LAUNCH_LABEL")).unwrap_or_default();
     let line = format!("{{\"file\":\"{}\",\"label\":\"{label}\",\"loadavg\":\"{}\",\"marks\":{{{}}}}}\n", std::env::args().nth(1).unwrap_or_default(), load, parts.join(","));
     use std::io::Write;
@@ -94,6 +129,15 @@ fn report(shown: Option<u128>) {
         let _ = f.write_all(line.as_bytes());
     }
     if std::env::var_os(brand::env_var("LAUNCH_EXIT")).is_some() {
+        // The first page can be on screen before Rune's GPU warm-up has made its device. Exit
+        // handlers would unload NVIDIA's Vulkan driver under that thread (a crash in
+        // vkCreateDevice), so skip them.
+        #[cfg(target_os = "linux")]
+        // SAFETY: _exit takes no pointers and ends the process at once; the trace is written.
+        unsafe {
+            libc::_exit(0)
+        };
+        #[cfg(not(target_os = "linux"))]
         std::process::exit(0);
     }
 }
