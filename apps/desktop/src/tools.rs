@@ -7,7 +7,7 @@
 
 use crate::app::App;
 use crate::menu::{self, Entry};
-use rune::{Drag, El, Icon, Live, Phase, PopupItem, PopupMenu, Tx, col, el, row, text};
+use rune::{Drag, El, Icon, Key, KeyEvent, Live, Phase, PopupItem, PopupMenu, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use rune_theme_opencode::icons as ic;
 
@@ -376,6 +376,25 @@ fn on_drag(s: &mut App, d: &mut Drag, tx: &mut Tx, id: &'static str, from: Optio
     }
 }
 
+/// Keys on a tool in the row being customised: ⌫ or Delete gives it back to the grid, ⌥← and
+/// ⌥→ move it along the row.
+fn tile_key(s: &mut App, e: &KeyEvent, i: usize) -> bool {
+    let mut ids = list(s);
+    if i >= ids.len() {
+        return false;
+    }
+    match e.key {
+        Key::Backspace | Key::Delete => {
+            ids.remove(i);
+        }
+        Key::Left if e.mods.alt && i > 0 => ids.swap(i, i - 1),
+        Key::Right if e.mods.alt && i + 1 < ids.len() => ids.swap(i, i + 1),
+        _ => return false,
+    }
+    save(s, ids);
+    true
+}
+
 /// A tool's square, as the row and the dragged overlay draw it.
 fn square(k: &Kit, id: &'static str, icon: &'static Icon) -> El {
     let c = &k.c;
@@ -414,7 +433,7 @@ fn edit_row(s: &App, k: &Kit) -> El {
         if square_key == "square" && id != SEP {
             sq = sq.matched(format!("tool-{id}"));
         }
-        let mut t = el().key(key).absolute(at, 0.0).size(width(id), BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
+        let mut t = el().key(key).focusable(true).focus_ring(2.0, 1.0, k.c.border_focus).on_key(move |s: &mut App, e: &KeyEvent, _: &mut Tx| tile_key(s, e, from)).absolute(at, 0.0).size(width(id), BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
             // Where it was when pressed: its place in the row as it was then.
             let (xs_now, _) = xs(&list(s), None);
             let at = [s.custom.row_at[0] + xs_now.get(from).copied().unwrap_or(0.0), s.custom.row_at[1]];
@@ -495,6 +514,8 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
             .label(format!("Add {name}"))
             .help(format!("Drag onto the row, or click to add {name}"))
             .cursor(rune::Cursor::Grab)
+            .focusable(true)
+            .focus_ring(2.0, 1.0, c.border_focus)
             .preserve_focus_on_press(true)
             .on_press(move |s: &mut App| {
                 let mut ids = list(s);
@@ -617,6 +638,28 @@ mod tests {
         });
         rt.frame(0.6);
         assert!(!rt.state.custom.open);
+    }
+
+    #[test]
+    fn tools_move_and_go_back_from_the_keyboard() {
+        let mut rt = runtime();
+        let key = |k: Key, alt: bool| {
+            let mut e = KeyEvent::from(k);
+            e.mods.alt = alt;
+            e
+        };
+        rt.update(|s, _| {
+            assert!(tile_key(s, &key(Key::Right, true), 0));
+        });
+        assert_eq!(&row(&rt)[..2], ["rotate-right", "rotate-left"], "⌥→ moves it right");
+        rt.update(|s, _| {
+            assert!(!tile_key(s, &key(Key::Right, false), 1), "a bare arrow moves focus, not the tool");
+            assert!(tile_key(s, &key(Key::Left, true), 1));
+            assert!(tile_key(s, &key(Key::Backspace, false), 0));
+        });
+        assert_eq!(row(&rt).first(), Some(&"rotate-right"), "⌫ gives it back to the grid");
+        rt.frame(0.6);
+        assert!(rt.find("grid-rotate-left").is_some());
     }
 
     #[test]
