@@ -895,7 +895,8 @@ def suite_readers(R, docs, a, files):
     for reader in readers:
         # A first launch per reader: profiles made, caches warm (every reader gets this).
         run_reader(reader, [ROOT / alldocs[names[0]]["path"]], 8)
-    for name in names:
+    # BENCH_TABS_ONLY=1: only the ten-tab scenario; BENCH_TABS=0: everything but it (runs in chunks).
+    for name in ([] if os.environ.get("BENCH_TABS_ONLY") else names):
         d = alldocs[name]
         seconds = 10 if d["kind"] in ("map", "cad") or name in ("arm_arm", "codex_gigas") else 6
         for reader in readers:
@@ -914,7 +915,7 @@ def suite_readers(R, docs, a, files):
             R.add("readers", f"{name}:{reader}", "footprint_peak_mb", cols["peak"], unit="MB", reader=reader, doc=name)
     # Ten heavy documents at once.
     tabs = [ROOT / alldocs[t]["path"] for t in TABS10 if t in alldocs and (ROOT / alldocs[t]["path"]).exists()]
-    if len(tabs) >= 5:
+    if len(tabs) >= 5 and os.environ.get("BENCH_TABS", "1") != "0":
         for reader in readers:
             cols = {k: [] for k in ("footprint", "peak", "settled")}
             for i, warm in reps_loop(max(2, a.reps // 5), 0, "readers"):
@@ -1660,7 +1661,13 @@ def markdown(run):
 
 
 def compare(base_path, new_path, threshold=0.05):
-    base = {(r["suite"], r["case"], r["metric"]): r for r in json.loads(Path(base_path).read_text())["results"]}
+    # BENCH_COMPARE_MAP="old-tag=new-tag": compare gpu_ab rows across builds (their case names carry the build).
+    renames = [m.split("=", 1) for m in os.environ.get("BENCH_COMPARE_MAP", "").split(",") if "=" in m]
+    def case(c):
+        for a, b in renames:
+            c = c.replace(f"[{a}]", f"[{b}]")
+        return c
+    base = {(r["suite"], case(r["case"]), r["metric"]): r for r in json.loads(Path(base_path).read_text())["results"]}
     new = json.loads(Path(new_path).read_text())
     rows, bad = [], 0
     for r in new["results"]:
@@ -1677,8 +1684,13 @@ def compare(base_path, new_path, threshold=0.05):
         # rank test also says is unlikely to be chance.
         noise = max(threshold, 2 * (b["stats"]["cv"] or 0))
         verdict = "same"
-        if p is not None and p < 0.01 and abs(change) > noise:
-            verdict = "REGRESSION" if change > 0 else "faster"
+        bs, ns = [x for x in b["samples"] if x is not None], [x for x in r["samples"] if x is not None]
+        # With three runs a side the rank test cannot reach p < 0.01 (its floor is about 0.05): there
+        # every new run outside the baseline's range, by more than the noise, is the evidence there is.
+        separated = bool(bs and ns) and (min(ns) > max(bs) or max(ns) < min(bs))
+        if abs(change) > noise and (p is not None and p < 0.01 or separated):
+            strong = p is not None and p < 0.01
+            verdict = ("REGRESSION" if change > 0 else "faster") + ("" if strong else f" (n={len(ns)}, all runs outside the baseline's range)")
             bad += change > 0
         rows.append(f"| {k[0]} | {k[1]} | {k[2]} | {bm:g} | {nm:g} | {change * 100:+.1f}% | {noise * 100:.0f}% | {p if p is None else f'{p:.3g}'} | {verdict} |")
     print("| suite | case | metric | base | new | change | noise | p | verdict |\n|---|---|---|---:|---:|---:|---:|---:|---|")
@@ -1721,6 +1733,7 @@ def main():
     ap.add_argument("--quick", action="store_true", help="5 reps, 1 warm-up")
     ap.add_argument("--out", default=str(ROOT / "out/bench"))
     ap.add_argument("--no-lock", action="store_true", help="don't take the quiet-window lock (bench/tools/locked.sh holds it)")
+    ap.add_argument("--wait-only", action="store_true", help="wait for idle daemons and CPU (no lock), then exit: run before taking the lock")
     ap.add_argument("--wait-quiet", action="store_true", help="with --no-lock: still wait for idle daemons and CPU before measuring")
     ap.add_argument("--min-idle", type=float, default=75.0, help="idle CPU %% to wait for before measuring")
     ap.add_argument("--max-wait", type=int, default=300, help="seconds to wait for a quiet machine")
@@ -1758,6 +1771,14 @@ def main():
     QUIET = Quiet(enabled=not a.no_lock, min_idle=a.min_idle, max_wait=a.max_wait, cooldown=a.gap)
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, lambda *_: (QUIET.release(), sys.exit(130)))
+    if a.wait_only:
+        quiet, bg, waited = wait_for_daemons(a.max_wait)
+        t0, calm = time.time(), 0
+        while time.time() - t0 < a.max_wait and calm < 2:
+            idle = cpu_idle()
+            calm = calm + 1 if idle is not None and idle >= a.min_idle else 0
+        log(f"quiet: daemons {'idle' if quiet else 'busy'}, CPU {'idle' if calm >= 2 else 'busy'} after {waited + time.time() - t0:.0f} s")
+        return
     if a.no_lock and a.wait_quiet:
         # The lock is held outside (bench/tools/locked.sh); still measure only on a quiet machine.
         quiet, bg, waited = wait_for_daemons(a.max_wait)

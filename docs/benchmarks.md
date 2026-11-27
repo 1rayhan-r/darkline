@@ -27,20 +27,83 @@ metric **noisy** whose repetitions saw them above 25% CPU (`--daemon-max`); the 
 result's `background` field, and noisy rows say so in the tables.
 
 <!-- summary:start -->
-## Status (27 November, 12:20)
+## Status (28 November, 00:35)
 
-- **Reference machine M4:** still not quiet (`mediaanalysisd` 310-360% CPU almost continuously);
-  everything measured there carries the noisy mark and is re-run once the owner has turned the
-  daemons off. Firefox now starts there (through Launch Services, see "Other readers").
-- **Measured on the M4 so far (noisy):** long-document opens and search through the text index on
-  current `main` (bottlenecks 2 and 5, both fixed), the readers' window and memory figures.
-- **Ready, waiting for a quiet M4:** the whole default set, the reader and engine scoreboard, the
-  memory scenarios (10k-page scroll-through, zoom loops, ten heavy tabs and close-all, memory
-  against page count), CPU against GPU (`gpu_cache`, `gpu_native`, the variant suites).
-- **Scroll and zoom in other readers (`--suite motion`):** built and checked on the M5, but it
-  needs Screen Recording, which only the M5 grants; measurements stay on the M4, so it waits for
-  Screen Recording on the M4.
-- The tables below are still the first M5 runs unless they say otherwise.
+- **Scoreboard re-measured on the M4 on current `main` (`44c1d03`)**, 27 November 22:23 to 28
+  November 00:32: readers (ours with GPU pages and with CPU tiles, Preview, Chrome, Firefox) on nine
+  heavy documents and ten tabs, the engines on thirteen, `gpu_ab` and the memory scenarios. Daemons
+  were idle before every hold; rows where `ANECompilerService` woke up mid-run carry the noisy mark
+  (its samples are in each result's `background` field).
+- **Build.** The scoreboard run used the lead's `target/release` app and CLI (16 codegen units) and a
+  `perf` `reader-bench`; the previous M4 run was all `perf`. Everything the comparison flagged for our
+  app was measured again on a `perf` build of the same commit (28 November 00:09-00:32): it
+  reproduces the release numbers (window on screen within 8 ms, memory within 8%), so the
+  regressions below come from the code, not the profile.
+- **Against the other readers:** better in 239, worse in 101, the same in 7 of 347 comparisons (the
+  previous M4 run, scored the same way: 230 / 113 / 4). Details in the scoreboard below.
+- **Not measured:** scrolling and zooming in the other readers (`--suite motion` needs Screen
+  Recording, which only the M5 grants); Acrobat, Skim and PDF Expert (not installed on the M4).
+
+## Against the previous M4 run (main `760d2aa`, 27 November 13:21-16:05)
+
+`bench/run.py --compare` on the merged runs (`bench/tools/merge.py`). Three runs a side cannot reach
+the rank test's p < 0.01, so a change now also counts when every new run lies outside the
+baseline's range by more than the noise (5%, or twice the baseline's CV). Calibration: the same
+test flags 12 of 416 rows of the other readers and engines, whose binaries did not change (2.9%,
+5-12% each, one PDFKit open at +35%); it flags 85 of our 224 rows. Changes under ~10% below are
+within that band.
+
+**Regressions** (both builds agree):
+
+1. **GPU path: window on screen 10-21 ms later.** Paper 99 → 111 ms, book3120 87 → 109, Arm manual
+   95 → 110, US Code Title 42 101 → 112, Codex Gigas 106 → 116. The CPU path did not move (89-109
+   ms on all nine documents), so the GPU renderer now puts the window on screen 10-30 ms after the
+   CPU tiles on eight of nine documents; in the previous run they were level.
+2. **Codex Gigas (scans) holds much more.** At the end of the window 683 → 1,039 MB with GPU pages
+   (+52%), 575 → 834 MB with CPU tiles (+45%); peaks +26-32% (1,104 → 1,454 MB); CPU settles
+   1.9 → 2.2-2.3 s. Preview ends at 175 MB.
+3. **Large documents at rest.** Arm manual in the reader: end +14% (GPU) / +20% (CPU), peak
+   +11-13%, CPU-path settle 257 → 357 ms; memory scenarios: Arm opened and at rest 378 → 436 MB
+   (+15%), the 1 GB file 776 → 898 MB (+16%).
+4. **Empty window** 61.8 → 68.9 MB (+12%).
+5. **Zoom loop on USGS SIM 3267: growth from cycle 1 to 3** 122 → 222 MB (release) and 525 MB
+   (perf). One loop per build, so watch rather than proof; its peak fell 29% (4.4 → 3.1 GB).
+6. Inside the noise band: USGS map end +6%, ten tabs peak +6-9%, ten tabs CPU-path settle
+   732 → 882 ms (n=2), `gpu_ab` PDF Reference first run +6% (n=2).
+
+**Gains:**
+
+- **Mesh-shading maps no longer explode.** Tisséo in the reader: peak 12.8 GB → 440 MB, end
+  11.6 GB → 229 MB, both renderers; in the core its first page at 2x 575 → 217 ms, the 8x tile
+  1,793 → 508 ms, peak 2.7 GB → 257 MB. USGS SIM 3267: peak 4.2 → 2.2 GB (GPU), 2.7 → 2.0 GB (CPU);
+  the zoom loop's peak 4.4 → 3.1 GB.
+- **Ten heavy tabs:** 12.9 → 3.6 GB while switching; after closing them all 10.9 GB → 0.6 GB
+  (517-534 MB retained over an empty window, was 10.9 GB).
+- **Scroll-through memory** 28-35% lower (Arm manual peak 3.5 → 2.3 GB, Intel SDM 2.3 → 1.7 GB).
+- **Settling after open:** paper 1.73 → 0.15 s, Intel SDM 1.76 → 0.45 s, Tisséo 1.3 → 0.23 s,
+  SIM 3267 2.4 → 0.44 s, with either renderer.
+- **Memory at rest after open:** paper 260 → 119 MB, US Code Title 42 242 → 156 MB, the omnibus
+  bill 188 → 117 MB.
+
+**Not a regression:** with ten tabs on the GPU path, one rep in two sometimes keeps the CPU busy for
+~23 s instead of settling in 0.9 s (24.0 s in the previous run, 22.9 s in the perf rerun, not in the
+release run; never on the CPU path; no daemon above 4% in those reps). It predates this build.
+
+**Where we win and lose against the other readers (this run):**
+
+- **Launch to window on screen: better on all 27** (ours 100-123 ms against Preview 434-2,642 ms or
+  nothing within the window, Chrome 294-322, Firefox 806-820).
+- **Settling: better or level on all 30** (ours 0.1-0.45 s on eight documents; Codex Gigas 2.3 s,
+  level with Preview; ten tabs 0.9 s against 20-25 s).
+- **Memory at the end: better on 25 of 30.** We lose on SIM 3267 to all three (1,814 MB against
+  Preview 249, Chrome 438, Firefox 1,305), on Codex Gigas to Preview (1,045 against 175) and on the
+  USGS map to Chrome (542 against 445). Ten tabs: 589 MB against 1.7, 3.3 and 4.9 GB.
+- **Peak memory: worse than Preview on six of ten** (×1.1-1.4 on text, ×3.4 on Codex Gigas, ×4.1
+  on SIM 3267) and than Chrome on SIM 3267 (×2.4).
+- **Engines:** open plus first page at 2x better than every engine on 12 of 13 documents (not the
+  CJK white paper: 353 ms against 60-155 in PDFium, CoreGraphics, PDFKit and MuPDF); every search metric better. **The 8x zoom tile is worse
+  than PDFium on all 13** and than CoreGraphics and PDFKit on 11 (bottleneck 3); the engine's peak
+  footprint is worse than PDFium, CoreGraphics, PDFKit and MuPDF on 9-12 of 13.
 
 ## Summary (first version, 27 November 2026, M5)
 
@@ -473,7 +536,7 @@ Ranked by how much they cost the user, with the evidence. Profiles are Time Prof
 (`bench/tools/profile.sh`, summarised by `bench/tools/xctrace_top.py`); raw files in
 `out/bench/diag/`.
 
-1. **Memory explodes on pages with mesh shadings (3.5-5.3 GB).** Tisséo map: 3.5 GB at rest,
+1. **Memory explodes on pages with mesh shadings (3.5-5.3 GB).** *Mostly fixed on `main` `44c1d03` (M4, 27 November): Tisséo peaks at 440 MB in the reader (was 12.8 GB) and its 8x tile takes 508 ms in the core (was 1.8 s); USGS SIM 3267 still peaks at 2.0-2.2 GB against Preview's 528 MB.* Earlier: Tisséo map: 3.5 GB at rest,
    4.6-5.3 GB peak in the app; USGS SIM 3267: 3.6 GB peak; Preview and Chrome stay under 0.9 GB on
    both. In the core alone, *one* whole-page render of the Tisséo map at 607×643 px peaks at
    2.0 GB, at 3568×3780 px 2.1 GB: memory does not depend on output size. The profile of that render:
@@ -515,7 +578,7 @@ Ranked by how much they cost the user, with the evidence. Profiles are Time Prof
    exists up to four times (core cache, `Pixels`, Rune's CPU atlas, the GPU texture), prefetch fills
    the 256 MB render budget, and OCR loads Vision's models for image pages. The
    `vmmap` breakdowns in `out/bench/diag/` split it by region.
-7. **Closing tabs keeps the memory.** Six tabs closed: 723 MB against 55 MB for an empty window.
+7. **Closing tabs keeps the memory.** *Mostly fixed on `44c1d03` (M4): ten heavy tabs closed leave 517-534 MB over an empty window (69 MB), was 10.9 GB.* Earlier: Six tabs closed: 723 MB against 55 MB for an empty window.
    `close_tab` clears the shown tiles and the renderer's cache, but a document's display lists and
    caches go only when the last `Document` clone drops, and background holders (text prefetch, OCR,
    queued jobs) keep clones. Fix: drop every holder on close and call `forget_lists` explicitly.
@@ -583,72 +646,101 @@ CPU-against-GPU comparison (startup, scrolling, zoom, pinch, memory, GPU use) is
 
 <!-- scoreboard:start -->
 
-Generated by `bench/scoreboard.py` from `20261127T095504-default-warm.json`, `20261127T1018-engines-partial.json`, `20261127T102949-default-warm-engines+diag+memory_scenarios+search_hug.json`.
+Generated by `bench/scoreboard.py` from `new.json`.
 Each cell shows the other reader's median, then whether **we** are better or worse and by what factor (theirs ÷ ours for
-times and memory; lower is better). Within 5% counts as the same.
+times and memory; lower is better). Within 5% counts as the same. The tally counts the other readers and engines
+only, not our CPU path against our GPU path.
 
-**Tally: better in 144, worse in 58, the same in 5 of 207 comparisons.**
+**Tally: better in 239, worse in 101, the same in 7 of 347 comparisons.**
 
 ### App level: real launches, same files, same observation window
 
 **Launch to window on screen (ms)**
 
-| document | Ours | Preview | Chrome | Firefox |
-|---|---:|---:|---:|---:|
-| arm_arm | 88.4 | none within the window · better | 315 · better ×3.6 | 620 · better ×7.0 |
-| book3120 | 98.5 | 1,304 · better ×13.2 | 340 · better ×3.5 | 617 · better ×6.3 |
-| codex_gigas | 133 | 579 · better ×4.4 | 370 · better ×2.8 | 820 · better ×6.2 |
-| intel_sdm | 94.9 | 2,038 · better ×21.5 | 329 · better ×3.5 | 616 · better ×6.5 |
-| map_tisseo | 130 | 760 · better ×5.8 | 387 · better ×3.0 | 875 · better ×6.7 |
-| map_usgs | 94.4 | 651 · better ×6.9 | 343 · better ×3.6 | 624 · better ×6.6 |
-| map_usgs_sim3267 | 111 | 717 · better ×6.5 | 377 · better ×3.4 | 919 · better ×8.3 |
-| paper | 109 | 421 · better ×3.9 | 324 · better ×3.0 | 615 · better ×5.7 |
-| uscode_t42 | 132 | none within the window · better | 380 · better ×2.9 | 769 · better ×5.8 |
+| document | Ours | Ours, CPU tiles | Preview | Chrome | Firefox |
+|---|---:|---:|---:|---:|---:|
+| arm_arm | 109 | 94.8 · **worse ×1.2** | none within the window · better | 304 · better ×2.8 | 812 · better ×7.4 |
+| book3120 (noisy) | 113 | 93.8 · **worse ×1.2** | 1,552 · better ×13.7 | 322 · better ×2.9 | 813 · better ×7.2 |
+| codex_gigas (noisy) | 123 | 99.1 · **worse ×1.2** | 506 · better ×4.1 | 312 · better ×2.5 | 815 · better ×6.6 |
+| intel_sdm (noisy) | 107 | 93.5 · **worse ×1.1** | 2,642 · better ×24.7 | 318 · better ×3.0 | 818 · better ×7.6 |
+| map_tisseo (noisy) | 100 | 109 · better ×1.1 | 649 · better ×6.5 | 315 · better ×3.1 | 820 · better ×8.2 |
+| map_usgs (noisy) | 123 | 92.2 · **worse ×1.3** | 649 · better ×5.3 | 294 · better ×2.4 | 810 · better ×6.6 |
+| map_usgs_sim3267 (noisy) | 101 | 89.0 · **worse ×1.1** | 643 · better ×6.4 | 309 · better ×3.1 | 806 · better ×8.0 |
+| paper (noisy) | 110 | 99.8 · **worse ×1.1** | 434 · better ×3.9 | 319 · better ×2.9 | 813 · better ×7.4 |
+| uscode_t42 | 112 | 98.1 · **worse ×1.1** | none within the window · better | 304 · better ×2.7 | 811 · better ×7.3 |
 
 **Launch to CPU settled, the 'done drawing' proxy (ms)**
 
-| document | Ours | Preview | Chrome | Firefox |
-|---|---:|---:|---:|---:|
-| arm_arm | 294 | 9,998 · better ×34.0 | 2,543 · better ×8.6 | 9,973 · better ×33.9 |
-| book3120 | 140 | 1,595 · better ×11.4 | 2,458 · better ×17.6 | 5,990 · better ×42.9 |
-| codex_gigas | 4,052 | 1,431 · **worse ×2.8** | 4,137 · same | 9,591 · better ×2.4 |
-| intel_sdm | 486 | 2,918 · better ×6.0 | 2,416 · better ×5.0 | 5,933 · better ×12.2 |
-| map_tisseo | 2,560 | 10,010 · better ×3.9 | 2,399 · **worse ×1.1** | 9,543 · better ×3.7 |
-| map_usgs | 166 | 8,614 · better ×51.8 | 3,306 · better ×19.9 | 10,028 · better ×60.3 |
-| map_usgs_sim3267 | 7,821 | 2,061 · **worse ×3.8** | 3,625 · **worse ×2.2** | 9,465 · better ×1.2 |
-| paper | 464 | 1,683 · better ×3.6 | 2,404 · better ×5.2 | 5,882 · better ×12.7 |
-| uscode_t42 | 192 | 5,998 · better ×31.3 | 2,474 · better ×12.9 | 5,893 · better ×30.8 |
-| tabs10 | 771 | 25,018 · better ×32.5 | 19,434 · better ×25.2 | 24,780 · better ×32.1 |
+| document | Ours | Ours, CPU tiles | Preview | Chrome | Firefox |
+|---|---:|---:|---:|---:|---:|
+| arm_arm | 375 | 365 · same | 9,994 · better ×26.6 | 3,011 · better ×8.0 | 8,687 · better ×23.1 |
+| book3120 (noisy) | 108 | 89.2 · **worse ×1.2** | 3,217 · better ×29.9 | 2,532 · better ×23.5 | 5,943 · better ×55.2 |
+| codex_gigas (noisy) | 2,295 | 2,325 · same | 2,343 · same | 2,851 · better ×1.2 | 9,997 · better ×4.4 |
+| intel_sdm (noisy) | 454 | 431 · **worse ×1.1** | 4,332 · better ×9.6 | 2,601 · better ×5.7 | 5,937 · better ×13.1 |
+| map_tisseo (noisy) | 233 | 178 · **worse ×1.3** | 10,019 · better ×43.1 | 2,595 · better ×11.2 | 9,791 · better ×42.1 |
+| map_usgs (noisy) | 220 | 260 · better ×1.2 | 8,630 · better ×39.2 | 3,270 · better ×14.9 | 9,074 · better ×41.2 |
+| map_usgs_sim3267 (noisy) | 436 | 443 · same | 2,893 · better ×6.6 | 2,546 · better ×5.8 | 8,609 · better ×19.8 |
+| paper (noisy) | 154 | 149 · same | 2,098 · better ×13.6 | 2,591 · better ×16.8 | 5,961 · better ×38.7 |
+| uscode_t42 | 107 | 138 · better ×1.3 | 5,992 · better ×56.2 | 5,953 · better ×55.8 | 5,924 · better ×55.5 |
+| tabs10 | 904 | 929 · same | 24,995 · better ×27.6 | 19,694 · better ×21.8 | 24,956 · better ×27.6 |
 
 **Physical footprint at the end of the window (MB, all processes)**
 
-| document | Ours | Preview | Chrome | Firefox |
-|---|---:|---:|---:|---:|
-| arm_arm | 402 | 835 · better ×2.1 | 1,208 · better ×3.0 | 1,776 · better ×4.4 |
-| book3120 | 173 | 214 · better ×1.2 | 482 · better ×2.8 | 1,552 · better ×9.0 |
-| codex_gigas | 439 | 140 · **worse ×3.1** | 1,774 · better ×4.0 | 1,871 · better ×4.3 |
-| intel_sdm | 345 | 463 · better ×1.3 | 635 · better ×1.8 | 1,562 · better ×4.5 |
-| map_tisseo | 3,461 | 456 · **worse ×7.6** | 335 · **worse ×10.3** | 1,323 · **worse ×2.6** |
-| map_usgs | 384 | 432 · better ×1.1 | 430 · better ×1.1 | 1,741 · better ×4.5 |
-| map_usgs_sim3267 | 870 | 277 · **worse ×3.1** | 423 · **worse ×2.1** | 1,260 · better ×1.4 |
-| paper | 312 | 225 · **worse ×1.4** | 380 · better ×1.2 | 1,387 · better ×4.4 |
-| uscode_t42 | 197 | 263 · better ×1.3 | 635 · better ×3.2 | 1,541 · better ×7.8 |
-| tabs10 | 1,133 | 1,679 · better ×1.5 | 3,162 · better ×2.8 | 4,703 · better ×4.2 |
+| document | Ours | Ours, CPU tiles | Preview | Chrome | Firefox |
+|---|---:|---:|---:|---:|---:|
+| arm_arm | 425 | 429 · same | 740 · better ×1.7 | 1,221 · better ×2.9 | 1,574 · better ×3.7 |
+| book3120 (noisy) | 146 | 147 · same | 205 · better ×1.4 | 494 · better ×3.4 | 1,611 · better ×11.1 |
+| codex_gigas (noisy) | 1,045 | 845 · **worse ×1.2** | 175 · **worse ×6.0** | 1,787 · better ×1.7 | 2,063 · better ×2.0 |
+| intel_sdm (noisy) | 226 | 198 · **worse ×1.1** | 413 · better ×1.8 | 651 · better ×2.9 | 1,498 · better ×6.6 |
+| map_tisseo (noisy) | 229 | 226 · same | 437 · better ×1.9 | 350 · better ×1.5 | 1,540 · better ×6.7 |
+| map_usgs (noisy) | 542 | 379 · **worse ×1.4** | 1,178 · better ×2.2 | 445 · **worse ×1.2** | 2,707 · better ×5.0 |
+| map_usgs_sim3267 (noisy) | 1,814 | 1,783 · same | 249 · **worse ×7.3** | 438 · **worse ×4.1** | 1,305 · **worse ×1.4** |
+| paper (noisy) | 128 | 154 · better ×1.2 | 146 · better ×1.1 | 393 · better ×3.1 | 1,327 · better ×10.4 |
+| uscode_t42 | 166 | 177 · better ×1.1 | 425 · better ×2.6 | 629 · better ×3.8 | 1,509 · better ×9.1 |
+| tabs10 | 589 | 535 · **worse ×1.1** | 1,698 · better ×2.9 | 3,272 · better ×5.6 | 4,936 · better ×8.4 |
 
 **Peak physical footprint (MB, all processes)**
 
-| document | Ours | Preview | Chrome | Firefox |
-|---|---:|---:|---:|---:|
-| arm_arm | 597 | 835 · better ×1.4 | 1,638 · better ×2.7 | 1,884 · better ×3.2 |
-| book3120 | 367 | 388 · better ×1.1 | 926 · better ×2.5 | 1,635 · better ×4.5 |
-| codex_gigas | 904 | 407 · **worse ×2.2** | 2,197 · better ×2.4 | 2,099 · better ×2.3 |
-| intel_sdm | 668 | 651 · same | 1,064 · better ×1.6 | 1,644 · better ×2.5 |
-| map_tisseo | 4,589 | 529 · **worse ×8.7** | 763 · **worse ×6.0** | 1,637 · **worse ×2.8** |
-| map_usgs | 583 | 2,048 · better ×3.5 | 861 · better ×1.5 | 3,575 · better ×6.1 |
-| map_usgs_sim3267 | 3,554 | 701 · **worse ×5.1** | 854 · **worse ×4.2** | 7,047 · better ×2.0 |
-| paper | 636 | 387 · **worse ×1.6** | 813 · better ×1.3 | 1,432 · better ×2.3 |
-| uscode_t42 | 392 | 263 · **worse ×1.5** | 1,053 · better ×2.7 | 1,632 · better ×4.2 |
-| tabs10 | 1,467 | 1,767 · better ×1.2 | 3,960 · better ×2.7 | 8,646 · better ×5.9 |
+| document | Ours | Ours, CPU tiles | Preview | Chrome | Firefox |
+|---|---:|---:|---:|---:|---:|
+| arm_arm | 796 | 671 · **worse ×1.2** | 744 · **worse ×1.1** | 1,675 · better ×2.1 | 2,084 · better ×2.6 |
+| book3120 (noisy) | 517 | 357 · **worse ×1.4** | 410 · **worse ×1.3** | 948 · better ×1.8 | 1,915 · better ×3.7 |
+| codex_gigas (noisy) | 1,453 | 1,235 · **worse ×1.2** | 424 · **worse ×3.4** | 2,232 · better ×1.5 | 3,247 · better ×2.2 |
+| intel_sdm (noisy) | 597 | 424 · **worse ×1.4** | 638 · better ×1.1 | 1,095 · better ×1.8 | 1,816 · better ×3.0 |
+| map_tisseo (noisy) | 440 | 437 · same | 461 · same | 797 · better ×1.8 | 2,097 · better ×4.8 |
+| map_usgs (noisy) | 913 | 589 · **worse ×1.6** | 3,011 · better ×3.3 | 904 · same | 4,113 · better ×4.5 |
+| map_usgs_sim3267 (noisy) | 2,185 | 2,000 · **worse ×1.1** | 528 · **worse ×4.1** | 895 · **worse ×2.4** | 4,690 · better ×2.1 |
+| paper (noisy) | 499 | 364 · **worse ×1.4** | 351 · **worse ×1.4** | 848 · better ×1.7 | 1,613 · better ×3.2 |
+| uscode_t42 | 539 | 397 · **worse ×1.4** | 425 · **worse ×1.3** | 1,083 · better ×2.0 | 1,803 · better ×3.3 |
+| tabs10 | 1,244 | 1,056 · **worse ×1.2** | 1,723 · better ×1.4 | 3,799 · better ×3.1 | 6,702 · better ×5.4 |
+
+### Our app: CPU renderer against the GPU renderer
+
+The app with `READER_GPU=0` (CPU tiles) and `=1` (GPU pages, the default).
+The last column says whether the GPU path is better than the CPU path (lower is better).
+
+| suite | case | metric | default | CPU tiles | GPU pages | GPU vs CPU |
+|---|---|---|---:|---:|---:|---|
+| gpu_ab | attention [main-44c1d03] (cached) | first_image_age_ms | – | 78.2 | 76.4 | same |
+| gpu_ab | attention [main-44c1d03] (cached) | view_sharp_age_ms | – | – | 84.2 | – |
+| gpu_ab | attention [main-44c1d03] (first-run) | first_image_age_ms | – | – | 541 | – |
+| gpu_ab | attention [main-44c1d03] (first-run) | view_sharp_age_ms | – | – | 606 | – |
+| gpu_ab | cad_dod_421-80-08_drawings [main-44c1d03] (cached) | first_image_age_ms | – | 76.1 | 74.6 | same |
+| gpu_ab | cad_dod_421-80-08_drawings [main-44c1d03] (cached) | view_sharp_age_ms | – | 76.2 | 93.9 | **worse ×1.2** |
+| gpu_ab | cad_dod_421-80-08_drawings [main-44c1d03] (first-run) | first_image_age_ms | – | – | 80.7 | – |
+| gpu_ab | cad_dod_421-80-08_drawings [main-44c1d03] (first-run) | view_sharp_age_ms | – | – | 99.5 | – |
+| gpu_ab | map_nps_yosemite [main-44c1d03] (cached) | first_image_age_ms | – | 120 | 76.2 | better ×1.6 |
+| gpu_ab | map_nps_yosemite [main-44c1d03] (cached) | view_sharp_age_ms | – | – | 137 | – |
+| gpu_ab | map_nps_yosemite [main-44c1d03] (first-run) | first_image_age_ms | – | – | 79.4 | – |
+| gpu_ab | map_nps_yosemite [main-44c1d03] (first-run) | view_sharp_age_ms | – | – | 146 | – |
+| gpu_ab | map_sf_north [main-44c1d03] (cached) | first_image_age_ms | – | 124 | 74.7 | better ×1.7 |
+| gpu_ab | map_sf_north [main-44c1d03] (cached) | view_sharp_age_ms | – | – | 139 | – |
+| gpu_ab | map_sf_north [main-44c1d03] (first-run) | first_image_age_ms | – | – | 78.7 | – |
+| gpu_ab | map_sf_north [main-44c1d03] (first-run) | view_sharp_age_ms | – | – | 154 | – |
+| gpu_ab | pdf_reference_1-7 [main-44c1d03] (cached) | first_image_age_ms | – | 73.2 | 72.8 | same |
+| gpu_ab | pdf_reference_1-7 [main-44c1d03] (cached) | view_sharp_age_ms | – | – | 80.7 | – |
+| gpu_ab | pdf_reference_1-7 [main-44c1d03] (first-run) | first_image_age_ms | – | – | 81.9 | – |
+| gpu_ab | pdf_reference_1-7 [main-44c1d03] (first-run) | view_sharp_age_ms | – | – | 89.3 | – |
 
 ### Engine level: each engine in a fresh process, same file, page and scale
 
@@ -656,67 +748,102 @@ times and memory; lower is better). Within 5% counts as the same.
 
 | document | Ours | PDFium (Chrome) | CoreGraphics (Preview) | PDFKit (Preview) | pdf.js (Firefox) | MuPDF (ref.) |
 |---|---:|---:|---:|---:|---:|---:|
-| arm_arm | 111 | 166 · better ×1.5 | 25.1 · **worse ×4.4** | 38.3 · **worse ×2.9** | – | – |
-| book3120 | 10.0 | 23.4 · better ×2.3 | 9.54 · **worse ×1.1** | 28.1 · better ×2.8 | 87.7 · better ×8.7 | 18.4 · better ×1.8 |
-| intel_sdm | 37.9 | 56.0 · better ×1.5 | 8.44 · **worse ×4.5** | 29.1 · **worse ×1.3** | 118 · better ×3.1 | 42.8 · better ×1.1 |
-| map_usgs | 90.6 | 1,194 · better ×13.2 | 1,995 · better ×22.0 | 2,013 · better ×22.2 | 5,051 · better ×55.7 | 3,568 · better ×39.4 |
-| paper | 2.44 | 19.7 · better ×8.0 | 11.0 · better ×4.5 | 23.7 · better ×9.7 | 76.8 · better ×31.4 | 13.0 · better ×5.3 |
-| uscode_t42 | 14.3 | – | – | – | – | – |
+| arm_arm | 15.8 | 179 · better ×11.3 | 25.9 · better ×1.6 | 39.2 · better ×2.5 | 136 · better ×8.6 | 78.5 · better ×5.0 |
+| book3120 | 1.66 | 14.7 · better ×8.8 | 7.28 · better ×4.4 | 20.2 · better ×12.1 | 56.5 · better ×34.0 | 14.4 · better ×8.6 |
+| broken_t42 | 14.7 | 70.9 · better ×4.8 | 72.1 · better ×4.9 | 88.9 · better ×6.0 | 277 · better ×18.8 | 64.7 · better ×4.4 |
+| cad_hastings | 26.8 | 33.1 · better ×1.2 | 77.5 · better ×2.9 | 85.2 · better ×3.2 | 139 · better ×5.2 | 94.4 · better ×3.5 |
+| cjk_whitepaper | 353 | 59.5 · **worse ×5.9** | 98.9 · **worse ×3.6** | 112 · **worse ×3.2** | 405 · better ×1.1 | 155 · **worse ×2.3** |
+| codex_gigas | 39.5 | 93.7 · better ×2.4 | 74.2 · better ×1.9 | 82.4 · better ×2.1 | 262 · better ×6.6 | 59.8 · better ×1.5 |
+| intel_sdm | 6.91 | 69.1 · better ×10.0 | 10.8 · better ×1.6 | 31.5 · better ×4.6 | 106 · better ×15.4 | 43.0 · better ×6.2 |
+| map_tisseo | 217 | 261 · better ×1.2 | 882 · better ×4.1 | 892 · better ×4.1 | 2,354 · better ×10.9 | 504 · better ×2.3 |
+| map_usgs | 77.7 | 933 · better ×12.0 | 1,772 · better ×22.8 | 1,792 · better ×23.0 | 4,018 · better ×51.7 | 3,283 · better ×42.2 |
+| map_usgs_sim3267 | 296 | 710 · better ×2.4 | 859 · better ×2.9 | 904 · better ×3.1 | – | 1,219 · better ×4.1 |
+| map_wuppertal | 203 | 906 · better ×4.5 | 1,610 · better ×7.9 | 1,627 · better ×8.0 | 1,191 · better ×5.9 | 2,126 · better ×10.5 |
+| paper | 1.88 | 15.9 · better ×8.4 | 11.4 · better ×6.1 | 23.1 · better ×12.3 | 54.1 · better ×28.8 | 10.3 · better ×5.5 |
+| uscode_t42 | 3.84 | 9.67 · better ×2.5 | 8.82 · better ×2.3 | 25.3 · better ×6.6 | 108 · better ×28.2 | 26.8 · better ×7.0 |
 
 **First 512 px tile at 8x, the zoom (ms)**
 
 | document | Ours | PDFium (Chrome) | CoreGraphics (Preview) | PDFKit (Preview) | MuPDF (ref.) |
 |---|---:|---:|---:|---:|---:|
-| arm_arm | 1.51 | 0.15 · **worse ×10.3** | 0.18 · **worse ×8.2** | 0.16 · **worse ×9.6** | – |
-| book3120 | 1.05 | 0.13 · **worse ×7.8** | 0.11 · **worse ×9.5** | 0.12 · **worse ×8.9** | 1.08 · same |
-| intel_sdm | 2.78 | 0.43 · **worse ×6.4** | 0.46 · **worse ×6.0** | 0.52 · **worse ×5.4** | 3.30 · better ×1.2 |
-| map_usgs | 108 | 5.33 · **worse ×20.2** | 306 · better ×2.8 | 445 · better ×4.1 | 447 · better ×4.2 |
-| paper | 6.70 | 0.71 · **worse ×9.4** | 0.52 · **worse ×13.0** | 0.52 · **worse ×13.0** | 6.11 · **worse ×1.1** |
+| arm_arm | 1.41 | 0.10 · **worse ×14.5** | 0.13 · **worse ×10.8** | 0.13 · **worse ×10.9** | 1.22 · **worse ×1.2** |
+| book3120 | 0.78 | 0.09 · **worse ×8.9** | 0.07 · **worse ×10.5** | 0.08 · **worse ×9.6** | 0.81 · same |
+| broken_t42 | 3.28 | 0.40 · **worse ×8.3** | 1.05 · **worse ×3.1** | 1.25 · **worse ×2.6** | 2.14 · **worse ×1.5** |
+| cad_hastings | 13.0 | 0.09 · **worse ×144.4** | 1.00 · **worse ×13.0** | 1.01 · **worse ×12.9** | 5.81 · **worse ×2.2** |
+| cjk_whitepaper | 61.2 | 2.64 · **worse ×23.2** | 6.04 · **worse ×10.1** | 6.07 · **worse ×10.1** | 15.3 · **worse ×4.0** |
+| codex_gigas | 32.8 | 0.29 · **worse ×113.1** | 43.7 · better ×1.3 | 43.9 · better ×1.3 | 43.7 · better ×1.3 |
+| intel_sdm | 2.67 | 0.40 · **worse ×6.7** | 0.74 · **worse ×3.6** | 0.65 · **worse ×4.1** | 3.16 · better ×1.2 |
+| map_tisseo | 508 | 9.01 · **worse ×56.4** | 202 · **worse ×2.5** | 201 · **worse ×2.5** | 130 · **worse ×3.9** |
+| map_usgs | 81.4 | 4.15 · **worse ×19.6** | 460 · better ×5.6 | 586 · better ×7.2 | 465 · better ×5.7 |
+| map_usgs_sim3267 | 721 | 52.6 · **worse ×13.7** | 94.6 · **worse ×7.6** | 98.8 · **worse ×7.3** | 283 · **worse ×2.5** |
+| map_wuppertal | 271 | 5.29 · **worse ×51.2** | 211 · **worse ×1.3** | 211 · **worse ×1.3** | 576 · better ×2.1 |
+| paper | 5.65 | 0.56 · **worse ×10.1** | 0.67 · **worse ×8.5** | 0.67 · **worse ×8.5** | 4.55 · **worse ×1.2** |
+| uscode_t42 | 3.40 | 0.46 · **worse ×7.5** | 1.10 · **worse ×3.1** | 1.28 · **worse ×2.7** | 2.21 · **worse ×1.5** |
 
 **Peak footprint of that process (MB)**
 
 | document | Ours | PDFium (Chrome) | CoreGraphics (Preview) | PDFKit (Preview) | pdf.js (Firefox) | MuPDF (ref.) |
 |---|---:|---:|---:|---:|---:|---:|
-| arm_arm | 185 | 88.4 · **worse ×2.1** | 71.7 · **worse ×2.6** | 74.5 · **worse ×2.5** | – | – |
-| book3120 | 35.5 | 32.7 · **worse ×1.1** | 22.9 · **worse ×1.5** | 25.0 · **worse ×1.4** | 111 · better ×3.1 | 29.2 · **worse ×1.2** |
-| intel_sdm | 74.8 | 45.7 · **worse ×1.6** | 35.8 · **worse ×2.1** | 46.3 · **worse ×1.6** | 172 · better ×2.3 | 44.0 · **worse ×1.7** |
-| map_usgs | 314 | 235 · **worse ×1.3** | 264 · **worse ×1.2** | 311 · same | 1,692 · better ×5.4 | 507 · better ×1.6 |
-| paper | 29.5 | 30.7 · same | 21.8 · **worse ×1.4** | 23.3 · **worse ×1.3** | 73.1 · better ×2.5 | 24.9 · **worse ×1.2** |
+| arm_arm | 177 | 88.4 · **worse ×2.0** | 74.9 · **worse ×2.4** | 78.0 · **worse ×2.3** | 418 · better ×2.4 | 68.2 · **worse ×2.6** |
+| book3120 | 34.5 | 32.6 · **worse ×1.1** | 24.0 · **worse ×1.4** | 26.1 · **worse ×1.3** | 105 · better ×3.0 | 29.2 · **worse ×1.2** |
+| broken_t42 | 56.1 | 29.9 · **worse ×1.9** | 23.6 · **worse ×2.4** | 27.0 · **worse ×2.1** | 271 · better ×4.8 | 36.6 · **worse ×1.5** |
+| cad_hastings | 287 | 332 · better ×1.2 | 238 · **worse ×1.2** | 240 · **worse ×1.2** | 155 · **worse ×1.9** | 306 · better ×1.1 |
+| cjk_whitepaper | 335 | 90.9 · **worse ×3.7** | 84.3 · **worse ×4.0** | 85.7 · **worse ×3.9** | 840 · better ×2.5 | 79.2 · **worse ×4.2** |
+| codex_gigas | 99.6 | 86.0 · **worse ×1.2** | 60.2 · **worse ×1.7** | 61.8 · **worse ×1.6** | 1,200 · better ×12.0 | 59.9 · **worse ×1.7** |
+| intel_sdm | 64.7 | 45.6 · **worse ×1.4** | 37.6 · **worse ×1.7** | 48.3 · **worse ×1.3** | 162 · better ×2.5 | 44.2 · **worse ×1.5** |
+| map_tisseo | 257 | 297 · better ×1.2 | 238 · **worse ×1.1** | 266 · same | 977 · better ×3.8 | 308 · better ×1.2 |
+| map_usgs | 315 | 267 · **worse ×1.2** | 269 · **worse ×1.2** | 349 · better ×1.1 | 1,804 · better ×5.7 | 597 · better ×1.9 |
+| map_usgs_sim3267 | 1,172 | 615 · **worse ×1.9** | 368 · **worse ×3.2** | 382 · **worse ×3.1** | 345 · **worse ×3.4** | 628 · **worse ×1.9** |
+| map_wuppertal | 513 | 882 · better ×1.7 | 604 · better ×1.2 | 802 · better ×1.6 | 1,334 · better ×2.6 | 778 · better ×1.5 |
+| paper | 30.0 | 30.8 · same | 23.0 · **worse ×1.3** | 24.6 · **worse ×1.2** | 67.3 · better ×2.2 | 25.1 · **worse ×1.2** |
+| uscode_t42 | 57.1 | 30.1 · **worse ×1.9** | 23.4 · **worse ×2.4** | 26.8 · **worse ×2.1** | 177 · better ×3.1 | 32.5 · **worse ×1.8** |
 
 **Search the whole document (ms)**
 
 | document | Ours | PDFKit (Preview) | pdf.js (Firefox) |
 |---|---:|---:|---:|
-| arm_arm | 14,322 | 41,429 · better ×2.9 | – |
-| book3120 | 2,622 | 8,411 · better ×3.2 | 5,181 · better ×2.0 |
-| intel_sdm | 3,538 | 11,600 · better ×3.3 | 4,869 · better ×1.4 |
-| paper | 25.8 | 67.6 · better ×2.6 | 149 · better ×5.8 |
+| arm_arm | 767 | 36,425 · better ×47.5 | 27,037 · better ×35.3 |
+| book3120 | 197 | 6,003 · better ×30.4 | 3,915 · better ×19.8 |
+| broken_t42 | 1,042 | 104,675 · better ×100.5 | 23,516 · better ×22.6 |
+| cjk_whitepaper | 57.8 | 1,841 · better ×31.8 | 4,134 · better ×71.5 |
+| intel_sdm | 223 | 10,216 · better ×45.8 | 4,616 · better ×20.7 |
+| paper | 7.83 | 51.2 · better ×6.5 | 111 · better ×14.2 |
+| uscode_t42 | 1,044 | 104,826 · better ×100.4 | 23,736 · better ×22.7 |
 
 **Same search again in the same process (ms)**
 
 | document | Ours | PDFKit (Preview) |
 |---|---:|---:|
-| arm_arm | 13,697 | 163 · **worse ×83.9** |
-| book3120 | 2,565 | 38.0 · **worse ×67.5** |
-| intel_sdm | 3,520 | 62.6 · **worse ×56.2** |
-| paper | 24.6 | 0.37 · **worse ×66.8** |
+| arm_arm | 0.23 | 138 · better ×597.4 |
+| book3120 | 0.12 | 30.6 · better ×244.4 |
+| broken_t42 | 0.22 | 252 · better ×1125.8 |
+| cjk_whitepaper | 0.14 | 9.41 · better ×65.8 |
+| intel_sdm | 0.05 | 58.4 · better ×1144.8 |
+| paper | 0.03 | 0.28 · better ×8.4 |
+| uscode_t42 | 0.23 | 253 · better ×1113.8 |
 
 **Time to the first hit (ms)**
 
 | document | Ours | PDFKit (Preview) | pdf.js (Firefox) |
 |---|---:|---:|---:|
-| arm_arm | 9.31 | 27.4 · better ×2.9 | – |
-| book3120 | 11.4 | 47.6 · better ×4.2 | 67.9 · better ×6.0 |
-| intel_sdm | 136 | 420 · better ×3.1 | 202 · better ×1.5 |
-| paper | 1.49 | 6.11 · better ×4.1 | 36.6 · better ×24.5 |
+| arm_arm | 7.65 | 26.8 · better ×3.5 | 39.6 · better ×5.2 |
+| book3120 | 8.47 | 38.4 · better ×4.5 | 54.3 · better ×6.4 |
+| broken_t42 | 81.3 | 315 · better ×3.9 | 104 · better ×1.3 |
+| cjk_whitepaper | 9.25 | 8.96 · same | 79.2 · better ×8.6 |
+| intel_sdm | 18.6 | 377 · better ×20.2 | 191 · better ×10.2 |
+| paper | 2.59 | 5.17 · better ×2.0 | 23.1 · better ×8.9 |
+| uscode_t42 | 80.3 | 317 · better ×4.0 | 105 · better ×1.3 |
 
 **Peak footprint while searching (MB)**
 
 | document | Ours | PDFKit (Preview) | pdf.js (Firefox) |
 |---|---:|---:|---:|
-| arm_arm | 966 | 6,874 · better ×7.1 | – |
-| book3120 | 90.0 | 1,155 · better ×12.8 | 351 · better ×3.9 |
-| intel_sdm | 115 | 2,180 · better ×18.9 | 463 · better ×4.0 |
-| paper | 5.69 | 31.7 · better ×5.6 | 109 · better ×19.1 |
+| arm_arm | 359 | 6,331 · better ×17.7 | 1,441 · better ×4.0 |
+| book3120 | 50.6 | 1,173 · better ×23.2 | 298 · better ×5.9 |
+| broken_t42 | 131 | 7,747 · better ×59.0 | 1,136 · better ×8.7 |
+| cjk_whitepaper | 111 | 249 · better ×2.2 | 629 · better ×5.7 |
+| intel_sdm | 122 | 2,204 · better ×18.1 | 493 · better ×4.0 |
+| paper | 14.6 | 28.9 · better ×2.0 | 109 · better ×7.5 |
+| uscode_t42 | 132 | 7,746 · better ×58.7 | 1,138 · better ×8.6 |
 
 <!-- scoreboard:end -->
