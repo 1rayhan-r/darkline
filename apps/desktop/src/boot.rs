@@ -123,13 +123,26 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
     let ms = t0.elapsed().as_secs_f32() * 1000.0;
     let doc = result.as_ref().ok().cloned();
     if let (Some(doc), Some((fit, restore, viewport, scale))) = (&doc, prerender) {
-        let sizes = Arc::new(doc.page_sizes());
+        // A long document is laid out with provisional sizes (exact for the restored page);
+        // the UI does the same, and both re-lay out when the exact sizes arrive below.
+        let anchor: Vec<usize> = restore.map(|r| r.page).into_iter().collect();
+        let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
         let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, viewport, scale);
         renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
         crate::launch::mark("doc.prerender.queued");
     }
     let _ = tx.send(Opened::Doc { tab: id, result: result.map_err(|e| e.to_string()), ms });
     wake();
+    // Every page's size, for a long document whose sizes weren't known (one walk of the page
+    // tree, beside the first renders).
+    if let Some(doc) = &doc
+        && !doc.page_sizes_known()
+    {
+        let sizes = doc.page_sizes();
+        crate::launch::mark("doc.sizes.done");
+        let _ = tx.send(Opened::Sizes { tab: id, sizes });
+        wake();
+    }
     // The outline can take tens of milliseconds on a big book; it waits for the first page.
     if let Some(doc) = doc {
         crate::launch::wait_page_shown();

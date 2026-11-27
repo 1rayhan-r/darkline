@@ -62,6 +62,19 @@ pub trait Backend: Send + Sync {
     fn page_count(&self) -> usize;
     /// The page's displayed size in points (after rotation and the crop box).
     fn page_size(&self, page: usize) -> Result<Size>;
+    /// Every page's size. May read every page (tens of milliseconds for 10k pages).
+    fn page_sizes(&self) -> Vec<Size> {
+        (0..self.page_count()).map(|i| self.page_size(i).unwrap_or_default()).collect()
+    }
+    /// Whether `page_sizes` is free (already read, or supplied by `seed_page_sizes`).
+    fn page_sizes_known(&self) -> bool {
+        true
+    }
+    /// Supply every page's size from elsewhere (a cache of an earlier open), so they need not
+    /// be read. Ignored (`false`) when the count doesn't match or sizes are already known.
+    fn seed_page_sizes(&self, _sizes: Vec<Size>) -> bool {
+        false
+    }
     fn info(&self) -> DocInfo;
     fn outline(&self) -> Vec<OutlineItem>;
     /// Interpret the page and collect its glyphs and images (no pixels).

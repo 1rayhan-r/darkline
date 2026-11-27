@@ -25,6 +25,8 @@ pub const DISPLAY_LIST_BUDGET: usize = 256 << 20;
 pub enum Opened {
     Doc { tab: u64, result: Result<Document, String>, ms: f32 },
     Outline { tab: u64, rows: Vec<OutlineRow> },
+    /// Every page's size, for a document opened with provisional ones.
+    Sizes { tab: u64, sizes: Vec<reader_core::Size> },
 }
 
 pub struct App {
@@ -363,6 +365,14 @@ impl App {
                 }
                 return;
             }
+            Opened::Sizes { tab, sizes } => {
+                let (viewport, scale) = (self.viewport, self.scale);
+                if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab) {
+                    t.set_sizes(Arc::new(sizes), viewport, scale);
+                }
+                tiles::sync(self);
+                return;
+            }
             Opened::Doc { tab, result, ms } => (tab, result, ms),
         };
         mark(self, "document handed to the UI");
@@ -373,7 +383,8 @@ impl App {
                 if trace {
                     eprintln!("trace: opened {} ({} pages) in {ms:.1} ms ({:.1} ms since asked)", tab.title, doc.page_count(), tab.opened_at.elapsed().as_secs_f32() * 1000.0);
                 }
-                let sizes = Arc::new(doc.page_sizes());
+                let anchor: Vec<usize> = tab.restore.map(|r| r.page).into_iter().collect();
+                let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
                 tab.doc = Some(doc);
                 tab.layout = Layout::new(sizes, 1.0, viewport[0].max(1.0), scale);
                 if viewport[0] > 0.0 {

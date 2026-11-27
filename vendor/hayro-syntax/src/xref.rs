@@ -741,6 +741,9 @@ fn populate_xref_impl<'a>(data: &'a [u8], pos: usize, xref_map: &mut XrefMap) ->
     populate_xref_impl_inner(data, pos, xref_map, &mut visited)
 }
 
+/// The most xref entries reserved up front from a `/Size` (a lie there can't allocate much).
+const MAX_RESERVE: usize = 1 << 22;
+
 /// Maximum number of allowed xref `Prev` pointers before we abort.
 const MAX_XREF_CHAIN_DEPTH: usize = 256;
 
@@ -821,6 +824,11 @@ fn populate_from_xref_table<'a>(
         populate_xref_impl_inner(data, xref_stm as usize, insert_map, visited)?;
     }
 
+    // Size the map once for the whole table instead of growing it (-30% on 334k objects).
+    if let Some(size) = trailer.get::<u32>(SIZE) {
+        insert_map.reserve((size as usize).saturating_sub(insert_map.len()).min(MAX_RESERVE));
+    }
+
     while let Some(header) = reader.read_without_context::<SubsectionHeader>() {
         reader.skip_white_spaces();
 
@@ -862,6 +870,7 @@ fn populate_from_xref_stream<'a>(
     }
 
     let size = stream.dict().get::<u32>(SIZE)?;
+    insert_map.reserve((size as usize).saturating_sub(insert_map.len()).min(MAX_RESERVE));
 
     let [f1_len, f2_len, f3_len] = stream.dict().get::<[u8; 3]>(W)?;
 

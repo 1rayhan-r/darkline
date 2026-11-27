@@ -93,6 +93,9 @@ impl Default for OcrParams {
     }
 }
 
+/// Documents up to this many pages read every page's size at once (under ~2 ms).
+const QUICK_SIZES_MAX: usize = 500;
+
 /// An open PDF. Cheap to clone and safe to share across threads.
 #[derive(Clone)]
 pub struct Document {
@@ -166,8 +169,38 @@ impl Document {
     pub fn page_size(&self, page: usize) -> Result<Size> {
         self.inner.backend.page_size(page)
     }
+    /// Every page's size. On a long document whose sizes aren't known yet this reads every
+    /// page (30-40 ms for 10k pages): see `page_sizes_quick`.
     pub fn page_sizes(&self) -> Vec<Size> {
-        (0..self.page_count()).map(|i| self.page_size(i).unwrap_or_default()).collect()
+        self.inner.backend.page_sizes()
+    }
+
+    /// Page sizes without reading every page: exact (`true`) when they are known, else
+    /// provisional (`false`): every page the size of the first, except `exact` pages, read
+    /// one by one. Lay out with them, then re-lay out with `page_sizes` (from a worker).
+    pub fn page_sizes_quick(&self, exact: &[usize]) -> (Vec<Size>, bool) {
+        let n = self.page_count();
+        if self.inner.backend.page_sizes_known() || n <= QUICK_SIZES_MAX {
+            return (self.page_sizes(), true);
+        }
+        let first = self.page_size(0).unwrap_or_default();
+        let mut sizes = vec![first; n];
+        for &i in exact {
+            if let (Some(s), Ok(v)) = (sizes.get_mut(i), self.page_size(i)) {
+                *s = v;
+            }
+        }
+        (sizes, false)
+    }
+
+    /// Whether every page's size is known without reading pages.
+    pub fn page_sizes_known(&self) -> bool {
+        self.inner.backend.page_sizes_known()
+    }
+
+    /// Supply page sizes from an earlier open (an index cache); see `Backend::seed_page_sizes`.
+    pub fn seed_page_sizes(&self, sizes: Vec<Size>) -> bool {
+        self.inner.backend.seed_page_sizes(sizes)
     }
     pub fn info(&self) -> DocInfo {
         self.inner.backend.info()
