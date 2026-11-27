@@ -133,6 +133,16 @@ impl EditDoc {
         &self.sources[i]
     }
 
+    pub fn source_count(&self) -> usize {
+        self.sources.len()
+    }
+
+    /// Whether source `i` has interactive form fields.
+    pub fn has_form_fields(&self, i: usize) -> bool {
+        let Some(cat) = self.get_dict(self.sources[i].root()) else { return false };
+        matches!(self.dget(&cat, b"AcroForm").and_then(|a| a.as_dict().and_then(|d| d.get(b"Fields").cloned())).map(|f| self.resolve(&f)), Some(Obj::Array(a)) if !a.is_empty())
+    }
+
     // ---- Operations, undo, redo ----
 
     pub fn apply(&mut self, op: Op) -> Result<crate::edit::OpResult> {
@@ -594,12 +604,18 @@ impl EditDoc {
         let info_n = info.and_then(|i| m.map(i));
         let mut written = 0usize;
         let recompressed = std::sync::atomic::AtomicUsize::new(0);
+        let mut since_release = 0usize;
+        // Batch size adapts to how much stream data a batch copies (decrypted, recompressed).
+        let mut per = 512usize;
         while !m.queue.is_empty() {
-            let batch: Vec<Ref> = m.queue.drain(..m.queue.len().min(512)).collect();
-            // Reading and (re)compressing run in parallel; numbering and writing stay in order.
+            let batch: Vec<Ref> = m.queue.drain(..m.queue.len().min(per)).collect();
+            let nums: Vec<u32> = batch.iter().map(|r| m.map[r]).collect();
+            // Reading, (re)compressing and encrypting stream data run in parallel; numbering and
+            // writing stay in order.
             let prepared: Vec<Prepared> = batch
                 .par_iter()
-                .map(|&r| {
+                .zip(nums.par_iter())
+                .map(|(&r, &num)| {
                     let Some(obj) = fetch(r) else { return Prepared::Missing };
                     match obj {
                         Obj::Stream(s) => {
@@ -620,15 +636,17 @@ impl EditDoc {
                                         self.sources[src as usize].release(b);
                                     }
                                 }
-                                return Prepared::Stream(d, Cow::Owned(packed), None);
+                                return encrypt_prepared(Prepared::Stream(d, Cow::Owned(packed), None), crypt.as_ref(), num, o, self);
                             }
                             let src = if let Data::Source { src, .. } = s.data { Some(src) } else { None };
-                            Prepared::Stream(d, data, src)
+                            encrypt_prepared(Prepared::Stream(d, data, src), crypt.as_ref(), num, o, self)
                         }
                         other => Prepared::Plain(other),
                     }
                 })
                 .collect();
+            let copied: usize = prepared.iter().map(|p| if let Prepared::Stream(_, Cow::Owned(v), _) = p { v.len() } else { 0 }).sum();
+            per = if copied > 32 << 20 { (per / 2).max(16) } else { (per * 2).min(512) };
             for (r, p) in batch.into_iter().zip(prepared) {
                 let num = m.map[&r];
                 written += 1;
@@ -643,18 +661,20 @@ impl EditDoc {
                         wr.object(num, 0, b, true).map_err(io)?;
                     }
                     Prepared::Stream(d, data, src) => {
-                        let meta_plain = d.is_type(b"Metadata") && o.encrypt.as_ref().is_some_and(|e| !e.encrypt_metadata);
-                        let data: Cow<[u8]> = match (&crypt, meta_plain) {
-                            (Some(c), false) => Cow::Owned(c.encrypt(num, 0, &data)),
-                            _ => data,
-                        };
                         let mut em = Enc { inner: &mut m, crypt: crypt.as_ref(), num, gn: 0 };
                         let dict = stream_dict_bytes(&d, &mut em, data.len());
                         wr.stream(num, 0, &dict, &data).map_err(io)?;
                         if let (Some(src), Cow::Borrowed(b)) = (src, &data) {
                             self.sources[src as usize].release(b);
                         }
+                        since_release += data.len();
                     }
+                }
+            }
+            if since_release > 64 << 20 {
+                since_release = 0;
+                for s in &self.sources {
+                    s.release_all();
                 }
             }
         }
@@ -707,13 +727,13 @@ impl EditDoc {
                     return None;
                 }
                 let data = self.stream_take(s.data.clone())?;
-                if let (Data::Source { src, .. }, Cow::Borrowed(b)) = (&s.data, &data) {
-                    self.sources[*src as usize].release(b);
-                }
                 let mut db = Vec::new();
                 super::obj::write_dict(&mut db, &s.dict, &mut super::obj::Identity, &[b"Length"]);
                 let h1 = { let mut h = rustc_hash::FxHasher::default(); std::hash::Hasher::write(&mut h, &db); std::hash::Hasher::write(&mut h, &data); std::hash::Hasher::finish(&h) };
                 let h2 = { let mut h = std::collections::hash_map::DefaultHasher::new(); std::hash::Hasher::write(&mut h, &data); std::hash::Hasher::write(&mut h, &db); std::hash::Hasher::finish(&h) };
+                if let (Data::Source { src, .. }, Cow::Borrowed(b)) = (&s.data, &data) {
+                    self.sources[*src as usize].release(b);
+                }
                 Some((r, h1, h2, data.len()))
             })
             .collect();
@@ -738,6 +758,20 @@ impl EditDoc {
         self.save_to(&mut v, o)?;
         Ok(v)
     }
+}
+
+/// Encrypt a prepared stream's data (in the parallel step), releasing the source pages read.
+fn encrypt_prepared<'a>(p: Prepared<'a>, crypt: Option<&Encryptor>, num: u32, o: &SaveOptions, doc: &EditDoc) -> Prepared<'a> {
+    let (Some(c), Prepared::Stream(d, data, src)) = (crypt, &p) else { return p };
+    if d.is_type(b"Metadata") && o.encrypt.as_ref().is_some_and(|e| !e.encrypt_metadata) {
+        return p;
+    }
+    let enc = c.encrypt(num, 0, data);
+    if let (Some(s), Cow::Borrowed(b)) = (src, data) {
+        doc.sources[*s as usize].release(b);
+    }
+    let Prepared::Stream(d, _, _) = p else { unreachable!() };
+    Prepared::Stream(d, Cow::Owned(enc), None)
 }
 
 fn inflate(b: &[u8]) -> Option<Vec<u8>> {

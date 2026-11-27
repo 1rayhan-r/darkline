@@ -124,6 +124,10 @@ impl Source {
         self.bytes.release(part);
     }
 
+    pub fn release_all(&self) {
+        self.bytes.release_all();
+    }
+
     /// A stream's bytes with its filters applied.
     pub fn decoded(&self, num: u32, gn: u16) -> Option<Vec<u8>> {
         let s = self.pdf.xref().get::<Stream<'_>>(Self::oid(num, gn))?;

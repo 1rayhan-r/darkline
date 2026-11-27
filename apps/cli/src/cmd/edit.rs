@@ -309,20 +309,34 @@ pub fn merge(a: &MergeArgs, g: &Global) -> Result<(), Fail> {
     }
     let names: Vec<String> = specs.iter().map(|(f, _)| f.clone()).collect();
     check_not_input(&a.output, &names)?;
-    // One source per input (lazy, so cheap): a file named twice gives two copies, fields renamed.
+    // A file named twice is read once and its objects shared (pages repeat, content is written
+    // once), unless it has form fields: then each mention is its own copy, fields renamed, so
+    // both forms stay fillable.
     let mut doc: Option<EditDoc> = None;
     let mut picks = Vec::new();
-    for (i, (f, r)) in specs.iter().enumerate() {
-        let input = Input::open(f, a.password.as_deref())?;
-        let src = source(&input, a.password.as_deref(), i as u16)?;
-        let n = src.page_refs().len();
-        let si = match doc.as_mut() {
+    let mut shared: HashMap<String, usize> = HashMap::new();
+    for (f, r) in specs.iter() {
+        let reuse = shared.get(f).copied();
+        let si = match reuse {
+            Some(si) => si,
             None => {
-                doc = Some(EditDoc::open(src));
-                0
+                let input = Input::open(f, a.password.as_deref())?;
+                let index = doc.as_ref().map_or(0, |d| d.source_count()) as u16;
+                let src = source(&input, a.password.as_deref(), index)?;
+                let si = match doc.as_mut() {
+                    None => {
+                        doc = Some(EditDoc::open(src));
+                        0
+                    }
+                    Some(d) => d.add_source(src),
+                };
+                if !doc.as_ref().expect("opened").has_form_fields(si) {
+                    shared.insert(f.clone(), si);
+                }
+                si
             }
-            Some(d) => d.add_source(src),
         };
+        let n = doc.as_ref().expect("opened").source(si).page_refs().len();
         let pages = match r {
             Some(r) => parse_pages(r, n, true).map_err(|e| e.file(f))?,
             None => (0..n).collect(),
@@ -330,7 +344,12 @@ pub fn merge(a: &MergeArgs, g: &Global) -> Result<(), Fail> {
         picks.extend(pages.into_iter().map(|page| Pick { source: si, page, rotate: 0 }));
     }
     let mut doc = doc.ok_or_else(|| Fail::usage("no inputs"))?;
-    let by_source: Vec<String> = specs.iter().map(|(f, _)| stem(f)).collect();
+    let mut by_source: Vec<String> = Vec::new();
+    for (f, _) in &specs {
+        if !shared.contains_key(f) || !by_source.contains(&stem(f)) {
+            by_source.push(stem(f));
+        }
+    }
     let options = AssembleOptions { outline: outline_mode(a.outline, by_source), forms: !a.no_forms, attachments: !a.no_attachments, metadata_from: 0 };
     let n = picks.len();
     doc.apply(Op::SetPages { picks, options }).map_err(Fail::from)?;

@@ -49,6 +49,17 @@ impl Bytes {
     }
 }
 
+impl Bytes {
+    /// Hand every mapped page back to the system (they are read back on access). Used every so
+    /// often during a streaming write, for data we can't release piece by piece (decrypted or
+    /// decoded copies hide where they came from).
+    pub fn release_all(&self) {
+        if let Bytes::Mapped(m) = self {
+            self.release(&m[..]);
+        }
+    }
+}
+
 impl AsRef<[u8]> for Bytes {
     fn as_ref(&self) -> &[u8] {
         match self {
