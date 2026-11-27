@@ -49,6 +49,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
 
 fn main() {
     launch::start();
+    frames::init();
     // The GPU device and pipelines are made on a thread while AppKit starts.
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
         rune::prewarm_gpu();
@@ -64,14 +65,20 @@ fn main() {
         min_size: Some((480.0, 360.0)),
         ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
     };
-    frames::install(rune::App::new(spec))
+    rune::App::new(spec)
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
                 s.open_path(f.clone());
             }
         })
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| s.save_session(true))
-        .on_frame_encoded(launch::on_encoded)
-        .on_frame_presented(launch::on_presented)
+        .on_frame_encoded(|f| {
+            launch::on_encoded(f);
+            frames::on_encoded(f);
+        })
+        .on_frame_presented(|p| {
+            launch::on_presented(p);
+            frames::on_presented(p);
+        })
         .run();
 }

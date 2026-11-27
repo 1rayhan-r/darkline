@@ -46,8 +46,21 @@ DOCS = {
 }
 SUITES = ["startup", "open", "render", "text", "search", "ocr", "cli", "scroll", "zoom", "memory"]
 EXTRA_SUITES = ["readers", "engines", "memory_scenarios", "search_huge", "startup_cold", "open_cold", "diag"]
-CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-FIREFOX = Path("/Applications/Firefox.app/Contents/MacOS/firefox")
+def _app(name, exe):
+    """An installed app's executable, in /Applications or ~/Applications."""
+    for base in (Path("/Applications"), Path.home() / "Applications"):
+        if (base / name / "Contents/MacOS" / exe).exists():
+            return base / name / "Contents/MacOS" / exe
+    return Path("/Applications") / name / "Contents/MacOS" / exe
+
+
+CHROME = _app("Google Chrome.app", "Google Chrome")
+FIREFOX = _app("Firefox.app", "firefox")
+BRAVE = _app("Brave Browser.app", "Brave Browser")
+# The GPU renderer's build (origin/gpu with the bench hooks), for the CPU and GPU columns.
+GPU_APP = Path(os.environ.get("BENCH_GPU_APP", ROOT / "target" / "perf-gpu" / "reader-desktop"))
+# Extra environment for our app in the window suites (--app-env), e.g. OSSUARY_GPU=1.
+APP_ENV = {}
 PROFILES = Path(tempfile.gettempdir()) / "reader-bench-profiles"
 FIREFOX_PREFS = """user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.aboutwelcome.enabled", false);
@@ -316,7 +329,7 @@ def launch(cmd, env=None, timeout=5.0, until=()):
 
 
 def app_env(dirs, frames=True):
-    env = {"RUNE_DIRS_ROOT": str(dirs), f"{ENV}_TRACE": "1"}
+    env = {**APP_ENV, "RUNE_DIRS_ROOT": str(dirs), f"{ENV}_TRACE": "1"}
     if frames:
         env[f"{ENV}_FRAMES"] = str(Path(dirs) / "frames.jsonl")
     return env
@@ -726,6 +739,12 @@ def reader_cmd(reader, files):
     urls = ["file://" + f for f in files]
     if reader == "ours":
         return dict(cmd=[APP] + files, launch=[])
+    if reader in ("ours_cpu", "ours_gpu") and GPU_APP.exists():
+        return dict(cmd=[GPU_APP] + files, launch=[], env={f"{ENV}_GPU": "1" if reader == "ours_gpu" else "0"})
+    if reader == "brave" and BRAVE.exists():
+        prof = PROFILES / "brave"
+        return dict(cmd=[BRAVE, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--disable-sync",
+                         "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--window-size=1180,860", "--new-window"] + urls, launch=[])
     if reader == "preview":
         return dict(cmd=["/usr/bin/open", "-n", "-F", "-W", "-a", "Preview"] + files,
                     launch=["--window-owner", "Preview", "--also", "Preview", "--also", "CGPDFService", "--kill-also"])
@@ -746,7 +765,7 @@ def run_reader(reader, files, seconds, env=None):
     if rc is None:
         return None
     args = [str(LAUNCH), "--timeout", str(seconds), "--tree"] + rc["launch"] + ["--"] + [str(c) for c in rc["cmd"]]
-    out = subprocess.run(args, env={**os.environ, **(env or {})}, capture_output=True, text=True, timeout=seconds + 60).stdout
+    out = subprocess.run(args, env={**os.environ, **rc.get("env", {}), **(env or {})}, capture_output=True, text=True, timeout=seconds + 60).stdout
     ev = [json.loads(l) for l in out.splitlines() if l.startswith("{")]
     spawn = next(e["at"] for e in ev if e["event"] == "spawn")
     tree = next((e for e in ev if e["event"] == "tree"), {})
@@ -756,7 +775,7 @@ def run_reader(reader, files, seconds, env=None):
                 events=ev, spawn=spawn)
 
 
-READERS = ["ours", "preview", "chrome", "firefox"]
+READERS = ["ours", "ours_cpu", "ours_gpu", "preview", "chrome", "firefox", "brave"]
 READER_DOCS = ["paper", "book3120", "scan", "map_usgs", "map_nps", "cad", "arm_arm", "intel_sdm", "omnibus_2021", "uscode_t42",
                "map_tisseo", "map_usgs_sim3267", "cad_hastings", "codex_gigas", "cjk_whitepaper"]
 TABS10 = ["arm_arm", "intel_sdm", "uscode_t42", "omnibus_2021", "map_tisseo", "map_usgs_sim3267", "cad_hastings", "britannica_32",
@@ -782,7 +801,7 @@ def suite_readers(R, docs, a, files):
             procs = []
             for i, warm in reps_loop(max(3, a.reps // 3), 0, "readers"):
                 dirs = tempfile.mkdtemp(prefix="reader-dirs-")
-                r = run_reader(reader, [ROOT / d["path"]], seconds, env={"RUNE_DIRS_ROOT": dirs} if reader == "ours" else None)
+                r = run_reader(reader, [ROOT / d["path"]], seconds, env={"RUNE_DIRS_ROOT": dirs} if reader.startswith("ours") else None)
                 shutil.rmtree(dirs, ignore_errors=True)
                 for k in cols:
                     cols[k].append(r[k])
@@ -798,7 +817,7 @@ def suite_readers(R, docs, a, files):
             cols = {k: [] for k in ("footprint", "peak", "settled")}
             for i, warm in reps_loop(max(2, a.reps // 5), 0, "readers"):
                 dirs = tempfile.mkdtemp(prefix="reader-dirs-")
-                r = run_reader(reader, tabs, 25, env={"RUNE_DIRS_ROOT": dirs} if reader == "ours" else None)
+                r = run_reader(reader, tabs, 25, env={"RUNE_DIRS_ROOT": dirs} if reader.startswith("ours") else None)
                 shutil.rmtree(dirs, ignore_errors=True)
                 for k in cols:
                     cols[k].append(r[k])
@@ -1258,6 +1277,11 @@ def suite_engines(R, docs, a, files):
 # ---------------------------------------------------------------------------- output
 
 def git(*args):
+    # The bench machine may have no git (BENCH_GIT_SHA, BENCH_GIT_BRANCH name the build instead).
+    if os.environ.get("BENCH_GIT_SHA"):
+        return dict(rev=os.environ["BENCH_GIT_SHA"], abbrev=os.environ.get("BENCH_GIT_BRANCH", ""), status="").get({"rev-parse": "rev", "status": "status"}.get(args[0], "rev") if args[-1] != "HEAD" or "--abbrev-ref" not in args else "abbrev", "")
+    if not shutil.which("git") or not Path("/Library/Developer/CommandLineTools/usr/bin/git").exists() and not Path("/Applications/Xcode.app").exists():
+        return ""
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
@@ -1330,13 +1354,13 @@ def ensure_tools():
     if missing:
         sys.exit(f"missing {', '.join(map(str, missing))}: cargo build --profile perf -p reader-desktop -p reader-cli -p reader-bench")
     src = ROOT / "bench/tools/launch.swift"
-    if not LAUNCH.exists() or LAUNCH.stat().st_mtime < src.stat().st_mtime:
+    if not LAUNCH.exists() or (LAUNCH.stat().st_mtime < src.stat().st_mtime and shutil.which("swiftc")):
         LAUNCH.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["swiftc", "-O", str(src), "-o", str(LAUNCH)], check=True)
 
 
 def main():
-    global QUIET
+    global QUIET, APP
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", default=",".join(SUITES))
     ap.add_argument("--docs", help="comma-separated document ids")
@@ -1352,6 +1376,9 @@ def main():
     ap.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"))
     ap.add_argument("--threshold", type=float, default=0.05)
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--app", help="the app binary for the window suites (default target/perf/reader-desktop)")
+    ap.add_argument("--app-env", action="append", default=[], help="KEY=VALUE for our app in the window suites (repeatable)")
+    ap.add_argument("--tag", default="", help="a label for this run (e.g. gpu, cpu), kept in the results")
     ap.add_argument("--engine-docs", help="documents for --suite engines (default: ENGINE_DOCS)")
     ap.add_argument("--readers", help="readers for --suite readers (ours,preview,chrome,firefox) or engines")
     a = ap.parse_args()
@@ -1359,6 +1386,9 @@ def main():
         sys.exit(compare(*a.compare, a.threshold))
     if a.quick:
         a.reps, a.warmup = QUICK["reps"], QUICK["warmup"]
+    if a.app:
+        APP = Path(a.app).resolve()
+    APP_ENV.update(kv.split("=", 1) for kv in a.app_env)
     docs = heavy_docs() if a.set == "heavy" else DOCS
     if a.list:
         print("suites:", ", ".join(SUITES + EXTRA_SUITES))
@@ -1376,11 +1406,12 @@ def main():
         signal.signal(s, lambda *_: (QUIET.release(), sys.exit(130)))
     R, files = Recorder(), Files(a.mode)
     run = dict(schema="reader.bench/1", started=datetime.datetime.now().isoformat(timespec="seconds"), mode=a.mode, reps=a.reps, warmup=a.warmup,
+               tag=a.tag, app=str(APP), app_env=APP_ENV,
                seed=SEED, set=a.set, git=dict(sha=git("rev-parse", "HEAD"), branch=git("rev-parse", "--abbrev-ref", "HEAD"), dirty=bool(git("status", "--porcelain", "--untracked-files=no"))),
                machine=machine_info(), docs=docs, states=[])
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    stem = out / f"{run['started'].replace(':', '').replace('-', '')}-{a.set}-{a.mode}-{a.suite.replace(',', '+')[:40]}"
+    stem = out / f"{run['started'].replace(':', '').replace('-', '')}-{a.set}-{a.mode}{'-' + a.tag if a.tag else ''}-{a.suite.replace(',', '+')[:40]}"
 
     saved = [0.0]
 

@@ -3,11 +3,13 @@
 //! that shows it has been presented, from Metal's presented time, not when the app finished
 //! its work: `trace: 312.4 ms presented first page (frame 9, at 1764230000123.4)`, process
 //! age then epoch milliseconds. On with `<NAME>_TRACE`; `<NAME>_FRAMES=FILE` also writes
-//! every frame's timing as JSON lines (process age in ms).
+//! every frame's timing as JSON lines (process age in ms). `main` calls `on_encoded` and
+//! `on_presented` from Rune's frame hooks, beside the launch timing's.
 
-use crate::app::{App, process_ms};
+use crate::app::process_ms;
 use crate::brand;
 use rune::{FrameEncoded, FrameOutcome, FramePresented};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::Write;
 use std::sync::Mutex;
@@ -15,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static ON: AtomicBool = AtomicBool::new(false);
+static TRACE: AtomicBool = AtomicBool::new(false);
 static MARKS: AtomicBool = AtomicBool::new(false);
 /// Events waiting for the next drawn frame.
 static PENDING: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
@@ -23,6 +26,30 @@ struct Encoded {
     seq: u64,
     events: Vec<&'static str>,
     line: String,
+}
+
+#[derive(Default)]
+struct State {
+    queue: VecDeque<Encoded>,
+    log: Option<std::io::BufWriter<std::fs::File>>,
+}
+
+thread_local! {
+    // Rune calls both hooks on the UI thread.
+    static STATE: RefCell<State> = RefCell::default();
+}
+
+/// Reads `<NAME>_TRACE` and `<NAME>_FRAMES`; call before the app runs.
+pub fn init() {
+    let trace = std::env::var_os(brand::env_var("TRACE")).is_some();
+    let log = std::env::var_os(brand::env_var("FRAMES")).and_then(|p| std::fs::File::create(p).ok());
+    if !trace && log.is_none() {
+        return;
+    }
+    TRACE.store(trace, Ordering::Relaxed);
+    ON.store(true, Ordering::Relaxed);
+    STATE.with(|s| s.borrow_mut().log = log.map(std::io::BufWriter::new));
+    mark("first frame");
 }
 
 /// An event the next drawn frame shows.
@@ -44,55 +71,54 @@ fn opt(v: Option<f64>) -> String {
     v.map_or("null".into(), |v| format!("{v:.3}"))
 }
 
-pub fn install(app: rune::App<App>) -> rune::App<App> {
-    let trace = std::env::var_os(brand::env_var("TRACE")).is_some();
-    let log = std::env::var_os(brand::env_var("FRAMES")).and_then(|p| std::fs::File::create(p).ok());
-    if !trace && log.is_none() {
-        return app;
+pub fn on_encoded(f: &FrameEncoded) {
+    if !ON.load(Ordering::Relaxed) {
+        return;
     }
-    ON.store(true, Ordering::Relaxed);
-    mark("first frame");
-    let queue = std::rc::Rc::new(std::cell::RefCell::new(VecDeque::<Encoded>::new()));
-    let encoded = queue.clone();
-    let log = std::rc::Rc::new(std::cell::RefCell::new(log.map(std::io::BufWriter::new)));
-    let encoded_log = log.clone();
-    app.on_frame_encoded(move |f: &FrameEncoded| {
-        let outcome = match f.outcome() {
-            FrameOutcome::Drawn => "drawn",
-            FrameOutcome::Unchanged => "unchanged",
-            _ => "skipped",
-        };
-        let events = if f.outcome() == FrameOutcome::Drawn { std::mem::take(&mut *PENDING.lock().unwrap()) } else { Vec::new() };
-        let line = format!(
-            r#"{{"seq":{},"outcome":"{outcome}","started":{},"encoded":{:.3},"target":{},"update_ms":{},"encode_ms":{},"hz":{}"#,
-            f.seq(),
-            opt(f.started().map(|t| age(t.elapsed()))),
-            age(f.at().elapsed()),
-            opt(f.presents_at().map(|t| age(t.elapsed()))),
-            opt(f.update_ms()),
-            opt(f.encode_ms()),
-            opt(f.refresh_hz()),
-        );
+    let outcome = match f.outcome() {
+        FrameOutcome::Drawn => "drawn",
+        FrameOutcome::Unchanged => "unchanged",
+        _ => "skipped",
+    };
+    let events = if f.outcome() == FrameOutcome::Drawn { std::mem::take(&mut *PENDING.lock().unwrap()) } else { Vec::new() };
+    let line = format!(
+        r#"{{"seq":{},"outcome":"{outcome}","started":{},"encoded":{:.3},"target":{},"update_ms":{},"encode_ms":{},"hz":{}"#,
+        f.seq(),
+        opt(f.started().map(|t| age(t.elapsed()))),
+        age(f.at().elapsed()),
+        opt(f.presents_at().map(|t| age(t.elapsed()))),
+        opt(f.update_ms()),
+        opt(f.encode_ms()),
+        opt(f.refresh_hz()),
+    );
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
         if f.outcome() != FrameOutcome::Drawn {
             // Never presented: written now.
-            if let Some(w) = encoded_log.borrow_mut().as_mut() {
+            if let Some(w) = s.log.as_mut() {
                 let _ = writeln!(w, r#"{line},"presented":null,"events":[]}}"#);
                 let _ = w.flush();
             }
             return;
         }
-        let mut q = encoded.borrow_mut();
-        q.push_back(Encoded { seq: f.seq(), events, line });
+        s.queue.push_back(Encoded { seq: f.seq(), events, line });
         // A frame that never presents must not hold the queue.
-        while q.len() > 256 {
-            q.pop_front();
+        while s.queue.len() > 256 {
+            s.queue.pop_front();
         }
-    })
-    .on_frame_presented(move |p: &FramePresented| {
-        let mut q = queue.borrow_mut();
-        while let Some(e) = q.pop_front() {
+    });
+}
+
+pub fn on_presented(p: &FramePresented) {
+    if !ON.load(Ordering::Relaxed) {
+        return;
+    }
+    let trace = TRACE.load(Ordering::Relaxed);
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        while let Some(e) = s.queue.pop_front() {
             if e.seq > p.seq() {
-                q.push_front(e);
+                s.queue.push_front(e);
                 break;
             }
             let at = (e.seq == p.seq()).then(|| p.presented_at()).flatten().map(|t| t.elapsed());
@@ -110,11 +136,11 @@ pub fn install(app: rune::App<App>) -> rune::App<App> {
                     }
                 }
             }
-            if let Some(w) = log.borrow_mut().as_mut() {
+            if let Some(w) = s.log.as_mut() {
                 let events: Vec<String> = e.events.iter().map(|s| format!("{s:?}")).collect();
                 let _ = writeln!(w, r#"{},"presented":{},"events":[{}]}}"#, e.line, opt(at.map(age)), events.join(","));
                 let _ = w.flush();
             }
         }
-    })
+    });
 }
