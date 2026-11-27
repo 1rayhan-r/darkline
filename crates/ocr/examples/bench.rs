@@ -235,11 +235,11 @@ fn word_f1(gt: &[String], pred: &[String]) -> f64 {
     }
     let mut hit = 0;
     for t in pred {
-        if let Some(c) = counts.get_mut(t.as_str()) {
-            if *c > 0 {
-                *c -= 1;
-                hit += 1;
-            }
+        if let Some(c) = counts.get_mut(t.as_str())
+            && *c > 0
+        {
+            *c -= 1;
+            hit += 1;
         }
     }
     if gt.is_empty() && pred.is_empty() {
@@ -356,7 +356,9 @@ fn main() {
     }
     let cases = load_cases(&data, &only);
     eprintln!("{} cases", cases.len());
-    let mut all: Vec<(String, Vec<(String, String, Scores)>)> = Vec::new();
+    // (engine, [(case, language, scores)])
+    type Rows = Vec<(String, String, Scores)>;
+    let mut all: Vec<(String, Rows)> = Vec::new();
     for name in &engines {
         let engine = match make_engine(name) {
             Ok(e) => e,

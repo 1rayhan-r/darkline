@@ -5,6 +5,7 @@
 
 use crate::app::App;
 use reader_core::{CancelToken, Document, OcrEngine, OcrParams};
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
@@ -142,16 +143,16 @@ pub fn visible(s: &mut App, doc: &Document, vis: std::ops::Range<usize>) {
     }
     let mut added = false;
     for p in vis.clone().rev() {
-        if !s.ocr.state.contains_key(&(id, p)) {
+        if let Entry::Vacant(e) = s.ocr.state.entry((id, p)) {
             sh.queue.push_front((doc.clone(), p));
-            s.ocr.state.insert((id, p), State::Queued);
+            e.insert(State::Queued);
             added = true;
         }
     }
     for p in near {
-        if !s.ocr.state.contains_key(&(id, p)) {
+        if let Entry::Vacant(e) = s.ocr.state.entry((id, p)) {
             sh.queue.push_back((doc.clone(), p));
-            s.ocr.state.insert((id, p), State::Queued);
+            e.insert(State::Queued);
             added = true;
         }
     }

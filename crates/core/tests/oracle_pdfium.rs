@@ -96,7 +96,7 @@ fn text_and_pixels_agree_with_pdfium() {
             };
             eprintln!("{f} page {}: text {text:.3}, SSIM {px:.3}", p + 1);
             let reviewed = REVIEWED.iter().any(|(rf, rp, _)| *rf == f && *rp == p + 1);
-            if text < 0.95 || (!(px >= 0.95) && !reviewed) {
+            if text < 0.95 || ((px.is_nan() || px < 0.95) && !reviewed) {
                 low.push(format!("{f} page {}: text {text:.3}, SSIM {px:.3}", p + 1));
             }
         }

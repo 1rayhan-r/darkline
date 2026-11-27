@@ -178,8 +178,7 @@ impl OwnedImage {
         let src = ImageRef::new(data, width, height, stride)?;
         let mut out = Vec::with_capacity(width as usize * height as usize * 4);
         for y in 0..height {
-            for p in src.row(y).chunks_exact(4) {
-                let (b, g, r, a) = (p[0], p[1], p[2], p[3]);
+            for &[b, g, r, a] in src.row(y).as_chunks::<4>().0 {
                 let un = |c: u8| if premultiplied && a > 0 && a < 255 { ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8 } else { c };
                 out.extend_from_slice(&[un(r), un(g), un(b), a]);
             }
