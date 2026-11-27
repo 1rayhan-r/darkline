@@ -1,0 +1,742 @@
+//! PP-OCR (PaddleOCR) text detection and recognition, run with the pure-Rust
+//! [rten](https://github.com/robertknight/rten) runtime. Works on every target.
+//!
+//! Models are the official ONNX exports from Hugging Face
+//! (`PaddlePaddle/<model>_onnx`, Apache-2.0). A model directory holds
+//! `inference.onnx` and `inference.yml` (thresholds and the character list).
+
+use std::path::Path;
+
+use rten::Model;
+use rten_tensor::prelude::*;
+use rten_tensor::NdTensor;
+
+use crate::engine::{Engine, RawLine, RawWord};
+use crate::types::{is_cjk, Point, Quad};
+use crate::{CancelToken, ImageRef, OcrError, OcrOptions, OwnedImage, Quality};
+
+fn model_err(e: impl std::fmt::Display) -> OcrError {
+    OcrError::Model(e.to_string())
+}
+
+// ---------- inference.yml (only the parts we need) ----------
+
+fn yaml_scalar(s: &str) -> String {
+    let t = s.trim_end();
+    if t.len() >= 2 && t.starts_with('\'') && t.ends_with('\'') {
+        t[1..t.len() - 1].replace("''", "'")
+    } else if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') {
+        let mut out = String::new();
+        let mut it = t[1..t.len() - 1].chars();
+        while let Some(c) = it.next() {
+            if c != '\\' {
+                out.push(c);
+                continue;
+            }
+            match it.next() {
+                Some('n') => out.push('\n'),
+                Some('t') => out.push('\t'),
+                Some('u') => {
+                    let h: String = it.by_ref().take(4).collect();
+                    if let Some(ch) = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) {
+                        out.push(ch);
+                    }
+                }
+                Some('x') => {
+                    let h: String = it.by_ref().take(2).collect();
+                    if let Some(ch) = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) {
+                        out.push(ch);
+                    }
+                }
+                Some(o) => out.push(o),
+                None => {}
+            }
+        }
+        out
+    } else {
+        t.to_string()
+    }
+}
+
+fn yaml_value(yml: &str, key: &str) -> Option<String> {
+    let pat = format!("{key}:");
+    yml.lines().find_map(|l| l.trim_start().strip_prefix(&pat).map(|v| yaml_scalar(v.trim())))
+}
+
+fn yaml_char_dict(yml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut lines = yml.lines();
+    for l in lines.by_ref() {
+        if l.trim_start().starts_with("character_dict:") {
+            break;
+        }
+    }
+    for l in lines {
+        let t = l.trim_start();
+        match t.strip_prefix("- ") {
+            Some(v) => out.push(yaml_scalar(v)),
+            None if t == "-" => out.push(String::new()),
+            None => break,
+        }
+    }
+    out
+}
+
+// ---------- models ----------
+
+/// A DB text detection model.
+pub struct Detector {
+    model: Model,
+    pub name: String,
+    pub thresh: f32,
+    pub box_thresh: f32,
+    pub unclip_ratio: f32,
+}
+
+/// A CTC text recognition model with its character list.
+pub struct Recognizer {
+    model: Model,
+    pub name: String,
+    /// Index 0 is the CTC blank; then the dictionary; then a space.
+    chars: Vec<String>,
+    /// Languages this model is for (BCP-47 primary tags); empty = the default model.
+    pub languages: Vec<String>,
+    /// Model reads right-to-left scripts in visual order (Arabic).
+    rtl: bool,
+}
+
+/// PP-LCNet page orientation classifier (0/90/180/270).
+pub struct Orientation {
+    model: Model,
+}
+
+impl Detector {
+    pub fn from_bytes(onnx: Vec<u8>, yml: &str) -> Result<Self, OcrError> {
+        let model = Model::load(onnx).map_err(model_err)?;
+        let f = |k: &str, d: f32| yaml_value(yml, k).and_then(|v| v.parse().ok()).unwrap_or(d);
+        Ok(Detector {
+            model,
+            name: yaml_value(yml, "model_name").unwrap_or_else(|| "det".into()),
+            thresh: f("thresh", 0.3),
+            box_thresh: f("box_thresh", 0.6),
+            unclip_ratio: f("unclip_ratio", 1.5),
+        })
+    }
+
+    pub fn load(dir: &Path) -> Result<Self, OcrError> {
+        let (onnx, yml) = read_dir(dir)?;
+        Self::from_bytes(onnx, &yml)
+    }
+}
+
+impl Recognizer {
+    pub fn from_bytes(onnx: Vec<u8>, yml: &str, languages: &[&str]) -> Result<Self, OcrError> {
+        let model = Model::load(onnx).map_err(model_err)?;
+        let dict = yaml_char_dict(yml);
+        if dict.is_empty() {
+            return Err(OcrError::Model("inference.yml has no character_dict".into()));
+        }
+        let name = yaml_value(yml, "model_name").unwrap_or_else(|| "rec".into());
+        let mut chars = Vec::with_capacity(dict.len() + 2);
+        chars.push(String::new());
+        chars.extend(dict);
+        chars.push(" ".into());
+        let rtl = name.starts_with("arabic");
+        Ok(Recognizer { model, name, chars, languages: languages.iter().map(|s| s.to_string()).collect(), rtl })
+    }
+
+    pub fn load(dir: &Path, languages: &[&str]) -> Result<Self, OcrError> {
+        let (onnx, yml) = read_dir(dir)?;
+        Self::from_bytes(onnx, &yml, languages)
+    }
+}
+
+impl Orientation {
+    pub fn from_bytes(onnx: Vec<u8>) -> Result<Self, OcrError> {
+        Ok(Orientation { model: Model::load(onnx).map_err(model_err)? })
+    }
+    pub fn load(dir: &Path) -> Result<Self, OcrError> {
+        Self::from_bytes(std::fs::read(dir.join("inference.onnx")).map_err(model_err)?)
+    }
+}
+
+fn read_dir(dir: &Path) -> Result<(Vec<u8>, String), OcrError> {
+    let onnx = std::fs::read(dir.join("inference.onnx")).map_err(|e| OcrError::Model(format!("{}: {e}", dir.display())))?;
+    let yml = std::fs::read_to_string(dir.join("inference.yml")).map_err(|e| OcrError::Model(format!("{}: {e}", dir.display())))?;
+    Ok((onnx, yml))
+}
+
+/// Tuning knobs.
+#[derive(Clone, Debug)]
+pub struct PaddleConfig {
+    /// Longest side of the detection input for `Quality::Fast`.
+    pub det_max_side_fast: u32,
+    /// Longest side of the detection input for `Quality::Accurate`.
+    pub det_max_side_accurate: u32,
+    /// Lines per recognition batch.
+    pub rec_batch: usize,
+}
+
+impl Default for PaddleConfig {
+    fn default() -> Self {
+        PaddleConfig { det_max_side_fast: 1280, det_max_side_accurate: 2048, rec_batch: 6 }
+    }
+}
+
+/// The PP-OCR engine: one detector, a default recogniser, optional
+/// script-specific recognisers and an optional page orientation classifier.
+pub struct PaddleEngine {
+    det: Detector,
+    rec: Recognizer,
+    fast: Option<(Detector, Recognizer)>,
+    extra: Vec<Recognizer>,
+    ori: Option<Orientation>,
+    pub config: PaddleConfig,
+}
+
+/// Default model directory names, best first.
+pub const DEFAULT_DET: &[&str] = &["PP-OCRv6_small_det", "PP-OCRv5_mobile_det"];
+pub const DEFAULT_REC: &[&str] = &["PP-OCRv6_small_rec", "PP-OCRv5_mobile_rec"];
+pub const ARABIC_REC: &str = "arabic_PP-OCRv5_mobile_rec";
+pub const ORIENTATION: &str = "PP-LCNet_x1_0_doc_ori";
+const ARABIC_LANGS: &[&str] = &["ar", "fa", "ur", "ug", "ps", "ku", "sd"];
+
+impl PaddleEngine {
+    pub fn new(det: Detector, rec: Recognizer) -> Self {
+        PaddleEngine { det, rec, fast: None, extra: Vec::new(), ori: None, config: PaddleConfig::default() }
+    }
+
+    /// Load `<root>/<det>` and `<root>/<rec>`.
+    pub fn load(root: &Path, det: &str, rec: &str) -> Result<Self, OcrError> {
+        Ok(Self::new(Detector::load(&root.join(det))?, Recognizer::load(&root.join(rec), &[])?))
+    }
+
+    /// The default model set from a models directory: the first available of
+    /// [`DEFAULT_DET`]/[`DEFAULT_REC`], plus Arabic and orientation if present.
+    pub fn from_models_dir(root: &Path) -> Result<Self, OcrError> {
+        let find = |names: &[&str]| names.iter().map(|n| root.join(n)).find(|p| p.join("inference.onnx").exists());
+        let det = find(DEFAULT_DET).ok_or_else(|| OcrError::NoEngine(format!("no detection model in {}", root.display())))?;
+        let rec = find(DEFAULT_REC).ok_or_else(|| OcrError::NoEngine(format!("no recognition model in {}", root.display())))?;
+        let mut e = Self::new(Detector::load(&det)?, Recognizer::load(&rec, &[])?);
+        if root.join(ARABIC_REC).join("inference.onnx").exists() {
+            e = e.with_recognizer(Recognizer::load(&root.join(ARABIC_REC), ARABIC_LANGS)?);
+        }
+        if root.join(ORIENTATION).join("inference.onnx").exists() {
+            e = e.with_orientation(Orientation::load(&root.join(ORIENTATION))?);
+        }
+        Ok(e)
+    }
+
+    /// Use these models for `Quality::Fast`.
+    pub fn with_fast(mut self, det: Detector, rec: Recognizer) -> Self {
+        self.fast = Some((det, rec));
+        self
+    }
+
+    /// Add a recogniser for specific languages (e.g. Arabic).
+    pub fn with_recognizer(mut self, rec: Recognizer) -> Self {
+        self.extra.push(rec);
+        self
+    }
+
+    pub fn with_orientation(mut self, ori: Orientation) -> Self {
+        self.ori = Some(ori);
+        self
+    }
+
+    pub fn with_config(mut self, config: PaddleConfig) -> Self {
+        self.config = config;
+        self
+    }
+
+    fn pick_rec<'a>(&'a self, default: &'a Recognizer, langs: &[String]) -> &'a Recognizer {
+        for l in langs {
+            let primary = l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+            if let Some(r) = self.extra.iter().find(|r| r.languages.iter().any(|x| *x == primary)) {
+                return r;
+            }
+            if !primary.is_empty() {
+                // First language decides; the default model covers the rest.
+                break;
+            }
+        }
+        default
+    }
+
+    /// Clockwise quarter turns that make the page upright.
+    pub fn page_rotation(&self, image: ImageRef<'_>) -> Result<(u32, f32), OcrError> {
+        let Some(ori) = &self.ori else { return Ok((0, 1.0)) };
+        // resize_short 256, centre crop 224 (as PaddleX does).
+        let (w, h) = (image.width() as f32, image.height() as f32);
+        let s = 256.0 / w.min(h);
+        let (rw, rh) = ((w * s).round().max(224.0) as u32, (h * s).round().max(224.0) as u32);
+        let rgb = image.resize_rgb(rw, rh);
+        let (ox, oy) = ((rw - 224) / 2, (rh - 224) / 2);
+        const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
+        const STD: [f32; 3] = [0.229, 0.224, 0.225];
+        let mut data = vec![0f32; 3 * 224 * 224];
+        for y in 0..224usize {
+            for x in 0..224usize {
+                let p = rgb[(y + oy as usize) * rw as usize + x + ox as usize];
+                let bgr = [p[2], p[1], p[0]];
+                for c in 0..3 {
+                    data[c * 224 * 224 + y * 224 + x] = (bgr[c] as f32 / 255.0 - MEAN[c]) / STD[c];
+                }
+            }
+        }
+        let input = NdTensor::from_data([1, 3, 224, 224], data);
+        let out = ori.model.run_one(input.view().into(), None).map_err(model_err)?;
+        let out: NdTensor<f32, 2> = out.try_into().map_err(|_| OcrError::Model("orientation output".into()))?;
+        let probs: Vec<f32> = out.iter().copied().collect();
+        let (best, p) = probs.iter().enumerate().fold((0, f32::MIN), |a, (i, &p)| if p > a.1 { (i, p) } else { a });
+        // Label k means the content is rotated k*90 degrees counter-clockwise.
+        Ok(((best as u32) % 4, p))
+    }
+}
+
+impl Engine for PaddleEngine {
+    fn id(&self) -> &str {
+        "paddle"
+    }
+
+    fn name(&self) -> String {
+        format!("paddle:{}+{}", self.det.name, self.rec.name)
+    }
+
+    fn supports(&self, languages: &[String]) -> bool {
+        // The default model reads Latin-script languages, Chinese, Japanese,
+        // and more; extra recognisers add scripts. Reject only scripts we know
+        // we cannot read.
+        const UNSUPPORTED: &[&str] = &["he", "yi", "hi", "mr", "ne", "bn", "ta", "te", "th", "km", "lo", "my", "ka", "hy", "am", "si"];
+        languages.iter().all(|l| {
+            let p = l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+            !UNSUPPORTED.contains(&p.as_str()) || self.extra.iter().any(|r| r.languages.contains(&p))
+        })
+    }
+
+    fn recognize(&self, image: ImageRef<'_>, options: &OcrOptions, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
+        let (det, rec, max_side) = match (&options.quality, &self.fast) {
+            (Quality::Fast, Some((d, r))) => (d, r, self.config.det_max_side_fast),
+            (Quality::Fast, None) => (&self.det, &self.rec, self.config.det_max_side_fast),
+            (Quality::Accurate, _) => (&self.det, &self.rec, self.config.det_max_side_accurate),
+        };
+        let rec = self.pick_rec(rec, &options.languages);
+
+        let mut turns = 0;
+        if options.detect_orientation && self.ori.is_some() {
+            let (k, p) = self.page_rotation(image)?;
+            if k != 0 && p > 0.85 {
+                turns = k;
+            }
+        }
+        let rotated: Option<OwnedImage> = (turns != 0).then(|| image.to_owned().rotate(turns));
+        let img = rotated.as_ref().map(|o| o.as_ref()).unwrap_or(image);
+
+        cancel.check()?;
+        let t0 = std::time::Instant::now();
+        let boxes = detect(det, img, max_side)?;
+        let t1 = std::time::Instant::now();
+        cancel.check()?;
+        let mut lines = read_lines(rec, img, &boxes, self.config.rec_batch, cancel)?;
+        if std::env::var_os("READER_OCR_TRACE").is_some() {
+            eprintln!("paddle: det {:?} ({} boxes), rec {:?}", t1 - t0, boxes.len(), t1.elapsed());
+        }
+
+        if turns != 0 {
+            let (w, h) = (image.width() as f32, image.height() as f32);
+            let back = |p: Point| match turns {
+                1 => Point::new(p.y, h - p.x),
+                2 => Point::new(w - p.x, h - p.y),
+                _ => Point::new(w - p.y, p.x),
+            };
+            for l in &mut lines {
+                l.quad = l.quad.map(back);
+                for wd in &mut l.words {
+                    wd.quad = wd.quad.map(back);
+                }
+            }
+        }
+        Ok(lines)
+    }
+}
+
+// ---------- detection ----------
+
+/// Run text detection; returns line quads (text frame) and scores in image pixels.
+pub fn detect(det: &Detector, img: ImageRef<'_>, max_side: u32) -> Result<Vec<(Quad, f32)>, OcrError> {
+    let (w, h) = (img.width() as f32, img.height() as f32);
+    let long = w.max(h);
+    let mut scale = (max_side as f32 / long).min(1.0);
+    if long * scale < 736.0 {
+        scale = (736.0 / long).min(2.0);
+    }
+    let nw = (((w * scale) / 32.0).round() as usize).max(1) * 32;
+    let nh = (((h * scale) / 32.0).round() as usize).max(1) * 32;
+    let rgb = img.resize_rgb(nw as u32, nh as u32);
+    const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
+    const STD: [f32; 3] = [0.229, 0.224, 0.225];
+    let plane = nw * nh;
+    let mut data = vec![0f32; 3 * plane];
+    for (i, p) in rgb.iter().enumerate() {
+        let bgr = [p[2], p[1], p[0]];
+        for c in 0..3 {
+            data[c * plane + i] = (bgr[c] as f32 / 255.0 - MEAN[c]) / STD[c];
+        }
+    }
+    let input = NdTensor::from_data([1, 3, nh, nw], data);
+    let out = det.model.run_one(input.view().into(), None).map_err(model_err)?;
+    let prob: NdTensor<f32, 4> = out.try_into().map_err(|_| OcrError::Model("detection output".into()))?;
+    let prob: Vec<f32> = prob.iter().copied().collect();
+    let sx = w / nw as f32;
+    let sy = h / nh as f32;
+    Ok(db_postprocess(&prob, nw, nh, det.thresh, det.box_thresh, det.unclip_ratio)
+        .into_iter()
+        .map(|(q, s)| (q.map(|p| Point::new(p.x * sx, p.y * sy)), s))
+        .collect())
+}
+
+fn cross(o: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+}
+
+fn convex_hull(mut pts: Vec<(f32, f32)>) -> Vec<(f32, f32)> {
+    pts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    pts.dedup();
+    if pts.len() < 3 {
+        return pts;
+    }
+    let mut lower: Vec<(f32, f32)> = Vec::new();
+    for &p in &pts {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+    let mut upper: Vec<(f32, f32)> = Vec::new();
+    for &p in pts.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+/// Minimum-area rectangle: (centre, unit axis u, extent along u, extent along u⊥).
+fn min_area_rect(hull: &[(f32, f32)]) -> ((f32, f32), (f32, f32), f32, f32) {
+    let mut best = (f32::MAX, (0.0, 0.0), (1.0, 0.0), 0.0, 0.0);
+    let n = hull.len();
+    for i in 0..n {
+        let a = hull[i];
+        let b = hull[(i + 1) % n];
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let l = (dx * dx + dy * dy).sqrt();
+        if l < 1e-6 {
+            continue;
+        }
+        let u = (dx / l, dy / l);
+        let v = (-u.1, u.0);
+        let (mut u0, mut u1, mut v0, mut v1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+        for p in hull {
+            let pu = p.0 * u.0 + p.1 * u.1;
+            let pv = p.0 * v.0 + p.1 * v.1;
+            u0 = u0.min(pu);
+            u1 = u1.max(pu);
+            v0 = v0.min(pv);
+            v1 = v1.max(pv);
+        }
+        let area = (u1 - u0) * (v1 - v0);
+        if area < best.0 {
+            let cu = (u0 + u1) / 2.0;
+            let cv = (v0 + v1) / 2.0;
+            let c = (cu * u.0 + cv * v.0, cu * u.1 + cv * v.1);
+            best = (area, c, u, u1 - u0, v1 - v0);
+        }
+    }
+    (best.1, best.2, best.3, best.4)
+}
+
+/// Build a text-frame quad from a rectangle. Long boxes that stand upright
+/// (1.5x taller than wide) are treated as vertical text running downwards.
+fn rect_to_quad(c: (f32, f32), u: (f32, f32), eu: f32, ev: f32) -> Quad {
+    let v = (-u.1, u.0);
+    // Pick the more horizontal axis as "across" candidate.
+    let (mut hx, mut hlen, mut vx, mut vlen) = if u.0.abs() >= v.0.abs() { (u, eu, v, ev) } else { (v, ev, u, eu) };
+    if hx.0 < 0.0 {
+        hx = (-hx.0, -hx.1);
+    }
+    if vx.1 < 0.0 {
+        vx = (-vx.0, -vx.1);
+    }
+    let (dir, len, thick) = if vlen >= 1.5 * hlen { (vx, vlen, hlen) } else { (hx, hlen, vlen) };
+    let _ = (&mut hlen, &mut vlen);
+    let perp = (-dir.1, dir.0);
+    let p = |a: f32, b: f32| Point::new(c.0 + dir.0 * a + perp.0 * b, c.1 + dir.1 * a + perp.1 * b);
+    Quad([p(-len / 2.0, -thick / 2.0), p(len / 2.0, -thick / 2.0), p(len / 2.0, thick / 2.0), p(-len / 2.0, thick / 2.0)])
+}
+
+fn db_postprocess(prob: &[f32], w: usize, h: usize, thresh: f32, box_thresh: f32, unclip: f32) -> Vec<(Quad, f32)> {
+    let mut seen = vec![false; w * h];
+    let mut out = Vec::new();
+    let mut stack = Vec::new();
+    let mut pixels = Vec::new();
+    for start in 0..w * h {
+        if seen[start] || prob[start] <= thresh {
+            continue;
+        }
+        seen[start] = true;
+        stack.clear();
+        pixels.clear();
+        stack.push(start);
+        while let Some(i) = stack.pop() {
+            pixels.push(i);
+            let (x, y) = (i % w, i / w);
+            for (dx, dy) in [(-1i32, -1i32), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                let nx = x as i32 + dx;
+                let ny = y as i32 + dy;
+                if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
+                    continue;
+                }
+                let j = ny as usize * w + nx as usize;
+                if !seen[j] && prob[j] > thresh {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        if pixels.len() < 4 {
+            continue;
+        }
+        // Boundary pixel corners -> hull -> min-area rect.
+        let mut pts = Vec::new();
+        for &i in &pixels {
+            let (x, y) = (i % w, i / w);
+            let edge = x == 0 || y == 0 || x + 1 == w || y + 1 == h
+                || prob[i - 1] <= thresh || prob[i + 1] <= thresh || prob[i - w] <= thresh || prob[i + w] <= thresh;
+            if edge {
+                let (fx, fy) = (x as f32, y as f32);
+                pts.extend([(fx, fy), (fx + 1.0, fy), (fx, fy + 1.0), (fx + 1.0, fy + 1.0)]);
+            }
+        }
+        let hull = convex_hull(pts);
+        if hull.len() < 3 {
+            continue;
+        }
+        let (c, u, eu, ev) = min_area_rect(&hull);
+        if eu.min(ev) < 2.0 {
+            continue;
+        }
+        // Score: mean probability inside the rectangle.
+        let q0 = rect_to_quad(c, u, eu, ev);
+        let b = q0.bounds();
+        let (x0, y0) = (b.x.max(0.0) as usize, b.y.max(0.0) as usize);
+        let (x1, y1) = ((b.right().ceil() as usize).min(w), (b.bottom().ceil() as usize).min(h));
+        let (mut sum, mut n) = (0f32, 0u32);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                if q0.contains(Point::new(x as f32 + 0.5, y as f32 + 0.5)) {
+                    sum += prob[y * w + x];
+                    n += 1;
+                }
+            }
+        }
+        let score = if n > 0 { sum / n as f32 } else { 0.0 };
+        if score < box_thresh {
+            continue;
+        }
+        let d = eu * ev * unclip / (2.0 * (eu + ev));
+        let (eu, ev) = (eu + 2.0 * d, ev + 2.0 * d);
+        if eu.min(ev) < 5.0 {
+            continue;
+        }
+        out.push((rect_to_quad(c, u, eu, ev), score));
+    }
+    out
+}
+
+// ---------- recognition ----------
+
+const REC_H: usize = 48;
+
+/// Recognise each detected line.
+pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], batch: usize, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
+    use rayon::prelude::*;
+    let widths: Vec<usize> = boxes
+        .iter()
+        .map(|(q, _)| ((REC_H as f32 * q.length() / q.thickness().max(1.0)).round() as usize).clamp(16, 4000))
+        .collect();
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by_key(|&i| widths[i]);
+    let mut results: Vec<Option<RawLine>> = (0..boxes.len()).map(|_| None).collect();
+    for chunk in order.chunks(batch.max(1)) {
+        cancel.check()?;
+        let bw = chunk.iter().map(|&i| widths[i]).max().unwrap().max(64).div_ceil(8) * 8;
+        let item = 3 * REC_H * bw;
+        let mut data = vec![0f32; chunk.len() * item];
+        data.par_chunks_mut(item).zip(chunk.par_iter()).for_each(|(buf, &i)| {
+            let q = boxes[i].0;
+            let wi = widths[i];
+            let k = ((q.thickness() / REC_H as f32).ceil() as usize).clamp(1, 4);
+            let plane = REC_H * bw;
+            for v in 0..REC_H {
+                for u in 0..wi {
+                    let mut acc = [0f32; 3];
+                    for sy in 0..k {
+                        for sx in 0..k {
+                            let s = (u as f32 + (sx as f32 + 0.5) / k as f32) / wi as f32;
+                            let t = (v as f32 + (sy as f32 + 0.5) / k as f32) / REC_H as f32;
+                            let p = q.at(s, t);
+                            let px = img.sample(p.x, p.y);
+                            acc[0] += px[0];
+                            acc[1] += px[1];
+                            acc[2] += px[2];
+                        }
+                    }
+                    let n = (k * k) as f32;
+                    let bgr = [acc[2] / n, acc[1] / n, acc[0] / n];
+                    for c in 0..3 {
+                        buf[c * plane + v * bw + u] = (bgr[c] / 255.0 - 0.5) / 0.5;
+                    }
+                }
+            }
+        });
+        let input = NdTensor::from_data([chunk.len(), 3, REC_H, bw], data);
+        let out = rec.model.run_one(input.view().into(), None).map_err(model_err)?;
+        let out: NdTensor<f32, 3> = out.try_into().map_err(|_| OcrError::Model("recognition output".into()))?;
+        let [_, tlen, clen] = out.shape();
+        if clen != rec.chars.len() {
+            return Err(OcrError::Model(format!("{}: {} classes but {} characters", rec.name, clen, rec.chars.len())));
+        }
+        let flat: Vec<f32> = out.iter().copied().collect();
+        for (bi, &i) in chunk.iter().enumerate() {
+            let probs = &flat[bi * tlen * clen..(bi + 1) * tlen * clen];
+            let step = bw as f32 / tlen as f32 / widths[i] as f32;
+            results[i] = decode_line(rec, probs, tlen, clen, step, boxes[i].0);
+        }
+    }
+    Ok(results.into_iter().flatten().collect())
+}
+
+/// Greedy CTC decode into words with positions along the line.
+fn decode_line(rec: &Recognizer, probs: &[f32], tlen: usize, clen: usize, step: f32, quad: Quad) -> Option<RawLine> {
+    // (class, centre fraction along the line, prob)
+    let mut chars: Vec<(usize, f32, f32)> = Vec::new();
+    let mut prev = 0usize;
+    for t in 0..tlen {
+        let row = &probs[t * clen..(t + 1) * clen];
+        let (c, p) = row.iter().enumerate().fold((0, f32::MIN), |a, (i, &p)| if p > a.1 { (i, p) } else { a });
+        if c != 0 && c != prev {
+            chars.push((c, (t as f32 + 0.5) * step, p));
+        }
+        prev = c;
+    }
+    let space = clen - 1;
+    // Typical character pitch along the line, for word extents.
+    let mut gaps: Vec<f32> = chars.windows(2).filter(|w| w[0].0 != space && w[1].0 != space).map(|w| w[1].1 - w[0].1).collect();
+    gaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let pitch = gaps.get(gaps.len() / 2).copied().unwrap_or(0.6 * quad.thickness() / quad.length().max(1.0));
+    let half = 0.5 * pitch;
+
+    let mut words: Vec<RawWord> = Vec::new();
+    let mut cur: Vec<(usize, f32, f32)> = Vec::new();
+    let flush = |cur: &mut Vec<(usize, f32, f32)>, words: &mut Vec<RawWord>| {
+        if cur.is_empty() {
+            return;
+        }
+        let text: String = cur.iter().map(|c| rec.chars[c.0].as_str()).collect();
+        let conf = cur.iter().map(|c| c.2).sum::<f32>() / cur.len() as f32;
+        let s0 = (cur[0].1 - half).clamp(0.0, 1.0);
+        let s1 = (cur[cur.len() - 1].1 + half).clamp(0.0, 1.0);
+        words.push(RawWord { text, quad: quad.sub(s0, s1, 0.0, 1.0), confidence: conf });
+        cur.clear();
+    };
+    for &ch in &chars {
+        if ch.0 == space {
+            flush(&mut cur, &mut words);
+            continue;
+        }
+        let is_c = rec.chars[ch.0].chars().next().is_some_and(is_cjk);
+        if is_c {
+            flush(&mut cur, &mut words);
+            cur.push(ch);
+            flush(&mut cur, &mut words);
+        } else {
+            cur.push(ch);
+        }
+    }
+    flush(&mut cur, &mut words);
+    if words.is_empty() {
+        return None;
+    }
+    if rec.rtl {
+        for w in &mut words {
+            w.text = rtl_logical(&w.text);
+        }
+        words.reverse();
+    }
+    let n: usize = chars.len();
+    let conf = chars.iter().map(|c| c.2).sum::<f32>() / n.max(1) as f32;
+    Some(RawLine { quad, confidence: conf, words })
+}
+
+/// Visual-order Arabic to logical order, keeping Latin/digit runs intact
+/// (PaddleOCR's `pred_reverse`).
+fn rtl_logical(s: &str) -> String {
+    let keep = |c: char| c.is_ascii_alphanumeric() || " :*./%+-".contains(c);
+    let mut parts: Vec<String> = Vec::new();
+    let mut run = String::new();
+    for c in s.chars() {
+        if keep(c) {
+            run.push(c);
+        } else {
+            if !run.is_empty() {
+                parts.push(std::mem::take(&mut run));
+            }
+            parts.push(c.to_string());
+        }
+    }
+    if !run.is_empty() {
+        parts.push(run);
+    }
+    parts.reverse();
+    parts.concat()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yaml_scalars() {
+        assert_eq!(yaml_scalar("'!'"), "!");
+        assert_eq!(yaml_scalar("''''"), "'");
+        assert_eq!(yaml_scalar("'\"'"), "\"");
+        assert_eq!(yaml_scalar("\"\\\\\""), "\\");
+        assert_eq!(yaml_scalar("$"), "$");
+    }
+
+    #[test]
+    fn char_dict() {
+        let yml = "PostProcess:\n  name: CTCLabelDecode\n  character_dict:\n  - '!'\n  - a\n  - ''''\nPreProcess:\n";
+        assert_eq!(yaml_char_dict(yml), vec!["!", "a", "'"]);
+    }
+
+    #[test]
+    fn rtl_order() {
+        assert_eq!(rtl_logical("abc"), "abc");
+        assert_eq!(rtl_logical("\u{0628}\u{0627}12"), "12\u{0627}\u{0628}");
+    }
+
+    #[test]
+    fn rect_quad_orientation() {
+        // Horizontal box.
+        let q = rect_to_quad((50.0, 10.0), (1.0, 0.0), 100.0, 20.0);
+        assert!(q.0[0].x < q.0[1].x && q.0[0].y < q.0[3].y);
+        // Tall box: vertical text, writing direction downwards.
+        let q = rect_to_quad((10.0, 50.0), (1.0, 0.0), 20.0, 100.0);
+        assert!(q.0[1].y > q.0[0].y + 50.0);
+    }
+}
