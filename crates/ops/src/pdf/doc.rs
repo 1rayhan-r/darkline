@@ -104,9 +104,8 @@ pub struct SaveReport {
 pub const COMPACT_DEAD_SHARE: f64 = 0.25;
 pub const COMPACT_SECTIONS: usize = 10;
 
-/// Whether `file` is `data` (the source as it was opened) at its start, by length and its first
-/// and last 64 KiB: a copy of a file that changed on disk since must not get an update meant for
-/// the old one.
+/// Whether `file` on disk is still `data` (the source as it was opened), by length and its first
+/// and last 64 KiB: a file another program saved over since must not be replaced by this one.
 fn same_start(file: &Path, data: &[u8]) -> bool {
     use std::io::{Seek, SeekFrom};
     let Ok(mut f) = std::fs::File::open(file) else { return false };
@@ -484,8 +483,8 @@ impl EditDoc {
 
     /// Save to `path` atomically. `in_place` means `path` is the base document's file.
     ///
-    /// The new file is written beside `path` (an incremental update onto a copy of the file: a
-    /// clone on APFS and Btrfs, an in-kernel copy elsewhere), synced, read back (its
+    /// The new file is written beside `path` (an incremental update onto a copy of the file as it
+    /// was opened), synced, read back (its
     /// cross-reference data must parse and give the pages the document has), and only then
     /// renamed over `path` (`durable::replace`). A crash or a kill at any moment leaves the
     /// old file or the new one, never a torn mix; a failure leaves `path` untouched.
@@ -502,13 +501,16 @@ impl EditDoc {
             let base_len = if incremental {
                 let base = &self.sources[0];
                 let len = base.data().len() as u64;
-                // Appending to the file itself would leave it torn if the app died mid-write.
+                // Appending to the file itself would leave it torn if the app died mid-write. The
+                // copy is written from the file as mapped, not cloned: the new file's pages are then
+                // in the page cache when it's opened again (a clone starts cold, and reopening a
+                // 500-page book read its page tree from disk: 40 ms more).
                 let src_path = if in_place { path.to_path_buf() } else { base.path.clone().ok_or_else(|| Error::new(ErrorKind::Io, "the input has no file to copy"))? };
-                std::fs::copy(&src_path, &tmp).map_err(io)?;
-                if !same_start(&tmp, base.data()) {
+                if !same_start(&src_path, base.data()) {
                     return Err(Error::new(ErrorKind::Io, format!("{} changed on disk since it was opened", src_path.display())));
                 }
-                let mut f = std::fs::OpenOptions::new().append(true).open(&tmp).map_err(io)?;
+                let mut f = std::fs::File::create(&tmp).map_err(io)?;
+                f.write_all(base.data()).map_err(io)?;
                 self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report)?;
                 let end = f.metadata().map_err(io)?.len();
                 report.mode = "incremental".into();

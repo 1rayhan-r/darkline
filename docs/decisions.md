@@ -676,8 +676,10 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
   longer applies and says how many did. Closing the dialog keeps the journals for next time.
 - **Saves replace the file whole** (`EditDoc::save`, `pdf::durable`). An incremental update no
   longer appends to the file itself: a kill mid-append left it torn (the old file plus half an
-  update). It goes onto a copy (`std::fs::copy`: a clone on APFS and Btrfs, an in-kernel copy on
-  ext4), after checking the file on disk is still the one opened (length, first and last 64 KiB).
+  update). It goes onto a copy written from the file as mapped, after checking the file on disk is
+  still the one opened (length, first and last 64 KiB). Not a clone: a clone is cheaper to make,
+  but it starts with nothing in the page cache, and reopening a 500-page book after the save then
+  read its page tree from disk (40 ms more than the write costs).
   Rewrites go to a temporary file beside the original as before. Either way the new file is
   synced (`F_FULLFSYNC` on macOS, which `File::sync_all` is), read back before anything is
   replaced (`Source::check`: it ends with `%%EOF`, its cross-reference chain parses from the
@@ -698,7 +700,8 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
 - **Checked** (`scripts/crashloop.py` with the `crashloop` example, `scripts/linux-nested/recovery.sh`,
   `scripts/diskfull.sh`): 740 SIGKILLs at random moments mid-edit and mid-save (incremental and
   rewrite, alternating) on 13 corpus files from 200 KB to 39 MB, 540 on Linux (ext4) and 200 on
-  macOS (APFS): every time the file was the old version or a complete new one (`qpdf --check`,
+  macOS (APFS), and 400 more on Linux after the read-back got cheaper (200 before the copy stopped
+  being a clone, 200 after): every time the file was the old version or a complete new one (`qpdf --check`,
   opens with every page), and the journal left read back whole and replayed every edit it held, or
   (the save had just replaced the file) said the file changed. The real app in nested GNOME: killed
   mid-edit, the file untouched, the prompt on the next launch, Restore putting both edits back
@@ -709,8 +712,11 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
   there was room.
 - **Cost:** launch unchanged (15 interleaved launches on the M5: first page committed 65.1 ms on
   `main`, 64.2 ms here; the journal scan comes after it). A save in place costs a copy and a read
-  back that `main` didn't pay; READBACK_NUMBERS The app no longer opens the saved file a second
-  time to count its pages.
+  back that `main` didn't pay. The read-back is about 0.2 ms (it walked every page at first:
+  90-160 ms on a 500-page book). `rotate --in-place` run back to back on the M5 (each run opening
+  what the last saved): a 500-page book 18-20 ms on `main`, 26-28 ms here; a 2 MB paper 16 vs 22
+  ms; the 39 MB map 17-24 vs 31-51 ms (writing the copy). The app no longer opens the saved file a
+  second time to count its pages.
 
 ## Naming
 
