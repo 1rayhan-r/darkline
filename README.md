@@ -1,6 +1,6 @@
 # Derringer
 
-A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. Fully usable headless: a command-line tool gives scripts and agents every reading tool. An editor comes later. No AI features.
+A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. Fully usable headless: a command-line tool gives scripts and agents every reading tool. Page editing (reorder, rotate, delete, duplicate, insert, extract) with undo; more editing to come. No AI features.
 
 ## Layout
 
@@ -10,7 +10,7 @@ A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/r
 | `crates/ocr` | `reader-ocr` | Text recognition for image content (scans, screenshots, figures), returning words with positions so the app can select them. |
 | `crates/ops` | `reader-ops` | A PDF's structure (fonts, images, annotations, forms, attachments, layers) and new PDFs from old ones (split, merge, pages, crop, compress, encrypt, stamps, redaction): operations with undo, incremental or streaming saves. |
 | `apps/cli` | `reader-cli` | The `derringer` command: 36 commands to inspect, extract, render, diff and rewrite PDFs, with versioned JSON output, batch and MCP modes. No Rune. |
-| `apps/desktop` | `reader-desktop` | The Rune desktop app: window, tabs, viewer, selection, copy. |
+| `apps/desktop` | `reader-desktop` | The Rune desktop app: window, tabs, viewer, selection, copy, page editing (`src/edit/`). |
 
 See `AGENTS.md` for the rules and `docs/` for decisions, performance, the CLI, Rune gaps and the test corpus.
 
@@ -49,5 +49,8 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | ⌥⌘G | Go to page (or click the page number) |
 | ⌘+, ⌘−, ⌘0, ⌥⌘0 | Zoom in, out, fit width, fit page (pinch and ⌘-scroll zoom too) |
 | ⌘A, ⌘C | Select all, copy (drag selects, double-click a word, triple-click a line) |
-| ⌘\\ | Outline sidebar |
+| ⌘\\; ⌥⌘2, ⌥⌘3 | Sidebar; its pages, its outline |
+| ⌘L, ⌘R; ⌫ | Rotate the selected pages (or the page in view) left, right; delete the selected pages. Thumbnails: click, ⌘-click, ⇧-click select, drag reorders, right-click for duplicate, insert and extract; drop a PDF on a page to insert it after |
+| ⌘Z, ⇧⌘Z | Undo, redo |
+| ⌘S, ⇧⌘S | Save (an incremental update where the save policy allows), Save As |
 | Space, ⇧Space, PageUp/Down, arrows, Home, End | Move through the document |

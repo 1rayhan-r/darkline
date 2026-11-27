@@ -42,5 +42,13 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
 - `scripts/linux-nested/titlebar.sh [scale]` does the same for the tabs in the titlebar, on Wayland
   and X11: a normal window, 12 and 40 tabs, maximised by a double click and by the button, restored,
   moved by dragging empty titlebar space, full screen; screenshots in `out/titlebar/` to look at.
+- `scripts/linux-nested/edit.sh [scale]` checks editing the same way: the page sidebar, a page
+  dragged to a new place, a PDF dropped in from a GTK window, the unsaved-changes question on
+  closing, Save, `qpdf --check` on the result and the saved file reopened; screenshots in
+  `out/edit/`. It runs CPU tiles (`READER_GPU=0`): GPU frames in the headless virtual monitor miss
+  the renderer's 2 s watchdog and stall input. Keys sent through Mutter's RemoteDesktop don't
+  reach Rune's window there, and its presses don't pick from rune-kit's pop-up menus, so the
+  shortcuts and the page menu are checked headless (`--script`). Hot corners are off in the
+  nested session (`start.sh`): `pointer.py` homes the pointer in the top-left corner.
 - `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
   readers) run on Linux.

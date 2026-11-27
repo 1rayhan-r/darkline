@@ -360,6 +360,26 @@ pages we can't release one by one; the periodic release bounds it.
   demand (`SaveMode`), always atomic, with a `SaveReport` saying which and why. Compression and
   encryption are save options, not operations, because they rewrite every object.
 
+## Editing in the app
+
+- **A tab shows a preview, not a file.** The first edit opens the tab's file a second time as an
+  `EditDoc` (lazily, as the CLI does); every edit, undo and redo then replaces the tab's document
+  with `Document::with_overlay` over the original (`apps/desktop/src/edit/`). Pro Git (500
+  pages): a page turned in 4–6 ms, a page deleted or moved in 10–12 ms, overlay to laid-out view.
+- **What an edit leaves alone stays rendered.** `EditDoc::page_keys` says which pages an edit
+  changed; `PageRenderer::replace_doc` moves the other pages' tiles, previews and thumbnails to
+  the new document's ids (a moved page keeps its pixels at its new place), and their recognised
+  text goes with them. Display lists aren't carried yet: an unchanged page is interpreted again the
+  next time it renders at a new scale.
+- **Thumbnails are their own small renders** (fit to 200 × 160 pt, about 320 px on a 2x
+  display) through the same renderer and byte budget as the pages, only for the rows on screen
+  and four either side, queued after the view's own work; none while the sidebar is closed.
+- **Saving** follows the save policy below (`SaveMode::Auto` in place, a compact rewrite for
+  Save As), then opens the written file and checks its page count before the tab switches to it.
+  Undo history starts again after a save: the saved file is the new original.
+- **Pages from other files** (drop on the sidebar, Insert from File…) are `EditDoc` sources; the
+  preview copies only the inserted pages' objects. A blank page is a one-page PDF made in memory.
+
 ## Save policy: incremental updates and rewrites
 
 - **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,
