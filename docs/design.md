@@ -125,8 +125,11 @@ keeps reading the default: nothing about editing shows until it's asked for.
   Insert from File…, Extract….
 - **Markup is a mode.** A Markup button (the theme's pencil, ⇧⌘A as in Preview) in the toolbar's
   trailing group, before Find, opens a second 40 pt row under the toolbar: the tools as ghost
-  icon buttons (Select, Highlight, Underline, Strike-through, Note, Ink, Rectangle, Arrow,
-  Redact; two shapes need no popover of their own), the colour, then Undo and Redo at its end.
+  icon buttons in two groups, a divider between: what annotates (Select, Highlight, Underline,
+  Strike-through, Note, Ink, Rectangle, Arrow, Sign; two shapes need no popover of their own)
+  and what changes the page itself (Redact, Edit Text); then the colour, and Undo and Redo at its
+  end. Edit Text outlines the page's lines faintly while it's the tool, opens a line for typing
+  in place with its font named in a chip under the field, and keeps the text cursor.
   The button again, or Esc with no tool in use, closes it. Over the pages, the text tools keep
   the text cursor, the drawing tools (Note, Ink, Rectangle, Arrow, Redact) show
   `Cursor::Crosshair`, and Select the arrow. The mode survives a restart (the session), and
