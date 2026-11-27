@@ -4,6 +4,7 @@ pub mod images;
 pub mod info;
 pub mod inspect;
 pub mod ocr;
+pub mod print;
 pub mod redact;
 pub mod render;
 pub mod search;

@@ -1,0 +1,384 @@
+//! The print-ready PDF: annotations by their Print flag (the screen unchanged), comments and
+//! markups optional, form values drawn, interactive structure gone, the crop box as the page with
+//! rotation baked in, pages laid out on paper, layers in their print state, the print
+//! permission, pages as images, and edits printed as they are shown. Pixels are checked against
+//! our own renders of the source; corpus files are checked with `qpdf --check` when it's there.
+
+use reader_core::{CancelToken, Document, RenderRequest};
+use reader_ops::Bytes;
+use reader_ops::edit::{self, EditDoc, EncryptOptions, Method, Op, SaveOptions};
+use reader_ops::print::{self, PrintOptions, PrintPermission, Scale, Sheet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+fn pdf(objs: &[&str]) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offs = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offs.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let x = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+    for o in offs {
+        out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out
+}
+
+fn stream(s: &str) -> String {
+    format!("<< /Length {} >>\nstream\n{s}\nendstream", s.len())
+}
+
+fn form(bbox: &str, s: &str) -> String {
+    format!("<< /Type /XObject /Subtype /Form /BBox [{bbox}] /Length {} >>\nstream\n{s}\nendstream", s.len())
+}
+
+fn open(b: &[u8]) -> EditDoc {
+    edit::open(Arc::new(Bytes::Owned(b.to_vec())), None, None).unwrap()
+}
+
+fn tmp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("reader-print-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name)
+}
+
+fn job(d: &EditDoc, o: &PrintOptions, name: &str) -> (PathBuf, print::PrintReport) {
+    let out = tmp(name);
+    let r = print::print_document(d, o, &out).unwrap();
+    (out, r)
+}
+
+fn render(doc: &Document, page: usize, scale: f32, annotations: bool) -> reader_core::Bitmap {
+    let mut req = RenderRequest::page(page, scale);
+    req.annotations = annotations;
+    doc.render(&req, &CancelToken::new()).unwrap()
+}
+
+fn px(b: &reader_core::Bitmap, x: u32, y: u32) -> [u8; 3] {
+    let i = ((y * b.width + x) * 4) as usize;
+    [b.data[i], b.data[i + 1], b.data[i + 2]]
+}
+
+/// Share of pixels that differ by more than 48 in any channel.
+fn differ(a: &reader_core::Bitmap, b: &reader_core::Bitmap) -> f64 {
+    assert_eq!((a.width, a.height), (b.width, b.height), "sizes");
+    let n = a.data.as_chunks::<4>().0.iter().zip(b.data.as_chunks::<4>().0).filter(|(p, q)| p.iter().zip(q.iter()).take(3).any(|(x, y)| x.abs_diff(*y) > 48)).count();
+    n as f64 / (a.width * a.height) as f64
+}
+
+/// What a job's bytes must not hold (no object streams in a job, so keys are plain text).
+fn assert_clean(path: &Path) {
+    let b = std::fs::read(path).unwrap();
+    for key in ["/Annots", "/AcroForm", "/JavaScript", "/OpenAction", "/Outlines", "/StructTreeRoot", "/EmbeddedFiles", "/Rotate", "/CropBox", "/ObjStm"] {
+        assert!(!b.windows(key.len()).any(|w| w == key.as_bytes()), "{key} in the job");
+    }
+    if let Ok(o) = std::process::Command::new("qpdf").arg("--check").arg(path).output() {
+        assert!(o.status.success(), "qpdf --check: {}", String::from_utf8_lossy(&o.stdout));
+    }
+}
+
+/// A 300 x 400 page with a grey band of content and these annotations, each a filled 40 pt square
+/// in its own colour (x from 20, every 50 pt):
+/// red: Print; blue: no flags (screen only); green: NoView + Print (a print-only watermark);
+/// black: Hidden + Print; yellow: a Highlight with Print (a markup); magenta: a Stamp with Print;
+/// a Popup with Print; and a text field with a value and no appearance.
+fn annotated() -> Vec<u8> {
+    let sq = |c: &str| form("0 0 40 40", &format!("{c} rg 0 0 40 40 re f"));
+    let objs: Vec<String> = vec![
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [12 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 13 0 R >> >> >> /OpenAction << /S /JavaScript /JS (app.alert\\(1\\)) >> >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 4 0 R /Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R] >>".into(),
+        stream("0.5 g 0 0 300 20 re f"),
+        "<< /Type /Annot /Subtype /Square /F 4 /Rect [20 300 60 340] /AP << /N 14 0 R >> >>".into(),
+        "<< /Type /Annot /Subtype /Stamp /F 0 /Rect [70 300 110 340] /AP << /N 15 0 R >> >>".into(),
+        "<< /Type /Annot /Subtype /Stamp /F 36 /Rect [120 300 160 340] /AP << /N 16 0 R >> >>".into(),
+        "<< /Type /Annot /Subtype /Square /F 6 /Rect [170 300 210 340] /AP << /N 17 0 R >> >>".into(),
+        "<< /Type /Annot /Subtype /Highlight /F 4 /Rect [20 200 60 240] /AP << /N 18 0 R >> >>".into(),
+        "<< /Type /Annot /Subtype /Stamp /F 4 /Rect [70 200 110 240] /AP << /N 19 0 R >> >>".into(),
+        "<< /Type /Annot /Subtype /Popup /F 4 /Open true /Rect [120 200 160 240] /AP << /N 14 0 R >> >>".into(),
+        "<< /FT /Tx /T (name) /V (PRINTED) /F 4 /Type /Annot /Subtype /Widget /Rect [20 100 280 140] /P 3 0 R /DA (/Helv 24 Tf 0 0 0 rg) >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        sq("1 0 0"),
+        sq("0 0 1"),
+        sq("0 1 0"),
+        sq("0 0 0"),
+        sq("1 1 0"),
+        sq("1 0 1"),
+    ];
+    pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// Page-space centre of the square at user-space x `x0`, y `y0` on the 400 pt tall page.
+fn centre(x0: u32, y0: u32) -> (u32, u32) {
+    (x0 + 20, 400 - (y0 + 20))
+}
+
+#[test]
+fn annotations_print_by_their_flags_and_the_screen_is_unchanged() {
+    let src = annotated();
+    let d = open(&src);
+    let (out, r) = job(&d, &PrintOptions::all(1), "flags.pdf");
+    assert_clean(&out);
+    // Printed: red, green (NoView), yellow (markup), magenta (stamp), the field. Left out:
+    // blue (no Print flag), black (Hidden), the pop-up.
+    assert_eq!((r.annotations, r.annotations_skipped, r.fields_drawn), (5, 3, 1), "{r:?}");
+    let p = Document::open(&out).unwrap();
+    let b = render(&p, 0, 1.0, false);
+    let at = |x, y| {
+        let (u, v) = centre(x, y);
+        px(&b, u, v)
+    };
+    assert_eq!(at(20, 300), [255, 0, 0]);
+    assert_eq!(at(70, 300), [255, 255, 255], "no Print flag: not printed");
+    assert_eq!(at(120, 300), [0, 255, 0], "NoView + Print: printed");
+    assert_eq!(at(170, 300), [255, 255, 255], "Hidden: not printed");
+    assert_eq!(at(20, 200), [255, 255, 0]);
+    assert_eq!(at(70, 200), [255, 0, 255]);
+    assert_eq!(at(120, 200), [255, 255, 255], "pop-ups don't print");
+    assert!(b.data.as_chunks::<4>().0.iter().skip((280 * 300) as usize).take(300 * 20).any(|p| p[0] < 80), "the field's value is drawn");
+    assert_eq!(px(&b, 150, 390), [128, 128, 128], "the page's own content");
+
+    // The screen keeps its own rules: the screen-only square shows, the print-only one doesn't.
+    let s = Document::from_bytes(src.clone(), None).unwrap();
+    let sb = render(&s, 0, 1.0, true);
+    let (u, v) = centre(70, 300);
+    assert_eq!(px(&sb, u, v), [0, 0, 255]);
+    let (u, v) = centre(120, 300);
+    assert_eq!(px(&sb, u, v), [255, 255, 255]);
+
+    // Comments and markups off: the square and the highlight go; the stamps and the field stay.
+    let (out, r) = job(&d, &PrintOptions { markups: false, ..PrintOptions::all(1) }, "nomarkups.pdf");
+    assert_eq!(r.annotations, 3);
+    let b = render(&Document::open(&out).unwrap(), 0, 1.0, false);
+    let (u, v) = centre(20, 200);
+    assert_eq!(px(&b, u, v), [255, 255, 255]);
+    let (u, v) = centre(70, 200);
+    assert_eq!(px(&b, u, v), [255, 0, 255]);
+    let (u, v) = centre(20, 300);
+    assert_eq!(px(&b, u, v), [255, 255, 255], "a square is a markup");
+    let (u, v) = centre(120, 300);
+    assert_eq!(px(&b, u, v), [0, 255, 0], "a watermark stamp isn't");
+}
+
+/// A 400 x 300 media box cropped to [50 40 350 240] (300 x 200), turned 90°, with UserUnit 2:
+/// shown 400 x 600 pt. Content: a red block in the crop's lower-left, a blue one outside it.
+fn turned() -> Vec<u8> {
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /Rotate 90 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /CropBox [50 40 350 240] /UserUnit 2 /Contents 4 0 R /Annots [5 0 R] >>".into(),
+        stream("1 0 0 rg 50 40 60 30 re f 0 0 1 rg 0 0 40 30 re f 0 g 200 100 m 300 200 l S"),
+        "<< /Type /Annot /Subtype /Square /F 4 /Rect [250 180 290 220] /AP << /N 6 0 R >> >>".into(),
+        form("0 0 40 40", "0 1 0 rg 0 0 40 40 re f"),
+    ];
+    pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+#[test]
+fn the_crop_box_is_the_page_with_rotation_and_user_unit_baked_in() {
+    let src = turned();
+    let (out, _) = job(&open(&src), &PrintOptions::all(1), "turned.pdf");
+    assert_clean(&out);
+    let p = Document::open(&out).unwrap();
+    let s = Document::from_bytes(src, None).unwrap();
+    let size = p.page_size(0).unwrap();
+    assert_eq!((size.w, size.h), (400.0, 600.0));
+    // The reader shows the page's points without UserUnit; the job's points are the real size,
+    // twice as large. At half the scale: the same picture.
+    let a = render(&p, 0, 0.5, false);
+    let b = render(&s, 0, 1.0, true);
+    let s_size = s.page_size(0).unwrap();
+    assert_eq!((s_size.w * 2.0, s_size.h * 2.0), (size.w, size.h));
+    assert!(differ(&a, &b) < 0.01, "differ {}", differ(&a, &b));
+    // Nothing outside the crop box (the blue block) is drawn.
+    assert!(!a.data.as_chunks::<4>().0.iter().any(|p| p[2] > 200 && p[0] < 50 && p[1] < 50));
+}
+
+#[test]
+fn pages_land_on_the_paper_turned_and_scaled_once() {
+    // A landscape page on Letter: turned, at its size; a page twice Letter's size: shrunk.
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Contents 4 0 R >>".into(),
+        stream("1 0 0 rg 0 0 100 612 re f"),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1224 1584] /Contents 6 0 R >>".into(),
+        stream("0 0 1 rg 0 0 1224 1584 re f"),
+    ];
+    let d = open(&pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>()));
+    let mut sheet = Sheet::new(612.0, 792.0);
+    sheet.margins = [18.0; 4];
+    let o = PrintOptions { pages: vec![1, 0], sheet: Some(sheet), ..PrintOptions::all(2) };
+    let (out, r) = job(&d, &o, "sheet.pdf");
+    assert_eq!(r.pages, 2);
+    assert_clean(&out);
+    let p = Document::open(&out).unwrap();
+    for i in 0..2 {
+        let s = p.page_size(i).unwrap();
+        assert_eq!((s.w, s.h), (612.0, 792.0), "every page is the paper");
+    }
+    // Page 2 first, shrunk to the printable area: it fits by width (576 / 1224), from 18 pt in.
+    let b = render(&p, 0, 1.0, false);
+    assert_eq!(px(&b, 19, 396), [0, 0, 255]);
+    assert_eq!(px(&b, 17, 396), [255, 255, 255]);
+    assert_eq!(px(&b, 306, 20), [255, 255, 255], "centred in height");
+    // Page 1, turned counter-clockwise: its left edge (red) is now the paper's bottom.
+    let b = render(&p, 1, 1.0, false);
+    assert_eq!(px(&b, 306, 780), [255, 0, 0]);
+    assert_eq!(px(&b, 306, 600), [255, 255, 255]);
+    // Actual size centres a large page on the paper; Fit fills the printable area.
+    let o = PrintOptions { pages: vec![1], sheet: Some(Sheet { scale: Scale::Fit, ..sheet }), ..PrintOptions::all(2) };
+    let (out, _) = job(&d, &o, "fit.pdf");
+    let b = render(&Document::open(&out).unwrap(), 0, 1.0, false);
+    assert_eq!(px(&b, 19, 396), [0, 0, 255]);
+    let o = PrintOptions { pages: vec![1], sheet: Some(Sheet { scale: Scale::Actual, ..sheet }), ..PrintOptions::all(2) };
+    let (out, _) = job(&d, &o, "actual.pdf");
+    let b = render(&Document::open(&out).unwrap(), 0, 1.0, false);
+    assert!(b.data.as_chunks::<4>().0.iter().all(|p| p[..3] == [0, 0, 255]), "a page larger than the paper at its size covers it");
+}
+
+/// Two layers: "Screen" is on in the viewer but off for print (its usage applied by the Print
+/// event), "Print" off in the viewer and on for print.
+fn layered(as_event: bool) -> Vec<u8> {
+    let as_ = if as_event { "/AS [<< /Event /Print /Category [/Print] /OCGs [5 0 R 6 0 R] >>]" } else { "" };
+    let objs = [
+        format!("<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] {as_} >> >> >>"),
+        "<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Properties << /S 5 0 R /P 6 0 R >> >> /Contents 4 0 R >>".into(),
+        stream("/OC /S BDC 1 0 0 rg 0 0 100 200 re f EMC /OC /P BDC 0 0 1 rg 100 0 100 200 re f EMC"),
+        "<< /Type /OCG /Name (Screen) /Usage << /Print << /PrintState /OFF >> >> >>".into(),
+        "<< /Type /OCG /Name (Print) /Usage << /Print << /PrintState /ON >> >> >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 8 0 R >>".into(),
+        stream("0 1 0 rg 0 0 200 200 re f"),
+    ];
+    pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+#[test]
+fn layers_print_in_their_print_state() {
+    let (out, r) = job(&open(&layered(true)), &PrintOptions::all(2), "layers.pdf");
+    assert_clean(&out);
+    // The page with layers is an image (a reader that draws hidden layers can't get it wrong);
+    // the other stays vector.
+    assert_eq!(r.image_pages, 1, "{r:?}");
+    let p = Document::open(&out).unwrap();
+    let b = render(&p, 0, 1.0, false);
+    assert_eq!(px(&b, 50, 100), [255, 255, 255], "the screen-only layer doesn't print");
+    assert_eq!(px(&b, 150, 100), [0, 0, 255], "the print-only layer prints");
+    let bytes = std::fs::read(&out).unwrap();
+    assert!(bytes.windows(9).filter(|w| w == b"/DCTDecod").count() == 0);
+    let b = render(&p, 1, 1.0, false);
+    assert_eq!(px(&b, 100, 100), [0, 255, 0]);
+    // Without the Print event the viewer's state is the print state.
+    let (out, _) = job(&open(&layered(false)), &PrintOptions::all(2), "layers2.pdf");
+    let b = render(&Document::open(&out).unwrap(), 0, 1.0, false);
+    assert_eq!(px(&b, 50, 100), [255, 0, 0]);
+    assert_eq!(px(&b, 150, 100), [255, 255, 255]);
+}
+
+fn encrypted(print: bool, high: bool) -> Vec<u8> {
+    let d = open(&turned());
+    let e = EncryptOptions { user_password: String::new(), owner_password: "owner".into(), method: Method::Aes256, print, print_high_quality: high, modify: true, copy: true, annotate: true, fill_forms: true, accessibility: true, assemble: true, encrypt_metadata: true };
+    d.to_bytes(&SaveOptions { encrypt: Some(e), ..Default::default() }).unwrap()
+}
+
+#[test]
+fn the_print_permission_is_honoured() {
+    let no = open(&encrypted(false, false));
+    assert_eq!(print::permission(&no), PrintPermission::Denied);
+    assert!(print::print_document(&no, &PrintOptions::all(1), &tmp("denied.pdf")).is_err());
+    let low = open(&encrypted(true, false));
+    assert_eq!(print::permission(&low), PrintPermission::LowQuality);
+    let (out, r) = job(&low, &PrintOptions::all(1), "low.pdf");
+    assert_eq!((r.image_pages, r.image_dpi), (1, Some(print::LOW_QUALITY_DPI)));
+    assert_clean(&out);
+    let full = open(&encrypted(true, true));
+    assert_eq!(print::permission(&full), PrintPermission::Allowed);
+    let (out, r) = job(&full, &PrintOptions::all(1), "full.pdf");
+    assert_eq!(r.image_pages, 0);
+    assert!(!std::fs::read(&out).unwrap().windows(8).any(|w| w == b"/Encrypt"), "the job is decrypted");
+}
+
+#[test]
+fn print_as_image_matches_the_vector_job() {
+    let d = open(&annotated());
+    let (vector, _) = job(&d, &PrintOptions::all(1), "v.pdf");
+    let (image, r) = job(&d, &PrintOptions { as_image: Some(144.0), ..PrintOptions::all(1) }, "i.pdf");
+    assert_eq!((r.image_pages, r.image_dpi), (1, Some(144.0)));
+    assert_clean(&image);
+    let a = render(&Document::open(&vector).unwrap(), 0, 2.0, false);
+    let b = render(&Document::open(&image).unwrap(), 0, 2.0, false);
+    assert!(differ(&a, &b) < 0.005, "differ {}", differ(&a, &b));
+    // Only an image is left: no fonts, no forms.
+    let bytes = std::fs::read(&image).unwrap();
+    for key in ["/Font", "/Subtype /Form", "/Subtype/Form"] {
+        assert!(!bytes.windows(key.len()).any(|w| w == key.as_bytes()), "{key}");
+    }
+    // A grey page is a grey image.
+    let objs = ["<< /Type /Catalog /Pages 2 0 R >>".to_string(), "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(), "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>".into(), stream("0.3 g 10 10 50 50 re f")];
+    let g = open(&pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>()));
+    let (gray, _) = job(&g, &PrintOptions { as_image: Some(72.0), ..PrintOptions::all(1) }, "g.pdf");
+    let bytes = std::fs::read(&gray).unwrap();
+    assert!(bytes.windows(10).any(|w| w == b"DeviceGray"));
+}
+
+#[test]
+fn edits_print_as_shown() {
+    // Two pages swapped and the first turned, a markup added: the job is what the viewer shows.
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>".into(),
+        stream("1 0 0 rg 0 0 50 100 re f"),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 6 0 R >>".into(),
+        stream("0 0 1 rg 0 0 300 50 re f"),
+    ];
+    let mut d = open(&pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>()));
+    let picks = vec![edit::Pick { source: 0, page: 1, rotate: 0 }, edit::Pick { source: 0, page: 0, rotate: 90 }];
+    d.apply(Op::SetPages { picks, options: Default::default() }).unwrap();
+    let m = edit::annots::Markup { shape: edit::annots::Shape::Square([20.0, 20.0, 80.0, 80.0]), color: [0.0, 0.6, 0.0], opacity: 1.0, width: 4.0, contents: None };
+    let (id, date) = edit::annots::stamp();
+    d.apply(Op::AddMarkup { page: 0, markup: m, id, date }).unwrap();
+    let (out, r) = job(&d, &PrintOptions::all(2), "edited.pdf");
+    assert_eq!(r.annotations, 1);
+    assert_clean(&out);
+    let preview = Document::from_bytes(d.to_bytes(&SaveOptions::default()).unwrap(), None).unwrap();
+    let p = Document::open(&out).unwrap();
+    for i in 0..2 {
+        let (a, b) = (render(&p, i, 1.0, false), render(&preview, i, 1.0, true));
+        assert!(differ(&a, &b) < 0.002, "page {i} differs {}", differ(&a, &b));
+    }
+}
+
+/// Corpus files, when they are there (`scripts/fetch-corpus.sh`): the filled IRS forms and the
+/// rest print with the same pixels the reader shows (every annotation in them prints), and pass
+/// `qpdf --check`.
+#[test]
+fn corpus_jobs_look_like_the_screen() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let files = ["f1040.pdf", "form_irs_fw4.pdf", "form_irs_f1040.pdf", "attention.pdf", "udhr_chn.pdf", "scan_harryallen.pdf", "bench/heavy_transparency.pdf"];
+    for f in files {
+        let path = root.join(f);
+        let Ok(bytes) = Bytes::open(&path) else { continue };
+        let mut d = edit::open(Arc::new(bytes), None, Some(&path)).unwrap();
+        // Fill every text field so the values have to print.
+        let fs = edit::forms::fields(&d);
+        let values: Vec<_> = fs.iter().filter(|f| matches!(f.kind, edit::forms::Kind::Text { comb: false, .. }) && !f.read_only).take(40).map(|f| (f.field, edit::forms::Value::Text("Printed 123".into()))).collect();
+        if !values.is_empty() {
+            d.apply(Op::SetFields { values }).unwrap();
+        }
+        let n = d.page_count().min(3);
+        let (out, _) = job(&d, &PrintOptions { pages: (0..n).collect(), ..PrintOptions::all(n) }, &format!("corpus-{}.pdf", f.replace('/', "-")));
+        assert_clean(&out);
+        let shown = Document::from_bytes(d.to_bytes(&SaveOptions::default()).unwrap(), None).unwrap();
+        let p = Document::open(&out).unwrap();
+        for i in 0..n {
+            let (a, b) = (render(&p, i, 1.0, false), render(&shown, i, 1.0, true));
+            let x = differ(&a, &b);
+            assert!(x < 0.003, "{f} page {} differs {x}", i + 1);
+        }
+    }
+}
