@@ -14,6 +14,9 @@ use app::App;
 use rune::tok;
 use rune::{AppSpec, Cx, El, col, row};
 
+/// The window size the app opens at.
+pub const WINDOW: (f32, f32) = (1180.0, 860.0);
+
 fn view(s: &App, cx: &mut Cx<App>) -> El {
     let dark = cx.system_dark();
     let t = tok::theme(dark);
@@ -44,7 +47,7 @@ fn main() {
         poll: Some(app::poll),
         on_key: Some(keys::on_key),
         min_size: Some((480.0, 360.0)),
-        ..AppSpec::new(brand::NAME, (1180.0, 860.0), app::init, view)
+        ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
     };
     rune::App::new(spec)
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {

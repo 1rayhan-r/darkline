@@ -19,10 +19,10 @@ use std::time::{Duration, Instant};
 /// Bytes of rendered pixels the core keeps (previews and tiles together).
 pub const RENDER_BUDGET: usize = 384 << 20;
 
-/// A document opened on a worker thread.
-pub struct Opened {
-    pub tab: u64,
-    pub result: Result<(Document, Vec<OutlineRow>), String>,
+/// What the open worker reports: the document as soon as it parses, its outline after.
+pub enum Opened {
+    Doc { tab: u64, result: Result<Document, String>, ms: f32 },
+    Outline { tab: u64, rows: Vec<OutlineRow> },
 }
 
 pub struct App {
@@ -50,6 +50,7 @@ pub struct App {
     pub dirs: Option<AppDirs>,
     pub trace: bool,
     pub headless: bool,
+    pub polled: bool,
 }
 
 pub fn process_ms() -> f64 {
@@ -98,7 +99,9 @@ pub fn init() -> App {
         dirs: AppDirs::new(brand::BUNDLE_ID),
         trace: std::env::var_os(brand::env_var("TRACE")).is_some(),
         headless,
+        polled: false,
     };
+    mark(&app, "init");
     let args: Vec<PathBuf> = rune::extra_args().iter().filter(|a| !a.starts_with("--")).map(PathBuf::from).collect();
     // Restore the last session (headless runs only open what they are given).
     let restored = if app.use_session() { app.dirs.as_ref().and_then(|d| session::load(d.state())) } else { None };
@@ -114,6 +117,13 @@ pub fn init() -> App {
             }
         }
         app.active = sess.active.min(app.tabs.len().saturating_sub(1));
+        let mut order: Vec<(u64, PathBuf)> = app.tabs.iter().map(|t| (t.id, t.path.clone())).collect();
+        if !order.is_empty() {
+            order.swap(0, app.active);
+        }
+        for (id, path) in order {
+            app.start_open(id, path);
+        }
     }
     for p in args {
         app.open_path(p);
@@ -121,23 +131,33 @@ pub fn init() -> App {
     app
 }
 
+pub fn mark(s: &App, what: &str) {
+    if s.trace {
+        eprintln!("trace: {:>7.1} ms {what}", process_ms());
+    }
+}
+
 pub fn setup(s: &mut App, waker: Waker) {
+    mark(s, "setup");
     let landed = s.landed.clone();
     let w = waker.clone();
+    let trace = s.trace;
     s.renderer.set_notify(move || {
+        if trace && !landed.load(Ordering::Relaxed) {
+            eprintln!("trace: {:>7.1} ms tile landed", process_ms());
+        }
         landed.store(true, Ordering::Release);
         w();
     });
     s.waker = Some(waker);
-    // Documents queued before the waker existed start now.
-    let pending: Vec<(u64, PathBuf)> = s.tabs.iter().filter(|t| t.doc.is_none() && t.error.is_none()).map(|t| (t.id, t.path.clone())).collect();
-    for (id, path) in pending {
-        s.start_open(id, path);
-    }
 }
 
 pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    if s.trace && !s.polled {
+        s.polled = true;
+        mark(s, "first poll");
+    }
     let scale = tx.scale();
     if scale > 0.0 && (scale - s.scale).abs() > 1e-3 {
         s.scale = scale;
@@ -211,26 +231,46 @@ impl App {
         }
         let id = self.add_tab(path.clone());
         self.active = self.tabs.len() - 1;
-        if self.waker.is_some() || self.headless {
-            self.start_open(id, path);
-        }
+        self.start_open(id, path);
         self.mark_dirty();
     }
 
     fn start_open(&mut self, id: u64, path: PathBuf) {
+        let active = self.tabs.get(self.active).is_some_and(|t| t.id == id);
+        let (viewport, scale, renderer) = (self.guess_viewport(), self.scale, self.renderer.clone());
+        let mut view = None;
         if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
             t.opened_at = Instant::now();
+            view = Some((t.fit, t.restore));
         }
+        let prerender = (active && !self.headless).then_some(view).flatten();
         let tx = self.opened_tx.clone();
         let waker = self.waker.clone();
         let work = move || {
-            let result = Document::open(&path).map(|d| {
-                let rows = outline_rows(&d.outline());
-                (d, rows)
-            });
-            let _ = tx.send(Opened { tab: id, result: result.map_err(|e| e.to_string()) });
-            if let Some(w) = waker {
+            let t0 = Instant::now();
+            let result = Document::open(&path);
+            let ms = t0.elapsed().as_secs_f32() * 1000.0;
+            let doc = result.as_ref().ok().cloned();
+            // Start the first view's renders now; the UI asks for the same tiles once it has
+            // laid out, and finds them done or in flight.
+            if let (Some(doc), Some((fit, restore))) = (&doc, prerender) {
+                let sizes = Arc::new(doc.page_sizes());
+                let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, viewport, scale);
+                renderer.want(tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
+            }
+            let _ = tx.send(Opened::Doc { tab: id, result: result.map_err(|e| e.to_string()), ms });
+            if let Some(w) = &waker {
                 w();
+            }
+            // The outline can take tens of milliseconds on a big book; the first page doesn't wait.
+            if let Some(doc) = doc {
+                let rows = outline_rows(&doc.outline());
+                if !rows.is_empty() {
+                    let _ = tx.send(Opened::Outline { tab: id, rows });
+                    if let Some(w) = &waker {
+                        w();
+                    }
+                }
             }
         };
         if self.headless {
@@ -245,16 +285,25 @@ impl App {
 
     fn on_opened(&mut self, o: Opened) {
         let (viewport, scale, trace) = (self.viewport, self.scale, self.trace);
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == o.tab) else { return };
-        match o.result {
+        let (id, result, ms) = match o {
+            Opened::Outline { tab, rows } => {
+                if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab) {
+                    t.outline = rows;
+                }
+                return;
+            }
+            Opened::Doc { tab, result, ms } => (tab, result, ms),
+        };
+        mark(self, "document handed to the UI");
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
+        match result {
             Err(e) => tab.error = Some(e),
-            Ok((doc, outline)) => {
+            Ok(doc) => {
                 if trace {
-                    eprintln!("trace: opened {} ({} pages) in {:.1} ms", tab.title, doc.page_count(), tab.opened_at.elapsed().as_secs_f32() * 1000.0);
+                    eprintln!("trace: opened {} ({} pages) in {ms:.1} ms ({:.1} ms since asked)", tab.title, doc.page_count(), tab.opened_at.elapsed().as_secs_f32() * 1000.0);
                 }
                 let sizes = Arc::new(doc.page_sizes());
                 tab.doc = Some(doc);
-                tab.outline = outline;
                 tab.layout = Layout::new(sizes, 1.0, viewport[0].max(1.0), scale);
                 if viewport[0] > 0.0 {
                     Self::place(tab, viewport, scale);
@@ -266,19 +315,21 @@ impl App {
 
     /// First placement once both the document and the viewport size are known.
     fn place(tab: &mut Tab, viewport: [f32; 2], scale: f32) {
-        let zoom = match tab.restore {
-            Some(r) if tab.fit == Fit::None => r.zoom,
-            _ => tab.fit_zoom(tab.fit, viewport).unwrap_or(1.0),
-        };
-        tab.layout = Layout::new(tab.layout.sizes.clone(), zoom.clamp(crate::layout::MIN_ZOOM, crate::layout::MAX_ZOOM), viewport[0], scale);
-        tab.scroll = [0.0, 0.0];
-        if let Some(r) = tab.restore.take()
-            && r.page < tab.layout.len()
-        {
-            let h = tab.layout.sizes[r.page].h * tab.layout.zoom;
-            tab.scroll[1] = tab.layout.tops[r.page] - GAP + r.page_offset * (h + GAP);
-        }
+        let (layout, scroll) = crate::tab::initial_view(tab.layout.sizes.clone(), tab.fit, tab.restore.take(), viewport, scale);
+        tab.layout = layout;
+        tab.scroll = scroll;
+        tab.placed = true;
         tab.apply_scroll(viewport, scale);
+    }
+
+    /// The viewer's size before the first layout: the window as the spec opens it, less the
+    /// chrome. Rendering for it starts while the window is still being made.
+    fn guess_viewport(&self) -> [f32; 2] {
+        if self.viewport[0] > 0.0 {
+            return self.viewport;
+        }
+        let side = if self.sidebar { crate::chrome::SIDEBAR_W } else { 0.0 };
+        [crate::WINDOW.0 - side, crate::WINDOW.1 - crate::chrome::CHROME_H]
     }
 
     /// The viewer resized or the display scale changed: keep fit modes fitting and the
@@ -292,7 +343,7 @@ impl App {
             if tab.doc.is_none() {
                 continue;
             }
-            if tab.restore.is_some() || tab.layout.zoom == 0.0 {
+            if !tab.placed {
                 Self::place(tab, viewport, scale);
                 continue;
             }

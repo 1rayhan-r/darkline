@@ -82,6 +82,37 @@ pub struct VisKey {
     pub cell: (i32, i32),
 }
 
+/// The layout and scroll a freshly opened document starts at: a saved position, or the top at
+/// the fit zoom.
+pub fn initial_view(sizes: std::sync::Arc<Vec<reader_core::Size>>, fit: Fit, restore: Option<Restore>, viewport: [f32; 2], scale: f32) -> (Layout, [f32; 2]) {
+    let probe = Layout::new(sizes.clone(), 1.0, viewport[0], scale);
+    let m = probe.max_page_size();
+    let fit_zoom = |fit: Fit| {
+        let zw = (viewport[0] - 2.0 * GAP) / m.w.max(1.0);
+        let zh = (viewport[1] - 2.0 * GAP) / m.h.max(1.0);
+        match fit {
+            Fit::Page => zw.min(zh),
+            _ => zw.min(4.0),
+        }
+    };
+    let zoom = match restore {
+        Some(r) if fit == Fit::None => r.zoom,
+        _ => fit_zoom(fit),
+    };
+    let layout = Layout::new(sizes, zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport[0], scale);
+    let mut scroll = [0.0, 0.0];
+    if let Some(r) = restore
+        && r.page < layout.len()
+    {
+        let h = layout.sizes[r.page].h * layout.zoom;
+        scroll[1] = layout.tops[r.page] - GAP + r.page_offset * (h + GAP);
+    }
+    // Clamp as `apply_scroll` does, so a prerender asks for the same tiles.
+    let maxy = (layout.height - viewport[1]).max(0.0);
+    scroll[1] = ((scroll[1].clamp(0.0, maxy)) * scale).round() / scale;
+    (layout, scroll)
+}
+
 pub struct Tab {
     pub id: u64,
     pub path: PathBuf,
@@ -106,6 +137,8 @@ pub struct Tab {
     pub vis: VisKey,
     pub opened_at: Instant,
     pub first_paint: Option<f32>,
+    /// Laid out for a real viewport (not yet when the document beat the first layout).
+    pub placed: bool,
 }
 
 impl Tab {
@@ -132,6 +165,7 @@ impl Tab {
             vis: VisKey::default(),
             opened_at: Instant::now(),
             first_paint: None,
+            placed: false,
         }
     }
 

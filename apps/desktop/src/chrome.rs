@@ -3,7 +3,11 @@
 use crate::app::App;
 use crate::tab::Fit;
 use rune::tok::{self, type_};
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text, text_input};
+use rune::{Color, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text, text_input};
+
+/// Heights of the tab bar and toolbar together, and the outline sidebar's width.
+pub const CHROME_H: f32 = 70.0;
+pub const SIDEBAR_W: f32 = 260.0;
 
 fn button(key: &'static str, label: &str, t: &tok::Theme, help: &str) -> El {
     el().key(key)
@@ -165,7 +169,7 @@ pub fn sidebar(s: &App, t: &tok::Theme, dark: bool) -> Option<El> {
     }
     let n = tab.outline.len();
     let current = tab.vis.current;
-    let rows = col().key("outline-rows").w_full().virtual_rows(
+    let rows = col().key("outline-rows").w_full().growth(GrowthSpec::default()).virtual_rows(
         n,
         26.0,
         |_: &App, i| format!("o{i}").into(),
@@ -197,7 +201,7 @@ pub fn sidebar(s: &App, t: &tok::Theme, dark: bool) -> Option<El> {
     Some(
         col()
             .key("sidebar")
-            .w(260.0)
+            .w(SIDEBAR_W)
             .h_full()
             .fill(t.card)
             .border(0.0, t.card_border)

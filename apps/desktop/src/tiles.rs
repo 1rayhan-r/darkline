@@ -3,7 +3,9 @@
 
 use crate::app::App;
 use crate::tab::VisKey;
-use reader_core::{Rect, TILE, TileJob, TileKey, TileKind};
+use crate::layout::Layout;
+use reader_core::{Document, Rect, TILE, TileJob, TileKey, TileKind};
+use std::ops::Range;
 use rune::Pixels;
 use std::collections::HashSet;
 
@@ -43,21 +45,22 @@ fn tiles_in(doc: u64, page: usize, page_rect: Rect, view: Rect, zoom: f32, rs: f
     }
 }
 
-/// Bring requests and shown pixels in line with the active tab's camera. Returns true when
-/// what the view shows changed.
-pub fn sync(s: &mut App) -> bool {
-    let (vw, vh) = (s.viewport[0], s.viewport[1]);
-    let scale = s.scale;
-    let Some(tab) = s.tabs.get_mut(s.active) else { return false };
-    let Some(doc) = tab.doc.clone() else { return false };
-    if vw <= 0.0 || tab.layout.len() == 0 {
-        return false;
-    }
-    let l = &tab.layout;
+/// The work a view needs, in priority order, and what it shows.
+pub struct Plan {
+    pub jobs: Vec<TileJob>,
+    pub show: HashSet<TileKey>,
+    /// Sharp tiles on screen.
+    pub tiles: Vec<TileKey>,
+    pub vis: Range<usize>,
+}
+
+/// Plan the renders for a view of `doc` laid out as `l`, scrolled to `scroll`.
+pub fn plan(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2], scale: f32) -> Plan {
+    let (vw, vh) = (viewport[0], viewport[1]);
     let zoom = l.zoom;
     let rs = zoom * scale;
     let half_tile = TILE as f32 / scale * 0.5;
-    let view = Rect::from_xywh(tab.scroll[0], tab.scroll[1], vw, vh);
+    let view = Rect::from_xywh(scroll[0], scroll[1], vw, vh);
     let shown_view = view.inflate(half_tile, half_tile);
     let vis = l.range(view.y0, view.y1);
     let near = l.range(view.y0 - vh, view.y1 + vh);
@@ -66,10 +69,7 @@ pub fn sync(s: &mut App) -> bool {
     let mut jobs: Vec<TileJob> = Vec::new();
     let mut show: HashSet<TileKey> = HashSet::new();
     let job = |k: TileKey| TileJob { doc: doc.clone(), key: k };
-    let preview = |i: usize| {
-        let sz = l.sizes[i];
-        TileKey::preview(id, i, preview_scale(sz.w, sz.h))
-    };
+    let preview = |i: usize| preview_key(l, id, i);
     // 1. Previews of what's on screen: fast, and the fallback everything else draws over.
     for i in vis.clone() {
         let k = preview(i);
@@ -107,6 +107,22 @@ pub fn sync(s: &mut App) -> bool {
         tiles_in(id, i, l.page_rect(i), ahead_view, zoom, rs, &mut ahead);
     }
     jobs.extend(ahead.into_iter().filter(|k| !show.contains(k)).map(job));
+    Plan { jobs, show, tiles, vis }
+}
+
+/// Bring requests and shown pixels in line with the active tab's camera. Returns true when
+/// what the view shows changed.
+pub fn sync(s: &mut App) -> bool {
+    let (vw, vh) = (s.viewport[0], s.viewport[1]);
+    let scale = s.scale;
+    let Some(tab) = s.tabs.get_mut(s.active) else { return false };
+    let Some(doc) = tab.doc.clone() else { return false };
+    if vw <= 0.0 || tab.layout.len() == 0 {
+        return false;
+    }
+    let id = doc.id();
+    let rs = tab.layout.zoom * scale;
+    let Plan { jobs, show, tiles, vis } = plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale);
     s.renderer.want(jobs);
     if s.headless {
         // A snapshot shows finished pages: wait for this view's work.
@@ -159,7 +175,12 @@ pub fn sync(s: &mut App) -> bool {
             let _ = s.prefetch.send((doc.clone(), i));
         }
     }
-    if tab.first_paint.is_none() && vis.clone().all(|i| s.tiles.contains_key(&preview_key(&tab.layout, id, i))) && !vis.is_empty() {
+    // The first page counts as shown once its preview or all of its on-screen tiles are up.
+    let top = vis.start;
+    let covered = !vis.is_empty()
+        && (s.tiles.contains_key(&preview_key(&tab.layout, id, top))
+            || tiles.iter().filter(|k| k.page as usize == top).all(|k| s.tiles.contains_key(k)));
+    if tab.first_paint.is_none() && covered {
         let ms = tab.opened_at.elapsed().as_secs_f32() * 1000.0;
         tab.first_paint = Some(ms);
         if s.trace {
@@ -177,7 +198,7 @@ pub fn sync(s: &mut App) -> bool {
     changed
 }
 
-fn preview_key(l: &crate::layout::Layout, id: u64, i: usize) -> TileKey {
+pub fn preview_key(l: &Layout, id: u64, i: usize) -> TileKey {
     let sz = l.sizes[i];
     TileKey::preview(id, i, preview_scale(sz.w, sz.h))
 }
