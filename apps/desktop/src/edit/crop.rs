@@ -245,21 +245,23 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     }
     let small = |label: &str, key: &'static str, f: fn(&mut App)| Button::new(label).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(f).build(k).key(key).preserve_focus_on_press(true);
     let note = cr.error.clone().unwrap_or_else(|| "Hides what's outside the box. Redact removes content.".into());
+    // The note gives way first in a narrow window; the buttons keep their size.
     let left = row()
         .gap(4.0)
         .center_y()
+        .grow(1.0)
         .min_w(0.0)
         .child(scope_picker(s, k, "crop-scope"))
         .child(el().w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted))
         .child(small("Fit to Content", "crop-auto", fit_box))
         .child(small("Reset Crop", "crop-reset", reset))
         .child(small("Page Size…", "crop-size", show_size))
-        .child(text(note).font(k.ty.small).color(if cr.error.is_some() { k.c.text_base } else { k.c.text_muted }).px(6.0).min_w(0.0).key("crop-note"));
+        .child(text(note).font(k.ty.small).color(if cr.error.is_some() { k.c.text_base } else { k.c.text_muted }).truncate().px(6.0).shrink().key("crop-note"));
     let right = row()
         .gap(4.0)
         .center_y()
         .child(Button::new("Cancel").variant(ButtonVariant::Ghost).control_size(ControlSize::Large).help("Esc").on_press(close).build(k).key("crop-cancel").preserve_focus_on_press(true))
-        .child(Button::new("Crop").control_size(ControlSize::Large).help("Return").disabled(cr.rect.is_none()).on_press(apply).build(k).key("crop-apply").preserve_focus_on_press(true));
+        .child(Button::new("Crop").control_size(ControlSize::Large).help("Return. Hides what's outside the box; Redact removes content").disabled(cr.rect.is_none()).on_press(apply).build(k).key("crop-apply").preserve_focus_on_press(true));
     Some(
         col()
             .key("crop-row")

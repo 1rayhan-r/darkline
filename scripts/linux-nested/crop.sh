@@ -26,9 +26,10 @@ W=$(mktemp -d)
 ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; }
 shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
-# wait_for LOG TEXT: until the app logs TEXT (30 s at most; the script's clock starts with the
-# window's first GPU frame, which can be seconds after its first page shows).
-wait_for() { for _ in $(seq 300); do grep -q "$2" "$1" && return 0; sleep 0.1; done; return 1; }
+# wait_for LOG TEXT: until the app logs TEXT (60 s at most: the script's clock starts with the
+# window's first GPU frame, seconds after its first page shows, and a busy machine slows the
+# window's replay further).
+wait_for() { for _ in $(seq 600); do grep -q "$2" "$1" && return 0; sleep 0.1; done; return 1; }
 size() { "$CLI" info "$1" --json | python3 -c "import json,sys; p=json.load(sys.stdin)['pages'][0]; print('%.0f %.0f' % (p['width'], p['height']))"; }
 # CPU tiles: GPU frames in the headless virtual monitor stall input (docs/linux.md).
 export READER_GPU=${READER_GPU:-0}
