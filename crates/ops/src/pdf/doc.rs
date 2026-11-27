@@ -537,10 +537,14 @@ impl EditDoc {
     fn write_incremental(&self, w: impl Write, start: u64, report: &mut SaveReport) -> Result<u64> {
         let base = &self.sources[0];
         let io = |e: std::io::Error| Error::new(ErrorKind::Io, e.to_string());
+        let mut changed: Vec<Ref> = self.st.objs.keys().filter(|r| r.src == 0).copied().collect();
+        // Nothing of the file changed: no update (a cross-reference section needs an entry).
+        if changed.is_empty() && self.info_ref().is_none_or(|i| i.src == 0) {
+            return Ok(start);
+        }
         let mut wr = PdfWriter::new(w, start);
         wr.raw(b"\n").map_err(io)?;
         let mut m = IncMap { map: HashMap::new(), queue: VecDeque::new(), next: base.trailer.size.max(1) };
-        let mut changed: Vec<Ref> = self.st.objs.keys().filter(|r| r.src == 0).copied().collect();
         changed.sort();
         let info = self.info_ref();
         if let Some(i) = info {

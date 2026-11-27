@@ -101,6 +101,11 @@ impl Source {
         self.pdf.xref().get::<Object<'_>>(Self::oid(num, gn)).map(|o| from_hayro(&o, self.index))
     }
 
+    /// The dictionary as the parser holds it (for reading it with hayro's own font loader).
+    pub(crate) fn hayro_dict(&self, num: u32, gn: u16) -> Option<HDict<'_>> {
+        self.pdf.xref().get::<HDict<'_>>(Self::oid(num, gn))
+    }
+
     pub fn get_dict(&self, num: u32, gn: u16) -> Option<Dict> {
         self.pdf.xref().get::<HDict<'_>>(Self::oid(num, gn)).map(|d| dict_from_hayro(&d, self.index))
     }

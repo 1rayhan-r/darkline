@@ -119,6 +119,22 @@ fn properties_change_in_the_info_dictionary_and_the_xmp() {
     assert!(!cleared.windows(9).any(|w| w == b"New title"));
 }
 
+/// Saving what wasn't changed appends nothing (an empty update would be a damaged file).
+#[test]
+fn an_unchanged_save_appends_nothing() {
+    let base = doc();
+    let d = open(&base, None).unwrap();
+    assert_eq!(d.to_bytes(&SaveOptions::default()).unwrap(), base);
+    let dir = std::env::temp_dir().join(format!("reader-unchanged-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("a.pdf");
+    std::fs::write(&p, &base).unwrap();
+    let d = edit::open(std::sync::Arc::new(Bytes::open(&p).unwrap()), None, Some(&p)).unwrap();
+    d.save(&p, true, &SaveOptions::default()).unwrap();
+    assert_eq!(std::fs::read(&p).unwrap(), base);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn labels() {
     assert_eq!(edit::stamp_labels("{file}: {page} of {pages}", &[0, 2], 3, "a"), [(0, "a: 1 of 3".to_string()), (2, "a: 3 of 3".to_string())]);

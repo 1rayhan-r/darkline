@@ -3501,6 +3501,7 @@ dependencies = [
  "aes",
  "flate2",
  "getrandom 0.3.4",
+ "hayro-font",
  "hayro-interpret",
  "jpeg-encoder",
  "kurbo 0.13.1",

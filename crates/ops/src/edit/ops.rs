@@ -44,6 +44,8 @@ pub enum Op {
     AddSignature { page: usize, rect: [f64; 4], sig: super::sign::Signature, id: String, date: String },
     /// Move or resize an annotation (a signature, any stamp): `rect` in page space.
     SetAnnotRect { page: usize, annot: Ref, rect: [f64; 4], date: String },
+    /// Change the text of run `index` of page `page` (see [`super::text`]).
+    EditText { page: usize, index: usize, text: String },
     /// Fill form fields (see [`super::forms`]).
     SetFields { values: Vec<(Ref, super::forms::Value)> },
 }
@@ -58,6 +60,8 @@ pub enum OpResult {
     Redacted(super::RedactReport),
     /// The annotation added.
     Annot(Ref),
+    /// How edited text was set.
+    Text(super::text::Setting),
 }
 
 impl Op {
@@ -102,6 +106,7 @@ impl Op {
             Op::EditMarkup { page, annot, markup, date } => super::annots::edit(d, *page, *annot, markup, date).map(|_| OpResult::None),
             Op::DeleteAnnots { items } => super::annots::delete(d, items).map(|_| OpResult::None),
             Op::SetFields { values } => super::forms::set(d, values).map(|_| OpResult::None),
+            Op::EditText { page, index, text } => super::text::edit(d, *page, *index, text).map(OpResult::Text),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),
             Op::ReplaceImages(list) => {
