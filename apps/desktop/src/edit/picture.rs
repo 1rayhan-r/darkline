@@ -10,7 +10,7 @@
 //! a pill saying why it can't move.
 
 use super::markup::Tool;
-use super::sign::{corner_at, dragged, frame};
+use super::sign::{beyond, corner_at, dragged, frame, moved};
 use crate::app::App;
 use reader_ops::edit::Op;
 use reader_ops::edit::page_images::{self, PageImage};
@@ -42,6 +42,8 @@ struct Grab {
     corner: Option<usize>,
     /// Where it can go (page space).
     room: [f64; 4],
+    /// The pointer has gone a drag's distance: it's a drag, not a click.
+    going: bool,
 }
 
 /// Each page's images, for the document shown (keyed by its id: an edit shows a new one).
@@ -232,7 +234,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             if let Some((p, corner)) = corner.or_else(body) {
                 s.edit.mk.picked = None;
                 s.edit.pi.picked = Some((page, Pick::Added(p.id.clone())));
-                s.edit.pi.grab = Some(Grab { page, what: Pick::Added(p.id), from: pt, start: p.rect, rect: p.rect, corner, room });
+                s.edit.pi.grab = Some(Grab { page, what: Pick::Added(p.id), from: pt, start: p.rect, rect: p.rect, corner, room, going: false });
                 return true;
             }
             // Annotations are over the page's drawing.
@@ -251,18 +253,23 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             s.edit.pi.picked = Some((page, Pick::Drawn(p.index)));
             // One that can't move is picked to be removed; the pill says why.
             if p.fixed.is_none() {
-                s.edit.pi.grab = Some(Grab { page, what: Pick::Drawn(p.index), from: pt, start: p.rect, rect: p.rect, corner, room: p.room });
+                s.edit.pi.grab = Some(Grab { page, what: Pick::Drawn(p.index), from: pt, start: p.rect, rect: p.rect, corner, room: p.room, going: false });
             }
             true
         }
         Phase::Move => {
+            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
             let Some(g) = s.edit.pi.grab.as_mut() else { return false };
-            g.rect = dragged(g.start, g.corner, g.from, pt, g.room);
+            g.going |= beyond(g.from, pt, z);
+            if g.going {
+                g.rect = dragged(g.start, g.corner, g.from, pt, g.room);
+            }
             true
         }
         Phase::Up => {
+            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
             let Some(g) = s.edit.pi.grab.take() else { return s.edit.pi.picked.as_ref().is_some_and(|p| matches!(p.1, Pick::Drawn(_))) };
-            if g.rect.iter().zip(g.start).any(|(a, b)| (a - b).abs() > 0.25) {
+            if g.going && moved(g.rect, g.start, z) {
                 if s.trace {
                     eprintln!("trace: image moved on page {} to {:?}", g.page + 1, g.rect.map(|v| v.round()));
                 }

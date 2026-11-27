@@ -484,7 +484,9 @@ pages we can't release one by one; the periodic release bounds it.
   it (the section dropped; the XObject goes with the next rewrite). It's placed at the size its
   file records (at most half the page), centred where it's dropped or in the page in view,
   then picked in markup's Select, sharing the signatures' frame, drag and corner resizing
-  (`sign::dragged`, `frame`); ⌫ removes it. Each step is one edit
+  (`sign::dragged`, `frame`); ⌫ removes it. A press that doesn't travel 3 view points (`sign::DRAG`:
+  a click's jitter) moves nothing, and a drag that ends where it started records nothing, for
+  images, signatures and annotations alike, so no step is an empty edit. Each step is one edit
   (`Op::AddImage`, `MoveImage`, `RemoveImage`; the file's bytes shared by undo, not copied),
   saved as an incremental update. Images the page itself draws are picked too (next bullet).
 - **The page's own images** (as Acrobat's Edit PDF does for images) are picked with markup's
