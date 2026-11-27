@@ -159,7 +159,7 @@ pub struct AnnotationsArgs {
     /// Leave out each annotation's raw dictionary.
     #[arg(long)]
     pub no_raw: bool,
-    /// Leave out widgets (form fields; `ossuary forms` reports them better) and popups.
+    /// Leave out widgets (form fields; `forms` reports them better) and popups.
     #[arg(long)]
     pub markup_only: bool,
 }

@@ -34,7 +34,7 @@ impl AsRef<[u8]> for Bytes {
 
 /// Round to 1/100 so output doesn't churn on float noise.
 pub(crate) fn r2(v: f64) -> f32 {
-    ((v * 100.0).round() / 100.0) as f32
+    ((v * 100.0).round() / 100.0) as f32 + 0.0
 }
 
 pub(crate) fn rect4(r: reader_core::Rect) -> [f32; 4] {

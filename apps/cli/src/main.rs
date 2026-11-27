@@ -13,10 +13,10 @@ use out::Fail;
 use std::process::ExitCode;
 
 /// Read, inspect, render, search, extract and rewrite PDFs. Every command takes `--json` for
-/// stable, versioned output (`ossuary schema CMD`); errors exit non-zero with a machine-readable
-/// code and a hint. `ossuary commands --json` describes every command for tool discovery.
+/// stable, versioned output (`schema CMD` prints its JSON Schema); errors exit non-zero with a
+/// machine-readable code and a hint. `commands --json` describes every command for tool discovery.
 #[derive(Parser)]
-#[command(name = "ossuary", version, about, long_about = None, propagate_version = true, max_term_width = 110)]
+#[command(name = env!("CARGO_BIN_NAME"), version, about, long_about = None, propagate_version = true, max_term_width = 110)]
 pub struct Cli {
     #[command(flatten)]
     pub global: Global,
@@ -166,7 +166,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
 /// the exit status and what the command printed.
 pub fn run_captured(argv: &[String], defaults: &Global) -> (u8, out::Captured) {
     let (code, mut cap) = out::capture(|| {
-        let mut full = vec!["ossuary".to_string()];
+        let mut full = vec![out::BIN.to_string()];
         full.extend(argv.iter().cloned());
         match Cli::try_parse_from(&full) {
             Ok(cli) => {
@@ -189,7 +189,7 @@ pub fn run_captured(argv: &[String], defaults: &Global) -> (u8, out::Captured) {
                 if code == 0 {
                     let _ = out::emit(e.to_string().as_bytes());
                 } else {
-                    let f = Fail::usage(e.to_string().trim().to_string()).hint("`ossuary commands --json` lists every command and flag");
+                    let f = Fail::usage(e.to_string().trim().to_string()).hint(format!("`{} commands --json` lists every command and flag", out::BIN));
                     f.report_code(true);
                 }
                 code

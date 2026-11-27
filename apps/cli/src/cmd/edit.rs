@@ -77,7 +77,7 @@ pub fn edit_each(
             let bytes = save(&mut doc, object_streams && !encrypted_now)?;
             let pages = verify(&bytes, Some(doc.get_pages().len()), None).or_else(|e| if encrypted_now { Ok(doc.get_pages().len()) } else { Err(e) })?;
             if was_encrypted && command != "decrypt" && !encrypted_now {
-                warnings.push("the input was encrypted; the output is not (use `ossuary encrypt` to protect it again)".into());
+                warnings.push("the input was encrypted; the output is not (use `encrypt` to protect it again)".into());
             }
             let out = target(&e.write, name, &files, many)?;
             if !e.write.dry_run {
@@ -650,7 +650,7 @@ pub struct OptimizeArgs {
 
 pub fn optimize(a: &OptimizeArgs, g: &Global) -> Result<(), Fail> {
     if a.linearize {
-        return Err(Fail::unsupported("linearization isn't supported: the PDF writer (lopdf) doesn't produce hint tables").hint("`ossuary optimize` without --linearize compresses losslessly; qpdf --linearize can linearize the result"));
+        return Err(Fail::unsupported("linearization isn't supported: the PDF writer (lopdf) doesn't produce hint tables").hint("`optimize` without --linearize compresses losslessly; qpdf --linearize can linearize the result"));
     }
     compress_run("optimize", &a.files, g, None, false)
 }

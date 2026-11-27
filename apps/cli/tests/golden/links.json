@@ -1,0 +1,36 @@
+{
+  "count": 2,
+  "file": "fixture.pdf",
+  "links": [
+    {
+      "dest": {
+        "fit": "XYZ",
+        "page": 2,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "kind": "goto",
+      "page": 1,
+      "rect": [
+        70.0,
+        140.0,
+        160.0,
+        156.0
+      ],
+      "text": "Go to page two"
+    },
+    {
+      "kind": "uri",
+      "page": 1,
+      "rect": [
+        70.0,
+        70.0,
+        200.0,
+        96.0
+      ],
+      "text": "Hello World",
+      "uri": "https://example.com/"
+    }
+  ],
+  "schema": "reader.links/1"
+}

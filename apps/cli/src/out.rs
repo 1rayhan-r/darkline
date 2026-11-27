@@ -8,6 +8,9 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::process::ExitCode;
 
+/// The binary's name (set in Cargo.toml, the one place it is spelled; see AGENTS.md).
+pub const BIN: &str = env!("CARGO_BIN_NAME");
+
 /// Bumped when a schema changes incompatibly; see docs/cli.md.
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -17,7 +20,8 @@ pub fn schema(name: &str) -> String {
 
 /// Round to 1/100 point so output doesn't churn on float noise.
 pub fn r2(v: f32) -> f32 {
-    (v * 100.0).round() / 100.0
+    // + 0.0 turns -0.0 into 0.0.
+    (v * 100.0).round() / 100.0 + 0.0
 }
 
 pub fn rect(r: &Rect) -> [f32; 4] {
@@ -210,12 +214,12 @@ impl From<Error> for Fail {
             ErrorKind::Render | ErrorKind::Unsupported | ErrorKind::Cancelled => 6,
         };
         let hint = match e.kind {
-            ErrorKind::Encrypted => Some("pass --password PW or set READER_PDF_PASSWORD"),
-            ErrorKind::PageOutOfRange => Some("page numbers are 1-based; `ossuary info FILE --no-analysis --json` gives page_count"),
-            ErrorKind::InvalidPdf => Some("the file may be truncated or not a PDF; `ossuary info` reports what can be read"),
+            ErrorKind::Encrypted => Some("pass --password PW or set READER_PDF_PASSWORD".to_string()),
+            ErrorKind::PageOutOfRange => Some(format!("page numbers are 1-based; `{BIN} info FILE --no-analysis --json` gives page_count")),
+            ErrorKind::InvalidPdf => Some(format!("the file may be truncated or not a PDF; `{BIN} info` reports what can be read")),
             _ => None,
         };
-        Fail { code: e.code(), message: e.message, exit, hint: hint.map(String::from), file: None, reported: false }
+        Fail { code: e.code(), message: e.message, exit, hint, file: None, reported: false }
     }
 }
 

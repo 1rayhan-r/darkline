@@ -47,6 +47,20 @@ impl StampFont {
     }
 }
 
+/// Advance width (1/1000 em) of a WinAnsi code in one of the standard fonts the stamp tables
+/// cover, by base font name; None for the others.
+pub(crate) fn standard_width(base: &[u8], code: u8) -> Option<f64> {
+    let b = String::from_utf8_lossy(base);
+    let b = b.split('+').next_back().unwrap_or("");
+    let font = match b {
+        "Helvetica" | "Helvetica-Oblique" | "Arial" | "ArialMT" | "Arial-ItalicMT" => StampFont::Helvetica,
+        "Helvetica-Bold" | "Helvetica-BoldOblique" | "Arial-BoldMT" | "Arial,Bold" => StampFont::HelveticaBold,
+        x if x.starts_with("Courier") => StampFont::Courier,
+        _ => return None,
+    };
+    Some(font.width(code))
+}
+
 /// Where on the page a stamp sits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {

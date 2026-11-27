@@ -130,8 +130,18 @@ fn font_info(doc: &Document, font: &Dictionary) -> FontInfo {
                 }
             }
         }
-        // Standard 14 fonts have no Widths; an average width keeps positions close.
-        _ => f.default = if subtype == b"Type3" { f.default } else { 556.0 },
+        // Standard fonts may omit Widths: use their metrics where known, else remove whole
+        // strings (a guess at widths could leave characters behind).
+        _ => {
+            let base = font.get(b"BaseFont").and_then(|b| b.as_name()).unwrap_or(b"").to_vec();
+            if super::stamp::standard_width(&base, b'a').is_some() {
+                for c in 0..=255u8 {
+                    f.widths.insert(c as u32, super::stamp::standard_width(&base, c).unwrap_or(556.0));
+                }
+            } else {
+                f.known = false;
+            }
+        }
     }
     f
 }

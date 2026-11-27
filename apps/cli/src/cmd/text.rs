@@ -203,7 +203,8 @@ pub fn layout(tp: &TextPage) -> String {
             }
         }
         prev_bottom = Some(bottom);
-        let mut words: Vec<(f32, String)> = row.iter().flat_map(|&i| tp.words[tp.lines[i].words.clone()].iter().map(|w| (w.bbox.x0, tp.text_range(w.chars.clone())))).collect();
+        // Each line at the column of its left edge; within a line its own spacing stays.
+        let mut words: Vec<(f32, String)> = row.iter().map(|&i| (tp.lines[i].bbox.x0, tp.text_range(tp.lines[i].chars.clone()))).collect();
         words.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut cur = 0usize;
         let mut s = String::new();

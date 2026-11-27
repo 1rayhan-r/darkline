@@ -53,7 +53,7 @@ pub fn load(bytes: &[u8], password: Option<&str>) -> Result<Document> {
         }
     })?;
     if doc.get_pages().is_empty() {
-        return Err(bad_pdf("the writer found no pages in this file (it may be damaged; `ossuary info` shows what the reader recovers)"));
+        return Err(bad_pdf("the writer found no pages in this file (it may be damaged; the `info` command shows what the reader recovers)"));
     }
     Ok(doc)
 }

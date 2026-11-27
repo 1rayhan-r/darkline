@@ -52,7 +52,7 @@ fn tool_list() -> Vec<Value> {
             let outputs = meta.map(|m| m.outputs.iter().map(|o| crate::out::schema(o)).collect::<Vec<_>>().join(", ")).unwrap_or_default();
             let mut desc = about;
             if !outputs.is_empty() {
-                desc.push_str(&format!(" Returns {outputs} JSON (`ossuary schema {}` has the JSON Schema).", c.get_name()));
+                desc.push_str(&format!(" Returns {outputs} JSON (`{} schema {}` has the JSON Schema).", crate::out::BIN, c.get_name()));
             }
             if meta.is_some_and(|m| m.experimental) {
                 desc.push_str(" Experimental.");

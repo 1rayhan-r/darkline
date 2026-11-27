@@ -25,7 +25,7 @@ pub struct InfoArgs {
 pub enum Kind {
     /// Has text (visible or an invisible OCR layer).
     Text,
-    /// No text, mostly covered by images: a scan (`ossuary ocr` reads it).
+    /// No text, mostly covered by images: a scan (`ocr` reads it).
     ImageOnly,
     /// No text, drawn with vector paths or small images.
     Graphics,

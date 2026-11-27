@@ -265,17 +265,25 @@ fn read_outline(c: &mut Copier, first: Option<ObjectId>, depth: usize, seen: &mu
         let Ok(d) = c.src.doc.get_dictionary(id) else { break };
         let d = d.clone();
         let children = read_outline(c, d.get(b"First").and_then(|f| f.as_reference()).ok(), depth + 1, seen, budget);
+        let mut points_elsewhere = false;
         let target = match c.src.target_page(&d) {
             Some(Some(p)) if c.src.kept.contains_key(&p) => {
                 let dest = d.get(b"Dest").ok().or_else(|| dict_get(c.src.doc, &d, b"A").and_then(|a| a.as_dict().ok()).and_then(|a| a.get(b"D").ok())).and_then(|x| c.src.explicit(x, 0));
                 dest.map(|e| (b"Dest".to_vec(), c.object(&e)))
             }
-            Some(_) => None,
+            Some(_) => {
+                points_elsewhere = true;
+                None
+            }
             None => d.get(b"A").ok().map(|a| (b"A".to_vec(), c.object(a))),
         };
         let open = d.get(b"Count").ok().and_then(|n| num(n)).is_some_and(|n| n > 0.0);
         let extra = [b"C".as_slice(), b"F"].iter().filter_map(|k| d.get(k).ok().map(|v| (k.to_vec(), v.clone()))).collect();
-        if target.is_some() || !children.is_empty() {
+        if target.is_none() && points_elsewhere {
+            // An entry for a page left out: its kept children take its place, so pieces of a
+            // split document don't each repeat it.
+            out.extend(children);
+        } else if target.is_some() || !children.is_empty() {
             out.push(OItem { title: d.get(b"Title").cloned().unwrap_or(Object::String(vec![], StringFormat::Literal)), target, open, extra, children });
         }
         cur = d.get(b"Next").and_then(|n| n.as_reference()).ok();
