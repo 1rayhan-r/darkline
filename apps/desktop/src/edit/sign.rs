@@ -63,6 +63,8 @@ struct Grab {
     rect: [f64; 4],
     /// The corner held (top left, top right, bottom left, bottom right), or none: moving.
     corner: Option<usize>,
+    /// The pointer has gone a drag's distance ([`DRAG`]): it's a drag, not a click.
+    going: bool,
 }
 
 #[derive(Default)]
@@ -296,6 +298,22 @@ fn stamps(s: &App, page: usize) -> Vec<(Ref, [f64; 4])> {
     annots::list(&ed.doc, page).map(|l| l.into_iter().filter(|a| a.subtype == "Stamp").map(|a| (a.annot, a.rect)).collect()).unwrap_or_default()
 }
 
+/// How far (view points) the pointer goes before a press on an object drags it: less is a click
+/// with the hand's (or the input's) jitter, which moves nothing and records no edit.
+pub(super) const DRAG: f64 = 3.0;
+
+/// Whether the pointer at `pt` is a drag's distance from where it went down, `from` (page space,
+/// zoom `z`).
+pub(super) fn beyond(from: [f64; 2], pt: [f64; 2], z: f32) -> bool {
+    (pt[0] - from[0]).hypot(pt[1] - from[1]) * z as f64 >= DRAG
+}
+
+/// Whether a dragged rectangle ended somewhere else (by a view point at zoom `z`): one dragged
+/// back where it started records no edit.
+pub(super) fn moved(a: [f64; 4], b: [f64; 4], z: f32) -> bool {
+    a.iter().zip(b).any(|(x, y)| ((x - y) * z as f64).abs() >= 1.0)
+}
+
 /// Top left, top right, bottom left, bottom right.
 pub(super) fn corners(r: &[f64; 4]) -> [[f64; 2]; 4] {
     [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]
@@ -364,18 +382,23 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
             let Some((annot, rect, corner)) = corner.or_else(body) else { return false };
             s.edit.pi.picked = None;
             s.edit.mk.picked = Some((page, annot));
-            s.edit.sg.grab = Some(Grab { page, annot, from: pt, start: rect, rect, corner });
+            s.edit.sg.grab = Some(Grab { page, annot, from: pt, start: rect, rect, corner, going: false });
             true
         }
         Phase::Move => {
             let Some(size) = s.edit.sg.grab.and_then(|g| s.tab().and_then(|t| t.layout.sizes.get(g.page).copied())) else { return false };
+            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
             let Some(g) = s.edit.sg.grab.as_mut() else { return false };
-            g.rect = dragged(g.start, g.corner, g.from, pt, [0.0, 0.0, size.w as f64, size.h as f64]);
+            g.going |= beyond(g.from, pt, z);
+            if g.going {
+                g.rect = dragged(g.start, g.corner, g.from, pt, [0.0, 0.0, size.w as f64, size.h as f64]);
+            }
             true
         }
         Phase::Up => {
+            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
             let Some(g) = s.edit.sg.grab.take() else { return false };
-            if g.rect.iter().zip(g.start).any(|(a, b)| (a - b).abs() > 0.25) {
+            if g.going && moved(g.rect, g.start, z) {
                 super::apply(s, Op::SetAnnotRect { page: g.page, annot: g.annot, rect: g.rect, date: annots::stamp().1 });
             }
             true
@@ -598,4 +621,21 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         menu(s, k, layer);
     }
     create_dialog(s, k, layer);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{beyond, moved};
+
+    #[test]
+    fn a_click_with_jitter_is_no_drag_and_a_drag_back_is_no_move() {
+        // At 200%, a pointer one point (half a view pixel's worth twice over) off isn't a drag.
+        assert!(!beyond([100.0, 100.0], [100.7, 100.5], 2.0));
+        assert!(beyond([100.0, 100.0], [101.6, 100.0], 2.0));
+        // At 50%, the same page distance is a quarter as far on screen.
+        assert!(!beyond([100.0, 100.0], [105.0, 100.0], 0.5));
+        let r = [10.0, 10.0, 60.0, 40.0];
+        assert!(!moved(r, [10.2, 10.1, 60.2, 40.1], 2.0));
+        assert!(moved(r, [11.0, 10.0, 61.0, 40.0], 2.0));
+    }
 }

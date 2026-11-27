@@ -427,7 +427,9 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
             },
             Phase::Up => match s.edit.mk.moving.take() {
                 Some((_, off)) => {
-                    let moved = off[0].abs() + off[1].abs() > 1.0;
+                    // A drag's distance on screen, not a click's jitter (`sign::DRAG`).
+                    let z = s.tab().map_or(1.0, |t| t.layout.zoom);
+                    let moved = off[0].hypot(off[1]) * z as f64 >= super::sign::DRAG;
                     if let Some((page, a)) = picked_annot(s)
                         && let Some(m) = a.markup
                     {

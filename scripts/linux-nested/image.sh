@@ -95,7 +95,7 @@ shot deleted
 keys ctrl z sleep 1.5
 shot undone
 n=$(grep -c 'edit shown' "$W/app.log")
-[ "$n" -eq 5 ] && ok "removed with BackSpace and back with Ctrl+Z: $n edits ($OUT/deleted.png, $OUT/undone.png)" || fail "delete and undo ($n edits)"
+[ "$n" -eq 5 ] && ok "removed with BackSpace and back with Ctrl+Z: $n edits ($OUT/deleted.png, $OUT/undone.png)" || fail "delete and undo ($n edits; moves: $(grep -o 'image moved on page [0-9]* to \[[^]]*\]' "$W/app.log" | tr '\n' ' '))"
 keys ctrl s sleep 1.5
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
 grep -q 'saved .*doc.pdf (incremental' "$W/app.log" && cmp -s -n "$(stat -c %s corpus/attention.pdf)" corpus/attention.pdf "$W/doc.pdf" && ok "Ctrl+S saved an incremental update" || fail "save"
