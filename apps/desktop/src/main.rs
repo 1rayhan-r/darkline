@@ -61,6 +61,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
     let mut layer = Vec::new();
+    layer.extend(tools::drag_el(s, k));
     if let Some(req) = &s.popup {
         let _ = rune_kit::Menu::from_popup_menu("popup", req, |s: &mut App, picked, tx: &mut Tx| {
             s.popup = None;

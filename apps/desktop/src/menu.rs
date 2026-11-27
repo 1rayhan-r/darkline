@@ -156,6 +156,7 @@ fn table() -> Vec<Entry> {
         item("View", "Outline", "mod+alt+3", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
         item("View", "Markup", "mod+shift+a", |s, _| crate::edit::markup::toggle(s)),
         item("View", "Tools", "mod+alt+t", |s, _| crate::tools::toggle(s)),
+        plain("View", "Customize Toolbar…", |s, _| crate::tools::customize(s)),
         separator("Window"),
         item("Window", "Show Next Tab", "ctrl+tab", |s, _| step_tab(s, 1)),
         item("Window", "Show Previous Tab", "ctrl+shift+tab", |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),

@@ -198,6 +198,7 @@ fn scroll_bars(app: &App, k: &Kit) -> Option<El> {
 pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
     let mut over = Vec::new();
     over.extend(scroll_bars(app, k));
+    over.extend(crate::tools::grid_el(app, k));
     over.extend(crate::chrome::find_bar(app, k));
     if let Some(tab) = app.tab()
         && let Some(doc) = &tab.doc

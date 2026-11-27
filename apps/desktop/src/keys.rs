@@ -126,7 +126,9 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         Key::Escape => {
-            if s.search_open {
+            if s.custom.open {
+                crate::tools::close(s);
+            } else if s.search_open {
                 close_search(s);
             } else if s.goto_open {
                 s.goto_open = false;
