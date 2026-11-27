@@ -91,6 +91,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
                 s.close_tab(i);
             }
             'f' => open_search(s, tx),
+            'p' => crate::print::open(s, tx),
             'g' if e.mods.alt => open_goto(s, tx),
             'g' => s.next_hit(!e.mods.shift),
             'a' if e.mods.shift => crate::edit::markup::toggle(s),

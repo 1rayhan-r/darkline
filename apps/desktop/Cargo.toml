@@ -36,3 +36,18 @@ libc = "0.2"
 # The executable's icon and name (build.rs), as Hex embeds its own.
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
+# Printing (src/print): the system's print panel, drawn with CoreGraphics (docs/decisions.md, "Printing").
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSDictionary", "NSGeometry", "NSKeyValueObserving", "NSObject", "NSRange", "NSSet", "NSString", "NSURL", "NSValue"] }
+objc2-app-kit = { version = "0.3", features = ["std", "objc2-core-foundation", "objc2-core-graphics", "NSButton", "NSCell", "NSControl", "NSGraphicsContext", "NSLayoutConstraint", "NSPrintInfo", "NSPrintOperation", "NSPrintPanel", "NSPrinter", "NSResponder", "NSStackView", "NSUserInterfaceLayout", "NSView", "NSViewController", "NSWindow"] }
+objc2-core-foundation = { version = "0.3", features = ["std", "CFData", "CFURL", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", features = ["std", "CGColorSpace", "CGContext", "CGDataProvider", "CGImage", "CGPDFDocument", "CGPDFPage"] }
+
+# Printing (src/print): the desktop portal's Print over D-Bus, parented on Wayland through
+# xdg-foreign on the window's own connection. The same versions Rune uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }

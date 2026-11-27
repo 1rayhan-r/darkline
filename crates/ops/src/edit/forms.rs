@@ -572,10 +572,12 @@ fn appear(d: &mut EditDoc, af: &Dict, f: &FormField, w: &Widget, v: &Value) -> R
 }
 
 /// Draw every field that has a value but no appearance for it (text and choice fields without
-/// `/AP /N`; check boxes without an appearance for their state), as printing needs. Returns how
-/// many widgets were drawn.
+/// `/AP /N`; check boxes without an appearance for their state), as printing needs. A form that
+/// says `/NeedAppearances true` declares its text and choice appearances stale: those are all
+/// drawn again. Returns how many widgets were drawn.
 pub fn ensure_appearances(d: &mut EditDoc) -> Result<usize> {
     let Some(af) = d.catalog().and_then(|c| d.dget(&c, b"AcroForm")).and_then(|a| a.as_dict().cloned()) else { return Ok(0) };
+    let stale = matches!(d.dget(&af, b"NeedAppearances"), Some(Obj::Bool(true)));
     let mut n = 0;
     for f in fields(d) {
         if f.kind == Kind::Other {
@@ -587,7 +589,8 @@ pub fn ensure_appearances(d: &mut EditDoc) -> Result<usize> {
             let missing = match (&f.kind, &normal) {
                 (_, None) => true,
                 (Kind::Check | Kind::Radio, Some(Obj::Dict(states))) => w.on.as_ref().is_some_and(|on| !states.has(on.as_bytes())),
-                _ => false,
+                (Kind::Check | Kind::Radio, _) => false,
+                _ => stale,
             };
             if missing {
                 appear(d, &af, &f, w, &f.value)?;

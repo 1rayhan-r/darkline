@@ -15,14 +15,14 @@ pub mod assemble;
 pub mod compress;
 pub mod content;
 pub mod forms;
-mod images;
+pub(crate) mod images;
 pub mod ops;
 mod pages;
 pub mod redact;
 pub mod picture;
 pub mod sign;
 pub mod text;
-mod stamp;
+pub(crate) mod stamp;
 pub mod xmp;
 
 pub use crate::pdf::crypt::{EncryptOptions, Method};

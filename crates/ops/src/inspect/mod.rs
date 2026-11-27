@@ -388,7 +388,7 @@ fn maybe_json(m: &MaybeRef<Object<'_>>, depth: usize) -> serde_json::Value {
 /// The trailer's `/Encrypt N G R` (the parser keeps the trailer private; trailers and
 /// cross-reference stream dictionaries sit at the end of the file).
 /// Linearized files carry a full trailer near the start instead.
-fn find_encrypt_ref(data: &[u8]) -> Option<ObjectIdentifier> {
+pub(crate) fn find_encrypt_ref(data: &[u8]) -> Option<ObjectIdentifier> {
     let find = |region: &[u8]| -> Option<ObjectIdentifier> {
         let pos = region.windows(8).rposition(|w| w == b"/Encrypt")?;
         let after = &region[pos + 8..];

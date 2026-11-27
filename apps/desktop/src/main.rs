@@ -15,6 +15,7 @@ mod layout;
 mod logs;
 mod menu;
 mod ocr;
+mod print;
 mod session;
 mod settings;
 mod tab;
@@ -137,6 +138,7 @@ fn main() {
             s.save_session(true);
             reader_log::flush();
         })
+        .on_window(print::on_window)
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
         .on_close_request(edit::on_close_request)
         .on_quit_request(edit::on_quit_request)

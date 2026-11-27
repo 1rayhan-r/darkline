@@ -78,6 +78,8 @@ pub enum Command {
     // Render
     /// Render pages or a region to PNG or JPEG: scale, DPI or size, background, thumbnails, contact sheets.
     Render(cmd::render::RenderArgs),
+    /// The print-ready PDF a print job sends: chosen pages, annotations by their Print flag, form values drawn, laid out on paper or as images.
+    Print(cmd::print::PrintArgs),
     /// Visual diff of two PDFs: changed regions per page as boxes, and diff images.
     Diff(cmd::diff::DiffArgs),
     /// Text diff of two PDFs, page by page.
@@ -142,6 +144,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Grep(a) => cmd::search::grep(a, g),
         Command::Ocr(a) => cmd::ocr::run(a, g),
         Command::Render(a) => cmd::render::run(a, g),
+        Command::Print(a) => cmd::print::run(a, g),
         Command::Diff(a) => cmd::diff::run(a, g),
         Command::Textdiff(a) => cmd::diff::textdiff(a, g),
         Command::Split(a) => cmd::edit::split(a, g),

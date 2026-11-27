@@ -62,6 +62,7 @@ target/release/derringer commands --json      # every command, flag and output s
 | Command | What it gives | Schema |
 |---|---|---|
 | `render FILE...` | Pages or a region (`--region x,y,w,h`, alias `--crop`) to PNG or JPEG (by extension or `--format`, `--quality`): `--scale`, `--dpi`, `--width`, `--height` or `--thumbnail PX`; `--background white|transparent|#rrggbb`; `-o 'page-{page}.png'` (`{stem}` for many files), `-o -` for stdout; `--sheet sheet.png --columns N` composes a contact sheet (tile positions in the JSON). | `reader.render/1` |
+| `print FILE -o JOB.pdf` | The print-ready PDF a print job sends (see `docs/decisions.md`, Printing): `-p` pages in order or `--current N`, `--page-set odd|even`, `--reverse`; `--no-markups` (form values and stamps still print); `--paper a4|letter|…|WxH` lays each page on the paper (`--landscape`, `--margins PT` or `l,t,r,b`, `--scale shrink|fit|actual|N%`, `--no-auto-rotate`); `--as-image [DPI]` (300). Annotations print by their Print flag, form values are drawn, nothing interactive is left. Print it with `lp JOB.pdf`. | `reader.write/1` (details: the print report) |
 | `diff A B` | Visual diff: each page pair rendered at `--dpi` and compared; changed regions as page-space boxes with pixel counts, `-o 'diff-{page}.png'` writes diff images (red only in A, green only in B, orange changed, blue boxes). `--threshold`, `--min-pixels`, `--pages-b`. Exit 1 when they differ. | `reader.diff/1` |
 
 ### Transform (write new PDFs)

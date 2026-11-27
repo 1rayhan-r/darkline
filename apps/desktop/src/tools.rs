@@ -14,12 +14,14 @@ use rune_theme_opencode::icons as ic;
 /// Between two groups in a list of tool ids.
 pub const SEP: &str = "|";
 
-/// The row by default: pages, then what's written on them, then the file. Print joins when it
-/// lands (an entry with a tool id, and its id here).
-pub const DEFAULT: &[&str] = &["rotate-left", "rotate-right", SEP, "insert", "extract", SEP, "sign", "stamp", "number", SEP, "reduce", "encrypt"];
+/// The row by default: pages, then what's written on them, then the file.
+pub const DEFAULT: &[&str] = &["rotate-left", "rotate-right", SEP, "insert", "extract", SEP, "sign", "stamp", "number", SEP, "reduce", "encrypt", "print"];
 
 /// The theme has the clockwise turn only; this is its mirror.
 pub static ROTATE_LEFT: Icon = Icon { name: "rotate-counterclockwise", view: 16.0, body: r#"<g transform="matrix(-1 0 0 1 16 0)"><path d="M14.1992 8C14.1992 9.18669 13.8473 10.3467 13.188 11.3334C12.5288 12.3201 11.5917 13.0892 10.4953 13.5433C9.39897 13.9974 8.19257 14.1162 7.02868 13.8847C5.86479 13.6532 4.7957 13.0818 3.95658 12.2426C3.11747 11.4035 2.54602 10.3344 2.31451 9.17054C2.083 8.00666 2.20182 6.80026 2.65594 5.7039C3.11007 4.60754 3.87911 3.67047 4.8658 3.01118C5.85249 2.35189 7.01253 2 8.19922 2C9.87922 2 11.4859 2.66667 12.6926 3.82667L14.1992 5.33333M10.866 5.33333L14.1992 5.33333L14.1993 2" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/></g>"# };
+
+/// The theme has no printer; this one is drawn in its 16 pt stroke style.
+pub static PRINTER: Icon = Icon { name: "printer", view: 16.0, body: r#"<path d="M4.5 6V2.5H11.5V6M4.5 11.5H2.5V6H13.5V11.5H11.5M4.5 9.5H11.5V13.5H4.5V9.5Z" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 
 /// A button, the gap after it, a group's divider (its 1 pt and 6 pt each side) and the row's
 /// padding, for working out what fits without reading the layout back.

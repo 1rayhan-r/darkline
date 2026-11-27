@@ -56,6 +56,7 @@ pub const META: &[CmdMeta] = &[
     m("stamp", "transform", true, false, &["write"]),
     m("number", "transform", true, false, &["write"]),
     m("images-to-pdf", "transform", true, false, &["write"]),
+    m("print", "render", true, false, &["write"]),
     CmdMeta { name: "redact", category: "transform", writes: true, streams: false, experimental: true, outputs: &["write"] },
     m("commands", "agent", false, false, &["commands"]),
     m("schema", "agent", false, false, &[]),
