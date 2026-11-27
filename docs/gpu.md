@@ -10,7 +10,7 @@ when asked, and falls back to CPU tiles per page and when the GPU path fails.
 
 | Where | How |
 |---|---|
-| Desktop app | On by default (`READER_GPU=0` turns it off). The first run of a build on a machine shows CPU tiles while the GPU pipelines compile in the background, then switches to the GPU once and writes `<cache>/gpu-pipelines`; later runs draw with the GPU from the first frame. Cargo feature `gpu` (default on); `--no-default-features` builds the app without the crate. |
+| Desktop app | On by default (`READER_GPU=0` turns it off). The first frame builds the GPU pipelines on a worker through Rune's `GpuHandle` and the pipeline cache in `<cache>/gpu-pipelines.bin` (5 ms when valid) and waits up to 50 ms for them; when they aren't ready (first run, an update, an evicted OS shader cache) CPU tiles draw until they are, pages switch once, and the cache is saved. Cargo feature `gpu` (default on); `--no-default-features` builds the app without the crate. |
 | Code (CLI, tests, mobile later) | `Gpu::headless()` or the host's device; `PageScene::build(&doc, page, scale)`; `Renderer::render_page(...)` returns a `Bitmap` like `Document::render`, or `Renderer::render` draws placed pages into a wgpu texture. |
 | Benchmarks | `cargo run --release -p reader-render-gpu --example gpu_bench -- fidelity\|zoom ...`; `crates/render-gpu/scripts/fidelity.sh` (corpus sweep), `scripts/pinch.py` (a headless pinch for the app). |
 
@@ -265,6 +265,29 @@ Windowed app, physical footprint (includes GPU memory on Apple silicon), 5 s aft
   pixel cache holds only previews.
 - Rune's wgpu backend itself costs about the same as its native Metal one (307 vs 302 MB on the
   paper, CPU mode).
+
+## First page (M4, quiet, 2026-11-27)
+
+Real windows, process age from the app's trace, 5 runs per mode alternating, saved pipeline cache.
+"View sharp": every page on screen drawn at the current zoom (GPU scene, or all CPU tiles).
+
+| File | GPU sharp | CPU sharp | First image GPU / CPU |
+|---|---:|---:|---:|
+| USGS map | 117 ms | 117 ms | 73 / 117 ms |
+| Yosemite map | 128 ms | 113 ms | 71 / 100 ms |
+| CAD sheet | 88 ms | 75 ms | 65 / 75 ms |
+| attention.pdf | 85 ms | 74 ms | 73 / 74 ms |
+| PDF reference | 85 ms | 67 ms | 73 / 67 ms |
+
+A first launch of a new build (cold Metal compile): pipelines 397 ms, CPU tiles meanwhile,
+pages on the GPU at 0.94 s.
+
+Where a heavy page's scene build goes (`gpu_bench profile --gpu-only`, sampled, USGS): reading
+the page (content-stream lexing 37%, zlib 16%, graphics state 7%, allocation 7%), recording 14%,
+vello encoding 6%, geometry 5%, glyph outlines 3%. Recording with glyph outlines costs more than
+the CPU's list with glyph bitmaps on label-heavy pages (Yosemite 126 vs 92 ms). The remaining
+10-15 ms on light pages: the first frame waits ~6 ms for the pipelines (Rune hands out its
+device only inside a frame) and ~6 ms for the GPU to finish the frame.
 
 ## Robustness (2026-11-27, Rune `601102fc`, native Metal)
 
