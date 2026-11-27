@@ -43,6 +43,17 @@ pub struct State {
     /// The open line as typed so far, drawn: what it was drawn for (the text, the pixels per
     /// point), and the drawing.
     drawn: RefCell<Option<(DrawnFor, Rc<Drawn>)>>,
+    /// A line just changed: drawn over the page until the page's new pixels are on screen.
+    linger: Option<Linger>,
+}
+
+struct Linger {
+    tab: u64,
+    page: usize,
+    /// The document the edit made (another edit, or an undo, ends it).
+    doc: u64,
+    key: DrawnFor,
+    drawn: Rc<Drawn>,
 }
 
 /// What the open line was drawn for: the text, and the pixels per point (as bits).
@@ -139,6 +150,7 @@ fn lacking(o: &Open, t: &str) -> (Vec<char>, Vec<char>) {
 /// A press on page `page` at `pt` (page space) with the tool: the line under it opens.
 pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     commit(s);
+    s.edit.te.linger = None;
     s.edit.te.note = None;
     let list = runs(s, page);
     let Some(run) = list.iter().rev().find(|r| pt[0] >= r.rect[0] - 1.0 && pt[0] <= r.rect[2] + 1.0 && pt[1] >= r.rect[1] - 1.0 && pt[1] <= r.rect[3] + 1.0).cloned() else { return };
@@ -195,10 +207,30 @@ pub fn commit(s: &mut App) {
         s.edit.te.open = None;
         return;
     }
-    let (page, index) = (o.page, o.run.index);
+    let (page, index, tab) = (o.page, o.run.index, o.tab);
+    let drawn = s.edit.te.drawn.borrow().clone().filter(|(k, _)| k.0 == t);
     if super::apply(s, Op::EditText { page, index, text: t }).is_some() {
         s.edit.te.open = None;
+        // The page's old pixels stay up until its new ones land (`tiles::page_current`): the line
+        // as typed stays over them till then, so its old text never shows.
+        let doc = s.tab().and_then(|t| t.doc.as_ref()).map(|d| d.id());
+        s.edit.te.linger = drawn.zip(doc).map(|((key, drawn), doc)| Linger { tab, page, doc, key, drawn });
     }
+}
+
+/// The line just changed, over page `i` at zoom `z` until the page is drawn anew.
+pub fn linger(s: &App, i: usize, z: f32, e: El) -> El {
+    let Some(l) = s.edit.te.linger.as_ref().filter(|l| l.page == i) else { return e };
+    let px = (z * s.scale) as f64;
+    let same = s.tab().is_some_and(|t| t.id == l.tab && t.doc.as_ref().is_some_and(|d| d.id() == l.doc)) && l.key.1 == (px.to_bits() as u32 ^ (px.to_bits() >> 32) as u32);
+    if !same || crate::tiles::page_current(s, i) {
+        return e;
+    }
+    if s.trace {
+        eprintln!("trace: text: the changed line stays over page {} until it's drawn anew", i + 1);
+    }
+    let d = &l.drawn;
+    e.child(el().key("text-edit-linger").absolute(d.origin[0], d.origin[1]).size(d.size[0], d.size[1]).pixels(&d.pixels))
 }
 
 pub fn cancel(s: &mut App) {
