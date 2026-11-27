@@ -139,10 +139,13 @@ mod tests {
     }
 
     /// The first page renders for `chrome::viewport_in` while the window is made; if the laid-out
-    /// viewer were another size, it would be laid out and rendered again.
+    /// viewer were another size, it would be laid out and rendered again. (A launch with a tab:
+    /// a window with none has no toolbar.)
     #[test]
     fn the_viewport_guess_is_the_layout() {
-        let mut rt = rune::Runtime::new(app::init(), view, WINDOW, rune::Env::new(true, 2.0));
+        let mut state = app::init();
+        state.open_path("no-such.pdf".into());
+        let mut rt = rune::Runtime::new(state, view, WINDOW, rune::Env::new(true, 2.0));
         let mut insets = rune::ChromeInsets::default();
         insets.leading = 74.0;
         insets.height = chrome::TITLEBAR_H;
