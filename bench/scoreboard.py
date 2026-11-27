@@ -19,9 +19,9 @@ ENGINE_METRICS = [("open_first_page_2x_ms", "Open + first page at 2x, fresh proc
                   ("search_again_ms", "Same search again in the same process (ms)"),
                   ("search_first_hit_ms", "Time to the first hit (ms)"),
                   ("search_peak_footprint_mb", "Peak footprint while searching (MB)")]
-APP_READERS = ["ours", "preview", "chrome", "firefox"]
+APP_READERS = ["ours", "ours_cpu", "ours_gpu", "preview", "chrome", "firefox", "brave"]
 ENGINES = ["ours", "pdfium", "cg", "pdfkit", "pdfjs", "mupdf"]
-NAMES = dict(ours="Ours", preview="Preview", chrome="Chrome", firefox="Firefox", pdfium="PDFium (Chrome)", cg="CoreGraphics (Preview)",
+NAMES = dict(ours="Ours", ours_cpu="Ours, GPU branch, CPU", ours_gpu="Ours, GPU branch, GPU", brave="Brave", preview="Preview", chrome="Chrome", firefox="Firefox", pdfium="PDFium (Chrome)", cg="CoreGraphics (Preview)",
              pdfkit="PDFKit (Preview)", pdfjs="pdf.js (Firefox)", mupdf="MuPDF (ref.)")
 
 
@@ -48,10 +48,44 @@ def cell(ours, other, tally):
 def load(files):
     res = {}
     for f in files:
-        for r in json.loads(Path(f).read_text())["results"]:
+        run = json.loads(Path(f).read_text())
+        tag = run.get("tag") or "main"
+        for r in run["results"]:
             if r["suite"] in ("readers", "engines") and (r["stats"].get("n") or r["samples"]):
                 res[(r["suite"], r.get("doc"), r.get("reader"), r["metric"])] = r
+            elif r["suite"] in VARIANT_METRICS and r["stats"].get("n") and r["unit"] != "info":
+                res[("variant", r["suite"], r["case"], r["metric"], tag)] = r
     return res
+
+
+VARIANT_METRICS = {"startup": ["first_page_on_screen", "view_sharp_on_screen", "window_on_screen"],
+                   "scroll": ["present_interval_ms", "frame_cpu_ms", "dropped_frames_per_run"],
+                   "zoom": ["step1_to_sharp_on_screen_ms", "step2_to_sharp_on_screen_ms", "step3_to_sharp_on_screen_ms"],
+                   "memory": ["footprint_at_rest_mb", "footprint_peak_mb"],
+                   "pinch": ["frame_cpu_p95_ms", "frame_cpu_max_ms", "frame_cpu_mean_ms"],
+                   "gpu_idle": ["gpu_util_idle_pct", "gpu_util_scroll_pct"]}
+
+
+def variants(res, tally):
+    """Our app: main, and the GPU branch with the GPU renderer off and on."""
+    keys = sorted({k[1:4] for k in res if k[0] == "variant"})
+    if not any(("variant",) + k + ("gpu",) in res for k in keys):
+        return []
+    bt = chr(96)
+    out = ["### Our app: CPU renderer against the GPU renderer", "",
+           f"The GPU branch built with the bench hooks, {bt}OSSUARY_GPU=0{bt} (CPU) and {bt}=1{bt} (GPU), against current {bt}main{bt}.",
+           "The last column says whether the GPU path is better than the CPU path of the same build (lower is better).", "",
+           "| suite | case | metric | main | GPU branch, CPU | GPU branch, GPU | GPU vs CPU |", "|---|---|---|---:|---:|---:|---|"]
+    for suite, case, metric in keys:
+        if metric not in VARIANT_METRICS.get(suite, []):
+            continue
+        get = lambda t: res.get(("variant", suite, case, metric, t), {}).get("stats", {}).get("median")
+        m, c, g = get("main"), get("cpu"), get("gpu")
+        if c is None and g is None:
+            continue
+        verdict = cell(c, g, tally) if c is not None and g is not None else "–"
+        out.append(f"| {suite} | {case} | {metric} | {fmt(m)} | {fmt(c)} | {fmt(g)} | {verdict} |")
+    return out + [""]
 
 
 def table(res, suite, metric, title, readers, tally, over_gb):
@@ -91,6 +125,7 @@ def build(files):
     body = ["### App level: real launches, same files, same observation window", ""]
     for m, t in APP_METRICS:
         body += table(res, "readers", m, t, APP_READERS, tally, over_gb)
+    body += variants(res, dict(better=0, worse=0, tie=0))
     body += ["### Engine level: each engine in a fresh process, same file, page and scale", ""]
     for m, t in ENGINE_METRICS:
         body += table(res, "engines", m, t, ENGINES, tally, over_gb)

@@ -45,7 +45,7 @@ DOCS = {
     "cad":      dict(path="corpus/bench/cad_dod_421-80-08_drawings.pdf", kind="cad", pages="1-4"),
 }
 SUITES = ["startup", "open", "render", "text", "search", "ocr", "cli", "scroll", "zoom", "memory"]
-EXTRA_SUITES = ["readers", "engines", "memory_scenarios", "search_huge", "startup_cold", "open_cold", "diag"]
+EXTRA_SUITES = ["readers", "engines", "memory_scenarios", "search_huge", "startup_cold", "open_cold", "diag", "pinch", "gpu_idle"]
 def _app(name, exe):
     """An installed app's executable, in /Applications or ~/Applications."""
     for base in (Path("/Applications"), Path.home() / "Applications"):
@@ -1184,6 +1184,75 @@ def suite_diag(R, docs, a, files):
     R.add("diag", "files", "written", [0], unit="info", dir=str(D))
 
 
+# ---------------------------------------------------------------------------- GPU renderer: pinch, GPU use
+
+def pinch_script(path, factor=3.0, seconds=1.5):
+    """The GPU agent's pinch (crates/render-gpu/scripts/pinch.py): 120 Hz magnify about the middle."""
+    n = int(seconds * 120)
+    d = factor ** (1.0 / n) - 1.0
+    ev = [{"t": 0.5 + i / 120.0, "type": "magnify", "delta": 0.0 if i == n else d, "x": 590, "y": 430,
+           "phase": "began" if i == 0 else ("ended" if i == n else "moved")} for i in range(n + 1)]
+    return window_script(ev, path)
+
+
+def suite_pinch(R, docs, a, files):
+    """Headless pinch zoom (Rune --script, 420 frames at 120 fps, renders not awaited): frame CPU
+    as Rune reports it. Run with --app-env OSSUARY_GPU=0 and =1 for the two renderers."""
+    for case in [c for c in ("paper", "map_usgs", "map_nps", "cad", "map_tisseo") if c in docs]:
+        cols = collections.defaultdict(list)
+        for i, warm in reps_loop(max(3, a.reps // 3), 1, "pinch"):
+            dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+            sc = pinch_script(Path(dirs) / "pinch.json")
+            env = {**os.environ, **APP_ENV, "RUNE_DIRS_ROOT": dirs, f"{ENV}_BENCH": "1"}
+            p = subprocess.run([str(APP), "--script", str(sc), "--frames", "420", "--fps", "120", "--size", "1180x860", "--scale", "2",
+                                str(ROOT / docs[case]["path"])], env=env, capture_output=True, text=True, timeout=180)
+            shutil.rmtree(dirs, ignore_errors=True)
+            m = re.search(r"frame cpu mean ([\d.]+) ms p50 ([\d.]+) p95 ([\d.]+) max ([\d.]+)", p.stdout + p.stderr)
+            if warm or not m:
+                if not m and not warm:
+                    log(f"  pinch {case}: no frame line: {(p.stdout + p.stderr)[-200:]}")
+                continue
+            for k, v in zip(("mean", "p50", "p95", "max"), m.groups()):
+                cols[k].append(float(v))
+        for k in ("mean", "p50", "p95", "max"):
+            R.add("pinch", case, f"frame_cpu_{k}_ms", cols[k])
+
+
+def gpu_util():
+    """The GPU's device utilisation now (%, system-wide, from IOAccelerator; no root needed)."""
+    m = re.search(r'"Device Utilization %"=(\d+)', sh("ioreg -r -d 1 -w 0 -c IOAccelerator"))
+    return int(m.group(1)) if m else None
+
+
+def suite_gpu_idle(R, docs, a, files):
+    """GPU use while our window sits idle on a document, and while it scrolls: the GPU's device
+    utilisation sampled every 100 ms (system-wide; the bench machine runs nothing else)."""
+    for case in [c for c in ("spec1310", "map_usgs", "paper") if c in docs]:
+        idle, scroll, base = [], [], []
+        for i, warm in reps_loop(max(3, a.reps // 4), 0, "gpu"):
+            for _ in range(10):
+                base.append(gpu_util())
+                time.sleep(0.1)
+            dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+            sc = window_script(scroll_events(6.0, 2.0, 4200), Path(dirs) / "s.json")
+            proc = subprocess.Popen([str(APP), "--window-script", str(sc), str(ROOT / docs[case]["path"])],
+                                    env={**os.environ, **APP_ENV, "RUNE_DIRS_ROOT": dirs}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            t0 = time.time()
+            while time.time() - t0 < 8.2:
+                t = time.time() - t0
+                u = gpu_util()
+                if 3.0 <= t < 5.8:
+                    idle.append(u)
+                elif 6.1 <= t < 7.9:
+                    scroll.append(u)
+                time.sleep(0.1)
+            proc.terminate(); proc.wait()
+            shutil.rmtree(dirs, ignore_errors=True)
+        R.add("gpu_idle", case, "gpu_util_baseline_pct", base, unit="%")
+        R.add("gpu_idle", case, "gpu_util_idle_pct", idle, unit="%")
+        R.add("gpu_idle", case, "gpu_util_scroll_pct", scroll, unit="%")
+
+
 # ---------------------------------------------------------------------------- other engines
 
 TOOLS = ROOT / "target" / "bench-tools"
@@ -1279,8 +1348,11 @@ def suite_engines(R, docs, a, files):
 def git(*args):
     # The bench machine may have no git (BENCH_GIT_SHA, BENCH_GIT_BRANCH name the build instead).
     if os.environ.get("BENCH_GIT_SHA"):
-        return dict(rev=os.environ["BENCH_GIT_SHA"], abbrev=os.environ.get("BENCH_GIT_BRANCH", ""), status="").get({"rev-parse": "rev", "status": "status"}.get(args[0], "rev") if args[-1] != "HEAD" or "--abbrev-ref" not in args else "abbrev", "")
-    if not shutil.which("git") or not Path("/Library/Developer/CommandLineTools/usr/bin/git").exists() and not Path("/Applications/Xcode.app").exists():
+        if args[0] == "status":
+            return ""
+        return os.environ.get("BENCH_GIT_BRANCH", "") if "--abbrev-ref" in args else os.environ["BENCH_GIT_SHA"]
+    # Without the Command Line Tools /usr/bin/git only offers to install them.
+    if not (Path("/Library/Developer/CommandLineTools/usr/bin/git").exists() or Path("/Applications/Xcode.app").exists()):
         return ""
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
