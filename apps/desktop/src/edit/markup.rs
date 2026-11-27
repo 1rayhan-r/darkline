@@ -91,6 +91,7 @@ pub fn toggle(s: &mut App) {
     let on = !s.edit.mk.on;
     if !on {
         close_note(s);
+        super::sign::reset(s);
         s.edit.mk = State { color: s.edit.mk.color, ..Default::default() };
         // Marks not applied go with the mode.
         s.edit.rd = Default::default();
@@ -161,10 +162,12 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .child(tool_button(s, k, Tool::Ink, &INK, "Ink", "markup-ink"))
         .child(tool_button(s, k, Tool::Rect, &RECT, "Rectangle", "markup-rect"))
         .child(tool_button(s, k, Tool::Arrow, &ic::ARROW_UP_RIGHT, "Arrow", "markup-arrow"))
+        .child(super::sign::button(s, k))
         .child(tool_button(s, k, Tool::Redact, &REDACT, "Redact", "markup-redact"))
         .child(el().w(6.0))
         .child(color_popover(s, k).build(k, &mut Vec::new()))
-        .children(super::redact::controls(s, k, s.edit.mk.tool == Tool::Redact));
+        .children(super::redact::controls(s, k, s.edit.mk.tool == Tool::Redact))
+        .children(super::sign::hint(s, k));
     let history = row()
         .gap(2.0)
         .center_y()
@@ -183,6 +186,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
 /// The colour popover and the note editor, in the window's layer.
 pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     super::forms::layers(s, k, layer);
+    super::sign::layers(s, k, layer);
     let mk = &s.edit.mk;
     if mk.color_open {
         let swatches = row().gap(6.0).children((0..COLORS.len()).map(|i| {
@@ -374,6 +378,9 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
         _ => tab.layout.to_page(Point::new(tab.scroll[0] + d.x, tab.scroll[1] + d.y)).0,
     };
     let Some(pt) = page_point(s, page, d) else { return false };
+    if super::sign::on_drag(s, page, pt, d) {
+        return true;
+    }
     let tool = s.edit.mk.tool;
     match tool {
         Tool::Highlight | Tool::Underline | Tool::StrikeOut => false,
@@ -492,6 +499,9 @@ pub fn cursor(s: &App) -> Option<Cursor> {
     if !mk.on {
         return None;
     }
+    if let Some(c) = super::sign::cursor(s) {
+        return Some(c);
+    }
     match mk.tool {
         Tool::Select | Tool::Highlight | Tool::Underline | Tool::StrikeOut => None,
         _ => Some(Cursor::Crosshair),
@@ -502,9 +512,13 @@ pub fn cursor(s: &App) -> Option<Cursor> {
 /// the mode. True when it took the key.
 pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
     let mk = &s.edit.mk;
-    if !mk.on || mk.note_open || s.edit.rd.confirm {
+    if !mk.on || mk.note_open || s.edit.rd.confirm || s.edit.sg.create.is_some() {
         return false;
     }
+    if e.key == Key::Escape && super::sign::escape(s) {
+        return true;
+    }
+    let mk = &s.edit.mk;
     match e.key {
         Key::Backspace | Key::Delete if mk.picked.is_some() => delete_picked(s),
         Key::Backspace | Key::Delete if mk.tool == Tool::Redact => {
@@ -555,8 +569,10 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         };
         e = e.child(canvas(shape).key("markup-drawing").absolute(0.0, 0.0).size(w, h));
     }
+    e = super::sign::overlay(s, i, z, k, e);
     if let Some((p, a)) = picked_annot(s)
         && p == i
+        && !super::sign::frames(&a.subtype)
     {
         let off = mk.moving.map_or([0.0, 0.0], |(_, o)| o);
         let r = a.rect;

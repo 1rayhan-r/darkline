@@ -8,6 +8,7 @@ pub mod forms;
 pub mod markup;
 pub mod pages;
 pub mod redact;
+pub mod sign;
 pub mod stamps;
 
 use crate::app::App;
@@ -97,6 +98,8 @@ pub struct Edit {
     pub dc: document::State,
     /// Stamps and page numbers.
     pub st: stamps::State,
+    /// Signatures: saved, being made, being placed.
+    pub sg: sign::State,
 }
 
 /// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view

@@ -61,6 +61,10 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   pointer: check boxes clicked on and off, a text field opened and left, Save from the question
   closing asks, the values read back by the CLI's `forms`, the original bytes kept (an update),
   `qpdf --check`, the file reopened; screenshots in `out/forms/`.
+- `scripts/linux-nested/sign.sh [scale]`: a signature drawn on New Signature's pad from the
+  markup row's Sign button, placed and moved, Save from the question closing asks, the stamp
+  read back by the CLI, the original bytes kept (an update), `qpdf --check`; a second launch
+  finds it kept; screenshots in `out/sign/`.
 - `scripts/linux-nested/document.sh [scale]`: the page's right-click menu with the document
   items, and an encrypted file asking for its password (a wrong one refused, the right one
   opening it), replayed by the app (`--window-script`); screenshots in `out/document/`. Picking

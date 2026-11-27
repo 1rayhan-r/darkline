@@ -446,6 +446,22 @@ pages we can't release one by one; the periodic release bounds it.
     the edit to a copy of the document and renders the page in view small on a worker that
     takes only the newest request.
 
+- **Signatures** (fill and sign, not certificate signing) are a Sign button in the markup row,
+  between Arrow and Redact (proposed for the design agent): a pop-up of the signatures kept,
+  each placed by a click on the page, and Create Signature…, a `Dialog` that draws one on a pad,
+  types one or reads one from a picture. `edit::sign` makes them: strokes drawn smooth through
+  the pad's points; typed text as the glyph outlines of Dancing Script (SIL OFL 1.1, bundled
+  with its licence in `apps/desktop/assets`; only outlines go into a document, never the
+  font); a picture drawn through the renderer, its paper taken out against the paper's own shade
+  in 32-pixel blocks (so a photo's uneven light goes too) with the ink unmixed at its edges, and
+  cropped. A placed signature is a `/Stamp` annotation whose appearance is the signature, turned
+  against the page's rotation, so every reader shows and prints it upright; it doesn't touch
+  the page content or any `/Sig` field, so certificate signatures (PAdES) can come later over
+  it. Dragging a stamp moves it, a corner of the picked one resizes it with its shape kept
+  (`Op::SetAnnotRect`: readers fit the appearance to the rectangle), ⌫ deletes it; each is one
+  edit, saved as an incremental update. Signatures are kept in the app's data folder
+  (`signatures/`, readable by the user only): a JSON description each, and a PNG for pictures.
+
 ## Save policy: incremental updates and rewrites
 
 - **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,

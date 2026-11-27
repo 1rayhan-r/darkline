@@ -1,0 +1,573 @@
+//! Signing (fill and sign): a signature drawn on a pad, typed in a script face, or imported from
+//! an image, kept on this computer for reuse (the app's data folder, nowhere else), and placed on
+//! a page as a stamp annotation every reader shows and prints. A placed signature (any stamp) is
+//! moved by dragging it and resized by its corners, keeping its shape; ⌫ removes it. Each is one
+//! edit, undone like the others. The Sign button sits in the markup row.
+
+use super::markup::Tool;
+use crate::app::App;
+use reader_ops::edit::annots;
+use reader_ops::edit::sign::{self as engine, Ink, Signature};
+use reader_ops::edit::{Op, OpResult};
+use reader_ops::pdf::Ref;
+use rune::shape::Shape as Drawn;
+use rune::{Color, Cursor, Drag, El, FileDialogOptions, Icon, LineCap, Phase, Pixels, TextEdit, Tx, canvas, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl, TextInput};
+use rune_theme_opencode::icons as ic;
+use std::path::{Path, PathBuf};
+
+/// Dancing Script (SIL Open Font License 1.1, assets/DancingScript-OFL.txt): typed signatures'
+/// outlines. Only the outlines go into a document, never the font.
+static FONT: &[u8] = include_bytes!("../../assets/DancingScript.ttf");
+static SIGN: Icon = Icon { name: "markup-sign", view: 16.0, body: r#"<path d="M2.5 10C3.5 6.5 5 4 6 5C7 6 4.8 10.5 6.2 10.5C7.5 10.5 8 7.5 9 8C10 8.5 9.6 10 10.6 10C11.5 10 12.3 8.8 13.5 8.8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 13H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
+
+/// The inks: the theme's light scales (signatures sit on paper), step 12, the darkest, as a pen's.
+const INKS: [(&str, &str); 2] = [("Black", "ink"), ("Blue", "blue")];
+/// The drawing pad, in points, and where its line is.
+const PAD: [f32; 2] = [448.0, 160.0];
+const BASELINE: f32 = 124.0;
+const STROKE: f32 = 2.5;
+/// A placed signature's height (narrower than `MAX_W`), in points.
+const HEIGHT: f64 = 36.0;
+const MAX_W: f64 = 220.0;
+/// Corner handles, in view points.
+const HANDLE: f32 = 8.0;
+
+/// Pixels and their size in points.
+type Thumb = (Pixels, f32, f32);
+
+pub struct Saved {
+    id: String,
+    sig: Signature,
+    thumb: Option<Thumb>,
+}
+
+/// The New Signature dialog.
+#[derive(Default)]
+pub struct Create {
+    /// 0 draw, 1 type, 2 image.
+    mode: usize,
+    strokes: Vec<Vec<[f32; 2]>>,
+    image: Option<Signature>,
+    ink: usize,
+    preview: Option<Thumb>,
+    error: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct Grab {
+    page: usize,
+    annot: Ref,
+    from: [f64; 2],
+    start: [f64; 4],
+    rect: [f64; 4],
+    /// The corner held (top left, top right, bottom left, bottom right), or none: moving.
+    corner: Option<usize>,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// The saved signatures, read on first use.
+    library: Option<Vec<Saved>>,
+    pub menu_open: bool,
+    /// The signature the next click on a page puts down.
+    pub placing: Option<usize>,
+    pub create: Option<Create>,
+    /// The typed signature's text.
+    pub text: TextEdit,
+    grab: Option<Grab>,
+}
+
+fn ink_color(i: usize) -> Color {
+    rune_theme_opencode::scale(INKS[i % INKS.len()].1, false, 12)
+}
+
+fn rgb(c: Color) -> [f32; 3] {
+    [c.r, c.g, c.b]
+}
+
+fn thumb(sig: &Signature, height: f32, scale: f32) -> Option<Thumb> {
+    let (w, h, data) = engine::render(sig, (height * scale).round() as u32).ok()?;
+    let px = Pixels::new();
+    px.set(w, h, data);
+    Some((px, w as f32 / scale, h as f32 / scale))
+}
+
+/// `t`'s size scaled down (never up) to fit `max`.
+fn fit(t: &Thumb, max: [f32; 2]) -> [f32; 2] {
+    let k = (max[0] / t.1).min(max[1] / t.2).min(1.0);
+    [t.1 * k, t.2 * k]
+}
+
+// ---- The library ----
+
+fn dir(s: &App) -> Option<PathBuf> {
+    s.dirs.as_ref().map(|d| d.data().join("signatures"))
+}
+
+fn load(dir: &Path) -> Vec<(String, Signature)> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
+    let mut ids: Vec<String> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| p.file_stem().map(|n| n.to_string_lossy().into_owned()))
+        .collect();
+    ids.sort();
+    ids.into_iter()
+        .filter_map(|id| {
+            let mut sig: Signature = serde_json::from_slice(&std::fs::read(dir.join(format!("{id}.json"))).ok()?).ok()?;
+            if let Ink::Image { png } = &mut sig.ink {
+                *png = std::fs::read(dir.join(format!("{id}.png"))).ok()?;
+            }
+            Some((id, sig))
+        })
+        .collect()
+}
+
+fn library(s: &mut App) -> &mut Vec<Saved> {
+    if s.edit.sg.library.is_none() {
+        let scale = s.scale.max(1.0);
+        let t0 = std::time::Instant::now();
+        let list: Vec<Saved> = dir(s).map(|d| load(&d)).unwrap_or_default().into_iter().map(|(id, sig)| Saved { thumb: thumb(&sig, 36.0, scale), id, sig }).collect();
+        if s.trace {
+            eprintln!("trace: {} saved signatures read in {:.1} ms", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
+        }
+        s.edit.sg.library = Some(list);
+    }
+    s.edit.sg.library.get_or_insert_with(Vec::new)
+}
+
+/// Keep the dialog's signature: its description and (for an image) its pixels, in a folder
+/// only this user can read.
+fn save(s: &mut App) {
+    let Some(sig) = s.edit.sg.create.as_ref().and_then(|c| current(c, &s.edit.sg.text)) else { return };
+    let Some(dir) = dir(s) else {
+        set_error(s, "There's no folder to keep signatures in on this computer.".into());
+        return;
+    };
+    let id = format!("{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
+    let written = (|| -> std::io::Result<()> {
+        std::fs::create_dir_all(&dir)?;
+        #[cfg(unix)]
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+        if let Ink::Image { png } = &sig.ink {
+            std::fs::write(dir.join(format!("{id}.png")), png)?;
+        }
+        // The description last: a signature is there once it is.
+        std::fs::write(dir.join(format!("{id}.json")), serde_json::to_vec(&sig).unwrap_or_default())
+    })();
+    if let Err(e) = written {
+        set_error(s, format!("Can't keep the signature: {e}"));
+        return;
+    }
+    let scale = s.scale.max(1.0);
+    let lib = library(s);
+    lib.push(Saved { thumb: thumb(&sig, 36.0, scale), id, sig });
+    let n = lib.len() - 1;
+    s.edit.sg.create = None;
+    start_placing(s, n);
+}
+
+fn remove(s: &mut App, i: usize) {
+    let dir = dir(s);
+    let lib = library(s);
+    if i >= lib.len() {
+        return;
+    }
+    let gone = lib.remove(i);
+    if let Some(dir) = dir {
+        let _ = std::fs::remove_file(dir.join(format!("{}.json", gone.id)));
+        let _ = std::fs::remove_file(dir.join(format!("{}.png", gone.id)));
+    }
+    s.edit.sg.placing = None;
+    if library(s).is_empty() {
+        s.edit.sg.menu_open = false;
+    }
+}
+
+// ---- Making one ----
+
+fn current(c: &Create, typed: &TextEdit) -> Option<Signature> {
+    let ink = rgb(ink_color(c.ink));
+    match c.mode {
+        0 => engine::drawn(&c.strokes, STROKE, ink).ok(),
+        1 => engine::typed(&typed.text, FONT, ink).ok(),
+        _ => c.image.clone(),
+    }
+}
+
+fn ready(c: &Create, typed: &TextEdit) -> bool {
+    match c.mode {
+        0 => !c.strokes.is_empty(),
+        1 => !typed.text.trim().is_empty(),
+        _ => c.image.is_some(),
+    }
+}
+
+fn set_error(s: &mut App, e: String) {
+    if let Some(c) = s.edit.sg.create.as_mut() {
+        c.error = Some(e);
+    }
+}
+
+/// The typed or imported signature, drawn as it will look.
+fn refresh(s: &mut App) {
+    let scale = s.scale.max(1.0);
+    let Some(c) = s.edit.sg.create.as_ref() else { return };
+    let preview = if c.mode == 0 { None } else { current(c, &s.edit.sg.text).and_then(|sig| thumb(&sig, 96.0, scale)) };
+    if let Some(c) = s.edit.sg.create.as_mut() {
+        c.preview = preview;
+    }
+}
+
+fn open_create(s: &mut App) {
+    s.edit.sg.menu_open = false;
+    s.edit.sg.placing = None;
+    s.edit.sg.create = Some(Create::default());
+    s.edit.sg.text = TextEdit::new("");
+}
+
+fn draw(s: &mut App, d: &Drag) {
+    let Some(c) = s.edit.sg.create.as_mut() else { return };
+    let p = [d.x.clamp(1.0, PAD[0] - 1.0), d.y.clamp(1.0, PAD[1] - 1.0)];
+    match d.phase {
+        Phase::Down => c.strokes.push(vec![p]),
+        Phase::Move => {
+            if let Some(st) = c.strokes.last_mut()
+                && st.last().is_none_or(|q| (q[0] - p[0]).hypot(q[1] - p[1]) > 1.5)
+            {
+                st.push(p);
+            }
+        }
+        Phase::Up => {}
+    }
+}
+
+fn choose_image(_s: &mut App, tx: &mut Tx) {
+    let options = FileDialogOptions { title: "Choose a Signature Image".into(), ..Default::default() }.filter("Images", &["png", "jpg", "jpeg"]);
+    tx.open_files(options, |s: &mut App, result, _tx| {
+        let Ok(Some(paths)) = result else { return };
+        let Some(path) = paths.first() else { return };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let read = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| engine::image(&name, &b).map_err(|e| e.to_string()));
+        if let Some(c) = s.edit.sg.create.as_mut() {
+            match read {
+                Ok(sig) => {
+                    c.image = Some(sig);
+                    c.error = None;
+                }
+                Err(e) => c.error = Some(format!("Can't use {name}: {e}")),
+            }
+        }
+        refresh(s);
+    });
+}
+
+// ---- Placing, moving, resizing ----
+
+fn start_placing(s: &mut App, i: usize) {
+    s.edit.sg.menu_open = false;
+    s.edit.sg.placing = Some(i);
+    s.edit.mk.picked = None;
+}
+
+/// Put the signature being placed on page `page`, centred on `pt`, and pick it.
+fn place(s: &mut App, page: usize, pt: [f64; 2]) {
+    let Some(i) = s.edit.sg.placing.take() else { return };
+    let Some(sig) = s.edit.sg.library.as_ref().and_then(|l| l.get(i)).map(|x| x.sig.clone()) else { return };
+    let Some(size) = s.tab().and_then(|t| t.layout.sizes.get(page).copied()) else { return };
+    let aspect = sig.size[0] as f64 / sig.size[1].max(1e-3) as f64;
+    let (mut w, mut h) = (HEIGHT * aspect, HEIGHT);
+    if w > MAX_W {
+        (w, h) = (MAX_W, MAX_W / aspect);
+    }
+    let x = (pt[0] - w / 2.0).clamp(0.0, (size.w as f64 - w).max(0.0));
+    let y = (pt[1] - h / 2.0).clamp(0.0, (size.h as f64 - h).max(0.0));
+    let (id, date) = annots::stamp();
+    if let Some(OpResult::Annot(r)) = super::apply(s, Op::AddSignature { page, rect: [x, y, x + w, y + h], sig, id, date }) {
+        s.edit.mk.tool = Tool::Select;
+        s.edit.mk.picked = Some((page, r));
+    }
+}
+
+/// The page's stamps (signatures among them): object and page-space rectangle.
+fn stamps(s: &App, page: usize) -> Vec<(Ref, [f64; 4])> {
+    let Some(ed) = s.tab().and_then(|t| t.edit.editor.as_ref()) else { return vec![] };
+    annots::list(&ed.doc, page).map(|l| l.into_iter().filter(|a| a.subtype == "Stamp").map(|a| (a.annot, a.rect)).collect()).unwrap_or_default()
+}
+
+/// Top left, top right, bottom left, bottom right.
+fn corners(r: &[f64; 4]) -> [[f64; 2]; 4] {
+    [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]
+}
+
+/// The pointer on the pages, in markup mode: placing a signature, or a stamp grabbed to move or
+/// (by a corner of the picked one) resize. False leaves it to markup.
+pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
+    match d.phase {
+        Phase::Down => {
+            if s.edit.sg.placing.is_some() {
+                place(s, page, pt);
+                return true;
+            }
+            if s.edit.mk.tool != Tool::Select {
+                return false;
+            }
+            let reach = ((HANDLE + 4.0) / s.tab().map_or(1.0, |t| t.layout.zoom)) as f64;
+            let list = stamps(s, page);
+            let picked = s.edit.mk.picked.filter(|p| p.0 == page).and_then(|(_, r)| list.iter().find(|a| a.0 == r).copied());
+            let corner = picked.and_then(|(r, rect)| corners(&rect).iter().position(|c| (c[0] - pt[0]).abs() <= reach && (c[1] - pt[1]).abs() <= reach).map(|i| (r, rect, Some(i))));
+            let body = || list.iter().rev().find(|(_, r)| pt[0] >= r[0] && pt[0] <= r[2] && pt[1] >= r[1] && pt[1] <= r[3]).map(|&(a, r)| (a, r, None));
+            let Some((annot, rect, corner)) = corner.or_else(body) else { return false };
+            s.edit.mk.picked = Some((page, annot));
+            s.edit.sg.grab = Some(Grab { page, annot, from: pt, start: rect, rect, corner });
+            true
+        }
+        Phase::Move => {
+            let Some(size) = s.edit.sg.grab.and_then(|g| s.tab().and_then(|t| t.layout.sizes.get(g.page).copied())) else { return false };
+            let Some(g) = s.edit.sg.grab.as_mut() else { return false };
+            let (pw, ph) = (size.w as f64, size.h as f64);
+            let r = g.start;
+            let (w, h) = (r[2] - r[0], r[3] - r[1]);
+            g.rect = match g.corner {
+                None => {
+                    let x = (r[0] + pt[0] - g.from[0]).clamp(0.0, (pw - w).max(0.0));
+                    let y = (r[1] + pt[1] - g.from[1]).clamp(0.0, (ph - h).max(0.0));
+                    [x, y, x + w, y + h]
+                }
+                Some(c) => {
+                    // The opposite corner stays; the size follows the pointer, the shape kept.
+                    let anchor = corners(&r)[3 - c];
+                    let (left, top) = (c % 2 == 0, c < 2);
+                    let room_w = if left { anchor[0] } else { pw - anchor[0] };
+                    let room_h = if top { anchor[1] } else { ph - anchor[1] };
+                    let aspect = w / h.max(1e-3);
+                    let nw = (pt[0] - anchor[0]).abs().max((pt[1] - anchor[1]).abs() * aspect).clamp(12.0, room_w.min(room_h * aspect).max(12.0));
+                    let nh = nw / aspect;
+                    let x0 = if left { anchor[0] - nw } else { anchor[0] };
+                    let y0 = if top { anchor[1] - nh } else { anchor[1] };
+                    [x0, y0, x0 + nw, y0 + nh]
+                }
+            };
+            true
+        }
+        Phase::Up => {
+            let Some(g) = s.edit.sg.grab.take() else { return false };
+            if g.rect.iter().zip(g.start).any(|(a, b)| (a - b).abs() > 0.25) {
+                super::apply(s, Op::SetAnnotRect { page: g.page, annot: g.annot, rect: g.rect, date: annots::stamp().1 });
+            }
+            true
+        }
+    }
+}
+
+/// The picked stamp on page `i` (as dragged, while it is): its frame and corner handles.
+pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+    let rect = match s.edit.sg.grab {
+        Some(g) if g.page == i => Some(g.rect),
+        Some(_) => None,
+        None => s.edit.mk.picked.filter(|p| p.0 == i).and_then(|(_, r)| stamps(s, i).into_iter().find(|a| a.0 == r)).map(|a| a.1),
+    };
+    let Some(r) = rect else { return e };
+    let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
+    e = e.child(el().key("sign-frame").absolute(x0 - 1.5, y0 - 1.5).size(x1 - x0 + 3.0, y1 - y0 + 3.0).radius(2.0).border(1.5, k.c.border_focus));
+    let paper = crate::chrome::kit(false);
+    for (n, c) in corners(&[x0 as f64, y0 as f64, x1 as f64, y1 as f64]).iter().enumerate() {
+        let h = HANDLE;
+        e = e.child(el().key(format!("sign-handle-{n}")).absolute(c[0] as f32 - h / 2.0, c[1] as f32 - h / 2.0).size(h, h).radius(2.0).fill(paper.c.bg_base).border(1.5, k.c.border_focus));
+    }
+    e
+}
+
+/// Whether markup's own frame for the picked annotation gives way to the one above.
+pub fn frames(subtype: &str) -> bool {
+    subtype == "Stamp"
+}
+
+pub fn cursor(s: &App) -> Option<Cursor> {
+    s.edit.sg.placing.map(|_| Cursor::Crosshair)
+}
+
+/// Esc while a signature waits to be placed, or its menu is open. True when it took the key.
+pub fn escape(s: &mut App) -> bool {
+    let sg = &mut s.edit.sg;
+    if sg.menu_open {
+        sg.menu_open = false;
+    } else if sg.placing.take().is_none() {
+        return false;
+    }
+    true
+}
+
+/// Markup mode closing: nothing waits to be placed.
+pub fn reset(s: &mut App) {
+    let sg = &mut s.edit.sg;
+    (sg.placing, sg.menu_open, sg.grab) = (None, false, None);
+}
+
+// ---- The row's button, its menu and the dialog ----
+
+fn open_menu(s: &mut App) {
+    if s.edit.sg.menu_open {
+        s.edit.sg.menu_open = false;
+    } else if library(s).is_empty() {
+        open_create(s);
+    } else {
+        s.edit.sg.menu_open = true;
+    }
+}
+
+fn popover(s: &App, k: &Kit) -> Popover {
+    let sg = &s.edit.sg;
+    let trigger = IconButton::new(&SIGN)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Large)
+        .help("Sign")
+        .expanded(sg.menu_open || sg.placing.is_some())
+        .on_press(open_menu)
+        .build(k)
+        .key("markup-sign")
+        .preserve_focus_on_press(true);
+    Popover::new("sign-menu").label("Signatures").trigger(trigger).open(sg.menu_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.sg.menu_open = false)
+}
+
+/// The Sign button, in the markup row.
+pub fn button(s: &App, k: &Kit) -> El {
+    popover(s, k).build(k, &mut Vec::new())
+}
+
+/// What a click on the page does now, while a signature waits to be placed.
+pub fn hint(s: &App, k: &Kit) -> Option<El> {
+    s.edit.sg.placing?;
+    Some(text("Click where the signature goes").font(k.ty.small).color(k.c.text_muted).pl(8.0).key("sign-hint"))
+}
+
+fn paper_box(key: &str, k: &Kit) -> El {
+    let paper = crate::chrome::kit(false);
+    el().key(key.to_string()).radius(k.radius.md).fill(paper.c.bg_base).border(1.0, k.c.border_base)
+}
+
+fn menu(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    let lib = s.edit.sg.library.as_deref().unwrap_or(&[]);
+    let mut list = col().gap(4.0).w(240.0);
+    for (i, sv) in lib.iter().enumerate() {
+        let mut pick = paper_box(&format!("sign-{i}"), k).role("button").label(format!("Signature {}", i + 1)).help("Place on a page").grow(1.0).h(48.0).center().cursor(Cursor::Pointer).on_press(move |s: &mut App| start_placing(s, i));
+        if let Some(t) = &sv.thumb {
+            let [w, h] = fit(t, [184.0, 40.0]);
+            pick = pick.child(el().size(w, h).pixels(&t.0));
+        }
+        let delete = IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help("Delete signature").on_press(move |s: &mut App| remove(s, i)).build(k).key(format!("sign-delete-{i}"));
+        list = list.child(row().w_full().gap(4.0).center_y().child(pick).child(delete));
+    }
+    list = list.child(el().h(2.0)).child(Button::new("Create Signature…").variant(ButtonVariant::Ghost).on_press(open_create).build(k).key("sign-new"));
+    let _ = popover(s, k).padding(8.0).child(list).build(k, layer);
+}
+
+fn pad(c: &Create, k: &Kit) -> El {
+    let paper = crate::chrome::kit(false);
+    let mut p = paper_box("sign-pad", k).size(PAD[0], PAD[1]);
+    if c.mode == 0 {
+        p = p.child(el().absolute(24.0, BASELINE).size(PAD[0] - 48.0, 1.0).fill(paper.c.border_base));
+        let color = ink_color(c.ink);
+        let mut shape = Drawn::new();
+        for st in &c.strokes {
+            shape = if st.len() == 1 { shape.line(st[0], st[0], STROKE, LineCap::Round, color) } else { shape.stroke(st.clone(), STROKE, color) };
+        }
+        p = p.child(canvas(shape).absolute(0.0, 0.0).size(PAD[0], PAD[1]));
+        if c.strokes.is_empty() {
+            p = p.child(text("Sign here").font(k.ty.small).color(paper.c.text_faint).absolute(24.0, BASELINE + 6.0));
+        }
+        return p.label("Signature pad").cursor(Cursor::Crosshair).on_drag(|s: &mut App, d: &mut Drag, _tx: &mut Tx| draw(s, d));
+    }
+    match &c.preview {
+        Some(t) => {
+            let [w, h] = fit(t, [PAD[0] - 32.0, PAD[1] - 24.0]);
+            p.center().child(el().key("sign-preview").size(w, h).pixels(&t.0).label("Preview"))
+        }
+        None => {
+            let empty = if c.mode == 1 { "Your name, as a signature" } else { "A photo or scan of your signature on light paper" };
+            p.center().child(text(empty).font(k.ty.small).color(paper.c.text_faint))
+        }
+    }
+}
+
+fn inks(c: &Create, k: &Kit) -> El {
+    row().gap(6.0).role("radiogroup").label("Ink").children((0..INKS.len()).map(|i| {
+        let on = i == c.ink;
+        let ring = if on { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
+        el().key(format!("sign-ink-{i}"))
+            .role("radio")
+            .label(INKS[i].0)
+            .help(INKS[i].0)
+            .checked(on)
+            .padding(2.0)
+            .radius(12.0)
+            .border(2.0, ring)
+            .child(super::markup::swatch(ink_color(i), 16.0, k))
+            .on_press(move |s: &mut App| {
+                if let Some(c) = s.edit.sg.create.as_mut() {
+                    c.ink = i;
+                }
+                refresh(s);
+            })
+    }))
+}
+
+fn create_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    let Some(c) = &s.edit.sg.create else { return };
+    let modes = SegmentedControl::new(&["Draw", "Type", "Image"], Some(c.mode)).width(Some(PAD[0])).label("Signature from").on_pick(|s: &mut App, i, tx: &mut Tx| {
+        if let Some(c) = s.edit.sg.create.as_mut() {
+            (c.mode, c.error) = (i, None);
+        }
+        refresh(s);
+        if i == 1 {
+            tx.focus_when_shown("sign-text", false);
+        }
+    });
+    let mut body = col().w_full().px(16.0).gap(12.0).child(modes.build(k).key("sign-mode"));
+    if c.mode == 1 {
+        let input = TextInput::new(&s.edit.sg.text).label("Name").placeholder("Your name").width(None).on_edit(|s: &mut App| &mut s.edit.sg.text).on_change(|s: &mut App, _tx: &mut Tx| refresh(s)).on_submit(|s: &mut App, _tx: &mut Tx| save(s));
+        body = body.child(input.build(k).key("sign-text"));
+    }
+    body = body.child(pad(c, k));
+    let mut tools = row().w_full().center_y().justify_between();
+    tools = if c.mode == 2 { tools.child(text("The paper is taken out; only the ink is placed.").font(k.ty.small).color(k.c.text_muted)) } else { tools.child(inks(c, k)) };
+    tools = match c.mode {
+        0 => tools.child(Button::new("Clear").variant(ButtonVariant::Ghost).disabled(c.strokes.is_empty()).on_press(|s: &mut App| {
+            if let Some(c) = s.edit.sg.create.as_mut() {
+                c.strokes.clear();
+            }
+        }).build(k).key("sign-clear")),
+        2 => tools.child(Button::new("Choose Image…").variant(ButtonVariant::Outline).on_press_tx(choose_image).build(k).key("sign-image")),
+        _ => tools,
+    };
+    body = body.child(tools);
+    if let Some(e) = &c.error {
+        body = body.child(text(e.clone()).font(k.ty.small).color(k.c.text_base).wrap().w_full().key("sign-error"));
+    }
+    let foot = row()
+        .w_full()
+        .padding(16.0)
+        .gap(8.0)
+        .center_y()
+        .child(text("Kept on this computer only.").font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0))
+        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.sg.create = None).build(k).key("sign-cancel"))
+        .child(Button::new("Save Signature").disabled(!ready(c, &s.edit.sg.text)).on_press(save).build(k).key("sign-save"));
+    Dialog::new("signature", "New Signature")
+        .description("Draw it, type it, or use a picture of it. It's placed on the page as you see it here.")
+        .width(PAD[0] + 32.0)
+        .fit()
+        .open(true)
+        .on_close(|s: &mut App| s.edit.sg.create = None)
+        .child(body)
+        .child(foot)
+        .build(k, layer);
+}
+
+/// The signatures' menu and the New Signature dialog, in the window's layer.
+pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    if s.edit.sg.menu_open {
+        menu(s, k, layer);
+    }
+    create_dialog(s, k, layer);
+}
