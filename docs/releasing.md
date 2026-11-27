@@ -120,8 +120,11 @@ ships unsigned, and Windows ships unsigned. Add each to the **`release` environm
   `gh secret set APPLE_NOTARY_KEY --env release < AuthKey_<id>.p8`.
 - **SHA256SUMS** (Hex signs its Linux files with ed25519 the same way): make a key once, keep the
   private half out of the repository, and commit the public half; from then on every release must
-  be signed, and `install.sh` refuses one that isn't (it checks with OpenSSL 3; where `openssl`
-  can't, as macOS's LibreSSL, it says so and relies on the checksums).
+  be signed, and `install.sh` refuses one that isn't. It checks with OpenSSL 3. Where `openssl`
+  can't (stock macOS's LibreSSL, the OpenSSL 1.1 of RHEL 8 and Ubuntu 20.04), it installs on the
+  checksums alone and says, before and after installing, that the signature was not verified.
+  Neither Deadbolt nor Hex checks a signature there: Deadbolt's installer checks none, and Hex
+  has no macOS install script, while its Linux one requires OpenSSL 3 on a Debian 12 floor.
 
   ```sh
   openssl genpkey -algorithm ed25519 -out release-signing.pem
