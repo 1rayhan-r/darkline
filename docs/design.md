@@ -192,9 +192,11 @@ the view. On an axis they fit they sit in the middle and don't scroll, as in Pre
 around them give way before an axis scrolls, so a page about as wide as the view doesn't move
 sideways.
 
-- **Trackpad:** two fingers pan, with the system's momentum. A gesture moves one axis, the one it
-  starts along (or the only one that scrolls), and its coast keeps it, as AppKit's
-  predominant-axis scrolling does. On macOS the fingers pull past an edge against a rubber band
+- **Trackpad:** two fingers pan, with the system's momentum. Where only one axis scrolls, a
+  gesture moves that one. Zoomed in, where both do, a gesture that starts clearly along one axis
+  (more than twice as much as across) keeps to it, so reading down a column doesn't drift; any
+  other moves freely. Where nothing scrolls, it picks the axis it starts along. Its coast keeps
+  what it picked. On macOS the fingers pull past an edge against a rubber band
   (UIScrollView's curve, after 10 points of slack), vertically even when the pages fit, never
   sideways where they fit; lifting them springs the pull back and drops that gesture's coast. A
   coast that reaches an edge bounces once and stops there; it never pulls. A new touch catches a

@@ -406,10 +406,15 @@ impl Tab {
         };
         let max = [(self.layout.width - viewport[0]).max(0.0), (self.layout.height - viewport[1]).max(0.0)];
         if axes.is_none() && d != [0.0, 0.0] {
-            // The axis that scrolls when only one does (Rune's own lock), else the predominant
-            // one, vertical on a tie.
-            let scrolls = [max[0] > 0.0, max[1] > 0.0];
-            *axes = Some(if scrolls[0] != scrolls[1] { scrolls } else { [d[0].abs() > d[1].abs(), d[1].abs() >= d[0].abs()] });
+            let [ax, ay] = [d[0].abs(), d[1].abs()];
+            *axes = Some(match [max[0] > 0.0, max[1] > 0.0] {
+                // Zoomed in: a clear start keeps to its axis, any other moves freely.
+                [true, true] => [ax * 2.0 >= ay, ay * 2.0 >= ax],
+                // Nothing scrolls: the predominant axis, vertical on a tie (it may pull).
+                [false, false] => [ax > ay, ay >= ax],
+                // The axis that scrolls when only one does (Rune's own lock).
+                scrolls => scrolls,
+            });
         }
         let axes = *axes;
         let [x, y] = axes.unwrap_or([true, true]);
