@@ -17,4 +17,5 @@ pub mod inspect;
 mod util;
 
 pub use reader_core::{Error, ErrorKind, Result};
+pub use lopdf;
 pub use util::Bytes;

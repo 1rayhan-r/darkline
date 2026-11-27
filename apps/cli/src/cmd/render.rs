@@ -137,28 +137,6 @@ pub fn parse_color(s: &str) -> Result<[u8; 4], Fail> {
     }
 }
 
-/// Lay a white page bitmap over `bg`: white paper pixels become the background (only an exact
-/// approach for transparency when the page has no white content, so transparent output keys on
-/// pure white).
-fn apply_background(bm: &mut Bitmap, bg: [u8; 4]) {
-    if bg == [255, 255, 255, 255] {
-        return;
-    }
-    for px in bm.data.chunks_exact_mut(4) {
-        // Treat the rendered colour as paint over white: coverage = how far from white.
-        let cov = 255 - px[0].min(px[1]).min(px[2]);
-        if bg[3] == 0 {
-            if cov == 0 {
-                px[3] = 0;
-            }
-            continue;
-        }
-        if cov == 0 {
-            px.copy_from_slice(&bg);
-        }
-    }
-}
-
 pub fn encode(bm_w: u32, bm_h: u32, rgba: &[u8], fmt: ImgFormat, quality: u8, out: &mut Vec<u8>) -> Result<(), Fail> {
     match fmt {
         ImgFormat::Png => crate::cmd::images::encode_png(bm_w, bm_h, 4, rgba, out),
@@ -170,9 +148,10 @@ pub fn encode(bm_w: u32, bm_h: u32, rgba: &[u8], fmt: ImgFormat, quality: u8, ou
     }
 }
 
-pub fn render_page(doc: &Document, p: usize, scale: f32, region: Option<[f32; 4]>, annotations: bool, threads: u16) -> Result<(Bitmap, f32), Fail> {
+pub fn render_page(doc: &Document, p: usize, scale: f32, region: Option<[f32; 4]>, annotations: bool, threads: u16, background: [u8; 4]) -> Result<(Bitmap, f32), Fail> {
     let mut req = RenderRequest::page(p, scale).threads(threads);
     req.annotations = annotations;
+    req.background = background;
     if let Some([x, y, w, h]) = region {
         req = req.region(PixelRect::new((x * scale) as u32, (y * scale) as u32, (w * scale).ceil() as u32, (h * scale).ceil() as u32));
     }
@@ -234,8 +213,7 @@ pub fn run(a: &RenderArgs, g: &Global) -> Result<(), Fail> {
                 _ if output.is_none() => thumb_px as f32 / rw.max(rh),
                 _ => 2.0,
             };
-            let (mut bm, ms) = render_page(doc, p, scale, region, !a.no_annotations, raster)?;
-            apply_background(&mut bm, bg);
+            let (bm, ms) = render_page(doc, p, scale, region, !a.no_annotations, raster, bg)?;
             let mut path = String::new();
             if let Some(o) = &output {
                 path = o.replace("{page}", &(p + 1).to_string()).replace("{stem}", &stem(&input.name));

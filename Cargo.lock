@@ -3385,6 +3385,7 @@ dependencies = [
  "lopdf",
  "memmap2",
  "png 0.18.1",
+ "rayon",
  "reader-core",
  "schemars",
  "serde",
