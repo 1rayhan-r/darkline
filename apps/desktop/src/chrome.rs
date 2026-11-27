@@ -29,7 +29,7 @@ const LIGHTS_W: f32 = 74.0;
 pub const STRIP: &str = "tabs-strip";
 /// The shell's inset around the frame: under the band and at its sides and foot (OpenCode's
 /// `--shell-top-inset`).
-const INSET: f32 = 8.0;
+pub(crate) const INSET: f32 = 8.0;
 /// The toolbar at the frame's top, its hairline included.
 const TOOLBAR_H: f32 = 40.0;
 pub const SIDEBAR_W: f32 = 260.0;

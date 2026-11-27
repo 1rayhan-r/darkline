@@ -76,8 +76,27 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
   - **One table:** a tool is a `menu.rs` entry with a tool id and icon (`Entry::tool`), so it runs,
     names and greys out exactly as its menu item does; the row adds no logic. It shows an
     ordered list of ids, `tools::DEFAULT` (`|` between groups) unless the session holds the
-    user's own (`tool_ids`): a later Customize… only edits and saves that list. Print (`print`,
-    after Encrypt) and Sign join as entries with tool ids and an id in `DEFAULT`.
+    user's own (`tool_ids`). Print (`print`, after Encrypt) and Sign join as entries with tool
+    ids and an id in `DEFAULT`.
+  - **Customising:** the sliders button at the row's end (and View ▸ Customize Toolbar…) opens a
+    panel under it: a grid of every entry with a tool id that isn't in the row, read from
+    `menu::entries()` (so tools other branches add appear by themselves), and a Divider, which
+    is always offered. Drag a tile onto the row, or click it to add it at the end; drag a tool
+    along the row and the gap it would land in opens, its neighbours springing aside. Dragged a
+    little off the row it stays the row's, a light ghost (30%) holding its slot, and goes back
+    there when let go; past 44 pt it turns into a trash can and is removed on release, back in
+    the grid. Dropped on the panel it goes back to the grid too. Reset to Default (greyed while
+    the row is the default), Done, the sliders button again and Esc close it.
+  - **From the keyboard:** a tool in the row being customised takes focus (Tab); ⌫ or Delete
+    gives it back to the grid, ⌥← and ⌥→ move it. The grid's tiles add themselves on Space or
+    Return. On macOS they and Done are buttons, so Tab reaches them only with the system's
+    Keyboard Navigation on, like every other button here.
+  - **Cheap to drag:** the dragged tool is one element in the popup layer following the
+    pointer through a live offset; a move rebuilds the view only when the slot it would land in
+    changes. While dragging at 120 Hz, frame CPU is p50 0.1 ms, p95 0.7 ms, p99 2.3 ms (Linux,
+    load 16) and p50 0.3 ms, p95 1.3 ms, p99 3.2 ms (M5, load 25): the same as moving the
+    pointer without dragging. Nothing runs until the panel opens; the saved list is the
+    session's `tool_ids` (none while it equals `DEFAULT`).
   - **Narrow windows:** what doesn't fit the frame's width goes into ⋯ at the row's end, worked
     out from the buttons' known widths, no layout read back.
   - **Remembered:** whether the tools row and markup mode are on is saved with the session and
@@ -217,6 +236,63 @@ sideways.
   scrolling and faded after, or always when the system says so. They follow live values, so
   scrolling never rebuilds the view. They don't take drags.
 
+## Page layouts (spec)
+
+One idea carries it: **pages per row**, 1, 2, 4, 8 or 16, like the zoom levels of Photos' grid.
+1 is today's column, 2 a book spread, 4 to 16 an overview of the whole document. Moving between
+them is a zoom, not a mode switch.
+
+- **Layouts.**
+  - **1 — single:** as now.
+  - **2 — two pages:** a book spread, pages at the same height, 12 pt apart (the column's gap).
+    Two options: **Cover Page Alone** (page 1 on its own on the right, then 2–3, 4–5, as printed
+    books and Preview's "Show Cover" do) and **Right to Left** (spreads read right to left).
+    Both are on by default when the PDF asks for them (`/PageLayout TwoPageRight`,
+    `/ViewerPreferences /Direction /R2L`), until the reader chooses.
+  - **4, 8, 16 — grid:** that many columns of pages scaled to the frame's width, page number under
+    each page in `ty.small`, the current page ringed 2 pt in `border_focus` (the thumbnails'
+    look). Right to Left applies here too; the cover option doesn't.
+  - No continuous slider: five steps are easier to hit, name and come back to than a value.
+- **Where it lives.**
+  - **Toolbar:** one button left of the zoom, its icon drawn from the current count (one, two, four
+    small pages). It opens a popover with a `SegmentedControl` (1 · 2 · 4 · 8 · 16) and, under it,
+    the two spread options as checkboxes (greyed outside 2). Tooltip: Page Layout.
+  - **View menu:** Single Page ⌃⌘1, Two Pages ⌃⌘2, Page Grid ⌃⌘3 (Ctrl+Shift+1–3 off macOS,
+    where Ctrl+Alt+2 and 3 are the sidebar's), then Cover Page Alone and Right to Left as checked
+    items. The macOS menu bar can't check items yet (rune-kit wish above), so they read as toggles.
+  - **Zoom flows into it.** ⌘− and pinching in past the smallest zoom of 1 per row (fit page) go
+    to 2, 4, 8, 16 per row; ⌘+ and pinching out come back through them to 1, then zoom on as now.
+    Pinching scales the pages live and lands on the nearest count when the fingers lift, as
+    Photos does. In the grid, a double click or Return on a page goes back to the layout before the
+    grid, at that page.
+- **Behaviour.**
+  - **Anchoring:** every change keeps the page under the pointer (pinch, ⌘-wheel) or the current
+    page (menu, keys, toolbar) where it is on screen, horizontally too, as zoom does now.
+  - **Transitions:** the pages on screen move from their old place and size to their new one on
+    one spring (`.35/0`, interruptible: another step retargets mid-flight); pages arriving fade in.
+    Only what's on screen animates, through the pages' live offsets and scales, so a 1000-page
+    document costs what one screen does. Previews stretch while moving; sharp tiles come when it
+    settles. Reduce Motion: the change lands at once.
+  - **Scrolling:** the axis rules of `fa6051f` and `fe83424` apply unchanged. The grid and a
+    fitted spread scroll only down; a zoomed-in spread pans both ways, locking to an axis only
+    when a gesture starts clearly along it. Page Up/Down and Space move a screen; Home and End go
+    to the ends; in the grid the arrow keys move the current page by one cell.
+  - **Selection and search:** text selection and links work in every layout. Search highlights
+    draw on every page as now; in the grid the page holding the current hit is ringed in the
+    accent, and Next/Previous move the ring.
+  - **Thumbnails:** the grid and the sidebar's Pages share one page selection (click,
+    ⌘-click, ⇧-click), so Rotate, Delete, Extract and the tools row act on pages picked in
+    either. Reordering by drag stays in the sidebar for now.
+  - **Persistence:** pages per row and the two options are saved per document in the session's
+    tab entry, beside its page and zoom, and come back with it. The default is 1; launching in 1
+    costs nothing new.
+- **References.** Preview (Single/Two Pages and Show Cover in View), Acrobat (Page Display: Two
+  Page, Show Cover Page in Two Page View), PDF Expert (one toolbar control for page layout),
+  Skim (Two Pages and Book Mode), Photos (pinch through grid sizes, the anchor kept, double
+  click to open).
+- **Left out on purpose:** continuous column counts, mixed page sizes laid out as a masonry (pages
+  of different sizes sit centred in their cells), horizontal paging, and reordering in the grid.
+
 ## Menus and context menus
 
 The native menu bar on macOS, every item `keys_first`, so the window's keys and fields keep
@@ -300,6 +376,10 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
 - **Icons the tools row borrows:** a counter-clockwise rotate (the row mirrors the clockwise one),
   a stamp (`outline-text` stands in), page numbers (`bullet-list`), insert pages (`folder-add-left`)
   and a tools glyph (`grid-plus`); a printer, which the theme lacks, is drawn in `tools.rs`.
+- **Dragging between two containers.** `Reorder` moves a row within its list; the tools row's
+  customiser needs a tile dragged from a grid into a row and back, a ghost left in the slot and a
+  remove zone, so `tools.rs` tracks the drag and its drop zones itself. A drag-and-drop source
+  and target pair (a payload, targets that open a gap) would replace it.
 - **Overflow in `Toolbar`.** rune-kit's `Toolbar` clips; the tools row works out its own ⋯. A
   toolbar that moves what doesn't fit into a ⋯ menu would do it for every app.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.

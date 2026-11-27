@@ -82,6 +82,8 @@ pub struct App {
     /// The tools row is asked for (`tools.rs`), and its own list of tool ids (unset: the default).
     pub tools: bool,
     pub tool_ids: Option<Vec<String>>,
+    /// The tools row being customised (`tools::Custom`).
+    pub custom: crate::tools::Custom,
     /// A PDF is being dragged over the window.
     pub drop_hover: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
@@ -181,6 +183,7 @@ pub fn init() -> App {
         recent: Vec::new(),
         tools: false,
         tool_ids: None,
+        custom: Default::default(),
         drop_hover: false,
         popup: None,
         space: None,
