@@ -379,6 +379,16 @@ pages we can't release one by one; the periodic release bounds it.
   Undo history starts again after a save: the saved file is the new original.
 - **Pages from other files** (drop on the sidebar, Insert from File…) are `EditDoc` sources; the
   preview copies only the inserted pages' objects. A blank page is a one-page PDF made in memory.
+- **Markup is standard annotations** (`reader_ops::edit::annots`): Highlight, Underline and
+  StrikeOut with QuadPoints (one quad per line of the selection, recognised text included), Text
+  (a note, its text in `/Contents`), Ink, Square and Line with an open arrow at its end, each with
+  `/C`, `/CA`, `/NM`, `/M` and an appearance stream drawn in user space (highlights multiply at
+  40%), so every reader, ours included, draws them as they look here. Operations: `AddMarkup`,
+  `EditMarkup` (keeps the annotation's object, author and popup), `DeleteAnnots`. Adding and
+  changing append incrementally; removing rewrites (`removes_data`: the old annotation would stay
+  in the file). The name and date live in the operation, so undo and redo rebuild identical
+  objects. An annotation shows in 0.2–0.6 ms; the page keeps its pixels until it's redrawn, and
+  its recognised text (`EditDoc::content_keys` leaves annotations out).
 
 ## Save policy: incremental updates and rewrites
 

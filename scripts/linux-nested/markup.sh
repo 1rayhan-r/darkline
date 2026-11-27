@@ -44,7 +44,9 @@ click 238 112; drag 1000 300 1150 420
 click 148 112; click 1150 200
 sleep 1
 shot note
-# Select: the note's editor closes; the rectangle, picked by its left edge, moves.
+# A press outside the note's editor closes it; then Select, and the rectangle, picked by its
+# left edge, moves.
+click 28 112
 click 28 112
 drag 300 630 360 650
 sleep 2
