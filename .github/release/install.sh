@@ -16,7 +16,8 @@
 #                      private repository's release fetched with `gh release download`
 #
 # Every download must match the release's SHA256SUMS. When this script carries a release key,
-# SHA256SUMS must also carry its ed25519 signature, SHA256SUMS.sig (checked with OpenSSL 3).
+# SHA256SUMS must also carry its ed25519 signature, SHA256SUMS.sig, checked with OpenSSL 3; without
+# it (stock macOS has LibreSSL) the script says plainly that the signature wasn't verified.
 # Linux with glibc 2.28 or newer: @CLI@ and the app beside it, a desktop entry and icons in
 # ~/.local/share; on musl (Alpine) or an older glibc, the static @CLI@ without the app.
 # macOS: @NAME@.app in Applications, and @CLI@ in READER_INSTALL.
@@ -174,14 +175,21 @@ else
 fi
 
 curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "no SHA256SUMS at $base"
+# Deadbolt's installer checks no signature and Hex's macOS install is the DMG alone, so neither
+# checks one on stock macOS: its /usr/bin/openssl is LibreSSL, which has no ed25519. Hex's Linux
+# installer requires OpenSSL 3, but this release runs on glibc 2.28 (RHEL 8, Ubuntu 20.04), which
+# ship OpenSSL 1.1, so without OpenSSL 3 this installs on the checksums alone and says so.
+unverified=""
 if [ -n "$signing_key" ]; then
   curl -fsSL -o "$tmp/SHA256SUMS.sig" "$base/SHA256SUMS.sig" || fail "the release at $base is not signed (no SHA256SUMS.sig)"
   if command -v openssl >/dev/null 2>&1 && openssl pkeyutl -help 2>&1 | grep -q -- '-rawin'; then
     printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$signing_key" > "$tmp/release.pub"
     openssl pkeyutl -verify -pubin -inkey "$tmp/release.pub" -rawin -in "$tmp/SHA256SUMS" -sigfile "$tmp/SHA256SUMS.sig" >/dev/null 2>&1 ||
       fail "SHA256SUMS does not carry the release key's signature; refusing to install"
+    echo "Verified the release's signature."
   else
-    echo "This system's openssl can't check ed25519 signatures (OpenSSL 3 can); relying on the checksums." >&2
+    unverified="$( (openssl version || echo "no openssl") 2>/dev/null | head -n 1)"
+    echo "$cli: warning: the release's signature was NOT verified: this needs OpenSSL 3, and this system has $unverified. The downloads are checked against SHA256SUMS only." >&2
   fi
 fi
 
@@ -252,6 +260,9 @@ if [ "$os" = darwin ]; then
 fi
 
 echo "Installed $("$dir/$cli" --version) to $dir/$cli"
+if [ -n "$unverified" ]; then
+  echo "Signature NOT verified ($unverified can't check ed25519; OpenSSL 3 can, on macOS: brew install openssl@3)."
+fi
 case ":$PATH:" in
   *":$dir:"*) ;;
   *) echo "Add $dir to your PATH to run $cli, for example:"
