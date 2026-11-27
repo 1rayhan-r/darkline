@@ -52,6 +52,9 @@ fn main() {
                 used[i] = true;
                 hits += 1;
                 depth_ok += (od == gd) as usize;
+                if verbose && od != gd {
+                    eprintln!("  level: p{} {:?} original {} generated {}", gp.map_or(0, |p| p + 1), gt, od, gd);
+                }
             } else if verbose {
                 eprintln!("  extra: p{} {:?}", gp.map_or(0, |p| p + 1), gt);
             }

@@ -83,6 +83,20 @@ pub fn flatten(items: &[Entry]) -> Vec<(usize, &Entry)> {
     out
 }
 
+/// Entries for an outline the reader made (`reader_core::outline::generate`): each goes to its
+/// heading's top, closed.
+pub fn from_items(items: &[reader_core::OutlineItem]) -> Vec<Entry> {
+    items
+        .iter()
+        .map(|i| Entry {
+            title: i.title.clone(),
+            target: i.page.map_or(Target::None, |page| Target::Page(View { page, left: None, top: i.top.map(|t| round(t as f64)), zoom: None })),
+            children: from_items(&i.children),
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// The document's outline as it is shown: the first source's, every entry (also those whose
 /// page an edit left out, as the reader lists them).
 pub fn read(d: &EditDoc) -> Vec<Entry> {

@@ -197,6 +197,7 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
         bold: bool,
         number: Option<usize>,
         bottom: f32,
+        ratio: f32,
     }
     let mut cands: Vec<Cand> = Vec::new();
     for (_, h, ls) in pages {
@@ -206,7 +207,8 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
             if !(2..=160).contains(&t.chars().count()) || words > 24 || !t.chars().any(|c| c.is_alphabetic()) || repeated(l, *h) {
                 continue;
             }
-            if t.ends_with([',', ';']) || t.starts_with(|c: char| c.is_lowercase() || c == '(' || c == '•') {
+            // A sentence (or a clause of one), not a title.
+            if t.ends_with([',', ';']) || (t.ends_with('.') && !t.ends_with("..")) || t.starts_with(|c: char| c.is_lowercase() || c == '(' || c == '•') {
                 continue;
             }
             // Table-of-contents lines: a title and a page number, often with leaders.
@@ -222,7 +224,7 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
                 continue;
             }
             let lead = t.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
-            if ["figure", "fig.", "table", "listing", "example"].contains(&lead.as_str()) {
+            if ["figure", "fig.", "table", "listing", "example", "algorithm"].contains(&lead.as_str()) {
                 continue;
             }
             let ratio = l.size / body_size.max(1.0);
@@ -233,16 +235,31 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
             let isolated = alone(i.checked_sub(1).and_then(|j| ls.get(j))) || alone(ls.get(i + 1));
             let heading = ratio >= 1.15 || (bold && ratio >= 0.9 && (number.is_some() || (isolated && words <= 12)));
             if heading {
-                cands.push(Cand { page: l.page, text: t.to_string(), top: l.top, size: l.size, bold, number, bottom: l.bottom });
+                cands.push(Cand { page: l.page, text: t.to_string(), top: l.top, size: l.size, bold, number, bottom: l.bottom, ratio });
             }
         }
     }
+    // A contents page: many lines ending in a page number.
+    let mut numbered_end: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    let ends_in_number = |t: &str| t.rsplit_once(' ').is_some_and(|(_, n)| !n.is_empty() && n.len() <= 4 && n.chars().all(|c| c.is_ascii_digit() || "ivxlc".contains(c)));
+    for c in &cands {
+        if ends_in_number(&c.text) {
+            *numbered_end.entry(c.page).or_default() += 1;
+        }
+    }
+    cands.retain(|c| !(ends_in_number(&c.text) && numbered_end[&c.page] >= 4));
     // The same words twice on one page: labels in a figure, not headings.
     let mut seen: std::collections::HashMap<(usize, String), usize> = std::collections::HashMap::new();
     for c in &cands {
         *seen.entry((c.page, c.text.clone())).or_default() += 1;
     }
     cands.retain(|c| seen[&(c.page, c.text.clone())] == 1);
+    // Body-size labels on many pages (a table's header row, "Example"): not headings.
+    let mut pages_of: std::collections::HashMap<String, std::collections::HashSet<usize>> = std::collections::HashMap::new();
+    for c in cands.iter().filter(|c| c.number.is_none()) {
+        pages_of.entry(c.text.to_lowercase()).or_default().insert(c.page);
+    }
+    cands.retain(|c| c.number.is_some() || c.ratio >= 1.15 || pages_of[&c.text.to_lowercase()].len() < 3);
     // When most headings are numbered, unnumbered ones before the first numbered one are a
     // title page (title, authors, a notice).
     let numbered = cands.iter().filter(|c| c.number.is_some()).count();
@@ -290,13 +307,39 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
     // Levels: larger first, then bold; at most four.
     let mut order: Vec<(i32, bool)> = styles.keys().copied().collect();
     order.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
-    let style_level = |c: &Cand| order.iter().position(|s| *s == key(c)).unwrap_or(0).min(3) + 1;
-    // Numbered headings say their own depth; others follow their style.
-    let numbered_styles: std::collections::HashMap<(i32, bool), usize> = merged.iter().filter_map(|c| c.number.map(|d| (key(c), d))).collect();
+    let rank = |c: &Cand| order.iter().position(|s| *s == key(c)).unwrap_or(0);
+    // Numbered headings say their own depth. Others go under the last heading set larger, or
+    // beside one set alike; under a numbered one set alike when more of its numbered siblings
+    // follow ("Line Width" between "4.3.2" and "4.3.3"), beside it when none do ("References"
+    // after the last chapter).
+    let ranks: Vec<usize> = merged.iter().map(rank).collect();
+    let numbered_follows = |i: usize| {
+        let r = ranks[i];
+        merged[i + 1..].iter().zip(&ranks[i + 1..]).take_while(|(_, rj)| **rj >= r).any(|(c, rj)| *rj == r && c.number.is_some())
+    };
     let mut flat: Vec<(usize, OutlineItem)> = Vec::new();
-    for c in merged {
-        let level = c.number.or_else(|| numbered_styles.get(&key(&c)).copied()).unwrap_or_else(|| style_level(&c)).clamp(1, 6);
-        flat.push((level, OutlineItem { title: c.text, page: Some(c.page), top: Some((c.top - 0.2 * c.size).max(0.0)), children: Vec::new() }));
+    let mut open: Vec<(usize, usize, bool)> = Vec::new(); // (style rank, level, numbered) above
+    for (i, c) in merged.iter().enumerate() {
+        let r = ranks[i];
+        let level = match c.number {
+            Some(d) => d,
+            None => {
+                while open.last().is_some_and(|(sr, ..)| *sr > r) {
+                    open.pop();
+                }
+                match open.last() {
+                    Some((sr, l, numbered)) if *sr == r => l + (*numbered && numbered_follows(i)) as usize,
+                    Some((_, l, _)) => l + 1,
+                    None => 1,
+                }
+            }
+        }
+        .clamp(1, 6);
+        while open.last().is_some_and(|(_, l, _)| *l >= level) {
+            open.pop();
+        }
+        open.push((r, level, c.number.is_some()));
+        flat.push((level, OutlineItem { title: c.text.clone(), page: Some(c.page), top: Some((c.top - 0.2 * c.size).max(0.0)), children: Vec::new() }));
     }
     nest(flat)
 }

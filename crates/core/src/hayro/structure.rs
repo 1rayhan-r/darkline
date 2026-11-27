@@ -7,7 +7,7 @@ use hayro_interpret::hayro_syntax::object::{Array, Dict, Name, Object, ObjRef, S
 use std::collections::HashMap;
 
 /// Elements visited at most (a huge tree is cut short rather than read for seconds).
-const MAX_ELEMENTS: usize = 200_000;
+const MAX_ELEMENTS: usize = 1_000_000;
 
 struct Ctx<'a> {
     pages: HashMap<ObjRef, usize>,
@@ -45,6 +45,7 @@ fn level(s: &[u8]) -> Option<u8> {
         _ => None,
     }
 }
+
 
 /// Walk an element's /K. \`heading\` collects marked-content ids for the heading being read.
 fn kids(ctx: &mut Ctx<'_>, elem: &Dict<'_>, page: Option<usize>, heading: Option<usize>, depth: usize) {

@@ -26,7 +26,7 @@ const fn m(name: &'static str, category: &'static str, writes: bool, streams: bo
 
 pub const META: &[CmdMeta] = &[
     m("info", "inspect", false, false, &["info"]),
-    m("outline", "inspect", false, false, &["outline"]),
+    m("outline", "inspect", true, false, &["outline", "bookmarks", "write"]),
     m("links", "inspect", false, false, &["links"]),
     m("annotations", "inspect", false, false, &["annotations"]),
     m("forms", "inspect", false, false, &["forms"]),
@@ -102,6 +102,7 @@ fn extra_schema(short: &str) -> Option<Schema> {
         "diff" => schema_for!(cmd::diff::DiffDoc),
         "textdiff" => schema_for!(cmd::diff::TextdiffDoc),
         "metadata" => schema_for!(cmd::edit::MetadataDoc),
+        "bookmarks" => schema_for!(cmd::outline::BookmarksDoc),
         _ => return None,
     })
 }
@@ -109,7 +110,7 @@ fn extra_schema(short: &str) -> Option<Schema> {
 /// Every schema name the CLI emits.
 pub const SCHEMAS: &[&str] = &[
     "info", "outline", "links", "annotations", "forms", "attachments", "fonts", "layers", "images", "text", "words", "chars", "search", "grep", "ocr", "render", "diff",
-    "textdiff", "write", "metadata", "batch", "commands", "error",
+    "textdiff", "write", "metadata", "bookmarks", "batch", "commands", "error",
 ];
 
 /// `reader.error/1`, on stderr.
