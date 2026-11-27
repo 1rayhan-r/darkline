@@ -1,6 +1,6 @@
 # Rune gaps
 
-What the reader needed from Rune (rev `7a7ed14e`; the gpu branch pins `e4274abe` on `embedded-gpu-renderers`) that it doesn't have, and how the app works
+What the reader needed from Rune (rev `7a7ed14e`; the gpu branch pins `cbd135ff` on `embedded-gpu-renderers`) that it doesn't have, and how the app works
 around it. None of these block v1.
 
 1. **Shown images are copied several times.** A rendered tile is our RGBA buffer, then the
@@ -100,12 +100,6 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
     (our first try) made tabs run into the window's top edge, and Rune's 5 pt top resize edge then
     covers the band above them. Worth a note in `WindowTitlebar`'s docs.
 
-20. **An animation's last frame can stay unshown off macOS.** In the nested GNOME Shell
-    (`scripts/linux-nested`, `READER_GPU=0`), when a change animates out (the tools row hidden,
-    the customise panel closing) the window sometimes keeps a frame from the middle of the
-    animation, seconds after it ended, until the next pointer move draws again: 2 of 4 and 1 of
-    3 tries. Headless trees show the change finished in 0.2 s, so the app has nothing left to
-    draw; the last frame isn't presented. Not seen on macOS.
 
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line

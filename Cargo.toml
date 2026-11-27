@@ -39,11 +39,11 @@ hayro-syntax = { path = "vendor/hayro-syntax" }
 vello = { path = "vendor/vello" }
 # vello's shaders, with the fine stage bounded against inconsistent command lists (vendor/README.md).
 vello_shaders = { path = "vendor/vello_shaders" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "e4274abe695ea0a2e5d72f5cb99b3536132c6ed4" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "cbd135ff4d7e6784fe177c5d4650a350b1c410b0" }
