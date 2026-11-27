@@ -5,13 +5,14 @@
 
 pub mod markup;
 pub mod pages;
+pub mod redact;
 
 use crate::app::App;
 use crate::layout::Layout;
 use crate::tiles::Shown;
 use reader_core::{Document, TileKey};
 use reader_ops::Bytes;
-use reader_ops::edit::{self, EditDoc, Op, Pick, SaveOptions};
+use reader_ops::edit::{self, EditDoc, Op, Pick, SaveOptions, redact as engine};
 use rune::{El, FileDialogOptions, Tx, col, row};
 use rune_kit::{Kit, SegmentedControl};
 use std::collections::{BTreeSet, HashMap};
@@ -83,6 +84,8 @@ pub struct Edit {
     pub error: Option<String>,
     /// Markup mode.
     pub mk: markup::State,
+    /// Areas marked for redaction.
+    pub rd: redact::State,
 }
 
 // ---- The sidebar ----
@@ -482,8 +485,60 @@ pub fn extract(s: &mut App, pages: &[usize], path: &Path) {
 
 // ---- Saving ----
 
+/// Areas the document's redactions removed, where they still are: those not followed by an edit
+/// that moves pages or changes their geometry (those were checked when applied).
+fn redactions(doc: &EditDoc) -> Vec<(usize, Vec<[f64; 4]>)> {
+    let h = doc.history();
+    let mut out = Vec::new();
+    for (i, op) in h.iter().enumerate() {
+        if let Op::Redact { areas, .. } = op
+            && !h[i + 1..].iter().any(|o| matches!(o, Op::SetPages { .. } | Op::Rotate { .. } | Op::Crop { .. }))
+        {
+            out.extend(areas.iter().cloned());
+        }
+    }
+    out
+}
+
+/// Save with redactions: always a full rewrite, to a file beside the target, whose text is
+/// extracted again (nothing may be left under a redaction) before it replaces the target.
+fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<reader_ops::edit::SaveReport, String> {
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = dir.join(format!(".{name}.redacted-{}.pdf", std::process::id()));
+    let o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
+    let res = (|| {
+        let report = doc.save(&tmp, false, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
+        if report.mode != "rewrite" {
+            return Err(format!("Not saved: {} would have been appended to, not rewritten", path.display()));
+        }
+        let check = Document::open(&tmp).map_err(|e| format!("Not saved: the result doesn't open ({e})"))?;
+        if check.page_count() != doc.page_count() {
+            return Err(format!("Not saved: the result has {} pages instead of {}", check.page_count(), doc.page_count()));
+        }
+        match engine::leftover(&check, areas) {
+            Ok((0, _)) => {}
+            Ok((n, sample)) => return Err(format!("Not saved: {n} characters remain under the redactions (“{sample}”)")),
+            Err(e) => return Err(format!("Not saved: the result couldn't be checked ({e})")),
+        }
+        drop(check);
+        if let Ok(meta) = std::fs::metadata(path) {
+            let _ = std::fs::set_permissions(&tmp, meta.permissions());
+        }
+        std::fs::rename(&tmp, path).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
+        Ok(report)
+    })();
+    if res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    res
+}
+
 /// Save atomically, then check the file opens with the pages it should have.
 fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit::SaveReport, String> {
+    if doc.history().iter().any(|o| matches!(o, Op::Redact { .. })) {
+        return write_redacted(doc, path, in_place, &redactions(doc));
+    }
     let o = SaveOptions { new_file: !in_place, ..Default::default() };
     let report = doc.save(path, in_place, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
     match Document::open(path) {

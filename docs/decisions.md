@@ -390,6 +390,18 @@ pages we can't release one by one; the periodic release bounds it.
   objects. An annotation shows in 0.2–0.6 ms; the page keeps its pixels until it's redrawn, and
   its recognised text (`EditDoc::content_keys` leaves annotations out).
 
+- **Redaction** is the CLI's engine: `edit::redact::images_under` finds and decodes the images
+  under the areas (in each page's own file, placed through the page as edited now; an image an
+  earlier redaction painted is taken as painted, so painting again can't bring back what that one
+  removed), `Op::Redact` removes the text, pixels and annotations, and
+  `edit::redact::leftover` extracts the text again. The app marks areas with the Redact tool or
+  from search hits (the current one, or all once the search is done), asks in a `Dialog` with a
+  danger button, applies, and checks the preview: a character left under a mark takes the whole
+  redaction back (and off the redo list). Until saved, Undo brings it back. Saving a document
+  with redactions is always a rewrite to a file beside the target whose text is extracted again
+  (redactions followed by page moves, turns or crops were checked when applied) before it
+  replaces the target. Vector graphics under a mark are covered, not removed (as in the CLI).
+
 ## Save policy: incremental updates and rewrites
 
 - **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,
