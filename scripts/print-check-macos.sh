@@ -2,8 +2,8 @@
 # Printing on macOS without paper. Each FILE is printed through the app's own print path (⌘P in
 # its real window, the NSPrintOperation the panel would run, without the panel: READER_PRINT_TO)
 # to a temporary IPP Everywhere printer (ippeveprinter, through CUPS), and the PDF the printer
-# received is compared with our own render of the same job laid out on the same paper
-# (`print --paper`), page by page at 144 dpi.
+# received (the file itself when it prints as it is, else our job) is compared with our own
+# render of the same pages (`print`), page by page at 144 dpi.
 #   scripts/print-check-macos.sh [-r FIRST-LAST] FILE...
 # -r prints those pages (the panel's Pages field). Needs the user in _lpadmin (no root). The
 # queue and the printer are removed afterwards; input goes only to the app's own window.
@@ -46,7 +46,7 @@ for f in "$@"; do
     "$APP" --window-script "$WORK/cmdp.json" "$f" >"$log" 2>&1 &
   pid=$!
   n=0
-  until grep -q 'print operation done\|^print:' "$log" || [ $n -ge 600 ]; do sleep 0.2; n=$((n + 1)); done
+  until grep -q 'print handed off\|printing: ' "$log" || [ $n -ge 600 ]; do sleep 0.2; n=$((n + 1)); done
   kill $pid 2>/dev/null || true
   wait $pid 2>/dev/null || true
   n=0
@@ -58,9 +58,7 @@ for f in "$@"; do
     continue
   fi
   cp "$got" "$OUT/$name-received.pdf"
-  sheet=$(grep -m1 'print page' "$log" | sed 's/.* on \([0-9.]*\)x\([0-9.]*\) pt, margins \[\([^]]*\)\].*/\1x\2 \3/')
-  paper=${sheet%% *} margins=$(echo "${sheet#* }" | tr -d ' ')
-  "$CLI" print "$f" ${RANGE:+-p $RANGE} --paper "$paper" --margins "$margins" -o "$OUT/$name-ours.pdf" -q >/dev/null
+  "$CLI" print "$f" ${RANGE:+-p $RANGE} -o "$OUT/$name-ours.pdf" -q >/dev/null
   diff=$("$CLI" diff "$OUT/$name-ours.pdf" "$OUT/$name-received.pdf" --dpi 144 --threshold 48 --json -q 2>/dev/null \
     | python3 -c 'import json,sys; d=json.load(sys.stdin); p=d["pages"]; w=max(p, key=lambda x: x["changed_ratio"]); print(len(p), "%.4f" % w["changed_ratio"], "page", w["page_a"], "size differs" if any(x.get("size_differs") for x in p) else "")' || echo "? diff failed")
   printf '%-28s %6s %10s %10s %s\n' "$name" "${diff%% *}" "$(stat -f %z "$OUT/$name-ours.pdf")" "$(stat -f %z "$got")" "${diff#* }"

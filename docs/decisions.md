@@ -542,40 +542,56 @@ through its own dialog. There is no print dialog of ours.
 - **Checked** pixel for pixel against our render of the source with screen rules on the corpus
   (identical on 1,500+ pages where every annotation prints), and with `qpdf --check`.
 
-**Per platform** (`apps/desktop/src/print/`, behind the `PrintPath` trait; the job is
-written on a worker):
-- **macOS:** `NSPrintOperation` as a sheet on the window, the system panel with its preview,
-  and an accessory with our two options (Comments and Markups, Print as Image). A view draws each
-  page of the job with `CGContextDrawPDFPage` (vector) where `place` puts it on the panel's
-  paper, inside its imageable area. macOS applies the range, copies, layout (pages per sheet),
-  odd/even, page order, paper, two-sided and the panel's Scale; the panel's "Selection" prints
-  the pages selected in the sidebar, or the current page. AppKit, CoreGraphics and the objc2
-  crates (Zlib/Apache/MIT) are the platform's own; no library is bundled. AppKit puts each
-  page's rect at the printer's printable area whatever the margins say, so the view's pages
-  are the printable area and drawing shifts back to the paper's corner (otherwise every page
-  lands a margin off).
-  - Checked (`scripts/print-check-macos.sh`): ⌘P in the real window, the operation the panel
-    runs, CUPS, an `ippeveprinter` queue; what the printer receives against our render of the
-    same job on the same paper, 144 dpi: 13 files, filled IRS forms and the annotation cases
-    included, at most 0.7% of a page's pixels differ (CoreGraphics' antialiasing), except a CJK
-    page whose bold CoreGraphics synthesises and hayro doesn't (1.8%).
-  - Against Preview's own path (PDFKit's `printOperation`, `scripts/print-compare-macos.sh`):
-    the printer receives the same bytes or fewer (filled forms half to a third). Scans in
-    JPEG 2000 grow 20x on the way (2.2 to 44 MB for 76 pages) for both: Quartz re-encodes the
-    images it draws. Handing such files to CUPS as they are (`PMPrinterPrintWithFile`, no
-    panel preview) would avoid it; not done.
+**Per platform** (`apps/desktop/src/print/`, behind the `PrintPath` trait). Nothing is written
+before a dialog opens; huge files cost about their own bytes, not a copy (research:
+`pdf-reader-research/printing-fast.md`).
+- **The file printing as it is** (`print::needs_rewrite`): one source, no edits, not encrypted,
+  a sound cross-reference table, no form fields, no layer off for printing, no crop box or
+  UserUnit, and no annotation that prints (Print flag, an appearance; links and pop-ups never
+  print). CoreGraphics and CUPS's filters draw page content only and draw hidden layers, so any
+  of these needs our writer. The check reads single dictionary keys: 0.33 s for the Arm manual's
+  177k link annotations (Linux), run on a worker while the dialog is up.
+- **macOS:** `NSPrintOperation` as a sheet on the window, the system panel with its preview, and
+  an accessory with our two options (Comments and Markups, Print as Image). ⌘P takes an APFS
+  clone of the file (`clonefile`) and opens it; the panel opens at once, and its preview asks
+  only for the pages it shows, each made print-ready on demand (a one-page job, a few ms) and
+  drawn by CoreGraphics where `place` puts it in the paper's imageable area. On Print the view's
+  `beginDocument` (the job's pass: `preferredRenderingQuality` `.best`; the preview's is
+  `.responsive`) cancels AppKit's own job and, once per click, a worker hands the spooler a file
+  with `PMPrinterPrintWithFile` and the panel's settings:
+  - every page, printing as it is, fitting the paper, at 100%: the clone, untouched;
+  - otherwise our writer, the chosen pages only, sent with no range (the hand-off ignores
+    PrintCore's page fields, and a range covering the whole file makes cgpdftopdf draw every
+    page again: minutes for 17k pages); pages larger than the paper laid out on it, and the
+    panel's Scale applied by us (the hand-off ignores the page format's scale).
+  CUPS applies copies, two-sided, odd/even and page order to the file (checked: `IPP_COPIES`,
+  `IPP_SIDES`, 5 of 10 pages, the reverse order). The panel's Save as PDF gets the same file at
+  its location; other destinations (PDF workflows) let AppKit draw the view, as does anything
+  failing before the hand-off. Each job leaves AppKit's cancelled 7 KB job in CUPS's history.
+  The clone, the preview's pages and written jobs are removed when the job is handed over or the
+  panel closes, and files a killed run left are swept at the next ⌘P. AppKit, CoreGraphics,
+  PrintCore and the objc2 crates (Zlib/Apache/MIT) are the platform's own; no library is bundled.
+  AppKit puts each page's rect at the printable area whatever the margins say, so the view's
+  pages are the printable area and drawing shifts back to the paper's corner.
+  - Measured on the M4 (quiet, the Arm manual): ⌘P to the sheet 0.78 s (opening the clone
+    0.26 s, the first preview page at 0.44 s, drawn in 2 ms); the W-4 0.47 s. Print to the
+    printer having it: 1.34–1.44 s for all 17,150 pages, byte-identical to the original
+    (submitting 129 MB to cupsd 0.62–0.65 s, on the worker); pages 100–120: 0.42 s (our 21-page
+    job). The old way (every page drawn by AppKit) took 73 s and 1.1 GB for all pages.
 - **Linux:** the desktop portal's `Print` over D-Bus (zbus, as Rune's file dialog):
   `PreparePrint` (modal, parented: `x11:XID`, or on Wayland the window exported with
   xdg-foreign v2 on its own connection), then the job written with the dialog's pages and scale,
-  each page laid out on the chosen paper so CUPS has nothing to scale again, then `Print` with
-  its file descriptor. CUPS applies copies, collation, odd/even, page order, pages per sheet,
-  two-sided, colour and tray. No portal: Save as PDF, with a note. GNOME's and GTK's portal
-  backends (50, 1.15) ignore `has_current_page`, so their "Current Page" stays greyed; we pass
-  it for backends that read it.
+  each page laid out on the chosen paper so CUPS has nothing to scale again, straight into a pipe
+  passed to `Print` (no file of ours; the portal copies it as it arrives). Always our job, even
+  for every page: CUPS's pdftopdf costs time and memory in proportion to the whole file it gets
+  (the original Arm manual: 14 s and 1.7 GB; our job: 10 s and 0.5 GB). CUPS applies copies,
+  collation, odd/even, page order, pages per sheet, two-sided, colour and tray. No portal: Save
+  as PDF, with a note. GNOME's and GTK's portal backends (50, 1.15) ignore `has_current_page`,
+  so their "Current Page" stays greyed; we pass it for backends that read it.
   - Checked (`scripts/linux-nested/print.sh`, nested GNOME 50): the dialog parented to the
     window through xdg-foreign, the test printer picked and Print pressed in it, all pages and
-    then pages 2-3 typed into it; the printer received our pages pixel for pixel, and no
-    `page-ranges` went along. Ctrl+P to the portal request: 18 ms.
+    then pages 2-3 typed into it; the printer received our pages pixel for pixel through the
+    pipe, and no `page-ranges` went along. Ctrl+P to the portal request: 18 ms.
 - **Windows** comes with a Windows machine to test on: our renderer's pages into Direct2D's
   print control behind the same trait (the research, §1).
 

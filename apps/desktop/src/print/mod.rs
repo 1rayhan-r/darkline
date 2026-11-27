@@ -4,8 +4,11 @@
 //! accessory for our two options (`macos.rs`). Linux: the desktop portal's dialog (`portal.rs`).
 //! File ▸ Save as PDF… writes the same job to a file.
 //!
-//! Everything slow (opening the file for writing, writing the job) runs on a worker; the UI
-//! thread only shows the dialog. Failures show in the status pill for a few seconds.
+//! Nothing is written before a dialog opens (`pdf-reader-research/printing-fast.md`): macOS
+//! previews pages made on demand and, on Print, hands the spooler the original (an APFS clone)
+//! when it prints right as it is, else our writer's pages; Linux writes the job the dialog asked
+//! for into a pipe the portal reads. Everything slow runs on a worker; the UI thread only shows
+//! the dialog. Failures show in the status pill for a few seconds and go to the log.
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -38,32 +41,74 @@ pub struct Job {
     pub selected: Vec<usize>,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub permission: PrintPermission,
-    /// What the OS is handed, when the platform wants it before its dialog opens.
-    pub handoff: Option<Handoff>,
+    /// Each page's size as shown, points (the tab's layout).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub sizes: std::sync::Arc<Vec<reader_core::Size>>,
+    /// The file as it was at ⌘P (macOS: an APFS clone), which `doc` reads.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub snapshot: Option<Snapshot>,
+    /// Why the file can't print as it is (`reader_ops::print::needs_rewrite`), worked out on a
+    /// worker while the dialog is up.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub rewrite: Option<std::thread::JoinHandle<Option<&'static str>>>,
 }
 
-/// What the OS's print path is handed for a job, decided in one place ([`prepare`]). Today a
-/// print-ready PDF written in full (a copy of the pages: 17,150 pages of the Arm manual take
-/// seconds). The research on huge files (`pdf-reader-research/printing-fast.md`) weighs
-/// alternatives that slot in here as variants: the original file passed through when nothing
-/// needs changing, pages drawn lazily as the print operation asks for them, or a cloned file
-/// with an incremental update.
+/// A copy of the document's file made at ⌘P, so saving while the job spools can't change what
+/// prints: an APFS clone (`clonefile`: no data copied, 8 ms for the Arm manual). Removed when
+/// dropped.
+pub struct Snapshot(PathBuf);
+
+impl Snapshot {
+    #[cfg(target_os = "macos")]
+    fn take(of: &Path) -> Option<Snapshot> {
+        use std::os::unix::ffi::OsStrExt;
+        let to = job_path();
+        let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).ok();
+        let (a, b) = (c(of)?, c(&to)?);
+        // SAFETY: two valid C paths; a clone needs both on one APFS volume, else it fails cleanly.
+        (unsafe { libc::clonefile(a.as_ptr(), b.as_ptr(), 0) } == 0).then_some(Snapshot(to))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn take(_: &Path) -> Option<Snapshot> {
+        None
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Snapshot {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// What the OS's print path is handed for a job, decided at Print (`macos.rs`, `hand_off`). A
+/// clone plus an incremental update (the research's third case) would slot in here.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub enum Handoff {
+    /// The document's own file (its snapshot): all pages, nothing to change.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Original(PathBuf, Option<Snapshot>),
     /// A print-ready PDF in the temporary folder (`reader_ops::print::print_document`).
     Written(PathBuf),
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 impl Handoff {
     /// The PDF to give the system.
     pub fn path(&self) -> &Path {
         match self {
-            Handoff::Written(p) => p,
+            Handoff::Original(p, _) | Handoff::Written(p) => p,
         }
     }
 
-    /// The job is printed or cancelled: let go of what was made for it.
-    pub fn done(&self) {
+    /// The job is spooled or cancelled: let go of what was made for it.
+    pub fn done(self) {
         match self {
+            Handoff::Original(_, snapshot) => drop(snapshot),
             Handoff::Written(p) => {
                 let _ = std::fs::remove_file(p);
             }
@@ -72,6 +117,7 @@ impl Handoff {
 }
 
 /// Make what the OS is handed for `doc` printed with `o`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn prepare(doc: &EditDoc, o: &PrintOptions) -> Result<Handoff, String> {
     let out = job_path();
     let r = reader_ops::print::print_document(doc, o, &out).map_err(|e| reader_log::chain(&e))?;
@@ -85,7 +131,7 @@ pub fn prepare(doc: &EditDoc, o: &PrintOptions) -> Result<Handoff, String> {
 
 /// What a platform's print path tells the app.
 pub enum Event {
-    /// The job is open (and prepared, if the platform asked): show the dialog.
+    /// The job is open: show the dialog.
     Ready(Box<Job>),
     /// Something went wrong; the words to show.
     Failed(Failure),
@@ -139,9 +185,6 @@ impl Events {
 
 /// A platform's print path. Windows slots in here (`docs/decisions.md`).
 pub trait PrintPath {
-    /// The job to prepare before the dialog opens (macOS previews and prints it), or `None`
-    /// when the dialog's settings shape it (Linux prepares after its dialog).
-    fn before_dialog(&self, job: &Job) -> Option<PrintOptions>;
     /// Show the system's print dialog for `job` on the window, from the UI thread, returning at
     /// once; what happens next goes to `events`.
     fn print(&self, job: Job, window: Option<&rune::WindowHandle>, events: Events);
@@ -168,9 +211,6 @@ struct Unsupported;
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 impl PrintPath for Unsupported {
-    fn before_dialog(&self, _: &Job) -> Option<PrintOptions> {
-        None
-    }
     fn print(&self, _: Job, _: Option<&rune::WindowHandle>, _: Events) {}
 }
 
@@ -225,6 +265,7 @@ struct Source {
     title: String,
     current: usize,
     selected: Vec<usize>,
+    sizes: std::sync::Arc<Vec<reader_core::Size>>,
 }
 
 fn source(s: &App) -> Option<Source> {
@@ -232,7 +273,7 @@ fn source(s: &App) -> Option<Source> {
     tab.doc.as_ref()?;
     let doc = tab.edit.editor.as_ref().map(|e| e.doc.clone());
     let selected = if tab.edit.selected.len() > 1 { tab.edit.selected.iter().copied().collect() } else { vec![] };
-    Some(Source { doc, path: tab.path.clone(), title: tab.title.clone(), current: tab.current_page(s.viewport), selected })
+    Some(Source { doc, path: tab.path.clone(), title: tab.title.clone(), current: tab.current_page(s.viewport), selected, sizes: tab.layout.sizes.clone() })
 }
 
 fn open_doc(doc: Option<EditDoc>, path: &Path) -> Result<EditDoc, String> {
@@ -251,19 +292,23 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
     if s.print.busy {
         return;
     }
-    let Some(Source { doc, path, title, current, selected }) = source(s) else { return };
+    let Some(Source { doc, path, title, current, selected, sizes }) = source(s) else { return };
     trace("print asked");
-    let Some(sys) = system() else {
+    if system().is_none() {
         s.print.error = Some(("Printing isn't available on this system yet; use Save as PDF".into(), Instant::now()));
         return;
-    };
+    }
     s.print.busy = true;
     s.print.preparing = Some(Instant::now());
     s.print.error = None;
     let ev = events(s);
     let _ = std::thread::Builder::new().name("print-job".into()).spawn(move || {
+        sweep();
         let t0 = Instant::now();
-        let doc = match open_doc(doc, &path) {
+        // An unedited document is read from a snapshot of its file (macOS), so the job is the
+        // file as it was at ⌘P whatever happens to it later.
+        let snapshot = if doc.is_none() { Snapshot::take(&path) } else { None };
+        let doc = match open_doc(doc, snapshot.as_ref().map_or(path.as_path(), |s| s.path())) {
             Ok(d) => d,
             Err(e) => return ev.send(Event::Failed(Failure::new(format!("Can't print {title}"), e, &path))),
         };
@@ -271,23 +316,45 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
         if permission == PrintPermission::Denied {
             return ev.send(Event::Failed(Failure::new(refused(), "", &path)));
         }
-        trace(&format!("print document open in {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0));
-        let mut job = Job { doc, path, title, current, selected, permission, handoff: None };
-        if let Some(o) = sys.before_dialog(&job) {
-            match prepare(&job.doc, &o) {
-                Ok(h) => job.handoff = Some(h),
-                Err(e) => return ev.send(Event::Failed(Failure::new(format!("Can't print {}", job.title), e, &job.path))),
-            }
-        }
-        ev.send(Event::Ready(Box::new(job)));
+        trace(&format!("print document open in {:.1} ms (snapshot: {})", t0.elapsed().as_secs_f64() * 1000.0, snapshot.is_some()));
+        let check = doc.clone();
+        let rewrite = std::thread::Builder::new()
+            .name("print-check".into())
+            .spawn(move || {
+                let t = Instant::now();
+                let r = reader_ops::print::needs_rewrite(&check);
+                trace(&format!("print check: {} in {:.1} ms", r.unwrap_or("prints as it is"), t.elapsed().as_secs_f64() * 1000.0));
+                r
+            })
+            .ok();
+        ev.send(Event::Ready(Box::new(Job { doc, path, title, current, selected, permission, sizes, snapshot, rewrite })));
     });
 }
 
+/// Remove job files a run that ended before cleaning up left behind (a crash, a kill).
+fn sweep() {
+    let Ok(dir) = std::fs::read_dir(job_dir()) else { return };
+    for e in dir.flatten() {
+        let name = e.file_name();
+        let pid: Option<i32> = name.to_str().and_then(|n| n.split('-').next()).and_then(|p| p.parse().ok());
+        // SAFETY: `kill` with signal 0 only asks whether the process exists.
+        let alive = pid.is_some_and(|p| p == std::process::id() as i32 || unsafe { libc::kill(p, 0) } == 0);
+        if !alive {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+fn job_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("{}-print", crate::brand::BUNDLE_ID))
+}
+
 /// Where a job's print-ready PDF goes: the system's temporary folder (removed after printing).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn job_path() -> PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!("{}-print", crate::brand::BUNDLE_ID));
+    let dir = job_dir();
     let _ = std::fs::create_dir_all(&dir);
     dir.join(format!("{}-{}.pdf", std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
 }
