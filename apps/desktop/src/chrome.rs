@@ -125,15 +125,34 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         })
         .on_reorder(|s: &mut App, r, _| s.move_tab(r.from, r.to))
         .build(k);
-    WindowTitlebar::from_insets(insets)
+    let bar = WindowTitlebar::from_insets(insets)
         .key("tabs")
         // The same height under every frame, so the view below starts where `viewport_in` says.
         .height(TITLEBAR_H)
         .top_padding(row_pad)
         .leading_padding(leading_pad)
-        .fill(c.bg_deep)
-        .tabs(strip)
+        .fill(c.bg_deep);
+    // Off macOS there's no menu bar: OpenCode's menu button at the row's start opens the same
+    // commands (`menu::popup`).
+    let bar = if cfg!(target_os = "macos") { bar } else { bar.leading(menu_button(k)) };
+    bar.tabs(strip).build(k)
+}
+
+/// The titlebar's menu button (Windows, Linux): the menu bar's File, Edit, View and Window as one
+/// pop-up.
+fn menu_button(k: &Kit) -> El {
+    IconButton::new(&ic::MENU)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Large)
+        .help("Menu")
+        .on_press_tx(|_: &mut App, tx: &mut Tx| tx.popup_menu(crate::menu::popup(), "app-menu", |s: &mut App, picked, tx: &mut Tx| {
+            if let Some(id) = picked {
+                crate::menu::pick(s, id, tx);
+            }
+        }))
         .build(k)
+        .key("app-menu")
+        .preserve_focus_on_press(true)
 }
 
 fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
