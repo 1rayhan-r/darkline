@@ -419,6 +419,13 @@ fn with_appearance(d: &mut EditDoc, mut a: Dict, ap: Obj) -> Dict {
     a
 }
 
+/// Add annotation `r` to the end of page `pr`'s list.
+pub(crate) fn append(d: &mut EditDoc, pr: Ref, r: Ref) -> Result<()> {
+    let (holder, mut list) = annots(d, pr);
+    list.push(Obj::Ref(r));
+    set_annots(d, pr, holder, list)
+}
+
 /// Add a markup annotation to page `page` (0-based). Returns it.
 pub fn add(d: &mut EditDoc, page: usize, m: &Markup, id: &str, date: &str) -> Result<Ref> {
     let pr = d.page(page)?;

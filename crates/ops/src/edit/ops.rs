@@ -40,6 +40,10 @@ pub enum Op {
     EditMarkup { page: usize, annot: Ref, markup: super::annots::Markup, date: String },
     /// Remove annotations from pages.
     DeleteAnnots { items: Vec<(usize, Ref)> },
+    /// Put a signature on a page (see [`super::sign`]): `rect` in page space.
+    AddSignature { page: usize, rect: [f64; 4], sig: super::sign::Signature, id: String, date: String },
+    /// Move or resize an annotation (a signature, any stamp): `rect` in page space.
+    SetAnnotRect { page: usize, annot: Ref, rect: [f64; 4], date: String },
     /// Fill form fields (see [`super::forms`]).
     SetFields { values: Vec<(Ref, super::forms::Value)> },
 }
@@ -98,6 +102,8 @@ impl Op {
             Op::EditMarkup { page, annot, markup, date } => super::annots::edit(d, *page, *annot, markup, date).map(|_| OpResult::None),
             Op::DeleteAnnots { items } => super::annots::delete(d, items).map(|_| OpResult::None),
             Op::SetFields { values } => super::forms::set(d, values).map(|_| OpResult::None),
+            Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
+            Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),
             Op::ReplaceImages(list) => {
                 for r in list {
                     let old = d.get_dict(r.image).unwrap_or_default();

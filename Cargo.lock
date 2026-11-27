@@ -3492,6 +3492,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "skrifa 0.49.0",
 ]
 
 [[package]]
