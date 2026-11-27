@@ -220,6 +220,10 @@ class Quiet:
             except FileExistsError:
                 try:
                     owner = json.loads(LOCK.read_text()).get("pid")
+                    if int(owner) == os.getpid():
+                        # Ours (someone restored it under our pid): take it over, never wait on ourselves.
+                        LOCK.unlink(missing_ok=True)
+                        continue
                     os.kill(int(owner), 0)
                     log(f"lock held by pid {owner}; waiting")
                     time.sleep(5)
@@ -244,10 +248,10 @@ class Quiet:
     def release(self):
         if self.enabled and self.since is not None:
             try:
-                if json.loads(LOCK.read_text()).get("pid") == os.getpid():
+                if int(json.loads(LOCK.read_text()).get("pid", -1)) == os.getpid():
                     LOCK.unlink()
                     LAST.write_text(str(time.time()))
-            except (FileNotFoundError, json.JSONDecodeError):
+            except (FileNotFoundError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
                 pass
             self.since = None
 
@@ -1484,19 +1488,23 @@ def suite_gpu_ab(R, docs, a, files):
     age, the pipeline build and the switch to the GPU). The script takes no lock; this suite runs
     it inside a hold of the bench lock."""
     script = Path(os.environ.get("BENCH_GPU_AB", Path.home() / "oss-gpu" / "ab.sh"))
+    # Which build the script runs (its folder's reader-desktop), kept in the case names.
+    build = os.environ.get("BENCH_GPU_AB_LABEL", script.parent.name)
     if not script.exists():
         log(f"gpu_ab: no {script}")
         return
     rows = collections.defaultdict(lambda: collections.defaultdict(list))
     extra = collections.defaultdict(list)
     for i, warm in reps_loop(max(1, a.reps // 9), 0, "gpu_ab"):
-        out = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=1800).stdout
+        # The script takes no lock of its own; BENCH_LOCK_HOLDER tells it (and anyone checking) who holds ours.
+        out = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=1800,
+                             env={**os.environ, "BENCH_LOCK_HOLDER": str(os.getpid())}).stdout
         for line in out.splitlines():
             m = re.match(r"(\S+) (first-run|cached) gpu=(\d): first image ([\d.]*), view sharp ([\d.]*)(.*)", line)
             if not m:
                 continue
             name, label, gpu, fp, vs, rest = m.groups()
-            case = f"{name}:{'gpu' if gpu == '1' else 'cpu'}:{label}"
+            case = f"{name} [{build}]:{'gpu' if gpu == '1' else 'cpu'}:{label}"
             rows[case]["first_image_age_ms"].append(float(fp) if fp else None)
             rows[case]["view_sharp_age_ms"].append(float(vs) if vs else None)
             if rest.strip():
@@ -1641,7 +1649,7 @@ def compare(base_path, new_path, threshold=0.05):
     for r in new["results"]:
         k = (r["suite"], r["case"], r["metric"])
         b = base.get(k)
-        if not b or not b["stats"].get("n") or not r["stats"].get("n") or r["unit"] == "info":
+        if not b or not b["stats"].get("n") or not r["stats"].get("n") or r["unit"] == "info" or r.get("discarded") or b.get("discarded"):
             continue
         bm, nm = b["stats"]["median"], r["stats"]["median"]
         if not bm:

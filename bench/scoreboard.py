@@ -63,6 +63,8 @@ def load(files):
         run = json.loads(Path(f).read_text())
         tag = run.get("tag") or "main"
         for r in run["results"]:
+            if r.get("discarded"):
+                continue
             if r["suite"] in ("readers", "engines", "motion") and (r["stats"].get("n") or r["samples"]):
                 res[(r["suite"], r.get("doc"), r.get("reader"), r["metric"])] = r
             elif r["suite"] == "gpu_ab" and r["stats"].get("n"):
