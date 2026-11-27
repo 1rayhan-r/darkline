@@ -10,7 +10,7 @@ when asked, and falls back to CPU tiles per page and when the GPU path fails.
 
 | Where | How |
 |---|---|
-| Desktop app | `<NAME>_GPU=1 target/release/reader-desktop file.pdf`. Cargo feature `gpu` (default on); `--no-default-features` builds the app without the crate. |
+| Desktop app | On by default (`<NAME>_GPU=0` turns it off). The first run of a build on a machine shows CPU tiles while the GPU pipelines compile in the background, then switches to the GPU once and writes `<cache>/gpu-pipelines`; later runs draw with the GPU from the first frame. Cargo feature `gpu` (default on); `--no-default-features` builds the app without the crate. |
 | Code (CLI, tests, mobile later) | `Gpu::headless()` or the host's device; `PageScene::build(&doc, page, scale)`; `Renderer::render_page(...)` returns a `Bitmap` like `Document::render`, or `Renderer::render` draws placed pages into a wgpu texture. |
 | Benchmarks | `cargo run --release -p reader-render-gpu --example gpu_bench -- fidelity\|zoom ...`; `crates/render-gpu/scripts/fidelity.sh` (corpus sweep), `scripts/pinch.py` (a headless pinch for the app). |
 

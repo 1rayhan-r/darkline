@@ -1,4 +1,8 @@
-//! Optional GPU page drawing (cargo feature `gpu`, switched on with `<NAME>_GPU=1`).
+//! GPU page drawing (cargo feature `gpu`; on unless `<NAME>_GPU=0`).
+//!
+//! The first time a build runs on a machine its GPU pipelines aren't compiled yet: CPU tiles show
+//! while they compile in the background, then pages switch to the GPU once and a marker in the
+//! cache folder says they're compiled. After that the GPU draws from the first frame.
 //!
 //! Pages with a display list are encoded once (`reader-render-gpu`) on background threads and
 //! drawn by the GPU inside Rune's frame, at whatever size they are shown: a pinch redraws them
@@ -34,7 +38,30 @@ mod imp {
     static FAILED: AtomicBool = AtomicBool::new(false);
 
     pub fn enabled() -> bool {
-        std::env::var(brand::env_var("GPU")).is_ok_and(|v| !v.is_empty() && v != "0")
+        std::env::var(brand::env_var("GPU")).map_or(true, |v| v != "0")
+    }
+
+    /// Where the "pipelines compiled" marker lives, and what it says for this build (the
+    /// executable's size and time, so an update counts as not compiled).
+    fn marker() -> Option<(std::path::PathBuf, String)> {
+        let dirs = rune::dirs::AppDirs::new(brand::BUNDLE_ID)?;
+        let meta = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
+        let time = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+        Some((dirs.cache().join("gpu-pipelines"), format!("{} {time}", meta.len())))
+    }
+
+    /// This build's GPU pipelines were compiled on this machine before.
+    fn compiled_before() -> bool {
+        marker().is_some_and(|(path, key)| std::fs::read_to_string(path).is_ok_and(|s| s.split(' ').take(2).eq(key.split(' '))))
+    }
+
+    fn mark_compiled(adapter: &str) {
+        if let Some((path, key)) = marker() {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(path, format!("{key} {adapter}"));
+        }
     }
 
     #[derive(Default)]
@@ -70,6 +97,9 @@ mod imp {
         shared: Arc<(Mutex<State>, Condvar)>,
         landed: Arc<AtomicBool>,
         trace: bool,
+        /// The GPU renderer is (or will be by the first frame) ready to draw pages; until then
+        /// CPU tiles draw them.
+        ready: AtomicBool,
     }
 
     impl Scenes {
@@ -87,7 +117,16 @@ mod imp {
                     .spawn(move || worker(shared, landed, trace))
                     .expect("spawn gpu scene worker");
             }
-            Some(Self { shared, landed, trace })
+            Some(Self { shared, landed, trace, ready: AtomicBool::new(compiled_before()) })
+        }
+
+        /// The renderer finished compiling: pages switch to the GPU.
+        fn set_ready(&self) {
+            self.ready.store(true, Ordering::Release);
+            self.landed.store(true, Ordering::Release);
+            if let Some(w) = self.shared.0.lock().unwrap().waker.clone() {
+                w();
+            }
         }
 
         pub fn set_waker(&self, w: Waker) {
@@ -136,7 +175,7 @@ mod imp {
 
         /// The page's scene, when the GPU draws it.
         pub fn get(&self, doc: u64, page: usize) -> Option<Arc<PageScene>> {
-            if FAILED.load(Ordering::Relaxed) {
+            if FAILED.load(Ordering::Relaxed) || !self.ready.load(Ordering::Acquire) {
                 return None;
             }
             let st = self.shared.0.lock().unwrap();
@@ -149,7 +188,7 @@ mod imp {
         /// Whether the GPU draws this page (or will once its scene lands): the CPU skips its
         /// sharp tiles.
         pub fn draws(&self, doc: u64, page: usize) -> bool {
-            if FAILED.load(Ordering::Relaxed) {
+            if FAILED.load(Ordering::Relaxed) || !self.ready.load(Ordering::Acquire) {
                 return false;
             }
             let st = self.shared.0.lock().unwrap();
@@ -259,32 +298,77 @@ mod imp {
         trace: bool,
         /// Devices lost so far; after the second the GPU path is off.
         losses: u32,
+        /// The pipelines were compiled on this machine before: build the renderer in the frame.
+        compiled: bool,
+        /// A renderer compiling on a background thread, and when it started.
+        pending: Option<(std::sync::mpsc::Receiver<reader_core::Result<(Renderer, Presenter)>>, std::time::Instant)>,
     }
 
     pub fn compositor(trace: bool) -> Compositor {
-        Compositor { trace, ..Default::default() }
+        Compositor { trace, compiled: compiled_before(), ..Default::default() }
+    }
+
+    impl Compositor {
+        fn install(&mut self, gpu: Gpu, built: reader_core::Result<(Renderer, Presenter)>, scenes: Option<&Scenes>) {
+            match built {
+                Ok((renderer, presenter)) => {
+                    if !self.compiled {
+                        mark_compiled(&gpu.adapter);
+                        self.compiled = true;
+                    }
+                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false });
+                    if let Some(s) = scenes {
+                        s.set_ready();
+                    }
+                }
+                Err(e) => {
+                    eprintln!("GPU page renderer unavailable, using the CPU: {e}");
+                    FAILED.store(true, Ordering::Relaxed);
+                    if let Some(s) = scenes {
+                        s.landed.store(true, Ordering::Release);
+                    }
+                }
+            }
+        }
     }
 
     impl rune::Compositor<App> for Compositor {
         fn render(&mut self, f: &mut rune::Frame<'_, App>) {
+            let gpu = || Gpu { device: f.device.clone(), queue: f.queue.clone(), adapter: f.adapter().map(|a| a.get_info().name).unwrap_or_default() };
             if self.key != Some(f.device_key()) && !FAILED.load(Ordering::Relaxed) {
                 self.key = Some(f.device_key());
-                let gpu = Gpu { device: f.device.clone(), queue: f.queue.clone(), adapter: f.adapter().map(|a| a.get_info().name).unwrap_or_default() };
-                let t = std::time::Instant::now();
-                match Renderer::new(&gpu.device) {
-                    Ok(renderer) => {
-                        if self.trace {
-                            eprintln!("trace: gpu: renderer on {} in {:.0} ms", gpu.adapter, t.elapsed().as_secs_f64() * 1e3);
-                        }
-                        let presenter = Presenter::new(&gpu.device);
-                        self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false });
+                self.eng = None;
+                let g = gpu();
+                if self.compiled {
+                    // Compiled before: the system's shader cache makes this quick; draw now.
+                    let t = std::time::Instant::now();
+                    let built = Renderer::new(&g.device).map(|r| (r, Presenter::new(&g.device)));
+                    if self.trace {
+                        eprintln!("trace: gpu: renderer on {} in {:.0} ms", g.adapter, t.elapsed().as_secs_f64() * 1e3);
                     }
-                    Err(e) => {
-                        eprintln!("GPU page renderer unavailable, using the CPU: {e}");
-                        FAILED.store(true, Ordering::Relaxed);
-                    }
+                    self.install(g, built, f.rt.state.gpu.as_ref());
+                } else {
+                    // First run of this build: CPU tiles show while the pipelines compile.
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let device = g.device.clone();
+                    std::thread::Builder::new()
+                        .name("gpu-compile".into())
+                        .spawn(move || {
+                            let _ = tx.send(Renderer::new(&device).map(|r| (r, Presenter::new(&device))));
+                        })
+                        .expect("spawn gpu compile");
+                    self.pending = Some((rx, std::time::Instant::now()));
                 }
                 f.restore_device_callbacks();
+            }
+            if let Some((rx, started)) = &self.pending
+                && let Ok(built) = rx.try_recv()
+            {
+                if self.trace {
+                    eprintln!("trace: {:>7.1} ms gpu: renderer compiled in the background in {:.0} ms; pages switch to the GPU", crate::app::process_ms(), started.elapsed().as_secs_f64() * 1e3);
+                }
+                self.pending = None;
+                self.install(gpu(), built, f.rt.state.gpu.as_ref());
             }
             let Some(eng) = self.eng.as_mut() else {
                 f.draw_ui();
@@ -369,7 +453,7 @@ mod imp {
                     }
                 }
                 if self.trace {
-                    eprintln!("trace: gpu: {} page(s) at {}x{} in {:.1} ms{}", sites.len(), w, h, t.elapsed().as_secs_f64() * 1e3, if new_scene { " (waited)" } else { "" });
+                    eprintln!("trace: {:>7.1} ms gpu: {} page(s) at {}x{} in {:.1} ms{}", crate::app::process_ms(), sites.len(), w, h, t.elapsed().as_secs_f64() * 1e3, if new_scene { " (waited)" } else { "" });
                 }
                 eng.drawn = drawn;
             }
@@ -405,7 +489,8 @@ mod imp {
         }
 
         fn animating(&self) -> bool {
-            self.eng.as_ref().is_some_and(|e| e.unchecked)
+            // Keep frames coming while a frame's report or the background compile is due.
+            self.pending.is_some() || self.eng.as_ref().is_some_and(|e| e.unchecked)
         }
     }
 }

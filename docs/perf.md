@@ -186,7 +186,7 @@ frames over the 8.33 ms budget. Headless frame CPU leaves out GPU upload and pre
 
 ## Optional GPU renderer
 
-`OSSUARY_GPU=1` draws pages with `reader-render-gpu` (vello on wgpu) inside Rune's frame. Numbers
+The GPU draws pages by default (`reader-render-gpu`, vello on Rune's native Metal; `OSSUARY_GPU=0` for CPU tiles). Numbers
 against this CPU path (fidelity, zoom frame times, time to sharp, memory) are in `docs/gpu.md`.
 The CPU numbers above don't change: the GPU path is off by default.
 

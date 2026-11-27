@@ -6,7 +6,8 @@
 set -u
 OUT=$1; GPU=$2; DELAYS=$3; FILE=$4; shift 4
 mkdir -p "$OUT"
-S=$(mktemp -d)
+# DIRS=<dir> keeps the app's config, state and caches across runs (else a fresh folder).
+S=${DIRS:-$(mktemp -d)}
 env RUNE_DIRS_ROOT=$S OSSUARY_GPU=$GPU OSSUARY_TRACE=1 target/release/reader-desktop "$@" "$FILE" > "$OUT/log_gpu$GPU.txt" 2>&1 &
 pid=$!
 t0=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
@@ -23,5 +24,5 @@ for d in $DELAYS; do
   screencapture -x -o -l$id "$OUT/gpu${GPU}_${d}ms.png"
 done
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
-rm -rf "$S"
+[ -z "${DIRS:-}" ] && rm -rf "$S"
 echo "window $id, shots: $(ls $OUT | grep -c "gpu${GPU}_")"
