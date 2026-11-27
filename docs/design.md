@@ -100,13 +100,16 @@ keeps reading the default: nothing about editing shows until it's asked for.
   Insert from File…, Extract….
 - **Markup is a mode.** A Markup button (the theme's pencil, ⇧⌘A as in Preview) in the toolbar's
   trailing group, before Find, opens a second 40 pt row under the toolbar: the tools as ghost
-  icon buttons (Select, Highlight, Underline, Strike-through, Note, Ink, Shapes, Redact), the
-  colour, then Undo and Redo at its end. The button again, or Esc with no tool in use, closes
-  it. The row belongs to the frame, so if the mode survives a restart, `chrome::viewport_in`
+  icon buttons (Select, Highlight, Underline, Strike-through, Note, Ink, Rectangle, Arrow,
+  Redact; two shapes need no popover of their own), the colour, then Undo and Redo at its end.
+  The button again, or Esc with no tool in use, closes it. Over the pages, the text tools keep
+  the text cursor, the drawing tools (Note, Ink, Rectangle, Arrow, Redact) show
+  `Cursor::Crosshair`, and Select the arrow. The row belongs to the frame, so if the mode survives a restart, `chrome::viewport_in`
   must count it.
 - **Colours.** Annotations sit on paper, so they take the theme's light scales in both modes:
   yellow `solaris`, green `apple`, blue `blue`, purple `lilac`, red `ember`, black `ink`. Highlights
-  are step 9 at 40% (as search hits), underline, strike-through, ink and shapes step 11, opaque.
+  are step 9 at 40% (as search hits), underline, strike-through, ink and shapes step 11, opaque;
+  a note's icon is filled with step 9 (step 11's yellow is a dark brown).
   The colour is a swatch that opens a rune-kit `Popover` of the six; the last one used stays.
 - **Edited tabs:** `TabItemStatus::Unread` with `TabWords { unread: "Edited", .. }`: rune-kit
   draws its dot by the close button and says "Edited" to assistive tech. The window title gains
@@ -123,8 +126,9 @@ keeps reading the default: nothing about editing shows until it's asked for.
   Page, Insert from File… and Extract Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All `keys_first`.
 - **Where it plugs in:** `chrome.rs` and `viewer.rs` are the design branch's. The editor adds
   its button to `chrome::toolbar`'s trailing group, its row to `chrome::frame` under the
-  toolbar and the switch to `chrome::sidebar`, each a call into `edit::`, and keeps everything
-  else in its own module, so the branches meet in those few lines.
+  toolbar and the switch to `chrome::sidebar`; in `viewer.rs` the page's drag, its overlay of
+  annotations and the cursor over the pages each call into `edit::markup`. Everything else
+  stays in its own module, so the branches meet in those few lines.
 
 ## Menus and context menus
 
