@@ -167,7 +167,7 @@ fn pan_drag(s: &mut App, d: &Drag, button: PointerButton, tx: &mut rune::Tx) -> 
         return true;
     }
     let Some(from) = s.panning else { return false };
-    let moved = s.pan(from[0] - d.x, from[1] - d.y, false);
+    let moved = s.pan(from[0] - d.x, from[1] - d.y);
     if d.phase == Phase::Up {
         s.panning = None;
     } else {
@@ -248,13 +248,10 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
                 return true;
             }
             // Shift turns a mouse wheel sideways (macOS has already made it dx itself); a tilt or
-            // horizontal wheel and a trackpad bring dx. A trackpad pulls past the ends and springs
-            // back when the fingers lift or the coast ends.
+            // horizontal wheel and a trackpad bring dx. A trackpad's gestures go as `Tab::wheel`
+            // has them; a mouse wheel stops at the ends.
             let (dx, dy) = if e.mods.shift && e.dx == 0.0 { (e.dy, 0.0) } else { (e.dx, e.dy) };
-            let moved = s.pan(-dx, -dy, e.precise && !e.notch && !e.touch);
-            if e.phase == GesturePhase::Ended {
-                s.settle();
-            }
+            let moved = if e.precise && !e.notch && !e.touch { s.wheel(&e, -dx, -dy) } else { s.pan(-dx, -dy) };
             if !moved {
                 tx.live_only();
             }
@@ -294,8 +291,8 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     body = body.cursor(cursor);
     let l = &tab.layout;
     // The offset lands at once (`Live::snap`) but for a trackpad's pull past the ends, which
-    // springs back on the render thread (`Tab::settle`).
-    world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(tab.offset.smooth(Spring::new(0.4, 0.0))).live_scale(&tab.scale);
+    // springs back on the render thread (`Tab::wheel`).
+    world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(tab.offset.smooth(crate::tab::RETURN)).live_scale(&tab.scale);
     let vis = l.range(tab.scroll[1] - 1.0, tab.scroll[1] + app.viewport[1] / tab.pinch.min(1.0) + 1.0);
     for i in vis {
         world = world.child(page(app, tab, i, k));

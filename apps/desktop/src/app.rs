@@ -355,7 +355,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     }
     // A wheel zoom (no gesture end) settles after a short pause.
     if let Some(tab) = s.tabs.get(s.active)
-        && let Some(at) = tab.pinch_at
+        && let Some((at, _)) = tab.pinch_at
     {
         if at.elapsed() > Duration::from_millis(160) {
             s.commit_pinch();
@@ -485,7 +485,7 @@ impl App {
                 let anchor: Vec<usize> = tab.restore.map(|r| r.page).into_iter().collect();
                 let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
                 tab.doc = Some(doc);
-                tab.layout = Layout::new(sizes, 1.0, viewport[0].max(1.0), scale);
+                tab.layout = Layout::new(sizes, 1.0, [viewport[0].max(1.0), viewport[1]], scale);
                 if viewport[0] > 0.0 {
                     Self::place(tab, viewport, scale);
                 }
@@ -668,16 +668,31 @@ impl App {
     // ---- Camera commands ----
 
     pub fn scroll_by(&mut self, dx: f32, dy: f32) -> bool {
-        self.pan(dx, dy, false)
+        self.pan(dx, dy)
     }
 
-    /// Scroll by (dx, dy) content points; a trackpad (`elastic`) pulls past the ends against a
-    /// rubber band. The overlay scroll bars show while it moves. True when the pages in view
+    /// Scroll by (dx, dy) content points, stopping at the ends. True when the pages in view
     /// changed (the view rebuilds), false when only the live offset moved.
-    pub fn pan(&mut self, dx: f32, dy: f32, elastic: bool) -> bool {
+    pub fn pan(&mut self, dx: f32, dy: f32) -> bool {
         let (viewport, scale) = (self.viewport, self.scale);
         let Some(tab) = self.tab_mut() else { return false };
-        tab.pan([dx, dy], elastic, viewport, scale);
+        tab.pan([dx, dy], false, viewport, scale);
+        self.panned()
+    }
+
+    /// A trackpad's scroll by (dx, dy) content points, as `Tab::wheel` takes it; true as for
+    /// `pan`.
+    pub fn wheel(&mut self, e: &rune::WheelEvent, dx: f32, dy: f32) -> bool {
+        let (viewport, scale) = (self.viewport, self.scale);
+        let Some(tab) = self.tab_mut() else { return false };
+        tab.wheel(e, [dx, dy], viewport, scale);
+        self.panned()
+    }
+
+    /// After a scroll: the overlay scroll bars show, and the view follows the pages in view.
+    fn panned(&mut self) -> bool {
+        let (viewport, scale) = (self.viewport, self.scale);
+        let Some(tab) = self.tab_mut() else { return false };
         if rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay()) {
             tab.bars_shown.pulse(1.0, 0.0, Duration::from_millis(800));
         }
@@ -688,14 +703,6 @@ impl App {
             true
         } else {
             false
-        }
-    }
-
-    /// A trackpad's pull past the ends springs back.
-    pub fn settle(&mut self) {
-        let viewport = self.viewport;
-        if let Some(tab) = self.tab_mut() {
-            tab.settle(viewport);
         }
     }
 
@@ -735,6 +742,7 @@ impl App {
 
     /// A pinch step about `p` (view points): only the live camera moves.
     pub fn pinch(&mut self, delta: f32, p: [f32; 2]) {
+        let (viewport, scale) = (self.viewport, self.scale);
         let Some(tab) = self.tab_mut() else { return };
         if tab.layout.len() == 0 {
             return;
@@ -745,30 +753,29 @@ impl App {
         let off = tab.offset.get();
         let w = [(p[0] - off[0]) / f0, (p[1] - off[1]) / f0];
         tab.pinch = f1;
-        tab.offset.snap([p[0] - f1 * w[0], p[1] - f1 * w[1]]);
+        // Drawn where it would land if it ended now (`Tab::pinched`), so the ends and the
+        // centring hold it during the pinch rather than move it when it ends.
+        let free = [p[0] - f1 * w[0], p[1] - f1 * w[1]];
+        let (_, _, at) = tab.pinched(f1, free, p, viewport, scale);
+        tab.offset.snap([free[0] + at[0] - p[0], free[1] + at[1] - p[1]]);
         tab.scale.set(f1);
-        tab.pinch_at = Some(Instant::now());
+        tab.pinch_at = Some((Instant::now(), p));
     }
 
-    /// The pinch ended: lay out at the new zoom, keeping what's under the view's middle.
+    /// The pinch ended: lay out at the new zoom, keeping what's under the fingers.
     pub fn commit_pinch(&mut self) {
         let (viewport, scale) = (self.viewport, self.scale);
         let Some(tab) = self.tab_mut() else { return };
-        tab.pinch_at = None;
+        let anchor = tab.pinch_at.take().map_or([viewport[0] * 0.5, viewport[1] * 0.5], |(_, p)| p);
         if (tab.pinch - 1.0).abs() < 1e-4 {
             return;
         }
-        let f = tab.pinch;
-        let off = tab.offset.get();
-        let c = [viewport[0] * 0.5, viewport[1] * 0.5];
-        // The content point under the middle, in unpinched content coordinates.
-        let wx = (c[0] - off[0]) / f;
-        let wy = (c[1] - off[1]) / f + tab.origin_y;
-        tab.scroll = [wx - c[0], wy - c[1]];
+        let (layout, scroll, _) = tab.pinched(tab.pinch, tab.offset.get(), anchor, viewport, scale);
+        let z = layout.zoom;
+        tab.layout = layout;
+        tab.scroll = scroll;
         tab.fit = Fit::None;
-        let z = tab.layout.zoom * f;
-        tab.pinch = 1.0;
-        tab.zoom_to(z, c, viewport, scale);
+        tab.apply_scroll(viewport, scale);
         if self.trace {
             eprintln!("trace: {:>7.1} ms zoom committed at {:.0}%", process_ms(), z * 100.0);
         }

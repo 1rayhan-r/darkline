@@ -2,11 +2,37 @@
 
 use crate::layout::{GAP, Layout, MAX_ZOOM, MIN_ZOOM};
 use reader_core::{CancelToken, Document, FindProgress, PageMatches, Point, SearchHit, Selection};
-use rune::Live;
+use rune::{GesturePhase, Live, Spring, WheelEvent};
 use std::path::PathBuf;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// The spring a pull past the ends returns on (the view's offset binding).
+pub const RETURN: Spring = Spring::new(0.4, 0.0);
+/// Points of pull that show nothing, so stray motion doesn't start a stretch (WebKit's).
+const SLACK: f32 = 10.0;
+/// A coast that reaches an end overshoots by this many of its last deltas (before the rubber
+/// band), held this long before it returns.
+const BOUNCE: f32 = 6.0;
+const BOUNCE_HOLD: Duration = Duration::from_millis(50);
+/// A pause that ends a gesture from a device without phases (most trackpads off macOS).
+const IDLE: Duration = Duration::from_millis(100);
+
+/// Where a trackpad gesture is (`Tab::wheel`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Gesture {
+    #[default]
+    Idle,
+    /// The fingers are down: the axes the gesture moves (x, y), None until its first delta
+    /// picks them, and for a device without phases when its last delta came.
+    Fingers { axes: Option<[bool; 2]>, unphased: Option<Instant> },
+    /// The coast after the fingers lifted, on their axes.
+    Momentum { axes: Option<[bool; 2]> },
+    /// A pull returning (`RETURN`) from the offset it was drawn at since `at`; what is left
+    /// of the gesture's coast is dropped.
+    Return { from: [f32; 2], at: Instant },
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fit {
@@ -152,7 +178,7 @@ pub struct VisKey {
 /// The layout and scroll a freshly opened document starts at: a saved position, or the top at
 /// the fit zoom.
 pub fn initial_view(sizes: std::sync::Arc<Vec<reader_core::Size>>, fit: Fit, restore: Option<Restore>, viewport: [f32; 2], scale: f32) -> (Layout, [f32; 2]) {
-    let probe = Layout::new(sizes.clone(), 1.0, viewport[0], scale);
+    let probe = Layout::new(sizes.clone(), 1.0, viewport, scale);
     let m = probe.max_page_size();
     let fit_zoom = |fit: Fit| {
         let zw = (viewport[0] - 2.0 * GAP) / m.w.max(1.0);
@@ -166,7 +192,7 @@ pub fn initial_view(sizes: std::sync::Arc<Vec<reader_core::Size>>, fit: Fit, res
         Some(r) if fit == Fit::None => r.zoom,
         _ => fit_zoom(fit),
     };
-    let layout = Layout::new(sizes, zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport[0], scale);
+    let layout = Layout::new(sizes, zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale);
     let mut scroll = [0.0, 0.0];
     if let Some(r) = restore
         && r.page < layout.len()
@@ -178,6 +204,23 @@ pub fn initial_view(sizes: std::sync::Arc<Vec<reader_core::Size>>, fit: Fit, res
     let maxy = (layout.height - viewport[1]).max(0.0);
     scroll[1] = ((scroll[1].clamp(0.0, maxy)) * scale).round() / scale;
     (layout, scroll)
+}
+
+/// How far a pull of `over` points past an end shows: UIScrollView's curve, giving less the
+/// further it's pulled and never past `size`, after `SLACK`.
+fn band(over: f32, size: f32) -> f32 {
+    let o = (over.abs() - SLACK).max(0.0);
+    if o == 0.0 || size <= 0.0 { 0.0 } else { over.signum() * (1.0 - 1.0 / (o * 0.55 / size + 1.0)) * size }
+}
+
+/// The pull that shows as `b` (`band`'s inverse).
+fn unband(b: f32, size: f32) -> f32 {
+    // Under a tenth of a point is a return that has come to rest.
+    if b.abs() < 0.1 || size <= 0.0 {
+        return 0.0;
+    }
+    let s = b.abs().min(size * 0.99);
+    b.signum() * (s * size / ((size - s) * 0.55) + SLACK)
 }
 
 pub struct Tab {
@@ -192,15 +235,17 @@ pub struct Tab {
     pub scroll: [f32; 2],
     /// Content y the world element is placed from, so coordinates stay small in long files.
     pub origin_y: f32,
-    /// Extra scale while a pinch is in progress (1 at rest), and when it last moved.
+    /// Extra scale while a pinch is in progress (1 at rest), and when it last moved and where
+    /// the fingers were.
     pub pinch: f32,
-    pub pinch_at: Option<Instant>,
+    pub pinch_at: Option<(Instant, [f32; 2])>,
     pub offset: Live<[f32; 2]>,
     pub scale: Live<f32>,
     /// How far a trackpad has pulled the view past the content's ends, in points before the
     /// rubber band's resistance: positive past the end, negative before the start. Only the
     /// live offset shows it; `scroll` stays inside the content.
     pub over: [f32; 2],
+    pub gesture: Gesture,
     /// The overlay scroll bars' thumbs (vertical, horizontal) in the viewer's points, and how
     /// much they show.
     pub bars: [Live<[f32; 4]>; 2],
@@ -235,6 +280,7 @@ impl Tab {
             offset: Live::new([0.0, 0.0]),
             scale: Live::new(1.0),
             over: [0.0, 0.0],
+            gesture: Gesture::Idle,
             bars: [Live::new([0.0; 4]), Live::new([0.0; 4])],
             bars_shown: Live::new(0.0),
             selection: None,
@@ -274,12 +320,12 @@ impl Tab {
     pub fn set_sizes(&mut self, sizes: std::sync::Arc<Vec<reader_core::Size>>, viewport: [f32; 2], scale: f32) {
         if sizes.len() != self.layout.len() && self.layout.len() != 0 {
             // The tree had fewer pages than its count promised: start from the top.
-            self.layout = Layout::new(sizes, self.layout.zoom.max(MIN_ZOOM), viewport[0].max(1.0), scale);
+            self.layout = Layout::new(sizes, self.layout.zoom.max(MIN_ZOOM), [viewport[0].max(1.0), viewport[1]], scale);
             self.apply_scroll(viewport, scale);
             return;
         }
         if !self.placed {
-            self.layout = Layout::new(sizes, 1.0, viewport[0].max(1.0), scale);
+            self.layout = Layout::new(sizes, 1.0, [viewport[0].max(1.0), viewport[1]], scale);
             return;
         }
         let l = &self.layout;
@@ -287,12 +333,12 @@ impl Tab {
         let p = l.tops.partition_point(|t| *t <= y).saturating_sub(1).min(l.len().saturating_sub(1));
         let frac = (y - l.tops[p]) / (l.sizes[p].h * l.zoom + GAP);
         let zoom = l.zoom;
-        self.layout = Layout::new(sizes, zoom, viewport[0], scale);
+        self.layout = Layout::new(sizes, zoom, viewport, scale);
         if let Some(z) = self.fit_zoom(self.fit, viewport)
             && self.fit != Fit::None
             && (z - zoom).abs() > 1e-4
         {
-            self.layout = Layout::new(self.layout.sizes.clone(), z, viewport[0], scale);
+            self.layout = Layout::new(self.layout.sizes.clone(), z, viewport, scale);
         }
         let l = &self.layout;
         self.scroll[1] = l.tops[p] + frac * (l.sizes[p].h * l.zoom + GAP);
@@ -309,18 +355,123 @@ impl Tab {
             self.scroll[0] = 0.0;
         }
         // `snap`: the view binds the offset with a spring for the rubber band's return, which
-        // nothing else should wait on.
-        self.offset.snap(self.shown_offset(viewport));
+        // nothing else should wait on. Only when it moved: a snap cuts that return short.
+        let to = self.shown_offset(viewport);
+        if self.offset.get() != to {
+            self.offset.snap(to);
+        }
         self.scale.set(1.0);
         self.pinch = 1.0;
         self.place_bars(viewport);
     }
 
-    /// The world's offset: the scroll, and any pull past the ends through the rubber band
-    /// (UIScrollView's curve: it gives less the further it's pulled, never past the viewport).
+    /// The world's offset: the scroll, and any pull past the ends through the rubber band.
     fn shown_offset(&self, viewport: [f32; 2]) -> [f32; 2] {
-        let band = |over: f32, size: f32| if over == 0.0 || size <= 0.0 { 0.0 } else { over.signum() * (1.0 - 1.0 / (over.abs() * 0.55 / size + 1.0)) * size };
         [-self.scroll[0] - band(self.over[0], viewport[0]), -(self.scroll[1] - self.origin_y) - band(self.over[1], viewport[1])]
+    }
+
+    /// A trackpad's scroll by `d` content points. A gesture moves one axis, picked by its first
+    /// delta and kept by its coast, as AppKit's predominant-axis scrolling does. On macOS the
+    /// fingers pull past the ends, and lifting them springs the pull back and drops the coast; a
+    /// coast that reaches an end bounces once and stops there. Elsewhere the ends stop it.
+    pub fn wheel(&mut self, e: &WheelEvent, d: [f32; 2], viewport: [f32; 2], scale: f32) {
+        let now = Instant::now();
+        if e.momentum {
+            match self.gesture {
+                Gesture::Return { .. } => return,
+                Gesture::Fingers { axes, .. } | Gesture::Momentum { axes } => self.gesture = Gesture::Momentum { axes },
+                Gesture::Idle => self.gesture = Gesture::Momentum { axes: None },
+            }
+        } else if e.phase == GesturePhase::Began {
+            self.catch(viewport, now);
+            self.gesture = Gesture::Fingers { axes: None, unphased: None };
+        } else if match self.gesture {
+            Gesture::Fingers { unphased: Some(at), .. } => now - at > IDLE,
+            Gesture::Fingers { unphased: None, .. } => false,
+            _ => e.phase == GesturePhase::Moved,
+        } {
+            // Without phases, a pause starts the next gesture.
+            self.gesture = Gesture::Fingers { axes: None, unphased: Some(now) };
+        }
+        let (axes, fingers) = match &mut self.gesture {
+            Gesture::Fingers { axes, unphased } => {
+                let phased = unphased.is_none();
+                if let Some(at) = unphased {
+                    *at = now;
+                }
+                (axes, phased)
+            }
+            Gesture::Momentum { axes } => (axes, false),
+            _ => return,
+        };
+        let max = [(self.layout.width - viewport[0]).max(0.0), (self.layout.height - viewport[1]).max(0.0)];
+        if axes.is_none() && d != [0.0, 0.0] {
+            // The axis that scrolls when only one does (Rune's own lock), else the predominant
+            // one, vertical on a tie.
+            let scrolls = [max[0] > 0.0, max[1] > 0.0];
+            *axes = Some(if scrolls[0] != scrolls[1] { scrolls } else { [d[0].abs() > d[1].abs(), d[1].abs() >= d[0].abs()] });
+        }
+        let axes = *axes;
+        let [x, y] = axes.unwrap_or([true, true]);
+        let d = [if x { d[0] } else { 0.0 }, if y { d[1] } else { 0.0 }];
+        let mac = cfg!(target_os = "macos");
+        let from = self.scroll;
+        self.pan(d, mac && fingers, viewport, scale);
+        if e.momentum
+            && mac
+            && let Some(a) = (0..2).find(|&a| max[a] > 0.0 && d[a] != 0.0 && from[a] + d[a] != (from[a] + d[a]).clamp(0.0, max[a]))
+        {
+            self.bounce(a, d[a], viewport, now);
+        }
+        if e.phase == GesturePhase::Ended && e.momentum && matches!(self.gesture, Gesture::Momentum { .. }) {
+            self.gesture = Gesture::Idle;
+        } else if e.phase == GesturePhase::Ended && fingers {
+            if self.over != [0.0, 0.0] {
+                let from = self.shown_offset(viewport);
+                self.settle(viewport);
+                self.gesture = Gesture::Return { from, at: now };
+            } else {
+                self.gesture = Gesture::Momentum { axes };
+            }
+        }
+    }
+
+    /// A new touch while a pull returns takes it from where it's drawn now, so nothing jumps.
+    fn catch(&mut self, viewport: [f32; 2], now: Instant) {
+        if let Gesture::Return { from, at } = self.gesture {
+            let t = now.saturating_duration_since(at).as_secs_f32();
+            self.over = [0.0, 0.0];
+            let rest = self.shown_offset(viewport);
+            for a in 0..2 {
+                self.over[a] = unband(rest[a] - RETURN.sample(from[a], 0.0, rest[a], t).0, viewport[a]);
+            }
+        }
+    }
+
+    /// A coast reached an end on axis `a` moving `d` a step: overshoot it as fast as it came
+    /// and return; the rest of the coast is dropped.
+    fn bounce(&mut self, a: usize, d: f32, viewport: [f32; 2], now: Instant) {
+        let rest = self.shown_offset(viewport);
+        let mut peak = rest;
+        peak[a] -= band(d.signum() * (SLACK + d.abs() * BOUNCE), viewport[a]);
+        self.offset.pulse(peak, rest, BOUNCE_HOLD);
+        let top = RETURN.sample(rest[a], 0.0, peak[a], BOUNCE_HOLD.as_secs_f32()).0;
+        let mut from = rest;
+        from[a] = top;
+        self.gesture = Gesture::Return { from, at: now + BOUNCE_HOLD };
+    }
+
+    /// Where a pinch by `f`, drawn at offset `off`, lands when it ends: the layout at its zoom,
+    /// the scroll that keeps the content point under `anchor` there as far as the ends and the
+    /// centring allow, and where in the view that point then is.
+    pub fn pinched(&self, f: f32, off: [f32; 2], anchor: [f32; 2], viewport: [f32; 2], scale: f32) -> (Layout, [f32; 2], [f32; 2]) {
+        let w = Point::new((anchor[0] - off[0]) / f, (anchor[1] - off[1]) / f + self.origin_y);
+        let (page, pt) = self.layout.to_page(w);
+        let layout = Layout::new(self.layout.sizes.clone(), (self.layout.zoom * f).clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale);
+        let nw = layout.to_view(page, pt);
+        let max = [(layout.width - viewport[0]).max(0.0), (layout.height - viewport[1]).max(0.0)];
+        let scroll = [(nw.x - anchor[0]).clamp(0.0, max[0]), (nw.y - anchor[1]).clamp(0.0, max[1])];
+        (layout, scroll, [nw.x - scroll[0], nw.y - scroll[1]])
     }
 
     /// Scroll by `d` content points on both axes. A trackpad's pan (`elastic`) pulls past the
@@ -346,9 +497,9 @@ impl Tab {
         self.apply_scroll(viewport, scale);
     }
 
-    /// The fingers lifted or the coast ended: a pull springs back (the view's spring on the
-    /// offset, so the render thread runs it).
-    pub fn settle(&mut self, viewport: [f32; 2]) {
+    /// The fingers lifted: a pull springs back (the view's spring on the offset, so the render
+    /// thread runs it).
+    fn settle(&mut self, viewport: [f32; 2]) {
         if self.over != [0.0, 0.0] {
             self.over = [0.0, 0.0];
             self.offset.set(self.shown_offset(viewport));
@@ -390,7 +541,7 @@ impl Tab {
         }
         let w = Point::new(self.scroll[0] + anchor[0], self.scroll[1] + anchor[1]);
         let (page, pt) = self.layout.to_page(w);
-        self.layout = Layout::new(self.layout.sizes.clone(), zoom, viewport[0], scale);
+        self.layout = Layout::new(self.layout.sizes.clone(), zoom, viewport, scale);
         let nw = self.layout.to_view(page, pt);
         self.scroll = [nw.x - anchor[0], nw.y - anchor[1]];
         self.apply_scroll(viewport, scale);
