@@ -259,6 +259,9 @@ pub fn plan(d: &EditDoc) -> Result<Plan> {
                 pd.set(key, v);
             }
         }
+        if !pd.has(b"Resources") {
+            pd.set("Resources", Obj::Dict(Dict::new()));
+        }
         let rot = d.inherited(src_page, b"Rotate").and_then(|r| d.resolve(&r).as_f64()).unwrap_or(0.0) as i32 + p.rotate;
         pd.remove(b"Rotate");
         if rot.rem_euclid(360) != 0 {

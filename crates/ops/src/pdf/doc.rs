@@ -339,6 +339,38 @@ impl EditDoc {
         None
     }
 
+    /// Whether source 0's catalog and page tree, read as stored, give the pages the parser found
+    /// (a damaged file's tree may be cyclic, hold non-pages or be missing; the parser recovers
+    /// the pages anyway, and a rewrite must then build a fresh tree). Reads only page-tree nodes.
+    pub fn page_tree_sound(&self) -> bool {
+        let Some(s) = self.sources.first() else { return true };
+        let root = s.root();
+        if self.key(root, b"Type").and_then(|t| t.as_name().map(|n| n == b"Catalog")) != Some(true) {
+            return false;
+        }
+        let Some(top) = self.key(root, b"Pages").and_then(|p| p.as_ref()) else { return false };
+        let mut leaves = Vec::with_capacity(s.page_refs().len());
+        let mut seen = HashSet::new();
+        let mut stack = vec![top];
+        while let Some(n) = stack.pop() {
+            if !seen.insert(n) || seen.len() > 4 * s.page_refs().len() + 64 {
+                return false;
+            }
+            match self.key(n, b"Type").and_then(|t| t.as_name().map(|x| x.to_vec())).as_deref() {
+                Some(b"Page") => leaves.push(n),
+                Some(b"Pages") => {
+                    let Some(Obj::Array(kids)) = self.key(n, b"Kids").map(|k| self.resolve(&k)) else { return false };
+                    for k in kids.iter().rev() {
+                        let Some(r) = k.as_ref() else { return false };
+                        stack.push(r);
+                    }
+                }
+                _ => return false,
+            }
+        }
+        leaves == s.page_refs()
+    }
+
     /// Signature fields that carry a value.
     pub fn signatures(&self) -> usize {
         let Some(cat) = self.catalog() else { return 0 };
@@ -574,7 +606,8 @@ impl EditDoc {
     fn write_full(&self, w: impl Write, o: &SaveOptions, report: &mut SaveReport) -> Result<u64> {
         let io = |e: std::io::Error| Error::new(ErrorKind::Io, e.to_string());
         // The page list changed: a save-time overlay holds the new catalog and page tree.
-        let plan = if self.st.pages.is_some() || self.sources.len() > 1 { Some(crate::edit::assemble::plan(self)?) } else { None };
+        // A new page list, or a damaged page tree: a save-time overlay with a fresh catalog and tree.
+        let plan = if self.st.pages.is_some() || self.sources.len() > 1 || !self.page_tree_sound() { Some(crate::edit::assemble::plan(self)?) } else { None };
         if let Some(p) = &plan {
             report.warnings = p.warnings.clone();
         }

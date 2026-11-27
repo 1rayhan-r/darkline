@@ -440,6 +440,13 @@ fn corpus_smoke() {
         assert_eq!(json(&["forms", s(&mm)])["count"].as_u64().unwrap(), 2 * n);
         qpdf_check(s(&mm));
     }
+    // A damaged page tree (cyclic) is rebuilt on rewrite: the output is sound.
+    let cyclic = corpus.join("bench/broken/cyclic_page_tree.pdf");
+    if cyclic.exists() {
+        let out = d.join("cyclic.pdf");
+        ok(&["rotate", s(&cyclic), "-o", s(&out)]);
+        qpdf_check(s(&out));
+    }
     // Broken files fail cleanly (no panics, a known exit status).
     let broken = corpus.join("bench/broken");
     if let Ok(rd) = std::fs::read_dir(&broken) {
