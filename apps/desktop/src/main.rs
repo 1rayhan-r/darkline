@@ -4,7 +4,6 @@ mod app;
 mod boot;
 mod brand;
 mod chrome;
-mod gpu;
 mod keys;
 mod launch;
 mod layout;
@@ -54,13 +53,7 @@ fn main() {
     rune::set_app_id(brand::BUNDLE_ID);
     // The GPU device and pipelines are made on a thread while AppKit starts.
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
-        // The GPU page renderer dispatches compute indirectly, which Rune's native Metal backend
-        // doesn't do: with it on, Rune draws through wgpu (gpu.rs).
-        if gpu::enabled() {
-            rune::prewarm_gpu_on(rune::GpuBackend::Wgpu);
-        } else {
-            rune::prewarm_gpu();
-        }
+        rune::prewarm_gpu();
     }
     // Open the document the first frame shows before Rune starts (not for headless runs).
     if !rune::is_headless() && std::env::var_os(brand::env_var("NO_BOOT")).is_none() {
@@ -73,15 +66,7 @@ fn main() {
         min_size: Some((480.0, 360.0)),
         ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
     };
-    let app = rune::App::new(spec);
-    // GPU pages draw in Rune's frame through a compositor; without one the frame is Rune's own.
-    #[cfg(feature = "gpu")]
-    let app = if gpu::enabled() {
-        app.gpu_backend(rune::GpuBackend::Wgpu).compositor(gpu::compositor(std::env::var_os(brand::env_var("TRACE")).is_some()))
-    } else {
-        app
-    };
-    app
+    rune::App::new(spec)
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
                 s.open_path(f.clone());

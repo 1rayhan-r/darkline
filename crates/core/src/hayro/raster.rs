@@ -101,8 +101,6 @@ struct ListKey {
     page: usize,
     scale: u32,
     annotations: bool,
-    /// Glyphs as outlines (lists for other rasterisers, `crate::display`).
-    vector: bool,
 }
 
 type ListCell = Arc<OnceLock<Option<Arc<DisplayList>>>>;
@@ -172,27 +170,7 @@ pub(crate) fn forget_lists(doc: u64) {
 }
 
 fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings) -> Source {
-    list_source(b, req, settings, false)
-}
-
-/// A page's list for another rasteriser (`crate::display`), from the same cache. Exact
-/// scale only: the caller decides what to draw meanwhile.
-pub(crate) fn page_list(b: &HayroBackend, page: usize, scale: f32, opts: crate::display::ListOptions) -> Option<Arc<DisplayList>> {
-    let mut settings = b.settings.clone();
-    if !opts.annotations {
-        settings.render_content.remove(hayro_interpret::RenderContent::ANNOTATIONS);
-    }
-    let mut req = RenderRequest::page(page, scale);
-    req.annotations = opts.annotations;
-    req.provisional_ok = false;
-    match list_source(b, &req, &settings, opts.vector_glyphs) {
-        Source::Exact(l) => Some(l),
-        _ => None,
-    }
-}
-
-fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings, vector: bool) -> Source {
-    let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, vector };
+    let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations };
     let cell = {
         let mut l = lists().lock().unwrap();
         l.tick += 1;
@@ -206,7 +184,7 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
             let nearest = l
                 .map
                 .iter()
-                .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && k.vector == key.vector && **k != key)
+                .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && **k != key)
                 .filter_map(|(k, e)| e.cell.get().and_then(|v| v.clone()).map(|list| (f32::from_bits(k.scale), list)))
                 .min_by(|a, b| (a.0 / req.scale).ln().abs().total_cmp(&(b.0 / req.scale).ln().abs()));
             if let Some((scale, list)) = nearest {
@@ -220,7 +198,7 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
     let list = cell
         .get_or_init(|| {
             built = true;
-            record(b, req, settings, vector).map(Arc::new)
+            record(b, req, settings).map(Arc::new)
         })
         .clone();
     if built {
@@ -244,7 +222,7 @@ fn page_transform(page: &hayro_interpret::hayro_syntax::page::Page<'_>, scale: f
     Affine::scale(scale) * page.initial_transform(true).to_kurbo()
 }
 
-fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings, vector: bool) -> Option<DisplayList> {
+fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings) -> Option<DisplayList> {
     let size = crate::backend::Backend::page_size(b, req.page).ok()?;
     let (w, h) = RenderRequest::full_pixels(size, req.scale);
     if w > u16::MAX as u32 || h > u16::MAX as u32 {
@@ -255,8 +233,7 @@ fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::Int
     let done = guarded(b, || {
         with_cache(b, |pdf, cache| {
             let page = &pdf.pages()[req.page];
-            let render_settings = RenderSettings { glyph_caching: !vector, ..RenderSettings::default() };
-            render_into(page, cache, settings, &render_settings, &mut rec, page_transform(page, req.scale as f64), guard.clone());
+            render_into(page, cache, settings, &RenderSettings::default(), &mut rec, page_transform(page, req.scale as f64), guard.clone());
         })
     });
     budget_debug("record", req.page, &guard);

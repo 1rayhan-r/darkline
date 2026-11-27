@@ -85,11 +85,6 @@ pub trait Backend: Send + Sync {
     fn bytes(&self) -> Option<&[u8]> {
         None
     }
-    /// The page's display list at `scale`, for a rasteriser outside the core
-    /// (`crate::display`). `None` when the engine has none or the page can't be recorded.
-    fn display_list(&self, _page: usize, _scale: f32, _opts: crate::display::ListOptions) -> Option<crate::display::PageList> {
-        None
-    }
 }
 
 /// The pixel half of an engine: rasterise a page region on the CPU.

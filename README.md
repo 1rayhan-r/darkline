@@ -35,7 +35,7 @@ the system's `libxkbcommon.so.0`. `scripts/package-linux.sh deb` and `appimage` 
 On X11 the app also needs `libxkbcommon-x11-0` at run time (without it Rune panics at start).
 Copying to the clipboard on GNOME goes through Xwayland (`docs/rune-gaps.md`).
 
-The app restores the open tabs, each tab's page and zoom, on the next launch. `OSSUARY_GPU=1` draws pages on the GPU instead (optional, sharp while zooming heavy maps; see `docs/gpu.md`). Text in scanned pages and images is recognised in the background (Apple Vision on macOS; PP-OCR elsewhere, models via `crates/ocr/scripts/fetch-models.sh`) and then selects, copies and searches like any other text.
+The app restores the open tabs, each tab's page and zoom, on the next launch. Text in scanned pages and images is recognised in the background (Apple Vision on macOS; PP-OCR elsewhere, models via `crates/ocr/scripts/fetch-models.sh`) and then selects, copies and searches like any other text.
 
 ⌘ is Ctrl and ⌥ is Alt on Linux and Windows.
 

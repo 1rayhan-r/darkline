@@ -133,10 +133,6 @@ A 400 KB flate bomb took hayro to 2.6 GB (3 GB and 10 s in our build). Now:
 
 ## A GPU renderer later
 
-**Built as an option (Nov 2026):** `crates/render-gpu`, classic vello (compute) replaying these
-display lists, on in the app with `<NAME>_GPU=1`; why vello rather than vello_gpu, fidelity,
-speed, memory and fallbacks are in `docs/gpu.md`. The text below is the original plan.
-
 The engine boundary is two traits so the pixel half can change on its own:
 
 - `Backend`: the document model (pages, sizes, outline, glyphs and images for text).
