@@ -609,6 +609,11 @@ before a dialog opens; huge files cost about their own bytes, not a copy (resear
     window through xdg-foreign, the test printer picked and Print pressed in it, all pages and
     then pages 2-3 typed into it; the printer received our pages pixel for pixel through the
     pipe, and no `page-ranges` went along. Ctrl+P to the portal request: 18 ms.
+- **A headless run never prints** (`--snap`, scripts): Print… says so in the status pill and
+  returns. Nobody can answer the system's dialog there: macOS's panel waited some 1,000 s for a
+  reply before reporting "printed: false", and without a window even the unattended operation
+  (`READER_PRINT_TO`) doesn't print. Checked by `apps/desktop/tests/headless_print.rs` (⌘P in a
+  headless run, back in about 2 s).
 - **Windows** comes with a Windows machine to test on: our renderer's pages into Direct2D's
   print control behind the same trait (the research, §1).
 

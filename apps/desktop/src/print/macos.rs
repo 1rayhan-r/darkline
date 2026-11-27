@@ -25,7 +25,8 @@
 //! "Save as PDF"), and `READER_PRINT_TO=printer:NAME` sends it to that queue, for checking the
 //! output without paper; `READER_PRINT_RANGE=FIRST-LAST` (1-based) prints those pages, as the
 //! panel's Pages field would; `READER_PRINT_OPTIONS=copies=2,nup=2,duplex,odd,even,reverse,scale=50`
-//! sets what the panel's other fields would, through the same print settings.
+//! sets what the panel's other fields would, through the same print settings. They need a window
+//! (the scripts use `--window-script`): a headless run never prints (`print::headless_refusal`).
 
 use super::{Event, Events, Failure, Handoff, Job, PrintPath};
 use objc2::rc::Retained;
