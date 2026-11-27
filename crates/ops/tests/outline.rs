@@ -22,7 +22,7 @@ fn doc() -> Vec<u8> {
         "<< /Type /Page /Parent 2 0 R /Resources << >> /Rotate 90 >>",
         "<< /Type /Outlines /First 7 0 R /Last 10 0 R /Count 3 >>",
         "<< /Title (One) /Parent 6 0 R /Next 8 0 R /Dest [3 0 R /XYZ 0 700 0] /C [1 0 0] /F 2 >>",
-        "<< /Title (Two) /Parent 6 0 R /Prev 7 0 R /Next 9 0 R /Dest (two) /First 11 0 R /Last 11 0 R /Count -1 >>",
+        "<< /Title (Two) /Parent 6 0 R /Prev 7 0 R /Next 9 0 R /Dest /two /First 11 0 R /Last 11 0 R /Count -1 >>",
         "<< /Title (Web) /Parent 6 0 R /Prev 8 0 R /Next 10 0 R /A << /S /URI /URI (https://example.com/) >> >>",
         "<< /Title (Next page) /Parent 6 0 R /Prev 9 0 R /A << /S /Named /N /NextPage >> >>",
         "<< /Title <FEFF0054007700EF> /Parent 8 0 R /Dest [4 0 R /Fit] >>",

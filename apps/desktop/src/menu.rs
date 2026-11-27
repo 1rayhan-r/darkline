@@ -177,6 +177,7 @@ fn table() -> Vec<Entry> {
         separator("Bookmarks"),
         plain("Bookmarks", "Generate Outline", |s, _| bookmarks::generate(s)).tool("outline-generate", &ic::OUTLINE_LIST_CHANGELOG),
         plain("Bookmarks", "Use Generated Outline", |s, _| bookmarks::accept(s)).when(|s| bookmarks::preview(s).is_some()),
+        plain("Bookmarks", "Discard Generated Outline", |s, _| bookmarks::dismiss(s)).when(|s| bookmarks::preview(s).is_some()),
         separator("Window"),
         item("Window", "Show Next Tab", "ctrl+tab", |s, _| step_tab(s, 1)),
         item("Window", "Show Previous Tab", "ctrl+shift+tab", |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),

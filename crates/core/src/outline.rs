@@ -426,10 +426,8 @@ pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Re
                 return Err(crate::Error::cancelled());
             }
             let Some(p) = h.page.filter(|p| *p < n) else { continue };
-            if !cache.contains_key(&p) {
-                cache.insert(p, styled(p).map(|c| c.glyphs).unwrap_or_default());
-            }
-            let found = heading_text(&cache[&p], &h.mcids);
+            let glyphs = cache.entry(p).or_insert_with(|| styled(p).map(|c| c.glyphs).unwrap_or_default());
+            let found = heading_text(glyphs, &h.mcids);
             let Some((title, top)) = found.or_else(|| h.text.clone().map(|t| (t, f32::MAX))) else { continue };
             flat.push((h.level as usize, OutlineItem { title, page: Some(p), top: (top < f32::MAX).then_some(top), children: Vec::new() }));
         }
