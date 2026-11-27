@@ -483,6 +483,21 @@ impl<'a> Page<'a> {
         })
     }
 
+    /// Patched: a copy of the page that decodes its content stream on its own instead of
+    /// sharing (and keeping) the cached one, so whole-document passes don't hold every page's
+    /// decoded content.
+    pub fn detached(&self) -> Page<'a> {
+        Page {
+            inner: self.inner.clone(),
+            media_box: self.media_box,
+            crop_box: self.crop_box,
+            rotation: self.rotation,
+            page_streams: OnceLock::new(),
+            resources: self.resources.clone(),
+            ctx: self.ctx.clone(),
+        }
+    }
+
     fn operations_impl(&self) -> Option<UntypedIter<'_>> {
         let stream = self.page_stream()?;
         let iter = UntypedIter::new(stream);

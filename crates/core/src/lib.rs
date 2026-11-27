@@ -21,6 +21,7 @@ pub mod render;
 pub mod search;
 pub mod selection;
 pub mod text;
+pub mod text_index;
 pub mod tiles;
 
 pub use backend::{Backend, DocInfo, PageContent, Rasterizer, RawGlyph};
@@ -34,7 +35,8 @@ pub use ocr::{OcrLine, OcrPage, OcrRegion, OcrWord, Recognizer};
 pub use outline::OutlineItem;
 pub use pages::parse_page_range;
 pub use render::{Bitmap, CancelToken, RenderRequest};
-pub use search::{SearchHit, SearchOptions};
+pub use search::{Query, SearchHit, SearchOptions, TextMatch, pages_from, pages_outward};
 pub use selection::{Granularity, Selection, TextPos};
 pub use text::{TextChar, TextLine, TextPage, TextSource, TextWord};
+pub use text_index::{FindEvent, FindProgress, FindRequest, FindSummary, PageMatches, SearchOrder, TextIndexStats, set_default_text_index_budget};
 pub use tiles::{CacheStats, PageRenderer, TILE, Tile, TileJob, TileKey, TileKind};

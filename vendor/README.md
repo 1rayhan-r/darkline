@@ -20,7 +20,10 @@
   decrypting pass scan on one thread. `HAYRO_SCAN_THREADS` overrides the count. 32 MB PDF
   reference with a bad `startxref`: 150 → 29 ms; 50k pages: 57 → 14 ms.
 - The xref map is sized from the trailer's `/Size` before it is filled (the 334k-object PDF
-  reference: open 10.9 → 5.1 ms with the lazy tree). Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
+  reference: open 10.9 → 5.1 ms with the lazy tree).
+- `Page::detached` copies a page without its cached decoded content stream: text extraction
+  interprets the copy, so a pass over every page (search, `text`) doesn't keep all of them
+  (the 17,150-page Arm manual held ~700 MB of decoded streams after one search). Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
 

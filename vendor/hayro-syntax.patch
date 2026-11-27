@@ -1,6 +1,6 @@
 diff -ru a/src/filter/lzw_flate.rs hayro-syntax/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-27 10:20:29
-+++ hayro-syntax/src/filter/lzw_flate.rs	2026-11-27 10:20:29
+--- a/src/filter/lzw_flate.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/filter/lzw_flate.rs	2026-11-27 10:33:47
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -49,8 +49,8 @@ diff -ru a/src/filter/lzw_flate.rs hayro-syntax/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ru a/src/filter/run_length.rs hayro-syntax/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-27 10:20:29
-+++ hayro-syntax/src/filter/run_length.rs	2026-11-27 10:20:29
+--- a/src/filter/run_length.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/filter/run_length.rs	2026-11-27 10:33:47
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -67,8 +67,8 @@ diff -ru a/src/filter/run_length.rs hayro-syntax/src/filter/run_length.rs
  
          match length {
 diff -ru a/src/lib.rs hayro-syntax/src/lib.rs
---- a/src/lib.rs	2026-11-27 10:20:29
-+++ hayro-syntax/src/lib.rs	2026-11-27 10:20:29
+--- a/src/lib.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/lib.rs	2026-11-27 10:33:47
 @@ -106,5 +106,20 @@
  pub mod reader;
  
@@ -91,8 +91,8 @@ diff -ru a/src/lib.rs hayro-syntax/src/lib.rs
  pub use filter::*;
  pub use pdf::*;
 diff -ru a/src/page.rs hayro-syntax/src/page.rs
---- a/src/page.rs	2026-11-27 10:20:29
-+++ hayro-syntax/src/page.rs	2026-11-27 10:20:29
+--- a/src/page.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/page.rs	2026-11-27 10:33:47
 @@ -10,13 +10,13 @@
  use crate::object::dict::keys::*;
  use crate::object::{MaybeRef, Object};
@@ -404,7 +404,29 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
  struct PageTreeFrame<'a> {
      kids: ArrayIter<'a>,
      ctx: PagesContext<'a>,
-@@ -537,7 +775,10 @@
+@@ -245,6 +483,21 @@
+         })
+     }
+ 
++    /// Patched: a copy of the page that decodes its content stream on its own instead of
++    /// sharing (and keeping) the cached one, so whole-document passes don't hold every page's
++    /// decoded content.
++    pub fn detached(&self) -> Page<'a> {
++        Page {
++            inner: self.inner.clone(),
++            media_box: self.media_box,
++            crop_box: self.crop_box,
++            rotation: self.rotation,
++            page_streams: OnceLock::new(),
++            resources: self.resources.clone(),
++            ctx: self.ctx.clone(),
++        }
++    }
++
+     fn operations_impl(&self) -> Option<UntypedIter<'_>> {
+         let stream = self.page_stream()?;
+         let iter = UntypedIter::new(stream);
+@@ -537,7 +790,10 @@
          }
  
          pub(crate) fn get(&self) -> &Pages<'_> {
@@ -417,8 +439,8 @@ diff -ru a/src/page.rs hayro-syntax/src/page.rs
      }
  }
 diff -ru a/src/reader.rs hayro-syntax/src/reader.rs
---- a/src/reader.rs	2026-11-27 10:20:29
-+++ hayro-syntax/src/reader.rs	2026-11-27 10:20:29
+--- a/src/reader.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/reader.rs	2026-11-27 10:33:47
 @@ -166,6 +166,11 @@
          })
      }
@@ -432,8 +454,8 @@ diff -ru a/src/reader.rs hayro-syntax/src/reader.rs
          &Self(ReaderContextInner::Dummy {
              in_content_stream: true,
 diff -ru a/src/xref.rs hayro-syntax/src/xref.rs
---- a/src/xref.rs	2026-11-27 10:20:29
-+++ hayro-syntax/src/xref.rs	2026-11-27 10:20:29
+--- a/src/xref.rs	2026-11-27 10:33:47
++++ hayro-syntax/src/xref.rs	2026-11-27 10:33:47
 @@ -71,7 +71,7 @@
  
  fn fallback_xref_map_inner<'a>(

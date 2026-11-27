@@ -114,7 +114,7 @@ pub fn run(a: &SearchArgs, g: &Global) -> Result<(), Fail> {
     let pages = crate::input::parse_pages(&a.pages, doc.page_count(), false)?;
     crate::cmd::ocr::prepare(doc, &pages, a.ocr, &a.ocr_opts)?;
     let re = if a.regex { Some(build_regex(&a.query, false, a.case_sensitive, a.whole_word)?) } else { None };
-    let opts = SearchOptions { case_sensitive: a.case_sensitive, whole_word: a.whole_word };
+    let opts = SearchOptions { case_sensitive: a.case_sensitive, whole_word: a.whole_word, ..Default::default() };
     let per_page = par_map(&pages, g.threads, |&p| -> Result<Vec<Hit>, Fail> {
         let tp = doc.text_page(p)?;
         let flat = |s: String| s.replace('\n', " ");
