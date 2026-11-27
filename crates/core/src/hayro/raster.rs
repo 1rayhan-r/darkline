@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use vello_cpu::color::palette::css::WHITE;
+use vello_cpu::color::AlphaColor;
 use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 
 type Cache<'a> = RenderCache<'a>;
@@ -251,12 +251,24 @@ fn raster_settings(threads: u16) -> vello_cpu::RenderSettings {
     vello_cpu::RenderSettings { num_threads: threads, ..vello_cpu::RenderSettings::default() }
 }
 
-fn finish(mut ctx: RenderContext, w: u16, h: u16) -> Vec<u8> {
+fn finish(mut ctx: RenderContext, w: u16, h: u16, background: [u8; 4]) -> Vec<u8> {
     ctx.flush();
     let mut pixmap = Pixmap::new(w, h);
-    ctx.render_with(&mut pixmap, &mut Resources::default(), RasterizerSettings { target_init: TargetInit::Clear(WHITE), ..Default::default() });
-    // Opaque white underneath, so premultiplied equals straight alpha.
-    pixmap.data_as_u8_slice().to_vec()
+    let [r, g, b, a] = background;
+    ctx.render_with(&mut pixmap, &mut Resources::default(), RasterizerSettings { target_init: TargetInit::Clear(AlphaColor::from_rgba8(r, g, b, a)), ..Default::default() });
+    let mut data = pixmap.data_as_u8_slice().to_vec();
+    // Over an opaque background premultiplied equals straight alpha; otherwise unpremultiply.
+    if a < 255 {
+        for px in data.chunks_exact_mut(4) {
+            let a = px[3] as u32;
+            if a > 0 && a < 255 {
+                for c in &mut px[..3] {
+                    *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
+        }
+    }
+    data
 }
 
 pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap> {
@@ -292,7 +304,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
             let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
             let tile = Rect::new(region.x as f64, region.y as f64, (region.x + region.w) as f64, (region.y + region.h) as f64);
             list.replay_scaled(&mut ctx as &mut dyn Canvas, tile, ratio.unwrap_or(1.0));
-            let data = finish(ctx, w, h);
+            let data = finish(ctx, w, h, req.background);
             return Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: false, provisional: ratio.is_some() });
         }
     }
@@ -317,6 +329,6 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     if guard.cancelled.get() {
         return Err(Error::cancelled());
     }
-    let data = finish(ctx, w, h);
+    let data = finish(ctx, w, h, req.background);
     Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: guard.exceeded.get(), provisional: false })
 }
