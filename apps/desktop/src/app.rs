@@ -516,7 +516,7 @@ impl App {
         if self.viewport[0] > 0.0 {
             return self.viewport;
         }
-        crate::chrome::viewport_in(crate::WINDOW, self.sidebar, crate::tools::shown(self) || self.edit.mk.on)
+        crate::chrome::viewport_in(crate::WINDOW, self.sidebar, crate::tools::shown(self) || self.edit.mk.on || self.edit.cr.on)
     }
 
     /// The viewer resized or the display scale changed: keep fit modes fitting and the

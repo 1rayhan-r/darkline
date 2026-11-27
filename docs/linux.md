@@ -63,6 +63,13 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   Save from the question closing asks, the annotations read back by the CLI, `qpdf --check`, the
   file reopened; then a redaction marked with the Redact tool, confirmed and applied, and saved as
   a checked rewrite; screenshots in `out/markup/`.
+- `scripts/linux-nested/crop.sh [scale]`: crop driven by a window script (`--window-script`: Rune
+  replays it into the real window, which then ignores the system's pointer): Ctrl+K opens crop
+  mode with the box fitted to the page's content, a new box dragged, its corner pulled and the box
+  moved, the row's Crop, Ctrl+S; the saved page read back by the CLI is the dragged box, the
+  original bytes kept, `qpdf --check`; then Page Size… with A4 and Change Size; screenshots in
+  `out/crop/`. It waits on the app's trace lines, since the script's clock starts at the window's
+  first GPU frame, seconds after its first page shows.
 - `scripts/linux-nested/forms.sh [scale]`: the IRS W-4 (`corpus/form_irs_fw4.pdf`) filled:
   check boxes clicked on and off, the first name typed, Tab, the last name typed, Save from the question
   closing asks, the values read back by the CLI's `forms`, the original bytes kept (an update),

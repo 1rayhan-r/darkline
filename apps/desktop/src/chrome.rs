@@ -568,6 +568,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         // With no tab there's nothing for the toolbar to say.
         .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
         .children((!s.tabs.is_empty()).then(|| crate::edit::markup::row_el(s, k)).flatten())
+        .children(crate::edit::crop::row_el(s, k))
         .children(crate::tools::row_el(s, k))
         .child(content)
         // Over the contents, which would paint over a border of the frame's own.

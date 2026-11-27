@@ -164,6 +164,19 @@ keeps reading the default: nothing about editing shows until it's asked for.
   other way in is an image dropped on a page, which rings that page in the accent while it's
   over it, as a PDF over the window rings the frame. A tool id (`image`, the theme's `photo`) but
   not in the default row.
+- **Crop is a mode**, as Markup is. Edit ▸ Crop… ⌘K (Preview's shortcut) and the tools row's Crop
+  (tool id `crop`, two crop marks drawn for it, as the theme has none; not in the default row
+  yet) open a 40 pt row under the toolbar in place of the tools row: Apply to (This Page, All,
+  Odd, Even, Range, a `SegmentedControl`; Range adds a Pages field), a divider, Fit to Content,
+  Reset Crop and Page Size…, a short muted note ("Hides what's outside the box. Redact removes
+  content."), and Cancel (Esc) and Crop (Return) at its end. On the page the box starts fitted to
+  what the page draws, 6 pt out; the rest of the page is dimmed (black at 35%), the box's edge is
+  `border_focus` with eight white handles, and a dark pill gives its size in millimetres and
+  inches. A press on an edge or handle pulls it, inside moves the box, outside draws a new one;
+  the cursor says which. Crop and markup close each other; `chrome::viewport_in` counts the row.
+- **Page Size…** (Edit, and the crop row) asks in a `Dialog`: Size (Letter, A4, Legal, A3, A5, or
+  Custom with width, height and mm, in or pt), Content (Scale to Fit, or Keep Size, Centred) and
+  the same Pages choice; its note counts the pages and says each keeps its orientation.
 - **Colours.** Annotations sit on paper, so they take the theme's light scales in both modes:
   yellow `solaris`, green `apple`, blue `blue`, purple `lilac`, red `ember`, black `ink`. Highlights
   are step 9 at 40% (as search hits), underline, strike-through, ink and shapes step 11, opaque;
@@ -196,7 +209,7 @@ keeps reading the default: nothing about editing shows until it's asked for.
 - **Menus:** File gains Save ⌘S and Save As… ⇧⌘S, then Reduce File Size… and Encrypt…, then
   Properties…; Edit takes Undo and Redo (Rune's standard items), then Rotate Left ⌘L, Rotate
   Right ⌘R, Duplicate Pages, Delete Pages, Insert Blank Page, Insert from File… and Extract
-  Pages…, then Stamp… and Number Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All
+  Pages…, then Crop… ⌘K and Page Size…, then Stamp… and Number Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All
   `keys_first`.
 - **Where it plugs in:** `chrome.rs` and `viewer.rs` are the design branch's. The editor adds
   its button to `chrome::toolbar`'s trailing group, its row to `chrome::frame` under the

@@ -104,6 +104,7 @@ pub fn toggle(s: &mut App) {
     }
     // Reading the annotations to pick them needs the editor (opening it changes nothing).
     if super::editor(s).is_some() {
+        super::crop::close(s);
         s.edit.mk.on = true;
     }
 }

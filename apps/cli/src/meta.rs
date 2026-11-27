@@ -48,6 +48,7 @@ pub const META: &[CmdMeta] = &[
     m("pages", "transform", true, false, &["write"]),
     m("rotate", "transform", true, false, &["write"]),
     m("crop", "transform", true, false, &["write"]),
+    m("resize", "transform", true, false, &["write"]),
     m("compress", "transform", true, false, &["write"]),
     m("optimize", "transform", true, false, &["write"]),
     m("decrypt", "transform", true, false, &["write"]),

@@ -1,62 +1,3 @@
-# Decisions
-
-## Engine: hayro (pure Rust), PDFium as the fallback behind the trait
-
-**Choice.** v1 renders and extracts with [hayro](https://github.com/LaurenzV/hayro) 0.9
-(`hayro-syntax`, `hayro-interpret`, `vello_cpu`; Apache-2.0/MIT). The engine sits behind
-`reader_core::backend::{Backend, Rasterizer}`.
-
-**Confirmed by the engine benchmark** (`docs/engine-benchmark.md` on the `engine-bench`
-branch, which compared hayro, PDFium, CoreGraphics, PDFKit, MuPDF and pdf_oxide on a larger
-corpus): hayro is the only engine that meets the speed bar on every file (first page at 2x
-≤ 34 ms on normal documents, the USGS map in 106 ms against PDFium's 1.39 s, 2,549 book pages/s
-on 12 threads); it is closer to PDFium than CoreGraphics is, hides optional-content layers
-correctly, never crashed or hung on 55 broken files, adds 4 MB and builds for iOS and Android
-with cargo alone. PDFKit and CoreGraphics are not used as renderers (slow on maps, draw hidden
-layers, refuse broken files, wrong cheap character boxes). **PDFium is a test oracle only**:
-`crates/core/tests/oracle_pdfium.rs` compares our text and pixels with PDFium's when
-`READER_PDFIUM_LIB` points at a PDFium library; `pdfium-render` is a dev-dependency and never
-ships.
-
-What the benchmark changed here: the display list below, decode and drawing limits, the text
-accuracy and oracle tests, and Korean word spacing.
-
-**Quick evidence** (2026-11-27, Apple M5 Max, release build, one process per run, render at
-scale 2 = 144 dpi; first, middle and last page; PDFium 160.0.8179 from
-[bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries), `pdfium-render`
-0.9.6, `thread_safe` feature):
-
-| File | Pages | Open hayro / PDFium (ms) | Render first, middle, last: hayro (ms) | PDFium (ms) | Max RSS hayro / PDFium (MB) |
-|---|---:|---:|---|---|---:|
-| attention.pdf (arXiv paper) | 15 | 0.9 / 387 ¹ | 5.1, 4.1, 44.3 | 185.5 ¹, 8.0, 32.9 | 33 / 38 |
-| f1040.pdf (form) | 2 | 0.4 / 7.0 | 5.8, 4.2, 3.2 | 23.2, 5.9, 4.4 | 25 / 39 |
-| udhr_chn.pdf (CJK) | 7 | 0.1 / 2.4 | 7.0, 2.2, 2.6 | 8.3, 2.9, 3.4 | 24 / 37 |
-| udhr_ar.pdf (Arabic) | 74 | 0.8 / 2.3 | 4.4, 1.4, 0.2 | 6.3, 6.0, 3.0 | 18 / 25 |
-| scan_harryallen.pdf (scan) | 76 | 0.6 / 2.2 | 27.2, 27.6, 25.4 | 40.5, 53.6, 37.1 | 50 / 51 |
-| map_sf_north.pdf (USGS topo, vector) | 1 | 6.3 / 7.0 | 166.8, 141.8, 144.1 | 1242.7, 1129.0, 1122.4 | 170 / 199 |
-| progit.pdf (book) | 501 | 3.3 / 7.2 | 7.3, 2.9, 1.8 | 8.6, 31.1, 26.5 | 44 / 39 |
-| pdf32000_2008.pdf (ISO spec) | 756 | 6.3 / 14.6 | 1.3, 2.9, 0.7 | 4.0, 19.5, 4.2 | 52 / 42 |
-| pdf_reference_1-7.pdf (spec) | 1310 | 12.3 / 43.2 | 1.2, 3.0, 0.5 | 3.5, 34.5, 26.1 | 68 / 54 |
-
-¹ First call into PDFium in the process: library load and font set-up.
-
-**Fidelity.** First pages of six files compared by eye at 2x (paper, form, CJK, Arabic, book
-cover, map crop at full resolution): identical, except that PDFium fakes bold for a CJK font
-the file marks bold without embedding a bold face (`udhr_chn.pdf`), which hayro draws regular.
-
-**Why hayro.**
-- Speed: as fast or faster on every file; 7–8x faster on the vector map, the case that hurts
-  most when zooming.
-- Threads: hayro renders from any number of threads at once. `pdfium-render` serialises every
-  PDFium call behind one process-wide lock, which would make tiles render one at a time.
-- Portability and the rules: pure Rust, no native library, so `reader-core` builds for macOS,
-  iOS and Android unchanged (checked with `cargo check -p reader-core --target ...`). PDFium is
-  a C++ library we would bundle per platform.
-- Text: hayro has no text API, but its interpreter reports every glyph with its Unicode
-  value and transform through the `Device` trait; `crates/core/src/hayro/text.rs` builds the
-  text layer on that (`crates/core/src/text.rs` does lines, words, reading order, RTL).
-
-**Known risks.** hayro's own documentation lists gaps (some blend and knockout group cases,
 colour-key masking, among others). SSIM against PDFium at 2x is 0.954–0.997 on our corpus pages;
 the benchmark's generated English page (0.912) was reviewed by eye: same glyphs, slightly
 lighter text. Fonts that a PDF names but doesn't embed fall back to
@@ -359,7 +300,7 @@ pages we can't release one by one; the periodic release bounds it.
 ## Editing API: operations on a document (for the CLI now, the app later)
 
 `reader-ops` has no UI dependency and builds for macOS, iOS and Android like the core.
-- **Operations are values** (`edit::Op`): `Rotate`, `Crop`, `SetMetadata`, `Stamp`, `Redact`,
+- **Operations are values** (`edit::Op`): `Rotate`, `Crop`, `Uncrop`, `Resize`, `SetMetadata`, `Stamp`, `Redact`,
   `SetPages` (select, reorder, delete, duplicate, combine documents), `ReplaceImages`. They are
   applied to an open `EditDoc` with `apply`, which returns what the operation produced (stamp
   boxes, what a redaction removed). The CLI only parses flags into operations and save options.
@@ -562,6 +503,21 @@ pages we can't release one by one; the periodic release bounds it.
   that costs memory until they age out of the 24 kept: 184 MB against 173 MB after twelve rounds
   of highlight, undo and redo on attention.pdf. Speed first. `scripts/flicker-check.sh` records a
   real window frame by frame and flags blank or blurred frames (scenarios in `scripts/flicker/`).
+- **Crop hides, Redact removes.** A crop sets the crop box: what's outside is still in the file,
+  and the crop row says so. One page-space box (from the shown page's top-left) goes to every
+  chosen page, clipped to each; pages it misses are skipped. Fit to Content and `derringer crop
+  --auto` share `edit::crop::content_bounds`: the page rendered at up to a pixel a point (under
+  16 M pixels), anything darker than 245 counting. Reset Crop (`Op::Uncrop`) removes the crop box,
+  or sets it to the media box when the page would inherit one.
+- **Page sizes without touching content.** `Op::Resize` puts a page's visible part on new paper:
+  a media box `[0 0 w h]` in the page's own units (divided by UserUnit, swapped for /Rotate 90 and
+  270, the paper turned to the page's orientation), and two new content streams around the
+  page's own, as stored: `q s 0 0 s tx ty cm x y w h re W n` before and `Q` after (the old visible
+  box clips, so what was hidden stays hidden). Nothing is decoded or re-encoded. The crop, bleed,
+  trim and art boxes and /Thumb go; annotations' /Rect, /QuadPoints, /L, /Vertices, /CL, /InkList
+  and /RD move with the content. Scale to Fit matches the print layout's fit (checked against
+  `print_document`'s pixels); Keep Size centres at 100%. Crop, Reset Crop and resize remove nothing,
+  so they save incrementally; printing already bakes a crop in (`needs_rewrite`: "cropped pages").
 ## Printing: a print-ready PDF, the system's own print path and dialog
 
 Research and the reasons: `pdf-reader-research/printing.md` (2026-11-27). The core makes one
@@ -658,8 +614,8 @@ before a dialog opens; huge files cost about their own bytes, not a copy (resear
 
 ## Save policy: incremental updates and rewrites
 
-- **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,
-  stamp, number) saved in place: the final state of each changed object is appended, with new
+- **Incremental by default** for edits that change a few objects (rotate, crop, uncrop, resize,
+  metadata set, stamp, number) saved in place: the final state of each changed object is appended, with new
   objects and one new cross-reference section. One section per save, never one per undo step
   (the overlay holds net changes).
 - **Never append when data is removed:** redaction, removing metadata (`--unset`, `--clear`,
@@ -683,3 +639,5 @@ before a dialog opens; huge files cost about their own bytes, not a copy (resear
 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and
 schemas stay generic.
+
+[showing lines 60-704 of 704; full output saved to /home/exedev/.local/share/opencode/shell/7193c13ecd71c2ac2a1c60ed2832f577cddaa9cc/sh_21f11c056001RcR7wcUtjPiLB7.out]

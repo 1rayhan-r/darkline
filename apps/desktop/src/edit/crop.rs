@@ -1,0 +1,590 @@
+//! Crop and page size (docs/design.md, Editing). Crop is a mode, as markup is: its row under the
+//! toolbar, a box on the page with handles and its size, first fitted to what the page draws
+//! (`reader_ops::edit::crop::content_bounds`); Return crops, Esc leaves. The box goes to this page,
+//! every page, the odd or even ones, or a range. Cropping hides what's outside the box (the crop
+//! box); Redact removes it. Reset Crop gives pages their whole media box again. Page Size… puts
+//! pages on other paper (`Op::Resize`): scaled to fit, or kept at their size and centred. Each is
+//! one edit, undone with the others and saved as an incremental update.
+
+use crate::app::App;
+use reader_core::Point;
+use reader_ops::edit::Op;
+use reader_ops::edit::crop::{Fit, content_bounds};
+use rune::{Color, Cursor, Drag, El, Icon, Key, KeyEvent, Phase, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Field, Kit, SegmentedControl, TextInput};
+
+/// Space left around what a page draws when the box is fitted to it, in points.
+const PADDING: f64 = 6.0;
+/// How near a handle a press must land, in screen points.
+const GRAB: f64 = 7.0;
+/// The smallest box, in page points.
+const MIN: f64 = 4.0;
+
+/// The tools row's and the menu's icon: two crop marks.
+pub static ICON: Icon = Icon { name: "crop", view: 16.0, body: r#"<path d="M4.5 1.5V11.5H14.5M1.5 4.5H11.5V14.5" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round" fill="none"/>"# };
+
+/// Which pages an edit goes to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    #[default]
+    This,
+    All,
+    Odd,
+    Even,
+    Range,
+}
+
+const SCOPES: [&str; 5] = ["This Page", "All", "Odd", "Even", "Range"];
+const SCOPE_OF: [Scope; 5] = [Scope::This, Scope::All, Scope::Odd, Scope::Even, Scope::Range];
+
+/// What a press on the box took hold of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Grab {
+    /// A new box from this point.
+    New([f64; 2]),
+    /// The whole box, from where the press was.
+    Move([f64; 2], [f64; 4]),
+    /// Edges: left, top, right, bottom (which move), and the box as it was.
+    Edges([bool; 4], [f64; 4]),
+}
+
+/// Paper the Page Size dialog offers, in points (portrait).
+const PAPERS: [(&str, f64, f64); 5] = [("Letter", 612.0, 792.0), ("A4", 595.28, 841.89), ("Legal", 612.0, 1008.0), ("A3", 841.89, 1190.55), ("A5", 419.53, 595.28)];
+const UNITS: [(&str, f64); 3] = [("mm", 72.0 / 25.4), ("in", 72.0), ("pt", 1.0)];
+
+pub struct State {
+    pub on: bool,
+    /// The page the box is on, and the box (page space: points from the shown page's top-left).
+    pub page: usize,
+    pub rect: Option<[f64; 4]>,
+    grab: Option<Grab>,
+    pub scope: Scope,
+    pub range: TextEdit,
+    /// The Page Size dialog.
+    pub size_open: bool,
+    paper: usize,
+    pub width: TextEdit,
+    pub height: TextEdit,
+    unit: usize,
+    fit: Fit,
+    pub error: Option<String>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            on: false,
+            page: 0,
+            rect: None,
+            grab: None,
+            scope: Scope::This,
+            range: TextEdit::new(""),
+            size_open: false,
+            paper: 0,
+            width: TextEdit::new("210"),
+            height: TextEdit::new("297"),
+            unit: 0,
+            fit: Fit::Scale,
+            error: None,
+        }
+    }
+}
+
+// ---- The mode ----
+
+/// Edit ▸ Crop… (⌘K), and the tools row's Crop.
+pub fn open(s: &mut App, _tx: &mut Tx) {
+    if s.tab().is_none_or(|t| t.doc.is_none()) {
+        return;
+    }
+    if s.edit.mk.on {
+        super::markup::toggle(s);
+    }
+    // Cropping is an edit: the editor opens (it changes nothing by itself).
+    if super::editor(s).is_none() {
+        return;
+    }
+    let page = s.tab().map(|t| t.current_page(s.viewport)).unwrap_or(0);
+    s.edit.cr = State { on: true, page, scope: s.edit.cr.scope, range: s.edit.cr.range.clone(), paper: s.edit.cr.paper, unit: s.edit.cr.unit, fit: s.edit.cr.fit, ..Default::default() };
+    fit_box(s);
+}
+
+/// Leave the mode, cropping nothing.
+pub fn close(s: &mut App) {
+    s.edit.cr.on = false;
+    s.edit.cr.rect = None;
+    s.edit.cr.grab = None;
+    s.edit.cr.error = None;
+}
+
+/// The box fitted to what the box's page draws (the whole page if it draws nothing).
+fn fit_box(s: &mut App) {
+    let page = s.edit.cr.page;
+    let Some(tab) = s.tab() else { return };
+    let Some(sz) = tab.layout.sizes.get(page).copied() else { return };
+    let (w, h) = (sz.w as f64, sz.h as f64);
+    let found = tab.doc.as_ref().and_then(|d| content_bounds(d, page).ok().flatten());
+    s.edit.cr.rect = Some(match found {
+        Some(b) => [(b[0] - PADDING).max(0.0), (b[1] - PADDING).max(0.0), (b[2] + PADDING).min(w), (b[3] + PADDING).min(h)],
+        None => [0.0, 0.0, w, h],
+    });
+    if s.trace {
+        eprintln!("trace: crop box fitted on page {}: {:?}", page + 1, s.edit.cr.rect.map(|r| r.map(|v| v.round())));
+    }
+}
+
+/// The pages `scope` names in a document of `n` pages, `current` being this page.
+pub fn scope_pages(scope: Scope, range: &str, current: usize, n: usize) -> Result<Vec<usize>, String> {
+    Ok(match scope {
+        Scope::This => vec![current.min(n.saturating_sub(1))],
+        Scope::All => (0..n).collect(),
+        Scope::Odd => (0..n).step_by(2).collect(),
+        Scope::Even => (1..n).step_by(2).collect(),
+        Scope::Range => reader_core::parse_page_range(range, n).map_err(|e| e.message)?,
+    })
+}
+
+fn pages(s: &App) -> Result<Vec<usize>, String> {
+    let n = s.tab().map_or(0, |t| t.layout.len());
+    let cr = &s.edit.cr;
+    let current = if cr.on { cr.page } else { s.tab().map_or(0, |t| t.current_page(s.viewport)) };
+    scope_pages(cr.scope, &cr.range.text, current, n)
+}
+
+/// Return: the box goes to the chosen pages (clipped to each), and the mode closes.
+pub fn apply(s: &mut App) {
+    let Some(r) = s.edit.cr.rect else { return };
+    let list = match pages(s) {
+        Ok(p) => p,
+        Err(e) => {
+            s.edit.cr.error = Some(e);
+            return;
+        }
+    };
+    let Some(tab) = s.tab() else { return };
+    let boxes: Vec<(usize, [f64; 4])> = list
+        .iter()
+        .filter_map(|&p| {
+            let sz = tab.layout.sizes.get(p)?;
+            let b = [r[0].max(0.0), r[1].max(0.0), r[2].min(sz.w as f64), r[3].min(sz.h as f64)];
+            (b[2] - b[0] >= 1.0 && b[3] - b[1] >= 1.0).then_some((p, b))
+        })
+        .collect();
+    if boxes.is_empty() {
+        s.edit.cr.error = Some("The box misses those pages".into());
+        return;
+    }
+    let n = boxes.len();
+    if super::apply(s, Op::Crop { boxes }).is_some() {
+        if s.trace {
+            eprintln!("trace: cropped {n} pages to {:?}", r.map(|v| v.round()));
+        }
+        close(s);
+    } else {
+        s.edit.cr.error = s.edit.error.clone();
+    }
+}
+
+/// Reset Crop: the chosen pages show their whole media box again; the box fits the page anew.
+fn reset(s: &mut App) {
+    match pages(s) {
+        Ok(p) => {
+            if super::apply(s, Op::Uncrop { pages: p }).is_some() {
+                s.edit.cr.error = None;
+                fit_box(s);
+            }
+        }
+        Err(e) => s.edit.cr.error = Some(e),
+    }
+}
+
+/// A size in points as people read it: millimetres and inches.
+fn size_words(w: f64, h: f64) -> String {
+    format!("{:.0} × {:.0} mm  ({:.2} × {:.2} in)", w * 25.4 / 72.0, h * 25.4 / 72.0, w / 72.0, h / 72.0)
+}
+
+fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
+    let cr = &s.edit.cr;
+    let i = SCOPE_OF.iter().position(|x| *x == cr.scope).unwrap_or(0);
+    let mut r = row().gap(6.0).center_y().child(
+        SegmentedControl::new(&SCOPES, Some(i))
+            .label("Apply to")
+            .fit()
+            .on_pick(|s: &mut App, i, tx: &mut Tx| {
+                s.edit.cr.scope = SCOPE_OF[i];
+                s.edit.cr.error = None;
+                if s.edit.cr.scope == Scope::Range {
+                    tx.focus("crop-range", true);
+                }
+            })
+            .build(k)
+            .key(key),
+    );
+    if cr.scope == Scope::Range {
+        let bad = pages(s).is_err() && !cr.range.text.trim().is_empty();
+        r = r.child(
+            TextInput::new(&cr.range)
+                .label("Pages")
+                .placeholder("1-3, 8")
+                .width(Some(96.0))
+                .invalid(bad)
+                .on_edit(|s: &mut App| &mut s.edit.cr.range)
+                .on_submit(|s: &mut App, _tx: &mut Tx| if s.edit.cr.size_open { resize(s) } else { apply(s) })
+                .build(k)
+                .key("crop-range"),
+        );
+    }
+    r
+}
+
+/// The mode's row under the toolbar.
+pub fn row_el(s: &App, k: &Kit) -> Option<El> {
+    let cr = &s.edit.cr;
+    if !cr.on || s.tabs.is_empty() {
+        return None;
+    }
+    let small = |label: &str, key: &'static str, f: fn(&mut App)| Button::new(label).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(f).build(k).key(key).preserve_focus_on_press(true);
+    let note = cr.error.clone().unwrap_or_else(|| "Hides what's outside the box. Redact removes content.".into());
+    // The note gives way first in a narrow window; the buttons keep their size.
+    let left = row()
+        .gap(4.0)
+        .center_y()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(scope_picker(s, k, "crop-scope"))
+        .child(el().w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted))
+        .child(small("Fit to Content", "crop-auto", fit_box))
+        .child(small("Reset Crop", "crop-reset", reset))
+        .child(small("Page Size…", "crop-size", show_size))
+        .child(text(note).font(k.ty.small).color(if cr.error.is_some() { k.c.text_base } else { k.c.text_muted }).truncate().px(6.0).shrink().key("crop-note"));
+    let right = row()
+        .gap(4.0)
+        .center_y()
+        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).control_size(ControlSize::Large).help("Esc").on_press(close).build(k).key("crop-cancel").preserve_focus_on_press(true))
+        .child(Button::new("Crop").control_size(ControlSize::Large).help("Return. Hides what's outside the box; Redact removes content").disabled(cr.rect.is_none()).on_press(apply).build(k).key("crop-apply").preserve_focus_on_press(true));
+    Some(
+        col()
+            .key("crop-row")
+            .w_full()
+            .h(crate::chrome::ROW_H)
+            .child(row().w_full().grow(1.0).px(6.0).center_y().justify_between().clip_soft(0.0).child(left).child(right))
+            .child(el().w_full().h(1.0).fill(k.c.border_muted)),
+    )
+}
+
+/// Return crops, Esc leaves (a text field keeps its own keys). True when it took the key.
+pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
+    if !s.edit.cr.on || s.edit.cr.size_open {
+        return false;
+    }
+    match e.key {
+        Key::Enter => apply(s),
+        Key::Escape => close(s),
+        _ => return false,
+    }
+    true
+}
+
+// ---- The box ----
+
+fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
+    let tab = s.tab()?;
+    let l = &tab.layout;
+    let sz = l.sizes.get(page)?;
+    let x = ((tab.scroll[0] + d.x - l.lefts[page]) / l.zoom).clamp(0.0, sz.w);
+    let y = ((tab.scroll[1] + d.y - l.tops[page]) / l.zoom).clamp(0.0, sz.h);
+    Some([x as f64, y as f64])
+}
+
+/// Which edges of `r` a point at `p` grabs (within `slack` page points), if any.
+fn edges_at(r: [f64; 4], p: [f64; 2], slack: f64) -> Option<[bool; 4]> {
+    let inside_x = p[0] > r[0] - slack && p[0] < r[2] + slack;
+    let inside_y = p[1] > r[1] - slack && p[1] < r[3] + slack;
+    let e = [
+        inside_y && (p[0] - r[0]).abs() <= slack,
+        inside_x && (p[1] - r[1]).abs() <= slack,
+        inside_y && (p[0] - r[2]).abs() <= slack,
+        inside_x && (p[1] - r[3]).abs() <= slack,
+    ];
+    e.iter().any(|x| *x).then_some(e)
+}
+
+/// The viewer's drag while cropping: a new box, the box moved, or its edges and corners pulled.
+pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
+    if !s.edit.cr.on {
+        return false;
+    }
+    let Some(tab) = s.tab() else { return false };
+    if tab.layout.len() == 0 || tab.pinch != 1.0 {
+        return true;
+    }
+    let zoom = tab.layout.zoom as f64;
+    if d.phase == Phase::Down {
+        let (page, _) = tab.layout.to_page(Point::new(tab.scroll[0] + d.x, tab.scroll[1] + d.y));
+        let Some(pt) = page_point(s, page, d) else { return true };
+        let cr = &mut s.edit.cr;
+        let same = page == cr.page;
+        cr.page = page;
+        cr.error = None;
+        cr.grab = Some(match cr.rect.filter(|_| same) {
+            Some(r) => match edges_at(r, pt, GRAB / zoom) {
+                Some(e) => Grab::Edges(e, r),
+                None if pt[0] > r[0] && pt[0] < r[2] && pt[1] > r[1] && pt[1] < r[3] => Grab::Move(pt, r),
+                None => Grab::New(pt),
+            },
+            None => Grab::New(pt),
+        });
+        return true;
+    }
+    let page = s.edit.cr.page;
+    let Some(pt) = page_point(s, page, d) else { return true };
+    let Some(sz) = s.tab().and_then(|t| t.layout.sizes.get(page).copied()) else { return true };
+    let (w, h) = (sz.w as f64, sz.h as f64);
+    let cr = &mut s.edit.cr;
+    match cr.grab {
+        Some(Grab::New(a)) => {
+            if (pt[0] - a[0]).abs() >= MIN || (pt[1] - a[1]).abs() >= MIN {
+                cr.rect = Some([a[0].min(pt[0]), a[1].min(pt[1]), a[0].max(pt[0]), a[1].max(pt[1])]);
+            }
+        }
+        Some(Grab::Move(from, r)) => {
+            let dx = (pt[0] - from[0]).clamp(-r[0], w - r[2]);
+            let dy = (pt[1] - from[1]).clamp(-r[1], h - r[3]);
+            cr.rect = Some([r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]);
+        }
+        Some(Grab::Edges(e, r)) => {
+            let mut n = r;
+            if e[0] {
+                n[0] = pt[0].min(r[2] - MIN);
+            }
+            if e[1] {
+                n[1] = pt[1].min(r[3] - MIN);
+            }
+            if e[2] {
+                n[2] = pt[0].max(r[0] + MIN);
+            }
+            if e[3] {
+                n[3] = pt[1].max(r[1] + MIN);
+            }
+            cr.rect = Some(n);
+        }
+        None => {}
+    }
+    if d.phase == Phase::Up {
+        let how = cr.grab.take();
+        if s.trace {
+            eprintln!("trace: crop box on page {}: {:?} after {:?}", s.edit.cr.page + 1, s.edit.cr.rect.map(|r| r.map(|v| v.round())), how.map(|g| g.word()));
+        }
+    }
+    true
+}
+
+impl Grab {
+    fn word(self) -> &'static str {
+        match self {
+            Grab::New(_) => "new",
+            Grab::Move(..) => "move",
+            Grab::Edges(..) => "edges",
+        }
+    }
+}
+
+/// The pointer over the pages while cropping: resize over an edge, move inside, a cross outside.
+pub fn cursor(s: &App) -> Option<Cursor> {
+    let cr = &s.edit.cr;
+    if !cr.on {
+        return None;
+    }
+    Some(match cr.grab {
+        Some(Grab::Move(..)) => Cursor::Move,
+        Some(Grab::Edges(e, _)) if (e[0] || e[2]) && !(e[1] || e[3]) => Cursor::ResizeColumn,
+        Some(Grab::Edges(e, _)) if (e[1] || e[3]) && !(e[0] || e[2]) => Cursor::ResizeRow,
+        _ => Cursor::Crosshair,
+    })
+}
+
+/// The box on page `i` (at zoom `z`): the rest of the page dimmed, the box's edge, its eight
+/// handles and its size.
+pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+    let cr = &s.edit.cr;
+    if !cr.on || cr.page != i {
+        return e;
+    }
+    let (Some(r), Some(sz)) = (cr.rect, s.tab().and_then(|t| t.layout.sizes.get(i).copied())) else { return e };
+    let (w, h) = (sz.w * z, sz.h * z);
+    let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
+    let dim = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.35 };
+    for (key, x, y, ww, hh) in [("crop-dim-top", 0.0, 0.0, w, y0), ("crop-dim-bottom", 0.0, y1, w, h - y1), ("crop-dim-left", 0.0, y0, x0, y1 - y0), ("crop-dim-right", x1, y0, w - x1, y1 - y0)] {
+        if ww > 0.0 && hh > 0.0 {
+            e = e.child(el().key(key).absolute(x, y).size(ww, hh).fill(dim));
+        }
+    }
+    e = e.child(el().key("crop-box").absolute(x0, y0).size(x1 - x0, y1 - y0).border(1.5, k.c.border_focus));
+    let hs = 7.0;
+    let (mx, my) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    for (n, (hx, hy)) in [(x0, y0), (mx, y0), (x1, y0), (x1, my), (x1, y1), (mx, y1), (x0, y1), (x0, my)].into_iter().enumerate() {
+        e = e.child(el().key(format!("crop-handle-{n}")).absolute(hx - hs / 2.0, hy - hs / 2.0).size(hs, hs).fill(Color::WHITE).border(1.5, k.c.border_focus));
+    }
+    let label = text(size_words(r[2] - r[0], r[3] - r[1])).font(k.ty.small).color(Color::WHITE);
+    let pill = row().key("crop-size-label").px(6.0).py(2.0).radius(4.0).fill(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.7 }).child(label);
+    // Inside the box's top-left, or above it when the box is too small.
+    let ly = if y1 - y0 > 40.0 { y0 + 6.0 } else { (y0 - 24.0).max(0.0) };
+    e.child(pill.absolute(x0 + 6.0, ly))
+}
+
+// ---- Page Size ----
+
+/// Edit ▸ Page Size…
+pub fn open_size(s: &mut App, _tx: &mut Tx) {
+    if s.tab().is_some_and(|t| t.doc.is_some()) && super::editor(s).is_some() {
+        show_size(s);
+    }
+}
+
+fn show_size(s: &mut App) {
+    s.edit.cr.size_open = true;
+    s.edit.cr.error = None;
+    if s.trace {
+        eprintln!("trace: page size dialog open");
+    }
+}
+
+/// The paper chosen, in points (portrait), or why it can't be had.
+fn paper(s: &App) -> Result<[f64; 2], String> {
+    let cr = &s.edit.cr;
+    if let Some(p) = PAPERS.get(cr.paper) {
+        return Ok([p.1, p.2]);
+    }
+    let k = UNITS[cr.unit].1;
+    let num = |t: &TextEdit| t.text.trim().replace(',', ".").parse::<f64>().ok().filter(|v| *v > 0.0);
+    match (num(&cr.width), num(&cr.height)) {
+        (Some(w), Some(h)) if w * k >= 18.0 && h * k >= 18.0 && w * k <= 14_400.0 && h * k <= 14_400.0 => Ok([w * k, h * k]),
+        _ => Err("Type a width and height between ¼ inch and 200 inches".into()),
+    }
+}
+
+fn resize(s: &mut App) {
+    let size = match paper(s) {
+        Ok(p) => p,
+        Err(e) => return s.edit.cr.error = Some(e),
+    };
+    let list = match pages(s) {
+        Ok(p) => p,
+        Err(e) => return s.edit.cr.error = Some(e),
+    };
+    let n = list.len();
+    if super::apply(s, Op::Resize { pages: list, size, fit: s.edit.cr.fit }).is_some() {
+        if s.trace {
+            eprintln!("trace: resized {n} pages to {:.0} x {:.0} points ({:?})", size[0], size[1], s.edit.cr.fit);
+        }
+        s.edit.cr.size_open = false;
+        s.edit.cr.error = None;
+        if s.edit.cr.on {
+            fit_box(s);
+        }
+    } else {
+        s.edit.cr.error = s.edit.error.clone();
+    }
+}
+
+pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    let cr = &s.edit.cr;
+    if !cr.size_open {
+        return;
+    }
+    let mut names: Vec<&str> = PAPERS.iter().map(|p| p.0).collect();
+    names.push("Custom");
+    let mut body = col().w_full().px(16.0).gap(14.0);
+    body = body.child(
+        Field::new()
+            .label("Size")
+            .control(
+                SegmentedControl::new(&names, Some(cr.paper))
+                    .label("Size")
+                    .fit()
+                    .on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                        s.edit.cr.paper = i;
+                        s.edit.cr.error = None;
+                    })
+                    .build(k)
+                    .key("size-paper"),
+            )
+            .build(k),
+    );
+    if cr.paper >= PAPERS.len() {
+        let input = |edit: &TextEdit, key: &'static str, label: &str, pick: fn(&mut App) -> &mut TextEdit| {
+            TextInput::new(edit).label(label).width(Some(96.0)).on_edit(pick).on_submit(|s: &mut App, _tx: &mut Tx| resize(s)).build(k).key(key)
+        };
+        let units: Vec<&str> = UNITS.iter().map(|u| u.0).collect();
+        body = body.child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .child(input(&cr.width, "size-width", "Width", |s| &mut s.edit.cr.width))
+                .child(text("×").font(k.ty.ui).color(k.c.text_muted))
+                .child(input(&cr.height, "size-height", "Height", |s| &mut s.edit.cr.height))
+                .child(SegmentedControl::new(&units, Some(cr.unit)).label("Unit").on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.unit = i).build(k).key("size-unit")),
+        );
+    }
+    body = body.child(
+        Field::new()
+            .label("Content")
+            .control(
+                SegmentedControl::new(&["Scale to Fit", "Keep Size, Centred"], Some((cr.fit == Fit::Centre) as usize))
+                    .label("Content")
+                    .width(None)
+                    .on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.fit = if i == 1 { Fit::Centre } else { Fit::Scale })
+                    .build(k)
+                    .key("size-fit"),
+            )
+            .build(k),
+    );
+    body = body.child(Field::new().label("Pages").control(scope_picker(s, k, "size-scope")).build(k));
+    let note = match (&cr.error, pages(s)) {
+        (Some(e), _) => e.clone(),
+        (None, Err(e)) => e,
+        (None, Ok(p)) if p.len() == 1 => "On 1 page. Each page keeps its orientation.".into(),
+        (None, Ok(p)) => format!("On {} pages. Each page keeps its orientation.", p.len()),
+    };
+    let foot = row()
+        .w_full()
+        .padding(16.0)
+        .gap(8.0)
+        .center_y()
+        .child(text(note).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0).key("size-note"))
+        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
+        .child(Button::new("Change Size").disabled(paper(s).is_err() || pages(s).is_err()).on_press(resize).build(k).key("size-ok"));
+    Dialog::new("page-size", "Page Size")
+        .description("Puts pages on other paper. Scaled to fit, everything stays; kept at its size, what's past the new edge is hidden.")
+        .width(500.0)
+        .fit()
+        .open(true)
+        .on_close(|s: &mut App| s.edit.cr.size_open = false)
+        .child(body)
+        .child(foot)
+        .build(k, layer);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scopes_name_their_pages() {
+        assert_eq!(scope_pages(Scope::This, "", 3, 6), Ok(vec![3]));
+        assert_eq!(scope_pages(Scope::All, "", 3, 4), Ok(vec![0, 1, 2, 3]));
+        assert_eq!(scope_pages(Scope::Odd, "", 0, 5), Ok(vec![0, 2, 4]));
+        assert_eq!(scope_pages(Scope::Even, "", 0, 5), Ok(vec![1, 3]));
+        assert_eq!(scope_pages(Scope::Range, "2-3, 5", 0, 6), Ok(vec![1, 2, 4]));
+        assert!(scope_pages(Scope::Range, "9", 0, 6).is_err());
+    }
+
+    #[test]
+    fn handles_are_found_by_their_edges() {
+        let r = [10.0, 10.0, 100.0, 50.0];
+        assert_eq!(edges_at(r, [10.0, 10.0], 2.0), Some([true, true, false, false]));
+        assert_eq!(edges_at(r, [55.0, 50.5], 2.0), Some([false, false, false, true]));
+        assert_eq!(edges_at(r, [55.0, 30.0], 2.0), None);
+        assert_eq!(edges_at(r, [200.0, 10.0], 2.0), None);
+    }
+}

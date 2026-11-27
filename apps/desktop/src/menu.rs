@@ -140,6 +140,8 @@ fn table() -> Vec<Entry> {
         plain("Edit", "Insert Blank Page", |s, _| crate::edit::insert_blank(s)).after_standard(),
         plain("Edit", "Insert from File…", crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
         plain("Edit", "Extract Pages…", crate::edit::extract_dialog).after_standard().tool("extract", &ic::OUTLINE_SQUARE_ARROW),
+        item("Edit", "Crop…", "mod+k", crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
+        plain("Edit", "Page Size…", crate::edit::crop::open_size).after_standard(),
         separator("Edit").after_standard(),
         plain("Edit", "Sign…", |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
         plain("Edit", "Stamp…", |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &ic::OUTLINE_TEXT),
