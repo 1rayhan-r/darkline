@@ -470,11 +470,13 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
     if s.drop_hover { f.border(2.0, c.border_focus) } else { f }
 }
 
-/// The window's body under the band: the outline (when open) beside the frame.
+/// The window's body under the band: the outline (when open) beside the frame. Everything in
+/// it changes at once (Deadbolt's rule): a sidebar that slid open would resize the pages, and
+/// lay them out again, on every frame of the slide.
 pub fn body(s: &App, k: &Kit, dark: bool, content: El) -> El {
     let side = sidebar(s, k, dark);
     let shown = side.is_some();
-    row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).children(side).child(frame(s, k, shown, content))
+    row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, content))
 }
 
 /// No document: what to do, the files closed last, and the drop target (the whole window).

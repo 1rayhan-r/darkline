@@ -8,7 +8,7 @@ fonts, no work before the first page.
 
 ## What comes from where
 
-| | OpenCode (Rune) | Deadbolt | Ossuary |
+| | OpenCode (Rune) | Deadbolt | Here |
 |---|---|---|---|
 | Tokens | `@opencode/ui` v2 palette (its own `Pal` over the theme) | `rune_theme_opencode::kit(dark)` | `rune_theme_opencode::kit(dark)`, as Deadbolt |
 | Window | `bg_deep`, tabs in the titlebar, the page in a raised frame | content under a transparent titlebar, `SplitView` | OpenCode's: tabs in the band, one raised frame |
@@ -26,7 +26,8 @@ fonts, no work before the first page.
 - **Surfaces:** the window and the titlebar band are `bg_deep`; the frame (toolbar and pages) is
   `bg_base` with 10 pt corners and `elevation.raised`, 8 pt in from the window's sides and
   foot, as OpenCode's session frame. The canvas behind the pages is `layer_02` in light (white
-  paper needs a ground to sit on) and `bg_base` in dark (dim around a bright page).
+  paper needs a ground to sit on) and `bg_base` in dark (dim around a bright page); with no
+  document showing, `bg_base` in both.
 - **Accent:** the theme's blue (`bg_accent`, `border_focus`) only for focus, the drop target and
   text selection. Nothing else is coloured.
 - **The paper is white in both modes.** Highlights sit on paper, not on the theme, so they use
@@ -58,7 +59,7 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
 - **Toolbar** (the frame's first 40 pt; empty space drags the window): at the leading end the
   outline toggle (when the document has one) and the page, `12 / 340`, which turns into a
   go-to-page field when clicked; at the trailing end zoom out, the zoom (`100%`, a menu of
-  Actual Size, Fit Width, Fit Page and set zooms), zoom in, and Find. Ghost icon buttons, muted
+  Fit Width, Fit Page and 50–400%), zoom in, and Find. With no tab open there is no toolbar. Ghost icon buttons, muted
   until hovered, as OpenCode's titlebar buttons. Fit Width and Fit Page live in the zoom's menu
   and the View menu rather than as two more buttons.
 - **Sidebar (outline):** rune-kit's `Sidebar` with `SidebarRow`s on `bg_deep`, beside the frame
@@ -146,7 +147,42 @@ Unchanged (README's table); the menus show the same chords. ⌘ is Ctrl and ⌥ 
 
 Deadbolt's rule (`docs/app.md` there): changes are immediate; motion only where something
 actually moves. Hover has no fade. The sidebar, the find bar, the go-to field and the empty
-state appear and go at once: animating the sidebar's width would lay the pages out again every
-frame. Tabs keep `TabStrip`'s own reorder glide. Scrolling and pinching are the viewer's
+state appear and go at once: the window's body is `instant_changes`, because Rune springs
+layout in a commit a key or click starts, and a sidebar sliding open resized the pages, laying
+them out and syncing their tiles on every frame of the half-second slide (as it did before
+this design). Tabs keep `TabStrip`'s own reorder glide. Scrolling and pinching are the viewer's
 (`live_offset`, `live_scale`), untouched. Nothing animates while you read, so a still page
 draws no frames.
+
+## What it costs
+
+Measured against the build before this design (macOS, M5 Max at load 30–70, so launch totals
+swing 2x run to run and only the app's own slices compare):
+
+- **The theme's kit:** 0.6–1.9 ms to parse its tokens, 0.15 ms more for the other appearance,
+  on a thread `main` starts while AppKit does; the first view finds it ready (0.00 ms).
+- **The first view:** 0.15 ms to build, 0.1 ms more than before (icon buttons, tooltips,
+  shadows). Nothing else in the launch moved beyond the noise; the first page renders for the
+  same viewport the window lays out (`the_viewport_guess_is_the_layout`).
+- **Memory:** an empty window +2 MB (58 → 60 MB footprint: the theme's parsed tokens, which
+  `rune-theme-opencode` keeps); with a document open no more (378–391 MB against 403–532 MB,
+  the frame's narrower viewport making slightly smaller tiles).
+- **Binary:** +0.7 MB (the theme's tokens and icons, the menus). No fonts.
+
+## Wanted from rune-kit
+
+- **Baked theme tokens.** `rune_theme_opencode::kit` parses 92 KB of JSON at run time and keeps
+  the parsed document for good (the 2 MB above). Tokens resolved at build time, or the document
+  dropped once both kits exist, would make the theme free.
+- **A find bar.** OpenCode's card lives in its code view crate; this app rebuilt it from parts
+  (field, count, previous, next, close, pinned card). A rune-kit `FindBar` would keep the two
+  identical.
+- **An edited tab.** `TabItemStatus` has no "edited" state; the editor borrows `Unread`'s dot
+  with its words changed. An `Edited` status whose dot turns into the close button on hover, as
+  editors draw it, would say what it is.
+- **Pop-up menus off macOS and Windows without plumbing.** Linux needs app state, an
+  `App::on_popup_menu` hook and an overlay layer in the view for `Menu::from_popup_menu`; Rune
+  drawing the kit's menu itself would make `Tx::popup_menu` one call everywhere.
+- **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
+- **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
+  `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.
