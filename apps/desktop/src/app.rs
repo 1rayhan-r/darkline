@@ -63,6 +63,10 @@ pub struct App {
     pub deferred: Vec<(u64, PathBuf)>,
     /// Deferred work (other tabs, text, OCR) has been let go.
     pub released: bool,
+    /// A tab being dragged in the tab strip.
+    pub tab_drag: rune_kit::shell::TabDragState,
+    /// The active tab changed: scroll the tab strip to show it (on the next poll, which has a `Tx`).
+    pub reveal_tab: bool,
 }
 
 pub fn process_ms() -> f64 {
@@ -123,6 +127,8 @@ pub fn init() -> App {
         polled: false,
         deferred: Vec::new(),
         released: false,
+        tab_drag: Default::default(),
+        reveal_tab: true,
     };
     mark(&app, "init");
     crate::launch::mark("app.state");
@@ -207,6 +213,11 @@ pub fn setup(s: &mut App, waker: Waker) {
 
 pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    if std::mem::take(&mut s.reveal_tab)
+        && let Some(t) = s.tabs.get(s.active)
+    {
+        tx.scroll_into_view_in("tabs-strip-scroll".to_string(), format!("t-{}", t.id));
+    }
     if !s.polled {
         s.polled = true;
         crate::launch::mark("app.poll.first");
@@ -439,6 +450,7 @@ impl App {
     pub fn activate(&mut self, i: usize) {
         if i < self.tabs.len() && i != self.active {
             self.active = i;
+            self.reveal_tab = true;
             self.tiles.clear();
             self.search_open = false;
             self.goto_open = false;
@@ -465,6 +477,18 @@ impl App {
         }
         self.tiles.clear();
         tiles::sync(self);
+        self.mark_dirty();
+    }
+
+    /// The tab strip moved a tab from `from` to `to`; the active tab stays active.
+    pub fn move_tab(&mut self, from: usize, to: usize) {
+        if from >= self.tabs.len() || to >= self.tabs.len() || from == to {
+            return;
+        }
+        let active = self.tabs[self.active].id;
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        self.active = self.tabs.iter().position(|t| t.id == active).unwrap_or(0);
         self.mark_dirty();
     }
 

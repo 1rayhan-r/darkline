@@ -23,6 +23,7 @@ pub const WINDOW: (f32, f32) = (1180.0, 860.0);
 fn view(s: &App, cx: &mut Cx<App>) -> El {
     launch::mark("app.view.first");
     let dark = cx.system_dark();
+    let insets = cx.chrome_insets();
     let t = tok::theme(dark);
     let mut body = row().key("body").w_full().grow(1.0);
     if let Some(side) = chrome::sidebar(s, &t, dark) {
@@ -41,7 +42,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
             }
         })
         .accepts_extensions(&["pdf"])
-        .child(chrome::tab_bar(s, &t))
+        .child(chrome::tab_bar(s, &t, insets, dark))
         .child(chrome::toolbar(s, &t))
         .child(body)
 }
@@ -66,7 +67,9 @@ fn main() {
         min_size: Some((480.0, 360.0)),
         ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
     };
+    // The tabs sit in the titlebar band, the traffic lights centred on them.
     rune::App::new(spec)
+        .titlebar(rune::Titlebar::new(chrome::TABS_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
                 s.open_path(f.clone());
@@ -76,4 +79,38 @@ fn main() {
         .on_frame_encoded(launch::on_encoded)
         .on_frame_presented(launch::on_presented)
         .run();
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tab row's left and right ends of its tabs, with the window's controls taking
+    /// `leading` and `trailing` points (as the native window reports them: the traffic lights at
+    /// the leading edge on macOS, at the trailing edge right to left, none in full screen).
+    fn tab_span(leading: f32, trailing: f32) -> (f32, f32) {
+        let mut rt = rune::Runtime::new(app::init(), view, (1180.0, 860.0), rune::Env::new(true, 2.0));
+        let mut insets = rune::ChromeInsets::default();
+        insets.leading = leading;
+        insets.trailing = trailing;
+        insets.height = chrome::TABS_H;
+        rt.set_chrome_insets(insets);
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("tabs-tabs")).expect("tab slot").rect;
+        (r[0], r[0] + r[2])
+    }
+
+    #[test]
+    fn tabs_keep_clear_of_the_window_controls() {
+        // macOS 26: three 14 pt buttons on a 23 pt pitch from the close button's x.
+        let lights_end = chrome::TRAFFIC_LIGHTS.0 + 2.0 * 23.0 + 14.0;
+        let (start, _) = tab_span(lights_end, 0.0);
+        assert!(start >= lights_end + 8.0, "tabs start at {start}, the traffic lights end at {lights_end}");
+        // Full screen: no traffic lights, the space comes back.
+        let (start, _) = tab_span(0.0, 0.0);
+        assert!(start < 20.0, "full screen keeps a {start} pt inset");
+        // Right to left: the traffic lights at the right edge.
+        let (_, end) = tab_span(0.0, lights_end);
+        assert!(end <= 1180.0 - lights_end - 8.0, "tabs end at {end}, under the traffic lights");
+    }
 }
