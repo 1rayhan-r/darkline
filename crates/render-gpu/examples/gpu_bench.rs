@@ -30,47 +30,6 @@ fn files(a: &[String]) -> Vec<String> {
     out
 }
 
-fn luma(d: &[u8]) -> Vec<f32> {
-    d.chunks_exact(4).map(|p| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32).collect()
-}
-
-/// Mean SSIM over 8x8 windows, and the share of pixels with a channel off by > 48.
-fn compare(w: u32, h: u32, a: &[u8], b: &[u8]) -> (f64, f64) {
-    let (la, lb) = (luma(a), luma(b));
-    let (c1, c2) = ((0.01f64 * 255.0).powi(2), (0.03f64 * 255.0).powi(2));
-    let (mut sum, mut n) = (0.0, 0usize);
-    for by in (0..h.saturating_sub(7)).step_by(8) {
-        for bx in (0..w.saturating_sub(7)).step_by(8) {
-            let (mut ma, mut mb, mut va, mut vb, mut cov) = (0.0f64, 0.0, 0.0, 0.0, 0.0);
-            for y in by..by + 8 {
-                for x in bx..bx + 8 {
-                    let i = (y * w + x) as usize;
-                    ma += la[i] as f64;
-                    mb += lb[i] as f64;
-                }
-            }
-            ma /= 64.0;
-            mb /= 64.0;
-            for y in by..by + 8 {
-                for x in bx..bx + 8 {
-                    let i = (y * w + x) as usize;
-                    let (da, db) = (la[i] as f64 - ma, lb[i] as f64 - mb);
-                    va += da * da;
-                    vb += db * db;
-                    cov += da * db;
-                }
-            }
-            va /= 63.0;
-            vb /= 63.0;
-            cov /= 63.0;
-            sum += ((2.0 * ma * mb + c1) * (2.0 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2));
-            n += 1;
-        }
-    }
-    let off = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p.iter().zip(q.iter()).take(3).any(|(x, y)| (*x as i32 - *y as i32).abs() > 48)).count();
-    (sum / n.max(1) as f64, off as f64 / (w as f64 * h as f64))
-}
-
 fn save(path: &str, w: u32, h: u32, d: &[u8]) {
     let f = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
     let mut e = png::Encoder::new(f, w, h);
@@ -120,7 +79,7 @@ fn fidelity(a: &[String], gpu: &Gpu, r: &mut Renderer) {
             r.render(gpu, &view, cpu.width, cpu.height, WHITE, &pl).unwrap();
             reader_render_gpu::wait(gpu);
             let gpu_ms = ms(t);
-            let (ssim, off) = compare(cpu.width, cpu.height, &cpu.data, &gpu_bmp.data);
+            let (ssim, off) = reader_render_gpu::compare::ssim(cpu.width, cpu.height, &cpu.data, &gpu_bmp.data);
             println!(
                 "{{\"file\":\"{stem}\",\"page\":{},\"scale\":{scale},\"w\":{},\"h\":{},\"ssim\":{ssim:.4},\"off48\":{off:.5},\"cpu_ms\":{cpu_ms:.1},\"list_and_encode_ms\":{build_ms:.1},\"gpu_first_ms\":{first_ms:.1},\"gpu_ms\":{gpu_ms:.1},\"fallback\":{},\"dropped\":{},\"scene_mb\":{:.1}}}",
                 page + 1, cpu.width, cpu.height, scene.fallback().is_some(), scene.dropped(), scene.bytes() as f64 / 1048576.0

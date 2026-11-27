@@ -14,7 +14,11 @@
 //!
 //! Coordinates: a placement maps page space (points, top-left origin) to target pixels.
 
+pub mod compare;
 mod encode;
+mod present;
+
+pub use present::Presenter;
 
 use encode::{Encoder, Images};
 use reader_core::display::ListOptions;
@@ -83,16 +87,33 @@ impl PageScene {
         let mut scene = vello::Scene::new();
         let mut images = Images::default();
         if let Some(list) = doc.display_list(page, scale, opts) {
-            let mut enc = Encoder::new(&mut scene, &mut images, Affine::IDENTITY, bounds);
-            list.replay(&mut enc, None);
-            let dropped = enc.dropped;
-            let bytes = scene_bytes(&scene) + images.bytes;
-            return Ok(Self { scene, page, scale, size: (size.w, size.h), fallback: None, bytes, dropped });
+            return Ok(Self::from_list(&list, page, (size.w, size.h)));
         }
+        let _ = (bounds, &mut scene, &mut images);
         let bmp = doc.render(&RenderRequest::page(page, scale), &CancelToken::new())?;
         let mut s = Self::from_bitmap(page, scale, (size.w, size.h), bmp);
         s.fallback = Some("the page has no display list (soft masks or pattern stencils)");
         Ok(s)
+    }
+
+    /// Encode a list the caller got from [`Document::display_list`] (`size`: the page in
+    /// points). Hosts that keep CPU tiles for pages without a list use this instead of
+    /// [`PageScene::build`].
+    pub fn from_list(list: &reader_core::display::PageList, page: usize, size: (f32, f32)) -> Self {
+        let (w, h) = list.size();
+        let bounds = Rect::new(0.0, 0.0, w as f64, h as f64);
+        let mut scene = vello::Scene::new();
+        let mut images = Images::default();
+        let mut enc = Encoder::new(&mut scene, &mut images, Affine::IDENTITY, bounds);
+        list.replay(&mut enc, None);
+        let dropped = enc.dropped;
+        let bytes = scene_bytes(&scene) + images.bytes;
+        Self { scene, page, scale: list.scale(), size, fallback: None, bytes, dropped }
+    }
+
+    /// The page's size in points.
+    pub fn size(&self) -> (f32, f32) {
+        self.size
     }
 
     /// A page the CPU drew: `bmp` covers the whole page at `scale`.

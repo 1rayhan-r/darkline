@@ -3414,6 +3414,7 @@ name = "reader-desktop"
 version = "0.1.0"
 dependencies = [
  "reader-core",
+ "reader-render-gpu",
  "rune",
  "serde",
  "serde_json",
