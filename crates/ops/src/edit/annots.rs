@@ -281,6 +281,10 @@ fn markup_of(d: &EditDoc, g: &PageGeom, a: &Dict) -> Option<Markup> {
 }
 
 /// A user-space rectangle in page space.
+pub(crate) fn page_rect(g: &PageGeom, r: [f64; 4]) -> [f64; 4] {
+    g_rect(g, r)
+}
+
 fn g_rect(g: &PageGeom, r: [f64; 4]) -> [f64; 4] {
     let t: Affine = g.to_page();
     let ps = [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])].map(|(x, y)| t * Point::new(x, y));

@@ -125,7 +125,7 @@ pub struct StampSpec {
 }
 
 /// Text as WinAnsi bytes (what the standard fonts can show).
-fn win_ansi(s: &str) -> Result<Vec<u8>> {
+pub(crate) fn win_ansi(s: &str) -> Result<Vec<u8>> {
     s.chars()
         .map(|c| match c as u32 {
             0x20..=0x7E | 0xA0..=0xFF => Ok(c as u8),
@@ -144,7 +144,7 @@ fn win_ansi(s: &str) -> Result<Vec<u8>> {
         .collect()
 }
 
-fn pdf_string(b: &[u8]) -> String {
+pub(crate) fn pdf_string(b: &[u8]) -> String {
     let mut s = String::from("(");
     for &c in b {
         match c {
