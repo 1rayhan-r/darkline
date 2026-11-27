@@ -17,7 +17,14 @@ impl Bytes {
         // mmap-based reader (reader-core makes the same trade).
         #[allow(unsafe_code)]
         match unsafe { memmap2::Mmap::map(&file) } {
-            Ok(m) => Ok(Bytes::Mapped(m)),
+            Ok(m) => {
+                // Objects are read where they are, not in file order: without this the kernel's
+                // readahead, seeing dictionaries read in increasing offsets, pulls in whole
+                // images nobody asked for. Copies ask for their range explicitly (`will_need`).
+                #[cfg(unix)]
+                let _ = m.advise(memmap2::Advice::Random);
+                Ok(Bytes::Mapped(m))
+            }
             Err(_) => Ok(Bytes::Owned(std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?)),
         }
     }
@@ -50,6 +57,22 @@ impl Bytes {
 }
 
 impl Bytes {
+    /// About to read `part` front to back: let the system read it ahead.
+    pub fn will_need(&self, part: &[u8]) {
+        #[cfg(unix)]
+        if let Bytes::Mapped(m) = self {
+            let (base, p) = (m.as_ptr() as usize, part.as_ptr() as usize);
+            if part.len() < 64 << 10 || p < base || p + part.len() > base + m.len() {
+                return;
+            }
+            const PAGE: usize = 16 << 10;
+            let start = (p - base) / PAGE * PAGE;
+            let end = (p - base + part.len()).min(m.len());
+            let _ = m.advise_range(memmap2::Advice::WillNeed, start, end - start);
+        }
+        let _ = part;
+    }
+
     /// Hand every mapped page back to the system (they are read back on access). Used every so
     /// often during a streaming write, for data we can't release piece by piece (decrypted or
     /// decoded copies hide where they came from).

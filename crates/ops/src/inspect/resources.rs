@@ -141,6 +141,7 @@ impl Inspector {
 
     pub(crate) fn resource_summary(&self) -> ResourceCounts {
         let per = super::par_pages(self.page_count(), |i| {
+            self.relax(i);
             let (mut fonts, mut images, mut inline) = (Vec::new(), Vec::new(), 0usize);
             self.walk_page(i, &mut |r| match r {
                 Res::Font(Some(id), _) => fonts.push(id),
@@ -165,7 +166,8 @@ impl Inspector {
     pub fn fonts(&self, pages: &[usize]) -> Vec<FontInfo> {
         let mut order: Vec<FontInfo> = Vec::new();
         let mut by_id: std::collections::HashMap<ObjectIdentifier, usize> = Default::default();
-        for &pg in pages {
+        for (i, &pg) in pages.iter().enumerate() {
+            self.relax(i);
             let mut found: Vec<(Option<ObjectIdentifier>, Dict<'_>)> = Vec::new();
             self.walk_page(pg, &mut |r| {
                 if let Res::Font(id, d) = r {

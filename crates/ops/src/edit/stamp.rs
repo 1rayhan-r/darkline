@@ -265,7 +265,8 @@ pub fn stamp(d: &mut EditDoc, items: &[(usize, String)], spec: &StampSpec) -> Re
         d.add(Obj::Dict(gs))
     });
     let mut boxes = Vec::new();
-    for (p, text) in items {
+    for (i, (p, text)) in items.iter().enumerate() {
+        d.relax(i);
         let id = d.page(*p)?;
         let bytes = win_ansi(text)?;
         let g = PageGeom::of(d, id);

@@ -124,6 +124,10 @@ impl Source {
         self.bytes.release(part);
     }
 
+    pub fn will_need(&self, part: &[u8]) {
+        self.bytes.will_need(part);
+    }
+
     pub fn release_all(&self) {
         self.bytes.release_all();
     }

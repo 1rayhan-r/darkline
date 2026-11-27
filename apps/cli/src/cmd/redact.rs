@@ -167,10 +167,8 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         }
     }
     let mut remaining = 0usize;
-    for p in 0..check.page_count() {
-        if a.text.is_empty() && regexes.is_empty() {
-            break;
-        }
+    let searched = if a.text.is_empty() && regexes.is_empty() { vec![] } else { parse_pages(&a.pages, check.page_count(), false)? };
+    for p in searched {
         let tp = check.text_page(p)?;
         for t in &a.text {
             remaining += tp.find(t, SearchOptions::default()).len();

@@ -222,7 +222,8 @@ pub fn plan(d: &EditDoc) -> Result<Plan> {
     }
     // Annotations by page (to leave out those of pages not kept).
     for (si, s) in d.sources.iter().enumerate() {
-        for &p in s.page_refs() {
+        for (i, &p) in s.page_refs().iter().enumerate() {
+            d.relax(i);
             if let Some(pd) = d.get_dict(p)
                 && let Some(Obj::Array(a)) = d.dget(&pd, b"Annots")
             {
@@ -242,7 +243,8 @@ pub fn plan(d: &EditDoc) -> Result<Plan> {
     let mut first_page_of: HashMap<usize, Ref> = HashMap::new();
     let mut emitted: HashSet<Ref> = HashSet::new();
     let mut dup_widgets = false;
-    for p in &picks {
+    for (i, p) in picks.iter().enumerate() {
+        d.relax(i);
         let src_page = d.sources[p.source].page_refs()[p.page];
         let first = emitted.insert(src_page);
         let mut pd = d.get_dict(src_page).unwrap_or_default();

@@ -242,7 +242,9 @@ pub fn split(a: &SplitArgs, g: &Global) -> Result<(), Fail> {
     }
     let w = WriteOpts { dry_run: a.dry_run, ..Default::default() };
     let jobs: Vec<usize> = (0..parts.len()).collect();
-    let results = par_map(&jobs, g.threads, |&i| -> Result<Written, Fail> {
+    // Parts are written in parallel, at most 8 at once (each streams its share of the file).
+    let workers = if g.threads > 0 { g.threads } else { 8 };
+    let results = par_map(&jobs, workers, |&i| -> Result<Written, Fail> {
         let mut doc = EditDoc::open(src.clone());
         let picks: Vec<Pick> = parts[i].iter().map(|&page| Pick { source: 0, page, rotate: 0 }).collect();
         doc.apply(Op::SetPages { picks, options: options.clone() }).map_err(Fail::from)?;

@@ -21,7 +21,8 @@ pub fn rotate(d: &mut EditDoc, pages: &[usize], degrees: i32, absolute: bool) ->
         }
         return Ok(());
     }
-    for &p in pages {
+    for (i, &p) in pages.iter().enumerate() {
+        d.relax(i);
         let r = d.page(p)?;
         let cur = PageGeom::of(d, r).rotate;
         let mut page = d.get_dict(r).ok_or_else(|| invalid("page object missing"))?;
@@ -34,7 +35,8 @@ pub fn rotate(d: &mut EditDoc, pages: &[usize], degrees: i32, absolute: bool) ->
 /// Set each page's crop box to a page-space rectangle. Returns the boxes in user space.
 pub fn crop(d: &mut EditDoc, boxes: &[(usize, [f64; 4])]) -> Result<Vec<[f64; 4]>> {
     let mut out = Vec::new();
-    for &(p, r) in boxes {
+    for (i, &(p, r)) in boxes.iter().enumerate() {
+        d.relax(i);
         let pr = d.page(p)?;
         let g = PageGeom::of(d, pr);
         let u = g.user_rect(r);

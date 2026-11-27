@@ -133,6 +133,17 @@ impl EditDoc {
         &self.sources[i]
     }
 
+    /// Called in loops over pages: every 128 pages, hand the sources' mapped pages back to the
+    /// system (reading dictionaries maps the file around them; on a huge scanned file that adds
+    /// up to image data nobody needs).
+    pub fn relax(&self, i: usize) {
+        if i % 128 == 127 {
+            for s in &self.sources {
+                s.release_all();
+            }
+        }
+    }
+
     pub fn source_count(&self) -> usize {
         self.sources.len()
     }
@@ -622,6 +633,9 @@ impl EditDoc {
                             let mut d = s.dict;
                             strip_crypt_filter(&mut d);
                             let data = self.stream_take(s.data.clone()).unwrap_or(Cow::Borrowed(&[]));
+                            if let (Data::Source { src, .. }, Cow::Borrowed(b)) = (&s.data, &data) {
+                                self.sources[*src as usize].will_need(b);
+                            }
                             if let Some(c) = &o.compress
                                 && c.recompress
                                 && let Some(packed) = recompress(&d, &data, c.level)
@@ -711,6 +725,7 @@ impl EditDoc {
             if drop.contains(&r) || !seen.insert(r) {
                 continue;
             }
+            self.relax(seen.len());
             let Some(o) = fetch(r) else { continue };
             if matches!(o, Obj::Stream(_)) {
                 streams.push(r);
@@ -720,21 +735,11 @@ impl EditDoc {
             queue.extend(refs.into_iter().filter(|x| !seen.contains(x)));
         }
         let keyed: Vec<(Ref, u64, u64, usize)> = streams
-            .par_iter()
-            .filter_map(|&r| {
-                let Obj::Stream(s) = fetch(r)? else { return None };
-                if s.dict.is_type(b"XRef") || s.dict.is_type(b"ObjStm") {
-                    return None;
-                }
-                let data = self.stream_take(s.data.clone())?;
-                let mut db = Vec::new();
-                super::obj::write_dict(&mut db, &s.dict, &mut super::obj::Identity, &[b"Length"]);
-                let h1 = { let mut h = rustc_hash::FxHasher::default(); std::hash::Hasher::write(&mut h, &db); std::hash::Hasher::write(&mut h, &data); std::hash::Hasher::finish(&h) };
-                let h2 = { let mut h = std::collections::hash_map::DefaultHasher::new(); std::hash::Hasher::write(&mut h, &data); std::hash::Hasher::write(&mut h, &db); std::hash::Hasher::finish(&h) };
-                if let (Data::Source { src, .. }, Cow::Borrowed(b)) = (&s.data, &data) {
-                    self.sources[*src as usize].release(b);
-                }
-                Some((r, h1, h2, data.len()))
+            .chunks(256)
+            .flat_map(|chunk| {
+                let v: Vec<_> = chunk.par_iter().filter_map(|&r| self.stream_key(r, fetch)).collect();
+                self.relax(127);
+                v
             })
             .collect();
         let mut first: HashMap<(u64, u64, usize), Ref> = HashMap::new();
@@ -750,6 +755,33 @@ impl EditDoc {
             }
         }
         out
+    }
+
+    /// A stream's identity for deduplication: two hashes of its dictionary and data, and its length.
+    fn stream_key(&self, r: Ref, fetch: &(dyn Fn(Ref) -> Option<Obj> + Sync)) -> Option<(Ref, u64, u64, usize)> {
+        let Obj::Stream(s) = fetch(r)? else { return None };
+        if s.dict.is_type(b"XRef") || s.dict.is_type(b"ObjStm") {
+            return None;
+        }
+        let data = self.stream_take(s.data.clone())?;
+        let mut db = Vec::new();
+        super::obj::write_dict(&mut db, &s.dict, &mut super::obj::Identity, &[b"Length"]);
+        let h1 = {
+            let mut h = rustc_hash::FxHasher::default();
+            std::hash::Hasher::write(&mut h, &db);
+            std::hash::Hasher::write(&mut h, &data);
+            std::hash::Hasher::finish(&h)
+        };
+        let h2 = {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            std::hash::Hasher::write(&mut h, &data);
+            std::hash::Hasher::write(&mut h, &db);
+            std::hash::Hasher::finish(&h)
+        };
+        if let (Data::Source { src, .. }, Cow::Borrowed(b)) = (&s.data, &data) {
+            self.sources[*src as usize].release(b);
+        }
+        Some((r, h1, h2, data.len()))
     }
 
     /// The document as bytes (small documents and previews; files should use `save`).

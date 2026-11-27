@@ -153,6 +153,13 @@ impl Inspector {
         }
     }
 
+    /// Every 128 pages of a walk, hand mapped file pages back (see `EditDoc::relax`).
+    pub(crate) fn relax(&self, i: usize) {
+        if i % 128 == 127 {
+            self.bytes.release_all();
+        }
+    }
+
     pub(crate) fn page_index(&self, id: ObjectIdentifier) -> Option<usize> {
         self.page_ids.get(&id).copied()
     }
@@ -239,7 +246,7 @@ impl Inspector {
             file_size: data.len() as u64,
             objects: self.pdf.len(),
             linearized: is_linearized(data),
-            incremental_updates: count_eofs(data).saturating_sub(1 + is_linearized(data) as usize),
+            incremental_updates: self.update_sections().saturating_sub(1 + is_linearized(data) as usize),
             tagged: cat.as_ref().is_some_and(|c| c.contains_key(b"StructTreeRoot") || c.get::<Dict<'_>>(b"MarkInfo").and_then(|m| m.get::<bool>(b"Marked")).unwrap_or(false)),
             page_labels: cat.as_ref().is_some_and(|c| c.contains_key(b"PageLabels")),
             javascript: js,
@@ -400,8 +407,12 @@ fn is_linearized(data: &[u8]) -> bool {
     head.windows(11).any(|w| w == b"/Linearized")
 }
 
-fn count_eofs(data: &[u8]) -> usize {
-    data.windows(5).filter(|w| w == b"%%EOF").count().max(1)
+impl Inspector {
+    /// Cross-reference sections in the update chain (1 for a file never updated).
+    fn update_sections(&self) -> usize {
+        let decode = |n: u32, g: u16| self.pdf.xref().get::<hayro_interpret::hayro_syntax::object::Stream<'_>>(ObjectIdentifier::new(n, g as i32)).and_then(|s| s.decoded().ok().map(|d| d.into_owned()));
+        crate::pdf::parse::chain(self.bytes.as_ref().as_ref(), &decode).len().max(1)
+    }
 }
 
 fn pdfa_claim(xmp: &[u8]) -> Option<String> {
