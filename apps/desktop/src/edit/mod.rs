@@ -606,6 +606,7 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
             s.edit.error = None;
         }
         Err(e) => {
+            reader_log::error!("can't save {}: {e}", path.display());
             s.edit.error = Some(e);
             return false;
         }

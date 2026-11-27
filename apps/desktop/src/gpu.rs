@@ -267,7 +267,7 @@ mod imp {
                 st.failed.extend(docs.iter().copied());
                 st.waker.clone()
             };
-            eprintln!("GPU pages failed ({why}); drawing {} document(s) with the CPU", docs.len());
+            tracing::warn!("GPU pages failed ({why}); drawing {} document(s) with the CPU", docs.len());
             self.landed.store(true, Ordering::Release);
             if let Some(w) = waker {
                 w();
@@ -438,13 +438,14 @@ mod imp {
         fn install(&mut self, gpu: Gpu, built: reader_core::Result<(Renderer, Presenter)>, scenes: Option<&Scenes>) {
             match built {
                 Ok((renderer, presenter)) => {
+                    tracing::info!("pages drawn on the GPU: {}", gpu.adapter);
                     self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false });
                     if let Some(s) = scenes {
                         s.set_ready(READY);
                     }
                 }
                 Err(e) => {
-                    eprintln!("GPU page renderer unavailable, using the CPU: {e}");
+                    tracing::warn!("GPU page renderer unavailable, using the CPU: {e}");
                     FAILED.store(true, Ordering::Relaxed);
                     if let Some(s) = scenes {
                         s.landed.store(true, Ordering::Release);
@@ -624,8 +625,9 @@ mod imp {
             self.eng = None;
             self.key = None;
             self.losses += 1;
+            tracing::warn!("GPU device lost ({} time(s) this session)", self.losses);
             if self.losses >= 2 {
-                eprintln!("GPU device lost again: drawing pages with the CPU");
+                tracing::warn!("GPU device lost again: drawing pages with the CPU");
                 FAILED.store(true, Ordering::Relaxed);
             }
         }

@@ -12,9 +12,11 @@ mod gpu;
 mod keys;
 mod launch;
 mod layout;
+mod logs;
 mod menu;
 mod ocr;
 mod session;
+mod settings;
 mod tab;
 mod tiles;
 mod viewer;
@@ -67,12 +69,16 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     edit::redact::dialog(s, k, &mut layer);
     edit::dialogs(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
+    settings::dialog(s, k, &mut layer);
     launch::mark("app.view.built");
     rune_kit::root(root, layer)
 }
 
 fn main() {
     launch::start();
+    // First, so a panic anywhere after it is in the log (docs/logging.md).
+    logs::init();
+    launch::mark("logs.started");
     // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
     // (scripts/linux-desktop-entry.sh names both after it).
     rune::set_app_id(brand::BUNDLE_ID);
@@ -125,7 +131,10 @@ fn main() {
                 s.open_path(f.clone());
             }
         })
-        .on_quit(|s: &mut App, _tx: &mut rune::Tx| s.save_session(true))
+        .on_quit(|s: &mut App, _tx: &mut rune::Tx| {
+            s.save_session(true);
+            reader_log::flush();
+        })
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
         .on_close_request(edit::on_close_request)
         .on_quit_request(edit::on_quit_request)

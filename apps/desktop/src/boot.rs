@@ -123,6 +123,10 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
     let result = Document::open_with_password(&path, crate::edit::document::password(&path).as_deref());
     crate::launch::mark("doc.open.done");
     let ms = t0.elapsed().as_secs_f32() * 1000.0;
+    match &result {
+        Ok(doc) => tracing::debug!("opened {} ({} pages) in {ms:.1} ms", path.display(), doc.page_count()),
+        Err(e) => tracing::warn!("can't open {}: {e}", path.display()),
+    }
     let doc = result.as_ref().ok().cloned();
     if let (Some(doc), Some((fit, restore, viewport, scale))) = (&doc, prerender) {
         // A long document is laid out with provisional sizes (exact for the restored page);

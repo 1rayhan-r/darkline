@@ -67,11 +67,16 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
+    // Settings' keys are its own (Esc closes it).
+    if s.settings.open {
+        return false;
+    }
     if crate::edit::markup::on_key(s, e) {
         return true;
     }
     match &e.key {
         Key::Command(c) => match c {
+            ',' => crate::settings::open(s, tx),
             'o' | 't' => open_dialog(tx),
             'z' if e.mods.shift => crate::edit::redo(s),
             'z' => crate::edit::undo(s),

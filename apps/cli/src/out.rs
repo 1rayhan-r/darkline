@@ -225,6 +225,31 @@ impl From<Error> for Fail {
 
 /// Collects per-file failures in a many-file run: each is reported as it happens, and the run
 /// exits with the first one's status.
+/// A failure in the log, with the command line that met it (passwords left out).
+pub fn log_failure(f: &Fail) {
+    if f.reported || f.code == "broken_pipe" {
+        return;
+    }
+    let file = f.file.as_deref().map(|f| format!("{f}: ")).unwrap_or_default();
+    tracing::warn!("{}: error[{}]: {file}{}", command_line(std::env::args()), f.code, f.message);
+}
+
+/// The arguments, with every password's value replaced.
+fn command_line(args: impl Iterator<Item = String>) -> String {
+    let mut out = Vec::new();
+    let mut secret = false;
+    for a in args {
+        let flag = a.starts_with('-') && a.contains("password");
+        out.push(match a.split_once('=') {
+            Some((k, _)) if flag => format!("{k}=…"),
+            _ if secret => "…".to_string(),
+            _ => a,
+        });
+        secret = flag && !out.last().is_some_and(|l| l.contains('='));
+    }
+    out.join(" ")
+}
+
 #[derive(Default)]
 pub struct Failures {
     first: Option<u8>,
@@ -232,6 +257,7 @@ pub struct Failures {
 
 impl Failures {
     pub fn add(&mut self, f: Fail, json: bool) {
+        log_failure(&f);
         let code = f.report_code(json);
         if code != 0 && self.first.is_none() {
             self.first = Some(code);
@@ -310,4 +336,13 @@ pub fn base64(data: &[u8]) -> String {
         s.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn passwords_stay_out_of_the_log() {
+        let args = ["derringer", "decrypt", "x.pdf", "--password", "hunter2", "--owner-password=s3cret", "-o", "y.pdf"].map(String::from);
+        assert_eq!(super::command_line(args.into_iter()), "derringer decrypt x.pdf --password … --owner-password=… -o y.pdf");
+    }
 }

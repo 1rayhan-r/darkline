@@ -24,6 +24,9 @@ fn step_tab(s: &mut App, by: usize) {
 
 pub fn items() -> Vec<MenuItem<App>> {
     vec![
+        // The app menu (after About).
+        MenuItem::new("Settings…", crate::settings::open).key_equivalent("mod+comma".parse().expect("a valid shortcut")).keys_first(),
+        MenuItem::separator(),
         item("File", "Open…", "mod+o", |_, tx| crate::keys::open_dialog(tx)),
         item("File", "Close Tab", "mod+w", |s, _| {
             let i = s.active;

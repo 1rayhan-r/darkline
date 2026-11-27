@@ -33,8 +33,19 @@ pub fn file(state_dir: &Path) -> PathBuf {
 
 pub fn load(state_dir: &Path) -> Option<Session> {
     let bytes = std::fs::read(file(state_dir)).ok()?;
-    let s: Session = serde_json::from_slice(&bytes).ok()?;
-    (s.version == VERSION).then_some(s)
+    let s: Session = match serde_json::from_slice(&bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!("the saved session in {} doesn't read, starting without it: {e}", file(state_dir).display());
+            return None;
+        }
+    };
+    if s.version != VERSION {
+        tracing::info!("the saved session is version {}, not {VERSION}: starting without it", s.version);
+        return None;
+    }
+    tracing::debug!("restoring {} tab(s)", s.tabs.len());
+    Some(s)
 }
 
 /// Write atomically (temp file and rename). Call off the UI thread, or at quit.
@@ -43,4 +54,10 @@ pub fn save(state_dir: &Path, s: &Session) -> std::io::Result<()> {
     let tmp = state_dir.join("session.json.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?)?;
     std::fs::rename(tmp, file(state_dir))
+}
+
+pub fn save_or_log(state_dir: &Path, s: &Session) {
+    if let Err(e) = save(state_dir, s) {
+        tracing::warn!("can't save the session in {}: {e}", state_dir.display());
+    }
 }

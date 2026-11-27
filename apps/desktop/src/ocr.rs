@@ -237,9 +237,7 @@ pub fn finished(s: &mut App) -> Vec<(u64, usize)> {
                 s.ocr.state.insert(k, State::Nothing);
             }
             Event::Failed(k, msg) => {
-                if s.trace {
-                    eprintln!("trace: OCR page {} failed: {msg}", k.1 + 1);
-                }
+                tracing::warn!("OCR failed on page {} of document {}: {msg}", k.1 + 1, k.0);
                 s.ocr.state.insert(k, State::Failed);
                 changed.push(k);
             }
