@@ -62,6 +62,11 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
   Fit Width, Fit Page and 50–400%), zoom in, and Find. With no tab open there is no toolbar. Ghost icon buttons, muted
   until hovered, as OpenCode's titlebar buttons. Fit Width and Fit Page live in the zoom's menu
   and the View menu rather than as two more buttons.
+- **Buttons don't take focus from a click**, as on macOS: every button in the chrome (the
+  toolbar's, the find card's, the markup row's, `+`) is built with
+  `preserve_focus_on_press(true)`, so after a click Space still pages and pans and a field
+  keeps its caret. Tab still reaches them as the system's keyboard navigation setting asks
+  (Rune follows it).
 - **Sidebar (outline):** rune-kit's `Sidebar` with `SidebarRow`s on `bg_deep`, beside the frame
   as OpenCode's sidebar sits beside its session. Rows indent by depth and show their page at the
   end; the entry the reader is in (the last one at or before the current page) is selected.
@@ -221,6 +226,9 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
   view (`El::scroll`); the pages are a camera the app moves (`live_offset`), so the viewer draws
   display-only thumbs. A `ScrollBar` fed the offset, content and view sizes as live values,
   with its drag and track presses, would replace them.
+- **Buttons that leave focus alone on a click.** `Button` and `IconButton` take keyboard focus
+  when clicked; macOS buttons don't. The app adds `El::preserve_focus_on_press(true)` to each
+  built button; a builder option, or that as the kit's default on macOS, would do it once.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
 - **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
   `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.
