@@ -159,10 +159,34 @@ pub fn set_metadata(d: &mut EditDoc, changes: &[(String, Option<String>)], clear
         }
     }
     match cur.filter(|r| !matches!(d.get(*r), None | Some(Obj::Null))) {
-        Some(r) => d.set(r, Obj::Dict(info)),
+        Some(r) => d.set(r, Obj::Dict(info.clone())),
         None => {
-            let r = d.add(Obj::Dict(info));
+            let r = d.add(Obj::Dict(info.clone()));
             d.st.info = Some(r);
+        }
+    }
+    // XMP readers prefer: the same changes there.
+    if !strip_xmp
+        && let Some(packet) = xmp(d)
+        && let Some(Obj::Ref(mr)) = d.catalog().and_then(|c| c.get(b"Metadata").cloned())
+    {
+        let keys: Vec<&str> = changes.iter().filter_map(|(f, _)| KEYS.iter().find(|(a, b)| a.eq_ignore_ascii_case(f) || b.eq_ignore_ascii_case(f)).map(|(_, k)| *k)).collect();
+        let values: Vec<(&str, Option<String>)> = keys
+            .iter()
+            .map(|&k| {
+                let v = match info.get(k.as_bytes()).map(|o| d.resolve(o)) {
+                    Some(Obj::Str(s)) => Some(decode_text(&s)),
+                    _ => None,
+                };
+                (k, if k.ends_with("Date") { v.map(|v| pdf_date(&v)) } else { v })
+            })
+            .collect();
+        let refs: Vec<(&str, Option<&str>)> = values.iter().map(|(k, v)| (*k, v.as_deref())).collect();
+        if let Some(new) = super::xmp::update(&String::from_utf8_lossy(&packet), &refs) {
+            let mut sd = Dict::new();
+            sd.set("Type", Obj::name(b"Metadata"));
+            sd.set("Subtype", Obj::name(b"XML"));
+            d.set(mr, Obj::Stream(Box::new(crate::pdf::StreamObj { dict: sd, data: crate::pdf::Data::Bytes(new.into_bytes()) })));
         }
     }
     if strip_xmp

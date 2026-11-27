@@ -246,6 +246,38 @@ pub(crate) fn add_content(d: &mut EditDoc, pd: &mut Dict, content: &[u8], under:
     pd.set("Contents", Obj::Array(list));
 }
 
+/// A stamp's text on each of `pages` (0-based) of a `count`-page document: `{page}` (the page's
+/// number), `{pages}` (the count) and `{file}` filled in.
+pub fn stamp_labels(text: &str, pages: &[usize], count: usize, file: &str) -> Vec<(usize, String)> {
+    pages.iter().map(|&p| (p, text.replace("{page}", &(p + 1).to_string()).replace("{pages}", &count.to_string()).replace("{file}", file))).collect()
+}
+
+/// Page numbers, or Bates numbers (a prefix and a zero-padded number).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Numbering {
+    /// `{n}` the number, `{pages}` the page count, `{page}` the physical page.
+    pub format: String,
+    pub start: u64,
+    /// Bates: the prefix and the digits of the number.
+    pub bates: Option<(String, usize)>,
+}
+
+/// The labels `n` puts on `pages` (0-based, counted in that order) of a `count`-page document.
+pub fn number_labels(n: &Numbering, pages: &[usize], count: usize) -> Vec<(usize, String)> {
+    pages
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| {
+            let k = n.start + i as u64;
+            let num = match &n.bates {
+                Some((prefix, digits)) => format!("{prefix}{k:0digits$}"),
+                None => k.to_string(),
+            };
+            (p, n.format.replace("{n}", &num).replace("{pages}", &count.to_string()).replace("{page}", &(p + 1).to_string()))
+        })
+        .collect()
+}
+
 /// Stamp `items` (0-based page, text) with `spec`. Returns each stamp's page-space box.
 pub fn stamp(d: &mut EditDoc, items: &[(usize, String)], spec: &StampSpec) -> Result<Vec<[f64; 4]>> {
     if !(spec.size > 0.0 && spec.size < 2000.0) {

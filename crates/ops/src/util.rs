@@ -187,3 +187,28 @@ pub(crate) fn invalid(m: impl Into<String>) -> Error {
 pub(crate) fn bad_pdf(m: impl Into<String>) -> Error {
     Error::new(ErrorKind::InvalidPdf, m)
 }
+
+/// Run `f` over `items` on `threads` workers, results in input order.
+pub fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let n = if threads == 0 { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) } else { threads };
+    let n = n.min(items.len()).max(1);
+    if n == 1 {
+        return items.iter().map(&f).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<R>>> = items.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..n {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= items.len() {
+                        break;
+                    }
+                    *slots[i].lock().unwrap() = Some(f(&items[i]));
+                }
+            });
+        }
+    });
+    slots.into_iter().map(|m| m.into_inner().unwrap().expect("every slot filled")).collect()
+}

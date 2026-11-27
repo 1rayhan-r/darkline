@@ -108,7 +108,7 @@ pub fn stamp(a: &StampArgs, g: &Global) -> Result<(), Fail> {
     edit_each("stamp", &a.files, g, |input, doc| {
         let n = doc.page_count();
         let pages = parse_pages(&a.look.pages, n, false)?;
-        let items: Vec<(usize, String)> = pages.iter().map(|&p| (p, a.text.replace("{page}", &(p + 1).to_string()).replace("{pages}", &n.to_string()).replace("{file}", &crate::cmd::edit::stem(&input.name)))).collect();
+        let items = edit::stamp_labels(&a.text, &pages, n, &crate::cmd::edit::stem(&input.name));
         let boxes = match doc.apply(edit::Op::Stamp { items: items.clone(), spec: spec.clone() }).map_err(Fail::from)? {
             edit::OpResult::Boxes(b) => b,
             _ => vec![],
@@ -144,19 +144,11 @@ pub fn number(a: &NumberArgs, g: &Global) -> Result<(), Fail> {
     edit_each("number", &a.files, g, |_, doc| {
         let n = doc.page_count();
         let pages = parse_pages(&a.look.pages, n, false)?;
-        let items: Vec<(usize, String)> = pages
-            .iter()
-            .map(|&p| {
-                let num = match &a.bates {
-                    Some(prefix) => format!("{prefix}{:0width$}", next, width = a.digits),
-                    None => next.to_string(),
-                };
-                next += 1;
-                (p, a.format.replace("{n}", &num).replace("{pages}", &n.to_string()).replace("{page}", &(p + 1).to_string()))
-            })
-            .collect();
-        if a.bates.is_none() {
-            next = a.start;
+        let numbering = edit::Numbering { format: a.format.clone(), start: next, bates: a.bates.clone().map(|p| (p, a.digits)) };
+        let items = edit::number_labels(&numbering, &pages, n);
+        // Bates numbers count on into the next file; page numbers start again.
+        if a.bates.is_some() {
+            next += pages.len() as u64;
         }
         let boxes = match doc.apply(edit::Op::Stamp { items: items.clone(), spec: spec.clone() }).map_err(Fail::from)? {
             edit::OpResult::Boxes(b) => b,

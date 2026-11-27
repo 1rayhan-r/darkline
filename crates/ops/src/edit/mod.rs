@@ -12,6 +12,7 @@
 
 pub mod annots;
 pub mod assemble;
+pub mod compress;
 pub mod content;
 pub mod forms;
 mod images;
@@ -19,6 +20,7 @@ pub mod ops;
 mod pages;
 pub mod redact;
 mod stamp;
+pub mod xmp;
 
 pub use crate::pdf::crypt::{EncryptOptions, Method};
 pub use crate::pdf::{CompressOptions, EditDoc, SaveMode, SaveOptions, SaveReport, Source};
@@ -26,7 +28,7 @@ pub use images::{ImageInput, PageSize, images_to_pdf};
 pub use ops::{Op, OpResult, ReplaceImage};
 pub use pages::{Metadata, get_metadata};
 pub use redact::{RedactImage, RedactReport};
-pub use stamp::{Anchor, StampFont, StampSpec};
+pub use stamp::{Anchor, Numbering, StampFont, StampSpec, number_labels, stamp_labels};
 
 use crate::pdf::{Obj, Ref};
 use crate::util::Bytes;
