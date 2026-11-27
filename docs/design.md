@@ -126,9 +126,25 @@ keeps reading the default: nothing about editing shows until it's asked for.
   applied; Apply Redactions asks first (`Dialog`, a danger button), since it removes content.
 - **Forms:** fields get an accent wash (`bg_accent` at 10%) and the accent focus ring; Tab and
   ⇧Tab move between them.
-- **Menus:** File gains Save ⌘S and Save As… ⇧⌘S; Edit takes Undo and Redo (Rune's standard
-  items), then Rotate Left ⌘L, Rotate Right ⌘R, Duplicate Pages, Delete Pages, Insert Blank
-  Page, Insert from File… and Extract Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All `keys_first`.
+- **Document tools** (Reduce File Size, Encrypt, Properties, Stamp, Number Pages): no toolbar
+  buttons; each asks in a rune-kit `Dialog`. They live in menus by what they act on:
+  - Stamp… and Number Pages… act on pages: the thumbnails' right-click menu and Edit, after the
+    page tools and a separator.
+  - Reduce File Size…, Encrypt… and Properties… act on the file: File, after Save As…. They aren't
+    in the page's right-click menu, which keeps to what's under the pointer (Copy, Select All,
+    the fits), as Preview's does.
+  - **Reduce File Size**, not Compress: on macOS "Compress" makes a zip (Finder's File ▸
+    Compress), and Preview and Acrobat both say Reduce File Size. Its dialog shows the saving,
+    then Save Copy… (the default) opens the save sheet with "name (reduced).pdf"; replacing the
+    original goes through the sheet's own Replace, never a silent rewrite outside Save.
+  - **One Encrypt… item.** On an encrypted file its dialog is Password, with Change Password
+    and Remove Password, since the menu bar's items are fixed and a separate Remove Password…
+    would do nothing on most files.
+- **Menus:** File gains Save ⌘S and Save As… ⇧⌘S, then Reduce File Size… and Encrypt…, then
+  Properties…; Edit takes Undo and Redo (Rune's standard items), then Rotate Left ⌘L, Rotate
+  Right ⌘R, Duplicate Pages, Delete Pages, Insert Blank Page, Insert from File… and Extract
+  Pages…, then Stamp… and Number Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All
+  `keys_first`.
 - **Where it plugs in:** `chrome.rs` and `viewer.rs` are the design branch's. The editor adds
   its button to `chrome::toolbar`'s trailing group, its row to `chrome::frame` under the
   toolbar and the switch to `chrome::sidebar`; in `viewer.rs` the page's drag, its overlay of
@@ -158,8 +174,12 @@ than the view (pages narrower than the view stay centred and don't move sideways
 
 ## Menus and context menus
 
-The native menu bar (macOS; Rune has none elsewhere), every item `keys_first`, so the window's
-keys and fields keep their chords and the menus only name them:
+The native menu bar on macOS, every item `keys_first`, so the window's keys and fields keep
+their chords and the menus only name them. Rune has no menu bar on Windows and Linux; there, as
+OpenCode does, a menu button (≡) at the titlebar's leading edge opens File, Edit, View and Window
+as one pop-up with submenus, built from the same table as the menu bar (`menu::entries`), plus
+the Edit basics and Quit (Exit on Windows) that macOS gets from Rune and its app menu. Nothing
+has to be crammed into a context menu to be reachable.
 
 | Menu | Items |
 |---|---|
@@ -229,6 +249,12 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
 - **Buttons that leave focus alone on a click.** `Button` and `IconButton` take keyboard focus
   when clicked; macOS buttons don't. The app adds `El::preserve_focus_on_press(true)` to each
   built button; a builder option, or that as the kit's default on macOS, would do it once.
+- **The drawn menu (`Menu::from_popup_menu`, Linux):** shortcuts as keycaps (`Ctrl+Shift+G`, not
+  the accelerator string `ctrl+shift+g`), and submenus as wide as their longest label and
+  shortcut (Edit's "Find Previous" is cut short). And in Rune, clicks on its items: Rune cancels
+  the pointer every frame while a pop-up request is pending, so on Linux an item highlights but
+  a click never picks it; the keyboard works (`docs/rune-gaps.md` 20 on `linux` has the cause and
+  a one-line patch).
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
 - **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
   `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.

@@ -1,18 +1,52 @@
-//! The native menu bar (macOS; Rune has none elsewhere): the window's own commands, named with
-//! their chords. Every item is `keys_first`, so text fields and `keys::on_key` keep their keys
-//! and an item runs only when it's picked. Rune adds the standard Edit and Window items.
+//! The window's commands as menus: the native menu bar on macOS, and off macOS (where Rune has
+//! none) the pop-up behind the titlebar's menu button (`chrome::tab_bar`), as OpenCode does. Both
+//! are built from one table (`entries`). Menu-bar items are `keys_first`, so text fields and
+//! `keys::on_key` keep their keys and an item runs only when it's picked. On macOS Rune adds the
+//! standard Edit and Window items; the pop-up carries its own Edit basics and Quit.
 
 use crate::app::App;
 use crate::tab::Fit;
-use rune::{MenuItem, Tx};
+use rune::{MenuItem, PopupItem, PopupMenu, Tx};
 
-fn item(menu: &str, title: &str, keys: &str, action: fn(&mut App, &mut Tx)) -> MenuItem<App> {
-    let shortcut = keys.parse().expect("a valid shortcut");
-    MenuItem::new(title, action).menu(menu).key_equivalent(shortcut).keys_first()
+/// One command, or a separator (no action), in one of the menus.
+pub struct Entry {
+    menu: &'static str,
+    title: &'static str,
+    keys: Option<&'static str>,
+    action: Option<fn(&mut App, &mut Tx)>,
+    /// macOS: right after Rune's standard Edit items (`selectAll:`) instead of the menu's end.
+    after_standard: bool,
+    /// Only in the pop-up: on macOS these are Rune's standard items or the app menu's.
+    popup_only: bool,
+    /// macOS: in the app menu (after About) instead of `menu`, which places it in the pop-up.
+    app_menu: bool,
 }
 
-fn separator(menu: &str) -> MenuItem<App> {
-    MenuItem::separator().menu(menu)
+/// The menus in the order the pop-up shows them.
+const MENUS: [&str; 4] = ["File", "Edit", "View", "Window"];
+
+fn item(menu: &'static str, title: &'static str, keys: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
+    Entry { menu, title, keys: Some(keys), action: Some(action), after_standard: false, popup_only: false, app_menu: false }
+}
+
+fn plain(menu: &'static str, title: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
+    Entry { menu, title, keys: None, action: Some(action), after_standard: false, popup_only: false, app_menu: false }
+}
+
+fn separator(menu: &'static str) -> Entry {
+    Entry { menu, title: "", keys: None, action: None, after_standard: false, popup_only: false, app_menu: false }
+}
+
+impl Entry {
+    fn after_standard(self) -> Self {
+        Self { after_standard: true, ..self }
+    }
+    fn popup_only(self) -> Self {
+        Self { popup_only: true, ..self }
+    }
+    fn app_menu(self) -> Self {
+        Self { app_menu: true, ..self }
+    }
 }
 
 fn step_tab(s: &mut App, by: usize) {
@@ -22,11 +56,8 @@ fn step_tab(s: &mut App, by: usize) {
     }
 }
 
-pub fn items() -> Vec<MenuItem<App>> {
+pub fn entries() -> Vec<Entry> {
     vec![
-        // The app menu (after About).
-        MenuItem::new("Settings…", crate::settings::open).key_equivalent("mod+comma".parse().expect("a valid shortcut")).keys_first(),
-        MenuItem::separator(),
         item("File", "Open…", "mod+o", |_, tx| crate::keys::open_dialog(tx)),
         item("File", "Close Tab", "mod+w", |s, _| {
             let i = s.active;
@@ -39,24 +70,33 @@ pub fn items() -> Vec<MenuItem<App>> {
         }),
         item("File", "Save As…", "mod+shift+s", crate::edit::save_as_dialog),
         separator("File"),
-        MenuItem::new("Properties…", |s: &mut App, tx: &mut Tx| crate::edit::document::pick(s, "properties", tx)).menu("File"),
-        MenuItem::new("Compress…", |s: &mut App, tx: &mut Tx| crate::edit::document::pick(s, "compress", tx)).menu("File"),
-        MenuItem::new("Encrypt…", |s: &mut App, tx: &mut Tx| crate::edit::document::pick(s, "encrypt", tx)).menu("File"),
-        MenuItem::new("Remove Password…", |s: &mut App, tx: &mut Tx| crate::edit::document::pick(s, "decrypt", tx)).menu("File"),
-        separator("Edit").after("selectAll:"),
-        item("Edit", "Rotate Left", "mod+l", |s, _| crate::edit::rotate(s, -90)).after("selectAll:"),
-        item("Edit", "Rotate Right", "mod+r", |s, _| crate::edit::rotate(s, 90)).after("selectAll:"),
-        MenuItem::new("Duplicate Pages", |s: &mut App, _: &mut Tx| crate::edit::duplicate(s)).menu("Edit").after("selectAll:"),
-        MenuItem::new("Delete Pages", |s: &mut App, _: &mut Tx| crate::edit::delete(s)).menu("Edit").after("selectAll:"),
-        MenuItem::new("Insert Blank Page", |s: &mut App, _: &mut Tx| crate::edit::insert_blank(s)).menu("Edit").after("selectAll:"),
-        MenuItem::new("Insert from File…", crate::edit::insert_dialog).menu("Edit").after("selectAll:"),
-        MenuItem::new("Extract Pages…", crate::edit::extract_dialog).menu("Edit").after("selectAll:"),
-        MenuItem::new("Stamp…", |s: &mut App, tx: &mut Tx| crate::edit::document::pick(s, "stamp", tx)).menu("Edit").after("selectAll:"),
-        MenuItem::new("Number Pages…", |s: &mut App, tx: &mut Tx| crate::edit::document::pick(s, "number", tx)).menu("Edit").after("selectAll:"),
-        separator("Edit").after("selectAll:"),
-        item("Edit", "Find…", "mod+f", crate::keys::open_search).after("selectAll:"),
-        item("Edit", "Find Next", "mod+g", |s, _| s.next_hit(true)).after("selectAll:"),
-        item("Edit", "Find Previous", "mod+shift+g", |s, _| s.next_hit(false)).after("selectAll:"),
+        plain("File", "Properties…", |s, tx| crate::edit::document::pick(s, "properties", tx)),
+        plain("File", "Compress…", |s, tx| crate::edit::document::pick(s, "compress", tx)),
+        plain("File", "Encrypt…", |s, tx| crate::edit::document::pick(s, "encrypt", tx)),
+        plain("File", "Remove Password…", |s, tx| crate::edit::document::pick(s, "decrypt", tx)),
+        separator("File").popup_only(),
+        item("File", "Settings…", "mod+comma", crate::settings::open).app_menu(),
+        separator("File").app_menu(),
+        plain("File", if cfg!(target_os = "windows") { "Exit" } else { "Quit" }, |_, tx| tx.quit()).popup_only(),
+        item("Edit", "Undo", "mod+z", |s, _| crate::edit::undo(s)).popup_only(),
+        item("Edit", "Redo", "mod+shift+z", |s, _| crate::edit::redo(s)).popup_only(),
+        separator("Edit").popup_only(),
+        item("Edit", "Copy", "mod+c", |s, _| s.copy()).popup_only(),
+        item("Edit", "Select All", "mod+a", |s, _| s.select_all()).popup_only(),
+        separator("Edit").after_standard(),
+        item("Edit", "Rotate Left", "mod+l", |s, _| crate::edit::rotate(s, -90)).after_standard(),
+        item("Edit", "Rotate Right", "mod+r", |s, _| crate::edit::rotate(s, 90)).after_standard(),
+        plain("Edit", "Duplicate Pages", |s, _| crate::edit::duplicate(s)).after_standard(),
+        plain("Edit", "Delete Pages", |s, _| crate::edit::delete(s)).after_standard(),
+        plain("Edit", "Insert Blank Page", |s, _| crate::edit::insert_blank(s)).after_standard(),
+        plain("Edit", "Insert from File…", crate::edit::insert_dialog).after_standard(),
+        plain("Edit", "Extract Pages…", crate::edit::extract_dialog).after_standard(),
+        plain("Edit", "Stamp…", |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard(),
+        plain("Edit", "Number Pages…", |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard(),
+        separator("Edit").after_standard(),
+        item("Edit", "Find…", "mod+f", crate::keys::open_search).after_standard(),
+        item("Edit", "Find Next", "mod+g", |s, _| s.next_hit(true)).after_standard(),
+        item("Edit", "Find Previous", "mod+shift+g", |s, _| s.next_hit(false)).after_standard(),
         item("View", "Zoom In", "mod+plus", |s, _| s.zoom_step(true)),
         item("View", "Zoom Out", "mod+minus", |s, _| s.zoom_step(false)),
         separator("View"),
@@ -74,11 +114,77 @@ pub fn items() -> Vec<MenuItem<App>> {
     ]
 }
 
+fn shortcut(keys: &str) -> rune::Shortcut {
+    keys.parse().expect("a valid shortcut")
+}
+
+/// The macOS menu bar.
+pub fn items() -> Vec<MenuItem<App>> {
+    entries()
+        .into_iter()
+        .filter(|e| !e.popup_only)
+        .map(|e| {
+            let mut m = match (e.action, e.app_menu) {
+                (Some(action), true) => MenuItem::new(e.title, action).keys_first(),
+                (Some(action), false) => MenuItem::new(e.title, action).menu(e.menu).keys_first(),
+                (None, true) => MenuItem::separator(),
+                (None, false) => MenuItem::separator().menu(e.menu),
+            };
+            if let Some(keys) = e.keys {
+                m = m.key_equivalent(shortcut(keys));
+            }
+            if e.after_standard {
+                m = m.after("selectAll:");
+            }
+            m
+        })
+        .collect()
+}
+
+/// The titlebar button's pop-up off macOS: the same commands, one submenu per menu. An item's
+/// id is its place in `entries`, for `pick`.
+pub fn popup() -> PopupMenu {
+    let all = entries();
+    MENUS.iter().fold(PopupMenu::new(), |menu, name| {
+        let sub = all.iter().enumerate().filter(|(_, e)| e.menu == *name && !(e.app_menu && e.action.is_none())).fold(PopupMenu::new(), |sub, (i, e)| match e.action {
+            None => sub.separator(),
+            Some(_) => {
+                let item = PopupItem::new(i.to_string(), e.title);
+                sub.item(match e.keys {
+                    Some(keys) => item.key_equivalent(shortcut(keys)),
+                    None => item,
+                })
+            }
+        });
+        menu.submenu(*name, sub)
+    })
+}
+
+/// An item picked from `popup`.
+pub fn pick(s: &mut App, id: &str, tx: &mut Tx) {
+    if let Some(action) = id.parse::<usize>().ok().and_then(|i| entries().get(i).and_then(|e| e.action)) {
+        action(s, tx);
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn every_item_has_its_shortcut() {
-        // `item` panics on a chord Rune can't parse.
-        assert!(super::items().len() > 10);
+        // `shortcut` panics on a chord Rune can't parse.
+        assert!(items().len() > 10);
+        let _ = popup();
+    }
+
+    #[test]
+    fn the_popup_has_the_menu_bars_commands() {
+        let all = entries();
+        assert!(all.iter().all(|e| MENUS.contains(&e.menu)), "an entry outside the pop-up's menus");
+        let bar = all.iter().filter(|e| !e.popup_only && e.action.is_some()).count();
+        let extra = all.iter().filter(|e| e.popup_only && e.action.is_some()).count();
+        assert_eq!(bar + extra, all.iter().filter(|e| e.action.is_some()).count());
+        assert!(extra <= 5, "the pop-up adds only the Edit basics and Quit");
     }
 }
