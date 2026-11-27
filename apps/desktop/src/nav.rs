@@ -3,12 +3,13 @@
 //! forward again, the view restored as it was, at once. Scrolling never adds a place; a jump
 //! after going back drops what was ahead. A run of ⌘G through hits is one place: the one before
 //! it. Nothing here runs while scrolling or drawing; a page's links are read the first time the
-//! pointer is over it.
+//! pointer is over it. A link to the web or an e-mail address opens with the system's handler
+//! (`open_url`), its address shown in a pill while the pointer is over it.
 
 use crate::app::App;
 use crate::layout::Layout;
 use crate::tab::{Fit, Tab};
-use reader_core::PageLink;
+use reader_core::{LinkTarget, PageLink};
 use rune::{PointerButton, PointerEvent, Tx};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -94,12 +95,12 @@ impl History {
 }
 
 /// A tab's history, its pages' links (keyed by the document shown: an edit shows a new one) and
-/// whether the pointer is over one.
+/// the link the pointer is over.
 #[derive(Default)]
 pub struct Nav {
     pub history: History,
     links: HashMap<(u64, usize), Rc<Vec<PageLink>>>,
-    pub over_link: bool,
+    pub over_link: Option<LinkTarget>,
 }
 
 impl Tab {
@@ -227,7 +228,7 @@ pub fn on_button(s: &mut App, b: PointerButton, _tx: &mut Tx) -> bool {
 pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
     let markup = s.edit.mk.on;
     let Some(tab) = s.tab_mut() else { return };
-    let over = !markup && !p.pressing && tab.link_at(p.x, p.y).is_some();
+    let over = (!markup && !p.pressing).then(|| tab.link_at(p.x, p.y).map(|l| l.target)).flatten();
     if over == tab.nav.over_link {
         tx.live_only();
         return;
@@ -235,16 +236,29 @@ pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
     tab.nav.over_link = over;
 }
 
-/// A click at view point (x, y): a link followed, as a jump. Whether there was one.
+/// The address of the web or mail link under the pointer, for the pill over the pages.
+pub fn pill(s: &App) -> Option<String> {
+    let Some(LinkTarget::Uri(u)) = &s.tab()?.nav.over_link else { return None };
+    let shown: String = if u.chars().count() > 120 { u.chars().take(119).chain(['…']).collect() } else { u.clone() };
+    Some(if crate::open_url::allowed(u) { shown } else { format!("{shown} (not opened)") })
+}
+
+/// A click at view point (x, y): a link followed, as a jump, or opened (a web or mail link).
+/// Whether there was one.
 pub fn follow(s: &mut App, x: f32, y: f32) -> bool {
     if s.edit.mk.on {
         return false;
     }
     let Some(link) = s.tab_mut().and_then(|t| t.link_at(x, y)) else { return false };
-    if s.trace {
-        eprintln!("trace: link to page {}", link.page + 1);
+    match link.target {
+        LinkTarget::Page { page, top } => {
+            if s.trace {
+                eprintln!("trace: link to page {}", page + 1);
+            }
+            jump(s, |s| s.go_to_page(page, top));
+        }
+        LinkTarget::Uri(u) => crate::open_url::open(&u, s.trace),
     }
-    jump(s, |s| s.go_to_page(link.page, link.top));
     true
 }
 

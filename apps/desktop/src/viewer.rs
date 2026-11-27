@@ -230,6 +230,9 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
     if let Some(words) = crate::print::pill(app) {
         over.push(crate::chrome::pill(&words, k));
     }
+    if let Some(words) = crate::nav::pill(app) {
+        over.push(crate::chrome::pill(&words, k));
+    }
     if let Some(words) = crate::edit::picture::pill(app) {
         over.push(crate::chrome::pill(&words, k));
     }
@@ -304,7 +307,7 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     }
     let cursor = match () {
         _ if app.panning.is_some() => Cursor::Grabbing,
-        _ if tab.nav.over_link && app.space.is_none() && crate::edit::crop::cursor(app).is_none() => Cursor::Pointer,
+        _ if tab.nav.over_link.is_some() && app.space.is_none() && crate::edit::crop::cursor(app).is_none() => Cursor::Pointer,
         _ => crate::edit::crop::cursor(app).or_else(|| crate::edit::markup::cursor(app)).unwrap_or(if app.space.is_some() { Cursor::Grab } else { Cursor::Text }),
     };
     body = body.cursor(cursor);

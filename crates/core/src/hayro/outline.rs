@@ -1,7 +1,7 @@
 //! Outline (bookmarks), links within the document, and destinations.
 
 use super::strings::decode_text_string;
-use crate::outline::{OutlineItem, PageLink};
+use crate::outline::{LinkTarget, OutlineItem, PageLink};
 use hayro_interpret::util::TransformExt;
 use hayro_interpret::hayro_syntax::Pdf;
 use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjRef, String as PdfString};
@@ -35,7 +35,7 @@ pub(crate) fn read(pdf: &Pdf) -> Vec<OutlineItem> {
     children(&mut ctx, &outlines, 0)
 }
 
-/// Page `page`'s links to places in the document (not to files or the web).
+/// Page `page`'s links to places in the document and to URIs.
 pub(crate) fn links(pdf: &Pdf, page: usize) -> Vec<PageLink> {
     let Some(p) = pdf.pages().get(page) else { return Vec::new() };
     let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return Vec::new() };
@@ -46,12 +46,17 @@ pub(crate) fn links(pdf: &Pdf, page: usize) -> Vec<PageLink> {
         if a.get::<Name<'_>>(b"Subtype").is_none_or(|s| s.as_str() != "Link") {
             continue;
         }
-        let Some((Some(to), top)) = destination(&ctx, &a) else { continue };
+        let uri = a.get::<Dict<'_>>(b"A").filter(|act| act.get::<Name<'_>>(b"S").is_some_and(|s| s.as_str() == "URI")).and_then(|act| act.get::<PdfString<'_>>(b"URI")).map(|u| String::from_utf8_lossy(u.as_bytes()).into_owned());
+        let target = match (uri, destination(&ctx, &a)) {
+            (Some(u), _) => LinkTarget::Uri(u),
+            (None, Some((Some(page), top))) => LinkTarget::Page { page, top },
+            _ => continue,
+        };
         let Some(r) = a.get::<Array<'_>>(b"Rect").map(|r| r.iter::<f64>().collect::<Vec<_>>()).filter(|r| r.len() == 4) else { continue };
         let pts = [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])].map(|(x, y)| tr * kurbo::Point::new(x, y));
         let (xs, ys) = (pts.map(|p| p.x as f32), pts.map(|p| p.y as f32));
         let rect = [xs.iter().copied().fold(f32::MAX, f32::min), ys.iter().copied().fold(f32::MAX, f32::min), xs.iter().copied().fold(f32::MIN, f32::max), ys.iter().copied().fold(f32::MIN, f32::max)];
-        out.push(PageLink { rect, page: to, top });
+        out.push(PageLink { rect, target });
     }
     out
 }

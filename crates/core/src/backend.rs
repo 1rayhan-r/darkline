@@ -107,7 +107,7 @@ pub trait Backend: Send + Sync {
     }
     fn info(&self) -> DocInfo;
     fn outline(&self) -> Vec<OutlineItem>;
-    /// The page's links to places in the document.
+    /// The page's links to places in the document and to URIs.
     fn links(&self, _page: usize) -> Vec<crate::outline::PageLink> {
         Vec::new()
     }

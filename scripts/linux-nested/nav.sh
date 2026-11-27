@@ -2,8 +2,9 @@
 # Back and Forward in real Wayland windows in a nested GNOME Shell (start.sh): two jumps in the
 # paper (Go to Page 2 from the page number, then a citation link on page 2 to the references),
 # then Alt+Left and mouse button 4 back, mouse button 5 and Alt+Right forward; every place comes
-# back within a point (the app's trace, checked as the headless scripts do). Pointer and keys
-# through mouse.py. Screenshots go to out/nav/.
+# back within a point (the app's trace, checked as the headless scripts do); then a link to the
+# web shows its address and goes to the desktop portal. Pointer and keys through mouse.py.
+# Screenshots go to out/nav/.
 #   scripts/linux-nested/nav.sh [SCALE]
 set -u
 cd "$(dirname "$0")/../.."
@@ -47,8 +48,19 @@ shot back-button
 m 900 500 forward sleep 1
 m 900 500 alt Right sleep 1
 shot forward
+# A link to the web on page 11 ([163, 127, 238, 138]): its address in a pill while the pointer is
+# over it, and a click hands it to the desktop portal's OpenURI (watched on the nested session's
+# own bus; whatever opens it opens in the nested session).
+dbus-monitor --session "interface='org.freedesktop.portal.OpenURI'" > "$W/bus.log" 2>&1 & mon=$!
+m 54 72 click sleep 0.5 type 11 key Return sleep 1
+read -r UX UY < <(python3 -c "z = (1280 - 42) / 612; print(round(21 + 200 * z), round(104 + 132.5 * z))")
+m "$UX" "$UY" sleep 1
+shot web-link
+m "$UX" "$UY" click sleep 2
+kill $mon 2>/dev/null
+grep -q 'link opens http://arxiv.org/abs/1610.02357' "$W/app.log" && grep -q 'member=OpenURI' "$W/bus.log" && grep -q 'arxiv.org/abs/1610.02357' "$W/bus.log"   && ok "a web link: its address in a pill, and the click handed to the portal's OpenURI ($OUT/web-link.png)" || fail "web link: $(grep -c OpenURI "$W/bus.log") portal calls"
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
 r=$(python3 -I scripts/nav-check.py "$W/app.log" | tail -1)
-[ "$r" = "pushes 2 backs 2 forwards 2 all within 1 pt" ] && ok "Alt+Left, mouse button 4, mouse button 5, Alt+Right: $r ($OUT/back-key.png, $OUT/back-button.png, $OUT/forward.png)" || fail "back and forward: $r"
+[ "$r" = "pushes 3 backs 2 forwards 2 all within 1 pt" ] && ok "Alt+Left, mouse button 4, mouse button 5, Alt+Right: $r ($OUT/back-key.png, $OUT/back-button.png, $OUT/forward.png)" || fail "back and forward: $r"
 $HERE/stop.sh
 cp "$W"/app.log "$OUT"/ 2>/dev/null; rm -rf "$W"

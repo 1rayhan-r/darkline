@@ -239,7 +239,8 @@ impl Document {
     pub fn outline(&self) -> Vec<OutlineItem> {
         self.inner.backend.outline()
     }
-    /// Page `page`'s links to places in the document (read from the file each time: cache them).
+    /// Page `page`'s links to places in the document and to URIs (read from the file each time:
+    /// cache them).
     pub fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
         self.inner.backend.links(page)
     }

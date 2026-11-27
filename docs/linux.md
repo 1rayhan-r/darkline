@@ -94,7 +94,9 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
 - `scripts/linux-nested/nav.sh [scale]`: Back and Forward in the paper: Go to Page from the page
   number, a citation link followed, then Alt+Left, mouse button 4 (`mouse.py ... back`), mouse
   button 5 (`forward`) and Alt+Right, each place back within a point (`scripts/nav-check.py` on the
-  trace; `scripts/nav-check.sh` is the same headless); screenshots in `out/nav/`. Other agents run
+  trace; `scripts/nav-check.sh` is the same headless), then a web link: its address in a pill, and
+  the click reaching the desktop portal's `OpenURI` on the nested session's own bus (`dbus-monitor`;
+  headless runs and `READER_LINKS_DRY=1` never open links); screenshots in `out/nav/`. Other agents run
   their own nested sessions on this machine: give yours its own `NESTED_ROOT`
   (`NESTED_ROOT=/tmp/reader-nested-nav`), or one's `start.sh` or `stop.sh` ends another's shell.
 - `scripts/linux-nested/document.sh [scale]`: the page's right-click menu with the document
