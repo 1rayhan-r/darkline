@@ -42,6 +42,92 @@ when asked, and falls back to CPU tiles per page and when the GPU path fails.
   measured need when a frame overflows (and draws that frame again), and trims back after a
   settled frame.
 
+## Rune's own renderer, vello, or a hybrid (evaluated 2026-11-27, Rune `dev` 048528dc3)
+
+Question: could pages be drawn with what Rune already has (vector `Shape`s in a `canvas`, outline
+text, gradients, `Pixels`, layers), on Rune's native Metal backend, instead of vello?
+
+**Method.** `apps/desktop/examples/rune_canvas.rs` replays a page's display list into one
+`rune::canvas` (fills as `Area`s, triangulated once; strokes as polylines; curves through
+`Path::quad_to`/`cubic_to`), counts every operation Rune can't express, and runs as a Rune app:
+`--snap` for fidelity, the same 1.5 s pinch script as the app for frame times, `/usr/bin/time -l`
+for memory. `crates/render-gpu/examples/compare_snap.rs` scores a snapshot against the CPU
+renderer at the same view, and vello at that view.
+
+### Coverage: core's display list on Rune's primitives
+
+| PDF content | Rune today | |
+|---|---|---|
+| Fills, non-zero and even-odd | `Shape::fill_path_with`, `Area` (CPU triangulation, cached) | covered |
+| Curves | flattened once at construction, segments by length in points | partial: polygonal when zoomed in |
+| Strokes | width and round/butt caps; round joints | partial: no square caps, no miter or bevel joins (butt strokes leave joints open), no dashes, no non-uniform transforms |
+| Clip paths | element clips are rectangles and rounded rectangles | missing |
+| Gradient-filled paths, shadings | gradients are element fills only (linear, radial) | missing (hayro turns mesh and function shadings into images, so those would need images on paths) |
+| Images | `Pixels` on axis-aligned element rects, filters, tint, wrap | partial: no arbitrary affine transform, no clipping to a path; stencils via `pixels_tint` |
+| Text from PDF fonts | outline text (Windfoil, Slug) only for fonts Rune's text system loads (`swash::FontRef`); the outline builder is crate-private | missing: Type1, bare CFF, broken subsets and Type3 glyphs come as paths. As plain path fills they draw at SSIM 0.993 at 1x (no hinting, no text gamma) |
+| Transparency groups | `layer_opacity` (isolated) | partial: no knockout |
+| The 16 PDF blend modes | `Blend::SourceOver`, `PlusLighter` | missing |
+| Soft masks | none | missing (vello lacks them too) |
+
+### Cost and fidelity (fit-width page, the pinch to 3x)
+
+| Page | Rune: list → shape | Rune instances | Rune frame CPU p50 / p95 (pinch) | Rune wall per frame | Rune peak RSS | SSIM vs CPU: Rune / vello (same view) |
+|---|---:|---:|---:|---:|---:|---:|
+| attention p1 (text) | 80 ms | 82 k | 3.7 / 46 ms | 11 ms | 112 MB | 0.993 / 0.995 |
+| CAD DoD p3 | 203 ms | 314 k | 15 / 72 ms | 24 ms | 255 MB | 0.980 / 0.9999 |
+| Yosemite map | 451 ms | 195 k | 7.4 / 37 ms | 11 ms | 292 MB | 0.813 / 0.995 |
+| USGS map | 272 ms | 643 k | 17 / 25 ms (every frame over budget) | 20 ms | 550 MB | 0.931 / 0.995 |
+
+The reader app with vello on the same pinch: frame CPU p50 0.12–0.5 ms, p95 0.7–4 ms; GPU 2–11 ms
+per frame that moves; 260–700 MB peak RSS for the whole app (CPU mode 415–750 MB).
+
+- **Scale.** A canvas becomes one 128-byte instance per stroke segment and fill triangle,
+  regenerated on the CPU each frame it moves: 643 k on the USGS map, 17 ms of CPU a frame before
+  the GPU starts. Building the shapes (flattening, triangulating) took 80–450 ms on top of
+  recording. There is no retained, GPU-resident batch; `El::cache` caches a subtree's raster when
+  settled (useful for static views) but draws live while a pinch moves it.
+- **Fidelity.** Yosemite loses its shaded relief (an image on a clipped path) and its clipped
+  insets; USGS loses its clips (530) and draws joints and caps differently; the CAD sheet's
+  joints open up. Text drawn as path fills is fine at 1x.
+- **Native Metal**: yes, the canvas runs on Rune's default backend; vello needs the wgpu backend
+  (indirect compute dispatch).
+
+### Recommendation
+
+**Keep vello as the base for page content.** Rune's primitives are built for UI drawing: on PDF
+pages they miss clips, paints on paths, the stroke model, blend modes and PDF glyph runs, and
+their per-frame instances don't scale past ~100 k shapes. A **hybrid** (Rune's outline text for
+glyphs, vello for the rest) doesn't work either: PDF content interleaves text and graphics in
+painter order, so two renderers would need one shared draw stream, which is the first feature
+below. Rune becomes the better base, with native Metal and a pixel-consistent CPU first frame, if
+it gains these general features (none app-specific):
+
+1. **Retained vector scene element.** `let scene = rune::VectorScene::build(|b| { b.fill(&path,
+   rule, &paint, transform); b.stroke(&path, &stroke, &paint, transform); b.push_clip(&path, rule,
+   transform); b.push_layer(LayerSpec { opacity, blend, .. }); b.image(&pixels, transform, sampler);
+   b.glyphs(&run); b.pop(); })` (`Send + Sync`, built on any thread), drawn by
+   `el().vector_scene(&scene).scene_transform(t)`: GPU-resident, redrawn at any transform with no
+   per-frame CPU work, curves flattened for the drawn scale (or analytically), culled to the view,
+   millions of segments, raster-cached when settled (`El::cache` semantics), on native Metal and
+   in the CPU boot renderer. Maps, charts, diagrams, SVG viewers, whiteboards would all use it.
+2. **Paints on paths.** `Paint::{Solid, Linear { start, end, stops, extend }, Radial { .. }, Sweep
+   { .. }, Image { pixels, transform, extend, filter }}` for fills and strokes.
+3. **Path clips**, nested, with a fill rule and transform (in a vector scene and as `El::clip_path`).
+4. **The full stroke model.** `Stroke { width, join: Miter { limit } | Round | Bevel, cap: Butt |
+   Round | Square, dash: Vec<f32>, dash_offset }` under non-uniform transforms.
+5. **Layer blend modes** (the 12 separable and 4 non-separable CSS/PDF modes), knockout groups,
+   and luminosity/alpha mask layers (`LayerSpec { blend, knockout, mask }`).
+6. **Arbitrary glyph-outline text runs.** `OutlineFont::new(id, units_per_em, |glyph| -> Option<Path>)`
+   (outlines from any source: Type1, CFF, Type3, icon sets), drawn as positioned runs
+   (`GlyphRun { font, size, transform, paint, glyphs: &[(u16, [f32; 2])] }`) through the Windfoil or Slug
+   coverage path, hinting optional, in an element or a vector scene.
+7. **Indirect compute dispatch on the native Metal backend**, so embedded compute renderers (vello)
+   run without switching Rune to wgpu.
+8. **Device and queue outside a compositor** (Rune issue #230), for uploads from worker threads.
+
+Until 1–6 exist, the gaps for default-on (startup, memory, static views, text, robustness,
+platforms) apply to the vello path.
+
 ## Why classic vello, not vello_gpu
 
 The engine study's spike used `vello_gpu` (then `vello_hybrid`, sparse strips): paths are
