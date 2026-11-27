@@ -1,0 +1,384 @@
+//! Display lists: a page interpreted once at a scale, kept as drawing operations with their
+//! device-space bounds, then replayed for any tile, skipping what the tile doesn't touch.
+//!
+//! Interpreting a heavy page (a USGS map: about 1 M path segments) costs tens of milliseconds;
+//! without a list every tile paid it again. Recording happens after hayro's own logic (fonts,
+//! colour, images decoded and resampled, glyph bitmaps cached), so a replay is only
+//! rasterisation. A list is tied to its scale: hinting and image resampling depend on it.
+
+use super::canvas::Canvas;
+use std::collections::HashSet;
+use vello_cpu::filter_effects::Filter;
+use vello_cpu::kurbo::{Affine, BezPath, PathEl, Rect, Shape, Stroke};
+use vello_cpu::peniko::{BlendMode, Fill};
+use vello_cpu::{ImageSource, Mask, PaintType, Pixmap, RenderSettings, Resources, Tint};
+
+#[derive(Clone)]
+enum Op {
+    Transform(Affine),
+    FillRule(Fill),
+    Paint(PaintType),
+    PaintTransform(Affine),
+    Stroke(Stroke),
+    Blend(BlendMode),
+    Tint(Option<Tint>),
+    Aliasing(Option<u8>),
+    ResetMask,
+    ResetFilter,
+    TakeState,
+    Fill(u32),
+    StrokePath(u32),
+    FillRect(Rect),
+    PushClipPath(u32),
+    PushClipRect(Rect),
+    PopClip,
+    PushLayer { clip: Option<u32>, blend: Option<BlendMode>, opacity: Option<f32>, filter: Option<Filter> },
+    PopLayer,
+}
+
+impl Op {
+    fn is_state(&self) -> bool {
+        matches!(
+            self,
+            Op::Transform(_)
+                | Op::FillRule(_)
+                | Op::Paint(_)
+                | Op::PaintTransform(_)
+                | Op::Stroke(_)
+                | Op::Blend(_)
+                | Op::Tint(_)
+                | Op::Aliasing(_)
+                | Op::ResetMask
+                | Op::ResetFilter
+                | Op::TakeState
+        )
+    }
+}
+
+struct Item {
+    op: Op,
+    /// Device-space bounds of what the operation can touch (for a push: of its whole group).
+    bbox: Rect,
+    /// For a push, the index of its matching pop.
+    end: u32,
+}
+
+const EVERYTHING: Rect = Rect::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY);
+const NOTHING: Rect = Rect::new(f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+
+/// A recorded page. `Send + Sync`: workers replay one list concurrently.
+pub(crate) struct DisplayList {
+    items: Vec<Item>,
+    paths: Vec<BezPath>,
+    pub(crate) width: u16,
+    pub(crate) height: u16,
+    /// Estimated memory: operations, path segments, and images (each counted once).
+    pub(crate) bytes: usize,
+}
+
+impl DisplayList {
+    pub(crate) fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Draw the part of the list inside `tile` (device pixels of the recorded page) into
+    /// `ctx`, whose origin is the tile's top-left.
+    pub(crate) fn replay(&self, ctx: &mut dyn Canvas, tile: Rect) {
+        let off = Affine::translate((-tile.x0, -tile.y0));
+        let mut skip_until = 0usize;
+        for (i, it) in self.items.iter().enumerate() {
+            if i < skip_until && !it.op.is_state() {
+                continue;
+            }
+            let hit = it.bbox.overlaps(tile);
+            match &it.op {
+                Op::Transform(t) => ctx.set_transform(off * *t),
+                Op::FillRule(f) => ctx.set_fill_rule(*f),
+                Op::Paint(p) => ctx.set_paint_dyn(p.clone()),
+                Op::PaintTransform(t) => ctx.set_paint_transform(*t),
+                Op::Stroke(s) => ctx.set_stroke(s.clone()),
+                Op::Blend(b) => ctx.set_blend_mode(*b),
+                Op::Tint(t) => ctx.set_tint(*t),
+                Op::Aliasing(a) => ctx.set_aliasing_threshold(*a),
+                Op::ResetMask => ctx.reset_mask(),
+                Op::ResetFilter => ctx.reset_filter_effect(),
+                Op::TakeState => ctx.take_current_state(),
+                Op::Fill(p) if hit => ctx.fill_path(&self.paths[*p as usize]),
+                Op::StrokePath(p) if hit => ctx.stroke_path(&self.paths[*p as usize]),
+                Op::FillRect(r) if hit => ctx.fill_rect(r),
+                Op::Fill(_) | Op::StrokePath(_) | Op::FillRect(_) => {}
+                Op::PushClipPath(_) | Op::PushClipRect(_) | Op::PushLayer { .. } if !hit => {
+                    skip_until = it.end as usize + 1;
+                }
+                Op::PushClipPath(p) => ctx.push_clip_path(&self.paths[*p as usize]),
+                Op::PushClipRect(r) => ctx.push_clip_rect(r),
+                Op::PushLayer { clip, blend, opacity, filter } => {
+                    ctx.push_layer(clip.map(|c| &self.paths[c as usize]), *blend, *opacity, None, filter.clone())
+                }
+                Op::PopClip => ctx.pop_clip(),
+                Op::PopLayer => ctx.pop_layer(),
+            }
+        }
+    }
+}
+
+/// A `Canvas` that records. Getters answer from the state it tracks.
+pub(crate) struct Recorder {
+    items: Vec<Item>,
+    paths: Vec<BezPath>,
+    /// Open pushes: item index and the union of what was drawn inside.
+    open: Vec<(usize, Rect)>,
+    width: u16,
+    height: u16,
+    transform: Affine,
+    fill: Fill,
+    stroke: Stroke,
+    blend: BlendMode,
+    settings: RenderSettings,
+    images: HashSet<usize>,
+    bytes: usize,
+    max_bytes: usize,
+    /// Why the page can't be recorded, if it can't.
+    pub(crate) unsupported: Option<&'static str>,
+    /// Ran past `max_bytes`.
+    pub(crate) truncated: bool,
+}
+
+impl Recorder {
+    pub(crate) fn new(width: u16, height: u16, max_bytes: usize) -> Self {
+        Self {
+            items: Vec::new(),
+            paths: Vec::new(),
+            open: Vec::new(),
+            width,
+            height,
+            transform: Affine::IDENTITY,
+            fill: Fill::NonZero,
+            stroke: Stroke::default(),
+            blend: BlendMode::default(),
+            settings: RenderSettings { num_threads: 0, ..RenderSettings::default() },
+            images: HashSet::new(),
+            bytes: 0,
+            max_bytes,
+            unsupported: None,
+            truncated: false,
+        }
+    }
+
+    pub(crate) fn finish(self) -> Option<DisplayList> {
+        if self.unsupported.is_some() || self.truncated || !self.open.is_empty() {
+            return None;
+        }
+        Some(DisplayList { items: self.items, paths: self.paths, width: self.width, height: self.height, bytes: self.bytes })
+    }
+
+    fn live(&self) -> bool {
+        self.unsupported.is_none() && !self.truncated
+    }
+
+    fn account(&mut self, bytes: usize) {
+        self.bytes += bytes;
+        if self.bytes > self.max_bytes {
+            self.truncated = true;
+        }
+    }
+
+    fn push_item(&mut self, op: Op, bbox: Rect) {
+        let i = self.items.len() as u32;
+        self.items.push(Item { op, bbox, end: i });
+        self.account(std::mem::size_of::<Item>());
+    }
+
+    fn add_path(&mut self, p: &BezPath) -> u32 {
+        self.account(p.elements().len() * std::mem::size_of::<PathEl>() + 32);
+        self.paths.push(p.clone());
+        (self.paths.len() - 1) as u32
+    }
+
+    fn state(&mut self, op: Op) {
+        if self.live() {
+            self.push_item(op, EVERYTHING);
+        }
+    }
+
+    fn draw(&mut self, op: Op, bbox: Rect) {
+        let bbox = if bbox.is_finite() { bbox } else { EVERYTHING };
+        if let Some((_, u)) = self.open.last_mut() {
+            *u = u.union(bbox);
+        }
+        self.push_item(op, bbox);
+    }
+
+    fn device_bbox(&self, r: Rect) -> Rect {
+        self.transform.transform_rect_bbox(r)
+    }
+
+    fn stroke_bbox(&self, r: Rect) -> Rect {
+        let [a, b, c, d, ..] = self.transform.as_coeffs();
+        let s = (a * d - b * c).abs().sqrt();
+        let w = self.stroke.width * s * 0.5 * self.stroke.miter_limit.max(1.0) + 2.0;
+        self.device_bbox(r).inflate(w, w)
+    }
+
+    fn push_group(&mut self, op: Op, clip: Option<Rect>) {
+        let i = self.items.len();
+        self.push_item(op, clip.unwrap_or(EVERYTHING));
+        self.open.push((i, NOTHING));
+    }
+
+    fn pop_group(&mut self, op: Op) {
+        let Some((i, drawn)) = self.open.pop() else {
+            self.unsupported = Some("unbalanced group");
+            return;
+        };
+        let end = self.items.len() as u32;
+        self.push_item(op, EVERYTHING);
+        // A group shows at most what it drew, inside its clip.
+        let item = &mut self.items[i];
+        item.end = end;
+        let shown = item.bbox.intersect(drawn);
+        item.bbox = shown;
+        if shown.x0 <= shown.x1
+            && shown.y0 <= shown.y1
+            && let Some((_, u)) = self.open.last_mut()
+        {
+            *u = u.union(shown);
+        }
+    }
+}
+
+impl Canvas for Recorder {
+    fn width(&self) -> u16 {
+        self.width
+    }
+    fn height(&self) -> u16 {
+        self.height
+    }
+    fn set_transform(&mut self, t: Affine) {
+        self.transform = t;
+        self.state(Op::Transform(t));
+    }
+    fn transform(&self) -> &Affine {
+        &self.transform
+    }
+    fn set_fill_rule(&mut self, f: Fill) {
+        self.fill = f;
+        self.state(Op::FillRule(f));
+    }
+    fn fill_rule(&self) -> &Fill {
+        &self.fill
+    }
+    fn set_paint_dyn(&mut self, p: PaintType) {
+        if let PaintType::Image(img) = &p
+            && let ImageSource::Pixmap(px) = &img.image
+            && self.images.insert(std::sync::Arc::as_ptr(px) as usize)
+        {
+            self.account(px.width() as usize * px.height() as usize * 4);
+        }
+        self.state(Op::Paint(p));
+    }
+    fn set_paint_transform(&mut self, t: Affine) {
+        self.state(Op::PaintTransform(t));
+    }
+    fn set_stroke(&mut self, s: Stroke) {
+        self.stroke = s.clone();
+        self.state(Op::Stroke(s));
+    }
+    fn stroke(&self) -> &Stroke {
+        &self.stroke
+    }
+    fn set_blend_mode(&mut self, b: BlendMode) {
+        self.blend = b;
+        self.state(Op::Blend(b));
+    }
+    fn blend_mode(&self) -> BlendMode {
+        self.blend
+    }
+    fn set_tint(&mut self, t: Option<Tint>) {
+        self.state(Op::Tint(t));
+    }
+    fn set_aliasing_threshold(&mut self, a: Option<u8>) {
+        self.state(Op::Aliasing(a));
+    }
+    fn fill_path(&mut self, p: &BezPath) {
+        if self.live() {
+            let bbox = self.device_bbox(p.bounding_box()).inflate(1.0, 1.0);
+            let i = self.add_path(p);
+            self.draw(Op::Fill(i), bbox);
+        }
+    }
+    fn stroke_path(&mut self, p: &BezPath) {
+        if self.live() {
+            let bbox = self.stroke_bbox(p.bounding_box());
+            let i = self.add_path(p);
+            self.draw(Op::StrokePath(i), bbox);
+        }
+    }
+    fn fill_rect(&mut self, r: &Rect) {
+        if self.live() {
+            let bbox = self.device_bbox(*r).inflate(1.0, 1.0);
+            self.draw(Op::FillRect(*r), bbox);
+        }
+    }
+    fn push_clip_path(&mut self, p: &BezPath) {
+        if self.live() {
+            let bbox = self.device_bbox(p.bounding_box()).inflate(1.0, 1.0);
+            let i = self.add_path(p);
+            self.push_group(Op::PushClipPath(i), Some(bbox));
+        }
+    }
+    fn push_clip_rect(&mut self, r: &Rect) {
+        if self.live() {
+            let bbox = self.device_bbox(*r).inflate(1.0, 1.0);
+            self.push_group(Op::PushClipRect(*r), Some(bbox));
+        }
+    }
+    fn pop_clip(&mut self) {
+        if self.live() {
+            self.pop_group(Op::PopClip);
+        }
+    }
+    fn push_layer(&mut self, clip: Option<&BezPath>, blend: Option<BlendMode>, opacity: Option<f32>, mask: Option<Mask>, filter: Option<Filter>) {
+        if mask.is_some() {
+            self.unsupported("mask layer");
+        }
+        if filter.is_some() {
+            self.unsupported("filter layer");
+        }
+        if self.live() {
+            let bbox = clip.map(|c| self.device_bbox(c.bounding_box()).inflate(1.0, 1.0));
+            let clip = clip.map(|c| self.add_path(c));
+            self.push_group(Op::PushLayer { clip, blend, opacity, filter }, bbox);
+        }
+    }
+    fn pop_layer(&mut self) {
+        if self.live() {
+            self.pop_group(Op::PopLayer);
+        }
+    }
+    fn set_mask(&mut self, _m: Mask) {
+        self.unsupported("soft mask");
+    }
+    fn reset_mask(&mut self) {
+        self.state(Op::ResetMask);
+    }
+    fn reset_filter_effect(&mut self) {
+        self.state(Op::ResetFilter);
+    }
+    fn take_current_state(&mut self) {
+        self.state(Op::TakeState);
+    }
+    fn render_settings(&self) -> &RenderSettings {
+        &self.settings
+    }
+    fn flush(&mut self) {}
+    fn render_to(&mut self, _pix: &mut Pixmap, _res: &mut Resources) {}
+    fn recording(&self) -> bool {
+        true
+    }
+    fn unsupported(&mut self, what: &'static str) {
+        if self.unsupported.is_none() {
+            self.unsupported = Some(what);
+        }
+    }
+}

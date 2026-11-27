@@ -1,7 +1,7 @@
 //! PDF text strings, dates and versions.
 
-use hayro::hayro_syntax::PdfVersion;
-use hayro::hayro_syntax::object::DateTime;
+use hayro_interpret::hayro_syntax::PdfVersion;
+use hayro_interpret::hayro_syntax::object::DateTime;
 
 /// PDFDocEncoding 0x80..=0xA0 (the rest matches Latin-1 closely enough).
 const PDF_DOC_HIGH: [char; 33] = [

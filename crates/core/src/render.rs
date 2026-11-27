@@ -14,11 +14,21 @@ pub struct RenderRequest {
     pub region: Option<PixelRect>,
     /// Draw annotation appearances (form fields, stamps). On by default.
     pub annotations: bool,
+    /// Rasteriser threads inside this one render (0: the calling thread only). Worth it for a
+    /// whole heavy page; tiles already render in parallel with each other.
+    pub threads: u16,
+    /// Draw a region from the page's cached display list (interpreted once per page and scale)
+    /// instead of interpreting the page again. On by default; whole pages always draw directly.
+    pub display_list: bool,
 }
 
 impl RenderRequest {
     pub fn page(page: usize, scale: f32) -> Self {
-        Self { page, scale, region: None, annotations: true }
+        Self { page, scale, region: None, annotations: true, threads: 0, display_list: true }
+    }
+    pub fn threads(mut self, threads: u16) -> Self {
+        self.threads = threads;
+        self
     }
     pub fn region(mut self, region: PixelRect) -> Self {
         self.region = Some(region);
@@ -52,6 +62,9 @@ pub struct Bitmap {
     /// Maps page space to this bitmap's pixels (for OCR: pixel quads back to page space with
     /// the inverse).
     pub page_to_pixel: Transform,
+    /// Drawing stopped at the render's budget (a hostile or absurdly heavy page): the bitmap
+    /// shows what was drawn until then.
+    pub truncated: bool,
 }
 
 impl std::fmt::Debug for Bitmap {

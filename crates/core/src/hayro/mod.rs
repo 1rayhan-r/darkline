@@ -3,7 +3,8 @@
 //! Why hayro and the numbers behind it are in `docs/decisions.md`.
 
 mod outline;
-mod raster;
+pub(crate) mod raster;
+mod render;
 mod strings;
 mod text;
 
@@ -12,8 +13,8 @@ use crate::error::{Error, ErrorKind, Result};
 use crate::geom::Size;
 use crate::outline::OutlineItem;
 use crate::render::{Bitmap, CancelToken, RenderRequest};
-use hayro::hayro_interpret::InterpreterSettings;
-use hayro::hayro_syntax::{DecryptionError, LoadPdfError, Pdf, PdfData};
+use hayro_interpret::InterpreterSettings;
+use hayro_interpret::hayro_syntax::{DecryptionError, LoadPdfError, Pdf, PdfData};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -57,7 +58,10 @@ impl HayroBackend {
                 let (w, h) = p.render_dimensions();
                 Size::new(w, h)
             })
-            .collect();
+            .collect::<Vec<_>>();
+        if sizes.is_empty() {
+            return Err(Error::new(ErrorKind::InvalidPdf, "the document has no pages the engine can read"));
+        }
         Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), sizes })
     }
 
@@ -71,6 +75,12 @@ impl HayroBackend {
 fn has_encrypt_key(data: &[u8]) -> bool {
     let tail = &data[data.len().saturating_sub(64 * 1024)..];
     tail.windows(8).any(|w| w == b"/Encrypt")
+}
+
+impl Drop for HayroBackend {
+    fn drop(&mut self) {
+        raster::forget_lists(self.id);
+    }
 }
 
 impl Backend for HayroBackend {
@@ -90,7 +100,7 @@ impl Backend for HayroBackend {
     fn info(&self) -> DocInfo {
         let m = self.pdf.metadata();
         let s = |v: &Option<Box<[u8]>>| v.as_deref().map(strings::decode_text_string).filter(|s| !s.is_empty());
-        let date = |d: &Option<hayro::hayro_syntax::object::DateTime>| d.as_ref().map(strings::format_date);
+        let date = |d: &Option<hayro_interpret::hayro_syntax::object::DateTime>| d.as_ref().map(strings::format_date);
         DocInfo {
             title: s(&m.title),
             author: s(&m.author),

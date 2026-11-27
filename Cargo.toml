@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/ocr", "apps/cli", "apps/desktop"]
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -20,6 +21,8 @@ incremental = false
 # Rune vendors patched crates; an app that builds Rune applies the same patches, from the same
 # rev as the `rune` dependency in apps/desktop/Cargo.toml.
 [patch.crates-io]
+# Decode limits (vendor/README.md).
+hayro-syntax = { path = "vendor/hayro-syntax" }
 winit = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
 sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }
 parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb" }

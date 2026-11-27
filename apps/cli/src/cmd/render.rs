@@ -27,6 +27,9 @@ pub struct RenderArgs {
     /// Leave out annotation appearances (form fields, stamps).
     #[arg(long)]
     pub no_annotations: bool,
+    /// Rasteriser threads per page (0: up to 8, from the core count).
+    #[arg(long, default_value_t = 0)]
+    pub raster_threads: u16,
 }
 
 #[derive(Serialize)]
@@ -37,6 +40,9 @@ struct Output {
     height: u32,
     scale: f32,
     ms: f32,
+    /// Drawing stopped at the safety budget (a hostile or absurdly heavy page).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    truncated: bool,
 }
 
 #[derive(Serialize)]
@@ -81,7 +87,12 @@ pub fn run(a: &RenderArgs) -> Result<(), Fail> {
             (_, _, Some(w)) => w as f32 / region.map_or(size.w, |r| r[2]),
             _ => 2.0,
         };
-        let mut req = RenderRequest::page(p, scale);
+        let threads = if a.raster_threads > 0 {
+            a.raster_threads
+        } else {
+            std::thread::available_parallelism().map(|n| n.get().min(8) as u16).unwrap_or(4)
+        };
+        let mut req = RenderRequest::page(p, scale).threads(threads);
         req.annotations = !a.no_annotations;
         if let Some([x, y, w, h]) = region {
             req = req.region(PixelRect::new((x * scale) as u32, (y * scale) as u32, (w * scale).ceil() as u32, (h * scale).ceil() as u32));
@@ -96,7 +107,7 @@ pub fn run(a: &RenderArgs) -> Result<(), Fail> {
             let f = std::fs::File::create(&path).map_err(|e| Fail::io(format!("{path}: {e}")))?;
             encode_png(bm.width, bm.height, &bm.data, std::io::BufWriter::new(f))?;
         }
-        outputs.push(Output { page: p + 1, path, width: bm.width, height: bm.height, scale: r2(scale), ms: r2(ms) });
+        outputs.push(Output { page: p + 1, path, width: bm.width, height: bm.height, scale: r2(scale), ms: r2(ms), truncated: bm.truncated });
     }
     if a.common.json && a.output != "-" {
         return print_json(&Rendered { schema: schema("render"), outputs });

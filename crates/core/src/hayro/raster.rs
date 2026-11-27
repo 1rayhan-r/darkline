@@ -1,17 +1,21 @@
-//! CPU rasterisation through hayro and vello_cpu, with per-thread render caches.
+//! CPU rasterisation: whole pages directly, tiles from per-page display lists.
 
 use super::HayroBackend;
-use crate::error::{Error, Result};
+use super::render::canvas::{Canvas, Tracked};
+use super::render::record::{DisplayList, Recorder};
+use super::render::{Guard, RenderCache, RenderSettings, StopRender, render_into};
+use crate::error::{Error, ErrorKind, Result};
 use crate::geom::Transform;
 use crate::render::{Bitmap, CancelToken, RenderRequest};
-use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_syntax::Pdf;
-use hayro::kurbo::Affine;
-use hayro::vello_cpu::color::palette::css::WHITE;
-use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
-use hayro::{RenderCache, RenderSettings};
+use hayro_interpret::hayro_syntax::Pdf;
+use hayro_interpret::util::TransformExt;
+use kurbo::{Affine, Rect};
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use vello_cpu::color::palette::css::WHITE;
+use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 
 type Cache<'a> = RenderCache<'a>;
 
@@ -34,6 +38,35 @@ struct Slot {
 const RENDERS_PER_CACHE: u32 = 400;
 /// Documents a thread keeps caches for.
 const SLOTS: usize = 3;
+/// Drawing budget per render, in the guard's units (about one per path segment; glyphs and
+/// image pixels are weighted). The heaviest real page we have (the USGS map at 2x) uses 660 k
+/// units and 41 k calls; a page past twelve times that stops drawing instead of growing
+/// without bound (a 400 KB flate bomb otherwise took 3 GB and 10 s).
+pub(crate) const DRAW_BUDGET: u64 = 8_000_000;
+/// Drawing calls per render (paths, glyph runs, images).
+pub(crate) const MAX_CALLS: u64 = 500_000;
+
+/// Run an interpretation that may stop early (see `Guard`). A stop leaves the thread's render
+/// cache in an unknown state, so it is dropped.
+fn guarded(b: &HayroBackend, f: impl FnOnce()) -> bool {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(()) => true,
+        Err(payload) if payload.is::<StopRender>() => {
+            CACHES.with(|c| c.borrow_mut().retain(|s| s.id != b.id));
+            false
+        }
+        Err(payload) => std::panic::resume_unwind(payload),
+    }
+}
+
+fn budget_debug(what: &str, page: usize, guard: &Guard) {
+    if std::env::var_os("READER_DEBUG_BUDGET").is_some() {
+        let (units, calls) = guard.used();
+        eprintln!("budget: {what} page {} used {units} units, {calls} calls{}", page + 1, if guard.exceeded.get() { " (EXCEEDED)" } else { "" });
+    }
+}
+/// Largest display list kept for one page at one scale.
+const LIST_MAX_BYTES: usize = 192 << 20;
 
 thread_local! {
     static CACHES: RefCell<Vec<Slot>> = const { RefCell::new(Vec::new()) };
@@ -60,6 +93,143 @@ fn with_cache<R>(b: &HayroBackend, f: impl for<'q> FnOnce(&'q Pdf, &RenderCache<
     })
 }
 
+// ---- Display list cache: shared by all documents, bounded in bytes. ----
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ListKey {
+    doc: u64,
+    page: usize,
+    scale: u32,
+    annotations: bool,
+}
+
+type ListCell = Arc<OnceLock<Option<Arc<DisplayList>>>>;
+
+struct ListEntry {
+    cell: ListCell,
+    tick: u64,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct Lists {
+    map: HashMap<ListKey, ListEntry>,
+    bytes: usize,
+    tick: u64,
+}
+
+static LIST_BUDGET: AtomicUsize = AtomicUsize::new(320 << 20);
+
+fn lists() -> &'static Mutex<Lists> {
+    static LISTS: OnceLock<Mutex<Lists>> = OnceLock::new();
+    LISTS.get_or_init(Default::default)
+}
+
+/// Bytes of display lists kept across all documents (default 320 MB).
+pub fn set_display_list_budget(bytes: usize) {
+    LIST_BUDGET.store(bytes, Ordering::Relaxed);
+    evict(None);
+}
+
+/// Bytes of display lists held now, and how many.
+pub fn display_list_usage() -> (usize, usize) {
+    let l = lists().lock().unwrap();
+    (l.bytes, l.map.len())
+}
+
+fn evict(keep: Option<ListKey>) {
+    let budget = LIST_BUDGET.load(Ordering::Relaxed);
+    let mut l = lists().lock().unwrap();
+    while l.bytes > budget {
+        let Some(k) = l.map.iter().filter(|(k, _)| Some(**k) != keep).min_by_key(|(_, e)| e.tick).map(|(k, _)| *k) else { break };
+        if let Some(e) = l.map.remove(&k) {
+            l.bytes -= e.bytes;
+        }
+    }
+}
+
+/// Forget a document's lists (it was closed).
+pub(crate) fn forget_lists(doc: u64) {
+    let mut l = lists().lock().unwrap();
+    let keys: Vec<ListKey> = l.map.keys().filter(|k| k.doc == doc).copied().collect();
+    for k in keys {
+        if let Some(e) = l.map.remove(&k) {
+            l.bytes -= e.bytes;
+        }
+    }
+}
+
+fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings) -> Option<Arc<DisplayList>> {
+    let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations };
+    let cell = {
+        let mut l = lists().lock().unwrap();
+        l.tick += 1;
+        let tick = l.tick;
+        let e = l.map.entry(key).or_insert_with(|| ListEntry { cell: Arc::new(OnceLock::new()), tick, bytes: 0 });
+        e.tick = tick;
+        e.cell.clone()
+    };
+    let mut built = false;
+    // One worker records; others asking for the same page and scale wait for it.
+    let list = cell
+        .get_or_init(|| {
+            built = true;
+            record(b, req, settings).map(Arc::new)
+        })
+        .clone();
+    if built {
+        let bytes = list.as_ref().map_or(0, |l| l.bytes);
+        {
+            let mut l = lists().lock().unwrap();
+            if let Some(e) = l.map.get_mut(&key) {
+                e.bytes = bytes;
+                l.bytes += bytes;
+            }
+        }
+        evict(Some(key));
+    }
+    list
+}
+
+fn page_transform(page: &hayro_interpret::hayro_syntax::page::Page<'_>, scale: f64) -> Affine {
+    Affine::scale(scale) * page.initial_transform(true).to_kurbo()
+}
+
+fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings) -> Option<DisplayList> {
+    let size = crate::backend::Backend::page_size(b, req.page).ok()?;
+    let (w, h) = RenderRequest::full_pixels(size, req.scale);
+    if w > u16::MAX as u32 || h > u16::MAX as u32 {
+        return None;
+    }
+    let mut rec = Recorder::new(w as u16, h as u16, LIST_MAX_BYTES);
+    let guard = Guard::new(None, DRAW_BUDGET, MAX_CALLS);
+    let done = guarded(b, || {
+        with_cache(b, |pdf, cache| {
+            let page = &pdf.pages()[req.page];
+            render_into(page, cache, settings, &RenderSettings::default(), &mut rec, page_transform(page, req.scale as f64), guard.clone());
+        })
+    });
+    budget_debug("record", req.page, &guard);
+    if !done {
+        return None;
+    }
+    rec.finish()
+}
+
+// ---- Rendering ----
+
+fn raster_settings(threads: u16) -> vello_cpu::RenderSettings {
+    vello_cpu::RenderSettings { num_threads: threads, ..vello_cpu::RenderSettings::default() }
+}
+
+fn finish(mut ctx: RenderContext, w: u16, h: u16) -> Vec<u8> {
+    ctx.flush();
+    let mut pixmap = Pixmap::new(w, h);
+    ctx.render_with(&mut pixmap, &mut Resources::default(), RasterizerSettings { target_init: TargetInit::Clear(WHITE), ..Default::default() });
+    // Opaque white underneath, so premultiplied equals straight alpha.
+    pixmap.data_as_u8_slice().to_vec()
+}
+
 pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap> {
     if cancel.is_cancelled() {
         return Err(Error::cancelled());
@@ -67,31 +237,49 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     let size = crate::backend::Backend::page_size(b, req.page)?;
     let region = req.resolved_region(size);
     if region.w == 0 || region.h == 0 || region.w > u16::MAX as u32 || region.h > u16::MAX as u32 {
-        return Err(Error::new(crate::error::ErrorKind::InvalidArgument, format!("region {}x{} is empty or too large", region.w, region.h)));
+        return Err(Error::new(ErrorKind::InvalidArgument, format!("region {}x{} is empty or too large; lower the scale", region.w, region.h)));
     }
     let mut settings = b.settings.clone();
     if !req.annotations {
-        settings.render_content.remove(hayro::hayro_interpret::RenderContent::ANNOTATIONS);
+        settings.render_content.remove(hayro_interpret::RenderContent::ANNOTATIONS);
     }
     let (w, h) = (region.w as u16, region.h as u16);
-    let scale = req.scale as f64;
-    let data = with_cache(b, |pdf, cache| {
-        let page = &pdf.pages()[req.page];
-        let mut ctx = RenderContext::new(w, h);
-        let transform = Affine::translate((-(region.x as f64), -(region.y as f64)))
-            * Affine::scale(scale)
-            * page.initial_transform(true).to_kurbo();
-        hayro::render_into(page, cache, &settings, &RenderSettings::default(), &mut ctx, transform);
-        ctx.flush();
-        let mut pixmap = Pixmap::new(w, h);
-        ctx.render_with(
-            &mut pixmap,
-            &mut Resources::default(),
-            RasterizerSettings { target_init: TargetInit::Clear(WHITE), ..Default::default() },
-        );
-        // Opaque white underneath, so premultiplied equals straight alpha.
-        pixmap.data_as_u8_slice().to_vec()
-    });
+    let (fw, fh) = RenderRequest::full_pixels(size, req.scale);
+    let whole = region.x == 0 && region.y == 0 && region.w == fw && region.h == fh;
     let page_to_pixel = Transform::scale(req.scale).then(&Transform::translate(-(region.x as f32), -(region.y as f32)));
-    Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel })
+
+    // A tile: replay the page's display list, built once per page and scale.
+    if !whole && req.display_list && let Some(list) = display_list(b, req, &settings) {
+        if cancel.is_cancelled() {
+            return Err(Error::cancelled());
+        }
+        let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
+        let tile = Rect::new(region.x as f64, region.y as f64, (region.x + region.w) as f64, (region.y + region.h) as f64);
+        list.replay(&mut ctx as &mut dyn Canvas, tile);
+        let data = finish(ctx, w, h);
+        return Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: false });
+    }
+
+    // A whole page (or a page that can't be recorded): interpret and draw directly.
+    let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
+    let guard = Guard::new(Some(cancel.clone()), DRAW_BUDGET, MAX_CALLS);
+    {
+        let mut tracked = Tracked::new(&mut ctx);
+        let finished = guarded(b, || {
+            with_cache(b, |pdf, cache| {
+                let page = &pdf.pages()[req.page];
+                let transform = Affine::translate((-(region.x as f64), -(region.y as f64))) * page_transform(page, req.scale as f64);
+                render_into(page, cache, &settings, &RenderSettings::default(), &mut tracked, transform, guard.clone());
+            })
+        });
+        if !finished {
+            tracked.close_all();
+        }
+    }
+    budget_debug("render", req.page, &guard);
+    if guard.cancelled.get() {
+        return Err(Error::cancelled());
+    }
+    let data = finish(ctx, w, h);
+    Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: guard.exceeded.get() })
 }

@@ -3,14 +3,14 @@
 use super::HayroBackend;
 use crate::backend::{PageContent, RawGlyph};
 use crate::geom::{Point, Quad};
-use hayro::hayro_interpret::font::{Glyph, GlyphRun};
-use hayro::hayro_interpret::hayro_cmap::{BfString, WritingMode};
-use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_interpret::{
+use hayro_interpret::font::{Glyph, GlyphRun};
+use hayro_interpret::hayro_cmap::{BfString, WritingMode};
+use hayro_interpret::util::TransformExt;
+use hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache, SoftMask,
     interpret_page,
 };
-use hayro::kurbo::{Affine, BezPath, Rect as KRect};
+use kurbo::{Affine, BezPath, Rect as KRect};
 
 /// Glyph-space box of an em, in the 1000-units-per-em space glyph transforms map from.
 const ASCENT: f64 = 880.0;
@@ -18,12 +18,26 @@ const DESCENT: f64 = -220.0;
 
 struct Collect {
     out: PageContent,
+    calls: u64,
+}
+
+/// Device calls one page's text extraction may take (the heaviest real page makes ~41 k).
+/// Past it, interpretation stops, as rendering does (`Guard`).
+const MAX_TEXT_CALLS: u64 = 500_000;
+
+impl Collect {
+    fn charge(&mut self) {
+        self.calls += 1;
+        if self.calls > MAX_TEXT_CALLS {
+            std::panic::resume_unwind(Box::new(super::render::StopRender));
+        }
+    }
 }
 
 fn quad(t: Affine, x0: f64, y0: f64, x1: f64, y1: f64) -> Quad {
     // Glyph space is y-up; page space is y-down, which `t` already flips.
     let p = |x: f64, y: f64| {
-        let q = t * hayro::kurbo::Point::new(x, y);
+        let q = t * kurbo::Point::new(x, y);
         Point::new(q.x as f32, q.y as f32)
     };
     Quad { points: [p(x0, y1), p(x1, y1), p(x1, y0), p(x0, y0)] }
@@ -31,11 +45,13 @@ fn quad(t: Affine, x0: f64, y0: f64, x1: f64, y1: f64) -> Quad {
 
 impl<'a> Device<'a> for Collect {
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
+        self.charge();
         self.out.paths += 1;
     }
     fn push_clip_path(&mut self, _: &ClipPath) {}
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
+        self.charge();
         let invisible = matches!(mode, DrawMode::Invisible);
         let vertical = run.writing_mode() == WritingMode::Vertical;
         for g in run.glyphs() {
@@ -58,6 +74,7 @@ impl<'a> Device<'a> for Collect {
         }
     }
     fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
+        self.charge();
         // The transform maps the image's pixel grid.
         let (w, h) = (image.width() as f64, image.height() as f64);
         self.out.images.push(quad(props.transform, 0.0, 0.0, w, h));
@@ -77,7 +94,11 @@ pub(crate) fn content(b: &HayroBackend, index: usize) -> PageContent {
         page.xref(),
         b.settings.clone(),
     );
-    let mut dev = Collect { out: PageContent::default() };
-    interpret_page(page, &mut ctx, &mut dev);
+    let mut dev = Collect { out: PageContent::default(), calls: 0 };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| interpret_page(page, &mut ctx, &mut dev))) {
+        Ok(()) => {}
+        Err(p) if p.is::<super::render::StopRender>() => {}
+        Err(p) => std::panic::resume_unwind(p),
+    }
     dev.out
 }

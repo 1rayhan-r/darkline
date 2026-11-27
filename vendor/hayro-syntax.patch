@@ -1,0 +1,92 @@
+diff -ru a/src/filter/lzw_flate.rs hayro-syntax/src/filter/lzw_flate.rs
+--- a/src/filter/lzw_flate.rs	2026-11-27 04:59:18
++++ b/src/filter/lzw_flate.rs	2026-11-27 04:59:32
+@@ -15,14 +15,15 @@
+         use flate2::read::{DeflateDecoder, ZlibDecoder};
+         use std::io::Read;
+ 
++        // Patched: stop at the decode limit.
+         fn zlib_stream(data: &[u8]) -> Option<Vec<u8>> {
+-            let mut decoder = ZlibDecoder::new(data);
++            let mut decoder = ZlibDecoder::new(data).take(crate::max_decoded_len() as u64);
+             let mut result = Vec::new();
+             decoder.read_to_end(&mut result).ok().map(|_| result)
+         }
+ 
+         fn deflate_stream(data: &[u8]) -> Option<Vec<u8>> {
+-            let mut decoder = DeflateDecoder::new(data);
++            let mut decoder = DeflateDecoder::new(data).take(crate::max_decoded_len() as u64);
+             let mut result = Vec::new();
+             decoder.read_to_end(&mut result).ok().map(|_| result)
+         }
+@@ -91,9 +92,12 @@
+             }
+ 
+             fn decode(&mut self) -> Option<Vec<u8>> {
+-                while !self.eof && self.pos < self.data.len() {
++                let max = crate::max_decoded_len();
++                // Patched: stop at the decode limit.
++                while !self.eof && self.pos < self.data.len() && self.output.len() < max {
+                     self.read_block();
+                 }
++                self.output.truncate(max);
+ 
+                 Some(core::mem::take(&mut self.output))
+             }
+@@ -576,8 +580,14 @@
+         let mut reader = BitReader::new(data);
+         let mut decoded = vec![];
+         let mut prev = None;
++        let max = crate::max_decoded_len();
+ 
+         loop {
++            // Patched: stop at the decode limit.
++            if decoded.len() >= max {
++                decoded.truncate(max);
++                return Some(decoded);
++            }
+             let next = match reader.read(bit_size) {
+                 Some(code) => code as usize,
+                 None => {
+diff -ru a/src/filter/run_length.rs hayro-syntax/src/filter/run_length.rs
+--- a/src/filter/run_length.rs	2026-11-27 04:59:18
++++ b/src/filter/run_length.rs	2026-11-27 04:59:51
+@@ -5,8 +5,14 @@
+ pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
+     let mut reader = Reader::new(data);
+     let mut decoded = vec![];
++    let max = crate::max_decoded_len();
+ 
+     loop {
++        // Patched: stop at the decode limit.
++        if decoded.len() >= max {
++            decoded.truncate(max);
++            break;
++        }
+         let length = reader.read_byte()?;
+ 
+         match length {
+diff -ru a/src/lib.rs hayro-syntax/src/lib.rs
+--- a/src/lib.rs	2026-11-27 04:59:18
++++ b/src/lib.rs	2026-11-27 04:59:32
+@@ -106,5 +106,20 @@
+ pub mod reader;
+ 
+ pub use data::PdfData;
++
++/// Patched (see vendor/README.md): the most bytes one stream may decode to. Decoders stop
++/// there, so a small compressed "bomb" can't allocate gigabytes.
++static MAX_DECODED_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(512 << 20);
++
++/// Set the most bytes one stream may decode to (default 512 MiB). A stream that decodes to
++/// more is cut off there.
++pub fn set_max_decoded_len(bytes: usize) {
++    MAX_DECODED_LEN.store(bytes.max(1), core::sync::atomic::Ordering::Relaxed);
++}
++
++/// The current limit (see [`set_max_decoded_len`]).
++pub fn max_decoded_len() -> usize {
++    MAX_DECODED_LEN.load(core::sync::atomic::Ordering::Relaxed)
++}
+ pub use filter::*;
+ pub use pdf::*;

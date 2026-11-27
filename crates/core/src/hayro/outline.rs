@@ -2,9 +2,9 @@
 
 use super::strings::decode_text_string;
 use crate::outline::OutlineItem;
-use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_syntax::Pdf;
-use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjRef, String as PdfString};
+use hayro_interpret::util::TransformExt;
+use hayro_interpret::hayro_syntax::Pdf;
+use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjRef, String as PdfString};
 use std::collections::{HashMap, HashSet};
 
 const MAX_ITEMS: usize = 20_000;
@@ -110,7 +110,7 @@ fn explicit(ctx: &Ctx<'_>, a: &Array<'_>) -> (Option<usize>, Option<f32>) {
         (Some(p), Some(t)) => {
             let page = &ctx.pdf.pages()[p];
             let tr = page.initial_transform(true).to_kurbo();
-            let pt = tr * hayro::kurbo::Point::new(0.0, t as f64);
+            let pt = tr * kurbo::Point::new(0.0, t as f64);
             Some(pt.y.max(0.0) as f32)
         }
         _ => None,
