@@ -25,6 +25,9 @@ impl Layout {
     /// Pages centred in `viewport_w`, each edge on a device pixel at `scale`.
     pub fn new(sizes: Arc<Vec<Size>>, zoom: f32, viewport_w: f32, scale: f32) -> Self {
         let snap = |v: f32| (v * scale).round() / scale;
+        // Tiles render at a scale quantised to 1/256 (`TileKey::quantize`); a zoom on the same
+        // grid draws them one device pixel per pixel, so nothing is resampled.
+        let zoom = reader_core::TileKey::quantize(zoom * scale) as f32 / 256.0 / scale;
         let max_w = sizes.iter().map(|s| s.w).fold(0.0, f32::max);
         let width = viewport_w.max(max_w * zoom + 2.0 * GAP);
         let (mut tops, mut bottoms, mut lefts) = (Vec::with_capacity(sizes.len()), Vec::with_capacity(sizes.len()), Vec::with_capacity(sizes.len()));

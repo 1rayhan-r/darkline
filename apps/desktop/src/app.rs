@@ -101,7 +101,7 @@ pub fn init() -> App {
     };
     let args: Vec<PathBuf> = rune::extra_args().iter().filter(|a| !a.starts_with("--")).map(PathBuf::from).collect();
     // Restore the last session (headless runs only open what they are given).
-    let restored = if headless { None } else { app.dirs.as_ref().and_then(|d| session::load(d.state())) };
+    let restored = if app.use_session() { app.dirs.as_ref().and_then(|d| session::load(d.state())) } else { None };
     if let Some(sess) = restored {
         app.sidebar = sess.sidebar;
         for t in &sess.tabs {
@@ -151,6 +151,9 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     if let Some(rx) = &s.copy_rx
         && let Ok(text) = rx.try_recv()
     {
+        if s.trace {
+            eprintln!("trace: copied {} chars: {:?}", text.chars().count(), text.chars().take(160).collect::<String>());
+        }
         tx.copy(text);
         s.copy_rx = None;
     }
@@ -339,6 +342,10 @@ impl App {
     }
 
     pub fn mark_dirty(&mut self) {
+        if self.headless && self.use_session() {
+            self.save_session(true);
+            return;
+        }
         if self.session_dirty.is_none() {
             self.session_dirty = Some(Instant::now());
         }
@@ -370,11 +377,18 @@ impl App {
         }
     }
 
-    /// Save the session: on a worker thread, or right here when quitting.
+    /// Headless runs leave the saved session alone unless `<NAME>_SESSION` is set (tests).
+    pub fn use_session(&self) -> bool {
+        !self.headless || std::env::var_os(brand::env_var("SESSION")).is_some()
+    }
+
+    /// Save the session: on a worker thread, or right here when quitting (and in headless
+    /// tests, which have no quit).
     pub fn save_session(&self, now: bool) {
-        if self.headless {
+        if !self.use_session() {
             return;
         }
+        let now = now || self.headless;
         let Some(dir) = self.dirs.as_ref().map(|d| d.state().to_path_buf()) else { return };
         let sess = self.session();
         if now {
@@ -582,7 +596,7 @@ impl App {
     }
 
     pub fn next_hit(&mut self, forward: bool) {
-        let (viewport, scale) = (self.viewport, self.scale);
+        let (viewport, scale, trace) = (self.viewport, self.scale, self.trace);
         let Some(tab) = self.tab_mut() else { return };
         let n = tab.search.hits.len();
         if n == 0 {
@@ -609,6 +623,9 @@ impl App {
                 tab.scroll[0] = x0 - viewport[0] * 0.3;
             }
             tab.apply_scroll(viewport, scale);
+            if trace {
+                eprintln!("trace: hit {i} -> scroll {:?} origin {}", tab.scroll, tab.origin_y);
+            }
         }
         tiles::sync(self);
     }

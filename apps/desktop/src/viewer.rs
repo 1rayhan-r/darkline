@@ -23,7 +23,11 @@ fn place(e: El, r: Rect) -> El {
 /// One bitmap placed on its page at the current zoom.
 fn bitmap(key: &TileKey, s: &Shown, zoom: f32) -> El {
     let k = zoom / key.scale();
-    el().absolute(s.x as f32 * k, s.y as f32 * k).size(s.w as f32 * k, s.h as f32 * k).pixels(&s.px)
+    let name = match key.kind {
+        TileKind::Tile { col, row } => format!("t{}-{col}-{row}", key.scale_q),
+        TileKind::Preview => "preview".into(),
+    };
+    el().key(name).absolute(s.x as f32 * k, s.y as f32 * k).size(s.w as f32 * k, s.h as f32 * k).pixels(&s.px)
 }
 
 fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
@@ -83,7 +87,7 @@ fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
 }
 
 fn on_drag(s: &mut App, d: &mut Drag) {
-    let Some(tab) = s.tab_mut() else { return };
+    let Some(tab) = s.tab() else { return };
     let Some(doc) = tab.doc.clone() else { return };
     if tab.layout.len() == 0 || tab.pinch != 1.0 {
         return;
@@ -91,6 +95,10 @@ fn on_drag(s: &mut App, d: &mut Drag) {
     let (p, pt) = hit(tab, d.x, d.y);
     let Ok(tp) = doc.text_page(p) else { return };
     let caret = tp.caret_at(pt);
+    if s.trace {
+        eprintln!("trace: drag {:?} clicks {} at {:.1},{:.1} -> page {p} ({:.1},{:.1}) caret {caret}", d.phase, d.clicks, d.x, d.y, pt.x, pt.y);
+    }
+    let Some(tab) = s.tab_mut() else { return };
     match d.phase {
         Phase::Down => {
             let g = match d.clicks {
@@ -98,12 +106,10 @@ fn on_drag(s: &mut App, d: &mut Drag) {
                 2 => Granularity::Word,
                 _ => Granularity::Line,
             };
-            if g == Granularity::Char && tp.char_at(pt).is_none() && tp.lines.iter().all(|l| !l.bbox.inflate(4.0, 4.0).contains(pt)) {
-                // A press away from text starts an empty selection a drag can still grow.
-                tab.selection = Some(Selection::start(&tp, caret, g));
-            } else {
-                tab.selection = Some(Selection::start(&tp, caret, g));
-            }
+            // A double or triple click takes the word or line of the character under it; a
+            // single press starts an empty selection at the caret that a drag grows.
+            let at = if g == Granularity::Char { Some(caret) } else { tp.char_near(pt) };
+            tab.selection = at.map(|i| Selection::start(&tp, i, g));
         }
         Phase::Move => {
             if let Some(sel) = &mut tab.selection {

@@ -120,7 +120,20 @@ pub fn sync(s: &mut App) -> bool {
             && let Some(t) = s.renderer.get(k)
         {
             let px = Pixels::new();
+            if std::env::var_os("PAD_TILES").is_some() && matches!(k.kind, TileKind::Tile { .. }) {
+                let (w, h) = (t.bitmap.width as usize, t.bitmap.height as usize);
+                let mut buf = vec![255u8; TILE as usize * TILE as usize * 4];
+                for y in 0..h {
+                    buf[y * TILE as usize * 4..y * TILE as usize * 4 + w * 4].copy_from_slice(&t.bitmap.data[y * w * 4..(y + 1) * w * 4]);
+                }
+                px.set(TILE, TILE, buf);
+                s.tiles.insert(*k, Shown { px, x: t.x, y: t.y, w: TILE, h: TILE });
+                continue;
+            }
             px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
+            if s.trace {
+                eprintln!("trace: show {:?} at {},{} {}x{} ({:.1} ms)", k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms);
+            }
             s.tiles.insert(*k, Shown { px, x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
             changed = true;
         }
