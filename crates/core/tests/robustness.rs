@@ -39,10 +39,12 @@ fn cancel_stops_a_render_mid_page() {
     let t = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(5));
         c2.cancel();
+        Instant::now()
     });
-    let t0 = Instant::now();
     let r = doc.render(&RenderRequest::page(0, 2.0), &cancel);
-    t.join().unwrap();
+    let end = Instant::now();
+    // From the cancel, not the start: on a loaded machine the cancelling thread can wake late.
+    let took = end.saturating_duration_since(t.join().unwrap());
     assert!(r.is_err(), "the render should report cancellation");
-    assert!(t0.elapsed() < Duration::from_millis(80), "cancelled after {:?}", t0.elapsed());
+    assert!(took < Duration::from_millis(80), "stopped {took:?} after the cancel");
 }

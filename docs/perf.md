@@ -1,11 +1,18 @@
 # Performance
 
-Reproduce with `scripts/perf.sh [runs]` (release build, corpus from `scripts/fetch-corpus.sh`
-plus the engine benchmark's files in `corpus/bench/`). No regression without saying so here.
+Reproduce with `bench/run.py` (method, statistics, the heavy corpus and the comparison with other
+readers are in `docs/benchmarks.md`); `scripts/perf.sh` is the older quick check. Check a change
+with `bench/run.py --compare bench/baseline.json out/bench/latest.json`. No regression without
+saying so here.
 
-**Machine:** Apple M5 Max (18 cores), 48 GB, macOS 26.7, built-in Retina display at 2x.
-**Caveat:** every run shared the machine with other agents' builds (load average 8–12), so
-absolute numbers are noisy and pessimistic; compare medians from one session.
+**Machine:** Apple M5 Max (18 cores), 48 GB, macOS 26.7.1; the window opens on an external 5K
+display at 2x and 60 Hz. Measured in quiet windows (`/tmp/ossuary-bench.lock`, 75-87% idle CPU);
+the machine never gets quieter than about four busy cores.
+
+**Corrected 2026-11-27** by the benchmark harness. The earlier numbers here timed the moment a
+page's pixels entered the app's state, on a machine at load 8-12; the harness times the frame that
+shows the page reaching the screen (Metal's present time, or the window server's first sight of
+the window when the page is ready before the window is), in quiet windows.
 
 ## Against the bar
 
@@ -13,31 +20,34 @@ The bar, as adjusted by the engine benchmark (`docs/engine-benchmark.md` on `eng
 
 | Bar | Status (2026-11-27) |
 |---|---|
-| Normal documents: first page ≤ 50 ms after open | **met**: 51–58 ms after open, which includes the window's first layout; the renders themselves are done before it |
-| Heavy files: usable first image ≤ 200 ms, full quality ≤ 1 s | **met**: maps 140–153 ms process age to the first image, sharp tiles follow |
+| Normal documents: first page ≤ 50 ms after open | **not met**: 71-79 ms from open to the first page on screen (median; 60-61 ms to the page being ready, before the frame is built and the window shown). Launch to first page on screen: 111-121 ms. The page is ready before the window exists; native window creation (~50 ms) and showing the window dominate |
+| Heavy files: usable first image ≤ 200 ms, full quality ≤ 1 s | **met on the default maps** (NPS map: first image on screen 173 ms after launch, sharp 200 ms); **not met on the heavy corpus**: Tisséo, Wuppertal and USGS SIM 3267 previews take 0.8-1.0 s in the core alone |
 | Heavy-page zoom: scaled placeholder at once | **met**: old-zoom tiles and the page preview stay up until new tiles land |
-| Heavy-page zoom: sharp ≤ 100 ms | **not yet**: maps 215–260 ms in the app (one interpretation at the new scale, ~60 ms on a quiet machine, plus contention); text and CAD 40–50 ms |
-| Smooth 120 Hz scrolling | **met** headless (frame CPU p99 4 ms); not yet traced in a real window |
-| Explicit memory cap | **met**: caches have byte budgets, drawing has a budget, streams a decode cap (`docs/decisions.md`, "Limits") |
+| Heavy-page zoom: sharp ≤ 100 ms | **not yet**: maps 138-185 ms to sharp on screen; text 29-68 ms |
+| Smooth 120 Hz scrolling | **not met** in a real window: 6-7 dropped frames per 2 s fling on long text documents at 60 Hz (present-to-present); frame CPU p95 7.1 ms. 120 Hz is not measurable here (the window opens on a 60 Hz display) |
+| Explicit memory cap | **not met**: maps with mesh shadings reach 3.5-5.3 GB (Tisséo, USGS SIM 3267); the budgets cover caches, not the memory one interpretation takes. Closing every tab leaves ~670 MB more than an empty window |
 | Fidelity: SSIM ≥ 0.95 vs PDFium, the rest reviewed by eye | **met** on the pages checked (0.954–0.997; one generated page at 0.912 reviewed) |
 | Search, 10k+ pages warm: first hit ≤ 10 ms, all ≤ 100 ms, a keystroke ≤ 16 ms | **met** in the core (linux, 17,150-page Arm manual): 0.24 ms, 1.5–2.9 ms, 1.3–2.9 ms; not yet wired into the app |
 | Search cold: first hit near the current page ≤ 50 ms, index built in the background | **met** in the core: 2.5 ms when the current page has a hit, 22–49 ms for words hundreds of pages away; whole Arm manual 0.7–0.8 s on 16 threads (PDFium page by page: 15.9 s) |
 
-## Open to first page (windowed app, median of 5)
+## Open to first page (windowed app, median of 11, `bench/run.py --suite startup`)
 
-"First page" is when the top page on screen has its preview, or all its on-screen tiles, in
-the view. "Process age" counts from exec: Rune takes about 35 ms to `init` and 45 ms more to
-the first frame, so ~80 ms is the floor today.
+"On screen" is when the frame showing the page reached the screen (see `docs/benchmarks.md`);
+"ready" is the old metric, the page's pixels in the app's state. Process age counts from exec.
+Rune puts an empty window on screen at 93 ms (its first frame is encoded at 75 ms).
 
-| File | Open (ms) | First page after open (ms) | Process age at first page (ms) |
-|---|---:|---:|---:|
-| attention.pdf (paper) | 0.2 | 52 | 88 |
-| progit.pdf (501-page book) | 0.2 | 51 | 86 |
-| pdf_reference_1-7.pdf (1310 pages) | 1.4 | 53 | 88 |
-| scan_harryallen.pdf (scan) | 1.4 | 58 | 89 |
-| map_sf_north.pdf (USGS map) | 0.4 | 118 | 153 |
-| map_nps_yosemite.pdf (map) | 0.4 | 108 | 140 |
-| cad_dod_421-80-08 (CAD set) | 0.4 | 57 | 94 |
+| File | Open, core (ms) | Ready, process age | **On screen, process age** | On screen after open |
+|---|---:|---:|---:|---:|
+| attention.pdf (paper) | 0.16 | 99 | **116** | 78 |
+| progit.pdf (501-page book) | 1.1 | 101 | **116** | 78 |
+| pdf_reference_1-7.pdf (1310 pages) | 9.2 | 98 | **113** | 71 |
+| PostgreSQL manual (3,120 pages) | 5.9 | 96 | **111** | 72 |
+| scan_harryallen.pdf (scan) | 0.18 | 109 | **121** | 79 |
+| map_nps_yosemite.pdf (map) | 0.11 | 149 | **173** (sharp 200) | 128 |
+
+Previously reported here: 86-94 ms process age for the text documents and the scan, 140-153 ms
+for the maps (the "ready" metric, under load). The USGS map and the CAD set: see
+`docs/benchmarks.md` (re-measured in a quiet window).
 
 Before the display lists the scan took 228 ms and the USGS map 369 ms after open.
 
@@ -75,7 +85,7 @@ USGS map all sharp in 239–261 ms, Yosemite 215–224 ms, the paper 40–52 ms.
 
 A render cancelled mid-page stops within milliseconds (`cancel_stops_a_render_mid_page`).
 
-## OCR (2026-11-27)
+## OCR (2026-11-27; re-measured in a quiet window: 683 ms median, p95 830 ms; `--fast` 401 ms)
 
 One page per process (`ossuary ocr FILE -p N --json`, the `ms` field: render at 300 dpi plus
 recognition), Apple Vision unless noted, load average ~11:
@@ -152,14 +162,24 @@ Okular, timed as `pdftotext` over the whole file, a lower bound for its search):
 Preview, Acrobat and Chrome themselves were not measured (no GUI automation on this machine);
 Chrome's search runs on PDFium page by page, so the PDFium column is its floor.
 
-## Scrolling (headless)
+## Scrolling (real window, `bench/run.py --suite scroll`)
 
-The 1310-page spec at fit width (218%), 2x, scrolled at 4,200 pt/s for 2 s with 120 Hz wheel
-events, renders not awaited: frame CPU p50 0.11 ms, p95 2.0 ms, p99 4.0 ms, max 10.4 ms; 1 of 259
-frames over the 8.33 ms budget. Headless frame CPU leaves out GPU upload and presentation.
+The same fling (4,200 pt/s for 2 s, 120 Hz wheel events) replayed in a real window
+(`--window-script`), timed by Metal's present times on the 60 Hz display: the 1310-page spec drops
+7 frames per run (present interval p50 16.7 ms, p95 and p99 33.3 ms), the 3,120-page manual 6;
+frame CPU p50 1.2-1.4 ms, p95 7.1 ms. The headless run (frame CPU p99 4 ms, 1 of 259 frames over
+8.33 ms) left out GPU upload and presentation, which is where the drops are.
 
 ## Memory
 
+- Budgets: rendered pixels 256 MB, display lists 256 MB, text pages 48 per document, decoded
+  stream 512 MiB, drawing 8 M units per render.
+- Windowed, at rest, physical footprint (re-measured, median of 3): 185 MB (1310-page spec),
+  308 MB (paper at 189%; OCR of its figure page included), 403 MB (USGS map), 426 MB (scan); empty
+  window 55 MB. Peaks 379-766 MB while the first view renders on eight workers.
+- **Heavy maps break the budgets**: 3.5 GB at rest and 4.6-5.3 GB peak on the Tisséo map, 3.6 GB
+  peak on USGS SIM 3267 (mesh shadings tessellated per render, on every worker; `docs/benchmarks.md`).
+- **Closing tabs does not return memory**: six tabs open 816 MB, all closed 723 MB.
 - Budgets: rendered pixels 256 MB, display lists 256 MB, text pages 48 per document, text
   index 128 MiB per document, decoded stream 512 MiB, drawing 8 M units per render.
 - Windowed, at rest, physical footprint: 222 MB (1310-page spec), 239 MB (paper at 189%),
@@ -172,11 +192,15 @@ frames over the 8.33 ms budget. Headless frame CPU leaves out GPU upload and pre
 
 | Command | Time |
 |---|---:|
-| `ossuary info attention.pdf --json` | 18 ms |
-| `ossuary info pdf_reference_1-7.pdf --json` (1310 pages analysed) | 249 ms |
-| `ossuary text pdf_reference_1-7.pdf -p 1-50 --json` | 38 ms |
-| `ossuary search pdf_reference_1-7.pdf cross-reference --json` | 249 ms |
-| `ossuary render map_sf_north.pdf --scale 1` | 169 ms |
+| `ossuary --version` | 3.6 ms |
+| `ossuary info attention.pdf --json` | 11.5 ms |
+| `ossuary info pdf_reference_1-7.pdf --json` (1310 pages analysed) | 229 ms |
+| `ossuary info` on the 3,120-page manual | 527 ms |
+| `ossuary text pdf_reference_1-7.pdf -p 1-50 --json` | 31 ms |
+| `ossuary search pdf_reference_1-7.pdf cross-reference --json` | 242 ms |
+| `ossuary render map_sf_north.pdf --scale 1` | 116 ms |
+
+Re-measured 2026-11-27 (median of 11, quiet window; previously 18, 249, 38, 249 and 169 ms).
 
 ## Correctness checks that are also perf guards
 

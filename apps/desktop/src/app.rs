@@ -59,6 +59,10 @@ pub struct App {
     /// Headless frame benchmarks: don't wait for renders (`<NAME>_BENCH`).
     pub bench: bool,
     pub polled: bool,
+    /// The (document, scale) whose on-screen tiles were last all shown, and the (document,
+    /// scale) the view waits on with when it started: traced as "view sharp".
+    pub sharp: Option<(u64, u32)>,
+    pub sharp_since: Option<((u64, u32), Instant)>,
     /// Tabs whose documents open after the first page is on screen.
     pub deferred: Vec<(u64, PathBuf)>,
     /// Deferred work (other tabs, text, OCR) has been let go.
@@ -125,6 +129,8 @@ pub fn init() -> App {
         title: brand::NAME.to_string(),
         bench: std::env::var_os(brand::env_var("BENCH")).is_some(),
         polled: false,
+        sharp: None,
+        sharp_since: None,
         deferred: Vec::new(),
         released: false,
         tab_drag: Default::default(),
@@ -482,6 +488,9 @@ impl App {
         self.tiles.clear();
         tiles::sync(self);
         self.mark_dirty();
+        if self.trace {
+            eprintln!("trace: {:>7.1} ms tab closed, {} open", process_ms(), self.tabs.len());
+        }
     }
 
     /// The tab strip moved a tab from `from` to `to`; the active tab stays active.
@@ -726,9 +735,9 @@ impl App {
     // ---- Search ----
 
     pub fn start_search(&mut self, query: String) {
-        let waker = self.waker.clone();
-        let viewport = self.viewport;
+        let (waker, trace, viewport) = (self.waker.clone(), self.trace, self.viewport);
         let Some(tab) = self.tab_mut() else { return };
+        let from = tab.current_page(viewport);
         tab.search.stop();
         tab.search = crate::tab::Search::new(query.clone());
         let Some(doc) = tab.doc.clone() else { return };
@@ -749,6 +758,9 @@ impl App {
         tab.search.rx = Some(rx);
         tab.search.resolve = Some(resolve_tx);
         tab.search.cancel = Some(cancel.clone());
+        if trace {
+            eprintln!("trace: {:>7.1} ms search started {query:?} from page {}", process_ms(), from + 1);
+        }
         let wake = move || {
             if let Some(w) = &waker {
                 w();
@@ -774,20 +786,38 @@ impl App {
                 .expect("spawn search resolve");
         }
         // Matches on all cores, from the page on screen on, streamed in order.
-        let start = tab.current_page(viewport);
         std::thread::Builder::new()
             .name("search".into())
             .spawn(move || {
-                let req = FindRequest { start, ..FindRequest::new(q) };
-                let _ = doc.find(&req, &cancel, |e| {
+                let req = FindRequest { start: from, ..FindRequest::new(q) };
+                let (mut found, mut pages, mut first) = (0usize, 0usize, false);
+                let done = doc.find(&req, &cancel, |e| {
                     let msg = match e {
-                        FindEvent::Page(p) => SearchMsg::Page(p),
+                        FindEvent::Page(p) => {
+                            if trace {
+                                found += p.count;
+                                pages += 1;
+                                // The search starts at the page on screen, so its first hit is
+                                // also the first from that page.
+                                if !std::mem::replace(&mut first, true) {
+                                    eprintln!("trace: {:>7.1} ms search first hit on page {}", process_ms(), p.page + 1);
+                                    if p.page >= from {
+                                        eprintln!("trace: {:>7.1} ms search first hit from page {} on page {}", process_ms(), from + 1, p.page + 1);
+                                    }
+                                }
+                            }
+                            SearchMsg::Page(p)
+                        }
                         FindEvent::Progress(p) => SearchMsg::Progress(p),
                     };
                     let ok = tx.send(msg).is_ok();
                     wake();
                     ok
                 });
+                if trace {
+                    let how = if done.is_ok() { "done" } else { "stopped" };
+                    eprintln!("trace: {:>7.1} ms search {how} {query:?}: {found} hits on {pages} pages", process_ms());
+                }
                 let _ = tx.send(SearchMsg::Done);
                 wake();
             })

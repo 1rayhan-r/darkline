@@ -1,0 +1,18 @@
+[package]
+name = "reader-bench"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "In-process timings of reader-core for bench/run.py (docs/benchmarks.md)."
+
+# A workspace member, not a standalone crate: it measures the reader-core the app ships, built by
+# the same compiler, lockfile and profile (`cargo build --profile perf -p reader-bench`).
+
+[[bin]]
+name = "reader-bench"
+path = "src/main.rs"
+
+[dependencies]
+reader-core = { path = "../crates/core" }
+libc = "0.2"

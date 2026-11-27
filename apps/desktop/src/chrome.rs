@@ -219,7 +219,9 @@ pub fn toolbar(s: &App, t: &tok::Theme) -> El {
             .child(toggle("fit-page", "Page", tab.fit == Fit::Page, t, &format!("Fit page ({})", shortcut_alt("0"))).on_press(|s: &mut App| s.fit(Fit::Page)))
             .child(button("find", "Find", t, &format!("Find ({})", shortcut("F"))).on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_search(s, tx)));
     }
-    row().key("toolbar").w_full().h(TOOLBAR_H).px(10.0).items_center().justify_between().fill(t.card).child(left).child(right)
+    // Empty space under the tabs moves the window too, as OpenCode (Rune)'s drag inset does; the
+    // buttons and fields keep their presses.
+    row().key("toolbar").window_drag().w_full().h(TOOLBAR_H).px(10.0).items_center().justify_between().fill(t.card).child(left).child(right)
 }
 
 pub fn sidebar(s: &App, t: &tok::Theme, dark: bool) -> Option<El> {

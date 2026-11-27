@@ -4,6 +4,7 @@ mod app;
 mod boot;
 mod brand;
 mod chrome;
+mod frames;
 mod keys;
 mod launch;
 mod layout;
@@ -55,6 +56,7 @@ fn main() {
     // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
     // (scripts/linux-desktop-entry.sh names both after it).
     rune::set_app_id(brand::BUNDLE_ID);
+    frames::init();
     // The GPU device and pipelines are made on a thread while AppKit starts.
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
         rune::prewarm_gpu();
@@ -79,8 +81,14 @@ fn main() {
             }
         })
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| s.save_session(true))
-        .on_frame_encoded(launch::on_encoded)
-        .on_frame_presented(launch::on_presented)
+        .on_frame_encoded(|f| {
+            launch::on_encoded(f);
+            frames::on_encoded(f);
+        })
+        .on_frame_presented(|p| {
+            launch::on_presented(p);
+            frames::on_presented(p);
+        })
         .run();
 }
 #[cfg(test)]

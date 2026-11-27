@@ -3306,6 +3306,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "reader-bench"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "reader-core",
+]
+
+[[package]]
 name = "reader-cli"
 version = "0.1.0"
 dependencies = [

@@ -3,3 +3,5 @@
 /corpus/
 *.profraw
 /out/
+/bench/corpus/files/
+__pycache__/
