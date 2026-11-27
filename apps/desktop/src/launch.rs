@@ -129,15 +129,16 @@ fn report(shown: Option<u128>) {
         let _ = f.write_all(line.as_bytes());
     }
     if std::env::var_os(brand::env_var("LAUNCH_EXIT")).is_some() {
-        // The first page can be on screen before Rune's GPU warm-up has made its device. Exit
-        // handlers would unload NVIDIA's Vulkan driver under that thread (a crash in
-        // vkCreateDevice), so skip them.
-        #[cfg(target_os = "linux")]
+        // Leave at once, without exit handlers or thread-local destructors: this runs inside a
+        // frame callback while Rune and its threads are alive. On Linux the handlers unloaded
+        // NVIDIA's Vulkan driver under the GPU warm-up thread (a crash in vkCreateDevice); on
+        // macOS a Rune thread-local's destructor (the native menu bar) panicked at exit.
+        #[cfg(unix)]
         // SAFETY: _exit takes no pointers and ends the process at once; the trace is written.
         unsafe {
             libc::_exit(0)
         };
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(unix))]
         std::process::exit(0);
     }
 }
