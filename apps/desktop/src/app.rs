@@ -4,9 +4,9 @@
 use crate::brand;
 use crate::layout::{GAP, Layout};
 use crate::session::{self, SavedTab, Session};
-use crate::tab::{Fit, OutlineRow, Restore, Tab};
+use crate::tab::{Fit, OutlineRow, Restore, SearchMsg, Tab};
 use crate::tiles::{self, Shown};
-use reader_core::{CancelToken, Document, OutlineItem, PageRenderer, SearchOptions, Selection, TextPos, TileKey};
+use reader_core::{CancelToken, Document, FindEvent, FindRequest, OutlineItem, PageRenderer, Query, SearchOptions, Selection, TextPos, TileKey};
 use rune::dirs::AppDirs;
 use rune::{TextEdit, Tx, Waker};
 use std::collections::{HashMap, HashSet};
@@ -723,80 +723,138 @@ impl App {
 
     pub fn start_search(&mut self, query: String) {
         let waker = self.waker.clone();
+        let viewport = self.viewport;
         let Some(tab) = self.tab_mut() else { return };
         tab.search.stop();
-        tab.search = crate::tab::Search { query: query.clone(), ..Default::default() };
+        tab.search = crate::tab::Search::new(query.clone());
         let Some(doc) = tab.doc.clone() else { return };
         if query.trim().is_empty() {
             return;
         }
+        let q = match Query::new(&query, SearchOptions::default()) {
+            Ok(q) => q,
+            Err(e) => {
+                tab.search.error = Some(e.to_string());
+                tab.search.done = true;
+                return;
+            }
+        };
         let (tx, rx) = channel();
+        let (resolve_tx, resolve_rx) = channel::<usize>();
         let cancel = CancelToken::new();
         tab.search.rx = Some(rx);
+        tab.search.resolve = Some(resolve_tx);
         tab.search.cancel = Some(cancel.clone());
-        std::thread::spawn(move || {
-            let n = doc.page_count();
-            let _ = doc.search(&query, SearchOptions::default(), 0..n, &cancel, |_, hits| {
-                let some = !hits.is_empty();
-                if tx.send(hits).is_err() {
-                    return false;
-                }
-                if some && let Some(w) = &waker {
-                    w();
-                }
-                true
-            });
-            let _ = tx.send(Vec::new());
+        let wake = move || {
             if let Some(w) = &waker {
                 w();
             }
-        });
+        };
+        // Rectangles for the pages the view asks for (on screen), one page at a time.
+        {
+            let (doc, q, tx, cancel, wake) = (doc.clone(), q.clone(), tx.clone(), cancel.clone(), wake.clone());
+            std::thread::Builder::new()
+                .name("search-resolve".into())
+                .spawn(move || {
+                    while let Ok(page) = resolve_rx.recv() {
+                        if cancel.is_cancelled() {
+                            break;
+                        }
+                        let hits = doc.find_on_page(page, &q, usize::MAX).and_then(|(_, m)| doc.resolve_matches(page, &m)).unwrap_or_default();
+                        if tx.send(SearchMsg::Resolved(page, hits)).is_err() {
+                            break;
+                        }
+                        wake();
+                    }
+                })
+                .expect("spawn search resolve");
+        }
+        // Matches on all cores, from the page on screen on, streamed in order.
+        let start = tab.current_page(viewport);
+        std::thread::Builder::new()
+            .name("search".into())
+            .spawn(move || {
+                let req = FindRequest { start, ..FindRequest::new(q) };
+                let _ = doc.find(&req, &cancel, |e| {
+                    let msg = match e {
+                        FindEvent::Page(p) => SearchMsg::Page(p),
+                        FindEvent::Progress(p) => SearchMsg::Progress(p),
+                    };
+                    let ok = tx.send(msg).is_ok();
+                    wake();
+                    ok
+                });
+                let _ = tx.send(SearchMsg::Done);
+                wake();
+            })
+            .expect("spawn search");
     }
 
     fn drain_search(&mut self) -> bool {
         let Some(tab) = self.tab_mut() else { return false };
         let Some(rx) = &tab.search.rx else { return false };
-        let mut changed = false;
-        loop {
-            match rx.try_recv() {
-                Ok(hits) => {
-                    if !hits.is_empty() {
-                        tab.search.hits.extend(hits);
-                        changed = true;
+        let mut msgs = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            msgs.push(m);
+        }
+        if msgs.is_empty() {
+            return false;
+        }
+        let vis = tab.vis.first..=tab.vis.last;
+        let mut first_page = false;
+        for m in msgs {
+            match m {
+                SearchMsg::Page(p) => {
+                    first_page |= tab.search.pages.is_empty();
+                    tab.search.pages.insert(p.page, p.count);
+                    if vis.contains(&p.page) {
+                        tab.search.want(p.page);
                     }
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    tab.search.done = true;
-                    tab.search.rx = None;
-                    changed = true;
-                    break;
+                SearchMsg::Progress(p) => tab.search.progress = p,
+                SearchMsg::Resolved(page, hits) => {
+                    tab.search.resolved.insert(page, hits);
                 }
+                SearchMsg::Done => tab.search.done = true,
             }
         }
-        if changed && tab.search.current.is_none() && !tab.search.hits.is_empty() {
+        // The first hit at or after the page on screen (the search starts there).
+        if first_page && tab.search.current.is_none() {
             self.next_hit(true);
         }
-        changed
+        true
     }
 
+    /// Go to the next (or previous) hit, wrapping; its page's rectangles are resolved here if
+    /// the worker hasn't yet, to scroll to it.
     pub fn next_hit(&mut self, forward: bool) {
         let (viewport, scale, trace) = (self.viewport, self.scale, self.trace);
         let Some(tab) = self.tab_mut() else { return };
-        let n = tab.search.hits.len();
-        if n == 0 {
-            return;
-        }
-        let i = match tab.search.current {
+        let pages = &tab.search.pages;
+        let (Some((&first, _)), Some((&last, &last_n))) = (pages.first_key_value(), pages.last_key_value()) else { return };
+        let next = match tab.search.current {
             None => {
                 let page = tab.current_page(viewport);
-                tab.search.hits.iter().position(|h| h.page >= page).unwrap_or(0)
+                (pages.range(page..).next().map_or(first, |(p, _)| *p), 0)
             }
-            Some(c) if forward => (c + 1) % n,
-            Some(c) => (c + n - 1) % n,
+            Some((p, k)) if forward => match pages.get(&p) {
+                Some(&n) if k + 1 < n => (p, k + 1),
+                _ => (pages.range(p + 1..).next().map_or(first, |(p, _)| *p), 0),
+            },
+            Some((p, k)) => match k.checked_sub(1) {
+                Some(k) if pages.contains_key(&p) => (p, k),
+                _ => pages.range(..p).next_back().map_or((last, last_n.saturating_sub(1)), |(p, n)| (*p, n.saturating_sub(1))),
+            },
         };
-        tab.search.current = Some(i);
-        let h = &tab.search.hits[i];
+        tab.search.current = Some(next);
+        let (p, k) = next;
+        if !tab.search.resolved.contains_key(&p)
+            && let (Some(doc), Ok(q)) = (tab.doc.clone(), Query::new(&tab.search.query, SearchOptions::default()))
+        {
+            let hits = doc.find_on_page(p, &q, usize::MAX).and_then(|(_, m)| doc.resolve_matches(p, &m)).unwrap_or_default();
+            tab.search.put(p, hits);
+        }
+        let Some(h) = tab.search.resolved.get(&p).and_then(|v| v.get(k)).cloned() else { return };
         if let Some(r) = h.rects.first() {
             let top = tab.layout.tops[h.page] + r.y0 * tab.layout.zoom;
             let bottom = tab.layout.tops[h.page] + r.y1 * tab.layout.zoom;
@@ -809,7 +867,7 @@ impl App {
             }
             tab.apply_scroll(viewport, scale);
             if trace {
-                eprintln!("trace: hit {i} -> scroll {:?} origin {}", tab.scroll, tab.origin_y);
+                eprintln!("trace: hit {p}/{k} -> scroll {:?} origin {}", tab.scroll, tab.origin_y);
             }
         }
         tiles::sync(self);

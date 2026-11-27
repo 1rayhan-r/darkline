@@ -1,10 +1,11 @@
 //! One open document: its camera (zoom, scroll, pinch), selection, search and outline.
 
 use crate::layout::{GAP, Layout, MAX_ZOOM, MIN_ZOOM};
-use reader_core::{CancelToken, Document, Point, SearchHit, Selection};
+use reader_core::{CancelToken, Document, FindProgress, PageMatches, Point, SearchHit, Selection};
 use rune::Live;
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,28 +40,80 @@ pub struct OutlineRow {
     pub top: Option<f32>,
 }
 
+/// What the search's threads send the view.
+pub enum SearchMsg {
+    /// A page with matches, in search order (from the current page on, then wrapping).
+    Page(PageMatches),
+    Progress(FindProgress),
+    /// A page's hit rectangles, resolved on the worker.
+    Resolved(usize, Vec<SearchHit>),
+    Done,
+}
+
+/// The search in a tab. The index (`reader_core::text_index`) finds matches on all cores; the
+/// tab keeps only each page's count (the index has the offsets) and the rectangles of the pages
+/// it shows, so a search over 10k pages with 100k hits holds a few hundred KB here.
 #[derive(Default)]
 pub struct Search {
     pub query: String,
-    /// Sorted by page, then position.
-    pub hits: Vec<SearchHit>,
-    pub current: Option<usize>,
+    /// The query couldn't be compiled (a bad regular expression).
+    pub error: Option<String>,
+    /// Matches per page, for pages with any.
+    pub pages: BTreeMap<usize, usize>,
+    pub progress: FindProgress,
+    /// The current hit: its page and its index on the page.
+    pub current: Option<(usize, usize)>,
+    /// Hit rectangles of the pages asked for (on screen, or the current hit's).
+    pub resolved: HashMap<usize, Vec<SearchHit>>,
+    asked: HashSet<usize>,
     pub cancel: Option<CancelToken>,
-    pub rx: Option<Receiver<Vec<SearchHit>>>,
+    pub rx: Option<Receiver<SearchMsg>>,
+    pub resolve: Option<Sender<usize>>,
     pub done: bool,
 }
 
 impl Search {
-    pub fn hits_on(&self, page: usize) -> &[SearchHit] {
-        let a = self.hits.partition_point(|h| h.page < page);
-        let b = self.hits.partition_point(|h| h.page <= page);
-        &self.hits[a..b]
+    pub fn new(query: String) -> Self {
+        Self { query, ..Default::default() }
     }
+
+    pub fn hits_on(&self, page: usize) -> &[SearchHit] {
+        self.resolved.get(&page).map_or(&[], |v| v.as_slice())
+    }
+
+    /// Hits found so far.
+    pub fn total(&self) -> usize {
+        self.pages.values().sum()
+    }
+
+    /// The current hit's place among all hits (0-based).
+    pub fn position(&self) -> Option<usize> {
+        let (p, k) = self.current?;
+        Some(self.pages.range(..p).map(|(_, c)| c).sum::<usize>() + k)
+    }
+
+    /// Resolve a page's hit rectangles on the worker, once.
+    pub fn want(&mut self, page: usize) {
+        if self.pages.contains_key(&page)
+            && self.asked.insert(page)
+            && let Some(tx) = &self.resolve
+        {
+            let _ = tx.send(page);
+        }
+    }
+
+    /// A page's rectangles resolved here (the current hit's page, when the worker hasn't yet).
+    pub fn put(&mut self, page: usize, hits: Vec<SearchHit>) {
+        self.asked.insert(page);
+        self.resolved.insert(page, hits);
+    }
+
     pub fn stop(&mut self) {
         if let Some(c) = self.cancel.take() {
             c.cancel();
         }
         self.rx = None;
+        self.resolve = None;
     }
 }
 

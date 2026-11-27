@@ -132,7 +132,8 @@ pub fn toolbar(s: &App, t: &tok::Theme) -> El {
         }
         if s.search_open {
             let found = &tab.search;
-            let status = match (found.hits.len(), found.current, found.done) {
+            let status = match (found.total(), found.position(), found.done) {
+                _ if found.error.is_some() => "Invalid pattern".to_string(),
                 (0, _, true) if !found.query.trim().is_empty() => "No matches".to_string(),
                 (0, _, _) => String::new(),
                 (n, Some(c), done) => format!("{} of {n}{}", c + 1, if done { "" } else { "+" }),

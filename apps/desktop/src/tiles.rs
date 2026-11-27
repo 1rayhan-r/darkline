@@ -217,6 +217,10 @@ pub fn sync(s: &mut App) -> bool {
         crate::ocr::visible(s, &doc, vis.clone());
     }
     let Some(tab) = s.tabs.get_mut(s.active) else { return changed };
+    // Search hit rectangles for what's on screen.
+    for i in vis.clone() {
+        tab.search.want(i);
+    }
     // The first page counts as shown once its preview or all of its on-screen tiles are up.
     let top = vis.start;
     let covered = !vis.is_empty() && (s.tiles.contains_key(&preview_key(&tab.layout, id, top)) || top_tiles_up);

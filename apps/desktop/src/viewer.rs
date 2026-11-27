@@ -67,8 +67,7 @@ fn page(app: &App, tab: &Tab, i: usize, dark: bool) -> El {
     }
     // Search hits, then the selection.
     for (n, h) in tab.search.hits_on(i).iter().enumerate() {
-        let first = tab.search.hits.partition_point(|x| x.page < i);
-        let color = if tab.search.current == Some(first + n) { HIT_CURRENT } else { HIT };
+        let color = if tab.search.current == Some((i, n)) { HIT_CURRENT } else { HIT };
         for r in &h.rects {
             e = e.child(place(el(), scale_rect(r, z).inflate(1.0, 1.0)).fill(color).radius(2.0));
         }
