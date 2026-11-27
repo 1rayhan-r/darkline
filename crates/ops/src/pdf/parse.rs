@@ -63,12 +63,13 @@ impl<'a> P<'a> {
                 let mut n = Vec::with_capacity(t.len());
                 let mut k = 0;
                 while k < t.len() {
-                    if t[k] == b'#' && k + 2 < t.len() + 0 && k + 2 <= t.len() - 1 + 1 {
-                        if let Ok(v) = u8::from_str_radix(std::str::from_utf8(t.get(k + 1..k + 3)?).ok()?, 16) {
-                            n.push(v);
-                            k += 3;
-                            continue;
-                        }
+                    if t[k] == b'#'
+                        && k + 2 < t.len()
+                        && let Ok(v) = u8::from_str_radix(std::str::from_utf8(&t[k + 1..k + 3]).unwrap_or(""), 16)
+                    {
+                        n.push(v);
+                        k += 3;
+                        continue;
                     }
                     n.push(t[k]);
                     k += 1;

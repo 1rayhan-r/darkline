@@ -607,6 +607,7 @@ fn recompress_images(input: &Input, doc: &mut EditDoc, max_dpi: f32, quality: u8
                 infos.insert(i.id.clone(), i);
             }
         }
+        input.bytes.release_all();
     }
     let target = |id: &str| -> Option<f32> {
         let i = infos.get(id)?;
@@ -628,9 +629,13 @@ fn recompress_images(input: &Input, doc: &mut EditDoc, max_dpi: f32, quality: u8
     let _cleanup = Cleanup(spill_path.clone());
     let mut placed: Vec<(Ref, u32, u32, bool, u64, usize, i64)> = Vec::new();
     let mut off = 0u64;
-    for chunk in pages.chunks(threads.max(1).max(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4)) * 2) {
-        let decoded: Vec<(String, PixelData)> = par_map(chunk, threads, |&p| insp.page_images(p, Some(ExtractMode::Decoded), &skip).map(|r| r.pixels)).into_iter().collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect();
-        let encoded: Vec<Option<(Ref, u32, u32, bool, Vec<u8>)>> = par_map(&decoded, threads, |(id, px)| {
+    // Decoded pixels are big (a 300 dpi page is ~25 MB): at most 8 pages are decoded at once.
+    let batch = if threads > 0 { threads.min(8) } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8) };
+    for chunk in pages.chunks(batch) {
+        let decoded: Vec<(String, PixelData)> = par_map(chunk, batch, |&p| insp.page_images(p, Some(ExtractMode::Decoded), &skip).map(|r| r.pixels)).into_iter().collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect();
+        // (image, width, height, gray, JPEG bytes)
+        type Jpeg = (Ref, u32, u32, bool, Vec<u8>);
+        let encoded: Vec<Option<Jpeg>> = par_map(&decoded, batch, |(id, px)| {
             let PixelData::Raw { width, height, channels, data } = px else { return None };
             let d = target(id)?;
             let k = if d > max_dpi { max_dpi / d } else { 1.0 };
@@ -638,8 +643,8 @@ fn recompress_images(input: &Input, doc: &mut EditDoc, max_dpi: f32, quality: u8
             let ch = *channels as usize;
             let gray = ch <= 2;
             let color: Vec<u8> = match ch {
-                2 => data.chunks_exact(2).map(|c| c[0]).collect(),
-                4 => data.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect(),
+                2 => data.as_chunks::<2>().0.iter().map(|c| c[0]).collect(),
+                4 => data.as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect(),
                 _ => data.clone(),
             };
             let cc = if gray { 1 } else { 3 };
@@ -649,6 +654,8 @@ fn recompress_images(input: &Input, doc: &mut EditDoc, max_dpi: f32, quality: u8
             let (n, gn) = id.split_once(' ')?;
             Some((Ref { src: 0, num: n.parse().ok()?, gn: gn.parse().ok()? }, nw, nh, gray, jpeg))
         });
+        // The image data just decoded was read through the map: give those pages back.
+        input.bytes.release_all();
         for (r, w, h, gray, jpeg) in encoded.into_iter().flatten() {
             let old = match doc.get(r) {
                 Some(reader_ops::pdf::Obj::Stream(s)) => doc.stream_raw(&s.data).map_or(0, |d| d.len()) as i64,

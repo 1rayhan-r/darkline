@@ -207,6 +207,7 @@ fn field_has(d: &EditDoc, r: Ref, kept: &HashSet<Ref>, depth: usize) -> bool {
     }
 }
 
+#[allow(clippy::needless_range_loop)]
 pub fn plan(d: &EditDoc) -> Result<Plan> {
     let picks: Vec<Pick> = d.st.pages.clone().unwrap_or_else(|| (0..d.sources[0].page_refs().len()).map(|page| Pick { source: 0, page, rotate: 0 }).collect());
     let o = d.st.assemble.clone();

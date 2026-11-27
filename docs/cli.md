@@ -84,9 +84,19 @@ target/release/ossuary commands --json      # every command, flag and output sch
 | `redact FILE -o OUT` | **Experimental.** `--area PAGE:x,y,w,h`, `--text TEXT`, `--regex PATTERN` (repeatable). Removes the glyphs under each area from the content streams (text around them keeps its position), paints over image pixels, removes inline images and annotations touching an area, and draws a `--fill` box. Then it extracts the text of the result again; if any character remains in an area or any search still matches, it fails with `redaction_incomplete` and writes nothing (`--allow-incomplete` overrides). |
 
 Writing commands print `reader.write/1`: `inputs`, `outputs` (`path`, `bytes`, `pages`,
-`source_pages`), `dry_run`, command `details` (savings for `compress`, boxes for `crop` and
+`source_pages`, `mode` (`incremental` or `rewrite`), `reason`, `signatures`), `dry_run`, command `details` (savings for `compress`, boxes for `crop` and
 `stamp`, what `redact` removed and its verification, the resulting metadata) and
 `warnings` (what could not be carried over, such as XFA data or the structure tree).
+
+**How files are saved.** Inputs are read lazily from the memory-mapped file and stream data is
+copied as stored, so memory follows what the output needs, not the input's size. In-place edits
+(`--in-place` with `rotate`, `crop`, `metadata set`, `stamp`, `number`) append an
+incremental update with only the changed objects: instant on a 1 GB file. `--rewrite` writes the
+whole file instead; `--incremental` appends even when writing a new file. Edits that remove data
+(`redact`, `encrypt`, `decrypt`, removing metadata or pages) always rewrite, so the removed
+bytes are gone, and `--incremental` is refused for them. Signed documents are saved
+incrementally so their signatures stay valid. A file with 10 update sections, or 25% replaced
+objects, is compacted. The full policy is in `docs/decisions.md`.
 
 Commands that rewrite files one by one (`rotate`, `crop`, `compress`, `optimize`, `decrypt`,
 `encrypt`, `metadata set`, `stamp`, `number`) take several files with `--in-place` or an
@@ -221,31 +231,75 @@ shared with other builds (load 10–15), so treat small differences as noise. Fi
 | ocr scan p1 (PP-OCR / Vision) | 539.6 ms | 26.3 |
 | diff attention vs stamped | 74.0 ms | 5.0 |
 | textdiff pdf_reference vs itself | 220.5 ms | 2.2 |
-| split pdf_reference --every 1 (1310 files) | 4864.9 ms | 95.8 |
-| split pdf_reference --every 100 | 552.7 ms | 36.8 |
-| merge 3 parts back (1310 pages) | 197.8 ms | 22.3 |
-| pages pdf_reference --reverse | 1194.4 ms | 44.9 |
-| rotate pdf_reference all pages | 1174.8 ms | 104.1 |
-| compress pdf_reference (lossless) | 2230.2 ms | 167.3 |
-| compress scan --images (150 dpi, q75) | 172.0 ms | 3.1 |
-| encrypt pdf_reference (AES-256) | 947.0 ms | 20.0 |
-| stamp pdf_reference all pages | 739.2 ms | 7.6 |
-| number pdf_reference --bates | 751.1 ms | 24.0 |
-| redact pdf_reference --text PDF (all pages) | 4690.4 ms | 102.3 |
-| metadata set pdf_reference | 706.4 ms | 14.7 |
 | batch: 200 x info f1040 in one process | 42.3 ms | |
 | the same as 200 processes | 472.7 ms | |
+
+### Writing: memory and time against qpdf
+
+`scripts/write-bench.sh`: one run after a warm-up, wall time and peak RSS (`/usr/bin/time`),
+same machine, load 2–4. `scan_1gb` is 48 copies of `scan_300dpi_imageonly.pdf` joined
+(1.03 GB, 1920 pages; the script says how to make it). Before: the lopdf writer (whole document
+in memory). After: the streaming writer. qpdf 12.4.2 doing the same work: `--split-pages`,
+`--pages`, `--rotate`, `--recompress-flate --object-streams=generate`, `--encrypt ... 256`,
+`--decrypt`, `--linearize`. Rows writing to a new file (`-o`) are rewrites; `in place` rows
+are incremental updates.
+
+| Operation | Before (lopdf) | After (streaming) | qpdf |
+|---|---:|---:|---:|
+| pdf_reference_1-7: split every 100 pages | 0.50 s / 1246 MB | 0.15 s / 148 MB | 1.46 s / 615 MB |
+| pdf_reference_1-7: pages, reversed | 0.74 s / 1075 MB | 0.25 s / 89 MB | 1.80 s / 533 MB |
+| pdf_reference_1-7: merge with itself | 1.39 s / 2076 MB | 0.46 s / 155 MB | 1.76 s / 809 MB |
+| pdf_reference_1-7: rotate all pages | 0.66 s / 884 MB | 0.46 s / 118 MB | 1.74 s / 533 MB |
+| pdf_reference_1-7: rotate page 1, in place | 0.66 s / 928 MB | 0.04 s / 68 MB | – |
+| pdf_reference_1-7: crop all pages | 0.67 s / 885 MB | 0.46 s / 119 MB | – |
+| pdf_reference_1-7: metadata set title | 0.68 s / 882 MB | 0.43 s / 119 MB | – |
+| pdf_reference_1-7: stamp all pages | 0.69 s / 888 MB | 0.46 s / 122 MB | – |
+| pdf_reference_1-7: number --bates | 0.68 s / 890 MB | 0.49 s / 122 MB | – |
+| pdf_reference_1-7: compress (lossless) | 1.95 s / 1447 MB | 1.09 s / 176 MB | 2.56 s / 532 MB |
+| pdf_reference_1-7: encrypt AES-256 | 0.88 s / 915 MB | 0.53 s / 122 MB | 1.85 s / 532 MB |
+| pdf_reference_1-7: decrypt | 1.07 s / 921 MB | 0.43 s / 118 MB | 1.89 s / 533 MB |
+| pdf_reference_1-7: redact one word on page 3 | 2.03 s / 1461 MB | 0.56 s / 158 MB | – |
+| pdf_reference_1-7: linearize | unsupported | unsupported | 2.34 s / 547 MB |
+| book_postgresql17_A4: split every 100 pages | 0.11 s / 262 MB | 0.14 s / 48 MB | 1.36 s / 120 MB |
+| book_postgresql17_A4: pages, reversed | 0.31 s / 363 MB | 0.24 s / 47 MB | 1.40 s / 130 MB |
+| book_postgresql17_A4: merge with itself | 0.59 s / 682 MB | 0.47 s / 85 MB | 1.84 s / 362 MB |
+| book_postgresql17_A4: rotate all pages | 0.13 s / 186 MB | 0.19 s / 43 MB | 0.34 s / 124 MB |
+| book_postgresql17_A4: rotate page 1, in place | 0.13 s / 185 MB | 0.01 s / 37 MB | – |
+| book_postgresql17_A4: crop all pages | 0.14 s / 190 MB | 0.29 s / 44 MB | – |
+| book_postgresql17_A4: metadata set title | 0.12 s / 186 MB | 0.08 s / 40 MB | – |
+| book_postgresql17_A4: stamp all pages | 8.25 s / 202 MB | 0.22 s / 52 MB | – |
+| book_postgresql17_A4: number --bates | 4.36 s / 200 MB | 0.22 s / 51 MB | – |
+| book_postgresql17_A4: compress (lossless) | 0.30 s / 297 MB | 0.18 s / 66 MB | 0.97 s / 123 MB |
+| book_postgresql17_A4: encrypt AES-256 | 0.20 s / 195 MB | 0.09 s / 39 MB | 0.35 s / 123 MB |
+| book_postgresql17_A4: decrypt | 0.18 s / 195 MB | 0.08 s / 38 MB | 0.32 s / 118 MB |
+| book_postgresql17_A4: redact one word on page 3 | 2.21 s / 291 MB | 0.10 s / 60 MB | – |
+| book_postgresql17_A4: linearize | unsupported | unsupported | 0.44 s / 132 MB |
+| scan_1gb: split every 100 pages | 0.61 s / 3604 MB | 0.10 s / 68 MB | 0.38 s / 34 MB |
+| scan_1gb: pages, reversed | 1.04 s / 4971 MB | 0.27 s / 24 MB | 0.36 s / 34 MB |
+| scan_1gb: merge with itself | 2.23 s / 7972 MB | 0.31 s / 28 MB | 0.39 s / 60 MB |
+| scan_1gb: rotate all pages | 1.00 s / 3965 MB | 0.26 s / 24 MB | 0.35 s / 34 MB |
+| scan_1gb: rotate page 1, in place | 0.88 s / 3959 MB | 0.00 s / 15 MB | – |
+| scan_1gb: crop all pages | 0.86 s / 3962 MB | 0.30 s / 26 MB | – |
+| scan_1gb: metadata set title | 0.89 s / 3959 MB | 0.23 s / 21 MB | – |
+| scan_1gb: stamp all pages | 0.94 s / 3972 MB | 0.30 s / 28 MB | – |
+| scan_1gb: number --bates | 0.94 s / 3969 MB | 0.29 s / 27 MB | – |
+| scan_1gb: compress (lossless) | 1.14 s / 3976 MB | 0.28 s / 32 MB | 0.34 s / 34 MB |
+| scan_1gb: encrypt AES-256 | 1.97 s / 4048 MB | 0.29 s / 91 MB | 1.21 s / 35 MB |
+| scan_1gb: decrypt | 1.59 s / 4057 MB | 0.66 s / 147 MB | 1.70 s / 34 MB |
+| scan_1gb: redact one word on page 3 | 1.15 s / 3969 MB | 0.22 s / 25 MB | – |
+| scan_1gb: linearize | unsupported | unsupported | 0.54 s / 36 MB |
 
 Compression (`compress`, lossless unless noted): pdf_reference 32.5 MB to 18.7 MB (-42%),
 progit 18.8 MB to 13.2 MB (-30%), attention 2.2 MB to 1.7 MB (-23%); scan_300dpi_imageonly
 gains nothing losslessly (its pages are JPEG 2000 already) and goes from 21.5 MB to 4.5 MB (-79%)
-with `--images` (150 dpi, quality 75). Outputs pass `qpdf --check`.
+with `--images` (150 dpi, quality 75; 0.21 s, 277 MB peak). `--images` decodes up to 8 pages at
+once; decoded pixels set its peak (646 MB on the 1 GB scan, 9.3 s; `--threads 4`: 436 MB,
+13.6 s). Outputs pass `qpdf --check`.
 
 Notes: start-up does no work before parsing arguments (no OCR models, fonts or thread pools are
 loaded until a command needs them). Reading commands open files lazily (memory-mapped, only the
-cross-reference table and page tree up front). Writing commands load the whole document with
-lopdf (about 240 ms of the times above for the 1310-page, 334,000-object reference) and save it
-again; split and merge copy only the objects the pages reach. `info` with its structure summary
+cross-reference table and page tree up front). Writing commands read lazily too and stream
+what they write; split and merge copy only the objects the kept pages reach. `info` with its structure summary
 reads every page's resources and annotations; `--no-structure` and `--no-analysis` make it
 cheaper on huge files.
 

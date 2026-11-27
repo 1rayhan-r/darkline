@@ -63,8 +63,8 @@ fn rc4(key: &[u8], data: &mut [u8]) {
 fn cbc(key: &[u8], iv: &[u8; 16], data: &mut [u8]) {
     let mut prev = *iv;
     let mut run = |enc: &dyn Fn(&mut [u8; 16])| {
-        for chunk in data.chunks_exact_mut(16) {
-            let mut b: [u8; 16] = chunk.try_into().unwrap();
+        for chunk in data.as_chunks_mut::<16>().0 {
+            let mut b: [u8; 16] = *chunk;
             for k in 0..16 {
                 b[k] ^= prev[k];
             }
@@ -147,6 +147,7 @@ pub struct Encryptor {
 }
 
 impl Encryptor {
+    #[allow(clippy::needless_late_init)]
     pub fn new(o: &EncryptOptions, id0: &[u8]) -> Result<Encryptor> {
         if o.owner_password.is_empty() && o.user_password.is_empty() {
             return Err(Error::new(ErrorKind::InvalidArgument, "give a user password, an owner password, or both"));

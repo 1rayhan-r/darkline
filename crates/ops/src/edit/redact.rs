@@ -181,9 +181,12 @@ fn affine_of(ops: &[Obj]) -> Option<Affine> {
     (v.len() == 6).then(|| Affine::new([v[0], v[1], v[2], v[3], v[4], v[5]]))
 }
 
+/// New operations and the form copies to register in the stream's resources (name, object).
+type Rewritten = (Vec<Operation>, Vec<(Vec<u8>, Ref)>);
+
 /// Rewrite one content stream. Returns the new operations and form copies to register in its
 /// resources (name, object), or None when nothing changed.
-fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &mut Ctx) -> Option<(Vec<Operation>, Vec<(Vec<u8>, Ref)>)> {
+fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &mut Ctx) -> Option<Rewritten> {
     let font_dict = d.dget(res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let xobjects = d.dget(res, b"XObject").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let font_scope = cx.depth;
