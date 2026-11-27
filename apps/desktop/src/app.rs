@@ -305,6 +305,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         s.on_opened(o);
         changed = true;
     }
+    crate::edit::document::focus_password(s, tx);
     if let Some(rx) = &s.copy_rx
         && let Ok(text) = rx.try_recv()
     {

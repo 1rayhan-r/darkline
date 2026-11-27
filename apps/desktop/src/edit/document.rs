@@ -54,6 +54,8 @@ pub struct State {
     /// Password asked for a tab: typed, and the tabs whose last try failed.
     pub ask: TextEdit,
     tried: HashSet<u64>,
+    /// The tab whose password prompt has had its field focused.
+    asked: Option<u64>,
 }
 
 // ---- Passwords ----
@@ -475,12 +477,23 @@ fn try_password(s: &mut App) {
     let (id, path) = (tab.id, tab.path.clone());
     let pw = s.edit.dc.ask.text.clone();
     s.edit.dc.ask = TextEdit::new("");
+    s.edit.dc.asked = None;
     set_password(&path, Some(pw));
     s.edit.dc.tried.insert(id);
     if let Some(tab) = s.tab_mut() {
         tab.error = None;
     }
     s.start_open(id, path);
+}
+
+/// Put the typing in the password field as the prompt comes up (and again after a wrong
+/// password), so the password can be typed without clicking the field first.
+pub fn focus_password(s: &mut App, tx: &mut Tx) {
+    let Some(tab) = s.tab() else { return };
+    if tab.error.as_deref().is_some_and(needs_password) && s.edit.dc.asked != Some(tab.id) {
+        s.edit.dc.asked = Some(tab.id);
+        tx.focus_when_shown("open-pw", false);
+    }
 }
 
 fn password_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
