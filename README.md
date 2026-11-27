@@ -1,13 +1,41 @@
-# pdf-reader (working name)
+# Ossuary (working name)
 
-A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. An editor comes later.
+A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. Fully usable headless: a command-line tool gives scripts and agents every reading tool. An editor comes later. No AI features.
 
 ## Layout
 
 | Path | Crate | What it is |
 |---|---|---|
-| `crates/core` | `reader-core` | Everything PDF: parsing, page rendering, text extraction and hit-testing, search. No UI dependencies, so a future mobile app can reuse it. |
+| `crates/core` | `reader-core` | Everything PDF: parsing, page rendering, text extraction and hit-testing, selection, search, background tile rendering. No UI dependencies, so a future mobile app can reuse it. |
 | `crates/ocr` | `reader-ocr` | Text recognition for image content (scans, screenshots, figures), returning words with positions so the app can select them. |
+| `apps/cli` | `reader-cli` | The `ossuary` command: info, text, render, search, with stable JSON output. No Rune. |
 | `apps/desktop` | `reader-desktop` | The Rune desktop app: window, tabs, viewer, selection, copy. |
 
-See `AGENTS.md` for the rules.
+See `AGENTS.md` for the rules and `docs/` for decisions, performance, the CLI, Rune gaps and the test corpus.
+
+## Build and run
+
+Rust comes from `rust-toolchain.toml` (1.99.1, matching Rune); use rustup's `cargo` (`~/.cargo/bin` first on `PATH`).
+
+```sh
+scripts/fetch-corpus.sh                      # optional: the test PDFs, into corpus/
+cargo build --release
+target/release/reader-desktop corpus/attention.pdf corpus/progit.pdf   # the app, files open in tabs
+target/release/ossuary info corpus/attention.pdf --json                 # the CLI (docs/cli.md)
+scripts/bundle-macos.sh                     # optional: a .app bundle in target/release/
+```
+
+The app restores the open tabs, each tab's page and zoom, on the next launch.
+
+| Keys | |
+|---|---|
+| ⌘O, ⌘T | Open (also drag files onto the window, or pass them as arguments) |
+| ⌘W | Close tab |
+| ⌘1…⌘8, ⌘9 | Go to tab, last tab |
+| ⌃Tab, ⌃⇧Tab | Next, previous tab |
+| ⌘F; Enter, ⇧Enter; ⌘G, ⇧⌘G | Find; next, previous hit |
+| ⌥⌘G | Go to page (or click the page number) |
+| ⌘+, ⌘−, ⌘0, ⌥⌘0 | Zoom in, out, fit width, fit page (pinch and ⌘-scroll zoom too) |
+| ⌘A, ⌘C | Select all, copy (drag selects, double-click a word, triple-click a line) |
+| ⌘\\ | Outline sidebar |
+| Space, ⇧Space, PageUp/Down, arrows, Home, End | Move through the document |
