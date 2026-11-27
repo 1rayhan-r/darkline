@@ -76,8 +76,27 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
   - **One table:** a tool is a `menu.rs` entry with a tool id and icon (`Entry::tool`), so it runs,
     names and greys out exactly as its menu item does; the row adds no logic. It shows an
     ordered list of ids, `tools::DEFAULT` (`|` between groups) unless the session holds the
-    user's own (`tool_ids`): a later Customize… only edits and saves that list. Print (`print`,
-    after Encrypt) and Sign join as entries with tool ids and an id in `DEFAULT`.
+    user's own (`tool_ids`). Print (`print`, after Encrypt) and Sign join as entries with tool
+    ids and an id in `DEFAULT`.
+  - **Customising:** the sliders button at the row's end (and View ▸ Customize Toolbar…) opens a
+    panel under it: a grid of every entry with a tool id that isn't in the row, read from
+    `menu::entries()` (so tools other branches add appear by themselves), and a Divider, which
+    is always offered. Drag a tile onto the row, or click it to add it at the end; drag a tool
+    along the row and the gap it would land in opens, its neighbours springing aside. Dragged a
+    little off the row it stays the row's, a light ghost (30%) holding its slot, and goes back
+    there when let go; past 44 pt it turns into a trash can and is removed on release, back in
+    the grid. Dropped on the panel it goes back to the grid too. Reset to Default (greyed while
+    the row is the default), Done, the sliders button again and Esc close it.
+  - **From the keyboard:** a tool in the row being customised takes focus (Tab); ⌫ or Delete
+    gives it back to the grid, ⌥← and ⌥→ move it. The grid's tiles add themselves on Space or
+    Return. On macOS they and Done are buttons, so Tab reaches them only with the system's
+    Keyboard Navigation on, like every other button here.
+  - **Cheap to drag:** the dragged tool is one element in the popup layer following the
+    pointer through a live offset; a move rebuilds the view only when the slot it would land in
+    changes. While dragging at 120 Hz, frame CPU is p50 0.1 ms, p95 0.7 ms, p99 2.3 ms (Linux,
+    load 16) and p50 0.3 ms, p95 1.3 ms, p99 3.2 ms (M5, load 25): the same as moving the
+    pointer without dragging. Nothing runs until the panel opens; the saved list is the
+    session's `tool_ids` (none while it equals `DEFAULT`).
   - **Narrow windows:** what doesn't fit the frame's width goes into ⋯ at the row's end, worked
     out from the buttons' known widths, no layout read back.
   - **Remembered:** whether the tools row and markup mode are on is saved with the session and
@@ -357,6 +376,10 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
 - **Icons the tools row borrows:** a counter-clockwise rotate (the row mirrors the clockwise one),
   a stamp (`outline-text` stands in), page numbers (`bullet-list`), insert pages (`folder-add-left`)
   and a tools glyph (`grid-plus`); a printer, which the theme lacks, is drawn in `tools.rs`.
+- **Dragging between two containers.** `Reorder` moves a row within its list; the tools row's
+  customiser needs a tile dragged from a grid into a row and back, a ghost left in the slot and a
+  remove zone, so `tools.rs` tracks the drag and its drop zones itself. A drag-and-drop source
+  and target pair (a payload, targets that open a gap) would replace it.
 - **Overflow in `Toolbar`.** rune-kit's `Toolbar` clips; the tools row works out its own ⋯. A
   toolbar that moves what doesn't fit into a ⋯ menu would do it for every app.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.

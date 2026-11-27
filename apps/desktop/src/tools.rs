@@ -433,7 +433,8 @@ fn edit_row(s: &App, k: &Kit) -> El {
         if square_key == "square" && id != SEP {
             sq = sq.matched(format!("tool-{id}"));
         }
-        let mut t = el().key(key).focusable(true).focus_ring(2.0, 1.0, k.c.border_focus).on_key(move |s: &mut App, e: &KeyEvent, _: &mut Tx| tile_key(s, e, from)).absolute(at, 0.0).size(width(id), BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
+        // Its focus ring inside it: the row clips to the tools' height.
+        let mut t = el().key(key).focusable(true).focus_ring(2.0, -2.0, k.c.border_focus).focus_ring_radius(k.radius.md).on_key(move |s: &mut App, e: &KeyEvent, _: &mut Tx| tile_key(s, e, from)).absolute(at, 0.0).size(width(id), BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
             // Where it was when pressed: its place in the row as it was then.
             let (xs_now, _) = xs(&list(s), None);
             let at = [s.custom.row_at[0] + xs_now.get(from).copied().unwrap_or(0.0), s.custom.row_at[1]];
@@ -516,6 +517,7 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
             .cursor(rune::Cursor::Grab)
             .focusable(true)
             .focus_ring(2.0, 1.0, c.border_focus)
+            .focus_ring_radius(k.radius.md)
             .preserve_focus_on_press(true)
             .on_press(move |s: &mut App| {
                 let mut ids = list(s);
