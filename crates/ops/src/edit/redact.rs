@@ -546,14 +546,19 @@ pub fn images_under(d: &EditDoc, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<Vec
             e.insert(Inspector::open(src.bytes.clone(), None)?);
         }
         let insp = &inspectors[&pick.source];
-        // From the file's own page space to the page's as edited.
-        let page_ref = src.page_refs()[pick.page];
+        // From the file's own page space to the page's as edited. A page inserted since opening
+        // (from images) isn't in the file the inspector reads: refused rather than leave its
+        // pixels unpainted.
+        let page_ref = d.source_pages(pick.source)[pick.page];
+        let Some(file_page) = src.page_refs().iter().position(|r| *r == page_ref) else {
+            return Err(Error::new(reader_core::ErrorKind::Unsupported, format!("page {} was added since the document was opened: save it before redacting there", p + 1)));
+        };
         let was = PageGeom::of(&EditDoc::open(src.clone()), page_ref);
         let mut now = PageGeom::of(d, page_ref);
         now.rotate = (now.rotate + pick.rotate).rem_euclid(360) / 90 * 90;
         let map = now.to_page() * was.to_page().inverse();
         let none = Mutex::new(HashSet::new());
-        let found = insp.page_images(pick.page, None, &none)?;
+        let found = insp.page_images(file_page, None, &none)?;
         let mut wanted: HashMap<String, [[f64; 2]; 4]> = HashMap::new();
         for pl in found.placements.iter().filter(|pl| !pl.image.starts_with("inline")) {
             let quad = pl.quad.map(|q| {
@@ -597,7 +602,7 @@ pub fn images_under(d: &EditDoc, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<Vec
             continue;
         }
         let skip: HashSet<String> = found.images.iter().map(|i| i.id.clone()).filter(|i| !fresh.contains(i)).collect();
-        for (id, px) in insp.page_images(pick.page, Some(ExtractMode::Decoded), &Mutex::new(skip))?.pixels {
+        for (id, px) in insp.page_images(file_page, Some(ExtractMode::Decoded), &Mutex::new(skip))?.pixels {
             let (Some(r), Some(quad), PixelData::Raw { width, height, channels, data }) = (id_ref(&id), wanted.get(&id), px) else { continue };
             out.push(RedactImage { image: r, width, height, channels, data, quad: *quad });
         }

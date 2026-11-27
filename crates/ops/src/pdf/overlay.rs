@@ -112,7 +112,7 @@ impl EditDoc {
         let mut kids = Vec::with_capacity(picks.len());
         for (i, p) in picks.iter().enumerate() {
             self.relax(i);
-            let src_page = self.sources[p.source].page_refs()[p.page];
+            let src_page = self.source_pages(p.source)[p.page];
             let first = seen.insert(src_page);
             let mut pd = self.page_dict(src_page, p.rotate);
             pd.set("Parent", tree);
@@ -160,7 +160,7 @@ impl EditDoc {
     pub fn picks(&self) -> Vec<Pick> {
         match &self.st.pages {
             Some(p) => p.clone(),
-            None => (0..self.sources.first().map_or(0, |s| s.page_refs().len())).map(|page| Pick { source: 0, page, rotate: 0 }).collect(),
+            None => (0..if self.sources.is_empty() { 0 } else { self.source_pages(0).len() }).map(|page| Pick { source: 0, page, rotate: 0 }).collect(),
         }
     }
 
@@ -182,9 +182,10 @@ impl EditDoc {
         let mut out = Vec::with_capacity(picks.len());
         for (i, p) in picks.iter().enumerate() {
             self.relax(i);
-            let page = self.sources[p.source].page_refs()[p.page];
+            let page = self.source_pages(p.source)[p.page];
             let mut h = rustc_hash::FxHasher::default();
-            (p.source, p.page, p.rotate).hash(&mut h);
+            // The page object, not its index: pages inserted before it leave its key alone.
+            (p.source, page, p.rotate).hash(&mut h);
             let edited_dict = |d: &Dict, h: &mut rustc_hash::FxHasher| {
                 let mut b = Vec::new();
                 super::obj::write_dict(&mut b, d, &mut super::obj::Identity, &[]);
@@ -207,7 +208,7 @@ impl EditDoc {
                 edited(page, &mut h);
             } else if let Some(mut pd) = self.st.objs.get(&page).and_then(|o| o.as_dict().cloned()) {
                 // Only an edit to the page past its annotation list counts.
-                let mut was = self.sources[p.source].get(page.num, page.gn).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
+                let mut was = if page.is_new() { Dict::new() } else { self.sources[p.source].get(page.num, page.gn).and_then(|o| o.as_dict().cloned()).unwrap_or_default() };
                 pd.remove(b"Annots");
                 was.remove(b"Annots");
                 if pd != was {

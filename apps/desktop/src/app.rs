@@ -590,7 +590,9 @@ impl App {
         }
         let mut tab = self.tabs.remove(i);
         tab.search.stop();
-        if tab.error.is_none() {
+        if tab.edit.untitled {
+            crate::edit::image_pages::forget(&tab.path);
+        } else if tab.error.is_none() {
             self.recent.retain(|p| *p != tab.path);
             self.recent.insert(0, tab.path.clone());
             self.recent.truncate(RECENT);
@@ -654,9 +656,11 @@ impl App {
 
     pub fn session(&self) -> Session {
         let viewport = self.viewport;
+        // Untitled documents live in the cache until saved: not brought back.
+        let active = self.tabs.iter().take(self.active).filter(|t| !t.edit.untitled).count();
         Session {
             version: session::VERSION,
-            active: self.active,
+            active,
             sidebar: self.sidebar,
             recent: self.recent.clone(),
             tools: self.tools,
@@ -665,6 +669,7 @@ impl App {
             tabs: self
                 .tabs
                 .iter()
+                .filter(|t| !t.edit.untitled)
                 .map(|t| {
                     let (page, page_offset) = if t.layout.arrange.grid() {
                         (t.current_page(viewport), 0.0)

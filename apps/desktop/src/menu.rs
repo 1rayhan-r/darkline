@@ -114,10 +114,7 @@ fn table() -> Vec<Entry> {
             s.close_tab(i);
         }),
         separator("File"),
-        item("File", "Save", "mod+s", |s, _| {
-            let i = s.active;
-            crate::edit::save(s, i, None);
-        }),
+        item("File", "Save", "mod+s", crate::edit::save_command),
         item("File", "Save As…", "mod+shift+s", crate::edit::save_as_dialog),
         separator("File"),
         plain("File", "Reduce File Size…", |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &ic::COLLAPSE),

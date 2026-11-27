@@ -215,21 +215,21 @@ fn field_has(d: &EditDoc, r: Ref, kept: &HashSet<Ref>, depth: usize) -> bool {
 
 #[allow(clippy::needless_range_loop)]
 pub fn plan(d: &EditDoc) -> Result<Plan> {
-    let picks: Vec<Pick> = d.st.pages.clone().unwrap_or_else(|| (0..d.sources[0].page_refs().len()).map(|page| Pick { source: 0, page, rotate: 0 }).collect());
+    let picks: Vec<Pick> = d.picks();
     let o = d.st.assemble.clone();
     let mut c = Ctx { d, srcs: Vec::new(), objs: HashMap::new(), next: d.st.next };
     let mut warnings = Vec::new();
-    for s in &d.sources {
-        let all: HashSet<Ref> = s.page_refs().iter().copied().collect();
+    for si in 0..d.sources.len() {
+        let all: HashSet<Ref> = d.source_pages(si).iter().copied().collect();
         c.srcs.push(Src { all, kept: HashSet::new(), annot_page: HashMap::new(), names: None });
     }
     for p in &picks {
-        let r = d.sources[p.source].page_refs()[p.page];
+        let r = d.source_pages(p.source)[p.page];
         c.srcs[p.source].kept.insert(r);
     }
     // Annotations by page (to leave out those of pages not kept).
-    for (si, s) in d.sources.iter().enumerate() {
-        for (i, &p) in s.page_refs().iter().enumerate() {
+    for si in 0..d.sources.len() {
+        for (i, &p) in d.source_pages(si).iter().enumerate() {
             d.relax(i);
             if let Some(pd) = d.get_dict(p)
                 && let Some(Obj::Array(a)) = d.dget(&pd, b"Annots")
@@ -252,7 +252,7 @@ pub fn plan(d: &EditDoc) -> Result<Plan> {
     let mut dup_widgets = false;
     for (i, p) in picks.iter().enumerate() {
         d.relax(i);
-        let src_page = d.sources[p.source].page_refs()[p.page];
+        let src_page = d.source_pages(p.source)[p.page];
         let first = emitted.insert(src_page);
         let mut pd = d.get_dict(src_page).unwrap_or_default();
         for k in [b"Parent".as_slice(), b"B", b"StructParents"] {

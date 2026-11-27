@@ -10,6 +10,47 @@ use rune_kit::Kit;
 
 /// A thumbnail row's height, and the box a thumbnail fits in.
 pub const ROW_H: f32 = 196.0;
+
+/// Where files dragged over page `i`'s row at height `y` (row points) go: images between pages
+/// (before page `i` above its middle, after it below), PDFs after the page, as they always have.
+fn gap(i: usize, y: Option<f32>, paths: Option<&[std::path::PathBuf]>) -> usize {
+    let images = paths.is_none_or(|p| p.iter().any(|f| super::image_pages::is_image(f)));
+    if images && y.is_some_and(|y| y < ROW_H / 2.0) { i } else { i + 1 }
+}
+
+/// Files dropped in the sidebar: images as new pages at `images_at`, PDFs' pages at `pdfs_at`.
+fn dropped(s: &mut App, files: &[std::path::PathBuf], images_at: usize, pdfs_at: usize) {
+    s.edit.drop_at = None;
+    s.edit.drop_row = None;
+    let (images, pdfs): (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) = files.iter().cloned().partition(|f| super::image_pages::is_image(f));
+    if !images.is_empty() {
+        super::image_pages::insert(s, &images, images_at);
+    }
+    if !pdfs.is_empty() {
+        let shift = if images_at <= pdfs_at { images.len() } else { 0 };
+        super::insert_files(s, &pdfs, pdfs_at.saturating_add(shift));
+    }
+}
+
+/// Following a drag: the line goes where the files would.
+fn hover(s: &mut App, row: usize, at: Option<usize>) {
+    match at {
+        Some(at) => {
+            s.edit.drop_at = Some(at);
+            s.edit.drop_row = Some(row);
+        }
+        // Left by this row: only its own line goes (the next row may have drawn its own).
+        None if s.edit.drop_row == Some(row) => {
+            s.edit.drop_at = None;
+            s.edit.drop_row = None;
+        }
+        None => {}
+    }
+}
+
+fn takes(p: &std::path::Path) -> bool {
+    super::image_pages::is_pdf(p) || super::image_pages::is_image(p)
+}
 /// No wider than 160 pt, so the render (about 320 px at 2x) stays sharp (docs/design.md).
 const BOX: (f32, f32) = (160.0, 160.0);
 /// Rows rendered beyond those on screen, each way.
@@ -218,11 +259,9 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec::default())
         // Dropped below the last page: at the end.
-        .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| {
-            s.edit.drop_at = None;
-            super::insert_files(s, files, usize::MAX);
-        })
-        .accepts_extensions(&["pdf"])
+        .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| dropped(s, files, usize::MAX, usize::MAX))
+        .on_drop_hover(move |s: &mut App, over: bool, _tx: &mut Tx| hover(s, usize::MAX, over.then_some(n)))
+        .accepts_files(takes)
         .child(rows);
     let mut panel = col().key("pages").w_full().grow(1.0).min_h(0.0);
     if let Some(e) = &s.edit.error {
@@ -268,19 +307,17 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
         .child(line(mark == Some(i + 1)))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| on_drag(s, i, d, tx.mods()))
         .on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| page_menu(s, i, p, tx))
-        // A PDF dropped on a page goes after it.
-        .on_drop_files(move |s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| {
-            s.edit.drop_at = None;
-            super::insert_files(s, files, i + 1);
+        // A PDF dropped on a page goes after it; images go between pages, where they're dropped.
+        .on_drop_files(move |s: &mut App, files: &[std::path::PathBuf], tx: &mut Tx| {
+            let at = gap(i, tx.drop_point().map(|p| p.y), Some(files));
+            dropped(s, files, at, i + 1);
         })
-        .accepts_extensions(&["pdf"])
-        .on_drop_hover(move |s: &mut App, over: bool, _tx: &mut Tx| {
-            if over {
-                s.edit.drop_at = Some(i + 1);
-            } else if s.edit.drop_at == Some(i + 1) {
-                s.edit.drop_at = None;
-            }
-        });
+        .accepts_files(takes)
+        .on_drop_hover(move |s: &mut App, over: bool, tx: &mut Tx| {
+            let at = over.then(|| gap(i, tx.drop_point().map(|p| p.y), tx.drag_paths()));
+            hover(s, i, at);
+        })
+        .on_drop_move(move |s: &mut App, p: rune::PointerEvent, tx: &mut Tx| hover(s, i, Some(gap(i, Some(p.y), tx.drag_paths()))));
     if tab.edit.selected.contains(&i) {
         r = r.fill(c.pressed);
     }

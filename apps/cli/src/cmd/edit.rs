@@ -946,9 +946,10 @@ pub struct ImagesToPdfArgs {
     pub dry_run: bool,
 }
 
-pub fn images_to_pdf(a: &ImagesToPdfArgs, g: &Global) -> Result<(), Fail> {
+/// Image arguments with quoted globs expanded (sorted), in order.
+fn image_files(images: &[String]) -> Result<Vec<String>, Fail> {
     let mut files = Vec::new();
-    for p in &a.images {
+    for p in images {
         if !std::path::Path::new(p).exists() && p.contains(['*', '?', '[']) {
             let mut v: Vec<String> = glob::glob(p).map_err(|e| Fail::usage(e.to_string()))?.filter_map(|r| r.ok()).map(|q| q.to_string_lossy().into_owned()).collect();
             v.sort();
@@ -957,7 +958,23 @@ pub fn images_to_pdf(a: &ImagesToPdfArgs, g: &Global) -> Result<(), Fail> {
             files.push(p.clone());
         }
     }
-    check_not_input(&a.output, &files)?;
+    Ok(files)
+}
+
+/// One page per image file, written to `output`, reported as `command`.
+fn write_images(command: &str, files: Vec<String>, output: &str, size: edit::PageSize, dry_run: bool, g: &Global) -> Result<(), Fail> {
+    check_not_input(output, &files)?;
+    let inputs: Vec<edit::ImageInput> = files.iter().map(|f| std::fs::read(f).map(|bytes| edit::ImageInput { name: f.clone(), bytes }).map_err(|e| Fail::io(format!("{f}: {e}")))).collect::<Result<_, _>>()?;
+    let doc = edit::images_to_pdf(&inputs, size).map_err(Fail::from)?;
+    let w = WriteOpts { dry_run, ..Default::default() };
+    let written = save_doc(&doc, output, false, &w, SaveOptions { object_streams: Some(true), ..Default::default() }, inputs.len())?;
+    let mut rep = WriteReport::new(command, files, dry_run);
+    rep.outputs.push(written);
+    report(rep, g.json)
+}
+
+pub fn images_to_pdf(a: &ImagesToPdfArgs, g: &Global) -> Result<(), Fail> {
+    let files = image_files(&a.images)?;
     let size = match a.page_size.to_ascii_lowercase().as_str() {
         "fit" => edit::PageSize::Fit { dpi: a.dpi },
         s => {
@@ -979,11 +996,26 @@ pub fn images_to_pdf(a: &ImagesToPdfArgs, g: &Global) -> Result<(), Fail> {
             edit::PageSize::Fixed { w, h, margin: a.margin }
         }
     };
-    let inputs: Vec<edit::ImageInput> = files.iter().map(|f| std::fs::read(f).map(|bytes| edit::ImageInput { name: f.clone(), bytes }).map_err(|e| Fail::io(format!("{f}: {e}")))).collect::<Result<_, _>>()?;
-    let doc = edit::images_to_pdf(&inputs, size).map_err(Fail::from)?;
-    let w = WriteOpts { dry_run: a.dry_run, ..Default::default() };
-    let written = save_doc(&doc, &a.output, false, &w, SaveOptions { object_streams: Some(true), ..Default::default() }, inputs.len())?;
-    let mut rep = WriteReport::new("images-to-pdf", files, a.dry_run);
-    rep.outputs.push(written);
-    report(rep, g.json)
+    write_images("images-to-pdf", files, &a.output, size, a.dry_run, g)
+}
+
+// ---- from-images ----
+
+#[derive(Args, Debug)]
+pub struct FromImagesArgs {
+    /// The PDF to write.
+    #[arg(value_name = "OUT")]
+    pub output: String,
+    /// JPEG or PNG files (or quoted globs), one page each, in order.
+    #[arg(required = true, num_args = 1.., value_name = "IMAGE")]
+    pub images: Vec<String>,
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+/// The pages the desktop app makes from dropped images: each the image's size at the resolution
+/// its file records, else 72 dpi (between an inch and 200 inches on its long side), the image
+/// unchanged on it.
+pub fn from_images(a: &FromImagesArgs, g: &Global) -> Result<(), Fail> {
+    write_images("from-images", image_files(&a.images)?, &a.output, edit::PageSize::Natural, a.dry_run, g)
 }

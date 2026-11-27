@@ -7,6 +7,7 @@ pub mod bookmarks;
 pub mod crop;
 pub mod document;
 pub mod forms;
+pub mod image_pages;
 pub mod markup;
 pub mod pages;
 pub mod picture;
@@ -50,11 +51,16 @@ pub struct TabEdit {
     pub anchor: Option<usize>,
     /// The document's form fields (none without a form), read again after each edit.
     pub fields: Vec<reader_ops::edit::forms::FormField>,
+    /// Made from dropped images and not saved yet: its file is under the app's cache, saving asks
+    /// where, and closing asks to save.
+    pub untitled: bool,
+    /// An untitled document its owner chose not to save (closing goes on without asking again).
+    pub discarded: bool,
 }
 
 impl TabEdit {
     pub fn dirty(&self) -> bool {
-        self.editor.as_ref().is_some_and(|e| e.doc.history().len() != e.saved)
+        (self.untitled && !self.discarded) || self.editor.as_ref().is_some_and(|e| e.doc.history().len() != e.saved)
     }
 }
 
@@ -86,8 +92,10 @@ pub struct Edit {
     pub press: rune::Mods,
     /// Pages being dragged in the sidebar: where they would go (an insertion index).
     pub drag: Option<usize>,
-    /// A PDF dragged over the sidebar: where its pages would go.
+    /// Files dragged over the sidebar: where their pages would go, and the row (or `usize::MAX`
+    /// for below the last page) that said so.
     pub drop_at: Option<usize>,
+    pub drop_row: Option<usize>,
     /// The unsaved-changes question is open.
     pub closing: Option<Closing>,
     /// The last edit or save that failed, shown in the sidebar until the next one.
@@ -620,6 +628,10 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
         }
     }
     let tab = &mut s.tabs[i];
+    if tab.edit.untitled && in_place {
+        // It has no place of its own yet: Save asks (save_command).
+        return false;
+    }
     let ed = tab.edit.editor.as_ref().expect("editor");
     let t0 = std::time::Instant::now();
     match write(&ed.doc, &path, in_place) {
@@ -638,8 +650,21 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
         }
     }
     crate::recovery::saved(s, i);
+    if std::mem::take(&mut s.tabs[i].edit.untitled) {
+        image_pages::forget(&s.tabs[i].path);
+    }
     reopen(s, i, path);
     true
+}
+
+/// ⌘S: save the active tab where it is, or ask where for an untitled one.
+pub fn save_command(s: &mut App, tx: &mut Tx) {
+    if s.tab().is_some_and(|t| t.edit.untitled) {
+        save_as_dialog(s, tx);
+    } else {
+        let i = s.active;
+        save(s, i, None);
+    }
 }
 
 /// Show the file just saved: same pages, so everything rendered stays; the history starts again.
@@ -687,7 +712,9 @@ pub fn save_as_dialog(s: &mut App, tx: &mut Tx) {
         return;
     }
     let (id, name) = (tab.id, tab.path.file_name().map(|n| n.to_string_lossy().into_owned()));
-    let options = FileDialogOptions { title: "Save As".into(), file_name: name, directory: tab.path.parent().map(Path::to_path_buf), ..Default::default() }.filter("PDF", &["pdf"]);
+    // An untitled document's file is under the cache: the dialog starts where it likes.
+    let (name, directory) = if tab.edit.untitled { (Some(format!("{}.pdf", tab.title)), None) } else { (name, tab.path.parent().map(Path::to_path_buf)) };
+    let options = FileDialogOptions { title: "Save As".into(), file_name: name, directory, ..Default::default() }.filter("PDF", &["pdf"]);
     tx.save_file(options, move |s: &mut App, result, _tx| {
         if let Ok(Some(path)) = result
             && let Some(i) = s.tabs.iter().position(|t| t.id == id)
@@ -769,6 +796,24 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
     let Some(closing) = s.edit.closing.take() else { return };
     let Some(keep) = save_first else { return };
     let Some(i) = asked(s, closing) else { return };
+    if keep && s.tabs[i].edit.untitled {
+        // Where to, first; the closing goes on once it's saved (cancelling keeps the tab).
+        let id = s.tabs[i].id;
+        let options = FileDialogOptions { title: "Save As".into(), file_name: Some(format!("{}.pdf", s.tabs[i].title)), ..Default::default() }.filter("PDF", &["pdf"]);
+        tx.save_file(options, move |s: &mut App, result, tx| {
+            if let Ok(Some(path)) = result
+                && let Some(i) = s.tabs.iter().position(|t| t.id == id)
+            {
+                if save(s, i, Some(path)) {
+                    s.edit.closing = Some(closing);
+                    settle(s, Some(false), tx);
+                } else {
+                    s.edit.closing = Some(closing);
+                }
+            }
+        });
+        return;
+    }
     if keep {
         if !save(s, i, None) {
             // The question stays, with why the save failed under it.
@@ -776,9 +821,12 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
             s.recovery.failed = None;
             return;
         }
-    } else if let Some(ed) = s.tabs[i].edit.editor.as_mut() {
-        ed.saved = ed.doc.history().len();
-        crate::recovery::discard(s, i);
+    } else {
+        s.tabs[i].edit.discarded = true;
+        if let Some(ed) = s.tabs[i].edit.editor.as_mut() {
+            ed.saved = ed.doc.history().len();
+            crate::recovery::discard(s, i);
+        }
     }
     match closing {
         Closing::Tab(id) => s.close_tab_id(id),

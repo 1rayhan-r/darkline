@@ -25,6 +25,9 @@ pub struct State {
     pub next: u32,
     /// A new page list (reorder, delete, duplicate, pages from other documents).
     pub pages: Option<Vec<crate::edit::Pick>>,
+    /// Source 0's pages after pages were put into its own page tree (`Op::InsertImages`): what
+    /// picks of source 0 index (see `EditDoc::source_pages`).
+    pub base_pages: Option<Vec<Ref>>,
     pub assemble: crate::edit::AssembleOptions,
     /// The trailer's /Info, when an edit replaced it.
     pub info: Option<Ref>,
@@ -169,6 +172,23 @@ impl EditDoc {
 
     pub fn source_count(&self) -> usize {
         self.sources.len()
+    }
+
+    /// Source `s`'s pages, which `Pick::page` indexes: the file's, or for source 0 its page tree
+    /// as edited in place (pages inserted into it).
+    pub fn source_pages(&self, s: usize) -> &[Ref] {
+        if s == 0
+            && let Some(p) = &self.st.base_pages
+        {
+            return p;
+        }
+        self.sources[s].page_refs()
+    }
+
+    /// Whether pages can go into source 0's own page tree (`Op::InsertImages`): the page list is
+    /// the file's own (no reorder or pages from other documents yet), and its tree is sound.
+    pub fn can_insert_pages_in_place(&self) -> bool {
+        self.st.pages.is_none() && self.st.root.is_none() && self.sources.len() == 1 && self.page_tree_sound()
     }
 
     /// Whether source `i` has interactive form fields.
@@ -333,22 +353,22 @@ impl EditDoc {
     /// The pages, in order: source page objects (a duplicated page appears twice).
     pub fn pages(&self) -> Vec<Ref> {
         match &self.st.pages {
-            Some(picks) => picks.iter().map(|p| self.sources[p.source].page_refs()[p.page]).collect(),
-            None => self.sources.first().map(|s| s.page_refs().to_vec()).unwrap_or_default(),
+            Some(picks) => picks.iter().map(|p| self.source_pages(p.source)[p.page]).collect(),
+            None => if self.sources.is_empty() { Vec::new() } else { self.source_pages(0).to_vec() },
         }
     }
 
     pub fn page_count(&self) -> usize {
         match &self.st.pages {
             Some(p) => p.len(),
-            None => self.sources.first().map_or(0, |s| s.page_refs().len()),
+            None => if self.sources.is_empty() { 0 } else { self.source_pages(0).len() },
         }
     }
 
     pub fn page(&self, i: usize) -> Result<Ref> {
         let r = match &self.st.pages {
-            Some(picks) => picks.get(i).and_then(|p| self.sources.get(p.source)?.page_refs().get(p.page).copied()),
-            None => self.sources.first().and_then(|s| s.page_refs().get(i).copied()),
+            Some(picks) => picks.get(i).and_then(|p| (p.source < self.sources.len()).then(|| self.source_pages(p.source).get(p.page).copied()).flatten()),
+            None => (!self.sources.is_empty()).then(|| self.source_pages(0).get(i).copied()).flatten(),
         };
         r.ok_or_else(|| Error::page(i, self.page_count()))
     }
@@ -386,11 +406,12 @@ impl EditDoc {
             return false;
         }
         let Some(top) = self.key(root, b"Pages").and_then(|p| p.as_ref()) else { return false };
-        let mut leaves = Vec::with_capacity(s.page_refs().len());
+        let want = self.source_pages(0);
+        let mut leaves = Vec::with_capacity(want.len());
         let mut seen = HashSet::new();
         let mut stack = vec![top];
         while let Some(n) = stack.pop() {
-            if !seen.insert(n) || seen.len() > 4 * s.page_refs().len() + 64 {
+            if !seen.insert(n) || seen.len() > 4 * want.len() + 64 {
                 return false;
             }
             match self.key(n, b"Type").and_then(|t| t.as_name().map(|x| x.to_vec())).as_deref() {
@@ -405,7 +426,7 @@ impl EditDoc {
                 _ => return false,
             }
         }
-        leaves == s.page_refs()
+        leaves == want
     }
 
     /// Signature fields that carry a value.

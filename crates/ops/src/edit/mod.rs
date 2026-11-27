@@ -31,7 +31,7 @@ pub mod xmp;
 
 pub use crate::pdf::crypt::{EncryptOptions, Method};
 pub use crate::pdf::{CompressOptions, EditDoc, SaveMode, SaveOptions, SaveReport, Source};
-pub use images::{ImageInput, PageSize, images_to_pdf};
+pub use images::{ImageInput, PageSize, images_to_pdf, natural_page};
 pub use ops::{Op, OpResult, ReplaceImage};
 pub use pages::{Metadata, get_metadata};
 pub use redact::{RedactImage, RedactReport};
