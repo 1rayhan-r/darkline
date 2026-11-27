@@ -466,11 +466,15 @@ mod imp {
                 let early = PREWARMED.lock().unwrap().take().filter(|(key, _)| *key == f.device_key()).map(|(_, rx)| rx);
                 let start = |f: &rune::Frame<'_, App>| f.gpu_handle().map(|h| build(h, self.trace));
                 let mut rx = early.or_else(|| start(f));
-                // A valid cache builds them in milliseconds: draw this frame on the GPU.
-                let mut first = rx.as_ref().map(|rx| rx.recv_timeout(FIRST_WAIT));
+                // A valid cache builds them in milliseconds: draw this frame on the GPU. A snapshot
+                // takes this one frame and planned it for GPU pages, so it waits for the build
+                // (a first launch compiles the shaders: blank pages otherwise).
+                let snapshot = f.rt.state.headless && !f.rt.state.bench;
+                let wait = if snapshot { std::time::Duration::from_secs(30) } else { FIRST_WAIT };
+                let mut first = rx.as_ref().map(|rx| rx.recv_timeout(wait));
                 if matches!(first, Some(Err(std::sync::mpsc::RecvTimeoutError::Disconnected))) {
                     rx = start(f);
-                    first = rx.as_ref().map(|rx| rx.recv_timeout(FIRST_WAIT));
+                    first = rx.as_ref().map(|rx| rx.recv_timeout(wait));
                 }
                 match (rx, first) {
                     (Some(rx), Some(first)) => {
