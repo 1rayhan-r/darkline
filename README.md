@@ -58,7 +58,7 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | ⌃Tab, ⌃⇧Tab | Next, previous tab |
 | ⌘F; Enter, ⇧Enter; ⌘G, ⇧⌘G | Find; next, previous hit |
 | ⌥⌘G | Go to page (or click the page number) |
-| ⌘[, ⌘] (Alt+←, Alt+→ on Linux and Windows); mouse buttons 4 and 5 | Back and Forward: to where you were before following a link (a click; links within the document), an outline entry, a search hit off screen (a run of ⌘G is one step), Go to Page or a thumbnail, the view as it was |
+| ⌘[, ⌘] (Alt+←, Alt+→ on Linux and Windows); mouse buttons 4 and 5 | Back and Forward: to where you were before following a link (a click; links within the document), an outline entry, a search hit off screen (a run of ⌘G is one step), Go to Page or a thumbnail, the view as it was. Web and mail links open in the system's browser or mail app (the address shows while the pointer is over them); links to files don't |
 | ⌘+, ⌘−, ⌘0, ⌥⌘0 | Zoom in, out, fit width, fit page (pinch and ⌘-scroll zoom too) |
 | ⌘A, ⌘C | Select all, copy (drag selects, double-click a word, triple-click a line) |
 | ⌘\\; ⌥⌘2, ⌥⌘3 | Sidebar; its pages, its outline |

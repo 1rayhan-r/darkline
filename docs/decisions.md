@@ -195,8 +195,15 @@ pass).
   so selecting text across a link still works), not in markup mode. `Document::links` reads a
   page's link annotations with `GoTo` actions or destinations, resolved as the outline's are;
   the app reads them the first time the pointer is over the page (cached per document shown) to
-  show the pointing hand, and rebuilds the view only when that changes. Links to files and the
-  web aren't followed yet.
+  show the pointing hand, and rebuilds the view only when that changes.
+- **Web and mail links** (`http`, `https`, `mailto` in a `URI` action) open with the system's
+  handler on a click (`open_url.rs`): `NSWorkspace` on macOS, the desktop portal's
+  `OpenURI.OpenURI` on Linux off the UI thread (`xdg-open` without a portal); Windows later. The
+  address shows in a pill while the pointer is over the link, so it's seen before the click.
+  Nothing else opens: not `file:` (other PDFs included), `javascript:` or any other scheme,
+  nor addresses with spaces or control characters; Launch, `GoToR` and JavaScript actions aren't
+  even read. A link that won't open says "(not opened)" in its pill. Scripted runs and
+  `READER_LINKS_DRY=1` only trace what would open.
 - **Keys and menus:** ⌘[ and ⌘] on macOS (Preview's), Alt+Left and Alt+Right elsewhere (the
   browsers' there; plain arrows still scroll), mouse buttons 4 and 5 everywhere (the root's
   `on_button`). View ▸ Back and Forward after Go to Page, in the `menu.rs` table with tool ids

@@ -15,6 +15,7 @@ mod layout;
 mod logs;
 mod menu;
 mod nav;
+mod open_url;
 mod ocr;
 mod print;
 mod recovery;
