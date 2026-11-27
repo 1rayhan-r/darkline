@@ -77,7 +77,7 @@ Maintainer: ${MAINTAINER:-$NAME maintainers <noreply@localhost>}
 Section: text
 Priority: optional
 Depends: libc6 (>= 2.35), libgcc-s1
-Recommends: libvulkan1, mesa-vulkan-drivers | nvidia-vulkan-icd, libwayland-client0, libxkbcommon0, libfontconfig1, libx11-6, libx11-xcb1, libxcursor1, xdg-desktop-portal
+Recommends: libvulkan1, mesa-vulkan-drivers | nvidia-vulkan-icd, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libfontconfig1, libx11-6, libx11-xcb1, libxcursor1, xdg-desktop-portal
 Description: Fast PDF reader
  A native PDF reader with tabs, text selection, search and OCR, and $CLI,
  a command-line tool with JSON output for scripts.

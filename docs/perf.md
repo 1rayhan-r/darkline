@@ -172,6 +172,10 @@ fonts (fontconfig, 12 ms on the UI thread) before the first frame; the app now d
 About 20 of the 22 ms are Rune's; the app's own work is ~2 ms, and the page's tiles are rendered
 (6 ms) before the window exists.
 
+**X11** (Xwayland on the same session, `WAYLAND_DISPLAY` unset): paper 20.8 ms, USGS map 191 ms
+(window made at 5.7–6.5 ms; on X11 the map's first page arrives with the GPU handover rather than
+on a CPU frame).
+
 **GPU (NVIDIA, Vulkan):** Rune starts the GPU when the window exists (13–30 ms; `prewarm_gpu` does
 nothing on Linux), the adapter is ready 34 ms later and the device 70 ms after that; GPU frames take
 over at about 143 ms. Until then Rune paints on the CPU, so the first page never waits for the GPU.

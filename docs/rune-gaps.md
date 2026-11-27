@@ -59,7 +59,11 @@ around it. None of these block v1.
     unload the driver while `rune-gpu-warm` is inside `vkCreateDevice` (SIGSEGV or SIGABRT).
     Closing the window that early is fine (Rune shuts the warm-up down first); the launch harness,
     which exits from the app, uses `_exit`. Wanted: a Rune call that quits cleanly from anywhere.
-13. **Headless GNOME paces Rune windows at about 7 frames a second** (`gnome-shell --headless
+13. **X11: a missing `libxkbcommon-x11.so.0` panics** in `xkbcommon-dl` at start instead of an
+    error that names the package (`libxkbcommon-x11-0`, not installed by default next to
+    `libxkbcommon0`). And on a hybrid machine Rune tries the AMD iGPU first, fails to configure the
+    surface, and falls back to the NVIDIA GPU that drives the display (it logs this).
+14. **Headless GNOME paces Rune windows at about 7 frames a second** (`gnome-shell --headless
     --virtual-monitor`): `--window-script` drags take seconds. The real session runs at full rate.
 
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
