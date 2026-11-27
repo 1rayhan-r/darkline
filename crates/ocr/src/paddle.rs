@@ -7,7 +7,9 @@
 
 use std::path::Path;
 
-use rten::Model;
+use std::sync::{Arc, OnceLock};
+
+use rten::{Model, RunOptions, ThreadPool};
 use rten_tensor::prelude::*;
 use rten_tensor::NdTensor;
 
@@ -175,11 +177,14 @@ pub struct PaddleConfig {
     pub det_max_side_accurate: u32,
     /// Lines per recognition batch.
     pub rec_batch: usize,
+    /// Inference threads. `None` uses rten's default (the performance cores).
+    /// Set it lower to leave room for the UI while OCR runs in the background.
+    pub threads: Option<usize>,
 }
 
 impl Default for PaddleConfig {
     fn default() -> Self {
-        PaddleConfig { det_max_side_fast: 1280, det_max_side_accurate: 2048, rec_batch: 6 }
+        PaddleConfig { det_max_side_fast: 1280, det_max_side_accurate: 2048, rec_batch: 6, threads: None }
     }
 }
 
@@ -192,6 +197,7 @@ pub struct PaddleEngine {
     extra: Vec<Recognizer>,
     ori: Option<Orientation>,
     pub config: PaddleConfig,
+    pool: OnceLock<Option<Arc<ThreadPool>>>,
 }
 
 /// Default model directory names, best first.
@@ -203,7 +209,7 @@ const ARABIC_LANGS: &[&str] = &["ar", "fa", "ur", "ug", "ps", "ku", "sd"];
 
 impl PaddleEngine {
     pub fn new(det: Detector, rec: Recognizer) -> Self {
-        PaddleEngine { det, rec, fast: None, extra: Vec::new(), ori: None, config: PaddleConfig::default() }
+        PaddleEngine { det, rec, fast: None, extra: Vec::new(), ori: None, config: PaddleConfig::default(), pool: OnceLock::new() }
     }
 
     /// Load `<root>/<det>` and `<root>/<rec>`.
@@ -249,6 +255,11 @@ impl PaddleEngine {
         self
     }
 
+    fn run_options(&self) -> Option<RunOptions> {
+        let pool = self.pool.get_or_init(|| self.config.threads.map(|n| Arc::new(ThreadPool::with_num_threads(n.max(1)))));
+        pool.as_ref().map(|p| RunOptions::default().with_thread_pool(Some(p.clone())))
+    }
+
     fn pick_rec<'a>(&'a self, default: &'a Recognizer, langs: &[String]) -> &'a Recognizer {
         for l in langs {
             let primary = l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
@@ -263,7 +274,8 @@ impl PaddleEngine {
         default
     }
 
-    /// Clockwise quarter turns that make the page upright.
+    /// How the page content is rotated: (clockwise quarter turns, probability).
+    /// Rotate the image by the opposite amount to make it upright.
     pub fn page_rotation(&self, image: ImageRef<'_>) -> Result<(u32, f32), OcrError> {
         let Some(ori) = &self.ori else { return Ok((0, 1.0)) };
         // resize_short 256, centre crop 224 (as PaddleX does).
@@ -285,11 +297,11 @@ impl PaddleEngine {
             }
         }
         let input = NdTensor::from_data([1, 3, 224, 224], data);
-        let out = ori.model.run_one(input.view().into(), None).map_err(model_err)?;
+        let out = ori.model.run_one(input.view().into(), self.run_options()).map_err(model_err)?;
         let out: NdTensor<f32, 2> = out.try_into().map_err(|_| OcrError::Model("orientation output".into()))?;
         let probs: Vec<f32> = out.iter().copied().collect();
         let (best, p) = probs.iter().enumerate().fold((0, f32::MIN), |a, (i, &p)| if p > a.1 { (i, p) } else { a });
-        // Label k means the content is rotated k*90 degrees counter-clockwise.
+        // Label k means the content is rotated k*90 degrees clockwise.
         Ok(((best as u32) % 4, p))
     }
 }
@@ -325,8 +337,8 @@ impl Engine for PaddleEngine {
         let mut turns = 0;
         if options.detect_orientation && self.ori.is_some() {
             let (k, p) = self.page_rotation(image)?;
-            if k != 0 && p > 0.85 {
-                turns = k;
+            if k != 0 && p > 0.6 {
+                turns = (4 - k) % 4;
             }
         }
         let rotated: Option<OwnedImage> = (turns != 0).then(|| image.to_owned().rotate(turns));
@@ -334,10 +346,10 @@ impl Engine for PaddleEngine {
 
         cancel.check()?;
         let t0 = std::time::Instant::now();
-        let boxes = detect(det, img, max_side)?;
+        let boxes = detect(det, img, max_side, self.run_options())?;
         let t1 = std::time::Instant::now();
         cancel.check()?;
-        let mut lines = read_lines(rec, img, &boxes, self.config.rec_batch, cancel)?;
+        let mut lines = read_lines(rec, img, &boxes, self.config.rec_batch, self.run_options(), cancel)?;
         if std::env::var_os("READER_OCR_TRACE").is_some() {
             eprintln!("paddle: det {:?} ({} boxes), rec {:?}", t1 - t0, boxes.len(), t1.elapsed());
         }
@@ -363,7 +375,7 @@ impl Engine for PaddleEngine {
 // ---------- detection ----------
 
 /// Run text detection; returns line quads (text frame) and scores in image pixels.
-pub fn detect(det: &Detector, img: ImageRef<'_>, max_side: u32) -> Result<Vec<(Quad, f32)>, OcrError> {
+pub fn detect(det: &Detector, img: ImageRef<'_>, max_side: u32, run: Option<RunOptions>) -> Result<Vec<(Quad, f32)>, OcrError> {
     let (w, h) = (img.width() as f32, img.height() as f32);
     let long = w.max(h);
     let mut scale = (max_side as f32 / long).min(1.0);
@@ -384,7 +396,7 @@ pub fn detect(det: &Detector, img: ImageRef<'_>, max_side: u32) -> Result<Vec<(Q
         }
     }
     let input = NdTensor::from_data([1, 3, nh, nw], data);
-    let out = det.model.run_one(input.view().into(), None).map_err(model_err)?;
+    let out = det.model.run_one(input.view().into(), run).map_err(model_err)?;
     let prob: NdTensor<f32, 4> = out.try_into().map_err(|_| OcrError::Model("detection output".into()))?;
     let prob: Vec<f32> = prob.iter().copied().collect();
     let sx = w / nw as f32;
@@ -562,7 +574,7 @@ fn db_postprocess(prob: &[f32], w: usize, h: usize, thresh: f32, box_thresh: f32
 const REC_H: usize = 48;
 
 /// Recognise each detected line.
-pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], batch: usize, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
+pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], batch: usize, run: Option<RunOptions>, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
     use rayon::prelude::*;
     let widths: Vec<usize> = boxes
         .iter()
@@ -570,8 +582,24 @@ pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], ba
         .collect();
     let mut order: Vec<usize> = (0..boxes.len()).collect();
     order.sort_by_key(|&i| widths[i]);
+    let chunks: Vec<&[usize]> = order.chunks(batch.max(1)).collect();
+    // Batches run concurrently; each model run is itself multi-threaded, and
+    // overlapping them keeps all cores busy.
+    let decoded: Vec<Vec<(usize, Option<RawLine>)>> = chunks
+        .par_iter()
+        .map(|chunk| read_chunk(rec, img, boxes, &widths, chunk, run.clone(), cancel))
+        .collect::<Result<_, _>>()?;
     let mut results: Vec<Option<RawLine>> = (0..boxes.len()).map(|_| None).collect();
-    for chunk in order.chunks(batch.max(1)) {
+    for (i, l) in decoded.into_iter().flatten() {
+        results[i] = l;
+    }
+    Ok(results.into_iter().flatten().collect())
+}
+
+fn read_chunk(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], widths: &[usize], chunk: &[usize], run: Option<RunOptions>, cancel: &CancelToken) -> Result<Vec<(usize, Option<RawLine>)>, OcrError> {
+    use rayon::prelude::*;
+    let mut results = Vec::with_capacity(chunk.len());
+    {
         cancel.check()?;
         let bw = chunk.iter().map(|&i| widths[i]).max().unwrap().max(64).div_ceil(8) * 8;
         let item = 3 * REC_H * bw;
@@ -604,7 +632,7 @@ pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], ba
             }
         });
         let input = NdTensor::from_data([chunk.len(), 3, REC_H, bw], data);
-        let out = rec.model.run_one(input.view().into(), None).map_err(model_err)?;
+        let out = rec.model.run_one(input.view().into(), run).map_err(model_err)?;
         let out: NdTensor<f32, 3> = out.try_into().map_err(|_| OcrError::Model("recognition output".into()))?;
         let [_, tlen, clen] = out.shape();
         if clen != rec.chars.len() {
@@ -614,10 +642,10 @@ pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], ba
         for (bi, &i) in chunk.iter().enumerate() {
             let probs = &flat[bi * tlen * clen..(bi + 1) * tlen * clen];
             let step = bw as f32 / tlen as f32 / widths[i] as f32;
-            results[i] = decode_line(rec, probs, tlen, clen, step, boxes[i].0);
+            results.push((i, decode_line(rec, probs, tlen, clen, step, boxes[i].0)));
         }
     }
-    Ok(results.into_iter().flatten().collect())
+    Ok(results)
 }
 
 /// Greedy CTC decode into words with positions along the line.

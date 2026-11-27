@@ -336,7 +336,8 @@ impl TextLayer {
     pub fn text_range(&self, a: WordRef, b: WordRef) -> String {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         let mut out = String::new();
-        let mut prev: Option<(usize, &Line)> = None;
+        // Block, line and whether the previous piece ran to the line's end.
+        let mut prev: Option<(usize, &Line, bool)> = None;
         for bi in a.block..=b.block.min(self.blocks.len().saturating_sub(1)) {
             let block = &self.blocks[bi];
             let l0 = if bi == a.block { a.line } else { 0 };
@@ -355,24 +356,19 @@ impl TextLayer {
                 let start = line.words[w0].range[0] as usize;
                 let end = line.words[w1].range[1] as usize;
                 let piece = char_slice(&line.text, start, end);
-                if let Some((pb, pl)) = prev {
+                if let Some((pb, pl, to_end)) = prev {
                     if pb != bi {
                         out.push('\n');
                     } else {
                         let (drop_hyphen, sep) = line_join(pl, piece);
-                        if drop_hyphen {
+                        if drop_hyphen && to_end {
                             out.pop();
                         }
-                        out.push_str(sep);
+                        out.push_str(if drop_hyphen && !to_end { " " } else { sep });
                     }
                 }
                 out.push_str(piece);
-                let whole_tail = w1 == line.words.len() - 1;
-                prev = Some((bi, line));
-                if !whole_tail {
-                    // A selection that ends mid-line cannot continue a hyphenated word.
-                    prev = Some((bi, line));
-                }
+                prev = Some((bi, line, w1 == line.words.len() - 1));
             }
         }
         out

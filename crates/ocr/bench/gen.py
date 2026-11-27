@@ -271,14 +271,42 @@ def transform_words(words, f):
         w["quad"] = [f(p) for p in w["quad"]]
 
 
-def phone_photo(page, rng, out_w=2268, out_h=3024):
+def curl(page, amp):
+    """Bend the page like a book page: shift columns vertically by a sine profile."""
+    a = np.asarray(page.img)
+    h, w = a.shape[:2]
+    disp = amp * np.sin(np.pi * np.arange(w) / w)
+    ys = np.clip((np.arange(h)[:, None] + disp[None, :]).round().astype(int), 0, h - 1)
+    out = a[ys, np.arange(w)[None, :]]
+    out[(np.arange(h)[:, None] + disp[None, :]) >= h] = 255
+    page.img = Image.fromarray(out)
+    transform_words(page.words, lambda p: [p[0], p[1] - amp * math.sin(math.pi * p[0] / w)])
+
+
+def scan_hard(page, rng, other):
+    """Faded, noisy, speckled scan with bleed-through from the back of the page."""
+    a = np.asarray(page.img.convert("L")).astype(np.float32)
+    back = np.asarray(other.img.convert("L").transpose(Image.FLIP_LEFT_RIGHT).resize(page.img.size)).astype(np.float32)
+    a = 255 - (255 - a) * 0.55
+    a = a - (255 - back) * 0.10
+    a = a * 0.88 + 12
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.9))
+    a = np.asarray(im).astype(np.float32) + rng.normal(0, 12, a.shape)
+    speck = rng.random(a.shape)
+    a[speck < 0.002] = 30
+    a[speck > 0.998] = 255
+    tint = np.stack([a * 1.0, a * 0.97, a * 0.88], -1)
+    return Image.fromarray(np.clip(tint, 0, 255).astype(np.uint8))
+
+
+def phone_photo(page, rng, out_w=2268, out_h=3024, blur=(0.9, 1.5), noise=4.0, persp=0.035):
     img = page.img
     w, h = img.size
     # Page corners in the photo: perspective, slight rotation, margins.
     s = min(out_w / w, out_h / h) * rng.uniform(0.78, 0.86)
     cx, cy = out_w / 2 + rng.uniform(-60, 60), out_h / 2 + rng.uniform(-60, 60)
     pw, ph = w * s, h * s
-    j = lambda: rng.uniform(-0.035, 0.035) * pw
+    j = lambda: rng.uniform(-persp, persp) * pw
     dst = [[cx - pw / 2 + j(), cy - ph / 2 + j()], [cx + pw / 2 + j(), cy - ph / 2 + j()],
            [cx + pw / 2 * rng.uniform(0.95, 1.02) + j(), cy + ph / 2 + j()], [cx - pw / 2 * rng.uniform(0.95, 1.02) + j(), cy + ph / 2 + j()]]
     src = [[0, 0], [w, 0], [w, h], [0, h]]
@@ -304,8 +332,8 @@ def phone_photo(page, rng, out_w=2268, out_h=3024):
     shadow = 1.0 - 0.18 / (1.0 + np.exp(-(xx - sx) / 60.0))
     light *= shadow
     a = a * light[..., None] * np.array([1.0, 0.96, 0.88])
-    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(rng.uniform(0.9, 1.5)))
-    a = np.asarray(im).astype(np.float32) + rng.normal(0, 4.0, (out_h, out_w, 1))
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(rng.uniform(*blur)))
+    a = np.asarray(im).astype(np.float32) + rng.normal(0, noise, (out_h, out_w, 1))
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     transform_words(page.words, lambda p: apply_h(H, p))
     return im
@@ -664,13 +692,13 @@ def noise_texture(rng):
 
 # ---------------- main ----------------
 
-def save(case_id, category, page, lang, img=None, ext="png", note=""):
+def save(case_id, category, page, lang, img=None, ext="png", note="", quality=78):
     img = img or page.img
     d = os.path.join(OUT, "images")
     os.makedirs(d, exist_ok=True)
     name = f"{case_id}.{ext}"
     if ext == "jpg":
-        img.save(os.path.join(d, name), quality=78)
+        img.save(os.path.join(d, name), quality=quality)
     else:
         img.save(os.path.join(d, name))
     gt = {"id": case_id, "category": category, "image": "images/" + name, "width": img.size[0], "height": img.size[1],
@@ -714,10 +742,29 @@ def main():
         p = single_column(rng, en if i != 1 else sci, 300, fn, pt)
         save(f"phone-{i+1}", "phone", p, "en", phone_photo(p, nrng), ext="jpg")
 
+    # Hard phone photos: 3 MP, curled page, stronger blur and perspective, heavy JPEG.
+    for i, (fn, pt) in enumerate([("times", 10), ("georgia", 10), ("helvetica", 9)]):
+        p = single_column(rng, en if i != 1 else sci, 300, fn, pt)
+        curl(p, rng.uniform(25, 45))
+        im = phone_photo(p, nrng, 1512, 2016, blur=(1.6, 2.2), noise=7.0, persp=0.06)
+        save(f"phone-hard-{i+1}", "phone-hard", p, "en", im, ext="jpg", quality=55)
+
+    # Hard scans: 200 dpi, faded, noisy, speckled, bleed-through, 1.2 degree skew.
+    for i, (fn, pt) in enumerate([("times", 10), ("palatino", 10), ("arial", 9)]):
+        p = single_column(rng, en if i != 1 else sci, 200, fn, pt)
+        other = single_column(rng, en[:], 200, fn, pt)
+        rotate_page(p, 0, 1.2)
+        other.img = other.img.rotate(-1.2, expand=True, fillcolor=(255, 255, 255))
+        save(f"scan-hard-{i+1}", "scan-hard", p, "en", scan_hard(p, nrng, other))
+
     # Low-resolution 150 dpi scans (one with small 9 pt text).
     for i, (fn, pt) in enumerate([("times", 11), ("arial", 9), ("georgia", 10)]):
         p = single_column(rng, sci if i == 1 else en, 150, fn, pt)
         save(f"lowres-{i+1}", "lowres", p, "en", scan_noise(p.img, nrng, sigma=6, blur=0.6))
+    # And 100 dpi, the worst a reader should still handle.
+    for i, (fn, pt) in enumerate([("times", 10), ("verdana", 9)]):
+        p = single_column(rng, en, 100, fn, pt)
+        save(f"lowres100-{i+1}", "lowres-100dpi", p, "en", scan_noise(p.img, nrng, sigma=5, blur=0.5))
 
     # Screenshots.
     for i, (sc, dark) in enumerate([(1, False), (2, False), (2, True)]):

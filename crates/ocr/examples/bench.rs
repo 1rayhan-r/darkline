@@ -20,6 +20,8 @@ struct GtWord {
     text: String,
     rect: Rect,
     order: usize,
+    /// Writing direction is vertical in the image (rotated page).
+    vertical: bool,
 }
 
 struct Case {
@@ -47,7 +49,8 @@ fn load_cases(dir: &Path, only: &[String]) -> Vec<Case> {
             .iter()
             .map(|w| {
                 let q: Vec<Point> = w["quad"].as_array().unwrap().iter().map(|p| Point::new(p[0].as_f64().unwrap() as f32, p[1].as_f64().unwrap() as f32)).collect();
-                GtWord { text: w["text"].as_str().unwrap().to_string(), rect: Quad([q[0], q[1], q[2], q[3]]).bounds(), order: w["order"].as_u64().unwrap() as usize }
+                let vertical = (q[1].y - q[0].y).abs() > (q[1].x - q[0].x).abs();
+                GtWord { text: w["text"].as_str().unwrap().to_string(), rect: Quad([q[0], q[1], q[2], q[3]]).bounds(), order: w["order"].as_u64().unwrap() as usize, vertical }
             })
             .collect();
         out.push(Case {
@@ -150,6 +153,9 @@ fn make_engine(name: &str) -> Result<Box<dyn Engine>, OcrError> {
         let mut e = paddle::PaddleEngine::load(&models, &det, &rec)?;
         e = e.with_recognizer(paddle::Recognizer::load(&models.join(paddle::ARABIC_REC), &["ar"])?);
         e = e.with_orientation(paddle::Orientation::load(&models.join(paddle::ORIENTATION))?);
+        if let Ok(n) = std::env::var("BENCH_THREADS") {
+            e.config.threads = Some(n.parse().unwrap());
+        }
         if let Ok(side) = std::env::var("BENCH_DET_SIDE") {
             e.config.det_max_side_accurate = side.parse().unwrap();
         }
@@ -262,6 +268,8 @@ struct Scores {
     cer: f64,
     order: Option<f64>,
     iou: Option<f64>,
+    /// IoU along the writing direction only (what a selection highlight needs).
+    xiou: Option<f64>,
     ms: f64,
     pred_words: usize,
 }
@@ -305,6 +313,21 @@ fn score(case: &Case, layer: &TextLayer, ms: f64) -> Scores {
     }
     if !matches.is_empty() {
         s.iou = Some(matches.iter().map(|m| m.2 as f64).sum::<f64>() / matches.len() as f64);
+        let iou1 = |a0: f32, a1: f32, b0: f32, b1: f32| {
+            let i = (a1.min(b1) - a0.max(b0)).max(0.0);
+            let u = a1.max(b1) - a0.min(b0);
+            if u > 0.0 { (i / u) as f64 } else { 0.0 }
+        };
+        s.xiou = Some(
+            matches
+                .iter()
+                .map(|&(pi, gi, _)| {
+                    let (g, p) = (&case.words[gi], pred[pi].1);
+                    if g.vertical { iou1(g.rect.y, g.rect.bottom(), p.y, p.bottom()) } else { iou1(g.rect.x, g.rect.right(), p.x, p.right()) }
+                })
+                .sum::<f64>()
+                / matches.len() as f64,
+        );
         matches.sort_by_key(|m| m.0);
         let seq: Vec<usize> = matches.iter().map(|m| case.words[m.1].order).collect();
         s.order = Some(lis(&seq) as f64 / seq.len() as f64);
@@ -367,12 +390,13 @@ fn main() {
             let ms = t.elapsed().as_secs_f64() * 1e3;
             let s = score(case, &layer, ms);
             eprintln!(
-                "{name:16} {:22} f1 {:5.1}  cer {:5.1}  order {:>5}  iou {:>5}  {:6.0} ms  {} words",
+                "{name:16} {:22} f1 {:5.1}  cer {:5.1}  order {:>5}  iou {:>5}  xiou {:>5}  {:6.0} ms  {} words",
                 case.id,
                 s.f1 * 100.0,
                 s.cer * 100.0,
                 s.order.map(|v| format!("{:.1}", v * 100.0)).unwrap_or("-".into()),
                 s.iou.map(|v| format!("{:.2}", v)).unwrap_or("-".into()),
+                s.xiou.map(|v| format!("{:.2}", v)).unwrap_or("-".into()),
                 s.ms,
                 s.pred_words
             );
@@ -421,9 +445,10 @@ fn main() {
     };
     let pct = |v: f64| format!("{:.1}", v * 100.0);
     table("Word F1 (%)", &|s| Some(s.f1), &pct, &[]);
-    table("Copy-text CER (%, lower is better)", &|s| Some(s.cer), &pct, &[]);
+    table("Copy-text CER (%, lower is better)", &|s| Some(s.cer), &pct, &["figure"]);
     table("Reading order (% of matched words in order)", &|s| s.order, &pct, &["figure", "screenshot"]);
     table("Word box IoU vs glyph boxes", &|s| s.iou, &|v| format!("{v:.2}"), &[]);
+    table("Word box IoU along the line (horizontal fit)", &|s| s.xiou, &|v| format!("{v:.2}"), &[]);
     table("Time per image (ms)", &|s| Some(s.ms), &|v| format!("{v:.0}"), &[]);
     println!("\n### Phantom words on non-text images (lower is better)\n");
     println!("| engine | words on {} images | images with any |\n|---|---|---|", cases.iter().filter(|c| c.category == "nontext").count());
@@ -436,7 +461,7 @@ fn main() {
             .iter()
             .map(|(name, rows)| {
                 json!({"engine": name, "cases": rows.iter().map(|(id, cat, s)| json!({
-                    "id": id, "category": cat, "word_f1": s.f1, "cer": s.cer, "order": s.order, "iou": s.iou, "ms": s.ms, "words": s.pred_words
+                    "id": id, "category": cat, "word_f1": s.f1, "cer": s.cer, "order": s.order, "iou": s.iou, "xiou": s.xiou, "ms": s.ms, "words": s.pred_words
                 })).collect::<Vec<_>>()})
             })
             .collect();

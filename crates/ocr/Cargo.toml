@@ -17,7 +17,8 @@ ocrs = ["dep:ocrs", "dep:rten-imageproc", "paddle"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-blake3 = { version = "1", default-features = false, features = ["std"] }
+# "pure": no C toolchain needed when cross-compiling (Android, iOS).
+blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
 rayon = "1"
 rten = { version = "0.28", optional = true }
 rten-tensor = { version = "0.28", optional = true }
