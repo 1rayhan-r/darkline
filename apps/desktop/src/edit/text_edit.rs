@@ -24,10 +24,12 @@ pub struct Open {
     cov: Coverage,
 }
 
+/// Each page's runs, for the document shown (keyed by its id: an edit shows a new one).
+type Lines = RefCell<HashMap<(u64, usize), Rc<Vec<Run>>>>;
+
 #[derive(Default)]
 pub struct State {
-    /// Each page's runs, for the document shown (keyed by its id: an edit shows a new one).
-    runs: RefCell<HashMap<(u64, usize), Rc<Vec<Run>>>>,
+    runs: Lines,
     pub open: Option<Open>,
     pub text: TextEdit,
     /// Why the line clicked can't be edited, until the next click.
@@ -130,11 +132,15 @@ pub fn cancel(s: &mut App) {
     s.edit.error = None;
 }
 
-fn field_key(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
+/// Return and Esc close the field; focus goes with it rather than on to the next control.
+fn field_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     match e.key {
         Key::Enter => commit(s),
         Key::Escape => cancel(s),
         _ => return false,
+    }
+    if s.edit.te.open.is_none() {
+        tx.blur();
     }
     true
 }

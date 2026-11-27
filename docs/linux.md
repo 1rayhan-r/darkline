@@ -66,10 +66,14 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   Save from the question closing asks, the annotations read back by the CLI, `qpdf --check`, the
   file reopened; then a redaction marked with the Redact tool, confirmed and applied, and saved as
   a checked rewrite; screenshots in `out/markup/`.
-- `scripts/linux-nested/forms.sh [scale]`: the IRS W-4 (`corpus/form_irs_fw4.pdf`) filled by
-  pointer: check boxes clicked on and off, a text field opened and left, Save from the question
+- `scripts/linux-nested/forms.sh [scale]`: the IRS W-4 (`corpus/form_irs_fw4.pdf`) filled:
+  check boxes clicked on and off, the first name typed, Tab, the last name typed, Save from the question
   closing asks, the values read back by the CLI's `forms`, the original bytes kept (an update),
   `qpdf --check`, the file reopened; screenshots in `out/forms/`.
+- `scripts/linux-nested/text.sh [scale]`: Edit Text on the paper's title: a character the
+  embedded subset lacks shown before anything changes and Esc leaving it, End, typing, Return,
+  BackSpace, Ctrl+S; the title read back by the CLI, the original bytes kept, `qpdf --check`;
+  screenshots in `out/text/`.
 - `scripts/linux-nested/sign.sh [scale]`: a signature drawn on New Signature's pad from the
   markup row's Sign button, placed and moved, Save from the question closing asks, the stamp
   read back by the CLI, the original bytes kept (an update), `qpdf --check`; a second launch

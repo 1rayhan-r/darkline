@@ -462,6 +462,26 @@ pages we can't release one by one; the periodic release bounds it.
   edit, saved as an incremental update. Signatures are kept in the app's data folder
   (`signatures/`, readable by the user only): a JSON description each, and a PNG for pictures.
 
+- **Editing text** is the markup row's Edit Text, last after Redact (the tools that change page
+  content together; proposed for the design agent). A page's text is glyph runs, not
+  paragraphs: `edit::text::runs` reads each text showing operator as a line through its font
+  as the renderer does (`hayro-font`: `ToUnicode`, encodings, glyph names; TeX's kerned word
+  spaces read as spaces). A click opens one line for typing over itself; under it the font is
+  named, or, before anything changes, which typed characters the embedded subset lacks (its
+  program maps them to nothing or to an empty outline) and the standard font that will set them
+  (Times, Helvetica or Courier in the line's weight and slant), or that a character can't be set
+  at all. `Op::EditText` keeps every glyph before and after the change exactly, kerning and all,
+  and re-encodes only the middle: in the line's font where it can, else in the substitute,
+  switched with `Tf` and back, so the rest of the line keeps its font. There is no reflow: a
+  longer line runs on, a shorter one ends sooner, and text after it on the same line (in the
+  same text object, without a new position) moves with it. Turned or slanted text, Type 3 fonts,
+  text without Unicode in its font, and text inside form XObjects can't be edited. An edit set
+  partly in a substitute becomes separate runs. Saved as an incremental update, so the earlier
+  revision (with the old text) stays in the file; redaction is the way to remove text for good.
+- **An incremental save with nothing changed appends nothing.** It used to append an empty
+  cross-reference section, which made the file invalid (⌘S on an untouched document in markup
+  mode); the app also skips writing a tab with no unsaved changes.
+
 ## Save policy: incremental updates and rewrites
 
 - **Incremental by default** for edits that change a few objects (rotate, crop, metadata set,
