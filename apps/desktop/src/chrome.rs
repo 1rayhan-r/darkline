@@ -36,7 +36,7 @@ pub const SIDEBAR_W: f32 = 260.0;
 /// The frame's corners (OpenCode's session frame).
 const FRAME_RADIUS: f32 = 10.0;
 /// Tabular figures, so a page number or a zoom that changes keeps its width.
-const TNUM: &str = "'tnum' 1";
+pub const TNUM: &str = "'tnum' 1";
 /// The empty state's title (Deadbolt's card title).
 const TITLE: TextStyle = TextStyle::new(17.0, 500.0).lh(22.0);
 
@@ -288,6 +288,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         // "Saved 14:32" after a save, until the next edit (recovery.rs).
         lead = lead.children(crate::recovery::receipt(s, k));
         let pct = format!("{:.0}%", tab.zoom() * 100.0);
+        trail = trail.child(crate::arrange::button(s, k));
         if !narrow {
             trail = trail.child(tool(&ic::MINUS, "Zoom out", shortcut("−")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
         }

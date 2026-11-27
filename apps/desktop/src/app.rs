@@ -4,7 +4,7 @@
 use crate::brand;
 use crate::layout::{GAP, Layout};
 use crate::session::{self, SavedTab, Session};
-use crate::tab::{Fit, OutlineRow, Restore, SearchMsg, Tab};
+use crate::tab::{Fit, OutlineRow, SearchMsg, Tab};
 use crate::tiles::{self, Shown};
 use reader_core::{CancelToken, Document, FindEvent, FindRequest, OutlineItem, PageRenderer, Query, SearchOptions, Selection, TextPos, TileKey};
 use rune::dirs::AppDirs;
@@ -97,6 +97,8 @@ pub struct App {
     /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
     pub recovery: crate::recovery::Recovery,
     pub print: crate::print::Printing,
+    /// The toolbar's Page Layout popover is open.
+    pub layout_open: bool,
 }
 
 /// How many recent files the empty window lists.
@@ -182,6 +184,7 @@ pub fn init() -> App {
         settings: Default::default(),
         recovery: Default::default(),
         print: Default::default(),
+        layout_open: false,
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
         tools: false,
@@ -237,7 +240,7 @@ pub fn init() -> App {
                 let id = app.add_tab(t.path.clone());
                 let tab = app.tabs.last_mut().unwrap();
                 tab.fit = Fit::parse(&t.fit);
-                tab.restore = Some(Restore { page: t.page, page_offset: t.page_offset, zoom: t.zoom });
+                tab.restore = Some(t.restore());
                 let _ = id;
             }
         }
@@ -363,6 +366,19 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     if title != s.title {
         tx.set_title(title.clone());
         s.title = title;
+    }
+    // Pages moving to a new layout go to rest a frame after the view bound them; done, their
+    // live values go.
+    if let Some(tab) = s.tabs.get_mut(s.active) {
+        if tab.release_flips() {
+            tx.wake_after(Duration::from_millis(1));
+        } else if tab.flip_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
+            tab.flips.clear();
+            tab.flip_at = None;
+            changed = true;
+        } else if tab.flip_at.is_some() {
+            tx.wake_after(Duration::from_millis(1600));
+        }
     }
     // A wheel zoom (no gesture end) settles after a short pause.
     if let Some(tab) = s.tabs.get(s.active)
@@ -507,9 +523,20 @@ impl App {
 
     /// First placement once both the document and the viewport size are known.
     fn place(tab: &mut Tab, viewport: [f32; 2], scale: f32) {
-        let (layout, scroll) = crate::tab::initial_view(tab.layout.sizes.clone(), tab.fit, tab.restore.take(), viewport, scale);
+        let restore = tab.restore.take();
+        if let Some(r) = restore {
+            (tab.cover, tab.r2l) = (tab.cover.or(r.cover), tab.r2l.or(r.r2l));
+        }
+        let arrange = tab.arrangement(restore.map_or(1, |r| r.per_row));
+        let (layout, scroll) = crate::tab::initial_view(tab.layout.sizes.clone(), tab.fit, restore, arrange, viewport, scale);
         tab.layout = layout;
         tab.scroll = scroll;
+        // A restored grid rings its page and goes back to the column it was saved with.
+        if let Some(r) = restore.filter(|_| arrange.grid()) {
+            tab.current = Some(r.page);
+            tab.back = Some((crate::layout::Arrange::default(), r.zoom, tab.fit));
+            tab.fit = Fit::None;
+        }
         tab.placed = true;
         tab.apply_scroll(viewport, scale);
     }
@@ -639,7 +666,9 @@ impl App {
                 .tabs
                 .iter()
                 .map(|t| {
-                    let (page, page_offset) = if t.layout.len() > 0 {
+                    let (page, page_offset) = if t.layout.arrange.grid() {
+                        (t.current_page(viewport), 0.0)
+                    } else if t.layout.len() > 0 {
                         let p = t.layout.page_at(t.scroll[1] + GAP);
                         let h = t.layout.sizes[p].h * t.layout.zoom + GAP;
                         (p, ((t.scroll[1] - (t.layout.tops[p] - GAP)) / h).clamp(0.0, 1.0))
@@ -648,8 +677,13 @@ impl App {
                     } else {
                         (0, 0.0)
                     };
-                    let _ = viewport;
-                    SavedTab { path: t.path.clone(), page, page_offset, zoom: if t.layout.zoom > 0.0 { t.layout.zoom } else { 1.0 }, fit: t.fit.as_str().into() }
+                    // The grid keeps the zoom and fit it goes back to.
+                    let (zoom, fit) = t.back.filter(|_| t.layout.arrange.grid()).map_or((t.layout.zoom, t.fit), |b| (b.1, b.2));
+                    let (per_row, cover, r2l) = match (t.layout.len(), t.restore) {
+                        (0, Some(r)) => (r.per_row, r.cover, r.r2l),
+                        _ => (t.layout.arrange.per_row, t.cover, t.r2l),
+                    };
+                    SavedTab { path: t.path.clone(), page, page_offset, zoom: if zoom > 0.0 { zoom } else { 1.0 }, fit: fit.as_str().into(), per_row, cover, r2l }
                 })
                 .collect(),
         }
@@ -719,6 +753,10 @@ impl App {
 
     pub fn set_zoom(&mut self, zoom: f32, anchor: Option<[f32; 2]>) {
         let (viewport, scale) = (self.viewport, self.scale);
+        // A set zoom is a column's (or a spread's): the grid's is its own.
+        if crate::arrange::grid(self) {
+            crate::arrange::set(self, 1);
+        }
         let Some(tab) = self.tab_mut() else { return };
         tab.fit = Fit::None;
         let a = anchor.unwrap_or([viewport[0] * 0.5, viewport[1] * 0.5]);
@@ -729,15 +767,26 @@ impl App {
 
     pub fn zoom_step(&mut self, up: bool) {
         let Some(z) = self.tab().map(|t| t.zoom()) else { return };
+        if crate::arrange::zoom_step(self, up) {
+            return;
+        }
         const STEPS: [f32; 15] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 16.0];
         let next = if up { STEPS.iter().copied().find(|s| *s > z * 1.01) } else { STEPS.iter().rev().copied().find(|s| *s < z * 0.99) };
-        if let Some(n) = next {
-            self.set_zoom(n, None);
+        // Out, it stops at fit page; the next ⌘− goes on to the next layout.
+        let floor = crate::arrange::floor(self);
+        match next {
+            Some(n) if !up && n < floor => self.fit(Fit::Page),
+            Some(n) => self.set_zoom(n, None),
+            None if !up && z > floor * 1.01 => self.fit(Fit::Page),
+            None => {}
         }
     }
 
     pub fn fit(&mut self, fit: Fit) {
         let (viewport, scale) = (self.viewport, self.scale);
+        if crate::arrange::grid(self) {
+            crate::arrange::set(self, 1);
+        }
         let Some(tab) = self.tab_mut() else { return };
         tab.fit = fit;
         if let Some(z) = tab.fit_zoom(fit, viewport) {
@@ -760,15 +809,22 @@ impl App {
         }
         let z = tab.layout.zoom;
         let f0 = tab.pinch;
-        let f1 = (f0 * (1.0 + delta)).clamp(crate::layout::MIN_ZOOM / z, crate::layout::MAX_ZOOM / z);
+        // The grid scales freely (it lands on a count when the fingers lift).
+        let grid = tab.layout.arrange.grid();
+        let low = if grid { 0.5 } else { crate::layout::MIN_ZOOM / z };
+        let f1 = (f0 * (1.0 + delta)).clamp(low, crate::layout::MAX_ZOOM / z);
         let off = tab.offset.get();
         let w = [(p[0] - off[0]) / f0, (p[1] - off[1]) / f0];
         tab.pinch = f1;
         // Drawn where it would land if it ended now (`Tab::pinched`), so the ends and the
         // centring hold it during the pinch rather than move it when it ends.
         let free = [p[0] - f1 * w[0], p[1] - f1 * w[1]];
-        let (_, _, at) = tab.pinched(f1, free, p, viewport, scale);
-        tab.offset.snap([free[0] + at[0] - p[0], free[1] + at[1] - p[1]]);
+        if grid {
+            tab.offset.snap(free);
+        } else {
+            let (_, _, at) = tab.pinched(f1, free, p, viewport, scale);
+            tab.offset.snap([free[0] + at[0] - p[0], free[1] + at[1] - p[1]]);
+        }
         tab.scale.set(f1);
         tab.pinch_at = Some((Instant::now(), p));
     }
@@ -781,6 +837,11 @@ impl App {
         if (tab.pinch - 1.0).abs() < 1e-4 {
             return;
         }
+        // Past fit page, or in the grid: the nearest layout.
+        if crate::arrange::land_pinch(self, anchor) {
+            return;
+        }
+        let Some(tab) = self.tab_mut() else { return };
         let (layout, scroll, _) = tab.pinched(tab.pinch, tab.offset.get(), anchor, viewport, scale);
         let z = layout.zoom;
         tab.layout = layout;

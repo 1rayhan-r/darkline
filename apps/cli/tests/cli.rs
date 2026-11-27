@@ -51,6 +51,7 @@ fn inspect_facts() {
     assert_eq!(info["schema"], "reader.info/1");
     assert_eq!(info["page_count"], 3);
     assert_eq!(info["title"], "Fixture");
+    assert_eq!((&info["structure"]["page_layout"], &info["structure"]["direction"]), (&serde_json::json!("TwoPageRight"), &serde_json::json!("R2L")));
     assert_eq!(info["structure"]["form_fields"], 1);
     assert_eq!(info["structure"]["attachments"], 1);
     assert_eq!(info["structure"]["links"], 2);

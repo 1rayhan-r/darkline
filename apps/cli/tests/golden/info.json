@@ -67,7 +67,8 @@
     },
     "annotations": 4,
     "attachments": 1,
-    "file_size": 2450,
+    "direction": "R2L",
+    "file_size": 2510,
     "fonts": 1,
     "form_fields": 1,
     "images": 0,
@@ -78,6 +79,7 @@
     "links": 2,
     "objects": 21,
     "page_labels": false,
+    "page_layout": "TwoPageRight",
     "signatures": 0,
     "tagged": false,
     "xfa": false

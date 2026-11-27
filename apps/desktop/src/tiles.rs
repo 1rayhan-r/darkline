@@ -85,9 +85,11 @@ pub fn plan_with(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2
         jobs.push(job(k));
         show.insert(k);
     }
-    // 2. Sharp tiles on screen, from the middle out.
+    // 2. Sharp tiles on screen, from the middle out. The grid has none: its previews are
+    // made at its own small scale, sharp as they are.
+    let grid = l.arrange.grid();
     let mut tiles = Vec::new();
-    for i in vis.clone().filter(|i| !gpu(*i)) {
+    for i in vis.clone().filter(|i| !grid && !gpu(*i)) {
         tiles_in(id, i, l.page_rect(i), shown_view, zoom, rs, &mut tiles);
     }
     let centre = view.center();
@@ -112,7 +114,7 @@ pub fn plan_with(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2
     }
     let mut ahead = Vec::new();
     let ahead_view = Rect::new(view.x0, view.y0 - vh * 0.5, view.x1, view.y1 + vh * 0.5);
-    for i in l.range(ahead_view.y0, ahead_view.y1).filter(|i| !gpu(*i)) {
+    for i in l.range(ahead_view.y0, ahead_view.y1).filter(|i| !grid && !gpu(*i)) {
         tiles_in(id, i, l.page_rect(i), ahead_view, zoom, rs, &mut ahead);
     }
     jobs.extend(ahead.into_iter().filter(|k| !show.contains(k)).map(job));
@@ -151,8 +153,10 @@ pub fn sync(s: &mut App) -> bool {
             prefetch.push(i);
         }
     }
+    let grid = tab.layout.arrange.grid();
     let Plan { mut jobs, show, tiles, vis } = match &s.gpu {
-        Some(g) => {
+        // The grid draws small bitmaps, not a scene per page.
+        Some(g) if !grid => {
             // Scenes for what's on screen, then the pages next to it, then the hit pages ahead.
             let l = &tab.layout;
             let on = l.range(tab.scroll[1], tab.scroll[1] + vh);
@@ -165,7 +169,7 @@ pub fn sync(s: &mut App) -> bool {
             }
             plan_with(&doc, l, tab.scroll, [vw, vh], scale, &|i| g.draws(id, i))
         }
-        None => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
+        _ => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
     };
     // Previews of the hit pages ahead right after the on-screen ones (`plan` puts those first).
     let n = vis.len().min(jobs.len());
@@ -196,9 +200,12 @@ pub fn sync(s: &mut App) -> bool {
     };
     let missing_tiles: HashSet<u32> = tiles.iter().filter(|k| on_screen(k) && s.renderer.get(k).is_none() && !s.tiles.contains_key(k)).map(|k| k.page).collect();
     let mut changed = false;
+    // A fast scroll through the grid brings hundreds of small previews on screen a second: at
+    // most this many become pixels a frame, the rest the next (`landed` asks again).
+    let (mut budget, mut more) = (if grid { 12 } else { usize::MAX }, false);
     for k in &show {
         let wanted_now = on_screen(k) && match k.kind {
-            TileKind::Preview => missing_tiles.contains(&k.page),
+            TileKind::Preview => grid || missing_tiles.contains(&k.page),
             TileKind::Tile { .. } => true,
         };
         let stale = s.tiles.get(k).is_some_and(|sh| sh.provisional);
@@ -207,6 +214,11 @@ pub fn sync(s: &mut App) -> bool {
             && let Some(t) = s.renderer.get(k)
             && !(stale && t.provisional())
         {
+            if budget == 0 {
+                more = true;
+                continue;
+            }
+            budget -= 1;
             let solid = t.solid.map_or(Color::WHITE, |[r, g, b, a]| Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: a as f32 / 255.0 });
             if t.solid.is_some() {
                 s.tiles.insert(*k, Shown { px: None, solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
@@ -232,15 +244,25 @@ pub fn sync(s: &mut App) -> bool {
             changed = true;
         }
     }
+    if more {
+        s.landed.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(w) = &s.waker {
+            w();
+        }
+    }
     // Only on-screen tiles are uploaded, so only they can cover the first page.
     let top_tiles_up = tiles.iter().filter(|k| k.page as usize == vis.start && on_screen(k)).all(|k| s.tiles.contains_key(k));
     // Old-zoom tiles stay under the new ones until a page's new tiles have all landed.
     let current_q = TileKey::quantize(rs);
     let incomplete: HashSet<u32> =
         tiles.iter().filter(|k| !s.tiles.contains_key(k)).map(|k| k.page).collect();
+    // A page whose preview for this layout hasn't landed keeps the one it had (stretched), so
+    // changing layouts doesn't flash white.
+    let previewed: HashSet<u32> = vis.clone().filter(|&i| s.tiles.contains_key(&preview_key(&tab.layout, id, i))).map(|i| i as u32).collect();
     let before = s.tiles.len();
     s.tiles.retain(|k, _| {
         show.contains(k)
+            || (k.doc == id && k.kind == TileKind::Preview && vis.contains(&(k.page as usize)) && !previewed.contains(&k.page))
             || (k.doc == id
                 && matches!(k.kind, TileKind::Tile { .. })
                 && k.scale_q != current_q
@@ -250,8 +272,8 @@ pub fn sync(s: &mut App) -> bool {
     changed |= s.tiles.len() != before;
 
     // Text for what's on screen, so a click selects at once; OCR for scans. Both wait for the
-    // first page to be on screen.
-    if crate::launch::page_shown() {
+    // first page to be on screen, and are for reading: not for the grid's hundreds of pages.
+    if crate::launch::page_shown() && !grid {
         for i in vis.clone() {
             if s.prefetched.insert((id, i)) {
                 let _ = s.prefetch.send((doc.clone(), i));
@@ -333,9 +355,12 @@ pub fn sync(s: &mut App) -> bool {
     changed
 }
 
+/// A page's preview: about 640 pixels long whatever the zoom, or in the grid one at the grid's
+/// own scale (a thumbnail, so hundreds of pages on screen stay small).
 pub fn preview_key(l: &Layout, id: u64, i: usize) -> TileKey {
     let sz = l.sizes[i];
-    TileKey::preview(id, i, preview_scale(sz.w, sz.h))
+    let s = if l.arrange.grid() { l.zoom * l.scale } else { preview_scale(sz.w, sz.h) };
+    TileKey::preview(id, i, s)
 }
 
 /// What, if it changes while scrolling, needs the view rebuilt: the visible pages, the
@@ -348,6 +373,7 @@ pub fn vis_key(tab: &crate::tab::Tab, viewport: [f32; 2], scale: f32) -> VisKey 
         first: vis.start,
         last: vis.end,
         current: tab.current_page(viewport),
-        cell: ((tab.scroll[0] / cell).floor() as i32, (tab.scroll[1] / cell).floor() as i32),
+        // The grid has no tiles: only its rows rebuild the view.
+        cell: if l.arrange.grid() { (0, 0) } else { ((tab.scroll[0] / cell).floor() as i32, (tab.scroll[1] / cell).floor() as i32) },
     }
 }

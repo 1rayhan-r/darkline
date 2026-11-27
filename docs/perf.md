@@ -170,6 +170,33 @@ The same fling (4,200 pt/s for 2 s, 120 Hz wheel events) replayed in a real wind
 frame CPU p50 1.2-1.4 ms, p95 7.1 ms. The headless run (frame CPU p99 4 ms, 1 of 259 frames over
 8.33 ms) left out GPU upload and presentation, which is where the drops are.
 
+## Page layouts (2026-11-27, macbook-m4, 120 Hz, quiet; the layout replay)
+
+One replay per run in a real window (`--window-script`, trace off, `READER_FRAMES`): ⌃⌘2, ⌃⌘3,
+⌘− twice (1 → 2 → 4 → 8 → 16 per row), a 2 s fling down and one up in the 16-grid (4,200 pt/s,
+120 Hz trackpad events), ⌘+ three times and ⌃⌘1 back. Frame CPU is update + encode; two quiet runs
+of three (the third ran at load 3.6 and was slower).
+
+| | 1310-page spec | 17,150-page Arm manual |
+|---|---|---|
+| Switching, 4 steps down | p50 0.3, p99 3.6-4.4 ms; 1 frame over 8.33 ms (11 ms) | p50 0.3, p99 3.9-5.0 ms; 1 over (12 ms) |
+| Switching, 4 steps up | p50 0.1-0.3, p99 2.1 ms; 1 over (10-12 ms) | p50 0.1, p99 3.3 ms; 1 over (10 ms) |
+| 16-grid, fling into new pages | p95 3.0 ms; 11-12 frames dropped of 240; 7 over 8.33 ms where it reaches the end and pulls (12-14 ms) | p95 3.7 ms, max 4.8 ms; 2-4 dropped |
+| 16-grid, fling back | max 2.3 ms; none dropped | max 2.5 ms; none dropped |
+
+- **Grid pages are previews made at the grid's own scale** (about 90x115 px a page at 16 per
+  row on a 2x display), no sharp tiles and no GPU scenes; at most 12 become pixels a frame, the
+  rest the next (24 a frame dropped 40-60 frames of a fling into new pages; making them is where
+  the drops were, not frame CPU). Grid pages get no text prefetch or OCR.
+- **Memory** (macbook-m5, physical footprint): Arm manual at rest at page 5,001, one per row
+  404 MB (`main` 418 MB), the 16-grid 504 MB; flinging through to the end of the manual in the
+  16-grid it peaks at 1.6 GB and settles at 1.27 GB, flat over the second half of the run (the
+  core's budgets for decoded streams and rendered pixels filling as it renders 17,000 pages,
+  most likely; not broken down).
+- **Startup** unchanged (one per row is the default and reads no layout hints): first page
+  32.8-36.2 ms after open against `main`'s 33.4-43.7 (attention, best three of five,
+  macbook-m5), process age at the first page 72-80 ms against 77-97.
+
 ## Memory
 
 - Budgets: rendered pixels 256 MB, display lists 256 MB, text pages 48 per document, decoded

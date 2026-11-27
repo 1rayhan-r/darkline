@@ -105,6 +105,18 @@ fn has_encrypt_key(data: &[u8]) -> bool {
     tail.windows(8).any(|w| w == b"/Encrypt")
 }
 
+/// A name in the catalog, down `path` (`/ViewerPreferences /Direction`).
+fn catalog_name(pdf: &Pdf, path: &[&[u8]]) -> Option<String> {
+    use hayro_interpret::hayro_syntax::object::{Dict, Name};
+    let xref = pdf.xref();
+    let mut dict = xref.get::<Dict<'_>>(xref.root_id())?;
+    let (last, within) = path.split_last()?;
+    for key in within {
+        dict = dict.get::<Dict<'_>>(*key)?;
+    }
+    dict.get::<Name<'_>>(*last).map(|n| n.as_str().to_string())
+}
+
 /// Open documents (backends alive), for checking that closed ones go.
 pub(crate) static LIVE: AtomicU64 = AtomicU64::new(0);
 
@@ -159,6 +171,8 @@ impl Backend for HayroBackend {
             modification_date: date(&m.modification_date),
             pdf_version: strings::version(self.pdf.version()),
             encrypted: has_encrypt_key(self.pdf.data().as_ref()),
+            page_layout: catalog_name(&self.pdf, &[b"PageLayout"]),
+            direction: catalog_name(&self.pdf, &[b"ViewerPreferences", b"Direction"]),
         }
     }
 

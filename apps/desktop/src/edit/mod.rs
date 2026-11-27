@@ -351,11 +351,11 @@ fn show(s: &mut App, i: usize) {
     // provisional, until the new ones land, so the page doesn't flash white.
     let kept: std::collections::HashSet<usize> = pairs.iter().map(|&(_, j)| j).collect();
     let redrawn: std::collections::HashSet<usize> = (0..sizes.len()).filter(|j| !kept.contains(j) && old_sizes.get(*j) == sizes.get(*j)).collect();
-    tab.layout = Layout::new(sizes, tab.layout.zoom, [viewport[0].max(1.0), viewport[1]], scale);
+    tab.layout = Layout::arranged(sizes, tab.layout.zoom, [viewport[0].max(1.0), viewport[1]], scale, tab.layout.arrange);
     if let Some(z) = tab.fit_zoom(tab.fit, viewport)
         && tab.fit != crate::tab::Fit::None
     {
-        tab.layout = Layout::new(tab.layout.sizes.clone(), z, [viewport[0].max(1.0), viewport[1]], scale);
+        tab.layout = Layout::arranged(tab.layout.sizes.clone(), z, [viewport[0].max(1.0), viewport[1]], scale, tab.layout.arrange);
     }
     let l = &tab.layout;
     if l.len() > 0 {

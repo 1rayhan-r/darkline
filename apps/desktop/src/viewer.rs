@@ -3,7 +3,7 @@
 
 use crate::app::App;
 use crate::tab::Tab;
-use crate::tiles::{Shown, preview_scale};
+use crate::tiles::Shown;
 use reader_core::{Granularity, Point, Rect, Selection, TileKey, TileKind};
 use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, PointerPress, Spring, WheelEvent, el};
 use rune_kit::Kit;
@@ -58,18 +58,25 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
     let l = &tab.layout;
     let r = l.page_rect(i);
     let z = l.zoom;
+    let grid = l.arrange.grid();
     let mut e = k.elevate(el().key(format!("page-{i}")).absolute(r.x0, r.y0 - tab.origin_y).size(r.width(), r.height()).fill(Color::WHITE), &k.elevation.raised);
+    // Moving to a new layout: from where it was drawn, on the render thread.
+    if let Some(f) = tab.flip(i) {
+        e = e.origin(0.0, 0.0).live_offset(f.offset.smooth(crate::tab::MOVE)).live_scale(f.scale.smooth(crate::tab::MOVE)).live_opacity(f.opacity.smooth(crate::tab::MOVE));
+    }
     let Some(doc) = &tab.doc else { return e };
     let id = doc.id();
-    let sz = l.sizes[i];
-    let pk = TileKey::preview(id, i, preview_scale(sz.w, sz.h));
-    if let Some(s) = app.tiles.get(&pk) {
+    // This layout's preview, or while the page moves to it the one it had (stretched).
+    let pk = crate::tiles::preview_key(l, id, i);
+    let moving = tab.flip(i).is_some();
+    let preview = app.tiles.get(&pk).or_else(|| if moving { app.tiles.iter().find(|(k, _)| k.doc == id && k.page as usize == i && k.kind == TileKind::Preview).map(|(_, s)| s) } else { None });
+    if let Some(s) = preview {
         e = e.child(show(el().absolute(0.0, 0.0).size(r.width(), r.height()), s));
     }
-    // Older-zoom tiles first, current ones over them.
+    // Older-zoom tiles first, current ones over them (the grid has none).
     let current_q = TileKey::quantize(z * app.scale);
     let mut tiles: Vec<(&TileKey, &Shown)> =
-        app.tiles.iter().filter(|(k, _)| k.doc == id && k.page as usize == i && matches!(k.kind, TileKind::Tile { .. })).collect();
+        if grid { Vec::new() } else { app.tiles.iter().filter(|(k, _)| k.doc == id && k.page as usize == i && matches!(k.kind, TileKind::Tile { .. })).collect() };
     tiles.sort_by_key(|(k, _)| (k.scale_q == current_q, match k.kind {
         TileKind::Tile { col, row } => (row, col),
         TileKind::Preview => (0, 0),
@@ -77,8 +84,9 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
     for (k, s) in tiles {
         e = e.child(bitmap(k, s, z));
     }
-    // The GPU draws the page here once its scene is ready (over the preview).
-    if let Some(g) = &app.gpu
+    // The GPU draws the page here once its scene is ready (over the preview); not in the grid.
+    if !grid
+        && let Some(g) = &app.gpu
         && g.has(id, i)
     {
         e = e.child(crate::gpu::effect(id, i).key("gpu").absolute(0.0, 0.0).size(r.width(), r.height()));
@@ -98,8 +106,37 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
             e = e.child(place(el(), scale_rect(&r, z)).fill(ink().selection));
         }
     }
+    if grid {
+        e = grid_marks(app, tab, i, r, k, e);
+    }
     let e = crate::edit::markup::overlay(app, i, z, k, e);
     crate::edit::crop::overlay(app, i, z, k, e)
+}
+
+/// A grid page's number under it, and its ring: the page holding the current search hit in the
+/// accent, the current page in the focus colour (the thumbnails' look).
+fn grid_marks(app: &App, tab: &Tab, i: usize, r: Rect, k: &Kit, e: El) -> El {
+    let c = &k.c;
+    let current = tab.vis.current == i;
+    let hit = tab.search.current.is_some_and(|(p, _)| p == i);
+    let label = rune::row().absolute(-6.0, r.height() + 3.0).w(r.width() + 12.0).justify_center().child(
+        rune::text((i + 1).to_string()).font(k.ty.small.features(crate::chrome::TNUM)).color(if current { c.text_base } else { c.text_muted }),
+    );
+    let mut e = e.child(label);
+    if hit || current {
+        e = e.child(el().absolute(-4.0, -4.0).size(r.width() + 8.0, r.height() + 8.0).radius(4.0).border(2.0, if hit { c.bg_accent } else { c.border_focus }));
+    }
+    let _ = app;
+    e
+}
+
+/// Pages selected in the grid (shared with the thumbnails), behind them.
+fn grid_selection(tab: &Tab, i: usize, k: &Kit) -> Option<El> {
+    if !tab.edit.selected.contains(&i) {
+        return None;
+    }
+    let r = tab.layout.page_rect(i);
+    Some(el().key(format!("sel-{i}")).absolute(r.x0 - 8.0, r.y0 - tab.origin_y - 8.0).size(r.width() + 16.0, r.height() + crate::layout::LABEL + 12.0).radius(6.0).fill(k.c.pressed))
 }
 
 fn scale_rect(r: &Rect, z: f32) -> Rect {
@@ -111,7 +148,7 @@ fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
     tab.layout.to_page(Point::new(tab.scroll[0] + x, tab.scroll[1] + y))
 }
 
-fn on_drag(s: &mut App, d: &mut Drag) {
+fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
     if crate::edit::crop::on_drag(s, d) || crate::edit::markup::on_drag(s, d) {
         return;
     }
@@ -121,6 +158,15 @@ fn on_drag(s: &mut App, d: &mut Drag) {
         return;
     }
     let (p, pt) = hit(tab, d.x, d.y);
+    // In the grid a press picks the page, as in the thumbnails, and a double click opens it;
+    // a drag still selects text.
+    if tab.layout.arrange.grid() && d.phase == Phase::Down {
+        if d.clicks == 2 {
+            crate::arrange::open(s, p);
+            return;
+        }
+        crate::nav::jump(s, |s| crate::edit::pages::pick(s, p, mods));
+    }
     let Ok(tp) = doc.text_page(p) else { return };
     let caret = tp.caret_at(pt);
     if s.trace {
@@ -291,7 +337,7 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
         .on_drag(|s: &mut App, d: &mut Drag, tx: &mut rune::Tx| {
             let button = tx.button();
             if !pan_drag(s, d, button, tx) && button == PointerButton::Primary {
-                on_drag(s, d);
+                on_drag(s, d, tx.mods());
             }
         })
         .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut rune::Tx| crate::chrome::page_menu(s, p, tx))
@@ -316,6 +362,9 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     // springs back on the render thread (`Tab::wheel`).
     world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(tab.offset.smooth(crate::tab::RETURN)).live_scale(&tab.scale);
     let vis = l.range(tab.scroll[1] - 1.0, tab.scroll[1] + app.viewport[1] / tab.pinch.min(1.0) + 1.0);
+    if l.arrange.grid() {
+        world = world.children(vis.clone().filter_map(|i| grid_selection(tab, i, k)));
+    }
     for i in vis {
         world = world.child(page(app, tab, i, k));
     }

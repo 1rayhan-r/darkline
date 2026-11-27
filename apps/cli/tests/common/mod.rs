@@ -146,6 +146,7 @@ pub fn fixture(dir: &Path) -> PathBuf {
     let fs = doc.add_object(dictionary! { "Type" => "Filespec", "F" => Object::string_literal("hello.txt"), "UF" => Object::string_literal("hello.txt"), "EF" => dictionary! { "F" => ef } });
     let catalog = doc.add_object(dictionary! {
         "Type" => "Catalog", "Pages" => pages_id, "Outlines" => o_root,
+        "PageLayout" => Object::Name(b"TwoPageRight".to_vec()), "ViewerPreferences" => dictionary! { "Direction" => Object::Name(b"R2L".to_vec()) },
         "AcroForm" => dictionary! { "Fields" => vec![Object::Reference(field)] },
         "Names" => dictionary! { "EmbeddedFiles" => dictionary! { "Names" => vec![Object::String(b"hello.txt".to_vec(), StringFormat::Literal), Object::Reference(fs)] } },
     });

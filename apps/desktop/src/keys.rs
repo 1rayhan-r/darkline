@@ -114,6 +114,13 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             'l' => crate::edit::rotate(s, -90),
             'k' => crate::edit::crop::open(s, tx),
             'r' => crate::edit::rotate(s, 90),
+            // Page layouts: ⌃⌘1–3 on macOS, Ctrl+Shift+1–3 elsewhere (Ctrl+Alt+2 and 3 are the
+            // sidebar's there).
+            '1' | '2' | '3' | '!' | '@' | '#' if if cfg!(target_os = "macos") { e.mods.ctrl } else { e.mods.shift } => match c {
+                '1' | '!' => crate::arrange::set(s, 1),
+                '2' | '@' => crate::arrange::set(s, 2),
+                _ => crate::arrange::set(s, crate::arrange::per_row(s).max(4)),
+            },
             '1'..='8' => {
                 let i = (*c as u8 - b'1') as usize;
                 if i < s.tabs.len() {
@@ -144,8 +151,10 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
                 t.selection = None;
             }
         }
-        // Pages selected in the sidebar.
-        Key::Backspace | Key::Delete if crate::edit::pages::open(s) && s.tab().is_some_and(|t| !t.edit.selected.is_empty()) => crate::edit::delete(s),
+        // Pages selected in the sidebar or the grid.
+        Key::Backspace | Key::Delete if (crate::edit::pages::open(s) || crate::arrange::grid(s)) && s.tab().is_some_and(|t| !t.edit.selected.is_empty()) => crate::edit::delete(s),
+        // The grid's arrows and Return.
+        Key::Left | Key::Right | Key::Up | Key::Down | Key::Enter if crate::arrange::on_key(s, &e.key) => {}
         Key::PageDown => {
             s.scroll_by(0.0, page_h);
         }
