@@ -285,6 +285,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .key("page").preserve_focus_on_press(true),
             );
         }
+        // "Saved 14:32" after a save, until the next edit (recovery.rs).
+        lead = lead.children(crate::recovery::receipt(s, k));
         let pct = format!("{:.0}%", tab.zoom() * 100.0);
         if !narrow {
             trail = trail.child(tool(&ic::MINUS, "Zoom out", shortcut("−")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));

@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 /// Entries read at most (as the reader's outline).
 const MAX_ENTRIES: usize = 20_000;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Entry {
     pub title: String,
     pub target: Target,
@@ -30,7 +30,7 @@ pub struct Entry {
     pub id: Option<Ref>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Target {
     #[default]
     None,
@@ -43,7 +43,7 @@ pub enum Target {
     Kept { key: Vec<u8>, value: Obj, page: Option<usize>, top: Option<f64> },
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct View {
     pub page: usize,
     pub left: Option<f64>,

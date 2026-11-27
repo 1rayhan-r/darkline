@@ -17,6 +17,7 @@ mod menu;
 mod nav;
 mod ocr;
 mod print;
+mod recovery;
 mod session;
 mod settings;
 mod tab;
@@ -76,6 +77,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     edit::dialogs(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
     settings::dialog(s, k, &mut layer);
+    recovery::dialog(s, k, &mut layer);
+    recovery::failed_dialog(s, k, &mut layer);
     launch::mark("app.view.built");
     rune_kit::root(root, layer)
 }
@@ -141,6 +144,7 @@ fn main() {
         })
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| {
             s.save_session(true);
+            recovery::flush(s);
             reader_log::flush();
         })
         .on_window(print::on_window)

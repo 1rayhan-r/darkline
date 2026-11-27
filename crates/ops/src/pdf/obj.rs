@@ -6,7 +6,7 @@ use std::io::Write;
 
 /// An object reference: an object of a source document (`src` is its index), or a new object
 /// made by an edit (`src == NEW`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Ref {
     pub src: u16,
     pub num: u32,
@@ -23,14 +23,15 @@ impl Ref {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// Serialisable for the recovery journal (an outline entry keeps a destination as stored).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Obj {
     Null,
     Bool(bool),
     Int(i64),
     Real(f64),
-    Name(Vec<u8>),
-    Str(Vec<u8>),
+    Name(#[serde(with = "crate::util::b64")] Vec<u8>),
+    Str(#[serde(with = "crate::util::b64")] Vec<u8>),
     Array(Vec<Obj>),
     Dict(Dict),
     Stream(Box<StreamObj>),
@@ -38,7 +39,7 @@ pub enum Obj {
 }
 
 /// A dictionary, keys in the order they were read or set.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Dict(pub Vec<(Vec<u8>, Obj)>);
 
 /// Where a stream's bytes are: still in a source (raw, as stored, decrypted), or in memory.
@@ -49,6 +50,33 @@ pub enum Data {
     Bytes(Vec<u8>),
     /// A slice of a shared buffer (a spill file of recompressed images, memory-mapped).
     Shared { bytes: std::sync::Arc<crate::util::Bytes>, off: usize, len: usize },
+}
+
+/// As a journal keeps it: a shared buffer's slice is written out as bytes.
+impl serde::Serialize for Data {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        match self {
+            Data::Source { src, num, gn } => DataRepr::Source { src: *src, num: *num, gn: *gn },
+            Data::Bytes(b) => DataRepr::Bytes(b.clone()),
+            Data::Shared { bytes, off, len } => DataRepr::Bytes(bytes.as_ref().as_ref().get(*off..off + len).unwrap_or_default().to_vec()),
+        }
+        .serialize(s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Data {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        Ok(match DataRepr::deserialize(d)? {
+            DataRepr::Source { src, num, gn } => Data::Source { src, num, gn },
+            DataRepr::Bytes(b) => Data::Bytes(b),
+        })
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+enum DataRepr {
+    Source { src: u16, num: u32, gn: u16 },
+    Bytes(#[serde(with = "crate::util::b64")] Vec<u8>),
 }
 
 impl PartialEq for Data {
@@ -68,7 +96,7 @@ impl std::fmt::Debug for crate::util::Bytes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StreamObj {
     pub dict: Dict,
     pub data: Data,

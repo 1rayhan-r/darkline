@@ -44,6 +44,8 @@ pub struct EditDoc {
     history: Vec<Op>,
     redo: Vec<Op>,
     pub(crate) st: State,
+    /// Counts changes to the history (apply, undo, redo), so a journal knows when to write.
+    rev: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -104,6 +106,23 @@ pub struct SaveReport {
 pub const COMPACT_DEAD_SHARE: f64 = 0.25;
 pub const COMPACT_SECTIONS: usize = 10;
 
+/// Whether `file` on disk is still `data` (the source as it was opened), by length and its first
+/// and last 64 KiB: a file another program saved over since must not be replaced by this one.
+fn same_start(file: &Path, data: &[u8]) -> bool {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(file) else { return false };
+    if f.metadata().map(|m| m.len()).ok() != Some(data.len() as u64) {
+        return false;
+    }
+    let n = data.len().min(64 << 10);
+    let mut buf = vec![0; n];
+    if f.read_exact(&mut buf).is_err() || buf != data[..n] {
+        return false;
+    }
+    let tail = data.len() - n;
+    f.seek(SeekFrom::Start(tail as u64)).is_ok() && f.read_exact(&mut buf).is_ok() && buf == data[tail..]
+}
+
 /// Data written for one object: the body (non-stream) or dictionary and data (stream).
 enum Prepared<'a> {
     Plain(Obj),
@@ -113,14 +132,14 @@ enum Prepared<'a> {
 
 impl EditDoc {
     pub fn open(source: Arc<Source>) -> EditDoc {
-        let mut d = EditDoc { sources: vec![source], history: vec![], redo: vec![], st: State::default() };
+        let mut d = EditDoc { sources: vec![source], history: vec![], redo: vec![], st: State::default(), rev: 0 };
         d.st = d.fresh_state();
         d
     }
 
     /// A document with no source (built from new objects only).
     pub fn blank() -> EditDoc {
-        EditDoc { sources: vec![], history: vec![], redo: vec![], st: State::default() }
+        EditDoc { sources: vec![], history: vec![], redo: vec![], st: State::default(), rev: 0 }
     }
 
     fn fresh_state(&self) -> State {
@@ -166,6 +185,7 @@ impl EditDoc {
             Ok(r) => {
                 self.history.push(op);
                 self.redo.clear();
+                self.rev += 1;
                 Ok(r)
             }
             Err(e) => {
@@ -186,6 +206,7 @@ impl EditDoc {
     pub fn undo(&mut self) -> Result<()> {
         let Some(op) = self.history.pop() else { return Ok(()) };
         self.redo.push(op);
+        self.rev += 1;
         self.st = self.fresh_state();
         for op in self.history.clone() {
             op.apply(self)?;
@@ -197,6 +218,7 @@ impl EditDoc {
         let Some(op) = self.redo.pop() else { return Ok(()) };
         op.apply(self)?;
         self.history.push(op);
+        self.rev += 1;
         Ok(())
     }
 
@@ -208,6 +230,11 @@ impl EditDoc {
 
     pub fn history(&self) -> &[Op] {
         &self.history
+    }
+
+    /// Changes with every apply, undo and redo.
+    pub fn revision(&self) -> u64 {
+        self.rev
     }
 
     // ---- Reading through the overlay ----
@@ -457,63 +484,82 @@ impl EditDoc {
     }
 
     /// Save to `path` atomically. `in_place` means `path` is the base document's file.
+    ///
+    /// The new file is written beside `path` (an incremental update onto a copy of the file as it
+    /// was opened), synced, read back (its
+    /// cross-reference data must parse and give the pages the document has), and only then
+    /// renamed over `path` (`durable::replace`). A crash or a kill at any moment leaves the
+    /// old file or the new one, never a torn mix; a failure leaves `path` untouched.
     pub fn save(&self, path: &Path, in_place: bool, o: &SaveOptions) -> Result<SaveReport> {
         let (incremental, reason) = self.decide(o);
         if matches!(o.mode, SaveMode::Incremental) && !incremental {
             return Err(Error::new(ErrorKind::Unsupported, format!("can't append an update: {reason}")));
         }
         let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{}: {e}", path.display()));
-        let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let mut report = SaveReport { reason, signatures: self.signatures(), ..Default::default() };
-        if incremental && in_place {
-            // Append to the file itself; on failure cut it back to its old length.
-            let len = self.sources[0].data().len() as u64;
-            let mut f = std::fs::OpenOptions::new().append(true).open(path).map_err(io)?;
-            if f.metadata().map_err(io)?.len() != len {
-                return Err(Error::new(ErrorKind::Io, format!("{} changed while it was open", path.display())));
-            }
-            let r = self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report);
-            match r.and_then(|_| f.sync_all().map_err(io)) {
-                Ok(()) => {}
-                Err(e) => {
-                    let _ = f.set_len(len);
-                    return Err(e);
+        super::durable::sweep(path);
+        let tmp = super::durable::temp_beside(path, "save");
+        let res = (|| -> Result<bool> {
+            let base_len = if incremental {
+                let base = &self.sources[0];
+                let len = base.data().len() as u64;
+                // Appending to the file itself would leave it torn if the app died mid-write. The
+                // copy is written from the file as mapped, not cloned: the new file's pages are then
+                // in the page cache when it's opened again (a clone starts cold, and reopening a
+                // 500-page book read its page tree from disk: 40 ms more).
+                let src_path = if in_place { path.to_path_buf() } else { base.path.clone().ok_or_else(|| Error::new(ErrorKind::Io, "the input has no file to copy"))? };
+                if !same_start(&src_path, base.data()) {
+                    return Err(Error::new(ErrorKind::Io, format!("{} changed on disk since it was opened", src_path.display())));
                 }
-            }
-            report.mode = "incremental".into();
-            report.bytes = f.metadata().map_err(io)?.len();
-            return Ok(report);
-        }
-        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "out.pdf".into());
-        let tmp = dir.join(format!(".{name}.{}-{}.tmp", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-        let res = (|| -> Result<()> {
-            if incremental {
-                // A copy of the original (copy_file_range: no bytes through this process), then the update.
-                let src_path = self.sources[0].path.clone().ok_or_else(|| Error::new(ErrorKind::Io, "the input has no file to copy"))?;
-                std::fs::copy(&src_path, &tmp).map_err(io)?;
-                let len = self.sources[0].data().len() as u64;
-                let mut f = std::fs::OpenOptions::new().append(true).open(&tmp).map_err(io)?;
+                let mut f = std::fs::File::create(&tmp).map_err(io)?;
+                f.write_all(base.data()).map_err(io)?;
                 self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report)?;
-                f.sync_all().map_err(io)?;
+                let end = f.metadata().map_err(io)?.len();
                 report.mode = "incremental".into();
+                if end == len && in_place {
+                    // Nothing changed: the file stays as it is.
+                    return Ok(false);
+                }
+                f.sync_all().map_err(io)?;
+                (end > len).then_some(len)
             } else {
                 let mut f = std::fs::File::create(&tmp).map_err(io)?;
                 self.write_full(std::io::BufWriter::with_capacity(1 << 20, &mut f), o, &mut report)?;
                 f.sync_all().map_err(io)?;
                 report.mode = "rewrite".into();
-            }
-            if let Ok(meta) = std::fs::metadata(path) {
-                let _ = std::fs::set_permissions(&tmp, meta.permissions());
-            }
-            std::fs::rename(&tmp, path).map_err(io)
+                None
+            };
+            self.check_written(&tmp, base_len, o.encrypt.as_ref().map(|e| e.user_password.as_str()))?;
+            super::durable::replace(&tmp, path).map_err(io)?;
+            Ok(true)
         })();
-        if let Err(e) = res {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e);
+        match res {
+            Ok(true) => {}
+            Ok(false) => {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                // The writer's own errors don't name the file.
+                let shown = path.display().to_string();
+                return Err(if e.message.contains(&shown) { e } else { Error::new(e.kind, format!("{shown}: {}", e.message)) });
+            }
         }
         report.bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         Ok(report)
+    }
+
+    /// Read back what a save wrote, before it replaces anything: the cross-reference data parses
+    /// (an update's is the one at the end), and it gives the pages this document has.
+    fn check_written(&self, file: &Path, appended_to: Option<u64>, password: Option<&str>) -> Result<()> {
+        let bad = |why: String| Error::new(ErrorKind::Io, format!("not saved: the written file {why}"));
+        let bytes = crate::util::Bytes::open(file)?;
+        let pages = (self.st.root.is_none() && !self.sources.is_empty()).then(|| self.page_count());
+        let last = Source::check(Arc::new(bytes), password, pages).map_err(bad)?;
+        if appended_to.is_some_and(|len| last < len) {
+            return Err(bad("ends without the update's cross-reference data".into()));
+        }
+        Ok(())
     }
 
     /// Write to any sink (stdout, memory, a counting sink for --dry-run).

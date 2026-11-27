@@ -17,6 +17,7 @@ pub mod content;
 pub mod crop;
 pub mod forms;
 pub(crate) mod images;
+pub mod journal;
 pub mod ops;
 pub mod outline;
 mod pages;
@@ -48,14 +49,14 @@ use reader_core::Result;
 use std::sync::Arc;
 
 /// One output page: page `page` (0-based) of source `source`, rotated by `rotate` degrees more.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Pick {
     pub source: usize,
     pub page: usize,
     pub rotate: i32,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub enum OutlineMode {
     /// Keep each source's outline entries that point at kept pages (and their parents).
     #[default]
@@ -66,7 +67,7 @@ pub enum OutlineMode {
     None,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct AssembleOptions {
     pub outline: OutlineMode,
     /// Carry form fields whose widgets are on kept pages.

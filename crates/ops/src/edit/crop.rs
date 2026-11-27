@@ -13,7 +13,7 @@ use kurbo::Affine;
 use reader_core::{CancelToken, Document, RenderRequest, Result};
 
 /// How content meets its new paper.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Fit {
     /// Scaled up or down to the paper, centred.
     Scale,

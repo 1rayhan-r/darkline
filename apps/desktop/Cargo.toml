@@ -33,6 +33,10 @@ serde_json = "1"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Local time for the "Saved 14:32" receipt (src/recovery.rs).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time"] }
+
 # The executable's icon and name (build.rs), as Hex embeds its own.
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"

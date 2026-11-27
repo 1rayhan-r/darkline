@@ -3520,6 +3520,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
+ "windows-sys 0.61.2",
  "zbus",
 ]
 
@@ -3564,6 +3565,7 @@ dependencies = [
  "hayro-interpret",
  "jpeg-encoder",
  "kurbo 0.13.1",
+ "libc",
  "md-5",
  "memmap2",
  "pdfium-render",
