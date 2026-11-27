@@ -48,7 +48,7 @@ pub(crate) const MAX_CALLS: u64 = 500_000;
 
 /// Run an interpretation that may stop early (see `Guard`). A stop leaves the thread's render
 /// cache in an unknown state, so it is dropped.
-fn guarded(b: &HayroBackend, f: impl FnOnce()) -> bool {
+pub(super) fn guarded(b: &HayroBackend, f: impl FnOnce()) -> bool {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(()) => true,
         Err(payload) if payload.is::<StopRender>() => {
@@ -72,7 +72,7 @@ thread_local! {
     static CACHES: RefCell<Vec<Slot>> = const { RefCell::new(Vec::new()) };
 }
 
-fn with_cache<R>(b: &HayroBackend, f: impl for<'q> FnOnce(&'q Pdf, &RenderCache<'q>) -> R) -> R {
+pub(super) fn with_cache<R>(b: &HayroBackend, f: impl for<'q> FnOnce(&'q Pdf, &RenderCache<'q>) -> R) -> R {
     CACHES.with(|c| {
         let mut slots = c.borrow_mut();
         // Forget documents nobody else holds any more, and stale caches.
