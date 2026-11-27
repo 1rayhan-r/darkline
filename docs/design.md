@@ -59,9 +59,29 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
 - **Toolbar** (the frame's first 40 pt; empty space drags the window): at the leading end the
   outline toggle (when the document has one) and the page, `12 / 340`, which turns into a
   go-to-page field when clicked; at the trailing end zoom out, the zoom (`100%`, a menu of
-  Fit Width, Fit Page and 50–400%), zoom in, and Find. With no tab open there is no toolbar. Ghost icon buttons, muted
-  until hovered, as OpenCode's titlebar buttons. Fit Width and Fit Page live in the zoom's menu
-  and the View menu rather than as two more buttons.
+  Fit Width, Fit Page and 50–400%), zoom in, then Markup, Tools and Find. With no tab open there
+  is no toolbar. Ghost icon buttons, muted until hovered, as OpenCode's titlebar buttons. Fit
+  Width and Fit Page live in the zoom's menu and the View menu rather than as two more buttons.
+- **Tooltips:** every button's `help` and shortcut draw as rune-kit's compact tooltip
+  (`TooltipStyle::help_look`, set once in the view, as OpenCode does): its name and the keycaps,
+  after 0.6 s, on macOS too instead of AppKit's later plain one.
+- **Tools row.** Tools (`grid-plus`, ⌥⌘T, View ▸ Tools, the macOS Show Toolbar chord) opens a
+  second 40 pt row under the toolbar, as Markup does, of the most-used document commands, icons
+  only, each with its name and shortcut as a tooltip: Rotate Left and Right | Insert from File,
+  Extract Pages | Stamp, Number Pages | Reduce File Size, Encrypt. Delete and reordering stay in
+  the thumbnails (⌫, drag), and Properties in File, as rarer and less safe from a toolbar.
+  - **One extra row at a time:** while markup mode is on its row takes this one's place, and
+    gives it back when it closes; Tools from markup mode goes straight to the tools.
+  - **One table:** a tool is a `menu.rs` entry with a tool id and icon (`Entry::tool`), so it runs,
+    names and greys out exactly as its menu item does; the row adds no logic. It shows an
+    ordered list of ids, `tools::DEFAULT` (`|` between groups) unless the session holds the
+    user's own (`tool_ids`): a later Customize… only edits and saves that list. Print and Sign
+    join as entries with tool ids and an id in `DEFAULT`.
+  - **Narrow windows:** what doesn't fit the frame's width goes into ⋯ at the row's end, worked
+    out from the buttons' known widths, no layout read back.
+  - **Remembered:** whether the tools row and markup mode are on is saved with the session and
+    read with it before the window exists (no extra file read); the first page renders for the
+    shorter viewer.
 - **Buttons don't take focus from a click**, as on macOS: every button in the chrome (the
   toolbar's, the find card's, the markup row's, `+`) is built with
   `preserve_focus_on_press(true)`, so after a click Space still pages and pans and a field
@@ -109,8 +129,13 @@ keeps reading the default: nothing about editing shows until it's asked for.
   Redact; two shapes need no popover of their own), the colour, then Undo and Redo at its end.
   The button again, or Esc with no tool in use, closes it. Over the pages, the text tools keep
   the text cursor, the drawing tools (Note, Ink, Rectangle, Arrow, Redact) show
-  `Cursor::Crosshair`, and Select the arrow. The row belongs to the frame, so if the mode survives a restart, `chrome::viewport_in`
-  must count it.
+  `Cursor::Crosshair`, and Select the arrow. The mode survives a restart (the session), and
+  `chrome::viewport_in` counts its row.
+- **Sign** belongs in the markup row: placing a signature is a click on the page, which markup
+  mode handles, as Preview keeps Signature in its markup toolbar. Fill & sign is the most-used
+  signing task, so the tools row and Edit ▸ Sign… reach it too: one entry (tool id `sign`,
+  the markup row's pen icon) whose action turns markup mode on and opens the signature pop-up
+  under the markup row's Sign button, so signing always happens in one place.
 - **Colours.** Annotations sit on paper, so they take the theme's light scales in both modes:
   yellow `solaris`, green `apple`, blue `blue`, purple `lilac`, red `ember`, black `ink`. Highlights
   are step 9 at 40% (as search hits), underline, strike-through, ink and shapes step 11, opaque;
@@ -255,6 +280,11 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
   the pointer every frame while a pop-up request is pending, so on Linux an item highlights but
   a click never picks it; the keyboard works (`docs/rune-gaps.md` 20 on `linux` has the cause and
   a one-line patch).
+- **Icons the tools row borrows:** a counter-clockwise rotate (the row mirrors the clockwise one),
+  a stamp (`outline-text` stands in), page numbers (`bullet-list`), insert pages (`folder-add-left`)
+  and a tools glyph (`grid-plus`).
+- **Overflow in `Toolbar`.** rune-kit's `Toolbar` clips; the tools row works out its own ⋯. A
+  toolbar that moves what doesn't fit into a ⋯ menu would do it for every app.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
 - **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
   `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.

@@ -77,6 +77,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     match &e.key {
         Key::Command(c) => match c {
             ',' => crate::settings::open(s, tx),
+            't' if e.mods.alt => crate::tools::toggle(s),
             'o' | 't' => open_dialog(tx),
             'z' if e.mods.shift => crate::edit::redo(s),
             'z' => crate::edit::undo(s),

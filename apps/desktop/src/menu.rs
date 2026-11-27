@@ -2,11 +2,14 @@
 //! none) the pop-up behind the titlebar's menu button (`chrome::tab_bar`), as OpenCode does. Both
 //! are built from one table (`entries`). Menu-bar items are `keys_first`, so text fields and
 //! `keys::on_key` keep their keys and an item runs only when it's picked. On macOS Rune adds the
-//! standard Edit and Window items; the pop-up carries its own Edit basics and Quit.
+//! standard Edit and Window items; the pop-up carries its own Edit basics and Quit. An entry with
+//! a tool id and icon can also stand in the tools row (`tools.rs`).
 
 use crate::app::App;
 use crate::tab::Fit;
-use rune::{MenuItem, PopupItem, PopupMenu, Tx};
+use rune::{Icon, MenuItem, PopupItem, PopupMenu, Tx};
+use rune_theme_opencode::icons as ic;
+use std::sync::OnceLock;
 
 /// One command, or a separator (no action), in one of the menus.
 pub struct Entry {
@@ -20,24 +23,56 @@ pub struct Entry {
     popup_only: bool,
     /// macOS: in the app menu (after About) instead of `menu`, which places it in the pop-up.
     app_menu: bool,
+    /// Its id and icon in the tools row (`tools::DEFAULT`, and later the user's own list).
+    pub tool: Option<(&'static str, &'static Icon)>,
+    /// Whether it can run now; always when unset.
+    enabled: Option<fn(&App) -> bool>,
 }
 
 /// The menus in the order the pop-up shows them.
 const MENUS: [&str; 4] = ["File", "Edit", "View", "Window"];
 
 fn item(menu: &'static str, title: &'static str, keys: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
-    Entry { menu, title, keys: Some(keys), action: Some(action), after_standard: false, popup_only: false, app_menu: false }
+    Entry { keys: Some(keys), ..plain(menu, title, action) }
 }
 
 fn plain(menu: &'static str, title: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
-    Entry { menu, title, keys: None, action: Some(action), after_standard: false, popup_only: false, app_menu: false }
+    Entry { menu, title, keys: None, action: Some(action), after_standard: false, popup_only: false, app_menu: false, tool: None, enabled: None }
 }
 
 fn separator(menu: &'static str) -> Entry {
-    Entry { menu, title: "", keys: None, action: None, after_standard: false, popup_only: false, app_menu: false }
+    Entry { action: None, ..plain(menu, "", |_, _| {}) }
+}
+
+fn has_document(s: &App) -> bool {
+    s.tab().is_some_and(|t| t.doc.is_some())
 }
 
 impl Entry {
+    /// A tool for the tools row: it acts on the open document, so it waits for one.
+    fn tool(self, id: &'static str, icon: &'static Icon) -> Self {
+        Self { tool: Some((id, icon)), enabled: Some(has_document), ..self }
+    }
+    pub fn title(&self) -> &'static str {
+        self.title
+    }
+    /// The title as a tooltip says it, without the menu's ellipsis.
+    pub fn name(&self) -> &'static str {
+        self.title.trim_end_matches('…')
+    }
+    pub fn keys(&self) -> Option<&'static str> {
+        self.keys
+    }
+    pub fn is_enabled(&self, s: &App) -> bool {
+        self.enabled.is_none_or(|f| f(s))
+    }
+    pub fn run(&self, s: &mut App, tx: &mut Tx) {
+        if let Some(action) = self.action
+            && self.is_enabled(s)
+        {
+            action(s, tx);
+        }
+    }
     fn after_standard(self) -> Self {
         Self { after_standard: true, ..self }
     }
@@ -56,7 +91,13 @@ fn step_tab(s: &mut App, by: usize) {
     }
 }
 
-pub fn entries() -> Vec<Entry> {
+/// Every command, built once.
+pub fn entries() -> &'static [Entry] {
+    static ENTRIES: OnceLock<Vec<Entry>> = OnceLock::new();
+    ENTRIES.get_or_init(table)
+}
+
+fn table() -> Vec<Entry> {
     vec![
         item("File", "Open…", "mod+o", |_, tx| crate::keys::open_dialog(tx)),
         item("File", "Close Tab", "mod+w", |s, _| {
@@ -70,10 +111,10 @@ pub fn entries() -> Vec<Entry> {
         }),
         item("File", "Save As…", "mod+shift+s", crate::edit::save_as_dialog),
         separator("File"),
-        plain("File", "Reduce File Size…", |s, tx| crate::edit::document::pick(s, "reduce", tx)),
-        plain("File", "Encrypt…", |s, tx| crate::edit::document::pick(s, "encrypt", tx)),
+        plain("File", "Reduce File Size…", |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &ic::COLLAPSE),
+        plain("File", "Encrypt…", |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
         separator("File"),
-        plain("File", "Properties…", |s, tx| crate::edit::document::pick(s, "properties", tx)),
+        plain("File", "Properties…", |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
         separator("File").popup_only(),
         item("File", "Settings…", "mod+comma", crate::settings::open).app_menu(),
         separator("File").app_menu(),
@@ -84,16 +125,16 @@ pub fn entries() -> Vec<Entry> {
         item("Edit", "Copy", "mod+c", |s, _| s.copy()).popup_only(),
         item("Edit", "Select All", "mod+a", |s, _| s.select_all()).popup_only(),
         separator("Edit").after_standard(),
-        item("Edit", "Rotate Left", "mod+l", |s, _| crate::edit::rotate(s, -90)).after_standard(),
-        item("Edit", "Rotate Right", "mod+r", |s, _| crate::edit::rotate(s, 90)).after_standard(),
+        item("Edit", "Rotate Left", "mod+l", |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
+        item("Edit", "Rotate Right", "mod+r", |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
         plain("Edit", "Duplicate Pages", |s, _| crate::edit::duplicate(s)).after_standard(),
         plain("Edit", "Delete Pages", |s, _| crate::edit::delete(s)).after_standard(),
         plain("Edit", "Insert Blank Page", |s, _| crate::edit::insert_blank(s)).after_standard(),
-        plain("Edit", "Insert from File…", crate::edit::insert_dialog).after_standard(),
-        plain("Edit", "Extract Pages…", crate::edit::extract_dialog).after_standard(),
+        plain("Edit", "Insert from File…", crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
+        plain("Edit", "Extract Pages…", crate::edit::extract_dialog).after_standard().tool("extract", &ic::OUTLINE_SQUARE_ARROW),
         separator("Edit").after_standard(),
-        plain("Edit", "Stamp…", |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard(),
-        plain("Edit", "Number Pages…", |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard(),
+        plain("Edit", "Stamp…", |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &ic::OUTLINE_TEXT),
+        plain("Edit", "Number Pages…", |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &ic::BULLET_LIST),
         separator("Edit").after_standard(),
         item("Edit", "Find…", "mod+f", crate::keys::open_search).after_standard(),
         item("Edit", "Find Next", "mod+g", |s, _| s.next_hit(true)).after_standard(),
@@ -109,6 +150,7 @@ pub fn entries() -> Vec<Entry> {
         item("View", "Pages", "mod+alt+2", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
         item("View", "Outline", "mod+alt+3", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
         item("View", "Markup", "mod+shift+a", |s, _| crate::edit::markup::toggle(s)),
+        item("View", "Tools", "mod+alt+t", |s, _| crate::tools::toggle(s)),
         separator("Window"),
         item("Window", "Show Next Tab", "ctrl+tab", |s, _| step_tab(s, 1)),
         item("Window", "Show Previous Tab", "ctrl+shift+tab", |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
@@ -122,7 +164,7 @@ fn shortcut(keys: &str) -> rune::Shortcut {
 /// The macOS menu bar.
 pub fn items() -> Vec<MenuItem<App>> {
     entries()
-        .into_iter()
+        .iter()
         .filter(|e| !e.popup_only)
         .map(|e| {
             let mut m = match (e.action, e.app_menu) {
@@ -143,14 +185,14 @@ pub fn items() -> Vec<MenuItem<App>> {
 }
 
 /// The titlebar button's pop-up off macOS: the same commands, one submenu per menu. An item's
-/// id is its place in `entries`, for `pick`.
-pub fn popup() -> PopupMenu {
+/// id is its place in `entries`, for `pick`; what can't run now is greyed.
+pub fn popup(s: &App) -> PopupMenu {
     let all = entries();
     MENUS.iter().fold(PopupMenu::new(), |menu, name| {
         let sub = all.iter().enumerate().filter(|(_, e)| e.menu == *name && !(e.app_menu && e.action.is_none())).fold(PopupMenu::new(), |sub, (i, e)| match e.action {
             None => sub.separator(),
             Some(_) => {
-                let item = PopupItem::new(i.to_string(), e.title);
+                let item = PopupItem::new(i.to_string(), e.title).enabled(e.is_enabled(s));
                 sub.item(match e.keys {
                     Some(keys) => item.key_equivalent(shortcut(keys)),
                     None => item,
@@ -163,9 +205,14 @@ pub fn popup() -> PopupMenu {
 
 /// An item picked from `popup`.
 pub fn pick(s: &mut App, id: &str, tx: &mut Tx) {
-    if let Some(action) = id.parse::<usize>().ok().and_then(|i| entries().get(i).and_then(|e| e.action)) {
-        action(s, tx);
+    if let Some(e) = id.parse::<usize>().ok().and_then(|i| entries().get(i)) {
+        e.run(s, tx);
     }
+}
+
+/// The entry standing for a tool id.
+pub fn tool(id: &str) -> Option<&'static Entry> {
+    entries().iter().find(|e| e.tool.is_some_and(|(t, _)| t == id))
 }
 
 #[cfg(test)]
@@ -176,7 +223,18 @@ mod tests {
     fn every_item_has_its_shortcut() {
         // `shortcut` panics on a chord Rune can't parse.
         assert!(items().len() > 10);
-        let _ = popup();
+        let _ = popup(&crate::app::init());
+    }
+
+    #[test]
+    fn the_tools_rows_ids_name_entries_once() {
+        let ids: Vec<&str> = entries().iter().filter_map(|e| e.tool.map(|(id, _)| id)).collect();
+        for (i, id) in ids.iter().enumerate() {
+            assert!(!ids[..i].contains(id), "tool id {id} twice");
+        }
+        for id in crate::tools::DEFAULT.iter().filter(|id| **id != crate::tools::SEP) {
+            assert!(tool(id).is_some(), "the default row names {id}, which no entry has");
+        }
     }
 
     #[test]

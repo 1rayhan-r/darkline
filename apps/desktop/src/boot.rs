@@ -31,6 +31,10 @@ pub struct Boot {
     pub active: usize,
     pub sidebar: bool,
     pub recent: Vec<PathBuf>,
+    /// The rows under the toolbar, as the session left them.
+    pub tools: bool,
+    pub markup: bool,
+    pub tool_ids: Option<Vec<String>>,
 }
 
 static BOOT: OnceLock<Boot> = OnceLock::new();
@@ -52,8 +56,8 @@ pub fn set_waker(w: rune::Waker) {
 }
 
 /// The viewer's size before the first layout: the window as it opens, less the chrome.
-pub fn viewport_guess(sidebar: bool) -> [f32; 2] {
-    crate::chrome::viewport_in(crate::WINDOW, sidebar)
+pub fn viewport_guess(sidebar: bool, row: bool) -> [f32; 2] {
+    crate::chrome::viewport_in(crate::WINDOW, sidebar, row)
 }
 
 /// The display scale the first frame is planned for (Rune reports the real one on the first
@@ -76,6 +80,8 @@ pub fn start(session_on: bool) {
     let mut tabs: Vec<BootTab> = Vec::new();
     let mut active = 0;
     let mut sidebar = false;
+    // A row under the toolbar (the tools, or markup's) makes the pages 40 pt shorter.
+    let row = sess.as_ref().is_some_and(|s| s.tools || s.markup);
     let mut next = 1u64;
     if let Some(s) = &sess {
         sidebar = s.sidebar;
@@ -105,10 +111,10 @@ pub fn start(session_on: bool) {
     let (tx, rx) = channel();
     if let Some(t) = tabs.get_mut(active) {
         t.started = true;
-        open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport_guess(sidebar), SCALE_GUESS)), renderer.clone(), tx.clone());
+        open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport_guess(sidebar, row), SCALE_GUESS)), renderer.clone(), tx.clone());
     }
-    let recent = sess.map(|s| s.recent).unwrap_or_default();
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent });
+    let (recent, tools, markup, tool_ids) = sess.map(|s| (s.recent, s.tools, s.markup, s.tool_ids)).unwrap_or_default();
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders
