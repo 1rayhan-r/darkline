@@ -144,6 +144,12 @@ pub fn sync(s: &mut App) -> bool {
             let near = l.range(tab.scroll[1] - vh, tab.scroll[1] + vh * 2.0);
             let on = l.range(tab.scroll[1], tab.scroll[1] + vh);
             g.want(&doc, on.clone().chain(near.filter(|i| !on.contains(i))), rs);
+            if s.headless && !s.bench {
+                // A snapshot plans once: know which pages the GPU can't draw (no display list)
+                // before planning, so they get CPU tiles.
+                g.wait_idle(std::time::Duration::from_secs(20));
+                g.take_landed();
+            }
             plan_with(&doc, l, tab.scroll, [vw, vh], scale, &|i| g.draws(id, i))
         }
         None => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
@@ -153,10 +159,6 @@ pub fn sync(s: &mut App) -> bool {
     if s.headless && !s.bench {
         // A snapshot shows finished pages: wait for this view's work.
         s.renderer.wait_idle(std::time::Duration::from_secs(20));
-        if let Some(g) = &s.gpu {
-            g.wait_idle(std::time::Duration::from_secs(20));
-            g.take_landed();
-        }
     }
 
     // Pixels for what has landed and is on screen now: tiles inside the view, and a page's
