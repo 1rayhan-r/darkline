@@ -67,8 +67,12 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
   after 0.6 s, on macOS too instead of AppKit's later plain one.
 - **Tools row.** Tools (`grid-plus`, ⌥⌘T, View ▸ Tools, the macOS Show Toolbar chord) opens a
   second 40 pt row under the toolbar, as Markup does, of the most-used document commands, icons
-  only, each with its name and shortcut as a tooltip: Rotate Left and Right | Insert from File,
-  Extract Pages | Sign, Stamp, Number Pages | Reduce File Size, Encrypt. Delete and reordering
+  only, each with its name and shortcut as a tooltip: Rotate Left and Right, Crop | Insert from
+  File, Extract Pages | Sign, Stamp, Number Pages | Reduce File Size, Encrypt. Crop (`crop`, ⌘K)
+  joins the first group once the `crop` branch merges: it changes the page's geometry, as the
+  rotations do, and is as common. Back and Forward, Add Bookmark and Generate Outline have tool
+  ids but stay out of the default, in the customiser's grid: Back and Forward are keys and links
+  first, and bookmarks belong to the outline panel; the row stays lean and is the user's to grow. Delete and reordering
   stay in the thumbnails (⌫, drag), Properties in File and Add Image in Edit (and a drop), as
   rarer or less safe from a toolbar; any entry with a tool id can join the row later.
   - **One extra row at a time:** while markup mode is on its row takes this one's place, and
@@ -297,16 +301,17 @@ them is a zoom, not a mode switch.
 
 The native menu bar on macOS, every item `keys_first`, so the window's keys and fields keep
 their chords and the menus only name them. Rune has no menu bar on Windows and Linux; there, as
-OpenCode does, a menu button (≡) at the titlebar's leading edge opens File, Edit, View and Window
-as one pop-up with submenus, built from the same table as the menu bar (`menu::entries`), plus
+OpenCode does, a menu button (≡) at the titlebar's leading edge opens File, Edit, View, Bookmarks
+and Window as one pop-up with submenus, built from the same table as the menu bar (`menu::entries`), plus
 the Edit basics and Quit (Exit on Windows) that macOS gets from Rune and its app menu. Nothing
 has to be crammed into a context menu to be reachable.
 
 | Menu | Items |
 |---|---|
 | File | Open… ⌘O, Close Tab ⌘W, Save as PDF…, Print… ⌘P (the system's print panel; `docs/decisions.md`, Printing) |
-| Edit | Rune's standard items (Undo … Select All), then Find ⌘F, Find Next ⌘G, Find Previous ⇧⌘G |
-| View | Zoom In ⌘+, Zoom Out ⌘−, Fit Width ⌘0, Fit Page ⌥⌘0, Go to Page… ⌥⌘G, Show Outline ⌘\ |
+| Edit | Rune's standard items (Undo … Select All), then Find ⌘F, Find Next ⌘G, Find Previous ⇧⌘G; Crop… ⌘K, Page Size… (`crop` branch) |
+| View | Zoom In ⌘+, Zoom Out ⌘−, Fit Width ⌘0, Fit Page ⌥⌘0, Go to Page… ⌥⌘G, Back ⌘[, Forward ⌘] (⌥← and ⌥→ off macOS, as browsers there), Show Outline ⌘\ |
+| Bookmarks | Add Bookmark ⌘D, Rename Bookmark, Delete Bookmark, Set Bookmark to Current View; Indent Bookmark, Outdent Bookmark; Generate Outline, Use Generated Outline, Discard Generated Outline (`outline` branch; between View and Window) |
 | Window | Rune's standard items, then Next Tab ⌃Tab, Previous Tab ⌃⇧Tab |
 
 Context menus are `Tx::popup_menu`: native on macOS and Windows; on Linux Rune hands the
