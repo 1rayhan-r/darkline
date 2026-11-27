@@ -24,8 +24,20 @@ pub fn rect(r: &Rect) -> [f32; 4] {
 
 pub fn print_json<T: Serialize>(v: &T) -> Result<(), Fail> {
     let mut out = std::io::stdout().lock();
-    serde_json::to_writer(&mut out, v).map_err(|e| Fail::io(e.to_string()))?;
-    writeln!(out).map_err(|e| Fail::io(e.to_string()))
+    serde_json::to_writer(&mut out, v).map_err(|e| Fail::write(e.into()))?;
+    writeln!(out).map_err(Fail::write)
+}
+
+#[derive(Serialize)]
+struct ErrorDoc<'a> {
+    schema: String,
+    error: ErrorBody<'a>,
+}
+
+#[derive(Serialize)]
+struct ErrorBody<'a> {
+    code: &'a str,
+    message: &'a str,
 }
 
 pub struct Fail {
@@ -38,17 +50,25 @@ impl Fail {
     pub fn io(message: impl Into<String>) -> Self {
         Self { code: "io", message: message.into(), exit: 3 }
     }
+    /// A failed write to stdout. A reader that went away (`| head`) is not an error.
+    pub fn write(e: std::io::Error) -> Self {
+        if e.kind() == std::io::ErrorKind::BrokenPipe {
+            Self { code: "broken_pipe", message: String::new(), exit: 0 }
+        } else {
+            Self::io(e.to_string())
+        }
+    }
     pub fn usage(message: impl Into<String>) -> Self {
         Self { code: "invalid_argument", message: message.into(), exit: 2 }
     }
 
     pub fn report(self, json: bool) -> ExitCode {
+        if self.code == "broken_pipe" {
+            return ExitCode::SUCCESS;
+        }
         if json {
-            let v = serde_json::json!({
-                "schema": schema("error"),
-                "error": { "code": self.code, "message": self.message },
-            });
-            eprintln!("{v}");
+            let v = ErrorDoc { schema: schema("error"), error: ErrorBody { code: self.code, message: &self.message } };
+            eprintln!("{}", serde_json::to_string(&v).unwrap_or_default());
         } else {
             eprintln!("error[{}]: {}", self.code, self.message);
         }

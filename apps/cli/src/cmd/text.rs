@@ -90,9 +90,9 @@ pub fn run(a: &TextArgs) -> Result<(), Fail> {
             print_json(&page_json(&tp, a.detail))?;
         } else {
             if i > 0 {
-                out.write_all(b"\x0c").map_err(|e| Fail::io(e.to_string()))?;
+                out.write_all(b"\x0c").map_err(Fail::write)?;
             }
-            writeln!(out, "{}", tp.text()).map_err(|e| Fail::io(e.to_string()))?;
+            writeln!(out, "{}", tp.text()).map_err(Fail::write)?;
         }
     }
     Ok(())
