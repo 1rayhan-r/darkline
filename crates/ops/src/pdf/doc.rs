@@ -617,7 +617,8 @@ impl EditDoc {
         let recompressed = std::sync::atomic::AtomicUsize::new(0);
         let mut since_release = 0usize;
         // Batch size adapts to how much stream data a batch copies (decrypted, recompressed).
-        let mut per = 512usize;
+        let copies = o.compress.is_some() || crypt.is_some() || base.is_some_and(|b| b.trailer.encrypted);
+        let mut per = if copies { 32usize } else { 512 };
         while !m.queue.is_empty() {
             let batch: Vec<Ref> = m.queue.drain(..m.queue.len().min(per)).collect();
             let nums: Vec<u32> = batch.iter().map(|r| m.map[r]).collect();
@@ -660,7 +661,7 @@ impl EditDoc {
                 })
                 .collect();
             let copied: usize = prepared.iter().map(|p| if let Prepared::Stream(_, Cow::Owned(v), _) = p { v.len() } else { 0 }).sum();
-            per = if copied > 32 << 20 { (per / 2).max(16) } else { (per * 2).min(512) };
+            per = if copied > 16 << 20 { (per / 2).max(8) } else { (per * 2).min(512) };
             for (r, p) in batch.into_iter().zip(prepared) {
                 let num = m.map[&r];
                 written += 1;
@@ -685,7 +686,7 @@ impl EditDoc {
                     }
                 }
             }
-            if since_release > 64 << 20 {
+            if since_release > 32 << 20 {
                 since_release = 0;
                 for s in &self.sources {
                     s.release_all();
