@@ -390,7 +390,8 @@ fn agent_surface() {
     assert_eq!(lines[1]["exit"], 2);
     assert_eq!(lines[1]["error"]["error"]["code"], "page_out_of_range");
     assert_eq!(lines[2]["id"], 7);
-    assert_eq!(lines[2]["records"][0]["hit_count"], 3);
+    // "page" on pages 1 and 2, and both lines of the rotated page 3.
+    assert_eq!(lines[2]["records"][0]["hit_count"], 4);
     // MCP: initialize, list tools, call one.
     let msgs = format!(
         "{}\n{}\n{}\n{}\n",

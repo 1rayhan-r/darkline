@@ -149,6 +149,11 @@ impl TextPage {
                 continue;
             }
             let dir = g.quad.direction();
+            // The first glyph sets the direction: on a rotated page text runs down or up the
+            // page, and starting from left-to-right split its first glyph off.
+            if last.is_none() {
+                cur_dir = dir;
+            }
             let mut parts = split_quad(&g.quad, chars.len());
             // A right-to-left ligature's characters run from its right edge.
             if chars.len() > 1 && is_rtl(chars[0]) {

@@ -1,6 +1,6 @@
 {
   "file": "fixture.pdf",
-  "hit_count": 3,
+  "hit_count": 4,
   "hits": [
     {
       "after": " two",
@@ -31,8 +31,22 @@
       "text": "Page"
     },
     {
+      "after": " three Rotated page",
+      "before": "",
+      "page": 3,
+      "rects": [
+        [
+          696.04,
+          72.0,
+          715.84,
+          114.03
+        ]
+      ],
+      "text": "Page"
+    },
+    {
       "after": "",
-      "before": "P age three Rotated ",
+      "before": "Page three Rotated ",
       "page": 3,
       "rects": [
         [
