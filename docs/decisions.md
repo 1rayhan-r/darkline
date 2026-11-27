@@ -660,6 +660,11 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
   fast enough (a journal is the operations, not the document; added images are the big part).
   Saving deletes it, Don't Save deletes it, and undoing back to the saved state deletes it. Folder
   0700, files 0600: a journal holds what was typed.
+- **Encrypted documents aren't journaled** (`journal::allowed`; `Journal::of` refuses them): form
+  values, text edits and notes there may be secrets, and a journal would keep them in clear on
+  disk. Until journals are encrypted themselves (deferred), their unsaved edits live only in
+  memory, as before. A document with pages from an encrypted file counts as one. Once saved
+  decrypted (Remove Password), it's journaled again.
 - **After a crash or a kill**, once the first page is on screen (the only startup cost: one
   directory listing, on that thread), journals whose process is gone are offered back in a
   dialog: per document, how many changes and when, Restore or Discard. Each found journal is moved
@@ -675,8 +680,10 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
   ext4), after checking the file on disk is still the one opened (length, first and last 64 KiB).
   Rewrites go to a temporary file beside the original as before. Either way the new file is
   synced (`F_FULLFSYNC` on macOS, which `File::sync_all` is), read back before anything is
-  replaced (its cross-reference data parses, an update's is the one at the end, and it has the
-  document's pages), takes the original's permissions and extended attributes (Finder tags), is
+  replaced (`Source::check`: it ends with `%%EOF`, its cross-reference chain parses from the
+  last `startxref` through every `/Prev`, an update's section is the last, the trailer's
+  `/Root` is the catalog in use, `/Pages` resolves to a page tree node, and its `/Count` is the
+  document's page count; the pages are walked only when the count disagrees), takes the original's permissions and extended attributes (Finder tags), is
   renamed over it, and the folder is synced. Redaction saves and Compress's copy go through the
   same replace. A failure leaves the original as it was and the journal kept, and says so (below). Temporary files a killed
   save left are removed at the next save of that file.
@@ -702,10 +709,8 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
   there was room.
 - **Cost:** launch unchanged (15 interleaved launches on the M5: first page committed 65.1 ms on
   `main`, 64.2 ms here; the journal scan comes after it). A save in place costs a copy and a read
-  back that `main` didn't pay: `rotate --in-place` on the M5 went from about 22 to 31 ms on a
-  2 MB paper and 24 to 30 ms on the 39 MB map (the clone is free), and from about 30 to 90-160 ms
-  on a 500-page book (the read-back walks every page); on ext4 from about 10 to 20-30 ms for 18-39
-  MB files. The app no longer opens the saved file a second time to count its pages.
+  back that `main` didn't pay; READBACK_NUMBERS The app no longer opens the saved file a second
+  time to count its pages.
 
 ## Naming
 

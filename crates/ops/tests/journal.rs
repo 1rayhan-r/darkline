@@ -125,6 +125,37 @@ fn binary_data_survives_the_journal() {
 }
 
 #[test]
+fn an_encrypted_document_is_never_journaled() {
+    let w = dir("encrypted");
+    let path = w.join("locked.pdf");
+    let d = open(&{
+        let plain = w.join("plain.pdf");
+        std::fs::write(&plain, tiny("Secret")).unwrap();
+        plain
+    });
+    let o = SaveOptions { encrypt: Some(edit::EncryptOptions {
+            user_password: "pw".into(),
+            owner_password: "pw".into(),
+            method: edit::Method::Aes256,
+            print: true,
+            print_high_quality: true,
+            modify: true,
+            copy: true,
+            annotate: true,
+            fill_forms: true,
+            accessibility: true,
+            assemble: true,
+            encrypt_metadata: true,
+        }), ..Default::default() };
+    d.save(&path, false, &o).unwrap();
+    let mut d = edit::open(Arc::new(Bytes::open(&path).unwrap()), Some("pw"), Some(&path)).unwrap();
+    d.apply(Op::SetMetadata { changes: vec![("title".into(), Some("typed secret".into()))], clear: false, strip_xmp: false }).unwrap();
+    assert!(!journal::allowed(&d));
+    assert!(Journal::of(&d, 0).is_err());
+    let _ = std::fs::remove_dir_all(&w);
+}
+
+#[test]
 fn a_damaged_journal_is_refused() {
     let w = dir("damaged");
     let path = w.join("a.pdf");
@@ -175,6 +206,34 @@ fn a_save_onto_a_file_changed_on_disk_is_refused() {
     assert_eq!(std::fs::read(&path).unwrap(), other, "the file is left as it was");
     assert_eq!(std::fs::read_dir(&w).unwrap().count(), 1, "no temporary file is left");
     let _ = std::fs::remove_dir_all(&w);
+}
+
+/// The read-back a save does before it replaces the file: a whole file passes, an append torn
+/// anywhere or a rewrite cut short doesn't.
+#[test]
+fn torn_writes_fail_the_read_back() {
+    use reader_ops::pdf::Source;
+    let check = |b: &[u8], pages| Source::check(Arc::new(Bytes::Owned(b.to_vec())), None, pages);
+    let base = tiny("A");
+    let mut d = edit::open(Arc::new(Bytes::Owned(base.clone())), None, None).unwrap();
+    d.apply(Op::Rotate { pages: vec![0], degrees: 90, absolute: false }).unwrap();
+    let inc = d.to_bytes(&SaveOptions::default()).unwrap();
+    assert!(inc.len() > base.len() && inc.starts_with(&base));
+    assert!(check(&inc, Some(2)).unwrap() as usize > base.len());
+    assert!(check(&inc, Some(3)).is_err(), "a wrong page count fails");
+    for cut in (base.len() + 1..inc.len() - 1).step_by(7) {
+        let r = check(&inc[..cut], Some(2));
+        // Torn: either refused, or (cut before the new startxref) it reads as the old file, which
+        // the save tells apart by the offset of the last section.
+        // Refused, or (cut before the update's first object) the old file, which the save tells
+        // apart by the last section's offset.
+        assert!(!matches!(r, Ok(x) if x as usize >= base.len()), "cut at {cut} of {}: {r:?}", inc.len());
+    }
+    let full = d.to_bytes(&SaveOptions { mode: edit::SaveMode::Rewrite, ..Default::default() }).unwrap();
+    assert!(check(&full, Some(2)).is_ok());
+    for cut in (20..full.len() - 1).step_by(11) {
+        assert!(check(&full[..cut], Some(2)).is_err(), "a rewrite cut at {cut} of {} passed", full.len());
+    }
 }
 
 #[test]

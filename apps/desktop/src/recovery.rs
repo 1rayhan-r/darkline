@@ -167,7 +167,7 @@ fn mtime(path: &Path) -> i128 {
 pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
     // Nothing to do while reading (this runs every frame of a scroll).
     let r = &s.recovery;
-    if r.scanned && r.found_rx.is_none() && r.pending.is_empty() && r.tabs.is_empty() && s.tabs.iter().all(|t| t.edit.editor.is_none()) {
+    if r.scanned && r.found_rx.is_none() && r.pending.is_empty() && r.tabs.is_empty() && s.tabs.iter().all(|t| t.edit.editor.as_ref().is_none_or(|e| !journal::allowed(&e.doc))) {
         return false;
     }
     let Some(dir) = dir(s) else { return false };
@@ -195,6 +195,10 @@ pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
     r.tabs.retain(|id, _| s.tabs.iter().any(|t| t.id == *id && t.edit.editor.is_some()));
     for tab in &s.tabs {
         let Some(ed) = &tab.edit.editor else { continue };
+        // Never in clear: an encrypted document's edits aren't journaled (journal::allowed).
+        if !journal::allowed(&ed.doc) {
+            continue;
+        }
         let w = r.tabs.entry(tab.id).or_insert_with(|| Watch { written: 0, seen: 0, since: None, first: None, mtime: mtime(&tab.path) });
         let rev = ed.doc.revision();
         if rev == w.written {

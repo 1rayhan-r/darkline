@@ -63,8 +63,11 @@ fn main() {
                 }
             };
             doc.apply(op).expect("apply");
-            Journal::of(&doc, opened_at).unwrap().write(dir).expect("journal");
-            say(format!("journaled {}", doc.history().len()));
+            // An encrypted file's edits aren't journaled (until its first save writes it decrypted).
+            if journal::allowed(&doc) {
+                Journal::of(&doc, opened_at).unwrap().write(dir).expect("journal");
+                say(format!("journaled {}", doc.history().len()));
+            }
         }
         let mode = if next(2) == 0 { SaveMode::Incremental } else { SaveMode::Rewrite };
         say(format!("before {}", hash(file)));

@@ -550,14 +550,10 @@ impl EditDoc {
     fn check_written(&self, file: &Path, appended_to: Option<u64>, password: Option<&str>) -> Result<()> {
         let bad = |why: String| Error::new(ErrorKind::Io, format!("not saved: the written file {why}"));
         let bytes = crate::util::Bytes::open(file)?;
-        let src = Source::open(Arc::new(bytes), password, 0).map_err(|e| bad(format!("doesn't read back ({e})")))?;
-        match (src.trailer.startxref, appended_to) {
-            (None, _) => return Err(bad("has no cross-reference data that parses".into())),
-            (Some(x), Some(len)) if x < len => return Err(bad("ends without the update's cross-reference data".into())),
-            _ => {}
-        }
-        if self.st.root.is_none() && !self.sources.is_empty() && src.page_refs().len() != self.page_count() {
-            return Err(bad(format!("has {} pages instead of {}", src.page_refs().len(), self.page_count())));
+        let pages = (self.st.root.is_none() && !self.sources.is_empty()).then(|| self.page_count());
+        let last = Source::check(Arc::new(bytes), password, pages).map_err(bad)?;
+        if appended_to.is_some_and(|len| last < len) {
+            return Err(bad("ends without the update's cross-reference data".into()));
         }
         Ok(())
     }

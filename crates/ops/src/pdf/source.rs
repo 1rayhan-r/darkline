@@ -55,6 +55,57 @@ impl Source {
         Ok(s)
     }
 
+    /// Whether `bytes` (a file just written) read back whole, without walking the page tree: the
+    /// cross-reference chain parses from the last `startxref` through every `/Prev`, the last
+    /// trailer's `/Root` is the catalog in use, its `/Pages` resolves to a page tree node, and that
+    /// node's `/Count` is `pages` (only when it isn't are the pages walked and counted). It must end
+    /// with `%%EOF`: a torn append or a truncated rewrite fails. Returns the last section's offset.
+    pub fn check(bytes: Arc<Bytes>, password: Option<&str>, pages: Option<usize>) -> std::result::Result<u64, String> {
+        let data: PdfData = bytes.clone().into();
+        let pdf = Pdf::new_with_password(data, password.unwrap_or("")).map_err(|e| format!("doesn't read back ({e:?})"))?;
+        let b = bytes.as_ref().as_ref();
+        let decode = |n: u32, g: u16| pdf.xref().get::<Stream<'_>>(Self::oid(n, g)).and_then(|s| s.decoded().ok().map(|d| d.into_owned()));
+        if !b.trim_ascii_end().ends_with(b"%%EOF") {
+            return Err("doesn't end with %%EOF".into());
+        }
+        let last = parse::startxref(b).ok_or("ends without startxref")?;
+        let mut trailer = None;
+        let (mut next, mut seen) = (Some(last), std::collections::HashSet::new());
+        while let Some(off) = next {
+            if !seen.insert(off) || seen.len() > 10_000 {
+                return Err("has a cross-reference chain that loops".into());
+            }
+            let s = parse::section(b, off, &decode).ok_or_else(|| format!("has cross-reference data at {off} that doesn't parse"))?;
+            next = s.trailer.get(b"Prev").and_then(|p| p.as_f64()).map(|p| p as u64);
+            trailer.get_or_insert(s.trailer);
+        }
+        let trailer = trailer.ok_or("has no cross-reference data")?;
+        let rid = pdf.xref().root_id();
+        if trailer.get(b"Root").and_then(|r| r.as_ref()).is_none_or(|r| r.num != rid.obj_number) {
+            return Err("has a trailer whose /Root isn't the catalog in use".into());
+        }
+        let key = |id: ObjectIdentifier, k: &[u8]| pdf.xref().get::<HDict<'_>>(id).and_then(|d| d.get_raw::<Object<'_>>(k).map(|m| super::obj::maybe(&m, 0)));
+        let is = |o: Option<Obj>, n: &[u8]| o.is_some_and(|o| o.as_name() == Some(n));
+        if !is(key(rid, b"Type"), b"Catalog") {
+            return Err("has no catalog".into());
+        }
+        let top = key(rid, b"Pages").and_then(|p| p.as_ref()).ok_or("has no page tree")?;
+        let top = Self::oid(top.num, top.gn);
+        if !is(key(top, b"Type"), b"Pages") {
+            return Err("has a page tree root that isn't one".into());
+        }
+        if let Some(n) = pages {
+            let count = key(top, b"Count").and_then(|c| c.as_f64()).map(|c| c as usize);
+            if count != Some(n) {
+                let walked = pdf.pages().len();
+                if walked != n {
+                    return Err(format!("has {walked} pages instead of {n}"));
+                }
+            }
+        }
+        Ok(last)
+    }
+
     fn read_trailer(&self) -> Trailer {
         let b = self.data();
         let mut t = Trailer { encrypted: false, ..Default::default() };

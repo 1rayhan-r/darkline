@@ -133,10 +133,20 @@ fn bad(why: impl Into<String>) -> Error {
     Error::new(ErrorKind::InvalidPdf, format!("recovery journal: {}", why.into()))
 }
 
+/// Whether `doc`'s edits may be journaled: not when any of its documents is encrypted, since the
+/// journal would keep in clear what was typed into it (form values, text, notes) until journals
+/// are encrypted themselves.
+pub fn allowed(doc: &EditDoc) -> bool {
+    (0..doc.source_count()).all(|i| !doc.source(i).trailer.encrypted)
+}
+
 impl Journal {
     /// The journal of `doc`'s edits so far. Its file is source 0's, as it was opened (`mtime`:
     /// the file's when opened, so a later change on disk shows).
     pub fn of(doc: &EditDoc, mtime: i128) -> Result<Journal> {
+        if !allowed(doc) {
+            return Err(bad("an encrypted document's edits aren't journaled"));
+        }
         let path = |s: &Source| s.path.clone().ok_or_else(|| bad("a document without a file can't be journaled"));
         let first = doc.source(0);
         let file = Identity::from_bytes(&path(first)?, first.data(), mtime);
