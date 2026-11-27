@@ -76,7 +76,12 @@ fn main() {
     });
     // The GPU device and pipelines are made on a thread while AppKit starts.
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
-        rune::prewarm_gpu();
+        // With GPU pages, the pipelines start building on the prewarmed device (macOS).
+        if gpu::enabled() {
+            rune::prewarm_gpu_with(gpu::prewarm);
+        } else {
+            rune::prewarm_gpu();
+        }
     }
     // Open the document the first frame shows before Rune starts (not for headless runs).
     if !rune::is_headless() && std::env::var_os(brand::env_var("NO_BOOT")).is_none() {
