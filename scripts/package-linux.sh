@@ -39,12 +39,15 @@ StartupWMClass=$ID
 EOF
 }
 
-# stage ROOT PREFIX EXEC: binaries, desktop entry, icon and (optionally) OCR models under ROOT/PREFIX.
+# stage ROOT PREFIX EXEC: binaries, desktop entry, icons and (optionally) OCR models under ROOT/PREFIX.
 stage() {
   r="$1$2"
   install -Dm755 target/release/reader-desktop "$r/bin/$APP"
   install -Dm755 "target/release/$CLI" "$r/bin/$CLI"
-  install -Dm644 apps/desktop/assets/icon.svg "$r/share/icons/hicolor/scalable/apps/$ID.svg"
+  for size in 16 32 64 128 256 512; do
+    install -Dm644 "apps/desktop/assets/icon/png/icon-$size.png" "$r/share/icons/hicolor/${size}x${size}/apps/$ID.png"
+  done
+  install -Dm644 apps/desktop/assets/icon/icon.svg "$r/share/icons/hicolor/scalable/apps/$ID.svg"
   install -d -m755 "$r/share/applications"
   desktop_entry "$3" > "$r/share/applications/$ID.desktop"
   if [ "${BUNDLE_OCR_MODELS:-0}" = 1 ]; then

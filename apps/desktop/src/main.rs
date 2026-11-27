@@ -73,6 +73,13 @@ fn main() {
     // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
     // (scripts/linux-desktop-entry.sh names both after it).
     rune::set_app_id(brand::BUNDLE_ID);
+    // The windows' icon where the desktop doesn't take it from the bundle or the desktop entry
+    // (assets/icon/README.md): the executable's own icon on Windows (build.rs), on Linux the
+    // 256 px PNG (X11, and Wayland compositors with xdg-toplevel-icon).
+    #[cfg(windows)]
+    rune::set_app_icon_resource(1);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = rune::set_app_icon(include_bytes!("../assets/icon/png/icon-256.png"));
     frames::init();
     // The theme's kit is parsed from its tokens once per appearance; do it while AppKit starts.
     std::thread::spawn(|| {

@@ -12,8 +12,10 @@ PROFILE=${PROFILE:-dist}
 cargo build --profile "$PROFILE" -p reader-desktop
 APP="target/$PROFILE/$NAME.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "target/$PROFILE/reader-desktop" "$APP/Contents/MacOS/$NAME"
+# The icon (apps/desktop/assets/icon), a plain .icns as Deadbolt's and Knife's bundles carry.
+cp apps/desktop/assets/icon/icon.icns "$APP/Contents/Resources/icon.icns"
 # PP-OCR models (optional on macOS, where Apple Vision is the default): BUNDLE_OCR_MODELS=1
 # copies the detection and recognition models (31 MB) from crates/ocr/scripts/fetch-models.sh's
 # directory into the bundle, for vertical CJK and as a fallback.
@@ -31,6 +33,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundleIdentifier</key><string>$ID</string>
   <key>CFBundleExecutable</key><string>$NAME</string>
+  <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundlePackageType</key><string>APPL</string>
