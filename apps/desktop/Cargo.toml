@@ -9,8 +9,14 @@ license.workspace = true
 name = "reader-desktop"
 path = "src/main.rs"
 
+[features]
+default = ["gpu"]
+# The optional GPU page renderer, switched on at run time (`<NAME>_GPU=1`, see src/gpu.rs).
+gpu = ["dep:reader-render-gpu"]
+
 [dependencies]
 reader-core = { path = "../../crates/core", features = ["ocr"] }
+reader-render-gpu = { path = "../../crates/render-gpu", optional = true }
 rune = { git = "https://github.com/anomalyco/rune", rev = "7a7ed14e93ef00782a6c7c9a672608a9ba778cdb", features = ["native-file-dialog", "tooling"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

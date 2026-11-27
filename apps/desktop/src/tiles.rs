@@ -60,6 +60,11 @@ pub struct Plan {
 
 /// Plan the renders for a view of `doc` laid out as `l`, scrolled to `scroll`.
 pub fn plan(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2], scale: f32) -> Plan {
+    plan_with(doc, l, scroll, viewport, scale, &|_| false)
+}
+
+/// `plan`, leaving out the sharp tiles of pages `gpu` draws.
+pub fn plan_with(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2], scale: f32, gpu: &dyn Fn(usize) -> bool) -> Plan {
     let (vw, vh) = (viewport[0], viewport[1]);
     let zoom = l.zoom;
     let rs = zoom * scale;
@@ -82,7 +87,7 @@ pub fn plan(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2], sc
     }
     // 2. Sharp tiles on screen, from the middle out.
     let mut tiles = Vec::new();
-    for i in vis.clone() {
+    for i in vis.clone().filter(|i| !gpu(*i)) {
         tiles_in(id, i, l.page_rect(i), shown_view, zoom, rs, &mut tiles);
     }
     let centre = view.center();
@@ -107,7 +112,7 @@ pub fn plan(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2], sc
     }
     let mut ahead = Vec::new();
     let ahead_view = Rect::new(view.x0, view.y0 - vh * 0.5, view.x1, view.y1 + vh * 0.5);
-    for i in l.range(ahead_view.y0, ahead_view.y1) {
+    for i in l.range(ahead_view.y0, ahead_view.y1).filter(|i| !gpu(*i)) {
         tiles_in(id, i, l.page_rect(i), ahead_view, zoom, rs, &mut ahead);
     }
     jobs.extend(ahead.into_iter().filter(|k| !show.contains(k)).map(job));
@@ -127,11 +132,25 @@ pub fn sync(s: &mut App) -> bool {
     }
     let id = doc.id();
     let rs = tab.layout.zoom * scale;
-    let Plan { jobs, show, tiles, vis } = plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale);
+    let Plan { jobs, show, tiles, vis } = match &s.gpu {
+        Some(g) => {
+            // Scenes for what's on screen, then the pages next to it.
+            let l = &tab.layout;
+            let near = l.range(tab.scroll[1] - vh, tab.scroll[1] + vh * 2.0);
+            let on = l.range(tab.scroll[1], tab.scroll[1] + vh);
+            g.want(&doc, on.clone().chain(near.filter(|i| !on.contains(i))), rs);
+            plan_with(&doc, l, tab.scroll, [vw, vh], scale, &|i| g.draws(id, i))
+        }
+        None => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
+    };
     s.renderer.want(jobs);
     if s.headless && !s.bench {
         // A snapshot shows finished pages: wait for this view's work.
         s.renderer.wait_idle(std::time::Duration::from_secs(20));
+        if let Some(g) = &s.gpu {
+            g.wait_idle(std::time::Duration::from_secs(20));
+            g.take_landed();
+        }
     }
 
     // Pixels for what has landed and is on screen now: tiles inside the view, and a page's

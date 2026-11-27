@@ -130,6 +130,45 @@ impl DisplayList {
     }
 }
 
+impl DisplayList {
+    /// Hand the operations that touch `region` to an outside renderer (`crate::display`).
+    /// Mirrors `replay` without the tile offset.
+    pub(crate) fn visit(&self, sink: &mut dyn crate::display::Sink, region: Option<Rect>) {
+        let region = region.unwrap_or(EVERYTHING);
+        let mut skip_until = 0usize;
+        for (i, it) in self.items.iter().enumerate() {
+            if i < skip_until && !it.op.is_state() {
+                continue;
+            }
+            let hit = it.bbox.overlaps(region);
+            match &it.op {
+                Op::Transform(t) => sink.set_transform(*t),
+                Op::FillRule(f) => sink.set_fill_rule(*f),
+                Op::Paint(p) => sink.set_paint(p),
+                Op::PaintTransform(t) => sink.set_paint_transform(*t),
+                Op::Stroke(s) => sink.set_stroke(s),
+                Op::Blend(b) => sink.set_blend_mode(*b),
+                Op::Tint(t) => sink.set_tint(*t),
+                Op::Aliasing(a) => sink.set_aliasing_threshold(*a),
+                Op::ResetMask | Op::ResetFilter => {}
+                Op::TakeState => sink.reset_state(),
+                Op::Fill(p) if hit => sink.fill_path(&self.paths[*p as usize]),
+                Op::StrokePath(p) if hit => sink.stroke_path(&self.paths[*p as usize]),
+                Op::FillRect(r) if hit => sink.fill_rect(r),
+                Op::Fill(_) | Op::StrokePath(_) | Op::FillRect(_) => {}
+                Op::PushClipPath(_) | Op::PushClipRect(_) | Op::PushLayer { .. } if !hit => {
+                    skip_until = it.end as usize + 1;
+                }
+                Op::PushClipPath(p) => sink.push_clip_path(&self.paths[*p as usize]),
+                Op::PushClipRect(r) => sink.push_clip_rect(r),
+                Op::PushLayer { clip, blend, opacity, .. } => sink.push_layer(clip.map(|c| &self.paths[c as usize]), *blend, *opacity),
+                Op::PopClip => sink.pop_clip(),
+                Op::PopLayer => sink.pop_layer(),
+            }
+        }
+    }
+}
+
 /// A `Canvas` that records. Getters answer from the state it tracks.
 pub(crate) struct Recorder {
     items: Vec<Item>,
