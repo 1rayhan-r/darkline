@@ -1,6 +1,6 @@
 #!/bin/bash
 # Editing checks in real Wayland windows in a nested GNOME Shell (start.sh): the page sidebar's
-# thumbnails, rotate and delete, a PDF dragged in from another app, the unsaved-changes question,
+# thumbnails, a page dragged to a new place, a PDF dragged in from another app, the unsaved-changes question,
 # saving, and the saved file reopened. Input goes through the compositor (rd.py, pointer.py), as a
 # person's would. Screenshots go to out/edit/; each check prints ok or FAIL.
 #   scripts/linux-nested/edit.sh [SCALE]
@@ -32,16 +32,15 @@ cp corpus/progit.pdf "$W/doc.pdf"
 export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
-# Sidebar on; select page 2 and turn it; select page 3 and delete it.
-click 25 60
+# Sidebar on (the toolbar's button), then page 1 dragged below page 2. (Keys the compositor sends
+# don't reach Rune's window here, nor do its presses pick from rune-kit's pop-up menus; the
+# shortcuts and the page menu are checked headless.)
+click 20 72
 sleep 2
-click 130 430
-click 45 132
-click 130 655
-click 98 132
+python3 -I $HERE/pointer.py "$SCALE" "$(px 130)" "$(px 222 32)" "$(px 130)" "$(px 520 32)" >/dev/null
 sleep 2
 shot pages
-grep -q 'edit shown: 501 pages' "$W/app.log" && grep -q 'edit shown: 500 pages' "$W/app.log" && ok "rotate and delete in the sidebar ($OUT/pages.png)" || fail "rotate and delete"
+grep -q 'edit shown: 501 pages in .*, 501 kept' "$W/app.log" && ok "a page dragged to another place ($OUT/pages.png)" || fail "drag to reorder"
 
 # A PDF dragged from a GTK window onto the sidebar's second thumbnail goes in after it.
 python3 -I $HERE/dragsrc.py "$PWD/corpus/f1040.pdf" > "$W/src.log" 2>&1 & src=$!
@@ -53,11 +52,11 @@ im = Image.open('$OUT/before-drop.png').convert('RGB'); w, h = im.size; px = im.
 pts = [(x, y) for y in range(0, h, 4) for x in range(0, w, 4) if px[x, y] == (255, 0, 255)]
 xs = [p[0] for p in pts] or [w / 2]; ys = [p[1] for p in pts] or [h / 2]
 print((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)")
-python3 -I $HERE/pointer.py "$SCALE" "$X0" "$Y0" "$(px 130)" "$(px 430 32)" >/dev/null
+python3 -I $HERE/pointer.py "$SCALE" "$X0" "$Y0" "$(px 130)" "$(px 418 32)" >/dev/null
 kill $src 2>/dev/null
 sleep 3
 shot dropped
-grep -q 'edit shown: 502 pages' "$W/app.log" && ok "a PDF dropped on the sidebar is inserted ($OUT/dropped.png)" || fail "drop to insert"
+grep -q 'edit shown: 503 pages' "$W/app.log" && ok "a PDF dropped on the sidebar is inserted ($OUT/dropped.png)" || fail "drop to insert"
 
 # Closing the window asks about the unsaved changes; Save saves and closes.
 python3 -I $HERE/rd.py alt F4 >/dev/null 2>&1
@@ -68,7 +67,7 @@ for _ in $(seq 100); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
 grep -q 'saved .*doc.pdf' "$W/app.log" && ok "closing asks, and Save saves ($OUT/closing.png)" || fail "unsaved-changes question"
 pages=$("$CLI" info "$W/doc.pdf" --no-analysis --no-structure --json | python3 -c "import json,sys; print(json.load(sys.stdin)['page_count'])")
-qpdf --check "$W/doc.pdf" >/dev/null 2>&1 && [ "$pages" = 502 ] && ok "the saved file passes qpdf --check, $pages pages" || fail "saved file ($pages pages, qpdf: $(qpdf --check "$W/doc.pdf" 2>&1 | tail -1))"
+qpdf --check "$W/doc.pdf" >/dev/null 2>&1 && [ "$pages" = 503 ] && ok "the saved file passes qpdf --check, $pages pages" || fail "saved file ($pages pages, qpdf: $(qpdf --check "$W/doc.pdf" 2>&1 | tail -1))"
 
 # The saved file reopened (its sidebar remembered) shows the edits.
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app2.log" 2>&1 & pid=$!

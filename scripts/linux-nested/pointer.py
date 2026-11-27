@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 # Drag with Mutter's RemoteDesktop pointer from (x0,y0) to (x1,y1), in screenshot pixels, using
 # relative motion from the top-left corner (no ScreenCast stream needed).
-#   pointer.py SCALE x0 y0 x1 y1
+#   pointer.py SCALE x0 y0 x1 y1 [right]
 import os, sys
 # Synthetic input and screenshots stay inside scripts/linux-nested/start.sh's session, never the
 # desktop you're logged into.
@@ -20,7 +20,8 @@ RD = "org.gnome.Mutter.RemoteDesktop"
 S = RD + ".Session"
 call(rd, S, "Start")
 def rel(dx, dy): call(rd, S, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
-def button(down): call(rd, S, "NotifyPointerButton", GLib.Variant("(ib)", (0x110, down)))
+BTN = 0x111 if sys.argv[6:7] == ["right"] else 0x110
+def button(down): call(rd, S, "NotifyPointerButton", GLib.Variant("(ib)", (BTN, down)))
 for _ in range(10): rel(-1000, -1000)
 time.sleep(0.2)
 steps = 20

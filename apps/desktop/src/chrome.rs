@@ -85,6 +85,8 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         let status = match (&tab.doc, &tab.error) {
             (_, Some(_)) => Some(TabItemStatus::Failed),
             (None, None) => Some(TabItemStatus::Busy),
+            // Edited (rune-kit has no edited state yet: Unread's dot, said as "Edited").
+            _ if tab.edit.dirty() => Some(TabItemStatus::Unread),
             _ => None,
         };
         let tab_id = tab.id;
@@ -101,7 +103,7 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         .on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx))
         .build(k)
         .key("new-tab");
-    let words = TabWords { busy: "Opening", failed: "Couldn't open", ..TabWords::default() };
+    let words = TabWords { busy: "Opening", failed: "Couldn't open", unread: "Edited", ..TabWords::default() };
     let strip = TabStrip::new(STRIP, TabOrientation::Horizontal)
         .tabs(items)
         .active(active.as_deref())
@@ -199,18 +201,13 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
     if let Some(tab) = s.tab()
         && tab.doc.is_some()
     {
-        if !tab.outline.is_empty() {
-            lead = lead.child(
-                tool(&ic::SIDEBAR, "Outline", shortcut("\\"))
-                    .expanded(s.sidebar)
-                    .on_press(|s: &mut App| {
-                        s.sidebar = !s.sidebar;
-                        s.mark_dirty();
-                    })
-                    .build(k)
-                    .key("sidebar"),
-            );
-        }
+        lead = lead.child(
+            tool(&ic::SIDEBAR, "Sidebar", shortcut("\\"))
+                .expanded(s.sidebar)
+                .on_press(crate::edit::toggle_sidebar)
+                .build(k)
+                .key("sidebar"),
+        );
         let n = tab.layout.len();
         if s.goto_open {
             lead = lead.child(
@@ -417,11 +414,15 @@ pub fn pill(words: &str, k: &Kit) -> El {
     row().key("pill-row").pin(Some(0.0), None, Some(0.0), Some(12.0)).justify_center().child(k.elevate(pill, &k.elevation.floating))
 }
 
-/// The outline: rune-kit's sidebar beside the frame, the entry the reader is in selected.
+/// The sidebar beside the frame: the pages (the editor's), or the outline, rune-kit's sidebar
+/// with the entry the reader is in selected.
 pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     let tab = s.tab()?;
-    if !s.sidebar || tab.outline.is_empty() {
+    if !s.sidebar || tab.doc.is_none() {
         return None;
+    }
+    if !crate::edit::shows_outline(s) {
+        return Some(crate::edit::sidebar(s, k, dark, None));
     }
     let current = tab.vis.current;
     let here = tab.outline.iter().rposition(|o| o.page.is_some_and(|p| p <= current));
@@ -448,7 +449,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             },
         )
         .build(k);
-    Some(col().key("outline").w(SIDEBAR_W).h_full().child(list))
+    Some(crate::edit::sidebar(s, k, dark, Some(col().key("outline").w_full().grow(1.0).min_h(0.0).child(list))))
 }
 
 /// The frame: the raised panel the toolbar and pages sit in, ringed in the accent while a PDF

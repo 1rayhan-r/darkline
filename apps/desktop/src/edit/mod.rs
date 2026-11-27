@@ -3,7 +3,6 @@
 //! the tab shows them through a preview, the original document with the edits' objects in place
 //! (`Document::with_overlay`), so nothing is written until the user saves.
 
-pub mod icons;
 pub mod pages;
 
 use crate::app::App;
@@ -12,7 +11,8 @@ use crate::tiles::Shown;
 use reader_core::{Document, TileKey};
 use reader_ops::Bytes;
 use reader_ops::edit::{self, EditDoc, Op, Pick, SaveOptions};
-use rune::{FileDialogOptions, Tx};
+use rune::{El, FileDialogOptions, Tx, col, row};
+use rune_kit::{Kit, SegmentedControl};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -66,7 +66,8 @@ pub struct Edit {
     pub thumbs: HashMap<TileKey, Shown>,
     /// The sidebar's visible rows.
     pub rows: std::ops::Range<usize>,
-    pub mods: rune::Mods,
+    /// The modifier keys held when a thumbnail was pressed.
+    pub press: rune::Mods,
     /// Pages being dragged in the sidebar: where they would go (an insertion index).
     pub drag: Option<usize>,
     /// A PDF dragged over the sidebar: where its pages would go.
@@ -75,6 +76,102 @@ pub struct Edit {
     pub closing: Option<Closing>,
     /// The last edit or save that failed, shown in the sidebar until the next one.
     pub error: Option<String>,
+}
+
+// ---- The sidebar ----
+
+/// Whether the sidebar shows the outline (the document has one and it was picked).
+pub fn shows_outline(s: &App) -> bool {
+    s.edit.panel == Panel::Outline && s.tab().is_some_and(|t| !t.outline.is_empty())
+}
+
+pub fn toggle_sidebar(s: &mut App) {
+    s.sidebar = !s.sidebar;
+    s.mark_dirty();
+    crate::tiles::sync(s);
+}
+
+pub fn show_panel(s: &mut App, panel: Panel) {
+    s.edit.panel = panel;
+    s.sidebar = true;
+    s.mark_dirty();
+    crate::tiles::sync(s);
+}
+
+/// The sidebar's column: the Pages and Outline switch (when the document has an outline, in a
+/// row level with the frame's toolbar) over the pages, or over `outline`.
+pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
+    let has_outline = s.tab().is_some_and(|t| !t.outline.is_empty());
+    let mut side = col().key("sidebar").w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0);
+    if has_outline {
+        let pick = SegmentedControl::new(&["Pages", "Outline"], Some(outline.is_some() as usize))
+            .width(Some(crate::chrome::SIDEBAR_W - 16.0))
+            .label("Sidebar")
+            .shortcut(0, crate::keys::shortcut_alt("2"))
+            .shortcut(1, crate::keys::shortcut_alt("3"))
+            .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, if i == 0 { Panel::Pages } else { Panel::Outline }));
+        side = side.child(row().key("sidebar-switch").w_full().h(40.0).px(8.0).center_y().child(pick.build(k)));
+    }
+    match outline {
+        Some(o) => side.child(o),
+        None => side.child(pages::panel(s, k, dark)),
+    }
+}
+
+/// Insert a blank page (the size of the one before it) after the selection or the page in view.
+pub fn insert_blank(s: &mut App) {
+    let Some(tab) = s.tab() else { return };
+    let at = tab.edit.selected.last().copied().unwrap_or(tab.vis.current) + 1;
+    let sz = tab.layout.sizes.get(at - 1).copied().unwrap_or(reader_core::Size::new(612.0, 792.0));
+    let Some(ed) = editor(s) else { return };
+    let index = ed.doc.source_count();
+    let src = match edit::source(Arc::new(Bytes::Owned(blank_pdf(sz.w, sz.h))), None, None, index as u16) {
+        Ok(src) => src,
+        Err(e) => {
+            s.edit.error = Some(e.to_string());
+            return;
+        }
+    };
+    let k = ed.doc.add_source(Arc::new(src));
+    let mut all = ed.doc.picks();
+    let at = at.min(all.len());
+    all.insert(at, Pick { source: k, page: 0, rotate: 0 });
+    set_pages(s, all, [at].into());
+}
+
+/// A one-page PDF with nothing on its page.
+fn blank_pdf(w: f32, h: f32) -> Vec<u8> {
+    let objs = [
+        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_string(),
+        format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w:.2} {h:.2}]/Resources<<>>>>"),
+    ];
+    let mut out = b"%PDF-1.4
+".to_vec();
+    let mut at = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        at.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj
+{o}
+endobj
+", i + 1).as_bytes());
+    }
+    let x = out.len();
+    out.extend_from_slice(format!("xref
+0 {}
+0000000000 65535 f
+", objs.len() + 1).as_bytes());
+    for o in at {
+        out.extend_from_slice(format!("{o:010} 00000 n
+").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer
+<</Size {}/Root 1 0 R>>
+startxref
+{x}
+%%EOF
+", objs.len() + 1).as_bytes());
+    out
 }
 
 fn open_bytes(path: &Path) -> reader_core::Result<Arc<Bytes>> {
@@ -464,13 +561,8 @@ pub fn save_as_dialog(s: &mut App, tx: &mut Tx) {
 pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
     use rune_kit::{Button, ButtonVariant, Dialog};
     let Some(closing) = s.edit.closing else { return };
-    let title = match closing {
-        Closing::Tab(id) => s.tabs.iter().find(|t| t.id == id).map(|t| format!("Save changes to {}?", t.title)).unwrap_or_default(),
-        Closing::Window => match s.tabs.iter().filter(|t| t.edit.dirty()).count() {
-            1 => s.tabs.iter().find(|t| t.edit.dirty()).map(|t| format!("Save changes to {}?", t.title)).unwrap_or_default(),
-            n => format!("Save changes to {n} documents?"),
-        },
-    };
+    let Some(tab) = asked(s, closing).and_then(|i| s.tabs.get(i)) else { return };
+    let title = format!("Save changes to \u{201c}{}\u{201d}?", tab.title);
     let actions = rune::row()
         .w_full()
         .padding(16.0)
@@ -478,7 +570,7 @@ pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
         .child(Button::new("Don't Save").variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(false), tx)).build(k).key("dont-save"))
         .child(rune::el().grow(1.0))
         .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, None, tx)).build(k).key("cancel"))
-        .child(Button::new("Save").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save"));
+        .child(Button::new("Save").shortcut("↩").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save"));
     let mut d = Dialog::new("closing", title).description("Your changes are lost if you don't save them.").width(420.0).fit().open(true).on_close(|s: &mut App| s.edit.closing = None).child(actions);
     if let Some(e) = &s.edit.error {
         d = d.child(rune::text(e.clone()).font(k.ty.ui).color(k.c.text_muted).wrap().w_full().px(16.0));
@@ -517,21 +609,33 @@ pub fn on_close_request(s: &mut App, _tx: &mut Tx) -> rune::CloseResponse {
 pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
     let Some(closing) = s.edit.closing.take() else { return };
     let Some(keep) = save_first else { return };
-    let dirty: Vec<usize> = match closing {
-        Closing::Tab(id) => s.tabs.iter().position(|t| t.id == id).into_iter().collect(),
-        Closing::Window => (0..s.tabs.len()).filter(|&i| s.tabs[i].edit.dirty()).collect(),
-    };
-    for i in dirty {
-        if keep {
-            if !save(s, i, None) {
-                return;
-            }
-        } else if let Some(ed) = s.tabs[i].edit.editor.as_mut() {
-            ed.saved = ed.doc.history().len();
+    let Some(i) = asked(s, closing) else { return };
+    if keep {
+        if !save(s, i, None) {
+            // The question stays, with why the save failed under it.
+            s.edit.closing = Some(closing);
+            return;
         }
+    } else if let Some(ed) = s.tabs[i].edit.editor.as_mut() {
+        ed.saved = ed.doc.history().len();
     }
     match closing {
         Closing::Tab(id) => s.close_tab_id(id),
-        Closing::Window => tx.close_window(),
+        // The window asks about each edited tab in turn.
+        Closing::Window => match s.tabs.iter().position(|t| t.edit.dirty()) {
+            Some(next) => {
+                s.activate(next);
+                s.edit.closing = Some(Closing::Window);
+            }
+            None => tx.close_window(),
+        },
+    }
+}
+
+/// The tab the question is about.
+fn asked(s: &App, closing: Closing) -> Option<usize> {
+    match closing {
+        Closing::Tab(id) => s.tabs.iter().position(|t| t.id == id),
+        Closing::Window => s.tabs.iter().position(|t| t.edit.dirty()),
     }
 }

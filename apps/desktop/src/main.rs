@@ -4,6 +4,7 @@ mod app;
 mod boot;
 mod brand;
 mod chrome;
+mod edit;
 mod frames;
 mod gpu;
 mod keys;
@@ -59,6 +60,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         })
         .build(k, &mut layer);
     }
+    edit::closing_dialog(s, k, &mut layer);
     launch::mark("app.view.built");
     rune_kit::root(root, layer)
 }
@@ -107,6 +109,7 @@ fn main() {
         })
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| s.save_session(true))
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
+        .on_close_request(edit::on_close_request)
         .on_frame_encoded(|f| {
             launch::on_encoded(f);
             frames::on_encoded(f);

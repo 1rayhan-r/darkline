@@ -1,13 +1,12 @@
 //! The page sidebar: thumbnails, rendered small and lazily (only rows on screen and a few
-//! around them, under the renderer's shared budget), with selection, drag to reorder, the
-//! page actions, and PDFs dropped in to insert their pages.
+//! around them, under the renderer's shared budget), with selection, drag to reorder, the page
+//! menu, and PDFs dropped in to insert their pages.
 
-use super::icons;
 use crate::app::App;
 use crate::tiles::Shown;
 use reader_core::{Document, Size, TileJob, TileKey};
-use rune::{Color, Drag, El, GrowthSpec, Phase, Pixels, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
+use rune::{Color, Drag, El, GrowthSpec, Phase, Pixels, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, text};
+use rune_kit::Kit;
 
 /// A thumbnail row's height, and the box a thumbnail fits in.
 pub const ROW_H: f32 = 196.0;
@@ -19,13 +18,15 @@ fn fit(sz: Size) -> f32 {
     (BOX.0 / sz.w.max(1.0)).min(BOX.1 / sz.h.max(1.0))
 }
 
+/// A thumbnail is its own small render (about 320 pixels on its long side on a 2x display), not
+/// the viewer's 640-pixel preview: a quarter of the pixels to render and keep.
 fn thumb_key(doc: u64, page: usize, sz: Size, scale: f32) -> TileKey {
     TileKey::preview(doc, page, fit(sz) * scale)
 }
 
 /// Whether the page sidebar is showing.
 pub fn open(s: &App) -> bool {
-    s.sidebar && s.tab().is_some_and(|t| t.doc.is_some() && (s.edit.panel == super::Panel::Pages || t.outline.is_empty()))
+    s.sidebar && s.tab().is_some_and(|t| t.doc.is_some()) && !super::shows_outline(s)
 }
 
 fn wanted(s: &App) -> std::ops::Range<usize> {
@@ -78,8 +79,15 @@ pub fn sync(s: &mut App, doc: &Document) -> bool {
     changed
 }
 
-fn on_drag(s: &mut App, i: usize, d: &mut Drag) {
-    let mods = s.edit.mods;
+/// Click selects (and shows the page), ⌘-click and ⇧-click add; a drag moves the selected pages.
+fn on_drag(s: &mut App, i: usize, d: &mut Drag, mods: rune::Mods) {
+    // The keys held at the press decide, whatever is held at the release.
+    let mods = if d.phase == Phase::Down {
+        s.edit.press = mods;
+        mods
+    } else {
+        s.edit.press
+    };
     if d.phase == Phase::Up
         && let Some(to) = s.edit.drag.take()
     {
@@ -123,29 +131,42 @@ fn on_drag(s: &mut App, i: usize, d: &mut Drag) {
     }
 }
 
-fn action(icon: &'static rune::Icon, help: String, enabled: bool) -> IconButton {
-    IconButton::new(icon).variant(IconButtonVariant::Ghost).control_size(ControlSize::Regular).label(help.clone()).help(help).disabled(!enabled)
+/// The thumbnails' right-click menu, for the selection (the page clicked joins it, or becomes
+/// it when it wasn't selected).
+fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
+    let Some(tab) = s.tab_mut() else { return };
+    if !tab.edit.selected.contains(&i) {
+        tab.edit.selected = [i].into();
+        tab.edit.anchor = Some(i);
+    }
+    let all = tab.edit.selected.len() >= tab.layout.len();
+    let keys = |k: &str| k.parse().expect("a valid shortcut");
+    let menu = PopupMenu::new()
+        .item(PopupItem::new("left", "Rotate Left").key_equivalent(keys("mod+l")))
+        .item(PopupItem::new("right", "Rotate Right").key_equivalent(keys("mod+r")))
+        .separator()
+        .item(PopupItem::new("duplicate", "Duplicate"))
+        .item(PopupItem::new("delete", "Delete").enabled(!all))
+        .separator()
+        .item(PopupItem::new("blank", "Insert Blank Page"))
+        .item(PopupItem::new("insert", "Insert from File…"))
+        .item(PopupItem::new("extract", "Extract…"));
+    tx.popup_menu(menu, p, |s: &mut App, picked, tx: &mut Tx| match picked {
+        Some("left") => super::rotate(s, -90),
+        Some("right") => super::rotate(s, 90),
+        Some("duplicate") => super::duplicate(s),
+        Some("delete") => super::delete(s),
+        Some("blank") => super::insert_blank(s),
+        Some("insert") => super::insert_dialog(s, tx),
+        Some("extract") => super::extract_dialog(s, tx),
+        _ => {}
+    });
 }
 
-/// The panel: page actions over the thumbnail list.
+/// The thumbnails, with why the last edit or save failed above them.
 pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
     let Some(tab) = s.tab() else { return el() };
     let n = tab.layout.len();
-    let picked = tab.edit.selected.len();
-    let actions = row()
-        .key("page-actions")
-        .w_full()
-        .px(8.0)
-        .py(4.0)
-        .gap(2.0)
-        .items_center()
-        .child(action(&icons::ROTATE_LEFT, "Rotate left".into(), true).on_press(|s: &mut App| super::rotate(s, -90)).build(k).key("rotate-left"))
-        .child(action(&icons::ROTATE_RIGHT, "Rotate right".into(), true).on_press(|s: &mut App| super::rotate(s, 90)).build(k).key("rotate-right"))
-        .child(action(&icons::DUPLICATE, "Duplicate".into(), true).on_press(|s: &mut App| super::duplicate(s)).build(k).key("duplicate"))
-        .child(action(&icons::TRASH, "Delete".into(), picked < n).on_press(|s: &mut App| super::delete(s)).build(k).key("delete"))
-        .child(el().grow(1.0))
-        .child(action(&icons::INSERT, "Insert pages from a file…".into(), true).on_press_tx(|s: &mut App, tx: &mut Tx| super::insert_dialog(s, tx)).build(k).key("insert"))
-        .child(action(&icons::EXTRACT, "Extract pages to a file…".into(), true).on_press_tx(|s: &mut App, tx: &mut Tx| super::extract_dialog(s, tx)).build(k).key("extract"));
     let rows = col()
         .key("thumb-rows")
         .w_full()
@@ -161,8 +182,11 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
         });
     let list = col()
         .key("thumbs")
+        .role("list")
+        .label("Pages")
         .w_full()
         .grow(1.0)
+        .min_h(0.0)
         .scroll(ScrollSpec::default())
         // Dropped below the last page: at the end.
         .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| {
@@ -171,22 +195,21 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
         })
         .accepts_extensions(&["pdf"])
         .child(rows);
-    let mut panel = col().key("pages").w_full().grow(1.0).child(actions);
+    let mut panel = col().key("pages").w_full().grow(1.0).min_h(0.0);
     if let Some(e) = &s.edit.error {
-        panel = panel.child(text(e.clone()).font(k.ty.ui).color(k.c.text_muted).wrap().w_full().px(12.0).py(4.0).key("edit-error"));
+        panel = panel.child(text(e.clone()).font(k.ty.small).color(k.c.text_muted).wrap().w_full().px(12.0).py(6.0).key("edit-error"));
     }
     panel.child(list)
 }
 
 fn thumb(s: &App, i: usize, dark: bool) -> El {
-    let k = Kit::neutral(dark);
+    let k = crate::chrome::kit(dark);
+    let c = &k.c;
     let Some(tab) = s.tab() else { return el() };
     let Some(&sz) = tab.layout.sizes.get(i) else { return el() };
     let f = fit(sz);
     let (w, h) = (sz.w * f, sz.h * f);
-    let selected = tab.edit.selected.contains(&i);
-    let here = tab.vis.current == i;
-    let mut page = el().key("thumb").size(w, h).fill(Color::WHITE).shadow(1.0, 2.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.18 });
+    let mut page = el().key("thumb").size(w, h).fill(Color::WHITE);
     if let Some(doc) = &tab.doc
         && let Some(sh) = s.edit.thumbs.get(&thumb_key(doc.id(), i, sz, s.scale))
     {
@@ -195,23 +218,27 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
             None => page.fill(sh.solid),
         };
     }
-    let ring = el().padding(3.0).radius(4.0).child(page);
-    let ring = if selected { ring.border(2.0, k.c.border_focus) } else { ring.border(2.0, Color { a: 0.0, ..k.c.border_focus }) };
+    // The current page ringed in the focus colour; the page sits on it, raised like the pages.
+    let ring = if tab.vis.current == i { c.border_focus } else { Color { a: 0.0, ..c.border_focus } };
+    let page = el().padding(2.0).radius(4.0).border(2.0, ring).child(k.elevate(page, &k.elevation.raised));
     let mark = s.edit.drag.or(s.edit.drop_at);
-    let line = |show: bool| el().w_full().h(2.0).fill(if show { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } });
-    col()
+    let line = |show: bool| el().w_full().h(2.0).fill(if show { c.border_focus } else { Color { a: 0.0, ..c.border_focus } });
+    let mut r = col()
         .key(format!("p{i}"))
+        .role("listitem")
+        .label(format!("Page {}", i + 1))
         .w_full()
         .h(ROW_H)
         .items_center()
         .child(line(mark == Some(i) && i == 0))
         .child(el().grow(1.0))
-        .child(ring)
+        .child(page)
         .child(el().h(4.0))
-        .child(text((i + 1).to_string()).font(k.ty.ui).color(if here { k.c.text_base } else { k.c.text_muted }))
+        .child(text((i + 1).to_string()).font(k.ty.small).color(if tab.vis.current == i { c.text_base } else { c.text_muted }))
         .child(el().grow(1.0))
         .child(line(mark == Some(i + 1)))
-        .on_drag(move |s: &mut App, d: &mut Drag, _tx: &mut Tx| on_drag(s, i, d))
+        .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| on_drag(s, i, d, tx.mods()))
+        .on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| page_menu(s, i, p, tx))
         // A PDF dropped on a page goes after it.
         .on_drop_files(move |s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| {
             s.edit.drop_at = None;
@@ -224,5 +251,9 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
             } else if s.edit.drop_at == Some(i + 1) {
                 s.edit.drop_at = None;
             }
-        })
+        });
+    if tab.edit.selected.contains(&i) {
+        r = r.fill(c.pressed);
+    }
+    r
 }

@@ -55,6 +55,14 @@ pub fn open_goto(s: &mut App, tx: &mut Tx) {
 
 pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     let page_h = s.viewport[1] - 40.0;
+    // The unsaved-changes question: Return saves (Esc is the dialog's own: cancel).
+    if s.edit.closing.is_some() {
+        if e.key == Key::Enter {
+            crate::edit::settle(s, Some(true), tx);
+            return true;
+        }
+        return false;
+    }
     match &e.key {
         Key::Command(c) => match c {
             'o' | 't' => open_dialog(tx),
@@ -78,10 +86,11 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             '-' => s.zoom_step(false),
             '0' if e.mods.alt => s.fit(Fit::Page),
             '0' => s.fit(Fit::Width),
-            '\\' => {
-                s.sidebar = !s.sidebar;
-                s.mark_dirty();
-            }
+            '\\' => crate::edit::toggle_sidebar(s),
+            '2' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Pages),
+            '3' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Outline),
+            'l' => crate::edit::rotate(s, -90),
+            'r' => crate::edit::rotate(s, 90),
             '1'..='8' => {
                 let i = (*c as u8 - b'1') as usize;
                 if i < s.tabs.len() {

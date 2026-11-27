@@ -79,6 +79,7 @@ pub struct App {
     pub drop_hover: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
     pub popup: Option<rune::PopupMenuRequest>,
+    pub edit: crate::edit::Edit,
 }
 
 /// How many recent files the empty window lists.
@@ -146,6 +147,7 @@ pub fn init() -> App {
         released: false,
         tab_drag: Default::default(),
         reveal_tab: true,
+        edit: Default::default(),
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
         drop_hover: false,
@@ -300,6 +302,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         s.on_recognised(&recognised);
     }
     let title = match s.tab() {
+        Some(t) if t.edit.dirty() => format!("{} — Edited — {}", t.title, brand::NAME),
         Some(t) => format!("{} — {}", t.title, brand::NAME),
         None => brand::NAME.to_string(),
     };
@@ -493,7 +496,7 @@ impl App {
     }
 
     pub fn close_tab(&mut self, i: usize) {
-        if i >= self.tabs.len() {
+        if i >= self.tabs.len() || crate::edit::ask_before_closing(self, i) {
             return;
         }
         let mut tab = self.tabs.remove(i);
