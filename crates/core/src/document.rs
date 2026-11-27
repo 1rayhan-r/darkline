@@ -214,6 +214,14 @@ impl Document {
         self.inner.backend.rasterizer().render(req, cancel)
     }
 
+    /// The page's display list at `scale`, interpreted once and cached with the CPU tiles'
+    /// lists, for a rasteriser outside the core (`reader-render-gpu`). `None` when the page
+    /// can't be recorded (soft masks, pattern stencils, past the size or drawing budget): draw
+    /// it with [`Document::render`] instead. Blocks while the page is interpreted.
+    pub fn display_list(&self, page: usize, scale: f32, opts: crate::display::ListOptions) -> Option<crate::display::PageList> {
+        self.inner.backend.display_list(page, scale, opts)
+    }
+
     fn build(&self, page: usize) -> Result<(TextPage, PageAnalysis)> {
         let size = self.page_size(page)?;
         let content = self.inner.backend.content(page)?;

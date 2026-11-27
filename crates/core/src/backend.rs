@@ -81,6 +81,11 @@ pub trait Backend: Send + Sync {
     fn content(&self, page: usize) -> Result<PageContent>;
     /// The rasteriser for this document.
     fn rasterizer(&self) -> &dyn Rasterizer;
+    /// The page's display list at `scale`, for a rasteriser outside the core
+    /// (`crate::display`). `None` when the engine has none or the page can't be recorded.
+    fn display_list(&self, _page: usize, _scale: f32, _opts: crate::display::ListOptions) -> Option<crate::display::PageList> {
+        None
+    }
 }
 
 /// The pixel half of an engine: rasterise a page region on the CPU.

@@ -24,5 +24,18 @@
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
 
+## vello 0.11.0
+
+`vello` (the compute renderer; Apache-2.0 OR MIT, the Vello authors) as published on
+crates.io plus `vello.patch`, used only by the optional GPU renderer (`crates/render-gpu`).
+Upstream sizes its GPU work buffers (lines, segments, tiles, ptcl, binning) once, by hand, for
+its test scenes; a USGS map overflows them and renders blank. The patch adds
+`Renderer::render_to_texture_sized` (those buffers sized by the caller) and
+`Renderer::bump_usage` (the GPU's actual use, read back, with the overflow flag), the robust
+dynamic memory upstream left as a TODO. `reader-render-gpu` grows the sizes when a frame
+overflows and redraws it. To update: copy the new release here and re-apply
+(`patch -p1 -d vendor/vello < vendor/vello.patch`). Worth proposing upstream; note upstream
+has moved this renderer under `research/` in favour of `vello_gpu` (`docs/gpu.md`).
+
 The renderer is vendored separately, into `crates/core/src/hayro/render` (see its header and
 `docs/decisions.md`).
