@@ -1,6 +1,6 @@
 //! Tabs, the toolbar and the outline sidebar: quiet, small, out of the way.
 
-use rune_kit::shell::{TabItem, TabItemStatus, TabOrientation, TabStrip, WindowTitlebar};
+use rune_kit::shell::{TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
 use crate::app::App;
 use crate::keys::{shortcut, shortcut_alt};
 use crate::tab::Fit;
@@ -8,7 +8,8 @@ use rune::tok::{self, type_};
 use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text, text_input};
 
 /// Heights of the tab bar and toolbar together, and the outline sidebar's width.
-pub const CHROME_H: f32 = 70.0;
+pub const CHROME_H: f32 = TITLEBAR_H + TOOLBAR_H;
+const TOOLBAR_H: f32 = 34.0;
 pub const SIDEBAR_W: f32 = 260.0;
 
 fn button(key: &'static str, label: &str, t: &tok::Theme, help: &str) -> El {
@@ -32,32 +33,72 @@ fn bars(t: &tok::Theme) -> El {
     col().gap(3.0).child(bar()).child(bar()).child(bar())
 }
 
-/// The titlebar band's height (`App::titlebar`): the tab row.
-pub const TABS_H: f32 = 36.0;
-/// macOS: the close button's top-left, so the 14 pt traffic lights sit centred on the tab row
-/// (AppKit's own spot, 7 × 6, is above its middle).
-pub const TRAFFIC_LIGHTS: (f32, f32) = (12.0, (TABS_H - 14.0) / 2.0);
+/// The titlebar the window declares (`App::titlebar`), as OpenCode (Rune) does for top tabs:
+/// on macOS a 36 pt band with 28 pt controls 8 pt down and the traffic lights centred on them,
+/// 14 pt in; on Windows, and on Linux where Rune draws the frame, a 44 pt row with the caption
+/// buttons at its end (nothing on Linux under a native frame).
+pub const TITLEBAR_H: f32 = if cfg!(target_os = "macos") { 36.0 } else { 44.0 };
+const TOP_ROW_PAD: f32 = 8.0;
+pub const TRAFFIC_LIGHTS: (f32, f32) = (14.0, TOP_ROW_PAD + 14.0 - 7.0);
+/// The width kept for the traffic lights before the first tab (`macTrafficLightsBaseWidth`).
+const LIGHTS_W: f32 = 74.0;
+/// The tab strip's key; its width at the last layout is what the tabs share.
+pub const STRIP: &str = "tabs-strip";
 
-/// The tabs in the window's titlebar: rune-kit's `WindowTitlebar` keeps them clear of the
-/// window's own controls (`Cx::chrome_insets`: the traffic lights on macOS, none in full screen;
-/// the caption buttons Rune draws on Windows and frameless Wayland) and makes empty space move
-/// the window (a double click zooms it per the system setting); its `TabStrip` shrinks tabs then
-/// scrolls them, reorders them by drag and closes them with a middle click.
-pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool) -> El {
+/// The `+` after the last tab.
+static PLUS: rune::Icon = rune::Icon { name: "plus", view: 16.0, body: r#"<path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-linecap="round"/>"# };
+
+/// The width at which `tabs` tabs at their full 224 pt, their gaps and the `+` all fit: from
+/// there up the strip's width changes nothing, so the view needn't read it.
+pub fn full_strip_w(tabs: usize) -> f32 {
+    tabs as f32 * (224.0 + 8.0) + 96.0
+}
+
+/// The tabs in the window's titlebar, built as OpenCode (Rune)'s are: rune-kit's
+/// `WindowTitlebar` keeps them clear of the window's own controls (`Cx::chrome_insets`: the
+/// traffic lights on macOS, none in full screen; Rune's caption buttons on Windows and frameless
+/// Wayland), and empty space moves the window (a double click zooms it per the system setting);
+/// its `TabStrip` shares `strip_w` between the tabs, then scrolls, reorders by drag and closes
+/// with a middle click.
+pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool, strip_w: Option<f32>) -> El {
     let kit = rune_kit::Kit::neutral(dark);
+    // Rune draws the window's caption buttons in this row (Windows, frameless Linux).
+    let caption_row = cfg!(target_os = "windows") || (cfg!(target_os = "linux") && insets.height > 0.0);
+    let (row_h, row_pad, leading_pad) = match () {
+        _ if caption_row => (TITLEBAR_H, 0.0, 14.0),
+        // `WindowTitlebar` keeps the lights' own width clear; 74 and 10 more from the edge.
+        _ if insets.leading > 0.0 => (TITLEBAR_H, TOP_ROW_PAD, (LIGHTS_W - insets.leading).max(0.0) + 10.0),
+        _ => (36.0, TOP_ROW_PAD, 8.0),
+    };
     let ids: Vec<String> = s.tabs.iter().map(|t| t.id.to_string()).collect();
     let active = s.tabs.get(s.active).map(|t| t.id.to_string());
     let items = s.tabs.iter().zip(&ids).map(|(tab, id)| {
-        let busy = tab.doc.is_none() && tab.error.is_none();
-        TabItem::new(id.as_str(), tab.title.as_str()).icon(&rune_kit::glyphs::FILE_TEXT).status(busy.then_some(TabItemStatus::Busy))
+        let status = match (&tab.doc, &tab.error) {
+            (_, Some(_)) => Some(TabItemStatus::Failed),
+            (None, None) => Some(TabItemStatus::Busy),
+            _ => None,
+        };
+        TabItem::new(id.as_str(), tab.title.as_str()).icon(&rune_kit::glyphs::FILE_TEXT).status(status)
     });
-    let new_tab = button("new-tab", "+", t, &format!("Open a PDF ({})", shortcut("T"))).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx));
-    let strip = TabStrip::new("tabs-strip", TabOrientation::Horizontal)
+    let new_tab = row()
+        .key("new-tab")
+        .role("button")
+        .label(format!("Open a PDF ({})", shortcut("T")))
+        .help(format!("Open a PDF ({})", shortcut("T")))
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .center()
+        .hover(t.hover)
+        .on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx))
+        .child(rune::icon(&PLUS, 16.0).color(t.text_secondary));
+    let words = TabWords { busy: "Opening", failed: "Couldn't open", ..TabWords::default() };
+    let strip = TabStrip::new(STRIP, TabOrientation::Horizontal)
         .tabs(items)
         .active(active.as_deref())
+        .viewport_width(strip_w)
         .fill(t.card)
-        .row_height(TABS_H)
         .label("Tabs")
+        .words(words)
         .trailing_action(new_tab)
         .drag_state(&s.tab_drag, |s: &mut App| &mut s.tab_drag)
         .on_select(|s: &mut App, id, _| {
@@ -72,7 +113,14 @@ pub fn tab_bar(s: &App, t: &tok::Theme, insets: rune::ChromeInsets, dark: bool) 
         })
         .on_reorder(|s: &mut App, r, _| s.move_tab(r.from, r.to))
         .build(&kit);
-    WindowTitlebar::from_insets(insets).key("tabs").fill(t.card).tabs(strip).build(&kit)
+    WindowTitlebar::from_insets(insets)
+        .key("tabs")
+        .height(row_h)
+        .top_padding(row_pad)
+        .leading_padding(leading_pad)
+        .fill(t.card)
+        .tabs(strip)
+        .build(&kit)
 }
 
 fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, t: &tok::Theme) -> El {
@@ -171,7 +219,7 @@ pub fn toolbar(s: &App, t: &tok::Theme) -> El {
             .child(toggle("fit-page", "Page", tab.fit == Fit::Page, t, &format!("Fit page ({})", shortcut_alt("0"))).on_press(|s: &mut App| s.fit(Fit::Page)))
             .child(button("find", "Find", t, &format!("Find ({})", shortcut("F"))).on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_search(s, tx)));
     }
-    row().key("toolbar").w_full().h(34.0).px(10.0).items_center().justify_between().fill(t.card).child(left).child(right)
+    row().key("toolbar").w_full().h(TOOLBAR_H).px(10.0).items_center().justify_between().fill(t.card).child(left).child(right)
 }
 
 pub fn sidebar(s: &App, t: &tok::Theme, dark: bool) -> Option<El> {

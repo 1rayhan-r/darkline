@@ -24,6 +24,9 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     launch::mark("app.view.first");
     let dark = cx.system_dark();
     let insets = cx.chrome_insets();
+    // The strip's width matters only while the tabs can't all have their full width.
+    let fits = chrome::full_strip_w(s.tabs.len());
+    let strip_w = cx.layout_with(chrome::STRIP, move |r| (r[2] < fits).then_some(r[2])).flatten();
     let t = tok::theme(dark);
     let mut body = row().key("body").w_full().grow(1.0);
     if let Some(side) = chrome::sidebar(s, &t, dark) {
@@ -42,7 +45,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
             }
         })
         .accepts_extensions(&["pdf"])
-        .child(chrome::tab_bar(s, &t, insets, dark))
+        .child(chrome::tab_bar(s, &t, insets, dark, strip_w))
         .child(chrome::toolbar(s, &t))
         .child(body)
 }
@@ -69,7 +72,7 @@ fn main() {
     };
     // The tabs sit in the titlebar band, the traffic lights centred on them.
     rune::App::new(spec)
-        .titlebar(rune::Titlebar::new(chrome::TABS_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
+        .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
                 s.open_path(f.clone());
@@ -92,7 +95,7 @@ mod tests {
         let mut insets = rune::ChromeInsets::default();
         insets.leading = leading;
         insets.trailing = trailing;
-        insets.height = chrome::TABS_H;
+        insets.height = chrome::TITLEBAR_H;
         rt.set_chrome_insets(insets);
         rt.frame(0.0);
         rt.frame(1.0 / 60.0);
