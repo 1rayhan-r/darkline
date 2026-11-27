@@ -248,6 +248,8 @@ pub struct RenderCache<'a> {
     pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
     pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
     pub(crate) hinting_cache: HintingCache,
+    /// The pages this thread drew last, detached (`raster::page`).
+    pub(crate) pages: RefCell<Vec<(usize, Rc<Page<'a>>)>>,
 }
 
 impl<'a> RenderCache<'a> {
@@ -258,6 +260,7 @@ impl<'a> RenderCache<'a> {
             outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
             glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
             hinting_cache: HintingCache::new(),
+            pages: RefCell::default(),
         }
     }
 }
@@ -291,7 +294,7 @@ impl Default for RenderSettings {
 
 /// Interpret `page` and draw it into `ctx` with `transform` (page user space to target pixels).
 pub(crate) fn render_into<'a>(
-    page: &'a Page<'a>,
+    page: &Page<'a>,
     cache: &RenderCache<'a>,
     interpreter_settings: &InterpreterSettings,
     render_settings: &RenderSettings,

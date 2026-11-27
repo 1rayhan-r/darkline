@@ -281,6 +281,8 @@ pub struct Tab {
     pub flip_first: usize,
     pub flip_arm: u8,
     pub flip_at: Option<Instant>,
+    /// When the last trackpad or wheel scroll came (`nav::hover` waits for the view to stop).
+    pub wheel_at: Option<Instant>,
     /// The overlay scroll bars' thumbs (vertical, horizontal) in the viewer's points, and how
     /// much they show.
     pub bars: [Live<[f32; 4]>; 2],
@@ -329,6 +331,7 @@ impl Tab {
             flip_first: 0,
             flip_arm: 0,
             flip_at: None,
+            wheel_at: None,
             bars: [Live::new([0.0; 4]), Live::new([0.0; 4])],
             bars_shown: Live::new(0.0),
             selection: None,
@@ -433,6 +436,7 @@ impl Tab {
     /// coast that reaches an end bounces once and stops there. Elsewhere the ends stop it.
     pub fn wheel(&mut self, e: &WheelEvent, d: [f32; 2], viewport: [f32; 2], scale: f32) {
         let now = Instant::now();
+        self.wheel_at = Some(now);
         if e.momentum {
             match self.gesture {
                 Gesture::Return { .. } => return,

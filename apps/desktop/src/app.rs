@@ -101,6 +101,8 @@ pub struct App {
     pub print: crate::print::Printing,
     /// The toolbar's Page Layout popover is open.
     pub layout_open: bool,
+    /// The renderer's byte budget now: `RENDER_BUDGET`, or in the grid what it shows (`tiles::sync`).
+    pub render_budget: usize,
 }
 
 /// How many recent files the empty window lists.
@@ -187,6 +189,7 @@ pub fn init() -> App {
         recovery: Default::default(),
         print: Default::default(),
         layout_open: false,
+        render_budget: RENDER_BUDGET,
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
         tools: false,
@@ -371,6 +374,22 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     if title != s.title {
         tx.set_title(title.clone());
         s.title = title;
+    }
+    // What holds memory, once a second (with READER_TRACE).
+    if s.trace {
+        static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+        let mut last = LAST.lock().unwrap();
+        if last.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+            *last = Some(Instant::now());
+            let r = s.renderer.stats();
+            let (lists, n) = reader_core::display_list_usage();
+            let mb = |b: usize| b as f64 / 1048576.0;
+            let px = |m: &HashMap<TileKey, tiles::Shown>| m.values().filter(|t| t.px.is_some()).map(|t| t.w as usize * t.h as usize * 4).sum::<usize>();
+            eprintln!(
+                "trace: {:>7.1} ms memory: rendered {:.1} MB ({} bitmaps), display lists {:.1} MB ({n}), shown {:.1} MB ({}), thumbnails {:.1} MB",
+                process_ms(), mb(r.bytes), r.entries, mb(lists), mb(px(&s.tiles)), s.tiles.len(), mb(px(&s.edit.thumbs))
+            );
+        }
     }
     // Pages moving to a new layout go to rest a frame after the view bound them; done, their
     // live values go.

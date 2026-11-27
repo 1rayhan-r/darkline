@@ -12,34 +12,36 @@ const MAX_ITEMS: usize = 20_000;
 struct Ctx<'a> {
     pdf: &'a Pdf,
     root: Dict<'a>,
-    pages: HashMap<ObjRef, usize>,
+    pages: std::sync::Arc<HashMap<ObjRef, usize>>,
     seen: HashSet<ObjRef>,
     count: usize,
+    /// Name tree nodes read this pass.
+    nodes: std::cell::RefCell<HashMap<ObjRef, std::rc::Rc<Node<'a>>>>,
 }
 
-fn context(pdf: &Pdf) -> Option<Ctx<'_>> {
+/// Each page's object, for resolving destinations to page numbers: built once per document
+/// (`HayroBackend::page_refs`), as it reads every page.
+pub(crate) fn page_refs(pdf: &Pdf) -> HashMap<ObjRef, usize> {
+    pdf.pages().iter().enumerate().filter_map(|(i, p)| p.raw().obj_id().map(|id| (ObjRef::from(id), i))).collect()
+}
+
+fn context(pdf: &Pdf, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> Option<Ctx<'_>> {
     let xref = pdf.xref();
     let root = xref.get::<Dict<'_>>(xref.root_id())?;
-    let pages = pdf
-        .pages()
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| p.raw().obj_id().map(|id| (ObjRef::from(id), i)))
-        .collect();
-    Some(Ctx { pdf, root, pages, seen: HashSet::new(), count: 0 })
+    Some(Ctx { pdf, root, pages, seen: HashSet::new(), count: 0, nodes: Default::default() })
 }
 
-pub(crate) fn read(pdf: &Pdf) -> Vec<OutlineItem> {
-    let Some(mut ctx) = context(pdf) else { return Vec::new() };
+pub(crate) fn read(pdf: &Pdf, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> Vec<OutlineItem> {
+    let Some(mut ctx) = context(pdf, pages) else { return Vec::new() };
     let Some(outlines) = ctx.root.get::<Dict<'_>>(b"Outlines") else { return Vec::new() };
     children(&mut ctx, &outlines, 0)
 }
 
 /// Page `page`'s links to places in the document and to URIs.
-pub(crate) fn links(pdf: &Pdf, page: usize) -> Vec<PageLink> {
+pub(crate) fn links(pdf: &Pdf, page: usize, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> Vec<PageLink> {
     let Some(p) = pdf.pages().get(page) else { return Vec::new() };
     let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return Vec::new() };
-    let Some(ctx) = context(pdf) else { return Vec::new() };
+    let Some(ctx) = context(pdf, pages) else { return Vec::new() };
     let tr = p.initial_transform(true).to_kurbo();
     let mut out = Vec::new();
     for a in annots.iter::<Dict<'_>>().take(MAX_ITEMS) {
@@ -153,40 +155,79 @@ fn explicit(ctx: &Ctx<'_>, a: &Array<'_>) -> (Option<usize>, Option<f32>) {
 fn named<'a>(ctx: &Ctx<'a>, name: &[u8]) -> Option<Object<'a>> {
     if let Some(names) = ctx.root.get::<Dict<'_>>(b"Names")
         && let Some(tree) = names.get::<Dict<'_>>(b"Dests")
-        && let Some(found) = name_tree(&tree, name, 0)
+        && let Some(found) = name_tree(ctx, &tree, names.get_ref(b"Dests"), name, 0)
     {
         return Some(found);
     }
     ctx.root.get::<Dict<'_>>(b"Dests")?.get::<Object<'_>>(name)
 }
 
-fn name_tree<'a>(node: &Dict<'a>, key: &[u8], depth: u8) -> Option<Object<'a>> {
+/// A name tree's node as one pass reads it (`Ctx::nodes`): a leaf's names, or its kids with
+/// their limits (none where a kid has none).
+enum Node<'a> {
+    Leaf(Vec<(Vec<u8>, Object<'a>)>),
+    Kids(Vec<(Option<Limits>, Dict<'a>, Option<ObjRef>)>),
+}
+
+/// A name tree node's first and last names.
+type Limits = (Vec<u8>, Vec<u8>);
+
+fn node<'a>(ctx: &Ctx<'a>, dict: &Dict<'a>, id: Option<ObjRef>) -> std::rc::Rc<Node<'a>> {
+    if let Some(n) = id.and_then(|id| ctx.nodes.borrow().get(&id).cloned()) {
+        return n;
+    }
+    let n = std::rc::Rc::new(if let Some(names) = dict.get::<Array<'_>>(b"Names") {
+        let mut it = names.flex_iter();
+        let mut out = Vec::new();
+        while let (Some(k), Some(v)) = (it.next::<PdfString<'_>>(), it.next::<Object<'_>>()) {
+            out.push((k.as_bytes().to_vec(), v));
+        }
+        Node::Leaf(out)
+    } else {
+        let kids = dict.get::<Array<'_>>(b"Kids").map(|kids| {
+            kids.raw_iter()
+                .filter_map(|k| {
+                    let (kid, id) = match k {
+                        MaybeRef::Ref(r) => (ctx.pdf.xref().get::<Dict<'a>>(r.into())?, Some(r)),
+                        MaybeRef::NotRef(Object::Dict(d)) => (d, None),
+                        _ => return None,
+                    };
+                    let limits = kid.get::<Array<'_>>(b"Limits").and_then(|l| {
+                        let mut l = l.flex_iter();
+                        Some((l.next::<PdfString<'_>>()?.as_bytes().to_vec(), l.next::<PdfString<'_>>()?.as_bytes().to_vec()))
+                    });
+                    Some((limits, kid, id))
+                })
+                .collect()
+        });
+        Node::Kids(kids.unwrap_or_default())
+    });
+    if let Some(id) = id {
+        ctx.nodes.borrow_mut().insert(id, n.clone());
+    }
+    n
+}
+
+/// `key` in a name tree. Each node is read once a pass and searched by halving (names and
+/// limits are in order): an index page of the PDF reference resolves 420 named destinations,
+/// which reading the tree again for each made 22 ms. A tree out of order is searched in full.
+fn name_tree<'a>(ctx: &Ctx<'a>, dict: &Dict<'a>, id: Option<ObjRef>, key: &[u8], depth: u8) -> Option<Object<'a>> {
     if depth > 32 {
         return None;
     }
-    if let Some(names) = node.get::<Array<'_>>(b"Names") {
-        let mut it = names.flex_iter();
-        loop {
-            let k = it.next::<PdfString<'_>>()?;
-            let v = it.next::<Object<'_>>()?;
-            if k.as_bytes() == key {
-                return Some(v);
-            }
+    match &*node(ctx, dict, id) {
+        Node::Leaf(names) => match names.binary_search_by(|(k, _)| k.as_slice().cmp(key)) {
+            Ok(i) => Some(names[i].1.clone()),
+            Err(_) => names.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()),
+        },
+        Node::Kids(kids) if kids.iter().all(|k| k.0.is_some()) => {
+            let i = kids.partition_point(|k| k.0.as_ref().is_some_and(|l| l.1.as_slice() < key));
+            let (_, kid, id) = kids.get(i).filter(|k| k.0.as_ref().is_some_and(|l| l.0.as_slice() <= key))?;
+            name_tree(ctx, kid, *id, key, depth + 1)
         }
+        Node::Kids(kids) => kids
+            .iter()
+            .filter(|(l, _, _)| l.as_ref().is_none_or(|(lo, hi)| key >= lo.as_slice() && key <= hi.as_slice()))
+            .find_map(|(_, kid, id)| name_tree(ctx, kid, *id, key, depth + 1)),
     }
-    let kids = node.get::<Array<'_>>(b"Kids")?;
-    for kid in kids.iter::<Dict<'_>>() {
-        if let Some(limits) = kid.get::<Array<'_>>(b"Limits") {
-            let mut l = limits.flex_iter();
-            if let (Some(lo), Some(hi)) = (l.next::<PdfString<'_>>(), l.next::<PdfString<'_>>())
-                && (key < lo.as_bytes() || key > hi.as_bytes())
-            {
-                continue;
-            }
-        }
-        if let Some(found) = name_tree(&kid, key, depth + 1) {
-            return Some(found);
-        }
-    }
-    None
 }

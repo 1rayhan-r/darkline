@@ -68,6 +68,29 @@ fn budget_debug(what: &str, page: usize, guard: &Guard) {
         eprintln!("budget: {what} page {} used {units} units, {calls} calls{}", page + 1, if guard.exceeded.get() { " (EXCEEDED)" } else { "" });
     }
 }
+/// Pages a render cache keeps decoded (`page`).
+const RECENT_PAGES: usize = 2;
+
+/// Page `i` to interpret: a detached copy, as text extraction uses, since the shared page keeps
+/// its decoded content stream for good (a grid flung through 17,000 pages held them all). The
+/// cache keeps the last few, so one page's renders on a thread (its preview, its display list,
+/// direct tiles) decode it once; the cache itself goes every `RENDERS_PER_CACHE` renders.
+fn page<'a>(pdf: &'a Pdf, cache: &RenderCache<'a>, i: usize) -> Option<std::rc::Rc<hayro_interpret::hayro_syntax::page::Page<'a>>> {
+    let mut recent = cache.pages.borrow_mut();
+    if let Some(k) = recent.iter().position(|(p, _)| *p == i) {
+        let hit = recent.remove(k);
+        let page = hit.1.clone();
+        recent.push(hit);
+        return Some(page);
+    }
+    let page = std::rc::Rc::new(pdf.pages().get(i)?.detached());
+    if recent.len() >= RECENT_PAGES {
+        recent.remove(0);
+    }
+    recent.push((i, page.clone()));
+    Some(page)
+}
+
 /// Largest display list kept for one page at one scale.
 const LIST_MAX_BYTES: usize = 192 << 20;
 
@@ -270,9 +293,9 @@ fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::Int
     let guard = Guard::new(None, DRAW_BUDGET, MAX_CALLS);
     let done = guarded(b, || {
         with_cache(b, |pdf, cache| {
-            let Some(page) = pdf.pages().get(req.page) else { return };
+            let Some(page) = page(pdf, cache, req.page) else { return };
             let render_settings = RenderSettings { glyph_caching: !vector, ..RenderSettings::default() };
-            render_into(page, cache, settings, &render_settings, &mut rec, page_transform(page, req.scale as f64), guard.clone());
+            render_into(&page, cache, settings, &render_settings, &mut rec, page_transform(&page, req.scale as f64), guard.clone());
         })
     });
     budget_debug("record", req.page, &guard);
@@ -374,9 +397,9 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
         let mut tracked = Tracked::new(&mut ctx);
         let finished = guarded(b, || {
             with_cache(b, |pdf, cache| {
-                let Some(page) = pdf.pages().get(req.page) else { return };
-                let transform = Affine::translate((-(region.x as f64), -(region.y as f64))) * page_transform(page, req.scale as f64);
-                render_into(page, cache, &settings, &RenderSettings::default(), &mut tracked, transform, guard.clone());
+                let Some(page) = page(pdf, cache, req.page) else { return };
+                let transform = Affine::translate((-(region.x as f64), -(region.y as f64))) * page_transform(&page, req.scale as f64);
+                render_into(&page, cache, &settings, &RenderSettings::default(), &mut tracked, transform, guard.clone());
             })
         });
         if !finished {

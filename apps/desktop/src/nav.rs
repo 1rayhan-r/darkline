@@ -26,8 +26,9 @@ pub struct Spot {
     pub zoom: f32,
     pub fit: Fit,
     /// Pages per row and the spread's options: going back from a page opened in the grid shows
-    /// the grid.
+    /// the grid, its ring on the page that was opened (`current`).
     pub arrange: Arrange,
+    pub current: Option<usize>,
 }
 
 impl Spot {
@@ -114,7 +115,7 @@ impl Tab {
             return None;
         }
         let page = l.page_at(self.scroll[1]);
-        Some(Spot { page, at: [(self.scroll[0] - l.lefts[page]) / l.zoom, (self.scroll[1] - l.tops[page]) / l.zoom], zoom: l.zoom, fit: self.fit, arrange: l.arrange })
+        Some(Spot { page, at: [(self.scroll[0] - l.lefts[page]) / l.zoom, (self.scroll[1] - l.tops[page]) / l.zoom], zoom: l.zoom, fit: self.fit, arrange: l.arrange, current: self.current.filter(|_| l.arrange.grid()) })
     }
 
     /// Back to view `to`: its zoom (a fit worked out again for the window now), then where it was.
@@ -135,8 +136,7 @@ impl Tab {
         if (zoom - self.layout.zoom).abs() > 1e-4 || to.arrange != from {
             self.layout = Layout::arranged(self.layout.sizes.clone(), zoom, viewport, scale, to.arrange);
         }
-        // The grid rings the page in view.
-        self.current = None;
+        self.current = to.current.filter(|_| to.arrange.grid());
         let l = &self.layout;
         self.scroll = [l.lefts[page] + to.at[0] * l.zoom, l.tops[page] + to.at[1] * l.zoom];
         self.apply_scroll(viewport, scale);
@@ -148,7 +148,12 @@ impl Tab {
         if let Some(l) = self.nav.links.get(&key) {
             return l.clone();
         }
+        // Pages of the document shown, and not every page the pointer ever crossed (a flung
+        // grid passes thousands).
         self.nav.links.retain(|k, _| k.0 == key.0);
+        if self.nav.links.len() >= 64 {
+            self.nav.links.clear();
+        }
         let l = Rc::new(doc.links(page));
         self.nav.links.insert(key, l.clone());
         l
@@ -238,6 +243,13 @@ pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
     // Markup and Crop take the pointer for themselves: no link under it.
     let markup = s.edit.mk.on || s.edit.cr.on;
     let Some(tab) = s.tab_mut() else { return };
+    // Not while the view scrolls under the pointer: a page's links are read the first time it's
+    // under it, and an index page's hundreds of named destinations took a frame or more
+    // (flinging a grid into the end of the PDF reference). The next move after it stops reads them.
+    if tab.wheel_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250)) {
+        tx.live_only();
+        return;
+    }
     let over = (!markup && !p.pressing).then(|| tab.link_at(p.x, p.y).map(|l| l.target)).flatten();
     if over == tab.nav.over_link {
         tx.live_only();
@@ -280,7 +292,7 @@ mod tests {
     use super::*;
 
     fn at(page: usize, y: f32) -> Spot {
-        Spot { page, at: [0.0, y], zoom: 1.5, fit: Fit::Width, arrange: Arrange::default() }
+        Spot { page, at: [0.0, y], zoom: 1.5, fit: Fit::Width, arrange: Arrange::default(), current: None }
     }
 
     #[test]

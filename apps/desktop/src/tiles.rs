@@ -189,6 +189,21 @@ pub fn sync(s: &mut App) -> bool {
         }
         _ => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
     };
+    // The grid's previews are small and many: the renderer keeps what it plans (the pages on
+    // screen and a screen either side) twice over, not 256 MB of pages flung past.
+    let budget = if grid {
+        let bytes = |k: &TileKey| {
+            let (sz, f) = (tab.layout.sizes[k.page as usize], k.scale());
+            (sz.w * f).ceil() as usize * (sz.h * f).ceil() as usize * 4
+        };
+        (show.iter().map(bytes).sum::<usize>() * 2).max(16 << 20)
+    } else {
+        crate::app::RENDER_BUDGET
+    };
+    if budget.abs_diff(s.render_budget) > budget / 8 {
+        s.renderer.set_budget(budget);
+        s.render_budget = budget;
+    }
     // Previews of the hit pages ahead right after the on-screen ones (`plan` puts those first).
     let n = vis.len().min(jobs.len());
     jobs.splice(n..n, prefetch.iter().map(|&i| TileJob { doc: doc.clone(), key: preview_key(&tab.layout, id, i) }));
