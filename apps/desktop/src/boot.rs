@@ -62,8 +62,9 @@ pub const SCALE_GUESS: f32 = 2.0;
 
 /// Called first thing in `main` (not for headless runs, which open synchronously).
 pub fn start(session_on: bool) {
-    let args: Vec<PathBuf> = std::env::args()
-        .skip(1)
+    // Rune's own flags and their values (`--window-script FILE`) aren't files to open.
+    let args: Vec<PathBuf> = rune::extra_args()
+        .iter()
         .filter(|a| !a.starts_with("--"))
         .map(|a| std::fs::canonicalize(&a).unwrap_or_else(|_| PathBuf::from(a)))
         .collect();
