@@ -51,6 +51,7 @@ pub struct App {
     pub trace: bool,
     pub headless: bool,
     pub ocr: crate::ocr::Ocr,
+    pub title: String,
     /// Headless frame benchmarks: don't wait for renders (`<NAME>_BENCH`).
     pub bench: bool,
     pub polled: bool,
@@ -103,6 +104,7 @@ pub fn init() -> App {
         trace: std::env::var_os(brand::env_var("TRACE")).is_some(),
         headless,
         ocr: Default::default(),
+        title: brand::NAME.to_string(),
         bench: std::env::var_os(brand::env_var("BENCH")).is_some(),
         polled: false,
     };
@@ -184,6 +186,14 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     }
     changed |= s.drain_search();
     changed |= crate::ocr::finished(s);
+    let title = match s.tab() {
+        Some(t) => format!("{} — {}", t.title, brand::NAME),
+        None => brand::NAME.to_string(),
+    };
+    if title != s.title {
+        tx.set_title(title.clone());
+        s.title = title;
+    }
     // A wheel zoom (no gesture end) settles after a short pause.
     if let Some(tab) = s.tabs.get(s.active)
         && let Some(at) = tab.pinch_at
