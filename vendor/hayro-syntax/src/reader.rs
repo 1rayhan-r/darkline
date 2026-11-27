@@ -166,6 +166,11 @@ impl<'a> ReaderContext<'a> {
         })
     }
 
+    /// Whether this is a dummy context (no xref, no decryption).
+    pub(crate) fn is_dummy(&self) -> bool {
+        matches!(self.0, ReaderContextInner::Dummy { .. })
+    }
+
     pub(crate) fn dummy_ref() -> &'static Self {
         &Self(ReaderContextInner::Dummy {
             in_content_stream: true,

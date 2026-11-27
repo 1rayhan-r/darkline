@@ -71,7 +71,7 @@ fn fallback_xref_map<'a>(data: &'a PdfData, password: &[u8]) -> (XrefMap, Option
 
 fn fallback_xref_map_inner<'a>(
     data: &'a PdfData,
-    mut dummy_ctx: ReaderContext<'a>,
+    dummy_ctx: ReaderContext<'a>,
     recurse: bool,
     password: &[u8],
 ) -> (XrefMap, Option<XRefInput<'a>>) {
@@ -79,101 +79,58 @@ fn fallback_xref_map_inner<'a>(
     let mut trailer_dicts = vec![];
     let mut root_ref = None;
 
-    let mut r = Reader::new(data.as_ref());
-
+    // Scan the file (in parallel chunks when it is big and nothing needs decrypting), then
+    // replay what was found in file order: the same map the single scan builds.
+    let bytes: &'a [u8] = data.as_ref();
+    let chunks = scan_chunks(bytes, &dummy_ctx);
+    // Size the map once: growing it to 334k entries was a third of a rebuild.
+    let found: usize = chunks
+        .iter()
+        .flat_map(|(events, _)| events)
+        .map(|(_, e)| match e {
+            ScanEvent::Object(_) => 1,
+            ScanEvent::ObjStm(entries) => entries.len(),
+            _ => 0,
+        })
+        .sum();
+    xref_map.reserve(found.min(MAX_RESERVE));
     let mut last_obj_num = None;
-
-    loop {
-        let cur_pos = r.offset();
-
-        let mut old_r = r.clone();
-
-        // First try to check if we have an object identifier.
-        if r.peek_byte().is_some_and(|b: u8| b.is_ascii_digit()) {
-            if let Some(obj_id) = r.read::<ObjectIdentifier>(&dummy_ctx) {
-                let mut cloned = r.clone();
-                // Check that the object following it is actually valid before inserting it.
-                cloned.skip_white_spaces_and_comments();
-                if cloned.skip::<Object<'_>>(false).is_some() {
-                    xref_map.insert(obj_id, EntryType::Normal(cur_pos));
-                    last_obj_num = Some(obj_id);
-                    dummy_ctx.set_obj_number(obj_id);
-                }
-            } else {
-                // There must be a white space before the next object number.
-                r.forward_while(|b| !is_white_space_character(b));
+    let mut covered = 0;
+    for (events, stop) in chunks {
+        for (pos, event) in events {
+            // The previous chunk's scan ran past this chunk's start: it already saw these.
+            if pos < covered {
+                continue;
             }
-        } else {
-            // Then, try to check whether we have a dictionary, in particular a trailer
-            // dictionary.
-            let mut probe_reader = r.clone();
-            if r.peek_bytes(2).is_some_and(|b| b == b"<<")
-                && let Some(probe) =
-                    { probe_dict(&mut probe_reader, &dummy_ctx, Some(b"<<"), b">>") }
-            {
-                r = probe_reader;
-                if probe.has_root || probe.has_type {
-                    let mut dict_reader = Reader::new(probe.data);
-                    if let Some(dict) = dict_reader.read_with_context::<Dict<'_>>(&dummy_ctx) {
-                        if probe.has_root && dict.contains_key(ROOT) {
-                            trailer_dicts.push(dict.clone());
-                        }
-
-                        if dict
-                            .get::<Name<'_>>(TYPE)
-                            .is_some_and(|n| n.as_str() == "Catalog")
-                        {
-                            root_ref = last_obj_num;
-                        }
-
-                        if dict.get::<Name<'_>>(TYPE).as_deref() == Some(b"ObjStm")
-                            && {
-                                let mut after_dict = r.clone();
-                                after_dict.skip_white_spaces_and_comments();
-                                after_dict.forward_tag(b"stream").is_some()
-                            }
-                            && let Some(stream) = old_r.read::<Stream<'_>>(&dummy_ctx)
-                            && let Some(last_obj_num) = last_obj_num
-                            && let Some(obj_stream) = ObjectStream::new(&stream)
-                        {
-                            for (idx, (obj_num, offset)) in obj_stream.offsets.iter().enumerate() {
-                                if offset.is_none() {
-                                    continue;
+            match event {
+                ScanEvent::Object(obj_id) => {
+                    xref_map.insert(obj_id, EntryType::Normal(pos));
+                    last_obj_num = Some(obj_id);
+                }
+                ScanEvent::Trailer(dict) => trailer_dicts.push(dict),
+                ScanEvent::Catalog => root_ref = last_obj_num,
+                ScanEvent::ObjStm(entries) => {
+                    let Some(last_obj_num) = last_obj_num else { continue };
+                    for (obj_num, idx) in entries {
+                        let id = ObjectIdentifier::new(obj_num, 0);
+                        // If we already found an entry for that object number that was not
+                        // inside an object stream. Somewhat arbitrary and maybe
+                        // we can do better, but that seems to work for the current
+                        // set of tests.
+                        let entry = EntryType::ObjStream(last_obj_num.obj_number, idx);
+                        xref_map
+                            .entry(id)
+                            .and_modify(|e| {
+                                if !matches!(e, EntryType::Normal(_)) {
+                                    *e = entry;
                                 }
-
-                                let id = ObjectIdentifier::new(*obj_num, 0);
-                                // If we already found an entry for that object number that was not
-                                // inside an object stream. Somewhat arbitrary and maybe
-                                // we can do better, but that seems to work for the current
-                                // set of tests.
-                                if xref_map
-                                    .get(&id)
-                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
-                                {
-                                    xref_map.insert(
-                                        id,
-                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
-                                    );
-                                }
-                            }
-                        }
+                            })
+                            .or_insert(entry);
                     }
                 }
-            } else {
-                // We can skip everything until the next white space character,
-                // as there cannot possibly be any new dictionary/object identifier
-                // until then.
-                let old_pos = r.offset;
-                r.forward_while(|b| !is_white_space_character(b));
-                if r.offset == old_pos {
-                    r.read_byte();
-                }
             }
         }
-
-        if r.at_end() {
-            break;
-        }
+        covered = covered.max(stop);
     }
 
     // Try to choose the right trailer dict by doing basic validation.
@@ -739,6 +696,156 @@ impl XRefEntry {
 fn populate_xref_impl<'a>(data: &'a [u8], pos: usize, xref_map: &mut XrefMap) -> Option<&'a [u8]> {
     let mut visited = BTreeSet::new();
     populate_xref_impl_inner(data, pos, xref_map, &mut visited)
+}
+
+/// What scanning a broken file finds, in file order.
+enum ScanEvent<'a> {
+    /// `N G obj` followed by a valid object.
+    Object(ObjectIdentifier),
+    /// A dictionary with `/Root` (a trailer candidate).
+    Trailer(Dict<'a>),
+    /// The catalog: the last object found is the root.
+    Catalog,
+    /// An object stream (the last object found) holding these (object number, index) pairs.
+    ObjStm(Vec<(u32, u32)>),
+}
+
+/// Files smaller than this are scanned on one thread.
+const PARALLEL_SCAN_MIN: usize = 4 << 20;
+/// The smallest piece of a file one thread scans at a time.
+const SCAN_CHUNK_MIN: usize = 256 << 10;
+
+/// Scan `data` for objects in chunks, one per core for a big file: each chunk's events and
+/// where its scan stopped (past the chunk's end when its last token ran over).
+fn scan_chunks<'a>(data: &'a [u8], ctx: &ReaderContext<'a>) -> Vec<(Vec<(usize, ScanEvent<'a>)>, usize)> {
+    #[cfg(feature = "std")]
+    {
+        // `HAYRO_SCAN_THREADS` overrides the thread count (tests compare 1 against many).
+        let threads = std::env::var("HAYRO_SCAN_THREADS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()).min(8));
+        // A real context can decrypt, and carries the object number along: keep one scan.
+        if threads > 1 && data.len() >= PARALLEL_SCAN_MIN && ctx.is_dummy() {
+            // Many more chunks than threads, taken in turn: object streams (decoded during the
+            // scan) cluster in parts of a file, and one thread per eighth left the others idle.
+            let n = (threads * 8).min(data.len() / SCAN_CHUNK_MIN).max(threads);
+            let step = data.len().div_ceil(n);
+            let next = core::sync::atomic::AtomicUsize::new(0);
+            let mut done: Vec<(usize, (Vec<(usize, ScanEvent<'a>)>, usize))> = std::thread::scope(|scope| {
+                let handles: Vec<_> = (0..threads)
+                    .map(|_| {
+                        let next = &next;
+                        scope.spawn(move || {
+                            let mut out = vec![];
+                            loop {
+                                let i = next.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                                if i >= n {
+                                    break out;
+                                }
+                                let end = ((i + 1) * step).min(data.len());
+                                out.push((i, scan_chunk(data, i * step, end, ReaderContext::dummy())));
+                            }
+                        })
+                    })
+                    .collect();
+                handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+            });
+            done.sort_by_key(|(i, _)| *i);
+            return done.into_iter().map(|(_, c)| c).collect();
+        }
+    }
+    vec![scan_chunk(data, 0, data.len(), ctx.clone())]
+}
+
+/// Scan `data[start..end]` (reading past `end` to finish the last token) for objects, trailer
+/// dictionaries, the catalog and object streams.
+fn scan_chunk<'a>(data: &'a [u8], start: usize, end: usize, mut dummy_ctx: ReaderContext<'a>) -> (Vec<(usize, ScanEvent<'a>)>, usize) {
+    let mut events = vec![];
+    let mut r = Reader::new(data);
+    r.jump(start);
+    // Mid-token: the previous chunk reads this token.
+    if start > 0 && !is_white_space_character(data[start - 1]) {
+        r.forward_while(|b| !is_white_space_character(b));
+    }
+    while !r.at_end() && r.offset() < end {
+        let cur_pos = r.offset();
+
+        let mut old_r = r.clone();
+
+        // First try to check if we have an object identifier.
+        if r.peek_byte().is_some_and(|b: u8| b.is_ascii_digit()) {
+            if let Some(obj_id) = r.read::<ObjectIdentifier>(&dummy_ctx) {
+                let mut cloned = r.clone();
+                // Check that the object following it is actually valid before inserting it.
+                cloned.skip_white_spaces_and_comments();
+                if cloned.skip::<Object<'_>>(false).is_some() {
+                    events.push((cur_pos, ScanEvent::Object(obj_id)));
+                    dummy_ctx.set_obj_number(obj_id);
+                }
+            } else {
+                // There must be a white space before the next object number.
+                r.forward_while(|b| !is_white_space_character(b));
+            }
+        } else {
+            // Then, try to check whether we have a dictionary, in particular a trailer
+            // dictionary.
+            let mut probe_reader = r.clone();
+            if r.peek_bytes(2).is_some_and(|b| b == b"<<")
+                && let Some(probe) =
+                    { probe_dict(&mut probe_reader, &dummy_ctx, Some(b"<<"), b">>") }
+            {
+                r = probe_reader;
+                if probe.has_root || probe.has_type {
+                    let mut dict_reader = Reader::new(probe.data);
+                    if let Some(dict) = dict_reader.read_with_context::<Dict<'_>>(&dummy_ctx) {
+                        if probe.has_root && dict.contains_key(ROOT) {
+                            events.push((cur_pos, ScanEvent::Trailer(dict.clone())));
+                        }
+
+                        if dict
+                            .get::<Name<'_>>(TYPE)
+                            .is_some_and(|n| n.as_str() == "Catalog")
+                        {
+                            events.push((cur_pos, ScanEvent::Catalog));
+                        }
+
+                        // The object stream's own number may sit in the previous chunk: the
+                        // merge pairs these with the last object found.
+                        if dict.get::<Name<'_>>(TYPE).as_deref() == Some(b"ObjStm")
+                            && {
+                                let mut after_dict = r.clone();
+                                after_dict.skip_white_spaces_and_comments();
+                                after_dict.forward_tag(b"stream").is_some()
+                            }
+                            && let Some(stream) = old_r.read::<Stream<'_>>(&dummy_ctx)
+                            && let Some(obj_stream) = ObjectStream::new(&stream)
+                        {
+                            let entries = obj_stream
+                                .offsets
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, (_, offset))| offset.is_some())
+                                .map(|(idx, (obj_num, _))| (*obj_num, idx as u32))
+                                .collect();
+                            events.push((cur_pos, ScanEvent::ObjStm(entries)));
+                        }
+                    }
+                }
+            } else {
+                // We can skip everything until the next white space character,
+                // as there cannot possibly be any new dictionary/object identifier
+                // until then.
+                let old_pos = r.offset;
+                r.forward_while(|b| !is_white_space_character(b));
+                if r.offset == old_pos {
+                    r.read_byte();
+                }
+            }
+        }
+    }
+
+    (events, r.offset())
 }
 
 /// The most xref entries reserved up front from a `/Size` (a lie there can't allocate much).
