@@ -39,7 +39,6 @@ traced() { grep -o "trace: image moved .*\[.*\]" "$W/app.log" | tail -1 | sed 's
 "$CLI" pages corpus/attention.pdf -p 3 -o "$W/fig.pdf" >/dev/null
 cp "$W/fig.pdf" "$W/doc.pdf"
 read -r X0 Y0 X1 Y1 < <("$CLI" images "$W/doc.pdf" --json | python3 -I -c "import json, sys; print(*json.load(sys.stdin)['placements'][0]['bbox'])")
-export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # Into the window (keys need its focus), then Markup: Select is its first tool.

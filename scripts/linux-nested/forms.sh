@@ -31,7 +31,6 @@ px() { python3 -c "print($1 * $SCALE + ${2:-0} * $SCALE)"; }
 click() { python3 -I $HERE/pointer.py "$SCALE" "$(px "$1")" "$(px "$2" 32)" "$(px "$1")" "$(px "$2" 32)" >/dev/null; }
 keys() { python3 -I $HERE/mouse.py "$SCALE" "$@" >/dev/null; }
 cp corpus/form_irs_fw4.pdf "$W/w4.pdf"
-export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/w4.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 shot fields

@@ -45,7 +45,6 @@ shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
 # A click in device pixels of the 1920x1200 virtual monitor (the dialog sits over the maximised window).
 click() { python3 -I $HERE/pointer.py "$SCALE" "$1" "$2" "$1" "$2" >/dev/null; }
 printf '[{"t": 2.0, "type": "key", "name": "p", "cmd": true}]\n' > "$W/ctrlp.json"
-export READER_GPU=${READER_GPU:-0}
 
 # job NAME [PAGES]: print FILE through the dialog (PAGES typed into its Pages field) and check it.
 job() {

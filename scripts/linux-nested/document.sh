@@ -24,7 +24,6 @@ W=$(mktemp -d)
 ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; }
 shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
-export READER_GPU=${READER_GPU:-0}
 cp corpus/attention.pdf "$W/doc.pdf"
 echo '{"events":[{"t":1.0,"type":"secondary-click","x":600,"y":500},{"t":6.0,"type":"move","x":500,"y":400}]}' > "$W/menu.json"
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 timeout 8 "$APP" --window-script "$W/menu.json" "$W/doc.pdf" > "$W/app.log" 2>&1 &

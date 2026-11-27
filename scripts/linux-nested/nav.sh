@@ -28,7 +28,6 @@ px() { python3 -c "print($1 * $SCALE + ${2:-0} * $SCALE)"; }
 # m X Y OPS...: the pointer to (X, Y) in points of the maximised window (the top bar is 32
 # points), then mouse.py's ops there.
 m() { local x=$1 y=$2; shift 2; python3 -I $HERE/mouse.py "$SCALE" at "$(px "$x")" "$(px "$y" 32)" "$@" >/dev/null; }
-export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" corpus/attention.pdf > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # Go to Page from the page number in the toolbar, then 2.

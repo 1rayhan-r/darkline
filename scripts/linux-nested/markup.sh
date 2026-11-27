@@ -29,8 +29,6 @@ px() { python3 -c "print($1 * $SCALE + ${2:-0} * $SCALE)"; }
 click() { python3 -I $HERE/pointer.py "$SCALE" "$(px "$1")" "$(px "$2" 32)" "$(px "$1")" "$(px "$2" 32)" >/dev/null; }
 drag() { python3 -I $HERE/pointer.py "$SCALE" "$(px "$1")" "$(px "$2" 32)" "$(px "$3")" "$(px "$4" 32)" >/dev/null; }
 cp corpus/attention.pdf "$W/doc.pdf"
-# CPU tiles: GPU frames in the headless virtual monitor stall input (docs/linux.md).
-export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # The Markup button (before Find), then the tools in its row.

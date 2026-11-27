@@ -31,8 +31,6 @@ shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
 # window's replay further).
 wait_for() { for _ in $(seq 600); do grep -q "$2" "$1" && return 0; sleep 0.1; done; return 1; }
 size() { "$CLI" info "$1" --json | python3 -c "import json,sys; p=json.load(sys.stdin)['pages'][0]; print('%.0f %.0f' % (p['width'], p['height']))"; }
-# CPU tiles: GPU frames in the headless virtual monitor stall input (docs/linux.md).
-export READER_GPU=${READER_GPU:-0}
 
 # Points in the window (the page at its fitted 203%).
 cat > "$W/crop.json" <<'EOF'

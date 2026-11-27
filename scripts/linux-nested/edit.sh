@@ -27,9 +27,6 @@ shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
 click() { python3 -I $HERE/pointer.py "$SCALE" "$(px "$1")" "$(px "$2" 32)" "$(px "$1")" "$(px "$2" 32)" >/dev/null; }
 px() { python3 -c "print($1 * $SCALE + ${2:-0} * $SCALE)"; }
 cp corpus/progit.pdf "$W/doc.pdf"
-# GPU frames in the headless virtual monitor miss the renderer's 2 s watchdog and stall input:
-# CPU tiles here (READER_GPU=1 to try them anyway).
-export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # Sidebar on (the toolbar's button), then page 1 dragged below page 2. (Keys the compositor sends

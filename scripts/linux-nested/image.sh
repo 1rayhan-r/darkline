@@ -41,7 +41,6 @@ im = Image.new('RGBA', (600, 300), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
 d.ellipse((10, 10, 290, 290), fill=(230, 90, 30, 255)); d.rectangle((320, 60, 590, 240), fill=(40, 90, 200, 200))
 im.save('$W/logo.png', dpi=(300, 300))"
 cp corpus/attention.pdf "$W/doc.pdf"
-export READER_GPU=${READER_GPU:-0}
 env RUNE_DIRS_ROOT="$W/dirs" READER_TRACE=1 "$APP" "$W/doc.pdf" > "$W/app.log" 2>&1 & pid=$!
 sleep 4
 # The logo dragged from a GTK window onto page 1.

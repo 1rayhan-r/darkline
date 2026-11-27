@@ -25,7 +25,6 @@ W=$(mktemp -d)
 ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; }
 shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
-export READER_GPU=${READER_GPU:-0}
 D="$W/dirs"; J="$D/data/$ID/recovery"; L="$D/logs/$ID/app.log"
 key() { echo "{\"t\":$1,\"type\":\"key\",\"name\":\"$2\",\"cmd\":true}"; }
 cp "$CORPUS/attention.pdf" "$W/doc.pdf"

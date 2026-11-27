@@ -27,7 +27,6 @@ fail() { echo "FAIL  $1"; }
 shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
 px() { python3 -c "print($1 * $SCALE + ${2:-0} * $SCALE)"; }
 cp corpus/attention.pdf "$W/doc.pdf"
-export READER_GPU=${READER_GPU:-0}
 
 # 1. Through the compositor, as a person's pointer: the sidebar and its Outline tab, then "Introduction" (the first
 # row, 138 points down) dragged past the middle of the row below it. (A run with a replay script

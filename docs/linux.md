@@ -53,10 +53,10 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
 - `scripts/linux-nested/edit.sh [scale]` checks editing the same way: the page sidebar, a page
   dragged to a new place, a PDF dropped in from a GTK window, the unsaved-changes question on
   closing, Save, `qpdf --check` on the result and the saved file reopened; screenshots in
-  `out/edit/`. It runs CPU tiles (`READER_GPU=0`): GPU frames in the headless virtual monitor miss
-  the renderer's 2 s watchdog and stall input. Keys sent through Mutter's RemoteDesktop don't
-  reach Rune's window there, and its presses don't pick from rune-kit's pop-up menus, so the
-  shortcuts and the page menu are checked headless (`--script`). Hot corners are off in the
+  `out/edit/`. Keys sent through Mutter's RemoteDesktop don't reach Rune's window there, so the
+  shortcuts and the page menu are checked headless (`--script`). Like every script here it draws
+  GPU pages, as users get them (`READER_GPU=0` for CPU tiles); until Rune `cbd135ff` they ran CPU
+  tiles, because FIFO presentation's barrier let the compositor hold GPU frames for seconds. Hot corners are off in the
   nested session (`start.sh`): `pointer.py` homes the pointer in the top-left corner.
 - `scripts/linux-nested/markup.sh [scale]`: markup the same way: the Markup button, a highlight
   dragged over text, a rectangle, ink, an arrow and a note drawn, the rectangle picked and moved,
