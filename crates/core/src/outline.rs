@@ -525,10 +525,25 @@ fn front(n: usize) -> usize {
     n.min((n / 5).clamp(12, 60))
 }
 
+/// A link into the document: where it is, the page it goes to and the top there.
+#[derive(Clone, Copy)]
+struct Link {
+    rect: [f32; 4],
+    page: usize,
+    top: Option<f32>,
+}
+
 /// A contents page's links: several, on separate lines, going forward through the document in
 /// order (an index or a page of cross-references doesn't).
-fn contents_links(doc: &crate::Document, p: usize, min: usize) -> Option<Vec<PageLink>> {
-    let mut links: Vec<PageLink> = doc.links(p).into_iter().filter(|l| l.page != p).collect();
+fn contents_links(doc: &crate::Document, p: usize, min: usize) -> Option<Vec<Link>> {
+    let mut links: Vec<Link> = doc
+        .links(p)
+        .into_iter()
+        .filter_map(|l| match l.target {
+            LinkTarget::Page { page, top } if page != p => Some(Link { rect: l.rect, page, top }),
+            _ => None,
+        })
+        .collect();
     if links.len() < min {
         return None;
     }
@@ -606,7 +621,7 @@ fn letters(t: &str) -> usize {
 /// it is indented. Empty when there are no such pages.
 pub fn from_contents(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Result<Vec<OutlineItem>> {
     let n = doc.page_count();
-    let mut pages: Vec<(usize, Vec<PageLink>)> = Vec::new();
+    let mut pages: Vec<(usize, Vec<Link>)> = Vec::new();
     for p in 0..front(n) {
         if cancel.is_cancelled() {
             return Err(crate::Error::cancelled());
@@ -634,7 +649,7 @@ pub fn from_contents(doc: &crate::Document, cancel: &crate::CancelToken) -> crat
     for (p, links) in pages {
         let Ok(tp) = doc.text_page(p) else { continue };
         // Links of one entry (its title and its number, or a title over two lines) are one.
-        let mut merged: Vec<PageLink> = Vec::new();
+        let mut merged: Vec<Link> = Vec::new();
         for l in links {
             if let Some(m) = merged.last_mut()
                 && m.page == l.page

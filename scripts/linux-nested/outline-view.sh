@@ -27,7 +27,6 @@ fail() { echo "FAIL  $1"; }
 shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
 px() { python3 -c "print($1 * $SCALE + ${2:-0} * $SCALE)"; }
 click() { python3 -I $HERE/pointer.py "$SCALE" "$(px "$1")" "$(px "$2" 32)" "$(px "$1")" "$(px "$2" 32)" >/dev/null; }
-export READER_GPU=${READER_GPU:-0}
 DOC=corpus/pdf_reference_1-7.pdf
 # Rows are 28 points apart from 138 points down; "1 Introduction" is the fifth, its arrow 24 in.
 ROW4=$((138 + 4 * 28))
