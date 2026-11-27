@@ -3,6 +3,7 @@
 mod app;
 mod brand;
 mod chrome;
+mod frames;
 mod keys;
 mod layout;
 mod ocr;
@@ -50,7 +51,7 @@ fn main() {
         min_size: Some((480.0, 360.0)),
         ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
     };
-    rune::App::new(spec)
+    frames::install(rune::App::new(spec))
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
                 s.open_path(f.clone());

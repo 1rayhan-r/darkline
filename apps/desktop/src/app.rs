@@ -57,6 +57,10 @@ pub struct App {
     /// Headless frame benchmarks: don't wait for renders (`<NAME>_BENCH`).
     pub bench: bool,
     pub polled: bool,
+    /// The (document, scale) whose on-screen tiles were last all shown, and the (document,
+    /// scale) the view waits on with when it started: traced as "view sharp".
+    pub sharp: Option<(u64, u32)>,
+    pub sharp_since: Option<((u64, u32), Instant)>,
 }
 
 pub fn process_ms() -> f64 {
@@ -110,6 +114,8 @@ pub fn init() -> App {
         title: brand::NAME.to_string(),
         bench: std::env::var_os(brand::env_var("BENCH")).is_some(),
         polled: false,
+        sharp: None,
+        sharp_since: None,
     };
     mark(&app, "init");
     let args: Vec<PathBuf> = rune::extra_args().iter().filter(|a| !a.starts_with("--")).map(PathBuf::from).collect();

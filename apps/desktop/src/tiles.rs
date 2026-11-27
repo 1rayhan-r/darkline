@@ -188,6 +188,23 @@ pub fn sync(s: &mut App) -> bool {
         if s.trace {
             eprintln!("trace: first page visible {ms:.1} ms after open ({}), process age {:.1} ms", tab.title, crate::app::process_ms());
         }
+        crate::frames::mark("first page");
+    }
+    // Every on-screen tile at this scale shown, after an open or a zoom.
+    let want = (id, current_q);
+    if s.sharp_since.is_none_or(|(k, _)| k != want) {
+        s.sharp_since = Some((want, std::time::Instant::now()));
+        if s.trace {
+            eprintln!("trace: {:>7.1} ms scale changed to {:.0}%", crate::app::process_ms(), tab.layout.zoom * 100.0);
+        }
+    }
+    if s.sharp != Some(want) && !tiles.is_empty() && tiles.iter().all(|k| s.tiles.contains_key(k)) {
+        s.sharp = Some(want);
+        if s.trace {
+            let ms = s.sharp_since.map_or(0.0, |(_, t)| t.elapsed().as_secs_f64() * 1000.0);
+            eprintln!("trace: {:>7.1} ms view sharp at {:.0}%, {} tiles, {ms:.1} ms after the scale changed", crate::app::process_ms(), tab.layout.zoom * 100.0, tiles.len());
+        }
+        crate::frames::mark("view sharp");
     }
 
     let key = vis_key(tab, [vw, vh], scale);

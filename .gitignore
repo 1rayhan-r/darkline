@@ -3,3 +3,4 @@
 /corpus/
 *.profraw
 /out/
+/bench/corpus/files/
