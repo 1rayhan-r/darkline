@@ -251,6 +251,29 @@ impl PageRenderer {
         }
     }
 
+    /// Document `old` gives way to `new` (an edit's preview): what was rendered for its pages
+    /// `(old_page, new_page)` is kept under the new document, the rest is dropped. Work queued
+    /// for `old` is dropped (the view asks again). A tile's `key` stays the one it was
+    /// rendered for.
+    pub fn replace_doc(&self, old: u64, new: u64, pages: &[(usize, usize)]) {
+        let to: HashMap<u32, Vec<u32>> = pages.iter().fold(HashMap::new(), |mut m, &(a, b)| {
+            m.entry(a as u32).or_default().push(b as u32);
+            m
+        });
+        let mut s = self.shared.state.lock().unwrap();
+        s.queue.retain(|j| j.key.doc != old);
+        let keys: Vec<TileKey> = s.cache.keys().filter(|k| k.doc == old).copied().collect();
+        for k in keys {
+            let Some(e) = s.cache.remove(&k) else { continue };
+            s.bytes -= e.tile.bitmap.byte_len();
+            for &p in to.get(&k.page).into_iter().flatten() {
+                s.bytes += e.tile.bitmap.byte_len();
+                s.cache.insert(TileKey { doc: new, page: p, ..k }, Entry { tile: e.tile.clone(), tick: e.tick });
+            }
+        }
+        s.failed.retain(|k| k.doc != old);
+    }
+
     pub fn set_budget(&self, bytes: usize) {
         let mut s = self.shared.state.lock().unwrap();
         s.budget = bytes;
