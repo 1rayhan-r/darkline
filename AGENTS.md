@@ -6,6 +6,7 @@
 - **No AI features** in the product: no summarising, no chat, no model calls.
 - **Speed is the product.** Measure open time, first-page time, render time and memory, and keep the numbers in `docs/perf.md` (`scripts/perf.sh`). No regression without saying so.
 - **Rust only.** Native libraries are allowed only behind a backend trait, with the reason written down in `docs/decisions.md`.
+- **Deferred on purpose:** when something is deliberately left for later, add a line to `docs/deferred.md` (what, why, the date, what would bring it back); remove it when it's done.
 - **Licences:** permissive only (MIT, Apache-2.0, BSD, Zlib). No GPL or AGPL dependencies.
 - **Tests run on our machines, not in CI.** Before merging, run on the M5 and on Linux: `cargo test --release --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo check -p reader-core -p reader-ocr --target aarch64-apple-ios` / `--target aarch64-linux-android`.
 - **Toolchain:** `rust-toolchain.toml` pins Rust to Rune's version; build with rustup's `cargo`, not Homebrew's. On the M5 a non-interactive shell finds Homebrew's `cargo` (1.95, which ignores `rust-toolchain.toml`) first: run `export PATH=$HOME/.cargo/bin:$PATH` or call `~/.cargo/bin/cargo`, and check `cargo --version` says 1.99.

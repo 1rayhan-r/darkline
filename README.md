@@ -22,7 +22,7 @@ It installs the app (in Applications on macOS; on Linux in `~/.local/bin`, with 
 | `apps/cli` | `reader-cli` | The `derringer` command: 36 commands to inspect, extract, render, diff and rewrite PDFs, with versioned JSON output, batch and MCP modes. No Rune. |
 | `apps/desktop` | `reader-desktop` | The Rune desktop app: window, tabs, viewer, selection, copy, page editing (`src/edit/`). |
 
-See `AGENTS.md` for the rules and `docs/` for decisions, performance, the CLI, Rune gaps and the test corpus.
+See `AGENTS.md` for the rules and `docs/` for decisions, performance, the CLI, Rune gaps and the test corpus; `docs/deferred.md` lists what we left for later on purpose.
 
 ## Build and run
 
