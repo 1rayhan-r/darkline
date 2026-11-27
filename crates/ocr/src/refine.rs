@@ -10,6 +10,8 @@ struct WorkWord {
     conf: f32,
     s0: f32,
     s1: f32,
+    /// The engine's own box, kept for curved lines.
+    own: Quad,
 }
 
 /// Fraction of `p` along the writing direction of `q` and across it.
@@ -39,10 +41,78 @@ pub(crate) fn finish_lines(raw: Vec<RawLine>, gray: Option<&GrayImage>, min_conf
     raw.into_par_iter().filter_map(|l| finish_line(l, gray, min_conf)).collect()
 }
 
-fn finish_line(raw: RawLine, gray: Option<&GrayImage>, min_conf: f32) -> Option<Line> {
+fn is_axis_aligned(q: &Quad) -> bool {
+    (q.0[0].y - q.0[1].y).abs() < 0.5 && (q.0[0].x - q.0[3].x).abs() < 0.5
+}
+
+/// Engines like Vision report axis-aligned line boxes. For slanted lines (a
+/// photo, a skewed scan) those boxes overlap the neighbouring lines, so fit
+/// the line's real direction through its word centres and rebuild an
+/// oriented quad around the words.
+fn orient_line(raw: &mut RawLine) {
+    if raw.words.len() < 3 || !is_axis_aligned(&raw.quad) || raw.quad.length() < raw.quad.thickness() {
+        return;
+    }
+    let cs: Vec<Point> = raw.words.iter().map(|w| w.quad.center()).collect();
+    let n = cs.len() as f32;
+    let mx = cs.iter().map(|p| p.x).sum::<f32>() / n;
+    let my = cs.iter().map(|p| p.y).sum::<f32>() / n;
+    let sxx: f32 = cs.iter().map(|p| (p.x - mx).powi(2)).sum();
+    let sxy: f32 = cs.iter().map(|p| (p.x - mx) * (p.y - my)).sum();
+    if sxx <= 0.0 {
+        return;
+    }
+    let slope = sxy / sxx;
+    if slope.abs() < 0.004 || slope.abs() > 0.3 {
+        return;
+    }
+    let len = (1.0 + slope * slope).sqrt();
+    let u = Point::new(1.0 / len, slope / len);
+    let v = Point::new(-u.y, u.x);
+    // Text height: each axis-aligned word box is taller than the text by its
+    // width times the slope.
+    let mut heights: Vec<f32> = raw
+        .words
+        .iter()
+        .map(|w| {
+            let b = w.quad.bounds();
+            (b.height - b.width * slope.abs()).max(b.height * 0.3)
+        })
+        .collect();
+    heights.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let th = heights[heights.len() / 2];
+    let proj = |p: Point| ((p.x - mx) * u.x + (p.y - my) * u.y, (p.x - mx) * v.x + (p.y - my) * v.y);
+    let (mut a0, mut a1) = (f32::MAX, f32::MIN);
+    for w in &raw.words {
+        for p in &w.quad.0 {
+            let (a, _) = proj(*p);
+            a0 = a0.min(a);
+            a1 = a1.max(a);
+        }
+    }
+    let at = |a: f32, b: f32| Point::new(mx + u.x * a + v.x * b, my + u.y * a + v.y * b);
+    let new = Quad([at(a0, -th / 2.0), at(a1, -th / 2.0), at(a1, th / 2.0), at(a0, th / 2.0)]);
+    // Words become slices of the oriented line.
+    for w in &mut raw.words {
+        let (mut b0, mut b1) = (f32::MAX, f32::MIN);
+        for p in &w.quad.0 {
+            let (a, _) = proj(*p);
+            b0 = b0.min(a);
+            b1 = b1.max(a);
+        }
+        // An axis-aligned word box overhangs the slanted text by half its slant.
+        let trim = (th * slope.abs() * 0.5).min((b1 - b0) * 0.25);
+        let (s0, s1) = (((b0 + trim) - a0) / (a1 - a0), ((b1 - trim) - a0) / (a1 - a0));
+        w.quad = new.sub(s0.clamp(0.0, 1.0), s1.clamp(0.0, 1.0), 0.0, 1.0);
+    }
+    raw.quad = new;
+}
+
+fn finish_line(mut raw: RawLine, gray: Option<&GrayImage>, min_conf: f32) -> Option<Line> {
     if raw.quad.length() < 1.0 || raw.quad.thickness() < 1.0 {
         return None;
     }
+    orient_line(&mut raw);
     let mut words: Vec<WorkWord> = raw
         .words
         .iter()
@@ -54,7 +124,7 @@ fn finish_line(raw: RawLine, gray: Option<&GrayImage>, min_conf: f32) -> Option<
                 s0 = s0.min(s);
                 s1 = s1.max(s);
             }
-            WorkWord { text: w.text.trim().to_string(), conf: w.confidence, s0: s0.clamp(0.0, 1.0), s1: s1.clamp(0.0, 1.0) }
+            WorkWord { text: w.text.trim().to_string(), conf: w.confidence, s0: s0.clamp(0.0, 1.0), s1: s1.clamp(0.0, 1.0), own: w.quad }
         })
         .collect();
     if words.is_empty() {
@@ -88,8 +158,14 @@ fn finish_line(raw: RawLine, gray: Option<&GrayImage>, min_conf: f32) -> Option<
         Direction::Ltr
     };
 
+    // Words that sit off the line's chord belong to a curved line (a
+    // photographed book page): keep their own boxes, which follow the curve.
+    let curved = words.iter().any(|w| {
+        let (_, t) = project(&raw.quad, w.own.center());
+        (t - 0.5).abs() > 0.2
+    });
     let mut quad = raw.quad;
-    if let (Some(gray), true) = (gray, direction != Direction::Ttb) {
+    if let (Some(gray), true) = (gray, direction != Direction::Ttb && !curved) {
         if let Some(q) = snap_to_ink(gray, &raw.quad, &mut words, cjk > 0) {
             quad = q;
         }
@@ -112,7 +188,7 @@ fn finish_line(raw: RawLine, gray: Option<&GrayImage>, min_conf: f32) -> Option<
         text.push_str(&w.text);
         out_words.push(Word {
             text: w.text.clone(),
-            quad: quad.sub(w.s0, w.s1, 0.0, 1.0),
+            quad: if curved { w.own } else { quad.sub(w.s0, w.s1, 0.0, 1.0) },
             confidence: w.conf,
             range: [n, n + len],
         });
@@ -121,7 +197,7 @@ fn finish_line(raw: RawLine, gray: Option<&GrayImage>, min_conf: f32) -> Option<
     // Line quad spans its words.
     let s0 = words.iter().map(|w| w.s0).fold(f32::MAX, f32::min);
     let s1 = words.iter().map(|w| w.s1).fold(f32::MIN, f32::max);
-    let quad = quad.sub(s0, s1, 0.0, 1.0);
+    let quad = if curved { quad } else { quad.sub(s0, s1, 0.0, 1.0) };
     Some(Line { text, quad, confidence: line_conf, direction, hyphenated: false, words: out_words })
 }
 

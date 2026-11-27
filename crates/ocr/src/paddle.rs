@@ -337,6 +337,9 @@ impl Engine for PaddleEngine {
         let mut turns = 0;
         if options.detect_orientation && self.ori.is_some() {
             let (k, p) = self.page_rotation(image)?;
+            if std::env::var_os("READER_OCR_TRACE").is_some() {
+                eprintln!("paddle: orientation {} deg (p={p:.2})", k * 90);
+            }
             if k != 0 && p > 0.6 {
                 turns = (4 - k) % 4;
             }
@@ -374,11 +377,118 @@ impl Engine for PaddleEngine {
 
 // ---------- detection ----------
 
+/// A detected text line as a ribbon of cross-sections ("ribs", top point to
+/// bottom point) in writing order. Straight lines have two ribs; curled
+/// lines in photos of book pages have more, and are straightened for
+/// recognition so word boxes follow the curve.
+#[derive(Clone, Debug)]
+pub struct Strip {
+    ribs: Vec<(Point, Point)>,
+    cum: Vec<f32>,
+    len: f32,
+}
+
+impl Strip {
+    pub fn new(ribs: Vec<(Point, Point)>) -> Strip {
+        let mids: Vec<Point> = ribs.iter().map(|(a, b)| a.lerp(*b, 0.5)).collect();
+        let mut cum = vec![0f32];
+        for w in mids.windows(2) {
+            cum.push(cum.last().unwrap() + w[0].dist(w[1]));
+        }
+        let len = *cum.last().unwrap();
+        if len > 0.0 {
+            for c in &mut cum {
+                *c /= len;
+            }
+        } else {
+            let n = (cum.len() - 1).max(1) as f32;
+            cum = (0..cum.len()).map(|i| i as f32 / n).collect();
+        }
+        Strip { ribs, cum, len }
+    }
+
+    pub fn from_quad(q: Quad) -> Strip {
+        Strip::new(vec![(q.0[0], q.0[3]), (q.0[1], q.0[2])])
+    }
+
+    pub fn length(&self) -> f32 {
+        self.len
+    }
+
+    pub fn thickness(&self) -> f32 {
+        self.ribs.iter().map(|(a, b)| a.dist(*b)).sum::<f32>() / self.ribs.len() as f32
+    }
+
+    /// Point at fraction `s` along the line and `t` from top to bottom.
+    pub fn at(&self, s: f32, t: f32) -> Point {
+        let n = self.ribs.len();
+        let mut i = 0;
+        while i + 2 < n && s > self.cum[i + 1] {
+            i += 1;
+        }
+        let span = (self.cum[i + 1] - self.cum[i]).max(1e-6);
+        let f = (s - self.cum[i]) / span;
+        let top = self.ribs[i].0.lerp(self.ribs[i + 1].0, f);
+        let bot = self.ribs[i].1.lerp(self.ribs[i + 1].1, f);
+        top.lerp(bot, t)
+    }
+
+    pub fn sub(&self, s0: f32, s1: f32) -> Quad {
+        Quad([self.at(s0, 0.0), self.at(s1, 0.0), self.at(s1, 1.0), self.at(s0, 1.0)])
+    }
+
+    /// The chord quad from the first rib to the last.
+    pub fn quad(&self) -> Quad {
+        self.sub(0.0, 1.0)
+    }
+
+    pub fn map(&self, f: impl Fn(Point) -> Point) -> Strip {
+        Strip::new(self.ribs.iter().map(|(a, b)| (f(*a), f(*b))).collect())
+    }
+}
+
+/// Ribbon for a curved region: the band's centre and thickness in slices
+/// along the line, expanded by the unclip distance `d`.
+fn curved_strip(r: &Region, along: (f32, f32), len: f32, band: f32, d: f32, w: usize) -> Option<Strip> {
+    let across = (-along.1, along.0);
+    let n = ((len / (6.0 * band)).ceil() as usize).clamp(3, 24);
+    let mut lo = vec![f32::MAX; n];
+    let mut hi = vec![f32::MIN; n];
+    for &i in &r.pixels {
+        let (x, y) = ((i % w) as f32 + 0.5 - r.c.0, (i / w) as f32 + 0.5 - r.c.1);
+        let a = x * along.0 + y * along.1;
+        let b = x * across.0 + y * across.1;
+        let k = (((a + len / 2.0) / len * n as f32) as usize).min(n - 1);
+        lo[k] = lo[k].min(b);
+        hi[k] = hi[k].max(b);
+    }
+    if lo.iter().any(|v| *v == f32::MAX) {
+        return None;
+    }
+    // Smooth centre and half-thickness over neighbouring slices.
+    let cen: Vec<f32> = (0..n).map(|k| (lo[k] + hi[k]) / 2.0).collect();
+    let half: Vec<f32> = (0..n).map(|k| (hi[k] - lo[k]) / 2.0).collect();
+    let sm = |v: &[f32], k: usize| {
+        let (a, b) = (k.saturating_sub(1), (k + 2).min(n));
+        v[a..b].iter().sum::<f32>() / (b - a) as f32
+    };
+    let mut ribs = Vec::with_capacity(n + 2);
+    let pt = |a: f32, b: f32| Point::new(r.c.0 + along.0 * a + across.0 * b, r.c.1 + along.1 * a + across.1 * b);
+    let slice = len / n as f32;
+    let mut push = |a: f32, c: f32, h: f32| ribs.push((pt(a, c - h - d), pt(a, c + h + d)));
+    push(-len / 2.0 - d, sm(&cen, 0), sm(&half, 0));
+    for k in 0..n {
+        push(-len / 2.0 + (k as f32 + 0.5) * slice, sm(&cen, k), sm(&half, k));
+    }
+    push(len / 2.0 + d, sm(&cen, n - 1), sm(&half, n - 1));
+    Some(Strip::new(ribs))
+}
+
 /// Run text detection; returns line quads (text frame) and scores in image pixels.
-pub fn detect(det: &Detector, img: ImageRef<'_>, max_side: u32, run: Option<RunOptions>) -> Result<Vec<(Quad, f32)>, OcrError> {
+pub fn detect(det: &Detector, img: ImageRef<'_>, max_side: u32, run: Option<RunOptions>) -> Result<Vec<(Strip, f32)>, OcrError> {
     let (w, h) = (img.width() as f32, img.height() as f32);
     let long = w.max(h);
-    let mut scale = (max_side as f32 / long).min(1.0);
+    let mut scale = (max_side as f32 / long).min(2.0);
     if long * scale < 736.0 {
         scale = (736.0 / long).min(2.0);
     }
@@ -490,9 +600,127 @@ fn rect_to_quad(c: (f32, f32), u: (f32, f32), eu: f32, ev: f32) -> Quad {
     Quad([p(-len / 2.0, -thick / 2.0), p(len / 2.0, -thick / 2.0), p(len / 2.0, thick / 2.0), p(-len / 2.0, thick / 2.0)])
 }
 
-fn db_postprocess(prob: &[f32], w: usize, h: usize, thresh: f32, box_thresh: f32, unclip: f32) -> Vec<(Quad, f32)> {
-    let mut seen = vec![false; w * h];
+/// A connected text region of the probability map with its min-area rect.
+struct Region {
+    pixels: Vec<usize>,
+    c: (f32, f32),
+    u: (f32, f32),
+    eu: f32,
+    ev: f32,
+}
+
+impl Region {
+    /// (length, thickness) of the rect.
+    fn dims(&self) -> (f32, f32) {
+        (self.eu.max(self.ev), self.eu.min(self.ev))
+    }
+}
+
+fn region_from_pixels(pixels: Vec<usize>, prob: &[f32], w: usize, h: usize, thresh: f32, inside: &dyn Fn(usize) -> bool) -> Option<Region> {
+    if pixels.len() < 4 {
+        return None;
+    }
+    let mut pts = Vec::new();
+    for &i in &pixels {
+        let (x, y) = (i % w, i / w);
+        let edge = x == 0 || y == 0 || x + 1 == w || y + 1 == h
+            || prob[i - 1] <= thresh || prob[i + 1] <= thresh || prob[i - w] <= thresh || prob[i + w] <= thresh
+            || !inside(i - 1) || !inside(i + 1) || !inside(i - w) || !inside(i + w);
+        if edge {
+            let (fx, fy) = (x as f32, y as f32);
+            pts.extend([(fx, fy), (fx + 1.0, fy), (fx, fy + 1.0), (fx + 1.0, fy + 1.0)]);
+        }
+    }
+    let hull = convex_hull(pts);
+    if hull.len() < 3 {
+        return None;
+    }
+    let (c, u, eu, ev) = min_area_rect(&hull);
+    Some(Region { pixels, c, u, eu, ev })
+}
+
+/// Split a region that holds several text lines touching somewhere (blurred
+/// photos, tight leading). Cut it into slices along the line direction; in
+/// each slice the lines show up as separate runs across it. Pixels are then
+/// assigned to the nearest run, tracked from slice to slice.
+fn split_region(r: Region, prob: &[f32], w: usize, h: usize, thresh: f32) -> Vec<Region> {
+    let (len, th) = r.dims();
+    if r.pixels.len() < 50 || th < 6.0 {
+        return vec![r];
+    }
+    let along = if r.eu >= r.ev { r.u } else { (-r.u.1, r.u.0) };
+    let across = (-along.1, along.0);
+    let ab = |i: usize| {
+        let (x, y) = ((i % w) as f32 + 0.5 - r.c.0, (i / w) as f32 + 0.5 - r.c.1);
+        (x * along.0 + y * along.1, x * across.0 + y * across.1)
+    };
+    let n = ((len / 24.0).ceil() as usize).clamp(1, 96);
+    let half = th / 2.0 + 2.0;
+    let bins = (2.0 * half).ceil() as usize + 1;
+    let slice_of = |a: f32| (((a + len / 2.0) / len * n as f32).max(0.0) as usize).min(n - 1);
+    let mut hist = vec![0u32; n * bins];
+    for &i in &r.pixels {
+        let (a, b) = ab(i);
+        let bi = ((b + half).max(0.0) as usize).min(bins - 1);
+        hist[slice_of(a) * bins + bi] += 1;
+    }
+    // Runs per slice (gaps of 2+ empty bins separate them).
+    let runs: Vec<Vec<f32>> = (0..n)
+        .map(|s| {
+            let row = &hist[s * bins..(s + 1) * bins];
+            let mut out: Vec<(usize, usize)> = Vec::new();
+            for (bi, &c) in row.iter().enumerate() {
+                if c == 0 {
+                    continue;
+                }
+                match out.last_mut() {
+                    Some(run) if bi <= run.1 + 2 => run.1 = bi,
+                    _ => out.push((bi, bi)),
+                }
+            }
+            out.iter().map(|(a, b)| (*a + *b) as f32 / 2.0 - half).collect()
+        })
+        .collect();
+    let mut counts: Vec<usize> = runs.iter().map(|v| v.len()).filter(|&c| c > 0).collect();
+    counts.sort();
+    let m = counts.get(counts.len() / 2).copied().unwrap_or(1);
+    if m < 2 {
+        return vec![r];
+    }
+    // Run centres for every slice: slices with m runs keep theirs, the rest
+    // borrow from the nearest slice that has m.
+    let good: Vec<usize> = (0..n).filter(|&s| runs[s].len() == m).collect();
+    if good.is_empty() {
+        return vec![r];
+    }
+    let centres: Vec<&Vec<f32>> = (0..n)
+        .map(|s| {
+            let g = good.iter().min_by_key(|&&g| (g as i64 - s as i64).abs()).unwrap();
+            &runs[*g]
+        })
+        .collect();
+    let mut groups: Vec<Vec<usize>> = vec![Vec::new(); m];
+    let mut label = std::collections::HashMap::with_capacity(r.pixels.len());
+    for &i in &r.pixels {
+        let (a, b) = ab(i);
+        let cs = centres[slice_of(a)];
+        let g = (0..m).min_by(|&x, &y| (cs[x] - b).abs().partial_cmp(&(cs[y] - b).abs()).unwrap()).unwrap();
+        groups[g].push(i);
+        label.insert(i, g);
+    }
     let mut out = Vec::new();
+    for (gi, g) in groups.into_iter().enumerate() {
+        let inside = |i: usize| label.get(&i) == Some(&gi);
+        if let Some(sub) = region_from_pixels(g, prob, w, h, thresh, &inside) {
+            out.push(sub);
+        }
+    }
+    out
+}
+
+fn db_postprocess(prob: &[f32], w: usize, h: usize, thresh: f32, box_thresh: f32, unclip: f32) -> Vec<(Strip, f32)> {
+    let mut seen = vec![false; w * h];
+    let mut regions = Vec::new();
     let mut stack = Vec::new();
     let mut pixels = Vec::new();
     for start in 0..w * h {
@@ -519,25 +747,14 @@ fn db_postprocess(prob: &[f32], w: usize, h: usize, thresh: f32, box_thresh: f32
                 }
             }
         }
-        if pixels.len() < 4 {
-            continue;
+        if let Some(r) = region_from_pixels(std::mem::take(&mut pixels), prob, w, h, thresh, &|_| true) {
+            regions.push(r);
         }
-        // Boundary pixel corners -> hull -> min-area rect.
-        let mut pts = Vec::new();
-        for &i in &pixels {
-            let (x, y) = (i % w, i / w);
-            let edge = x == 0 || y == 0 || x + 1 == w || y + 1 == h
-                || prob[i - 1] <= thresh || prob[i + 1] <= thresh || prob[i - w] <= thresh || prob[i + w] <= thresh;
-            if edge {
-                let (fx, fy) = (x as f32, y as f32);
-                pts.extend([(fx, fy), (fx + 1.0, fy), (fx, fy + 1.0), (fx + 1.0, fy + 1.0)]);
-            }
-        }
-        let hull = convex_hull(pts);
-        if hull.len() < 3 {
-            continue;
-        }
-        let (c, u, eu, ev) = min_area_rect(&hull);
+    }
+    let regions: Vec<Region> = regions.into_iter().flat_map(|r| split_region(r, prob, w, h, thresh)).collect();
+    let mut out = Vec::new();
+    for r in regions {
+        let Region { c, u, eu, ev, .. } = r;
         if eu.min(ev) < 2.0 {
             continue;
         }
@@ -555,16 +772,37 @@ fn db_postprocess(prob: &[f32], w: usize, h: usize, thresh: f32, box_thresh: f32
                 }
             }
         }
-        let score = if n > 0 { sum / n as f32 } else { 0.0 };
+        let mut score = if n > 0 { sum / n as f32 } else { 0.0 };
+        // A long region much thicker than its pixel band is a curved line.
+        // Its rectangle is mostly background, so score its own pixels.
+        let (len, th) = r.dims();
+        let band = r.pixels.len() as f32 / len.max(1.0);
+        let horizontal = (q0.0[1].x - q0.0[0].x).abs() >= (q0.0[1].y - q0.0[0].y).abs();
+        let curved = horizontal && len > 10.0 * band && th > 1.3 * band + 2.0;
+        if curved {
+            score = r.pixels.iter().map(|&i| prob[i]).sum::<f32>() / r.pixels.len() as f32;
+        }
         if score < box_thresh {
             continue;
+        }
+        if curved {
+            let d = len * band * unclip / (2.0 * (len + band));
+            let along = {
+                let (dx, dy) = (q0.0[1].x - q0.0[0].x, q0.0[1].y - q0.0[0].y);
+                let l = (dx * dx + dy * dy).sqrt().max(1e-6);
+                (dx / l, dy / l)
+            };
+            if let Some(s) = curved_strip(&r, along, len, band, d, w) {
+                out.push((s, score));
+                continue;
+            }
         }
         let d = eu * ev * unclip / (2.0 * (eu + ev));
         let (eu, ev) = (eu + 2.0 * d, ev + 2.0 * d);
         if eu.min(ev) < 5.0 {
             continue;
         }
-        out.push((rect_to_quad(c, u, eu, ev), score));
+        out.push((Strip::from_quad(rect_to_quad(c, u, eu, ev)), score));
     }
     out
 }
@@ -574,7 +812,7 @@ fn db_postprocess(prob: &[f32], w: usize, h: usize, thresh: f32, box_thresh: f32
 const REC_H: usize = 48;
 
 /// Recognise each detected line.
-pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], batch: usize, run: Option<RunOptions>, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
+pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Strip, f32)], batch: usize, run: Option<RunOptions>, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
     use rayon::prelude::*;
     let widths: Vec<usize> = boxes
         .iter()
@@ -596,7 +834,7 @@ pub fn read_lines(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], ba
     Ok(results.into_iter().flatten().collect())
 }
 
-fn read_chunk(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], widths: &[usize], chunk: &[usize], run: Option<RunOptions>, cancel: &CancelToken) -> Result<Vec<(usize, Option<RawLine>)>, OcrError> {
+fn read_chunk(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Strip, f32)], widths: &[usize], chunk: &[usize], run: Option<RunOptions>, cancel: &CancelToken) -> Result<Vec<(usize, Option<RawLine>)>, OcrError> {
     use rayon::prelude::*;
     let mut results = Vec::with_capacity(chunk.len());
     {
@@ -605,7 +843,7 @@ fn read_chunk(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], widths
         let item = 3 * REC_H * bw;
         let mut data = vec![0f32; chunk.len() * item];
         data.par_chunks_mut(item).zip(chunk.par_iter()).for_each(|(buf, &i)| {
-            let q = boxes[i].0;
+            let q = &boxes[i].0;
             let wi = widths[i];
             let k = ((q.thickness() / REC_H as f32).ceil() as usize).clamp(1, 4);
             let plane = REC_H * bw;
@@ -642,14 +880,15 @@ fn read_chunk(rec: &Recognizer, img: ImageRef<'_>, boxes: &[(Quad, f32)], widths
         for (bi, &i) in chunk.iter().enumerate() {
             let probs = &flat[bi * tlen * clen..(bi + 1) * tlen * clen];
             let step = bw as f32 / tlen as f32 / widths[i] as f32;
-            results.push((i, decode_line(rec, probs, tlen, clen, step, boxes[i].0)));
+            results.push((i, decode_line(rec, probs, tlen, clen, step, &boxes[i].0)));
         }
     }
     Ok(results)
 }
 
 /// Greedy CTC decode into words with positions along the line.
-fn decode_line(rec: &Recognizer, probs: &[f32], tlen: usize, clen: usize, step: f32, quad: Quad) -> Option<RawLine> {
+fn decode_line(rec: &Recognizer, probs: &[f32], tlen: usize, clen: usize, step: f32, strip: &Strip) -> Option<RawLine> {
+    let quad = strip.quad();
     // (class, centre fraction along the line, prob)
     let mut chars: Vec<(usize, f32, f32)> = Vec::new();
     let mut prev = 0usize;
@@ -678,7 +917,7 @@ fn decode_line(rec: &Recognizer, probs: &[f32], tlen: usize, clen: usize, step: 
         let conf = cur.iter().map(|c| c.2).sum::<f32>() / cur.len() as f32;
         let s0 = (cur[0].1 - half).clamp(0.0, 1.0);
         let s1 = (cur[cur.len() - 1].1 + half).clamp(0.0, 1.0);
-        words.push(RawWord { text, quad: quad.sub(s0, s1, 0.0, 1.0), confidence: conf });
+        words.push(RawWord { text, quad: strip.sub(s0, s1), confidence: conf });
         cur.clear();
     };
     for &ch in &chars {

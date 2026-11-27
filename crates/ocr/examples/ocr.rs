@@ -45,6 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--pdf-box" => pdf_box = Some(nums(&args.next().unwrap())),
             "--min-conf" => opts.min_confidence = args.next().unwrap().parse()?,
             "--no-refine" => opts.refine_boxes = false,
+            "--no-orientation" => opts.detect_orientation = false,
             "--models" => models = args.next().map(PathBuf::from),
             "--text" => text = true,
             "--pretty" => pretty = true,

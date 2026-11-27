@@ -43,10 +43,18 @@ pub(crate) fn build_blocks(lines: Vec<Line>) -> Vec<Block> {
     let rtl = lines.iter().filter(|l| l.direction == Direction::Rtl).count() * 2 > lines.len();
 
     // Deskewed rect per line; for vertical pages transpose so columns become rows.
+    // Each line's own length and thickness around its deskewed centre, so
+    // residual slant (perspective, curl) does not inflate the boxes.
     let rects: Vec<Rect> = lines
         .iter()
         .map(|l| {
-            let r = l.quad.map(|p| rotate(p, c, s)).bounds();
+            let cen = rotate(l.quad.center(), c, s);
+            let (len, th) = (l.quad.length(), l.quad.thickness());
+            let r = if l.direction == Direction::Ttb {
+                Rect::new(cen.x - th / 2.0, cen.y - len / 2.0, th, len)
+            } else {
+                Rect::new(cen.x - len / 2.0, cen.y - th / 2.0, len, th)
+            };
             if vertical { Rect::new(r.y, -r.right(), r.height, r.width) } else { r }
         })
         .collect();
@@ -106,9 +114,12 @@ pub(crate) fn build_blocks(lines: Vec<Line>) -> Vec<Block> {
         .into_iter()
         .map(|bi| {
             let mut members = blocks[bi].clone();
-            members.sort_by(|&a, &b| rects[a].y.partial_cmp(&rects[b].y).unwrap());
-            let r = items[bi].rect;
-            let r = if vertical { Rect::new(-r.bottom(), r.x, r.height, r.width) } else { r };
+            let cy = |i: usize| rects[i].y + rects[i].height / 2.0;
+            members.sort_by(|&a, &b| cy(a).partial_cmp(&cy(b)).unwrap());
+            // Block quad: deskewed bounds of its lines' corners.
+            let pts: Vec<Point> = members.iter().flat_map(|&i| lines[i].as_ref().unwrap().quad.0).map(|p| rotate(p, c, s)).collect();
+            let r = Quad([pts[0], pts[0], pts[0], pts[0]]).bounds();
+            let r = pts.iter().fold(r, |r, p| r.union(&Rect::new(p.x, p.y, 0.0, 0.0)));
             let quad = Quad::from_rect(r).map(|p| rotate(p, ci, si));
             let mut block_lines: Vec<Line> = members.into_iter().map(|i| lines[i].take().unwrap()).collect();
             mark_hyphens(&mut block_lines);

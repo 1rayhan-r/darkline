@@ -742,11 +742,11 @@ def main():
         p = single_column(rng, en if i != 1 else sci, 300, fn, pt)
         save(f"phone-{i+1}", "phone", p, "en", phone_photo(p, nrng), ext="jpg")
 
-    # Hard phone photos: 3 MP, curled page, stronger blur and perspective, heavy JPEG.
+    # Hard phone photos: 12 MP, curled page, strong defocus and perspective, heavy JPEG.
     for i, (fn, pt) in enumerate([("times", 10), ("georgia", 10), ("helvetica", 9)]):
         p = single_column(rng, en if i != 1 else sci, 300, fn, pt)
         curl(p, rng.uniform(25, 45))
-        im = phone_photo(p, nrng, 1512, 2016, blur=(1.6, 2.2), noise=7.0, persp=0.06)
+        im = phone_photo(p, nrng, 3024, 4032, blur=(2.4, 3.0), noise=7.0, persp=0.06)
         save(f"phone-hard-{i+1}", "phone-hard", p, "en", im, ext="jpg", quality=55)
 
     # Hard scans: 200 dpi, faded, noisy, speckled, bleed-through, 1.2 degree skew.
