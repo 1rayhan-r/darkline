@@ -1,8 +1,10 @@
 #!/usr/bin/python3 -I
 # Pointer and keys in the nested shell through Mutter's RemoteDesktop API, in screenshot pixels
 # (divided by SCALE into logical points). Positions are reached by parking the pointer in the
-# top-left corner and moving relatively, so no ScreenCast stream is needed.
-#   mouse.py SCALE at X Y | click | dbl | middle | down | up | drag DX DY | wheel N | hwheel N | shiftwheel N | key NAME | super NAME | sleep S ...
+# top-left corner and moving relatively, so no ScreenCast stream is needed. Keys go to the window
+# with keyboard focus, and the headless shell doesn't focus a newly opened window: click into it
+# first (`at X Y click`), or keys reach nothing.
+#   mouse.py SCALE at X Y | click | dbl | right | middle | down | up | drag DX DY | wheel N | hwheel N | shiftwheel N | key NAME | super NAME | sleep S ...
 import os, sys
 # Synthetic input and screenshots stay inside scripts/linux-nested/start.sh's session, never the
 # desktop you're logged into.
@@ -23,8 +25,8 @@ call(rd, S, "Start")
 def rel(dx, dy): call(rd, S, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
 def button(b, down): call(rd, S, "NotifyPointerButton", GLib.Variant("(ib)", (b, down)))
 def keysym(k, down): call(rd, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (k, down)))
-LEFT, MIDDLE = 0x110, 0x112
-NAMED = {"Up": 0xff52, "Down": 0xff54, "f": 0x66, "F11": 0xffc8, "Escape": 0xff1b}
+LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
+NAMED = {"Up": 0xff52, "Down": 0xff54, "f": 0x66, "F11": 0xffc8, "Escape": 0xff1b, "End": 0xff57, "Home": 0xff50, "Return": 0xff0d}
 while args:
     op = args.pop(0)
     if op == "at":
@@ -38,6 +40,8 @@ while args:
     elif op == "dbl":
         for _ in range(2): button(LEFT, True); time.sleep(0.04); button(LEFT, False); time.sleep(0.08)
         time.sleep(0.3)
+    elif op == "right":
+        button(RIGHT, True); time.sleep(0.05); button(RIGHT, False); time.sleep(0.4)
     elif op == "middle":
         button(MIDDLE, True); time.sleep(0.05); button(MIDDLE, False); time.sleep(0.2)
     elif op == "down":
