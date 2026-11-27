@@ -238,6 +238,16 @@ fn editor(s: &mut App) -> Option<&mut Editor> {
     tab.edit.editor.as_mut()
 }
 
+/// Give tab `i` an editor holding `doc`'s edits (restored from a recovery journal), unsaved,
+/// and show them. `keys` and `ckeys` are the unedited document's (`EditDoc::page_keys`).
+pub fn restore(s: &mut App, i: usize, doc: EditDoc, keys: Vec<u64>, ckeys: Vec<u64>) -> bool {
+    let Some(tab) = s.tabs.get_mut(i) else { return false };
+    let Some(base) = tab.doc.clone() else { return false };
+    tab.edit.editor = Some(Editor { doc, base, saved: 0, keys, ckeys });
+    show(s, i);
+    true
+}
+
 /// Apply an operation to the active tab and show the result.
 pub fn apply(s: &mut App, op: Op) -> Option<reader_ops::edit::OpResult> {
     let ed = editor(s)?;
@@ -556,10 +566,7 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
             Err(e) => return Err(format!("Not saved: the result couldn't be checked ({e})")),
         }
         drop(check);
-        if let Ok(meta) = std::fs::metadata(path) {
-            let _ = std::fs::set_permissions(&tmp, meta.permissions());
-        }
-        std::fs::rename(&tmp, path).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
+        reader_ops::pdf::durable::replace(&tmp, path).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
         Ok(report)
     })();
     if res.is_err() {
@@ -568,19 +575,16 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
     res
 }
 
-/// Save atomically, then check the file opens with the pages it should have.
+/// Save atomically, checked before it replaces the file.
 fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit::SaveReport, String> {
     if doc.history().iter().any(|o| matches!(o, Op::Redact { .. })) {
         return write_redacted(doc, path, in_place, &redactions(doc));
     }
     let mut o = SaveOptions { new_file: !in_place, ..Default::default() };
     document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
-    let report = doc.save(path, in_place, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
-    match Document::open_with_password(path, o.encrypt.as_ref().map(|e| e.user_password.as_str())) {
-        Ok(d) if d.page_count() == doc.page_count() => Ok(report),
-        Ok(d) => Err(format!("{} was written but has {} pages instead of {}", path.display(), d.page_count(), doc.page_count())),
-        Err(e) => Err(format!("{} was written but doesn't open: {e}", path.display())),
-    }
+    // `EditDoc::save` reads the new file back (it parses, with every page) before it replaces
+    // the old one, so a bad write never reaches the file.
+    doc.save(path, in_place, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))
 }
 
 /// Save tab `i` to its file (an incremental update where the save policy allows, else a
@@ -616,11 +620,14 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
             s.edit.error = None;
         }
         Err(e) => {
+            // The file is as it was and the edits stay, journaled (recovery.rs).
             reader_log::error!("can't save {}: {e}", path.display());
+            crate::recovery::save_failed(s, i, &e);
             s.edit.error = Some(e);
             return false;
         }
     }
+    crate::recovery::saved(s, i);
     reopen(s, i, path);
     true
 }
@@ -753,10 +760,12 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
         if !save(s, i, None) {
             // The question stays, with why the save failed under it.
             s.edit.closing = Some(closing);
+            s.recovery.failed = None;
             return;
         }
     } else if let Some(ed) = s.tabs[i].edit.editor.as_mut() {
         ed.saved = ed.doc.history().len();
+        crate::recovery::discard(s, i);
     }
     match closing {
         Closing::Tab(id) => s.close_tab_id(id),

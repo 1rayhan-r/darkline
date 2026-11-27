@@ -238,7 +238,16 @@ fn finish_compress(s: &mut App, dest: PathBuf) {
     let i = s.active;
     let Some(path) = s.tab().map(|t| t.path.clone()) else { return };
     let Some(Ok(c)) = s.edit.dc.result.take() else { return };
-    let moved = std::fs::rename(&c.temp, &dest).or_else(|_| std::fs::copy(&c.temp, &dest).map(|_| ()));
+    // Renamed into place; on another volume, copied beside the destination first and renamed
+    // from there, so `dest` is never half written.
+    let moved = reader_ops::pdf::durable::replace(&c.temp, &dest).or_else(|_| {
+        let near = reader_ops::pdf::durable::temp_beside(&dest, "copy");
+        let r = std::fs::copy(&c.temp, &near).and_then(|_| std::fs::File::open(&near)?.sync_all()).and_then(|_| reader_ops::pdf::durable::replace(&near, &dest));
+        if r.is_err() {
+            let _ = std::fs::remove_file(&near);
+        }
+        r
+    });
     let (size, images) = (c.size, c.images);
     drop(c);
     if let Err(e) = moved {
@@ -255,6 +264,7 @@ fn finish_compress(s: &mut App, dest: PathBuf) {
     }
     close(s);
     if dest == path {
+        crate::recovery::saved(s, i);
         super::reopen(s, i, dest);
     }
 }
@@ -328,6 +338,7 @@ fn write_protected(s: &mut App, pw: Option<String>) {
             }
             set_password(&path, pw);
             close(s);
+            crate::recovery::saved(s, i);
             super::reopen(s, i, path);
         }
         Err(e) => s.edit.dc.error = Some(format!("Not saved: {e}")),

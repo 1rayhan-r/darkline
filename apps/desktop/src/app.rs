@@ -94,6 +94,8 @@ pub struct App {
     pub panning: Option<[f32; 2]>,
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
+    /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
+    pub recovery: crate::recovery::Recovery,
     pub print: crate::print::Printing,
 }
 
@@ -178,6 +180,7 @@ pub fn init() -> App {
         reveal_tab: true,
         edit: Default::default(),
         settings: Default::default(),
+        recovery: Default::default(),
         print: Default::default(),
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
@@ -326,6 +329,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= crate::edit::poll(s);
+    changed |= crate::recovery::poll(s, tx);
     while let Ok(o) = s.opened_rx.try_recv() {
         s.on_opened(o);
         changed = true;
