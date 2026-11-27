@@ -12,8 +12,10 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
 - **Run time:** a Vulkan driver (`libvulkan1` with Mesa or NVIDIA), `libwayland-client0`,
   `libxkbcommon0`, fontconfig, `xdg-desktop-portal` for the file dialog, and on X11
   `libxkbcommon-x11-0` (Rune panics at start without it).
-- **Install and packages:** `scripts/package-linux.sh install` (`~/.local`), `deb`, `appimage`.
-  The desktop entry, icon and Wayland `app_id` are all `BUNDLE_ID` from `apps/desktop/src/brand.rs`;
+- **Install and packages:** `scripts/package-linux.sh install` (`~/.local`), `deb`, `rpm`, `appimage`;
+  `scripts/release-linux.sh` builds all of a release's Linux files for glibc 2.28 and musl
+  (`docs/releasing.md`). The desktop entry, icons (`apps/desktop/assets/icon`, hicolor 16 to 512 and
+  scalable) and Wayland `app_id` are all `BUNDLE_ID` from `apps/desktop/src/brand.rs`;
   the desktop binary is `<name>-desktop`, next to the CLI. `BUNDLE_OCR_MODELS=1` puts the PP-OCR
   models in `share/<BUNDLE_ID>/ocr-models`, where the app finds them.
 
