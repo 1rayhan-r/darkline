@@ -146,6 +146,18 @@ fn edit_delete_undo() {
 }
 
 #[test]
+fn content_keys_ignore_annotations() {
+    let mut d = open(&doc());
+    let (pk, ck) = (d.page_keys(), d.content_keys());
+    add(&mut d, 1, m(Shape::Square([10.0, 10.0, 50.0, 50.0]), [1.0, 0.0, 0.0], None));
+    assert_eq!(d.page_keys()[0], pk[0]);
+    assert_ne!(d.page_keys()[1], pk[1]);
+    assert_eq!(d.content_keys(), ck);
+    d.apply(Op::Rotate { pages: vec![1], degrees: 90, absolute: false }).unwrap();
+    assert_ne!(d.content_keys()[1], ck[1]);
+}
+
+#[test]
 fn previews_draw_the_marks() {
     let base = doc();
     let mut d = open(&base);

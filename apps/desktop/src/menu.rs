@@ -57,6 +57,7 @@ pub fn items() -> Vec<MenuItem<App>> {
         item("View", "Toggle Sidebar", "mod+backslash", |s, _| crate::edit::toggle_sidebar(s)),
         item("View", "Pages", "mod+alt+2", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
         item("View", "Outline", "mod+alt+3", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
+        item("View", "Markup", "mod+shift+a", |s, _| crate::edit::markup::toggle(s)),
         separator("Window"),
         item("Window", "Show Next Tab", "ctrl+tab", |s, _| step_tab(s, 1)),
         item("Window", "Show Previous Tab", "ctrl+shift+tab", |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),

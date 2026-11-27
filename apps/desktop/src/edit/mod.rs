@@ -3,6 +3,7 @@
 //! the tab shows them through a preview, the original document with the edits' objects in place
 //! (`Document::with_overlay`), so nothing is written until the user saves.
 
+pub mod markup;
 pub mod pages;
 
 use crate::app::App;
@@ -27,6 +28,8 @@ pub struct Editor {
     /// `EditDoc::page_keys` of what the tab shows: pages whose key an edit keeps keep their
     /// rendered pixels.
     keys: Vec<u64>,
+    /// `EditDoc::content_keys`: pages whose key an edit keeps keep their recognised text.
+    ckeys: Vec<u64>,
 }
 
 /// A tab's editing state.
@@ -78,6 +81,8 @@ pub struct Edit {
     pub closing: Option<Closing>,
     /// The last edit or save that failed, shown in the sidebar until the next one.
     pub error: Option<String>,
+    /// Markup mode.
+    pub mk: markup::State,
 }
 
 // ---- The sidebar ----
@@ -192,28 +197,28 @@ fn editor(s: &mut App) -> Option<&mut Editor> {
                 return None;
             }
         };
-        let keys = doc.page_keys();
-        tab.edit.editor = Some(Editor { doc, base, saved: 0, keys });
+        let (keys, ckeys) = (doc.page_keys(), doc.content_keys());
+        tab.edit.editor = Some(Editor { doc, base, saved: 0, keys, ckeys });
     }
     tab.edit.editor.as_mut()
 }
 
 /// Apply an operation to the active tab and show the result.
-pub fn apply(s: &mut App, op: Op) -> bool {
-    let Some(ed) = editor(s) else { return false };
+pub fn apply(s: &mut App, op: Op) -> Option<reader_ops::edit::OpResult> {
+    let ed = editor(s)?;
     let before = ed.doc.history().len();
     match ed.doc.apply(op) {
-        Ok(_) => {
+        Ok(r) => {
             if before < ed.saved {
                 ed.saved = usize::MAX;
             }
             s.edit.error = None;
             show(s, s.active);
-            true
+            Some(r)
         }
         Err(e) => {
             s.edit.error = Some(e.to_string());
-            false
+            None
         }
     }
 }
@@ -273,6 +278,13 @@ fn show(s: &mut App, i: usize) {
         first.entry(*k).or_insert(p);
     }
     let pairs: Vec<(usize, usize)> = keys.iter().enumerate().filter_map(|(j, k)| first.get(k).map(|&p| (p, j))).collect();
+    let ckeys = ed.doc.content_keys();
+    let mut cfirst: HashMap<u64, usize> = HashMap::new();
+    for (p, k) in ed.ckeys.iter().enumerate() {
+        cfirst.entry(*k).or_insert(p);
+    }
+    let ocr_pairs: Vec<(usize, usize)> = ckeys.iter().enumerate().filter_map(|(j, k)| cfirst.get(k).map(|&p| (p, j))).collect();
+    ed.ckeys = ckeys;
     // The page in view stays in view (where it went, if it moved).
     let l = &tab.layout;
     let top = if l.len() > 0 { l.page_at(tab.scroll[1]) } else { 0 };
@@ -281,7 +293,12 @@ fn show(s: &mut App, i: usize) {
     ed.keys = keys;
     let old = tab.doc.replace(doc.clone());
     tab.selection = None;
+    let old_sizes = tab.layout.sizes.clone();
     let sizes = Arc::new(doc.page_sizes());
+    // Pages the edit changed in place (an annotation added): their old pixels stay up, marked
+    // provisional, until the new ones land, so the page doesn't flash white.
+    let kept: std::collections::HashSet<usize> = pairs.iter().map(|&(_, j)| j).collect();
+    let redrawn: std::collections::HashSet<usize> = (0..sizes.len()).filter(|j| !kept.contains(j) && old_sizes.get(*j) == sizes.get(*j)).collect();
     tab.layout = Layout::new(sizes, tab.layout.zoom, viewport[0].max(1.0), scale);
     if let Some(z) = tab.fit_zoom(tab.fit, viewport)
         && tab.fit != crate::tab::Fit::None
@@ -312,14 +329,17 @@ fn show(s: &mut App, i: usize) {
                 for &p in to.get(&(k.page as usize)).into_iter().flatten() {
                     map.insert(TileKey { doc: n, page: p as u32, ..k }, Shown { px: sh.px.clone(), ..sh });
                 }
+                if redrawn.contains(&(k.page as usize)) && !map.contains_key(&TileKey { doc: n, ..k }) {
+                    map.insert(TileKey { doc: n, ..k }, Shown { provisional: true, ..sh });
+                }
             }
         }
-        for &(p, j) in &pairs {
+        for &(p, j) in &ocr_pairs {
             if let Some(ocr) = old.ocr_page(p) {
                 let _ = doc.set_ocr(j, (*ocr).clone());
             }
         }
-        s.ocr.carry(o, n, &pairs);
+        s.ocr.carry(o, n, &ocr_pairs);
         s.prefetched.retain(|(d, _)| *d != o);
     }
     if s.trace {
@@ -344,7 +364,7 @@ fn picks(s: &mut App) -> Option<Vec<Pick>> {
 }
 
 fn set_pages(s: &mut App, picks: Vec<Pick>, select: BTreeSet<usize>) {
-    if apply(s, Op::SetPages { picks, options: Default::default() })
+    if apply(s, Op::SetPages { picks, options: Default::default() }).is_some()
         && let Some(tab) = s.tab_mut()
     {
         tab.edit.anchor = select.first().copied();
@@ -513,6 +533,7 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
 /// Show the file just saved: same pages, so everything rendered stays; the history starts again.
 fn reopen(s: &mut App, i: usize, path: PathBuf) {
     let Ok(doc) = Document::open(&path) else { return };
+    s.edit.mk.picked = None;
     let tab = &mut s.tabs[i];
     tab.edit.editor = None;
     if tab.path != path {

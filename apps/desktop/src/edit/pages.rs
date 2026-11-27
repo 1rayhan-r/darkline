@@ -64,7 +64,8 @@ pub fn sync(s: &mut App, doc: &Document) -> bool {
     s.edit.thumbs.retain(|k, _| k.doc == id && range.contains(&(k.page as usize)) && keys.contains(k));
     let mut changed = s.edit.thumbs.len() != before;
     for k in keys {
-        if s.edit.thumbs.contains_key(&k) {
+        // Kept from before an edit changed the page: replaced once the new one lands.
+        if s.edit.thumbs.get(&k).is_some_and(|t| !t.provisional) {
             continue;
         }
         let Some(t) = s.renderer.get(&k) else { continue };

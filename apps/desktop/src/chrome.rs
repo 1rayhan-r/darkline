@@ -261,6 +261,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
             )
             .child(tool(&ic::PLUS, "Zoom in", shortcut("+")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in"))
             .child(el().w(6.0))
+            .child(crate::edit::markup::button(s, k))
             .child(
                 tool(&ic::MAGNIFYING_GLASS, "Find", shortcut("F"))
                     .expanded(s.search_open)
@@ -468,6 +469,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .clip_soft(0.0)
         // With no tab there's nothing for the toolbar to say.
         .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
+        .children(crate::edit::markup::row_el(s, k))
         .child(content)
         // Over the contents, which would paint over a border of the frame's own.
         .children(s.drop_hover.then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
