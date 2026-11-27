@@ -10,7 +10,8 @@ use rune_kit::Kit;
 
 /// A thumbnail row's height, and the box a thumbnail fits in.
 pub const ROW_H: f32 = 196.0;
-const BOX: (f32, f32) = (200.0, 160.0);
+/// No wider than 160 pt, so the render (about 320 px at 2x) stays sharp (docs/design.md).
+const BOX: (f32, f32) = (160.0, 160.0);
 /// Rows rendered beyond those on screen, each way.
 const MARGIN: usize = 4;
 
@@ -18,7 +19,7 @@ fn fit(sz: Size) -> f32 {
     (BOX.0 / sz.w.max(1.0)).min(BOX.1 / sz.h.max(1.0))
 }
 
-/// A thumbnail is its own small render (about 320 pixels on its long side on a 2x display), not
+/// A thumbnail is its own small render (at most 320 pixels on its long side on a 2x display), not
 /// the viewer's 640-pixel preview: a quarter of the pixels to render and keep.
 fn thumb_key(doc: u64, page: usize, sz: Size, scale: f32) -> TileKey {
     TileKey::preview(doc, page, fit(sz) * scale)

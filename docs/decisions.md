@@ -371,7 +371,7 @@ pages we can't release one by one; the periodic release bounds it.
   the new document's ids (a moved page keeps its pixels at its new place), and their recognised
   text goes with them. Display lists aren't carried yet: an unchanged page is interpreted again the
   next time it renders at a new scale.
-- **Thumbnails are their own small renders** (fit to 200 × 160 pt, about 320 px on a 2x
+- **Thumbnails are their own small renders** (fit to 160 × 160 pt, at most 320 px on a 2x
   display) through the same renderer and byte budget as the pages, only for the rows on screen
   and four either side, queued after the view's own work; none while the sidebar is closed.
 - **Saving** follows the save policy below (`SaveMode::Auto` in place, a compact rewrite for
