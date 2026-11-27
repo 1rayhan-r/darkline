@@ -208,7 +208,7 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
         use crate::ocr::State;
         let states: Vec<Option<State>> = vis.clone().map(|i| app.ocr.state(doc.id(), i)).collect();
         if states.iter().any(|s| matches!(s, Some(State::Running | State::Queued))) {
-            over.push(crate::chrome::pill("Recognizing text…", k));
+            over.push(crate::chrome::pill(if app.ocr.preparing() { "Preparing text recognition (first run)…" } else { "Recognizing text…" }, k));
         } else if states.contains(&Some(State::Failed)) {
             over.push(crate::chrome::pill("Text in this page couldn't be recognized", k));
         }

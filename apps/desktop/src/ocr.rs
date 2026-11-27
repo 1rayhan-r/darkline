@@ -12,6 +12,8 @@ use crate::app::App;
 use reader_core::{CancelToken, Document, OcrCache, OcrEngine, OcrParams};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -50,6 +52,8 @@ pub struct Ocr {
     state: HashMap<Key, State>,
     shared: Arc<(Mutex<Shared>, Condvar)>,
     events: Receiver<Event>,
+    /// Vision is preparing its models: this binary's first recognition (`vision_marker`).
+    preparing: Arc<AtomicBool>,
 }
 
 impl Default for Ocr {
@@ -58,18 +62,25 @@ impl Default for Ocr {
         let (tx, events) = channel();
         // One engine for both workers (built on first use), and the cache in the app's cache folder.
         let engine: Arc<Mutex<Option<Result<OcrEngine, String>>>> = Arc::default();
-        let cache = rune::dirs::AppDirs::new(crate::brand::BUNDLE_ID).map(|d| OcrCache::new(d.cache().join("ocr"), OcrCache::DEFAULT_MAX_BYTES));
+        let dir = rune::dirs::AppDirs::new(crate::brand::BUNDLE_ID).map(|d| d.cache().join("ocr"));
+        let cache = dir.clone().map(|d| OcrCache::new(d, OcrCache::DEFAULT_MAX_BYTES));
+        let preparing = Arc::new(AtomicBool::new(false));
         for i in 0..WORKERS {
-            let (s, tx, engine, cache) = (shared.clone(), tx.clone(), engine.clone(), cache.clone());
-            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, i == 0)).expect("spawn OCR worker");
+            let (s, tx, engine, cache, dir, preparing) = (shared.clone(), tx.clone(), engine.clone(), cache.clone(), dir.clone(), preparing.clone());
+            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, dir, preparing, i == 0)).expect("spawn OCR worker");
         }
-        Self { state: HashMap::new(), shared, events }
+        Self { state: HashMap::new(), shared, events, preparing }
     }
 }
 
 impl Ocr {
     pub fn state(&self, doc: u64, page: usize) -> Option<State> {
         self.state.get(&(doc, page)).copied()
+    }
+
+    /// Recognition waits on Vision preparing its models (this binary's first run), not a hang.
+    pub fn preparing(&self) -> bool {
+        self.preparing.load(Ordering::Relaxed)
     }
 
     /// Document `old` gave way to `new` (an edit's preview): pages `(old, new)` keep what was
@@ -96,7 +107,32 @@ impl Ocr {
     }
 }
 
-fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>, engine: Arc<Mutex<Option<Result<OcrEngine, String>>>>, cache: Option<OcrCache>, housekeeper: bool) {
+/// Vision prepares its models on an app binary's first recognition: 25-54 s, again for the same
+/// bytes at another path, and after an OS update. This marker says it's done for this
+/// executable (path, size, modification time) and engine (its fingerprint, the OCR cache key's,
+/// which carries the OS version). `None` off Vision, where there's nothing to prepare.
+fn vision_marker(dir: &Path, engine: &OcrEngine) -> Option<PathBuf> {
+    use reader_core::ocr::Recognizer;
+    use std::hash::{Hash, Hasher};
+    let id = engine.cache_id().filter(|id| id.contains("vision:"))?;
+    let exe = std::env::current_exe().ok()?;
+    let meta = std::fs::metadata(&exe).ok()?;
+    let mtime = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (exe, meta.len(), mtime, id).hash(&mut h);
+    Some(dir.join(format!("vision-ready-{:016x}", h.finish())))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn worker(
+    shared: Arc<(Mutex<Shared>, Condvar)>,
+    tx: Sender<Event>,
+    engine: Arc<Mutex<Option<Result<OcrEngine, String>>>>,
+    cache: Option<OcrCache>,
+    dir: Option<PathBuf>,
+    preparing: Arc<AtomicBool>,
+    housekeeper: bool,
+) {
     let mut recognised = false;
     let trace = std::env::var_os(crate::brand::env_var("TRACE")).is_some();
     loop {
@@ -145,11 +181,22 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>, engine: Arc<
                 match engine {
                     Err(e) => Event::Failed(key, e),
                     Ok(engine) => {
+                        let marker = dir.as_deref().and_then(|d| vision_marker(d, &engine)).filter(|m| !m.exists());
+                        if marker.is_some() && !preparing.swap(true, Ordering::Relaxed) && trace {
+                            eprintln!("trace: {:>7.1} ms OCR: Vision prepares its models (this binary's first run)", crate::app::process_ms());
+                        }
                         // One retry: a recogniser can fail once (the Neural Engine busy, memory
                         // pressure) and work the next time.
                         let mut result = doc.recognize_cached(page, &engine, OcrParams::default(), cache.as_ref(), &cancel);
                         if matches!(&result, Err(e) if e.kind != reader_core::ErrorKind::Cancelled) && !cancel.is_cancelled() {
                             result = doc.recognize_cached(page, &engine, OcrParams::default(), cache.as_ref(), &cancel);
+                        }
+                        if let (Some(m), Ok(_)) = (&marker, &result) {
+                            let _ = std::fs::create_dir_all(m.parent().unwrap_or(Path::new(".")));
+                            let _ = std::fs::write(m, b"");
+                            if preparing.swap(false, Ordering::Relaxed) && trace {
+                                eprintln!("trace: {:>7.1} ms OCR: Vision ready", crate::app::process_ms());
+                            }
                         }
                         match result {
                             Ok(o) => Event::Finished(key, o.word_count(), o.ms),
@@ -164,7 +211,7 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>, engine: Arc<
         shared.0.lock().unwrap().running.retain(|(k, _)| *k != key);
         match &event {
             // Cold path, always logged: the page shows as not recognised.
-            Event::Failed(_, msg) => eprintln!("OCR: page {} not recognised: {msg}", page + 1),
+            Event::Failed(_, msg) => tracing::error!("OCR: page {} not recognised: {msg}", page + 1),
             Event::Cancelled(_) if trace => eprintln!("trace: {:>7.1} ms OCR page {} cancelled", crate::app::process_ms(), page + 1),
             _ => {}
         }
