@@ -22,6 +22,7 @@ pub use compress::{CompressOptions, CompressReport, compress, replace_image};
 pub use crypt::{EncryptOptions, Method, encrypt};
 pub use images::{ImageInput, PageSize, images_to_pdf};
 pub use pages::{Metadata, crop, get_metadata, rotate, set_metadata};
+pub use redact::{RedactImage, RedactReport, redact};
 pub use stamp::{Anchor, StampFont, StampSpec, stamp};
 
 use crate::util::bad_pdf;

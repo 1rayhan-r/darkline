@@ -50,7 +50,7 @@ impl Input {
             std::io::stdin().read_to_end(&mut v).map_err(|e| Fail::io(format!("reading stdin: {e}")))?;
             Bytes::Owned(v)
         } else {
-            Bytes::open(name).map_err(|e| Fail::from(e).file(name).hint("check the path; globs need quotes so the shell doesn't expand them"))?
+            Bytes::open(name).map_err(|e| Fail::from(e).hint("check the path; globs need quotes so the shell doesn't expand them"))?
         };
         let input = Arc::new(Input { name: name.to_string(), bytes: Arc::new(bytes), password: password.map(String::from), doc: OnceLock::new(), inspector: OnceLock::new() });
         if let Some(k) = cache_key
