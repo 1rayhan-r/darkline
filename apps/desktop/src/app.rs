@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 /// Bytes of rendered pixels the core keeps (previews and tiles together).
 pub const RENDER_BUDGET: usize = 256 << 20;
+/// Bytes of display lists (pages interpreted once per zoom), across all open documents.
+pub const DISPLAY_LIST_BUDGET: usize = 256 << 20;
 
 /// What the open worker reports: the document as soon as it parses, its outline after.
 pub enum Opened {
@@ -79,6 +81,7 @@ pub fn init() -> App {
         })
         .expect("spawn text prefetch");
     let headless = rune::is_headless();
+    reader_core::set_display_list_budget(DISPLAY_LIST_BUDGET);
     let mut app = App {
         tabs: Vec::new(),
         active: 0,
@@ -555,6 +558,9 @@ impl App {
         let z = tab.layout.zoom * f;
         tab.pinch = 1.0;
         tab.zoom_to(z, c, viewport, scale);
+        if self.trace {
+            eprintln!("trace: {:>7.1} ms zoom committed at {:.0}%", process_ms(), z * 100.0);
+        }
         tiles::sync(self);
         self.mark_dirty();
     }

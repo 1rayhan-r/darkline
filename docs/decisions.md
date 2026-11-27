@@ -3,10 +3,23 @@
 ## Engine: hayro (pure Rust), PDFium as the fallback behind the trait
 
 **Choice.** v1 renders and extracts with [hayro](https://github.com/LaurenzV/hayro) 0.9
-(`hayro-syntax`, `hayro-interpret`, `vello_cpu`; Apache-2.0/MIT). PDFium (via
-`pdfium-render`) was the alternative. The engine sits behind `reader_core::backend::{Backend,
-Rasterizer}`, so either can be swapped without touching the app or the CLI. The bench
-agent's fuller comparison (`engine-bench` branch) may change this.
+(`hayro-syntax`, `hayro-interpret`, `vello_cpu`; Apache-2.0/MIT). The engine sits behind
+`reader_core::backend::{Backend, Rasterizer}`.
+
+**Confirmed by the engine benchmark** (`docs/engine-benchmark.md` on the `engine-bench`
+branch, which compared hayro, PDFium, CoreGraphics, PDFKit, MuPDF and pdf_oxide on a larger
+corpus): hayro is the only engine that meets the speed bar on every file (first page at 2x
+≤ 34 ms on normal documents, the USGS map in 106 ms against PDFium's 1.39 s, 2,549 book pages/s
+on 12 threads); it is closer to PDFium than CoreGraphics is, hides optional-content layers
+correctly, never crashed or hung on 55 broken files, adds 4 MB and builds for iOS and Android
+with cargo alone. PDFKit and CoreGraphics are not used as renderers (slow on maps, draw hidden
+layers, refuse broken files, wrong cheap character boxes). **PDFium is a test oracle only**:
+`crates/core/tests/oracle_pdfium.rs` compares our text and pixels with PDFium's when
+`READER_PDFIUM_LIB` points at a PDFium library; `pdfium-render` is a dev-dependency and never
+ships.
+
+What the benchmark changed here: the display list below, decode and drawing limits, the text
+accuracy and oracle tests, and Korean word spacing.
 
 **Quick evidence** (2026-11-27, Apple M5 Max, release build, one process per run, render at
 scale 2 = 144 dpi; first, middle and last page; PDFium 160.0.8179 from
@@ -44,7 +57,9 @@ the file marks bold without embedding a bold face (`udhr_chn.pdf`), which hayro 
   text layer on that (`crates/core/src/text.rs` does lines, words, reading order, RTL).
 
 **Known risks.** hayro's own documentation lists gaps (some blend and knockout group cases,
-colour-key masking, among others). Fonts that a PDF names but doesn't embed fall back to
+colour-key masking, among others). SSIM against PDFium at 2x is 0.954–0.997 on our corpus pages;
+the benchmark's generated English page (0.912) was reviewed by eye: same glyphs, slightly
+lighter text. Fonts that a PDF names but doesn't embed fall back to
 hayro's built-in standard fonts; there is no system font lookup yet, so a non-embedded CJK
 font would draw with missing glyphs. Password-protected files open with
 `Document::open_with_password`; the app has no password prompt yet. If the bench shows
@@ -75,6 +90,47 @@ next to the app.
   first layout and finds them done.
 - **Files are memory-mapped**, so a large scan opens without being read.
 
+## Display lists (since the benchmark)
+
+The benchmark found that an 8x tile of the USGS map spent 55 of its 58 ms re-interpreting the
+page, and that PDFium's 13 ms tiles come from keeping the parsed page. So:
+
+- hayro's renderer (2.4 k lines, Apache-2.0/MIT) is vendored into `crates/core/src/hayro/render`
+  and draws through a `Canvas` trait, the same split the benchmark's vello_gpu spike used.
+- A `Recorder` canvas records a page **once per page and scale**: every drawing operation after
+  hayro's own work (fonts, colour, images decoded and resampled, glyph bitmaps), with its
+  device-space bounds; groups and clips know the bounds of what they draw.
+- A tile **replays** only the operations whose bounds touch it, skipping whole clipped or empty
+  groups. Lists are shared by all workers (one records, the others wait for it) and cached
+  across documents under a byte budget (256 MB in the app).
+- Result: 8x map tiles 49 → 3 ms, scan tiles 53 → 0.9 ms (the decoded page image is kept),
+  CAD 2.3 → 0.3 ms; the first tile at a new scale pays one interpretation. Tiles are
+  pixel-identical to direct rendering (checked by `tests/tiles_match.rs` and the
+  `tile_bench` example).
+- Not recorded (drawn directly per tile, as before): pages using **soft masks** or pattern-filled
+  stencil images, whose masks hayro rasterises at the size of the whole target (a full page at
+  8x would be gigabytes). Recording masks as nested lists rasterised per tile is the next step.
+- Lists are per scale because hinting, glyph bitmap caching and image resampling depend on it.
+  Replaying another scale's list as an immediate sharp placeholder after a zoom is the planned
+  fix for heavy-page zoom (see `docs/perf.md`).
+
+## Limits (since the benchmark)
+
+A 400 KB flate bomb took hayro to 2.6 GB (3 GB and 10 s in our build). Now:
+
+- **Drawing budget per render** (`raster.rs`): 8 M units (≈ path segments; glyphs and image
+  pixels weighted) and 500 k drawing calls, about twelve times the heaviest real page we have
+  (USGS at 2x: 660 k units, 41 k calls). Past it, interpretation **stops**: the renderer unwinds
+  with a private payload (`resume_unwind`, no panic hook), the raster code catches it, closes
+  any open layers and returns what was drawn with `Bitmap::truncated`. Text extraction has the
+  same call limit. The same mechanism makes **cancellation take effect mid-page**.
+- **Decoded size per stream**: 512 MiB, via a patched `hayro-syntax` (`vendor/`,
+  `[patch.crates-io]`); the USGS map's largest real stream is 325 MB.
+- **Caches**: rendered pixels 256 MB, display lists 256 MB (app settings), text pages 48 per
+  document. With the per-stream cap, a document's steady-state memory is bounded by these.
+- Result on the bomb: 0.3–0.7 s and 311 MB, a partial render flagged `truncated`. All 13 broken
+  files from the benchmark open or fail with a clean error (`tests/robustness.rs`).
+
 ## A GPU renderer later
 
 The engine boundary is two traits so the pixel half can change on its own:
@@ -83,10 +139,10 @@ The engine boundary is two traits so the pixel half can change on its own:
 - `Rasterizer`: page region to pixels. Today a CPU rasteriser writing RGBA.
 
 A GPU renderer would be a new crate (say `reader-gpu`) depending on `wgpu` and
-`hayro-interpret`, never on Rune: it implements hayro-interpret's `Device` to record a page's
-paths, glyph runs, images, clips and groups into a display list once, then rasterises any tile
-or zoom from that list on the GPU (into a texture the CLI can read back, or a render pass the
-app provides). The core never names a GPU type; the app chooses which rasteriser to hand tiles
+`vello_gpu`, never on Rune. The benchmark's spike ran hayro's renderer on vello_gpu behind the
+same kind of canvas trait; it works except soft masks. With display lists in place, a GPU
+backend replays the same list into a vello_gpu scene instead of a vello_cpu context, rendering
+into a texture the CLI can read back or a render pass the app provides. The core never names a GPU type; the app chooses which rasteriser to hand tiles
 to. Interpreting once per page instead of once per tile would also fix today's cost on heavy
 pages (each tile re-interprets the page; see the map in `docs/perf.md`). What Rune would need
 for in-frame drawing is in `docs/rune-gaps.md`.
@@ -102,6 +158,13 @@ Ligatures and Arabic presentation forms are expanded (NFKC) so copy and search s
 letters. A line repeated at almost the same place (simulated bold) is dropped. Lines keep
 content-stream order, which is right for most generated PDFs; multi-column reordering isn't
 done yet.
+
+Against the benchmark's generated ground truth (`tests/text_accuracy.rs`, 1 − normalised
+Levenshtein, without / with spaces): English two-column 0.999 / 0.999, Japanese 0.998 / 0.986,
+Chinese 0.996 / 0.986, Korean 1.000 / 0.995, Arabic 0.997 / 0.997, Hebrew 1.000 / 1.000. (PDFium
+scores 0.909 on Arabic; a naive grouping of hayro's glyphs 0.20.) Korean had lost its word
+spaces (0.764) until Hangul stopped being treated like Chinese and Japanese. Against PDFium's
+own text on the corpus: 0.988–1.000 (`tests/oracle_pdfium.rs`).
 
 ## Naming
 

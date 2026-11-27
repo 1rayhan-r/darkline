@@ -148,7 +148,7 @@ pub fn sync(s: &mut App) -> bool {
             }
             px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
             if s.trace {
-                eprintln!("trace: show {:?} at {},{} {}x{} ({:.1} ms)", k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms);
+                eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms)", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms);
             }
             s.tiles.insert(*k, Shown { px, x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
             changed = true;

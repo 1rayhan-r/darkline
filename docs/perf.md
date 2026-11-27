@@ -1,67 +1,91 @@
 # Performance
 
-Reproduce with `scripts/perf.sh [runs]` (release build, corpus from `scripts/fetch-corpus.sh`).
-No regression without saying so here.
+Reproduce with `scripts/perf.sh [runs]` (release build, corpus from `scripts/fetch-corpus.sh`
+plus the engine benchmark's files in `corpus/bench/`). No regression without saying so here.
 
-**Machine:** Apple M5 Max, 48 GB, macOS 26.7, built-in Retina display at 2x. **Caveat:** these
-runs shared the machine with two other agents' builds (load average 10–11), so absolute
-numbers are noisy; compare medians from the same session.
+**Machine:** Apple M5 Max (18 cores), 48 GB, macOS 26.7, built-in Retina display at 2x.
+**Caveat:** every run shared the machine with other agents' builds (load average 8–12), so
+absolute numbers are noisy and pessimistic; compare medians from one session.
 
-## Open to first page (windowed app, 2026-11-27, median of 5)
+## Against the bar
 
-"Open" is `Document::open` on a worker. "First page" is when the top page on screen has its
-preview, or all of its on-screen tiles, in the view. "Process age" counts from exec, so it
-includes Rune's start (about 35 ms to `init`, 45 ms to the first frame's poll, 25 ms to the
-first layout).
+The bar, as adjusted by the engine benchmark (`docs/engine-benchmark.md` on `engine-bench`):
 
-| File | Pages | Open (ms) | First page after open (ms) | Process age at first page (ms) |
+| Bar | Status (2026-11-27) |
+|---|---|
+| Normal documents: first page ≤ 50 ms after open | **met**: 51–58 ms after open, which includes the window's first layout; the renders themselves are done before it |
+| Heavy files: usable first image ≤ 200 ms, full quality ≤ 1 s | **met**: maps 140–153 ms process age to the first image, sharp tiles follow |
+| Heavy-page zoom: scaled placeholder at once | **met**: old-zoom tiles and the page preview stay up until new tiles land |
+| Heavy-page zoom: sharp ≤ 100 ms | **not yet**: maps 215–260 ms in the app (one interpretation at the new scale, ~60 ms on a quiet machine, plus contention); text and CAD 40–50 ms |
+| Smooth 120 Hz scrolling | **met** headless (frame CPU p99 4 ms); not yet traced in a real window |
+| Explicit memory cap | **met**: caches have byte budgets, drawing has a budget, streams a decode cap (`docs/decisions.md`, "Limits") |
+| Fidelity: SSIM ≥ 0.95 vs PDFium, the rest reviewed by eye | **met** on the pages checked (0.954–0.997; one generated page at 0.912 reviewed) |
+
+## Open to first page (windowed app, median of 5)
+
+"First page" is when the top page on screen has its preview, or all its on-screen tiles, in
+the view. "Process age" counts from exec: Rune takes about 35 ms to `init` and 45 ms more to
+the first frame, so ~80 ms is the floor today.
+
+| File | Open (ms) | First page after open (ms) | Process age at first page (ms) |
+|---|---:|---:|---:|
+| attention.pdf (paper) | 0.2 | 52 | 88 |
+| progit.pdf (501-page book) | 0.2 | 51 | 86 |
+| pdf_reference_1-7.pdf (1310 pages) | 1.4 | 53 | 88 |
+| scan_harryallen.pdf (scan) | 1.4 | 58 | 89 |
+| map_sf_north.pdf (USGS map) | 0.4 | 118 | 153 |
+| map_nps_yosemite.pdf (map) | 0.4 | 108 | 140 |
+| cad_dod_421-80-08 (CAD set) | 0.4 | 57 | 94 |
+
+Before the display lists the scan took 228 ms and the USGS map 369 ms after open.
+
+## Tiles at high zoom: direct vs display list (`tile_bench` example, one thread)
+
+| File | Direct, per tile | Display list: first tile (records the page) | Then, per tile | List size |
 |---|---:|---:|---:|---:|
-| attention.pdf (paper) | 15 | 0.2 | 52 | 81 |
-| progit.pdf (book) | 501 | 0.4 | 60 | 94 |
-| pdf_reference_1-7.pdf (spec) | 1310 | 2.2 | 103 | 143 |
-| scan_harryallen.pdf (scan) | 76 | 2.4 | 228 | 275 |
-| map_sf_north.pdf (vector map) | 1 | 2.0 | 369 | 413 |
+| USGS map, 8x | 49 ms | 61 ms | 2.7–3.9 ms | 126 MB |
+| Yosemite map, 8x | 62–64 ms | 65 ms | 1.7–1.9 ms | 101 MB |
+| CAD sheet, 8x | 2.2–2.9 ms | 19 ms | 0.3–0.4 ms | 88 MB |
+| Scan page, 6x | 52–54 ms | 52 ms | 0.8–0.9 ms | 17 MB |
+| Paper, 8x | 0.5–0.7 ms | 0.9 ms | 0.1–0.3 ms | 9 MB |
 
-The first view's renders start on the open worker, before the window exists, so for text
-pages the first page is up about 4 ms after the first layout. Heavy pages are bound by
-rendering: the map's preview alone interprets about 1 M path segments (~110 ms), and each
-sharp tile interprets the page again (see "Next" below). A cold first launch after a build
-adds about 1 s of macOS first-run checks; it is not counted.
+Tiles from a list are pixel-identical to direct tiles (0 differing pixels in every case).
 
-## Rendering (core, release, one thread)
+**After a zoom in the app** (headless, renders not awaited, 35 on-screen tiles, three runs):
+USGS map all sharp in 239–261 ms, Yosemite 215–224 ms, the paper 40–52 ms.
+
+## Rendering whole pages
 
 | What | Time |
 |---|---|
-| Text page, 512x512 tile at 2x | 0.1–2 ms |
-| Text page preview (640 px) | 1–15 ms |
-| Map, whole page at 2x (hayro) | 142–167 ms (PDFium: 1.1–1.2 s) |
-| Scan page tile | ~25 ms (the page image is decoded per tile) |
+| Paper, whole page at 2x | 9–14 ms |
+| USGS map, whole page at 2x | 200–310 ms single-threaded, 150–230 ms with 8 raster threads (busy machine; the benchmark measured 106 ms idle) |
+| USGS map preview (530x640) | ~110 ms idle, up to 270 ms under load |
 
-## Scrolling (headless, 2026-11-27)
+## Robustness and limits (`tests/robustness.rs`)
+
+| File (from the benchmark's broken set) | Before | Now |
+|---|---|---|
+| 200 MB flate bomb (400 KB file) | 3.0 GB, 9.6 s | 311 MB, 0.3–0.7 s, flagged `truncated` |
+| 2M x 2M image | rendered | refused at the budget, 8 MB |
+| Document with no readable pages | `page_out_of_range` | `invalid_pdf` |
+| The other 10 | open, render, extract | same |
+
+A render cancelled mid-page stops within milliseconds (`cancel_stops_a_render_mid_page`).
+
+## Scrolling (headless)
 
 The 1310-page spec at fit width (218%), 2x, scrolled at 4,200 pt/s for 2 s with 120 Hz wheel
-events (`scripts/scroll-bench.json`), renders not awaited (`OSSUARY_BENCH=1`), three runs:
-
-| Frame CPU | p50 | p95 | p99 | max | Over the 8.33 ms budget |
-|---|---:|---:|---:|---:|---:|
-| run 1 | 0.13 ms | 1.97 ms | 4.07 ms | 12.6 ms | 2 of 259 |
-| run 2 | 0.12 ms | 1.72 ms | 3.55 ms | 8.2 ms | 0 of 259 |
-| run 3 | 0.11 ms | 1.78 ms | 3.40 ms | 8.3 ms | 0 of 259 |
-
-Scrolling moves a live offset (no view rebuild); the view rebuilds only when the visible
-pages, the current page or the half-tile cell under the view's corner change. Headless frame
-CPU leaves out GPU upload and presentation; the windowed app has not been measured with a
-frame-timing trace yet.
+events, renders not awaited: frame CPU p50 0.11 ms, p95 2.0 ms, p99 4.0 ms, max 10.4 ms; 1 of 259
+frames over the 8.33 ms budget. Headless frame CPU leaves out GPU upload and presentation.
 
 ## Memory
 
-- Render cache: hard budget of 256 MB of pixels (previews and tiles, previews evicted last).
-- Windowed, at rest, physical footprint: 192–246 MB with the 1310-page spec open, 214–366 MB
-  with the arXiv paper at 189% (more of each page is sharp tiles), 432 MB with the map
-  (peaks 386–757 MB while the first view renders on eight workers). About 140 MB of it is
-  malloc (tile cache plus the `Pixels` copies of shown tiles), about 57 MB GPU memory and the
-  swapchain.
-- Headless scroll run above: max RSS 480–490 MB, peak footprint 860–890 MB.
+- Budgets: rendered pixels 256 MB, display lists 256 MB, text pages 48 per document, decoded
+  stream 512 MiB, drawing 8 M units per render.
+- Windowed, at rest, physical footprint: 222 MB (1310-page spec), 239 MB (paper at 189%),
+  397 MB (USGS map; its display list alone is 126 MB). Peaks 416–640 MB while the first view
+  renders on eight workers.
 - Every shown tile exists up to four times: the core cache, the `Pixels` buffer, Rune's
   CPU-side image atlas and the GPU texture (`docs/rune-gaps.md`).
 
@@ -69,25 +93,21 @@ frame-timing trace yet.
 
 | Command | Time |
 |---|---:|
-| `ossuary info attention.pdf --json` (15 pages, with page analysis) | 24 ms |
-| `ossuary info pdf_reference_1-7.pdf --json` (1310 pages analysed in parallel) | 327 ms |
-| `ossuary text pdf_reference_1-7.pdf -p 1-50 --json` | 47 ms |
-| `ossuary search pdf_reference_1-7.pdf cross-reference --json` (all 1310 pages) | 299 ms |
-| `ossuary render map_sf_north.pdf --scale 1` (1728x2088 PNG) | 276 ms |
-
-(Earlier the same session, on a quieter moment: 150 ms for the 1310-page `info` and 106 ms for
-a 3-hit search.)
+| `ossuary info attention.pdf --json` | 18 ms |
+| `ossuary info pdf_reference_1-7.pdf --json` (1310 pages analysed) | 249 ms |
+| `ossuary text pdf_reference_1-7.pdf -p 1-50 --json` | 38 ms |
+| `ossuary search pdf_reference_1-7.pdf cross-reference --json` | 249 ms |
+| `ossuary render map_sf_north.pdf --scale 1` | 169 ms |
 
 ## Correctness checks that are also perf guards
 
-- `cargo test -p reader-core --release --test tiles_match`: tiles equal a whole-page render
-  pixel for pixel, also across worker threads with different cache histories.
-- A snapshot's page pixels equal a whole-page render at the same scale (checked by hand with a
-  block-matching diff; it found the 0.01% tile scaling before it was fixed).
+- `tests/tiles_match.rs`: tiles (now from display lists) equal a whole-page render pixel for
+  pixel, across worker threads.
+- `tests/text_accuracy.rs`, `tests/robustness.rs`, and the opt-in `tests/oracle_pdfium.rs`.
 
 ## Next
 
-- Interpret a page once into a display list and rasterise tiles from it (CPU now, GPU later):
-  heavy pages pay interpretation per tile today.
-- Cache decoded images across tiles of a scan.
-- Drop the extra CPU copies of shown tiles (needs Rune support, `docs/rune-gaps.md`).
+- Heavy-page zoom ≤ 100 ms: replay the previous scale's list immediately as a sharp placeholder
+  while the exact list records; compact list paths (f32 points) to shrink 90–126 MB lists.
+- Record soft masks as nested lists so masked pages get display lists too.
+- Drop the extra CPU copies of shown tiles (needs Rune support).

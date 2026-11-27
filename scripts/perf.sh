@@ -14,7 +14,7 @@ median() { sort -n | awk '{a[NR]=$1} END {if (NR==0) print "-"; else print a[int
 
 echo "== open to first page (windowed, $RUNS runs, median ms)"
 echo "file | open | first page after open | process age at first page"
-for f in attention progit pdf_reference_1-7 scan_harryallen map_sf_north; do
+for f in attention progit pdf_reference_1-7 scan_harryallen map_sf_north bench/map_nps_yosemite bench/cad_dod_421-80-08_drawings; do
   : > "$STATE/o"; : > "$STATE/f"; : > "$STATE/a"
   i=0
   while [ $i -lt "$RUNS" ]; do
@@ -29,6 +29,12 @@ for f in attention progit pdf_reference_1-7 scan_harryallen map_sf_north; do
     i=$((i + 1))
   done
   echo "$f | $(median < "$STATE/o") | $(median < "$STATE/f") | $(median < "$STATE/a")"
+done
+
+echo "== tiles at 8x: direct vs display list (core example)"
+cargo build -q --release -p reader-core --example tile_bench
+for f in "corpus/map_sf_north.pdf 0 8" "corpus/bench/map_nps_yosemite.pdf 0 8" "corpus/bench/cad_dod_421-80-08_drawings.pdf 3 8" "corpus/scan_harryallen.pdf 3 6" "corpus/attention.pdf 0 8"; do
+  echo "$f"; target/release/examples/tile_bench $f | grep -E 'direct|display list|differing'
 done
 
 echo "== CLI cold start (ms, median of $RUNS)"
@@ -51,6 +57,7 @@ env ${ENVP}_BENCH=1 /usr/bin/time -l "$APP" --script scripts/scroll-bench.json -
 
 echo "== memory at rest (windowed, physical footprint)"
 for f in attention pdf_reference_1-7 map_sf_north; do
+  [ -f "corpus/$f.pdf" ] || continue
   env RUNE_DIRS_ROOT="$STATE/dirs" "$APP" "corpus/$f.pdf" > /dev/null 2>&1 &
   pid=$!
   sleep 3
