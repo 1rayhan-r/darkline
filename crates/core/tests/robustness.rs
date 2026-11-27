@@ -34,6 +34,10 @@ fn hostile_content_stops_at_the_budget() {
 fn cancel_stops_a_render_mid_page() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/map_sf_north.pdf");
     let Ok(doc) = Document::open(&path) else { return };
+    // The whole render first, for scale: on a loaded machine both take longer together.
+    let t0 = Instant::now();
+    doc.render(&RenderRequest::page(0, 2.0), &CancelToken::new()).unwrap();
+    let full = t0.elapsed();
     let cancel = CancelToken::new();
     let c2 = cancel.clone();
     let t = std::thread::spawn(move || {
@@ -43,13 +47,12 @@ fn cancel_stops_a_render_mid_page() {
     });
     let r = doc.render(&RenderRequest::page(0, 2.0), &cancel);
     let end = Instant::now();
-    // From the cancel, not the start: on a loaded machine the cancelling thread can wake late.
+    // From the cancel, not the start: the cancelling thread can wake late.
     let took = end.saturating_duration_since(t.join().unwrap());
     assert!(r.is_err(), "the render should report cancellation");
-    // Well under a whole render (about 600 ms under load), with room for the other tests in
-    // this binary (the flate bomb) taking the CPU meanwhile.
-    assert!(took < Duration::from_millis(200), "stopped {took:?} after the cancel");
+    assert!(took < full / 2 || took < Duration::from_millis(20), "stopped {took:?} after the cancel; a whole render took {full:?}");
 }
+
 #[test]
 fn a_page_tree_listing_itself_renders_the_pages_it_has() {
     // The root's /Kids holds the root itself and one page; /Count 2 agrees with the two kids.
