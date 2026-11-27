@@ -3,7 +3,7 @@ use crate::input::Common;
 use crate::out::{Fail, emit, par_map, print_json, r2, rect, schema};
 use schemars::JsonSchema;
 use clap::{Args, ValueEnum};
-use reader_core::{CancelToken, Document, OcrEngine, OcrPage, OcrParams};
+use reader_core::{CancelToken, Document, OcrCache, OcrEngine, OcrPage, OcrParams};
 use serde::Serialize;
 
 /// When `text` and `search` recognise text in images.
@@ -35,6 +35,10 @@ pub struct OcrOpts {
     /// Force an engine: `vision` (Apple platforms) or `paddle` (PP-OCR, needs models).
     #[arg(long)]
     pub engine: Option<String>,
+    /// Recognise again instead of reading results the app or an earlier run stored (they are
+    /// kept in the app's cache folder, keyed by the file's content, the engine and the settings).
+    #[arg(long)]
+    pub no_cache: bool,
 }
 
 impl OcrOpts {
@@ -50,7 +54,9 @@ pub fn prepare(doc: &Document, pages: &[usize], mode: OcrMode, opts: &OcrOpts) -
     }
     let engine = opts.engine()?;
     let params = OcrParams { force: mode == OcrMode::Force, dpi: opts.dpi };
-    par_map(pages, 4, |&p| doc.recognize(p, &engine, params, &CancelToken::new()).map(Some).map_err(Fail::from))
+    // The desktop app's cache folder: its id is spelled in one place (AGENTS.md, "Naming").
+    let cache = if opts.no_cache { None } else { OcrCache::default_dir(crate::brand::BUNDLE_ID).map(|d| OcrCache::new(d, OcrCache::DEFAULT_MAX_BYTES)) };
+    par_map(pages, 4, |&p| doc.recognize_cached(p, &engine, params, cache.as_ref(), &CancelToken::new()).map(Some).map_err(Fail::from))
         .into_iter()
         .collect()
 }

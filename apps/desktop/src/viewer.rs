@@ -204,8 +204,13 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
     {
         // While a page in view has its text recognised.
         let vis = tab.layout.range(tab.scroll[1], tab.scroll[1] + app.viewport[1]);
-        if vis.clone().any(|i| app.ocr.state(doc.id(), i) == Some(crate::ocr::State::Running)) {
+        // Until every page in view is recognised (or has nothing to recognise, or failed).
+        use crate::ocr::State;
+        let states: Vec<Option<State>> = vis.clone().map(|i| app.ocr.state(doc.id(), i)).collect();
+        if states.iter().any(|s| matches!(s, Some(State::Running | State::Queued))) {
             over.push(crate::chrome::pill("Recognizing text…", k));
+        } else if states.contains(&Some(State::Failed)) {
+            over.push(crate::chrome::pill("Text in this page couldn't be recognized", k));
         }
     }
     if let Some(words) = crate::print::pill(app) {

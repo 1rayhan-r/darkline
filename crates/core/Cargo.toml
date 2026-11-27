@@ -10,7 +10,8 @@ default = []
 # Serialize the public data types (the CLI's JSON output uses this).
 serde = ["dep:serde"]
 # OcrEngine: text recognition through reader-ocr (Apple Vision, PP-OCR).
-ocr = ["dep:reader-ocr"]
+# The on-disk OCR cache (OcrCache) comes with it.
+ocr = ["dep:reader-ocr", "dep:blake3", "dep:serde_json", "serde"]
 
 [dependencies]
 # The PDF engine: hayro's interpreter, and its renderer vendored in src/hayro/render (see
@@ -31,6 +32,8 @@ memchr = "2"
 regex = "1"
 serde = { version = "1", features = ["derive"], optional = true }
 reader-ocr = { path = "../ocr", optional = true }
+blake3 = { version = "1", default-features = false, features = ["std", "pure"], optional = true }
+serde_json = { version = "1", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 # Background thread priority for the text index build.

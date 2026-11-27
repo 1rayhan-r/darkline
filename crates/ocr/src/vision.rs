@@ -91,30 +91,30 @@ impl Engine for VisionEngine {
         languages.iter().all(|l| vision_language(l).is_some())
     }
 
+    /// Vision's models come with the OS.
+    fn version(&self) -> String {
+        objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersionString().to_string()
+    }
+
     fn recognize(&self, image: ImageRef<'_>, options: &OcrOptions, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
         cancel.check()?;
         let (w, h) = (image.width() as usize, image.height() as usize);
-        // Opaque, tightly packed RGBX copy (alpha composited over white).
-        let mut buf = Vec::with_capacity(w * h * 4);
-        for y in 0..h as u32 {
-            for x in 0..w as u32 {
-                let [r, g, b] = image.rgb(x, y);
-                buf.extend_from_slice(&[r, g, b, 255]);
-            }
-        }
+        // 8-bit luminance (alpha over white): a quarter of an RGBX copy, which
+        // Vision would reduce to luminance anyway.
+        let buf = image.to_gray().data;
         autoreleasepool(|_| {
             let data = CFData::from_bytes(&buf);
             let provider = CGDataProvider::with_cf_data(Some(&data)).ok_or_else(|| OcrError::Platform("CGDataProvider".into()))?;
-            let space = CGColorSpace::new_device_rgb().ok_or_else(|| OcrError::Platform("CGColorSpace".into()))?;
+            let space = CGColorSpace::new_device_gray().ok_or_else(|| OcrError::Platform("CGColorSpace".into()))?;
             let cg = unsafe {
                 CGImage::new(
                     w,
                     h,
                     8,
-                    32,
-                    w * 4,
+                    8,
+                    w,
                     Some(&space),
-                    CGBitmapInfo(CGImageAlphaInfo::NoneSkipLast.0),
+                    CGBitmapInfo(CGImageAlphaInfo::None.0),
                     Some(&provider),
                     std::ptr::null(),
                     false,

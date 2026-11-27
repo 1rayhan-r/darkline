@@ -342,6 +342,9 @@ fn main() {
     let mut only = Vec::new();
     let mut json_out = None;
     let mut opts = OcrOptions::default();
+    // Resample every image (and its ground truth) by this factor: 250/300 shows
+    // what rendering at 250 dpi instead of 300 does.
+    let mut scale = 1.0f32;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--data" => data = PathBuf::from(args.next().unwrap()),
@@ -351,10 +354,21 @@ fn main() {
             "--fast" => opts.quality = Quality::Fast,
             "--no-refine" => opts.refine_boxes = false,
             "--min-conf" => opts.min_confidence = args.next().unwrap().parse().unwrap(),
+            "--scale" => scale = args.next().unwrap().parse().unwrap(),
             other => panic!("unknown argument {other}"),
         }
     }
-    let cases = load_cases(&data, &only);
+    let mut cases = load_cases(&data, &only);
+    if scale != 1.0 {
+        for c in &mut cases {
+            let (w, h) = c.image.dimensions();
+            let (nw, nh) = ((w as f32 * scale).round() as u32, (h as f32 * scale).round() as u32);
+            c.image = image::imageops::resize(&c.image, nw, nh, image::imageops::FilterType::Triangle);
+            for wd in &mut c.words {
+                wd.rect = Rect::new(wd.rect.x * scale, wd.rect.y * scale, wd.rect.width * scale, wd.rect.height * scale);
+            }
+        }
+    }
     eprintln!("{} cases", cases.len());
     // (engine, [(case, language, scores)])
     type Rows = Vec<(String, String, Scores)>;

@@ -1,7 +1,8 @@
 //! The command-line interface. Conventions (output, exit codes, schemas) are in docs/cli.md.
 
 mod batch;
-// The app's: the log folder is named after the same id.
+// The product's ids, from the one place they are spelled: the log folder and the OCR cache are
+// named after the app's id.
 #[path = "../../desktop/src/brand.rs"]
 mod brand;
 mod cmd;

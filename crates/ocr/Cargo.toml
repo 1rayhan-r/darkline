@@ -27,7 +27,7 @@ rten-imageproc = { version = "0.28", optional = true }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSError", "NSDictionary", "NSValue", "NSRange", "NSAutoreleasePool", "NSObject", "NSGeometry", "NSEnumerator"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSError", "NSDictionary", "NSValue", "NSRange", "NSAutoreleasePool", "NSObject", "NSGeometry", "NSEnumerator", "NSProcessInfo"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage", "CGColorSpace", "CGDataProvider", "CGGeometry"] }
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRecognizeTextRequest", "VNObservation", "VNRequestHandler", "VNTypes", "objc2-core-graphics", "objc2-core-foundation"] }

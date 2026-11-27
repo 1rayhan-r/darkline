@@ -28,6 +28,12 @@ pub trait Engine: Send + Sync {
         self.id().to_string()
     }
 
+    /// What else changes this engine's output besides [`Engine::name`]: e.g. the OS
+    /// version for a system framework. Part of cache keys.
+    fn version(&self) -> String {
+        String::new()
+    }
+
     /// Whether this engine can read all of these BCP-47 languages. An empty
     /// list means "auto".
     fn supports(&self, _languages: &[String]) -> bool {

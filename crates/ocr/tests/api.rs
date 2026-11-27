@@ -50,8 +50,22 @@ fn white(w: u32, h: u32) -> Vec<u8> {
     vec![255u8; (w * h * 4) as usize]
 }
 
+/// The scripted engines read blank test images, so the blank check is off.
 fn no_refine() -> OcrOptions {
-    OcrOptions { refine_boxes: false, ..Default::default() }
+    OcrOptions { refine_boxes: false, skip_blank: false, ..Default::default() }
+}
+
+#[test]
+fn blank_images_skip_the_engine() {
+    let (ocr, calls) = ocr_with(vec![("ghost words", Rect::new(0.0, 0.0, 100.0, 20.0))]);
+    let px = white(400, 300);
+    let img = ImageRef::new(&px, 400, 300, 1600).unwrap();
+    let layer = ocr.recognize(&OcrRequest::new(img)).unwrap();
+    assert!(layer.is_empty());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    // Off: the engine runs.
+    ocr.recognize(&OcrRequest::new(img).with_options(no_refine())).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
 #[test]
