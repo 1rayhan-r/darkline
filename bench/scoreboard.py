@@ -19,7 +19,8 @@ ENGINE_METRICS = [("open_first_page_2x_ms", "Open + first page at 2x, fresh proc
                   ("search_again_ms", "Same search again in the same process (ms)"),
                   ("search_first_hit_ms", "Time to the first hit (ms)"),
                   ("search_peak_footprint_mb", "Peak footprint while searching (MB)")]
-APP_READERS = ["ours", "ours_cpu", "ours_gpu", "preview", "chrome", "firefox", "brave"]
+# Brave is left out while another Brave instance runs on the bench machine (a second one exits at once).
+APP_READERS = ["ours", "ours_cpu", "ours_gpu", "preview", "chrome", "firefox"]
 ENGINES = ["ours", "pdfium", "cg", "pdfkit", "pdfjs", "mupdf"]
 NAMES = dict(ours="Ours", ours_cpu="Ours, GPU branch, CPU", ours_gpu="Ours, GPU branch, GPU", brave="Brave", preview="Preview", chrome="Chrome", firefox="Firefox", pdfium="PDFium (Chrome)", cg="CoreGraphics (Preview)",
              pdfkit="PDFKit (Preview)", pdfjs="pdf.js (Firefox)", mupdf="MuPDF (ref.)")
@@ -111,7 +112,8 @@ def table(res, suite, metric, title, readers, tally, over_gb):
                 v = get(c)
                 if v is not None and v > 1024:
                     over_gb.append((c, d, v, "peak" if "peak" in metric else "at rest"))
-        out.append(f"| {d} | " + " | ".join(row) + " |")
+        noisy = any(res.get((suite, d, c, metric), {}).get("noisy") for c in cols)
+        out.append(f"| {d}{' (noisy)' if noisy else ''} | " + " | ".join(row) + " |")
     return out + [""]
 
 

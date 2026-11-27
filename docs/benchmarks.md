@@ -6,12 +6,40 @@ already have, measured so that the numbers can be trusted and rerun. Everything 
 (`bench/corpus/`) and small tools (`bench/tools/`). Results are JSON in `out/bench/` (gitignored);
 the tables below are copied from runs on 27 November 2026.
 
-**Machine:** Apple M5 Max (6 performance + 12 efficiency cores), 48 GB, macOS 26.7.1, on AC power,
-no thermal limit recorded. The window opens on the main display, an external 5K Retina panel at
-**60 Hz**; the built-in 120 Hz panel is the secondary display (see "What is not measured").
+**Reference machine (from 27 November, 11:15): `macbook-m4`**, Apple M4 Max (14 cores), 36 GB,
+macOS 27.2.1, on AC power, built-in Liquid Retina XDR display at 2x and **120 Hz** (ProMotion).
+It runs nothing but measurements. It has no compiler, git or credentials: binaries are built on
+the M5 with `--profile perf`, packed by `bench/tools/pack.sh` with the harness, the other engines
+and the corpus, copied over, and run by `bench/tools/benchhost.sh` (a standalone Python 3.12 and
+Node 26 in `~/bench`; Chrome 158.0.8127.89 and Firefox 161.0 installed from their DMGs into
+`~/Applications`; Brave 158.1.100.59 and Preview from the system). It holds its own
+`/tmp/ossuary-bench.lock`: at most 9 minutes per hold, then at least 2 minutes free.
+
+**Secondary machine:** the M5 Max (6 performance + 12 efficiency cores, 48 GB, macOS 26.7.1) where
+the first version of these tables was measured, shared with five other agents; its window opens on
+an external 5K panel at 60 Hz. M5 numbers below are labelled as such and kept for comparison only.
+
+**Background daemons.** A fresh Mac spends its first day on photo analysis (`mediaanalysisd`,
+300-350% CPU) and Apple Intelligence model compilation (`ANECompilerService`, one core for 15+
+hours on the M4). The harness samples the busiest non-benchmark processes at every repetition,
+waits (without the lock) until the known daemons are idle before each hold, and marks every
+metric **noisy** whose repetitions saw them above 25% CPU (`--daemon-max`); the samples are in the
+result's `background` field, and noisy rows say so in the tables.
 
 <!-- summary:start -->
-## Summary (first version, 27 November 2026)
+## Status of the reference machine (27 November, 11:30)
+
+The tables below are still the **M5** runs (quiet windows, 75-87% idle). The first M4 batch was
+stopped at 11:30 because the M4 is not quiet: `mediaanalysisd` runs at 320-350% CPU (it backs
+off for a few minutes when the machine is busy, then returns) and `ANECompilerService` has
+held one core for 15+ hours. Every M4 row measured so far carries the noisy mark. On the M4 so
+far: window on screen ours 95-106 ms, GPU-renderer build 114-117 ms; Chrome 290-296 ms; Preview
+419-1,565 ms; the USGS map peaks at 3.0 GB in Preview. Firefox there is stuck on a first-launch
+dialog (no content process, no profile written), and a second Brave instance exits at once while
+the owner's Brave is running, so neither has valid M4 rows yet. To resume:
+`~/bench.noindex/m4batch.sh` on the M4 (it waits for the daemons before each hold).
+
+## Summary (first version, 27 November 2026, M5)
 
 **Faster than every reader we have to the first thing on screen, by 3-21×; leaner than every
 reader on long documents and many tabs; but memory explodes on maps with mesh shadings, and we
@@ -464,6 +492,35 @@ Ranked by how much they cost the user, with the evidence. Profiles are Time Prof
    60 Hz with frame CPU p95 7.1 ms: the drops line up with frames that upload new tiles (the frame
    logs in `out/bench/diag/` have per-frame update and encode times). Tile uploads go through
    `Pixels` into Rune's atlas and then to the GPU in the frame that shows them.
+
+
+### GPU renderer: fidelity (the GPU agent's sweep)
+
+`crates/render-gpu/scripts/fidelity.sh` on `origin/gpu` (`45e4d97` with the bench hooks), 98 pages
+of the default corpus and the pdf.js feature files, GPU render against the CPU render at 2x
+(measured on the M5; pixels, not timings):
+
+| | |
+|---|---|
+| SSIM, minimum / 10th percentile / median | **0.962** / 0.981 / 0.999 (bar: 0.95) |
+| Pages below 0.95 | none |
+| Pages that fall back to the CPU | 2 of 98 |
+
+Per page, GPU frame against the CPU render (median, ms; "list + encode" is the display list
+recording and scene encoding the GPU path needs first):
+
+| Document | CPU render | GPU, first frame | GPU, later frames | List + encode | Scene |
+|---|---:|---:|---:|---:|---:|
+| USGS map | 275 | 102 | 35 | 103 | 8.6 MB |
+| NPS map | 214 | 52 | 8.1 | 115 | 2.2 MB |
+| CAD set | 30 | 23 | 7.2 | 8.3 | 0.9 MB |
+| Paper | 5.7 | 5.0 | 2.9 | 3.4 | 1.0 MB |
+| Scan | 39 | 4.4 | 1.8 | 35 | 0 MB |
+| 3,120-page book | 2.5 | 9.3 | 2.1 | 0.9 | 0.5 MB |
+
+The GPU draws heavy pages 5-26× faster once the scene exists; recording the list is then the cost
+(100-115 ms on the maps), which is bottleneck 3's scale-independent list again. The app-level
+CPU-against-GPU comparison (startup, scrolling, zoom, pinch, memory, GPU use) is in the scoreboard.
 
 ## Scoreboard: us against the other readers
 

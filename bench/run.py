@@ -163,6 +163,7 @@ def machine_state(quick=False):
         mem_free_pct=int(mp.group(1)) if mp else None,
         cpu_freq="unavailable (powermetrics needs root)",
     )
+    st["gpu_util_pct"] = gpu_util()
     if not quick:
         st["cpu_idle_pct"] = cpu_idle()
         st["top"] = [l.strip() for l in sh("ps -Ao pcpu,comm -r").splitlines()[1:6]]
@@ -200,6 +201,7 @@ class Quiet:
         if free_for < self.cooldown:
             log(f"the machine has been free for {free_for:.0f} s; waiting {self.cooldown - free_for:.0f} s more before taking the lock")
             time.sleep(self.cooldown - free_for)
+        daemons_quiet, bg, waited_bg = wait_for_daemons(self.max_wait)
         while True:
             try:
                 fd = os.open(LOCK, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
@@ -223,8 +225,10 @@ class Quiet:
             if calm >= 2:
                 break
             log(f"waiting for a quiet machine: idle {idle}% (want {self.min_idle}%), load {os.getloadavg()[0]:.1f}")
-        self.windows.append(dict(why=why, waited_s=round(time.time() - t0, 1), idle_pct=idle, quiet=calm >= 2,
-                                 load=[round(x, 2) for x in os.getloadavg()]))
+        self.windows.append(dict(why=why, waited_s=round(time.time() - t0 + waited_bg, 1), idle_pct=idle, quiet=calm >= 2 and daemons_quiet,
+                                 daemons_quiet=daemons_quiet, background=bg, load=[round(x, 2) for x in os.getloadavg()]))
+        if not daemons_quiet:
+            log(f"background daemons still busy after {self.max_wait} s: measuring anyway, results marked noisy")
 
     def release(self):
         if self.enabled and self.since is not None:
@@ -245,6 +249,51 @@ class Quiet:
 
 
 QUIET = Quiet(enabled=False)
+
+# Background daemons that skew measurements on a fresh Mac (photo analysis, Apple Intelligence
+# model compilation, Spotlight): a metric is marked noisy when they used more than DAEMON_MAX %
+# CPU (summed, 100 = one core) at any repetition behind it.
+DAEMONS = re.compile(r"mediaanalysisd|ANECompilerService|photoanalysisd|mds_stores|mdworker|spotlightknowledged|"
+                     r"softwareupdated|XProtect|backupd|corespotlightd|knowledge-agent|intelligenceplatformd|modelmanagerd")
+OURS = re.compile(r"reader-desktop|reader-bench|ossuary|bench-tools|engine-bench|Google Chrome|firefox|plugin-container|"
+                  r"Brave Browser|Preview|CGPDFService|node$|python3|/usr/bin/time|ps$|top$|vmmap|footprint")
+DAEMON_MAX = 25.0
+BG = []
+
+
+def background():
+    """The busiest processes that are not the benchmark's, and the daemons' summed CPU %."""
+    top, daemons = [], 0.0
+    for line in sh("ps -Ao pcpu=,comm=").splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        try:
+            pc = float(parts[0])
+        except ValueError:
+            continue
+        name = parts[1]
+        if pc < 2 or OURS.search(name):
+            continue
+        short = name.rsplit("/", 1)[-1]
+        if DAEMONS.search(name):
+            daemons += pc
+        top.append((round(pc, 1), short))
+    top.sort(reverse=True)
+    return dict(daemons_pct=round(daemons, 1), top=top[:5])
+
+
+def wait_for_daemons(max_wait):
+    """Wait (without the lock) until the background daemons have been idle for two samples."""
+    t0, calm, b = time.time(), 0, background()
+    while time.time() - t0 < max_wait:
+        b = background()
+        calm = calm + 1 if b["daemons_pct"] <= DAEMON_MAX else 0
+        if calm >= 2:
+            return True, b, time.time() - t0
+        log(f"background daemons busy: {b['daemons_pct']}% ({', '.join(f'{n} {p}%' for p, n in b['top'][:3])}); waiting")
+        time.sleep(10)
+    return False, b, time.time() - t0
 
 
 def log(msg):
@@ -394,10 +443,21 @@ class Recorder:
     def __init__(self):
         self.results = []
         self.on_add = None
+        self.bg = {}
 
     def add(self, suite, case, metric, samples, unit="ms", **extra):
         rec = dict(suite=suite, case=case, metric=metric, unit=unit, samples=[None if s is None else round(s, 3) for s in samples],
                    stats=summarize(samples), **{k: v for k, v in extra.items() if v is not None})
+        # The background behind this metric's repetitions (since the previous metric of another case).
+        key = (suite, case)
+        if BG:
+            self.bg[key] = list(BG)
+            BG.clear()
+        bg = self.bg.get(key, [])
+        if bg:
+            worst = max(bg, key=lambda b: b["daemons_pct"])
+            rec["background"] = dict(max_daemons_pct=worst["daemons_pct"], top_at_worst=worst["top"], samples=len(bg))
+            rec["noisy"] = worst["daemons_pct"] > DAEMON_MAX
         self.results.append(rec)
         s = rec["stats"]
         if s.get("n") and unit != "info":
@@ -410,6 +470,8 @@ class Recorder:
 def reps_loop(n, warmup, why):
     for i in range(warmup + n):
         QUIET.checkpoint(why)
+        if i >= warmup:
+            BG.append(background())
         yield i, i < warmup
 
 
@@ -1377,6 +1439,7 @@ def markdown(run):
             out.append(f"| {r['case']} | {r['metric']} | – | – | – | – | 0 | |")
             continue
         flag = " **over 1 GB**" if r["unit"] == "MB" and s["median"] > 1024 else ""
+        flag += " (noisy)" if r.get("noisy") else ""
         out.append(f"| {r['case']} | {r['metric']} | {s['median']:g} {r['unit']}{flag} | {s['p95']:g} | {s['ci95'][0]:g}–{s['ci95'][1]:g} | {s['cv'] if s['cv'] is not None else '–'} | {s['n']} | {len(s['outliers'])} |")
     return "\n".join(out) + "\n"
 
@@ -1432,7 +1495,7 @@ def ensure_tools():
 
 
 def main():
-    global QUIET, APP
+    global QUIET, APP, DAEMON_MAX
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", default=",".join(SUITES))
     ap.add_argument("--docs", help="comma-separated document ids")
@@ -1445,6 +1508,8 @@ def main():
     ap.add_argument("--no-lock", action="store_true", help="don't take the quiet-window lock")
     ap.add_argument("--min-idle", type=float, default=75.0, help="idle CPU %% to wait for before measuring")
     ap.add_argument("--max-wait", type=int, default=300, help="seconds to wait for a quiet machine")
+    ap.add_argument("--daemon-max", type=float, default=25.0, help="background daemons' CPU %% above which a metric is noisy")
+    ap.add_argument("--gap", type=int, default=600, help="seconds the machine stays free between two holds of the lock")
     ap.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"))
     ap.add_argument("--threshold", type=float, default=0.05)
     ap.add_argument("--list", action="store_true")
@@ -1461,6 +1526,7 @@ def main():
     if a.app:
         APP = Path(a.app).resolve()
     APP_ENV.update(kv.split("=", 1) for kv in a.app_env)
+    DAEMON_MAX = a.daemon_max
     docs = heavy_docs() if a.set == "heavy" else DOCS
     if a.list:
         print("suites:", ", ".join(SUITES + EXTRA_SUITES))
@@ -1473,7 +1539,7 @@ def main():
     if not docs and not any(x in EXTRA_SUITES for x in a.suite.split(",")):
         sys.exit("no documents")
     ensure_tools()
-    QUIET = Quiet(enabled=not a.no_lock, min_idle=a.min_idle, max_wait=a.max_wait)
+    QUIET = Quiet(enabled=not a.no_lock, min_idle=a.min_idle, max_wait=a.max_wait, cooldown=a.gap)
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, lambda *_: (QUIET.release(), sys.exit(130)))
     R, files = Recorder(), Files(a.mode)
