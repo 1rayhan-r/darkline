@@ -271,6 +271,21 @@ fn stamp_number_compress_images() {
     assert_eq!(imgs["images"][1]["filters"][0], "DCTDecode");
     assert!(imgs["images"][0]["masked"].as_bool().unwrap());
     qpdf_check(s(&out));
+    // From images, as the app makes them: the JPEG (no recorded resolution) at 72 dpi, kept to an
+    // inch on its long side; the PNG lossless with its alpha.
+    let out = d.join("from.pdf");
+    let rep = json(&["from-images", s(&out), s(&jpg_path), s(&png_path)]);
+    assert_eq!(rep["schema"], "reader.write/1");
+    assert_eq!(rep["command"], "from-images");
+    assert_eq!(rep["outputs"][0]["pages"], 2);
+    let info = json(&["info", s(&out)]);
+    assert_eq!((info["pages"][0]["width"].as_f64(), info["pages"][0]["height"].as_f64()), (Some(72.0), Some(36.0)));
+    let imgs = json(&["images", s(&out)]);
+    assert_eq!(imgs["images"][0]["filters"][0], "DCTDecode");
+    assert!(imgs["images"][1]["masked"].as_bool().unwrap());
+    let jpg = std::fs::read(&jpg_path).unwrap();
+    assert!(std::fs::read(&out).unwrap().windows(jpg.len()).any(|w| w == jpg.as_slice()), "the JPEG went in byte for byte");
+    qpdf_check(s(&out));
 }
 
 #[test]

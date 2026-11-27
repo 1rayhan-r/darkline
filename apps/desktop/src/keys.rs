@@ -86,10 +86,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             'z' if e.mods.shift => crate::edit::redo(s),
             'z' => crate::edit::undo(s),
             's' if e.mods.shift => crate::edit::save_as_dialog(s, tx),
-            's' => {
-                let i = s.active;
-                crate::edit::save(s, i, None);
-            }
+            's' => crate::edit::save_command(s, tx),
             'w' => {
                 let i = s.active;
                 s.close_tab(i);

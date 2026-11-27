@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-const KINDS: [&str; 3] = ["png", "jpg", "jpeg"];
+pub(crate) const KINDS: [&str; 3] = ["png", "jpg", "jpeg"];
 
 /// A picked image: one added here (its id) or one the page's own content draws (its index).
 #[derive(Clone, Debug, PartialEq)]

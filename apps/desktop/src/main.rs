@@ -50,7 +50,13 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .fill(k.c.bg_deep)
         .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| {
             s.drop_hover = false;
-            for f in files {
+            // Images on an empty window: a new document of them (with a document open, images
+            // go on a page or in the sidebar, which take them first).
+            let images: Vec<std::path::PathBuf> = files.iter().filter(|f| edit::image_pages::is_image(f)).cloned().collect();
+            if !images.is_empty() && s.tabs.is_empty() {
+                edit::image_pages::new_document(s, &images);
+            }
+            for f in files.iter().filter(|f| edit::image_pages::is_pdf(f)) {
                 s.open_path(f.clone());
             }
         })
@@ -58,7 +64,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
             tx.instant();
             s.drop_hover = over;
         })
-        .accepts_extensions(&["pdf"])
+        .accepts_drag(|s: &App, paths: &[std::path::PathBuf]| paths.iter().any(|p| edit::image_pages::is_pdf(p)) || (s.tabs.is_empty() && paths.iter().any(|p| edit::image_pages::is_image(p))))
+        .accepts_files(|p| edit::image_pages::is_pdf(p) || edit::image_pages::is_image(p))
         .on_key_up(keys::on_key_up)
         .on_button(nav::on_button)
         .child(chrome::tab_bar(s, k, insets, strip_w))
@@ -146,6 +153,9 @@ fn main() {
         .on_quit(|s: &mut App, _tx: &mut rune::Tx| {
             s.save_session(true);
             recovery::flush(s);
+            for t in s.tabs.iter().filter(|t| t.edit.untitled) {
+                edit::image_pages::forget(&t.path);
+            }
             reader_log::flush();
         })
         .on_window(print::on_window)

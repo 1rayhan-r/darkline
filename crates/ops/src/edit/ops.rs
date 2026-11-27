@@ -60,6 +60,9 @@ pub enum Op {
     MovePageImage { page: usize, index: usize, rect: [f64; 4] },
     /// Remove image `index` that page `page` draws.
     RemovePageImage { page: usize, index: usize },
+    /// New pages, one per image, sized to it and showing it unchanged, inserted before page `at`
+    /// into the document's own page tree (see [`super::images::insert`]).
+    InsertImages { at: usize, images: Vec<super::picture::ImageData> },
     /// Change the text of run `index` of page `page` (see [`super::text`]).
     EditText { page: usize, index: usize, text: String },
     /// Fill form fields (see [`super::forms`]).
@@ -113,7 +116,7 @@ impl Op {
                     return Err(reader_core::Error::new(reader_core::ErrorKind::InvalidArgument, "no pages selected"));
                 }
                 for p in picks {
-                    let n = d.sources.get(p.source).map_or(0, |s| s.page_refs().len());
+                    let n = if p.source < d.sources.len() { d.source_pages(p.source).len() } else { 0 };
                     if p.page >= n {
                         return Err(reader_core::Error::page(p.page, n));
                     }
@@ -132,6 +135,7 @@ impl Op {
             Op::RemoveImage { page, id } => super::picture::remove(d, *page, id).map(|_| OpResult::None),
             Op::MovePageImage { page, index, rect } => super::page_images::change(d, *page, *index, super::page_images::Change::To(*rect)).map(|_| OpResult::None),
             Op::RemovePageImage { page, index } => super::page_images::change(d, *page, *index, super::page_images::Change::Remove).map(|_| OpResult::None),
+            Op::InsertImages { at, images } => super::images::insert(d, *at, images).map(|_| OpResult::None),
             Op::EditText { page, index, text } => super::text::edit(d, *page, *index, text).map(OpResult::Text),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),

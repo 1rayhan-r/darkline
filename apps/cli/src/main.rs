@@ -117,6 +117,8 @@ pub enum Command {
     ImagesToPdf(cmd::edit::ImagesToPdfArgs),
     /// Move, resize (--to) or remove (--remove) an image a page draws, given by page and its place among the page's images.
     EditImage(cmd::edit::EditImageArgs),
+    /// Make a PDF from images, one page each sized to its image (as the desktop app does with dropped images).
+    FromImages(cmd::edit::FromImagesArgs),
     /// EXPERIMENTAL: remove text, image pixels and annotations under areas or search matches, verified by re-extracting.
     Redact(cmd::redact::RedactArgs),
     // Agent
@@ -167,6 +169,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Number(a) => cmd::stamp::number(a, g),
         Command::ImagesToPdf(a) => cmd::edit::images_to_pdf(a, g),
         Command::EditImage(a) => cmd::edit::edit_image(a, g),
+        Command::FromImages(a) => cmd::edit::from_images(a, g),
         Command::Redact(a) => cmd::redact::run(a, g),
         Command::Commands(a) => meta::commands(a, g),
         Command::Schema(a) => meta::schema(a, g),
