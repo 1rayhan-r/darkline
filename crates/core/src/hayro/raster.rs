@@ -118,6 +118,16 @@ struct Lists {
     tick: u64,
 }
 
+/// What a tile draws from.
+enum Source {
+    /// The page's list at the tile's scale.
+    Exact(Arc<DisplayList>),
+    /// A list at another scale (`f32`), while the exact one records.
+    Nearest(Arc<DisplayList>, f32),
+    /// No list (the page can't be recorded): draw directly.
+    None,
+}
+
 static LIST_BUDGET: AtomicUsize = AtomicUsize::new(320 << 20);
 
 fn lists() -> &'static Mutex<Lists> {
@@ -159,7 +169,7 @@ pub(crate) fn forget_lists(doc: u64) {
     }
 }
 
-fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings) -> Option<Arc<DisplayList>> {
+fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings) -> Source {
     let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations };
     let cell = {
         let mut l = lists().lock().unwrap();
@@ -167,7 +177,23 @@ fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpre
         let tick = l.tick;
         let e = l.map.entry(key).or_insert_with(|| ListEntry { cell: Arc::new(OnceLock::new()), tick, bytes: 0 });
         e.tick = tick;
-        e.cell.clone()
+        let cell = e.cell.clone();
+        if cell.get().is_none() {
+            if req.provisional_ok {
+                // Not recorded at this scale yet: draw from the nearest recorded scale meanwhile
+                // (the caller asks again for the exact tile, which records).
+                let nearest = l
+                    .map
+                    .iter()
+                    .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && **k != key)
+                    .filter_map(|(k, e)| e.cell.get().and_then(|v| v.clone()).map(|list| (f32::from_bits(k.scale), list)))
+                    .min_by(|a, b| (a.0 / req.scale).ln().abs().total_cmp(&(b.0 / req.scale).ln().abs()));
+                if let Some((scale, list)) = nearest {
+                    return Source::Nearest(list, scale);
+                }
+            }
+        }
+        cell
     };
     let mut built = false;
     // One worker records; others asking for the same page and scale wait for it.
@@ -188,7 +214,10 @@ fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpre
         }
         evict(Some(key));
     }
-    list
+    match list {
+        Some(l) => Source::Exact(l),
+        None => Source::None,
+    }
 }
 
 fn page_transform(page: &hayro_interpret::hayro_syntax::page::Page<'_>, scale: f64) -> Affine {
@@ -248,16 +277,24 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     let whole = region.x == 0 && region.y == 0 && region.w == fw && region.h == fh;
     let page_to_pixel = Transform::scale(req.scale).then(&Transform::translate(-(region.x as f32), -(region.y as f32)));
 
-    // A tile: replay the page's display list, built once per page and scale.
-    if !whole && req.display_list && let Some(list) = display_list(b, req, &settings) {
-        if cancel.is_cancelled() {
-            return Err(Error::cancelled());
+    // A tile: replay the page's display list, built once per page and scale (or, while that
+    // records, the nearest scale's list as a sharp placeholder).
+    if !whole && req.display_list {
+        let (list, ratio) = match display_list(b, req, &settings) {
+            Source::Exact(l) => (Some(l), None),
+            Source::Nearest(l, s) => (Some(l), Some(req.scale as f64 / s as f64)),
+            Source::None => (None, None),
+        };
+        if let Some(list) = list {
+            if cancel.is_cancelled() {
+                return Err(Error::cancelled());
+            }
+            let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
+            let tile = Rect::new(region.x as f64, region.y as f64, (region.x + region.w) as f64, (region.y + region.h) as f64);
+            list.replay_scaled(&mut ctx as &mut dyn Canvas, tile, ratio.unwrap_or(1.0));
+            let data = finish(ctx, w, h);
+            return Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: false, provisional: ratio.is_some() });
         }
-        let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
-        let tile = Rect::new(region.x as f64, region.y as f64, (region.x + region.w) as f64, (region.y + region.h) as f64);
-        list.replay(&mut ctx as &mut dyn Canvas, tile);
-        let data = finish(ctx, w, h);
-        return Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: false });
     }
 
     // A whole page (or a page that can't be recorded): interpret and draw directly.
@@ -281,5 +318,5 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
         return Err(Error::cancelled());
     }
     let data = finish(ctx, w, h);
-    Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: guard.exceeded.get() })
+    Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: guard.exceeded.get(), provisional: false })
 }

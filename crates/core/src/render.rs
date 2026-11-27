@@ -20,11 +20,14 @@ pub struct RenderRequest {
     /// Draw a region from the page's cached display list (interpreted once per page and scale)
     /// instead of interpreting the page again. On by default; whole pages always draw directly.
     pub display_list: bool,
+    /// While another thread records this scale's display list, return a placeholder from a
+    /// recorded scale (`Bitmap::provisional`) instead of waiting. Off by default.
+    pub provisional_ok: bool,
 }
 
 impl RenderRequest {
     pub fn page(page: usize, scale: f32) -> Self {
-        Self { page, scale, region: None, annotations: true, threads: 0, display_list: true }
+        Self { page, scale, region: None, annotations: true, threads: 0, display_list: true, provisional_ok: false }
     }
     pub fn threads(mut self, threads: u16) -> Self {
         self.threads = threads;
@@ -65,6 +68,9 @@ pub struct Bitmap {
     /// Drawing stopped at the render's budget (a hostile or absurdly heavy page): the bitmap
     /// shows what was drawn until then.
     pub truncated: bool,
+    /// Drawn from the page's display list at another scale while its list at this scale is
+    /// still being recorded: sharp paths, resampled images. Asking again gives the exact tile.
+    pub provisional: bool,
 }
 
 impl std::fmt::Debug for Bitmap {
