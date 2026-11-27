@@ -122,6 +122,8 @@ pub struct TextIndexStats {
     pub pages_indexed: usize,
     /// Bytes held (text, case exceptions, per-page overhead).
     pub bytes: usize,
+    /// Characters of search text held.
+    pub chars: usize,
     pub budget: usize,
     /// A page didn't fit: searches re-extract the pages that aren't indexed.
     pub full: bool,
@@ -134,6 +136,10 @@ struct Memo {
     generation: u64,
     searched: Box<[AtomicU64]>,
     hit: Box<[AtomicU64]>,
+}
+
+fn char_count(s: &str) -> usize {
+    s.bytes().filter(|b| (b & 0xC0) != 0x80).count()
 }
 
 fn bits(n: usize) -> Box<[AtomicU64]> {
@@ -155,6 +161,7 @@ pub(crate) struct TextIndex {
     /// Pages a search or the build is extracting or has extracted, so the build skips them.
     claimed: Box<[AtomicU64]>,
     bytes: AtomicUsize,
+    chars: AtomicUsize,
     indexed: AtomicUsize,
     budget: AtomicUsize,
     full: AtomicBool,
@@ -173,6 +180,7 @@ impl TextIndex {
             lens: (0..pages).map(|_| AtomicU32::new(0)).collect(),
             claimed: bits(pages),
             bytes: AtomicUsize::new(0),
+            chars: AtomicUsize::new(0),
             indexed: AtomicUsize::new(0),
             budget: AtomicUsize::new(DEFAULT.load(Ordering::Relaxed)),
             full: AtomicBool::new(false),
@@ -189,6 +197,7 @@ impl TextIndex {
             pages: self.pages.len(),
             pages_indexed: self.indexed.load(Ordering::Relaxed),
             bytes: self.bytes.load(Ordering::Relaxed),
+            chars: self.chars.load(Ordering::Relaxed),
             budget: self.budget.load(Ordering::Relaxed),
             full: self.full.load(Ordering::Relaxed),
             building: self.building.load(Ordering::Relaxed),
@@ -204,8 +213,7 @@ impl TextIndex {
                     break;
                 }
                 if let Some(pt) = slot.lock().unwrap().take() {
-                    self.bytes.fetch_sub(pt.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
-                    self.indexed.fetch_sub(1, Ordering::Relaxed);
+                    self.forget(&pt);
                 }
             }
             for (i, l) in self.lens.iter().enumerate() {
@@ -232,11 +240,18 @@ impl TextIndex {
         }
         let mut slot = self.pages[page].lock().unwrap();
         self.lens[page].store(pt.text.len() as u32 + 1, Ordering::Relaxed);
+        self.chars.fetch_add(char_count(&pt.text), Ordering::Relaxed);
+        self.indexed.fetch_add(1, Ordering::Relaxed);
         if let Some(old) = slot.replace(pt) {
-            self.bytes.fetch_sub(old.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
-        } else {
-            self.indexed.fetch_add(1, Ordering::Relaxed);
+            self.forget(&old);
         }
+    }
+
+    /// Account for a page leaving the index.
+    fn forget(&self, pt: &PageText) {
+        self.bytes.fetch_sub(pt.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
+        self.chars.fetch_sub(char_count(&pt.text), Ordering::Relaxed);
+        self.indexed.fetch_sub(1, Ordering::Relaxed);
     }
 
     /// The page's text changed (OCR words arrived): forget it and every query memo.
@@ -244,8 +259,7 @@ impl TextIndex {
         if let Some(slot) = self.pages.get(page)
             && let Some(old) = slot.lock().unwrap().take()
         {
-            self.bytes.fetch_sub(old.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
-            self.indexed.fetch_sub(1, Ordering::Relaxed);
+            self.forget(&old);
         }
         if page < self.lens.len() {
             self.lens[page].store(0, Ordering::Relaxed);

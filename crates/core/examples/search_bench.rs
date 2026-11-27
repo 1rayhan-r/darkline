@@ -71,6 +71,9 @@ fn main() {
     }
     let rss0 = rss_mb();
     let doc = Document::open(path).unwrap();
+    if let Some(b) = std::env::var("INDEX_BUDGET").ok().and_then(|b| b.parse().ok()) {
+        doc.set_text_index_budget(b);
+    }
     let n = doc.page_count();
     println!("{path}: {n} pages, start page {start}, RSS at open {:.0} MB, heap {:.0} MB", rss_mb(), heap_mb());
 
@@ -110,11 +113,13 @@ fn main() {
     let r = run(&doc, "zyxwvut", SearchOptions::default(), start, false);
     let st = doc.text_index_stats();
     println!(
-        "build: {} ms for {} pages ({} interpreted), index {:.1} MB for {} pages (full: {}), RSS {:.0} MB (+{:.0} since start)",
+        "build: {} ms for {} pages ({} interpreted), index {:.1} MB ({:.2} B/char, {} chars) for {} pages (full: {}), RSS {:.0} MB (+{:.0} since start)",
         ms(t0.elapsed()),
         n,
         r.extracted,
         st.bytes as f64 / 1048576.0,
+        st.bytes as f64 / st.chars.max(1) as f64,
+        st.chars,
         st.pages_indexed,
         st.full,
         rss_mb(),
@@ -173,6 +178,22 @@ fn main() {
     ] {
         let runs: Vec<Run> = (0..5).map(|_| run(&doc, q, o, start, false)).collect();
         println!("warm  {label:>16}: all {} ms, {} hits", ms(median(runs.iter().map(|r| r.total).collect())), runs[0].hits);
+    }
+
+    // Resolving a shown page's hits (its text layer cached).
+    {
+        let q = Query::new(&queries[0], SearchOptions::default()).unwrap();
+        if let Some(p) = (start..n).find(|&p| doc.find_on_page(p, &q, usize::MAX).unwrap().0 > 0) {
+            let (count, m) = doc.find_on_page(p, &q, usize::MAX).unwrap();
+            let t = Instant::now();
+            let cold = doc.resolve_matches(p, &m).unwrap();
+            let first = t.elapsed();
+            let t = Instant::now();
+            for _ in 0..100 {
+                doc.resolve_matches(p, &m).unwrap();
+            }
+            println!("resolve page {p} ({count} hits, {} rects): {} ms with its text layer built, {} ms cached", cold.len(), ms(first), ms(t.elapsed() / 100));
+        }
     }
 
     // Typing, warm: each keystroke narrows the previous query.

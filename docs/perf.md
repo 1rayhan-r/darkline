@@ -20,6 +20,8 @@ The bar, as adjusted by the engine benchmark (`docs/engine-benchmark.md` on `eng
 | Smooth 120 Hz scrolling | **met** headless (frame CPU p99 4 ms); not yet traced in a real window |
 | Explicit memory cap | **met**: caches have byte budgets, drawing has a budget, streams a decode cap (`docs/decisions.md`, "Limits") |
 | Fidelity: SSIM ≥ 0.95 vs PDFium, the rest reviewed by eye | **met** on the pages checked (0.954–0.997; one generated page at 0.912 reviewed) |
+| Search, 10k+ pages warm: first hit ≤ 10 ms, all ≤ 100 ms, a keystroke ≤ 16 ms | **met** in the core (linux, 17,150-page Arm manual): 0.24 ms, 1.5–2.9 ms, 1.3–2.9 ms; not yet wired into the app |
+| Search cold: first hit near the current page ≤ 50 ms, index built in the background | **met** in the core: 2.5 ms when the current page has a hit, 22–49 ms for words hundreds of pages away; whole Arm manual 0.7–0.8 s on 16 threads (PDFium page by page: 15.9 s) |
 
 ## Open to first page (windowed app, median of 5)
 
@@ -95,6 +97,61 @@ headless run a visible scan page is recognised in about 0.5 s after it is shown,
 its neighbours follow; text pages cost nothing (no regions). Recognition runs on one
 background worker, so it never blocks scrolling or tiles.
 
+## Search (2026-11-27, linux)
+
+`cargo run --release -p reader-core --example search_bench -- FILE START QUERY...` (cold: a fresh
+document with no index; warm: index built, median of 7; times to the first hit and to the whole
+document, searching forward from page START). **Machine:** Ryzen 9 9950X3D (16 cores / 32
+threads), 121 GB, Ubuntu, load average 10–15 from other agents' builds; 16 search threads.
+Includes the shared font cache in text extraction (cold times were ~40% longer before it).
+
+| File | Pages | Cold: first hit / all | Warm: first hit / all | Typing "register" (per key) | Index | B/char |
+|---|---:|---|---|---|---:|---:|
+| Arm ARM (arm_ddi0487_md) | 17,150 | 2.5 ms / 690–800 ms | 0.24 ms / 1.5 ms ("register", 56,368 hits) | 1.3–2.9 ms | 34.2 MB | 1.10 |
+| US Code title 42 | 9,277 | 2.5–4.5 ms / 810 ms | 0.3 ms / 2.9 ms ("the", 545 k hits) | 2.0–2.2 ms ("the") | 56.6 MB | 1.07 |
+| Intel SDM combined | 5,057 | 1.4 ms / 165 ms | 0.3 ms / 1.1 ms ("the") | 0.8–1.1 ms ("the") | 13.9 MB | 1.18 |
+| PDF reference 1.7 | 1,310 | 1.5 ms / 51 ms | 0.3 ms / 0.5 ms ("the") | 0.3–0.4 ms | 2.6 MB | 1.10 |
+| Synthetic, 50k pages | 50,000 | 0.9 ms / 96 ms | 0.3 ms / 3.1 ms ("the", a hit on every page) | 2.8–3.0 ms | 8.0 MB | 2.41 ¹ |
+| Japanese white paper (soumu) | 307 | 12 ms / 44 ms | 0.25 ms / 0.3 ms | | 1.0 MB | 2.49 |
+
+¹ Tiny pages: the 96-byte per-page overhead dominates.
+
+- **Arm ARM, more:** rarer words cold from page 8,000: first hit 22–49 ms (the nearest hit is
+  hundreds of pages on; hits are delivered in page order). Warm: "e" (3.0 M hits) 2.3 ms;
+  case-sensitive 1.1 ms, whole word 1.5 ms, diacritic-insensitive 1.5 ms; regex
+  `reg(ister)?s? [A-Z]{2,}\d` 19 ms, `\b0x[0-9a-f]{4,}\b` 1.4 ms. Typing narrows: "regis" onwards
+  searches 12,011 of 17,150 pages. Typing on a cold document: first key 675 ms (it extracts
+  everything), each later key 1.5–4 ms with first hits in 0.3–0.4 ms.
+- **Cancellation:** a cold search returns 0.8–1.7 ms after `cancel` (up to 7 ms on the Japanese
+  file's heavy pages).
+- **Showing hits:** `resolve_matches` for a page with 15 hits: 10 µs with its text layer cached,
+  1.2 ms when it has to be built.
+- **Saved index:** saving takes 1–26 ms; loading the Arm manual's (33 MB) 20 ms, US Code's
+  (56 MB) 38 ms, after which the first search is warm (0 pages interpreted).
+- **Memory, Arm ARM:** the index holds 34 MB. Live heap after a cold full search is 158 MB, of
+  which 124 MB is hayro's resolved pages, the same with no index at all (budget 0). Before
+  text extraction used detached pages it was 855 MB, ~700 MB of it decoded content streams. RSS
+  after the search is 331–386 MB (the 129 MB file is memory-mapped, so its touched pages count);
+  before trimming glibc's arenas it was 482 MB. Over the budget (budget 0) a query re-extracts
+  everything: 530 ms.
+
+**Against other engines on the same files** (one process each; PDFium 160.0.8179 from
+bblanchon/pdfium-binaries through `examples/pdfium_search.rs`, which searches page by page on
+one thread from the start page as Chrome's viewer does; Poppler, the engine of Evince and
+Okular, timed as `pdftotext` over the whole file, a lower bound for its search):
+
+| File | PDFium: first hit / all, RSS | Poppler pdftotext | Ours cold, 16 threads / 1 thread | Ours warm |
+|---|---|---:|---|---:|
+| Arm ARM, "register" | 7 ms / 15.9 s, 648 MB | 27.8 s, 458 MB | 0.69–0.8 s / 16.0 s ² | 1.5 ms |
+| US Code 42, "register" | 11 ms / 8.4 s, 66 MB | | 0.81 s | 2.9 ms ("the") |
+| Intel SDM, "register" | 13 ms / 2.7 s, 82 MB | 2.9 s, 89 MB | 0.17 s / 3.9 s ² | 1.1 ms |
+| PDF reference, "register" | 28 ms / 0.89 s, 49 MB | | 0.05 s | 0.5 ms |
+
+² One thread, measured before the shared font cache landed (about 40% slower than now).
+
+Preview, Acrobat and Chrome themselves were not measured (no GUI automation on this machine);
+Chrome's search runs on PDFium page by page, so the PDFium column is its floor.
+
 ## Scrolling (headless)
 
 The 1310-page spec at fit width (218%), 2x, scrolled at 4,200 pt/s for 2 s with 120 Hz wheel
@@ -103,8 +160,8 @@ frames over the 8.33 ms budget. Headless frame CPU leaves out GPU upload and pre
 
 ## Memory
 
-- Budgets: rendered pixels 256 MB, display lists 256 MB, text pages 48 per document, decoded
-  stream 512 MiB, drawing 8 M units per render.
+- Budgets: rendered pixels 256 MB, display lists 256 MB, text pages 48 per document, text
+  index 128 MiB per document, decoded stream 512 MiB, drawing 8 M units per render.
 - Windowed, at rest, physical footprint: 222 MB (1310-page spec), 239 MB (paper at 189%),
   397 MB (USGS map; its display list alone is 126 MB). Peaks 416–640 MB while the first view
   renders on eight workers.
