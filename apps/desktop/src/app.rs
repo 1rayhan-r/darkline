@@ -73,7 +73,16 @@ pub struct App {
     pub tab_drag: rune_kit::shell::TabDragState,
     /// The active tab changed: scroll the tab strip to show it (on the next poll, which has a `Tx`).
     pub reveal_tab: bool,
+    /// Files closed most recently, newest first: the empty window offers them.
+    pub recent: Vec<PathBuf>,
+    /// A PDF is being dragged over the window.
+    pub drop_hover: bool,
+    /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
+    pub popup: Option<rune::PopupMenuRequest>,
 }
+
+/// How many recent files the empty window lists.
+const RECENT: usize = 5;
 
 pub fn process_ms() -> f64 {
     crate::launch::age_ms()
@@ -138,6 +147,9 @@ pub fn init() -> App {
         tab_drag: Default::default(),
         reveal_tab: true,
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
+        recent: Vec::new(),
+        drop_hover: false,
+        popup: None,
     };
     mark(&app, "init");
     crate::launch::mark("app.state");
@@ -145,6 +157,7 @@ pub fn init() -> App {
     // the document on screen.
     if let Some(b) = boot {
         app.sidebar = b.sidebar;
+        app.recent = b.recent.clone();
         app.viewport = crate::boot::viewport_guess(b.sidebar);
         app.scale = crate::boot::SCALE_GUESS;
         for t in b.tabs.lock().unwrap().drain(..) {
@@ -170,6 +183,7 @@ pub fn init() -> App {
     let restored = if app.use_session() { app.dirs.as_ref().and_then(|d| session::load(d.state())) } else { None };
     if let Some(sess) = restored {
         app.sidebar = sess.sidebar;
+        app.recent = sess.recent.clone();
         for t in &sess.tabs {
             if t.path.exists() {
                 let id = app.add_tab(t.path.clone());
@@ -441,8 +455,7 @@ impl App {
         if self.viewport[0] > 0.0 {
             return self.viewport;
         }
-        let side = if self.sidebar { crate::chrome::SIDEBAR_W } else { 0.0 };
-        [crate::WINDOW.0 - side, crate::WINDOW.1 - crate::chrome::CHROME_H]
+        crate::chrome::viewport_in(crate::WINDOW, self.sidebar)
     }
 
     /// The viewer resized or the display scale changed: keep fit modes fitting and the
@@ -485,6 +498,11 @@ impl App {
         }
         let mut tab = self.tabs.remove(i);
         tab.search.stop();
+        if tab.error.is_none() {
+            self.recent.retain(|p| *p != tab.path);
+            self.recent.insert(0, tab.path.clone());
+            self.recent.truncate(RECENT);
+        }
         if let Some(doc) = &tab.doc {
             self.renderer.forget(doc.id());
             let id = doc.id();
@@ -537,6 +555,7 @@ impl App {
             version: session::VERSION,
             active: self.active,
             sidebar: self.sidebar,
+            recent: self.recent.clone(),
             tabs: self
                 .tabs
                 .iter()

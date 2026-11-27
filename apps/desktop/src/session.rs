@@ -22,6 +22,9 @@ pub struct Session {
     pub active: usize,
     pub sidebar: bool,
     pub tabs: Vec<SavedTab>,
+    /// Files closed most recently, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent: Vec<PathBuf>,
 }
 
 pub fn file(state_dir: &Path) -> PathBuf {

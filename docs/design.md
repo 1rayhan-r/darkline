@@ -1,0 +1,191 @@
+# Design
+
+The desktop app reads as a sibling of OpenCode (Rune) and Deadbolt: the same tokens, type,
+icons and shell components (rune-kit, `rune-theme-opencode`), arranged for one job, reading.
+The page is the focus; everything else is quiet, small and out of the way. Nothing here may
+cost startup time or memory (`docs/perf.md`): no animation that runs while reading, no extra
+fonts, no work before the first page.
+
+## What comes from where
+
+| | OpenCode (Rune) | Deadbolt | Here |
+|---|---|---|---|
+| Tokens | `@opencode/ui` v2 palette (its own `Pal` over the theme) | `rune_theme_opencode::kit(dark)` | `rune_theme_opencode::kit(dark)`, as Deadbolt |
+| Window | `bg_deep`, tabs in the titlebar, the page in a raised frame | content under a transparent titlebar, `SplitView` | OpenCode's: tabs in the band, one raised frame |
+| Find | a floating card at the top right of the view it searches | | OpenCode's card |
+| Rows | `SidebarRow` | `SidebarRow` (two lines) | `SidebarRow`, one line, page number at the end |
+| Motion | springs on chrome, instant hover | immediate changes, no hover fades | Deadbolt's rule: nothing moves unless it moves |
+| Menus | native on macOS, drawn elsewhere | native app menu items | native menu bar; `Tx::popup_menu` context menus |
+
+## Theme and tokens
+
+- **One source:** `rune_theme_opencode::kit(dark)`, the Kit both references build from, read
+  through `kit.c` (palette), `kit.ty`, `kit.radius` and `kit.elevation`. No colours in the app
+  but the paper and its highlights (below).
+- **Light and dark follow the system** (`Cx::system_dark`), every frame; no setting.
+- **Surfaces:** the window and the titlebar band are `bg_deep`; the frame (toolbar and pages) is
+  `bg_base` with 10 pt corners and `elevation.raised`, 8 pt in from the window's sides and
+  foot, as OpenCode's session frame. The canvas behind the pages is `layer_02` in light (white
+  paper needs a ground to sit on) and `bg_base` in dark (dim around a bright page); with no
+  document showing, `bg_base` in both.
+- **Accent:** the theme's blue (`bg_accent`, `border_focus`) only for focus, the drop target and
+  text selection. Nothing else is coloured.
+- **The paper is white in both modes.** Highlights sit on paper, not on the theme, so they use
+  the theme's light scales whatever the mode: hits `amber` 9 at 40%, the current hit `ember` 9 at
+  45%, the selection `bg_accent` at 28%.
+
+## Typography
+
+Rune's built-in Inter (Regular, Medium, SemiBold) is the theme's family, so the app registers no
+fonts: the theme's variable Inter and Plex Mono would add 1.2 MB to the binary and a parse at
+start for weights we don't need. Sizes are the kit's: `ty.ui` (13/20) for controls and rows,
+`ty.ui_medium` for titles, `ty.small` (11) for counts and pills. Numbers that change while you
+read (page, zoom, hit count) use tabular figures, so nothing shifts.
+
+## Spacing, radii, icons
+
+The kit's radii (`radius.md`, 6 pt, for controls and rows) and OpenCode's shell metrics: the
+36 pt band with 28 pt tabs on macOS (44 pt elsewhere), the 8 pt shell inset, a 40 pt toolbar with
+28 pt controls, a 260 pt sidebar. Icons are the theme's 16 pt stroke set
+(`rune_theme_opencode::icons`); no text glyphs as icons (a glyph outside Rune's font loads the
+system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
+
+## The window
+
+- **Titlebar and tabs:** rune-kit's `WindowTitlebar` and `TabStrip`, laid out as OpenCode's top
+  tabs (traffic lights centred on the tabs, 74 pt kept for them, `+` after the last tab, shrink
+  then scroll, drag to reorder, middle-click closes). A tab's right-click: Close Tab, Close Other
+  Tabs, Close Tabs to the Right, Show in Finder.
+- **Toolbar** (the frame's first 40 pt; empty space drags the window): at the leading end the
+  outline toggle (when the document has one) and the page, `12 / 340`, which turns into a
+  go-to-page field when clicked; at the trailing end zoom out, the zoom (`100%`, a menu of
+  Fit Width, Fit Page and 50–400%), zoom in, and Find. With no tab open there is no toolbar. Ghost icon buttons, muted
+  until hovered, as OpenCode's titlebar buttons. Fit Width and Fit Page live in the zoom's menu
+  and the View menu rather than as two more buttons.
+- **Sidebar (outline):** rune-kit's `Sidebar` with `SidebarRow`s on `bg_deep`, beside the frame
+  as OpenCode's sidebar sits beside its session. Rows indent by depth and show their page at the
+  end; the entry the reader is in (the last one at or before the current page) is selected.
+  Virtual rows, so a 1000-entry outline costs only what's on screen. Thumbnails, later, go in
+  the same sidebar.
+- **Find bar:** OpenCode's card, pinned 8 pt from the canvas's top right: 32 pt, the search
+  icon, the field, the count (`3/27`, or "No matches"), previous and next, close. It floats over
+  the pages instead of pushing them down, so opening it moves nothing.
+- **Empty state:** centred in the frame: "Open a PDF", the shortcut and the drop hint, an Open…
+  button, and the files closed most recently (up to five; click to open). Dragging a PDF over
+  the window rings the frame in the accent at once (as Deadbolt's drop zone lights) and clears
+  the same way.
+- **Status pills:** small (`ty.small`), on `bg_base` with `elevation.floating`, at the bottom
+  centre of the canvas, never over the page's corner: "Recognizing text…" while OCR runs on a
+  page in view. No spinner: a spinner redraws every frame for as long as it shows.
+- **Errors:** a document that can't be opened shows its name and the reason, centred, in place
+  of the pages.
+
+## Editing
+
+Editing (the `edit` branch, `apps/desktop/src/edit/`) uses the same tokens and components and
+keeps reading the default: nothing about editing shows until it's asked for.
+
+- **One sidebar, two views.** Pages (thumbnails) and Outline share the sidebar beside the frame,
+  as Preview's do; a rune-kit `SegmentedControl` (Pages, Outline) heads it in a 40 pt row level
+  with the frame's toolbar. ⌘\ shows or hides the sidebar; ⌥⌘2 opens Pages and ⌥⌘3 Outline
+  (Preview's chords). A document without an outline shows Pages with no switch. Width 260.
+- **Thumbnails:** virtual rows (only those near the view are built), each drawn from the page's
+  preview the viewer already has (no extra render), white with `elevation.raised` like the pages,
+  its number under it in `ty.small`; the current page ringed 2 pt in `border_focus`, selected
+  ones on `c.pressed`. Click selects, ⌘-click and ⇧-click add; drag reorders (rune-kit
+  `Reorder`); ⌫ deletes the selected pages; right-click: Rotate Left, Rotate Right, Delete,
+  Insert Blank Page, Insert from File…, Extract….
+- **Markup is a mode.** A Markup button (the theme's pencil, ⇧⌘A as in Preview) in the toolbar's
+  trailing group, before Find, opens a second 40 pt row under the toolbar: the tools as ghost
+  icon buttons (Select, Highlight, Underline, Strike-through, Note, Ink, Shapes, Redact), the
+  colour, then Undo and Redo at its end. The button again, or Esc with no tool in use, closes
+  it. The row belongs to the frame, so if the mode survives a restart, `chrome::viewport_in`
+  must count it.
+- **Colours.** Annotations sit on paper, so they take the theme's light scales in both modes:
+  yellow `solaris`, green `apple`, blue `blue`, purple `lilac`, red `ember`, black `ink`. Highlights
+  are step 9 at 40% (as search hits), underline, strike-through, ink and shapes step 11, opaque.
+  The colour is a swatch that opens a rune-kit `Popover` of the six; the last one used stays.
+- **Edited tabs:** `TabItemStatus::Unread` with `TabWords { unread: "Edited", .. }`: rune-kit
+  draws its dot by the close button and says "Edited" to assistive tech. The window title gains
+  " — Edited", as macOS documents do.
+- **Save:** ⌘S saves in place, ⇧⌘S Save As…. Closing an edited tab, or quitting with one, asks
+  in rune-kit's `Dialog`: "Save changes to “name.pdf”?", with Don't Save, Cancel and Save (the
+  default, Return), in macOS's order; Esc cancels. With several edited tabs it asks for each.
+- **Redaction:** marked areas show as a `border_strong` outline over a faint black wash until
+  applied; Apply Redactions asks first (`Dialog`, a danger button), since it removes content.
+- **Forms:** fields get an accent wash (`bg_accent` at 10%) and the accent focus ring; Tab and
+  ⇧Tab move between them.
+- **Menus:** File gains Save ⌘S and Save As… ⇧⌘S; Edit takes Undo and Redo (Rune's standard
+  items), then Rotate Left ⌘L, Rotate Right ⌘R, Delete Pages, Insert Blank Page, Insert from
+  File… and Extract Pages…; View gains Pages ⌥⌘2, Outline ⌥⌘3 and Markup ⇧⌘A. All `keys_first`.
+- **Where it plugs in:** `chrome.rs` and `viewer.rs` are the design branch's. The editor adds
+  its button to `chrome::toolbar`'s trailing group, its row to `chrome::frame` under the
+  toolbar and the switch to `chrome::sidebar`, each a call into `edit::`, and keeps everything
+  else in its own module, so the branches meet in those few lines.
+
+## Menus and context menus
+
+The native menu bar (macOS; Rune has none elsewhere), every item `keys_first`, so the window's
+keys and fields keep their chords and the menus only name them:
+
+| Menu | Items |
+|---|---|
+| File | Open… ⌘O, Close Tab ⌘W |
+| Edit | Rune's standard items (Undo … Select All), then Find ⌘F, Find Next ⌘G, Find Previous ⇧⌘G |
+| View | Zoom In ⌘+, Zoom Out ⌘−, Fit Width ⌘0, Fit Page ⌥⌘0, Go to Page… ⌥⌘G, Show Outline ⌘\ |
+| Window | Rune's standard items, then Next Tab ⌃Tab, Previous Tab ⌃⇧Tab |
+
+Context menus are `Tx::popup_menu`: native on macOS and Windows; on Linux Rune hands the
+request to the app (`App::on_popup_menu`) and rune-kit's `Menu::from_popup_menu` draws it. The
+page's: Copy, Select All, then Fit Width, Fit Page. A tab's: above.
+
+## Keyboard
+
+Unchanged (README's table); the menus show the same chords. ⌘ is Ctrl and ⌥ is Alt off macOS.
+
+## Motion
+
+Deadbolt's rule (`docs/app.md` there): changes are immediate; motion only where something
+actually moves. Hover has no fade. The sidebar, the find bar, the go-to field and the empty
+state appear and go at once: the window's body is `instant_changes`, because Rune springs
+layout in a commit a key or click starts, and a sidebar sliding open resized the pages, laying
+them out and syncing their tiles on every frame of the half-second slide (as it did before
+this design). Tabs keep `TabStrip`'s own reorder glide. Scrolling and pinching are the viewer's
+(`live_offset`, `live_scale`), untouched. Nothing animates while you read, so a still page
+draws no frames.
+
+## What it costs
+
+Measured on Rune `601102fc` against `main` before this design (macOS, M5 Max; 20 interleaved
+launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
+
+- **To the first page on screen:** unchanged, 98.1 ms against 99.2 ms (medians; quartiles
+  95–115 and 96–102).
+- **The menu bar:** about 1 ms more in AppKit's window creation (31.6 against 30.5 ms without
+  it), inside the spread.
+- **The theme's kit:** 0.6–1.9 ms to parse its tokens, 0.15 ms more for the other appearance,
+  on a thread `main` starts while AppKit does; the first view finds it ready (0.00 ms).
+- **The first view:** 0.14 ms to build, 0.1 ms more than before (icon buttons, tooltips,
+  shadows); the first frame builds and encodes no slower. The first page renders for the
+  viewport the window lays out (`the_viewport_guess_is_the_layout`).
+- **Memory:** an empty window +2–3 MB (59–60 → 62 MB footprint: the theme's parsed tokens,
+  which `rune-theme-opencode` keeps); with a document open no more (410–424 MB against 414–445).
+- **Binary:** +0.7 MB (the theme's tokens and icons, the menus). No fonts.
+
+## Wanted from rune-kit
+
+- **Baked theme tokens.** `rune_theme_opencode::kit` parses 92 KB of JSON at run time and keeps
+  the parsed document for good (the 2 MB above). Tokens resolved at build time, or the document
+  dropped once both kits exist, would make the theme free.
+- **A find bar.** OpenCode's card lives in its code view crate; this app rebuilt it from parts
+  (field, count, previous, next, close, pinned card). A rune-kit `FindBar` would keep the two
+  identical.
+- **An edited tab.** `TabItemStatus` has no "edited" state; the editor borrows `Unread`'s dot
+  with its words changed. An `Edited` status whose dot turns into the close button on hover, as
+  editors draw it, would say what it is.
+- **Pop-up menus off macOS and Windows without plumbing.** Linux needs app state, an
+  `App::on_popup_menu` hook and an overlay layer in the view for `Menu::from_popup_menu`; Rune
+  drawing the kit's menu itself would make `Tx::popup_menu` one call everywhere.
+- **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
+- **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
+  `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.
