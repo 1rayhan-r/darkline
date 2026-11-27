@@ -59,6 +59,23 @@ impl Ocr {
         self.state.get(&(doc, page)).copied()
     }
 
+    /// Document `old` gave way to `new` (an edit's preview): pages `(old, new)` keep what was
+    /// recognised on them (`Document::set_ocr` moved the words); the rest are recognised again.
+    pub fn carry(&mut self, old: u64, new: u64, pages: &[(usize, usize)]) {
+        let to: HashMap<usize, Vec<usize>> = pages.iter().fold(HashMap::new(), |mut m, &(a, b)| {
+            m.entry(a).or_default().push(b);
+            m
+        });
+        let moved: Vec<(Key, State)> = self.state.extract_if(|k, _| k.0 == old).collect();
+        for ((_, p), st) in moved {
+            if matches!(st, State::Done(_) | State::Nothing) {
+                for &q in to.get(&p).into_iter().flatten() {
+                    self.state.insert((new, q), st);
+                }
+            }
+        }
+    }
+
     /// Work queued or running (headless snapshots wait for it).
     pub fn busy(&self) -> bool {
         let s = self.shared.0.lock().unwrap();

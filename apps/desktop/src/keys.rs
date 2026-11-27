@@ -58,6 +58,13 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     match &e.key {
         Key::Command(c) => match c {
             'o' | 't' => open_dialog(tx),
+            'z' if e.mods.shift => crate::edit::redo(s),
+            'z' => crate::edit::undo(s),
+            's' if e.mods.shift => crate::edit::save_as_dialog(s, tx),
+            's' => {
+                let i = s.active;
+                crate::edit::save(s, i, None);
+            }
             'w' => {
                 let i = s.active;
                 s.close_tab(i);
@@ -103,6 +110,8 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
                 t.selection = None;
             }
         }
+        // Pages selected in the sidebar.
+        Key::Backspace | Key::Delete if crate::edit::pages::open(s) && s.tab().is_some_and(|t| !t.edit.selected.is_empty()) => crate::edit::delete(s),
         Key::PageDown => {
             s.scroll_by(0.0, page_h);
         }
