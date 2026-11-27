@@ -44,7 +44,7 @@ mod imp {
 
     /// The saved pipeline cache.
     fn cache_file() -> Option<std::path::PathBuf> {
-        Some(rune::dirs::AppDirs::new(brand::BUNDLE_ID)?.cache().join("gpu-pipelines.bin"))
+        Some(crate::app::app_dirs()?.cache().join("gpu-pipelines.bin"))
     }
 
     /// How long the first frame waits for the pipelines (from a valid cache they take 7-8 ms).

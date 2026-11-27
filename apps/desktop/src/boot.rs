@@ -4,7 +4,6 @@
 //! text, OCR) waits until the first page is on screen.
 
 use crate::app::{Opened, RENDER_BUDGET};
-use crate::brand;
 use crate::session::{self, Session};
 use crate::tab::{Fit, Restore};
 use reader_core::{Document, PageRenderer};
@@ -73,7 +72,7 @@ pub fn start(session_on: bool) {
         .map(|a| std::fs::canonicalize(a).unwrap_or_else(|_| PathBuf::from(a)))
         .collect();
     let sess: Option<Session> = if session_on {
-        rune::dirs::AppDirs::new(brand::BUNDLE_ID).and_then(|d| session::load(d.state()))
+        crate::app::app_dirs().and_then(|d| session::load(d.state()))
     } else {
         None
     };

@@ -12,7 +12,7 @@ pub const FILE: &str = "app.log";
 pub fn init() {
     let pages = if crate::gpu::enabled() { "GPU" } else { "CPU" };
     reader_log::init(reader_log::Config {
-        dir: rune::dirs::AppDirs::new(brand::BUNDLE_ID).map(|d| d.logs().to_path_buf()),
+        dir: crate::app::app_dirs().map(|d| d.logs().to_path_buf()),
         file: FILE,
         header: format!(
             "{} {} ({}), pages drawn on the {pages}{}",

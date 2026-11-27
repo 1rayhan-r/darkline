@@ -62,7 +62,7 @@ impl Default for Ocr {
         let (tx, events) = channel();
         // One engine for both workers (built on first use), and the cache in the app's cache folder.
         let engine: Arc<Mutex<Option<Result<OcrEngine, String>>>> = Arc::default();
-        let dir = rune::dirs::AppDirs::new(crate::brand::BUNDLE_ID).map(|d| d.cache().join("ocr"));
+        let dir = crate::app::app_dirs().map(|d| d.cache().join("ocr"));
         let cache = dir.clone().map(|d| OcrCache::new(d, OcrCache::DEFAULT_MAX_BYTES));
         let preparing = Arc::new(AtomicBool::new(false));
         for i in 0..WORKERS {
