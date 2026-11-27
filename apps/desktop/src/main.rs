@@ -21,6 +21,7 @@ use rune::{AppSpec, Cx, El, col, row};
 pub const WINDOW: (f32, f32) = (1180.0, 860.0);
 
 fn view(s: &App, cx: &mut Cx<App>) -> El {
+    launch::mark("app.view.first");
     let dark = cx.system_dark();
     let t = tok::theme(dark);
     let mut body = row().key("body").w_full().grow(1.0);
@@ -28,6 +29,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         body = body.child(side);
     }
     body = body.child(viewer::viewer(s, dark));
+    launch::mark("app.view.built");
     col()
         .key("root")
         .w_full()

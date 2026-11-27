@@ -62,6 +62,15 @@ pub struct Tile {
     pub y: u32,
     /// Milliseconds the render took.
     pub ms: f32,
+    /// Every pixel is this colour (RGBA): `bitmap.data` is then empty, and the tile can be shown
+    /// as a filled rectangle (half the tiles of a text page are blank paper).
+    pub solid: Option<[u8; 4]>,
+}
+
+/// The one colour of a bitmap whose pixels are all the same.
+fn solid_colour(data: &[u8]) -> Option<[u8; 4]> {
+    let first: [u8; 4] = data.get(..4)?.try_into().ok()?;
+    data.chunks_exact(4).all(|p| p == first).then_some(first)
 }
 
 impl Tile {
@@ -310,13 +319,19 @@ fn worker(shared: Arc<Shared>) {
         let mut req = job.key.request();
         // A tile that already has a placeholder waits for the exact one.
         req.provisional_ok = !shared.state.lock().unwrap().cache.contains_key(&job.key);
-        let result = job.doc.render(&req, &cancel);
+        let result = job.doc.render(&req, &cancel).map(|mut bitmap| {
+            let solid = solid_colour(&bitmap.data);
+            if solid.is_some() {
+                bitmap.data = Vec::new();
+            }
+            (bitmap, solid)
+        });
         let ms = t0.elapsed().as_secs_f32() * 1000.0;
         let landed = {
             let mut s = shared.state.lock().unwrap();
             s.in_flight.remove(&job.key);
             match result {
-                Ok(bitmap) => {
+                Ok((bitmap, solid)) => {
                     // A placeholder: the exact tile goes to the back of the queue, after the
                     // other placeholders.
                     if bitmap.provisional && !s.queue.iter().any(|j| j.key == job.key) {
@@ -331,7 +346,7 @@ fn worker(shared: Arc<Shared>) {
                     s.rendered += 1;
                     s.bytes += bitmap.byte_len();
                     let tick = s.tick;
-                    if let Some(old) = s.cache.insert(job.key, Entry { tile: Arc::new(Tile { key: job.key, bitmap, x, y, ms }), tick }) {
+                    if let Some(old) = s.cache.insert(job.key, Entry { tile: Arc::new(Tile { key: job.key, bitmap, x, y, ms, solid }), tick }) {
                         s.bytes -= old.tile.bitmap.byte_len();
                     }
                     let keep: HashSet<TileKey> = [job.key].into_iter().collect();

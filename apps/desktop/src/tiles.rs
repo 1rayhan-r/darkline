@@ -6,12 +6,14 @@ use crate::tab::VisKey;
 use crate::layout::Layout;
 use reader_core::{Document, Rect, TILE, TileJob, TileKey, TileKind};
 use std::ops::Range;
-use rune::Pixels;
+use rune::{Color, Pixels};
 use std::collections::HashSet;
 
 /// A bitmap the view shows, and where it sits on its page (pixels at its own scale).
 pub struct Shown {
-    pub px: Pixels,
+    /// The pixels, or none for a tile of one colour (`solid`), drawn as a filled rectangle.
+    pub px: Option<Pixels>,
+    pub solid: Color,
     /// From another zoom's display list; replaced when the exact tile lands.
     pub provisional: bool,
     pub x: u32,
@@ -115,6 +117,7 @@ pub fn plan(doc: &Document, l: &Layout, scroll: [f32; 2], viewport: [f32; 2], sc
 /// Bring requests and shown pixels in line with the active tab's camera. Returns true when
 /// what the view shows changed.
 pub fn sync(s: &mut App) -> bool {
+    crate::launch::mark("app.sync.first");
     let (vw, vh) = (s.viewport[0], s.viewport[1]);
     let scale = s.scale;
     let Some(tab) = s.tabs.get_mut(s.active) else { return false };
@@ -161,6 +164,12 @@ pub fn sync(s: &mut App) -> bool {
             && let Some(t) = s.renderer.get(k)
             && !(stale && t.provisional())
         {
+            let solid = t.solid.map_or(Color::WHITE, |[r, g, b, a]| Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: a as f32 / 255.0 });
+            if t.solid.is_some() {
+                s.tiles.insert(*k, Shown { px: None, solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
+                changed = true;
+                continue;
+            }
             let px = Pixels::new();
             if std::env::var_os("PAD_TILES").is_some() && matches!(k.kind, TileKind::Tile { .. }) {
                 let (w, h) = (t.bitmap.width as usize, t.bitmap.height as usize);
@@ -169,14 +178,14 @@ pub fn sync(s: &mut App) -> bool {
                     buf[y * TILE as usize * 4..y * TILE as usize * 4 + w * 4].copy_from_slice(&t.bitmap.data[y * w * 4..(y + 1) * w * 4]);
                 }
                 px.set(TILE, TILE, buf);
-                s.tiles.insert(*k, Shown { px, provisional: t.provisional(), x: t.x, y: t.y, w: TILE, h: TILE });
+                s.tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: TILE, h: TILE });
                 continue;
             }
             px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
             if s.trace {
                 eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms){}", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms, if t.provisional() { " provisional" } else { "" });
             }
-            s.tiles.insert(*k, Shown { px, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
+            s.tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
             changed = true;
         }
     }
