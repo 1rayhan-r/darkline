@@ -13,7 +13,7 @@ the M5 with `--profile perf`, packed by `bench/tools/pack.sh` with the harness, 
 and the corpus, copied over, and run by `bench/tools/benchhost.sh` (a standalone Python 3.12 and
 Node 26 in `~/bench`; Chrome 158.0.8127.89 and Firefox 161.0 installed from their DMGs into
 `~/Applications`; Brave 158.1.100.59 and Preview from the system). It holds its own
-`/tmp/ossuary-bench.lock`: at most 9 minutes per hold, then at least 2 minutes free.
+`/tmp/reader-bench.lock`: at most 9 minutes per hold, then at least 2 minutes free.
 
 **Secondary machine:** the M5 Max (6 performance + 12 efficiency cores, 48 GB, macOS 26.7.1) where
 the first version of these tables was measured, shared with five other agents; its window opens on
@@ -229,7 +229,7 @@ reader: the browser's own child processes (renderer, GPU, utility), and for Prev
 
 ### Quiet windows on a shared machine
 
-While it measures, the harness holds `/tmp/ossuary-bench.lock` (its PID, start time and what it is
+While it measures, the harness holds `/tmp/reader-bench.lock` (its PID, start time and what it is
 doing, as JSON); other agents pause heavy builds while it exists. It holds the lock for at most 9
 minutes at a time, then releases it for 45 s. After taking the lock it waits (up to 5 minutes) for
 two consecutive one-second samples with at least 75% idle CPU, and records what it got.

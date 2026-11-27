@@ -5,7 +5,8 @@
 #   scripts/launch.sh [runs] [file.pdf ...]
 #   VARIANTS="base:READER_NO_BOOT=1 new:" scripts/launch.sh 10 corpus/attention.pdf
 # Variants run interleaved, round by round. MARKS="a b" limits the summary to those marks.
-# Waits while /tmp/ossuary-bench.lock exists (the benchmark agent is measuring).
+# Waits while /tmp/reader-bench.lock (or its old name, /tmp/ossuary-bench.lock) exists: someone
+# is measuring.
 set -eu
 cd "$(dirname "$0")/.."
 RUNS=${1:-10}
@@ -24,7 +25,7 @@ if [ "$(uname)" = Linux ]; then
   printf '#!/usr/bin/python3 -I\nimport os, sys, time\nos.environ["%s_EXEC_TIME"] = repr(time.time())\nos.execv(sys.argv[1], sys.argv[1:])\n' "$P" > "$EXEC"
   chmod +x "$EXEC"
 fi
-while [ -e /tmp/ossuary-bench.lock ]; do sleep 5; done
+while [ -e /tmp/reader-bench.lock ] || [ -e /tmp/ossuary-bench.lock ]; do sleep 5; done
 echo "load before: $(loadavg)"
 i=0
 while [ $i -lt "$RUNS" ]; do

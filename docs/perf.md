@@ -6,7 +6,7 @@ with `bench/run.py --compare bench/baseline.json out/bench/latest.json`. No regr
 saying so here.
 
 **Machine:** Apple M5 Max (18 cores), 48 GB, macOS 26.7.1; the window opens on an external 5K
-display at 2x and 60 Hz. Measured in quiet windows (`/tmp/ossuary-bench.lock`, 75-87% idle CPU);
+display at 2x and 60 Hz. Measured in quiet windows (`/tmp/reader-bench.lock`, 75-87% idle CPU);
 the machine never gets quieter than about four busy cores.
 
 **Corrected 2026-11-27** by the benchmark harness. The earlier numbers here timed the moment a
