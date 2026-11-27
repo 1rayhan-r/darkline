@@ -47,9 +47,6 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   like. Mutter drops the first key event of a RemoteDesktop session typing into a window an
   earlier session typed into (in GTK too); `mouse.py` and `rd.py` open each session with a Shift
   tap and a 0.1 s pause, so no character is lost.
-- In-window pop-up menus (right-click, the zoom menu) don't take clicks on their items with
-  Rune `e2d2af0`: Rune cancels the pointer every frame while one is open (`docs/rune-gaps.md`
-  item 20). Keyboard picks work.
 - `scripts/linux-nested/titlebar.sh [scale]` does the same for the tabs in the titlebar, on Wayland
   and X11: a normal window, 12 and 40 tabs, maximised by a double click and by the button, restored,
   moved by dragging empty titlebar space, full screen; screenshots in `out/titlebar/` to look at.
