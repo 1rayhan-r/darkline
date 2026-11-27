@@ -78,6 +78,9 @@ struct Inner {
     regions: Mutex<HashMap<usize, Vec<OcrRegion>>>,
     ocr: Mutex<HashMap<usize, Arc<OcrPage>>>,
     index: TextIndex,
+    /// BLAKE3 of the file's bytes, for the OCR cache (worked out on first use).
+    #[cfg(feature = "ocr")]
+    file_hash: std::sync::OnceLock<Option<[u8; 32]>>,
 }
 
 /// A document handle that doesn't keep it open (background work holds this).
@@ -175,6 +178,8 @@ impl Document {
                 regions: Mutex::new(HashMap::new()),
                 ocr: Mutex::new(HashMap::new()),
                 index: TextIndex::new(pages),
+                #[cfg(feature = "ocr")]
+                file_hash: std::sync::OnceLock::new(),
             }),
         }
     }
@@ -350,11 +355,50 @@ impl Document {
     /// words to its text layer, so text, selection and search include them. Pages with nothing
     /// to recognise get an empty result. Already-recognised pages return the stored result.
     pub fn recognize(&self, page: usize, r: &dyn Recognizer, params: OcrParams, cancel: &CancelToken) -> Result<Arc<OcrPage>> {
+        self.recognize_cached(page, r, params, None, cancel)
+    }
+
+    /// [`Document::recognize`], first looking in `cache` (keyed by this file's bytes, the
+    /// page, `params` and the recogniser's [`Recognizer::cache_id`]) and storing a new
+    /// result there. Blocks on disk: call it off the UI thread.
+    #[allow(unused_variables)]
+    pub fn recognize_cached(&self, page: usize, r: &dyn Recognizer, params: OcrParams, cache: Option<&crate::ocr::OcrCacheRef>, cancel: &CancelToken) -> Result<Arc<OcrPage>> {
         if let Some(done) = self.ocr_page(page)
             && (!params.force || done.regions.iter().any(|g| g.whole_page))
         {
             return Ok(done);
         }
+        #[cfg(feature = "ocr")]
+        let key = cache.and_then(|_| {
+            let id = r.cache_id()?;
+            let file = self.inner.file_hash.get_or_init(|| self.inner.backend.bytes().map(|b| *blake3::hash(b).as_bytes())).as_ref()?;
+            let settings = format!("force={} dpi={}", params.force, params.dpi);
+            Some(crate::ocr::OcrCache::key(file, page, &settings, &id))
+        });
+        #[cfg(feature = "ocr")]
+        if let (Some(c), Some(k)) = (cache, &key)
+            && let Some(hit) = c.get(k)
+        {
+            return Ok(self.store_ocr(page, hit));
+        }
+        let out = self.recognize_now(page, r, params, cancel)?;
+        #[cfg(feature = "ocr")]
+        if let (Some(c), Some(k)) = (cache, &key) {
+            c.put(k, &out);
+        }
+        Ok(self.store_ocr(page, out))
+    }
+
+    fn store_ocr(&self, page: usize, out: OcrPage) -> Arc<OcrPage> {
+        let out = Arc::new(out);
+        self.inner.ocr.lock().unwrap().insert(page, out.clone());
+        self.inner.text.lock().unwrap().pages.remove(&page);
+        self.inner.analysis.lock().unwrap().remove(&page);
+        self.inner.index.invalidate(page);
+        out
+    }
+
+    fn recognize_now(&self, page: usize, r: &dyn Recognizer, params: OcrParams, cancel: &CancelToken) -> Result<OcrPage> {
         let t0 = std::time::Instant::now();
         let size = self.page_size(page)?;
         let regions = if params.force {
@@ -388,11 +432,6 @@ impl Document {
             out.lines.extend(got.lines);
         }
         out.ms = t0.elapsed().as_secs_f32() * 1000.0;
-        let out = Arc::new(out);
-        self.inner.ocr.lock().unwrap().insert(page, out.clone());
-        self.inner.text.lock().unwrap().pages.remove(&page);
-        self.inner.analysis.lock().unwrap().remove(&page);
-        self.inner.index.invalidate(page);
         Ok(out)
     }
 

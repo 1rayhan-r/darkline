@@ -78,6 +78,9 @@ pub struct OcrOptions {
     pub refine_boxes: bool,
     /// Detect pages rotated by 90/180/270 degrees.
     pub detect_orientation: bool,
+    /// Return nothing for blank images (empty paper, a few specks) without
+    /// running the recogniser ([`GrayImage::is_blank`]).
+    pub skip_blank: bool,
 }
 
 impl Default for OcrOptions {
@@ -90,6 +93,7 @@ impl Default for OcrOptions {
             engine: None,
             refine_boxes: true,
             detect_orientation: true,
+            skip_blank: true,
         }
     }
 }
@@ -141,6 +145,20 @@ impl std::fmt::Display for OcrError {
 }
 
 impl std::error::Error for OcrError {}
+
+/// Image pixels per mm, from the pixel-to-page transform (page space in
+/// points). With no transform, 100 dpi: the lowest likely resolution, which
+/// makes every mark count as larger, so the blank check is at its most cautious.
+fn px_per_mm(transform: Option<Affine>) -> f32 {
+    let px_per_pt = match transform {
+        Some(t) => {
+            let s = (t.a * t.d - t.b * t.c).abs().sqrt();
+            if s > 0.0 { 1.0 / s } else { 100.0 / 72.0 }
+        }
+        None => 100.0 / 72.0,
+    };
+    px_per_pt * 72.0 / 25.4
+}
 
 fn wants_cjk(langs: &[String]) -> bool {
     langs.iter().any(|l| matches!(l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase().as_str(), "zh" | "ja" | "ko" | "yue"))
@@ -221,6 +239,16 @@ impl Ocr {
             .ok_or_else(|| OcrError::NoEngine(format!("no engine supports {:?}", options.languages)))
     }
 
+    /// Everything that decides what a request with `options` returns, apart from the
+    /// image: this crate's version, the engine it would use, its model and version (the OS
+    /// for Vision) and the options. For caches of results.
+    pub fn fingerprint(&self, options: &OcrOptions) -> Result<String, OcrError> {
+        let e = self.pick(options)?;
+        let mut o = options.clone();
+        o.languages.sort();
+        Ok(format!("{}/{}|{}|{}", env!("CARGO_PKG_VERSION"), e.name(), e.version(), serde_json::to_string(&o).unwrap_or_default()))
+    }
+
     /// Cache key for this request with the engine it would use.
     pub fn cache_key(&self, req: &OcrRequest<'_>) -> Result<String, OcrError> {
         let e = self.pick(&req.options)?;
@@ -250,19 +278,21 @@ impl Ocr {
         };
         let sub = image.crop(region);
         let mut engine = engine;
-        let mut raw = engine.recognize(sub, opts, cancel)?;
+        // One grayscale copy serves the blank check and box refinement.
+        let gray = sub.to_gray();
+        let blank = opts.skip_blank && std::env::var_os("READER_OCR_NO_SKIP").is_none() && gray.is_blank(px_per_mm(req.transform));
+        let mut raw = if blank { Vec::new() } else { engine.recognize(sub, opts, cancel)? };
         cancel.check()?;
         // Vision cannot read vertical CJK and returns nothing for it. When the
         // caller says the page is Chinese, Japanese or Korean, try the next
         // engine that supports the request.
-        if raw.is_empty() && opts.engine.is_none() && wants_cjk(&opts.languages)
+        if raw.is_empty() && !blank && opts.engine.is_none() && wants_cjk(&opts.languages)
             && let Some(next) = self.engines.iter().find(|e| !Arc::ptr_eq(e, &engine) && e.supports(&opts.languages)) {
                 engine = next.clone();
                 raw = engine.recognize(sub, opts, cancel)?;
                 cancel.check()?;
             }
-        let gray = if opts.refine_boxes { Some(sub.to_gray()) } else { None };
-        let lines = refine::finish_lines(raw, gray.as_ref(), opts.min_confidence);
+        let lines = refine::finish_lines(raw, opts.refine_boxes.then_some(&gray), opts.min_confidence);
         let offset = Point::new(region.x as f32, region.y as f32);
         let lines = lines
             .into_iter()
@@ -276,10 +306,11 @@ impl Ocr {
             })
             .collect();
         let blocks = layout::build_blocks(lines);
+        let input_hash = cache_key(&image_hash(&image), opts, &engine.name());
         let mut layer = TextLayer {
             schema: SCHEMA_VERSION,
             engine: engine.name(),
-            input_hash: cache_key(&image_hash(&image), opts, &engine.name()),
+            input_hash,
             width: image.width(),
             height: image.height(),
             space: Space::Image,

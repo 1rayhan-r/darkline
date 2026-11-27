@@ -1,6 +1,10 @@
 //! The command-line interface. Conventions (output, exit codes, schemas) are in docs/cli.md.
 
 mod batch;
+// The product's ids, from the one place they are spelled (the OCR cache shares the app's folder).
+#[allow(dead_code)]
+#[path = "../../desktop/src/brand.rs"]
+mod brand;
 mod cmd;
 mod input;
 mod mcp;

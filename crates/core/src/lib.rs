@@ -36,7 +36,7 @@ pub fn live_documents() -> u64 {
 }
 pub use geom::{PixelRect, Point, Quad, Rect, Size, Transform};
 #[cfg(feature = "ocr")]
-pub use ocr::OcrEngine;
+pub use ocr::{OcrCache, OcrEngine};
 pub use ocr::{OcrLine, OcrPage, OcrRegion, OcrWord, Recognizer};
 pub use outline::OutlineItem;
 pub use pages::parse_page_range;

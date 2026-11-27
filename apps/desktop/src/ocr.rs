@@ -2,9 +2,14 @@
 //! searched like the PDF's own text. Visible pages go first, then their neighbours; a page
 //! that scrolls away is cancelled. What to recognise and how the words join the page's text is
 //! decided in reader-core (`Document::ocr_regions`, `Document::recognize`).
+//!
+//! Two workers recognise at once (Vision runs two pages in about the time of one; more don't
+//! help). Every page asked for ends in exactly one of: recognised (from the recogniser or the
+//! on-disk cache), nothing to recognise, or failed after one retry (logged, and shown); a page
+//! cancelled because it scrolled away is asked for again when it comes back.
 
 use crate::app::App;
-use reader_core::{CancelToken, Document, OcrEngine, OcrParams};
+use reader_core::{CancelToken, Document, OcrCache, OcrEngine, OcrParams};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -35,8 +40,11 @@ enum Event {
 struct Shared {
     queue: VecDeque<(Document, usize)>,
     wanted: HashSet<Key>,
-    running: Option<(Key, CancelToken)>,
+    running: Vec<(Key, CancelToken)>,
 }
+
+/// Pages recognised at once.
+const WORKERS: usize = 2;
 
 pub struct Ocr {
     state: HashMap<Key, State>,
@@ -48,8 +56,13 @@ impl Default for Ocr {
     fn default() -> Self {
         let shared: Arc<(Mutex<Shared>, Condvar)> = Arc::default();
         let (tx, events) = channel();
-        let s = shared.clone();
-        std::thread::Builder::new().name("ocr".into()).spawn(move || worker(s, tx)).expect("spawn OCR worker");
+        // One engine for both workers (built on first use), and the cache in the app's cache folder.
+        let engine: Arc<Mutex<Option<Result<OcrEngine, String>>>> = Arc::default();
+        let cache = rune::dirs::AppDirs::new(crate::brand::BUNDLE_ID).map(|d| OcrCache::new(d.cache().join("ocr"), OcrCache::DEFAULT_MAX_BYTES));
+        for i in 0..WORKERS {
+            let (s, tx, engine, cache) = (shared.clone(), tx.clone(), engine.clone(), cache.clone());
+            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, i == 0)).expect("spawn OCR worker");
+        }
         Self { state: HashMap::new(), shared, events }
     }
 }
@@ -79,13 +92,13 @@ impl Ocr {
     /// Work queued or running (headless snapshots wait for it).
     pub fn busy(&self) -> bool {
         let s = self.shared.0.lock().unwrap();
-        !s.queue.is_empty() || s.running.is_some()
+        !s.queue.is_empty() || !s.running.is_empty()
     }
 }
 
-fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
-    let mut engine: Option<Result<OcrEngine, String>> = None;
+fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>, engine: Arc<Mutex<Option<Result<OcrEngine, String>>>>, cache: Option<OcrCache>, housekeeper: bool) {
     let mut recognised = false;
+    let trace = std::env::var_os(crate::brand::env_var("TRACE")).is_some();
     loop {
         let (doc, page, cancel) = {
             let (lock, cv) = &*shared;
@@ -94,22 +107,24 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
                 if let Some((doc, page)) = s.queue.pop_front() {
                     if s.wanted.contains(&(doc.id(), page)) {
                         let cancel = CancelToken::new();
-                        s.running = Some(((doc.id(), page), cancel.clone()));
+                        s.running.push(((doc.id(), page), cancel.clone()));
                         break (doc, page, cancel);
                     }
                     let _ = tx.send(Event::Cancelled((doc.id(), page)));
                     continue;
                 }
-                if std::mem::take(&mut recognised) {
+                if std::mem::take(&mut recognised) && s.running.is_empty() {
                     drop(s);
                     trim_heap();
                     s = lock.lock().unwrap();
                     continue;
                 }
                 // Idle: let go of closed documents' render caches, now and every second.
-                drop(s);
-                reader_core::trim_thread_caches();
-                s = lock.lock().unwrap();
+                if housekeeper {
+                    drop(s);
+                    reader_core::trim_thread_caches();
+                    s = lock.lock().unwrap();
+                }
                 if !s.queue.is_empty() {
                     continue;
                 }
@@ -122,19 +137,37 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
             Ok(_) => {
                 recognised = true;
                 let _ = tx.send(Event::Started(key));
-                let engine = engine.get_or_insert_with(|| OcrEngine::platform_default(bundled_models().as_deref(), Vec::new(), false).map_err(|e| e.to_string()));
+                let engine = engine
+                    .lock()
+                    .unwrap()
+                    .get_or_insert_with(|| OcrEngine::platform_default(bundled_models().as_deref(), Vec::new(), false).map_err(|e| e.to_string()))
+                    .clone();
                 match engine {
-                    Err(e) => Event::Failed(key, e.clone()),
-                    Ok(engine) => match doc.recognize(page, engine, OcrParams::default(), &cancel) {
-                        Ok(o) => Event::Finished(key, o.word_count(), o.ms),
-                        Err(e) if e.kind == reader_core::ErrorKind::Cancelled => Event::Cancelled(key),
-                        Err(e) => Event::Failed(key, e.to_string()),
-                    },
+                    Err(e) => Event::Failed(key, e),
+                    Ok(engine) => {
+                        // One retry: a recogniser can fail once (the Neural Engine busy, memory
+                        // pressure) and work the next time.
+                        let mut result = doc.recognize_cached(page, &engine, OcrParams::default(), cache.as_ref(), &cancel);
+                        if matches!(&result, Err(e) if e.kind != reader_core::ErrorKind::Cancelled) && !cancel.is_cancelled() {
+                            result = doc.recognize_cached(page, &engine, OcrParams::default(), cache.as_ref(), &cancel);
+                        }
+                        match result {
+                            Ok(o) => Event::Finished(key, o.word_count(), o.ms),
+                            Err(e) if e.kind == reader_core::ErrorKind::Cancelled => Event::Cancelled(key),
+                            Err(e) => Event::Failed(key, e.to_string()),
+                        }
+                    }
                 }
             }
             Err(e) => Event::Failed(key, e.to_string()),
         };
-        shared.0.lock().unwrap().running = None;
+        shared.0.lock().unwrap().running.retain(|(k, _)| *k != key);
+        match &event {
+            // Cold path, always logged: the page shows as not recognised.
+            Event::Failed(_, msg) => eprintln!("OCR: page {} not recognised: {msg}", page + 1),
+            Event::Cancelled(_) if trace => eprintln!("trace: {:>7.1} ms OCR page {} cancelled", crate::app::process_ms(), page + 1),
+            _ => {}
+        }
         let _ = tx.send(event);
         if let Some(w) = WAKER.lock().unwrap().as_ref() {
             w();
@@ -191,10 +224,10 @@ pub fn visible(s: &mut App, doc: &Document, vis: std::ops::Range<usize>) {
     let (lock, cv) = &*s.ocr.shared;
     let mut sh = lock.lock().unwrap();
     sh.wanted = vis.clone().chain(near.iter().copied()).map(|p| (id, p)).collect();
-    if let Some((k, c)) = &sh.running
-        && !sh.wanted.contains(k)
-    {
-        c.cancel();
+    for (k, c) in &sh.running {
+        if !sh.wanted.contains(k) {
+            c.cancel();
+        }
     }
     let mut added = false;
     for p in vis.clone().rev() {
@@ -212,7 +245,7 @@ pub fn visible(s: &mut App, doc: &Document, vis: std::ops::Range<usize>) {
         }
     }
     if added {
-        cv.notify_one();
+        cv.notify_all();
     }
 }
 

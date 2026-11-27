@@ -82,6 +82,12 @@ pub trait Recognizer: Send + Sync {
     /// `image` is RGBA; `image.page_to_pixel` maps page space to its pixels. Return the words
     /// in page space.
     fn recognize(&self, image: &Bitmap, cancel: &CancelToken) -> Result<OcrPage>;
+
+    /// Everything about this recogniser that changes its output (engine, model and OS
+    /// versions, options), for [`OcrCache`] keys. `None`: results are not cached.
+    fn cache_id(&self) -> Option<String> {
+        None
+    }
 }
 
 /// The long side, in pixels, past which OCR renders are scaled down.
@@ -248,6 +254,164 @@ impl TextPage {
 }
 
 #[cfg(feature = "ocr")]
+pub use cache::OcrCache;
+
+/// What [`crate::Document::recognize_cached`] takes: [`OcrCache`] with the `ocr` feature
+/// (without it there is nothing to cache and only `None` can be passed).
+#[cfg(feature = "ocr")]
+pub type OcrCacheRef = OcrCache;
+#[cfg(not(feature = "ocr"))]
+pub enum OcrCacheRef {}
+
+#[cfg(feature = "ocr")]
+mod cache {
+    use super::OcrPage;
+    use std::path::{Path, PathBuf};
+    use std::time::SystemTime;
+
+    const FORMAT: &str = "reader-ocr-cache/1";
+
+    /// Recognised pages on disk, so a reopened scan isn't recognised again.
+    ///
+    /// One small file per page result, named by its key: a BLAKE3 hash of the file's bytes,
+    /// the page, the render settings and the recogniser's [\`super::Recognizer::cache_id\`]
+    /// (engine, model, OS and crate versions, options). Any change to the file, the engine or
+    /// a version gives a new key, so a stale entry is never read; it ages out. Each entry
+    /// carries its key and a checksum of its content: one that doesn't match, doesn't parse
+    /// or can't be read is deleted and the page recognised again. Writes go to a temporary
+    /// file renamed into place, and after each write the oldest entries (by last use) are
+    /// removed until the folder is under its size bound. Call it from a worker thread.
+    #[derive(Clone, Debug)]
+    pub struct OcrCache {
+        dir: PathBuf,
+        max_bytes: u64,
+    }
+
+    impl OcrCache {
+        /// The default bound: about 1,000 dense pages.
+        pub const DEFAULT_MAX_BYTES: u64 = 128 << 20;
+
+        pub fn new(dir: impl Into<PathBuf>, max_bytes: u64) -> Self {
+            Self { dir: dir.into(), max_bytes }
+        }
+
+        pub fn dir(&self) -> &Path {
+            &self.dir
+        }
+
+        /// The cache folder an app with this id uses, as \`rune::dirs::AppDirs::cache\` places
+        /// it (so a CLI without Rune finds the app's cache): \`~/Library/Caches/<id>\` on macOS,
+        /// \`%LOCALAPPDATA%\<id>\Cache\` on Windows, \`$XDG_CACHE_HOME/<id>\` (\`~/.cache\`)
+        /// elsewhere, \`<RUNE_DIRS_ROOT>/cache/<id>\` when that is set; then \`ocr\` inside.
+        pub fn default_dir(app_id: &str) -> Option<PathBuf> {
+            let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+            if let Some(root) = var("RUNE_DIRS_ROOT") {
+                return Some(root.join("cache").join(app_id).join("ocr"));
+            }
+            let home = var("HOME").or_else(|| var("USERPROFILE"));
+            let base = if cfg!(target_os = "macos") || cfg!(target_os = "ios") {
+                home?.join("Library/Caches").join(app_id)
+            } else if cfg!(windows) {
+                var("LOCALAPPDATA").or_else(|| home.map(|h| h.join("AppData").join("Local")))?.join(app_id).join("Cache")
+            } else {
+                var("XDG_CACHE_HOME").filter(|p| p.is_absolute()).or_else(|| home.map(|h| h.join(".cache")))?.join(app_id)
+            };
+            Some(base.join("ocr"))
+        }
+
+        /// The key of one page's result.
+        pub(crate) fn key(file: &[u8; 32], page: usize, settings: &str, recognizer: &str) -> String {
+            let mut h = blake3::Hasher::new();
+            h.update(FORMAT.as_bytes());
+            h.update(file);
+            h.update(&(page as u64).to_le_bytes());
+            h.update(settings.as_bytes());
+            h.update(&[0]);
+            h.update(recognizer.as_bytes());
+            h.finalize().to_hex().to_string()
+        }
+
+        fn path(&self, key: &str) -> PathBuf {
+            self.dir.join(format!("{key}.json"))
+        }
+
+        /// The stored result for \`key\`, if there is a sound one.
+        pub fn get(&self, key: &str) -> Option<OcrPage> {
+            let path = self.path(key);
+            let bytes = std::fs::read(&path).ok()?;
+            match Self::decode(key, &bytes) {
+                Some(page) => {
+                    // Last use, for eviction.
+                    if let Ok(f) = std::fs::File::options().append(true).open(&path) {
+                        let _ = f.set_modified(SystemTime::now());
+                    }
+                    Some(page)
+                }
+                None => {
+                    let _ = std::fs::remove_file(&path);
+                    None
+                }
+            }
+        }
+
+        fn decode(key: &str, bytes: &[u8]) -> Option<OcrPage> {
+            let v: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+            if v["format"] != FORMAT || v["key"] != key {
+                return None;
+            }
+            let page = v["page"].as_str()?;
+            if v["sum"] != blake3::hash(page.as_bytes()).to_hex().as_str() {
+                return None;
+            }
+            serde_json::from_str(page).ok()
+        }
+
+        /// Store a result. Failures are ignored: the cache only ever saves work.
+        pub fn put(&self, key: &str, page: &OcrPage) {
+            let Ok(json) = serde_json::to_string(page) else { return };
+            let entry = serde_json::json!({ "format": FORMAT, "key": key, "sum": blake3::hash(json.as_bytes()).to_hex().as_str(), "page": json });
+            let path = self.path(key);
+            let tmp = self.dir.join(format!("{key}.{}.tmp", std::process::id()));
+            let ok = std::fs::create_dir_all(&self.dir).is_ok()
+                && std::fs::write(&tmp, entry.to_string()).is_ok()
+                && std::fs::rename(&tmp, &path).is_ok();
+            if !ok {
+                let _ = std::fs::remove_file(&tmp);
+                return;
+            }
+            self.evict();
+        }
+
+        /// Remove the least recently used entries until the folder is under 80% of the bound,
+        /// once it is over the bound.
+        fn evict(&self) {
+            let Ok(rd) = std::fs::read_dir(&self.dir) else { return };
+            let mut files: Vec<(SystemTime, u64, PathBuf)> = rd
+                .flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+                .filter_map(|e| {
+                    let m = e.metadata().ok()?;
+                    Some((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), e.path()))
+                })
+                .collect();
+            let mut total: u64 = files.iter().map(|f| f.1).sum();
+            if total <= self.max_bytes {
+                return;
+            }
+            files.sort();
+            for (_, len, p) in files {
+                if total <= self.max_bytes / 5 * 4 {
+                    break;
+                }
+                if std::fs::remove_file(&p).is_ok() {
+                    total -= len;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "ocr")]
 pub use engine::OcrEngine;
 
 #[cfg(feature = "ocr")]
@@ -336,6 +500,10 @@ mod engine {
                 }
             }
             Ok(OcrPage { lines, engine: layer.engine.clone(), regions: Vec::new(), ms: 0.0 })
+        }
+
+        fn cache_id(&self) -> Option<String> {
+            self.ocr.fingerprint(&self.options).ok()
         }
     }
 }
