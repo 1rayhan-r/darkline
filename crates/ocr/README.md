@@ -31,6 +31,12 @@ println!("{}", layer.text());              // copy text for the whole image
 let json = layer.to_json();                // stable JSON for the CLI
 ```
 
+- **Persistent cache.** `reader_core::OcrCache` (core, `ocr` feature) stores each page's result
+  in the app's cache folder (`ocr/` under `AppDirs::cache` for the bundle id), keyed by a
+  BLAKE3 of the file's bytes, the page, the render settings and `Ocr::fingerprint` (crate
+  version, engine, model, OS version, options). Entries carry their key and a checksum; a bad
+  one is deleted and redone. Bounded (128 MB, least recently used out). The CLI uses the same
+  folder; `--no-cache` bypasses it.
 - **Background work.** `ocr.spawn(OwnedImage, transform, options)` returns an
   `OcrTask`. It is a `Future` (any executor), and you can also `wait()` on
   it or `cancel()` it. `recognize_cancellable(&req, &CancelToken)` is the
@@ -226,6 +232,33 @@ Other runs (same corpus):
   stopped: 98.6–100 word F1, within 1 point of v6 small, at 13–27 s per page.
 - No engine reported phantom words except v5 mobile (3) and ocrs (45; its
   models report no confidences).
+
+## Speed (measured on an M4 Max, `scan_harryallen.pdf`, 76 pages)
+
+- **Where the time goes.** A warm Vision run is about 0.12–0.25 s per page. The 300 dpi
+  render is about 0.1–0.2 s. Request setup is 3–13 ms. The real cost is **Vision preparing
+  its models the first time a given binary uses it: 25–54 s.** It comes back for any new
+  path *or* new bytes (a copy of a warm binary at a new path paid 54 s; new bytes at a warm
+  path paid 54 s). Every dev build pays it once; an installed app pays it once per install or
+  OS update. CPU-only Vision (`usesCPUOnly`) pays it too (53 s), and so does any warm-up
+  request, so there is nothing to hide it behind when a scan is opened at launch.
+- **Whole document, warm:** 1.3–1.5 s (all 43 image pages; 2 or more in parallel). 33 text pages forced: 3.9 s
+  (8.1 s one at a time, 4.1 s with 2 in parallel, no gain past 2).
+- **Cache hit:** the whole document in 0.01 s (`derringer ocr`, `text --ocr auto`).
+- **Resolution:** 300 dpi kept. 250 and 200 dpi were no faster warm (Vision scales
+  internally), and 200 dpi lost a little on small print in the benchmark (screenshot copy
+  CER 3.4 → 4.3%).
+- **`--fast`** is language correction off: same speed, same accuracy on this scan (91.7–92.1
+  vs 92.3 word F1). Vision's own fast level is not faster here (0.56 vs 0.41 s per page) and reads 22–34%
+  of words, so it is not used.
+- **Blank pages** (`OcrOptions::skip_blank`, on): a check against the image's own noise
+  (`GrayImage::is_blank`) skips the recogniser only when nothing could be text. Test set:
+  `bench/blank_set.py` + `examples/blankcheck.rs`, 192 content images (a single 6 pt word or
+  letter, faint and very faint page numbers and lone digits, light grey, pale yellow, light
+  blue and light red text, a 6 pt footnote, pencil, show-through alone and with a page number)
+  on real empty scan pages, white paper and a dark cover at 200 and 300 dpi: **0 misses**. It
+  skips 43 of 86 empty pages (17 of 41 empty scan pages at 300 dpi). The check costs a few ms; a warm Vision run on a blank page is
+  about 0.1 s, so this is a small saving; `READER_OCR_NO_SKIP=1` turns it off.
 
 ## Quality details
 
