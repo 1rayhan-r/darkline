@@ -6,6 +6,8 @@
 #
 #   scripts/verify-macos-release.sh <dir> <version>
 #
+# - The DMG opens in its styled window (background, layout, volume icon) beside an Applications
+#   link.
 # - DMG and zip hold the same <Name>.app: the bundle identifier and version, arm64 and x86_64, an
 #   intact signature (codesign --verify --deep --strict). Signed with a Developer ID, the app
 #   and DMG must also be notarized and stapled and pass Gatekeeper; ad hoc, they can't.
@@ -52,6 +54,10 @@ if developer_id "$dmg" 2> /dev/null; then
 fi
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$check/dmg" "$dmg"
 [ -L "$check/dmg/Applications" ] || die "The DMG has no Applications link."
+# The installer window (apps/desktop/assets/dmg) and the volume's icon.
+for file in .background.tiff .DS_Store .VolumeIcon.icns; do
+  [ -f "$check/dmg/$file" ] || die "The DMG has no $file."
+done
 /usr/bin/ditto -x -k "$zip" "$check/zip"
 check_app "$check/dmg/$NAME.app"
 check_app "$check/zip/$NAME.app"

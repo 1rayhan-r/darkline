@@ -213,6 +213,9 @@ jobs:
             /.github/release/
             /apps/desktop/src/brand.rs
             /apps/cli/Cargo.toml
+            /apps/desktop/assets/dmg/background.tiff
+            /apps/desktop/assets/dmg/DS_Store
+            /apps/desktop/assets/icon/icon.icns
             /docs/releases/
           sparse-checkout-cone-mode: false
           persist-credentials: false

@@ -2,7 +2,8 @@
 # Builds the macOS release as the Release workflow's build-macos job publishes it
 # (docs/releasing.md), into dist/ or <out>:
 #   <Name>-<v>-macos-universal.zip   <Name>.app, arm64 + x86_64 (install.sh installs this one)
-#   <Name>-<v>-macos-universal.dmg   the same app beside an Applications link
+#   <Name>-<v>-macos-universal.dmg   the same app beside an Applications link, in the window
+#                                    apps/desktop/assets/dmg draws
 #   <cli>-<v>-darwin-arm64.tar.gz    the CLI, one per architecture
 #   <cli>-<v>-darwin-x64.tar.gz
 #   install.sh, SHA256SUMS           the install script and the checksums it checks
@@ -49,11 +50,7 @@ for pair in darwin-arm64=aarch64 darwin-x64=x86_64; do
 done
 
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
-staging=$(mktemp -d)
-trap 'rm -rf "$staging"' EXIT
-/usr/bin/ditto "$app" "$staging/$NAME.app"
-ln -s /Applications "$staging/Applications"
-hdiutil create -quiet -fs HFS+ -format UDZO -volname "$NAME" -srcfolder "$staging" "$dmg"
+bash .github/release/make-dmg.sh "$app" "$dmg"
 [ "$IDENTITY" = - ] || codesign --force --timestamp --sign "$IDENTITY" "$dmg"
 
 bash .github/release/render-install.sh "$out/install.sh"
