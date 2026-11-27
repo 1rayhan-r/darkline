@@ -65,10 +65,25 @@ fn region(b: &Bitmap, r: [u32; 4]) -> Bitmap {
     Bitmap { width: r[2], height: r[3], data, ..b.clone() }
 }
 
-fn tmp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("reader-crop-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join(name)
+/// A test's own temporary folder, removed when the test ends.
+struct Tmp(PathBuf);
+
+impl Tmp {
+    fn new(test: &str) -> Tmp {
+        let dir = std::env::temp_dir().join(format!("reader-crop-{}-{test}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Tmp(dir)
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Drop for Tmp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 fn qpdf(path: &Path) {
@@ -151,6 +166,7 @@ fn auto_crop_keeps_everything_a_page_draws() {
 #[test]
 fn resizing_scales_to_fit_or_keeps_the_size_centred() {
     let a4 = Sheet::paper("a4").unwrap();
+    let tmp = Tmp::new("fit");
     for fit in [Fit::Scale, Fit::Centre] {
         let mut d = open(&pages());
         d.apply(Op::Resize { pages: vec![1], size: [a4.0, a4.1], fit }).unwrap();
@@ -161,7 +177,7 @@ fn resizing_scales_to_fit_or_keeps_the_size_centred() {
         let orig = open(&pages());
         let mut sheet = Sheet::new(a4.0, a4.1);
         sheet.scale = if fit == Fit::Scale { Scale::Fit } else { Scale::Actual };
-        let out = tmp(&format!("layout-{fit:?}.pdf"));
+        let out = tmp.path(&format!("layout-{fit:?}.pdf"));
         print::print_document(&orig, &PrintOptions { pages: vec![1], markups: true, sheet: Some(sheet), as_image: None }, &out).unwrap();
         let want = render(&Document::open(&out).unwrap(), 0, 1.0);
         let got = render(&doc, 1, 1.0);
@@ -191,7 +207,8 @@ fn resizing_respects_turned_pages_and_user_unit() {
     let doc = shown(&d);
     let mut sheet = Sheet::new(612.0, 792.0);
     sheet.scale = Scale::Fit;
-    let out = tmp("turned-layout.pdf");
+    let tmp = Tmp::new("turned");
+    let out = tmp.path("turned-layout.pdf");
     print::print_document(&open(&pages()), &PrintOptions { pages: vec![0], markups: true, sheet: Some(sheet), as_image: None }, &out).unwrap();
     let want = render(&Document::open(&out).unwrap(), 0, 1.0);
     assert!(differ(&render(&doc, 0, 1.0), &want) < 0.003);
@@ -199,12 +216,13 @@ fn resizing_respects_turned_pages_and_user_unit() {
 
 #[test]
 fn crops_and_sizes_save_incrementally_and_print_right() {
-    let src = tmp("src.pdf");
+    let tmp = Tmp::new("save");
+    let src = tmp.path("src.pdf");
     std::fs::write(&src, pages()).unwrap();
     let mut d = edit::open(Arc::new(Bytes::open(&src).unwrap()), None, Some(&src)).unwrap();
     d.apply(Op::Crop { boxes: vec![(1, [50.0, 50.0, 250.0, 350.0])] }).unwrap();
     d.apply(Op::Resize { pages: vec![2], size: [595.0, 842.0], fit: Fit::Centre }).unwrap();
-    let out = tmp("saved.pdf");
+    let out = tmp.path("saved.pdf");
     let r = d.save(&out, false, &SaveOptions { new_file: true, mode: edit::SaveMode::Incremental, ..Default::default() }).unwrap();
     assert_eq!(r.mode, "incremental");
     let original = std::fs::read(&src).unwrap();
@@ -216,14 +234,14 @@ fn crops_and_sizes_save_incrementally_and_print_right() {
     // the job's page is the crop.
     let saved = edit::open(Arc::new(Bytes::open(&out).unwrap()), None, Some(&out)).unwrap();
     assert_eq!(print::needs_rewrite(&saved), Some("cropped pages"));
-    let job = tmp("job.pdf");
+    let job = tmp.path("job.pdf");
     print::print_document(&saved, &PrintOptions::all(3), &job).unwrap();
     let j = Document::open(&job).unwrap();
     assert_eq!((j.page_size(1).unwrap().w, j.page_size(1).unwrap().h), (200.0, 300.0));
     // Removing the crop: back to the media box.
     let mut u = saved.clone();
     u.apply(Op::Uncrop { pages: vec![1] }).unwrap();
-    let plain = tmp("uncropped.pdf");
+    let plain = tmp.path("uncropped.pdf");
     u.save(&plain, false, &SaveOptions { new_file: true, mode: edit::SaveMode::Incremental, ..Default::default() }).unwrap();
     qpdf(&plain);
     let p = edit::open(Arc::new(Bytes::open(&plain).unwrap()), None, Some(&plain)).unwrap();
