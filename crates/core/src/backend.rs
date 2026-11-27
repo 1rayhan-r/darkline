@@ -55,6 +55,16 @@ pub struct PageContent {
     pub paths: usize,
 }
 
+/// Objects that replace or add to a document's own: an edit, shown without writing the file.
+/// `data` holds them as `N G obj ... endobj`, one after another and unencrypted; `objects`
+/// gives each one's number, generation and offset in `data`. `reader-ops` makes them
+/// (`EditDoc::overlay`); a changed catalog (a new page list) is one of them.
+#[derive(Clone, Debug, Default)]
+pub struct Overlay {
+    pub data: Vec<u8>,
+    pub objects: Vec<(u32, u16, usize)>,
+}
+
 /// The document model half of an engine.
 pub trait Backend: Send + Sync {
     /// A short engine name (`"hayro"`).
@@ -88,6 +98,11 @@ pub trait Backend: Send + Sync {
     /// The page's display list at `scale`, for a rasteriser outside the core
     /// (`crate::display`). `None` when the engine has none or the page can't be recorded.
     fn display_list(&self, _page: usize, _scale: f32, _opts: crate::display::ListOptions) -> Option<crate::display::PageList> {
+        None
+    }
+    /// This document with `overlay`'s objects in place of (or beside) its own, sharing the
+    /// file's bytes and parsed structure. `None` when the engine can't.
+    fn with_overlay(&self, _overlay: Overlay) -> Option<Result<Box<dyn Backend>>> {
         None
     }
 }

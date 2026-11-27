@@ -68,6 +68,14 @@ impl Pdf {
         })
     }
 
+    /// This document with `overlay`'s objects in place of (or beside) the file's: an edit,
+    /// shown without writing the file. The bytes and parsed cross-reference data are shared.
+    pub fn with_overlay(&self, overlay: crate::xref::Overlay) -> Result<Self, LoadPdfError> {
+        let xref = Arc::new(self.xref.with_overlay(overlay).ok_or(LoadPdfError::Invalid)?);
+        let pages = CachedPages::new(xref.clone()).ok_or(LoadPdfError::Invalid)?;
+        Ok(Self { xref, header_version: self.header_version, pages, data: self.data.clone() })
+    }
+
     /// Return the number of objects present in the PDF file.
     pub fn len(&self) -> usize {
         self.xref.len()

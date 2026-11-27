@@ -23,7 +23,11 @@
   reference: open 10.9 → 5.1 ms with the lazy tree).
 - `Page::detached` copies a page without its cached decoded content stream: text extraction
   interprets the copy, so a pass over every page (search, `text`) doesn't keep all of them
-  (the 17,150-page Arm manual held ~700 MB of decoded streams after one search). Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
+  (the 17,150-page Arm manual held ~700 MB of decoded streams after one search).
+- `Pdf::with_overlay` (`xref::Overlay`): the same file with some objects replaced or added from
+  a separate buffer (an edit shown without writing the file, `Document::with_overlay`). The
+  file's bytes, xref map and decoded object streams are shared; overlay objects are read
+  unencrypted; the catalog is read again for the page tree. Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
 
