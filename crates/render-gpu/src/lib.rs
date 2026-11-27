@@ -29,6 +29,18 @@ use std::sync::Arc;
 
 pub use wgpu;
 
+/// Load a pipeline cache saved by an earlier run (`bytes`, possibly stale or damaged: the
+/// device then compiles from source), or start an empty one. `None` when the device has no
+/// pipeline caches.
+pub fn pipeline_cache(device: &wgpu::Device, bytes: Option<&[u8]>) -> Option<wgpu::PipelineCache> {
+    if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
+        return None;
+    }
+    // SAFETY: the bytes come from `PipelineCache::get_data` of an earlier run; wgpu requires
+    // they not be forged, and `fallback: true` makes the device ignore data it can't use.
+    Some(unsafe { device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor { label: Some("reader-render-gpu"), data: bytes, fallback: true }) })
+}
+
 /// A wgpu device and queue, from the host or made here.
 #[derive(Clone)]
 pub struct Gpu {
@@ -230,9 +242,22 @@ const RETRIES: usize = 12;
 
 impl Renderer {
     pub fn new(device: &wgpu::Device) -> Result<Self> {
+        Self::with_cache(device, None)
+    }
+
+    /// [`Renderer::new`], compiling the pipelines on several threads and through `cache` (a
+    /// `wgpu::PipelineCache` loaded from an earlier run's [`PipelineCache::get_data`]; pass
+    /// `None` when the device lacks `Features::PIPELINE_CACHE`). With a valid cache this takes
+    /// milliseconds instead of a second or more.
+    pub fn with_cache(device: &wgpu::Device, cache: Option<wgpu::PipelineCache>) -> Result<Self> {
         let vello = vello::Renderer::new(
             device,
-            vello::RendererOptions { antialiasing_support: vello::AaSupport::area_only(), ..Default::default() },
+            vello::RendererOptions {
+                antialiasing_support: vello::AaSupport::area_only(),
+                num_init_threads: None,
+                pipeline_cache: cache,
+                ..Default::default()
+            },
         )
         .map_err(|e| Error::new(ErrorKind::Render, format!("GPU renderer: {e}")))?;
         // The largest element is 24 bytes (a line); stay inside one binding.

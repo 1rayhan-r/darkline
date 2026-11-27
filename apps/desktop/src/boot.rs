@@ -129,7 +129,15 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
         let anchor: Vec<usize> = restore.map(|r| r.page).into_iter().collect();
         let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
         let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, viewport, scale);
-        renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
+        // With the GPU on, previews only: the GPU draws the pages (CPU tiles come later only if
+        // its pipelines aren't ready); record their display lists meanwhile.
+        if crate::gpu::enabled() {
+            let plan = crate::tiles::plan_with(doc, &layout, scroll, viewport, scale, &|_| true);
+            renderer.want(plan.jobs);
+            crate::gpu::prerecord(doc, plan.vis, layout.zoom * scale);
+        } else {
+            renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
+        }
         crate::launch::mark("doc.prerender.queued");
     }
     let _ = tx.send(Opened::Doc { tab: id, result: result.map_err(|e| e.to_string()), ms });
