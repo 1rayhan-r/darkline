@@ -145,22 +145,30 @@ fn over_budget_documents_stream_with_the_same_hits() {
     assert!(doc.text_index_stats().bytes <= 50 << 10);
 }
 
+/// Cancelling stops the search at once: no worker starts another page, so at most the page each
+/// worker is on finishes (a page of this book takes 0.5 ms to extract, 8.5 ms at most). Counted
+/// in pages finished after the cancel rather than milliseconds, which a loaded machine stretches.
 #[test]
-fn cancel_stops_within_milliseconds() {
+fn cancel_stops_after_the_pages_in_flight() {
     let Some(doc) = open("pdf_reference_1-7.pdf") else { return };
+    let workers = 8;
     let cancel = CancelToken::new();
-    let c = cancel.clone();
-    let h = std::thread::spawn(move || {
-        let r = doc.find(&req("zzzzqqqq", SearchOptions::default()), &c, |_| true);
-        (Instant::now(), r)
-    });
-    std::thread::sleep(Duration::from_millis(15));
-    let t = Instant::now();
+    let (d, c) = (doc.clone(), cancel.clone());
+    let h = std::thread::spawn(move || d.find(&FindRequest { threads: workers, ..req("zzzzqqqq", SearchOptions::default()) }, &c, |_| true));
+    // Cancel once the search is under way, however fast or loaded the machine is.
+    let started = Instant::now();
+    while doc.text_index_stats().pages_indexed < 32 {
+        assert!(started.elapsed() < Duration::from_secs(60), "the search never got going");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     cancel.cancel();
-    let (end, r) = h.join().unwrap();
-    assert!(r.is_err(), "cancelled");
-    let took = end.saturating_duration_since(t);
-    assert!(took < Duration::from_millis(100), "{took:?}");
+    // Pages a worker finishes from here on: each was being extracted when the cancel came.
+    let at_cancel = doc.text_index_stats().pages_indexed;
+    assert!(h.join().unwrap().is_err(), "cancelled");
+    let stats = doc.text_index_stats();
+    assert!(!stats.full && stats.pages_indexed < doc.page_count(), "the search ended before the cancel");
+    let after = stats.pages_indexed - at_cancel;
+    assert!(after <= workers, "{after} pages finished after the cancel, with {workers} workers");
 }
 
 #[test]
