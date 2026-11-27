@@ -9,9 +9,8 @@ use crate::out::{Fail, par_map};
 use crate::write::{WriteOpts, WriteReport, report};
 use clap::Args;
 use reader_core::{Rect, SearchOptions};
-use reader_ops::edit::{self, RedactImage};
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Mutex;
+use reader_ops::edit;
+use std::collections::BTreeMap;
 
 #[derive(Args, Debug)]
 pub struct RedactArgs {
@@ -50,11 +49,6 @@ fn parse_area(s: &str, n: usize) -> Result<(usize, [f64; 4]), Fail> {
         (&[p], &[x, y, w, h]) if w > 0.0 && h > 0.0 => Ok((p, [x, y, x + w, y + h])),
         _ => Err(bad()),
     }
-}
-
-fn inside(areas: &[[f64; 4]], r: &Rect) -> bool {
-    let c = r.center();
-    areas.iter().any(|a| (c.x as f64) >= a[0] && (c.x as f64) <= a[2] && (c.y as f64) >= a[1] && (c.y as f64) <= a[3])
 }
 
 pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
@@ -100,35 +94,6 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         }
     }
     let areas: Vec<(usize, Vec<[f64; 4]>)> = areas.into_iter().collect();
-    // Images drawn under an area: their pixels get painted over.
-    let mut images = Vec::new();
-    if !areas.is_empty() {
-        let insp = input.inspector()?;
-        let none = Mutex::new(HashSet::new());
-        let mut wanted: BTreeMap<String, [[f64; 2]; 4]> = BTreeMap::new();
-        for (p, rects) in &areas {
-            for pl in insp.page_images(*p, None, &none)?.placements {
-                let b = pl.bbox.map(|v| v as f64);
-                if rects.iter().any(|r| b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]) && !pl.image.starts_with("inline") {
-                    wanted.insert(pl.image.clone(), pl.quad.map(|q| [q[0] as f64, q[1] as f64]));
-                }
-            }
-        }
-        if !wanted.is_empty() {
-            let all: Vec<usize> = areas.iter().map(|(p, _)| *p).collect();
-            let skip_set: HashSet<String> = HashSet::new();
-            let skip = Mutex::new(skip_set);
-            for p in all {
-                let r = insp.page_images(p, Some(reader_ops::inspect::ExtractMode::Decoded), &skip)?;
-                for (id, px) in r.pixels {
-                    let (Some(quad), reader_ops::inspect::PixelData::Raw { width, height, channels, data }) = (wanted.get(&id), px) else { continue };
-                    let Some((on, og)) = id.split_once(' ') else { continue };
-                    let (Ok(on), Ok(og)) = (on.parse::<u32>(), og.parse::<u16>()) else { continue };
-                    images.push(RedactImage { image: reader_ops::pdf::Ref { src: 0, num: on, gn: og }, width, height, channels, data, quad: *quad });
-                }
-            }
-        }
-    }
     let mut doc = open(&input, a.password.as_deref())?;
     let fill = if a.fill.eq_ignore_ascii_case("none") {
         None
@@ -136,6 +101,8 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         let c = crate::cmd::render::parse_color(&a.fill)?;
         Some([c[0] as f64 / 255.0, c[1] as f64 / 255.0, c[2] as f64 / 255.0])
     };
+    // Images drawn under an area: their pixels get painted over.
+    let images = edit::redact::images_under(&doc, &areas).map_err(Fail::from)?;
     let rep = match doc.apply(edit::Op::Redact { areas: areas.clone(), images, fill }).map_err(Fail::from)? {
         edit::OpResult::Redacted(r) => r,
         _ => Default::default(),
@@ -153,19 +120,7 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     let pages = written.pages;
     // Proof: no character of the result has its centre in an area, and the searches find nothing.
     let check = reader_core::Document::open(&tmp).map_err(Fail::from)?;
-    let mut leftover = 0usize;
-    let mut left_text = String::new();
-    for (p, rects) in &areas {
-        let tp = check.text_page(*p)?;
-        for c in tp.chars.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()) {
-            if inside(rects, &c.quad.bbox()) {
-                leftover += 1;
-                if left_text.len() < 80 {
-                    left_text.push(c.c);
-                }
-            }
-        }
-    }
+    let (leftover, left_text) = edit::redact::leftover(&check, &areas).map_err(Fail::from)?;
     let mut remaining = 0usize;
     let searched = if a.text.is_empty() && regexes.is_empty() { vec![] } else { parse_pages(&a.pages, check.page_count(), false)? };
     for p in searched {

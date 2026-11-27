@@ -198,6 +198,12 @@ impl EditDoc {
         Ok(())
     }
 
+    /// Drop what could be redone (an operation taken back for good, as a redaction that didn't
+    /// pass its check).
+    pub fn forget_redo(&mut self) {
+        self.redo.clear();
+    }
+
     pub fn history(&self) -> &[Op] {
         &self.history
     }
