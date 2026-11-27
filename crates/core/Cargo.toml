@@ -25,3 +25,8 @@ memmap2 = "0.9"
 self_cell = "1"
 unicode-normalization = "0.1"
 serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+# PDFium as a test oracle only (tests/oracle_pdfium.rs, opt-in via READER_PDFIUM_LIB); never
+# linked into the product.
+pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe"] }
