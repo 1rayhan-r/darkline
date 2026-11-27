@@ -367,6 +367,30 @@ fn nest(flat: Vec<(usize, OutlineItem)>) -> Vec<OutlineItem> {
     root
 }
 
+/// A title for a bookmark of the view from `top` of page `page` (page space), `height` tall:
+/// the first line in it set larger or bolder than the page's text, as a heading is.
+pub fn heading_near(doc: &crate::Document, page: usize, top: f32, height: f32) -> Option<String> {
+    let glyphs = doc.backend().content_styled(page).ok()?.glyphs;
+    let lines = lines_of(page, &glyphs);
+    let mut by_size: std::collections::HashMap<i32, usize> = std::collections::HashMap::new();
+    for l in &lines {
+        *by_size.entry((l.size * 2.0).round() as i32).or_default() += l.chars;
+    }
+    let body = by_size.iter().max_by_key(|(_, n)| **n).map(|(s, _)| *s as f32 / 2.0)?;
+    let body_ink = median(lines.iter().filter(|l| (l.size - body).abs() < 0.6 && l.ink > 0.0 && l.weight < 600).map(|l| l.ink).collect());
+    lines
+        .iter()
+        .filter(|l| l.bottom >= top - 2.0 && l.top <= top + height)
+        .filter(|l| {
+            let t = l.text.trim();
+            let n = t.chars().count();
+            (2..=120).contains(&n) && t.split_whitespace().count() <= 16 && t.chars().any(|c| c.is_alphabetic()) && !t.ends_with(['.', ',', ';'])
+        })
+        .filter(|l| l.size >= body * 1.15 || (l.bold(body_ink) && (l.size - body).abs() < 0.6 && numbering(l.text.trim()).is_some()) || (l.bold(body_ink) && l.size > body))
+        .min_by(|a, b| a.top.total_cmp(&b.top))
+        .map(|l| l.text.trim().to_string())
+}
+
 /// The text of a heading's marked content on its page, and where it starts.
 fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Option<(String, f32)> {
     let mine: Vec<&crate::backend::RawGlyph> = glyphs.iter().filter(|g| g.mcid.is_some_and(|m| mcids.contains(&m)) && !g.invisible).collect();

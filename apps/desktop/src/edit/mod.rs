@@ -3,6 +3,7 @@
 //! the tab shows them through a preview, the original document with the edits' objects in place
 //! (`Document::with_overlay`), so nothing is written until the user saves.
 
+pub mod bookmarks;
 pub mod document;
 pub mod forms;
 pub mod markup;
@@ -106,12 +107,14 @@ pub struct Edit {
     pub te: text_edit::State,
     /// Added images: the picked one, and files dragged over a page.
     pub pi: picture::State,
+    /// The outline being edited: the picked row, a rename, a drag, a generated outline.
+    pub ol: bookmarks::State,
 }
 
 /// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view
 /// changed.
 pub fn poll(s: &mut App) -> bool {
-    document::poll(s) | stamps::poll(s)
+    document::poll(s) | stamps::poll(s) | bookmarks::poll(s)
 }
 
 /// The document dialogs, over everything else.
@@ -122,9 +125,9 @@ pub fn dialogs(s: &App, k: &Kit, layer: &mut Vec<El>) {
 
 // ---- The sidebar ----
 
-/// Whether the sidebar shows the outline (the document has one and it was picked).
+/// Whether the sidebar shows the outline (picked; empty, it offers to add or generate one).
 pub fn shows_outline(s: &App) -> bool {
-    s.edit.panel == Panel::Outline && s.tab().is_some_and(|t| !t.outline.is_empty())
+    s.edit.panel == Panel::Outline && s.tab().is_some_and(|t| t.doc.is_some())
 }
 
 pub fn toggle_sidebar(s: &mut App) {
@@ -140,12 +143,11 @@ pub fn show_panel(s: &mut App, panel: Panel) {
     crate::tiles::sync(s);
 }
 
-/// The sidebar's column: the Pages and Outline switch (when the document has an outline, in a
-/// row level with the frame's toolbar) over the pages, or over `outline`.
+/// The sidebar's column: the Pages and Outline switch (in a row level with the frame's
+/// toolbar) over the pages, or over `outline`.
 pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
-    let has_outline = s.tab().is_some_and(|t| !t.outline.is_empty());
     let mut side = col().key("sidebar").w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0);
-    if has_outline {
+    {
         let pick = SegmentedControl::new(&["Pages", "Outline"], Some(outline.is_some() as usize))
             .width(Some(crate::chrome::SIDEBAR_W - 16.0))
             .label("Sidebar")
@@ -347,10 +349,11 @@ fn show(s: &mut App, i: usize) {
     }
     tab.apply_scroll(viewport, scale);
     let query = tab.search.query.clone();
-    let outline = tab.edit.editor.as_ref().is_some_and(|e| e.doc.source_count() > 1 || e.doc.history().iter().any(|o| matches!(o, Op::SetPages { .. })));
-    if outline {
-        tab.outline = crate::app::outline_rows(&doc.outline());
-    }
+    // The outline follows page edits and its own (`Op::SetOutline`), and their undoing.
+    tab.outline = crate::app::outline_rows(&doc.outline());
+    let rows = tab.outline.len();
+    s.edit.ol.selected = s.edit.ol.selected.filter(|i| *i < rows);
+    s.edit.ol.renaming = s.edit.ol.renaming.filter(|i| *i < rows);
     if let Some(old) = old {
         let (o, n) = (old.id(), doc.id());
         s.renderer.replace_doc(o, n, &pairs);

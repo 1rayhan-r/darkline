@@ -93,6 +93,10 @@ fn an_untagged_document_gives_its_larger_and_numbered_lines() {
         pages.push(c);
     }
     let doc = Document::from_bytes(pdf(&pages, &[], ""), None).unwrap();
+    // A bookmark's title: the heading in view, past the running head.
+    assert_eq!(reader_core::outline::heading_near(&doc, 2, 0.0, 400.0).as_deref(), Some("2 Methods"));
+    assert_eq!(reader_core::outline::heading_near(&doc, 2, 100.0, 400.0).as_deref(), Some("2.1 Data"));
+    assert_eq!(reader_core::outline::heading_near(&doc, 1, 300.0, 100.0), None);
     let g = doc.generate_outline(&CancelToken::new()).unwrap();
     assert_eq!(g.source, OutlineSource::Text);
     assert_eq!(

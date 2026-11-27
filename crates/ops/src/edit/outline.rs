@@ -179,6 +179,129 @@ fn round(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
+// ---- Changing a tree by its rows (the sidebar's flat list, depth-first) ----
+
+/// Where row \`flat\` is: child indices from the top.
+pub fn path(items: &[Entry], flat: usize) -> Option<Vec<usize>> {
+    fn walk(items: &[Entry], left: &mut usize, at: &mut Vec<usize>) -> bool {
+        for (i, e) in items.iter().enumerate() {
+            at.push(i);
+            if *left == 0 {
+                return true;
+            }
+            *left -= 1;
+            if walk(&e.children, left, at) {
+                return true;
+            }
+            at.pop();
+        }
+        false
+    }
+    let (mut left, mut at) = (flat, Vec::new());
+    walk(items, &mut left, &mut at).then_some(at)
+}
+
+/// The entry at a path.
+pub fn at_mut<'a>(items: &'a mut [Entry], path: &[usize]) -> Option<&'a mut Entry> {
+    let (first, rest) = path.split_first()?;
+    let e = items.get_mut(*first)?;
+    if rest.is_empty() { Some(e) } else { at_mut(&mut e.children, rest) }
+}
+
+/// The list a path's entry is in.
+fn siblings_mut<'a>(items: &'a mut Vec<Entry>, path: &[usize]) -> Option<&'a mut Vec<Entry>> {
+    match path.split_last()?.1 {
+        [] => Some(items),
+        parent => at_mut(items, parent).map(|p| &mut p.children),
+    }
+}
+
+/// Take row \`flat\` out, with its children.
+pub fn remove(items: &mut Vec<Entry>, flat: usize) -> Option<Entry> {
+    let p = path(items, flat)?;
+    let list = siblings_mut(items, &p)?;
+    Some(list.remove(*p.last()?))
+}
+
+/// Put \`e\` where row \`flat\` is now (at the end for \`flat\` past the last), nested by its
+/// neighbours: the first child of the row above when the row below is that row's child, else
+/// that row's next sibling.
+pub fn insert(items: &mut Vec<Entry>, flat: usize, e: Entry) {
+    let flat = flat.min(flatten(items).len());
+    let above = flat.checked_sub(1).and_then(|f| path(items, f));
+    let below = path(items, flat);
+    match (above, below) {
+        (Some(a), Some(b)) if b.len() > a.len() => {
+            if let Some(parent) = at_mut(items, &a) {
+                parent.children.insert(0, e);
+            }
+        }
+        (Some(a), _) => {
+            let i = *a.last().unwrap();
+            if let Some(list) = siblings_mut(items, &a) {
+                list.insert(i + 1, e);
+            }
+        }
+        (None, _) => items.insert(0, e),
+    }
+}
+
+/// Rows under row \`flat\` (its children's rows, all the way down).
+fn rows_under(e: &Entry) -> usize {
+    e.children.iter().map(|c| 1 + rows_under(c)).sum()
+}
+
+/// A drag's drop: row \`from\` (with its children) lands where row \`to\` was, below it when
+/// moving down. False when it would land inside itself.
+pub fn move_row(items: &mut Vec<Entry>, from: usize, to: usize) -> bool {
+    let Some(p) = path(items, from) else { return false };
+    let Some(e) = at_mut(items, &p) else { return false };
+    let k = 1 + rows_under(e);
+    if to >= from && to < from + k {
+        return false;
+    }
+    let Some(e) = remove(items, from) else { return false };
+    let at = if to > from { to + 1 - k } else { to };
+    insert(items, at, e);
+    true
+}
+
+/// Row \`flat\` becomes the last child of the entry above it at its level. False at the top of
+/// its list.
+pub fn indent(items: &mut Vec<Entry>, flat: usize) -> bool {
+    let Some(p) = path(items, flat) else { return false };
+    let i = *p.last().unwrap();
+    if i == 0 {
+        return false;
+    }
+    let Some(list) = siblings_mut(items, &p) else { return false };
+    let e = list.remove(i);
+    let prev = &mut list[i - 1];
+    // Its new parent shows it.
+    prev.open = prev.open || prev.children.is_empty();
+    prev.children.push(e);
+    true
+}
+
+/// Row \`flat\` moves out a level, after its parent; the entries after it at its level become its
+/// children, so the rows keep their order. False at the top level.
+pub fn outdent(items: &mut Vec<Entry>, flat: usize) -> bool {
+    let Some(p) = path(items, flat) else { return false };
+    if p.len() < 2 {
+        return false;
+    }
+    let (i, parent) = (p[p.len() - 1], &p[..p.len() - 1]);
+    let Some(par) = at_mut(items, parent) else { return false };
+    let after = par.children.split_off(i + 1);
+    let mut e = par.children.remove(i);
+    e.open = e.open || (e.children.is_empty() && !after.is_empty());
+    e.children.extend(after);
+    let pi = parent[parent.len() - 1];
+    let Some(list) = siblings_mut(items, parent) else { return false };
+    list.insert(pi + 1, e);
+    true
+}
+
 /// The visible entries under these (open ones show their children).
 fn visible(items: &[Entry]) -> i64 {
     items.iter().map(|e| 1 + if e.open { visible(&e.children) } else { 0 }).sum()

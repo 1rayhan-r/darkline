@@ -6,6 +6,7 @@
 //! a tool id and icon can also stand in the tools row (`tools.rs`).
 
 use crate::app::App;
+use crate::edit::bookmarks;
 use crate::tab::Fit;
 use rune::{Icon, MenuItem, PopupItem, PopupMenu, Tx};
 use rune_theme_opencode::icons as ic;
@@ -30,7 +31,7 @@ pub struct Entry {
 }
 
 /// The menus in the order the pop-up shows them.
-const MENUS: [&str; 4] = ["File", "Edit", "View", "Window"];
+const MENUS: [&str; 5] = ["File", "Edit", "View", "Bookmarks", "Window"];
 
 fn item(menu: &'static str, title: &'static str, keys: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
     Entry { keys: Some(keys), ..plain(menu, title, action) }
@@ -72,6 +73,10 @@ impl Entry {
         {
             action(s, tx);
         }
+    }
+    /// Runs only when `f` says it can.
+    fn when(self, f: fn(&App) -> bool) -> Self {
+        Self { enabled: Some(f), ..self }
     }
     fn after_standard(self) -> Self {
         Self { after_standard: true, ..self }
@@ -157,6 +162,21 @@ fn table() -> Vec<Entry> {
         item("View", "Markup", "mod+shift+a", |s, _| crate::edit::markup::toggle(s)),
         item("View", "Tools", "mod+alt+t", |s, _| crate::tools::toggle(s)),
         plain("View", "Customize Toolbar…", |s, _| crate::tools::customize(s)),
+        item("Bookmarks", "Add Bookmark", "mod+d", |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
+        plain("Bookmarks", "Rename Bookmark", |s, _| {
+            if let Some(i) = bookmarks::target(s) {
+                bookmarks::rename(s, i);
+            }
+        })
+        .when(bookmarks::has_bookmark),
+        plain("Bookmarks", "Delete Bookmark", |s, _| bookmarks::delete(s)).when(bookmarks::has_bookmark),
+        plain("Bookmarks", "Set Bookmark to Current View", |s, _| bookmarks::retarget(s)).when(bookmarks::has_bookmark),
+        separator("Bookmarks"),
+        plain("Bookmarks", "Indent Bookmark", |s, _| bookmarks::indent(s)).when(bookmarks::has_bookmark),
+        plain("Bookmarks", "Outdent Bookmark", |s, _| bookmarks::outdent(s)).when(bookmarks::has_bookmark),
+        separator("Bookmarks"),
+        plain("Bookmarks", "Generate Outline", |s, _| bookmarks::generate(s)).tool("outline-generate", &ic::OUTLINE_LIST_CHANGELOG),
+        plain("Bookmarks", "Use Generated Outline", |s, _| bookmarks::accept(s)).when(|s| bookmarks::preview(s).is_some()),
         separator("Window"),
         item("Window", "Show Next Tab", "ctrl+tab", |s, _| step_tab(s, 1)),
         item("Window", "Show Previous Tab", "ctrl+shift+tab", |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),

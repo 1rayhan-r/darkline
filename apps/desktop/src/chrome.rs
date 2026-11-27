@@ -471,32 +471,84 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     if !crate::edit::shows_outline(s) {
         return Some(crate::edit::sidebar(s, k, dark, None));
     }
-    let current = tab.vis.current;
-    let here = tab.outline.iter().rposition(|o| o.page.is_some_and(|p| p <= current));
-    let list = Sidebar::new()
-        .label("Outline")
-        .virtual_rows(
-            tab.outline.len(),
-            |_: &App, i| format!("o{i}").into(),
-            move |s: &App, i| {
-                let Some(item) = s.tab().and_then(|t| t.outline.get(i)) else { return el() };
-                let (page, top) = (item.page, item.top);
-                let mut r = SidebarRow::new(item.title.clone())
-                    .depth(item.depth.min(u8::MAX as usize) as u8)
-                    .selected(here == Some(i))
-                    .on_select(move |s: &mut App, _tx: &mut Tx| {
-                        if let Some(p) = page {
-                            s.go_to_page(p, top);
-                        }
-                    });
-                if let Some(p) = page {
-                    r = r.detail((p + 1).to_string());
+    use crate::edit::bookmarks;
+    // A generated outline under review stands in for the document's until it's used or dropped.
+    let preview = bookmarks::preview(s);
+    let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.outline.len()), |p| p.rows.len()) };
+    let mut list = Sidebar::new().label("Outline").virtual_rows(
+        rows(s),
+        |_: &App, i| format!("o{i}").into(),
+        move |s: &App, i| {
+            let Some(tab) = s.tab() else { return el() };
+            let reviewing = bookmarks::preview(s);
+            let Some(item) = reviewing.map_or(tab.outline.get(i), |p| p.rows.get(i)) else { return el() };
+            let (page, top) = (item.page, item.top);
+            let picked = if reviewing.is_some() { None } else { bookmarks::target(s) };
+            let mut r = SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).selected(picked == Some(i)).on_select(move |s: &mut App, _tx: &mut Tx| {
+                if bookmarks::preview(s).is_none() {
+                    s.edit.ol.selected = Some(i);
                 }
-                r.build(kit(dark)).key(format!("o{i}"))
-            },
-        )
-        .build(k);
-    Some(crate::edit::sidebar(s, k, dark, Some(col().key("outline").w_full().grow(1.0).min_h(0.0).child(list))))
+                if let Some(p) = page {
+                    s.go_to_page(p, top);
+                }
+            });
+            if let Some(p) = page {
+                r = r.detail((p + 1).to_string());
+            }
+            if reviewing.is_none() {
+                if s.edit.ol.renaming == Some(i) {
+                    r = r.renaming(&s.edit.ol.name, |s: &mut App| &mut s.edit.ol.name, |s: &mut App, _: &mut Tx| bookmarks::rename_commit(s), |s: &mut App, _: &mut Tx| bookmarks::rename_cancel(s));
+                } else {
+                    r = r
+                        .on_double_click(move |s: &mut App, _: &mut Tx| bookmarks::rename(s, i))
+                        .reorder(&s.edit.ol.reorder, i, tab.outline.len(), |s: &mut App| &mut s.edit.ol.reorder, bookmarks::drop_row);
+                }
+            }
+            r.build(kit(dark)).key(format!("o{i}"))
+        },
+    );
+    let c = &k.c;
+    let note = |words: String| text(words).font(k.ty.small).color(c.text_muted).wrap().w_full();
+    if let Some(p) = preview {
+        let from = match p.source {
+            reader_core::outline::OutlineSource::Tagged => "the document's tagged headings",
+            reader_core::outline::OutlineSource::Text => "lines that look like headings",
+        };
+        let actions = row()
+            .key("outline-review")
+            .w_full()
+            .gap(6.0)
+            .child(Button::new("Use").on_press(bookmarks::accept).build(k).key("outline-use"))
+            .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel"));
+        let what = if tab.outline.is_empty() { "" } else { " It replaces the outline the document has." };
+        list = list.header(note(format!("{} entries made from {from}.{what}", p.rows.len())).key("outline-made")).header(actions);
+    } else {
+        let add = IconButton::new(&ic::PLUS)
+            .variant(IconButtonVariant::GhostMuted)
+            .help("Add Bookmark")
+            .shortcut(shortcut("D"))
+            .on_press(bookmarks::add)
+            .build(k)
+            .key("outline-add");
+        let generate = IconButton::new(&ic::OUTLINE_LIST_CHANGELOG)
+            .variant(IconButtonVariant::GhostMuted)
+            .help("Generate Outline")
+            .disabled(bookmarks::generating(s))
+            .on_press(bookmarks::generate)
+            .build(k)
+            .key("outline-generate");
+        list = list.header(row().key("outline-tools").w_full().center_y().child(text("Outline").font(k.ty.text_xsmall_medium).color(c.text_muted).grow(1.0)).child(generate).child(add));
+        if bookmarks::generating(s) {
+            list = list.header(note("Looking for headings…".into()).key("outline-busy"));
+        } else if tab.outline.is_empty() {
+            list = list.header(note(format!("No bookmarks. Add one for the page in view ({}), or generate an outline from the headings.", shortcut("D"))).key("outline-empty"));
+        }
+    }
+    let mut panel = col().key("outline").w_full().grow(1.0).min_h(0.0).on_key(bookmarks::on_key);
+    if let Some(e) = &s.edit.error {
+        panel = panel.child(note(e.clone()).px(12.0).py(6.0).key("edit-error"));
+    }
+    Some(crate::edit::sidebar(s, k, dark, Some(panel.child(list.build(k)))))
 }
 
 /// The frame: the raised panel the toolbar and pages sit in, ringed in the accent while a PDF

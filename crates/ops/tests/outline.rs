@@ -6,7 +6,7 @@
 
 use reader_core::{Document, OutlineItem};
 use reader_ops::Bytes;
-use reader_ops::edit::outline::{self, Entry, Target, View};
+use reader_ops::edit::outline::{self, Entry, Target, View, indent, insert, move_row, outdent, remove};
 use reader_ops::edit::{self, EditDoc, Op, Pick, SaveMode, SaveOptions};
 use reader_ops::pdf::{Obj, Ref};
 use std::sync::Arc;
@@ -337,4 +337,57 @@ fn pdfium_reads(bytes: &[u8], ours: &[(usize, String, Option<usize>, Option<i32>
     let ours: Vec<(usize, String, Option<usize>)> = ours.iter().map(|(d, t, p, _)| (*d, t.clone(), *p)).collect();
     assert_eq!(theirs, ours, "PDFium's reading");
     eprintln!("PDFium reads the outline as written: {} entries", theirs.len());
+}
+/// A tree from \`"A(B C(D)) E"\`-like nesting, for the row operations.
+fn tree(spec: &[(usize, &str)]) -> Vec<Entry> {
+    let mut items: Vec<Entry> = Vec::new();
+    for (depth, title) in spec {
+        let mut list = &mut items;
+        for _ in 0..*depth {
+            list = &mut list.last_mut().unwrap().children;
+        }
+        list.push(entry(title, Target::None, false, vec![]));
+    }
+    items
+}
+
+#[test]
+fn rows_move_nest_and_unnest() {
+    let base = || tree(&[(0, "A"), (1, "B"), (1, "C"), (2, "D"), (0, "E")]);
+    let rows = |t: &[Entry]| titles(t).into_iter().map(|(d, t)| format!("{d}{t}")).collect::<Vec<_>>().join(" ");
+    assert_eq!(rows(&base()), "0A 1B 1C 2D 0E");
+    // Indent: under the entry above at its level; not the first of its list.
+    let mut t = base();
+    assert!(indent(&mut t, 2));
+    assert_eq!(rows(&t), "0A 1B 2C 3D 0E");
+    assert!(!indent(&mut base(), 1));
+    // Outdent: after its parent, the entries after it becoming its children.
+    let mut t = base();
+    assert!(outdent(&mut t, 1));
+    assert_eq!(rows(&t), "0A 0B 1C 2D 0E");
+    assert!(!outdent(&mut base(), 0));
+    // A drag down: C (with D) lands below E, beside it.
+    let mut t = base();
+    assert!(move_row(&mut t, 2, 4));
+    assert_eq!(rows(&t), "0A 1B 0E 0C 1D");
+    // A drag up between A and B: A's first child.
+    let mut t = base();
+    assert!(move_row(&mut t, 4, 1));
+    assert_eq!(rows(&t), "0A 1E 1B 1C 2D");
+    // To the top.
+    let mut t = base();
+    assert!(move_row(&mut t, 2, 0));
+    assert_eq!(rows(&t), "0C 1D 0A 1B 0E");
+    // Into itself: nothing.
+    let mut t = base();
+    assert!(!move_row(&mut t, 2, 3));
+    assert_eq!(rows(&t), rows(&base()));
+    // Insert by neighbours (after a section's last entry: beside it); remove with children.
+    let mut t = base();
+    insert(&mut t, 4, entry("N", Target::None, false, vec![]));
+    assert_eq!(rows(&t), "0A 1B 1C 2D 2N 0E");
+    insert(&mut t, 99, entry("Z", Target::None, false, vec![]));
+    assert_eq!(rows(&t), "0A 1B 1C 2D 2N 0E 0Z");
+    assert_eq!(remove(&mut t, 2).map(|e| e.title), Some("C".into()));
+    assert_eq!(rows(&t), "0A 1B 0E 0Z");
 }

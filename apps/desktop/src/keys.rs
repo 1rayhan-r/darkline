@@ -97,6 +97,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             'a' if e.mods.shift => crate::edit::markup::toggle(s),
             'a' => s.select_all(),
             'c' => s.copy(),
+            'd' => crate::edit::bookmarks::add(s),
             '=' | '+' => s.zoom_step(true),
             '-' => s.zoom_step(false),
             '0' if e.mods.alt => s.fit(Fit::Page),
