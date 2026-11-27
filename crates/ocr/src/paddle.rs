@@ -368,14 +368,22 @@ impl Engine for PaddleEngine {
         };
         let rec = self.pick_rec(rec, &options.languages);
 
+        // The classifier finds sideways pages well but confuses upright and
+        // upside-down for scripts it was not trained on (Arabic). Use it for
+        // 90/270 and to decide whether to check; settle 0 vs 180 by reading
+        // a sample of lines both ways.
         let mut turns = 0;
+        let mut verify = false;
         if options.detect_orientation && self.ori.is_some() {
             let (k, p) = self.page_rotation(image)?;
             if std::env::var_os("READER_OCR_TRACE").is_some() {
                 eprintln!("paddle: orientation {} deg (p={p:.2})", k * 90);
             }
             if k != 0 && p > 0.6 {
-                turns = (4 - k) % 4;
+                verify = true;
+                if k % 2 == 1 {
+                    turns = (4 - k) % 4;
+                }
             }
         }
         let rotated: Option<OwnedImage> = (turns != 0).then(|| image.to_owned().rotate(turns));
@@ -383,7 +391,23 @@ impl Engine for PaddleEngine {
 
         cancel.check()?;
         let t0 = std::time::Instant::now();
-        let boxes = detect(det, img, max_side, self.run_options())?;
+        let mut boxes = detect(det, img, max_side, self.run_options())?;
+        if verify && !boxes.is_empty() {
+            let mut idx: Vec<usize> = (0..boxes.len()).collect();
+            idx.sort_by(|&a, &b| boxes[b].0.length().partial_cmp(&boxes[a].0.length()).unwrap());
+            idx.truncate(8);
+            let sample: Vec<(Strip, f32)> = idx.iter().map(|&i| boxes[i].clone()).collect();
+            let flipped: Vec<(Strip, f32)> = sample.iter().map(|(s, sc)| (s.flipped(), *sc)).collect();
+            let conf = |ls: Vec<RawLine>| ls.iter().map(|l| l.confidence).sum::<f32>() / sample.len() as f32;
+            let a = conf(read_lines(rec, img, &sample, self.config.rec_batch, self.run_options(), cancel)?);
+            let b = conf(read_lines(rec, img, &flipped, self.config.rec_batch, self.run_options(), cancel)?);
+            if std::env::var_os("READER_OCR_TRACE").is_some() {
+                eprintln!("paddle: upright confidence {a:.2}, flipped {b:.2}");
+            }
+            if b > a + 0.05 {
+                boxes = boxes.into_iter().map(|(s, sc)| (s.flipped(), sc)).collect();
+            }
+        }
         let t1 = std::time::Instant::now();
         cancel.check()?;
         let mut lines = read_lines(rec, img, &boxes, self.config.rec_batch, self.run_options(), cancel)?;
@@ -474,6 +498,11 @@ impl Strip {
     /// The chord quad from the first rib to the last.
     pub fn quad(&self) -> Quad {
         self.sub(0.0, 1.0)
+    }
+
+    /// The same line read upside down (the page turned 180 degrees).
+    pub fn flipped(&self) -> Strip {
+        Strip::new(self.ribs.iter().rev().map(|(a, b)| (*b, *a)).collect())
     }
 
     pub fn map(&self, f: impl Fn(Point) -> Point) -> Strip {

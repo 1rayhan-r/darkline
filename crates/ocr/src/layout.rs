@@ -39,6 +39,7 @@ pub(crate) fn build_blocks(lines: Vec<Line>) -> Vec<Block> {
         .collect();
     let theta = median(angles).unwrap_or(0.0);
     let (c, s) = ((-theta).cos(), (-theta).sin());
+    let lines = merge_fragments(lines, c, s);
     let vertical = lines.iter().filter(|l| l.direction == Direction::Ttb).count() * 2 > lines.len();
     let rtl = lines.iter().filter(|l| l.direction == Direction::Rtl).count() * 2 > lines.len();
 
@@ -127,6 +128,69 @@ pub(crate) fn build_blocks(lines: Vec<Line>) -> Vec<Block> {
             Block { quad, direction, lines: block_lines }
         })
         .collect()
+}
+
+/// Join pieces of one visual line that an engine reported separately (wide
+/// justified gaps): same row, similar height, a gap narrower than a column
+/// gutter.
+fn merge_fragments(mut lines: Vec<Line>, c: f32, s: f32) -> Vec<Line> {
+    if lines.len() < 2 {
+        return lines;
+    }
+    let frame = |l: &Line| {
+        let cen = rotate(l.quad.center(), c, s);
+        let (len, th) = (l.quad.length(), l.quad.thickness());
+        (cen.x - len / 2.0, cen.x + len / 2.0, cen.y, th)
+    };
+    loop {
+        let mut merged = false;
+        let mut order: Vec<usize> = (0..lines.len()).collect();
+        order.sort_by(|&a, &b| frame(&lines[a]).0.partial_cmp(&frame(&lines[b]).0).unwrap());
+        'outer: for (k, &i) in order.iter().enumerate() {
+            if lines[i].direction == Direction::Ttb {
+                continue;
+            }
+            let (_, r0, y0, h0) = frame(&lines[i]);
+            for &j in &order[k + 1..] {
+                if lines[j].direction != lines[i].direction {
+                    continue;
+                }
+                let (l1, _, y1, h1) = frame(&lines[j]);
+                let h = h0.min(h1);
+                let gap = l1 - r0;
+                if (y0 - y1).abs() < 0.35 * h && h0.max(h1) / h.max(0.1) < 1.4 && gap > -0.3 * h && gap < 1.2 * h {
+                    let right = lines.remove(j.max(i));
+                    let left = lines.remove(j.min(i));
+                    let (first, second) = if left.direction == Direction::Rtl { (right, left) } else { (left, right) };
+                    lines.push(join_lines(first, second));
+                    merged = true;
+                    break 'outer;
+                }
+            }
+        }
+        if !merged {
+            return lines;
+        }
+    }
+}
+
+/// `a` then `b` in reading order (for RTL, `a` is the right-hand piece).
+fn join_lines(a: Line, b: Line) -> Line {
+    let rtl = a.direction == Direction::Rtl;
+    let off = a.text.chars().count() as u32 + 1;
+    let n = (a.text.chars().count() + b.text.chars().count()) as f32;
+    let conf = (a.confidence * a.text.chars().count() as f32 + b.confidence * b.text.chars().count() as f32) / n.max(1.0);
+    let quad = if rtl {
+        Quad([b.quad.0[0], a.quad.0[1], a.quad.0[2], b.quad.0[3]])
+    } else {
+        Quad([a.quad.0[0], b.quad.0[1], b.quad.0[2], a.quad.0[3]])
+    };
+    let mut words = a.words;
+    words.extend(b.words.into_iter().map(|mut w| {
+        w.range = [w.range[0] + off, w.range[1] + off];
+        w
+    }));
+    Line { text: format!("{} {}", a.text, b.text), quad, confidence: conf, direction: a.direction, hyphenated: false, words }
 }
 
 fn mark_hyphens(lines: &mut [Line]) {
