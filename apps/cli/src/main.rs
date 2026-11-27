@@ -1,85 +1,210 @@
 //! The command-line interface. Conventions (output, exit codes, schemas) are in docs/cli.md.
 
+mod batch;
 mod cmd;
+mod input;
+mod mcp;
+mod meta;
 mod out;
+mod write;
 
 use clap::{Args, Parser, Subcommand};
 use out::Fail;
-use reader_core::Document;
-use std::io::Read;
 use std::process::ExitCode;
 
-/// Read, render, search and extract from PDFs. Every command takes `--json` for stable,
-/// versioned output; errors exit non-zero with a machine-readable code.
+/// Read, inspect, render, search, extract and rewrite PDFs. Every command takes `--json` for
+/// stable, versioned output (`ossuary schema CMD`); errors exit non-zero with a machine-readable
+/// code and a hint. `ossuary commands --json` describes every command for tool discovery.
 #[derive(Parser)]
-#[command(version, about, long_about = None, propagate_version = true)]
-struct Cli {
+#[command(name = "ossuary", version, about, long_about = None, propagate_version = true, max_term_width = 110)]
+pub struct Cli {
+    #[command(flatten)]
+    pub global: Global,
     #[command(subcommand)]
-    command: Command,
+    pub command: Command,
 }
 
-/// Flags every command shares.
-#[derive(Args, Clone)]
-pub struct Common {
-    /// The PDF to read, or `-` for stdin.
-    pub file: String,
-    /// Pages to work on, 1-based: `1-5,9`, `3-`, `-2`, `last`, `all` (default).
-    #[arg(short, long, default_value = "all")]
-    pub pages: String,
-    /// Emit one JSON document (or JSON Lines where the command streams per page).
-    #[arg(long)]
+/// Flags every command takes, before or after its name.
+#[derive(Args, Clone, Debug, Default)]
+pub struct Global {
+    /// Machine output on stdout: JSON (one document per input, JSON Lines per page where a command streams pages).
+    #[arg(long, global = true)]
     pub json: bool,
-    /// Password for an encrypted document.
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
-    /// Worker threads for per-page work (0: one per core).
-    #[arg(long, default_value_t = 0)]
+    /// Print only results and errors: no notes or warnings on stderr.
+    #[arg(short, long, global = true)]
+    pub quiet: bool,
+    /// Worker threads for per-page and per-file work (0: one per core).
+    #[arg(long, global = true, default_value_t = 0, value_name = "N")]
     pub threads: usize,
 }
 
 #[derive(Subcommand)]
-enum Command {
-    /// Page count, page sizes, metadata, outline, and whether each page has text or is image-only.
+pub enum Command {
+    // Inspect
+    /// Page count, sizes, metadata, security, counts of fonts, images, annotations, fields, attachments, layers; per page what it is made of.
     Info(cmd::info::InfoArgs),
-    /// Extract text per page, plain or with line and word boxes.
+    /// The outline (bookmarks) as a tree, with target pages and actions.
+    Outline(cmd::inspect::OutlineArgs),
+    /// Links per page: area, target page or URI, and the text under the link.
+    Links(cmd::inspect::LinksArgs),
+    /// Annotations per page: type, area, contents, author, colour, quads, and the raw dictionary.
+    Annotations(cmd::inspect::AnnotationsArgs),
+    /// Form fields: name, type, value, options, flags, and where each widget sits.
+    Forms(cmd::inspect::FormsArgs),
+    /// Embedded files: list them, or extract them with --extract DIR.
+    Attachments(cmd::inspect::AttachmentsArgs),
+    /// Fonts: name, type, embedding, encoding, ToUnicode, and the pages using each.
+    Fonts(cmd::inspect::FontsArgs),
+    /// Images with placement boxes and effective DPI; --extract DIR saves them (original encoding or PNG).
+    Images(cmd::images::ImagesArgs),
+    /// Optional content groups (layers): name, default visibility, pages.
+    Layers(cmd::inspect::LayersArgs),
+    // Text
+    /// Text per page: plain, Markdown, JSON (lines and words with boxes) or hOCR; --layout keeps the page's columns.
     Text(cmd::text::TextArgs),
-    /// Render pages or a region to PNG at a scale, DPI or width.
-    Render(cmd::render::RenderArgs),
-    /// Find text; hits come with their page and highlight rectangles.
+    /// Words with boxes, per page.
+    Words(cmd::text::WordsArgs),
+    /// Characters with quads and font sizes, per page.
+    Chars(cmd::text::CharsArgs),
+    /// Find text in one PDF (literal or --regex); hits with page, context and highlight rectangles.
     Search(cmd::search::SearchArgs),
+    /// Search many PDFs at once (literal or regex), grep-style FILE:PAGE:LINE output.
+    Grep(cmd::search::GrepArgs),
     /// Recognise text in scanned pages and images: words with quads and confidence.
     Ocr(cmd::ocr::OcrArgs),
+    // Render
+    /// Render pages or a region to PNG or JPEG: scale, DPI or size, background, thumbnails, contact sheets.
+    Render(cmd::render::RenderArgs),
+    /// Visual diff of two PDFs: changed regions per page as boxes, and diff images.
+    Diff(cmd::diff::DiffArgs),
+    /// Text diff of two PDFs, page by page.
+    Textdiff(cmd::diff::TextdiffArgs),
+    // Transform
+    /// Split into several PDFs: every N pages, at given pages, or by ranges.
+    Split(cmd::edit::SplitArgs),
+    /// Join PDFs (or page ranges of them) into one.
+    Merge(cmd::edit::MergeArgs),
+    /// Select, reorder, delete, duplicate and rotate pages.
+    Pages(cmd::edit::PagesArgs),
+    /// Rotate pages by a multiple of 90 degrees.
+    Rotate(cmd::edit::RotateArgs),
+    /// Set the visible area of pages: a box, margins, or the content's bounds (--auto).
+    Crop(cmd::edit::CropArgs),
+    /// Make the file smaller: recompress streams and images, drop duplicates and unused objects; reports savings.
+    Compress(cmd::edit::CompressArgs),
+    /// Rewrite for fast web view (linearized), with compression.
+    Optimize(cmd::edit::OptimizeArgs),
+    /// Remove encryption (needs the password).
+    Decrypt(cmd::edit::DecryptArgs),
+    /// Encrypt with AES-256 (or AES-128), with a user and owner password and permissions.
+    Encrypt(cmd::edit::EncryptArgs),
+    /// Read or change document metadata (title, author, dates...).
+    Metadata(cmd::edit::MetadataArgs),
+    /// Stamp text on pages (watermark, header, footer) with position, size, colour, opacity, rotation.
+    #[command(visible_alias = "watermark")]
+    Stamp(cmd::stamp::StampArgs),
+    /// Number pages: page numbers or Bates numbers, with prefix, start and position.
+    Number(cmd::stamp::NumberArgs),
+    /// Make a PDF from images (JPEG embedded as is, PNG lossless), one per page.
+    ImagesToPdf(cmd::edit::ImagesToPdfArgs),
+    /// EXPERIMENTAL: remove text, image pixels and annotations under areas or search matches, verified by re-extracting.
+    Redact(cmd::redact::RedactArgs),
+    // Agent
+    /// Every command with its flags and output schemas, for tool discovery.
+    Commands(meta::CommandsArgs),
+    /// Print the JSON Schema of a command's output (or of a schema name such as reader.info/1).
+    Schema(meta::SchemaArgs),
+    /// Run many commands from JSON Lines on stdin, in parallel, in one process; results stream as JSON Lines.
+    Batch(batch::BatchArgs),
+    /// Serve every command as a tool over the Model Context Protocol (JSON-RPC on stdio).
+    Mcp(mcp::McpArgs),
 }
 
-impl Common {
-    pub fn open(&self) -> Result<Document, Fail> {
-        let pw = self.password.as_deref();
-        let doc = if self.file == "-" {
-            let mut bytes = Vec::new();
-            std::io::stdin().read_to_end(&mut bytes).map_err(|e| Fail::io(format!("reading stdin: {e}")))?;
-            Document::from_bytes(bytes, pw)
-        } else {
-            Document::open_with_password(&self.file, pw)
-        };
-        doc.map_err(Fail::from)
+/// Run one parsed command.
+pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
+    match c {
+        Command::Info(a) => cmd::info::run(a, g),
+        Command::Outline(a) => cmd::inspect::outline(a, g),
+        Command::Links(a) => cmd::inspect::links(a, g),
+        Command::Annotations(a) => cmd::inspect::annotations(a, g),
+        Command::Forms(a) => cmd::inspect::forms(a, g),
+        Command::Attachments(a) => cmd::inspect::attachments(a, g),
+        Command::Fonts(a) => cmd::inspect::fonts(a, g),
+        Command::Images(a) => cmd::images::run(a, g),
+        Command::Layers(a) => cmd::inspect::layers(a, g),
+        Command::Text(a) => cmd::text::run(a, g),
+        Command::Words(a) => cmd::text::words(a, g),
+        Command::Chars(a) => cmd::text::chars(a, g),
+        Command::Search(a) => cmd::search::run(a, g),
+        Command::Grep(a) => cmd::search::grep(a, g),
+        Command::Ocr(a) => cmd::ocr::run(a, g),
+        Command::Render(a) => cmd::render::run(a, g),
+        Command::Diff(a) => cmd::diff::run(a, g),
+        Command::Textdiff(a) => cmd::diff::textdiff(a, g),
+        Command::Split(a) => cmd::edit::split(a, g),
+        Command::Merge(a) => cmd::edit::merge(a, g),
+        Command::Pages(a) => cmd::edit::pages(a, g),
+        Command::Rotate(a) => cmd::edit::rotate(a, g),
+        Command::Crop(a) => cmd::edit::crop(a, g),
+        Command::Compress(a) => cmd::edit::compress(a, g),
+        Command::Optimize(a) => cmd::edit::optimize(a, g),
+        Command::Decrypt(a) => cmd::edit::decrypt(a, g),
+        Command::Encrypt(a) => cmd::edit::encrypt(a, g),
+        Command::Metadata(a) => cmd::edit::metadata(a, g),
+        Command::Stamp(a) => cmd::stamp::stamp(a, g),
+        Command::Number(a) => cmd::stamp::number(a, g),
+        Command::ImagesToPdf(a) => cmd::edit::images_to_pdf(a, g),
+        Command::Redact(a) => cmd::redact::run(a, g),
+        Command::Commands(a) => meta::commands(a, g),
+        Command::Schema(a) => meta::schema(a, g),
+        Command::Batch(a) => batch::run(a, g),
+        Command::Mcp(a) => mcp::run(a, g),
     }
+}
 
-    pub fn pages(&self, doc: &Document) -> Result<Vec<usize>, Fail> {
-        reader_core::parse_page_range(&self.pages, doc.page_count()).map_err(Fail::from)
-    }
+/// Parse and run an argument vector in-process with output captured (`batch`, `mcp`):
+/// the exit status and what the command printed.
+pub fn run_captured(argv: &[String], defaults: &Global) -> (u8, out::Captured) {
+    let (code, mut cap) = out::capture(|| {
+        let mut full = vec!["ossuary".to_string()];
+        full.extend(argv.iter().cloned());
+        match Cli::try_parse_from(&full) {
+            Ok(cli) => {
+                let mut g = cli.global.clone();
+                if g.threads == 0 {
+                    g.threads = defaults.threads;
+                }
+                g.json |= defaults.json;
+                out::set_quiet(g.quiet);
+                if matches!(cli.command, Command::Batch(_) | Command::Mcp(_)) {
+                    return Fail::usage("batch and mcp can't run inside batch or mcp").report_code(true);
+                }
+                match dispatch(&cli.command, &g) {
+                    Ok(()) => 0,
+                    Err(f) => f.report_code(true),
+                }
+            }
+            Err(e) => {
+                let code = if e.use_stderr() { 2 } else { 0 };
+                if code == 0 {
+                    let _ = out::emit(e.to_string().as_bytes());
+                } else {
+                    let f = Fail::usage(e.to_string().trim().to_string()).hint("`ossuary commands --json` lists every command and flag");
+                    f.report_code(true);
+                }
+                code
+            }
+        }
+    });
+    cap.stderr.truncate(1 << 20);
+    (code, cap)
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let (json, result) = match &cli.command {
-        Command::Info(a) => (a.common.json, cmd::info::run(a)),
-        Command::Text(a) => (a.common.json, cmd::text::run(a)),
-        Command::Render(a) => (a.common.json, cmd::render::run(a)),
-        Command::Search(a) => (a.common.json, cmd::search::run(a)),
-        Command::Ocr(a) => (a.common.json, cmd::ocr::run(a)),
-    };
-    match result {
+    out::set_quiet(cli.global.quiet);
+    match dispatch(&cli.command, &cli.global) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(f) => f.report(json),
+        Err(f) => f.report(cli.global.json),
     }
 }

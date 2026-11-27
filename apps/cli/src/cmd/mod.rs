@@ -1,5 +1,11 @@
+pub mod diff;
+pub mod edit;
+pub mod images;
 pub mod info;
+pub mod inspect;
 pub mod ocr;
+pub mod redact;
 pub mod render;
 pub mod search;
+pub mod stamp;
 pub mod text;
