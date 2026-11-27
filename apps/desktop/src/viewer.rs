@@ -193,7 +193,7 @@ pub fn viewer(app: &App, dark: bool) -> El {
         return body.child(
             col().w_full().h_full().center().gap(8.0)
                 .child(text("Open a PDF").font(type_::TITLE).color(t.text))
-                .child(text("⌘O, or drop files here").font(type_::BODY).color(t.text_secondary)),
+                .child(text(format!("{}, or drop files here", crate::keys::shortcut("O"))).font(type_::BODY).color(t.text_secondary)),
         );
     };
     if let Some(err) = &tab.error {

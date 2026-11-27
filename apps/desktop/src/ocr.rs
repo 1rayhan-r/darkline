@@ -110,13 +110,14 @@ fn worker(shared: Arc<(Mutex<Shared>, Condvar)>, tx: Sender<Event>) {
     }
 }
 
-/// PP-OCR models shipped inside the app bundle (`Contents/Resources/ocr-models`), if any;
-/// otherwise reader-ocr looks in `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`. On
-/// macOS Apple Vision needs no models.
+/// PP-OCR models shipped with the app, if any: inside the macOS bundle
+/// (`Contents/Resources/ocr-models`) or a Linux package (`<prefix>/share/<BUNDLE_ID>/ocr-models`,
+/// next to `<prefix>/bin`); otherwise reader-ocr looks in `$READER_OCR_MODELS` or
+/// `~/.cache/reader-ocr/models`. On macOS Apple Vision needs no models.
 fn bundled_models() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?.parent()?.join("Resources/ocr-models");
-    dir.is_dir().then_some(dir)
+    let root = exe.parent()?.parent()?;
+    [root.join("Resources/ocr-models"), root.join("share").join(crate::brand::BUNDLE_ID).join("ocr-models")].into_iter().find(|d| d.is_dir())
 }
 
 static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);

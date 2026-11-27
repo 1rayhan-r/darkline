@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- App icon (placeholder): a page with a folded corner and lines of text. -->
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#1d1e23"/>
+  <path d="M36 22h40l20 20v62a4 4 0 0 1-4 4H36a4 4 0 0 1-4-4V26a4 4 0 0 1 4-4z" fill="#f4f4f2"/>
+  <path d="M76 22v16a4 4 0 0 0 4 4h16z" fill="#c9cad0"/>
+  <rect x="42" y="52" width="44" height="5" rx="2.5" fill="#55575f"/>
+  <rect x="42" y="64" width="44" height="5" rx="2.5" fill="#55575f"/>
+  <rect x="42" y="76" width="30" height="5" rx="2.5" fill="#55575f"/>
+  <rect x="40" y="86" width="36" height="10" rx="3" fill="#5b8def" fill-opacity="0.35"/>
+  <rect x="42" y="88" width="32" height="5" rx="2.5" fill="#2f5fd0"/>
+</svg>
