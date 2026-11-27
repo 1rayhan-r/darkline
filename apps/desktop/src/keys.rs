@@ -55,6 +55,10 @@ pub fn open_goto(s: &mut App, tx: &mut Tx) {
 
 pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     let page_h = s.viewport[1] - 40.0;
+    // Another key: a Space whose release went elsewhere (the window lost focus) is let go.
+    if !matches!(&e.key, Key::Text(t) if t == " ") {
+        s.space = None;
+    }
     // The unsaved-changes question: Return saves (Esc is the dialog's own: cancel).
     if s.edit.closing.is_some() {
         if e.key == Key::Enter {
@@ -131,8 +135,9 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::PageUp => {
             s.scroll_by(0.0, -page_h);
         }
+        // Space pages when it's let go (`on_key_up`); held, it turns a drag into a pan.
         Key::Text(t) if t == " " => {
-            s.scroll_by(0.0, if e.mods.shift { -page_h } else { page_h });
+            s.space.get_or_insert(false);
         }
         Key::Down => {
             s.scroll_by(0.0, 48.0);
@@ -152,6 +157,19 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             s.go_to_page(last, None);
         }
         _ => return false,
+    }
+    true
+}
+
+/// Space let go: a page down (up with Shift), unless a drag used it to pan.
+pub fn on_key_up(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
+    if !matches!(&e.key, Key::Text(t) if t == " ") {
+        return false;
+    }
+    let Some(panned) = s.space.take() else { return false };
+    if !panned {
+        let page_h = s.viewport[1] - 40.0;
+        s.scroll_by(0.0, if e.mods.shift { -page_h } else { page_h });
     }
     true
 }
