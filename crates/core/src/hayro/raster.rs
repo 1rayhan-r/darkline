@@ -261,6 +261,11 @@ fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::Int
         })
     });
     budget_debug("record", req.page, &guard);
+    if let Some(why) = rec.unsupported
+        && std::env::var_os("READER_DEBUG_BUDGET").is_some()
+    {
+        eprintln!("budget: record page {} gives no display list: {why}", req.page + 1);
+    }
     if !done {
         return None;
     }
@@ -351,7 +356,9 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
         }
     }
     budget_debug("render", req.page, &guard);
-    if guard.cancelled.get() {
+    // Also a cancel that came after the last drawing call: rasterising can take longer than
+    // interpreting did.
+    if guard.cancelled.get() || cancel.is_cancelled() {
         return Err(Error::cancelled());
     }
     let data = finish(ctx, w, h, req.background);
