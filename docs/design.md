@@ -68,8 +68,9 @@ system's fallback fonts before the first frame, `docs/rune-gaps.md` 7).
 - **Tools row.** Tools (`grid-plus`, ⌥⌘T, View ▸ Tools, the macOS Show Toolbar chord) opens a
   second 40 pt row under the toolbar, as Markup does, of the most-used document commands, icons
   only, each with its name and shortcut as a tooltip: Rotate Left and Right | Insert from File,
-  Extract Pages | Stamp, Number Pages | Reduce File Size, Encrypt. Delete and reordering stay in
-  the thumbnails (⌫, drag), and Properties in File, as rarer and less safe from a toolbar.
+  Extract Pages | Sign, Stamp, Number Pages | Reduce File Size, Encrypt. Delete and reordering
+  stay in the thumbnails (⌫, drag), Properties in File and Add Image in Edit (and a drop), as
+  rarer or less safe from a toolbar; any entry with a tool id can join the row later.
   - **One extra row at a time:** while markup mode is on its row takes this one's place, and
     gives it back when it closes; Tools from markup mode goes straight to the tools.
   - **One table:** a tool is a `menu.rs` entry with a tool id and icon (`Entry::tool`), so it runs,
@@ -139,6 +140,11 @@ keeps reading the default: nothing about editing shows until it's asked for.
   signing task, so the tools row and Edit ▸ Sign… reach it too: one entry (tool id `sign`,
   the markup row's pen icon) whose action turns markup mode on and opens the signature pop-up
   under the markup row's Sign button, so signing always happens in one place.
+- **Add Image** (not "Insert Image": the Insert items add pages, this adds to a page): Edit, in
+  the group with Sign…, Stamp… and Number Pages…, since all four put something on a page. The
+  other way in is an image dropped on a page, which rings that page in the accent while it's
+  over it, as a PDF over the window rings the frame. A tool id (`image`, the theme's `photo`) but
+  not in the default row.
 - **Colours.** Annotations sit on paper, so they take the theme's light scales in both modes:
   yellow `solaris`, green `apple`, blue `blue`, purple `lilac`, red `ember`, black `ink`. Highlights
   are step 9 at 40% (as search hits), underline, strike-through, ink and shapes step 11, opaque;

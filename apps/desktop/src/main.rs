@@ -159,8 +159,8 @@ mod tests {
 
     /// The tab row's left and right ends of its tabs, with the window's controls taking
     /// `leading` and `trailing` points (as the native window reports them: the traffic lights at
-    /// the leading edge on macOS, at the trailing edge right to left, none in full screen). Off
-    /// macOS the menu button comes first in the row: the start is counted from where it ends.
+    /// the leading edge on macOS, at the trailing edge right to left, none in full screen). The
+    /// start is the row's first control: off macOS the menu button, with the tabs after it.
     fn tab_span(leading: f32, trailing: f32) -> (f32, f32) {
         let mut rt = rune::Runtime::new(app::init(), view, (1180.0, 860.0), rune::Env::new(true, 2.0));
         let mut insets = rune::ChromeInsets::default();
@@ -172,17 +172,17 @@ mod tests {
         rt.frame(1.0 / 60.0);
         let rect = |key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect);
         let r = rect("tabs-tabs").expect("tab slot");
-        let menu = match rect("app-menu") {
+        let start = match rect("app-menu") {
             Some(m) => {
                 if cfg!(target_os = "macos") {
                     panic!("macOS has a menu bar, not a menu button");
                 }
-                assert!(r[0] >= m[0] + m[2], "the tabs start under the menu button");
-                m[0] + m[2] - leading
+                assert!(r[0] >= m[0] + m[2], "the tabs start after the menu button");
+                m[0]
             }
-            None => 0.0,
+            None => r[0],
         };
-        (r[0] - menu, r[0] + r[2])
+        (start, r[0] + r[2])
     }
 
     /// The first page renders for `chrome::viewport_in` while the window is made; if the laid-out
