@@ -46,6 +46,8 @@ pub struct HayroBackend {
     pub(crate) alive: Arc<()>,
     /// Shows an edit (`with_overlay`): the file's bytes no longer say what it holds.
     edited: bool,
+    /// Each page's object, for destinations (outline, links): read once, on first need.
+    page_refs: OnceLock<Arc<std::collections::HashMap<hayro_interpret::hayro_syntax::object::ObjRef, usize>>>,
 }
 
 fn page_dims(p: &hayro_interpret::hayro_syntax::page::Page<'_>) -> Size {
@@ -78,7 +80,7 @@ impl HayroBackend {
         let _ = pages.get(pages.len() - 1);
         let count = pages.len();
         LIVE.fetch_add(1, Ordering::Relaxed);
-        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited })
+        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited, page_refs: OnceLock::new() })
     }
 
     fn check(&self, page: usize) -> Result<()> {
@@ -103,6 +105,12 @@ impl HayroBackend {
 fn has_encrypt_key(data: &[u8]) -> bool {
     let tail = &data[data.len().saturating_sub(64 * 1024)..];
     tail.windows(8).any(|w| w == b"/Encrypt")
+}
+
+impl HayroBackend {
+    fn page_refs(&self) -> Arc<std::collections::HashMap<hayro_interpret::hayro_syntax::object::ObjRef, usize>> {
+        self.page_refs.get_or_init(|| Arc::new(outline::page_refs(&self.pdf))).clone()
+    }
 }
 
 /// A name in the catalog, down `path` (`/ViewerPreferences /Direction`).
@@ -177,11 +185,11 @@ impl Backend for HayroBackend {
     }
 
     fn outline(&self) -> Vec<OutlineItem> {
-        outline::read(&self.pdf)
+        outline::read(&self.pdf, self.page_refs())
     }
 
     fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
-        outline::links(&self.pdf, page)
+        outline::links(&self.pdf, page, self.page_refs())
     }
 
     fn content(&self, page: usize) -> Result<PageContent> {

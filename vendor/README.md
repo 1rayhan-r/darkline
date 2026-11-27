@@ -22,8 +22,10 @@
 - The xref map is sized from the trailer's `/Size` before it is filled (the 334k-object PDF
   reference: open 10.9 → 5.1 ms with the lazy tree).
 - `Page::detached` copies a page without its cached decoded content stream: text extraction
-  interprets the copy, so a pass over every page (search, `text`) doesn't keep all of them
-  (the 17,150-page Arm manual held ~700 MB of decoded streams after one search).
+  and rendering interpret copies (a render cache keeps its last two), so a pass over every page
+  (search, `text`, a grid flung through a long document) doesn't keep all of them (the
+  17,150-page Arm manual held ~700 MB of decoded streams after one search, ~200 MB after a
+  grid fling through 15,000 pages).
 - `Pdf::with_overlay` (`xref::Overlay`): the same file with some objects replaced or added from
   a separate buffer (an edit shown without writing the file, `Document::with_overlay`). The
   file's bytes, xref map and decoded object streams are shared; overlay objects are read

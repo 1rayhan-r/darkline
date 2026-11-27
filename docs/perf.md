@@ -181,18 +181,34 @@ of three (the third ran at load 3.6 and was slower).
 |---|---|---|
 | Switching, 4 steps down | p50 0.3, p99 3.6-4.4 ms; 1 frame over 8.33 ms (11 ms) | p50 0.3, p99 3.9-5.0 ms; 1 over (12 ms) |
 | Switching, 4 steps up | p50 0.1-0.3, p99 2.1 ms; 1 over (10-12 ms) | p50 0.1, p99 3.3 ms; 1 over (10 ms) |
-| 16-grid, fling into new pages | p95 3.0 ms; 11-12 frames dropped of 240; 7 over 8.33 ms where it reaches the end and pulls (12-14 ms) | p95 3.7 ms, max 4.8 ms; 2-4 dropped |
+| 16-grid, fling into new pages | p95 3.4 ms, max 4.4 ms; 1 dropped of 240 (it reaches the end and pulls: was 7 frames at 12-19 ms, link lookups on the index pages) | p95 3.6 ms, max 4.1 ms; 9 dropped |
 | 16-grid, fling back | max 2.3 ms; none dropped | max 2.5 ms; none dropped |
 
 - **Grid pages are previews made at the grid's own scale** (about 90x115 px a page at 16 per
   row on a 2x display), no sharp tiles and no GPU scenes; at most 12 become pixels a frame, the
   rest the next (24 a frame dropped 40-60 frames of a fling into new pages; making them is where
   the drops were, not frame CPU). Grid pages get no text prefetch or OCR.
-- **Memory** (macbook-m5, physical footprint): Arm manual at rest at page 5,001, one per row
-  404 MB (`main` 418 MB), the 16-grid 504 MB; flinging through to the end of the manual in the
-  16-grid it peaks at 1.6 GB and settles at 1.27 GB, flat over the second half of the run (the
-  core's budgets for decoded streams and rendered pixels filling as it renders 17,000 pages,
-  most likely; not broken down).
+- **Memory** (physical footprint; eight flings from page 2,000 through to the end of the Arm
+  manual, 15,000 pages, then at rest):
+
+  | | 16-grid peak | 16-grid at rest after | one per row peak | at rest after |
+  |---|---|---|---|---|
+  | macbook-m4, before (`main` 55ac1ed) | 1,532 MB | 1,163 MB | 1,269 MB | 898 MB |
+  | macbook-m4, after | 1,065 MB (754-890 MB past the first second) | 559 MB (494 MB before it) | 1,269 MB | 892 MB |
+  | macbook-m5, before / after | 1,788 / 990 MB | 1,588 / 598 MB | | |
+
+  Where the grid's memory went (macbook-m5, at rest after the flings): rendered previews 256 MB
+  (3,444, at the renderer's budget) now 38-50 MB (the grid's budget is twice its planned
+  previews: the pages on screen and a screen either side); decoded content streams ~200 MB
+  (every rendered page kept its own, on the shared page) now two per render cache; the link
+  cache, one entry per page the pointer crossed, now at most 64 pages (not measured apart; most
+  of why `main` on macbook-m5 rests higher); shown bitmaps 17-18 MB
+  (about 240); display lists none (the grid draws previews). Freed memory the allocator keeps
+  accounts for most of the rest (inferred from the footprint falling more than the caches did).
+  One per row keeps its 256 MB display-list budget, unchanged.
+- **Links**: a page's links (its named destinations resolved) for the spec's index pages, 420
+  links: 22 ms, now 4.9 ms (the name tree read once a pass and searched by halving); pointer
+  moves don't read them while the view scrolls.
 - **Startup** unchanged (one per row is the default and reads no layout hints): first page
   32.8-36.2 ms after open against `main`'s 33.4-43.7 (attention, best three of five,
   macbook-m5), process age at the first page 72-80 ms against 77-97.
