@@ -49,7 +49,7 @@ def load(files):
     res = {}
     for f in files:
         for r in json.loads(Path(f).read_text())["results"]:
-            if r["suite"] in ("readers", "engines") and r["stats"].get("n"):
+            if r["suite"] in ("readers", "engines") and (r["stats"].get("n") or r["samples"]):
                 res[(r["suite"], r.get("doc"), r.get("reader"), r["metric"])] = r
     return res
 
@@ -65,12 +65,18 @@ def table(res, suite, metric, title, readers, tally, over_gb):
         ours = get("ours")
         row = [fmt(ours) if ours is not None else "–"]
         for c in cols[1:]:
+            rec = res.get((suite, d, c, metric))
+            if rec and not rec["stats"].get("n") and rec["samples"] and ours is not None:
+                # Measured, but it never happened within the observation window.
+                tally["better"] += 1
+                row.append("none within the window · better")
+                continue
             row.append(cell(ours, get(c), tally))
         if metric.endswith("_mb"):
             for c in cols:
                 v = get(c)
                 if v is not None and v > 1024:
-                    over_gb.append(f"{NAMES[c]} on {d}: {v:,.0f} MB ({title.split(' (')[0].lower()})")
+                    over_gb.append((c, d, v, "peak" if "peak" in metric else "at rest"))
         out.append(f"| {d} | " + " | ".join(row) + " |")
     return out + [""]
 
@@ -91,7 +97,13 @@ def build(files):
     total = sum(tally.values())
     out += [f"**Tally: better in {tally['better']}, worse in {tally['worse']}, the same in {tally['tie']} of {total} comparisons.**", ""]
     if over_gb:
-        out += ["**Over 1 GB:** " + "; ".join(over_gb) + ".", ""]
+        ours = [f"{d} {v:,.0f} MB {k}" for c, d, v, k in over_gb if c == "ours"]
+        others = {}
+        for c, d, v, k in over_gb:
+            if c != "ours":
+                others.setdefault(NAMES[c], set()).add(d)
+        out += ["**Over 1 GB, ours:** " + ("; ".join(ours) if ours else "none") + ".",
+                "**Over 1 GB, others** (documents): " + "; ".join(f"{n} {len(s)} ({', '.join(sorted(s))})" for n, s in others.items()) + ".", ""]
     return "\n".join(out + body + [END])
 
 

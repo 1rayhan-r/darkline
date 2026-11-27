@@ -51,6 +51,8 @@ def main():
         weight = int(w.text) / 1e6 if w is not None and w.text else 1.0
         bt = resolve(row.find("backtrace"))
         if bt is None:
+            bt = resolve(row.find("tagged-backtrace"))
+        if bt is None:
             continue
         frames = []
         for f in bt.findall("frame"):

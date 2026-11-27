@@ -987,7 +987,8 @@ def suite_search_huge(R, docs, a, files):
             R.add("search_huge", tag, f"{mode}_again_same_process_ms", cols["warm_ms"], reader="ours", doc=name)
             R.add("search_huge", tag, f"{mode}_peak_footprint_mb", cols["process_footprint"], unit="MB", reader="ours", doc=name)
         # Typing: every prefix is a new whole-document search, as the find field does.
-        j, _, f = timed([CORE, "type", path, q], timeout=900)
+        # Every prefix costs a whole-document pass; on the biggest files six keystrokes show the trend.
+        j, _, f = timed([CORE, "type", path, q if pages <= 5000 else q[:6]], timeout=900)
         ks = j.get("keystrokes", [])
         R.add("search_huge", f"{name}:ours", "per_keystroke_whole_ms", [k["ms"] for k in ks], reader="ours", doc=name, prefixes=[k["query"] for k in ks])
         R.add("search_huge", f"{name}:ours", "per_keystroke_first_hit_ms", [k["first_hit_ms"] for k in ks], reader="ours", doc=name)
