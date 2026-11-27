@@ -66,7 +66,7 @@ pub fn start(session_on: bool) {
     let args: Vec<PathBuf> = rune::extra_args()
         .iter()
         .filter(|a| !a.starts_with("--"))
-        .map(|a| std::fs::canonicalize(&a).unwrap_or_else(|_| PathBuf::from(a)))
+        .map(|a| std::fs::canonicalize(a).unwrap_or_else(|_| PathBuf::from(a)))
         .collect();
     let sess: Option<Session> = if session_on {
         rune::dirs::AppDirs::new(brand::BUNDLE_ID).and_then(|d| session::load(d.state()))
