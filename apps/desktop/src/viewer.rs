@@ -144,8 +144,13 @@ fn on_drag(s: &mut App, d: &mut Drag) {
             }
         }
         Phase::Up => {
+            let click = tab.selection.is_none_or(|sel| sel.is_empty());
             if tab.selection.is_some_and(|sel| sel.is_empty()) {
                 tab.selection = None;
+            }
+            // A click on a link follows it.
+            if click && d.clicks <= 1 && crate::nav::follow(s, d.x, d.y) {
+                return;
             }
         }
     }
@@ -285,7 +290,8 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
                 on_drag(s, d);
             }
         })
-        .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut rune::Tx| crate::chrome::page_menu(s, p, tx));
+        .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut rune::Tx| crate::chrome::page_menu(s, p, tx))
+        .on_pointer_move_local(crate::nav::hover);
     let Some(tab) = app.tab() else {
         return body.child(crate::chrome::empty(app, k));
     };
@@ -297,6 +303,7 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     }
     let cursor = match () {
         _ if app.panning.is_some() => Cursor::Grabbing,
+        _ if tab.nav.over_link && app.space.is_none() => Cursor::Pointer,
         _ => crate::edit::markup::cursor(app).unwrap_or(if app.space.is_some() { Cursor::Grab } else { Cursor::Text }),
     };
     body = body.cursor(cursor);

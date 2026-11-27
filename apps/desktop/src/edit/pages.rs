@@ -127,7 +127,7 @@ fn on_drag(s: &mut App, i: usize, d: &mut Drag, mods: rune::Mods) {
             if !mods.cmd && !mods.shift {
                 tab.edit.selected = [i].into();
                 tab.edit.anchor = Some(i);
-                s.go_to_page(i, None);
+                crate::nav::jump(s, |s| s.go_to_page(i, None));
             }
         }
     }

@@ -4,7 +4,7 @@
 # top-left corner and moving relatively, so no ScreenCast stream is needed. Keys go to the window
 # with keyboard focus, and the headless shell doesn't focus a newly opened window: click into it
 # first (`at X Y click`), or keys reach nothing.
-#   mouse.py SCALE at X Y | click | dbl | right | middle | down | up | drag DX DY | wheel N | hwheel N
+#   mouse.py SCALE at X Y | click | dbl | right | middle | back | forward | down | up | drag DX DY | wheel N | hwheel N
 #                  | shiftwheel N | type TEXT | key NAME | shift NAME | ctrl NAME | alt NAME | super NAME | sleep S ...
 # `type` holds Shift for capitals and the shifted symbols of a US layout; `key` takes the names in
 # NAMED (Tab, BackSpace, Return, arrows...) or one character. `shift Tab` is Shift+Tab.
@@ -32,7 +32,7 @@ def keysym(k, down): call(rd, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (k
 # typed into (GTK and Rune alike: "Ada Lovelace" arrived as "da Lovelace"). A Shift tap and a
 # short pause take that loss, so the first real key arrives.
 keysym(0xffe1, True); keysym(0xffe1, False); time.sleep(0.1)
-LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
+LEFT, RIGHT, MIDDLE, BACK, FORWARD = 0x110, 0x111, 0x112, 0x113, 0x114
 NAMED = {
     "Up": 0xff52, "Down": 0xff54, "Left": 0xff51, "Right": 0xff53, "Home": 0xff50, "End": 0xff57,
     "PageUp": 0xff55, "PageDown": 0xff56, "Return": 0xff0d, "Enter": 0xff0d, "Escape": 0xff1b,
@@ -73,6 +73,9 @@ while args:
         button(RIGHT, True); time.sleep(0.05); button(RIGHT, False); time.sleep(0.4)
     elif op == "middle":
         button(MIDDLE, True); time.sleep(0.05); button(MIDDLE, False); time.sleep(0.2)
+    elif op in ("back", "forward"):
+        b = BACK if op == "back" else FORWARD
+        button(b, True); time.sleep(0.05); button(b, False); time.sleep(0.3)
     elif op == "down":
         button(LEFT, True); time.sleep(0.15)
     elif op == "up":

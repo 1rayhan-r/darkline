@@ -989,6 +989,7 @@ impl App {
     pub fn next_hit(&mut self, forward: bool) {
         let (viewport, scale, trace) = (self.viewport, self.scale, self.trace);
         let Some(tab) = self.tab_mut() else { return };
+        let here = tab.spot();
         let pages = &tab.search.pages;
         let (Some((&first, _)), Some((&last, &last_n))) = (pages.first_key_value(), pages.last_key_value()) else { return };
         let next = match tab.search.current {
@@ -1037,6 +1038,7 @@ impl App {
             if trace {
                 eprintln!("trace: hit {p}/{k} -> scroll {:?} origin {}", tab.scroll, tab.origin_y);
             }
+            crate::nav::searched(tab, here, trace);
         }
         self.jump = jump;
         tiles::sync(self);

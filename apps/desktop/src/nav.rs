@@ -1,0 +1,310 @@
+//! Back and Forward, as in a browser. Each tab keeps the places the reader jumped from (a link,
+//! an outline entry, a search hit off screen, Go to Page, a thumbnail) and goes back to them and
+//! forward again, the view restored as it was, at once. Scrolling never adds a place; a jump
+//! after going back drops what was ahead. A run of ⌘G through hits is one place: the one before
+//! it. Nothing here runs while scrolling or drawing; a page's links are read the first time the
+//! pointer is over it.
+
+use crate::app::App;
+use crate::layout::Layout;
+use crate::tab::{Fit, Tab};
+use reader_core::PageLink;
+use rune::{PointerButton, PointerEvent, Tx};
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
+
+/// Places kept to go back to.
+const KEEP: usize = 100;
+
+/// A view: the page at its top-left corner and the point there (page space, past the page's
+/// edges when the view starts beside it), the zoom and how it fits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spot {
+    pub page: usize,
+    pub at: [f32; 2],
+    pub zoom: f32,
+    pub fit: Fit,
+}
+
+impl Spot {
+    /// The same view, within a point on screen.
+    fn near(&self, o: &Spot) -> bool {
+        self.page == o.page && self.fit == o.fit && (self.zoom - o.zoom).abs() < 1e-3 && (0..2).all(|i| ((self.at[i] - o.at[i]) * self.zoom).abs() < 1.0)
+    }
+}
+
+#[derive(Default)]
+pub struct History {
+    back: VecDeque<Spot>,
+    forward: Vec<Spot>,
+    /// Where the last jump to a search hit landed: a jump to the next one from there continues
+    /// the run.
+    run: Option<Spot>,
+}
+
+impl History {
+    /// About to jump away from `here`.
+    pub fn push(&mut self, here: Spot) {
+        self.forward.clear();
+        self.run = None;
+        if self.back.back().is_some_and(|b| b.near(&here)) {
+            return;
+        }
+        if self.back.len() == KEEP {
+            self.back.pop_front();
+        }
+        self.back.push_back(here);
+    }
+
+    /// Jumped from `here` to a search hit, landing at `now`: one place for a run of them.
+    /// Whether `here` was kept.
+    pub fn searched(&mut self, here: Spot, now: Spot) -> bool {
+        let kept = !self.run.is_some_and(|r| r.near(&here));
+        if kept {
+            self.push(here);
+        }
+        self.run = Some(now);
+        kept
+    }
+
+    pub fn back(&mut self, here: Spot) -> Option<Spot> {
+        let to = self.back.pop_back()?;
+        self.forward.push(here);
+        self.run = None;
+        Some(to)
+    }
+
+    pub fn forward(&mut self, here: Spot) -> Option<Spot> {
+        let to = self.forward.pop()?;
+        if self.back.len() == KEEP {
+            self.back.pop_front();
+        }
+        self.back.push_back(here);
+        self.run = None;
+        Some(to)
+    }
+
+    pub fn can_back(&self) -> bool {
+        !self.back.is_empty()
+    }
+
+    pub fn can_forward(&self) -> bool {
+        !self.forward.is_empty()
+    }
+}
+
+/// A tab's history, its pages' links (keyed by the document shown: an edit shows a new one) and
+/// whether the pointer is over one.
+#[derive(Default)]
+pub struct Nav {
+    pub history: History,
+    links: HashMap<(u64, usize), Rc<Vec<PageLink>>>,
+    pub over_link: bool,
+}
+
+impl Tab {
+    /// The view now.
+    pub fn spot(&self) -> Option<Spot> {
+        let l = &self.layout;
+        if l.len() == 0 {
+            return None;
+        }
+        let page = l.page_at(self.scroll[1]);
+        Some(Spot { page, at: [(self.scroll[0] - l.lefts[page]) / l.zoom, (self.scroll[1] - l.tops[page]) / l.zoom], zoom: l.zoom, fit: self.fit })
+    }
+
+    /// Back to view `to`: its zoom (a fit worked out again for the window now), then where it was.
+    fn show(&mut self, to: Spot, viewport: [f32; 2], scale: f32) {
+        if self.layout.len() == 0 {
+            return;
+        }
+        let page = to.page.min(self.layout.len() - 1);
+        let zoom = match to.fit {
+            Fit::None => to.zoom,
+            f => self.fit_zoom(f, viewport).unwrap_or(to.zoom),
+        };
+        self.fit = to.fit;
+        if (zoom - self.layout.zoom).abs() > 1e-4 {
+            self.layout = Layout::new(self.layout.sizes.clone(), zoom, viewport, scale);
+        }
+        let l = &self.layout;
+        self.scroll = [l.lefts[page] + to.at[0] * l.zoom, l.tops[page] + to.at[1] * l.zoom];
+        self.apply_scroll(viewport, scale);
+    }
+
+    fn links(&mut self, page: usize) -> Rc<Vec<PageLink>> {
+        let Some(doc) = self.doc.as_ref() else { return Rc::default() };
+        let key = (doc.id(), page);
+        if let Some(l) = self.nav.links.get(&key) {
+            return l.clone();
+        }
+        self.nav.links.retain(|k, _| k.0 == key.0);
+        let l = Rc::new(doc.links(page));
+        self.nav.links.insert(key, l.clone());
+        l
+    }
+
+    /// The link at view point (x, y), if any.
+    fn link_at(&mut self, x: f32, y: f32) -> Option<PageLink> {
+        if self.layout.len() == 0 || self.pinch != 1.0 {
+            return None;
+        }
+        let (page, pt) = self.layout.to_page(reader_core::Point::new(self.scroll[0] + x, self.scroll[1] + y));
+        self.links(page).iter().find(|l| pt.x >= l.rect[0] && pt.x <= l.rect[2] && pt.y >= l.rect[1] && pt.y <= l.rect[3]).cloned()
+    }
+}
+
+fn trace(on: bool, what: &str, spot: Option<Spot>) {
+    if on && let Some(p) = spot {
+        eprintln!("trace: nav {what} page {} at ({:.2}, {:.2}) zoom {:.4}", p.page + 1, p.at[0], p.at[1], p.zoom);
+    }
+}
+
+/// A jump (`go` moves the view): where the view was is kept to go back to, if it moved.
+pub fn jump(s: &mut App, go: impl FnOnce(&mut App)) {
+    let here = s.tab().and_then(Tab::spot);
+    go(s);
+    let on = s.trace;
+    let Some(tab) = s.tab_mut() else { return };
+    if let (Some(here), Some(now)) = (here, tab.spot())
+        && !here.near(&now)
+    {
+        tab.nav.history.push(here);
+        trace(on, "from", Some(here));
+    }
+}
+
+/// After a jump to a search hit from `here`: kept unless the hit was on screen, or the view is
+/// where the last hit left it (a run of ⌘G is one place).
+pub fn searched(tab: &mut Tab, here: Option<Spot>, on: bool) {
+    let (Some(here), Some(now)) = (here, tab.spot()) else { return };
+    if !here.near(&now) && tab.nav.history.searched(here, now) {
+        trace(on, "from", Some(here));
+    }
+}
+
+fn go(s: &mut App, forward: bool) {
+    let (viewport, scale, on) = (s.viewport, s.scale, s.trace);
+    let Some(tab) = s.tab_mut() else { return };
+    let Some(here) = tab.spot() else { return };
+    let to = if forward { tab.nav.history.forward(here) } else { tab.nav.history.back(here) };
+    let Some(to) = to else { return };
+    trace(on, "leaving", Some(here));
+    tab.show(to, viewport, scale);
+    trace(on, if forward { "forward to" } else { "back to" }, tab.spot());
+    crate::tiles::sync(s);
+    s.mark_dirty();
+}
+
+pub fn back(s: &mut App) {
+    go(s, false);
+}
+
+pub fn forward(s: &mut App) {
+    go(s, true);
+}
+
+pub fn can_back(s: &App) -> bool {
+    s.tab().is_some_and(|t| t.nav.history.can_back())
+}
+
+pub fn can_forward(s: &App) -> bool {
+    s.tab().is_some_and(|t| t.nav.history.can_forward())
+}
+
+/// Mouse buttons 4 and 5.
+pub fn on_button(s: &mut App, b: PointerButton, _tx: &mut Tx) -> bool {
+    match b {
+        PointerButton::Back => back(s),
+        PointerButton::Forward => forward(s),
+        _ => return false,
+    }
+    true
+}
+
+/// The pointer over the pages: the hand over a link (the view is built again only when that
+/// changes).
+pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
+    let markup = s.edit.mk.on;
+    let Some(tab) = s.tab_mut() else { return };
+    let over = !markup && !p.pressing && tab.link_at(p.x, p.y).is_some();
+    if over == tab.nav.over_link {
+        tx.live_only();
+        return;
+    }
+    tab.nav.over_link = over;
+}
+
+/// A click at view point (x, y): a link followed, as a jump. Whether there was one.
+pub fn follow(s: &mut App, x: f32, y: f32) -> bool {
+    if s.edit.mk.on {
+        return false;
+    }
+    let Some(link) = s.tab_mut().and_then(|t| t.link_at(x, y)) else { return false };
+    if s.trace {
+        eprintln!("trace: link to page {}", link.page + 1);
+    }
+    jump(s, |s| s.go_to_page(link.page, link.top));
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(page: usize, y: f32) -> Spot {
+        Spot { page, at: [0.0, y], zoom: 1.5, fit: Fit::Width }
+    }
+
+    #[test]
+    fn back_and_forward_walk_the_places_and_a_new_jump_drops_what_was_ahead() {
+        let mut h = History::default();
+        assert!(!h.can_back() && !h.can_forward());
+        assert_eq!(h.back(at(0, 0.0)), None);
+        h.push(at(0, 10.0));
+        h.push(at(5, 20.0));
+        // Now on page 9.
+        assert_eq!(h.back(at(9, 0.0)), Some(at(5, 20.0)));
+        assert_eq!(h.back(at(5, 20.0)), Some(at(0, 10.0)));
+        assert!(!h.can_back());
+        assert_eq!(h.forward(at(0, 10.0)), Some(at(5, 20.0)));
+        assert_eq!(h.forward(at(5, 20.0)), Some(at(9, 0.0)));
+        assert!(!h.can_forward());
+        h.back(at(9, 0.0));
+        h.push(at(5, 20.0));
+        assert!(!h.can_forward(), "a jump after going back kept what was ahead");
+    }
+
+    #[test]
+    fn the_same_place_twice_is_kept_once_and_at_most_a_hundred() {
+        let mut h = History::default();
+        h.push(at(1, 0.0));
+        h.push(Spot { at: [0.3, 0.4], ..at(1, 0.0) });
+        assert_eq!(h.back.len(), 1);
+        h.push(Spot { zoom: 2.0, ..at(1, 0.0) });
+        assert_eq!(h.back.len(), 2, "another zoom is another place");
+        for i in 0..250 {
+            h.push(at(i, 0.0));
+        }
+        assert_eq!(h.back.len(), KEEP);
+        assert_eq!(h.back.front(), Some(&at(150, 0.0)));
+    }
+
+    #[test]
+    fn a_run_of_search_jumps_is_one_place_until_the_reader_scrolls() {
+        let mut h = History::default();
+        assert!(h.searched(at(0, 0.0), at(3, 100.0)));
+        assert!(!h.searched(at(3, 100.0), at(7, 50.0)));
+        assert!(!h.searched(at(7, 50.0), at(12, 10.0)));
+        assert_eq!(h.back.len(), 1);
+        assert_eq!(h.back(at(12, 10.0)), Some(at(0, 0.0)));
+        h.forward(at(0, 0.0));
+        // Scrolled away from where the last hit left the view: a new place.
+        assert!(h.searched(at(13, 0.0), at(20, 0.0)));
+        assert_eq!(h.back.len(), 2);
+        // Another kind of jump ends the run.
+        h.push(at(20, 0.0));
+        assert!(h.searched(at(25, 0.0), at(30, 0.0)));
+        assert_eq!(h.back.len(), 4);
+    }
+}

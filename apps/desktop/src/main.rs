@@ -14,6 +14,7 @@ mod launch;
 mod layout;
 mod logs;
 mod menu;
+mod nav;
 mod ocr;
 mod print;
 mod session;
@@ -57,6 +58,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         })
         .accepts_extensions(&["pdf"])
         .on_key_up(keys::on_key_up)
+        .on_button(nav::on_button)
         .child(chrome::tab_bar(s, k, insets, strip_w))
         .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.

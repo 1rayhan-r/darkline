@@ -104,6 +104,8 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             '\\' => crate::edit::toggle_sidebar(s),
             '2' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Pages),
             '3' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Outline),
+            '[' if cfg!(target_os = "macos") => crate::nav::back(s),
+            ']' if cfg!(target_os = "macos") => crate::nav::forward(s),
             'l' => crate::edit::rotate(s, -90),
             'r' => crate::edit::rotate(s, 90),
             '1'..='8' => {
@@ -154,6 +156,9 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Up => {
             s.scroll_by(0.0, -48.0);
         }
+        // Back and Forward (⌘[ and ⌘] on macOS).
+        Key::Left if e.mods.alt && !cfg!(target_os = "macos") => crate::nav::back(s),
+        Key::Right if e.mods.alt && !cfg!(target_os = "macos") => crate::nav::forward(s),
         Key::Right => {
             s.scroll_by(48.0, 0.0);
         }
