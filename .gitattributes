@@ -1,0 +1,6 @@
+# Every text file is LF in the repo and in every checkout, Windows included (Git for Windows and
+# GitHub's Windows runners default to CRLF): tests compare text fixtures byte for byte and
+# scripts run in POSIX shells. Batch files need CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
