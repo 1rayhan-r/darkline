@@ -8,7 +8,7 @@ OUT=$1; GPU=$2; DELAYS=$3; FILE=$4; shift 4
 mkdir -p "$OUT"
 # DIRS=<dir> keeps the app's config, state and caches across runs (else a fresh folder).
 S=${DIRS:-$(mktemp -d)}
-env RUNE_DIRS_ROOT=$S OSSUARY_GPU=$GPU OSSUARY_TRACE=1 target/release/reader-desktop "$@" "$FILE" > "$OUT/log_gpu$GPU.txt" 2>&1 &
+env RUNE_DIRS_ROOT=$S READER_GPU=$GPU READER_TRACE=1 target/release/reader-desktop "$@" "$FILE" > "$OUT/log_gpu$GPU.txt" 2>&1 &
 pid=$!
 t0=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
 id=""

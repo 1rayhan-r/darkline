@@ -56,7 +56,7 @@ pub struct App {
     pub headless: bool,
     pub ocr: crate::ocr::Ocr,
     pub title: String,
-    /// Headless frame benchmarks: don't wait for renders (`<NAME>_BENCH`).
+    /// Headless frame benchmarks: don't wait for renders (`READER_BENCH`).
     pub bench: bool,
     pub polled: bool,
     /// The (document, scale) whose on-screen tiles were last all shown, and the (document,
@@ -231,7 +231,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         tx.scroll_into_view_in("tabs-strip-scroll".to_string(), format!("t-{}", t.id));
     }
     if !s.polled {
-        // `<NAME>_FULL_SCREEN=1`: open in full screen (scripts/mac-window-snap.sh -f).
+        // `READER_FULL_SCREEN=1`: open in full screen (scripts/mac-window-snap.sh -f).
         if std::env::var_os(brand::env_var("FULL_SCREEN")).is_some() {
             tx.set_full_screen(true);
         }
@@ -557,7 +557,7 @@ impl App {
         }
     }
 
-    /// Headless runs leave the saved session alone unless `<NAME>_SESSION` is set (tests).
+    /// Headless runs leave the saved session alone unless `READER_SESSION` is set (tests).
     pub fn use_session(&self) -> bool {
         !self.headless || std::env::var_os(brand::env_var("SESSION")).is_some()
     }

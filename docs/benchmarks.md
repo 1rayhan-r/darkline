@@ -106,7 +106,7 @@ it exits non-zero if any did. `bench/baseline.json` is the run these tables come
 render suites work on any branch whose `reader-core` keeps `Document::open`, `render`,
 `text_page` and `search`; the window suites need the app's trace hooks
 (`apps/desktop/src/frames.rs` and about twenty trace lines in `app.rs` and `tiles.rs`, all behind
-`OSSUARY_TRACE`). Merge `bench` into the branch (they are small and conflict-free so far), build
+`READER_TRACE`). Merge `bench` into the branch (they are small and conflict-free so far), build
 with `--profile perf`, run the same suites, and compare:
 
 ```sh
@@ -126,7 +126,7 @@ hayro. It has no dependency besides `reader-core` and `libc` (for the footprint)
 A real launch of the app in a window, not an in-process timer. An external launcher
 (`bench/tools/launch.swift`) spawns the app, timestamps the spawn, timestamps every line the app
 writes as it arrives, and polls the window server (`CGWindowListCopyWindowInfo`, every 2 ms) for the
-moment the app's window is on screen. The app, with `OSSUARY_TRACE=1` and `OSSUARY_FRAMES=FILE`,
+moment the app's window is on screen. The app, with `READER_TRACE=1` and `READER_FRAMES=FILE`,
 reports every frame it draws and when Metal says that frame reached the screen
 (`apps/desktop/src/frames.rs`, from Rune's `on_frame_encoded` and `on_frame_presented`, i.e.
 `MTLDrawable.presentedTime`), plus Rune's own launch marks.
@@ -183,7 +183,7 @@ is shown.
 ### Text, search, OCR, CLI
 
 Text layer per page and whole-document search through `reader-core` (`reader-bench`), each
-repetition a fresh process. OCR is the shipped CLI (`ossuary ocr FILE -p N --json`): its own
+repetition a fresh process. OCR is the shipped CLI (`derringer ocr FILE -p N --json`): its own
 `ms` field (render at 300 dpi plus recognition) and the process wall time. CLI cold start is the
 wall time of the shipped binary per command.
 

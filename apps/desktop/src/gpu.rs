@@ -1,4 +1,4 @@
-//! GPU page drawing (cargo feature `gpu`; on unless `<NAME>_GPU=0`).
+//! GPU page drawing (cargo feature `gpu`; on unless `READER_GPU=0`).
 //!
 //! The first time a build runs on a machine its GPU pipelines aren't compiled yet: CPU tiles show
 //! while they compile in the background, then pages switch to the GPU once and a marker in the

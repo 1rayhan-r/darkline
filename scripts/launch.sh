@@ -3,7 +3,7 @@
 # (docs/perf.md). Each run appends one JSON line of marks to a trace; the summary prints, per
 # file and variant, the median and spread of every mark, and the load average the runs saw.
 #   scripts/launch.sh [runs] [file.pdf ...]
-#   VARIANTS="base:OSSUARY_NO_BOOT=1 new:" scripts/launch.sh 10 corpus/attention.pdf
+#   VARIANTS="base:READER_NO_BOOT=1 new:" scripts/launch.sh 10 corpus/attention.pdf
 # Variants run interleaved, round by round. MARKS="a b" limits the summary to those marks.
 # Waits while /tmp/ossuary-bench.lock exists (the benchmark agent is measuring).
 set -eu
@@ -13,7 +13,7 @@ shift || true
 FILES=${*:-corpus/attention.pdf}
 APP=${APP:-target/release/reader-desktop}
 VARIANTS=${VARIANTS:-default:}
-P=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs | tr '[:lower:]' '[:upper:]')
+P=READER  # brand::ENV_PREFIX
 TRACE=$(mktemp)
 STATE=$(mktemp -d)
 loadavg() { sysctl -n vm.loadavg 2>/dev/null || cut -d' ' -f1-3 /proc/loadavg; }

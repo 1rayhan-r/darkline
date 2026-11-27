@@ -2,7 +2,7 @@
 //! the app marks (the first frame, the first page, a sharp view) is reported once the frame
 //! that shows it has been presented, from Metal's presented time, not when the app finished
 //! its work: `trace: 312.4 ms presented first page (frame 9, at 1764230000123.4)`, process
-//! age then epoch milliseconds. On with `<NAME>_TRACE`; `<NAME>_FRAMES=FILE` also writes
+//! age then epoch milliseconds. On with `READER_TRACE`; `READER_FRAMES=FILE` also writes
 //! every frame's timing as JSON lines (process age in ms). `main` calls `on_encoded` and
 //! `on_presented` from Rune's frame hooks, beside the launch timing's.
 
@@ -39,7 +39,7 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::default();
 }
 
-/// Reads `<NAME>_TRACE` and `<NAME>_FRAMES`; call before the app runs.
+/// Reads `READER_TRACE` and `READER_FRAMES`; call before the app runs.
 pub fn init() {
     let trace = std::env::var_os(brand::env_var("TRACE")).is_some();
     let log = std::env::var_os(brand::env_var("FRAMES")).and_then(|p| std::fs::File::create(p).ok());

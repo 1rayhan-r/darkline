@@ -7,23 +7,26 @@
 - **Speed is the product.** Measure open time, first-page time, render time and memory, and keep the numbers in `docs/perf.md` (`scripts/perf.sh`). No regression without saying so.
 - **Rust only.** Native libraries are allowed only behind a backend trait, with the reason written down in `docs/decisions.md`.
 - **Licences:** permissive only (MIT, Apache-2.0, BSD, Zlib). No GPL or AGPL dependencies.
-- **Toolchain:** `rust-toolchain.toml` pins Rust to Rune's version; build with rustup's `cargo`, not Homebrew's.
+- **Tests run on our machines, not in CI.** Before merging, run on the M5 and on Linux: `cargo test --release --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo check -p reader-core -p reader-ocr --target aarch64-apple-ios` / `--target aarch64-linux-android`.
+- **Toolchain:** `rust-toolchain.toml` pins Rust to Rune's version; build with rustup's `cargo`, not Homebrew's. On the M5 a non-interactive shell finds Homebrew's `cargo` (1.95, which ignores `rust-toolchain.toml`) first: run `export PATH=$HOME/.cargo/bin:$PATH` or call `~/.cargo/bin/cargo`, and check `cargo --version` says 1.99.
 
 ## Naming
 
-The product's working name is **Ossuary**, and it appears only in these places:
+The product's name is **Derringer**, and it appears only in these places:
 
-1. `apps/desktop/src/brand.rs`: `NAME` (window title, app name) and `BUNDLE_ID` (macOS bundle
-   identifier and the folder id for config, state and caches); `brand::env_var` derives
-   environment variable names (`OSSUARY_TRACE`) from `NAME`.
-2. `apps/cli/Cargo.toml`: `[[bin]] name = "ossuary"`.
-3. `README.md`: the title.
-4. User-facing docs that show commands or variables (`docs/cli.md`, `docs/perf.md`, `README.md`).
+1. `apps/desktop/src/brand.rs`: `NAME` (window title, app menu, bundle and package names) and
+   `BUNDLE_ID` (macOS bundle identifier, Linux app id, and the folder id for config, state and
+   caches).
+2. `apps/cli/Cargo.toml`: `[[bin]] name = "derringer"`.
+3. `README.md`: the title, and the command in its examples.
+4. User-facing docs that show the command (`docs/cli.md`, `docs/perf.md`).
 
 Everything else stays generic and technical: crates are `reader-*`, modules and types say what
 they are (`Document`, `PageRenderer`, `TextPage`), JSON schemas are `reader.<name>/<n>`,
-error codes are plain words. Scripts read the name from `brand.rs` instead of spelling it.
+error codes are plain words, and environment variables use the fixed prefix `READER_`
+(`brand::ENV_PREFIX`: `READER_TRACE`, `READER_GPU`). Scripts read the name from `brand.rs`
+instead of spelling it.
 
-**Rename checklist:** change `NAME` and `BUNDLE_ID` in `brand.rs`, the `[[bin]] name`, the
-README title, and the command and variable names in `docs/cli.md`, `docs/perf.md` and `README.md`; then
-`rg -i ossuary` should find nothing else.
+**Rename checklist:** change `NAME` and `BUNDLE_ID` in `brand.rs`, the `[[bin]] name`, and the
+README; replace the command in `docs/cli.md` and `docs/perf.md`; then `rg -i <old name>`
+should find nothing else.

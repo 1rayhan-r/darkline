@@ -59,7 +59,7 @@ around it. None of these block v1.
 9. **No presentation feedback off macOS.** `App::on_frame_presented` never runs on Linux, though
    Wayland has `wp_presentation`; the app's launch trace ends at the encoded frame there.
 10. **`process_age` counts in 10 ms ticks on Linux** (`/proc/self/stat` and `/proc/uptime`).
-    The launch scripts pass the exec time instead (`<NAME>_EXEC_TIME`).
+    The launch scripts pass the exec time instead (`READER_EXEC_TIME`).
 11. **`prewarm_gpu` does nothing on Linux.** Vulkan starts when the window exists (13–30 ms) and
     NVIDIA then needs about 115 ms (adapter 34 ms, device 70 ms) before the GPU draws; Rune's CPU
     path paints the first frames meanwhile, so the first page doesn't wait, but sharp GPU frames

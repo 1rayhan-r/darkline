@@ -1,4 +1,4 @@
-# Ossuary (working name)
+# Derringer
 
 A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/rune). Super fast, crystal-clear rendering, instant loading, tabs, text selection, and OCR so text inside images can be selected like any other text. Fully usable headless: a command-line tool gives scripts and agents every reading tool. An editor comes later. No AI features.
 
@@ -9,7 +9,7 @@ A free, native PDF reader built in Rust on [Rune](https://github.com/anomalyco/r
 | `crates/core` | `reader-core` | Everything PDF: parsing, page rendering, text extraction and hit-testing, selection, search, background tile rendering. No UI dependencies, so a future mobile app can reuse it. |
 | `crates/ocr` | `reader-ocr` | Text recognition for image content (scans, screenshots, figures), returning words with positions so the app can select them. |
 | `crates/ops` | `reader-ops` | A PDF's structure (fonts, images, annotations, forms, attachments, layers) and new PDFs from old ones (split, merge, pages, crop, compress, encrypt, stamps, redaction): operations with undo, incremental or streaming saves. |
-| `apps/cli` | `reader-cli` | The `ossuary` command: 36 commands to inspect, extract, render, diff and rewrite PDFs, with versioned JSON output, batch and MCP modes. No Rune. |
+| `apps/cli` | `reader-cli` | The `derringer` command: 36 commands to inspect, extract, render, diff and rewrite PDFs, with versioned JSON output, batch and MCP modes. No Rune. |
 | `apps/desktop` | `reader-desktop` | The Rune desktop app: window, tabs, viewer, selection, copy. |
 
 See `AGENTS.md` for the rules and `docs/` for decisions, performance, the CLI, Rune gaps and the test corpus.
@@ -22,7 +22,7 @@ Rust comes from `rust-toolchain.toml` (1.99.1, matching Rune); use rustup's `car
 scripts/fetch-corpus.sh                      # optional: the test PDFs, into corpus/
 cargo build --release
 target/release/reader-desktop corpus/attention.pdf corpus/progit.pdf   # the app, files open in tabs
-target/release/ossuary info corpus/attention.pdf --json                 # the CLI (docs/cli.md)
+target/release/derringer info corpus/attention.pdf --json                 # the CLI (docs/cli.md)
 scripts/bundle-macos.sh                     # optional: a .app bundle in target/release/
 scripts/package-linux.sh install            # optional, Linux: binaries, desktop entry and icon in ~/.local
 ```
@@ -35,7 +35,7 @@ the system's `libxkbcommon.so.0`. `scripts/package-linux.sh deb` and `appimage` 
 On X11 the app also needs `libxkbcommon-x11-0` at run time (without it Rune panics at start).
 Copying to the clipboard on GNOME goes through Xwayland (`docs/rune-gaps.md`).
 
-The app restores the open tabs, each tab's page and zoom, on the next launch. Pages draw on the GPU (sharp while zooming, see `docs/gpu.md`); `OSSUARY_GPU=0` uses CPU tiles instead. Text in scanned pages and images is recognised in the background (Apple Vision on macOS; PP-OCR elsewhere, models via `crates/ocr/scripts/fetch-models.sh`) and then selects, copies and searches like any other text.
+The app restores the open tabs, each tab's page and zoom, on the next launch. Pages draw on the GPU (sharp while zooming, see `docs/gpu.md`); `READER_GPU=0` uses CPU tiles instead. Text in scanned pages and images is recognised in the background (Apple Vision on macOS; PP-OCR elsewhere, models via `crates/ocr/scripts/fetch-models.sh`) and then selects, copies and searches like any other text.
 
 ⌘ is Ctrl and ⌥ is Alt on Linux and Windows.
 

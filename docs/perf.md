@@ -87,7 +87,7 @@ A render cancelled mid-page stops within milliseconds (`cancel_stops_a_render_mi
 
 ## OCR (2026-11-27; re-measured in a quiet window: 683 ms median, p95 830 ms; `--fast` 401 ms)
 
-One page per process (`ossuary ocr FILE -p N --json`, the `ms` field: render at 300 dpi plus
+One page per process (`derringer ocr FILE -p N --json`, the `ms` field: render at 300 dpi plus
 recognition), Apple Vision unless noted, load average ~11:
 
 | Page | Words | Time |
@@ -192,13 +192,13 @@ frame CPU p50 1.2-1.4 ms, p95 7.1 ms. The headless run (frame CPU p99 4 ms, 1 of
 
 | Command | Time |
 |---|---:|
-| `ossuary --version` | 3.6 ms |
-| `ossuary info attention.pdf --json` | 11.5 ms |
-| `ossuary info pdf_reference_1-7.pdf --json` (1310 pages analysed) | 229 ms |
-| `ossuary info` on the 3,120-page manual | 527 ms |
-| `ossuary text pdf_reference_1-7.pdf -p 1-50 --json` | 31 ms |
-| `ossuary search pdf_reference_1-7.pdf cross-reference --json` | 242 ms |
-| `ossuary render map_sf_north.pdf --scale 1` | 116 ms |
+| `derringer --version` | 3.6 ms |
+| `derringer info attention.pdf --json` | 11.5 ms |
+| `derringer info pdf_reference_1-7.pdf --json` (1310 pages analysed) | 229 ms |
+| `derringer info` on the 3,120-page manual | 527 ms |
+| `derringer text pdf_reference_1-7.pdf -p 1-50 --json` | 31 ms |
+| `derringer search pdf_reference_1-7.pdf cross-reference --json` | 242 ms |
+| `derringer render map_sf_north.pdf --scale 1` | 116 ms |
 
 Re-measured 2026-11-27 (median of 11, quiet window; previously 18, 249, 38, 249 and 169 ms).
 
@@ -210,7 +210,7 @@ Re-measured 2026-11-27 (median of 11, quiet window; previously 18, 249, 38, 249 
 
 ## Optional GPU renderer
 
-The GPU draws pages by default (`reader-render-gpu`, vello on Rune's native Metal; `OSSUARY_GPU=0` for CPU tiles). Numbers
+The GPU draws pages by default (`reader-render-gpu`, vello on Rune's native Metal; `READER_GPU=0` for CPU tiles). Numbers
 against this CPU path (fidelity, zoom frame times, time to sharp, memory) are in `docs/gpu.md`.
 The CPU numbers above don't change: the GPU path is off by default.
 
@@ -228,7 +228,7 @@ The CPU numbers above don't change: the GPU path is off by default.
 with other agents' builds: load average 3–14 during the runs, so compare medians from one session.
 
 Linux reports a process's start in 10 ms ticks, so `scripts/launch.sh` and `scripts/perf.sh` pass
-the time they exec the app (`OSSUARY_EXEC_TIME`); Rune reports presentation only on macOS, so
+the time they exec the app (`READER_EXEC_TIME`); Rune reports presentation only on macOS, so
 "first page drawn" is the first frame encoded with the page in it.
 
 ### Launch to first page (`scripts/launch.sh 10`, ms since exec, median)

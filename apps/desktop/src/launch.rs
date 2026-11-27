@@ -2,8 +2,8 @@
 //!
 //! Rune records its own steps (`rune::marks`: the event loop, the window, the GPU, the first
 //! frame); the app adds its own (`app.*`, `doc.*`, `page.first.*`). When the frame that first
-//! shows page pixels is presented, and `<NAME>_LAUNCH_TRACE` names a file, one JSON line with all
-//! marks is appended to it; `<NAME>_LAUNCH_EXIT=1` then exits (for `scripts/launch.sh`).
+//! shows page pixels is presented, and `READER_LAUNCH_TRACE` names a file, one JSON line with all
+//! marks is appended to it; `READER_LAUNCH_EXIT=1` then exits (for `scripts/launch.sh`).
 
 use crate::brand;
 use std::sync::OnceLock;
@@ -47,7 +47,7 @@ pub fn start() {
 }
 
 /// How long the process had run when `main` began. Linux records a process's start in 10 ms
-/// ticks, so a launcher can pass the time it exec'd the app as `<NAME>_EXEC_TIME` (Unix
+/// ticks, so a launcher can pass the time it exec'd the app as `READER_EXEC_TIME` (Unix
 /// seconds) for microseconds; `scripts/launch.sh` does on Linux.
 fn process_age() -> Duration {
     let exec = std::env::var(brand::env_var("EXEC_TIME")).ok().and_then(|v| v.parse::<f64>().ok());

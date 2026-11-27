@@ -23,7 +23,7 @@ LOCK = Path("/tmp/ossuary-bench.lock")
 # When the lock was last released: the next hold waits for the machine to have been free this long.
 LAST = Path("/tmp/ossuary-bench.last")
 NAME = re.search(r'pub const NAME: &str = "(.*)";', (ROOT / "apps/desktop/src/brand.rs").read_text()).group(1)
-ENV = NAME.upper()
+ENV = "READER"  # brand::ENV_PREFIX
 CLI_BIN = re.search(r'\[\[bin\]\]\s*name\s*=\s*"([^"]+)"', (ROOT / "apps/cli/Cargo.toml").read_text()).group(1)
 APP = TARGET / "reader-desktop"
 CLI = TARGET / CLI_BIN
@@ -59,7 +59,7 @@ FIREFOX = _app("Firefox.app", "firefox")
 BRAVE = _app("Brave Browser.app", "Brave Browser")
 # The GPU renderer's build (origin/gpu with the bench hooks), for the CPU and GPU columns.
 GPU_APP = Path(os.environ.get("BENCH_GPU_APP", ROOT / "target" / "perf-gpu" / "reader-desktop"))
-# Extra environment for our app in the window suites (--app-env), e.g. OSSUARY_GPU=1.
+# Extra environment for our app in the window suites (--app-env), e.g. READER_GPU=1.
 APP_ENV = {}
 PROFILES = Path(tempfile.gettempdir()) / "reader-bench-profiles"
 FIREFOX_PREFS = """user_pref("browser.shell.checkDefaultBrowser", false);
@@ -255,7 +255,7 @@ QUIET = Quiet(enabled=False)
 # CPU (summed, 100 = one core) at any repetition behind it.
 DAEMONS = re.compile(r"mediaanalysisd|ANECompilerService|photoanalysisd|mds_stores|mdworker|spotlightknowledged|"
                      r"softwareupdated|XProtect|backupd|corespotlightd|knowledge-agent|intelligenceplatformd|modelmanagerd")
-OURS = re.compile(r"reader-desktop|reader-bench|ossuary|bench-tools|engine-bench|Google Chrome|firefox|plugin-container|"
+OURS = re.compile(r"reader-desktop|reader-bench|derringer|Derringer|bench-tools|engine-bench|Google Chrome|firefox|plugin-container|"
                   r"Brave Browser|Preview|CGPDFService|node$|python3|/usr/bin/time|ps$|top$|vmmap|footprint")
 DAEMON_MAX = 25.0
 BG = []
@@ -1259,7 +1259,7 @@ def pinch_script(path, factor=3.0, seconds=1.5):
 
 def suite_pinch(R, docs, a, files):
     """Headless pinch zoom (Rune --script, 420 frames at 120 fps, renders not awaited): frame CPU
-    as Rune reports it. Run with --app-env OSSUARY_GPU=0 and =1 for the two renderers."""
+    as Rune reports it. Run with --app-env READER_GPU=0 and =1 for the two renderers."""
     for case in [c for c in ("paper", "map_usgs", "map_nps", "cad", "map_tisseo") if c in docs]:
         cols = collections.defaultdict(list)
         for i, warm in reps_loop(max(3, a.reps // 3), 1, "pinch"):

@@ -16,8 +16,6 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   The desktop entry, icon and Wayland `app_id` are all `BUNDLE_ID` from `apps/desktop/src/brand.rs`;
   the desktop binary is `<name>-desktop`, next to the CLI. `BUNDLE_OCR_MODELS=1` puts the PP-OCR
   models in `share/<BUNDLE_ID>/ocr-models`, where the app finds them.
-- **CI:** `.github/workflows/ci.yml` builds, runs clippy and the release tests on Linux and macOS,
-  checks core and OCR for Android and iOS, and caches the toolchain, target and test data.
 
 ## What works
 

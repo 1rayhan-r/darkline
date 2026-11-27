@@ -74,7 +74,7 @@ def variants(res, tally):
         return []
     bt = chr(96)
     out = ["### Our app: CPU renderer against the GPU renderer", "",
-           f"The GPU branch built with the bench hooks, {bt}OSSUARY_GPU=0{bt} (CPU) and {bt}=1{bt} (GPU), against current {bt}main{bt}.",
+           f"The GPU branch built with the bench hooks, {bt}READER_GPU=0{bt} (CPU) and {bt}=1{bt} (GPU), against current {bt}main{bt}.",
            "The last column says whether the GPU path is better than the CPU path of the same build (lower is better).", "",
            "| suite | case | metric | main | GPU branch, CPU | GPU branch, GPU | GPU vs CPU |", "|---|---|---|---:|---:|---:|---|"]
     for suite, case, metric in keys:

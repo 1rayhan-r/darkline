@@ -7,8 +7,8 @@ cd "$(dirname "$0")/.."
 RUNS=${1:-5}
 APP=target/release/reader-desktop
 CLI=target/release/$(awk '/^\[\[bin\]\]/{b=1} b && /^name/{gsub(/"/,"",$3); print $3; exit}' apps/cli/Cargo.toml)
-# brand::env_var's prefix: NAME from apps/desktop/src/brand.rs, upper-cased.
-ENVP=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs | tr '[:lower:]' '[:upper:]')
+# brand::env_var's prefix (brand::ENV_PREFIX).
+ENVP=READER  # brand::ENV_PREFIX
 STATE=$(mktemp -d)
 # Linux records a process's start in 10 ms ticks: the app reads its exec time from the launcher
 # instead (apps/desktop/src/launch.rs).
@@ -56,7 +56,7 @@ for c in "info corpus/attention.pdf --json" "info corpus/pdf_reference_1-7.pdf -
     echo "$s $e" | awk '{printf "%.1f\n", ($2-$1)*1000}' >> "$STATE/t"
     i=$((i + 1))
   done
-  echo "ossuary $c: $(median < "$STATE/t")"
+  echo "cli $c: $(median < "$STATE/t")"
 done
 
 echo "== scroll (headless, 1310-page file, 4200 pt/s for 2 s at 120 Hz)"

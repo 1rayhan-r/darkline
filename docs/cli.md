@@ -1,6 +1,6 @@
 # Command line
 
-`ossuary` (crate `reader-cli`, `apps/cli`) is the headless way to work with PDFs: inspect,
+`derringer` (crate `reader-cli`, `apps/cli`) is the headless way to work with PDFs: inspect,
 extract, search, render, OCR, diff and rewrite them. It is built for scripts and agents first:
 every command has versioned JSON output with a JSON Schema, stable error codes with hints,
 deterministic output, many files per call, a batch mode and an MCP server. It uses
@@ -9,23 +9,23 @@ Rune or GPU, so it builds and runs on servers (Linux and macOS).
 
 ```sh
 cargo build --release -p reader-cli
-target/release/ossuary --help
-target/release/ossuary commands --json      # every command, flag and output schema
+target/release/derringer --help
+target/release/derringer commands --json      # every command, flag and output schema
 ```
 
 ## For agents: start here
 
-- `ossuary commands --json` describes every command: its flags (name, kind, default, choices,
+- `derringer commands --json` describes every command: its flags (name, kind, default, choices,
   help), whether it writes files, whether it streams JSON Lines, and its output schemas. It is
   generated from the same definitions the parser uses, so it is always current.
-- `ossuary schema info` prints the JSON Schema of a command's output (`schema --all` prints all
+- `derringer schema info` prints the JSON Schema of a command's output (`schema --all` prints all
   of them). Schemas are generated from the output types.
 - `--json` on any command gives machine output. Per-page commands (`text`, `words`, `chars`,
   `ocr`, `grep`) print JSON Lines, one record per page (or match); the others print one JSON
   document per input file.
-- `ossuary batch` runs many commands in one process (JSON Lines in, JSON Lines out), with
+- `derringer batch` runs many commands in one process (JSON Lines in, JSON Lines out), with
   documents opened once and shared. 200 `info` calls take 41 ms instead of 450 ms.
-- `ossuary mcp` serves every command as a Model Context Protocol tool over stdio.
+- `derringer mcp` serves every command as a Model Context Protocol tool over stdio.
 - Writing commands never overwrite an input unless you pass `--in-place`, write atomically,
   re-open what they wrote before reporting success, and take `--dry-run`.
 
@@ -120,18 +120,18 @@ outputs are not encrypted (run `encrypt` afterwards).
 | `mcp` | MCP over stdio (JSON-RPC 2.0, one message per line): `initialize`, `tools/list` (one tool per command; the input schema comes from the command's flags), `tools/call` (runs the command with `--json`; `structuredContent` holds a single JSON document, images come back as image content). Calls run concurrently. |
 
 ```sh
-ossuary info report.pdf --json
-ossuary text report.pdf -p 1-3 --format markdown
-ossuary search report.pdf 'net income' --json
-ossuary grep -i 'invoice (no|number)' 'invoices/*.pdf' --json
-ossuary images scan.pdf --extract imgs/ --format png --json
-ossuary render report.pdf -p 1 --dpi 150 -o page1.png
-ossuary diff v1.pdf v2.pdf -o 'diff-{page}.png' --json
-ossuary split book.pdf --at 12,40 -o 'chapter-{n}.pdf'
-ossuary merge cover.pdf body.pdf:2- appendix.pdf -o out.pdf --outline files
-ossuary compress big.pdf --images --max-dpi 150 -o small.pdf --json
-ossuary redact contract.pdf --regex '\d{3}-\d{2}-\d{4}' -o redacted.pdf --json
-printf '%s\n' '["info","a.pdf"]' '["text","b.pdf","-p","1"]' | ossuary batch
+derringer info report.pdf --json
+derringer text report.pdf -p 1-3 --format markdown
+derringer search report.pdf 'net income' --json
+derringer grep -i 'invoice (no|number)' 'invoices/*.pdf' --json
+derringer images scan.pdf --extract imgs/ --format png --json
+derringer render report.pdf -p 1 --dpi 150 -o page1.png
+derringer diff v1.pdf v2.pdf -o 'diff-{page}.png' --json
+derringer split book.pdf --at 12,40 -o 'chapter-{n}.pdf'
+derringer merge cover.pdf body.pdf:2- appendix.pdf -o out.pdf --outline files
+derringer compress big.pdf --images --max-dpi 150 -o small.pdf --json
+derringer redact contract.pdf --regex '\d{3}-\d{2}-\d{4}' -o redacted.pdf --json
+printf '%s\n' '["info","a.pdf"]' '["text","b.pdf","-p","1"]' | derringer batch
 ```
 
 ### OCR
@@ -173,7 +173,7 @@ different results, and `engine` in the output says which ran.
   rotation and the crop box), y down. Boxes are `[x0, y0, x1, y1]`; quads are four `[x, y]`
   corners: top-left, top-right, bottom-right, bottom-left.
 - **Schemas:** every JSON object has `"schema": "reader.<name>/<version>"`. Fields are only added
-  within a version; removing or changing one bumps the version. `ossuary schema --all` lists them:
+  within a version; removing or changing one bumps the version. `derringer schema --all` lists them:
   `info`, `outline`, `links`, `annotations`, `forms`, `attachments`, `fonts`, `layers`, `images`,
   `text`, `words`, `chars`, `search`, `grep`, `ocr`, `render`, `diff`, `textdiff`, `write`,
   `metadata`, `batch`, `commands`, `error`.
@@ -326,6 +326,6 @@ $B --script steps.json --tree tree.json --at 1.0 file.pdf              # the ele
 
 Scripts are Rune's: `{"events":[{"t":0.1,"type":"key","name":"f","cmd":true},{"t":0.2,"type":"type","text":"query"},{"t":0.4,"type":"wheel","dy":-600,"x":600,"y":400},{"t":0.6,"type":"drag","x":250,"y":530,"dx":340,"dy":40,"dur":0.3}]}`.
 Headless runs open only the files they are given and leave the saved session alone (set
-`OSSUARY_SESSION=1` with `RUNE_DIRS_ROOT=<dir>` to test restore); `OSSUARY_TRACE=1` prints
+`READER_SESSION=1` with `RUNE_DIRS_ROOT=<dir>` to test restore); `READER_TRACE=1` prints
 timings, the tiles shown, and copied text to stderr. A snapshot waits for the visible page's
 renders, so it shows finished pages.

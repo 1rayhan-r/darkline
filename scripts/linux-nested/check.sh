@@ -7,7 +7,7 @@ set -u
 cd "$(dirname "$0")/../.."
 HERE=scripts/linux-nested
 SCALE=${1:-1.5}
-P=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs | tr '[:lower:]' '[:upper:]')
+P=READER  # brand::ENV_PREFIX
 ID=$(sed -n 's/^pub const BUNDLE_ID: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs)
 APP=${APP:-target/release/reader-desktop}
 OUT=out/linux; mkdir -p "$OUT"
