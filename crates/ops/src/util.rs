@@ -1,0 +1,129 @@
+//! Bytes of an input file, PDF text strings, rounding.
+
+use reader_core::{Error, ErrorKind, Result};
+use std::path::Path;
+
+/// The bytes of an input: memory-mapped when the platform allows, else read.
+pub enum Bytes {
+    Mapped(memmap2::Mmap),
+    Owned(Vec<u8>),
+}
+
+impl Bytes {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        // SAFETY: read-only map; a file truncated underneath can fault, as with every
+        // mmap-based reader (reader-core makes the same trade).
+        #[allow(unsafe_code)]
+        match unsafe { memmap2::Mmap::map(&file) } {
+            Ok(m) => Ok(Bytes::Mapped(m)),
+            Err(_) => Ok(Bytes::Owned(std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?)),
+        }
+    }
+}
+
+impl AsRef<[u8]> for Bytes {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Bytes::Mapped(m) => m,
+            Bytes::Owned(v) => v,
+        }
+    }
+}
+
+/// Round to 1/100 so output doesn't churn on float noise.
+pub(crate) fn r2(v: f64) -> f32 {
+    ((v * 100.0).round() / 100.0) as f32 + 0.0
+}
+
+pub(crate) fn rect4(r: reader_core::Rect) -> [f32; 4] {
+    [r2(r.x0 as f64), r2(r.y0 as f64), r2(r.x1 as f64), r2(r.y1 as f64)]
+}
+
+/// PDFDocEncoding 0x80..=0xA0 (the rest matches Latin-1 closely enough).
+const PDF_DOC_HIGH: [char; 33] = [
+    '\u{2022}', '\u{2020}', '\u{2021}', '\u{2026}', '\u{2014}', '\u{2013}', '\u{0192}', '\u{2044}', '\u{2039}', '\u{203A}', '\u{2212}',
+    '\u{2030}', '\u{201E}', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}', '\u{201A}', '\u{2122}', '\u{FB01}', '\u{FB02}', '\u{0141}',
+    '\u{0152}', '\u{0160}', '\u{0178}', '\u{017D}', '\u{0131}', '\u{0142}', '\u{0153}', '\u{0161}', '\u{017E}', '\u{FFFD}', '\u{20AC}',
+];
+
+/// Decode a PDF text string: UTF-16 or UTF-8 with a byte-order mark, else PDFDocEncoding.
+pub(crate) fn decode_text(b: &[u8]) -> String {
+    let s = if let Some(rest) = b.strip_prefix(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(rest) = b.strip_prefix(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        String::from_utf8_lossy(rest).into_owned()
+    } else {
+        b.iter().map(|&c| if (0x80..=0xA0).contains(&c) { PDF_DOC_HIGH[(c - 0x80) as usize] } else { c as char }).collect()
+    };
+    s.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect::<String>().trim().to_string()
+}
+
+/// Encode text as a PDF text string: PDFDocEncoding when it is printable ASCII, else UTF-16BE.
+pub(crate) fn encode_text(s: &str) -> Vec<u8> {
+    if s.chars().all(|c| (' '..='~').contains(&c)) {
+        s.as_bytes().to_vec()
+    } else {
+        let mut out = vec![0xFE, 0xFF];
+        for u in s.encode_utf16() {
+            out.extend_from_slice(&u.to_be_bytes());
+        }
+        out
+    }
+}
+
+/// A PDF date (`D:YYYYMMDDHHmmSSOHH'mm`) as ISO 8601, or the string as it is when it doesn't parse.
+pub(crate) fn pdf_date(raw: &str) -> String {
+    let s = raw.trim().trim_start_matches("D:");
+    let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.len() < 4 {
+        return raw.to_string();
+    }
+    let part = |a: usize, b: usize, d: &str| digits.get(a..b).unwrap_or(d).to_string();
+    let mut out = format!("{}-{}-{}T{}:{}:{}", part(0, 4, "0000"), part(4, 6, "01"), part(6, 8, "01"), part(8, 10, "00"), part(10, 12, "00"), part(12, 14, "00"));
+    let rest = &s[digits.len()..];
+    match rest.chars().next() {
+        Some('Z') | None => out.push('Z'),
+        Some(sign @ ('+' | '-')) => {
+            let tz: String = rest[1..].chars().filter(|c| c.is_ascii_digit()).collect();
+            out.push(sign);
+            out.push_str(&format!("{}:{}", tz.get(0..2).unwrap_or("00"), tz.get(2..4).unwrap_or("00")));
+        }
+        _ => out.push('Z'),
+    }
+    out
+}
+
+/// An ISO 8601 date (or `now`) as a PDF date string.
+pub(crate) fn to_pdf_date(iso: &str) -> Option<String> {
+    let s = iso.trim();
+    if s.starts_with("D:") {
+        return Some(s.to_string());
+    }
+    let digits: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() < 4 {
+        return None;
+    }
+    let main = &digits[..digits.len().min(14)];
+    let tz = if s.ends_with('Z') || s.len() <= 19 {
+        "Z".to_string()
+    } else {
+        let t = &s[s.len() - 6..];
+        let sign = &t[..1];
+        if sign == "+" || sign == "-" { format!("{sign}{}'{}'", &t[1..3], &t[4..6]) } else { "Z".to_string() }
+    };
+    Some(format!("D:{main}{tz}"))
+}
+
+pub(crate) fn invalid(m: impl Into<String>) -> Error {
+    Error::new(ErrorKind::InvalidArgument, m)
+}
+
+pub(crate) fn bad_pdf(m: impl Into<String>) -> Error {
+    Error::new(ErrorKind::InvalidPdf, m)
+}

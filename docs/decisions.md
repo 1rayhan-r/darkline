@@ -205,6 +205,41 @@ mobile get the same behaviour (`crates/core/src/ocr.rs`; `reader-core`'s `ocr` f
   "Recognizing text…" note sits in the page's corner while it runs. Results stay in memory
   per document (no disk cache yet).
 
+## PDF writer: lopdf in reader-ops (reports read through hayro)
+
+**Choice.** Commands that write PDFs (split, merge, pages, rotate, crop, compress, decrypt,
+encrypt, metadata, stamp, number, images-to-pdf, redact) use [lopdf](https://github.com/J-F-Liu/lopdf)
+0.47 (MIT) in `crates/ops` (`reader-ops`). Structure reports (fonts, images, annotations,
+links, outline, forms, attachments, layers, security) read through the same hayro parser and
+interpreter as `reader-core`. `reader-core` stays read-only.
+
+**Evaluated** (2026-11-27):
+
+| Writer | Licence | What it is | Verdict |
+|---|---|---|---|
+| lopdf 0.47 | MIT | Parses and writes whole documents; editable object graph; encryption both ways (RC4, AES-128, AES-256 R6); object and cross-reference streams; incremental saves | **Chosen** |
+| pdf-writer (typst) | MIT/Apache-2.0 | Fast low-level writer, no parser | Every transform would need a copier from hayro objects into it, plus our own encryption: more code for the same result |
+| krilla | MIT/Apache-2.0 | High-level creation (text with embedded, subset fonts; images); embeds existing pages as XObjects through hayro-write | Annotations, links, form fields and outlines don't survive page embedding, so no split/merge. A good fit for future creation features (stamps in any script with embedded fonts) |
+| hayro-write | MIT/Apache-2.0 | Existing pages as XObjects for pdf-writer | Same limits as krilla's page embedding |
+
+**Why lopdf.** It edits at the object level, so pages keep their annotations, links, form
+fields, layers, attachments and metadata, and in-place edits (rotate, crop, metadata,
+encrypt, stamp) leave the rest of the file as it was. Encryption works both ways, the licence is
+permissive, and it is pure Rust. Measured on Linux (Ryzen 9 9950X3D) and the M5 Max: it loads
+every corpus file in 1–10 ms, except the 300k-object Adobe and ISO specs (about 250–330 ms).
+
+**Costs, and what we do about them.**
+- Eager load: every object is parsed up front. That is fine for writing, where everything gets
+  written anyway. For reading, reports go through hayro, which is lazy, already used by the core,
+  and recovers more broken files.
+- Recovery: lopdf fails on 2 of the 13 broken-corpus files that hayro opens (truncated at 50%,
+  zeroed blocks). Writing commands retry with lopdf's reconstruction, then report
+  `invalid_pdf`; reading commands still work on those files.
+- No linearization: the `linearize` save option is not implemented in lopdf 0.47, so
+  `optimize --linearize` says `unsupported`.
+- Every written file is opened again with `reader-core` (and its page count checked)
+  before it is reported; the tests also run `qpdf --check` on outputs when qpdf is installed.
+
 ## Naming
 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and

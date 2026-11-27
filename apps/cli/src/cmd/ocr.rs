@@ -1,9 +1,10 @@
-use crate::Common;
-use crate::out::{Fail, par_map, print_json, r2, rect, schema};
+use crate::Global;
+use crate::input::Common;
+use crate::out::{Fail, emit, par_map, print_json, r2, rect, schema};
+use schemars::JsonSchema;
 use clap::{Args, ValueEnum};
 use reader_core::{CancelToken, Document, OcrEngine, OcrPage, OcrParams};
 use serde::Serialize;
-use std::io::Write;
 
 /// When `text` and `search` recognise text in images.
 #[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
@@ -17,7 +18,7 @@ pub enum OcrMode {
 }
 
 /// Recognition options shared by `ocr`, `text` and `search`.
-#[derive(Args, Clone)]
+#[derive(Args, Clone, Debug)]
 pub struct OcrOpts {
     /// Language hints, BCP-47 (`en`, `de`, `ja`, `ar`); repeat or comma-separate. Default: automatic.
     #[arg(long, value_delimiter = ',')]
@@ -54,7 +55,7 @@ pub fn prepare(doc: &Document, pages: &[usize], mode: OcrMode, opts: &OcrOpts) -
         .collect()
 }
 
-#[derive(Args)]
+#[derive(Args, Debug)]
 pub struct OcrArgs {
     #[command(flatten)]
     pub common: Common,
@@ -65,14 +66,14 @@ pub struct OcrArgs {
     pub force: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Word {
     text: String,
     quad: [[f32; 2]; 4],
     confidence: f32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Line {
     text: String,
     bbox: [f32; 4],
@@ -84,15 +85,16 @@ struct Line {
     words: Vec<Word>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Region {
     rect: [f32; 4],
     whole_page: bool,
 }
 
-#[derive(Serialize)]
-struct PageOcr {
+#[derive(Serialize, JsonSchema)]
+pub struct PageOcr {
     schema: String,
+    file: String,
     page: usize,
     width: f32,
     height: f32,
@@ -123,45 +125,47 @@ fn plain(o: &OcrPage) -> String {
     s
 }
 
-pub fn run(a: &OcrArgs) -> Result<(), Fail> {
-    let doc = a.common.open()?;
-    let pages = a.common.pages(&doc)?;
-    let results = prepare(&doc, &pages, if a.force { OcrMode::Force } else { OcrMode::Auto }, &a.opts)?;
-    let mut out = std::io::stdout().lock();
-    for (i, (&p, o)) in pages.iter().zip(results).enumerate() {
-        let o = o.expect("auto or force");
-        let size = doc.page_size(p)?;
-        if a.common.json {
-            let q = |q: &reader_core::Quad| q.points.map(|p| [r2(p.x), r2(p.y)]);
-            print_json(&PageOcr {
-                schema: schema("ocr"),
-                page: p + 1,
-                width: r2(size.w),
-                height: r2(size.h),
-                engine: o.engine.clone(),
-                ms: r2(o.ms),
-                regions: o.regions.iter().map(|g| Region { rect: rect(&g.rect), whole_page: g.whole_page }).collect(),
-                word_count: o.word_count(),
-                text: plain(&o),
-                lines: o
-                    .lines
-                    .iter()
-                    .map(|l| Line {
-                        text: l.text(),
-                        bbox: rect(&l.bbox()),
-                        block: l.block,
-                        rtl: l.rtl,
-                        hyphenated: l.hyphenated,
-                        words: l.words.iter().map(|w| Word { text: w.text.clone(), quad: q(&w.quad), confidence: (w.confidence * 1000.0).round() / 1000.0 }).collect(),
-                    })
-                    .collect(),
-            })?;
-        } else {
-            if i > 0 {
-                out.write_all(b"\x0c").map_err(Fail::write)?;
+pub fn run(a: &OcrArgs, g: &Global) -> Result<(), Fail> {
+    a.common.each(g.json, |input| {
+        let doc = input.doc()?;
+        let pages = a.common.pages(input)?;
+        let results = prepare(doc, &pages, if a.force { OcrMode::Force } else { OcrMode::Auto }, &a.opts)?;
+        for (i, (&p, o)) in pages.iter().zip(results).enumerate() {
+            let o = o.expect("auto or force");
+            let size = doc.page_size(p)?;
+            if g.json {
+                let q = |q: &reader_core::Quad| q.points.map(|p| [r2(p.x), r2(p.y)]);
+                print_json(&PageOcr {
+                    schema: schema("ocr"),
+                    file: input.name.clone(),
+                    page: p + 1,
+                    width: r2(size.w),
+                    height: r2(size.h),
+                    engine: o.engine.clone(),
+                    ms: r2(o.ms),
+                    regions: o.regions.iter().map(|g| Region { rect: rect(&g.rect), whole_page: g.whole_page }).collect(),
+                    word_count: o.word_count(),
+                    text: plain(&o),
+                    lines: o
+                        .lines
+                        .iter()
+                        .map(|l| Line {
+                            text: l.text(),
+                            bbox: rect(&l.bbox()),
+                            block: l.block,
+                            rtl: l.rtl,
+                            hyphenated: l.hyphenated,
+                            words: l.words.iter().map(|w| Word { text: w.text.clone(), quad: q(&w.quad), confidence: (w.confidence * 1000.0).round() / 1000.0 }).collect(),
+                        })
+                        .collect(),
+                })?;
+            } else {
+                let mut s = if i > 0 { "\x0c".to_string() } else { String::new() };
+                s.push_str(&plain(&o));
+                s.push('\n');
+                emit(s.as_bytes())?;
             }
-            writeln!(out, "{}", plain(&o)).map_err(Fail::write)?;
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }

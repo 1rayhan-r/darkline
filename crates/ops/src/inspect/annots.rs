@@ -1,0 +1,369 @@
+//! Annotations, links, destinations, actions and the outline.
+
+use super::{Inspector, apply, date, dict_json, id_str, name, page_transform, quads_of, rect_of, text, user_rect};
+use crate::util::{r2, rect4};
+use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Object, ObjectIdentifier};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+
+/// Where a link or outline entry goes inside the document.
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Dest {
+    /// 1-based target page (absent when the target page isn't in the document).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<usize>,
+    /// How the viewer fits the page: `XYZ`, `Fit`, `FitH`, `FitV`, `FitR`, `FitB`, `FitBH`, `FitBV`.
+    pub fit: String,
+    /// Target point in page space, when the destination names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<f32>,
+    /// The named destination it was resolved from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// What activating a link or outline entry does.
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Action {
+    /// `goto`, `uri`, `goto_remote`, `launch`, `named`, `javascript`, `submit_form`, `reset_form`, or the action's own name.
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dest: Option<Dest>,
+    /// The other file, for `goto_remote` and `launch`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// The named action (`NextPage`, `Print`...).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Link {
+    pub page: usize,
+    /// The clickable area, `[x0, y0, x1, y1]` in page space.
+    pub rect: [f32; 4],
+    #[serde(flatten)]
+    pub action: Action,
+    /// The text under the link area, when the caller fills it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Annotation {
+    pub page: usize,
+    /// Position in the page's annotation list, from 0.
+    pub index: usize,
+    /// Object id (`"12 0"`), when the annotation is an indirect object.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub subtype: String,
+    pub rect: [f32; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contents: Option<String>,
+    /// `/T`: the author, for markup annotations.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified: Option<String>,
+    /// Flag names: `invisible`, `hidden`, `print`, `no_zoom`, `no_rotate`, `no_view`, `read_only`, `locked`, `toggle_no_view`, `locked_contents`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub flags: Vec<String>,
+    /// Colour components (0..1): 1 gray, 3 RGB, 4 CMYK.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<Vec<f32>>,
+    /// Highlighted or marked areas (text markup), corners top-left, top-right, bottom-right, bottom-left.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quads: Vec<[[f32; 2]; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<Action>,
+    /// Full name of the form field, for widgets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// The text under a markup annotation's quads, when the caller fills it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Has an appearance stream (how it is drawn).
+    pub appearance: bool,
+    /// The annotation dictionary itself: names as `"/Name"`, references as `{"ref": "12 0"}`.
+    pub raw: serde_json::Value,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct OutlineEntry {
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<Action>,
+    /// Shown expanded.
+    pub open: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub italic: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<[f32; 3]>,
+    #[schemars(with = "Vec<serde_json::Value>")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<OutlineEntry>,
+}
+
+const FLAGS: [&str; 10] = ["invisible", "hidden", "print", "no_zoom", "no_rotate", "no_view", "read_only", "locked", "toggle_no_view", "locked_contents"];
+
+impl Inspector {
+    fn named_dests(&self) -> &HashMap<Vec<u8>, Dest> {
+        self.dests.get_or_init(|| {
+            let mut out = HashMap::new();
+            let Some(cat) = self.catalog() else { return out };
+            if let Some(d) = cat.get::<Dict<'_>>(b"Dests") {
+                for (k, v) in d.entries() {
+                    if let Some(dest) = self.get(v).and_then(|o| self.dest_of(&o, 0)) {
+                        out.insert(k.to_vec(), dest);
+                    }
+                }
+            }
+            if let Some(tree) = cat.get::<Dict<'_>>(b"Names").and_then(|n| n.get::<Dict<'_>>(b"Dests")) {
+                let mut seen = HashSet::new();
+                self.name_tree(&tree, 0, &mut seen, &mut |k, v| {
+                    if let Some(dest) = self.dest_of(&v, 0) {
+                        out.insert(k, dest);
+                    }
+                });
+            }
+            out
+        })
+    }
+
+    /// Walk a name tree, calling `f` with each key and its value.
+    pub(crate) fn name_tree<'a>(&'a self, node: &Dict<'a>, depth: usize, seen: &mut HashSet<ObjectIdentifier>, f: &mut dyn FnMut(Vec<u8>, Object<'a>)) {
+        if depth > 32 {
+            return;
+        }
+        if let Some(id) = node.obj_id()
+            && !seen.insert(id)
+        {
+            return;
+        }
+        if let Some(names) = node.get::<Array<'_>>(b"Names") {
+            let mut it = names.raw_iter();
+            while let (Some(k), Some(v)) = (it.next(), it.next()) {
+                let key = match self.get(k) {
+                    Some(Object::String(s)) => s.to_vec(),
+                    Some(Object::Name(n)) => n.to_vec(),
+                    _ => continue,
+                };
+                if let Some(v) = self.get(v) {
+                    f(key, v);
+                }
+            }
+        }
+        if let Some(kids) = node.get::<Array<'_>>(b"Kids") {
+            for kid in kids.iter::<Dict<'_>>() {
+                self.name_tree(&kid, depth + 1, seen, f);
+            }
+        }
+    }
+
+    /// A destination: an explicit array, a name or string to look up, or a dict with `/D`.
+    fn dest_of(&self, o: &Object<'_>, depth: usize) -> Option<Dest> {
+        if depth > 4 {
+            return None;
+        }
+        match o {
+            Object::Array(a) => Some(self.explicit_dest(a)),
+            Object::Dict(d) => d.get::<Object<'_>>(b"D").and_then(|o| self.dest_of(&o, depth + 1)),
+            Object::Name(n) => self.named_dests().get(&n.to_vec()).cloned().map(|d| Dest { name: Some(String::from_utf8_lossy(n).into_owned()), ..d }),
+            Object::String(s) => self.named_dests().get(&s.to_vec()).cloned().map(|d| Dest { name: Some(crate::util::decode_text(s)), ..d }),
+            _ => None,
+        }
+    }
+
+    fn explicit_dest(&self, a: &Array<'_>) -> Dest {
+        let mut it = a.raw_iter();
+        let page = match it.next() {
+            Some(MaybeRef::Ref(r)) => self.page_index(r.into()),
+            Some(MaybeRef::NotRef(Object::Number(n))) => Some(n.as_f64().max(0.0) as usize).filter(|&i| i < self.page_count()),
+            _ => None,
+        };
+        let fit = match it.next() {
+            Some(MaybeRef::NotRef(Object::Name(n))) => String::from_utf8_lossy(&n).into_owned(),
+            _ => "XYZ".into(),
+        };
+        let nums: Vec<Option<f64>> = it
+            .map(|m| match m {
+                MaybeRef::NotRef(Object::Number(n)) => Some(n.as_f64()),
+                _ => None,
+            })
+            .collect();
+        let mut dest = Dest { page: page.map(|p| p + 1), fit: fit.clone(), ..Default::default() };
+        if let Some(p) = page.and_then(|p| self.pdf.pages().get(p)) {
+            let t = page_transform(p);
+            let mb = p.crop_box();
+            let n = |i: usize| nums.get(i).copied().flatten();
+            let point = match fit.as_str() {
+                "XYZ" => Some((n(0), n(1))),
+                "FitH" | "FitBH" => Some((None, n(0))),
+                "FitV" | "FitBV" => Some((n(0), None)),
+                "FitR" => Some((n(0), n(3))),
+                _ => None,
+            };
+            if let Some((x, y)) = point
+                && (x.is_some() || y.is_some())
+            {
+                let q = apply(t, x.unwrap_or(mb.x0), y.unwrap_or(mb.y1));
+                dest.x = x.map(|_| r2(q.x as f64));
+                dest.y = y.map(|_| r2(q.y as f64));
+            }
+            if fit == "XYZ" {
+                dest.zoom = n(2).filter(|z| *z > 0.0).map(r2);
+            }
+        }
+        dest
+    }
+
+    pub(crate) fn action_of(&self, d: &Dict<'_>) -> Option<Action> {
+        if let Some(o) = d.get::<Object<'_>>(b"Dest") {
+            return Some(Action { kind: "goto".into(), dest: self.dest_of(&o, 0), ..Default::default() });
+        }
+        let a = d.get::<Dict<'_>>(b"A")?;
+        let s = name(&a, b"S").unwrap_or_default();
+        let file = || match a.get::<Object<'_>>(b"F") {
+            Some(Object::String(s)) => Some(crate::util::decode_text(&s)),
+            Some(Object::Dict(fs)) => text(&fs, b"UF").or_else(|| text(&fs, b"F")),
+            _ => None,
+        };
+        Some(match s.as_str() {
+            "GoTo" => Action { kind: "goto".into(), dest: a.get::<Object<'_>>(b"D").and_then(|o| self.dest_of(&o, 0)), ..Default::default() },
+            "URI" => Action { kind: "uri".into(), uri: a.get::<hayro_interpret::hayro_syntax::object::String<'_>>(b"URI").map(|u| String::from_utf8_lossy(&u).trim().to_string()), ..Default::default() },
+            "GoToR" | "GoToE" => {
+                let dest = match a.get::<Object<'_>>(b"D") {
+                    Some(Object::Array(arr)) => {
+                        let mut it = arr.iter::<Object<'_>>();
+                        let page = match it.next() {
+                            Some(Object::Number(n)) => Some(n.as_f64() as usize + 1),
+                            _ => None,
+                        };
+                        Some(Dest { page, fit: "XYZ".into(), ..Default::default() })
+                    }
+                    Some(Object::Name(n)) => Some(Dest { name: Some(String::from_utf8_lossy(&n).into_owned()), fit: "XYZ".into(), ..Default::default() }),
+                    Some(Object::String(n)) => Some(Dest { name: Some(crate::util::decode_text(&n)), fit: "XYZ".into(), ..Default::default() }),
+                    _ => None,
+                };
+                Action { kind: "goto_remote".into(), file: file(), dest, ..Default::default() }
+            }
+            "Launch" => Action { kind: "launch".into(), file: file(), ..Default::default() },
+            "Named" => Action { kind: "named".into(), name: name(&a, b"N"), ..Default::default() },
+            "JavaScript" => Action { kind: "javascript".into(), ..Default::default() },
+            "SubmitForm" => Action { kind: "submit_form".into(), uri: match a.get::<Object<'_>>(b"F") {
+                Some(Object::Dict(fs)) => text(&fs, b"F"),
+                Some(Object::String(s)) => Some(crate::util::decode_text(&s)),
+                _ => None,
+            }, ..Default::default() },
+            "ResetForm" => Action { kind: "reset_form".into(), ..Default::default() },
+            other => Action { kind: other.to_lowercase(), ..Default::default() },
+        })
+    }
+
+    /// The page's annotations, in the page's order. Popups are listed too (they are
+    /// annotations), with their parent in `raw.Parent`.
+    pub fn annotations(&self, page: usize) -> reader_core::Result<Vec<Annotation>> {
+        let p = self.page(page)?;
+        let t = page_transform(p);
+        let mut out = Vec::new();
+        let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return Ok(out) };
+        for (index, m) in annots.raw_iter().enumerate() {
+            let id = m.as_obj_ref().map(ObjectIdentifier::from);
+            let Some(Object::Dict(d)) = self.get(m) else { continue };
+            let subtype = name(&d, b"Subtype").unwrap_or_else(|| "Unknown".into());
+            let flags = d.get::<i32>(b"F").unwrap_or(0);
+            let color = d.get::<Array<'_>>(b"C").map(|a| a.iter::<f64>().map(r2).collect::<Vec<_>>()).filter(|c| !c.is_empty());
+            let field = (subtype == "Widget").then(|| self.field_name(&d)).flatten();
+            out.push(Annotation {
+                page: page + 1,
+                index,
+                id: id.map(id_str),
+                rect: rect_of(&d, b"Rect").map(|r| rect4(user_rect(t, r))).unwrap_or_default(),
+                contents: text(&d, b"Contents"),
+                author: text(&d, b"T").filter(|_| subtype != "Widget"),
+                subject: text(&d, b"Subj"),
+                modified: date(&d, b"M"),
+                flags: FLAGS.iter().enumerate().filter(|(i, _)| flags & (1 << i) != 0).map(|(_, n)| n.to_string()).collect(),
+                color,
+                quads: quads_of(t, &d).iter().map(|q| q.points.map(|p| [r2(p.x as f64), r2(p.y as f64)])).collect(),
+                action: if matches!(subtype.as_str(), "Link" | "Widget" | "Screen") { self.action_of(&d) } else { None },
+                field,
+                text: None,
+                appearance: d.get::<Dict<'_>>(b"AP").is_some_and(|ap| ap.contains_key(b"N")),
+                raw: dict_json(&d, 0),
+                subtype,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The page's link annotations with what they do.
+    pub fn links(&self, page: usize) -> reader_core::Result<Vec<Link>> {
+        let p = self.page(page)?;
+        let t = page_transform(p);
+        let mut out = Vec::new();
+        let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return Ok(out) };
+        for d in annots.iter::<Dict<'_>>() {
+            if name(&d, b"Subtype").as_deref() != Some("Link") {
+                continue;
+            }
+            let action = self.action_of(&d).unwrap_or(Action { kind: "none".into(), ..Default::default() });
+            out.push(Link { page: page + 1, rect: rect_of(&d, b"Rect").map(|r| rect4(user_rect(t, r))).unwrap_or_default(), action, text: None });
+        }
+        Ok(out)
+    }
+
+    /// The outline (bookmarks), as a tree.
+    pub fn outline(&self) -> Vec<OutlineEntry> {
+        let Some(first) = self.catalog().and_then(|c| c.get::<Dict<'_>>(b"Outlines")).and_then(|o| o.get::<Dict<'_>>(b"First")) else { return vec![] };
+        let mut seen = HashSet::new();
+        let mut budget = 100_000usize;
+        self.outline_level(first, 0, &mut seen, &mut budget)
+    }
+
+    fn outline_level(&self, first: Dict<'_>, depth: usize, seen: &mut HashSet<ObjectIdentifier>, budget: &mut usize) -> Vec<OutlineEntry> {
+        let mut out = Vec::new();
+        let mut cur = Some(first);
+        while let Some(d) = cur {
+            if *budget == 0 || depth > 64 {
+                break;
+            }
+            *budget -= 1;
+            if let Some(id) = d.obj_id()
+                && !seen.insert(id)
+            {
+                break;
+            }
+            let action = self.action_of(&d);
+            let page = action.as_ref().and_then(|a| a.dest.as_ref()).filter(|_| action.as_ref().is_some_and(|a| a.kind == "goto")).and_then(|d| d.page);
+            let flags = d.get::<i32>(b"F").unwrap_or(0);
+            let color = d.get::<Array<'_>>(b"C").map(|a| a.iter::<f64>().map(r2).collect::<Vec<_>>()).filter(|c| c.len() == 3 && c.iter().any(|v| *v != 0.0)).map(|c| [c[0], c[1], c[2]]);
+            let children = d.get::<Dict<'_>>(b"First").map(|f| self.outline_level(f, depth + 1, seen, budget)).unwrap_or_default();
+            out.push(OutlineEntry {
+                title: text(&d, b"Title").unwrap_or_default(),
+                page,
+                action: action.filter(|a| a.kind != "goto" || a.dest.as_ref().is_some_and(|d| d.y.is_some() || d.name.is_some())),
+                open: d.get::<i32>(b"Count").unwrap_or(0) > 0,
+                italic: flags & 1 != 0,
+                bold: flags & 2 != 0,
+                color,
+                children,
+            });
+            cur = d.get::<Dict<'_>>(b"Next");
+        }
+        out
+    }
+}
