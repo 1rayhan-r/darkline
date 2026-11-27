@@ -266,6 +266,28 @@ Windowed app, physical footprint (includes GPU memory on Apple silicon), 5 s aft
 - Rune's wgpu backend itself costs about the same as its native Metal one (307 vs 302 MB on the
   paper, CPU mode).
 
+## Robustness (2026-11-27, Rune `601102fc`, native Metal)
+
+- **Bounded shaders** (`vendor/vello_shaders.patch`): vello's fine stage can no longer loop on a
+  command list or segment count it can't trust. Under the conditions of the hang seen earlier
+  (segments smaller than the segment counts, nothing growing; `READER_GPU_FAULT=undersize`) both
+  maps finish each frame in milliseconds on wgpu and on native Metal; a 60-frame zoom where
+  every frame overflows ends in 8 s.
+- **Memory cap:** work buffers stop growing at 1 GB; a page needing more is drawn by the CPU
+  (`READER_GPU_FAULT=undersize` would otherwise have grown them to 5 GB). Real pages: 24–232 MB.
+- **Watchdog:** every wait for the GPU has a 2 s deadline (`reader_render_gpu::WATCHDOG`), and a
+  frame submitted without waiting counts as stalled once it's 2 s old. A stalled or failed frame
+  sends the documents it drew to CPU tiles (`gpu::Scenes::fail`); the app keeps going. Checked
+  with `READER_GPU_FAULT=timeout:N`: on the first frame, and mid-pinch at frame 20. In a real
+  window the CPU tiles replace the GPU page and match CPU mode exactly (0 differing pixels).
+- **Device loss:** Rune drops and recreates its device; the compositor rebuilds its renderer on
+  the new one, and after a second loss draws everything with the CPU. Not exercised (no way to
+  lose the device on purpose here).
+- **Broken files** (`corpus/bench/broken`, 13): no hang or GPU failure; the flate bomb and the
+  2M x 2M image fall back to the CPU per page as designed. One core bug found, not GPU-specific:
+  `cyclic_page_tree.pdf` panics a render worker at `pdf.pages()[req.page]` (raster.rs) in CPU
+  mode too.
+
 ## Fallbacks
 
 - **Per page, no display list** (the core can't record it: soft masks, pattern-filled

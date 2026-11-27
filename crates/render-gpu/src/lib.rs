@@ -208,6 +208,12 @@ pub struct Renderer {
     peak: BumpAllocators,
     /// The fixed part of the last frame's command list, in words.
     ptcl_fixed: u64,
+    /// When the oldest frame the GPU hasn't reported on was submitted.
+    submitted: Option<std::time::Instant>,
+    frames: u64,
+    /// The last frame would need more than `MAX_WORK_BYTES`: the next render fails.
+    over: bool,
+    fault: Fault,
     /// The last frame ran out of room: its output is incomplete.
     failed: bool,
 }
@@ -231,11 +237,12 @@ impl Renderer {
         .map_err(|e| Error::new(ErrorKind::Render, format!("GPU renderer: {e}")))?;
         // The largest element is 24 bytes (a line); stay inside one binding.
         let max_elems = (device.limits().max_storage_buffer_binding_size / 24).min(1 << 28) as u32;
-        Ok(Self { vello, frame: vello::Scene::new(), sizes: DEFAULT_SIZES, max_elems, quiet_frames: 0, peak: BumpAllocators { lines: 0, binning: 0, tile: 0, seg_counts: 0, segments: 0, ptcl: 0, ..DEFAULT_SIZES }, ptcl_fixed: 0, failed: false })
+        Ok(Self { vello, frame: vello::Scene::new(), sizes: DEFAULT_SIZES, max_elems, quiet_frames: 0, peak: BumpAllocators { lines: 0, binning: 0, tile: 0, seg_counts: 0, segments: 0, ptcl: 0, ..DEFAULT_SIZES }, ptcl_fixed: 0, submitted: None, frames: 0, over: false, fault: Fault::from_env(), failed: false })
     }
 
     /// Fold the GPU's report on a frame into the buffer sizes. True when the frame fit.
     fn account(&mut self, used: BumpAllocators) -> bool {
+        let before_growth = self.sizes;
         let s = &mut self.sizes;
         let max = self.max_elems;
         let fit = used.failed == 0;
@@ -259,6 +266,11 @@ impl Renderer {
             // check of its own: a smaller segments buffer corrupts the frame (or hangs the GPU).
             s.segments = s.segments.max(s.seg_counts);
             self.quiet_frames = 0;
+            if self.work_bytes() > MAX_WORK_BYTES {
+                // Past this the page goes to the CPU instead of taking gigabytes of GPU memory.
+                self.over = true;
+                self.sizes = before_growth;
+            }
         } else {
             // Fitted: remember the peak, and once 60 frames in a row left at least half of some
             // buffer empty, trim every buffer to 1.5x its peak (not below the floor).
@@ -317,13 +329,25 @@ impl Renderer {
     /// again; the buffers have grown). `None` while the GPU hasn't reported (`wait`: block
     /// until it has).
     pub fn last_frame_ok(&mut self, gpu: &Gpu, wait: bool) -> Option<bool> {
-        let used = self.vello.bump_usage(&gpu.device, wait)?;
+        let used = self.vello.bump_usage(&gpu.device, wait.then_some(WATCHDOG))?;
+        self.submitted = None;
         let ok = self.account(used);
         if std::env::var_os("READER_GPU_DEBUG").is_some() {
             eprintln!("gpu work buffers: used {:?}\n  sizes now {:?}", used, self.sizes);
         }
         self.failed = !ok;
         Some(ok)
+    }
+
+    /// The last frame was submitted more than [`WATCHDOG`] ago and the GPU hasn't finished it:
+    /// treat the device as unusable (draw with the CPU).
+    pub fn stalled(&self) -> bool {
+        if let Fault::Timeout(n) = self.fault
+            && self.frames >= n
+        {
+            return true;
+        }
+        self.submitted.is_some_and(|t| t.elapsed() > WATCHDOG)
     }
 
     /// Bytes of GPU work buffers the next frame will use.
@@ -336,6 +360,10 @@ impl Renderer {
     /// `width` x `height`). Each page is clipped to its bounds and drawn on white, as the CPU
     /// renderer does. Submits the work; it hasn't finished when this returns.
     pub fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, width: u32, height: u32, background: Color, pages: &[Placement<'_>]) -> Result<()> {
+        if self.over {
+            self.over = false;
+            return Err(too_big());
+        }
         self.frame.reset();
         let white = peniko::Brush::Solid(peniko::color::palette::css::WHITE);
         for p in pages {
@@ -354,8 +382,17 @@ impl Renderer {
         // GPU reports only the dynamic part, which is what `sizes.ptcl` tracks.
         let tiles = width.div_ceil(16) as u64 * height.div_ceil(16) as u64;
         let ptcl = (tiles * PTCL_INITIAL_ALLOC + self.sizes.ptcl as u64).min(self.max_elems as u64 * 6) as u32;
-        let sizes = BumpAllocators { ptcl, ..self.sizes };
+        let mut sizes = BumpAllocators { ptcl, ..self.sizes };
         self.ptcl_fixed = tiles * PTCL_INITIAL_ALLOC;
+        if self.fault == Fault::Undersize {
+            // The conditions of a hang seen before the shader guard: segments smaller than the
+            // segment counts, nothing grows.
+            sizes = BumpAllocators { segments: 1 << 10, seg_counts: 1 << 16, ..sizes };
+        }
+        self.frames += 1;
+        if self.submitted.is_none() {
+            self.submitted = Some(std::time::Instant::now());
+        }
         self.vello
             .render_to_texture_sized(&gpu.device, &gpu.queue, &self.frame, target, &params, &sizes)
             .map_err(|e| Error::new(ErrorKind::Render, format!("GPU render: {e}")))
@@ -366,7 +403,16 @@ impl Renderer {
     pub fn render_complete(&mut self, gpu: &Gpu, target: &wgpu::TextureView, width: u32, height: u32, background: Color, pages: &[Placement<'_>]) -> Result<()> {
         for _ in 0..RETRIES {
             self.render(gpu, target, width, height, background, pages)?;
-            let used = self.vello.bump_usage(&gpu.device, true);
+            if let Fault::Timeout(n) = self.fault
+                && self.frames >= n
+            {
+                return Err(timed_out());
+            }
+            let used = self.vello.bump_usage(&gpu.device, Some(WATCHDOG));
+            if used.is_none() {
+                return Err(timed_out());
+            }
+            self.submitted = None;
             if let Some(u) = &used
                 && std::env::var_os("READER_GPU_DEBUG").is_some()
             {
@@ -375,6 +421,13 @@ impl Renderer {
             match used {
                 Some(used) if !self.account(used) => {
                     self.failed = true;
+                    if self.over {
+                        self.over = false;
+                        return Err(too_big());
+                    }
+                    if self.fault == Fault::Undersize {
+                        return Ok(());
+                    }
                     continue;
                 }
                 Some(used) => {
@@ -385,7 +438,7 @@ impl Renderer {
                 None => return Ok(()),
             }
         }
-        Err(Error::new(ErrorKind::Render, "the page needs more GPU memory than the device allows"))
+        Err(too_big())
     }
 
     /// Render one page region at `scale` and read it back, like [`Document::render`] does
@@ -404,12 +457,12 @@ impl Renderer {
         let tex = target_texture(&gpu.device, width, height);
         let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
         self.render_complete(gpu, &view, width, height, background, pages)?;
-        Ok(Bitmap { width, height, data: read_back(gpu, &tex), page_to_pixel: Transform::scale(1.0), truncated: false, provisional: false })
+        Ok(Bitmap { width, height, data: read_back(gpu, &tex)?, page_to_pixel: Transform::scale(1.0), truncated: false, provisional: false })
     }
 }
 
-/// Copy an Rgba8 texture to the CPU (blocks until the GPU is done).
-pub fn read_back(gpu: &Gpu, tex: &wgpu::Texture) -> Vec<u8> {
+/// Copy an Rgba8 texture to the CPU (blocks until the GPU is done, at most [`WATCHDOG`]).
+pub fn read_back(gpu: &Gpu, tex: &wgpu::Texture) -> Result<Vec<u8>> {
     let (w, h) = (tex.width(), tex.height());
     let bpr = (w * 4).next_multiple_of(256);
     let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: bpr as u64 * h as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -420,16 +473,56 @@ pub fn read_back(gpu: &Gpu, tex: &wgpu::Texture) -> Vec<u8> {
         wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
     );
     gpu.queue.submit([enc.finish()]);
-    buf.slice(..).map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-    gpu.device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+    let mapped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = mapped.clone();
+    buf.slice(..).map_async(wgpu::MapMode::Read, move |r| flag.store(r.is_ok(), std::sync::atomic::Ordering::Release));
+    let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(WATCHDOG) });
+    if !mapped.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(timed_out());
+    }
     let mut out = Vec::with_capacity(w as usize * h as usize * 4);
     for row in buf.slice(..).get_mapped_range().unwrap().chunks_exact(bpr as usize) {
         out.extend_from_slice(&row[..w as usize * 4]);
     }
-    out
+    Ok(out)
 }
 
-/// Wait for submitted GPU work (benchmarks).
+/// Wait for submitted GPU work (benchmarks), at most [`WATCHDOG`].
 pub fn wait(gpu: &Gpu) {
-    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(WATCHDOG) });
+}
+
+/// How long a frame may take on the GPU before the device counts as stuck. A frame takes
+/// 1-40 ms; a stuck one would otherwise freeze the window (macOS resets the GPU only after
+/// seconds), so the app draws with the CPU instead.
+pub const WATCHDOG: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Most GPU work-buffer memory a frame may take (the USGS map at full screen takes ~230 MB).
+const MAX_WORK_BYTES: u64 = 1 << 30;
+
+fn too_big() -> Error {
+    Error::new(ErrorKind::Render, "the page needs more GPU memory than allowed (1 GB of work buffers)")
+}
+
+fn timed_out() -> Error {
+    Error::new(ErrorKind::Render, format!("the GPU didn't finish a frame within {} s", WATCHDOG.as_secs()))
+}
+
+/// Fault injection for tests (`READER_GPU_FAULT`): `timeout:N` makes frame N (and later
+/// waited frames) time out; `undersize` draws with work buffers that can't hold the page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Fault {
+    None,
+    Timeout(u64),
+    Undersize,
+}
+
+impl Fault {
+    fn from_env() -> Self {
+        match std::env::var("READER_GPU_FAULT").ok().as_deref() {
+            Some("undersize") => Fault::Undersize,
+            Some(s) if s.starts_with("timeout") => Fault::Timeout(s.split(':').nth(1).and_then(|n| n.parse().ok()).unwrap_or(1)),
+            _ => Fault::None,
+        }
+    }
 }

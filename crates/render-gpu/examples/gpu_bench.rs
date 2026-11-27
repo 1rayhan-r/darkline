@@ -163,7 +163,7 @@ fn zoom(a: &[String], gpu: &Gpu, r: &mut Renderer) {
         let t = Instant::now();
         loop {
             r.render(gpu, &view, vw, vh, GRAY, &[Placement { scene: &scene, transform: at(z) }]).unwrap();
-            if r.last_frame_ok(gpu, true) != Some(false) {
+            if r.last_frame_ok(gpu, true) != Some(false) || retries >= 1000 {
                 break;
             }
             retries += 1;

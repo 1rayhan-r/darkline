@@ -61,6 +61,8 @@ mod imp {
         building: HashSet<(u64, usize, u32)>,
         tick: u64,
         waker: Option<Waker>,
+        /// Documents the GPU failed on (a frame that didn't finish, a render error): CPU tiles.
+        failed: HashSet<u64>,
     }
 
     /// Page scenes for the GPU, built on background threads.
@@ -137,13 +139,35 @@ mod imp {
             if FAILED.load(Ordering::Relaxed) {
                 return None;
             }
-            self.shared.0.lock().unwrap().map.get(&(doc, page)).and_then(|e| e.scene.clone())
+            let st = self.shared.0.lock().unwrap();
+            if st.failed.contains(&doc) {
+                return None;
+            }
+            st.map.get(&(doc, page)).and_then(|e| e.scene.clone())
         }
 
         /// Whether the GPU draws this page (or will once its scene lands): the CPU skips its
         /// sharp tiles.
         pub fn draws(&self, doc: u64, page: usize) -> bool {
-            !FAILED.load(Ordering::Relaxed) && !self.shared.0.lock().unwrap().map.get(&(doc, page)).is_some_and(|e| e.cpu_only)
+            if FAILED.load(Ordering::Relaxed) {
+                return false;
+            }
+            let st = self.shared.0.lock().unwrap();
+            !st.failed.contains(&doc) && !st.map.get(&(doc, page)).is_some_and(|e| e.cpu_only)
+        }
+
+        /// The GPU failed drawing \`docs\`: they draw with CPU tiles from now on.
+        pub fn fail(&self, docs: &[u64], why: &str) {
+            let waker = {
+                let mut st = self.shared.0.lock().unwrap();
+                st.failed.extend(docs.iter().copied());
+                st.waker.clone()
+            };
+            eprintln!("GPU pages failed ({why}); drawing {} document(s) with the CPU", docs.len());
+            self.landed.store(true, Ordering::Release);
+            if let Some(w) = waker {
+                w();
+            }
         }
 
         pub fn has(&self, doc: u64, page: usize) -> bool {
@@ -233,6 +257,8 @@ mod imp {
         key: Option<rune::compose::DeviceKey>,
         eng: Option<Engine>,
         trace: bool,
+        /// Devices lost so far; after the second the GPU path is off.
+        losses: u32,
     }
 
     pub fn compositor(trace: bool) -> Compositor {
@@ -265,7 +291,7 @@ mod imp {
                 return;
             };
             // The page slots in this frame, with their scenes.
-            let mut sites: Vec<(u32, [f32; 4], Arc<PageScene>)> = Vec::new();
+            let mut sites: Vec<(u32, [f32; 4], Arc<PageScene>, u64)> = Vec::new();
             if let Some(scenes) = &f.rt.state.gpu {
                 for (i, inst) in f.rt.instances.iter().enumerate() {
                     if inst.params[1] != rune::render::KIND_EFFECT {
@@ -276,7 +302,7 @@ mod imp {
                         continue;
                     }
                     if let Some(scene) = scenes.get(inst.uv[0] as u64, inst.uv[1] as usize) {
-                        sites.push((i as u32, inst.rect, scene));
+                        sites.push((i as u32, inst.rect, scene, inst.uv[0] as u64));
                     }
                 }
             }
@@ -291,6 +317,17 @@ mod imp {
                 eng.target = Some((t, v));
                 eng.drawn.clear();
             }
+            // Watchdog: a frame the GPU hasn't finished in time sends these documents to the CPU.
+            if eng.unchecked && eng.renderer.stalled() {
+                let docs: Vec<u64> = sites.iter().map(|s| s.3).collect();
+                if let Some(scenes) = &f.rt.state.gpu {
+                    scenes.fail(&docs, "a frame didn't finish in time");
+                }
+                eng.unchecked = false;
+                eng.drawn.clear();
+                f.draw_ui();
+                return;
+            }
             // A render that ran out of GPU memory draws again with more.
             let mut again = false;
             if eng.unchecked {
@@ -302,13 +339,13 @@ mod imp {
                     None => {}
                 }
             }
-            let drawn: Vec<(usize, [f32; 4])> = sites.iter().map(|(_, r, s)| (Arc::as_ptr(s) as usize, *r)).collect();
+            let drawn: Vec<(usize, [f32; 4])> = sites.iter().map(|(_, r, s, _)| (Arc::as_ptr(s) as usize, *r)).collect();
             let view = &eng.target.as_ref().unwrap().1;
             if drawn != eng.drawn || again {
                 let t = std::time::Instant::now();
                 let placements: Vec<Placement<'_>> = sites
                     .iter()
-                    .map(|(_, r, s)| Placement { scene: s, transform: Affine::translate((r[0] as f64, r[1] as f64)) * Affine::scale(r[2] as f64 / s.size().0 as f64) })
+                    .map(|(_, r, s, _)| Placement { scene: s, transform: Affine::translate((r[0] as f64, r[1] as f64)) * Affine::scale(r[2] as f64 / s.size().0 as f64) })
                     .collect();
                 // New pages wait for the GPU so a frame that ran out of room is never shown;
                 // moving ones (scroll, pinch) don't, and redraw if it happens.
@@ -320,16 +357,25 @@ mod imp {
                 };
                 match res {
                     Ok(unchecked) => eng.unchecked = unchecked,
-                    Err(e) => eprintln!("GPU page render failed: {e}"),
+                    Err(e) => {
+                        let docs: Vec<u64> = sites.iter().map(|s| s.3).collect();
+                        if let Some(scenes) = &f.rt.state.gpu {
+                            scenes.fail(&docs, &e.to_string());
+                        }
+                        eng.unchecked = false;
+                        eng.drawn.clear();
+                        f.draw_ui();
+                        return;
+                    }
                 }
                 if self.trace {
                     eprintln!("trace: gpu: {} page(s) at {}x{} in {:.1} ms{}", sites.len(), w, h, t.elapsed().as_secs_f64() * 1e3, if new_scene { " (waited)" } else { "" });
                 }
                 eng.drawn = drawn;
             }
-            let rects: Vec<[f32; 4]> = sites.iter().map(|(_, r, _)| [r[0], r[1], r[0] + r[2], r[1] + r[3]]).collect();
+            let rects: Vec<[f32; 4]> = sites.iter().map(|(_, r, _, _)| [r[0], r[1], r[0] + r[2], r[1] + r[3]]).collect();
             eng.presenter.prepare(&eng.gpu.device, &eng.gpu.queue, view, &rects, (w, h), [0.0, 0.0], !f.srgb_blend());
-            let index: HashMap<u32, usize> = sites.iter().enumerate().map(|(n, (i, _, _))| (*i, n)).collect();
+            let index: HashMap<u32, usize> = sites.iter().enumerate().map(|(n, (i, _, _, _))| (*i, n)).collect();
             let clear = f.rt.clear_color();
             f.ui.set_fade_stops(f.rt.fade_stops());
             f.ui.prepare(f.device, f.queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
@@ -347,8 +393,15 @@ mod imp {
         }
 
         fn release_gpu(&mut self) {
+            // The device was lost (Rune makes a new one). Draw on the new one; a second loss
+            // turns the GPU path off for the session.
             self.eng = None;
             self.key = None;
+            self.losses += 1;
+            if self.losses >= 2 {
+                eprintln!("GPU device lost again: drawing pages with the CPU");
+                FAILED.store(true, Ordering::Relaxed);
+            }
         }
 
         fn animating(&self) -> bool {

@@ -575,10 +575,13 @@ impl Renderer {
     }
 
     /// The buffer use the GPU reported for the last [`Self::render_to_texture_sized`], once
-    /// it has arrived (`wait`: block until it has). `None` while it hasn't.
-    pub fn bump_usage(&mut self, device: &Device, wait: bool) -> Option<BumpAllocators> {
+    /// it has arrived (`wait`: block at most that long for it). `None` while it hasn't.
+    pub fn bump_usage(&mut self, device: &Device, wait: Option<std::time::Duration>) -> Option<BumpAllocators> {
         let (buf, done) = self.pending_bump.as_ref()?;
-        let poll = if wait { wgpu::PollType::wait_indefinitely() } else { wgpu::PollType::Poll };
+        let poll = match wait {
+            Some(timeout) => wgpu::PollType::Wait { submission_index: None, timeout: Some(timeout) },
+            None => wgpu::PollType::Poll,
+        };
         let _ = device.poll(poll);
         if !done.load(std::sync::atomic::Ordering::Acquire) {
             return None;

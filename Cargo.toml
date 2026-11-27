@@ -37,6 +37,8 @@ hayro-syntax = { path = "vendor/hayro-syntax" }
 # GPU buffers sized per frame, with the GPU's use read back (vendor/README.md); used only by
 # the optional reader-render-gpu.
 vello = { path = "vendor/vello" }
+# vello's shaders, with the fine stage bounded against inconsistent command lists (vendor/README.md).
+vello_shaders = { path = "vendor/vello_shaders" }
 winit = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
 sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }
 parley_engine = { git = "https://github.com/anomalyco/rune", rev = "601102fcabdc939094fe3abf0b68ea74187b4448" }

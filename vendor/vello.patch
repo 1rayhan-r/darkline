@@ -1,6 +1,6 @@
 diff -ru a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-11-27 10:32:40
-+++ b/src/lib.rs	2026-11-27 10:32:40
+--- a/src/lib.rs	2026-11-27 11:51:27
++++ b/src/lib.rs	2026-11-27 11:51:27
 @@ -145,7 +145,7 @@
  pub use wgpu;
  
@@ -36,7 +36,7 @@ diff -ru a/src/lib.rs b/src/lib.rs
              #[cfg(feature = "debug_layers")]
              debug,
              #[cfg(feature = "wgpu-profiler")]
-@@ -514,6 +517,76 @@
+@@ -514,6 +517,79 @@
          }
  
          Ok(())
@@ -98,10 +98,13 @@ diff -ru a/src/lib.rs b/src/lib.rs
 +    }
 +
 +    /// The buffer use the GPU reported for the last [`Self::render_to_texture_sized`], once
-+    /// it has arrived (`wait`: block until it has). `None` while it hasn't.
-+    pub fn bump_usage(&mut self, device: &Device, wait: bool) -> Option<BumpAllocators> {
++    /// it has arrived (`wait`: block at most that long for it). `None` while it hasn't.
++    pub fn bump_usage(&mut self, device: &Device, wait: Option<std::time::Duration>) -> Option<BumpAllocators> {
 +        let (buf, done) = self.pending_bump.as_ref()?;
-+        let poll = if wait { wgpu::PollType::wait_indefinitely() } else { wgpu::PollType::Poll };
++        let poll = match wait {
++            Some(timeout) => wgpu::PollType::Wait { submission_index: None, timeout: Some(timeout) },
++            None => wgpu::PollType::Poll,
++        };
 +        let _ = device.poll(poll);
 +        if !done.load(std::sync::atomic::Ordering::Acquire) {
 +            return None;
@@ -114,8 +117,8 @@ diff -ru a/src/lib.rs b/src/lib.rs
  
      /// Overwrite `image` with `texture`.
 diff -ru a/src/render.rs b/src/render.rs
---- a/src/render.rs	2026-11-27 10:32:40
-+++ b/src/render.rs	2026-11-27 10:32:40
+--- a/src/render.rs	2026-11-27 11:51:27
++++ b/src/render.rs	2026-11-27 11:51:27
 @@ -21,6 +21,9 @@
  
  /// State for a render in progress.
@@ -172,8 +175,8 @@ diff -ru a/src/render.rs b/src/render.rs
          if (cpu_config.workgroup_counts.coarse.0
              * cpu_config.workgroup_counts.coarse.1
 diff -ru a/src/wgpu_engine.rs b/src/wgpu_engine.rs
---- a/src/wgpu_engine.rs	2026-11-27 10:32:40
-+++ b/src/wgpu_engine.rs	2026-11-27 10:32:40
+--- a/src/wgpu_engine.rs	2026-11-27 11:51:27
++++ b/src/wgpu_engine.rs	2026-11-27 11:51:27
 @@ -780,6 +780,15 @@
          self.downloads.get(&buf.id)
      }

@@ -40,5 +40,15 @@ overflows and redraws it. To update: copy the new release here and re-apply
 (`patch -p1 -d vendor/vello < vendor/vello.patch`). Worth proposing upstream; note upstream
 has moved this renderer under `research/` in favour of `vello_gpu` (`docs/gpu.md`).
 
+## vello_shaders 0.11.0
+
+`vello_shaders` (Apache-2.0 OR MIT, the Vello authors) as published plus `vello_shaders.patch`,
+used only by the optional GPU renderer: the fine stage stops after a bounded number of commands,
+never follows a command-list jump backwards (coarse writes 0 when it ran out of room), and never
+reads past the segments buffer whatever a path's segment count says. So a frame whose work buffers
+were too small, or whose data is corrupt, ends in milliseconds with a wrong picture (which the
+renderer redraws or hands to the CPU) instead of keeping the GPU busy. Re-apply with
+`patch -p1 -d vendor/vello_shaders < vendor/vello_shaders.patch`.
+
 The renderer is vendored separately, into `crates/core/src/hayro/render` (see its header and
 `docs/decisions.md`).
