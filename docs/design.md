@@ -176,9 +176,10 @@ than the view (pages narrower than the view stay centred and don't move sideways
 
 The native menu bar on macOS, every item `keys_first`, so the window's keys and fields keep
 their chords and the menus only name them. Rune has no menu bar on Windows and Linux; there, as
-OpenCode does, a menu button at the titlebar's leading edge opens the same File, Edit and View
-items as one pop-up menu with submenus, built from the same list (`menu.rs`), so nothing has to
-be crammed into a context menu to be reachable.
+OpenCode does, a menu button (≡) at the titlebar's leading edge opens File, Edit, View and Window
+as one pop-up with submenus, built from the same table as the menu bar (`menu::entries`), plus
+the Edit basics and Quit (Exit on Windows) that macOS gets from Rune and its app menu. Nothing
+has to be crammed into a context menu to be reachable.
 
 | Menu | Items |
 |---|---|
@@ -248,6 +249,12 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
 - **Buttons that leave focus alone on a click.** `Button` and `IconButton` take keyboard focus
   when clicked; macOS buttons don't. The app adds `El::preserve_focus_on_press(true)` to each
   built button; a builder option, or that as the kit's default on macOS, would do it once.
+- **The drawn menu (`Menu::from_popup_menu`, Linux):** shortcuts as keycaps (`Ctrl+Shift+G`, not
+  the accelerator string `ctrl+shift+g`), and submenus as wide as their longest label and
+  shortcut (Edit's "Find Previous" is cut short). And in Rune, clicks on its items: Rune cancels
+  the pointer every frame while a pop-up request is pending, so on Linux an item highlights but
+  a click never picks it; the keyboard works (`docs/rune-gaps.md` 20 on `linux` has the cause and
+  a one-line patch).
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.
 - **Menu items that follow state** (Show Outline / Hide Outline, checks) without the app calling
   `AppHandle::set_menu` on every change: the bar says Toggle Outline for now.

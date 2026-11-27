@@ -138,7 +138,9 @@ fn main() {
             frames::on_presented(p);
         });
     // The menu bar names the window's commands (`menu.rs`).
-    menu::items().into_iter().fold(app, rune::App::menu_item).run();
+    // Elsewhere Rune has no menu bar; the titlebar's menu button opens the same commands.
+    let app = if cfg!(target_os = "macos") { menu::items().into_iter().fold(app, rune::App::menu_item) } else { app };
+    app.run();
 }
 #[cfg(test)]
 mod tests {
