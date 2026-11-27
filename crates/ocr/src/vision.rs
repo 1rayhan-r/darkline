@@ -124,9 +124,11 @@ impl Engine for VisionEngine {
             .ok_or_else(|| OcrError::Platform("CGImageCreate failed".into()))?;
 
             let req = VNRecognizeTextRequest::new();
-            let accurate = options.quality == Quality::Accurate;
-            req.setRecognitionLevel(if accurate { VNRequestTextRecognitionLevel::Accurate } else { VNRequestTextRecognitionLevel::Fast });
-            req.setUsesLanguageCorrection(accurate);
+            // Vision's own fast level is Latin-only and falls apart on photos,
+            // rotated pages and CJK (see the README), so Quality::Fast keeps
+            // the accurate recogniser and only skips language correction.
+            req.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+            req.setUsesLanguageCorrection(options.quality == Quality::Accurate);
             let langs: Vec<String> = options.languages.iter().filter_map(|l| vision_language(l)).collect();
             if langs.is_empty() {
                 req.setAutomaticallyDetectsLanguage(true);

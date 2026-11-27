@@ -152,6 +152,15 @@ fn hash_ignores_stride_padding() {
 }
 
 #[test]
+fn bgra_conversion() {
+    // One opaque blue pixel and one half-transparent premultiplied red pixel.
+    let bgra = [255u8, 0, 0, 255, 0, 0, 128, 128];
+    let img = OwnedImage::from_bgra(&bgra, 2, 1, 8, true).unwrap();
+    assert_eq!(&img.data[..4], &[0, 0, 255, 255]);
+    assert_eq!(&img.data[4..], &[255, 0, 0, 128]);
+}
+
+#[test]
 fn cancelled_requests_fail_fast() {
     let (ocr, _) = ocr_with(vec![("x y", Rect::new(0.0, 0.0, 10.0, 10.0))]);
     let px = white(10, 10);
