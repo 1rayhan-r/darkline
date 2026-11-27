@@ -99,22 +99,30 @@ impl Engine for VisionEngine {
     fn recognize(&self, image: ImageRef<'_>, options: &OcrOptions, cancel: &CancelToken) -> Result<Vec<RawLine>, OcrError> {
         cancel.check()?;
         let (w, h) = (image.width() as usize, image.height() as usize);
-        // 8-bit luminance (alpha over white): a quarter of an RGBX copy, which
-        // Vision would reduce to luminance anyway.
-        let buf = image.to_gray().data;
+        // Opaque RGBX (alpha over white). Not 8-bit grey, though it is a quarter of
+        // the size: on macOS 27 a grey CGImage makes Vision prepare extra models the
+        // first time a program uses it (a cold first page took 35.5 s against
+        // 24.3 s for RGB, M4 Max, macOS 27.2).
+        let mut buf = Vec::with_capacity(w * h * 4);
+        for y in 0..h as u32 {
+            for x in 0..w as u32 {
+                let [r, g, b] = image.rgb(x, y);
+                buf.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
         autoreleasepool(|_| {
             let data = CFData::from_bytes(&buf);
             let provider = CGDataProvider::with_cf_data(Some(&data)).ok_or_else(|| OcrError::Platform("CGDataProvider".into()))?;
-            let space = CGColorSpace::new_device_gray().ok_or_else(|| OcrError::Platform("CGColorSpace".into()))?;
+            let space = CGColorSpace::new_device_rgb().ok_or_else(|| OcrError::Platform("CGColorSpace".into()))?;
             let cg = unsafe {
                 CGImage::new(
                     w,
                     h,
                     8,
-                    8,
-                    w,
+                    32,
+                    w * 4,
                     Some(&space),
-                    CGBitmapInfo(CGImageAlphaInfo::None.0),
+                    CGBitmapInfo(CGImageAlphaInfo::NoneSkipLast.0),
                     Some(&provider),
                     std::ptr::null(),
                     false,
