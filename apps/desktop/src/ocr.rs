@@ -277,8 +277,14 @@ pub fn visible(s: &mut App, doc: &Document, vis: std::ops::Range<usize>) {
         }
     }
     let mut added = false;
+    // A page already analysed and known to need no OCR (it has a text layer) isn't queued.
+    let needs = |p: usize| doc.ocr_regions_known(p).is_none_or(|r| !r.is_empty());
     for p in vis.clone().rev() {
         if let Entry::Vacant(e) = s.ocr.state.entry((id, p)) {
+            if !needs(p) {
+                e.insert(State::Nothing);
+                continue;
+            }
             sh.queue.push_front((doc.clone(), p));
             e.insert(State::Queued);
             added = true;
@@ -286,6 +292,10 @@ pub fn visible(s: &mut App, doc: &Document, vis: std::ops::Range<usize>) {
     }
     for p in near {
         if let Entry::Vacant(e) = s.ocr.state.entry((id, p)) {
+            if !needs(p) {
+                e.insert(State::Nothing);
+                continue;
+            }
             sh.queue.push_back((doc.clone(), p));
             e.insert(State::Queued);
             added = true;
