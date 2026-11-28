@@ -9,7 +9,8 @@
 //! - no interactive structure: no annotations, form, XFA, JavaScript, actions, outline, tags,
 //!   attachments or thumbnails, so no filter downstream can drop or redraw form data;
 //! - optional content in its print state; a page that would need its reader to hide a layer
-//!   (CoreGraphics draws hidden layers) is printed as an image;
+//!   (CoreGraphics draws hidden layers) is printed as an image, unless our renderer draws the
+//!   job ([`PrintOptions::drawn_by_us`]);
 //! - the crop box is the page, its rotation and `UserUnit` baked in;
 //! - optionally laid out on a sheet of paper ([`Sheet`], [`place`]), or every page as an image
 //!   ("Print as image").
@@ -52,11 +53,16 @@ pub struct PrintOptions {
     pub sheet: Option<Sheet>,
     /// Print every page as an image at this resolution (dots per inch).
     pub as_image: Option<f32>,
+    /// Our renderer draws the job's sheets (Windows), and it draws layers in the job's print
+    /// state: a page with a layer hidden for printing stays vector, drawn at the printer's
+    /// resolution. Every other reader of the job (CoreGraphics on macOS, CUPS's filters on Linux,
+    /// whoever opens a saved job) draws hidden layers, so for them such a page is an image.
+    pub drawn_by_us: bool,
 }
 
 impl PrintOptions {
     pub fn all(count: usize) -> PrintOptions {
-        PrintOptions { pages: (0..count).collect(), markups: true, sheet: None, as_image: None }
+        PrintOptions { pages: (0..count).collect(), markups: true, sheet: None, as_image: None, drawn_by_us: false }
     }
 }
 
@@ -254,7 +260,7 @@ fn write_job(doc: &EditDoc, o: &PrintOptions, out: Out) -> Result<PrintReport> {
         d.relax(i);
         let (page, needs_image) = build_page(&mut d, refs[p], turns[p], o, &layers, &mut report);
         kids.push((d.add(Obj::Dict(page)), 1));
-        if needs_image {
+        if needs_image && !o.drawn_by_us {
             hidden_layers.push(i);
         }
     }
@@ -519,14 +525,6 @@ fn add_xobject(d: &EditDoc, res: &mut Dict, form: Ref) -> String {
 /// its content may be in one.
 fn needs_image(d: &EditDoc, layers: &Layers, res: &Obj) -> bool {
     layers.any_off() && uses_layers(d, &d.resolve(res))
-}
-
-/// Whether page `page` (0-based, as edited) prints as an image, as a job made of it would at
-/// [`IMAGE_DPI`]. A preview asks for such a page [`PrintOptions::as_image`] at its own
-/// resolution instead: the map in `corpus/` took 0.9 s at 300 dpi for a 558-pixel preview.
-pub fn prints_as_image(d: &EditDoc, page: usize) -> bool {
-    let layers = Layers::read(d);
-    layers.any_off() && d.pages().get(page).is_some_and(|&p| needs_image(d, &layers, &d.inherited(p, b"Resources").unwrap_or(Obj::Dict(Dict::new()))))
 }
 
 /// Whether content under these resources can be marked optional (a `/Properties` entry, or

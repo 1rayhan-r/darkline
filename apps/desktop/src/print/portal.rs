@@ -182,7 +182,7 @@ fn options(job: &Job, settings: &Vars, setup: &Vars) -> PrintOptions {
     // The dialog's Scale, with shrink-oversized when it is left at 100%.
     sheet.scale = if (scale - 100.0).abs() < 0.01 { Scale::Shrink } else { Scale::Percent(scale) };
     let as_image = std::env::var_os(crate::brand::env_var("PRINT_AS_IMAGE")).is_some().then_some(IMAGE_DPI);
-    PrintOptions { pages, markups: true, sheet: Some(sheet), as_image }
+    PrintOptions { pages, markups: true, sheet: Some(sheet), as_image, drawn_by_us: false }
 }
 
 /// GTK's `page-ranges` setting: 0-based `a-b` and `c`, comma-separated.

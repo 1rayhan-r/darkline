@@ -178,7 +178,7 @@ fn resizing_scales_to_fit_or_keeps_the_size_centred() {
         let mut sheet = Sheet::new(a4.0, a4.1);
         sheet.scale = if fit == Fit::Scale { Scale::Fit } else { Scale::Actual };
         let out = tmp.path(&format!("layout-{fit:?}.pdf"));
-        print::print_document(&orig, &PrintOptions { pages: vec![1], markups: true, sheet: Some(sheet), as_image: None }, &out).unwrap();
+        print::print_document(&orig, &PrintOptions { pages: vec![1], markups: true, sheet: Some(sheet), as_image: None, drawn_by_us: false }, &out).unwrap();
         let want = render(&Document::open(&out).unwrap(), 0, 1.0);
         let got = render(&doc, 1, 1.0);
         assert!(differ(&got, &want) < 0.003, "{fit:?}: {}", differ(&got, &want));
@@ -209,7 +209,7 @@ fn resizing_respects_turned_pages_and_user_unit() {
     sheet.scale = Scale::Fit;
     let tmp = Tmp::new("turned");
     let out = tmp.path("turned-layout.pdf");
-    print::print_document(&open(&pages()), &PrintOptions { pages: vec![0], markups: true, sheet: Some(sheet), as_image: None }, &out).unwrap();
+    print::print_document(&open(&pages()), &PrintOptions { pages: vec![0], markups: true, sheet: Some(sheet), as_image: None, drawn_by_us: false }, &out).unwrap();
     let want = render(&Document::open(&out).unwrap(), 0, 1.0);
     assert!(differ(&render(&doc, 0, 1.0), &want) < 0.003);
 }

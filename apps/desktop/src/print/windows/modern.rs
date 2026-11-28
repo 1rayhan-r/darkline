@@ -339,9 +339,7 @@ impl IPrintPreviewPageCollection_Impl for Collection_Impl {
         let px = unsafe { GetDpiForWindow(HWND(self.0.owner as *mut _)) }.max(96) as f64 / 96.0;
         let fit = (width as f64 / (plan.sheet.width * 96.0 / 72.0)).min(height as f64 / (plan.sheet.height * 96.0 / 72.0));
         let scale = (fit * px * 96.0 / 72.0) as f32;
-        // A page that prints as an image is made at the preview's resolution, not the job's.
-        let as_image = reader_ops::print::prints_as_image(&job.doc, index).then_some((scale * 72.0).max(10.0));
-        let o = PrintOptions { pages: vec![index], markups: plan.markups, sheet: Some(plan.sheet), as_image };
+        let o = PrintOptions { pages: vec![index], markups: plan.markups, sheet: Some(plan.sheet), as_image: None, drawn_by_us: true };
         let grey = plan.grey;
         let handoff = prepare(&job.doc, &o).map_err(fail)?;
         let bmp = Document::open(handoff.path()).map_err(|e| fail(reader_log::chain(&e))).and_then(|sheets| {
@@ -412,7 +410,7 @@ fn bgra(rgba: &[u8], grey: bool) -> Vec<u8> {
 /// 600 dpi with three in flight (535 MB at the peak against GDI's 353 for the same 15 pages).
 #[allow(unsafe_code)]
 fn print(job: &Job, plan: &Plan, target: &IPrintDocumentPackageTarget) -> Result<(), String> {
-    let options = PrintOptions { pages: plan.pages.clone(), markups: plan.markups, sheet: Some(plan.sheet), as_image: None };
+    let options = PrintOptions { pages: plan.pages.clone(), markups: plan.markups, sheet: Some(plan.sheet), as_image: None, drawn_by_us: true };
     trace(&format!(
         "print job: {} pages on {:.0}x{:.0} pt at {} dpi, margins {:?}{}",
         options.pages.len(),

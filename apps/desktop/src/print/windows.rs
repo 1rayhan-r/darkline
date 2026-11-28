@@ -239,7 +239,7 @@ fn draw(job: &Job, target: &Target) -> Result<(), String> {
     let (phys_w, phys_h) = (cap(PHYSICALWIDTH), cap(PHYSICALHEIGHT));
     let (off_x, off_y) = (cap(PHYSICALOFFSETX), cap(PHYSICALOFFSETY));
     let (sheet, _) = paper(dc);
-    let options = PrintOptions { pages: target.pages.clone(), markups: true, sheet: Some(sheet), as_image: None };
+    let options = PrintOptions { pages: target.pages.clone(), markups: true, sheet: Some(sheet), as_image: None, drawn_by_us: true };
     let low = job.permission == PrintPermission::LowQuality;
     let dpi = (dpi_x.max(dpi_y) as f32).min(if low { LOW_QUALITY_DPI } else { MAX_DPI });
     super::trace(&format!(

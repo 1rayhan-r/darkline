@@ -153,7 +153,7 @@ impl State {
     fn made(&mut self, idx: usize) -> Option<&(PathBuf, CFRetained<CGPDFDocument>)> {
         if !self.made.contains_key(&idx) {
             let out = super::job_path().map_err(|e| reader_log::error!("printing: page {} of {} for the preview: {e}", idx + 1, self.job.path.display())).ok()?;
-            let o = PrintOptions { pages: vec![idx], markups: self.markups, sheet: None, as_image: None };
+            let o = PrintOptions { pages: vec![idx], markups: self.markups, sheet: None, as_image: None, drawn_by_us: false };
             if let Err(e) = reader_ops::print::print_document(&self.job.doc, &o, &out) {
                 let _ = std::fs::remove_file(&out);
                 // Cold path: this page stays blank in the preview.
@@ -471,7 +471,7 @@ impl PrintView {
             } else {
                 oversized.then_some(Sheet { scale: Scale::Shrink, auto_rotate: true, ..paper })
             };
-            Plan::Write(PrintOptions { pages, markups: st.markups, sheet, as_image: image.then_some(IMAGE_DPI) })
+            Plan::Write(PrintOptions { pages, markups: st.markups, sheet, as_image: image.then_some(IMAGE_DPI), drawn_by_us: false })
         };
         let why = if original { "the document's own file" } else { rewrite.unwrap_or(if image { "print as image" } else if scaled { "scaled" } else if oversized { "pages larger than the paper" } else { "a range" }) };
         let (doc, path, title, events) = (st.job.doc.clone(), st.job.path.clone(), st.job.title.clone(), st.events.clone());

@@ -112,7 +112,7 @@ pub fn run(a: &PrintArgs, g: &Global) -> Result<(), Fail> {
         },
         reverse: a.reverse,
     };
-    let o = PrintOptions { pages: print::select(n, &set), markups: !a.no_markups, sheet: sheet(a)?, as_image: a.as_image };
+    let o = PrintOptions { pages: print::select(n, &set), markups: !a.no_markups, sheet: sheet(a)?, as_image: a.as_image, drawn_by_us: false };
     if o.pages.is_empty() {
         return Err(Fail::usage("those options select no pages"));
     }
