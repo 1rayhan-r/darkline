@@ -8,6 +8,8 @@
 
 app=$1
 dmg=$2
+# The app carries the CLI (scripts/bundle-macos.sh): a DMG without it would install half the product.
+[ -f "$app/Contents/Helpers/$CLI" ] || die "$app has no Contents/Helpers/$CLI."
 assets="$release_root/apps/desktop/assets"
 for file in "$assets/dmg/background.tiff" "$assets/dmg/DS_Store" "$assets/icon/icon.icns"; do
   { [ -f "$file" ] && [ ! -L "$file" ]; } || die "make-dmg.sh needs $file."

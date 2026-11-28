@@ -6,6 +6,7 @@
 
 fn main() {
     acknowledgements();
+    cli_name();
     println!("cargo:rerun-if-changed=src/brand.rs");
     let brand = std::fs::read_to_string("src/brand.rs").expect("src/brand.rs");
     let constant = |name: &str| {
@@ -24,6 +25,16 @@ fn main() {
     let path = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("Info.plist");
     std::fs::write(&path, plist).expect("write Info.plist");
     println!("cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{}", path.display());
+}
+
+/// `READER_CLI_BIN`: the CLI's file name, from apps/cli/Cargo.toml's `[[bin]]` (where it's spelled),
+/// for the command Install Command Line Tool links (src/cli_tool.rs).
+fn cli_name() {
+    println!("cargo:rerun-if-changed=../cli/Cargo.toml");
+    let toml = std::fs::read_to_string("../cli/Cargo.toml").expect("apps/cli/Cargo.toml");
+    let bin = toml.split("[[bin]]").nth(1).expect("[[bin]] in apps/cli/Cargo.toml");
+    let name = bin.lines().find_map(|l| l.trim().strip_prefix("name")?.trim().strip_prefix('=')?.trim().strip_prefix('"')?.split('"').next()).expect("[[bin]] name");
+    println!("cargo:rustc-env=READER_CLI_BIN={name}");
 }
 
 /// `OUT_DIR/acknowledgements.tsv`: every third-party crate this build links (for the target being

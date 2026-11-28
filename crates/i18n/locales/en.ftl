@@ -325,6 +325,28 @@ export-working = Exporting…
 export-failed = Couldn't export: { $error }
 # File menu item: the app's settings (macOS: in the app menu).
 settings-menu = Settings…
+# macOS app menu item: puts the app's command-line tool on the PATH, so a terminal runs it.
+cli-install-menu = Install Command Line Tool…
+# Title of the dialogs that item shows.
+cli-install-title = Command Line Tool
+# The question when the command can go in either of two folders; $command is its name.
+cli-install-where = Where should the { $command } command go?
+# Button: the user's own folder, which needs no password; $folder is its path.
+cli-install-local = In { $folder }
+# Button: the system's folder, for every user; macOS asks for an administrator's password.
+cli-install-system = In { $folder } (asks for your password)
+# What the system's password prompt says.
+cli-install-prompt = { $app } wants to install the { $command } command in { $folder }.
+# It worked: $link is the command's path; it runs the tool inside the app, and follows the app's updates.
+cli-install-done = { $link } now runs the { $command } tool inside { $app }, and keeps up with its updates. Open a new terminal window to use it.
+# It failed; $error is a technical reason in English.
+cli-install-failed = The { $command } command wasn't installed: { $error }
+# Refused: the app is running from the disk image or a temporary copy macOS made, which won't stay.
+cli-install-move = Move { $app } to the Applications folder and open it from there first.
+# Refused: other users could change the file the command would run.
+cli-install-writable = Other users can change { $path }, so { $command } won't be installed from there.
+# Refused: this copy of the app has no command-line tool inside it.
+cli-install-missing = This copy of { $app } doesn't carry the { $command } tool.
 # Edit menu item: undoes the last edit.
 undo = Undo
 # Edit menu item: redoes the edit undone.
