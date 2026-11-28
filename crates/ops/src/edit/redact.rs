@@ -48,6 +48,11 @@ pub struct RedactReport {
     /// Paths (drawings, outlined text) cut to the outside of the areas.
     #[serde(default)]
     pub paths_redacted: usize,
+    /// Regions drawn again as pictures (the areas blank in them): what can't be cut exactly (a
+    /// mesh shading, a tiling pattern, forms nested too deep) goes from the content, and the page
+    /// around the areas looks as it did.
+    #[serde(default)]
+    pub regions_rasterised: usize,
     /// Soft masks (an image's shape) painted over the same areas, or dropped when unreadable.
     #[serde(default)]
     pub masks_redacted: usize,
@@ -79,6 +84,7 @@ pub struct Hidden {
     pub removed: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct FontInfo {
     pub(crate) two_byte: bool,
     pub(crate) widths: HashMap<u32, f64>,
@@ -179,9 +185,53 @@ pub(crate) fn font_info(d: &EditDoc, font: &Dict) -> FontInfo {
     f
 }
 
+/// A Type 3 font's glyphs: little content streams, drawn through the font matrix.
+struct Type3 {
+    matrix: Affine,
+    /// Each code's glyph procedure.
+    procs: HashMap<u32, Ref>,
+    resources: Option<Dict>,
+    bbox: [f64; 4],
+}
+
+fn type3_of(d: &EditDoc, font: &Dict) -> Option<Type3> {
+    if font.name(b"Subtype") != Some(b"Type3") {
+        return None;
+    }
+    let matrix = d.dget(font, b"FontMatrix").and_then(|m| m.as_array().cloned()).map(|a| a.iter().map(|x| d.resolve(x)).collect::<Vec<_>>()).and_then(|a| affine_of(&a)).unwrap_or(Affine::new([0.001, 0.0, 0.0, 0.001, 0.0, 0.0]));
+    let names = d.dget(font, b"CharProcs").and_then(|c| c.as_dict().cloned()).unwrap_or_default();
+    let mut procs = HashMap::new();
+    if let Some(Obj::Array(diffs)) = d.dget(font, b"Encoding").and_then(|e| e.as_dict().cloned()).and_then(|e| d.dget(&e, b"Differences")) {
+        let mut code = 0u32;
+        for x in diffs.iter().map(|x| d.resolve(x)) {
+            match x {
+                Obj::Int(c) => code = c as u32,
+                Obj::Real(c) => code = c as u32,
+                Obj::Name(n) => {
+                    if let Some(Obj::Ref(r)) = names.get(&n) {
+                        procs.insert(code, *r);
+                    }
+                    code += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    let bbox = d.dget(font, b"FontBBox").and_then(|b| rect_of(d, &b)).unwrap_or([0.0, 0.0, 1000.0, 1000.0]);
+    let resources = d.dget(font, b"Resources").and_then(|r| r.as_dict().cloned());
+    Some(Type3 { matrix, procs, resources, bbox })
+}
+
 #[derive(Clone)]
 struct GState {
     ctm: Affine,
+    /// The text rendering mode (3 and 7 draw nothing).
+    tr: f64,
+    /// The clipping paths' bounds so far (page user space), when any.
+    clip: Option<kurbo::Rect>,
+    /// The pattern fills and strokes paint with, when they paint with one.
+    fill_pat: Option<Vec<u8>>,
+    stroke_pat: Option<Vec<u8>>,
     font: Option<Vec<u8>>,
     size: f64,
     tc: f64,
@@ -200,6 +250,122 @@ struct Ctx<'a> {
     terms: &'a [String],
     /// Marked-content ids of the page whose content lost something (for the structure tree).
     mcids: Vec<i64>,
+    /// The page's user space to its page space (the displayed page), and its visible box (user).
+    to_page: Affine,
+    page_box: kurbo::Rect,
+    /// Pictures to draw for regions that can't be cut exactly: the placeholder image, the region's
+    /// pixels on the page at the scale, and the scale.
+    raster: Vec<(Ref, reader_core::PixelRect, f32)>,
+    /// Type 3 fonts' glyph procedures, by font as `fonts`.
+    type3: HashMap<(Vec<u8>, usize), Option<std::rc::Rc<Type3>>>,
+}
+
+/// The resolution regions are drawn again at (points to pixels: 300 dpi), and the most pixels one
+/// may have.
+const RASTER_SCALE: f32 = 300.0 / 72.0;
+const RASTER_PIXELS: f64 = 16e6;
+
+/// `b` (a box) through `t`: the bounds of its corners.
+fn xbox(t: Affine, b: [f64; 4]) -> kurbo::Rect {
+    let pts = [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])].map(|(x, y)| t * Point::new(x, y));
+    pts.iter().fold(kurbo::Rect::new(pts[0].x, pts[0].y, pts[0].x, pts[0].y), |r, p| r.union_pt(*p))
+}
+
+fn touches(rects: &[[f64; 4]], b: kurbo::Rect) -> bool {
+    rects.iter().any(|r| b.x0 <= r[2] && b.x1 >= r[0] && b.y0 <= r[3] && b.y1 >= r[1])
+}
+
+/// Draw `region` (page user space; content written under `ctm`) as a picture of the page as it was
+/// there, with the areas blank: the operators drawing it, and the image to register. The picture is
+/// made once the page's content is rewritten (`fill_rasters`). None when the region is off the page.
+fn raster_patch(d: &mut EditDoc, cx: &mut Ctx, ctm: Affine, region: kurbo::Rect) -> Option<(Vec<Operation>, Added)> {
+    let r = region.intersect(cx.page_box);
+    if r.width() <= 0.0 || r.height() <= 0.0 || ctm.determinant().abs() < 1e-12 {
+        return None;
+    }
+    let disp = xbox(cx.to_page, [r.x0, r.y0, r.x1, r.y1]);
+    let s = RASTER_SCALE.min(((RASTER_PIXELS / (disp.area() * (RASTER_SCALE as f64).powi(2))).sqrt() as f32) * RASTER_SCALE).max(0.25);
+    let s64 = s as f64;
+    let (x0, y0) = ((disp.x0 * s64).floor().max(0.0), (disp.y0 * s64).floor().max(0.0));
+    let (x1, y1) = ((disp.x1 * s64).ceil(), (disp.y1 * s64).ceil());
+    let px = reader_core::PixelRect::new(x0 as u32, y0 as u32, (x1 - x0).max(1.0) as u32, (y1 - y0).max(1.0) as u32);
+    // The pixels' own box on the page, so the picture lands where it was drawn from.
+    let (px0, py0, pw, ph) = (x0 / s64, y0 / s64, (x1 - x0).max(1.0) / s64, (y1 - y0).max(1.0) / s64);
+    let place = cx.to_page.inverse() * Affine::new([pw, 0.0, 0.0, -ph, px0, py0 + ph]);
+    let id = d.add(Obj::Null);
+    cx.raster.push((id, px, s));
+    cx.report.regions_rasterised += 1;
+    let name = format!("RdrR{}", id.num).into_bytes();
+    let m = (ctm.inverse() * place).as_coeffs();
+    let ops = vec![
+        Operation::new("q", vec![]),
+        Operation::new("cm", m.iter().map(|v| Obj::Real((v * 10000.0).round() / 10000.0)).collect()),
+        Operation::new("Do", vec![Obj::Name(name.clone())]),
+        Operation::new("Q", vec![]),
+    ];
+    Some((ops, (b"XObject", name, id)))
+}
+
+/// Make the pictures `raster_patch` asked for: page `page` as it is in `d` (its content not yet
+/// replaced), drawn over each region, the areas (page space) blank in it.
+fn fill_rasters(d: &mut EditDoc, page: usize, patches: &[(Ref, reader_core::PixelRect, f32)], areas: &[[f64; 4]]) -> Result<()> {
+    if patches.is_empty() {
+        return Ok(());
+    }
+    let src = d.sources.first().ok_or_else(|| Error::new(ErrorKind::Unsupported, "nothing to draw the page from"))?;
+    let doc = reader_core::Document::from_bytes(src.data().to_vec(), src.password())?.with_overlay(d.overlay()?)?;
+    for (id, px, s) in patches {
+        let req = reader_core::RenderRequest { annotations: false, ..reader_core::RenderRequest::page(page, *s).region(*px) };
+        let b = doc.render(&req, &reader_core::CancelToken::new())?;
+        let (w, h) = (b.width as usize, b.height as usize);
+        let mut rgb = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                // The pixel's centre on the page: blank inside an area.
+                let (cx, cy) = ((px.x as f64 + x as f64 + 0.5) / *s as f64, (px.y as f64 + y as f64 + 0.5) / *s as f64);
+                let i = (y * w + x) * 4;
+                if areas.iter().any(|a| cx >= a[0] && cx <= a[2] && cy >= a[1] && cy <= a[3]) {
+                    rgb.extend_from_slice(&[255, 255, 255]);
+                } else {
+                    rgb.extend_from_slice(&b.data[i..i + 3]);
+                }
+            }
+        }
+        let mut nd = Dict::new();
+        nd.set("Type", Obj::name(b"XObject"));
+        nd.set("Subtype", Obj::name(b"Image"));
+        nd.set("Width", Obj::Int(w as i64));
+        nd.set("Height", Obj::Int(h as i64));
+        nd.set("ColorSpace", Obj::name(b"DeviceRGB"));
+        nd.set("BitsPerComponent", Obj::Int(8));
+        nd.set("Filter", Obj::name(b"FlateDecode"));
+        d.set(*id, Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&rgb, 6)) })));
+    }
+    Ok(())
+}
+
+/// Whether pattern `name` paints what can't be cut as a path's colour can: a tiling pattern (its
+/// cell is content), or a shading pattern of a function or a mesh (data, a picture of anything).
+fn pattern_is_content(d: &EditDoc, res: &Dict, name: &[u8]) -> bool {
+    let Some(p) = d.dget(res, b"Pattern").and_then(|p| p.as_dict().cloned()).and_then(|p| d.dget(&p, name)) else { return false };
+    let pd = match &p {
+        Obj::Stream(s) => s.dict.clone(),
+        Obj::Dict(x) => x.clone(),
+        _ => return false,
+    };
+    match pd.get(b"PatternType").and_then(|t| t.as_f64()) {
+        Some(1.0) => true,
+        Some(2.0) => !matches!(d.dget(&pd, b"Shading").map(|s| shading_type(&s)), Some(Some(2 | 3))),
+        _ => false,
+    }
+}
+
+fn shading_type(s: &Obj) -> Option<i64> {
+    match s {
+        Obj::Stream(s) => s.dict.get(b"ShadingType").and_then(|t| t.as_f64()).map(|t| t as i64),
+        Obj::Dict(x) => x.get(b"ShadingType").and_then(|t| t.as_f64()).map(|t| t as i64),
+        _ => None,
+    }
 }
 
 /// Lower case, whitespace runs as one space: how redacted text is matched elsewhere.
@@ -254,7 +420,150 @@ fn affine_of(ops: &[Obj]) -> Option<Affine> {
 }
 
 /// New operations and the form copies to register in the stream's resources (name, object).
-type Rewritten = (Vec<Operation>, Vec<(Vec<u8>, Ref)>);
+type Rewritten = (Vec<Operation>, Vec<Added>);
+
+/// A resource the rewritten content draws that its resources don't have yet: category, name, object.
+type Added = (&'static [u8], Vec<u8>, Ref);
+
+/// A resource entry the content no longer names: category, name, value.
+type Dropped = (&'static [u8], Vec<u8>, Obj);
+
+/// Resource categories whose entries hold what's drawn: kept only while the content still names
+/// them, so an original a redaction replaced (a form, a pattern, a soft mask) doesn't stay behind.
+const PRUNED: [&[u8]; 6] = [b"XObject", b"Font", b"ExtGState", b"Pattern", b"Shading", b"Properties"];
+
+/// The resource names `ops` uses, by category.
+fn names_used(ops: &[Operation]) -> HashMap<&'static [u8], std::collections::HashSet<Vec<u8>>> {
+    let mut used: HashMap<&'static [u8], std::collections::HashSet<Vec<u8>>> = HashMap::new();
+    let mut add = |cat: &'static [u8], o: Option<&Obj>| {
+        if let Some(n) = o.and_then(|x| x.as_name()) {
+            used.entry(cat).or_default().insert(n.to_vec());
+        }
+    };
+    for op in ops {
+        let o = &op.operands;
+        match op.operator.as_str() {
+            "Tf" => add(b"Font", o.first()),
+            "Do" => add(b"XObject", o.first()),
+            "gs" => add(b"ExtGState", o.first()),
+            "sh" => add(b"Shading", o.first()),
+            "scn" | "SCN" => add(b"Pattern", o.last()),
+            "BDC" | "DP" => add(b"Properties", o.get(1)),
+            _ => {}
+        }
+    }
+    used
+}
+
+/// `res` (resolved) for content `ops`, with `added` in and, in the pruned categories, only what
+/// `ops` names. Also what was dropped: category, name, value.
+fn prune_resources(d: &EditDoc, res: &Dict, ops: &[Operation], added: &[Added]) -> (Dict, Vec<Dropped>) {
+    let used = names_used(ops);
+    let mut out = res.clone();
+    let mut gone = Vec::new();
+    for cat in PRUNED {
+        let mut cd = d.dget(res, cat).and_then(|c| c.as_dict().cloned()).unwrap_or_default();
+        for (c, n, r) in added.iter().filter(|(c, ..)| *c == cat) {
+            let _ = c;
+            cd.set(n.clone(), Obj::Ref(*r));
+        }
+        let keep = used.get(cat);
+        let (kept, dropped): (Vec<_>, Vec<_>) = cd.0.into_iter().partition(|(k, _)| keep.is_some_and(|u| u.contains(k)));
+        gone.extend(dropped.into_iter().map(|(k, v)| (cat, k, v)));
+        if kept.is_empty() {
+            out.remove(cat);
+        } else {
+            out.set(cat, Obj::Dict(Dict(kept)));
+        }
+    }
+    (out, gone)
+}
+
+/// Resource names page `page` no longer uses (`gone`): taken out of every resources dictionary in
+/// the page tree that maps them to the same thing, unless another page's content still names one,
+/// so what they held leaves the file. `contents` keeps the pages' content read so far.
+fn retire(d: &mut EditDoc, page: Ref, gone: &[Dropped], contents: &mut HashMap<Ref, Vec<u8>>) {
+    if gone.is_empty() {
+        return;
+    }
+    let pages: Vec<Ref> = (0..d.picks().len()).filter_map(|i| d.page(i).ok()).filter(|q| *q != page).collect();
+    let entry = |d: &EditDoc, res: Option<Obj>, cat: &[u8], name: &[u8]| -> Option<Obj> {
+        let res = d.resolve(&res?);
+        let cd = d.resolve(res.as_dict()?.get(cat)?);
+        cd.as_dict()?.get(name).cloned()
+    };
+    for (cat, name, val) in gone {
+        let used = pages.iter().any(|q| {
+            if entry(d, d.inherited(*q, b"Resources"), cat, name).as_ref() != Some(val) {
+                return false;
+            }
+            let c = contents.entry(*q).or_insert_with(|| page_content(d, *q));
+            names_in(c, name)
+        });
+        if used {
+            continue;
+        }
+        // Every resources dictionary in the tree: the nodes' and the pages', direct or not.
+        let Some(root) = d.catalog().and_then(|c| c.get(b"Pages").and_then(|p| p.as_ref())) else { continue };
+        let mut stack = vec![root];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(n) = stack.pop() {
+            if !seen.insert(n) || seen.len() > 1_000_000 {
+                continue;
+            }
+            let Some(mut nd) = d.get_dict(n) else { continue };
+            if let Some(Obj::Array(kids)) = nd.get(b"Kids").map(|k| d.resolve(k)) {
+                stack.extend(kids.iter().filter_map(|k| k.as_ref()));
+            }
+            let Some(res_obj) = nd.get(b"Resources").cloned() else { continue };
+            let mut res = d.resolve(&res_obj).as_dict().cloned().unwrap_or_default();
+            let Some(cat_obj) = res.get(cat).cloned() else { continue };
+            let mut cd = d.resolve(&cat_obj).as_dict().cloned().unwrap_or_default();
+            if cd.get(name) != Some(val) {
+                continue;
+            }
+            cd.remove(name);
+            match cat_obj {
+                Obj::Ref(r) => d.set(r, Obj::Dict(cd)),
+                _ => {
+                    res.set(*cat, Obj::Dict(cd));
+                    match res_obj {
+                        Obj::Ref(r) => d.set(r, Obj::Dict(res)),
+                        _ => {
+                            nd.set("Resources", Obj::Dict(res));
+                            d.set(n, Obj::Dict(nd));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A page's content, its streams decoded and joined.
+fn page_content(d: &EditDoc, page: Ref) -> Vec<u8> {
+    let parts: Vec<Obj> = match d.get_dict(page).and_then(|p| p.get(b"Contents").map(|c| d.resolve(c))) {
+        Some(Obj::Array(a)) => a,
+        Some(s @ Obj::Stream(_)) => vec![s],
+        _ => vec![],
+    };
+    let mut out = Vec::new();
+    for p in parts {
+        if let Obj::Stream(s) = d.resolve(&p) {
+            out.extend(d.stream_decoded(&s).unwrap_or_default());
+            out.push(b'\n');
+        }
+    }
+    out
+}
+
+/// Whether content bytes `c` name `/name` (as a whole name).
+fn names_in(c: &[u8], name: &[u8]) -> bool {
+    let delim = |b: u8| b.is_ascii_whitespace() || b"/[]()<>{}%".contains(&b);
+    let mut pat = vec![b'/'];
+    pat.extend_from_slice(name);
+    c.windows(pat.len()).enumerate().any(|(i, w)| w == pat.as_slice() && c.get(i + pat.len()).is_none_or(|b| delim(*b)))
+}
 
 /// Rewrite one content stream. Returns the new operations and form copies to register in its
 /// resources (name, object), or None when nothing changed.
@@ -262,13 +571,18 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     let font_dict = d.dget(res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let xobjects = d.dget(res, b"XObject").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let font_scope = cx.depth;
-    let mut gs = GState { ctm: base, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 };
+    let mut gs = GState { ctm: base, tr: 0.0, clip: None, fill_pat: None, stroke_pat: None, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 };
     let mut stack: Vec<GState> = Vec::new();
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
     let mut out = Vec::with_capacity(ops.len());
     let mut changed = false;
-    let mut forms: Vec<(Vec<u8>, Ref)> = Vec::new();
+    let mut forms: Vec<Added> = Vec::new();
     let mut path = super::redact_paths::PathBuild::default();
+    // Patterns whose painting under an area became a picture.
+    let mut pictured: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
+    // Type 3 glyphs an area cut, drawn as forms after their text object: the form's name, and where
+    // (glyph space to this content's space).
+    let mut glyph_forms: Vec<(Vec<u8>, Affine)> = Vec::new();
     // Open marked-content spans: where their BDC is in `out` (when it has a dictionary), its MCID,
     // and whether something in the span went.
     let mut spans: Vec<(Option<usize>, Option<i64>, bool)> = Vec::new();
@@ -281,6 +595,37 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                 continue;
             }
             "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" if !path.is_empty() => {
+                let p = op.operator.as_str();
+                let fills = matches!(p, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+                let strokes = matches!(p, "S" | "s" | "B" | "B*" | "b" | "b*");
+                let content = |pat: &Option<Vec<u8>>| pat.as_ref().is_some_and(|n| pattern_is_content(d, res, n));
+                // Painted with a pattern that is content (a tiling cell, a mesh): drawn again as a
+                // picture over the path's bounds, the areas blank; its clip, if any, cut as usual.
+                if ((fills && content(&gs.fill_pat)) || (strokes && content(&gs.stroke_pat))) && path.touches(gs.ctm, cx.rects) {
+                    pictured.extend([fills.then(|| gs.fill_pat.clone()).flatten(), strokes.then(|| gs.stroke_pat.clone()).flatten()].into_iter().flatten());
+                    let mut region = path.bbox(gs.ctm).map(|b| b.inflate(1.0, 1.0));
+                    if let (Some(r), Some(c)) = (region, gs.clip) {
+                        region = Some(r.intersect(c));
+                    }
+                    let clip = if path.clips() { path.finish(Operation::new("n", vec![]), gs.ctm, cx.rects).0 } else {
+                        // The path itself goes: the picture stands for what it painted.
+                        let _ = path.take_ops();
+                        Vec::new()
+                    };
+                    if let Some((ops, add)) = region.and_then(|r| raster_patch(d, cx, gs.ctm, r)) {
+                        out.extend(ops);
+                        forms.push(add);
+                    }
+                    out.extend(clip);
+                    changed = true;
+                    mark(&mut spans);
+                    continue;
+                }
+                if path.clips()
+                    && let Some(b) = path.bbox(gs.ctm)
+                {
+                    gs.clip = Some(gs.clip.map_or(b, |c| c.intersect(b)));
+                }
                 let (ops, cut) = path.finish(op, gs.ctm, cx.rects);
                 if cut {
                     cx.report.paths_redacted += 1;
@@ -299,6 +644,24 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
             let mut op = op;
             let mut at = None;
             let mut mcid = None;
+            // Properties named in the resources (not optional content's, which must stay named):
+            // when they have alternate text, the span takes them inline, where it can lose it;
+            // the named entry is left to other spans, or goes with the names the page no longer uses.
+            if op.operands.first().and_then(|t| t.as_name()) != Some(b"OC")
+                && let Some(Obj::Name(n)) = op.operands.get(1)
+                && let Some(p) = d.dget(res, b"Properties").and_then(|ps| ps.as_dict().cloned()).and_then(|ps| d.dget(&ps, n)).and_then(|p| p.as_dict().cloned())
+                && ALT.iter().any(|k| p.has(k))
+                && alt_holds(&p, cx.terms)
+            {
+                op.operands[1] = Obj::Dict(p);
+            }
+            if let (Some(Obj::Name(n)), true) = (op.operands.get(1), op.operands.first().and_then(|t| t.as_name()) != Some(b"OC")) {
+                let named = d.dget(res, b"Properties").and_then(|ps| ps.as_dict().cloned()).and_then(|ps| d.dget(&ps, n)).and_then(|p| p.as_dict().cloned());
+                if let Some(p) = named.filter(|p| ALT.iter().any(|k| p.has(k))) {
+                    mcid = p.get(b"MCID").and_then(|m| m.as_f64()).map(|m| m as i64);
+                    at = Some(out.len());
+                }
+            }
             if let Some(Obj::Dict(p)) = op.operands.get_mut(1) {
                 mcid = p.get(b"MCID").and_then(|m| m.as_f64()).map(|m| m as i64);
                 if alt_holds(p, cx.terms) {
@@ -320,6 +683,13 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
             && let Some((at, mcid, lost)) = spans.pop()
             && lost
         {
+            let named = at.and_then(|i| out.get(i)).and_then(|o| o.operands.get(1)).and_then(|p| p.as_name()).map(|n| n.to_vec());
+            if let Some(n) = named
+                && let Some(p) = d.dget(res, b"Properties").and_then(|ps| ps.as_dict().cloned()).and_then(|ps| d.dget(&ps, &n)).and_then(|p| p.as_dict().cloned())
+                && let Some(o) = at.and_then(|i| out.get_mut(i))
+            {
+                o.operands[1] = Obj::Dict(p);
+            }
             if let Some(Obj::Dict(p)) = at.and_then(|i| out.get_mut(i)).and_then(|o: &mut Operation| o.operands.get_mut(1)) {
                 cx.report.alt_texts_removed += strip_alt(p);
                 changed = true;
@@ -348,6 +718,78 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                 tm = Affine::IDENTITY;
                 tlm = Affine::IDENTITY;
             }
+            // Which pattern fills and strokes paint with.
+            "scn" => gs.fill_pat = o.last().and_then(|x| x.as_name()).map(|x| x.to_vec()),
+            "SCN" => gs.stroke_pat = o.last().and_then(|x| x.as_name()).map(|x| x.to_vec()),
+            "cs" | "sc" | "g" | "rg" | "k" => gs.fill_pat = None,
+            "CS" | "SC" | "G" | "RG" | "K" => gs.stroke_pat = None,
+            // A shading paints the clip: an axial or radial one is clipped to the outside of the
+            // areas (its colours there follow from those around them); one of a function or a
+            // mesh (data, a picture of anything) is drawn again as a picture.
+            "sh" => {
+                let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
+                if let Some(sh) = d.dget(res, b"Shading").and_then(|s| s.as_dict().cloned()).and_then(|s| d.dget(&s, &name)) {
+                    let sd = match &sh {
+                        Obj::Stream(s) => s.dict.clone(),
+                        Obj::Dict(x) => x.clone(),
+                        _ => Dict::new(),
+                    };
+                    let mut extent = sd.get(b"BBox").and_then(|b| rect_of(d, b)).map(|b| xbox(gs.ctm, b)).unwrap_or(cx.page_box);
+                    if let Some(c) = gs.clip {
+                        extent = extent.intersect(c);
+                    }
+                    if touches(cx.rects, extent) {
+                        changed = true;
+                        mark(&mut spans);
+                        if matches!(shading_type(&sh), Some(2 | 3)) {
+                            let back = gs.ctm.inverse();
+                            let n = |v: f64| Obj::Real((v * 1000.0).round() / 1000.0);
+                            out.push(Operation::new("q", vec![]));
+                            for a in cx.rects {
+                                let pb = cx.page_box;
+                                for b in [[pb.x0, pb.y0, pb.x1, pb.y1], *a] {
+                                    let pts = [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])].map(|(x, y)| back * Point::new(x, y));
+                                    for (i, p) in pts.iter().enumerate() {
+                                        out.push(Operation::new(if i == 0 { "m" } else { "l" }, vec![n(p.x), n(p.y)]));
+                                    }
+                                    out.push(Operation::new("h", vec![]));
+                                }
+                                out.push(Operation::new("W*", vec![]));
+                                out.push(Operation::new("n", vec![]));
+                            }
+                            out.push(op);
+                            out.push(Operation::new("Q", vec![]));
+                        } else if let Some((ops, add)) = raster_patch(d, cx, gs.ctm, extent) {
+                            out.extend(ops);
+                            forms.push(add);
+                        }
+                        continue;
+                    }
+                }
+            }
+            // Past the depth the redactor reads, a form under an area is drawn again as a picture.
+            "Do" if cx.depth >= 12 => {
+                let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
+                if let Some(Obj::Stream(s)) = d.dget(&xobjects, &name)
+                    && s.dict.name(b"Subtype") == Some(b"Form")
+                {
+                    let m = s.dict.get(b"Matrix").and_then(|x| x.as_array()).and_then(|a| affine_of(a)).unwrap_or(Affine::IDENTITY);
+                    let bbox = s.dict.get(b"BBox").and_then(|b| rect_of(d, b)).unwrap_or([-1e9, -1e9, 1e9, 1e9]);
+                    let mut region = xbox(gs.ctm * m, bbox);
+                    if let Some(c) = gs.clip {
+                        region = region.intersect(c);
+                    }
+                    if touches(cx.rects, region) {
+                        if let Some((ops, add)) = raster_patch(d, cx, gs.ctm, region) {
+                            out.extend(ops);
+                            forms.push(add);
+                        }
+                        changed = true;
+                        mark(&mut spans);
+                        continue;
+                    }
+                }
+            }
             "Tf" => {
                 gs.font = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec());
                 gs.size = n(1);
@@ -357,6 +799,19 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
             "Tz" => gs.th = n(0) / 100.0,
             "TL" => gs.tl = n(0),
             "Ts" => gs.rise = n(0),
+            "Tr" => gs.tr = n(0),
+            // Type 3 glyphs cut by an area are drawn after their text object (Do isn't allowed
+            // inside one).
+            "ET" => {
+                out.push(op);
+                for (name, m) in glyph_forms.drain(..) {
+                    out.push(Operation::new("q", vec![]));
+                    out.push(Operation::new("cm", m.as_coeffs().iter().map(|v| Obj::Real((v * 10000.0).round() / 10000.0)).collect()));
+                    out.push(Operation::new("Do", vec![Obj::Name(name)]));
+                    out.push(Operation::new("Q", vec![]));
+                }
+                continue;
+            }
             "Td" => {
                 tlm *= Affine::translate((n(0), n(1)));
                 tm = tlm;
@@ -404,7 +859,12 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                     let fi = d.dget(&font_dict, &fname).and_then(|f| f.as_dict().cloned()).map(|f| font_info(d, &f)).unwrap_or(FontInfo { two_byte: false, widths: HashMap::new(), default: 500.0, scale: 0.001, ascent: 0.8, descent: -0.2, known: false });
                     cx.fonts.insert(key.clone(), fi);
                 }
-                let f = &cx.fonts[&key];
+                if !cx.type3.contains_key(&key) {
+                    let t3 = d.dget(&font_dict, &fname).and_then(|f| f.as_dict().cloned()).and_then(|f| type3_of(d, &f)).map(std::rc::Rc::new);
+                    cx.type3.insert(key.clone(), t3);
+                }
+                let t3 = cx.type3[&key].clone().filter(|_| !matches!(gs.tr as i64, 3 | 7) && gs.size != 0.0);
+                let f = &cx.fonts[&key].clone();
                 let trm = |tm: Affine| gs.ctm * tm * Affine::new([gs.size * gs.th, 0.0, 0.0, gs.size, 0.0, gs.rise]);
                 let mut new_items: Vec<Obj> = Vec::new();
                 let mut removed_here = 0;
@@ -433,6 +893,49 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                                 let center = trm(tm) * Point::new(w0 / 2.0, (f.ascent + f.descent) / 2.0);
                                 let space = if step == 1 && code == 32 { gs.tw } else { 0.0 };
                                 let tx = (w0 * gs.size + gs.tc + space) * gs.th;
+                                // A Type 3 glyph reaching into an area (by its own box, not its
+                                // advance): its procedure is cut like a form, drawn after the text
+                                // object, and the glyph leaves the text.
+                                if let Some(t) = &t3
+                                    && let Some(pr) = t.procs.get(&code)
+                                    && let Some(Obj::Stream(ps)) = d.get(*pr)
+                                {
+                                    let m = tm * Affine::new([gs.size * gs.th, 0.0, 0.0, gs.size, 0.0, gs.rise]) * t.matrix;
+                                    let body = parse(&d.stream_decoded(&ps).unwrap_or_default());
+                                    let gbox = body.first().filter(|o| o.operator == "d1").and_then(|o| {
+                                        let v: Vec<f64> = o.operands.iter().filter_map(|x| x.as_f64()).collect();
+                                        (v.len() == 6).then(|| [v[2].min(v[4]), v[3].min(v[5]), v[2].max(v[4]), v[3].max(v[5])])
+                                    });
+                                    let gbox = gbox.unwrap_or(t.bbox);
+                                    if bbox_hits(cx.rects, gs.ctm * m, gbox) {
+                                        let body: Vec<Operation> = body.into_iter().filter(|o| o.operator != "d0" && o.operator != "d1").collect();
+                                        let gres = t.resources.clone().unwrap_or_else(|| res.clone());
+                                        cx.depth += 1;
+                                        let r = rewrite(d, body, &gres, gs.ctm * m, cx);
+                                        cx.depth -= 1;
+                                        if let Some((new_ops, sub)) = r {
+                                            let gres = prune_resources(d, &gres, &new_ops, &sub).0;
+                                            let mut nd = Dict::new();
+                                            nd.set("Type", Obj::name(b"XObject"));
+                                            nd.set("Subtype", Obj::name(b"Form"));
+                                            nd.set("BBox", Obj::Array(gbox.iter().map(|v| Obj::Real(*v)).collect()));
+                                            nd.set("Resources", Obj::Dict(gres));
+                                            nd.set("Filter", Obj::name(b"FlateDecode"));
+                                            let id = d.add(Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&new_ops), 6)) })));
+                                            let name = format!("RdrT{}", id.num).into_bytes();
+                                            forms.push((b"XObject", name.clone(), id));
+                                            glyph_forms.push((name, m));
+                                            if !keep.is_empty() {
+                                                new_items.push(Obj::Str(std::mem::take(&mut keep)));
+                                            }
+                                            let space = if step == 1 && code == 32 { gs.tw } else { 0.0 };
+                                            *run.get_or_insert(0.0) += -(w0 * gs.size + gs.tc + space) * 1000.0 / gs.size;
+                                            removed_here += 1;
+                                            tm *= Affine::translate((tx, 0.0));
+                                            continue;
+                                        }
+                                    }
+                                }
                                 let inside = hit(cx.rects, center);
                                 if inside && !f.known {
                                     whole = true;
@@ -496,6 +999,47 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                     continue;
                 }
             }
+            // A soft mask's group is drawn where the mask is set, with the CTM at that moment: what
+            // it draws under an area is cut like a form's, in a private copy of the mask and its
+            // ExtGState (the original goes with the names the page no longer uses).
+            "gs" if cx.depth < 12 => {
+                let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
+                if let Some(eg) = d.dget(res, b"ExtGState").and_then(|e| e.as_dict().cloned()).and_then(|e| d.dget(&e, &name)).and_then(|e| e.as_dict().cloned())
+                    && let Some(sm) = d.dget(&eg, b"SMask").and_then(|s| s.as_dict().cloned())
+                    && let Some(Obj::Stream(g)) = d.dget(&sm, b"G")
+                {
+                    let m = g.dict.get(b"Matrix").and_then(|x| x.as_array()).and_then(|a| affine_of(a)).unwrap_or(Affine::IDENTITY);
+                    let bbox = g.dict.get(b"BBox").and_then(|b| rect_of(d, b)).unwrap_or([-1e9, -1e9, 1e9, 1e9]);
+                    let ctm = gs.ctm * m;
+                    if bbox_hits(cx.rects, ctm, bbox)
+                        && let Some(content) = d.stream_decoded(&g)
+                    {
+                        let gres = d.dget(&g.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_else(|| res.clone());
+                        cx.depth += 1;
+                        let r = rewrite(d, parse(&content), &gres, ctm, cx);
+                        cx.depth -= 1;
+                        if let Some((new_ops, sub)) = r {
+                            let gres = prune_resources(d, &gres, &new_ops, &sub).0;
+                            let mut gd = g.dict.clone();
+                            gd.remove(b"DecodeParms");
+                            gd.set("Filter", Obj::name(b"FlateDecode"));
+                            gd.set("Resources", Obj::Dict(gres));
+                            let gid = d.add(Obj::Stream(Box::new(StreamObj { dict: gd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&new_ops), 6)) })));
+                            let mut sm2 = sm.clone();
+                            sm2.set("G", gid);
+                            let mut eg2 = eg.clone();
+                            eg2.set("SMask", Obj::Dict(sm2));
+                            let eid = d.add(Obj::Dict(eg2));
+                            let new_name = format!("RdrG{}", eid.num).into_bytes();
+                            forms.push((b"ExtGState", new_name.clone(), eid));
+                            cx.report.forms_rewritten += 1;
+                            changed = true;
+                            out.push(Operation::new("gs", vec![Obj::Name(new_name)]));
+                            continue;
+                        }
+                    }
+                }
+            }
             "Do" if cx.depth < 12 => {
                 let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
                 if let Some(Obj::Stream(s)) = d.dget(&xobjects, &name)
@@ -507,26 +1051,21 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                     if bbox_hits(cx.rects, ctm, bbox)
                         && let Some(content) = d.stream_decoded(&s)
                     {
-                        let mut fres = d.dget(&s.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_else(|| res.clone());
+                        let fres = d.dget(&s.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_else(|| res.clone());
                         cx.depth += 1;
                         let r = rewrite(d, parse(&content), &fres, ctm, cx);
                         cx.depth -= 1;
                         if let Some((new_ops, sub)) = r {
-                            // A private copy: the form may be drawn elsewhere too.
-                            if !sub.is_empty() {
-                                let mut xo = d.dget(&fres, b"XObject").and_then(|x| x.as_dict().cloned()).unwrap_or_default();
-                                for (k, v) in sub {
-                                    xo.set(k, v);
-                                }
-                                fres.set("XObject", Obj::Dict(xo));
-                            }
+                            // A private copy (the form may be drawn elsewhere too), its resources
+                            // only what it still draws: the originals it no longer names go.
+                            let fres = prune_resources(d, &fres, &new_ops, &sub).0;
                             let mut nd = s.dict.clone();
                             nd.remove(b"DecodeParms");
                             nd.set("Filter", Obj::name(b"FlateDecode"));
                             nd.set("Resources", Obj::Dict(fres));
                             let id = d.add(Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&new_ops), 6)) })));
                             let new_name = format!("RdrX{}", id.num).into_bytes();
-                            forms.push((new_name.clone(), id));
+                            forms.push((b"XObject", new_name.clone(), id));
                             cx.report.forms_rewritten += 1;
                             changed = true;
                             mark(&mut spans);
@@ -541,7 +1080,102 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
         out.push(op);
     }
     out.extend(path.take_ops());
+    // A pattern still painting elsewhere keeps being named: its cell loses what's under the areas.
+    let rects = cx.rects.to_vec();
+    for n in unset_pictured(&mut out, &pictured) {
+        if let Some(add) = redact_cell(d, res, &n, base, &rects, cx) {
+            forms.push(add);
+        }
+    }
     changed.then_some((out, forms))
+}
+
+/// Tiling pattern `name`, under `areas` (page user space) where content of `base` paints with it:
+/// a copy whose cell lost what any tile shows under the areas (each tile repeats the cell, so the
+/// cell loses it everywhere), to stand in for it under the same name.
+fn redact_cell(d: &mut EditDoc, res: &Dict, name: &[u8], base: Affine, areas: &[[f64; 4]], cx: &mut Ctx) -> Option<Added> {
+    let Some(Obj::Stream(p)) = d.dget(res, b"Pattern").and_then(|p| p.as_dict().cloned()).and_then(|p| d.dget(&p, name)) else { return None };
+    if p.dict.get(b"PatternType").and_then(|t| t.as_f64()) != Some(1.0) {
+        return None;
+    }
+    let m = p.dict.get(b"Matrix").and_then(|x| x.as_array()).and_then(|a| affine_of(a)).unwrap_or(Affine::IDENTITY);
+    let to_user = base * m;
+    let bbox = p.dict.get(b"BBox").and_then(|b| rect_of(d, b))?;
+    let (xs, ys) = (p.dict.get(b"XStep").and_then(|x| x.as_f64())?.abs(), p.dict.get(b"YStep").and_then(|x| x.as_f64())?.abs());
+    if to_user.determinant().abs() < 1e-12 || xs < 1e-6 || ys < 1e-6 {
+        return None;
+    }
+    let cell = kurbo::Rect::new(bbox[0], bbox[1], bbox[2], bbox[3]);
+    // The areas in the cell: each one in pattern space, less every tile offset that reaches it.
+    let mut rects: Vec<[f64; 4]> = Vec::new();
+    for a in areas {
+        let ap = xbox(to_user.inverse(), *a);
+        let (i0, i1) = (((ap.x0 - cell.x1) / xs).floor() as i64, ((ap.x1 - cell.x0) / xs).ceil() as i64);
+        let (j0, j1) = (((ap.y0 - cell.y1) / ys).floor() as i64, ((ap.y1 - cell.y0) / ys).ceil() as i64);
+        if (i1 - i0 + 1).saturating_mul(j1 - j0 + 1) > 4096 {
+            rects = vec![bbox];
+            break;
+        }
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                let r = (ap - kurbo::Vec2::new(i as f64 * xs, j as f64 * ys)).intersect(cell);
+                if r.width() > 0.0 && r.height() > 0.0 {
+                    rects.push([r.x0, r.y0, r.x1, r.y1]);
+                }
+            }
+        }
+    }
+    // Many small pieces: the whole cell goes (the pattern paints nothing).
+    if rects.len() > 64 {
+        rects = vec![bbox];
+    }
+    let content = d.stream_decoded(&p)?;
+    let pres = d.dget(&p.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_default();
+    let terms = cx.terms;
+    let mut sub = Ctx { rects: &rects, report: &mut *cx.report, fonts: HashMap::new(), depth: cx.depth + 1, terms, mcids: Vec::new(), to_page: Affine::IDENTITY, page_box: kurbo::Rect::ZERO, raster: Vec::new(), type3: HashMap::new() };
+    let (ops, added) = rewrite(d, parse(&content), &pres, Affine::IDENTITY, &mut sub)?;
+    let pres = prune_resources(d, &pres, &ops, &added).0;
+    let mut nd = p.dict.clone();
+    nd.remove(b"DecodeParms");
+    nd.set("Filter", Obj::name(b"FlateDecode"));
+    nd.set("Resources", Obj::Dict(pres));
+    let id = d.add(Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&ops), 6)) })));
+    Some((b"Pattern", name.to_vec(), id))
+}
+
+/// A pattern whose painting became a picture and that nothing else in `out` paints with: the
+/// operators choosing it choose plain black instead, so it's no longer named (and goes with the
+/// names the content doesn't use). Returns those that still paint something.
+fn unset_pictured(out: &mut [Operation], pictured: &std::collections::HashSet<Vec<u8>>) -> Vec<Vec<u8>> {
+    if pictured.is_empty() {
+        return Vec::new();
+    }
+    let name = |op: &Operation| op.operands.last().and_then(|x| x.as_name()).map(|x| x.to_vec());
+    let (mut fill, mut stroke): (Option<Vec<u8>>, Option<Vec<u8>>) = (None, None);
+    let mut painted = std::collections::HashSet::new();
+    for op in out.iter() {
+        match op.operator.as_str() {
+            "scn" => fill = name(op),
+            "SCN" => stroke = name(op),
+            "cs" | "sc" | "g" | "rg" | "k" => fill = None,
+            "CS" | "SC" | "G" | "RG" | "K" => stroke = None,
+            "f" | "F" | "f*" | "Tj" | "TJ" | "'" | "\"" => painted.extend(fill.clone()),
+            "S" | "s" => painted.extend(stroke.clone()),
+            "B" | "B*" | "b" | "b*" => painted.extend(fill.clone().into_iter().chain(stroke.clone())),
+            _ => {}
+        }
+    }
+    for op in out.iter_mut() {
+        let up = match op.operator.as_str() {
+            "scn" => "g",
+            "SCN" => "G",
+            _ => continue,
+        };
+        if name(op).is_some_and(|n| pictured.contains(&n) && !painted.contains(&n)) {
+            *op = Operation::new(up, vec![Obj::Int(0)]);
+        }
+    }
+    pictured.iter().filter(|n| painted.contains(*n)).cloned().collect()
 }
 
 /// `img`'s pixels with those under `areas` (page space) set to `value` in each colour channel (the
@@ -611,6 +1245,7 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
     // lost something (its structure elements' alternate text goes).
     let mut gone: std::collections::HashSet<Ref> = std::collections::HashSet::new();
     let mut lost: HashMap<Ref, Vec<i64>> = HashMap::new();
+    let mut contents: HashMap<Ref, Vec<u8>> = HashMap::new();
     for (p, rects) in areas {
         if rects.is_empty() {
             continue;
@@ -633,35 +1268,22 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
             }
         }
         let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
-        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new() };
+        let v = g.visible();
+        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new(), to_page: g.to_page(), page_box: kurbo::Rect::new(v[0], v[1], v[2], v[3]), raster: Vec::new(), type3: HashMap::new() };
         let rewritten = rewrite(d, parse(&content), &res, Affine::IDENTITY, &mut cx);
         lost.insert(pid, std::mem::take(&mut cx.mcids));
-        if let Some((ops, forms)) = rewritten {
+        // The pictures of what couldn't be cut, from the page as it still is in `d`.
+        let patches = std::mem::take(&mut cx.raster);
+        fill_rasters(d, *p, &patches, rects)?;
+        if let Some((ops, added)) = rewritten {
             let cid = new_stream(d, &encode(&ops));
             pd.set("Contents", cid);
-            for (name, id) in forms {
-                let n = super::stamp::add_resource(d, pid, &mut pd, b"XObject", &String::from_utf8_lossy(&name), id);
-                // add_resource appends a counter to keep names unique: point the operator at it.
-                if n.as_bytes() != name.as_slice() {
-                    let ops2: Vec<Operation> = parse(&d.stream_decoded(&match d.get(cid) {
-                        Some(Obj::Stream(s)) => *s,
-                        _ => continue,
-                    }).unwrap_or_default())
-                    .into_iter()
-                    .map(|mut o| {
-                        if o.operator == "Do" && o.operands.first().and_then(|x| x.as_name()) == Some(name.as_slice()) {
-                            o.operands = vec![Obj::Name(n.as_bytes().to_vec())];
-                        }
-                        o
-                    })
-                    .collect();
-                    let data = crate::pdf::write::deflate(&encode(&ops2), 6);
-                    if let Some(Obj::Stream(mut s)) = d.get(cid) {
-                        s.data = Data::Bytes(data);
-                        d.set(cid, Obj::Stream(s));
-                    }
-                }
-            }
+            // The page's own resources: what its new content draws (the copies made for it in), and
+            // nothing it no longer names; those leave shared dictionaries too when no page uses them.
+            let (own, gone) = prune_resources(d, &res, &ops, &added);
+            pd.set("Resources", Obj::Dict(own));
+            d.set(pid, Obj::Dict(pd.clone()));
+            retire(d, pid, &gone, &mut contents);
         }
         // Annotations touching an area go.
         if let Some(Obj::Array(list)) = pd.get(b"Annots").map(|a| d.resolve(a)) {

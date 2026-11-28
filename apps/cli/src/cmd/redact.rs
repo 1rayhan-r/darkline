@@ -172,6 +172,9 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         "verification": {"verified": verified, "characters_left_in_areas": leftover, "matches_left": remaining},
     });
     wr.warnings.push("redact is experimental: check the result before sharing it".into());
+    if rep.regions_rasterised > 0 {
+        wr.warnings.push(format!("{} region(s) couldn't be cut exactly and were drawn again as pictures, the areas blank in them", rep.regions_rasterised));
+    }
     for h in rep.hidden.iter().filter(|h| !h.removed) {
         wr.warnings.push(match h.place.as_str() {
             "outline" => format!("the bookmark {:?} holds redacted text (--remove-hidden takes it out)", h.name),

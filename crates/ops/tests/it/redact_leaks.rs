@@ -15,7 +15,7 @@ fn obj(s: &str) -> Vec<u8> {
     s.as_bytes().to_vec()
 }
 
-/// A stream object: \`dict\` (without /Length) and its data, uncompressed.
+/// A stream object: `dict` (without /Length) and its data, uncompressed.
 fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
     let mut v = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
     v.extend_from_slice(data);
@@ -23,7 +23,7 @@ fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
     v
 }
 
-/// A PDF of \`objs\` (object 1 the catalog), with \`trailer\` added to the trailer dictionary.
+/// A PDF of `objs` (object 1 the catalog), with `trailer` added to the trailer dictionary.
 fn build(objs: &[Vec<u8>], trailer: &str) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offs = Vec::new();
@@ -42,8 +42,8 @@ fn build(objs: &[Vec<u8>], trailer: &str) -> Vec<u8> {
     out
 }
 
-/// One 200 x 200 page (object 3) drawing \`content\` (object 4) with Helvetica as /F1 (object 5)
-/// and \`resources\` added; \`catalog\` and \`page\` add to those dictionaries; \`more\` are objects 6...
+/// One 200 x 200 page (object 3) drawing `content` (object 4) with Helvetica as /F1 (object 5)
+/// and `resources` added; `catalog` and `page` add to those dictionaries; `more` are objects 6...
 fn page_doc(catalog: &str, page: &str, resources: &str, content: &[u8], more: Vec<Vec<u8>>, trailer: &str) -> Vec<u8> {
     let mut objs = vec![
         obj(&format!("<< /Type /Catalog /Pages 2 0 R {catalog} >>")),
@@ -92,7 +92,7 @@ fn redact_save(bytes: &[u8], a: &Ask) -> reader_core::Result<Vec<u8>> {
     d.to_bytes(&SaveOptions::default())
 }
 
-/// Every string and every decoded stream of \`bytes\`, one after another: what anyone can read
+/// Every string and every decoded stream of `bytes`, one after another: what anyone can read
 /// out of the file with a PDF library.
 fn scan(bytes: &[u8], password: Option<&str>) -> Vec<u8> {
     fn walk(o: &Obj, out: &mut Vec<u8>) {
@@ -419,7 +419,7 @@ fn the_removed_words_width_isnt_kept_exactly() {
 
 // ---- 9. Encrypted documents ----
 
-/// \`bytes\` saved encrypted with the user password "pw".
+/// `bytes` saved encrypted with the user password "pw".
 fn encrypted(bytes: &[u8]) -> Vec<u8> {
     let d = edit::open(Arc::new(Bytes::Owned(bytes.to_vec())), None, None).unwrap();
     let o = SaveOptions {
@@ -468,6 +468,268 @@ fn a_redacted_encrypted_document_stays_encrypted() {
     assert_eq!(src.trailer.permissions.map(|p| p & (1 << 4)), Some(0), "copying stays forbidden");
 }
 
-/// \`EditDoc\` is what the app saves through: nothing here decides about encryption by itself.
+/// `EditDoc` is what the app saves through: nothing here decides about encryption by itself.
 #[allow(dead_code)]
 fn _uses(_: &EditDoc) {}
+
+
+// ---- Audit item 7: what the first fixes didn't reach ----
+
+/// One 200 x 200 page with the whole resources dictionary given (`resources`, its body), Helvetica
+/// as object 5, `more` as objects 6...
+fn page_res(resources: &str, content: &[u8], more: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut objs = vec![
+        obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        obj(&format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << {resources} >> >>")),
+        stream("", content),
+        obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+    ];
+    objs.extend(more);
+    build(&objs, "")
+}
+
+/// The area over "SECRET" drawn at (20, 150), 20 pt.
+const OVER_SECRET: [f64; 4] = [15.0, 25.0, 110.0, 60.0];
+
+/// A form XObject drawing the text: the redaction draws a copy without it, but the original stays
+/// in the page's resources, and so in the file.
+#[test]
+fn a_redacted_forms_original_goes() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /XObject << /Fm0 6 0 R >>",
+        b"/Fm0 Do BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![stream("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >>", b"BT /F1 20 Tf 20 150 Td (SECRET) Tj ET")],
+    );
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+/// A form in resources two pages inherit from their parent: redacted on page 1, it stays for page 2
+/// when page 2 draws it, and leaves the file when it doesn't.
+#[test]
+fn a_shared_forms_original_stays_only_for_another_page_that_draws_it() {
+    let two = |second: &[u8]| {
+        build(
+            &[
+                obj("<< /Type /Catalog /Pages 2 0 R >>"),
+                obj("<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> /XObject << /Fm0 6 0 R >> >> >>"),
+                obj("<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>"),
+                stream("", b"/Fm0 Do BT /F1 20 Tf 20 50 Td (public) Tj ET"),
+                obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+                stream("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >>", b"BT /F1 20 Tf 20 150 Td (SECRET) Tj ET"),
+                obj("<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>"),
+                stream("", second),
+            ],
+            "",
+        )
+    };
+    let text = |b: &[u8], p: usize| Document::from_bytes(b.to_vec(), None).unwrap().text_page(p).unwrap().text();
+    let shown = two(b"/Fm0 Do");
+    let out = redact_save(&shown, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert!(!text(&out, 0).contains("SECRET") && text(&out, 1).contains("SECRET"), "page 2 still draws the form");
+    let unused = two(b"BT /F1 20 Tf 20 50 Td (other) Tj ET");
+    let out = redact_save(&unused, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+    assert!(text(&out, 1).contains("other"));
+}
+
+/// A Type 3 glyph is a little content stream: one drawn far from its advance width (a square
+/// glyph 10 pt wide in the text, 100 pt drawn) reaches into an area its centre isn't in.
+#[test]
+fn a_type3_glyph_reaching_into_an_area_is_cut() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R /T3 6 0 R >>",
+        b"BT /T3 100 Tf 20 20 Td (a) Tj ET",
+        vec![
+            obj("<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /sq 7 0 R >> /Encoding << /Type /Encoding /Differences [97 /sq] >> /FirstChar 97 /LastChar 97 /Widths [100] >>"),
+            stream("", b"100 0 0 0 1000 1000 d1 0 0 1000 1000 re f"),
+        ],
+    );
+    // The square: PDF (20..120, 20..120), page y 80..180.
+    assert_eq!(pixel(&bytes, None, 85, 115), [0, 0, 0]);
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[60.0, 90.0, 115.0, 140.0]])])).unwrap();
+    assert_eq!(pixel(&out, None, 85, 115), [255, 255, 255], "the glyph under the area is still in the file");
+    assert_eq!(pixel(&out, None, 30, 170), [0, 0, 0], "the glyph outside the area went too");
+}
+
+/// A tiling pattern's cell holds the text; a fill across the area paints it: the cell's stream
+/// stays in the file.
+#[test]
+fn a_tiling_patterns_cell_under_an_area_goes() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Pattern << /P1 6 0 R >>",
+        b"/Pattern cs /P1 scn 0 120 200 60 re f BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![stream(
+            "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 200 200] /XStep 200 /YStep 200 /Resources << /Font << /F1 5 0 R >> >>",
+            b"0 g BT /F1 20 Tf 20 150 Td (SECRET) Tj ET 150 130 30 30 re f",
+        )],
+    );
+    assert_eq!(pixel(&bytes, None, 165, 55), [0, 0, 0], "the cell's square shows");
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+    assert_eq!(pixel(&out, None, 165, 55), [0, 0, 0], "the pattern outside the area went too");
+}
+
+/// The same pattern, painting only the fill across the area: it goes from the file.
+#[test]
+fn a_tiling_pattern_painting_only_under_an_area_goes() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Pattern << /P1 6 0 R >>",
+        b"/Pattern cs /P1 scn 0 120 200 60 re f 0 g BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![stream(
+            "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 200 200] /XStep 200 /YStep 200 /Resources << /Font << /F1 5 0 R >> >>",
+            b"0 g BT /F1 20 Tf 20 150 Td (SECRET) Tj ET 150 130 30 30 re f",
+        )],
+    );
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+    assert_eq!(pixel(&out, None, 165, 55), [0, 0, 0], "the pattern outside the area went too");
+    assert_eq!(pixel(&out, None, 60, 40), [255, 255, 255], "the area is blank");
+}
+
+/// A soft mask's group (an ExtGState's /SMask /G) holds the text: the fill it masks shows the
+/// text's shape, and the group's stream keeps the text itself.
+#[test]
+fn a_soft_mask_groups_text_under_an_area_goes() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /ExtGState << /GS1 6 0 R >>",
+        b"q /GS1 gs 0 g 0 0 200 200 re f Q BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![
+            obj("<< /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G 7 0 R >> >>"),
+            stream("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Group << /S /Transparency /CS /DeviceGray >> /Resources << /Font << /F1 5 0 R >> >>", b"1 g BT /F1 20 Tf 20 150 Td (SECRET) Tj ET"),
+        ],
+    );
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+/// Forms nested 14 deep (the redactor reads 12): the innermost one's square under the area stays.
+#[test]
+fn forms_nested_deeper_than_twelve_are_cut() {
+    let mut more = Vec::new();
+    for k in 0..14 {
+        let content = if k == 13 { b"0 g 30 30 140 60 re f".to_vec() } else { format!("/X{} Do", k + 1).into_bytes() };
+        let res = if k == 13 { String::new() } else { format!("/Resources << /XObject << /X{} {} 0 R >> >>", k + 1, 7 + k) };
+        more.push(stream(&format!("/Type /XObject /Subtype /Form /BBox [0 0 200 200] {res}"), &content));
+    }
+    let bytes = page_res("/Font << /F1 5 0 R >> /XObject << /X0 6 0 R >>", b"/X0 Do", more);
+    // The square: PDF (30..170, 30..90), page y 110..170.
+    assert_eq!(pixel(&bytes, None, 75, 140), [0, 0, 0]);
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[50.0, 120.0, 100.0, 160.0]])])).unwrap();
+    assert_eq!(pixel(&out, None, 75, 140), [255, 255, 255], "the square under the area is still in the file");
+    assert_eq!(pixel(&out, None, 150, 140), [0, 0, 0], "the square outside the area went too");
+}
+
+/// An axial shading clipped to a rectangle across the area: the clipping path is cut like any
+/// path, so the shading isn't painted there. (Doesn't leak on main: kept as a guard.)
+#[test]
+fn an_axial_shading_clipped_across_an_area_isnt_painted_there() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Shading << /Sh0 6 0 R >>",
+        b"q 30 30 140 60 re W n /Sh0 sh Q",
+        vec![obj("<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0] /N 1 >> >>")],
+    );
+    assert_eq!(pixel(&bytes, None, 75, 140), [0, 0, 0]);
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[50.0, 120.0, 100.0, 160.0]])])).unwrap();
+    assert_eq!(pixel(&out, None, 75, 140), [255, 255, 255], "the shading under the area is still painted");
+    assert_eq!(pixel(&out, None, 150, 140), [0, 0, 0], "the shading outside the area went too");
+}
+
+/// An axial shading painted with `sh` and no clipping path of its own: it covers the page, the
+/// area included.
+#[test]
+fn an_unclipped_shading_under_an_area_is_cut() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Shading << /Sh0 6 0 R >>",
+        b"/Sh0 sh",
+        vec![obj("<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0] /N 1 >> >>")],
+    );
+    assert_eq!(pixel(&bytes, None, 75, 140), [0, 0, 0]);
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[50.0, 120.0, 100.0, 160.0]])])).unwrap();
+    assert_eq!(pixel(&out, None, 75, 140), [255, 255, 255], "the shading under the area is still painted");
+    assert_eq!(pixel(&out, None, 150, 40), [0, 0, 0], "the shading outside the area went too");
+}
+
+/// A mesh shading (free-form triangles: data, a picture of anything) under the area.
+#[test]
+fn a_mesh_shading_under_an_area_is_cut() {
+    // One black triangle, PDF (30,30) (170,30) (100,90).
+    let tri = [0u8, 30, 30, 0, 0, 170, 30, 0, 0, 100, 90, 0];
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Shading << /Sh1 6 0 R >>",
+        b"/Sh1 sh",
+        vec![stream("/ShadingType 4 /ColorSpace /DeviceGray /BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8 /Decode [0 255 0 255 0 1]", &tri)],
+    );
+    assert_eq!(pixel(&bytes, None, 100, 150), [0, 0, 0]);
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[70.0, 120.0, 130.0, 165.0]])])).unwrap();
+    assert_eq!(pixel(&out, None, 100, 150), [255, 255, 255], "the triangle under the area is still painted");
+    assert_eq!(pixel(&out, None, 45, 166), [0, 0, 0], "the triangle outside the area went too");
+}
+
+/// On a page turned 90 degrees, the picture standing for what couldn't be cut lands where it was
+/// drawn from: outside the area the page looks as it did.
+#[test]
+fn a_picture_lands_where_it_was_drawn_from_on_a_turned_page() {
+    let tri = [0u8, 30, 30, 0, 0, 170, 30, 0, 0, 100, 90, 0];
+    let bytes = build(
+        &[
+            obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 90 /Contents 4 0 R /Resources << /Shading << /Sh1 5 0 R >> >> >>"),
+            stream("", b"/Sh1 sh"),
+            stream("/ShadingType 4 /ColorSpace /DeviceGray /BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8 /Decode [0 255 0 255 0 1]", &tri),
+        ],
+        "",
+    );
+    // Turned, the page is 300 x 200; the triangle lies along its left edge.
+    let area = [10.0, 60.0, 80.0, 110.0];
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![area])])).unwrap();
+    let draw = |b: &[u8]| {
+        let doc = Document::from_bytes(b.to_vec(), None).unwrap();
+        let bm = doc.render(&RenderRequest { annotations: false, ..RenderRequest::page(0, 1.0) }, &CancelToken::new()).unwrap();
+        move |x: i64, y: i64| bm.data[((y * bm.width as i64 + x) * 4) as usize]
+    };
+    let (a, b) = (draw(&bytes), draw(&out));
+    let mut shown = 0;
+    for x in (3..297).step_by(5) {
+        for y in (3..197).step_by(5) {
+            let inside = x as f64 >= area[0] - 1.0 && x as f64 <= area[2] + 1.0 && y as f64 >= area[1] - 1.0 && y as f64 <= area[3] + 1.0;
+            if inside {
+                assert_eq!(b(x, y), 255, "inside the area at {x},{y}");
+                continue;
+            }
+            // Away from the triangle's edges (where a picture's anti-aliasing differs from the
+            // path's), the page is as it was.
+            let flat = (-2..=2).all(|dx| (-2..=2).all(|dy| a(x + dx, y + dy) == a(x, y)));
+            if flat {
+                assert_eq!(b(x, y), a(x, y), "outside the area at {x},{y}");
+                shown += (a(x, y) == 0) as usize;
+            }
+        }
+    }
+    assert!(shown > 20, "the triangle shows outside the area ({shown} points)");
+}
+
+/// Marked content whose properties are named in the resources (/Properties): their /ActualText
+/// keeps the text.
+#[test]
+fn named_marked_content_properties_lose_their_text() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Properties << /MC0 << /ActualText (SECRET) >> >>",
+        b"/Span /MC0 BDC BT /F1 20 Tf 20 150 Td (SECRET) Tj ET EMC BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![],
+    );
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+    // Alternate text that doesn't hold the redacted text, on a span that lost its glyphs: it goes
+    // too (it stood for them).
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Properties << /MC0 << /ActualText (stands for it) >> >>",
+        b"/Span /MC0 BDC BT /F1 20 Tf 20 150 Td (SECRET) Tj ET EMC BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![],
+    );
+    let out = redact_save(&bytes, &Ask { terms: vec![], ..Ask::new(vec![(0, vec![OVER_SECRET])]) }).unwrap();
+    assert!(!holds(&scan(&out, None), b"stands for it"));
+}
+

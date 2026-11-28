@@ -837,6 +837,8 @@ redact-apply = Apply Redactions
 form-certified = This document is certified: filling its form may invalidate the certification
 # Pill while filling a form in a certified document that allows no changes at all.
 form-certified-locked = This document is certified against any change: filling its form invalidates the certification
+# The Apply Redactions question, a short note: content that can't be removed exactly from under a mark (a pattern, a shading, deeply nested drawings) is replaced by an image of that part of the page, with the marks blank.
+redact-pictures = Where something can't be removed exactly, that part of the page becomes a picture.
 # The Apply Redactions question, when the marked text is also in bookmark titles or the document's properties (title, author, XMP metadata), which redaction doesn't otherwise touch.
 redact-hidden = { $count ->
     [one] A bookmark or a document property holds the marked text too.

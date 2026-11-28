@@ -23,7 +23,7 @@ struct Sub {
 #[derive(Default)]
 pub(super) struct PathBuild {
     subs: Vec<Sub>,
-    /// \`W\` or \`W*\`: the path also clips.
+    /// `W` or `W*`: the path also clips.
     clip: Option<Operation>,
     cur: Point,
 }
@@ -91,6 +91,24 @@ impl PathBuild {
         s.ops.push(op);
     }
 
+    /// The path's bounds in the space `ctm` maps to (control points included), if it has any.
+    pub(super) fn bbox(&self, ctm: Affine) -> Option<kurbo::Rect> {
+        self.subs.iter().map(|s| (ctm * s.geom.clone()).bounding_box()).reduce(|a, b| a.union(b))
+    }
+
+    /// Whether any subpath reaches into `rects`.
+    pub(super) fn touches(&self, ctm: Affine, rects: &[[f64; 4]]) -> bool {
+        self.subs.iter().any(|s| {
+            let b = (ctm * s.geom.clone()).bounding_box();
+            rects.iter().any(|r| b.x0 <= r[2] && b.x1 >= r[0] && b.y0 <= r[3] && b.y1 >= r[1])
+        })
+    }
+
+    /// Whether the path also clips (`W`, `W*`).
+    pub(super) fn clips(&self) -> bool {
+        self.clip.is_some()
+    }
+
     /// The operators as they were (for a path left alone).
     pub(super) fn take_ops(&mut self) -> Vec<Operation> {
         let mut out: Vec<Operation> = std::mem::take(&mut self.subs).into_iter().flat_map(|s| s.ops).collect();
@@ -98,8 +116,8 @@ impl PathBuild {
         out
     }
 
-    /// The operators that draw the path with \`paint\` under \`ctm\`, with what lies in \`rects\` (the
-    /// space \`ctm\` maps to) removed; and whether anything was.
+    /// The operators that draw the path with `paint` under `ctm`, with what lies in `rects` (the
+    /// space `ctm` maps to) removed; and whether anything was.
     pub(super) fn finish(&mut self, paint: Operation, ctm: Affine, rects: &[[f64; 4]]) -> (Vec<Operation>, bool) {
         let touches = |s: &Sub| {
             let b = (ctm * s.geom.clone()).bounding_box();
@@ -204,7 +222,7 @@ fn flatten(p: &BezPath) -> Vec<(Vec<Point>, bool)> {
     out
 }
 
-/// Operators drawing \`c\` (page space) back in user space.
+/// Operators drawing `c` (page space) back in user space.
 fn contour_ops(c: &[Point], closed: bool, back: Affine) -> Vec<Operation> {
     let n = |v: f64| Obj::Real((v * 1000.0).round() / 1000.0);
     let mut out = Vec::with_capacity(c.len() + 1);
@@ -221,7 +239,7 @@ fn contour_ops(c: &[Point], closed: bool, back: Affine) -> Vec<Operation> {
 /// A half-plane: a x + b y + c >= 0.
 type Half = (f64, f64, f64);
 
-/// The outside of \`r\` as four disjoint convex regions: left, right, below and above it.
+/// The outside of `r` as four disjoint convex regions: left, right, below and above it.
 fn regions(r: &[f64; 4]) -> [Vec<Half>; 4] {
     let [x0, y0, x1, y1] = *r;
     [
@@ -232,12 +250,12 @@ fn regions(r: &[f64; 4]) -> [Vec<Half>; 4] {
     ]
 }
 
-/// The parts of polygon \`c\` outside \`r\`, one per region it reaches.
+/// The parts of polygon `c` outside `r`, one per region it reaches.
 fn outside_polygon(c: &[Point], r: &[f64; 4]) -> Vec<Vec<Point>> {
     regions(r).iter().map(|reg| reg.iter().fold(c.to_vec(), |poly, h| clip_half(&poly, *h))).filter(|p| p.len() >= 3).collect()
 }
 
-/// Sutherland-Hodgman: polygon \`poly\` cut to half-plane \`h\`.
+/// Sutherland-Hodgman: polygon `poly` cut to half-plane `h`.
 fn clip_half(poly: &[Point], h: Half) -> Vec<Point> {
     let side = |p: Point| h.0 * p.x + h.1 * p.y + h.2;
     let mut out = Vec::with_capacity(poly.len() + 4);
@@ -260,7 +278,7 @@ enum Kept {
     Runs(Vec<Vec<Point>>),
 }
 
-/// The parts of polyline \`c\` (with its closing segment when \`closed\`) outside every rectangle.
+/// The parts of polyline `c` (with its closing segment when `closed`) outside every rectangle.
 fn outside_polyline(c: &[Point], closed: bool, rects: &[[f64; 4]]) -> Kept {
     let mut segs: Vec<(Point, Point)> = c.windows(2).map(|w| (w[0], w[1])).collect();
     if closed && c.len() > 2 {
@@ -293,7 +311,7 @@ fn outside_polyline(c: &[Point], closed: bool, rects: &[[f64; 4]]) -> Kept {
     if all { Kept::All } else { Kept::Runs(runs) }
 }
 
-/// Liang-Barsky: where segment a-b is inside \`r\`, as parameters, if it is anywhere.
+/// Liang-Barsky: where segment a-b is inside `r`, as parameters, if it is anywhere.
 fn inside(a: Point, b: Point, r: &[f64; 4]) -> Option<(f64, f64)> {
     let d = b - a;
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
