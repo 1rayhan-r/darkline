@@ -4,7 +4,8 @@
 # around them. GPU pages are composited in an effect slot, outside Rune's own drawing; drawn past
 # their clip they covered the toolbar (Rune 9508661), and squared the panel's rounded corners
 # (`frame-clip`: inside a page area's rectangle, outside its rounded one, is checked too). A pixel counts when a channel differs by
-# more than 24; a run fails past 0.05% of what's checked (text and icons draw the same both ways).
+# more than 24. Rune draws everything but the pages the same both ways (0 pixels differ in a good
+# run), so more than 8 fails: a squared corner is about 100, ink over the toolbar 180,000.
 # Usage: clip-check.py GPU.png CPU.png TREE.json SCALE
 import json, sys
 from PIL import Image, ImageChops, ImageDraw
@@ -38,4 +39,4 @@ off = ImageChops.multiply(diff, mask)
 bad, checked = off.histogram()[255], mask.histogram()[255]
 box = off.getbbox()
 print(f"{len(pages)} page area(s); {bad} of {checked} pixels outside them differ" + (f", within {tuple(round(v / s) for v in box)} (points)" if box else ""))
-sys.exit(1 if bad > checked * 0.0005 else 0)
+sys.exit(1 if bad > 8 else 0)
