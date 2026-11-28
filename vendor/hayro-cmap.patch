@@ -1,0 +1,260 @@
+diff -ruN a/src/bcmap/mod.rs b/src/bcmap/mod.rs
+--- a/src/bcmap/mod.rs
++++ b/src/bcmap/mod.rs
+@@ -73,7 +73,7 @@
+     let mut character_collection = None;
+     let mut writing_mode = None;
+     let mut base: Option<Box<CMap>> = None;
+-    let mut _codespace_ranges = Vec::new();
++    let mut codespace_ranges = Vec::new();
+     let mut cid_ranges = PartitionedRanges::new();
+     let mut notdef_ranges = PartitionedRanges::new();
+     let mut bf_entries = Vec::new();
+@@ -123,7 +123,7 @@
+                 };
+             }
+             SEGMENT_CODESPACE => {
+-                parse_codespace(payload, &mut _codespace_ranges)?;
++                parse_codespace(payload, &mut codespace_ranges)?;
+             }
+             SEGMENT_NOTDEF => {
+                 parse_notdef(payload, &mut notdef_ranges)?;
+@@ -194,7 +194,7 @@
+             name: cmap_name,
+             writing_mode,
+         },
+-        _codespace_ranges,
++        codespace_ranges,
+         cid_ranges,
+         notdef_ranges,
+         bf_entries,
+diff -ruN a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -359,9 +359,7 @@
+ #[derive(Debug, Clone)]
+ pub struct CMap {
+     metadata: Metadata,
+-    // Note that we don't actually use this, because Acrobat _seems_ to ignore
+-    // it, too.
+-    _codespace_ranges: Vec<CodespaceRange>,
++    codespace_ranges: Vec<CodespaceRange>,
+     cid_ranges: PartitionedRanges,
+     notdef_ranges: PartitionedRanges,
+     bf_entries: Vec<BfRange>,
+@@ -400,7 +398,11 @@
+                 name: Some(Vec::from(name)),
+                 writing_mode: Some(writing_mode),
+             },
+-            _codespace_ranges: Vec::new(),
++            codespace_ranges: alloc::vec![CodespaceRange {
++                number_bytes: 2,
++                low: 0x0000,
++                high: 0xFFFF,
++            }],
+             cid_ranges: {
+                 let mut r = PartitionedRanges::new();
+                 r.push(
+@@ -426,6 +428,26 @@
+         &self.metadata
+     }
+ 
++    /// Return the cmap referenced via `usecmap`, if any.
++    pub fn base(&self) -> Option<&Self> {
++        self.base.as_deref()
++    }
++
++    /// Return the codespace ranges declared by this cmap.
++    pub fn codespace_ranges(&self) -> &[CodespaceRange] {
++        &self.codespace_ranges
++    }
++
++    /// Return the CID ranges declared by this cmap for codes of the given byte length.
++    pub fn cid_ranges(&self, byte_len: u8) -> &[CidRange] {
++        self.cid_ranges.get(byte_len).unwrap_or_default()
++    }
++
++    /// Return the `.notdef` ranges declared by this cmap for codes of the given byte length.
++    pub fn notdef_ranges(&self, byte_len: u8) -> &[CidRange] {
++        self.notdef_ranges.get(byte_len).unwrap_or_default()
++    }
++
+     /// Look up the CID code of a character code.
+     ///
+     /// Returns `None` if the code does not match any range for the given byte length.
+@@ -536,6 +558,23 @@
+     pub(crate) cid_start: Cid,
+ }
+ 
++impl CidRange {
++    /// Return the first character code of the range.
++    pub fn start(&self) -> u32 {
++        self.range.start
++    }
++
++    /// Return the last character code of the range (inclusive).
++    pub fn end(&self) -> u32 {
++        self.range.end
++    }
++
++    /// Return the CID that the first character code maps to.
++    pub fn cid_start(&self) -> Cid {
++        self.cid_start
++    }
++}
++
+ impl HasRange for CidRange {
+     fn range(&self) -> &Range {
+         &self.range
+@@ -589,13 +628,29 @@
+ 
+ /// A codespace range defining valid character code byte sequences.
+ #[derive(Debug, Clone)]
+-#[allow(dead_code)]
+-pub(crate) struct CodespaceRange {
++pub struct CodespaceRange {
+     pub(crate) number_bytes: u8,
+     pub(crate) low: u32,
+     pub(crate) high: u32,
+ }
+ 
++impl CodespaceRange {
++    /// Return the number of bytes of the character codes in this range.
++    pub fn byte_len(&self) -> u8 {
++        self.number_bytes
++    }
++
++    /// Return the lower bound of the range.
++    pub fn low(&self) -> u32 {
++        self.low
++    }
++
++    /// Return the upper bound of the range.
++    pub fn high(&self) -> u32 {
++        self.high
++    }
++}
++
+ /// A Unicode value decoded from a cmap.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub enum BfString {
+@@ -1270,6 +1325,89 @@
+             cmap.lookup_bf_string(0x7f),
+             Some(BfString::Char('\u{007F}'))
+         );
++    }
++
++    #[test]
++    fn raw_ranges() {
++        let base_data = br#"
++1 begincodespacerange
++<00> <80>
++endcodespacerange
++1 begincidrange
++<20> <7E> 1
++endcidrange
++"#;
++
++        let child_data = br#"
++/Base usecmap
++1 begincodespacerange
++<8140> <9FFC>
++endcodespacerange
++1 begincidrange
++<8140> <817E> 633
++endcidrange
++1 beginnotdefrange
++<8180> <81FC> 7
++endnotdefrange
++"#;
++
++        let cmap = CMap::parse(child_data, |name| {
++            (name.to_bytes() == b"Base").then_some(base_data.as_slice())
++        })
++        .unwrap();
++
++        let codespace = cmap.codespace_ranges();
++        assert_eq!(codespace.len(), 1);
++        assert_eq!(
++            (
++                codespace[0].byte_len(),
++                codespace[0].low(),
++                codespace[0].high()
++            ),
++            (2, 0x8140, 0x9FFC)
++        );
++
++        let cid = cmap.cid_ranges(2);
++        assert_eq!(cid.len(), 1);
++        assert_eq!(
++            (cid[0].start(), cid[0].end(), cid[0].cid_start()),
++            (0x8140, 0x817E, 633)
++        );
++        assert!(cmap.cid_ranges(1).is_empty());
++        assert!(cmap.cid_ranges(5).is_empty());
++
++        let notdef = cmap.notdef_ranges(2);
++        assert_eq!(notdef.len(), 1);
++        assert_eq!(
++            (notdef[0].start(), notdef[0].end(), notdef[0].cid_start()),
++            (0x8180, 0x81FC, 7)
++        );
++
++        let base = cmap.base().unwrap();
++        assert!(base.base().is_none());
++        assert_eq!(base.codespace_ranges()[0].byte_len(), 1);
++        let base_cid = base.cid_ranges(1);
++        assert_eq!(
++            (
++                base_cid[0].start(),
++                base_cid[0].end(),
++                base_cid[0].cid_start()
++            ),
++            (0x20, 0x7E, 1)
++        );
++
++        for identity in [CMap::identity_h(), CMap::identity_v()] {
++            let codespace = identity.codespace_ranges();
++            assert_eq!(codespace.len(), 1);
++            assert_eq!(
++                (
++                    codespace[0].byte_len(),
++                    codespace[0].low(),
++                    codespace[0].high()
++                ),
++                (2, 0x0000, 0xFFFF)
++            );
++        }
+     }
+ }
+ 
+diff -ruN a/src/parse.rs b/src/parse.rs
+--- a/src/parse.rs
++++ b/src/parse.rs
+@@ -36,7 +36,7 @@
+         buf: Vec::new(),
+         get_cmap,
+     };
+-    let mut _codespace_ranges = Vec::new();
++    let mut codespace_ranges = Vec::new();
+     let mut ranges = PartitionedRanges::new();
+     let mut notdef_ranges = PartitionedRanges::new();
+     let mut bf_entries = Vec::new();
+@@ -80,7 +80,7 @@
+         } else {
+             match name.as_str() {
+                 Some("begincodespacerange") => {
+-                    parse_codespace_range(&mut scanner, &mut _codespace_ranges, &mut ctx)?;
++                    parse_codespace_range(&mut scanner, &mut codespace_ranges, &mut ctx)?;
+                 }
+                 Some("begincidrange") => {
+                     parse_range(&mut scanner, &mut ranges, &mut ctx, "endcidrange")?;
+@@ -148,7 +148,7 @@
+ 
+     Some(CMap {
+         metadata,
+-        _codespace_ranges,
++        codespace_ranges,
+         cid_ranges: ranges,
+         notdef_ranges,
+         bf_entries,

@@ -1587,8 +1587,6 @@ checksum = "adbed896e99325bc312778bb9c9c289d795d51c12775c44dd5e4352f679c7e46"
 [[package]]
 name = "hayro-cmap"
 version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a14afde3344be69225fec4f6f44f6a219a3a492f9d8301eb25ef608fe4b7014c"
 dependencies = [
  "brotli",
  "hayro-postscript",
@@ -1597,8 +1595,6 @@ dependencies = [
 [[package]]
 name = "hayro-font"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ac7f0c78172573e9bd6eeb17f62c63f4d378b2a2d127c3ee9c2c7cc6fbdf78b"
 dependencies = [
  "bitflags 2.13.2",
  "hayro-cmap",
@@ -3488,6 +3484,7 @@ dependencies = [
  "blake3",
  "bytemuck",
  "fearless_simd 1.3.0",
+ "fontique",
  "hayro-interpret",
  "kurbo 0.13.1",
  "libc",

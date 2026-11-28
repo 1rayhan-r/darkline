@@ -258,18 +258,25 @@ pub fn compare(a: &Document, b: &Document, data_a: &Data, data_b: &Data, o: &Opt
     on(Event::Aligned(&aligned.alignment));
 
     let mut out = Out { changes: Vec::new(), regions: 0, first: None, t0 };
-    let whole = text::changes(a, b, &la, &lb, &aligned, o, threads, cancel, &mut |cs| out.deliver(cs, &mut on))?;
+    // A changed field's value shows in its widgets as page text and pixels too: the field's change
+    // stands for them.
+    let data = data::compare_data(a, b, &aligned.alignment, data_a, data_b, o);
+    let fields: Vec<&Change> = data.iter().filter(|c| c.on == Subject::Form).collect();
+    let whole = text::changes(a, b, &la, &lb, &aligned, o, threads, cancel, &mut |mut cs| {
+        cs.retain(|c| !in_fields(c, &fields));
+        out.deliver(cs, &mut on)
+    })?;
     timings.text = ms();
     if o.graphics {
-        let marked = out.changes.clone();
+        let mut marked = out.changes.clone();
+        marked.extend(fields.iter().map(|&c| c.clone()));
         timings.graphic_pages = data::graphics(a, b, &la, &lb, &aligned.alignment, &whole, &marked, o, threads, cancel, &mut |cs, done, total| {
             out.deliver(cs, &mut on);
             on(Event::Progress { done, total });
         })?;
     }
     timings.graphics = ms();
-    let cs = data::compare_data(a, b, &aligned.alignment, data_a, data_b, o);
-    out.deliver(cs, &mut on);
+    out.deliver(data, &mut on);
     if cancel.is_cancelled() {
         return Err(Error::cancelled());
     }
@@ -279,6 +286,19 @@ pub fn compare(a: &Document, b: &Document, data_a: &Data, data_b: &Data, o: &Opt
     timings.first_region = out.first;
     timings.done = ms();
     Ok(Diff { alignment: aligned.alignment, changes, summary, timings })
+}
+
+/// Whether a text change lies within the widgets of changed form fields, on each of its sides.
+fn in_fields(c: &Change, fields: &[&Change]) -> bool {
+    let side = |s: &Option<Side>, of: fn(&Change) -> &Option<Side>| {
+        s.iter().flat_map(|s| &s.spans).all(|sp| {
+            sp.rects.iter().all(|r| {
+                let centre = r.center();
+                fields.iter().flat_map(|f| of(f).iter().flat_map(|s| &s.spans)).any(|w| w.page == sp.page && w.rects.iter().any(|w| w.inflate(1.0, 1.0).contains(centre)))
+            })
+        })
+    };
+    c.on == Subject::Text && !fields.is_empty() && side(&c.a, |f| &f.a) && side(&c.b, |f| &f.b)
 }
 
 struct Out {

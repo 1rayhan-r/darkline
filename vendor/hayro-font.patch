@@ -1,0 +1,223 @@
+diff -ruN a/src/cid.rs b/src/cid.rs
+--- a/src/cid.rs
++++ b/src/cid.rs
+@@ -38,6 +38,9 @@
+     /// Whether the `to_unicode` map is a UCS2 `CMap` (CID-indexed) rather than
+     /// a `ToUnicode` `CMap` (code-indexed).
+     to_unicode_is_cid_indexed: bool,
++    /// The encoding is a Unicode CMap (`UniJIS-UCS2-H`, `UniGB-UTF16-H`, ...): each code is its
++    /// character, in UCS-2 or UTF-16.
++    unicode_encoding: bool,
+ }
+ 
+ impl Type0Font {
+@@ -46,6 +49,9 @@
+         let cmap = read_encoding(&dict.get::<Object<'_>>(ENCODING)?, cmap_resolver)?;
+ 
+         let horizontal = cmap.metadata().writing_mode != Some(WritingMode::Vertical);
++        let unicode_encoding = cmap.metadata().name.as_deref().is_some_and(|n| {
++            n.starts_with(b"Uni") && (n.windows(4).any(|w| w == b"UCS2") || n.windows(5).any(|w| w == b"UTF16"))
++        });
+ 
+         let descendant_font = dict
+             .get::<Array<'_>>(DESCENDANT_FONTS)?
+@@ -136,10 +142,20 @@
+             font_flags,
+             fallback,
+             to_unicode_is_cid_indexed,
++            unicode_encoding,
+         })
++
+     }
+ 
+     pub(crate) fn map_code(&self, code: u32) -> GlyphId {
++        // A Unicode encoding's code is its character: the substitute's glyph for it, even for a
++        // character the collection has no CID for.
++        if self.fallback
++            && let Some(glyph) = self.code_char(code).and_then(|c| self.char_glyph(c))
++        {
++            return glyph;
++        }
++
+         let Some(cid) = self.code_to_cid(code) else {
+             return GlyphId::NOTDEF;
+         };
+@@ -208,14 +224,34 @@
+                 BfString::String(_) => None,
+             })?;
+ 
++        self.char_glyph(character)
++    }
++
++    /// The glyph for a character: through the font's cmap, or its glyph names via the AGL.
++    fn char_glyph(&self, character: char) -> Option<GlyphId> {
+         match self.program.kind() {
+             ProgramKind::Sfnt => self.program.cmap_glyph(character),
+-            // Map the character to a glyph name via the AGL, and then look it up.
+             ProgramKind::Cff | ProgramKind::Type1 => glyph_names::get_reverse(character)
+                 .and_then(|name| self.program.glyph_by_name(name)),
+         }
+     }
+ 
++    /// The character a code stands for in a Unicode encoding: UCS-2, or UTF-16 with a
++    /// surrogate pair in a four-byte code.
++    fn code_char(&self, code: u32) -> Option<char> {
++        if !self.unicode_encoding {
++            return None;
++        }
++        if code > 0xFFFF {
++            let (high, low) = (code >> 16, code & 0xFFFF);
++            if !(0xD800..0xDC00).contains(&high) || !(0xDC00..0xE000).contains(&low) {
++                return None;
++            }
++            return char::from_u32(0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00));
++        }
++        char::from_u32(code)
++    }
++
+     fn code_to_cid(&self, code: u32) -> Option<u32> {
+         for byte_len in 1..=4_u8 {
+             if let Some(cid) = self.encoding.lookup_cid_code(code, byte_len) {
+@@ -321,6 +357,13 @@
+             }
+         }
+ 
++        // No CID for any length: the code is as long as the codespace range it falls in (PDF
++        // 9.7.6.2), so the codes after it stay in step.
++        if let Some(n) = codespace_len(&self.encoding, &bytes[offset..]) {
++            let code = bytes[offset..offset + n].iter().fold(0, |c, b| (c << 8) | u32::from(*b));
++            return (code, n);
++        }
++
+         (0, 1)
+     }
+ 
+@@ -337,6 +380,16 @@
+     }
+ 
+     pub(crate) fn char_code_to_unicode(&self, code: u32) -> Option<BfString> {
++        // The document's own ToUnicode map comes first; without it, a Unicode encoding's code
++        // is its character.
++        if !self.to_unicode_is_cid_indexed
++            && let Some(to_unicode) = &self.to_unicode
++        {
++            return to_unicode.lookup_bf_string(code);
++        }
++        if let Some(c) = self.code_char(code) {
++            return Some(BfString::Char(c));
++        }
+         if let Some(to_unicode) = &self.to_unicode {
+             let key = if self.to_unicode_is_cid_indexed {
+                 self.code_to_cid(code).unwrap_or(0)
+@@ -505,4 +558,25 @@
+         }
+         _ => None,
+     }
++}
++
++/// The length of the code at the start of `bytes` by the CMap's codespace ranges (its own, else
++/// those of the CMap it uses).
++fn codespace_len(cmap: &CMap, bytes: &[u8]) -> Option<usize> {
++    let mut cur = Some(cmap);
++    while let Some(m) = cur {
++        let ranges = m.codespace_ranges();
++        if !ranges.is_empty() {
++            let mut code = 0_u32;
++            for (n, b) in bytes.iter().take(4).enumerate() {
++                code = (code << 8) | u32::from(*b);
++                if ranges.iter().any(|r| usize::from(r.byte_len()) == n + 1 && (r.low()..=r.high()).contains(&code)) {
++                    return Some(n + 1);
++                }
++            }
++            return None;
++        }
++        cur = m.base();
++    }
++    None
+ }
+diff -ruN a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -849,3 +849,82 @@
+         assert_eq!(map("u110000"), None);
+     }
+ }
++
++#[cfg(test)]
++mod cid_tests {
++    use crate::{CMapResolverFn, FontCache, FontQuery, FontResolverFn, StandardFont};
++    use hayro_syntax::Pdf;
++    use hayro_syntax::object::{Dict, ObjectIdentifier};
++    use std::sync::Arc;
++
++    /// A PDF whose object 1 is a non-embedded Adobe-Japan1 font encoded with a CMap named `name`
++    /// (in the file: two-byte codes, of which only U+3092 has a CID).
++    fn japan1(name: &str) -> Vec<u8> {
++        let cmap = format!(
++            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> def /CMapName /{name} def /CMapType 1 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <3092> <3092> 923 endcidrange endcmap CMapName currentdict /CMap defineresource pop end end"
++        );
++        let objs = [
++            "<< /Type /Font /Subtype /Type0 /BaseFont /KozMinPr6N-Regular /Encoding 4 0 R /DescendantFonts [2 0 R] >>".to_string(),
++            "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /KozMinPr6N-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /FontDescriptor 3 0 R >>".to_string(),
++            "<< /Type /FontDescriptor /FontName /KozMinPr6N-Regular /Flags 4 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>".to_string(),
++            format!("<< /Type /CMap /CMapName /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /Length {} >>\nstream\n{cmap}\nendstream", cmap.len()),
++            "<< /Type /Catalog /Pages 6 0 R >>".to_string(),
++            "<< /Type /Pages /Kids [7 0 R] /Count 1 >>".to_string(),
++            "<< /Type /Page /Parent 6 0 R >>".to_string(),
++        ];
++        let mut out = b"%PDF-1.7\n".to_vec();
++        let mut offsets = vec![];
++        for (i, o) in objs.iter().enumerate() {
++            offsets.push(out.len());
++            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
++        }
++        let xref = out.len();
++        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
++        for o in offsets {
++            out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
++        }
++        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 5 0 R >>\nstartxref\n{xref}\n%%EOF", objs.len() + 1).as_bytes());
++        out
++    }
++
++    fn resolvers() -> (FontResolverFn, CMapResolverFn) {
++        // A substitute without CJK glyphs is enough for reading codes and their text.
++        let fonts: FontResolverFn = Arc::new(|q| match q {
++            FontQuery::Standard(s) => Some(s.get_font_data()),
++            FontQuery::Fallback(_) => Some(StandardFont::Helvetica.get_font_data()),
++        });
++        (fonts, Arc::new(|_| None))
++    }
++
++    #[test]
++    fn a_code_without_a_cid_is_read_at_its_codespace_length() {
++        let pdf = Pdf::new(japan1("UniJIS-UCS2-H")).unwrap();
++        let dict: Dict<'_> = pdf.xref().get(ObjectIdentifier::new(1, 0)).unwrap();
++        let (fonts, cmaps) = resolvers();
++        let font = FontCache::new().font(&dict, &fonts, &cmaps).unwrap();
++        // U+505E has no Adobe-Japan1 CID; U+3092 (を) has one.
++        let bytes = [0x50, 0x5e, 0x30, 0x92];
++        assert_eq!(font.read_code(&bytes, 0), (0x505e, 2));
++        assert_eq!(font.read_code(&bytes, 2), (0x3092, 2));
++    }
++
++    #[test]
++    fn a_unicode_encodings_codes_are_their_characters() {
++        for (name, unicode) in [("UniJIS-UCS2-H", true), ("Custom-H", false)] {
++            let pdf = Pdf::new(japan1(name)).unwrap();
++            let dict: Dict<'_> = pdf.xref().get(ObjectIdentifier::new(1, 0)).unwrap();
++            let (fonts, cmaps) = resolvers();
++            let font = FontCache::new().font(&dict, &fonts, &cmaps).unwrap();
++            let text = |code: u32| match font.glyph(font.map_code(code), code) {
++                crate::FontGlyph::Outline(g) => g.as_unicode(),
++                _ => None,
++            };
++            // U+505E has no CID (no UCS2 entry either), U+3092 has one.
++            let expected = unicode.then_some(hayro_cmap::BfString::Char('偞'));
++            assert_eq!(text(0x505e), expected, "{name}");
++            if unicode {
++                assert_eq!(text(0x3092), Some(hayro_cmap::BfString::Char('を')));
++            }
++        }
++    }
++}

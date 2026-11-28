@@ -44,8 +44,16 @@ incremental = false
 # attachment-only encryption.
 hayro-syntax = { path = "vendor/hayro-syntax" }
 # hayro-interpret: 1-bit masks box-filtered to the size they're drawn at (the USGS map's stencil
-# took 720 MB for a 650-pixel preview); a glyph run's font dictionary, for text extraction.
+# took 720 MB for a 650-pixel preview); a glyph run's font dictionary, for text extraction;
+# annotations and fields without an appearance stream drawn from their data, as PDFium and
+# pdf.js draw them.
 hayro-interpret = { path = "vendor/hayro-interpret" }
+# hayro-font: a code no CID is mapped to read at its codespace length (one byte, it put every
+# code after it out of step: a Japanese line lost its rest), and a Unicode CMap's codes read as
+# their characters, so a substitute for a non-embedded CJK font draws and extracts them.
+hayro-font = { path = "vendor/hayro-font" }
+# hayro-cmap: a CMap's codespace ranges public, what hayro-font needs (backport of upstream #1771).
+hayro-cmap = { path = "vendor/hayro-cmap" }
 # vello (only the optional reader-render-gpu): work buffers sized per frame by the caller, with
 # the GPU's use read back (upstream sizes them once, by hand: a USGS map overflows and draws
 # blank), and a binning room that doesn't underflow on scenes with a lot of draw-object info.

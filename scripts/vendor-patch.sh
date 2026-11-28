@@ -2,7 +2,9 @@
 # Regenerates vendor/CRATE.patch from the tree: the vendored crate against the release it was
 # copied from (crates.io, in Cargo's registry), as `diff -ruN a b`. The patches are ours (why each exists: the [patch] section of
 # Cargo.toml); one fix is one commit. To move to a new release: copy it into vendor/CRATE, apply
-# the patch (patch -p1 -d vendor/CRATE < vendor/CRATE.patch), then run this.
+# the patch (patch -p1 -d vendor/CRATE < vendor/CRATE.patch), then run this. A vendored crate's own
+# tests run outside the workspace, so on the registry's crates: hayro-font's need the vendored
+# hayro-cmap (cargo test --config 'patch.crates-io.hayro-cmap.path="../hayro-cmap"').
 #   scripts/vendor-patch.sh hayro-syntax [hayro-interpret ...]
 set -eu
 cd "$(dirname "$0")/.."
