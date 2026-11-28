@@ -178,7 +178,8 @@ fn slug(title: &str) -> String {
 }
 
 fn table() -> Vec<Entry> {
-    vec![
+    #[allow(unused_mut)]
+    let mut list = vec![
         item("File", msg::OPEN, all("mod+o"), |_, tx| crate::keys::open_dialog(tx)),
         plain("File", msg::SCAN_NEW, crate::scan::new_document),
         item("File", msg::CLOSE_TAB, all("mod+w"), |s, _| {
@@ -300,7 +301,15 @@ fn table() -> Vec<Entry> {
         separator("Window"),
         item("Window", msg::SHOW_NEXT_TAB, all("ctrl+tab"), |s, _| step_tab(s, 1)),
         item("Window", msg::SHOW_PREVIOUS_TAB, all("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
-    ]
+    ];
+    // macOS: the app menu's Install Command Line Tool…, after Settings (elsewhere the installers
+    // put the CLI on the PATH themselves).
+    #[cfg(target_os = "macos")]
+    {
+        let at = list.iter().position(|e| e.title == msg::SETTINGS_MENU).map_or(list.len(), |i| i + 1);
+        list.insert(at, plain("File", msg::CLI_INSTALL_MENU, crate::cli_tool::open).app_menu());
+    }
+    list
 }
 
 

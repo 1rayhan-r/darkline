@@ -65,6 +65,15 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
+    // Install Command Line Tool's dialogs: Return takes the default (~/.local/bin, or OK).
+    #[cfg(target_os = "macos")]
+    if crate::cli_tool::is_open(s) {
+        if e.key == Key::Enter {
+            crate::cli_tool::enter(s);
+            return true;
+        }
+        return false;
+    }
     // Settings' keys are its own (Esc closes it).
     if s.settings.open || s.recovery.offer || s.recovery.failed.is_some() || s.recovery.result.is_some() {
         if (s.recovery.failed.is_some() || s.recovery.result.is_some()) && e.key == Key::Enter {

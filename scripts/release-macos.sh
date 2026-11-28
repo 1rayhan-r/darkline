@@ -1,10 +1,11 @@
 #!/bin/sh
 # Builds the macOS release as the Release workflow's build-macos job publishes it,
 # into dist/ or <out>:
-#   <Name>-<v>-macos-universal.zip   <Name>.app, arm64 + x86_64 (install.sh installs this one)
+#   <Name>-<v>-macos-universal.zip   <Name>.app, arm64 + x86_64 (install.sh installs this one), with
+#                                    the CLI inside it (Contents/Helpers, scripts/bundle-macos.sh)
 #   <Name>-<v>-macos-universal.dmg   the same app beside an Applications link, in the window
 #                                    apps/desktop/assets/dmg draws
-#   <cli>-<v>-darwin-arm64.tar.gz    the CLI, one per architecture
+#   <cli>-<v>-darwin-arm64.tar.gz    the CLI on its own, one per architecture (servers, agents)
 #   <cli>-<v>-darwin-x64.tar.gz
 #   install.sh, SHA256SUMS           the install script and the checksums it checks
 # The app and CLI are signed ad hoc, or with READER_CODESIGN_IDENTITY; when the release
