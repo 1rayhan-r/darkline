@@ -1,0 +1,287 @@
+//! Hostile files from fuzzing (fuzz/regressions) and the security review: each opens, renders and
+//! gives its text, or fails with an error, never a panic, a runaway allocation or a hang; and a
+//! page whose drawing panics fails alone. Single allocations over 256 MiB are refused here, so a
+//! run that asks for one stops ("memory allocation of N bytes failed") instead of taking it.
+
+use reader_core::{Backend, Bitmap, CancelToken, DocInfo, Document, OutlineItem, PageContent, PageRenderer, PixelRect, Rasterizer, RenderRequest, Result, Size, TileJob, TileKey, Transform};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::Duration;
+
+const LIMIT: usize = 16 << 20;
+const REFUSED: usize = 256 << 20;
+
+struct Capped;
+
+unsafe impl GlobalAlloc for Capped {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if layout.size() > REFUSED {
+            return std::ptr::null_mut();
+        }
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        if layout.size() > REFUSED {
+            return std::ptr::null_mut();
+        }
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        if new_size > REFUSED {
+            return std::ptr::null_mut();
+        }
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOC: Capped = Capped;
+
+fn regression(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/regressions").join(name)).unwrap()
+}
+
+/// What the fuzz targets do with a file: open it, read what opening reads, and render and read
+/// the text of its first two pages (whole at 0.5x and a tile at 1x).
+fn exercise(bytes: Vec<u8>) {
+    hayro_interpret::hayro_syntax::set_max_decoded_len(LIMIT);
+    let Ok(doc) = Document::from_bytes(bytes, None) else { return };
+    let _ = (doc.info(), doc.outline());
+    for i in 0..doc.page_count().min(2) {
+        let _ = doc.render(&RenderRequest::page(i, 0.5), &CancelToken::new());
+        let _ = doc.render(&RenderRequest::page(i, 1.0).region(PixelRect::new(0, 0, 256, 256)), &CancelToken::new());
+        let _ = doc.text_page(i);
+        let _ = doc.links(i);
+    }
+}
+
+/// Runs `f`, failing if it takes more than `secs` (its thread is left behind).
+fn within<T: Send + 'static>(secs: u64, f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(f()));
+    match rx.recv_timeout(Duration::from_secs(secs)) {
+        Ok(v) => v,
+        Err(RecvTimeoutError::Timeout) => panic!("still running after {secs} s"),
+        Err(RecvTimeoutError::Disconnected) => panic!("it panicked"),
+    }
+}
+
+/// A one-page PDF: the page is `media` and draws `content`, with `image` (its dictionary's
+/// entries and data) as `/Im`.
+fn pdf(media: &str, content: &[u8], image: Option<(&str, &[u8])>) -> Vec<u8> {
+    pdf_with(media, "", content, image)
+}
+
+/// The same with `filter`'s entries in the content stream's dictionary.
+fn pdf_with(media: &str, filter: &str, content: &[u8], image: Option<(&str, &[u8])>) -> Vec<u8> {
+    let mut objects = vec![
+        b"<</Type /Catalog /Pages 2 0 R>>".to_vec(),
+        b"<</Type /Pages /Kids [3 0 R] /Count 1>>".to_vec(),
+        format!("<</Type /Page /Parent 2 0 R /MediaBox {media} /Contents 4 0 R /Resources <</XObject <</Im 5 0 R>>>>>>").into_bytes(),
+        stream(filter, content),
+    ];
+    if let Some((dict, data)) = image {
+        objects.push(stream(dict, data));
+    }
+    with_xref(objects)
+}
+
+fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
+    let mut s = format!("<<{dict} /Length {}>>\nstream\n", data.len()).into_bytes();
+    s.extend_from_slice(data);
+    s.extend_from_slice(b"\nendstream");
+    s
+}
+
+/// Objects 1.. (the first the catalog) with a cross-reference table.
+fn with_xref(objects: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(o);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for o in offsets {
+        out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer\n<</Size {} /Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes());
+    out
+}
+
+/// `data` in one zlib stream of stored blocks.
+fn zlib_stored(data: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x78, 0x01, 1];
+    let len = data.len() as u16;
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&(!len).to_le_bytes());
+    out.extend_from_slice(data);
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in data {
+        a = (a + u32::from(byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    out.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    out
+}
+
+fn open(bytes: Vec<u8>) -> Document {
+    hayro_interpret::hayro_syntax::set_max_decoded_len(LIMIT);
+    Document::from_bytes(bytes, None).unwrap()
+}
+
+// FUZZ-01: JPEG 2000 in 25 million tiles (4.5 GB when fuzzed).
+#[test]
+#[ignore = "fails on main: memory allocation of 2415919200 bytes failed"]
+fn fuzz_01_jpx_in_25_million_tiles() {
+    within(30, || exercise(regression("fuzz-01-jpx-oom.pdf")));
+}
+
+// FUZZ-04: JPEG 2000 in 4 million tiles (stopped after 121 s when fuzzed).
+#[test]
+#[ignore = "fails on main: memory allocation of 402653184 bytes failed"]
+fn fuzz_04_jpx_in_4_million_tiles() {
+    within(30, || exercise(regression("fuzz-04-render-hang.pdf")));
+}
+
+// FUZZ-05: a glyph drawn from the glyph cache at an offset past `i32`.
+#[test]
+#[ignore = "fails on main (debug): attempt to add with overflow (glyph_cache.rs:76)"]
+fn fuzz_05_glyph_offset_past_i32() {
+    within(30, || exercise(regression("fuzz-05-glyph-cache-overflow.pdf")));
+}
+
+// FUZZ-06 (reader-ops' cross-reference reader) through the engine.
+#[test]
+fn fuzz_06_xref_past_the_end() {
+    within(30, || exercise(regression("fuzz-06-ops-parse-oob.pdf")));
+}
+
+// FUZZ-07: a font's `/Differences` counted on from `i64::MAX`.
+#[test]
+#[ignore = "fails on main (debug): attempt to add with overflow (hayro-font true_type.rs:406)"]
+fn fuzz_07_differences_past_i64() {
+    within(30, || exercise(regression("fuzz-07-hayro-font-diff-overflow.pdf")));
+}
+
+// The review's 17 GB render: each side was checked against `u16`, not their product (30000 pt at
+// 2x: 14.4 GB). Tiles of the page are drawn as before.
+#[test]
+#[ignore = "fails on main: memory allocation of 14400000000 bytes failed"]
+fn full_page_renders_are_capped() {
+    let doc = open(pdf("[0 0 30000 30000]", b"0 0 1 rg 0 0 100 100 re f", None));
+    assert!(doc.render(&RenderRequest::page(0, 2.0), &CancelToken::new()).is_err());
+    let tile = RenderRequest::page(0, 2.0).region(PixelRect::new(0, 0, 256, 256));
+    assert!(doc.render(&tile, &CancelToken::new()).is_ok());
+}
+
+const MASK: &str = "/Type /XObject /Subtype /Image /ImageMask true /BitsPerComponent 1";
+
+// Our reduction keeps a byte and a `u32` per column of a row: 40 times the data of a mask one row
+// high (67 million columns here, 8 MB).
+#[test]
+#[ignore = "fails on main: memory allocation of 268435712 bytes failed"]
+fn mask_row_buffers() {
+    let width = (1u32 << 26) + 64;
+    let data = vec![0u8; width.div_ceil(8) as usize];
+    let doc = open(pdf("[0 0 100 100]", b"q 100 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width {width} /Height 1"), &data))));
+    let _ = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new());
+}
+
+// Our reduction's rounding overflowed `u32` for cells of over 16843009 pixels: 8 x 2200000
+// pixels painted through (clear bits of a stencil) drawn as one.
+#[test]
+#[ignore = "fails on main (debug): attempt to multiply with overflow (hayro-interpret mask.rs:126)"]
+fn mask_reduced_to_one_pixel() {
+    let doc = open(pdf("[0 0 100 100]", b"q 1 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width 8 /Height 2200000"), &vec![0; 2_200_000]))));
+    let _ = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new());
+}
+
+/// Two pages, the first of which panics when drawn: a stand-in for a bug in the engine.
+struct PanicsOnFirstPage;
+
+impl Backend for PanicsOnFirstPage {
+    fn name(&self) -> &'static str {
+        "test"
+    }
+    fn page_count(&self) -> usize {
+        2
+    }
+    fn page_size(&self, _page: usize) -> Result<Size> {
+        Ok(Size { w: 64.0, h: 64.0 })
+    }
+    fn info(&self) -> DocInfo {
+        DocInfo::default()
+    }
+    fn outline(&self) -> Vec<OutlineItem> {
+        Vec::new()
+    }
+    fn content(&self, _page: usize) -> Result<PageContent> {
+        Ok(PageContent::default())
+    }
+    fn rasterizer(&self) -> &dyn Rasterizer {
+        self
+    }
+}
+
+impl Rasterizer for PanicsOnFirstPage {
+    fn render(&self, req: &RenderRequest, _cancel: &CancelToken) -> Result<Bitmap> {
+        assert!(req.page != 0, "a bug drawing page 1");
+        let (w, h) = ((64.0 * req.scale) as u32, (64.0 * req.scale) as u32);
+        Ok(Bitmap { width: w, height: h, data: vec![255; (w * h * 4) as usize], page_to_pixel: Transform::scale(req.scale), truncated: false, provisional: false })
+    }
+}
+
+// A page whose drawing panics fails alone: the worker that drew it goes on to the next page, and
+// the renderer doesn't stay busy with it.
+#[test]
+#[ignore = "fails on main: still busy after 10 s (the worker died with the page)"]
+fn a_page_that_panics_fails_alone() {
+    let doc = Document::from_backend(Box::new(PanicsOnFirstPage));
+    let renderer = PageRenderer::new(1, 64 << 20);
+    let (first, second) = (TileKey::preview(doc.id(), 0, 1.0), TileKey::preview(doc.id(), 1, 1.0));
+    renderer.want(vec![TileJob { doc: doc.clone(), key: first }, TileJob { doc: doc.clone(), key: second }]);
+    assert!(renderer.wait_idle(Duration::from_secs(10)), "still busy");
+    assert!(renderer.get(&second).is_some());
+    assert!(renderer.get(&first).is_none());
+}
+
+// FUZZ-09 in a cross-reference stream: opening the file divided by zero.
+#[test]
+#[ignore = "fails on main: attempt to divide by zero (lzw_flate.rs:762)"]
+fn opening_a_file_with_a_broken_xref_stream() {
+    let mut objects = vec![
+        b"<</Type /Catalog /Pages 2 0 R>>".to_vec(),
+        b"<</Type /Pages /Kids [] /Count 0>>".to_vec(),
+    ];
+    objects.push(stream("/Type /XRef /Size 4 /W [1 2 1] /Root 1 0 R /Filter /FlateDecode /DecodeParms <</Predictor 2 /Columns 0>>", &zlib_stored(&[1; 16])));
+    let mut bytes = b"%PDF-1.7\n".to_vec();
+    let mut xref = 0;
+    for (i, o) in objects.iter().enumerate() {
+        xref = bytes.len();
+        bytes.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        bytes.extend_from_slice(o);
+        bytes.extend_from_slice(b"\nendobj\n");
+    }
+    bytes.extend_from_slice(format!("startxref\n{xref}\n%%EOF\n").as_bytes());
+    hayro_interpret::hayro_syntax::set_max_decoded_len(LIMIT);
+    let _ = Document::from_bytes(bytes, None);
+}
+
+// The same in a page's content stream: its text divided by zero.
+#[test]
+#[ignore = "fails on main: attempt to divide by zero (lzw_flate.rs:762)"]
+fn text_of_a_page_with_a_broken_content_stream() {
+    let content = zlib_stored(b"BT /F1 12 Tf (a) Tj ET");
+    let doc = open(pdf_with("[0 0 100 100]", "/Filter /FlateDecode /DecodeParms <</Predictor 2 /Columns 0>>", &content, None));
+    let _ = doc.text_page(0);
+}
