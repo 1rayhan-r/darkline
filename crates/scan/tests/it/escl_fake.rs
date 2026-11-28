@@ -3,8 +3,8 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Default)]
 pub struct Script {
@@ -18,6 +18,9 @@ pub struct Script {
     pub not_ready: u32,
     /// Time before each page's answer.
     pub page_time: Duration,
+    /// The request for this page (0-based in a job) is held until `/test/release` (or a minute,
+    /// as a hang guard): a test acts while the scanner is "scanning" it, and the page comes after.
+    pub hold_page: Option<u32>,
 }
 
 #[derive(Default)]
@@ -31,7 +34,11 @@ struct State {
     uuid: String,
     status_reads: u32,
     /// Paper to put in (sheets) at the first read of the status from this time on.
-    paper_at: Option<(std::time::Instant, u32)>,
+    paper_at: Option<(Instant, u32)>,
+    /// `NextDocument` requests so far (`/test/page-requests`).
+    page_requests: u32,
+    /// The held page may go.
+    released: bool,
 }
 
 struct Job {
@@ -62,11 +69,13 @@ impl Fake {
         let port = l.local_addr().unwrap().port();
         let feeder = if script.sheets > 0 || !script.reports_feeder { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
         let state = Arc::new(Mutex::new(State { script, feeder, uuid: uuid.to_string(), ..State::default() }));
-        let s = state.clone();
+        // Wakes a held page's request.
+        let gate = Arc::new(Condvar::new());
+        let (s, g) = (state.clone(), gate);
         std::thread::spawn(move || {
             for c in l.incoming().flatten() {
-                let s = s.clone();
-                std::thread::spawn(move || serve(c, &s));
+                let (s, g) = (s.clone(), g.clone());
+                std::thread::spawn(move || serve(c, &s, &g));
             }
         });
         Fake { url: format!("http://127.0.0.1:{port}/eSCL"), port, state }
@@ -99,7 +108,7 @@ impl Fake {
     }
 }
 
-fn serve(c: TcpStream, state: &Mutex<State>) {
+fn serve(c: TcpStream, state: &Mutex<State>, gate: &Condvar) {
     let mut r = BufReader::new(c.try_clone().unwrap());
     let mut line = String::new();
     if r.read_line(&mut line).is_err() {
@@ -120,10 +129,21 @@ fn serve(c: TcpStream, state: &Mutex<State>) {
     let mut body = vec![0; len];
     let _ = r.read_exact(&mut body);
     let delay = state.lock().unwrap().script.page_time;
-    if path.ends_with("/NextDocument") && !delay.is_zero() {
-        std::thread::sleep(delay);
+    if path.ends_with("/NextDocument") {
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+        let mut s = state.lock().unwrap();
+        s.page_requests += 1;
+        let end = Instant::now() + Duration::from_secs(60);
+        while s.script.hold_page.is_some_and(|n| s.job.as_ref().is_some_and(|j| !j.done && j.sent == n)) && !s.released && Instant::now() < end {
+            s = gate.wait_timeout(s, Duration::from_secs(1)).unwrap().0;
+        }
     }
     let (status, ty, out, location) = handle(state, &method, &path, &body);
+    if path == "/test/release" {
+        gate.notify_all();
+    }
     let mut w = c;
     let mut head = format!("HTTP/1.1 {status} X\r\nContent-Type: {ty}\r\nConnection: close\r\n");
     if let Some(l) = location {
@@ -150,10 +170,18 @@ type Answer = (u16, &'static str, Vec<u8>, Option<String>);
 
 fn handle(state: &Mutex<State>, method: &str, path: &str, body: &[u8]) -> Answer {
     let mut s = state.lock().unwrap();
-    // For a test's other process, not part of the scanner: how many status reads so far, and
-    // paper put in as the first read from a time on is answered (`/test/paper/<ms>/<sheets>`).
+    // For a test's other process, not part of the scanner: how many status reads and page
+    // requests so far, the held page let go, and paper put in as the first read from a time on
+    // is answered (`/test/paper/<ms>/<sheets>`).
     if path == "/test/status-reads" {
         return (200, "text/plain", s.status_reads.to_string().into_bytes(), None);
+    }
+    if path == "/test/page-requests" {
+        return (200, "text/plain", s.page_requests.to_string().into_bytes(), None);
+    }
+    if path == "/test/release" {
+        s.released = true;
+        return (200, "text/plain", Vec::new(), None);
     }
     if let Some([ms, sheets]) = path.strip_prefix("/test/paper/").and_then(|p| p.split('/').map(|n| n.parse::<u64>().ok()).collect::<Option<Vec<_>>>()).as_deref().and_then(|v| <[u64; 2]>::try_from(v).ok()) {
         s.paper_at = Some((std::time::Instant::now() + Duration::from_millis(ms), sheets as u32));
