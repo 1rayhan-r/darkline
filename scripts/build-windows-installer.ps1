@@ -46,8 +46,12 @@ if (-not $iscc) {
         choco install innosetup --version=$InnoVersion --yes --no-progress | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "choco could not install Inno Setup $InnoVersion (exit $LASTEXITCODE)." }
     } else {
-        $setup = Join-Path $env:TEMP 'innosetup.exe'
-        Invoke-WebRequest -Uri 'https://jrsoftware.org/download.php/is.exe' -OutFile $setup -UseBasicParsing
+        # The pinned version from its GitHub release (jrsoftware.org's download link has moved).
+        $setup = Join-Path $env:TEMP "innosetup-$InnoVersion.exe"
+        $tag = 'is-' + $InnoVersion.Replace('.', '_')
+        Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$InnoVersion.exe" -OutFile $setup -UseBasicParsing
+        $signature = Get-AuthenticodeSignature $setup
+        if ($signature.Status -ne 'Valid') { throw "The Inno Setup $InnoVersion installer isn't validly signed ($($signature.Status))." }
         Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER' -Wait
     }
     $iscc = Find-Iscc

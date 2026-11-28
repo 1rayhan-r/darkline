@@ -59,7 +59,13 @@ if [ "$(uname -m)" = "$arch" ] || { [ "$arch" = aarch64 ] && [ "$(uname -m)" = a
   "$stage/$CLI.exe" --version | tr -d '\r' | grep -qxF "$CLI $v" || { echo "$CLI.exe is not version $v." >&2; exit 1; }
 fi
 
-powershell.exe -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$stage")\\*' -DestinationPath '$(cygpath -w "$zip")'"
+# A virus scanner may still be reading the executables just run: the archive tries again.
+for try in 1 2 3 4 5; do
+  rm -f "$zip"
+  powershell.exe -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$stage")\\*' -DestinationPath '$(cygpath -w "$zip")'" && break
+  [ "$try" = 5 ] && { echo "Could not write $zip." >&2; exit 1; }
+  sleep 3
+done
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/scripts/build-windows-installer.ps1")" \
   -App "$(cygpath -w "$stage/$APP.exe")" -Cli "$(cygpath -w "$stage/$CLI.exe")" -Dxc "$(cygpath -w "$stage/dxcompiler.dll")" -Version "$v" -Arch "$label" \
   -Name "$NAME" -Id "$ID" -CliName "$CLI" -OutDir "$(cygpath -w "$out")" >&2
