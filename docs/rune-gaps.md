@@ -100,6 +100,11 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
     (our first try) made tabs run into the window's top edge, and Rune's 5 pt top resize edge then
     covers the band above them. Worth a note in `WindowTitlebar`'s docs.
 
+20. **`El::clip_rounded` clips the element's own shadows.** CSS `overflow: hidden` clips an
+    element's content, never its `box-shadow`; Rune's clips "this element and its descendants",
+    so a raised panel clipped to its corners loses its ring and shadow. The frame wraps its
+    contents in an inner box with the clip instead (`chrome::frame`). A way to clip only the
+    children would make it one call.
 
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line

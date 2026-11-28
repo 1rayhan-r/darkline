@@ -25,7 +25,12 @@ fonts, no work before the first page.
 - **Light and dark follow the system** (`Cx::system_dark`), every frame; no setting.
 - **Surfaces:** the window and the titlebar band are `bg_deep`; the frame (toolbar and pages) is
   `bg_base` with 10 pt corners and `elevation.raised`, 8 pt in from the window's sides and
-  foot, as OpenCode's session frame. The canvas behind the pages is `layer_02` in light (white
+  foot, as OpenCode's session frame. Its contents clip to those corners (OpenCode's
+  `overflow: hidden`), on an inner box: a rectangular clip let the pages' canvas paint square
+  corners over the round ones and the ring, and `clip_rounded` on the frame itself would clip
+  its shadows. Its edge is the elevation's 0.5 pt ring, one device pixel at 2× and a half-lit
+  pixel at 1×, as Chrome draws OpenCode's (checked pixel by pixel). The light line 8 pt
+  outside it on macOS is the system's own window rim. The canvas behind the pages is `layer_02` in light (white
   paper needs a ground to sit on) and `bg_base` in dark (dim around a bright page); with no
   document showing, `bg_base` in both.
 - **Accent:** the theme's blue (`bg_accent`, `border_focus`) only for focus, the drop target and
