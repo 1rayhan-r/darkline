@@ -410,6 +410,14 @@ pub fn sync(s: &mut App) -> bool {
     let sharp_now = tiles.iter().any(&on_screen) && tiles.iter().filter(|k| on_screen(k)).all(|k| s.tiles.contains_key(k));
     // Old-zoom tiles stay under the new ones until a page's new tiles have all landed.
     let current_q = TileKey::quantize(rs);
+    // Sharp at a new zoom: the renderer lets go of the other zooms' tiles (2-2.5x the GPU
+    // path's memory after zooming a text page, until the 256 MB budget pushed them out). The
+    // other pane's zoom of the same document stays.
+    if sharp_now && s.sharp_scale != Some((id, current_q)) {
+        s.sharp_scale = Some((id, current_q));
+        let other_q = other.as_ref().filter(|o| o.id == id).map(|o| TileKey::quantize(o.rs));
+        s.renderer.forget_other_scales(id, &[Some(current_q), other_q].into_iter().flatten().collect::<Vec<_>>());
+    }
     let incomplete: HashSet<u32> =
         tiles.iter().filter(|k| !s.tiles.contains_key(k)).map(|k| k.page).collect();
     // A page whose preview for this layout hasn't landed keeps the one it had (stretched), so
