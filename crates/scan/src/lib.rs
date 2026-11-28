@@ -19,6 +19,8 @@ mod device;
 mod error;
 pub mod escl;
 pub mod fake;
+#[cfg(target_os = "macos")]
+pub mod ica;
 pub mod lock;
 #[cfg(feature = "process")]
 pub mod process;
@@ -39,14 +41,18 @@ pub struct Scanners {
 }
 
 impl Scanners {
-    /// This platform's backends. eSCL comes first everywhere off macOS; SANE follows on Linux for
-    /// scanners only their maker's driver reaches.
+    /// This platform's backends. ImageCaptureCore leads on macOS (it reaches AirScan scanners on
+    /// the network and over USB, and makers' ICA drivers), with eSCL after it for when ICA can't
+    /// be used. eSCL comes first everywhere else; SANE follows on Linux for scanners only their
+    /// maker's driver reaches.
     ///
-    /// Slots: ImageCaptureCore leads on macOS (it already reaches AirScan and makers' ICA drivers);
-    /// WIA follows eSCL on Windows. `READER_SCAN_FAKE` adds [`fake::Backend`]'s scripted scanner
-    /// (see [`fake::Script::parse`]), for building and testing without hardware.
+    /// Slots: WIA follows eSCL on Windows. `READER_SCAN_FAKE` adds [`fake::Backend`]'s scripted
+    /// scanner (see [`fake::Script::parse`]), for building and testing without hardware.
     pub fn platform() -> Self {
-        let mut backends: Vec<Arc<dyn Backend>> = vec![Arc::new(escl::Backend::new())];
+        let mut backends: Vec<Arc<dyn Backend>> = Vec::new();
+        #[cfg(target_os = "macos")]
+        backends.push(Arc::new(ica::Backend::new()));
+        backends.push(Arc::new(escl::Backend::new()));
         #[cfg(target_os = "linux")]
         backends.push(Arc::new(sane::Backend::new()));
         if let Some(script) = std::env::var_os("READER_SCAN_FAKE") {
@@ -67,8 +73,10 @@ impl Scanners {
 
     /// Look for scanners for up to `timeout` (or until `cancel`), every backend at once, calling
     /// `found` for each scanner as it turns up (on this thread). A scanner several backends see
-    /// (its eSCL `uuid` the same) is reported once, by the first to find it. A backend that fails
-    /// (no network, its library missing) finds nothing; the others go on.
+    /// (its eSCL `uuid` the same) is listed once, as the most preferred backend's: reported by
+    /// the first to find it, and reported again (the same `uuid`, replacing it) if a backend
+    /// preferred over that one finds it later. A backend that fails (no network, its library
+    /// missing, ImageCaptureCore without a main run loop) finds nothing; the others go on.
     ///
     /// For discovery that keeps running while a scanner list is open, give a long timeout and
     /// cancel it when the list closes.
@@ -85,11 +93,19 @@ impl Scanners {
                 });
             }
             drop(tx);
+            let rank = |id: &DeviceId| self.backends.iter().position(|b| b.name() == id.backend()).unwrap_or(usize::MAX);
             for d in rx {
-                let dup = seen.iter().any(|s| s.id == d.id || (d.uuid.is_some() && s.uuid.as_deref().map(normal_uuid) == d.uuid.as_deref().map(normal_uuid)));
-                if !dup {
-                    found(&d);
-                    seen.push(d);
+                let dup = seen.iter().position(|s| s.id == d.id || (d.uuid.is_some() && s.uuid.as_deref().map(normal_uuid) == d.uuid.as_deref().map(normal_uuid)));
+                match dup {
+                    None => {
+                        found(&d);
+                        seen.push(d);
+                    }
+                    Some(i) if rank(&d.id) < rank(&seen[i].id) => {
+                        found(&d);
+                        seen[i] = d;
+                    }
+                    Some(_) => {}
                 }
             }
         });
@@ -104,6 +120,18 @@ impl Scanners {
             None => Err(Error::new(ErrorKind::NotFound, format!("no scanner backend here reaches {id}"))),
         }
     }
+}
+
+/// Run `f` with this process able to use every backend: on macOS, called on the main thread,
+/// `f` runs on a thread of its own while the main thread runs its run loop, which
+/// ImageCaptureCore answers on (see `ica`). A program that scans from its main thread, or with no
+/// run loop of its own there (a CLI), wraps its work in this; an app's main thread already runs
+/// one. Elsewhere, and off the main thread, it just calls `f`.
+pub fn main_loop<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    #[cfg(target_os = "macos")]
+    return ica::run(f);
+    #[cfg(not(target_os = "macos"))]
+    f()
 }
 
 /// UUIDs compared without case, dashes or a `urn:uuid:` prefix (devices and backends differ).
@@ -125,7 +153,9 @@ mod tests {
         let s = Scanners::with(vec![Arc::new(fake::Backend::new(vec![a, c])), Arc::new(fake::Backend::named("fake2", vec![b]))]);
         let mut n = 0;
         let found = s.discover(Duration::from_millis(10), &Cancel::new(), &mut |_| n += 1);
-        assert_eq!((found.len(), n), (2, 2), "{found:?}");
+        // Reported again when the preferred backend's copy comes second.
+        assert!(found.len() == 2 && (2..=3).contains(&n), "{found:?}");
+        assert!(found.iter().any(|d| d.name == "Office MFP") && !found.iter().any(|d| d.name == "Office MFP (SANE)"), "{found:?}");
     }
 
     #[test]

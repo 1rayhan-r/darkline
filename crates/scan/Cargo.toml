@@ -37,6 +37,12 @@ reader-ops = { path = "../ops", optional = true }
 # The private folder's owner check (lock::private_dir).
 libc = "0.2"
 
+# ImageCaptureCore through the Objective-C runtime (src/ica): the framework itself is loaded with
+# dlopen on first use, not linked, so a process that never scans doesn't load it.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSError", "NSGeometry", "NSIndexSet", "NSObject", "NSString", "NSURL", "NSValue", "objc2-core-foundation"] }
+
 # SANE, loaded at run time (src/sane.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 libloading = "0.8"

@@ -28,6 +28,7 @@ struct State {
     pages: Vec<Vec<u8>>,
     log: Vec<String>,
     jobs: u32,
+    uuid: String,
 }
 
 struct Job {
@@ -49,10 +50,15 @@ pub struct Fake {
 
 impl Fake {
     pub fn start(script: Script) -> Fake {
+        Self::start_as(script, UUID)
+    }
+
+    /// One with its own UUID (several at once, each seen as its own scanner).
+    pub fn start_as(script: Script, uuid: &str) -> Fake {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let feeder = if script.sheets > 0 || !script.reports_feeder { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
-        let state = Arc::new(Mutex::new(State { script, feeder, ..State::default() }));
+        let state = Arc::new(Mutex::new(State { script, feeder, uuid: uuid.to_string(), ..State::default() }));
         let s = state.clone();
         std::thread::spawn(move || {
             for c in l.incoming().flatten() {
@@ -71,6 +77,14 @@ impl Fake {
     /// The JPEGs it sent, in order.
     pub fn pages(&self) -> Vec<Vec<u8>> {
         self.state.lock().unwrap().pages.clone()
+    }
+
+    /// Put `sheets` in the feeder (the ImageCaptureCore tests, on macOS only).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn load(&self, sheets: u32) {
+        let mut s = self.state.lock().unwrap();
+        s.script.sheets = sheets;
+        s.feeder = "ScannerAdfLoaded";
     }
 
     /// Clear the jam (or double feed) and put the feeder back to loaded.
@@ -136,7 +150,7 @@ fn handle(state: &Mutex<State>, method: &str, path: &str, body: &[u8]) -> Answer
     s.log.push(format!("{method} {path}"));
     let xml = |x: String| (200, "text/xml", x.into_bytes(), None);
     match (method, path) {
-        ("GET", "/eSCL/ScannerCapabilities") => xml(CAPS.to_string()),
+        ("GET", "/eSCL/ScannerCapabilities") => xml(CAPS.replace(UUID, &s.uuid)),
         ("GET", "/eSCL/ScannerStatus") => {
             let state = if s.script.busy || s.job.as_ref().is_some_and(|j| !j.done) { "Processing" } else { "Idle" };
             let job = s.job.as_ref().map_or(String::new(), |j| {
@@ -232,16 +246,51 @@ pub fn jpeg(n: u32) -> Vec<u8> {
     out
 }
 
-const CAPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+const UUID: &str = "4509a320-00a0-008f-00b6-002507510eca";
+
+macro_rules! formats {
+    () => {
+        "<scan:DocumentFormats><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat><pwg:DocumentFormat>application/pdf</pwg:DocumentFormat><scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt><scan:DocumentFormatExt>application/pdf</scan:DocumentFormatExt></scan:DocumentFormats><scan:ColorSpaces><scan:ColorSpace>sRGB</scan:ColorSpace></scan:ColorSpaces>"
+    };
+}
+
+macro_rules! intents {
+    () => {
+        "<scan:SupportedIntents><scan:Intent>Document</scan:Intent><scan:Intent>TextAndGraphic</scan:Intent><scan:Intent>Photo</scan:Intent><scan:Intent>Preview</scan:Intent></scan:SupportedIntents><scan:MaxOpticalXResolution>600</scan:MaxOpticalXResolution><scan:MaxOpticalYResolution>600</scan:MaxOpticalYResolution>"
+    };
+}
+
+macro_rules! adf {
+    () => {
+        concat!(
+            "<scan:MinWidth>600</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>600</scan:MinHeight><scan:MaxHeight>4200</scan:MaxHeight>",
+            "<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>",
+            "<scan:DocumentFormats><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat><pwg:DocumentFormat>application/pdf</pwg:DocumentFormat><scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt><scan:DocumentFormatExt>application/pdf</scan:DocumentFormatExt></scan:DocumentFormats><scan:ColorSpaces><scan:ColorSpace>sRGB</scan:ColorSpace></scan:ColorSpaces>",
+            "<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>",
+            "</scan:SettingProfile></scan:SettingProfiles>",
+            "<scan:SupportedIntents><scan:Intent>Document</scan:Intent><scan:Intent>TextAndGraphic</scan:Intent><scan:Intent>Photo</scan:Intent></scan:SupportedIntents><scan:MaxOpticalXResolution>600</scan:MaxOpticalXResolution><scan:MaxOpticalYResolution>600</scan:MaxOpticalYResolution>",
+        )
+    };
+}
+
+// Complete enough for ImageCaptureCore's AirScan module, which, without DocumentFormats, starts a
+// bare job (the glass, one bit a pixel) whatever was asked.
+const CAPS: &str = concat!(
+    r#"<?xml version="1.0" encoding="UTF-8"?>
 <scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
 <pwg:Version>2.63</pwg:Version><pwg:MakeAndModel>Fake MFP-9000</pwg:MakeAndModel><scan:UUID>4509a320-00a0-008f-00b6-002507510eca</scan:UUID>
 <scan:Platen><scan:PlatenInputCaps><scan:MinWidth>16</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>16</scan:MinHeight><scan:MaxHeight>3508</scan:MaxHeight>
-<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
-<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>200</scan:XResolution><scan:YResolution>200</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
-</scan:SettingProfile></scan:SettingProfiles></scan:PlatenInputCaps></scan:Platen>
-<scan:Adf><scan:AdfSimplexInputCaps><scan:MinWidth>600</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>600</scan:MinHeight><scan:MaxHeight>4200</scan:MaxHeight>
-<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
-<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
-</scan:SettingProfile></scan:SettingProfiles></scan:AdfSimplexInputCaps>
+<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>"#,
+    formats!(),
+    r#"<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>200</scan:XResolution><scan:YResolution>200</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
+</scan:SettingProfile></scan:SettingProfiles>"#,
+    intents!(),
+    r#"</scan:PlatenInputCaps></scan:Platen>
+<scan:Adf><scan:AdfSimplexInputCaps>"#,
+    adf!(),
+    r#"</scan:AdfSimplexInputCaps><scan:AdfDuplexInputCaps>"#,
+    adf!(),
+    r#"</scan:AdfDuplexInputCaps>
 <scan:FeederCapacity>50</scan:FeederCapacity><scan:AdfOptions><scan:AdfOption>DetectPaperLoaded</scan:AdfOption><scan:AdfOption>Duplex</scan:AdfOption></scan:AdfOptions></scan:Adf>
-</scan:ScannerCapabilities>"#;
+</scan:ScannerCapabilities>"#
+);
