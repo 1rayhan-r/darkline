@@ -88,8 +88,7 @@ impl<'a> Ask<'a> {
 fn redact_save(bytes: &[u8], a: &Ask) -> reader_core::Result<Vec<u8>> {
     let mut d = edit::open(Arc::new(Bytes::Owned(bytes.to_vec())), a.password, None)?;
     let images = redact::images_under(&d, &a.areas)?;
-    let _ = (&a.terms, a.remove_hidden);
-    d.apply(Op::Redact { areas: a.areas.clone(), images, fill: a.fill })?;
+    d.apply(Op::Redact { areas: a.areas.clone(), images, fill: a.fill, terms: a.terms.clone(), remove_hidden: a.remove_hidden })?;
     d.to_bytes(&SaveOptions::default())
 }
 
@@ -277,7 +276,6 @@ fn form_doc() -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "leaks on main (H-4): field values and the XFA stay in the form"]
 fn form_values_and_xfa_holding_the_text_are_cleared() {
     let bytes = form_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
@@ -302,7 +300,6 @@ fn tagged_doc() -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "leaks on main (H-4): ActualText, Alt and E keep the text"]
 fn structure_and_marked_content_text_is_stripped() {
     let bytes = tagged_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
@@ -323,7 +320,6 @@ fn outlined_doc() -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "leaks on main (H-4): outline titles keep the text"]
 fn outline_titles_holding_the_text_are_cleaned_when_asked() {
     let bytes = outlined_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
@@ -347,11 +343,40 @@ fn metadata_doc() -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "leaks on main (H-4): Info and XMP keep the text"]
 fn metadata_holding_the_text_is_cleaned_when_asked() {
     let bytes = metadata_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
     assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+/// Not asked to remove them, a redaction leaves bookmarks and metadata as they are and says which
+/// hold the text, for the caller to warn about.
+#[test]
+fn hidden_text_is_listed_when_not_removed() {
+    // A bookmark and the metadata, both holding it.
+    let objs = page_doc(
+        "/Metadata 7 0 R /Outlines 8 0 R",
+        "",
+        "",
+        TEXT.as_bytes(),
+        vec![
+            obj("<< /Title (SECRET report) /Author (Someone) >>"),
+            stream("/Type /Metadata /Subtype /XML", b"<x:xmpmeta><dc:title>SECRET report</dc:title></x:xmpmeta>"),
+            obj("<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>"),
+            obj("<< /Title (The SECRET chapter) /Parent 8 0 R /Dest [3 0 R /Fit] >>"),
+        ],
+        "/Info 6 0 R",
+    );
+    let mut d = edit::open(Arc::new(Bytes::Owned(objs)), None, None).unwrap();
+    let areas = secret_areas(&d.to_bytes(&SaveOptions::default()).unwrap(), None);
+    let rep = match d.apply(Op::Redact { areas, images: vec![], fill: None, terms: vec!["secret".into()], remove_hidden: false }).unwrap() {
+        edit::OpResult::Redacted(r) => r,
+        _ => panic!("a report"),
+    };
+    let places: Vec<(&str, &str, bool)> = rep.hidden.iter().map(|h| (h.place.as_str(), h.name.as_str(), h.removed)).collect();
+    assert_eq!(places, vec![("outline", "The SECRET chapter", false), ("info", "Title", false), ("xmp", "XMP", false)]);
+    let out = d.to_bytes(&SaveOptions::default()).unwrap();
+    assert_eq!(leaks(&out, None).len(), 3, "left as they were: {:?}", leaks(&out, None));
 }
 
 // ---- 8. Glyph positions ----
@@ -425,7 +450,7 @@ fn a_redacted_encrypted_document_stays_encrypted() {
     let mut d = edit::open(Arc::new(Bytes::Owned(bytes)), Some("pw"), None).unwrap();
     let areas = vec![(0, vec![[0.0, 0.0, 100.0, 200.0]])];
     let images = redact::images_under(&d, &areas).unwrap();
-    d.apply(Op::Redact { areas, images, fill: None }).unwrap();
+    d.apply(Op::Redact { areas, images, fill: None, terms: vec![], remove_hidden: false }).unwrap();
     let o = SaveOptions { encrypt: reader_ops::pdf::crypt::kept(d.source(0)), ..Default::default() };
     let out = d.to_bytes(&o).unwrap();
     assert!(Document::from_bytes(out.clone(), None).is_err(), "it opens without the password");

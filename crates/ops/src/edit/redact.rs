@@ -53,6 +53,30 @@ pub struct RedactReport {
     pub masks_redacted: usize,
     /// Text in fonts whose glyph widths couldn't be read: whole strings touching an area were removed.
     pub strings_removed_whole: usize,
+    /// Form fields whose value went: their widget was under an area, or the value held the text.
+    #[serde(default)]
+    pub fields_cleared: usize,
+    /// The form's XFA (every value again, as XML) went.
+    #[serde(default)]
+    pub xfa_removed: bool,
+    /// Alternate texts (/ActualText, /Alt, /E) that went, in the content and the structure tree.
+    #[serde(default)]
+    pub alt_texts_removed: usize,
+    /// Outline titles and metadata that hold the redacted text: removed when asked, else listed so
+    /// the caller can say so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<Hidden>,
+}
+
+/// A place outside the pages that holds redacted text.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, schemars::JsonSchema)]
+pub struct Hidden {
+    /// `outline` (a bookmark's title), `info` (a document property) or `xmp` (the XMP metadata).
+    pub place: String,
+    /// The bookmark's title, the property's name, or "XMP".
+    pub name: String,
+    /// Whether it was removed (or only found).
+    pub removed: bool,
 }
 
 pub(crate) struct FontInfo {
@@ -172,6 +196,33 @@ struct Ctx<'a> {
     report: &'a mut RedactReport,
     fonts: HashMap<(Vec<u8>, usize), FontInfo>,
     depth: usize,
+    /// The redacted text, normalised (`norm`).
+    terms: &'a [String],
+    /// Marked-content ids of the page whose content lost something (for the structure tree).
+    mcids: Vec<i64>,
+}
+
+/// Lower case, whitespace runs as one space: how redacted text is matched elsewhere.
+fn norm(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+fn holds(text: &str, terms: &[String]) -> bool {
+    let t = norm(text);
+    terms.iter().any(|x| !x.is_empty() && t.contains(x.as_str()))
+}
+
+/// Keys of alternate text: what a reader or a search uses in place of the content.
+const ALT: [&[u8]; 3] = [b"ActualText", b"Alt", b"E"];
+
+/// Whether `d` has alternate text holding a term.
+fn alt_holds(d: &Dict, terms: &[String]) -> bool {
+    ALT.iter().any(|k| matches!(d.get(k), Some(Obj::Str(s)) if holds(&crate::util::decode_text(s), terms)))
+}
+
+/// Remove `d`'s alternate texts; how many there were.
+fn strip_alt(d: &mut Dict) -> usize {
+    ALT.iter().filter(|k| d.remove(k).is_some()).count()
 }
 
 fn hit(rects: &[[f64; 4]], p: Point) -> bool {
@@ -206,6 +257,10 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     let mut changed = false;
     let mut forms: Vec<(Vec<u8>, Ref)> = Vec::new();
     let mut path = super::redact_paths::PathBuild::default();
+    // Open marked-content spans: where their BDC is in `out` (when it has a dictionary), its MCID,
+    // and whether something in the span went.
+    let mut spans: Vec<(Option<usize>, Option<i64>, bool)> = Vec::new();
+    let mark = |spans: &mut Vec<(Option<usize>, Option<i64>, bool)>| spans.iter_mut().for_each(|s| s.2 = true);
     for op in ops {
         // A path is held until what paints it, then cut to the outside of the areas.
         match op.operator.as_str() {
@@ -218,12 +273,50 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                 if cut {
                     cx.report.paths_redacted += 1;
                     changed = true;
+                    mark(&mut spans);
                 }
                 out.extend(ops);
                 continue;
             }
             _ if !path.is_empty() => out.extend(path.take_ops()),
             _ => {}
+        }
+        // Alternate text of a span: gone when it holds the redacted text, or when its content lost
+        // something (at its EMC).
+        if op.operator == "BDC" {
+            let mut op = op;
+            let mut at = None;
+            let mut mcid = None;
+            if let Some(Obj::Dict(p)) = op.operands.get_mut(1) {
+                mcid = p.get(b"MCID").and_then(|m| m.as_f64()).map(|m| m as i64);
+                if alt_holds(p, cx.terms) {
+                    cx.report.alt_texts_removed += strip_alt(p);
+                    changed = true;
+                }
+                if ALT.iter().any(|k| p.has(k)) {
+                    at = Some(out.len());
+                }
+            }
+            spans.push((at, mcid, false));
+            out.push(op);
+            continue;
+        }
+        if op.operator == "BMC" {
+            spans.push((None, None, false));
+        }
+        if op.operator == "EMC"
+            && let Some((at, mcid, lost)) = spans.pop()
+            && lost
+        {
+            if let Some(Obj::Dict(p)) = at.and_then(|i| out.get_mut(i)).and_then(|o: &mut Operation| o.operands.get_mut(1)) {
+                cx.report.alt_texts_removed += strip_alt(p);
+                changed = true;
+            }
+            if let Some(m) = mcid.filter(|_| cx.depth == 0) {
+                cx.mcids.push(m);
+            }
+            // An enclosing span lost what this one did.
+            mark(&mut spans);
         }
         let o = op.operands.as_slice();
         let n = |i: usize| o.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0);
@@ -352,12 +445,14 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                 if whole {
                     cx.report.strings_removed_whole += 1;
                     changed = true;
+                    mark(&mut spans);
                     out.extend(prefix);
                     continue;
                 }
                 if removed_here > 0 {
                     cx.report.glyphs_removed += removed_here;
                     changed = true;
+                    mark(&mut spans);
                     out.extend(prefix);
                     out.push(Operation::new("TJ", vec![Obj::Array(new_items)]));
                     continue;
@@ -367,6 +462,7 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                 if bbox_hits(cx.rects, gs.ctm, [0.0, 0.0, 1.0, 1.0]) {
                     cx.report.inline_images_removed += 1;
                     changed = true;
+                    mark(&mut spans);
                     continue;
                 }
             }
@@ -403,6 +499,7 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                             forms.push((new_name.clone(), id));
                             cx.report.forms_rewritten += 1;
                             changed = true;
+                            mark(&mut spans);
                             out.push(Operation::new("Do", vec![Obj::Name(new_name)]));
                             continue;
                         }
@@ -474,8 +571,16 @@ fn paint_mask(d: &mut EditDoc, sm: &Obj, img: &RedactImage, areas: &[[f64; 4]]) 
 }
 
 /// Redact `areas` (0-based page, page-space rectangles) with a `fill` colour box over each.
-pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[RedactImage], fill: Option<[f64; 3]>) -> Result<RedactReport> {
+/// `terms` is the text removed (what was under the areas, or the searches' matches): form values
+/// and alternate texts holding it go too; outline titles and metadata holding it go when
+/// `remove_hidden`, and are listed in the report either way.
+pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[RedactImage], fill: Option<[f64; 3]>, terms: &[String], remove_hidden: bool) -> Result<RedactReport> {
     let mut report = RedactReport::default();
+    let terms: Vec<String> = terms.iter().map(|t| norm(t)).filter(|t| t.chars().filter(|c| !c.is_whitespace()).count() >= 3).collect();
+    // Widgets an area took (their fields' values go too) and, per page, the marked content that
+    // lost something (its structure elements' alternate text goes).
+    let mut gone: std::collections::HashSet<Ref> = std::collections::HashSet::new();
+    let mut lost: HashMap<Ref, Vec<i64>> = HashMap::new();
     for (p, rects) in areas {
         if rects.is_empty() {
             continue;
@@ -498,8 +603,10 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
             }
         }
         let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
-        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0 };
-        if let Some((ops, forms)) = rewrite(d, parse(&content), &res, Affine::IDENTITY, &mut cx) {
+        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new() };
+        let rewritten = rewrite(d, parse(&content), &res, Affine::IDENTITY, &mut cx);
+        lost.insert(pid, std::mem::take(&mut cx.mcids));
+        if let Some((ops, forms)) = rewritten {
             let cid = new_stream(d, &encode(&ops));
             pd.set("Contents", cid);
             for (name, id) in forms {
@@ -538,6 +645,11 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
                     let touches = rects.iter().any(|q| b[0] <= q[2] && b[2] >= q[0] && b[1] <= q[3] && b[3] >= q[1]);
                     if touches {
                         report.annotations_removed += 1;
+                        if let Obj::Ref(r) = a
+                            && d.get_dict(*r).is_some_and(|w| w.name(b"Subtype") == Some(b"Widget"))
+                        {
+                            gone.insert(*r);
+                        }
                     }
                     !touches
                 })
@@ -593,7 +705,223 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
         d.set(img.image, Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&pixels, 6)) })));
         report.images_redacted += 1;
     }
+    scrub_form(d, &gone, &terms, &mut report);
+    scrub_structure(d, &lost, &terms, &mut report);
+    report.hidden = hidden(d, &terms);
+    if remove_hidden && !report.hidden.is_empty() {
+        remove_hidden_text(d, &terms, &report.hidden)?;
+        report.hidden.iter_mut().for_each(|h| h.removed = true);
+    }
     Ok(report)
+}
+
+/// Form fields whose widget an area took, or whose value holds the redacted text: their values go,
+/// with the appearances that draw them; the widgets taken leave the form. The XFA, which holds every
+/// value again, goes.
+fn scrub_form(d: &mut EditDoc, gone: &std::collections::HashSet<Ref>, terms: &[String], report: &mut RedactReport) {
+    let Some(cat_ref) = d.root() else { return };
+    let Some(mut cat) = d.get_dict(cat_ref) else { return };
+    let Some(af_obj) = cat.get(b"AcroForm").cloned() else { return };
+    let mut af = d.resolve(&af_obj).as_dict().cloned().unwrap_or_default();
+    let mut af_changed = false;
+    if af.remove(b"XFA").is_some() {
+        af.remove(b"NeedsRendering");
+        report.xfa_removed = true;
+        af_changed = true;
+    }
+    let value_holds = |v: Option<&Obj>, d: &EditDoc| match v.map(|v| d.resolve(v)) {
+        Some(Obj::Str(s)) => holds(&crate::util::decode_text(&s), terms),
+        Some(Obj::Array(a)) => a.iter().any(|x| matches!(d.resolve(x), Obj::Str(s) if holds(&crate::util::decode_text(&s), terms))),
+        _ => false,
+    };
+    let keep = |list: &[Obj]| -> Vec<Obj> { list.iter().filter(|o| !matches!(o, Obj::Ref(r) if gone.contains(r))).cloned().collect() };
+    if let Some(Obj::Array(fields)) = af.get(b"Fields").map(|f| d.resolve(f)) {
+        let kept = keep(&fields);
+        if kept.len() != fields.len() {
+            af.set("Fields", Obj::Array(kept.clone()));
+            af_changed = true;
+        }
+        let mut stack: Vec<Ref> = kept.iter().filter_map(|o| o.as_ref()).collect();
+        let mut seen = std::collections::HashSet::new();
+        while let Some(r) = stack.pop() {
+            if !seen.insert(r) || seen.len() > 100_000 {
+                continue;
+            }
+            let Some(mut f) = d.get_dict(r) else { continue };
+            let kids: Vec<Obj> = match f.get(b"Kids").map(|k| d.resolve(k)) {
+                Some(Obj::Array(k)) => k,
+                _ => vec![],
+            };
+            // Its widgets: itself (a field and widget in one) or its kids without a name of their own.
+            let widget_kids: Vec<Ref> = kids.iter().filter_map(|k| k.as_ref()).filter(|k| d.get_dict(*k).is_some_and(|w| !w.has(b"T"))).collect();
+            let took = widget_kids.iter().any(|w| gone.contains(w));
+            let mut changed = false;
+            if !kids.is_empty() {
+                let k = keep(&kids);
+                if k.len() != kids.len() {
+                    f.set("Kids", Obj::Array(k.clone()));
+                    changed = true;
+                }
+                stack.extend(k.iter().filter_map(|o| o.as_ref()));
+            }
+            if took || value_holds(f.get(b"V"), d) || value_holds(f.get(b"DV"), d) {
+                let had = [b"V".as_slice(), b"DV", b"RV"].iter().filter(|k| f.remove(k).is_some()).count();
+                // What the remaining widgets draw is the value: drawn again empty by readers.
+                for w in widget_kids.iter().filter(|w| !gone.contains(w)) {
+                    if let Some(mut wd) = d.get_dict(*w)
+                        && (wd.remove(b"AP").is_some() | wd.remove(b"AS").is_some())
+                    {
+                        d.set(*w, Obj::Dict(wd));
+                    }
+                }
+                if f.name(b"Subtype") == Some(b"Widget") {
+                    f.remove(b"AP");
+                    f.remove(b"AS");
+                }
+                if had > 0 || took {
+                    report.fields_cleared += 1;
+                }
+                changed = true;
+            }
+            if changed {
+                d.set(r, Obj::Dict(f));
+            }
+        }
+    }
+    if af_changed {
+        match af_obj {
+            Obj::Ref(ar) => d.set(ar, Obj::Dict(af)),
+            _ => {
+                cat.set("AcroForm", Obj::Dict(af));
+                d.set(cat_ref, Obj::Dict(cat));
+            }
+        }
+    }
+}
+
+/// Structure elements whose content lost something (a marked-content id in `lost` for their page),
+/// those around them, and those whose alternate text holds the redacted text: their /ActualText,
+/// /Alt and /E go.
+fn scrub_structure(d: &mut EditDoc, lost: &HashMap<Ref, Vec<i64>>, terms: &[String], report: &mut RedactReport) {
+    let Some(root) = d.catalog().and_then(|c| c.get(b"StructTreeRoot").cloned()) else { return };
+    fn walk(d: &mut EditDoc, o: &Obj, pg: Option<Ref>, lost: &HashMap<Ref, Vec<i64>>, terms: &[String], seen: &mut std::collections::HashSet<Ref>, depth: usize, report: &mut RedactReport) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        match o {
+            Obj::Int(m) => pg.and_then(|p| lost.get(&p)).is_some_and(|l| l.contains(m)),
+            Obj::Array(a) => a.iter().fold(false, |acc, x| walk(d, x, pg, lost, terms, seen, depth + 1, report) | acc),
+            Obj::Dict(e) => {
+                let pg = e.get(b"Pg").and_then(|p| p.as_ref()).or(pg);
+                if e.name(b"Type") == Some(b"MCR") {
+                    let m = e.get(b"MCID").and_then(|m| m.as_f64()).map(|m| m as i64);
+                    return m.is_some_and(|m| pg.and_then(|p| lost.get(&p)).is_some_and(|l| l.contains(&m)));
+                }
+                e.get(b"K").cloned().is_some_and(|k| walk(d, &k, pg, lost, terms, seen, depth + 1, report))
+            }
+            Obj::Ref(r) => {
+                if !seen.insert(*r) {
+                    return false;
+                }
+                let Some(mut e) = d.get_dict(*r) else { return false };
+                if e.name(b"Type") == Some(b"OBJR") {
+                    return false;
+                }
+                let pg2 = e.get(b"Pg").and_then(|p| p.as_ref()).or(pg);
+                let inner = e.get(b"K").cloned().is_some_and(|k| walk(d, &k, pg2, lost, terms, seen, depth + 1, report));
+                if (inner || alt_holds(&e, terms)) && ALT.iter().any(|k| e.has(k)) {
+                    report.alt_texts_removed += strip_alt(&mut e);
+                    d.set(*r, Obj::Dict(e));
+                }
+                inner
+            }
+            _ => false,
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    let root = d.resolve(&root);
+    if let Some(k) = root.as_dict().and_then(|r| r.get(b"K").cloned()) {
+        walk(d, &k, None, lost, terms, &mut seen, 0, report);
+    }
+}
+
+/// Outline titles, document properties and XMP metadata that hold the redacted text.
+pub fn hidden(d: &EditDoc, terms: &[String]) -> Vec<Hidden> {
+    let terms: Vec<String> = terms.iter().map(|t| norm(t)).filter(|t| t.chars().filter(|c| !c.is_whitespace()).count() >= 3).collect();
+    let mut out = Vec::new();
+    if terms.is_empty() {
+        return out;
+    }
+    for (_, title) in outline_items(d) {
+        if holds(&title, &terms) {
+            out.push(Hidden { place: "outline".into(), name: title, removed: false });
+        }
+    }
+    if let Some(info) = d.info_ref().and_then(|r| d.get_dict(r)) {
+        for (k, v) in info.iter() {
+            if let Obj::Str(s) = d.resolve(v)
+                && holds(&crate::util::decode_text(&s), &terms)
+            {
+                out.push(Hidden { place: "info".into(), name: String::from_utf8_lossy(k).into_owned(), removed: false });
+            }
+        }
+    }
+    if let Some(Obj::Stream(x)) = d.catalog().and_then(|c| c.get(b"Metadata").cloned()).map(|m| d.resolve(&m))
+        && d.stream_decoded(&x).is_some_and(|b| holds(&String::from_utf8_lossy(&b), &terms))
+    {
+        out.push(Hidden { place: "xmp".into(), name: "XMP".into(), removed: false });
+    }
+    out
+}
+
+/// The outline's items (reference, title), depth first.
+fn outline_items(d: &EditDoc) -> Vec<(Ref, String)> {
+    let mut out = Vec::new();
+    let Some(first) = d.catalog().and_then(|c| c.get(b"Outlines").cloned()).and_then(|o| d.resolve(&o).as_dict().cloned()).and_then(|o| o.get(b"First").and_then(|f| f.as_ref())) else { return out };
+    let mut stack = vec![first];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(r) = stack.pop() {
+        if !seen.insert(r) || seen.len() > 100_000 {
+            continue;
+        }
+        let Some(item) = d.get_dict(r) else { continue };
+        if let Some(Obj::Str(t)) = item.get(b"Title").map(|t| d.resolve(t)) {
+            out.push((r, crate::util::decode_text(&t)));
+        }
+        stack.extend(item.get(b"Next").and_then(|n| n.as_ref()));
+        stack.extend(item.get(b"First").and_then(|n| n.as_ref()));
+    }
+    out
+}
+
+/// Take the redacted text out of what `hidden` found: out of outline titles (each match becomes
+/// "█"), the properties holding it, and the XMP metadata.
+fn remove_hidden_text(d: &mut EditDoc, terms: &[String], found: &[Hidden]) -> Result<()> {
+    for (r, title) in outline_items(d) {
+        if !holds(&title, terms) {
+            continue;
+        }
+        let mut t = title.clone();
+        for term in terms {
+            // Matches as written (case aside); one with other spacing takes the whole title.
+            while let Some(i) = t.to_lowercase().find(term.as_str()).filter(|i| t.is_char_boundary(*i) && t.is_char_boundary(i + term.len())) {
+                t.replace_range(i..i + term.len(), "█");
+            }
+        }
+        if holds(&t, terms) {
+            t = "█".into();
+        }
+        if let Some(mut item) = d.get_dict(r) {
+            item.set("Title", Obj::Str(crate::util::encode_text(&t)));
+            d.set(r, Obj::Dict(item));
+        }
+    }
+    let keys: Vec<(String, Option<String>)> = found.iter().filter(|h| h.place == "info").map(|h| (h.name.clone(), None)).collect();
+    let xmp = found.iter().any(|h| h.place == "xmp");
+    if !keys.is_empty() || xmp {
+        super::pages::set_metadata(d, &keys, false, xmp)?;
+    }
+    Ok(())
 }
 
 
@@ -676,6 +1004,37 @@ pub fn images_under(d: &EditDoc, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<Vec
         for (id, px) in insp.page_images(file_page, Some(ExtractMode::Decoded), &Mutex::new(skip))?.pixels {
             let (Some(r), Some(quad), PixelData::Raw { width, height, channels, data }) = (id_ref(&id), wanted.get(&id), px) else { continue };
             out.push(RedactImage { image: r, width, height, channels, data, quad: *quad });
+        }
+    }
+    Ok(out)
+}
+
+/// The text under each area of `doc` (characters whose centres fall in it, in reading order), one
+/// string per area: what a redaction takes away, for finding it elsewhere in the file (`terms`).
+pub fn text_under(doc: &reader_core::Document, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for (p, rects) in areas {
+        let tp = doc.text_page(*p)?;
+        for a in rects {
+            let mut s = String::new();
+            for c in &tp.chars {
+                if c.synthetic || c.c.is_whitespace() {
+                    if !s.is_empty() && !s.ends_with(' ') {
+                        s.push(' ');
+                    }
+                    continue;
+                }
+                let m = c.quad.bbox().center();
+                if (m.x as f64) >= a[0] && (m.x as f64) <= a[2] && (m.y as f64) >= a[1] && (m.y as f64) <= a[3] {
+                    s.push(c.c);
+                } else if !s.is_empty() && !s.ends_with(' ') {
+                    s.push(' ');
+                }
+            }
+            let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !s.is_empty() && !out.contains(&s) {
+                out.push(s);
+            }
         }
     }
     Ok(out)
