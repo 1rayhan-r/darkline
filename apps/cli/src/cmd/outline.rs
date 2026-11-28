@@ -173,6 +173,7 @@ fn entry(b: &Bookmark, orig: &HashMap<u32, &Entry>, pages: usize) -> Result<Entr
 }
 
 fn read_tree(from: &str) -> Result<Vec<Bookmark>, Fail> {
+    crate::confine::read(from)?;
     let text = if from == "-" {
         std::io::read_to_string(std::io::stdin()).map_err(|e| Fail::usage(format!("reading stdin: {e}")))?
     } else {

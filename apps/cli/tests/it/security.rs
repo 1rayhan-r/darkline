@@ -217,6 +217,54 @@ fn mcp_reads_and_writes_stay_inside_the_root() {
     assert_eq!(r["isError"], true, "read a file outside the root: {r}");
     let r = m.call("info", json!({"files": [s(&inside)]})).expect("a reply");
     assert_eq!(r["isError"], false, "{r}");
+    // A link inside the root to a file outside it is outside.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, root.join("link.pdf")).unwrap();
+        let r = m.call("info", json!({"files": [s(&root.join("link.pdf"))]})).expect("a reply");
+        assert_eq!(r["isError"], true, "followed a link out of the root: {r}");
+    }
+    // A new folder can't climb out with ..
+    let up = root.join("new/../../escaped2.png");
+    let r = m.call("render", json!({"files": [s(&inside)], "pages": "1", "output": s(&up)})).expect("a reply");
+    assert!(!dir.join("escaped2.png").exists() && r["isError"] == true, "{r}");
+    drop(m);
+    // --root names the roots instead; the client's roots stand in when it has some.
+    let mut m = Mcp::start(&["--root", s(&dir)], &root);
+    let r = m.call("info", json!({"files": [s(&outside)]})).expect("a reply");
+    assert_eq!(r["isError"], false, "{r}");
+}
+
+#[test]
+fn mcp_takes_the_clients_roots() {
+    let dir = tmp("sec-client-roots");
+    let (a, b) = (dir.join("a"), dir.join("b"));
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    let (fa, fb) = (fixture(&a), fixture(&b));
+    let mut child = Command::new(bin()).arg("mcp").current_dir(&a).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut send = |v: Value| writeln!(stdin, "{v}").unwrap();
+    send(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {"roots": {}}, "clientInfo": {"name": "t", "version": "1"}}}));
+    send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    let mut next = || serde_json::from_str::<Value>(&lines.next().unwrap().unwrap()).unwrap();
+    assert_eq!(next()["id"], 1);
+    let ask = next();
+    assert_eq!(ask["method"], "roots/list", "{ask}");
+    let uri = format!("file://{}", b.display()).replace(' ', "%20");
+    send(json!({"jsonrpc": "2.0", "id": ask["id"], "result": {"roots": [{"uri": uri, "name": "b"}]}}));
+    send(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "info", "arguments": {"files": [s(&fb)]}}}));
+    send(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "info", "arguments": {"files": [s(&fa)]}}}));
+    let mut got = std::collections::HashMap::new();
+    while got.len() < 2 {
+        let r = next();
+        got.insert(r["id"].as_i64().unwrap(), r["result"]["isError"].clone());
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(got[&2], false, "a file in the client's root");
+    assert_eq!(got[&3], true, "a file outside the client's roots (in the directory it runs in)");
 }
 
 #[test]

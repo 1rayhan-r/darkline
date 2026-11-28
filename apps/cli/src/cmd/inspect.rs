@@ -334,6 +334,7 @@ pub fn attachments(a: &AttachmentsArgs, g: &Global) -> Result<(), Fail> {
         }
         let mut extracted = Vec::new();
         if let Some(dir) = &a.extract {
+            crate::confine::write(dir)?;
             std::fs::create_dir_all(dir).map_err(|e| Fail::io(format!("{dir}: {e}")))?;
             let mut used = std::collections::HashSet::new();
             for x in &list {

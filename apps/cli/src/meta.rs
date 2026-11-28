@@ -59,6 +59,7 @@ pub const META: &[CmdMeta] = &[
     m("stamp", "transform", true, false, &["write"]),
     m("number", "transform", true, false, &["write"]),
     m("images-to-pdf", "transform", true, false, &["write"]),
+    m("edit-image", "transform", true, false, &["write"]),
     m("from-images", "transform", true, false, &["write"]),
     m("print", "render", true, false, &["write"]),
     CmdMeta { name: "redact", category: "transform", writes: true, streams: false, experimental: true, outputs: &["write"] },
@@ -70,6 +71,16 @@ pub const META: &[CmdMeta] = &[
 
 pub fn meta(name: &str) -> Option<&'static CmdMeta> {
     META.iter().find(|m| m.name == name)
+}
+
+/// The flags through which a command writes files.
+const WRITING_ARGS: &[&str] = &["output", "in_place", "extract", "images_dir"];
+
+/// Whether command `c` can write files: its table entry says so, or it takes a flag that does.
+/// What MCP's tool hints are made from, so a command missing from [`META`] is never offered as
+/// read-only.
+pub fn writes(c: &clap::Command) -> bool {
+    meta(c.get_name()).is_some_and(|m| m.writes) || c.get_arguments().any(|a| WRITING_ARGS.contains(&a.get_id().as_str()))
 }
 
 /// The JSON Schema of an output, by short name (`info`) or full name (`reader.info/1`).
@@ -132,7 +143,7 @@ struct ErrorSchema {
 #[derive(Serialize, JsonSchema)]
 #[allow(dead_code)]
 struct ErrorBody {
-    /// Stable code: `invalid_argument`, `page_out_of_range`, `io`, `invalid_pdf`, `encrypted`, `render_failed`, `unsupported`, `cancelled`, `would_overwrite_input`, `write_failed`.
+    /// Stable code: `invalid_argument`, `page_out_of_range`, `io`, `invalid_pdf`, `encrypted`, `render_failed`, `unsupported`, `cancelled`, `would_overwrite_input`, `write_failed`; from `mcp`, `outside_root`, `output_too_large`, `busy`, `internal`.
     code: String,
     message: String,
     /// What to do instead, when there is something to say.
@@ -235,7 +246,7 @@ pub fn commands_doc() -> CommandsDoc {
                 name: c.get_name().to_string(),
                 about: c.get_about().map(|s| s.to_string()).unwrap_or_default(),
                 category: me.map_or("other", |m| m.category),
-                writes: me.is_some_and(|m| m.writes),
+                writes: writes(c),
                 streams: me.is_some_and(|m| m.streams),
                 experimental: me.is_some_and(|m| m.experimental),
                 aliases: c.get_visible_aliases().map(String::from).collect(),
@@ -252,11 +263,11 @@ pub fn commands_doc() -> CommandsDoc {
         exit_codes: vec![
             ExitDoc { exit: 0, codes: vec![], meaning: "success (also when stdout's reader goes away, as with | head)" },
             ExitDoc { exit: 1, codes: vec!["no_match", "different"], meaning: "grep found nothing; diff and textdiff found differences" },
-            ExitDoc { exit: 2, codes: vec!["invalid_argument", "page_out_of_range", "would_overwrite_input"], meaning: "bad arguments" },
+            ExitDoc { exit: 2, codes: vec!["invalid_argument", "page_out_of_range", "would_overwrite_input", "outside_root"], meaning: "bad arguments" },
             ExitDoc { exit: 3, codes: vec!["io"], meaning: "reading or writing a file failed" },
             ExitDoc { exit: 4, codes: vec!["invalid_pdf"], meaning: "not a PDF the engine can read" },
             ExitDoc { exit: 5, codes: vec!["encrypted"], meaning: "password missing or wrong" },
-            ExitDoc { exit: 6, codes: vec!["render_failed", "unsupported", "cancelled", "write_failed"], meaning: "the operation failed" },
+            ExitDoc { exit: 6, codes: vec!["render_failed", "unsupported", "cancelled", "write_failed", "output_too_large", "busy", "internal"], meaning: "the operation failed" },
         ],
     }
 }
@@ -316,5 +327,23 @@ pub fn schema(a: &SchemaArgs, _g: &Global) -> Result<(), Fail> {
     match schema_of(name) {
         Some(s) => print_json(&s),
         None => Err(Fail::usage(format!("no schema called `{name}`")).hint(format!("schemas: {}", SCHEMAS.join(", ")))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every command is in the table, and one that takes a writing flag says it writes (MCP's
+    /// tool hints come from it: the security audit's H-7).
+    #[test]
+    fn every_command_says_whether_it_writes() {
+        let mut root = Cli::command();
+        root.build();
+        for c in root.get_subcommands().filter(|c| c.get_name() != "help") {
+            let me = meta(c.get_name()).unwrap_or_else(|| panic!("{} is missing from META", c.get_name()));
+            let flags = c.get_arguments().any(|a| WRITING_ARGS.contains(&a.get_id().as_str()));
+            assert!(!flags || me.writes, "{} takes a writing flag but META says it doesn't write", c.get_name());
+        }
     }
 }

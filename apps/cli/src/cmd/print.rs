@@ -118,6 +118,7 @@ pub fn run(a: &PrintArgs, g: &Global) -> Result<(), Fail> {
         return Err(Fail::usage("those options select no pages"));
     }
     let stdout = a.output == "-";
+    crate::confine::write(&a.output)?;
     let target = if stdout { std::env::temp_dir().join(format!("reader-print-{}.pdf", std::process::id())) } else { Path::new(&a.output).to_path_buf() };
     let dir = target.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let tmp = dir.join(format!(".{}.{}.tmp", target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), std::process::id()));
