@@ -301,7 +301,7 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     notes.extend(crate::edit::picture::pill(app));
     notes.extend(crate::nav::pill(app));
     notes.extend(crate::compare::pill(app));
-    over.extend(crate::chrome::pills(&notes, k));
+    over.extend(crate::chrome::pills(&notes, crate::repair::notice(app, k), k));
     if side.is_none() {
         over.extend(crate::split::drop_tint(app, k));
     }

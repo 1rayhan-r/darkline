@@ -258,7 +258,7 @@ fn open_bytes(path: &Path) -> reader_core::Result<Arc<Bytes>> {
 }
 
 /// The active tab's editor, opened on its first edit.
-fn editor(s: &mut App) -> Option<&mut Editor> {
+pub(crate) fn editor(s: &mut App) -> Option<&mut Editor> {
     let tab = s.tabs.get_mut(s.active)?;
     if tab.edit.editor.is_none() {
         let base = tab.doc.clone()?;
@@ -577,7 +577,7 @@ pub fn extract(s: &mut App, pages: &[usize], path: &Path) {
     let mut doc = ed.doc.clone();
     let all = doc.picks();
     let picks: Vec<Pick> = pages.iter().filter_map(|&i| all.get(i).copied()).collect();
-    let res = doc.apply(Op::SetPages { picks, options: Default::default() }).map_err(|e| e.to_string()).and_then(|_| write(&doc, path, false));
+    let res = doc.apply(Op::SetPages { picks, options: Default::default() }).map_err(|e| e.to_string()).and_then(|_| write(&doc, path, false, false));
     s.edit.error = res.err();
 }
 
@@ -630,24 +630,31 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
     res
 }
 
-/// Save atomically, checked before it replaces the file.
-fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit::SaveReport, String> {
+/// Save atomically, checked before it replaces the file. A file read repaired (`repaired`, as
+/// the view found it) is rewritten whole, never appended to (docs/decisions.md, Save policy).
+fn write(doc: &EditDoc, path: &Path, in_place: bool, repaired: bool) -> Result<reader_ops::edit::SaveReport, String> {
     if doc.history().iter().any(|o| matches!(o, Op::Redact { .. })) {
         return write_redacted(doc, path, in_place, &redactions(doc));
     }
-    let mut o = SaveOptions { new_file: !in_place, ..Default::default() };
+    let mode = if repaired { reader_ops::edit::SaveMode::Rewrite } else { Default::default() };
+    let mut o = SaveOptions { new_file: !in_place, mode, ..Default::default() };
     document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
     // `EditDoc::save` reads the new file back (it parses, with every page) before it replaces
     // the old one, so a bad write never reaches the file.
     doc.save(path, in_place, &o).map_err(|e| t::cant_save(path.display(), e))
 }
 
+/// What's being typed into a form field or a text edit, taken into the document before a save.
+pub(crate) fn commit_typing(s: &mut App) {
+    forms::commit(s);
+    text_edit::commit(s);
+}
+
 /// Save tab `i` to its file (an incremental update where the save policy allows, else a
 /// rewrite), or to `to` (Save As: a compact rewrite), then show the saved file.
 pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
     if i == s.active {
-        forms::commit(s);
-        text_edit::commit(s);
+        commit_typing(s);
     }
     let Some(tab) = s.tabs.get_mut(i) else { return false };
     let path = to.clone().unwrap_or_else(|| tab.path.clone());
@@ -671,7 +678,7 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
     }
     let ed = tab.edit.editor.as_ref().expect("editor");
     let t0 = std::time::Instant::now();
-    match write(&ed.doc, &path, in_place) {
+    match write(&ed.doc, &path, in_place, tab.damaged.is_some()) {
         Ok(r) => {
             if s.trace {
                 eprintln!("trace: {:>7.1} ms saved {} ({}: {}) in {:.1} ms", crate::app::process_ms(), path.display(), r.mode, r.reason, t0.elapsed().as_secs_f32() * 1000.0);
@@ -705,7 +712,7 @@ pub fn save_command(s: &mut App, tx: &mut Tx) {
 }
 
 /// Show the file just saved: same pages, so everything rendered stays; the history starts again.
-fn reopen(s: &mut App, i: usize, path: PathBuf) {
+pub(crate) fn reopen(s: &mut App, i: usize, path: PathBuf) {
     let Ok(doc) = Document::open_with_password(&path, document::password(&path).as_deref()) else { return };
     s.edit.mk.picked = None;
     let tab = &mut s.tabs[i];
@@ -715,7 +722,10 @@ fn reopen(s: &mut App, i: usize, path: PathBuf) {
         tab.path = path;
     }
     let n = doc.page_count();
+    // The file written reads without repairs (or, saved over a damaged one, is checked again).
+    tab.damaged = None;
     let old = tab.doc.replace(doc.clone());
+    crate::repair::check(tab);
     if let Some(old) = old {
         let pairs: Vec<(usize, usize)> = (0..n).map(|p| (p, p)).collect();
         let (o, nid) = (old.id(), doc.id());

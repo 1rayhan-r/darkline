@@ -261,6 +261,8 @@ menu-window = Window
 save = Save
 # File menu item: saves the document under another name.
 save-as = Save As…
+# File menu item, enabled for a damaged file: saves a repaired copy of it (the damaged file stays as it is).
+save-repaired-copy = Save Repaired Copy…
 # File menu item: makes a smaller copy of the PDF (not a zip archive; Preview and Acrobat say "Reduce File Size").
 reduce-file-size = Reduce File Size…
 # File menu item: protects the PDF with a password.
@@ -561,6 +563,12 @@ save-changes-about = Your changes are lost if you don't save them.
 dont-save = Don't Save
 # The save dialog's title.
 save-as-title = Save As
+# The save dialog's title for Save Repaired Copy….
+save-repaired-copy-title = Save Repaired Copy
+# The suggested name of a damaged file's repaired copy; $name is the file's name without .pdf.
+repaired-copy-name = { $name } (repaired).pdf
+# A quiet notice under the pages of a damaged file, beside a Save Repaired Copy… button.
+repaired-notice = This file was damaged. Derringer repaired it for viewing; the file on disk is unchanged.
 # The open dialog's title when inserting pages from another PDF.
 insert-dialog-title = Insert pages from
 # The save dialog's title when extracting pages.

@@ -622,6 +622,7 @@ impl App {
                 let anchor: Vec<usize> = tab.view.restore.map(|r| r.page).into_iter().collect();
                 let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
                 tab.doc = Some(doc);
+                crate::repair::check(tab);
                 tab.view.layout = Layout::new(sizes.clone(), 1.0, [viewport[0].max(1.0), viewport[1]], scale);
                 if viewport[0] > 0.0 {
                     Self::place(tab, viewport, scale);

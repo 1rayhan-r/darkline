@@ -439,6 +439,8 @@ pub fn sync(s: &mut App) -> bool {
     if tab.first_paint.is_none() && covered {
         let ms = tab.opened_at.elapsed().as_secs_f32() * 1000.0;
         tab.first_paint = Some(ms);
+        // Reading the first page may have needed repairs opening didn't.
+        crate::repair::check(tab);
         if s.trace {
             eprintln!("trace: first page visible {ms:.1} ms after open ({}), process age {:.1} ms", tab.title, crate::app::process_ms());
         }

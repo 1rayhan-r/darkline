@@ -315,6 +315,8 @@ pub struct Tab {
     /// pane's is always `view`).
     pub view: View,
     pub second: Option<View>,
+    /// The file needed repairing to be read (repair.rs).
+    pub damaged: Option<crate::repair::Damaged>,
 }
 
 impl Tab {
@@ -335,6 +337,7 @@ impl Tab {
             edit: Default::default(),
             view: View::new(),
             second: None,
+            damaged: None,
         }
     }
 

@@ -28,6 +28,7 @@ mod ocr;
 mod outline;
 mod print;
 mod recovery;
+mod repair;
 mod session;
 mod settings;
 mod shortcuts;

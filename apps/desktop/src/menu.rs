@@ -186,6 +186,7 @@ fn table() -> Vec<Entry> {
         separator("File"),
         item("File", msg::SAVE, all("mod+s"), crate::edit::save_command),
         item("File", msg::SAVE_AS, all("mod+shift+s"), crate::edit::save_as_dialog),
+        plain("File", msg::SAVE_REPAIRED_COPY, crate::repair::save_copy_dialog).when(crate::repair::is_repaired),
         separator("File"),
         plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &ic::COLLAPSE),
         plain("File", msg::ENCRYPT, |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),

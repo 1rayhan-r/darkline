@@ -505,9 +505,10 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
 }
 
 /// Quiet notes over the bottom of the pages, stacked: the first lowest, each later one above it
-/// (none overlaps another). They take no input and don't animate.
-pub fn pills(notes: &[String], k: &Kit) -> Option<El> {
-    if notes.is_empty() {
+/// (none overlaps another). They take no input and don't animate; `below`, a notice that does
+/// (repair.rs), goes under them all.
+pub fn pills(notes: &[String], below: Option<El>, k: &Kit) -> Option<El> {
+    if notes.is_empty() && below.is_none() {
         return None;
     }
     let c = &k.c;
@@ -515,7 +516,7 @@ pub fn pills(notes: &[String], k: &Kit) -> Option<El> {
         let p = row().key(if i == 0 { "pill".to_string() } else { format!("pill-{i}") }).h(24.0).px(10.0).radius(12.0).center().fill(c.bg_base).child(text(words.to_string()).font(k.ty.small_medium).color(c.text_muted));
         row().justify_center().child(k.elevate(p, &k.elevation.floating))
     };
-    Some(col().key("pill-row").pin(Some(0.0), None, Some(0.0), Some(12.0)).gap(6.0).children(notes.iter().enumerate().rev().map(|(i, w)| pill(i, w))))
+    Some(col().key("pill-row").pin(Some(0.0), None, Some(0.0), Some(12.0)).gap(6.0).children(notes.iter().enumerate().rev().map(|(i, w)| pill(i, w))).children(below))
 }
 
 /// The sidebar beside the frame: the pages (the editor's), or the outline, rune-kit's sidebar
