@@ -532,6 +532,12 @@ impl SizeData {
             .checked_mul(self.num_y_tiles())
             .ok_or(ValidationError::ImageTooLarge)?;
 
+        // Patched: a tile-part numbers its tile in 16 bits (Isot, A.4.2), so a codestream has at
+        // most 65535 tiles; one declaring millions had each set up before decoding.
+        if tile_count > 65535 {
+            bail!(ValidationError::ImageTooLarge);
+        }
+
         Ok(tile_count)
     }
 
@@ -1121,7 +1127,6 @@ mod tile_count_tests {
     // A tile-part numbers its tile in 16 bits (Isot, A.4.2), so a codestream has at most 65535
     // tiles; this one declares 4 million, and decoding set each up (400 MB, then minutes).
     #[test]
-    #[ignore = "fails on main: the codestream is accepted"]
     fn more_tiles_than_a_tile_part_can_number() {
         assert!(Image::new(&FOUR_MILLION_TILES, &DecodeSettings::default()).is_err());
     }
