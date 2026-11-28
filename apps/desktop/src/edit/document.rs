@@ -214,7 +214,7 @@ fn compress(mut doc: EditDoc, path: &Path, pw: Option<&str>, level: usize, job: 
         r => {
             let _ = std::fs::remove_file(&temp);
             Err(match r {
-                Ok(d) => t::result_page_count(d.page_count(), doc.page_count()),
+                Ok(d) => t::result_page_count(d.page_count() as u64, doc.page_count()),
                 Err(e) => t::result_doesnt_open(e),
             })
         }

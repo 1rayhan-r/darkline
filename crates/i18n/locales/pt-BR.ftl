@@ -5,6 +5,7 @@ open = Abrir…
 close-tab = Fechar Aba
 cancel = Cancelar
 close = Fechar
+copy-as-markdown = Copiar como Markdown
 copy = Copiar
 select-all = Selecionar Tudo
 fit-width = Ajustar à Largura
@@ -111,6 +112,34 @@ encrypt = Criptografar…
 properties = Propriedades…
 save-as-pdf = Salvar como PDF…
 print = Imprimir…
+export = Exportar
+export-text = Texto…
+export-markdown = Markdown…
+export-as-text = Exportar como Texto
+export-as-markdown = Exportar como Markdown
+export-pages = Páginas
+export-pages-all = Todas
+export-pages-current = Página Atual
+export-pages-range = Intervalo
+export-range = Páginas a exportar
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] Digite páginas como 1-5, 8 (o documento tem { $count } página).
+    [many] Digite páginas como 1-5, 8 (o documento tem { $count } páginas).
+   *[other] Digite páginas como 1-5, 8 (o documento tem { $count } páginas).
+}
+export-images = Salvar imagens em uma pasta ao lado
+export-page-marks = Marcar onde as páginas começam
+export-front-matter = Adicionar as informações do documento no topo
+export-layout = Layout
+export-layout-paragraphs = Parágrafos
+export-layout-lines = Linhas como na página
+export-layout-keep = Manter layout
+export-form-feeds = Separar páginas com avanço de formulário
+export-ocr = Reconhecer texto em páginas digitalizadas
+export-button = Exportar…
+export-working = Exportando…
+export-failed = Não foi possível exportar: { $error }
 settings-menu = Ajustes…
 undo = Desfazer
 redo = Refazer
@@ -246,7 +275,11 @@ cant-insert = Não é possível inserir { $name }: { $error }
 cant-save = Não é possível salvar { $name }: { $error }
 not-saved-appended = Não salvo: { $name } teria recebido um acréscimo, em vez de ser reescrito
 not-saved-doesnt-open = Não salvo: o resultado não abre ({ $error })
-not-saved-page-count = Não salvo: o resultado tem { $got } páginas em vez de { $want }
+not-saved-page-count = { $got ->
+    [one] Não salvo: o resultado tem { $got } página em vez de { $want }
+    [many] Não salvo: o resultado tem { $got } páginas em vez de { $want }
+   *[other] Não salvo: o resultado tem { $got } páginas em vez de { $want }
+}
 not-saved-redactions = { $count ->
     [one] Não salvo: { $count } caractere permanece sob as tarjas (“{ $sample }”)
    *[other] Não salvo: { $count } caracteres permanecem sob as tarjas (“{ $sample }”)
@@ -298,7 +331,11 @@ reduce-unsaved-kept = Suas alterações não salvas são gravadas junto com ela.
 reduce-save-copy = Salvar Cópia…
 reduce-save-title = Salvar Cópia Reduzida
 reduce-file-name = { $name } (reduzido).pdf
-result-page-count = o resultado tem { $got } páginas em vez de { $want }
+result-page-count = { $got ->
+    [one] o resultado tem { $got } página em vez de { $want }
+    [many] o resultado tem { $got } páginas em vez de { $want }
+   *[other] o resultado tem { $got } páginas em vez de { $want }
+}
 result-doesnt-open = o resultado não abre ({ $error })
 cant-write = Não é possível gravar { $name }: { $error }
 not-saved = Não salvo: { $error }
@@ -449,7 +486,11 @@ recovery-own-changes = O arquivo { $name } tem alterações próprias: salve-as 
 recovery-cant = Não é possível restaurar as alterações de { $name }: { $error }
 recovery-none-apply = Nenhuma das alterações se aplica a { $name } como está agora
 recovery-none-apply-because = Nenhuma das alterações se aplica a { $name } como está agora ({ $error })
-recovery-some-apply = Restauradas { $done } de { $all } alterações: o restante não se aplica ao arquivo como está agora ({ $error })
+recovery-some-apply = { $all ->
+    [one] Restaurada { $done } de { $all } alteração: o restante não se aplica ao arquivo como está agora ({ $error })
+    [many] Restauradas { $done } de { $all } alterações: o restante não se aplica ao arquivo como está agora ({ $error })
+   *[other] Restauradas { $done } de { $all } alterações: o restante não se aplica ao arquivo como está agora ({ $error })
+}
 ocr-preparing = Preparando o reconhecimento de texto (primeira execução)…
 ocr-running = Reconhecendo texto…
 ocr-failed = Não foi possível reconhecer o texto desta página

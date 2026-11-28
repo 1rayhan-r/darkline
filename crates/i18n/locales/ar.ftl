@@ -5,6 +5,7 @@ open = فتح…
 close-tab = إغلاق علامة التبويب
 cancel = إلغاء
 close = إغلاق
+copy-as-markdown = نسخ بصيغة Markdown
 copy = نسخ
 select-all = تحديد الكل
 fit-width = ملاءمة العرض
@@ -139,6 +140,37 @@ encrypt = تشفير…
 properties = الخصائص…
 save-as-pdf = حفظ بصيغة PDF…
 print = طباعة…
+export = تصدير
+export-text = نص…
+export-markdown = Markdown…
+export-as-text = تصدير كنص
+export-as-markdown = تصدير بصيغة Markdown
+export-pages = الصفحات
+export-pages-all = الكل
+export-pages-current = الصفحة الحالية
+export-pages-range = نطاق
+export-range = الصفحات المراد تصديرها
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [zero] اكتب أرقام الصفحات مثل 1-5, 8 (عدد صفحات المستند: { $count }).
+    [one] اكتب أرقام الصفحات مثل 1-5, 8 (المستند يحتوي على صفحة واحدة).
+    [two] اكتب أرقام الصفحات مثل 1-5, 8 (عدد صفحات المستند: { $count }).
+    [few] اكتب أرقام الصفحات مثل 1-5, 8 (عدد صفحات المستند: { $count }).
+    [many] اكتب أرقام الصفحات مثل 1-5, 8 (عدد صفحات المستند: { $count }).
+   *[other] اكتب أرقام الصفحات مثل 1-5, 8 (عدد صفحات المستند: { $count }).
+}
+export-images = حفظ الصور في مجلد بجانب الملف
+export-page-marks = وضع علامة عند بداية كل صفحة
+export-front-matter = إضافة معلومات المستند في الأعلى
+export-layout = التخطيط
+export-layout-paragraphs = فقرات
+export-layout-lines = الأسطر كما في الصفحة
+export-layout-keep = الإبقاء على التخطيط
+export-form-feeds = فصل الصفحات بمحرف تغذية الصفحة
+export-ocr = التعرف على النص في الصفحات الممسوحة ضوئيًا أولًا
+export-button = تصدير…
+export-working = جارٍ التصدير…
+export-failed = تعذر التصدير: { $error }
 settings-menu = الإعدادات…
 undo = تراجع
 redo = إعادة
@@ -278,7 +310,14 @@ cant-insert = تعذر إدراج { $name }: { $error }
 cant-save = تعذر حفظ { $name }: { $error }
 not-saved-appended = لم يُحفظ: كان سيُضاف إلى { $name } بدل إعادة كتابته
 not-saved-doesnt-open = لم يُحفظ: الناتج لا يُفتح ({ $error })
-not-saved-page-count = لم يُحفظ: عدد صفحات الناتج { $got } بدل { $want }
+not-saved-page-count = { $got ->
+    [zero] لم يُحفظ: عدد صفحات الناتج { $got } بدلًا من { $want }
+    [one] لم يُحفظ: الناتج يحتوي على صفحة واحدة بدلًا من { $want }
+    [two] لم يُحفظ: عدد صفحات الناتج { $got } بدلًا من { $want }
+    [few] لم يُحفظ: عدد صفحات الناتج { $got } بدلًا من { $want }
+    [many] لم يُحفظ: عدد صفحات الناتج { $got } بدلًا من { $want }
+   *[other] لم يُحفظ: عدد صفحات الناتج { $got } بدلًا من { $want }
+}
 not-saved-redactions = { $count ->
     [zero] لم يُحفظ: { $count } حرف متبقٍ تحت الحجب (“{ $sample }”)
     [one] لم يُحفظ: حرف واحد متبقٍ تحت الحجب (“{ $sample }”)
@@ -338,7 +377,14 @@ reduce-unsaved-kept = تُحفظ تغييراتك غير المحفوظة معه
 reduce-save-copy = حفظ نسخة…
 reduce-save-title = حفظ نسخة مصغّرة
 reduce-file-name = { $name } (نسخة مصغّرة).pdf
-result-page-count = عدد صفحات النتيجة { $got } بدلًا من { $want }
+result-page-count = { $got ->
+    [zero] عدد صفحات النتيجة { $got } بدلًا من { $want }
+    [one] النتيجة تحتوي على صفحة واحدة بدلًا من { $want }
+    [two] عدد صفحات النتيجة { $got } بدلًا من { $want }
+    [few] عدد صفحات النتيجة { $got } بدلًا من { $want }
+    [many] عدد صفحات النتيجة { $got } بدلًا من { $want }
+   *[other] عدد صفحات النتيجة { $got } بدلًا من { $want }
+}
 result-doesnt-open = تعذّر فتح النتيجة ({ $error })
 cant-write = تعذّرت كتابة { $name }: { $error }
 not-saved = لم يُحفظ: { $error }
@@ -513,7 +559,14 @@ recovery-own-changes = لدى { $name } تغييرات خاصة به: احفظه
 recovery-cant = تعذر استعادة التغييرات إلى { $name }: { $error }
 recovery-none-apply = لا تنطبق أي من التغييرات على { $name } في حالته الحالية
 recovery-none-apply-because = لا تنطبق أي من التغييرات على { $name } في حالته الحالية ({ $error })
-recovery-some-apply = تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+recovery-some-apply = { $all ->
+    [zero] تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+    [one] تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+    [two] تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+    [few] تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+    [many] تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+   *[other] تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+}
 ocr-preparing = جارٍ تحضير التعرف على النص (التشغيل الأول)…
 ocr-running = جارٍ التعرف على النص…
 ocr-failed = تعذر التعرف على النص في هذه الصفحة

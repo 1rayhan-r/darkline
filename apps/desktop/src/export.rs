@@ -70,7 +70,7 @@ fn pages(s: &App) -> Result<Vec<usize>, String> {
     match s.export.pages {
         0 => Ok((0..n).collect()),
         1 => Ok(vec![tab.view.current_page(s.viewport).min(n.saturating_sub(1))]),
-        _ => reader_core::parse_page_range(&s.export.range.text.replace(' ', ""), n).map_err(|_| t::export_range_invalid(n).to_string()),
+        _ => reader_core::parse_page_range(&s.export.range.text.replace(' ', ""), n).map_err(|_| t::export_range_invalid(n as u64)),
     }
 }
 

@@ -5,6 +5,7 @@ open = 打開…
 close-tab = 關閉標籤頁
 cancel = 取消
 close = 關閉
+copy-as-markdown = 拷貝為 Markdown
 copy = 拷貝
 select-all = 全選
 fit-width = 符合寬度
@@ -98,6 +99,32 @@ encrypt = 加密…
 properties = 屬性…
 save-as-pdf = 儲存為 PDF…
 print = 列印…
+export = 匯出
+export-text = 文字…
+export-markdown = Markdown…
+export-as-text = 匯出為文字
+export-as-markdown = 匯出為 Markdown
+export-pages = 頁面
+export-pages-all = 全部
+export-pages-current = 目前頁面
+export-pages-range = 範圍
+export-range = 要匯出的頁面
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+   *[other] 請輸入如 1-5, 8 的頁碼（文件共有 { $count } 頁）。
+}
+export-images = 將影像儲存到旁邊的檔案夾
+export-page-marks = 標示每頁開始的位置
+export-front-matter = 在檔案開頭加入文件資訊
+export-layout = 版面
+export-layout-paragraphs = 段落
+export-layout-lines = 依頁面上的行
+export-layout-keep = 保留版面
+export-form-feeds = 以換頁字元分隔頁面
+export-ocr = 先在掃描頁面上辨識文字
+export-button = 匯出…
+export-working = 正在匯出…
+export-failed = 無法匯出：{ $error }
 settings-menu = 設定…
 undo = 還原
 redo = 重做
@@ -230,7 +257,9 @@ cant-insert = 無法插入「{ $name }」：{ $error }
 cant-save = 無法儲存「{ $name }」：{ $error }
 not-saved-appended = 未儲存：原本會附加至「{ $name }」，而非重新寫入。
 not-saved-doesnt-open = 未儲存：結果無法打開（{ $error }）
-not-saved-page-count = 未儲存：結果有 { $got } 頁，而非 { $want } 頁
+not-saved-page-count = { $got ->
+   *[other] 未儲存：結果有 { $got } 頁，而非 { $want } 頁
+}
 not-saved-redactions = 未儲存：塗黑處底下仍留有 { $count } 個字元（「{ $sample }」）
 not-saved-unchecked = 未儲存：無法檢查結果（{ $error }）
 cant-read = 無法讀取「{ $name }」：{ $error }
@@ -276,7 +305,9 @@ reduce-unsaved-kept = 尚未儲存的更動會一併儲存。
 reduce-save-copy = 儲存副本…
 reduce-save-title = 儲存縮減後的副本
 reduce-file-name = { $name }（縮減）.pdf
-result-page-count = 結果有 { $got } 頁，而非 { $want } 頁
+result-page-count = { $got ->
+   *[other] 結果有 { $got } 頁，而非 { $want } 頁
+}
 result-doesnt-open = 結果無法打開（{ $error }）
 cant-write = 無法寫入 { $name }：{ $error }
 not-saved = 未儲存：{ $error }
@@ -409,7 +440,9 @@ recovery-own-changes = 檔案 { $name } 有自己的變更：請先儲存或捨�
 recovery-cant = 無法回復 { $name } 的變更：{ $error }
 recovery-none-apply = 沒有任何變更能套用到目前的 { $name }
 recovery-none-apply-because = 沒有任何變更能套用到目前的 { $name }（{ $error }）
-recovery-some-apply = 已回復 { $all } 項變更中的 { $done } 項：其餘變更無法套用到目前的檔案（{ $error }）
+recovery-some-apply = { $all ->
+   *[other] 已回復 { $all } 項變更中的 { $done } 項：其餘變更無法套用到目前的檔案（{ $error }）
+}
 ocr-preparing = 正在準備文字辨識（首次執行）…
 ocr-running = 正在辨識文字…
 ocr-failed = 無法辨識此頁面上的文字

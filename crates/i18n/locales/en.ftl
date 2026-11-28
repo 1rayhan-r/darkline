@@ -225,8 +225,11 @@ export-pages-range = Range
 # Export dialog: the field for a page range; its placeholder shows the form.
 export-range = Pages to export
 export-range-example = 1-5, 8
-# Export dialog: the page range can't be read.
-export-range-invalid = Type pages like 1-5, 8 (the document has { $count } pages).
+# Export dialog: the page range can't be read; $count is how many pages the document has.
+export-range-invalid = { $count ->
+    [one] Type pages like 1-5, 8 (the document has one page).
+   *[other] Type pages like 1-5, 8 (the document has { $count } pages).
+}
 # Export dialog, Markdown: save the figures' images as files next to the Markdown file.
 export-images = Save images in a folder beside it
 # Export dialog, Markdown: an invisible marker where each page starts.
@@ -508,7 +511,11 @@ cant-insert = Can't insert { $name }: { $error }
 cant-save = Can't save { $name }: { $error }
 not-saved-appended = Not saved: { $name } would have been appended to, not rewritten
 not-saved-doesnt-open = Not saved: the result doesn't open ({ $error })
-not-saved-page-count = Not saved: the result has { $got } pages instead of { $want }
+# $got is how many pages the saved result has, $want how many it should have.
+not-saved-page-count = { $got ->
+    [one] Not saved: the result has one page instead of { $want }
+   *[other] Not saved: the result has { $got } pages instead of { $want }
+}
 # $sample is the text that remains.
 not-saved-redactions = { $count ->
     [one] Not saved: { $count } character remains under the redactions (“{ $sample }”)
@@ -579,7 +586,11 @@ reduce-save-copy = Save Copy…
 reduce-save-title = Save Reduced Copy
 # The smaller copy's suggested name; $name is the document's name.
 reduce-file-name = { $name } (reduced).pdf
-result-page-count = the result has { $got } pages instead of { $want }
+# Why a compressed copy was refused; $got is how many pages it has, $want how many it should have.
+result-page-count = { $got ->
+    [one] the result has one page instead of { $want }
+   *[other] the result has { $got } pages instead of { $want }
+}
 result-doesnt-open = the result doesn't open ({ $error })
 cant-write = Can't write { $name }: { $error }
 not-saved = Not saved: { $error }
@@ -785,7 +796,11 @@ recovery-own-changes = { $name } has changes of its own: save or discard them, t
 recovery-cant = Can't restore the changes to { $name }: { $error }
 recovery-none-apply = None of the changes apply to { $name } as it is now
 recovery-none-apply-because = None of the changes apply to { $name } as it is now ({ $error })
-recovery-some-apply = Restored { $done } of { $all } changes: the rest don't apply to the file as it is now ({ $error })
+# $done of $all changes were restored ($all is at least 2).
+recovery-some-apply = { $all ->
+    [one] Restored { $done } of { $all } change: the rest don't apply to the file as it is now ({ $error })
+   *[other] Restored { $done } of { $all } changes: the rest don't apply to the file as it is now ({ $error })
+}
 # Pills at the foot of the pages while text recognition (OCR) runs.
 ocr-preparing = Preparing text recognition (first run)…
 ocr-running = Recognizing text…

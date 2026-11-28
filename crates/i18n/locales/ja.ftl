@@ -5,6 +5,7 @@ open = 開く…
 close-tab = タブを閉じる
 cancel = キャンセル
 close = 閉じる
+copy-as-markdown = Markdownとしてコピー
 copy = コピー
 select-all = すべてを選択
 fit-width = 幅に合わせる
@@ -98,6 +99,32 @@ encrypt = 暗号化…
 properties = プロパティ…
 save-as-pdf = PDFとして保存…
 print = プリント…
+export = 書き出す
+export-text = テキスト…
+export-markdown = Markdown…
+export-as-text = テキストとして書き出す
+export-as-markdown = Markdownとして書き出す
+export-pages = ページ
+export-pages-all = すべて
+export-pages-current = 現在のページ
+export-pages-range = 範囲
+export-range = 書き出すページ
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+   *[other] ページは「1-5, 8」のように入力してください（書類は{ $count }ページです）。
+}
+export-images = イメージを隣のフォルダに保存
+export-page-marks = ページの開始位置に印を付ける
+export-front-matter = 先頭に書類の情報を追加
+export-layout = レイアウト
+export-layout-paragraphs = 段落
+export-layout-lines = ページ上の行をそのまま
+export-layout-keep = レイアウトを維持
+export-form-feeds = 改ページ文字でページを区切る
+export-ocr = スキャンしたページのテキストを認識
+export-button = 書き出す…
+export-working = 書き出しています…
+export-failed = 書き出せませんでした：{ $error }
 settings-menu = 設定…
 undo = 取り消す
 redo = やり直す
@@ -230,7 +257,9 @@ cant-insert = { $name }を挿入できません：{ $error }
 cant-save = { $name }を保存できません：{ $error }
 not-saved-appended = 保存されませんでした：{ $name }は上書きではなく追記されるためです
 not-saved-doesnt-open = 保存されませんでした：結果を開けません（{ $error }）
-not-saved-page-count = 保存されませんでした：結果のページ数は{ $want }ページではなく{ $got }ページです
+not-saved-page-count = { $got ->
+   *[other] 保存されませんでした：結果のページ数は{ $want }ページではなく{ $got }ページです
+}
 not-saved-redactions = 保存されませんでした：墨消しの下に{ $count }文字が残っています（「{ $sample }」）
 not-saved-unchecked = 保存されませんでした：結果を確認できませんでした（{ $error }）
 cant-read = { $name }を読み取れません：{ $error }
@@ -276,7 +305,9 @@ reduce-unsaved-kept = 保存されていない変更も一緒に保存されま�
 reduce-save-copy = コピーを保存…
 reduce-save-title = 縮小コピーを保存
 reduce-file-name = { $name }（縮小）.pdf
-result-page-count = 結果のページ数が{ $want }ではなく{ $got }です
+result-page-count = { $got ->
+   *[other] 結果のページ数が{ $want }ページではなく{ $got }ページです
+}
 result-doesnt-open = 結果を開くことができません（{ $error }）
 cant-write = { $name }に書き込めません：{ $error }
 not-saved = 保存できませんでした：{ $error }
@@ -409,7 +440,9 @@ recovery-own-changes = 「{ $name }」には独自の変更があります。保
 recovery-cant = 「{ $name }」への変更を復元できません：{ $error }
 recovery-none-apply = 現在の「{ $name }」には、どの変更も適用できません。
 recovery-none-apply-because = 現在の「{ $name }」には、どの変更も適用できません（{ $error }）。
-recovery-some-apply = 変更{ $all }件中{ $done }件を復元しました。残りは現在のファイルに適用できません（{ $error }）。
+recovery-some-apply = { $all ->
+   *[other] 変更{ $all }件中{ $done }件を復元しました。残りは現在のファイルに適用できません（{ $error }）。
+}
 ocr-preparing = テキスト認識を準備中（初回）…
 ocr-running = テキストを認識中…
 ocr-failed = このページのテキストを認識できませんでした

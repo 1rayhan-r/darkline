@@ -5,6 +5,7 @@ open = Abrir…
 close-tab = Cerrar pestaña
 cancel = Cancelar
 close = Cerrar
+copy-as-markdown = Copiar como Markdown
 copy = Copiar
 select-all = Seleccionar todo
 fit-width = Ajustar al ancho
@@ -111,6 +112,34 @@ encrypt = Cifrar…
 properties = Propiedades…
 save-as-pdf = Guardar como PDF…
 print = Imprimir…
+export = Exportar
+export-text = Texto…
+export-markdown = Markdown…
+export-as-text = Exportar como texto
+export-as-markdown = Exportar como Markdown
+export-pages = Páginas
+export-pages-all = Todas
+export-pages-current = Página actual
+export-pages-range = Intervalo
+export-range = Páginas para exportar
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] Escribe páginas como 1-5, 8 (el documento tiene una página).
+    [many] Escribe páginas como 1-5, 8 (el documento tiene { $count } páginas).
+   *[other] Escribe páginas como 1-5, 8 (el documento tiene { $count } páginas).
+}
+export-images = Guardar las imágenes en una carpeta junto a él
+export-page-marks = Marcar dónde empiezan las páginas
+export-front-matter = Añadir la información del documento al principio
+export-layout = Diseño
+export-layout-paragraphs = Párrafos
+export-layout-lines = Líneas como en la página
+export-layout-keep = Mantener el diseño
+export-form-feeds = Separar las páginas con saltos de página
+export-ocr = Reconocer texto en las páginas escaneadas
+export-button = Exportar…
+export-working = Exportando…
+export-failed = No se pudo exportar: { $error }
 settings-menu = Ajustes…
 undo = Deshacer
 redo = Rehacer
@@ -246,7 +275,11 @@ cant-insert = No se puede insertar { $name }: { $error }
 cant-save = No se puede guardar { $name }: { $error }
 not-saved-appended = No se guardó: se habría añadido contenido a { $name } en lugar de reescribirlo
 not-saved-doesnt-open = No se guardó: el resultado no se abre ({ $error })
-not-saved-page-count = No se guardó: el resultado tiene { $got } páginas en lugar de { $want }
+not-saved-page-count = { $got ->
+    [one] No se guardó: el resultado tiene una página en lugar de { $want }
+    [many] No se guardó: el resultado tiene { $got } páginas en lugar de { $want }
+   *[other] No se guardó: el resultado tiene { $got } páginas en lugar de { $want }
+}
 not-saved-redactions = { $count ->
     [one] No se guardó: queda { $count } carácter bajo las redacciones (“{ $sample }”)
    *[other] No se guardó: quedan { $count } caracteres bajo las redacciones (“{ $sample }”)
@@ -298,7 +331,11 @@ reduce-unsaved-kept = Tus cambios sin guardar se conservan en ella.
 reduce-save-copy = Guardar copia…
 reduce-save-title = Guardar copia reducida
 reduce-file-name = { $name } (reducido).pdf
-result-page-count = el resultado tiene { $got } páginas en lugar de { $want }
+result-page-count = { $got ->
+    [one] el resultado tiene una página en lugar de { $want }
+    [many] el resultado tiene { $got } páginas en lugar de { $want }
+   *[other] el resultado tiene { $got } páginas en lugar de { $want }
+}
 result-doesnt-open = el resultado no se abre ({ $error })
 cant-write = No se puede escribir { $name }: { $error }
 not-saved = No guardado: { $error }
@@ -449,7 +486,11 @@ recovery-own-changes = { $name } tiene sus propios cambios: guárdalos o descár
 recovery-cant = No se pueden restaurar los cambios de { $name }: { $error }
 recovery-none-apply = Ninguno de los cambios se puede aplicar a { $name } tal como está ahora
 recovery-none-apply-because = Ninguno de los cambios se puede aplicar a { $name } tal como está ahora ({ $error })
-recovery-some-apply = Cambios restaurados: { $done } de { $all }; los demás no se pueden aplicar al archivo tal como está ahora ({ $error })
+recovery-some-apply = { $all ->
+    [one] Cambio restaurado: { $done } de { $all }; el resto no se puede aplicar al archivo tal como está ahora ({ $error })
+    [many] Cambios restaurados: { $done } de { $all }; los demás no se pueden aplicar al archivo tal como está ahora ({ $error })
+   *[other] Cambios restaurados: { $done } de { $all }; los demás no se pueden aplicar al archivo tal como está ahora ({ $error })
+}
 ocr-preparing = Preparando el reconocimiento de texto (primera ejecución)…
 ocr-running = Reconociendo texto…
 ocr-failed = No se pudo reconocer el texto de esta página

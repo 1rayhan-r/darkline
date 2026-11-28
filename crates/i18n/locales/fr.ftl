@@ -5,6 +5,7 @@ open = Ouvrir…
 close-tab = Fermer l’onglet
 cancel = Annuler
 close = Fermer
+copy-as-markdown = Copier en Markdown
 copy = Copier
 select-all = Tout sélectionner
 fit-width = Ajuster à la largeur
@@ -111,6 +112,33 @@ encrypt = Chiffrer…
 properties = Propriétés…
 save-as-pdf = Enregistrer au format PDF…
 print = Imprimer…
+export = Exporter
+export-text = Texte…
+export-markdown = Markdown…
+export-as-text = Exporter au format texte
+export-as-markdown = Exporter au format Markdown
+export-pages = Pages
+export-pages-all = Toutes
+export-pages-current = Page affichée
+export-pages-range = Plage
+export-range = Pages à exporter
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] Saisissez les pages sous la forme 1-5, 8 (le document contient { $count } page).
+   *[other] Saisissez les pages sous la forme 1-5, 8 (le document contient { $count } pages).
+}
+export-images = Enregistrer les images dans un dossier à côté du fichier
+export-page-marks = Marquer le début des pages
+export-front-matter = Ajouter les informations du document en tête du fichier
+export-layout = Disposition
+export-layout-paragraphs = Paragraphes
+export-layout-lines = Lignes comme sur la page
+export-layout-keep = Conserver la disposition
+export-form-feeds = Séparer les pages par des sauts de page
+export-ocr = Reconnaître le texte des pages numérisées
+export-button = Exporter…
+export-working = Export en cours…
+export-failed = Impossible d’exporter : { $error }
 settings-menu = Réglages…
 undo = Annuler
 redo = Rétablir
@@ -246,7 +274,10 @@ cant-insert = Impossible d’insérer { $name } : { $error }
 cant-save = Impossible d’enregistrer { $name } : { $error }
 not-saved-appended = Non enregistré : { $name } aurait été complété, et non réécrit
 not-saved-doesnt-open = Non enregistré : le résultat ne s’ouvre pas ({ $error })
-not-saved-page-count = Non enregistré : le résultat contient { $got } pages au lieu de { $want }
+not-saved-page-count = { $got ->
+    [one] Non enregistré : le résultat contient { $got } page au lieu de { $want }
+   *[other] Non enregistré : le résultat contient { $got } pages au lieu de { $want }
+}
 not-saved-redactions = { $count ->
     [one] Non enregistré : { $count } caractère subsiste sous les masquages (« { $sample } »)
    *[other] Non enregistré : { $count } caractères subsistent sous les masquages (« { $sample } »)
@@ -298,7 +329,10 @@ reduce-unsaved-kept = Vos modifications non enregistrées sont conservées avec 
 reduce-save-copy = Enregistrer la copie…
 reduce-save-title = Enregistrer la copie réduite
 reduce-file-name = { $name } (réduit).pdf
-result-page-count = le résultat compte { $got } pages au lieu de { $want }
+result-page-count = { $got ->
+    [one] le résultat compte { $got } page au lieu de { $want }
+   *[other] le résultat compte { $got } pages au lieu de { $want }
+}
 result-doesnt-open = le résultat ne s’ouvre pas ({ $error })
 cant-write = Impossible d’écrire { $name } : { $error }
 not-saved = Non enregistré : { $error }
@@ -449,7 +483,10 @@ recovery-own-changes = { $name } a ses propres modifications : enregistrez-les 
 recovery-cant = Impossible de restaurer les modifications apportées à { $name } : { $error }
 recovery-none-apply = Aucune modification ne s’applique à { $name } dans son état actuel
 recovery-none-apply-because = Aucune modification ne s’applique à { $name } dans son état actuel ({ $error })
-recovery-some-apply = Modifications restaurées : { $done } sur { $all } ; les autres ne s’appliquent pas au fichier dans son état actuel ({ $error }).
+recovery-some-apply = { $all ->
+    [one] Modification restaurée : { $done } sur { $all } ; le reste ne s’applique pas au fichier dans son état actuel ({ $error }).
+   *[other] Modifications restaurées : { $done } sur { $all } ; les autres ne s’appliquent pas au fichier dans son état actuel ({ $error }).
+}
 ocr-preparing = Préparation de la reconnaissance de texte (première exécution)…
 ocr-running = Reconnaissance du texte…
 ocr-failed = Le texte de cette page n’a pas pu être reconnu
