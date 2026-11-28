@@ -2,9 +2,9 @@
 # assemble.sh <in> <dist>: gathers the release files from the verified artifacts in <in>/<name>/
 # into <dist>, refusing any file that is not a release file of RELEASE_VERSION or that two
 # artifacts both hold, and requiring every one (Deadbolt's and Hex's assemble.sh). Then it writes
-# install.sh (render-install.sh) and <dist>/SHA256SUMS over everything, and with
+# install.sh and install.ps1 (render-install.sh) and <dist>/SHA256SUMS over everything, and with
 # RELEASE_SIGNING_KEY, SHA256SUMS.sig (sign-checksums.sh). The build artifacts' own install.sh
-# and SHA256SUMS are skipped.
+# install scripts and SHA256SUMS are skipped.
 . "$(dirname "$0")/lib.sh"
 
 in=$(posix "$1")
@@ -20,7 +20,7 @@ files+=("$NAME-$v-macos-universal.zip" "$NAME-$v-macos-universal.dmg")
 mkdir -p "$dist"
 for file in "$in"/*/*; do
   name=$(basename "$file")
-  [ "$name" = SHA256SUMS ] || [ "$name" = install.sh ] && continue
+  [ "$name" = SHA256SUMS ] || [ "$name" = install.sh ] || [ "$name" = install.ps1 ] && continue
   known=false
   for release in "${files[@]}"; do [ "$name" != "$release" ] || known=true; done
   $known || die "$name is not a release file of $NAME $v."
@@ -31,6 +31,7 @@ for release in "${files[@]}"; do
   [ -f "$dist/$release" ] || die "The release lacks $release."
 done
 bash "$(dirname "$0")/render-install.sh" "$dist/install.sh"
+bash "$(dirname "$0")/render-install.sh" "$dist/install.ps1"
 sums=$(mktemp)
 (cd "$dist" && find . -type f ! -name SHA256SUMS ! -name SHA256SUMS.sig ! -name SHA256SUMS.sshsig | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r file; do sha256 "$file"; done) > "$sums"
 chmod 644 "$sums"

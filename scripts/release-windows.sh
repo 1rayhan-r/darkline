@@ -4,7 +4,7 @@
 # into dist/ or <out>:
 #   <cli>-<v>-windows-<x64|arm64>.zip         <cli>.exe, <lower>-desktop.exe and dxcompiler.dll, to run unpacked
 #   <cli>-setup-<v>-windows-<x64|arm64>.exe   the per-user installer (packaging/windows/setup.iss)
-#   install.sh, SHA256SUMS                    the install script (macOS, Linux) and the checksums
+#   install.sh, install.ps1, SHA256SUMS       the install scripts (macOS and Linux; Windows) and the checksums
 # Unsigned: Hex Authenticode-signs its executables and installers through Azure Artifact
 # Signing, which this release has no account for yet. READER_VERSION stamps
 # a release version first (scripts/set-crate-version.sh; CI does, and never commits it).
@@ -32,7 +32,7 @@ esac
 triple="$arch-pc-windows-msvc"
 zip="$out/$CLI-$v-windows-$label.zip"
 setup="$out/$CLI-setup-$v-windows-$label.exe"
-rm -f "$zip" "$setup" "$out/install.sh" "$out/SHA256SUMS"
+rm -f "$zip" "$setup" "$out/install.sh" "$out/install.ps1" "$out/SHA256SUMS"
 
 rustup target add "$triple" >&2
 cargo build --locked --profile "$PROFILE" -p reader-desktop -p reader-cli --target "$triple"
@@ -70,7 +70,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/scr
   -App "$(cygpath -w "$stage/$APP.exe")" -Cli "$(cygpath -w "$stage/$CLI.exe")" -Dxc "$(cygpath -w "$stage/dxcompiler.dll")" -Version "$v" -Arch "$label" \
   -Name "$NAME" -Id "$ID" -CliName "$CLI" -OutDir "$(cygpath -w "$out")" >&2
 [ -f "$setup" ] || { echo "The installer build made no $setup." >&2; exit 1; }
+# Installed and uninstalled as a user would, where it can run: a runner's profile, or when asked.
+if { [ "${CI:-}" = true ] || [ "${READER_VERIFY_INSTALL:-}" = 1 ]; } && { [ "$(uname -m)" = "$arch" ] || { [ "$arch" = aarch64 ] && [ "$(uname -m)" = arm64 ]; }; }; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/scripts/verify-windows-release.ps1")" \
+    -Setup "$(cygpath -w "$setup")" -Version "$v" -Name "$NAME" -CliName "$CLI" >&2
+fi
 
 bash .github/release/render-install.sh "$out/install.sh"
+bash .github/release/render-install.sh "$out/install.ps1"
 sha256_sums "$out"
 ls -l "$out" >&2
