@@ -114,3 +114,4 @@ something works is the code's to say.
 - **Scanning: back sides, interleaving and rescanning a page from the CLI** (`--backs`, `--rescan N`): a session adds pages in the order they come. Deferred 2026-11-28. Back when: agents scan two-sided stacks on one-sided feeders.
 - **Scanning: WIA (Windows)**: the backend slot is in `Scanners::platform`; eSCL covers network scanners there now. Deferred 2026-11-28. Back when: the Windows port.
 - **Agents control the running app**: the CLI and MCP act on the app when it's running, for example an agent's scan showing up live in a window. For now the CLI and the app stay separate.
+- **Camera document scanning (iOS and Android), with the mobile apps**: photograph documents with automatic edge detection and straightening, and add them as pages to a new or open PDF through the scan pipeline (lossless text pages, OCR text layer). The Mac gets the same from a nearby iPhone (Continuity Camera).
