@@ -7,7 +7,7 @@ use std::rc::Rc;
 use vello_cpu::color::AlphaColor;
 
 const MIN_HINTING_PPEM: f64 = 4.0;
-const MAX_HINTING_PPEM: f64 = 128.0;
+const MAX_HINTING_PPEM: f64 = 32.0;
 
 impl Renderer<'_> {
     fn fill_glyph<'a>(
