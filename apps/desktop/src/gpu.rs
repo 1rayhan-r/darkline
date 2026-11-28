@@ -1084,14 +1084,14 @@ mod imp {
             let _ = std::fs::remove_dir_all(&d);
         }
 
-        /// M-2 (security audit): a damaged or foreign pipeline cache never reaches the driver; the cache is this user's only.
-        #[cfg(unix)]
+        /// M-2 (security audit): a damaged or foreign pipeline cache never reaches the driver; on
+        /// Unix, the cache is this user's only.
         #[test]
         fn the_pipeline_cache_is_checked_and_private() {
-            let cases: &[(&str, fn())] = &[
-                ("a_damaged_or_foreign_pipeline_cache_is_never_used", a_damaged_or_foreign_pipeline_cache_is_never_used),
-                ("the_pipeline_cache_is_this_users_only", the_pipeline_cache_is_this_users_only),
-            ];
+            #[allow(unused_mut)]
+            let mut cases: Vec<(&str, fn())> = vec![("a_damaged_or_foreign_pipeline_cache_is_never_used", a_damaged_or_foreign_pipeline_cache_is_never_used)];
+            #[cfg(unix)]
+            cases.push(("the_pipeline_cache_is_this_users_only", the_pipeline_cache_is_this_users_only));
             for (name, case) in cases {
                 eprintln!("case: {name}");
                 case();

@@ -150,6 +150,8 @@ impl Drop for Cleanup {
 
 #[cfg(test)]
 mod tests {
+    // The spill file's test checks Unix permissions; elsewhere only `spilled` is used.
+    #[cfg(unix)]
     use super::*;
     use std::cell::RefCell;
 
@@ -170,6 +172,7 @@ mod tests {
     }
 
     /// One page with a `side` x `side` RGB image, unfiltered, drawn 100 pt wide (so far above 72 dpi).
+    #[cfg(unix)]
     fn image_pdf(side: u32) -> Vec<u8> {
         let px: Vec<u8> = (0..side * side * 3).map(|i| (i % 251) as u8).collect();
         let mut image = format!("<< /Type /XObject /Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >>\nstream\n", px.len()).into_bytes();
