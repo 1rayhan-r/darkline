@@ -8,15 +8,19 @@
 //! Chrome's and SumatraPDF's classic paths do. Every driver prints bitmaps the same way, so the
 //! page looks as it does on screen.
 //!
-//! The dialog is the classic `PrintDlgEx`, parented to the window and run on a thread of its
-//! own so the window keeps drawing. The driver applies copies and collation
-//! (`PD_USEDEVMODECOPIESANDCOLLATE`), two-sided, the tray and colour from the dialog's DEVMODE;
-//! we apply the pages and the layout.
+//! The dialog is Windows 11's (`modern.rs`), which previews our pages and takes them as XPS. Where
+//! it can't show, it's the classic `PrintDlgEx` and GDI. Both run on a thread of their own,
+//! parented to the window, so the window keeps drawing. With the classic one the driver applies
+//! copies and collation (`PD_USEDEVMODECOPIESANDCOLLATE`), two-sided, the tray and colour from the
+//! dialog's DEVMODE; we apply the pages and the layout.
 //!
 //! `READER_PRINT_TO=path.pdf` prints without the dialog to "Microsoft Print to PDF" into that file,
 //! and `READER_PRINT_TO=printer:NAME` to that printer, for checking the output without paper;
 //! `READER_PRINT_RANGE=FIRST-LAST` (1-based) prints those pages, as the dialog's Pages would, and
-//! `READER_PRINT_OPTIONS=grey` in black and white.
+//! `READER_PRINT_OPTIONS=grey` in black and white. `READER_PRINT_OPTIONS=classic` takes the
+//! classic dialog and GDI instead.
+
+mod modern;
 
 use super::{Event, Events, Failure, Job, PrintPath};
 use reader_core::{CancelToken, Document, PixelRect, RenderRequest};
@@ -63,7 +67,7 @@ impl PrintPath for Dialog {
                 CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32)
             };
             let path = job.path.clone();
-            let e = match run(&job, owner) {
+            let e = match run(job, owner) {
                 Ok(()) => Event::Done,
                 Err(e) => Event::Failed(Failure::new(t::print_failed(), e, &path)),
             };
@@ -85,15 +89,38 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-fn run(job: &Job, owner: isize) -> Result<(), String> {
-    let Some(target) = (match std::env::var(crate::brand::env_var("PRINT_TO")) {
-        Ok(to) => unattended(job, &to)?,
-        Err(_) => dialog(job, owner)?,
+/// Whether `READER_PRINT_OPTIONS` lists `option`.
+fn option(option: &str) -> bool {
+    std::env::var(crate::brand::env_var("PRINT_OPTIONS")).is_ok_and(|o| o.split(',').any(|o| o.trim() == option))
+}
+
+fn run(mut job: Job, owner: isize) -> Result<(), String> {
+    let to = std::env::var(crate::brand::env_var("PRINT_TO")).ok();
+    let classic = option("classic");
+    if to.is_none() && !classic {
+        match modern::show(job, owner) {
+            modern::Shown::Done(r) => return r,
+            modern::Shown::Unavailable(j, why) => {
+                super::trace(&format!("print: no Windows 11 dialog ({why}), the classic one"));
+                job = *j;
+            }
+        }
+    }
+    let Some(target) = (match &to {
+        Some(to) => unattended(&job, to)?,
+        None => dialog(&job, owner)?,
     }) else {
         super::trace("print dialog cancelled");
         return Ok(());
     };
-    let r = draw(job, &target);
+    let r = match to.as_deref() {
+        Some(to) if !classic => {
+            let (sheet, dpi) = paper(target.dc);
+            let printer = to.strip_prefix("printer:");
+            modern::unattended(&job, printer.unwrap_or("Microsoft Print to PDF"), printer.is_none().then_some(to), sheet, dpi, target.pages.clone(), target.grey)
+        }
+        _ => draw(&job, &target),
+    };
     // SAFETY: the device context the dialog or CreateDC made, not used after this.
     #[allow(unsafe_code)]
     unsafe {
@@ -123,8 +150,7 @@ fn unattended(job: &Job, to: &str) -> Result<Option<Target>, String> {
             Some((a.trim().parse::<usize>().ok()?.max(1) - 1)..b.trim().parse::<usize>().ok()?.min(n))
         })
         .map_or_else(|| (0..n).collect(), |r| r.collect());
-    let grey = std::env::var(crate::brand::env_var("PRINT_OPTIONS")).is_ok_and(|o| o.split(',').any(|o| o.trim() == "grey"));
-    Ok(Some(Target { dc, pages, grey, output }))
+    Ok(Some(Target { dc, pages, grey: option("grey"), output }))
 }
 
 /// The print dialog over the window: `None` when it's cancelled.
@@ -187,10 +213,9 @@ fn monochrome(mode: HGLOBAL) -> bool {
     }
 }
 
-/// Lay the pages out on the printer's paper, write the print-ready PDF and draw its sheets.
+/// A printer's paper as a sheet, its printable area within the margins, and its resolution.
 #[allow(unsafe_code)]
-fn draw(job: &Job, target: &Target) -> Result<(), String> {
-    let dc = target.dc;
+fn paper(dc: HDC) -> (Sheet, f32) {
     // SAFETY: a printer's device context.
     let cap = |i: u32| unsafe { GetDeviceCaps(dc, i as _) };
     let (dpi_x, dpi_y) = (cap(LOGPIXELSX).max(1), cap(LOGPIXELSY).max(1));
@@ -200,6 +225,19 @@ fn draw(job: &Job, target: &Target) -> Result<(), String> {
     let mut sheet = Sheet::new(pt(phys_w, dpi_x), pt(phys_h, dpi_y));
     sheet.margins = [pt(off_x, dpi_x), pt(off_y, dpi_y), pt(phys_w - off_x - res_w, dpi_x), pt(phys_h - off_y - res_h, dpi_y)];
     sheet.scale = Scale::Shrink;
+    (sheet, dpi_x.max(dpi_y) as f32)
+}
+
+/// Lay the pages out on the printer's paper, write the print-ready PDF and draw its sheets.
+#[allow(unsafe_code)]
+fn draw(job: &Job, target: &Target) -> Result<(), String> {
+    let dc = target.dc;
+    // SAFETY: a printer's device context.
+    let cap = |i: u32| unsafe { GetDeviceCaps(dc, i as _) };
+    let (dpi_x, dpi_y) = (cap(LOGPIXELSX).max(1), cap(LOGPIXELSY).max(1));
+    let (phys_w, phys_h) = (cap(PHYSICALWIDTH), cap(PHYSICALHEIGHT));
+    let (off_x, off_y) = (cap(PHYSICALOFFSETX), cap(PHYSICALOFFSETY));
+    let (sheet, _) = paper(dc);
     let options = PrintOptions { pages: target.pages.clone(), markups: true, sheet: Some(sheet), as_image: None };
     let low = job.permission == PrintPermission::LowQuality;
     let dpi = (dpi_x.max(dpi_y) as f32).min(if low { LOW_QUALITY_DPI } else { MAX_DPI });
