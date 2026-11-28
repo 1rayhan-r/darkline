@@ -306,12 +306,20 @@ pub struct AttachmentsDoc {
     extracted: Vec<Extracted>,
 }
 
-/// A file name that stays inside the target directory.
+/// A file name that stays inside the target directory, and is a file on every system: Windows
+/// drops trailing dots and spaces (two names would land on one file) and opens a device for
+/// `CON`, `NUL`, `COM1` and the like (with any extension, before Windows 11).
 pub fn safe_name(name: &str, fallback: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or("");
     let clean: String = base.chars().map(|c| if c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c }).collect();
-    let clean = clean.trim().trim_start_matches('.').to_string();
-    if clean.is_empty() { fallback.to_string() } else { clean }
+    let clean = clean.trim().trim_start_matches('.').trim_end_matches(['.', ' ']).to_string();
+    if clean.is_empty() {
+        return fallback.to_string();
+    }
+    let stem = clean.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
+    if device { format!("_{clean}") } else { clean }
 }
 
 pub fn attachments(a: &AttachmentsArgs, g: &Global) -> Result<(), Fail> {
@@ -334,6 +342,7 @@ pub fn attachments(a: &AttachmentsArgs, g: &Global) -> Result<(), Fail> {
         }
         let mut extracted = Vec::new();
         if let Some(dir) = &a.extract {
+            crate::confine::write(dir)?;
             std::fs::create_dir_all(dir).map_err(|e| Fail::io(format!("{dir}: {e}")))?;
             let mut used = std::collections::HashSet::new();
             for x in &list {

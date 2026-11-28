@@ -127,6 +127,9 @@ impl std::fmt::Debug for Document {
     }
 }
 
+/// Files up to this size are read into memory rather than mapped (4 MiB).
+pub(crate) const READ_LIMIT: u64 = 4 << 20;
+
 impl Document {
     /// Open a file. Parses only the cross-reference table and page tree; pages, text and
     /// pixels come later, on demand.
@@ -137,11 +140,14 @@ impl Document {
     pub fn open_with_password(path: impl AsRef<Path>, password: Option<&str>) -> Result<Self> {
         let path = path.as_ref();
         let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
-        // Memory-map so a 500 MB scan opens without reading it; fall back to reading.
-        // SAFETY: the map is read-only; a file truncated by another process while open can
+        // Memory-map so a 500 MB scan opens without reading it; fall back to reading. A small
+        // file (most) is read: a map of a file another program truncates faults (SIGBUS) when
+        // read, and reading a few MB costs next to nothing.
+        let small = file.metadata().is_ok_and(|m| m.len() <= READ_LIMIT);
+        // SAFETY: the map is read-only; a big file truncated by another process while open can
         // fault, the same trade every mmap-based reader makes.
         #[allow(unsafe_code)]
-        let bytes = match unsafe { memmap2::Mmap::map(&file) } {
+        let bytes = match if small { Err(()) } else { unsafe { memmap2::Mmap::map(&file) }.map_err(|_| ()) } {
             Ok(m) => Bytes::Mapped(m),
             Err(_) => Bytes::Owned(std::fs::read(path)?),
         };

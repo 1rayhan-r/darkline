@@ -38,11 +38,19 @@ pub fn quad(q: &reader_core::Quad) -> [[f32; 2]; 4] {
 pub struct Captured {
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+    /// The command printed more than this thread's limit ([`set_capture_limit`]) and was stopped.
+    pub over_limit: bool,
 }
 
 thread_local! {
     static CAPTURE: RefCell<Option<Captured>> = const { RefCell::new(None) };
     static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The most this thread's captured commands may print (0: no limit); beyond it, printing fails.
+pub fn set_capture_limit(bytes: usize) {
+    LIMIT.with(|l| l.set(bytes));
 }
 
 /// Run `f` with this thread's output captured.
@@ -63,16 +71,21 @@ pub fn quiet() -> bool {
 
 /// Write to stdout (or this thread's capture).
 pub fn emit(bytes: &[u8]) -> Result<(), Fail> {
+    let limit = LIMIT.with(|l| l.get());
     let captured = CAPTURE.with(|c| {
-        if let Some(c) = c.borrow_mut().as_mut() {
-            c.stdout.extend_from_slice(bytes);
-            true
-        } else {
-            false
+        let mut c = c.borrow_mut();
+        let c = c.as_mut()?;
+        if limit > 0 && c.stdout.len() + bytes.len() > limit {
+            c.over_limit = true;
+            return Some(false);
         }
+        c.stdout.extend_from_slice(bytes);
+        Some(true)
     });
-    if captured {
-        return Ok(());
+    match captured {
+        Some(true) => return Ok(()),
+        Some(false) => return Err(Fail::new("output_too_large", 6, format!("the result is over {} MiB", limit >> 20)).hint("ask for fewer pages, or write it to a file with -o")),
+        None => {}
     }
     let mut out = std::io::stdout().lock();
     out.write_all(bytes).and_then(|_| out.flush()).map_err(Fail::write)

@@ -18,3 +18,4 @@ mod text_accuracy;
 mod text_layer;
 mod text_rotated;
 mod tiles_match;
+mod truncated;

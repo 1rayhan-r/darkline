@@ -32,7 +32,7 @@ for release in "${files[@]}"; do
 done
 bash "$(dirname "$0")/render-install.sh" "$dist/install.sh"
 sums=$(mktemp)
-(cd "$dist" && find . -type f ! -name SHA256SUMS ! -name SHA256SUMS.sig | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r file; do sha256 "$file"; done) > "$sums"
+(cd "$dist" && find . -type f ! -name SHA256SUMS ! -name SHA256SUMS.sig ! -name SHA256SUMS.sshsig | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r file; do sha256 "$file"; done) > "$sums"
 chmod 644 "$sums"
 mv "$sums" "$dist/SHA256SUMS"
 bash "$(dirname "$0")/sign-checksums.sh" "$dist"

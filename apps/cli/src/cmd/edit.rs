@@ -951,7 +951,7 @@ fn image_files(images: &[String]) -> Result<Vec<String>, Fail> {
     let mut files = Vec::new();
     for p in images {
         if !std::path::Path::new(p).exists() && p.contains(['*', '?', '[']) {
-            let mut v: Vec<String> = glob::glob(p).map_err(|e| Fail::usage(e.to_string()))?.filter_map(|r| r.ok()).map(|q| q.to_string_lossy().into_owned()).collect();
+            let mut v: Vec<String> = glob::glob(p).map_err(|e| Fail::usage(e.to_string()))?.filter_map(|r| r.ok()).filter(|q| crate::confine::readable(q)).map(|q| q.to_string_lossy().into_owned()).collect();
             v.sort();
             files.extend(v);
         } else {
@@ -964,6 +964,9 @@ fn image_files(images: &[String]) -> Result<Vec<String>, Fail> {
 /// One page per image file, written to `output`, reported as `command`.
 fn write_images(command: &str, files: Vec<String>, output: &str, size: edit::PageSize, dry_run: bool, g: &Global) -> Result<(), Fail> {
     check_not_input(output, &files)?;
+    for f in &files {
+        crate::confine::read(f)?;
+    }
     let inputs: Vec<edit::ImageInput> = files.iter().map(|f| std::fs::read(f).map(|bytes| edit::ImageInput { name: f.clone(), bytes }).map_err(|e| Fail::io(format!("{f}: {e}")))).collect::<Result<_, _>>()?;
     let doc = edit::images_to_pdf(&inputs, size).map_err(Fail::from)?;
     let w = WriteOpts { dry_run, ..Default::default() };

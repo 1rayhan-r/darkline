@@ -6,6 +6,7 @@ mod batch;
 #[path = "../../desktop/src/brand.rs"]
 mod brand;
 mod cmd;
+mod confine;
 mod input;
 mod mcp;
 mod meta;

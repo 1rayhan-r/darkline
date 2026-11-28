@@ -65,14 +65,16 @@ pub fn run(a: &RepairArgs, g: &Global) -> Result<(), Fail> {
     if let Some(out) = target
         && !(a.in_place && !damage.damaged)
     {
-        if !a.in_place {
+        if a.in_place {
+            crate::confine::write(&out)?;
+        } else {
             crate::write::check_not_input(&out, std::slice::from_ref(&a.file))?;
         }
         // Written beside its destination and checked against the repaired reading before it
         // replaces anything (`repair::write`); stdout gets it through a temporary file.
         let dest = if out == "-" { std::env::temp_dir().join(format!("reader-repair-{}.pdf", std::process::id())) } else { std::path::PathBuf::from(&out) };
         let rep = repair::write(&doc, &dest, a.in_place).map_err(|e| Fail::from(e).file(&a.file))?;
-        let again = Input::open(&dest.to_string_lossy(), None)?;
+        let again = Input::open_unconfined(&dest.to_string_lossy(), None)?;
         let again = super::edit::open(&again, None)?;
         let left = repair::check(&again);
         if left.damaged {

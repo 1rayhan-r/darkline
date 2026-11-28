@@ -80,6 +80,7 @@ impl WriteOpts {
             if input == "-" {
                 return Err(Fail::usage("--in-place needs a file, not stdin"));
             }
+            crate::confine::write(input)?;
             return Ok(input.to_string());
         }
         let out = self.output.clone().ok_or_else(|| Fail::usage("say where to write: -o OUT.pdf (or -o - for stdout, or --in-place)"))?;
@@ -92,6 +93,7 @@ pub fn check_not_input(out: &str, inputs: &[String]) -> Result<(), Fail> {
     if out == "-" {
         return Ok(());
     }
+    crate::confine::write(out)?;
     for i in inputs.iter().filter(|i| *i != "-") {
         if same_file(Path::new(out), Path::new(i)) {
             return Err(Fail::new("would_overwrite_input", 2, format!("{out} is an input file")).hint("write somewhere else, or pass --in-place to replace the input"));
@@ -105,6 +107,7 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), Fail> {
     if path == "-" {
         return emit(bytes);
     }
+    crate::confine::write(path)?;
     let target = PathBuf::from(path);
     let dir = target.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     if !dir.is_dir() {

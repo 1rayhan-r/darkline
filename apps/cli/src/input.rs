@@ -36,6 +36,12 @@ pub struct Input {
 
 impl Input {
     pub fn open(name: &str, password: Option<&str>) -> Result<Arc<Input>, Fail> {
+        crate::confine::read(name)?;
+        Self::open_unconfined(name, password)
+    }
+
+    /// [`Input::open`] for a file the command wrote itself (a temporary file it checks).
+    pub fn open_unconfined(name: &str, password: Option<&str>) -> Result<Arc<Input>, Fail> {
         let cache_key = (name != "-").then(|| {
             let meta = std::fs::metadata(name).ok();
             (name.to_string(), meta.as_ref().map(|m| m.len()), meta.and_then(|m| m.modified().ok()), password.map(String::from))
@@ -115,6 +121,7 @@ pub fn expand(patterns: &[String]) -> Result<Vec<String>, Fail> {
         }
         let path = std::path::Path::new(p);
         if path.is_dir() {
+            crate::confine::read(p)?;
             let mut v: Vec<String> = std::fs::read_dir(path)
                 .map_err(|e| Fail::io(format!("{p}: {e}")))?
                 .filter_map(|e| e.ok())
@@ -125,7 +132,7 @@ pub fn expand(patterns: &[String]) -> Result<Vec<String>, Fail> {
             v.sort();
             out.extend(v);
         } else if !path.exists() && p.contains(['*', '?', '[']) {
-            let mut v: Vec<String> = glob::glob(p).map_err(|e| Fail::usage(format!("bad glob `{p}`: {e}")))?.filter_map(|r| r.ok()).filter(|q| q.is_file()).map(|q| q.to_string_lossy().into_owned()).collect();
+            let mut v: Vec<String> = glob::glob(p).map_err(|e| Fail::usage(format!("bad glob `{p}`: {e}")))?.filter_map(|r| r.ok()).filter(|q| q.is_file() && crate::confine::readable(q)).map(|q| q.to_string_lossy().into_owned()).collect();
             if v.is_empty() {
                 return Err(Fail::usage(format!("no files match `{p}`")));
             }
