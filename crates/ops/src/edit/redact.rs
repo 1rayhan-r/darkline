@@ -442,6 +442,24 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
             let mut op = op;
             let mut at = None;
             let mut mcid = None;
+            // Properties named in the resources (not optional content's, which must stay named):
+            // when they have alternate text, the span takes them inline, where it can lose it;
+            // the named entry is left to other spans, or goes with the names the page no longer uses.
+            if op.operands.first().and_then(|t| t.as_name()) != Some(b"OC")
+                && let Some(Obj::Name(n)) = op.operands.get(1)
+                && let Some(p) = d.dget(res, b"Properties").and_then(|ps| ps.as_dict().cloned()).and_then(|ps| d.dget(&ps, n)).and_then(|p| p.as_dict().cloned())
+                && ALT.iter().any(|k| p.has(k))
+                && alt_holds(&p, cx.terms)
+            {
+                op.operands[1] = Obj::Dict(p);
+            }
+            if let (Some(Obj::Name(n)), true) = (op.operands.get(1), op.operands.first().and_then(|t| t.as_name()) != Some(b"OC")) {
+                let named = d.dget(res, b"Properties").and_then(|ps| ps.as_dict().cloned()).and_then(|ps| d.dget(&ps, n)).and_then(|p| p.as_dict().cloned());
+                if let Some(p) = named.filter(|p| ALT.iter().any(|k| p.has(k))) {
+                    mcid = p.get(b"MCID").and_then(|m| m.as_f64()).map(|m| m as i64);
+                    at = Some(out.len());
+                }
+            }
             if let Some(Obj::Dict(p)) = op.operands.get_mut(1) {
                 mcid = p.get(b"MCID").and_then(|m| m.as_f64()).map(|m| m as i64);
                 if alt_holds(p, cx.terms) {
@@ -463,6 +481,13 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
             && let Some((at, mcid, lost)) = spans.pop()
             && lost
         {
+            let named = at.and_then(|i| out.get(i)).and_then(|o| o.operands.get(1)).and_then(|p| p.as_name()).map(|n| n.to_vec());
+            if let Some(n) = named
+                && let Some(p) = d.dget(res, b"Properties").and_then(|ps| ps.as_dict().cloned()).and_then(|ps| d.dget(&ps, &n)).and_then(|p| p.as_dict().cloned())
+                && let Some(o) = at.and_then(|i| out.get_mut(i))
+            {
+                o.operands[1] = Obj::Dict(p);
+            }
             if let Some(Obj::Dict(p)) = at.and_then(|i| out.get_mut(i)).and_then(|o: &mut Operation| o.operands.get_mut(1)) {
                 cx.report.alt_texts_removed += strip_alt(p);
                 changed = true;
