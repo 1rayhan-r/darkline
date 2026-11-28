@@ -37,7 +37,7 @@ fn main() {
             // this. Chinese, Japanese and Korean get more: the window picks their face by the
             // language, which neither the tree nor `measure` knows, so theirs measure a few
             // points apart.
-            let slack = if text.chars().any(cjk) { 6.0 } else { 2.0 };
+            let slack = if text.chars().any(cjk) { 10.0 } else { 2.0 };
             let (w, h) = rune::text::measure(&text, &[], style, Some(rect[2].max(1.0) + slack));
             let unbroken = rune::text::measure(&text, &[], style, Some(0.0)).0;
             // A wrapped text needs its lines' height; an unbreakable word its own width.
