@@ -73,16 +73,17 @@ fn lang() -> &'static Lang {
     &LANGS[current()]
 }
 
-/// A message's text in the current language (the functions in [`t`] call this).
+/// A message's text in the current language (the functions in [`t`] call this). One call, not
+/// inlined: the slice's bounds checks at each of the app's call sites came to 60 KB of code.
 #[doc(hidden)]
-#[inline]
+#[inline(never)]
 pub fn text(slot: usize) -> &'static str {
     lang().slot(slot)
 }
 
 /// The plural form for `n` of the message whose forms start at `base`.
 #[doc(hidden)]
-#[inline]
+#[inline(never)]
 pub fn plural(base: usize, n: u64) -> &'static str {
     lang().plural(base, n)
 }
