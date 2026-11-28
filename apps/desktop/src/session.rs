@@ -118,10 +118,10 @@ pub fn load(state_dir: &Path) -> Option<Session> {
 
 /// Write atomically (temp file and rename). Call off the UI thread, or at quit.
 pub fn save(state_dir: &Path, s: &Session) -> std::io::Result<()> {
-    std::fs::create_dir_all(state_dir)?;
-    let tmp = state_dir.join("session.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?)?;
-    std::fs::rename(tmp, file(state_dir))
+    // A temporary file under a random name, created new: never one a fixed name lets someone
+    // plant ahead (a symlink there would be written through), nor one two instances share.
+    reader_core::private::dir(state_dir)?;
+    reader_core::private::write(&file(state_dir), &serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?)
 }
 
 pub fn save_or_log(state_dir: &Path, s: &Session) {
@@ -133,6 +133,27 @@ pub fn save_or_log(state_dir: &Path, s: &Session) {
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    /// A symlink planted where a fixed temporary name would go is never written through, and the
+    /// session still saves (and saves again over itself).
+    #[cfg(unix)]
+    #[test]
+    fn saving_never_writes_through_a_planted_link() {
+        let dir = std::env::temp_dir().join(format!("reader-session-{}", std::process::id()));
+        let state = dir.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let victim = dir.join("victim");
+        std::fs::write(&victim, b"keep").unwrap();
+        std::os::unix::fs::symlink(&victim, state.join("session.json.tmp")).unwrap();
+        let s = Session { version: VERSION, ..Default::default() };
+        save(&state, &s).unwrap();
+        save(&state, &s).unwrap();
+        let victim_after = std::fs::read(&victim).unwrap();
+        let back = load(&state);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(victim_after, b"keep", "the link's target was overwritten");
+        assert_eq!(back, Some(s));
+    }
 
     #[test]
     fn pages_per_row_and_the_spread_options_come_back_and_single_saves_as_before() {
