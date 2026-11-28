@@ -141,6 +141,37 @@ impl Inspector {
         self.pdf.pages().len()
     }
 
+    /// What [`reader_core::compare`] compares beyond the pages' content: form values by full
+    /// name, and with `annotations` the annotations that aren't widgets or popups.
+    pub fn compare_data(&self, annotations: bool) -> reader_core::compare::Data {
+        use reader_core::compare::{Annotation as Note, Data, FormValue};
+        let rect = |r: [f32; 4]| reader_core::Rect::new(r[0], r[1], r[2], r[3]);
+        let value = |v: &Option<serde_json::Value>| match v {
+            None => String::new(),
+            Some(serde_json::Value::String(s)) => s.clone(),
+            Some(serde_json::Value::Array(a)) => a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).collect::<Vec<_>>().join(", "),
+            Some(v) => v.to_string(),
+        };
+        let forms = self
+            .form()
+            .fields
+            .iter()
+            .filter(|f| f.kind != "signature")
+            .map(|f| FormValue { name: f.name.clone(), value: value(&f.value), widgets: f.widgets.iter().filter_map(|w| Some((w.page? - 1, rect(w.rect)))).collect() })
+            .collect();
+        let mut notes = Vec::new();
+        if annotations {
+            for p in 0..self.page_count() {
+                for n in self.annotations(p).unwrap_or_default() {
+                    if n.subtype != "Widget" && n.subtype != "Popup" {
+                        notes.push(Note { page: p, subtype: n.subtype, rect: rect(n.rect), contents: n.contents.unwrap_or_default() });
+                    }
+                }
+            }
+        }
+        Data { forms, annotations: notes }
+    }
+
     pub(crate) fn page(&self, i: usize) -> Result<&Page<'_>> {
         self.pdf.pages().get(i).ok_or_else(|| Error::page(i, self.page_count()))
     }

@@ -95,13 +95,15 @@ pub fn schema_of(name: &str) -> Option<Schema> {
         "error" => schema_for!(ErrorSchema),
         "batch" => schema_for!(crate::batch::BatchResult),
         "commands" => schema_for!(CommandsDoc),
-        _ => return extra_schema(short),
+        _ => return extra_schema(short, name.split('/').nth(1)),
     })
 }
 
-fn extra_schema(short: &str) -> Option<Schema> {
+fn extra_schema(short: &str, version: Option<&str>) -> Option<Schema> {
     Some(match short {
-        "diff" => schema_for!(cmd::diff::DiffDoc),
+        // `diff --json` prints `reader.diff/2`; `--schema 1` the visual diff.
+        "diff" if version == Some("1") => schema_for!(cmd::diff::DiffDoc),
+        "diff" => schema_for!(cmd::diff::ChangesDoc),
         "textdiff" => schema_for!(cmd::diff::TextdiffDoc),
         "metadata" => schema_for!(cmd::edit::MetadataDoc),
         "bookmarks" => schema_for!(cmd::outline::BookmarksDoc),

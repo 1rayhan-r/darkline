@@ -3495,11 +3495,13 @@ dependencies = [
  "pdfium-render",
  "pic-scale",
  "reader-ocr",
+ "reader-ops",
  "regex",
  "rustc-hash 2.1.3",
  "self_cell",
  "serde",
  "serde_json",
+ "similar",
  "unicode-normalization",
  "vello_cpu",
 ]

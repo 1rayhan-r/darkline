@@ -10,6 +10,7 @@
 //! Coordinates are in page space: points, origin top-left of the displayed page, y down.
 
 pub mod backend;
+pub mod compare;
 pub mod display;
 pub mod document;
 pub mod error;
