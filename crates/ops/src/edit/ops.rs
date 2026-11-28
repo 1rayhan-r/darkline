@@ -33,7 +33,17 @@ pub enum Op {
     /// Draw text on pages.
     Stamp { items: Vec<(usize, String)>, spec: StampSpec },
     /// Remove what is under areas (see [`super::redact`]).
-    Redact { areas: Vec<(usize, Vec<[f64; 4]>)>, images: Vec<super::RedactImage>, fill: Option<[f64; 3]> },
+    Redact {
+        areas: Vec<(usize, Vec<[f64; 4]>)>,
+        images: Vec<super::RedactImage>,
+        fill: Option<[f64; 3]>,
+        /// The text removed: form values, alternate texts (and, when `remove_hidden`, outline titles
+        /// and metadata) holding it go too.
+        #[serde(default)]
+        terms: Vec<String>,
+        #[serde(default)]
+        remove_hidden: bool,
+    },
     /// Replace the page list: pages of any source, in any order, repeated or rotated.
     SetPages { picks: Vec<Pick>, options: AssembleOptions },
     /// Replace image objects (recompression).
@@ -110,7 +120,7 @@ impl Op {
             Op::Resize { pages, size, fit } => super::crop::resize(d, pages, *size, *fit).map(|_| OpResult::None),
             Op::SetMetadata { changes, clear, strip_xmp } => super::pages::set_metadata(d, changes, *clear, *strip_xmp).map(|_| OpResult::None),
             Op::Stamp { items, spec } => super::stamp::stamp(d, items, spec).map(OpResult::Boxes),
-            Op::Redact { areas, images, fill } => super::redact::redact(d, areas, images, *fill).map(OpResult::Redacted),
+            Op::Redact { areas, images, fill, terms, remove_hidden } => super::redact::redact(d, areas, images, *fill, terms, *remove_hidden).map(OpResult::Redacted),
             Op::SetPages { picks, options } => {
                 if picks.is_empty() {
                     return Err(reader_core::Error::new(reader_core::ErrorKind::InvalidArgument, "no pages selected"));

@@ -34,6 +34,10 @@ pub struct RedactArgs {
     /// Write the result even when re-extraction still finds text in an area.
     #[arg(long)]
     pub allow_incomplete: bool,
+    /// Also take the redacted text out of bookmark titles, the document's properties and its XMP
+    /// metadata (without it, they're listed as warnings).
+    #[arg(long)]
+    pub remove_hidden: bool,
     #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
     pub password: Option<String>,
     #[command(flatten)]
@@ -94,6 +98,9 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         }
     }
     let areas: Vec<(usize, Vec<[f64; 4]>)> = areas.into_iter().collect();
+    // The text taken away, to find it in form values, alternate texts, bookmarks and metadata.
+    let mut terms = edit::redact::text_under(doc, &areas).map_err(Fail::from)?;
+    terms.extend(a.text.iter().cloned());
     let mut doc = open(&input, a.password.as_deref())?;
     let fill = if a.fill.eq_ignore_ascii_case("none") {
         None
@@ -103,7 +110,7 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     };
     // Images drawn under an area: their pixels get painted over.
     let images = edit::redact::images_under(&doc, &areas).map_err(Fail::from)?;
-    let rep = match doc.apply(edit::Op::Redact { areas: areas.clone(), images, fill }).map_err(Fail::from)? {
+    let rep = match doc.apply(edit::Op::Redact { areas: areas.clone(), images, fill, terms, remove_hidden: a.remove_hidden }).map_err(Fail::from)? {
         edit::OpResult::Redacted(r) => r,
         _ => Default::default(),
     };
@@ -163,7 +170,14 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
         "removed": rep,
         "verification": {"verified": verified, "characters_left_in_areas": leftover, "matches_left": remaining},
     });
-    wr.warnings.push("redact is experimental: check the result before sharing it; vector graphics under the boxes are covered, not removed".into());
+    wr.warnings.push("redact is experimental: check the result before sharing it".into());
+    for h in rep.hidden.iter().filter(|h| !h.removed) {
+        wr.warnings.push(match h.place.as_str() {
+            "outline" => format!("the bookmark {:?} holds redacted text (--remove-hidden takes it out)", h.name),
+            "info" => format!("the document property {} holds redacted text (--remove-hidden removes it)", h.name),
+            _ => "the XMP metadata holds redacted text (--remove-hidden removes it)".to_string(),
+        });
+    }
     if !verified {
         wr.warnings.push(format!("{leftover} characters remain in the areas and {remaining} matches remain"));
     }
