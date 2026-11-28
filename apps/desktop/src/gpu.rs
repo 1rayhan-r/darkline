@@ -861,6 +861,9 @@ mod imp {
             None
         }
         pub fn wait_idle(&self, _timeout: std::time::Duration) {}
+        pub fn on_gpu(&self) -> bool {
+            false
+        }
     }
 
     pub fn effect(_doc: u64, _page: usize) -> El {

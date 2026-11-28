@@ -66,6 +66,10 @@ build() {
 # Linked against, then dropped as unused (--as-needed): Rune loads libxkbcommon at run time.
 build "$builder" 'dnf install -y -q libxkbcommon-devel' \
   build --locked --profile "$PROFILE" -p reader-desktop -p "reader-cli" --target-dir target/linux/gnu
+# The app without its optional GPU renderer still builds: nothing else compiles that feature
+# set (the stubs in apps/desktop/src/gpu.rs fall behind otherwise).
+build "$builder" 'dnf install -y -q libxkbcommon-devel' \
+  check --locked -p reader-desktop --no-default-features --target-dir target/linux/gnu
 # C code (blake3) for the musl target goes through musl-gcc.
 build "$musl_builder" 'apt-get update -qq && apt-get install -y -qq gcc musl-tools > /dev/null' \
   build --locked --profile "$PROFILE" -p reader-cli --target "$musl" --target-dir target/linux/musl
