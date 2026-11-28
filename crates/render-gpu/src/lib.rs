@@ -252,9 +252,12 @@ pub struct Renderer {
 
 use vello::BumpAllocators;
 
-/// Where the work buffers start and the floor they shrink back to: about 20 MB, an eighth of
+/// Where the work buffers start: about 20 MB, an eighth of
 /// vello's hand-picked 161 MB, enough for text pages; maps grow them (to 160-300 MB).
 const DEFAULT_SIZES: BumpAllocators = BumpAllocators { failed: 0, binning: 1 << 16, ptcl: 1 << 21, tile: 1 << 18, seg_counts: 1 << 18, segments: 1 << 18, blend: 0, lines: 1 << 18 };
+/// What a settled view's buffers trim back to: an eighth of the start, about 3 MB. A text page
+/// uses about that; a heavier one grows them back (`presize`, or a retry).
+const FLOOR: BumpAllocators = BumpAllocators { failed: 0, binning: 1 << 13, ptcl: 1 << 18, tile: 1 << 15, seg_counts: 1 << 15, segments: 1 << 15, blend: 0, lines: 1 << 15 };
 /// Words of command list vello reserves per tile (`PTCL_INITIAL_ALLOC` in its shaders).
 const PTCL_INITIAL_ALLOC: u64 = 64;
 /// Retries of a frame that ran out of room, when the caller waits for the result.
@@ -337,18 +340,18 @@ impl Renderer {
             for (peak, used) in [(&mut p.lines, used.lines), (&mut p.binning, used.binning), (&mut p.tile, used.tile), (&mut p.seg_counts, used.seg_counts), (&mut p.segments, used.segments), (&mut p.ptcl, used.ptcl)] {
                 *peak = (*peak).max(used);
             }
-            let roomy = pairs.iter().any(|(size, used)| (*used as u64) * 2 < **size as u64 && **size > DEFAULT_SIZES.lines.min(DEFAULT_SIZES.ptcl));
+            let roomy = pairs.iter().any(|(size, used)| (*used as u64) * 2 < **size as u64 && **size > FLOOR.lines.min(FLOOR.ptcl));
             self.quiet_frames = if roomy { self.quiet_frames + 1 } else { 0 };
             if self.quiet_frames >= 60 {
                 let p = self.peak;
                 let s = &mut self.sizes;
                 for (size, peak, floor) in [
-                    (&mut s.lines, p.lines, DEFAULT_SIZES.lines),
-                    (&mut s.binning, p.binning, DEFAULT_SIZES.binning),
-                    (&mut s.tile, p.tile, DEFAULT_SIZES.tile),
-                    (&mut s.seg_counts, p.seg_counts, DEFAULT_SIZES.seg_counts),
-                    (&mut s.segments, p.segments, DEFAULT_SIZES.segments),
-                    (&mut s.ptcl, p.ptcl, DEFAULT_SIZES.ptcl),
+                    (&mut s.lines, p.lines, FLOOR.lines),
+                    (&mut s.binning, p.binning, FLOOR.binning),
+                    (&mut s.tile, p.tile, FLOOR.tile),
+                    (&mut s.seg_counts, p.seg_counts, FLOOR.seg_counts),
+                    (&mut s.segments, p.segments, FLOOR.segments),
+                    (&mut s.ptcl, p.ptcl, FLOOR.ptcl),
                 ] {
                     *size = ((peak as u64 * 2) as u32).max(floor).min(*size);
                 }
@@ -382,17 +385,17 @@ impl Renderer {
         let s = &mut self.sizes;
         let before = *s;
         for (size, used, floor) in [
-            (&mut s.lines, used.lines, DEFAULT_SIZES.lines),
-            (&mut s.binning, used.binning, DEFAULT_SIZES.binning),
-            (&mut s.tile, used.tile, DEFAULT_SIZES.tile),
-            (&mut s.seg_counts, used.seg_counts, DEFAULT_SIZES.seg_counts),
-            (&mut s.segments, used.segments, DEFAULT_SIZES.segments),
-            (&mut s.ptcl, used.ptcl, DEFAULT_SIZES.ptcl),
+            (&mut s.lines, used.lines, FLOOR.lines),
+            (&mut s.binning, used.binning, FLOOR.binning),
+            (&mut s.tile, used.tile, FLOOR.tile),
+            (&mut s.seg_counts, used.seg_counts, FLOOR.seg_counts),
+            (&mut s.segments, used.segments, FLOOR.segments),
+            (&mut s.ptcl, used.ptcl, FLOOR.ptcl),
         ] {
             *size = ((used as u64 * 2) as u32).max(floor).min(*size);
         }
         // ptcl overflows leave the fine stage reading partial command lists: keep it roomy.
-        s.ptcl = ((used.ptcl as u64 * 3) as u32).max(DEFAULT_SIZES.ptcl).min(before.ptcl).max(s.ptcl);
+        s.ptcl = ((used.ptcl as u64 * 3) as u32).max(FLOOR.ptcl).min(before.ptcl).max(s.ptcl);
         s.segments = s.segments.max(s.seg_counts);
         let k = |b: &BumpAllocators| [b.lines, b.binning, b.tile, b.seg_counts, b.segments, b.ptcl];
         if k(&self.sizes) != k(&before) {
@@ -471,6 +474,11 @@ impl Renderer {
         self.vello
             .render_to_texture_sized(&gpu.device, &gpu.queue, &self.frame, target, &params, &sizes)
             .map_err(|e| Error::new(ErrorKind::Render, format!("GPU render: {e}")))
+    }
+
+    /// Give back the work buffers; the next render allocates them again.
+    pub fn free_work(&mut self) {
+        self.vello.free_pooled_buffers();
     }
 
     /// [`Renderer::render`], then wait for the GPU and draw again (with larger work

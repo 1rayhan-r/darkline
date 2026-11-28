@@ -212,10 +212,11 @@ pub(crate) fn forget_lists(doc: u64) {
     }
 }
 
-/// Forget the lists CPU tiles recorded (bitmap glyphs) for `pages` of `doc`.
-pub(crate) fn forget_tile_lists(doc: u64, pages: std::ops::Range<usize>) {
+/// Forget the lists of `pages` of `doc` with glyphs as outlines (`vector`, a GPU scene's) or
+/// as bitmaps (CPU tiles').
+pub(crate) fn forget_page_lists(doc: u64, pages: std::ops::Range<usize>, vector: bool) {
     let mut l = lists().lock().unwrap();
-    let keys: Vec<ListKey> = l.map.keys().filter(|k| k.doc == doc && !k.vector && pages.contains(&k.page)).copied().collect();
+    let keys: Vec<ListKey> = l.map.keys().filter(|k| k.doc == doc && k.vector == vector && pages.contains(&k.page)).copied().collect();
     for k in keys {
         if let Some(e) = l.map.remove(&k) {
             l.bytes -= e.bytes;
