@@ -429,3 +429,23 @@ fn glyph_num_string(s: &str) -> Option<u32> {
 
     s[1..].parse::<u32>().ok()
 }
+
+#[cfg(test)]
+mod differences_tests {
+    use super::read_encoding;
+    use hayro_syntax::object::{Dict, FromBytes};
+
+    // Each name after a code takes the next one: counting on from `i64::MAX` overflowed (found by
+    // fuzzing).
+    #[test]
+    #[ignore = "fails on main (debug): attempt to add with overflow (true_type.rs:406)"]
+    fn differences_from_the_largest_code() {
+        let dict = Dict::from_bytes(
+            b"<< /Encoding << /Differences [9223372036854775807 /A /B 65 /C] >> >>",
+        )
+        .unwrap();
+        let (_, map) = read_encoding(&dict);
+        assert_eq!(map.get(&65).map(String::as_str), Some("C"));
+        assert_eq!(map.len(), 1);
+    }
+}
