@@ -85,6 +85,8 @@ pub fn recompress_images(insp: &Inspector, bytes: &Bytes, doc: &mut EditDoc, max
     let skip = Mutex::new(infos.keys().filter(|id| !wanted.contains(*id)).cloned().collect::<HashSet<_>>());
     // Images decoded from what may be an encrypted document: a new 0600 file under a random name.
     let (spill_path, spill) = reader_core::private::create_in(&std::env::temp_dir(), &format!("reader-images-{}-", std::process::id()), ".bin").map_err(io)?;
+    #[cfg(test)]
+    tests::spilled(&spill);
     let mut spill = std::io::BufWriter::new(spill);
     let _cleanup = Cleanup(spill_path.clone());
     let mut placed: Vec<(Ref, u32, u32, bool, u64, usize, i64)> = Vec::new();
@@ -146,3 +148,73 @@ impl Drop for Cleanup {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// The permissions of each spill file made on this thread, read from its handle as it's made.
+        static SPILLED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn spilled(f: &std::fs::File) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = f.metadata().map(|m| m.permissions().mode() & 0o777).unwrap_or(0o777);
+            SPILLED.with(|s| s.borrow_mut().push(mode));
+        }
+        #[cfg(not(unix))]
+        let _ = f;
+    }
+
+    /// One page with a `side` x `side` RGB image, unfiltered, drawn 100 pt wide (so far above 72 dpi).
+    fn image_pdf(side: u32) -> Vec<u8> {
+        let px: Vec<u8> = (0..side * side * 3).map(|i| (i % 251) as u8).collect();
+        let mut image = format!("<< /Type /XObject /Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >>\nstream\n", px.len()).into_bytes();
+        image.extend_from_slice(&px);
+        image.extend_from_slice(b"\nendstream");
+        let content = b"q 100 0 0 100 50 50 cm /Im1 Do Q";
+        let objs: [Vec<u8>; 5] = [
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 300] >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>".to_vec(),
+            [format!("<< /Length {} >>\nstream\n", content.len()).as_bytes(), content, b"\nendstream"].concat(),
+            image,
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+            out.extend_from_slice(o);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let x = out.len();
+        out.extend_from_slice(b"xref\n0 6\n0000000000 65535 f\r\n");
+        for o in offs {
+            out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        out
+    }
+
+    /// H-6 (security audit): recompressing images spills the encoded images (decoded from what
+    /// may be an encrypted document) to a temporary file that is this user's only from the moment
+    /// it's made. Read from the file's handle as it's made, not by watching the temporary folder:
+    /// a watcher misses a short-lived file in a crowded folder.
+    #[cfg(unix)]
+    #[test]
+    fn the_image_spill_file_is_never_readable_by_others() {
+        let bytes = Arc::new(Bytes::Owned(image_pdf(1600)));
+        let insp = Inspector::open(bytes.clone(), None).unwrap();
+        let mut doc = crate::edit::open(bytes.clone(), None, None).unwrap();
+        SPILLED.with(|s| s.borrow_mut().clear());
+        let (n, _) = recompress_images(&insp, &bytes, &mut doc, 72.0, 70, 1).unwrap();
+        assert_eq!(n, 1, "the image was recompressed");
+        let modes = SPILLED.with(|s| s.borrow().clone());
+        assert_eq!(modes.len(), 1, "one spill file");
+        assert_eq!(modes[0], 0o600, "the spill file was readable by others: mode {:o}", modes[0]);
+    }
+}

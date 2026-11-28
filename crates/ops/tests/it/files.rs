@@ -1,12 +1,11 @@
-//! Files on disk ((security audit) H-6, M-3, L-5): temporary files are never reached
+//! Files on disk (security audit H-6, M-3, L-5): temporary files are never reached
 //! through a symlink planted at their path, replacing a file never takes a symlink target's
-//! permissions, image spill files are this user's only, journals never hold an encrypted
+//! permissions (the image spill file's are checked in edit::compress), journals never hold an encrypted
 //! document's edits or a pending redaction's pixels, and a file cut short underneath doesn't
 //! crash the process.
 
 use reader_ops::Bytes;
 use reader_ops::edit::{self, EncryptOptions, Method, Op, SaveMode, SaveOptions, journal};
-use reader_ops::inspect::Inspector;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -134,44 +133,6 @@ fn replacing_a_symlink_never_takes_its_targets_permissions() {
     assert_eq!(m.permissions().mode() & 0o777, 0o600, "took the symlink target's permissions");
     assert_eq!(std::fs::read(&victim).unwrap(), b"the victim's file");
     let _ = std::fs::remove_dir_all(&d);
-}
-
-/// H-6: recompressing images spills the encoded images (decoded from what may be an encrypted
-/// document) to a temporary file: this user's only, the whole time it exists.
-#[cfg(unix)]
-#[test]
-fn the_image_spill_file_is_never_readable_by_others() {
-    use std::os::unix::fs::PermissionsExt;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    let side = 1600u32;
-    let px: Vec<u8> = (0..side * side * 3).map(|i| (i % 251) as u8).collect();
-    let bytes = Arc::new(Bytes::Owned(image_pdf(side, &px)));
-    let insp = Inspector::open(bytes.clone(), None).unwrap();
-    let mut doc = edit::open(bytes.clone(), None, None).unwrap();
-    let prefix = format!("reader-images-{}-", std::process::id());
-    let done = Arc::new(AtomicBool::new(false));
-    let watch = {
-        let (done, prefix) = (done.clone(), prefix.clone());
-        std::thread::spawn(move || {
-            let mut seen = Vec::new();
-            while !done.load(Ordering::Acquire) {
-                for e in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
-                    if e.file_name().to_string_lossy().starts_with(&prefix)
-                        && let Ok(m) = std::fs::symlink_metadata(e.path())
-                    {
-                        seen.push(m.permissions().mode() & 0o777);
-                    }
-                }
-            }
-            seen
-        })
-    };
-    let (n, _) = edit::compress::recompress_images(&insp, &bytes, &mut doc, 72.0, 70, 1).unwrap();
-    done.store(true, Ordering::Release);
-    let seen = watch.join().unwrap();
-    assert_eq!(n, 1, "the image was recompressed");
-    assert!(!seen.is_empty(), "the spill file wasn't seen");
-    assert!(seen.iter().all(|m| m & 0o077 == 0), "the spill file was readable by others: mode {:o}", seen.iter().find(|m| *m & 0o077 != 0).unwrap());
 }
 
 /// M-3: an encrypted file whose cross-reference table is damaged is read repaired, and its
