@@ -4,12 +4,14 @@
 # release signs nothing on Windows yet). Installs the pinned Inno Setup when ISCC is missing.
 # scripts/release-windows.sh runs it:
 #
-#   scripts/build-windows-installer.ps1 -App <lower>-desktop.exe -Cli <cli>.exe -Version 0.1.0 `
+#   scripts/build-windows-installer.ps1 -App <lower>-desktop.exe -Cli <cli>.exe -Dxc dxcompiler.dll -Version 0.1.0 `
 #     -Arch x64 -Name <Name> -Id <BUNDLE_ID> -CliName <cli> -OutDir dist
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$App,
     [Parameter(Mandatory)] [string]$Cli,
+    # DXC, beside the app (its DX12 shader compiler).
+    [Parameter(Mandatory)] [string]$Dxc,
     [Parameter(Mandatory)] [string]$Version,
     [Parameter(Mandatory)] [ValidateSet('x64', 'arm64')] [string]$Arch,
     [Parameter(Mandatory)] [string]$Name,
@@ -23,6 +25,7 @@ $InnoVersion = '6.7.1'
 if ($Version -notmatch '^(\d+\.\d+\.\d+(-beta\.\d+)?|0\.0\.0-dev-\d+(\.\d+)?)$') { throw "Expected a release version, not $Version." }
 $App = (Resolve-Path $App).Path
 $Cli = (Resolve-Path $Cli).Path
+$Dxc = (Resolve-Path $Dxc).Path
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 $issFile = Join-Path (Split-Path -Parent $PSScriptRoot) 'packaging\windows\setup.iss'
@@ -53,7 +56,7 @@ if (-not $iscc) {
 
 $appExe = Split-Path -Leaf $App
 $arguments = @('/Qp', "/DAppVersion=$Version", "/DArch=$Arch", "/DAppName=$Name", "/DBundleId=$Id",
-    "/DCliName=$CliName", "/DAppFile=$App", "/DAppExe=$appExe", "/DCliFile=$Cli", "/DOutputDir=$OutDir", $issFile)
+    "/DCliName=$CliName", "/DAppFile=$App", "/DAppExe=$appExe", "/DCliFile=$Cli", "/DDxcFile=$Dxc", "/DOutputDir=$OutDir", $issFile)
 & $iscc @arguments
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
 $installer = Join-Path $OutDir "$CliName-setup-$Version-windows-$Arch.exe"

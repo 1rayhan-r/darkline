@@ -2,7 +2,7 @@
 # Builds the Windows release for READER_WINDOWS_ARCH (x86_64, the default, or aarch64) from Git
 # Bash on Windows, as the Release workflow's build-windows jobs publish it,
 # into dist/ or <out>:
-#   <cli>-<v>-windows-<x64|arm64>.zip         <cli>.exe and <lower>-desktop.exe, to run unpacked
+#   <cli>-<v>-windows-<x64|arm64>.zip         <cli>.exe, <lower>-desktop.exe and dxcompiler.dll, to run unpacked
 #   <cli>-setup-<v>-windows-<x64|arm64>.exe   the per-user installer (packaging/windows/setup.iss)
 #   install.sh, SHA256SUMS                    the install script (macOS, Linux) and the checksums
 # Unsigned: Hex Authenticode-signs its executables and installers through Azure Artifact
@@ -44,6 +44,16 @@ cp "$bin/$CLI.exe" "$stage/$CLI.exe"
 for exe in "$stage/$APP.exe" "$stage/$CLI.exe"; do
   [ "$(head -c 2 "$exe")" = MZ ] || { echo "$exe is not a Windows executable." >&2; exit 1; }
 done
+# DX12 compiles the app's shaders with DXC when dxcompiler.dll sits beside it (Rune's
+# Gpu::dx12_compiler; FXC otherwise, slower and wrong on some GPUs): the Windows SDK's, or
+# READER_DXC's, signed by Microsoft. The CLI draws nothing on the GPU.
+dxc=${READER_DXC:-"/c/Program Files (x86)/Windows Kits/10/Redist/D3D/$label/dxcompiler.dll"}
+[ -f "$dxc" ] || { echo "No dxcompiler.dll at $dxc (the Windows SDK's; READER_DXC names another)." >&2; exit 1; }
+signer=$(powershell.exe -NoProfile -Command "\$s = Get-AuthenticodeSignature '$(cygpath -w "$dxc")'; if (\$s.Status -eq 'Valid') { \$s.SignerCertificate.Subject }" | tr -d '\r')
+case "$signer" in
+  *"O=Microsoft Corporation"*) cp "$dxc" "$stage/dxcompiler.dll" ;;
+  *) echo "$dxc isn't validly signed by Microsoft." >&2; exit 1 ;;
+esac
 # An executable for the other architecture cannot run here.
 if [ "$(uname -m)" = "$arch" ] || { [ "$arch" = aarch64 ] && [ "$(uname -m)" = arm64 ]; }; then
   "$stage/$CLI.exe" --version | tr -d '\r' | grep -qxF "$CLI $v" || { echo "$CLI.exe is not version $v." >&2; exit 1; }
@@ -51,7 +61,7 @@ fi
 
 powershell.exe -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$stage")\\*' -DestinationPath '$(cygpath -w "$zip")'"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/scripts/build-windows-installer.ps1")" \
-  -App "$(cygpath -w "$stage/$APP.exe")" -Cli "$(cygpath -w "$stage/$CLI.exe")" -Version "$v" -Arch "$label" \
+  -App "$(cygpath -w "$stage/$APP.exe")" -Cli "$(cygpath -w "$stage/$CLI.exe")" -Dxc "$(cygpath -w "$stage/dxcompiler.dll")" -Version "$v" -Arch "$label" \
   -Name "$NAME" -Id "$ID" -CliName "$CLI" -OutDir "$(cygpath -w "$out")" >&2
 [ -f "$setup" ] || { echo "The installer build made no $setup." >&2; exit 1; }
 

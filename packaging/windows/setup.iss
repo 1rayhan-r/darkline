@@ -2,6 +2,7 @@
 ; administrator, nothing outside the user's profile, and an Apps & Features entry to uninstall it.
 ;
 ;   %APPDATA%\<lower>\<lower>-desktop.exe   the app
+;   %APPDATA%\<lower>\dxcompiler.dll        its DX12 shader compiler (DXC)
 ;   %APPDATA%\<lower>\bin\<cli>.exe          the CLI, with bin on the user's PATH
 ;   Start Menu\Programs\<Name>.lnk
 ;   HKCU\Software\Classes                    "Open with" for PDF files
@@ -12,13 +13,17 @@
 ; Compile with scripts/build-windows-installer.ps1, which passes the names from
 ; apps/desktop/src/brand.rs and apps/cli/Cargo.toml:
 ;   /DAppVersion=0.1.0 /DArch=x64|arm64 /DAppName=<Name> /DBundleId=<BUNDLE_ID> /DCliName=<cli>
-;   /DAppFile=<app exe> /DAppExe=<its file name> /DCliFile=<cli exe> /DOutputDir=<dir>
+;   /DAppFile=<app exe> /DAppExe=<its file name> /DCliFile=<cli exe> /DDxcFile=<dxcompiler.dll>
+;   /DOutputDir=<dir>
 
 #ifndef AppVersion
   #error Pass /DAppVersion=<version>
 #endif
 #ifndef AppName
   #error Pass /DAppName, /DBundleId, /DCliName, /DAppFile, /DAppExe and /DCliFile
+#endif
+#ifndef DxcFile
+  #error Pass /DDxcFile=<dxcompiler.dll>
 #endif
 #ifndef OutputDir
   #define OutputDir "."
@@ -65,6 +70,8 @@ MinVersion=10.0
 [Files]
 Source: "{#AppFile}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
 Source: "{#CliFile}"; DestDir: "{app}\bin"; DestName: "{#CliName}.exe"; Flags: ignoreversion
+; DX12's shader compiler, loaded from beside the app only (Rune's Gpu::dx12_compiler).
+Source: "{#DxcFile}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
