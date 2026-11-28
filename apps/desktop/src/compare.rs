@@ -582,6 +582,8 @@ pub fn follow(s: &mut App) -> Option<bool> {
     let gliding = s.compare.as_ref().is_some_and(|c| c.glide.is_some_and(|(side, _)| side == 1 - lead)) && (target - now).abs() > (2.0 * step).max(24.0 / v.layout.zoom.max(1e-4));
     if let Some(c) = &mut s.compare {
         c.last_lead = Some((lead, g));
+        // The pane that was gliding leads now: it stops.
+        c.glide = c.glide.filter(|(side, _)| *side != lead);
         if !far {
             c.glide = c.glide.filter(|_| gliding);
         }
@@ -662,13 +664,6 @@ fn wake(s: &App) {
 fn glide(s: &mut App, tx: &mut Tx) -> bool {
     let Some((side, target)) = s.compare.as_ref().and_then(|c| c.glide) else { return false };
     let focused = s.split.as_ref().is_some_and(|sp| sp.focus == side);
-    // The pane gliding became the one led by the reader: it stops.
-    if focused {
-        if let Some(c) = &mut s.compare {
-            c.glide = None;
-        }
-        return false;
-    }
     let vh = |v: &View| if focused { s.viewport[1] } else { v.viewport[1] };
     let Some(now) = s.compare.as_ref().and_then(|c| c.map.as_ref()).and_then(|m| side_view(s, side).map(|v| view_g(m, side, v, v.scroll[1] + vh(v) * 0.5))) else { return false };
     let zoom = side_view(s, side).map_or(1.0, |v| v.layout.zoom);

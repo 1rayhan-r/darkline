@@ -6,7 +6,7 @@
 # first (`at X Y click`), or keys reach nothing.
 #   mouse.py SCALE at X Y | click | dbl | right | middle | back | forward | down | up | drag DX DY | wheel N | hwheel N
 #                  | shiftwheel N | altwheel N | type TEXT | key NAME | shift NAME | ctrl NAME | alt NAME | super NAME
-#                  | chord MODS NAME (MODS like shift+alt) | sleep S ...
+#                  | chord MODS NAME (MODS like shift+alt) | rel DX DY (from where it is) | sleep S ...
 # `type` holds Shift for capitals and the shifted symbols of a US layout; `key` takes the names in
 # NAMED (Tab, BackSpace, Return, arrows...) or one character. `shift Tab` is Shift+Tab.
 import os, sys
@@ -37,7 +37,7 @@ LEFT, RIGHT, MIDDLE, BACK, FORWARD = 0x110, 0x111, 0x112, 0x113, 0x114
 NAMED = {
     "Up": 0xff52, "Down": 0xff54, "Left": 0xff51, "Right": 0xff53, "Home": 0xff50, "End": 0xff57,
     "PageUp": 0xff55, "PageDown": 0xff56, "Return": 0xff0d, "Enter": 0xff0d, "Escape": 0xff1b,
-    "Tab": 0xff09, "BackSpace": 0xff08, "Delete": 0xffff, "space": 0x20, "F11": 0xffc8,
+    "Tab": 0xff09, "BackSpace": 0xff08, "Delete": 0xffff, "space": 0x20, "F7": 0xffc4, "F11": 0xffc8,
 }
 SHIFT, CTRL, ALT, SUPER = 0xffe1, 0xffe3, 0xffe9, 0xffeb
 # Characters a US layout types with Shift.
@@ -65,6 +65,11 @@ while args:
         time.sleep(0.1)
         for _ in range(20): rel(x / 20, y / 20); time.sleep(0.01)
         time.sleep(0.25)
+    elif op == "rel":
+        # Relative to where the pointer is, without parking it (a menu stays open).
+        dx, dy = float(args.pop(0)) / scale, float(args.pop(0)) / scale
+        for _ in range(10): rel(dx / 10, dy / 10); time.sleep(0.01)
+        time.sleep(0.2)
     elif op == "click":
         button(LEFT, True); time.sleep(0.05); button(LEFT, False); time.sleep(0.2)
     elif op == "dbl":
