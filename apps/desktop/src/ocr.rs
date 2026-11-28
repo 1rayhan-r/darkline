@@ -115,6 +115,22 @@ impl Ocr {
     }
 
     /// Work queued or running (headless snapshots wait for it).
+    /// Its document closed: its queued pages go, its running ones stop, and its pages are
+    /// forgotten. (Only the view on screen cancelled work, so a closed tab's recognition kept
+    /// running and starting pages: PP-OCR, 1.8 GB, on the Codex Gigas after its tab closed.)
+    pub fn forget(&mut self, doc: u64) {
+        let mut sh = self.shared.0.lock().unwrap();
+        sh.queue.retain(|(d, _)| d.id() != doc);
+        sh.wanted.retain(|k| k.0 != doc);
+        for (k, c) in &sh.running {
+            if k.0 == doc {
+                c.cancel();
+            }
+        }
+        drop(sh);
+        self.state.retain(|k, _| k.0 != doc);
+    }
+
     pub fn busy(&self) -> bool {
         let s = self.shared.0.lock().unwrap();
         !s.queue.is_empty() || !s.running.is_empty()
