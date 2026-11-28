@@ -225,6 +225,18 @@ fn strip_alt(d: &mut Dict) -> usize {
     ALT.iter().filter(|k| d.remove(k).is_some()).count()
 }
 
+/// What the gap left by removed glyphs is rounded up to, in thousandths of an em (a quarter em):
+/// the exact width of what was removed would tell what it was (Bland et al., PoPETs 2023).
+const GAP_QUANTUM: f64 = 250.0;
+
+/// A box drawn over an area, its sides rounded up to a quarter of its shorter side (from its
+/// lower-left corner), for the same reason: a box hugging a removed word has the word's width.
+fn padded_box(u: &[f64; 4]) -> [f64; 4] {
+    let (w, h) = (u[2] - u[0], u[3] - u[1]);
+    let q = (w.min(h) / 4.0).max(1.0);
+    [u[0], u[1], u[0] + (w / q - 1e-9).ceil() * q, u[1] + (h / q - 1e-9).ceil() * q]
+}
+
 fn hit(rects: &[[f64; 4]], p: Point) -> bool {
     rects.iter().any(|r| p.x >= r[0] && p.x <= r[2] && p.y >= r[1] && p.y <= r[3])
 }
@@ -397,6 +409,19 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                 let mut new_items: Vec<Obj> = Vec::new();
                 let mut removed_here = 0;
                 let mut whole = false;
+                // The shift standing for the run of glyphs being removed (with any kerning inside
+                // it), written once the run ends: rounded to a quarter em, so the text after it
+                // doesn't keep the removed glyphs' exact width.
+                let mut run: Option<f64> = None;
+                let end_run = |run: &mut Option<f64>, new_items: &mut Vec<Obj>| {
+                    if let Some(adj) = run.take() {
+                        let q = -((-adj / GAP_QUANTUM).ceil() * GAP_QUANTUM);
+                        match new_items.last_mut() {
+                            Some(Obj::Real(v)) => *v += q,
+                            _ => new_items.push(Obj::Real(q)),
+                        }
+                    }
+                };
                 for it in &items {
                     match it {
                         Obj::Str(bytes) => {
@@ -417,12 +442,15 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                                         new_items.push(Obj::Str(std::mem::take(&mut keep)));
                                     }
                                     let adj = -(w0 * gs.size + gs.tc + space) * 1000.0 / gs.size;
-                                    match new_items.last_mut() {
-                                        Some(Obj::Real(v)) => *v += adj,
-                                        _ => new_items.push(Obj::Real(adj)),
-                                    }
+                                    *run.get_or_insert(0.0) += adj;
                                     removed_here += 1;
                                 } else {
+                                    if run.is_some() {
+                                        if !keep.is_empty() {
+                                            new_items.push(Obj::Str(std::mem::take(&mut keep)));
+                                        }
+                                        end_run(&mut run, &mut new_items);
+                                    }
                                     keep.extend_from_slice(code_bytes);
                                 }
                                 tm *= Affine::translate((tx, 0.0));
@@ -434,14 +462,16 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                         other => {
                             if let Some(v) = other.as_f64() {
                                 tm *= Affine::translate((-v / 1000.0 * gs.size * gs.th, 0.0));
-                                match new_items.last_mut() {
-                                    Some(Obj::Real(x)) => *x += v,
+                                match (&mut run, new_items.last_mut()) {
+                                    (Some(r), _) => *r += v,
+                                    (None, Some(Obj::Real(x))) => *x += v,
                                     _ => new_items.push(Obj::Real(v)),
                                 }
                             }
                         }
                     }
                 }
+                end_run(&mut run, &mut new_items);
                 if whole {
                     cx.report.strings_removed_whole += 1;
                     changed = true;
@@ -658,7 +688,7 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
         }
         if let Some([r, gg, b]) = fill {
             let mut s = format!("q {} {} {} rg\n", fmt(r), fmt(gg), fmt(b));
-            for u in &user {
+            for u in user.iter().map(padded_box) {
                 s.push_str(&format!("{} {} {} {} re\n", fmt(u[0]), fmt(u[1]), fmt(u[2] - u[0]), fmt(u[3] - u[1])));
             }
             s.push_str("f Q\n");

@@ -393,7 +393,6 @@ fn content_of(bytes: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "leaks on main (H-4): the gap left is the removed text's exact width"]
 fn the_removed_words_width_isnt_kept_exactly() {
     // Two words the same length but not the same width (T is 611/1000 em in Helvetica, X 667):
     // once redacted, the files must not tell them apart.

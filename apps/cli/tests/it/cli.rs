@@ -310,11 +310,13 @@ fn redact_removes_text() {
     let t = text_of(s(&out));
     assert!(!t.contains("123-45-6789") && !t.contains("6789"), "{t}");
     assert!(t.contains("Second line") && t.contains("here"));
-    // The words after the redaction stay where they were.
+    // The words after the redaction keep their line, moved right by less than a quarter em (12 pt
+    // text): the gap is rounded so it doesn't keep the removed number's exact width.
     let before = json_lines(&["words", f, "-p", "1"]);
     let after = json_lines(&["words", s(&out), "-p", "1"]);
-    let pos = |v: &serde_json::Value| v["words"].as_array().unwrap().iter().find(|w| w["text"] == "here").unwrap()["bbox"].clone();
-    assert_eq!(pos(&before[0]), pos(&after[0]));
+    let pos = |v: &serde_json::Value| v["words"].as_array().unwrap().iter().find(|w| w["text"] == "here").unwrap()["bbox"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>();
+    let (b, a) = (pos(&before[0]), pos(&after[0]));
+    assert!(a[0] >= b[0] && a[0] - b[0] < 3.0 && (a[1] - b[1]).abs() < 0.01, "{b:?} -> {a:?}");
     qpdf_check(s(&out));
 }
 
