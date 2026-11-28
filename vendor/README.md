@@ -104,3 +104,7 @@ Fidelity fixes to the renderer (same rules as above):
   being drawn for each one, which the context kept until the page was done. A map drawn with
   33,000 16×16 inline masks in a pattern (pdf.js issue8078) took over 8 GB and was killed; now
   0.9 s and 205 MB. *Ours (upstream's `hayro` has the same code), upstream-ready.*
+- **A dash pattern whose period is under a tenth of a device pixel is stroked solid** (`path.rs`,
+  `MIN_DASH_PERIOD`): drawn as it was, a long line dashed every 0.002 pt became millions of
+  dashes (PDFium's `long_dashed_line.pdf` was killed at 8 GB) and came out half grey. *Backport of
+  upstream #1748 (fa9f1fb), as it is.*
