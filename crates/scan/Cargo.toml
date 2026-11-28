@@ -1,0 +1,55 @@
+[package]
+name = "reader-scan"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Scanners: discovery, capabilities, status and page-by-page scanning behind one backend trait (no UI)"
+
+[features]
+default = ["process"]
+serde = ["dep:serde"]
+# Pages made ready for a PDF (src/process): straightened, cropped, classed and encoded.
+process = ["dep:zune-jpeg", "dep:png", "dep:jpeg-encoder", "dep:fax", "dep:jbig2enc-rust", "dep:reader-ocr"]
+# Processed pages as reader-ops' scanned pages, for a document.
+pdf = ["process", "dep:reader-ops"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+# eSCL: capabilities and status XML; DNS-SD discovery (no async runtime; runs only while
+# discovering).
+quick-xml = "0.41"
+mdns-sd = { version = "0.22", default-features = false }
+zune-jpeg = { version = "0.5", optional = true }
+png = { version = "0.18", optional = true }
+jpeg-encoder = { version = "0.6", optional = true }
+# CCITT G4 (the version jbig2enc-rust uses).
+fax = { version = "0.3", optional = true }
+# Lossless JBIG2 (generic region), the crates.io release as published: its files are MIT and
+# Apache-2.0 (both apply), though its source has since moved into an AGPL-3.0 monorepo, so it
+# stays pinned to this release. Built without "symboldict": the lossy symbol mode isn't compiled.
+jbig2enc-rust = { version = "=0.6.2", default-features = false, features = ["encode"], optional = true }
+# The OCR blank-page check's marks (contrast against the local paper, sizes in mm).
+reader-ocr = { path = "../ocr", default-features = false, optional = true }
+reader-ops = { path = "../ops", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+# The private folder's owner check (lock::private_dir).
+libc = "0.2"
+
+# SANE, loaded at run time (src/sane.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8"
+
+[[example]]
+name = "measure"
+required-features = ["pdf"]
+
+[dev-dependencies]
+jpeg-encoder = "0.6"
+reader-ops = { path = "../ops" }
+reader-core = { path = "../core" }
+# Decoding what we encode, to check it's lossless (the decoders our engine reads with).
+hayro-jbig2 = "0.4"
+hayro-ccitt = "0.5"
+mdns-sd = { version = "0.22", default-features = false }

@@ -26,6 +26,7 @@ mod pages;
 pub mod redact;
 mod redact_paths;
 pub mod repair;
+pub mod scan;
 pub mod page_images;
 pub mod picture;
 pub mod sign;
@@ -39,6 +40,7 @@ pub use images::{ImageInput, PageSize, images_to_pdf, natural_page};
 pub use ops::{Op, OpResult, ReplaceImage};
 pub use pages::{Metadata, get_metadata};
 pub use redact::{RedactImage, RedactReport};
+pub use scan::{LayerWord, ScanColour, ScanEncoding, ScanPage, scans_to_pdf};
 pub use stamp::{Anchor, Numbering, StampFont, StampSpec, number_labels, stamp_labels};
 
 /// Whether the standard fonts (WinAnsi) can set `c`.

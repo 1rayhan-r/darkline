@@ -73,6 +73,11 @@ pub enum Op {
     /// New pages, one per image, sized to it and showing it unchanged, inserted before page `at`
     /// into the document's own page tree (see [`super::images::insert`]).
     InsertImages { at: usize, images: Vec<super::picture::ImageData> },
+    /// Scanned pages, each one image as the scan pipeline encoded it, inserted before page `at`
+    /// into the document's own page tree (see [`super::scan`]). One scan run is one of these.
+    InsertScans { at: usize, pages: Vec<super::scan::ScanPage> },
+    /// Invisible text over page `page` (recognised words), so it can be searched and selected.
+    AddTextLayer { page: usize, words: Vec<super::scan::LayerWord> },
     /// Change the text of run `index` of page `page` (see [`super::text`]).
     EditText { page: usize, index: usize, text: String },
     /// Fill form fields (see [`super::forms`]).
@@ -147,6 +152,8 @@ impl Op {
             Op::MovePageImage { page, index, rect } => super::page_images::change(d, *page, *index, super::page_images::Change::To(*rect)).map(|_| OpResult::None),
             Op::RemovePageImage { page, index } => super::page_images::change(d, *page, *index, super::page_images::Change::Remove).map(|_| OpResult::None),
             Op::InsertImages { at, images } => super::images::insert(d, *at, images).map(|_| OpResult::None),
+            Op::InsertScans { at, pages } => super::scan::insert(d, *at, pages).map(|_| OpResult::None),
+            Op::AddTextLayer { page, words } => super::scan::add_text_layer(d, *page, words).map(|_| OpResult::None),
             Op::EditText { page, index, text } => super::text::edit(d, *page, *index, text).map(OpResult::Text),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),

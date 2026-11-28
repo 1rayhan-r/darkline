@@ -4,4 +4,5 @@
 mod common;
 mod cli;
 mod policy;
+mod scan;
 mod security;

@@ -172,6 +172,12 @@ pub(crate) fn insert(d: &mut EditDoc, at: usize, images: &[super::picture::Image
     if images.is_empty() {
         return Err(invalid("no images given"));
     }
+    insert_pages(d, at, images.len(), |d, i, parent| image_page(d, &images[i].name, &images[i].bytes, PageSize::Natural, parent))
+}
+
+/// `n` new pages, made by `make(doc, i, parent)`, inserted before page `at` (0-based; the page
+/// count or more appends) into source 0's own page tree, as [`insert`] describes.
+pub(crate) fn insert_pages(d: &mut EditDoc, at: usize, n: usize, mut make: impl FnMut(&mut EditDoc, usize, crate::pdf::Ref) -> Result<crate::pdf::Ref>) -> Result<()> {
     if !d.can_insert_pages_in_place() {
         return Err(reader_core::Error::new(reader_core::ErrorKind::Unsupported, "pages can't go into this document's page tree in place"));
     }
@@ -190,9 +196,9 @@ pub(crate) fn insert(d: &mut EditDoc, at: usize, images: &[super::picture::Image
         }
         None => (d.catalog().and_then(|c| c.get(b"Pages").and_then(|p| p.as_ref())).ok_or_else(|| invalid("no page tree"))?, 0),
     };
-    let mut new = Vec::with_capacity(images.len());
-    for img in images {
-        new.push(image_page(d, &img.name, &img.bytes, PageSize::Natural, parent)?);
+    let mut new = Vec::with_capacity(n);
+    for i in 0..n {
+        new.push(make(d, i, parent)?);
     }
     let mut pd = d.get_dict(parent).ok_or_else(|| invalid("page tree node missing"))?;
     let mut kids = match d.dget(&pd, b"Kids").map(|k| d.resolve(&k)) {
@@ -223,11 +229,16 @@ pub fn images_to_pdf(images: &[ImageInput], size: PageSize) -> Result<EditDoc> {
     if images.is_empty() {
         return Err(invalid("no images given"));
     }
+    new_document(images.len(), |doc, i, parent| image_page(doc, &images[i].name, &images[i].bytes, size, parent))
+}
+
+/// A new document of `n` pages made by `make(doc, i, parent)`.
+pub(crate) fn new_document(n: usize, mut make: impl FnMut(&mut EditDoc, usize, crate::pdf::Ref) -> Result<crate::pdf::Ref>) -> Result<EditDoc> {
     let mut doc = EditDoc::blank();
     let pages_id = doc.add(Obj::Null);
     let mut kids = Vec::new();
-    for img in images {
-        kids.push(Obj::Ref(image_page(&mut doc, &img.name, &img.bytes, size, pages_id)?));
+    for i in 0..n {
+        kids.push(Obj::Ref(make(&mut doc, i, pages_id)?));
     }
     let mut pages = Dict::new();
     pages.set("Type", Obj::name(b"Pages"));
