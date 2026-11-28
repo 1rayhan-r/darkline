@@ -1,30 +1,63 @@
 #![cfg(target_os = "linux")]
-//! The SANE backend against SANE's own `test` backend (no hardware, no root), where libsane
-//! is installed. SANE reads `SANE_CONFIG_DIR` when it starts, once a process, so each case runs
-//! in a child process of this test binary with its own configuration.
+//! The SANE backend against SANE's own `test` backend (no hardware, no root). SANE reads
+//! `SANE_CONFIG_DIR` when it starts, once a process, so each case runs in a child process of this
+//! test binary with its own configuration.
+//!
+//! They run only when asked: `READER_SANE_TESTS=1` (`scripts/scan-check-sane.sh`); otherwise each
+//! returns at once. SANE's test backend can hang under heavy load (a libsane bug, below), and plain
+//! `cargo test` allows no test that can. A case is skipped where libsane or its test backend isn't
+//! installed, and fails instead with `READER_SANE_REQUIRED=1` (which also turns them on).
 
 use reader_scan::*;
 use std::time::Duration;
 
 const CHILD: &str = "READER_SCAN_SANE_CASE";
 
+/// Whether the SANE tests run (see the top).
+fn wanted() -> bool {
+    let on = |k: &str| std::env::var_os(k).is_some_and(|v| v == "1");
+    on("READER_SANE_TESTS") || on("READER_SANE_REQUIRED")
+}
+
 /// Run `case` in a child with a SANE configuration of just the test backend (and `conf` for it);
 /// false when SANE or its test backend isn't installed here.
 fn in_child(case: &str, conf: &str) -> bool {
+    if !wanted() {
+        return false;
+    }
     let dir = std::env::temp_dir().join(format!("reader-scan-sane-{}-{case}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("dll.conf"), "test\n").unwrap();
     std::fs::write(dir.join("test.conf"), conf).unwrap();
-    let out = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["sane::child", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
         .env(CHILD, case)
         .env("SANE_CONFIG_DIR", &dir)
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .unwrap();
+    // The hang guard: a minute, for something that takes a fraction of a second. SANE's thread
+    // helper cancels the test backend's reader thread asynchronously as each page ends, and a
+    // cancel landing while the old reader still holds glibc's malloc free-list lock leaves it
+    // held, so the next page's reader blocks in malloc and sane_read waits on its pipe for ever
+    // (cores show it: 3 in 5000 runs at four times as many busy threads as cores). Without the
+    // guard the whole test run would hang.
+    let end = std::time::Instant::now() + Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > end {
+            let _ = child.kill();
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("{case}: SANE's test backend hung (its reader thread blocked in malloc, a libsane bug under heavy load)");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let _ = std::fs::remove_dir_all(&dir);
     if text.contains("SANE-SKIP") {
+        assert!(!std::env::var_os("READER_SANE_REQUIRED").is_some_and(|v| v == "1"), "READER_SANE_REQUIRED=1, and SANE or its test backend isn't installed");
         eprintln!("skipped: SANE or its test backend isn't installed");
         return false;
     }

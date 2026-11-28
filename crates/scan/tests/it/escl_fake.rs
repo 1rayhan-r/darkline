@@ -16,10 +16,10 @@ pub struct Script {
     pub busy: bool,
     /// `503`s before each page.
     pub not_ready: u32,
-    /// Time before each page's answer.
-    pub page_time: Duration,
-    /// The request for this page (0-based in a job) is held until `/test/release` (or a minute,
-    /// as a hang guard): a test acts while the scanner is "scanning" it, and the page comes after.
+    /// The request for this page (0-based in a job) is held until it's let go ([`Fake::release`],
+    /// or `/test/release` from another process; a minute at most, as a hang guard): a test acts
+    /// while the scanner is "scanning" it, and the page comes after. The one way tests time
+    /// anything against a page: no clock races the scanner.
     pub hold_page: Option<u32>,
 }
 
@@ -56,6 +56,8 @@ pub struct Fake {
     pub url: String,
     pub port: u16,
     state: Arc<Mutex<State>>,
+    /// Wakes a held page's request when it's let go, and a test waiting for page requests.
+    changed: Arc<Condvar>,
 }
 
 impl Fake {
@@ -69,16 +71,35 @@ impl Fake {
         let port = l.local_addr().unwrap().port();
         let feeder = if script.sheets > 0 || !script.reports_feeder { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
         let state = Arc::new(Mutex::new(State { script, feeder, uuid: uuid.to_string(), ..State::default() }));
-        // Wakes a held page's request.
-        let gate = Arc::new(Condvar::new());
-        let (s, g) = (state.clone(), gate);
+        let changed = Arc::new(Condvar::new());
+        let (s, g) = (state.clone(), changed.clone());
         std::thread::spawn(move || {
             for c in l.incoming().flatten() {
                 let (s, g) = (s.clone(), g.clone());
                 std::thread::spawn(move || serve(c, &s, &g));
             }
         });
-        Fake { url: format!("http://127.0.0.1:{port}/eSCL"), port, state }
+        Fake { url: format!("http://127.0.0.1:{port}/eSCL"), port, state, changed }
+    }
+
+    /// Wait until `n` page requests have come (a held one included), a minute at most.
+    pub fn wait_page_requests(&self, n: u32) -> bool {
+        let end = Instant::now() + Duration::from_secs(60);
+        let mut s = self.state.lock().unwrap();
+        while s.page_requests < n {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            s = self.changed.wait_timeout(s, left).unwrap().0;
+        }
+        true
+    }
+
+    /// Let the held page go.
+    pub fn release(&self) {
+        self.state.lock().unwrap().released = true;
+        self.changed.notify_all();
     }
 
     /// The requests so far, as `METHOD path`.
@@ -128,13 +149,10 @@ fn serve(c: TcpStream, state: &Mutex<State>, gate: &Condvar) {
     }
     let mut body = vec![0; len];
     let _ = r.read_exact(&mut body);
-    let delay = state.lock().unwrap().script.page_time;
     if path.ends_with("/NextDocument") {
-        if !delay.is_zero() {
-            std::thread::sleep(delay);
-        }
         let mut s = state.lock().unwrap();
         s.page_requests += 1;
+        gate.notify_all();
         let end = Instant::now() + Duration::from_secs(60);
         while s.script.hold_page.is_some_and(|n| s.job.as_ref().is_some_and(|j| !j.done && j.sent == n)) && !s.released && Instant::now() < end {
             s = gate.wait_timeout(s, Duration::from_secs(1)).unwrap().0;
