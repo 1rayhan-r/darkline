@@ -20,6 +20,8 @@ mod error;
 pub mod escl;
 pub mod fake;
 pub mod lock;
+#[cfg(target_os = "linux")]
+pub mod sane;
 
 pub use cancel::Cancel;
 pub use device::*;
@@ -43,6 +45,8 @@ impl Scanners {
     /// (see [`fake::Script::parse`]), for building and testing without hardware.
     pub fn platform() -> Self {
         let mut backends: Vec<Arc<dyn Backend>> = vec![Arc::new(escl::Backend::new())];
+        #[cfg(target_os = "linux")]
+        backends.push(Arc::new(sane::Backend::new()));
         if let Some(script) = std::env::var_os("READER_SCAN_FAKE") {
             let script = fake::Script::parse(&script.to_string_lossy()).unwrap_or_default();
             backends.push(Arc::new(fake::Backend::new(vec![fake::Scanner::new("Fake Scanner", script)])));

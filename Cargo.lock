@@ -3682,6 +3682,7 @@ name = "reader-scan"
 version = "0.1.0"
 dependencies = [
  "jpeg-encoder",
+ "libloading",
  "mdns-sd",
  "quick-xml",
  "serde",
