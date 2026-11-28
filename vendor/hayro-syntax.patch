@@ -204,17 +204,36 @@ diff -ruN a/src/filter/ascii_85.rs b/src/filter/ascii_85.rs
 diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
 --- a/src/filter/ccitt.rs
 +++ b/src/filter/ccitt.rs
-@@ -24,6 +24,9 @@
+@@ -24,10 +24,27 @@
          params.get::<u32>(ROWS).unwrap_or(0)
      };
      let output_len = (columns as usize).checked_mul(rows as usize)?;
 +    // Patched: an image that would decode to more than the limit is refused, and one of unknown
 +    // height grows to the limit and no further (16 bytes declared 57825 x 57825: 3.3 GB).
 +    let max = crate::max_decoded_len();
++    // Without `/Rows` hayro-ccitt decodes until the data ends, each 1 bit of Group 4 another row:
++    // it's asked for as many rows as fit in the limit, so it stops there too.
++    let row_len = if image_params.is_indexed {
++        (columns as usize).div_ceil(8)
++    } else {
++        columns as usize
++    };
++    let rows_to_decode = if rows > 0 {
++        rows
++    } else {
++        u32::try_from(max / row_len.max(1))
++            .unwrap_or(u32::MAX)
++            .max(1)
++    };
  
      let settings = DecodeSettings {
          columns,
-@@ -60,6 +63,7 @@
+-        rows,
++        rows: rows_to_decode,
+         end_of_block: params.get::<bool>(END_OF_BLOCK).unwrap_or(true),
+         end_of_line: params.get::<bool>(END_OF_LINE).unwrap_or(false),
+         rows_are_byte_aligned: params.get::<bool>(ENCODED_BYTE_ALIGN).unwrap_or(false),
+@@ -60,6 +77,7 @@
              /// The bits of the last byte in a row that belong to the image.
              last_byte_mask: u8,
              decoded_rows: u32,
@@ -222,7 +241,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          }
  
          impl Decoder for BitPackDecoder {
-@@ -69,6 +73,9 @@
+@@ -69,6 +87,9 @@
  
                  // If the number of rows is unknown, the output grows on demand.
                  if self.output.len() < end {
@@ -232,7 +251,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
                      self.output.resize(end, self.white);
                  }
  
-@@ -99,13 +106,18 @@
+@@ -99,13 +120,18 @@
          }
  
          let stride = (columns as usize).div_ceil(8);
@@ -252,7 +271,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          };
          let mut context = DecoderContext::new(settings);
          let result = hayro_ccitt::decode(data, &mut decoder, &mut context);
-@@ -127,6 +139,7 @@
+@@ -127,6 +153,7 @@
              columns: u32,
              white: u8,
              decoded_rows: u32,
@@ -260,7 +279,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          }
  
          impl Decoder for Luma8Decoder {
-@@ -136,6 +149,9 @@
+@@ -136,6 +163,9 @@
  
                  // If the number of rows is unknown, the output grows on demand.
                  if self.output.len() < end {
@@ -270,7 +289,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
                      self.output.resize(end, self.white);
                  }
  
-@@ -149,11 +165,15 @@
+@@ -149,11 +179,15 @@
              }
          }
  
@@ -1785,7 +1804,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,340 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -1998,7 +2017,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// decoding the rows its data has after its output was full: 16 MiB of 1 bits is 134 million
 +// rows for the next (41 s under the fuzzer).
 +#[test]
-+#[ignore = "fails on sec-engine 2a601f8: still decoding after 10 s (debug; 0.88 s release)"]
 +fn ccitt_rows_past_the_limit_are_not_decoded() {
 +    let parms = "<</K -1 /Columns 11520 /Rows 0 /BlackIs1 false>>";
 +    let dict = format!(

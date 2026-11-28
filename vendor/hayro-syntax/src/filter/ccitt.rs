@@ -27,10 +27,24 @@ pub(crate) fn decode(
     // Patched: an image that would decode to more than the limit is refused, and one of unknown
     // height grows to the limit and no further (16 bytes declared 57825 x 57825: 3.3 GB).
     let max = crate::max_decoded_len();
+    // Without `/Rows` hayro-ccitt decodes until the data ends, each 1 bit of Group 4 another row:
+    // it's asked for as many rows as fit in the limit, so it stops there too.
+    let row_len = if image_params.is_indexed {
+        (columns as usize).div_ceil(8)
+    } else {
+        columns as usize
+    };
+    let rows_to_decode = if rows > 0 {
+        rows
+    } else {
+        u32::try_from(max / row_len.max(1))
+            .unwrap_or(u32::MAX)
+            .max(1)
+    };
 
     let settings = DecodeSettings {
         columns,
-        rows,
+        rows: rows_to_decode,
         end_of_block: params.get::<bool>(END_OF_BLOCK).unwrap_or(true),
         end_of_line: params.get::<bool>(END_OF_LINE).unwrap_or(false),
         rows_are_byte_aligned: params.get::<bool>(ENCODED_BYTE_ALIGN).unwrap_or(false),

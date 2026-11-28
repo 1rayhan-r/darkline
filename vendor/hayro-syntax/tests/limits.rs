@@ -210,7 +210,6 @@ fn ccitt_work_is_within_the_limit() {
 // decoding the rows its data has after its output was full: 16 MiB of 1 bits is 134 million
 // rows for the next (41 s under the fuzzer).
 #[test]
-#[ignore = "fails on sec-engine 2a601f8: still decoding after 10 s (debug; 0.88 s release)"]
 fn ccitt_rows_past_the_limit_are_not_decoded() {
     let parms = "<</K -1 /Columns 11520 /Rows 0 /BlackIs1 false>>";
     let dict = format!(
