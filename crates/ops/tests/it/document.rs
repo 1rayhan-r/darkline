@@ -147,7 +147,7 @@ fn labels() {
 /// A scan from the corpus: its images re-encoded smaller, still opening with every page.
 #[test]
 fn scanned_images_recompress() {
-    let Ok(path) = std::env::var("READER_CORPUS").map(|c| std::path::Path::new(&c).join("scan_harryallen.pdf")) else { return };
+    let path = crate::common::corpus_dir().join("scan_harryallen.pdf");
     let Ok(bytes) = Bytes::open(&path) else { return };
     let bytes = Arc::new(bytes);
     let insp = Inspector::open(bytes.clone(), None).unwrap();

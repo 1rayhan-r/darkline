@@ -53,7 +53,8 @@ pub fn tmp(name: &str) -> PathBuf {
 }
 
 /// Compare with `tests/golden/<name>.json` (rewrite it with UPDATE_GOLDEN=1). Values under
-/// `file` keys are replaced by their file name, so goldens don't depend on temp paths.
+/// `file` keys are replaced by their file name, so goldens don't depend on temp paths. The golden
+/// is compared as JSON, not as text, so a checkout's line endings (CRLF on Windows) don't matter.
 pub fn golden(name: &str, mut v: serde_json::Value) {
     fn scrub(v: &mut serde_json::Value) {
         match v {
@@ -81,8 +82,10 @@ pub fn golden(name: &str, mut v: serde_json::Value) {
         std::fs::write(&path, &got).unwrap();
         return;
     }
-    let want = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(got, want, "golden {name} differs (UPDATE_GOLDEN=1 rewrites it)");
+    let want: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    if v != want {
+        assert_eq!(got, serde_json::to_string_pretty(&want).unwrap() + "\n", "golden {name} differs (UPDATE_GOLDEN=1 rewrites it)");
+    }
 }
 
 fn text_stream(lines: &[(f64, f64, f64, &str)]) -> Stream {

@@ -20,6 +20,12 @@ fn parallel_rebuild_matches_single_scan() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
     let files = ["synthetic/p50k_broken.pdf", "synthetic/ref_broken.pdf", "synthetic/progit_broken.pdf", "bench/broken/bad_startxref_paper.pdf"];
     let exe = std::env::current_exe().unwrap();
+    // This test's name for --exact: its module path inside the test binary (`it::broken_xref`
+    // gives `broken_xref::`), without the binary's own name.
+    let name = match module_path!().split_once("::") {
+        Some((_, module)) => format!("{module}::parallel_rebuild_matches_single_scan"),
+        None => "parallel_rebuild_matches_single_scan".to_string(),
+    };
     for f in files {
         let path = root.join(f);
         if !path.exists() {
@@ -27,7 +33,7 @@ fn parallel_rebuild_matches_single_scan() {
         }
         let dump = |threads: &str| {
             let out = Command::new(&exe)
-                .args(["parallel_rebuild_matches_single_scan", "--exact", "--nocapture", "--test-threads=1"])
+                .args([name.as_str(), "--exact", "--nocapture", "--test-threads=1"])
                 .env("BROKEN_XREF_DUMP", &path)
                 .env("HAYRO_SCAN_THREADS", threads)
                 .output()

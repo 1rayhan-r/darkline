@@ -3,8 +3,11 @@
 //! fetched: scripts/fetch-corpus.sh).
 
 use reader_core::{
-    CancelToken, Document, FindEvent, FindRequest, PageMatches, Query, SearchOptions, SearchOrder, pages_from, pages_outward,
+    CancelToken, Document, FindEvent, FindRequest, PageMatches, Query, SearchOptions, SearchOrder, TextPage, pages_from, pages_outward,
 };
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn open(name: &str) -> Option<Document> {
@@ -40,11 +43,28 @@ fn indexed(doc: &Document, r: &FindRequest) -> Vec<(usize, usize, usize)> {
     v
 }
 
+/// Each page's text, extracted once: the document's own cache keeps only a few pages, and the
+/// comparison reads every page once for each query, option and order.
+struct Texts<'a> {
+    doc: &'a Document,
+    pages: RefCell<HashMap<usize, Arc<TextPage>>>,
+}
+
+impl<'a> Texts<'a> {
+    fn new(doc: &'a Document) -> Self {
+        Self { doc, pages: RefCell::default() }
+    }
+
+    fn page(&self, p: usize) -> Arc<TextPage> {
+        self.pages.borrow_mut().entry(p).or_insert_with(|| self.doc.text_page(p).unwrap()).clone()
+    }
+}
+
 /// The same, one page at a time with `TextPage::find`.
-fn direct(doc: &Document, pages: impl Iterator<Item = usize>, q: &str, o: SearchOptions) -> Vec<(usize, usize, usize)> {
+fn direct(texts: &Texts, pages: impl Iterator<Item = usize>, q: &str, o: SearchOptions) -> Vec<(usize, usize, usize)> {
     let mut v = Vec::new();
     for p in pages {
-        for h in doc.text_page(p).unwrap().find(q, o) {
+        for h in texts.page(p).find(q, o) {
             v.push((p, h.start, h.end));
         }
     }
@@ -67,10 +87,13 @@ fn index_matches_direct_search() {
         ("attention.pdf", &["attention", "the", "Transformer", "e", "multi-head"][..], None),
         ("udhr_chn.pdf", &["人人", "的", "权利"][..], None),
         ("udhr_ar.pdf", &["الأمم", "حق", "ال"][..], None),
-        ("progit.pdf", &["git", "the", "Git commit", "branch", "--"][..], None),
+        // The big books in a window of pages: the short documents above already cover whole-document
+        // orders (from a page, wrapping, outward), and each pass over all of progit costs 0.1 s.
+        ("progit.pdf", &["git", "the", "Git commit", "branch", "--"][..], Some(150..270)),
         ("pdf_reference_1-7.pdf", &["the", "cross-reference", "Stream", "font dictionary"][..], Some(400..560)),
     ] {
         let Some(doc) = open(name) else { continue };
+        let texts = Texts::new(&doc);
         let n = doc.page_count();
         let start = n / 3;
         for q in queries {
@@ -85,12 +108,12 @@ fn index_matches_direct_search() {
                 } else {
                     r.start = start;
                 }
-                let want = direct(&doc, order.iter().copied(), q, o);
+                let want = direct(&texts, order.iter().copied(), q, o);
                 assert_eq!(indexed(&doc, &r), want, "{name}: {q:?} {o:?}");
                 // Again, now from the index, outward.
                 if range.is_none() {
                     r.order = SearchOrder::Outward;
-                    let want = direct(&doc, pages_outward(start, n), q, o);
+                    let want = direct(&texts, pages_outward(start, n), q, o);
                     assert_eq!(indexed(&doc, &r), want, "{name}: {q:?} {o:?} outward");
                 }
             }
@@ -100,7 +123,7 @@ fn index_matches_direct_search() {
             let o = SearchOptions { regex: true, case_sensitive: cs, ..Default::default() };
             let order: Vec<usize> = range.clone().unwrap_or(0..n).collect();
             let r = FindRequest { pages: Some(order.clone()), ..req(q, o) };
-            assert_eq!(indexed(&doc, &r), direct(&doc, order.into_iter(), q, o), "{name}: {q:?}");
+            assert_eq!(indexed(&doc, &r), direct(&texts, order.into_iter(), q, o), "{name}: {q:?}");
         }
     }
 }

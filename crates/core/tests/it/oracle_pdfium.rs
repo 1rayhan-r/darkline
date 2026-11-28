@@ -1,6 +1,6 @@
 //! PDFium as the oracle: our text and pixels against PDFium's on the corpus. Opt-in, since
 //! PDFium is a native library we never ship:
-//!   READER_PDFIUM_LIB=/path/to/libpdfium.dylib cargo test --release -p reader-core --test oracle_pdfium -- --nocapture
+//!   READER_PDFIUM_LIB=/path/to/libpdfium.dylib cargo test --release -p reader-core --test it oracle_pdfium -- --nocapture
 //! (prebuilt libraries: https://github.com/bblanchon/pdfium-binaries)
 
 use pdfium_render::prelude::*;

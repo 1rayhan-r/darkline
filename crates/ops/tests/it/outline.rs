@@ -302,7 +302,11 @@ fn real_outlines_round_trip() {
         let open_after: Vec<bool> = outline::flatten(&outline::read(&again)).iter().map(|(_, e)| e.open).collect();
         assert_eq!(open_before, open_after, "{f}: open state");
         eprintln!("{f}: {} entries, {} ({}, {} bytes)", before.len(), report.mode, report.reason, out.len());
-        qpdf_check(&out, f.trim_end_matches(".pdf"));
+        // qpdf checks the whole file, 1–2.5 s for each of these: only where our writer wrote all
+        // of it (the decrypted rewrite). The appended updates are checked on the small files above.
+        if report.mode != "incremental" {
+            qpdf_check(&out, f.trim_end_matches(".pdf"));
+        }
         pdfium_reads(&out, &after);
     }
 }
@@ -317,8 +321,7 @@ fn a_destination_past_the_last_page_is_refused() {
 /// PDFium's reading of the outline: titles, depths and pages as ours.
 fn pdfium_reads(bytes: &[u8], ours: &[(usize, String, Option<usize>, Option<i32>)]) {
     use pdfium_render::prelude::*;
-    static PDFIUM: std::sync::OnceLock<Option<Pdfium>> = std::sync::OnceLock::new();
-    let Some(pdfium) = PDFIUM.get_or_init(|| std::env::var_os("READER_PDFIUM_LIB").map(|lib| Pdfium::new(Pdfium::bind_to_library(lib).expect("load PDFium")))) else {
+    let Some(pdfium) = crate::common::pdfium() else {
         eprintln!("READER_PDFIUM_LIB not set: skipping PDFium's reading");
         return;
     };

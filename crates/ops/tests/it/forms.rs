@@ -183,7 +183,7 @@ fn missing_appearances_are_drawn() {
 /// The IRS W-4 from the corpus: an XFA form whose AcroForm is what's filled.
 #[test]
 fn irs_w4() {
-    let Ok(path) = std::env::var("READER_CORPUS").map(|c| std::path::Path::new(&c).join("form_irs_fw4.pdf")) else { return };
+    let path = crate::common::corpus_dir().join("form_irs_fw4.pdf");
     let Ok(base) = std::fs::read(path) else { return };
     let mut d = open(&base);
     let fs = forms::fields(&d);

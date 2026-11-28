@@ -94,7 +94,7 @@ fn pages_from_another_document() {
 
 #[test]
 fn a_real_file() {
-    let Ok(path) = std::env::var("READER_CORPUS").map(|c| std::path::Path::new(&c).join("progit.pdf")) else { return };
+    let path = crate::common::corpus_dir().join("progit.pdf");
     let Ok(base) = std::fs::read(&path) else { return };
     let original = Document::from_bytes(base.clone(), None).unwrap();
     let mut e = open(&base);
