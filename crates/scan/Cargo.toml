@@ -1,0 +1,13 @@
+[package]
+name = "reader-scan"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Scanners: discovery, capabilities, status and page-by-page scanning behind one backend trait (no UI)"
+
+[features]
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
