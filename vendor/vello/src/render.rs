@@ -145,7 +145,6 @@ impl Render {
         params: &RenderParams,
         robust: bool,
     ) -> Recording {
-        use vello_encoding::RenderConfig;
         let mut recording = Recording::default();
         let mut packed = vec![];
 
@@ -205,17 +204,13 @@ impl Render {
         for image in images.images {
             recording.write_image(image_atlas, image.1, image.2, image.0.clone());
         }
-        let mut cpu_config =
-            RenderConfig::new(&layout, params.width, params.height, &params.base_color);
+        let binning = self.bump_sizes.map_or(0, |b| b.binning);
+        let mut cpu_config = render_config(&layout, params, binning);
         if let Some(b) = &self.bump_sizes {
             let (sizes, gpu) = (&mut cpu_config.buffer_sizes, &mut cpu_config.gpu);
             if b.lines > 0 {
                 sizes.lines = vello_encoding::BufferSize::new(b.lines);
                 gpu.lines_size = b.lines;
-            }
-            if b.binning > 0 {
-                sizes.bin_data = vello_encoding::BufferSize::new(layout.bin_data_start + b.binning);
-                gpu.binning_size = b.binning;
             }
             if b.tile > 0 {
                 sizes.tiles = vello_encoding::BufferSize::new(b.tile);
@@ -680,5 +675,51 @@ impl Render {
     #[cfg(feature = "debug_layers")]
     pub fn take_captured_buffers(&mut self) -> Option<CapturedBuffers> {
         self.captured_buffers.take()
+    }
+}
+
+/// `RenderConfig::new` but for the binning room. vello_encoding gives `bin_data` a fixed 2^18
+/// words and the binning what the draw objects' info (`bin_data_start` words) leaves of them, which
+/// underflows once the info passes 2^18: the SF map with outline glyphs, a panic in debug builds
+/// (in release the wrapped size was replaced by `bump_sizes`, so nothing drew wrong). Here the room
+/// comes after the info: `binning` words (the bump size), else what vello would leave, at least
+/// 2^16. (Patch: vendor/README.md.)
+fn render_config(
+    layout: &vello_encoding::Layout,
+    params: &RenderParams,
+    binning: u32,
+) -> vello_encoding::RenderConfig {
+    use vello_encoding::{BufferSize, BufferSizes, ConfigUniform, RenderConfig, WorkgroupCounts};
+    // vello_encoding's TILE_WIDTH and TILE_HEIGHT (private there).
+    const TILE: u32 = 16;
+    let width_in_tiles = params.width.div_ceil(TILE);
+    let height_in_tiles = params.height.div_ceil(TILE);
+    let workgroup_counts =
+        WorkgroupCounts::new(layout, width_in_tiles, height_in_tiles, layout.path_tags_size());
+    let mut buffer_sizes = BufferSizes::new(layout, &workgroup_counts);
+    let binning = if binning > 0 {
+        binning
+    } else {
+        (1_u32 << 18).saturating_sub(layout.bin_data_start).max(1 << 16)
+    };
+    buffer_sizes.bin_data = BufferSize::new(layout.bin_data_start + binning);
+    RenderConfig {
+        gpu: ConfigUniform {
+            width_in_tiles,
+            height_in_tiles,
+            target_width: params.width,
+            target_height: params.height,
+            base_color: params.base_color.premultiply().to_rgba8().to_u32(),
+            lines_size: buffer_sizes.lines.len(),
+            binning_size: binning,
+            tiles_size: buffer_sizes.tiles.len(),
+            seg_counts_size: buffer_sizes.seg_counts.len(),
+            segments_size: buffer_sizes.segments.len(),
+            blend_size: buffer_sizes.blend_spill.len(),
+            ptcl_size: buffer_sizes.ptcl.len(),
+            layout: *layout,
+        },
+        workgroup_counts,
+        buffer_sizes,
     }
 }

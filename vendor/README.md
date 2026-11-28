@@ -65,7 +65,10 @@ its test scenes; a USGS map overflows them and renders blank. The patch adds
 `Renderer::render_to_texture_sized` (those buffers sized by the caller) and
 `Renderer::bump_usage` (the GPU's actual use, read back, with the overflow flag), the robust
 dynamic memory upstream left as a TODO. `reader-render-gpu` grows the sizes when a frame
-overflows and redraws it. To update: copy the new release here and re-apply
+overflows and redraws it. The render's configuration is built in the patch (`render_config`), not
+by `vello_encoding::RenderConfig::new`, whose binning room (a fixed 2^18 words less the draw
+objects' info) underflows on scenes with more info than that, such as the SF map with outline
+glyphs: the binning room comes after the info. To update: copy the new release here and re-apply
 (`patch -p1 -d vendor/vello < vendor/vello.patch`). Worth proposing upstream; note upstream
 has moved this renderer under `research/` in favour of `vello_gpu` (`docs/gpu.md`).
 
