@@ -39,6 +39,9 @@ pub struct SavedSplit {
     pub ratio: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync: Option<[f32; 2]>,
+    /// A comparison: left old, right new (it runs again on launch).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compare: bool,
 }
 
 fn one() -> u8 {

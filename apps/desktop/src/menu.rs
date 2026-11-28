@@ -251,6 +251,10 @@ fn table() -> Vec<Entry> {
         item("View", msg::SPLIT_VIEW, per("mod+alt+n", "shift+alt+n", "shift+alt+n"), |s, _| crate::split::toggle(s)).tool("split-view", &ic::SPLIT),
         plain("View", msg::SYNC_SCROLLING, |s, _| crate::split::toggle_sync(s)).when(crate::split::two),
         plain("View", msg::MATCH_PAGES, |s, _| crate::split::match_pages(s)).when(crate::split::two),
+        plain("View", msg::COMPARE_WITH, |s, _| crate::split::compare_with(s)).when(has_document),
+        item("View", msg::NEXT_CHANGE, per("mod+alt+down", "f7", "f7"), |s, _| crate::compare::next(s)).when(crate::compare::active),
+        item("View", msg::PREVIOUS_CHANGE, per("mod+alt+up", "shift+f7", "shift+f7"), |s, _| crate::compare::previous(s)).when(crate::compare::active),
+        plain("View", msg::STOP_COMPARING, |s, _| crate::compare::stop(s)).when(crate::compare::active),
         item("Bookmarks", msg::ADD_BOOKMARK, all("mod+d"), |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
         plain("Bookmarks", msg::RENAME_BOOKMARK, |s, _| {
             if let Some(i) = bookmarks::target(s) {

@@ -55,11 +55,15 @@ pub struct Split {
     pub hover: Option<usize>,
     /// The ratio when the divider's drag started.
     drag_from: f32,
+    /// The split is a comparison (compare.rs): left old, right new. And the chooser was opened by
+    /// Compare With…: what it picks is old, so it goes left.
+    pub compare: bool,
+    pub compare_pick: bool,
 }
 
 impl Split {
     fn new(left: u64, right: Option<u64>) -> Self {
-        Self { sides: [Some(left), right], focus: 0, stacked: false, ratio: 0.5, sync: None, adjusting: false, adjusted: false, pick: 0, hover: None, drag_from: 0.5 }
+        Self { sides: [Some(left), right], focus: 0, stacked: false, ratio: 0.5, sync: None, adjusting: false, adjusted: false, pick: 0, hover: None, drag_from: 0.5, compare: false, compare_pick: false }
     }
 
     pub fn choosing(&self) -> bool {
@@ -361,6 +365,35 @@ pub fn toggle(s: &mut App) {
     s.mark_dirty();
 }
 
+/// View ▸ Compare With…: the chooser, whose pick is old (left) against the current tab (new).
+/// Split with two documents already, the comparison starts.
+pub fn compare_with(s: &mut App) {
+    if shown(s) && s.split.as_ref().is_some_and(|sp| !sp.choosing() && !sp.same()) {
+        crate::compare::begin(s);
+        return;
+    }
+    if shown(s) {
+        separate(s);
+    }
+    let Some(id) = s.tab().map(|t| t.id) else { return };
+    end_hidden(s);
+    let mut sp = Split::new(id, None);
+    sp.compare_pick = true;
+    s.split = Some(sp);
+    arrange(s);
+    s.mark_dirty();
+}
+
+/// A tab's right-click ▸ Compare with Current Tab: that tab old (left), the current one new.
+pub fn compare_tab(s: &mut App, id: u64) {
+    if s.tab().is_some_and(|t| t.id == id) {
+        return;
+    }
+    open_with(s, id);
+    swap_sides(s);
+    crate::compare::begin(s);
+}
+
 /// A split another tab holds while it's hidden ends when a new one starts.
 fn end_hidden(s: &mut App) {
     if s.split.is_some() && !shown(s) {
@@ -411,6 +444,14 @@ pub fn adopt(s: &mut App, i: usize, focused: bool) {
     // Two documents start as the last such split was left.
     if s.sync_two {
         relock(s);
+    }
+    // Compare With…: what was picked is old, so it goes left, and the comparison starts.
+    if s.split.as_ref().is_some_and(|sp| sp.compare_pick) {
+        if let Some(sp) = &mut s.split {
+            sp.compare_pick = false;
+        }
+        swap_sides(s);
+        crate::compare::begin(s);
     }
     s.mark_dirty();
 }
@@ -480,7 +521,8 @@ pub fn into_chooser(s: &mut App, i: usize) -> bool {
 fn choices(s: &App) -> Vec<Option<u64>> {
     let left = s.tab().map(|t| t.id);
     let mut v: Vec<Option<u64>> = s.tabs.iter().filter(|t| Some(t.id) != left).map(|t| Some(t.id)).collect();
-    if s.tab().is_some_and(|t| t.doc.is_some()) {
+    let comparing = s.split.as_ref().is_some_and(|sp| sp.compare_pick);
+    if s.tab().is_some_and(|t| t.doc.is_some()) && !comparing {
         v.push(None);
     }
     v
@@ -589,6 +631,8 @@ pub fn swap_sides(s: &mut App) {
     if let Some(l) = &mut sp.sync {
         *l = Lock { d: -l.d, dx: -l.dx };
     }
+    // Comparing: old and new swap with the sides, and the comparison runs again.
+    s.compare = None;
     arrange(s);
     s.mark_dirty();
 }
@@ -631,6 +675,7 @@ pub fn toggle_sync(s: &mut App) {
     let same = sp.same();
     if sp.sync.take().is_none() {
         relock(s);
+        crate::compare::realign(s);
     }
     if !same {
         s.sync_two = synced(s);
@@ -660,12 +705,24 @@ pub fn match_pages(s: &mut App) {
 /// stretching. While ⌥ is down it stays. True when its pages in view changed (the view
 /// rebuilds).
 pub fn moved(s: &mut App) -> bool {
+    let followed = follow_moved(s);
+    // Comparing: the change map's viewport box follows the new pane.
+    crate::compare::place_box(s);
+    followed
+}
+
+fn follow_moved(s: &mut App) -> bool {
     let Some(sp) = &mut s.split else { return false };
     let Some(lock) = sp.sync else { return false };
     if sp.adjusting {
         sp.adjusted = true;
         return false;
     }
+    // Comparing, once aligned: by matched content, not an offset.
+    if let Some(followed) = crate::compare::follow(s) {
+        return followed;
+    }
+    let Some(sp) = &s.split else { return false };
     let side = sp.focus;
     let Some(lead) = s.tab().and_then(|t| pos(&t.view.layout, t.view.scroll, s.viewport)) else { return false };
     let scale = s.scale;
@@ -730,7 +787,12 @@ pub fn alt(s: &mut App, down: bool) -> bool {
     }
     sp.adjusting = adjusting;
     if !adjusting && std::mem::take(&mut sp.adjusted) {
-        relock(s);
+        // Comparing: no offset is kept, the alignment is the truth; the other pane glides back.
+        if crate::compare::active(s) {
+            crate::compare::realign(s);
+        } else {
+            relock(s);
+        }
     }
     true
 }
@@ -805,6 +867,7 @@ pub fn menu(s: &App, p: PointerPress, tx: &mut Tx) {
     let m = PopupMenu::new()
         .item(PopupItem::new("sync", t::sync_scrolling()).checked(sp.sync.is_some()).enabled(!choosing))
         .item(PopupItem::new("match", t::match_pages()).enabled(!choosing))
+        .item(if sp.compare { PopupItem::new("stop-compare", t::stop_comparing()) } else { PopupItem::new("compare", t::compare()).enabled(!choosing && !sp.same()) })
         .separator()
         .item(PopupItem::new("swap", t::swap_sides()).enabled(!choosing))
         .item(PopupItem::new("stack", if sp.stacked { t::side_by_side() } else { t::stack_top_and_bottom() }))
@@ -815,6 +878,8 @@ pub fn menu(s: &App, p: PointerPress, tx: &mut Tx) {
     tx.popup_menu(m, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
         Some("sync") => toggle_sync(s),
         Some("match") => match_pages(s),
+        Some("compare") => crate::compare::begin(s),
+        Some("stop-compare") => crate::compare::stop(s),
         Some("swap") => swap_sides(s),
         Some("stack") => toggle_stacked(s),
         Some("separate") => separate(s),
@@ -826,6 +891,9 @@ pub fn menu(s: &App, p: PointerPress, tx: &mut Tx) {
 
 /// What the sync button's tooltip says: and how far apart the panes are, when they are.
 fn sync_help(sp: &Split) -> String {
+    if sp.compare && sp.sync.is_some() {
+        return t::synced_by_content().to_string();
+    }
     let Some(l) = sp.sync else { return t::sync_scrolling().to_string() };
     let n = l.d.round();
     if n == 0.0 {
@@ -979,6 +1047,7 @@ fn header(s: &App, k: &Kit, side: usize, alone: bool) -> El {
                 }
             }
         })
+        .children(sp.compare.then(|| text(if side == 0 { t::old_side() } else { t::new_side() }).font(k.ty.small).color(c.text_faint).single_line()))
         .child(text(title).font(k.ty.small_medium).color(ink).single_line().truncate().shrink().min_w(0.0))
         .child(el().grow(1.0));
     if alone && !sp.choosing() {
@@ -1059,13 +1128,14 @@ fn chooser(s: &App, k: &Kit) -> El {
 pub fn saved(s: &App, index: impl Fn(u64) -> Option<usize>) -> Option<crate::session::SavedSplit> {
     let sp = s.split.as_ref()?;
     let tabs = [index(sp.sides[0]?)?, index(sp.sides[1]?)?];
-    Some(crate::session::SavedSplit { tabs, focus: sp.focus, stacked: sp.stacked, ratio: sp.ratio, sync: sp.sync.map(|l| [l.d, l.dx]) })
+    Some(crate::session::SavedSplit { tabs, focus: sp.focus, stacked: sp.stacked, ratio: sp.ratio, sync: sp.sync.map(|l| [l.d, l.dx]), compare: sp.compare })
 }
 
 /// A saved split again, its tabs by id.
 pub fn restore(s: &mut App, saved: &crate::session::SavedSplit, ids: [u64; 2]) {
     let mut sp = Split::new(ids[0], Some(ids[1]));
     (sp.focus, sp.stacked, sp.ratio, sp.sync) = (saved.focus.min(1), saved.stacked, saved.ratio.clamp(0.0, 1.0), saved.sync.map(|[d, dx]| Lock { d, dx }));
+    sp.compare = saved.compare && !sp.same();
     if sp.same()
         && let Some(t) = s.tabs.iter_mut().find(|t| t.id == ids[0])
         && t.second.is_none()

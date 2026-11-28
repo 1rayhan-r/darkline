@@ -99,6 +99,8 @@ pub struct App {
     /// Two panes (split.rs), and the canvas they share: its size (`viewport` is the focused
     /// pane's) and where it is in the window.
     pub split: Option<crate::split::Split>,
+    /// A comparison of the split's two documents (compare.rs).
+    pub compare: Option<crate::compare::Compare>,
     pub canvas: [f32; 2],
     pub canvas_at: [f32; 2],
     /// A tab dragged off the strip over the canvas's left (0) or right (1) third, and the tab
@@ -221,6 +223,7 @@ pub fn init() -> App {
         space: None,
         panning: None,
         split: None,
+        compare: None,
         canvas: [0.0, 0.0],
         canvas_at: [0.0, 0.0],
         split_drop: None,
@@ -482,6 +485,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     changed |= settle(s, tx);
     // The other pane of a split, the same.
     changed |= crate::split::poll(s, tx);
+    changed |= crate::compare::poll(s, tx);
     if s.landed.swap(false, Ordering::AcqRel) {
         changed |= tiles::sync(s);
     }

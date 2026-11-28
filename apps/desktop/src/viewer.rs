@@ -111,6 +111,8 @@ fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El 
     if grid {
         e = grid_marks(tab, v, i, r, k, e);
     }
+    // Comparing: what changed (compare.rs).
+    e = crate::compare::marks(app, tab, i, z, (r.width(), r.height()), k, e);
     if !focused {
         return e;
     }
@@ -263,7 +265,11 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
 pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     let mut over = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    over.extend(app.tab().and_then(|t| scroll_bars(t, &t.view, k)));
+    // Comparing, the new pane's change map is its scroll indicator.
+    match app.tab().filter(|t| crate::compare::is_new(app, t.id)) {
+        Some(t) => over.extend(crate::compare::change_map(app, k, dark, &t.view)),
+        None => over.extend(app.tab().and_then(|t| scroll_bars(t, &t.view, k))),
+    }
     over.extend(crate::tools::grid_el(app, k));
     over.extend(crate::chrome::find_bar(app, k));
     if let Some(tab) = app.tab()
@@ -291,6 +297,7 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     notes.extend(crate::print::pill(app));
     notes.extend(crate::edit::picture::pill(app));
     notes.extend(crate::nav::pill(app));
+    notes.extend(crate::compare::pill(app));
     over.extend(crate::chrome::pills(&notes, k));
     if side.is_none() {
         over.extend(crate::split::drop_tint(app, k));
@@ -304,7 +311,10 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
 /// moves it without focusing it, a click focuses it.
 pub fn other_pane(app: &App, k: &Kit, dark: bool, side: usize) -> El {
     let shown = crate::split::other_view(app);
-    let bars = shown.and_then(|(t, v)| scroll_bars(t, v, k));
+    let bars = match shown {
+        Some((t, v)) if crate::compare::is_new(app, t.id) => crate::compare::change_map(app, k, dark, v),
+        _ => shown.and_then(|(t, v)| scroll_bars(t, v, k)),
+    };
     rune::col().key(format!("pane-body-{side}")).grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark, Some(side), shown, false).dir(rune::Direction::Ltr)).children(bars)
 }
 
