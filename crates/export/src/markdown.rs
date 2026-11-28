@@ -59,8 +59,11 @@ pub(crate) fn inline(spans: &[Span]) -> String {
     let mut out = String::new();
     let mut i = 0;
     while i < spans.len() {
-        // A link takes the spans it covers.
-        if let Some(Link::Uri(u)) = &spans[i].link {
+        // A link takes the spans it covers. Only web and mail links stay links: a document's
+        // javascript: or file: link would be a live one wherever the Markdown is shown.
+        if let Some(Link::Uri(u)) = &spans[i].link
+            && safe_link(u)
+        {
             let mut j = i;
             while j < spans.len() && spans[j].link == spans[i].link {
                 j += 1;
@@ -95,8 +98,31 @@ pub(crate) fn inline(spans: &[Span]) -> String {
     out.replace("****", "").replace("** **", " ")
 }
 
+/// A link target Markdown may keep: http, https or mailto, with nothing a renderer might read
+/// as the end of the link or a new line.
+fn safe_link(u: &str) -> bool {
+    let lower = u.to_ascii_lowercase();
+    ["http://", "https://", "mailto:"].iter().any(|s| lower.starts_with(s) && lower.len() > s.len()) && !u.chars().any(|c| c.is_control() || c == '<' || c == '>')
+}
+
+/// A YAML double-quoted scalar: line breaks and other control characters escaped, so a title
+/// can't end the front matter.
 fn yaml(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() || matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}') => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn cell(s: &str) -> String {
