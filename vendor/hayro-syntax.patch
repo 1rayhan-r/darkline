@@ -328,6 +328,25 @@ diff -ruN a/src/filter/jbig2.rs b/src/filter/jbig2.rs
              pos: 0,
          };
          page.decode(&mut decoder).ok()?;
+diff -ruN a/src/filter/jpx.rs b/src/filter/jpx.rs
+--- a/src/filter/jpx.rs
++++ b/src/filter/jpx.rs
+@@ -51,6 +51,15 @@
+         },
+     };
+     let has_alpha = image.has_alpha();
++    // Patched: an image whose samples (four bytes each while decoding, at the resolution asked
++    // for) would come to more than the limit is refused before it's decoded (30000 x 30000 in
++    // one tile: 3.6 GB).
++    let samples = (width as usize)
++        .checked_mul(height as usize)?
++        .checked_mul(usize::from(cs.num_components()) + usize::from(has_alpha))?;
++    if samples.checked_mul(4)? > crate::max_decoded_len() {
++        return None;
++    }
+     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
+     let bitmap = image.decode(&mut decoder_context).ok()?.data_u8();
+ 
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
 --- a/src/filter/lzw_flate.rs
 +++ b/src/filter/lzw_flate.rs
@@ -1725,7 +1744,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,322 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -1949,7 +1968,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// FUZZ-04: a 4 x 16777216 JPEG 2000 image in 4 x 4 tiles, 4 million of them (a codestream can
 +// number 65535); the fuzzer stopped it after 121 s.
 +#[test]
-+#[ignore = "fails on main: memory allocation of 402653184 bytes failed"]
 +fn jpx_tiles_are_bounded() {
 +    let decoded = within(10, || {
 +        decode("/Filter /JPXDecode", &JPX_4M_TILES, image(4, 4))
@@ -1959,7 +1977,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +
 +// FUZZ-01: 4 x 100663300 in 25 million tiles (4.5 GB when fuzzed).
 +#[test]
-+#[ignore = "fails on main: memory allocation of 2415919200 bytes failed"]
 +fn jpx_tile_memory_is_bounded() {
 +    let mut data = JPX_4M_TILES;
 +    data[97..101].copy_from_slice(&100_663_300u32.to_be_bytes());
@@ -1969,7 +1986,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +
 +// A 4 x 4 image made 30000 x 30000 in one tile: 900 MB of samples, decoded at 4 bytes each.
 +#[test]
-+#[ignore = "fails on main: memory allocation of 3600000032 bytes failed"]
 +fn jpx_pixels_are_within_the_limit() {
 +    let mut data = J2K_GRAY_4X4;
 +    for at in [8, 12, 24, 28] {

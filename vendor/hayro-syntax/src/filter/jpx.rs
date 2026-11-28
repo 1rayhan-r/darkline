@@ -51,6 +51,15 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         },
     };
     let has_alpha = image.has_alpha();
+    // Patched: an image whose samples (four bytes each while decoding, at the resolution asked
+    // for) would come to more than the limit is refused before it's decoded (30000 x 30000 in
+    // one tile: 3.6 GB).
+    let samples = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(usize::from(cs.num_components()) + usize::from(has_alpha))?;
+    if samples.checked_mul(4)? > crate::max_decoded_len() {
+        return None;
+    }
     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
     let bitmap = image.decode(&mut decoder_context).ok()?.data_u8();
 

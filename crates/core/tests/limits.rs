@@ -149,14 +149,12 @@ fn open(bytes: Vec<u8>) -> Document {
 
 // FUZZ-01: JPEG 2000 in 25 million tiles (4.5 GB when fuzzed).
 #[test]
-#[ignore = "fails on main: memory allocation of 2415919200 bytes failed"]
 fn fuzz_01_jpx_in_25_million_tiles() {
     within(30, || exercise(regression("fuzz-01-jpx-oom.pdf")));
 }
 
 // FUZZ-04: JPEG 2000 in 4 million tiles (stopped after 121 s when fuzzed).
 #[test]
-#[ignore = "fails on main: memory allocation of 402653184 bytes failed"]
 fn fuzz_04_jpx_in_4_million_tiles() {
     within(30, || exercise(regression("fuzz-04-render-hang.pdf")));
 }

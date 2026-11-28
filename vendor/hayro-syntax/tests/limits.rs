@@ -221,7 +221,6 @@ fn jbig2_page_is_within_the_limit() {
 // FUZZ-04: a 4 x 16777216 JPEG 2000 image in 4 x 4 tiles, 4 million of them (a codestream can
 // number 65535); the fuzzer stopped it after 121 s.
 #[test]
-#[ignore = "fails on main: memory allocation of 402653184 bytes failed"]
 fn jpx_tiles_are_bounded() {
     let decoded = within(10, || {
         decode("/Filter /JPXDecode", &JPX_4M_TILES, image(4, 4))
@@ -231,7 +230,6 @@ fn jpx_tiles_are_bounded() {
 
 // FUZZ-01: 4 x 100663300 in 25 million tiles (4.5 GB when fuzzed).
 #[test]
-#[ignore = "fails on main: memory allocation of 2415919200 bytes failed"]
 fn jpx_tile_memory_is_bounded() {
     let mut data = JPX_4M_TILES;
     data[97..101].copy_from_slice(&100_663_300u32.to_be_bytes());
@@ -241,7 +239,6 @@ fn jpx_tile_memory_is_bounded() {
 
 // A 4 x 4 image made 30000 x 30000 in one tile: 900 MB of samples, decoded at 4 bytes each.
 #[test]
-#[ignore = "fails on main: memory allocation of 3600000032 bytes failed"]
 fn jpx_pixels_are_within_the_limit() {
     let mut data = J2K_GRAY_4X4;
     for at in [8, 12, 24, 28] {
