@@ -16,6 +16,19 @@ static BILEVEL_MASK_LUT: LazyLock<Box<[u64; 256]>> = LazyLock::new(|| {
     lut
 });
 
+/// A byte's bits as eight 0-or-1 bytes, most significant first.
+static BILEVEL_ONE_LUT: LazyLock<Box<[u64; 256]>> = LazyLock::new(|| {
+    let mut lut = Box::new([0; 256]);
+    for (byte, expanded) in lut.iter_mut().enumerate() {
+        let mut pixels = [0; 8];
+        for (bit, pixel) in pixels.iter_mut().enumerate() {
+            *pixel = u8::from(byte & (0x80 >> bit) != 0);
+        }
+        *expanded = u64::from_ne_bytes(pixels);
+    }
+    lut
+});
+
 pub(crate) struct DecodedMask {
     pub(crate) luma: LumaData,
 }
@@ -87,37 +100,29 @@ fn reduced_bilevel_mask(
     }
     let (ow, oh) = (width.div_ceil(fx), rows.div_ceil(fy));
     let mut out = Vec::with_capacity(ow * oh);
-    let mut counts = vec![0u32; ow];
+    // One source row expanded to a 0 or 1 per pixel (the expansion's lookup table, into a
+    // buffer reused for every row), added into per-column sums; each `fy` rows the sums go to
+    // the output row in groups of `fx`. Plain slice loops, which vectorise: the same speed at any
+    // reduction, where splitting bytes across output pixels wasn't.
+    let lut = &**BILEVEL_ONE_LUT;
+    let mut expanded = vec![0u8; row_bytes * 8];
+    let mut sums = vec![0u32; width];
     for oy in 0..oh {
-        counts.fill(0);
+        sums.fill(0);
         let (y0, y1) = (oy * fy, ((oy + 1) * fy).min(rows));
         for row in data.chunks(row_bytes).skip(y0).take(y1 - y0) {
-            for (i, &byte) in row.iter().enumerate() {
-                let x0 = i * 8;
-                if x0 >= width {
-                    break;
-                }
-                let bits = 8.min(width - x0);
-                // Only the bits inside the row (the last byte can have padding).
-                let byte = byte & (0xFFu8 << (8 - bits));
-                if byte == 0 {
-                    continue;
-                }
-                if x0 / fx == (x0 + bits - 1) / fx {
-                    counts[x0 / fx] += byte.count_ones();
-                } else {
-                    for b in 0..bits {
-                        if byte & (0x80 >> b) != 0 {
-                            counts[(x0 + b) / fx] += 1;
-                        }
-                    }
-                }
+            for (dst, &byte) in expanded.chunks_exact_mut(8).zip(row) {
+                dst.copy_from_slice(&lut[byte as usize].to_ne_bytes());
+            }
+            for (sum, &bit) in sums.iter_mut().zip(&expanded[..width]) {
+                *sum += bit as u32;
             }
         }
         let cell_h = (y1 - y0) as u32;
-        for (ox, &c) in counts.iter().enumerate() {
-            let cell = (((ox + 1) * fx).min(width) - ox * fx) as u32 * cell_h;
-            let on = if set_is_on { c } else { cell - c };
+        for group in sums.chunks(fx) {
+            let set: u32 = group.iter().sum();
+            let cell = group.len() as u32 * cell_h;
+            let on = if set_is_on { set } else { cell - set };
             out.push(((on * 255 + cell / 2) / cell) as u8);
         }
     }

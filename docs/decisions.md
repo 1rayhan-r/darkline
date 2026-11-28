@@ -36,7 +36,8 @@ next to the app.
   once (capping recordings and whole-page renders at 2 at a time didn't lower it) but single
   calls: every preview, tile recording or render of the USGS map's page held ~820 MB, its
   24765x29060 stencil expanded to a byte per pixel. Box-filtering the packed bits to the drawn
-  size: 811 → 124 MB peak for that page's preview, and faster at 1x (0.42 → 0.29 s). Counting
+  size, a row at a time into one reused buffer: that page's preview 808 → 122 MB peak and
+  0.36 → 0.20 s, 1x 0.42 → 0.24 s, 2x 0.48 → 0.35 s (M5). Counting
   builds log any record or render over 50 MB (`heavy:`) with its document and page.
 
 ## Display lists (since the benchmark)
