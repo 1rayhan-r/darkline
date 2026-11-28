@@ -31,6 +31,8 @@ use std::time::{Duration, Instant};
 const ERROR_FOR: Duration = Duration::from_secs(6);
 
 /// A job on its way to the system: the tab's document as shown (edits included).
+// Windows has no print path yet (system() is None): nothing reads a job there.
+#[cfg_attr(windows, allow(dead_code))]
 pub struct Job {
     pub doc: EditDoc,
     /// The document's file (for the log when printing fails).
@@ -137,6 +139,7 @@ pub enum Event {
     /// Something went wrong; the words to show.
     Failed(Failure),
     /// The dialog closed (printed or cancelled).
+    #[cfg_attr(windows, allow(dead_code))]
     Done,
     /// No system print dialog here (Linux without a portal): offer Save as PDF.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
