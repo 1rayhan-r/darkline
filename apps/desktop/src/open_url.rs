@@ -80,4 +80,14 @@ mod tests {
             assert!(!allowed(no), "{no}");
         }
     }
+
+    /// The security audit's L-1: format characters (bidi overrides, zero-width) reorder or hide
+    /// what's shown; a mail link that attaches a file.
+    #[test]
+    fn spoofing_characters_and_attachments_are_refused() {
+        for no in ["https://evil.example/\u{202E}fdp.exe", "https://exa\u{200B}mple.org", "https://example.org/\u{2066}x", "https://example.org/\u{FEFF}", "mailto:a@example.org?attach=/etc/passwd", "mailto:a@example.org?subject=x&Attach=~/.ssh/id_rsa"] {
+            assert!(!allowed(no), "{no:?}");
+        }
+        assert!(allowed("mailto:a@example.org?subject=Hello&body=Hi"));
+    }
 }
