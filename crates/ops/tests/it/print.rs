@@ -407,6 +407,37 @@ fn which_files_print_as_they_are() {
     assert_eq!(print::needs_rewrite(&open(&pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>()))), Some("annotations that print"));
 }
 
+/// `pdf` with the trailer's `/ID [...]` taken out: the writer's second ID is fresh random bytes,
+/// written as hex or, when they are mostly printable, as a literal string. The trailer comes after
+/// every offset, so nothing else moves.
+fn without_id(pdf: &[u8]) -> Vec<u8> {
+    let at = pdf.windows(3).rposition(|w| w == b"/ID").expect("a trailer ID");
+    let mut i = at + 3;
+    let (mut depth, mut escaped) = (0usize, false);
+    // To the array's `]`, skipping brackets inside literal strings (escapes and nested parentheses).
+    loop {
+        let c = pdf[i];
+        i += 1;
+        match c {
+            _ if escaped => escaped = false,
+            b'\\' if depth > 0 => escaped = true,
+            b'(' => depth += 1,
+            b')' if depth > 0 => depth -= 1,
+            b']' if depth == 0 => break,
+            _ => {}
+        }
+    }
+    [&pdf[..at], &pdf[i..]].concat()
+}
+
+#[test]
+fn the_trailer_id_is_taken_out_whatever_its_form() {
+    let hex = b"<</Root 1 0 R/ID[<4BDD> <0AD8>]/Size 13>>\nstartxref\n1479";
+    let lit = b"<</Root 1 0 R/ID[<4BDD> (a\\)]b(c)\\\\)]/Size 13>>\nstartxref\n1479";
+    assert_eq!(without_id(hex), b"<</Root 1 0 R/Size 13>>\nstartxref\n1479");
+    assert_eq!(without_id(hex), without_id(lit));
+}
+
 /// The job streamed into a sink is the job written to a file, byte for byte but for the
 /// writer's fresh document ID.
 #[test]
@@ -416,7 +447,9 @@ fn a_job_streams_into_a_pipe() {
     let mut sink = Vec::new();
     let r = print::print_to(&d, &PrintOptions::all(1), &mut sink).unwrap();
     assert_eq!(r.bytes as usize, sink.len());
-    assert_eq!(sink.len(), std::fs::read(&file).unwrap().len());
+    // Not just the length: a mostly printable random ID is written as a literal string, whose
+    // length differs from the usual hex (about one write in 300).
+    assert!(without_id(&sink) == without_id(&std::fs::read(&file).unwrap()), "the streamed job differs from the file");
     let mut img = Vec::new();
     print::print_to(&d, &PrintOptions { as_image: Some(72.0), ..PrintOptions::all(1) }, &mut img).unwrap();
     assert!(Document::from_bytes(img, None).unwrap().page_count() == 1);
