@@ -48,6 +48,11 @@ pub struct RedactReport {
     /// Paths (drawings, outlined text) cut to the outside of the areas.
     #[serde(default)]
     pub paths_redacted: usize,
+    /// Regions drawn again as pictures (the areas blank in them): what can't be cut exactly (a
+    /// mesh shading, a tiling pattern, forms nested too deep) goes from the content, and the page
+    /// around the areas looks as it did.
+    #[serde(default)]
+    pub regions_rasterised: usize,
     /// Soft masks (an image's shape) painted over the same areas, or dropped when unreadable.
     #[serde(default)]
     pub masks_redacted: usize,
@@ -182,6 +187,11 @@ pub(crate) fn font_info(d: &EditDoc, font: &Dict) -> FontInfo {
 #[derive(Clone)]
 struct GState {
     ctm: Affine,
+    /// The clipping paths' bounds so far (page user space), when any.
+    clip: Option<kurbo::Rect>,
+    /// The pattern fills and strokes paint with, when they paint with one.
+    fill_pat: Option<Vec<u8>>,
+    stroke_pat: Option<Vec<u8>>,
     font: Option<Vec<u8>>,
     size: f64,
     tc: f64,
@@ -200,6 +210,120 @@ struct Ctx<'a> {
     terms: &'a [String],
     /// Marked-content ids of the page whose content lost something (for the structure tree).
     mcids: Vec<i64>,
+    /// The page's user space to its page space (the displayed page), and its visible box (user).
+    to_page: Affine,
+    page_box: kurbo::Rect,
+    /// Pictures to draw for regions that can't be cut exactly: the placeholder image, the region's
+    /// pixels on the page at the scale, and the scale.
+    raster: Vec<(Ref, reader_core::PixelRect, f32)>,
+}
+
+/// The resolution regions are drawn again at (points to pixels: 300 dpi), and the most pixels one
+/// may have.
+const RASTER_SCALE: f32 = 300.0 / 72.0;
+const RASTER_PIXELS: f64 = 16e6;
+
+/// `b` (a box) through `t`: the bounds of its corners.
+fn xbox(t: Affine, b: [f64; 4]) -> kurbo::Rect {
+    let pts = [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])].map(|(x, y)| t * Point::new(x, y));
+    pts.iter().fold(kurbo::Rect::new(pts[0].x, pts[0].y, pts[0].x, pts[0].y), |r, p| r.union_pt(*p))
+}
+
+fn touches(rects: &[[f64; 4]], b: kurbo::Rect) -> bool {
+    rects.iter().any(|r| b.x0 <= r[2] && b.x1 >= r[0] && b.y0 <= r[3] && b.y1 >= r[1])
+}
+
+/// Draw `region` (page user space; content written under `ctm`) as a picture of the page as it was
+/// there, with the areas blank: the operators drawing it, and the image to register. The picture is
+/// made once the page's content is rewritten (`fill_rasters`). None when the region is off the page.
+fn raster_patch(d: &mut EditDoc, cx: &mut Ctx, ctm: Affine, region: kurbo::Rect) -> Option<(Vec<Operation>, Added)> {
+    let r = region.intersect(cx.page_box);
+    if r.width() <= 0.0 || r.height() <= 0.0 || ctm.determinant().abs() < 1e-12 {
+        return None;
+    }
+    let disp = xbox(cx.to_page, [r.x0, r.y0, r.x1, r.y1]);
+    let s = RASTER_SCALE.min(((RASTER_PIXELS / (disp.area() * (RASTER_SCALE as f64).powi(2))).sqrt() as f32) * RASTER_SCALE).max(0.25);
+    let s64 = s as f64;
+    let (x0, y0) = ((disp.x0 * s64).floor().max(0.0), (disp.y0 * s64).floor().max(0.0));
+    let (x1, y1) = ((disp.x1 * s64).ceil(), (disp.y1 * s64).ceil());
+    let px = reader_core::PixelRect::new(x0 as u32, y0 as u32, (x1 - x0).max(1.0) as u32, (y1 - y0).max(1.0) as u32);
+    // The pixels' own box on the page, so the picture lands where it was drawn from.
+    let (px0, py0, pw, ph) = (x0 / s64, y0 / s64, (x1 - x0).max(1.0) / s64, (y1 - y0).max(1.0) / s64);
+    let place = cx.to_page.inverse() * Affine::new([pw, 0.0, 0.0, -ph, px0, py0 + ph]);
+    let id = d.add(Obj::Null);
+    cx.raster.push((id, px, s));
+    cx.report.regions_rasterised += 1;
+    let name = format!("RdrR{}", id.num).into_bytes();
+    let m = (ctm.inverse() * place).as_coeffs();
+    let ops = vec![
+        Operation::new("q", vec![]),
+        Operation::new("cm", m.iter().map(|v| Obj::Real((v * 10000.0).round() / 10000.0)).collect()),
+        Operation::new("Do", vec![Obj::Name(name.clone())]),
+        Operation::new("Q", vec![]),
+    ];
+    Some((ops, (b"XObject", name, id)))
+}
+
+/// Make the pictures `raster_patch` asked for: page `page` as it is in `d` (its content not yet
+/// replaced), drawn over each region, the areas (page space) blank in it.
+fn fill_rasters(d: &mut EditDoc, page: usize, patches: &[(Ref, reader_core::PixelRect, f32)], areas: &[[f64; 4]]) -> Result<()> {
+    if patches.is_empty() {
+        return Ok(());
+    }
+    let src = d.sources.first().ok_or_else(|| Error::new(ErrorKind::Unsupported, "nothing to draw the page from"))?;
+    let doc = reader_core::Document::from_bytes(src.data().to_vec(), src.password())?.with_overlay(d.overlay()?)?;
+    for (id, px, s) in patches {
+        let req = reader_core::RenderRequest { annotations: false, ..reader_core::RenderRequest::page(page, *s).region(*px) };
+        let b = doc.render(&req, &reader_core::CancelToken::new())?;
+        let (w, h) = (b.width as usize, b.height as usize);
+        let mut rgb = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                // The pixel's centre on the page: blank inside an area.
+                let (cx, cy) = ((px.x as f64 + x as f64 + 0.5) / *s as f64, (px.y as f64 + y as f64 + 0.5) / *s as f64);
+                let i = (y * w + x) * 4;
+                if areas.iter().any(|a| cx >= a[0] && cx <= a[2] && cy >= a[1] && cy <= a[3]) {
+                    rgb.extend_from_slice(&[255, 255, 255]);
+                } else {
+                    rgb.extend_from_slice(&b.data[i..i + 3]);
+                }
+            }
+        }
+        let mut nd = Dict::new();
+        nd.set("Type", Obj::name(b"XObject"));
+        nd.set("Subtype", Obj::name(b"Image"));
+        nd.set("Width", Obj::Int(w as i64));
+        nd.set("Height", Obj::Int(h as i64));
+        nd.set("ColorSpace", Obj::name(b"DeviceRGB"));
+        nd.set("BitsPerComponent", Obj::Int(8));
+        nd.set("Filter", Obj::name(b"FlateDecode"));
+        d.set(*id, Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&rgb, 6)) })));
+    }
+    Ok(())
+}
+
+/// Whether pattern `name` paints what can't be cut as a path's colour can: a tiling pattern (its
+/// cell is content), or a shading pattern of a function or a mesh (data, a picture of anything).
+fn pattern_is_content(d: &EditDoc, res: &Dict, name: &[u8]) -> bool {
+    let Some(p) = d.dget(res, b"Pattern").and_then(|p| p.as_dict().cloned()).and_then(|p| d.dget(&p, name)) else { return false };
+    let pd = match &p {
+        Obj::Stream(s) => s.dict.clone(),
+        Obj::Dict(x) => x.clone(),
+        _ => return false,
+    };
+    match pd.get(b"PatternType").and_then(|t| t.as_f64()) {
+        Some(1.0) => true,
+        Some(2.0) => !matches!(d.dget(&pd, b"Shading").map(|s| shading_type(&s)), Some(Some(2 | 3))),
+        _ => false,
+    }
+}
+
+fn shading_type(s: &Obj) -> Option<i64> {
+    match s {
+        Obj::Stream(s) => s.dict.get(b"ShadingType").and_then(|t| t.as_f64()).map(|t| t as i64),
+        Obj::Dict(x) => x.get(b"ShadingType").and_then(|t| t.as_f64()).map(|t| t as i64),
+        _ => None,
+    }
 }
 
 /// Lower case, whitespace runs as one space: how redacted text is matched elsewhere.
@@ -405,13 +529,15 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     let font_dict = d.dget(res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let xobjects = d.dget(res, b"XObject").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let font_scope = cx.depth;
-    let mut gs = GState { ctm: base, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 };
+    let mut gs = GState { ctm: base, clip: None, fill_pat: None, stroke_pat: None, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 };
     let mut stack: Vec<GState> = Vec::new();
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
     let mut out = Vec::with_capacity(ops.len());
     let mut changed = false;
     let mut forms: Vec<Added> = Vec::new();
     let mut path = super::redact_paths::PathBuild::default();
+    // Patterns whose painting under an area became a picture.
+    let mut pictured: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
     // Open marked-content spans: where their BDC is in `out` (when it has a dictionary), its MCID,
     // and whether something in the span went.
     let mut spans: Vec<(Option<usize>, Option<i64>, bool)> = Vec::new();
@@ -424,6 +550,37 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                 continue;
             }
             "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" if !path.is_empty() => {
+                let p = op.operator.as_str();
+                let fills = matches!(p, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+                let strokes = matches!(p, "S" | "s" | "B" | "B*" | "b" | "b*");
+                let content = |pat: &Option<Vec<u8>>| pat.as_ref().is_some_and(|n| pattern_is_content(d, res, n));
+                // Painted with a pattern that is content (a tiling cell, a mesh): drawn again as a
+                // picture over the path's bounds, the areas blank; its clip, if any, cut as usual.
+                if ((fills && content(&gs.fill_pat)) || (strokes && content(&gs.stroke_pat))) && path.touches(gs.ctm, cx.rects) {
+                    pictured.extend([fills.then(|| gs.fill_pat.clone()).flatten(), strokes.then(|| gs.stroke_pat.clone()).flatten()].into_iter().flatten());
+                    let mut region = path.bbox(gs.ctm).map(|b| b.inflate(1.0, 1.0));
+                    if let (Some(r), Some(c)) = (region, gs.clip) {
+                        region = Some(r.intersect(c));
+                    }
+                    let clip = if path.clips() { path.finish(Operation::new("n", vec![]), gs.ctm, cx.rects).0 } else {
+                        // The path itself goes: the picture stands for what it painted.
+                        let _ = path.take_ops();
+                        Vec::new()
+                    };
+                    if let Some((ops, add)) = region.and_then(|r| raster_patch(d, cx, gs.ctm, r)) {
+                        out.extend(ops);
+                        forms.push(add);
+                    }
+                    out.extend(clip);
+                    changed = true;
+                    mark(&mut spans);
+                    continue;
+                }
+                if path.clips()
+                    && let Some(b) = path.bbox(gs.ctm)
+                {
+                    gs.clip = Some(gs.clip.map_or(b, |c| c.intersect(b)));
+                }
                 let (ops, cut) = path.finish(op, gs.ctm, cx.rects);
                 if cut {
                     cx.report.paths_redacted += 1;
@@ -515,6 +672,78 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
             "BT" => {
                 tm = Affine::IDENTITY;
                 tlm = Affine::IDENTITY;
+            }
+            // Which pattern fills and strokes paint with.
+            "scn" => gs.fill_pat = o.last().and_then(|x| x.as_name()).map(|x| x.to_vec()),
+            "SCN" => gs.stroke_pat = o.last().and_then(|x| x.as_name()).map(|x| x.to_vec()),
+            "cs" | "sc" | "g" | "rg" | "k" => gs.fill_pat = None,
+            "CS" | "SC" | "G" | "RG" | "K" => gs.stroke_pat = None,
+            // A shading paints the clip: an axial or radial one is clipped to the outside of the
+            // areas (its colours there follow from those around them); one of a function or a
+            // mesh (data, a picture of anything) is drawn again as a picture.
+            "sh" => {
+                let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
+                if let Some(sh) = d.dget(res, b"Shading").and_then(|s| s.as_dict().cloned()).and_then(|s| d.dget(&s, &name)) {
+                    let sd = match &sh {
+                        Obj::Stream(s) => s.dict.clone(),
+                        Obj::Dict(x) => x.clone(),
+                        _ => Dict::new(),
+                    };
+                    let mut extent = sd.get(b"BBox").and_then(|b| rect_of(d, b)).map(|b| xbox(gs.ctm, b)).unwrap_or(cx.page_box);
+                    if let Some(c) = gs.clip {
+                        extent = extent.intersect(c);
+                    }
+                    if touches(cx.rects, extent) {
+                        changed = true;
+                        mark(&mut spans);
+                        if matches!(shading_type(&sh), Some(2 | 3)) {
+                            let back = gs.ctm.inverse();
+                            let n = |v: f64| Obj::Real((v * 1000.0).round() / 1000.0);
+                            out.push(Operation::new("q", vec![]));
+                            for a in cx.rects {
+                                let pb = cx.page_box;
+                                for b in [[pb.x0, pb.y0, pb.x1, pb.y1], *a] {
+                                    let pts = [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])].map(|(x, y)| back * Point::new(x, y));
+                                    for (i, p) in pts.iter().enumerate() {
+                                        out.push(Operation::new(if i == 0 { "m" } else { "l" }, vec![n(p.x), n(p.y)]));
+                                    }
+                                    out.push(Operation::new("h", vec![]));
+                                }
+                                out.push(Operation::new("W*", vec![]));
+                                out.push(Operation::new("n", vec![]));
+                            }
+                            out.push(op);
+                            out.push(Operation::new("Q", vec![]));
+                        } else if let Some((ops, add)) = raster_patch(d, cx, gs.ctm, extent) {
+                            out.extend(ops);
+                            forms.push(add);
+                        }
+                        continue;
+                    }
+                }
+            }
+            // Past the depth the redactor reads, a form under an area is drawn again as a picture.
+            "Do" if cx.depth >= 12 => {
+                let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
+                if let Some(Obj::Stream(s)) = d.dget(&xobjects, &name)
+                    && s.dict.name(b"Subtype") == Some(b"Form")
+                {
+                    let m = s.dict.get(b"Matrix").and_then(|x| x.as_array()).and_then(|a| affine_of(a)).unwrap_or(Affine::IDENTITY);
+                    let bbox = s.dict.get(b"BBox").and_then(|b| rect_of(d, b)).unwrap_or([-1e9, -1e9, 1e9, 1e9]);
+                    let mut region = xbox(gs.ctm * m, bbox);
+                    if let Some(c) = gs.clip {
+                        region = region.intersect(c);
+                    }
+                    if touches(cx.rects, region) {
+                        if let Some((ops, add)) = raster_patch(d, cx, gs.ctm, region) {
+                            out.extend(ops);
+                            forms.push(add);
+                        }
+                        changed = true;
+                        mark(&mut spans);
+                        continue;
+                    }
+                }
             }
             "Tf" => {
                 gs.font = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec());
@@ -745,7 +974,102 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
         out.push(op);
     }
     out.extend(path.take_ops());
+    // A pattern still painting elsewhere keeps being named: its cell loses what's under the areas.
+    let rects = cx.rects.to_vec();
+    for n in unset_pictured(&mut out, &pictured) {
+        if let Some(add) = redact_cell(d, res, &n, base, &rects, cx) {
+            forms.push(add);
+        }
+    }
     changed.then_some((out, forms))
+}
+
+/// Tiling pattern `name`, under `areas` (page user space) where content of `base` paints with it:
+/// a copy whose cell lost what any tile shows under the areas (each tile repeats the cell, so the
+/// cell loses it everywhere), to stand in for it under the same name.
+fn redact_cell(d: &mut EditDoc, res: &Dict, name: &[u8], base: Affine, areas: &[[f64; 4]], cx: &mut Ctx) -> Option<Added> {
+    let Some(Obj::Stream(p)) = d.dget(res, b"Pattern").and_then(|p| p.as_dict().cloned()).and_then(|p| d.dget(&p, name)) else { return None };
+    if p.dict.get(b"PatternType").and_then(|t| t.as_f64()) != Some(1.0) {
+        return None;
+    }
+    let m = p.dict.get(b"Matrix").and_then(|x| x.as_array()).and_then(|a| affine_of(a)).unwrap_or(Affine::IDENTITY);
+    let to_user = base * m;
+    let bbox = p.dict.get(b"BBox").and_then(|b| rect_of(d, b))?;
+    let (xs, ys) = (p.dict.get(b"XStep").and_then(|x| x.as_f64())?.abs(), p.dict.get(b"YStep").and_then(|x| x.as_f64())?.abs());
+    if to_user.determinant().abs() < 1e-12 || xs < 1e-6 || ys < 1e-6 {
+        return None;
+    }
+    let cell = kurbo::Rect::new(bbox[0], bbox[1], bbox[2], bbox[3]);
+    // The areas in the cell: each one in pattern space, less every tile offset that reaches it.
+    let mut rects: Vec<[f64; 4]> = Vec::new();
+    for a in areas {
+        let ap = xbox(to_user.inverse(), *a);
+        let (i0, i1) = (((ap.x0 - cell.x1) / xs).floor() as i64, ((ap.x1 - cell.x0) / xs).ceil() as i64);
+        let (j0, j1) = (((ap.y0 - cell.y1) / ys).floor() as i64, ((ap.y1 - cell.y0) / ys).ceil() as i64);
+        if (i1 - i0 + 1).saturating_mul(j1 - j0 + 1) > 4096 {
+            rects = vec![bbox];
+            break;
+        }
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                let r = (ap - kurbo::Vec2::new(i as f64 * xs, j as f64 * ys)).intersect(cell);
+                if r.width() > 0.0 && r.height() > 0.0 {
+                    rects.push([r.x0, r.y0, r.x1, r.y1]);
+                }
+            }
+        }
+    }
+    // Many small pieces: the whole cell goes (the pattern paints nothing).
+    if rects.len() > 64 {
+        rects = vec![bbox];
+    }
+    let content = d.stream_decoded(&p)?;
+    let pres = d.dget(&p.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_default();
+    let terms = cx.terms;
+    let mut sub = Ctx { rects: &rects, report: &mut *cx.report, fonts: HashMap::new(), depth: cx.depth + 1, terms, mcids: Vec::new(), to_page: Affine::IDENTITY, page_box: kurbo::Rect::ZERO, raster: Vec::new() };
+    let (ops, added) = rewrite(d, parse(&content), &pres, Affine::IDENTITY, &mut sub)?;
+    let pres = prune_resources(d, &pres, &ops, &added).0;
+    let mut nd = p.dict.clone();
+    nd.remove(b"DecodeParms");
+    nd.set("Filter", Obj::name(b"FlateDecode"));
+    nd.set("Resources", Obj::Dict(pres));
+    let id = d.add(Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&ops), 6)) })));
+    Some((b"Pattern", name.to_vec(), id))
+}
+
+/// A pattern whose painting became a picture and that nothing else in `out` paints with: the
+/// operators choosing it choose plain black instead, so it's no longer named (and goes with the
+/// names the content doesn't use). Returns those that still paint something.
+fn unset_pictured(out: &mut [Operation], pictured: &std::collections::HashSet<Vec<u8>>) -> Vec<Vec<u8>> {
+    if pictured.is_empty() {
+        return Vec::new();
+    }
+    let name = |op: &Operation| op.operands.last().and_then(|x| x.as_name()).map(|x| x.to_vec());
+    let (mut fill, mut stroke): (Option<Vec<u8>>, Option<Vec<u8>>) = (None, None);
+    let mut painted = std::collections::HashSet::new();
+    for op in out.iter() {
+        match op.operator.as_str() {
+            "scn" => fill = name(op),
+            "SCN" => stroke = name(op),
+            "cs" | "sc" | "g" | "rg" | "k" => fill = None,
+            "CS" | "SC" | "G" | "RG" | "K" => stroke = None,
+            "f" | "F" | "f*" | "Tj" | "TJ" | "'" | "\"" => painted.extend(fill.clone()),
+            "S" | "s" => painted.extend(stroke.clone()),
+            "B" | "B*" | "b" | "b*" => painted.extend(fill.clone().into_iter().chain(stroke.clone())),
+            _ => {}
+        }
+    }
+    for op in out.iter_mut() {
+        let up = match op.operator.as_str() {
+            "scn" => "g",
+            "SCN" => "G",
+            _ => continue,
+        };
+        if name(op).is_some_and(|n| pictured.contains(&n) && !painted.contains(&n)) {
+            *op = Operation::new(up, vec![Obj::Int(0)]);
+        }
+    }
+    pictured.iter().filter(|n| painted.contains(*n)).cloned().collect()
 }
 
 /// `img`'s pixels with those under `areas` (page space) set to `value` in each colour channel (the
@@ -838,9 +1162,13 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
             }
         }
         let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
-        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new() };
+        let v = g.visible();
+        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new(), to_page: g.to_page(), page_box: kurbo::Rect::new(v[0], v[1], v[2], v[3]), raster: Vec::new() };
         let rewritten = rewrite(d, parse(&content), &res, Affine::IDENTITY, &mut cx);
         lost.insert(pid, std::mem::take(&mut cx.mcids));
+        // The pictures of what couldn't be cut, from the page as it still is in `d`.
+        let patches = std::mem::take(&mut cx.raster);
+        fill_rasters(d, *p, &patches, rects)?;
         if let Some((ops, added)) = rewritten {
             let cid = new_stream(d, &encode(&ops));
             pd.set("Contents", cid);
