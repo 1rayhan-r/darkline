@@ -47,6 +47,8 @@ pub struct App {
     pub prefetch: Sender<(Document, usize)>,
     pub prefetched: HashSet<(u64, usize)>,
     pub copy_rx: Option<Receiver<String>>,
+    /// File ▸ Export's sheet and its options.
+    pub export: crate::export::State,
     pub sidebar: bool,
     pub search_open: bool,
     pub search_edit: TextEdit,
@@ -181,6 +183,7 @@ pub fn init() -> App {
         prefetch,
         prefetched: HashSet::new(),
         copy_rx: None,
+        export: crate::export::State::default(),
         sidebar: false,
         search_open: false,
         search_edit: TextEdit::new(""),
@@ -421,6 +424,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= crate::edit::poll(s);
+    changed |= crate::export::poll(s);
     changed |= crate::recovery::poll(s, tx);
     while let Ok(o) = s.opened_rx.try_recv() {
         s.on_opened(o);
@@ -1100,6 +1104,26 @@ impl App {
         let waker = self.waker.clone();
         std::thread::spawn(move || {
             if let Ok(text) = doc.selection_text(&sel) {
+                let _ = tx.send(text);
+                if let Some(w) = waker {
+                    w();
+                }
+            }
+        });
+    }
+
+    /// The selection as Markdown (`reader-export`): headings, lists, code, emphasis and links.
+    pub fn copy_markdown(&mut self) {
+        let Some(tab) = self.tab() else { return };
+        let (Some(doc), Some(sel)) = (tab.doc.clone(), tab.view.selection) else { return };
+        if sel.is_empty() {
+            return;
+        }
+        let (tx, rx) = channel();
+        self.copy_rx = Some(rx);
+        let waker = self.waker.clone();
+        std::thread::spawn(move || {
+            if let Ok(text) = reader_export::selection_markdown(&doc, &sel, &reader_core::CancelToken::new()) {
                 let _ = tx.send(text);
                 if let Some(w) = waker {
                     w();

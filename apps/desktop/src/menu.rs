@@ -24,8 +24,14 @@ pub struct Entry {
     /// Its default chords on macOS, Windows and Linux (`shortcuts.rs`; docs/design.md).
     keys: Keys,
     action: Option<fn(&mut App, &mut Tx)>,
-    /// macOS: right after Rune's standard Edit items (`selectAll:`) instead of the menu's end.
-    after_standard: bool,
+    /// In a submenu of `menu` (File ▸ Export): its title. Neighbouring entries with the same
+    /// one share it.
+    sub: Option<Msg>,
+    /// Its full name where the submenu's isn't beside it (Settings, tooltips): "Export as Text".
+    long: Option<Msg>,
+    /// macOS: right after this standard item (`selectAll:`, after Rune's Edit items; `copy:`)
+    /// instead of the menu's end.
+    after: Option<&'static str>,
     /// Only in the pop-up: on macOS these are Rune's standard items or the app menu's.
     popup_only: bool,
     /// macOS: in the app menu (after About) instead of `menu`, which places it in the pop-up.
@@ -58,7 +64,7 @@ fn item(menu: &'static str, title: Msg, keys: Keys, action: fn(&mut App, &mut Tx
 }
 
 fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Entry {
-    Entry { menu, title, id: "", keys: Keys::NONE, action: Some(action), after_standard: false, popup_only: false, app_menu: false, tool: None, enabled: None }
+    Entry { menu, title, id: "", keys: Keys::NONE, action: Some(action), sub: None, long: None, after: None, popup_only: false, app_menu: false, tool: None, enabled: None }
 }
 
 fn separator(menu: &'static str) -> Entry {
@@ -83,7 +89,10 @@ impl Entry {
     }
     /// The title as a tooltip says it, without the menu's ellipsis.
     pub fn name(&self) -> &'static str {
-        self.title().trim_end_matches('…')
+        match self.long {
+            Some(l) => l.text(),
+            None => self.title().trim_end_matches('…'),
+        }
     }
     pub fn id(&self) -> &'static str {
         self.id
@@ -112,7 +121,15 @@ impl Entry {
         }
     }
     fn after_standard(self) -> Self {
-        Self { after_standard: true, ..self }
+        Self { after: Some("selectAll:"), ..self }
+    }
+    /// macOS: right after the standard item with this AppKit action.
+    fn after(self, action: &'static str) -> Self {
+        Self { after: Some(action), ..self }
+    }
+    /// In submenu `sub`, called `long` where the submenu isn't beside it.
+    fn sub(self, sub: Msg, long: Msg) -> Self {
+        Self { sub: Some(sub), long: Some(long), ..self }
     }
     fn popup_only(self) -> Self {
         Self { popup_only: true, ..self }
@@ -139,9 +156,10 @@ pub fn entries() -> &'static [Entry] {
     ENTRIES.get_or_init(|| {
         let mut all = table();
         for e in all.iter_mut().filter(|e| e.action.is_some()) {
-            e.id = match e.tool {
-                Some((id, _)) => id,
-                None => Box::leak(slug(e.title.english()).into_boxed_str()),
+            e.id = match (e.tool, e.sub) {
+                (Some((id, _)), _) => id,
+                (None, Some(sub)) => Box::leak(slug(&format!("{} {}", sub.english(), e.title.english())).into_boxed_str()),
+                (None, None) => Box::leak(slug(e.title.english()).into_boxed_str()),
             };
         }
         all
@@ -175,6 +193,8 @@ fn table() -> Vec<Entry> {
         plain("File", msg::PROPERTIES, |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
         separator("File"),
         plain("File", msg::SAVE_AS_PDF, crate::print::save_as_pdf),
+        plain("File", msg::EXPORT_MARKDOWN, |s, _| crate::export::open(s, crate::export::Kind::Markdown)).sub(msg::EXPORT, msg::EXPORT_AS_MARKDOWN).when(has_document),
+        plain("File", msg::EXPORT_TEXT, |s, _| crate::export::open(s, crate::export::Kind::Text)).sub(msg::EXPORT, msg::EXPORT_AS_TEXT).when(has_document),
         item("File", msg::PRINT, all("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
         separator("File").popup_only(),
         item("File", msg::SETTINGS_MENU, all("mod+comma"), crate::settings::open).app_menu(),
@@ -185,6 +205,7 @@ fn table() -> Vec<Entry> {
         item("Edit", msg::REDO, per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only(),
         separator("Edit").popup_only(),
         item("Edit", msg::COPY, all("mod+c"), |s, _| s.copy()).popup_only(),
+        item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), |s, _| s.copy_markdown()).after("copy:").when(crate::export::has_selection),
         item("Edit", msg::SELECT_ALL, all("mod+a"), |s, _| s.select_all()).popup_only(),
         separator("Edit").after_standard(),
         item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
@@ -279,25 +300,50 @@ pub fn refresh() {
 
 /// The macOS menu bar.
 pub fn items() -> Vec<MenuItem<App>> {
-    entries()
-        .iter()
-        .filter(|e| !e.popup_only)
-        .map(|e| {
-            let mut m = match (e.action, e.app_menu) {
-                (Some(action), true) => MenuItem::new(e.title(), action).keys_first(),
-                (Some(action), false) => MenuItem::new(e.title(), action).menu(e.menu).keys_first(),
-                (None, true) => MenuItem::separator(),
-                (None, false) => MenuItem::separator().menu(e.menu),
-            };
-            if let Some(sc) = crate::shortcuts::of(e.id) {
-                m = m.key_equivalent(sc);
+    let one = |e: &Entry| {
+        let mut m = match (e.action, e.app_menu) {
+            (Some(action), true) => MenuItem::new(e.title(), action).keys_first(),
+            (Some(action), false) => MenuItem::new(e.title(), action).menu(e.menu).keys_first(),
+            (None, true) => MenuItem::separator(),
+            (None, false) => MenuItem::separator().menu(e.menu),
+        };
+        if let Some(sc) = crate::shortcuts::of(e.id) {
+            m = m.key_equivalent(sc);
+        }
+        if let Some(a) = e.after {
+            m = m.after(a);
+        }
+        m
+    };
+    let mut out: Vec<MenuItem<App>> = Vec::new();
+    let mut open: Option<(Msg, &'static str, Vec<MenuItem<App>>)> = None;
+    let close = |open: &mut Option<(Msg, &'static str, Vec<MenuItem<App>>)>, out: &mut Vec<MenuItem<App>>| {
+        if let Some((sub, menu, items)) = open.take() {
+            out.push(MenuItem::submenu(sub.text(), items).id(sub.english()).menu(menu));
+        }
+    };
+    for e in entries().iter().filter(|e| !e.popup_only) {
+        match e.sub {
+            Some(sub) => {
+                if open.as_ref().is_none_or(|(s, ..)| *s != sub) {
+                    close(&mut open, &mut out);
+                    open = Some((sub, e.menu, Vec::new()));
+                }
+                // Inside a submenu an item has no menu of its own.
+                let mut m = MenuItem::new(e.title(), e.action.unwrap_or(|_, _| {})).keys_first();
+                if let Some(sc) = crate::shortcuts::of(e.id) {
+                    m = m.key_equivalent(sc);
+                }
+                open.as_mut().unwrap().2.push(m);
             }
-            if e.after_standard {
-                m = m.after("selectAll:");
+            None => {
+                close(&mut open, &mut out);
+                out.push(one(e));
             }
-            m
-        })
-        .collect()
+        }
+    }
+    close(&mut open, &mut out);
+    out
 }
 
 /// The titlebar button's pop-up off macOS: the same commands, one submenu per menu. An item's
@@ -305,16 +351,36 @@ pub fn items() -> Vec<MenuItem<App>> {
 pub fn popup(s: &App) -> PopupMenu {
     let all = entries();
     MENUS.iter().fold(PopupMenu::new(), |menu, name| {
-        let sub = all.iter().enumerate().filter(|(_, e)| e.menu == *name && !(e.app_menu && e.action.is_none())).fold(PopupMenu::new(), |sub, (i, e)| match e.action {
-            None => sub.separator(),
-            Some(_) => {
-                let item = PopupItem::new(i.to_string(), e.title()).enabled(e.is_enabled(s));
-                sub.item(match crate::shortcuts::of(e.id) {
-                    Some(sc) => item.key_equivalent(sc),
-                    None => item,
-                })
+        let item_of = |i: usize, e: &Entry| {
+            let item = PopupItem::new(i.to_string(), e.title()).enabled(e.is_enabled(s));
+            match crate::shortcuts::of(e.id) {
+                Some(sc) => item.key_equivalent(sc),
+                None => item,
             }
-        });
+        };
+        let mine: Vec<(usize, &Entry)> = all.iter().enumerate().filter(|(_, e)| e.menu == *name && !(e.app_menu && e.action.is_none())).collect();
+        let mut sub = PopupMenu::new();
+        let mut k = 0;
+        while k < mine.len() {
+            let (i, e) = mine[k];
+            match (e.action, e.sub) {
+                (None, _) => sub = sub.separator(),
+                (Some(_), None) => sub = sub.item(item_of(i, e)),
+                // A submenu of the neighbouring entries that share it.
+                (Some(_), Some(title)) => {
+                    let mut inner = PopupMenu::new();
+                    let mut any = false;
+                    while k < mine.len() && mine[k].1.sub == Some(title) {
+                        any |= mine[k].1.is_enabled(s);
+                        inner = inner.item(item_of(mine[k].0, mine[k].1));
+                        k += 1;
+                    }
+                    sub = sub.submenu_enabled(title.text(), inner, any);
+                    continue;
+                }
+            }
+            k += 1;
+        }
         menu.submenu(menu_name(name), sub)
     })
 }

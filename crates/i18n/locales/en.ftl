@@ -13,6 +13,8 @@ close-tab = Close Tab
 cancel = Cancel
 # Tooltip of a small × button that closes a panel; also what the screen reader says.
 close = Close
+# Edit menu and the page's context menu: copies the selected text as Markdown (headings, lists, links, bold and italic).
+copy-as-markdown = Copy as Markdown
 # Edit menu and the page's context menu: copies the selected text.
 copy = Copy
 # Edit menu and the page's context menu.
@@ -202,6 +204,53 @@ properties = Properties…
 save-as-pdf = Save as PDF…
 # File menu item: opens the system print dialog.
 print = Print…
+# File menu: the submenu that saves the document's text in another format.
+export = Export
+# File ▸ Export item: saves the text as a plain text file.
+export-text = Text…
+# File ▸ Export item: saves the text as Markdown (headings, lists, tables, images).
+export-markdown = Markdown…
+# The Text… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
+export-as-text = Export as Text
+# The Markdown… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
+export-as-markdown = Export as Markdown
+# Export dialog: which pages to export.
+export-pages = Pages
+# Export dialog, Pages: every page.
+export-pages-all = All
+# Export dialog, Pages: the page in view.
+export-pages-current = Current Page
+# Export dialog, Pages: the pages typed in the field below.
+export-pages-range = Range
+# Export dialog: the field for a page range; its placeholder shows the form.
+export-range = Pages to export
+export-range-example = 1-5, 8
+# Export dialog: the page range can't be read.
+export-range-invalid = Type pages like 1-5, 8 (the document has { $count } pages).
+# Export dialog, Markdown: save the figures' images as files next to the Markdown file.
+export-images = Save images in a folder beside it
+# Export dialog, Markdown: an invisible marker where each page starts.
+export-page-marks = Mark where pages start
+# Export dialog, Markdown: the title, author and dates at the top of the file.
+export-front-matter = Add the document's info at the top
+# Export dialog, Text: how the text is laid out.
+export-layout = Layout
+# Export dialog, Text layout: one line per paragraph.
+export-layout-paragraphs = Paragraphs
+# Export dialog, Text layout: the page's lines as they are.
+export-layout-lines = Lines as on the page
+# Export dialog, Text layout: columns and indentation kept with spaces.
+export-layout-keep = Keep layout
+# Export dialog, Text: a page-break character between pages.
+export-form-feeds = Separate pages with form feeds
+# Export dialog: run text recognition on scanned pages first.
+export-ocr = Recognise text in scanned pages
+# Export dialog: the button that asks where to save, then exports.
+export-button = Export…
+# Export dialog: shown while exporting.
+export-working = Exporting…
+# Export dialog: exporting failed; $error says why.
+export-failed = Couldn't export: { $error }
 # File menu item: the app's settings (macOS: in the app menu).
 settings-menu = Settings…
 # Edit menu item: undoes the last edit.

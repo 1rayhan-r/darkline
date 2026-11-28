@@ -145,6 +145,13 @@ What the numbers don't show, and why the two misses:
 
 ## Tests
 
+`scripts/export-check.sh` (headless: the sheet, the save dialog answered, the Markdown with its
+images and the text written, Copy as Markdown) and `scripts/linux-nested/export.sh` (real Wayland
+windows: the submenu, the sheet, the portal's save dialog, Copy as Markdown). On macOS (M5,
+2026-11-28): File ▸ Export ▸ Markdown… and Text… fired through Rune's headless model of the menu
+bar (`{"menu": "Markdown…"}`), the sheet, the save dialog answered and both files written; ⌥⌘C
+in a real window copied the selection as Markdown.
+
 \`crates/export/tests/it\`: a fixture built in code (a title, numbered headings, a broken word,
 italic, a list, code, a ruled table, a paragraph over the page, a running footer) through every
 writer and mode, the report, a selection; and corpus checks (attention's tables and compounds,
