@@ -209,6 +209,11 @@ fn an_images_soft_mask_is_painted_too() {
     }
 }
 
+/// An 8 x 8 white image over the whole page, no mask.
+fn image_doc() -> Vec<u8> {
+    page_doc("", "", "/XObject << /Im1 6 0 R >>", b"q 200 0 0 200 0 0 cm /Im1 Do Q", vec![stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8", &[255u8; 8 * 8 * 3])], "")
+}
+
 // ---- 3. Vector graphics and outlined text ----
 
 /// Under the area page-space (20, 20)-(120, 120): a filled square and a glyph-like outline, and a
@@ -385,12 +390,29 @@ fn encrypted(bytes: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "fails on main (H-4): the images under an area are read without the password"]
 fn an_encrypted_documents_images_are_redacted() {
-    let bytes = encrypted(&masked_doc());
+    let bytes = encrypted(&image_doc());
     let a = Ask { password: Some("pw"), ..Ask::new(vec![(0, vec![[0.0, 0.0, 100.0, 200.0]])]) };
     let out = redact_save(&bytes, &a).expect("redacting an encrypted document's image");
-    assert!(Document::from_bytes(out.clone(), None).is_err() || pixel(&out, Some("pw"), 10, 100) == [0, 0, 0]);
+    assert_eq!(pixel(&out, Some("pw"), 10, 100), [0, 0, 0], "the image under the area is painted");
+    assert_eq!(pixel(&out, Some("pw"), 150, 100), [255, 255, 255]);
+}
+
+/// Saved through `crypt::kept` (as the CLI's redact and the app save), an encrypted document stays
+/// encrypted: the same user password opens it, and nothing opens it without one.
+#[test]
+fn a_redacted_encrypted_document_stays_encrypted() {
+    let bytes = encrypted(&image_doc());
+    let mut d = edit::open(Arc::new(Bytes::Owned(bytes)), Some("pw"), None).unwrap();
+    let areas = vec![(0, vec![[0.0, 0.0, 100.0, 200.0]])];
+    let images = redact::images_under(&d, &areas).unwrap();
+    d.apply(Op::Redact { areas, images, fill: None }).unwrap();
+    let o = SaveOptions { encrypt: reader_ops::pdf::crypt::kept(d.source(0)), ..Default::default() };
+    let out = d.to_bytes(&o).unwrap();
+    assert!(Document::from_bytes(out.clone(), None).is_err(), "it opens without the password");
+    assert_eq!(pixel(&out, Some("pw"), 10, 100), [0, 0, 0]);
+    let src = Source::open(Arc::new(Bytes::Owned(out)), Some("pw"), 0).unwrap();
+    assert_eq!(src.trailer.permissions.map(|p| p & (1 << 4)), Some(0), "copying stays forbidden");
 }
 
 /// \`EditDoc\` is what the app saves through: nothing here decides about encryption by itself.

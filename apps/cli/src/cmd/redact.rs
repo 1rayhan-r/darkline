@@ -116,10 +116,14 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     let mut w = a.write.clone();
     w.dry_run = false;
     w.in_place = false;
-    let mut written = save_doc(&doc, &tmp_s, false, &w, edit::SaveOptions::default(), n)?;
+    // An encrypted input stays encrypted, with its password and permissions.
+    let keep = reader_ops::pdf::crypt::kept(doc.source(0));
+    let user = keep.as_ref().map(|e| e.user_password.clone());
+    let o = edit::SaveOptions { encrypt: keep, ..Default::default() };
+    let mut written = save_doc(&doc, &tmp_s, false, &w, o, n)?;
     let pages = written.pages;
     // Proof: no character of the result has its centre in an area, and the searches find nothing.
-    let check = reader_core::Document::open(&tmp).map_err(Fail::from)?;
+    let check = reader_core::Document::open_with_password(&tmp, user.as_deref().filter(|u| !u.is_empty())).map_err(Fail::from)?;
     let (leftover, left_text) = edit::redact::leftover(&check, &areas).map_err(Fail::from)?;
     let mut remaining = 0usize;
     let searched = if a.text.is_empty() && regexes.is_empty() { vec![] } else { parse_pages(&a.pages, check.page_count(), false)? };

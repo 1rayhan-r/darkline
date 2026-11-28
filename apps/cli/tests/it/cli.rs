@@ -14,10 +14,19 @@ fn text_of(file: &str) -> String {
 }
 
 fn qpdf_check(file: &str) {
+    qpdf_check_pw(file, None);
+}
+
+/// `qpdf --check`, with the password of an encrypted file.
+fn qpdf_check_pw(file: &str, password: Option<&str>) {
     let qpdf = ["qpdf", "/opt/homebrew/bin/qpdf"].into_iter().map(String::from).chain(std::env::var("HOME").ok().map(|h| format!("{h}/.local/bin/qpdf"))).find(|q| std::process::Command::new(q).arg("--version").output().is_ok());
     if let Some(q) = qpdf {
-        let o = std::process::Command::new(q).args(["--check", file]).output().unwrap();
-        assert!(o.status.success(), "qpdf --check {file}: {}", String::from_utf8_lossy(&o.stdout));
+        let mut args = vec!["--check".to_string(), file.to_string()];
+        if let Some(pw) = password {
+            args.insert(0, format!("--password={pw}"));
+        }
+        let o = std::process::Command::new(q).args(&args).output().unwrap();
+        assert!(o.status.success(), "qpdf --check {file}: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     }
 }
 
@@ -312,7 +321,6 @@ fn redact_removes_text() {
 /// An encrypted document stays encrypted when redacted (the security review's H-4): the output
 /// needs the same password, and its text is gone.
 #[test]
-#[ignore = "leaks on main (H-4): redact writes an encrypted input decrypted"]
 fn redact_keeps_encryption() {
     let d = tmp("redact-enc");
     let f = fixture(&d);
@@ -324,7 +332,7 @@ fn redact_keeps_encryption() {
     assert!(!open.status.success(), "the redacted output opens without the password: {}", String::from_utf8_lossy(&open.stdout));
     let t = ok(&["text", s(&out), "--password", "pw"]);
     assert!(!t.contains("Hello World") && t.contains("Second line"), "{t}");
-    qpdf_check(s(&out));
+    qpdf_check_pw(s(&out), Some("pw"));
 }
 
 #[test]
