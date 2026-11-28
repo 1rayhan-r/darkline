@@ -448,9 +448,28 @@ fn check_states(d: &mut EditDoc, on: &str, radio: bool, w: f64, h: f64) -> Obj {
     Obj::Dict(ap)
 }
 
+/// The document's certification (/Perms /DocMDP): its permission level, 1 (no changes), 2 (filling
+/// forms and signing) or 3 (also annotating); none when it isn't certified. Filling a certified
+/// document's form invalidates its certification at level 1, and at any level when the save
+/// rewrites the file.
+pub fn certification(d: &EditDoc) -> Option<u8> {
+    let perms = d.catalog()?.get(b"Perms").map(|p| d.resolve(p))?.as_dict().cloned()?;
+    let sig = d.resolve(perms.get(b"DocMDP")?).as_dict().cloned()?;
+    let refs = sig.get(b"Reference").map(|r| d.resolve(r)).and_then(|r| r.as_array().cloned()).unwrap_or_default();
+    let p = refs
+        .iter()
+        .filter_map(|r| d.resolve(r).as_dict().cloned())
+        .find(|r| r.name(b"TransformMethod") == Some(b"DocMDP"))
+        .and_then(|r| r.get(b"TransformParams").map(|t| d.resolve(t)).and_then(|t| t.as_dict().cloned()))
+        .and_then(|t| t.get(b"P").and_then(|p| p.as_f64()))
+        .unwrap_or(2.0);
+    Some(p.clamp(1.0, 3.0) as u8)
+}
+
 /// Write `values` to their fields, with fresh appearances for their widgets. The form's XFA (which
-/// would show other values in readers that prefer it) and usage-rights signature (which filling
-/// breaks) go: the AcroForm is what's filled.
+/// would show other values in readers that prefer it) and usage-rights signatures (which filling
+/// breaks) go: the AcroForm is what's filled. A certification (/Perms /DocMDP) stays: whether filling
+/// keeps it valid is the signer's choice (`certification`), never this one's.
 pub fn set(d: &mut EditDoc, values: &[(Ref, Value)]) -> Result<()> {
     let all = fields(d);
     let cat_ref = d.root().ok_or_else(|| invalid("no catalog"))?;
@@ -470,7 +489,18 @@ pub fn set(d: &mut EditDoc, values: &[(Ref, Value)]) -> Result<()> {
             _ => cat.set("AcroForm", Obj::Dict(af)),
         }
     }
-    cat.remove(b"Perms");
+    if let Some(p) = cat.get(b"Perms").cloned() {
+        let mut perms = d.resolve(&p).as_dict().cloned().unwrap_or_default();
+        let had = perms.remove(b"UR3").is_some() | perms.remove(b"UR").is_some();
+        match (had, perms.0.is_empty(), p) {
+            (false, _, _) => {}
+            (true, true, _) => {
+                cat.remove(b"Perms");
+            }
+            (true, false, Obj::Ref(r)) => d.set(r, Obj::Dict(perms)),
+            (true, false, _) => cat.set("Perms", Obj::Dict(perms)),
+        }
+    }
     if d.get_dict(cat_ref).as_ref() != Some(&cat) {
         d.set(cat_ref, Obj::Dict(cat));
     }
