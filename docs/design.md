@@ -352,6 +352,30 @@ Match Pages, Swap Sides, Stack Top and Bottom and Side by Side (the one for the 
 arrangement enabled, since the menu bar can't retitle items), Separate Views, Close Pane,
 Compare With…).
 
+## Compare (as built; for the design agent's review)
+
+On the split: old left (top), new right. The headers say Old and New in `text_faint` before the
+title.
+
+- **On the page**: deletions on the old side `coral` 9 at 30% with a 1 pt `coral` 11 strike;
+  insertions on the new side `apple` 9 at 30% with a 1 pt underline in `apple` 11; changes
+  both; moves `lilac` 9 at 25% with a dashed 1 pt `lilac` 11 edge; graphics, fields and
+  annotations a 1.5 pt outline (coral old, apple new); a page only one side has a 3 pt rule
+  down its leading edge and a 20 pt pill ("Only in New", "Not in New", "Moved"). The current
+  change: 50% fill and a 2 pt edge (2.5 pt for outlines; a 2 pt ring round a whole page). Light
+  scales in both appearances: the paper is white.
+- **Change map**: a 20 pt strip at the new pane's right edge in place of its scroll bar, two 8 pt
+  lanes (old, new) with 2 pt ticks in the theme's diff colours, page hairlines in
+  `border_muted` where pages are 4 pt apart, the viewport as a box in `text_faint` at 15% (35%
+  while dragged). Click or drag jumps, the wheel scrolls; resting 0.3 s on a tick shows a 220 pt
+  card to its left (`bg_base`, 1 pt `border_base`, `radius.md`): "Page 51 · 1 change" in
+  `small_medium` and the change in `small` `text_muted`.
+- **Toolbar** (split, comparing): ↑ and ↓ (Previous and Next Change: ⌥⌘↑/⌥⌘↓, Shift+F7/F7) and
+  "3 of 17" (or "Comparing…", "No differences") where the page number was.
+- **Sidebar**: a Changes tab beside Pages and Outline, its counts at the top and a row per change
+  (an icon by kind, the words, the page); a click goes there.
+- **Progress**: a pill "Comparing… 40%" after 300 ms on large documents.
+
 ## Languages
 
 The interface speaks 15 languages (`crates/i18n`, docs/decisions.md "Languages"): the system's
