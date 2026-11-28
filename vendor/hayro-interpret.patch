@@ -1,6 +1,6 @@
 diff -ruN a/src/font/mod.rs b/src/font/mod.rs
---- a/src/font/mod.rs	2026-11-28 02:55:11.123751165 +0100
-+++ b/src/font/mod.rs	2026-11-28 02:55:11.124692914 +0100
+--- a/src/font/mod.rs
++++ b/src/font/mod.rs
 @@ -95,6 +95,7 @@
  pub struct GlyphRun<'run, 'a> {
      pub(crate) glyphs: &'run [PositionedGlyph<'a>],
@@ -23,8 +23,8 @@ diff -ruN a/src/font/mod.rs b/src/font/mod.rs
  
  /// A type3 glyph.
 diff -ruN a/src/interpret/mod.rs b/src/interpret/mod.rs
---- a/src/interpret/mod.rs	2026-11-28 02:55:11.123900674 +0100
-+++ b/src/interpret/mod.rs	2026-11-28 02:55:11.124868151 +0100
+--- a/src/interpret/mod.rs
++++ b/src/interpret/mod.rs
 @@ -573,17 +573,23 @@
                  // 2) In case it's `None` because we were unable to resolve the font
                  // (for whatever reason), leave it as `None`. Better showing no
@@ -52,8 +52,8 @@ diff -ruN a/src/interpret/mod.rs b/src/interpret/mod.rs
              TypedInstruction::ShowText(s) => {
                  if context.text_state().font.is_none() {
 diff -ruN a/src/interpret/state.rs b/src/interpret/state.rs
---- a/src/interpret/state.rs	2026-11-28 02:55:11.123970875 +0100
-+++ b/src/interpret/state.rs	2026-11-28 02:55:11.124848364 +0100
+--- a/src/interpret/state.rs
++++ b/src/interpret/state.rs
 @@ -127,6 +127,9 @@
      pub(crate) horizontal_scaling: f32,
      pub(crate) leading: f32,
@@ -81,8 +81,8 @@ diff -ruN a/src/interpret/state.rs b/src/interpret/state.rs
          "D" => {
              let arr = dict.get::<Array<'_>>(key)?;
 diff -ruN a/src/interpret/text.rs b/src/interpret/text.rs
---- a/src/interpret/text.rs	2026-11-28 02:55:11.123987717 +0100
-+++ b/src/interpret/text.rs	2026-11-28 02:55:11.124879272 +0100
+--- a/src/interpret/text.rs
++++ b/src/interpret/text.rs
 @@ -91,6 +91,7 @@
          let run = GlyphRun {
              glyphs: &ctx.glyph_scratch,
@@ -92,8 +92,8 @@ diff -ruN a/src/interpret/text.rs b/src/interpret/text.rs
  
          let clip_path = if matches!(
 diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
---- a/src/x_object/decode/mask.rs	2026-11-28 02:55:11.124044763 +0100
-+++ b/src/x_object/decode/mask.rs	2026-11-28 02:55:11.124926860 +0100
+--- a/src/x_object/decode/mask.rs
++++ b/src/x_object/decode/mask.rs
 @@ -16,6 +16,19 @@
      lut
  });

@@ -1,6 +1,6 @@
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-27 12:53:43.103191333 +0100
-+++ b/src/filter/lzw_flate.rs	2026-11-27 12:53:43.104585135 +0100
+--- a/src/filter/lzw_flate.rs
++++ b/src/filter/lzw_flate.rs
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -49,8 +49,8 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-27 12:53:43.103314894 +0100
-+++ b/src/filter/run_length.rs	2026-11-27 12:53:43.104633776 +0100
+--- a/src/filter/run_length.rs
++++ b/src/filter/run_length.rs
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -67,8 +67,8 @@ diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
  
          match length {
 diff -ruN a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-11-27 12:53:43.103334450 +0100
-+++ b/src/lib.rs	2026-11-27 12:53:43.104267903 +0100
+--- a/src/lib.rs
++++ b/src/lib.rs
 @@ -106,5 +106,20 @@
  pub mod reader;
  
@@ -91,8 +91,8 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  pub use filter::*;
  pub use pdf::*;
 diff -ruN a/src/page.rs b/src/page.rs
---- a/src/page.rs	2026-11-27 12:53:43.103722735 +0100
-+++ b/src/page.rs	2026-11-27 12:53:43.104295986 +0100
+--- a/src/page.rs
++++ b/src/page.rs
 @@ -10,13 +10,13 @@
  use crate::object::dict::keys::*;
  use crate::object::{MaybeRef, Object};
@@ -436,8 +436,8 @@ diff -ruN a/src/page.rs b/src/page.rs
      }
  }
 diff -ruN a/src/pdf.rs b/src/pdf.rs
---- a/src/pdf.rs	2026-11-27 12:53:43.103743474 +0100
-+++ b/src/pdf.rs	2026-11-27 12:53:43.104348403 +0100
+--- a/src/pdf.rs
++++ b/src/pdf.rs
 @@ -68,6 +68,14 @@
          })
      }
@@ -454,8 +454,8 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
      pub fn len(&self) -> usize {
          self.xref.len()
 diff -ruN a/src/reader.rs b/src/reader.rs
---- a/src/reader.rs	2026-11-27 12:53:43.103763942 +0100
-+++ b/src/reader.rs	2026-11-27 12:53:43.104310673 +0100
+--- a/src/reader.rs
++++ b/src/reader.rs
 @@ -166,6 +166,11 @@
          })
      }
@@ -469,8 +469,8 @@ diff -ruN a/src/reader.rs b/src/reader.rs
          &Self(ReaderContextInner::Dummy {
              in_content_stream: true,
 diff -ruN a/src/xref.rs b/src/xref.rs
---- a/src/xref.rs	2026-11-27 12:53:43.103872084 +0100
-+++ b/src/xref.rs	2026-11-27 12:53:43.104365275 +0100
+--- a/src/xref.rs
++++ b/src/xref.rs
 @@ -71,7 +71,7 @@
  
  fn fallback_xref_map_inner<'a>(
