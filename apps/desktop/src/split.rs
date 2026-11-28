@@ -750,12 +750,15 @@ pub fn tear_move(s: &mut App, at: [f32; 2], torn: bool) {
     s.split_drop = side;
 }
 
-/// The tab dropped: on an edge, it opens in a split on that side.
+/// The tab dropped: on an edge, it opens in a split on that side, beside the tab shown before
+/// it (the press selected the dragged tab).
 pub fn tear_out(s: &mut App, id: &str, at: Option<[f32; 2]>) {
     let side = at.and_then(|at| edge(s, at)).filter(|_| s.split_drop.is_some());
     s.split_drop = None;
-    let Some(side) = side else { return };
-    let Some(id) = id.parse::<u64>().ok().filter(|id| s.tab().is_some_and(|t| t.id != *id)) else { return };
+    let (Some(side), Ok(id)) = (side, id.parse::<u64>()) else { return };
+    let beside = if s.tab().is_some_and(|t| t.id == id) { s.prev_tab } else { s.tab().map(|t| t.id) };
+    let Some(i) = beside.filter(|b| *b != id).and_then(|b| s.tabs.iter().position(|t| t.id == b)) else { return };
+    s.activate(i);
     open_with(s, id);
     if side == 0 {
         swap_sides(s);

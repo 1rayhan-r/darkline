@@ -99,8 +99,10 @@ pub struct App {
     pub split: Option<crate::split::Split>,
     pub canvas: [f32; 2],
     pub canvas_at: [f32; 2],
-    /// A tab dragged off the strip over the canvas's left (0) or right (1) third.
+    /// A tab dragged off the strip over the canvas's left (0) or right (1) third, and the tab
+    /// active before the last one (a press on a tab selects it, so a dragged tab is active).
     pub split_drop: Option<usize>,
+    pub prev_tab: Option<u64>,
     /// Whether the last split of two documents was left synced: the next one starts so.
     pub sync_two: bool,
     /// A change the other pane takes too is being made there (`split::also`).
@@ -219,6 +221,7 @@ pub fn init() -> App {
         canvas: [0.0, 0.0],
         canvas_at: [0.0, 0.0],
         split_drop: None,
+        prev_tab: None,
         sync_two: false,
         following: false,
         in_other: None,
@@ -718,6 +721,7 @@ impl App {
     pub fn activate(&mut self, i: usize) {
         if i < self.tabs.len() && i != self.active {
             // One of the split's tabs: the split, with its pane focused.
+            self.prev_tab = self.tabs.get(self.active).map(|t| t.id);
             if crate::split::activated(self, i) {
                 return;
             }

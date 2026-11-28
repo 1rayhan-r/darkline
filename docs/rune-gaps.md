@@ -134,6 +134,11 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
     title fits.
 24. **Width.** Submenus of the drawn menu can't be widened from the app; the app sizes the
     top-level menu from its words (`i18n::menu_width`).
+25. **Two panes.** rune-kit's `SplitView` is the window's sidebar / main / inspector layout; a
+    `SplitPanes { a, b, axis, ratio }` with its grip (drag, double-click to halve, a minimum per
+    pane) and a slot for a control on the divider would replace Split View's own divider
+    (`split::view`). And tab groups in `TabStrip`: two tabs drawn as one, the selected half
+    marked, dragged as a unit.
 
 Also: the system's fallback fonts load on the UI thread on macOS too (gap 7). The first time a
 lot of CJK text shows (Settings in Japanese), that frame takes 35–47 ms instead of 10, once a
