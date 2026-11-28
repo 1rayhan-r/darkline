@@ -164,7 +164,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .on_close(|s: &mut App| s.edit.rd.confirm = false);
     // What can't be cut exactly (a mesh shading, a tiling pattern, forms nested too deep) becomes a
     // picture of the page there, the marks blank: said once, briefly.
-    d = d.child(text(t::redact_pictures()).font(k.ty.small).color(k.c.text_muted).wrap().w_full().px(16.0).key("redact-pictures"));
+    d = d.child(text(t::redact_pictures()).font(k.ty.small).color(k.c.text_muted).wrap().w_full().px(16.0).pb(8.0).key("redact-pictures"));
     // The marked text is in bookmarks or document properties too: say so, and offer to take it out.
     let n_hidden = s.edit.rd.hidden.len();
     if n_hidden > 0 {
