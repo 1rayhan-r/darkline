@@ -227,9 +227,11 @@ fn form_values_by_default_annotations_when_asked() {
     assert_eq!(c.b.as_ref().unwrap().spans[0].rects[0], reader_core::Rect::new(100.0, 172.0, 250.0, 192.0));
     let o = Options { forms: false, annotations: true, ..Default::default() };
     let d = compare::compare(&a, &b, &da, &db, &o, &CancelToken::new(), |_| {}).unwrap();
-    assert_eq!(d.changes.len(), 1, "{:?}", d.changes);
-    assert_eq!((d.changes[0].kind, d.changes[0].on, d.changes[0].label.as_deref()), (Kind::Change, Subject::Annotation, Some("Text")));
-    assert_eq!(texts(&d.changes[0]), ("ok".to_string(), "not ok".to_string()));
+    // Without form values, the value the field draws is page text like any other.
+    assert_eq!(d.changes.len(), 2, "{:?}", d.changes);
+    assert_eq!((d.changes[0].on, texts(&d.changes[0])), (Subject::Text, ("100".to_string(), "120".to_string())));
+    assert_eq!((d.changes[1].kind, d.changes[1].on, d.changes[1].label.as_deref()), (Kind::Change, Subject::Annotation, Some("Text")));
+    assert_eq!(texts(&d.changes[1]), ("ok".to_string(), "not ok".to_string()));
 }
 
 /// A page with a label and a text field whose appearance shows its value.

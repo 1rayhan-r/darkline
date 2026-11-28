@@ -23,6 +23,7 @@ use rustc_hash::FxHashMap;
 use smallvec::smallvec;
 use std::sync::Arc;
 
+mod appearance;
 pub(crate) mod path;
 pub(crate) mod stack;
 pub(crate) mod state;
@@ -230,6 +231,9 @@ fn interpret_annotation<'a>(
         context.restore_state(device);
     } else if annot.get::<Dict<'_>>(AP).is_some() {
         (context.settings.warning_sink)(InterpreterWarning::UnresolvedAnnotationAppearance);
+    } else {
+        // No appearance at all: the kinds readers draw from their data get one.
+        appearance::draw(annot, context, device);
     }
 }
 

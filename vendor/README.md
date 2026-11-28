@@ -79,6 +79,16 @@ whether it's ready to propose upstream:
   copy the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-interpret <
   vendor/hayro-interpret.patch`). Worth proposing upstream, then dropping.
 
+- **Annotations and form fields without an appearance stream are drawn from their data**
+  (`interpret/appearance.rs`), as PDFium and pdf.js draw them: square, circle, line, polyline,
+  polygon, ink, highlight (multiplied), underline, strikeout, squiggly, a note's icon and free text
+  from their geometry, colors, border width and opacity; text and combo box fields from their
+  value with their `/DA` font, size and color (`/DR`'s simple fonts, else Helvetica), alignment,
+  multiline wrapping, comb cells and password masking; check boxes and radio buttons that are on
+  (`/MK /CA` or a check, in ZapfDingbats); and `/MK`'s background and border. An annotation that has
+  `/AP` is drawn as before. 16 corpus files now match (152 lack appearances; mean difference 0.63
+  → 0.42%); where PDFium draws nothing (polygons, free text's text) we draw what pdf.js draws.
+  *Ours, upstream-ready.*
 ## hayro-font 0.5.0
 
 `hayro-font` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
