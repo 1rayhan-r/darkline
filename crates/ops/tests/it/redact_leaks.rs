@@ -659,7 +659,6 @@ fn a_mesh_shading_under_an_area_is_cut() {
 /// Marked content whose properties are named in the resources (/Properties): their /ActualText
 /// keeps the text.
 #[test]
-#[ignore = "leaks on main (item 7): named marked-content properties keep the text"]
 fn named_marked_content_properties_lose_their_text() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Properties << /MC0 << /ActualText (SECRET) >> >>",
@@ -668,5 +667,14 @@ fn named_marked_content_properties_lose_their_text() {
     );
     let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
     assert_eq!(leaks(&out, None), Vec::<String>::new());
+    // Alternate text that doesn't hold the redacted text, on a span that lost its glyphs: it goes
+    // too (it stood for them).
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Properties << /MC0 << /ActualText (stands for it) >> >>",
+        b"/Span /MC0 BDC BT /F1 20 Tf 20 150 Td (SECRET) Tj ET EMC BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![],
+    );
+    let out = redact_save(&bytes, &Ask { terms: vec![], ..Ask::new(vec![(0, vec![OVER_SECRET])]) }).unwrap();
+    assert!(!holds(&scan(&out, None), b"stands for it"));
 }
 
