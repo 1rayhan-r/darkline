@@ -113,3 +113,4 @@ something works is the code's to say.
 - **Scanning: blank pages of foxed paper**: brown age spots look like marks, so such pages are kept (the check never drops a page with something on it). Deferred 2026-11-28. Back when: users scan old books with blank leaves.
 - **Scanning: back sides, interleaving and rescanning a page from the CLI** (`--backs`, `--rescan N`): a session adds pages in the order they come. Deferred 2026-11-28. Back when: agents scan two-sided stacks on one-sided feeders.
 - **Scanning: WIA (Windows)**: the backend slot is in `Scanners::platform`; eSCL covers network scanners there now. Deferred 2026-11-28. Back when: the Windows port.
+- **Agents control the running app**: the CLI and MCP act on the app when it's running, for example an agent's scan showing up live in a window. For now the CLI and the app stay separate.
