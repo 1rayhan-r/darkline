@@ -9,7 +9,7 @@ use crate::app::App;
 use reader_core::{CancelToken, Document, RenderRequest};
 use reader_ops::edit::{Anchor, EditDoc, Numbering, Op, StampFont, StampSpec, number_labels, stamp_labels};
 use rune::{Color, El, Pixels, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Field, Kit, SegmentedControl, Slider, TextInput};
+use rune_kit::{Button, ButtonVariant, Dialog, Field, Kit, SegmentedControl, Select, SelectAppearance, Slider, TextInput};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub struct State {
     pub selected_only: bool,
     pub bates: bool,
     pub format: usize,
+    /// The formats' menu is open (shown where their examples don't fit side by side).
+    pub format_open: bool,
     pub start: TextEdit,
     pub prefix: TextEdit,
     pub digits: TextEdit,
@@ -53,6 +55,7 @@ impl Default for State {
             selected_only: false,
             bates: false,
             format: 0,
+            format_open: false,
             start: TextEdit::new("1"),
             prefix: TextEdit::new(""),
             digits: TextEdit::new("6"),
@@ -364,7 +367,7 @@ fn input(edit: &TextEdit, key: &str, label: &str, pick: fn(&mut App) -> &mut Tex
     TextInput::new(edit).label(label).width(None).invalid(invalid).on_edit(pick).on_change(|s: &mut App, _tx: &mut Tx| refresh(s)).on_submit(|s: &mut App, _tx: &mut Tx| apply(s)).build(k).key(key.to_string())
 }
 
-fn controls(s: &App, k: &Kit) -> El {
+fn controls(s: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let st = &s.edit.st;
     let mut c = col().w(296.0).gap(14.0);
     match st.open {
@@ -390,7 +393,27 @@ fn controls(s: &App, k: &Kit) -> El {
                     s.edit.st.format = i;
                     refresh(s);
                 });
-                c = c.child(Field::new().label(t::stamp_format()).control(format.build(k).key("number-format")).build(k));
+                // The formats by example, side by side where they read whole; a menu of them where
+                // they don't (in Russian).
+                let format = if format.labels_fit(k) {
+                    format.build(k).key("number-format")
+                } else {
+                    Select::new("number-format", &labels)
+                        .appearance(SelectAppearance::Field)
+                        .width(296.0)
+                        .label(t::stamp_format())
+                        .current(labels.get(st.format).map(String::as_str))
+                        .open(st.format_open)
+                        .on_toggle(|s: &mut App| s.edit.st.format_open = !s.edit.st.format_open)
+                        .on_close(|s: &mut App| s.edit.st.format_open = false)
+                        .on_choose(|s: &mut App, v, _tx: &mut Tx| {
+                            s.edit.st.format = formats().iter().position(|f| f.0 == v).unwrap_or(0);
+                            s.edit.st.format_open = false;
+                            refresh(s);
+                        })
+                        .build(k, layer)
+                };
+                c = c.child(Field::new().label(t::stamp_format()).control(format).build(k));
                 c = c.child(Field::new().label(t::stamp_start_at()).control(input(&st.start, "number-start", t::stamp_start_at(), |s| &mut s.edit.st.start, number(&st.start).is_none(), k)).build(k));
             }
             c = c.child(Field::new().label(t::stamp_position()).control(grid(s, k)).build(k));
@@ -462,9 +485,9 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         (None, None) => t::stamp_on_pages(n as u64),
     };
     foot = foot
-        .child(text(note).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0).key("stamp-note"))
+        .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap().grow(1.0).min_w(0.0).key("stamp-note"))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("stamp-cancel"))
         .child(Button::new(ok).disabled(why.is_some()).on_press(apply).build(k).key("stamp-ok"));
-    let body = row().w_full().px(16.0).gap(20.0).items_start().child(controls(s, k)).child(preview(s, k));
+    let body = row().w_full().px(16.0).gap(20.0).items_start().child(controls(s, k, layer)).child(preview(s, k));
     Dialog::new("stamps", title).close_label(t::close()).description(desc).width(600.0).fit().open(true).on_close(close).child(body).child(foot).build(k, layer);
 }

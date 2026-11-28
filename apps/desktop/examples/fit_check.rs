@@ -32,19 +32,27 @@ fn main() {
             if skip.iter().any(|p| key.starts_with(p.as_str())) {
                 continue;
             }
-            // The tree rounds boxes to a hundredth, and a fallback font (CJK) can measure a point
-            // or so wider here than in the window, so a text that hugs its words gets a little
-            // slack before it counts as wrapping; a cut costs at least an ellipsis, more than this.
-            let (w, h) = rune::text::measure(&text, &[], style, Some(rect[2].max(1.0) + 2.0));
+            // The tree rounds boxes to a hundredth, so a text that hugs its words gets a little
+            // slack before it counts as wrapping; a cut costs at least an ellipsis, more than
+            // this. Chinese, Japanese and Korean get more: the window picks their face by the
+            // language, which neither the tree nor `measure` knows, so theirs measure a few
+            // points apart.
+            let slack = if text.chars().any(cjk) { 6.0 } else { 2.0 };
+            let (w, h) = rune::text::measure(&text, &[], style, Some(rect[2].max(1.0) + slack));
             let unbroken = rune::text::measure(&text, &[], style, Some(0.0)).0;
             // A wrapped text needs its lines' height; an unbreakable word its own width.
-            if unbroken > rect[2] + 2.0 || h > rect[3] + 1.0 {
+            if unbroken > rect[2] + slack || h > rect[3] + 1.0 {
                 cut += 1;
                 println!("{file}: {key}: {text:?} needs {:.1}x{:.1} in {:.1}x{:.1}", w.max(unbroken), h, rect[2], rect[3]);
             }
         }
     }
     std::process::exit(if cut > 0 { 1 } else { 0 });
+}
+
+/// Han, kana, hangul and their punctuation and full-width forms.
+fn cjk(c: char) -> bool {
+    matches!(c, '\u{1100}'..='\u{11ff}' | '\u{3000}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ffef}')
 }
 
 /// Every visible text element: its key, text, style and box.
