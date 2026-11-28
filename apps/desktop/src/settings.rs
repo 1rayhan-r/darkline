@@ -185,7 +185,7 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
             .hover_fill(c.hover)
-            .help(if recording { "Esc cancels, ⌫ clears" } else { "Click, then type the new shortcut" })
+            .help(if recording { "" } else { "Click, then type the new shortcut" })
             .on_press_tx(move |s: &mut App, tx: &mut Tx| {
                 s.settings.recording = if s.settings.recording == Some(id) { None } else { Some(id) };
                 s.settings.notice = None;
@@ -210,6 +210,11 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
     let line = row().key(format!("scrow-{id}")).w_full().h(36.0).gap(8.0).center_y().child(text(e.name().to_string()).font(k.ty.ui).color(c.text_base).grow(1.0).shrink().min_w(0.0).truncate()).child(chord).child(reset);
     // Always a column, so the chord keeps its place in the tree (and its focus) as a notice comes.
     match s.settings.notice.as_ref().filter(|n| n.id == id) {
+        // While typing a chord, how to get out, under the row (a tooltip would cover the next).
+        None if recording => col()
+            .w_full()
+            .child(line)
+            .child(text(if cfg!(target_os = "macos") { "Esc cancels, ⌫ clears" } else { "Esc cancels, Backspace clears" }).font(k.ty.small).color(c.text_faint).pb(6.0).key(format!("sc-hint-{id}"))),
         None => col().w_full().child(line),
         Some(n) => {
             let mut note = row().key(format!("sc-note-{id}")).w_full().gap(8.0).pb(6.0).center_y().child(text(n.text.clone()).font(k.ty.small).color(c.text_muted).grow(1.0).wrap());
