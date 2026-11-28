@@ -40,10 +40,10 @@ pub(crate) fn decode_mask(
     let ctx = decode_context(obj, target_dimension)?;
     let width = ctx.width;
     let scale_factors = ctx.scale_factors;
-    // Patched: a mask too wide for `reduced_bilevel_mask`'s row buffers (a byte and a `u32` a
-    // column) within the decode limit isn't drawn: one row high, they were 40 times its data,
-    // and drawn whole the resampler plans for every column.
-    if (width as usize).saturating_mul(5) > hayro_syntax::max_decoded_len() {
+    // Patched: a mask more than 2^26 columns wide (real ones are under 30 K) isn't drawn:
+    // `reduced_bilevel_mask`'s row buffers, a byte and a `u32` a column, were 40 times the data of
+    // one a row high, and drawn whole the resampler plans for every column.
+    if width > 1 << 26 {
         return None;
     }
 
