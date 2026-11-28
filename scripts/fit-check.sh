@@ -26,5 +26,5 @@ for lang in $LANGS; do
   done
 done
 rm -rf "$S"
-# Tab titles, outline and Changes entries, the log's path, file names: the document's words.
-target/release/examples/fit_check --skip "${FIT_SKIP:-}" "$OUT"/*.json
+# Tab titles, outline entries, the log's path: the document's words, cut as they must be.
+target/release/examples/fit_check --skip "${FIT_SKIP:-/tabs-strip-list/,/sidebar-list/,/set-logs/words/}" "$OUT"/*.json

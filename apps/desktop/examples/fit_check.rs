@@ -1,9 +1,9 @@
 //! Words cut short: reads `--tree` files (`scripts/fit-check.sh` writes them, one per language and
 //! scene) and measures every text in its own style with Rune's text layout, wrapped at its box's
 //! width, as the runtime lays it out. A text that needs more width or more lines than its box gave
-//! it is cut (a label truncated, a button's words clipped). Texts whose key starts with one of
-//! `--skip`'s prefixes are the document's own (titles, outline entries, paths) and may be cut.
-//!   cargo run --release --example fit_check -- [--skip PREFIX,...] TREE.json...
+//! it is cut (a label truncated, a button's words clipped). Texts whose path holds one of
+//! `--skip`'s parts are the document's own (titles, outline entries, paths) and may be cut.
+//!   cargo run --release --example fit_check -- [--skip PART,...] TREE.json...
 //! Prints each cut text; exits 1 if there are any.
 
 use rune::{Family, TextStyle};
@@ -29,7 +29,7 @@ fn main() {
         let mut found = Vec::new();
         walk(&tree, &mut found);
         for (key, text, style, rect) in found {
-            if skip.iter().any(|p| key.starts_with(p.as_str())) {
+            if skip.iter().any(|p| key.contains(p.as_str())) {
                 continue;
             }
             // The tree rounds boxes to a hundredth, so a text that hugs its words gets a little
