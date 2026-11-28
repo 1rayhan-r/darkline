@@ -972,6 +972,15 @@ fn find<T>(entries: &[(u32, T)], segment_number: u32) -> Option<&T> {
 }
 
 fn page_bitmap_area(page: &Bitmap, region_info: &decode::RegionSegmentInfo) -> Result<Bitmap> {
+    // Patched: a region refining the page lies on it. One far larger (found by fuzzing) took a
+    // reference its own size, mostly blank, and was decoded whole, nearly all of it off the page.
+    let on_page =
+        |at: u32, len: u32, page_len: u32| at.checked_add(len).is_some_and(|end| end <= page_len);
+    if !on_page(region_info.x_location, region_info.width, page.width)
+        || !on_page(region_info.y_location, region_info.height, page.height)
+    {
+        bail!(RegionError::InvalidDimension);
+    }
     let mut area = Bitmap::new_with(
         region_info.width,
         region_info.height,
@@ -1047,7 +1056,6 @@ mod refinement_tests {
 
     // The region was decoded whole, nearly all of it off the page: 11 s.
     #[test]
-    #[ignore = "fails on 0.4.0: still decoding after 10 s (11 s in release)"]
     fn a_refinement_region_past_the_page() {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
