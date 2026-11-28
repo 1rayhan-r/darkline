@@ -74,8 +74,8 @@ purpose (and remove it when it's done).
     more with two workers than with one, and ending idle workers frees none of it, most likely
     fragmentation from two 300 dpi renders in flight (`docs/decisions.md`, OCR). Re-measure the
     two-worker footprint under mimalloc with a collect on every thread, which may return it
-    without the 0.3 s. Also there: the third page read took 0.83-0.92 s at `760d2aa` (one
-    worker, before ocr-speed) against 1.09-1.39 s now with two; find what slowed it.
+    without the 0.3 s. (The third page's slower read was the OCR cache hashing the whole
+    file first; `ocr-fast` hashes it beside the first pages.)
   - **Memory-pressure handlers**: macOS's dispatch memory-pressure source, Linux PSI, Windows' low-memory notification, dropping caches and collecting when the system asks.
   - **The system's fallback fonts off the UI thread** (`docs/rune-gaps.md` 7, a Rune change): the first frame showing a lot of CJK text (Settings in Japanese) takes 35-47 ms instead of 10, once a launch, on Linux and macOS, while fontconfig or CoreText loads them; wanted loaded off the UI thread or lazily for the glyphs that need them, and once.
 - **Split View: the tab strip's group.** The split's two tabs sit side by side, the unfocused one drawn with the hover background; they aren't drawn as one tab, dragging one doesn't move both, and the strip's right-click has Open in Split View but not Separate Views (the split's own menu has it). Deferred 2026-11-28. Back when: rune-kit has tab groups ([rune-gaps](rune-gaps.md) 26).
