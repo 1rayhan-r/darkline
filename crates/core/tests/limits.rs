@@ -296,3 +296,55 @@ fn text_of_a_page_with_a_broken_content_stream() {
     let _ = doc.text_page(0);
     let _ = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new());
 }
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)).unwrap()
+}
+
+/// The mean of a region's grey (RGBA pixels), rendered at 1x.
+fn mean(doc: &Document, x: u32, y: u32) -> u32 {
+    let bm = doc.render(&RenderRequest::page(0, 1.0).region(PixelRect::new(x, y, 64, 64)), &CancelToken::new()).unwrap();
+    let px = bm.data.chunks_exact(4);
+    let n = px.len() as u32;
+    px.map(|p| u32::from(p[0])).sum::<u32>() / n
+}
+
+// Nothing is left blank: a 2100 x 2100 JPEG 2000 drawn 1:1 is past the limit (17.6 MB of
+// samples), so its next resolution level down is drawn, scaled up; its square shows.
+#[test]
+#[ignore = "fails on sec-engine 58095d4: the square's crop is white (mean 255), the image refused"]
+fn a_jpx_past_the_limit_is_drawn_less_sharp() {
+    let image = fixture("jpx-2100-square.j2k");
+    let dict = "/Type /XObject /Subtype /Image /Width 2100 /Height 2100 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode";
+    let doc = open(pdf("[0 0 2100 2100]", b"q 2100 0 0 2100 0 0 cm /Im Do Q", Some((dict, &image))));
+    within(30, move || {
+        let (square, paper) = (mean(&doc, 760, 760), mean(&doc, 100, 100));
+        assert!(square < 64 && paper > 192, "square {square}, paper {paper}");
+    });
+}
+
+// The same for a fax image of 4200 x 4200 (17.6 MB as bytes) drawn 1:1.
+#[test]
+#[ignore = "fails on sec-engine 58095d4: both crops white (mean 255), the image refused"]
+fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
+    let image = fixture("g4-4200-square.bin");
+    let dict = "/Type /XObject /Subtype /Image /Width 4200 /Height 4200 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 4200 /Rows 4200>>";
+    let doc = open(pdf("[0 0 4200 4200]", b"q 4200 0 0 4200 0 0 cm /Im Do Q", Some((dict, &image))));
+    within(30, move || {
+        let (square, paper) = (mean(&doc, 1550, 1550), mean(&doc, 100, 100));
+        assert!(square.abs_diff(paper) > 192, "square {square}, paper {paper}");
+    });
+}
+
+// A mask too wide for the reduction's row buffers (67 M columns, one row) is reduced another way,
+// not left out: drawn 100 x 1 pt, it paints its row.
+#[test]
+#[ignore = "fails on sec-engine 58095d4: the row is white (the mask not drawn)"]
+fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
+    let width = (1u32 << 26) + 64;
+    let data = vec![0u8; width.div_ceil(8) as usize];
+    let doc = open(pdf("[0 0 100 100]", b"q 100 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width {width} /Height 1"), &data))));
+    let bm = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).unwrap();
+    let row = &bm.data[(99 * 100 * 4) as usize..];
+    assert!(row.chunks_exact(4).filter(|p| p[0] < 128).count() > 90, "the mask's row isn't painted");
+}
