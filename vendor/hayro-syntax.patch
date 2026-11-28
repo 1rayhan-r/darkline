@@ -232,6 +232,48 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
              let next = match reader.read(bit_size) {
                  Some(code) => code as usize,
                  None => {
+@@ -701,12 +711,16 @@
+ }
+ 
+ impl PredictorParams {
+-    fn bits_per_pixel(&self) -> u8 {
+-        self.bits_per_component * self.colors
++    // Patched: in `usize`, as `/Colors` times the bits per component overflowed a `u8`.
++    fn bits_per_pixel(&self) -> usize {
++        usize::from(self.bits_per_component) * usize::from(self.colors)
+     }
+ 
+-    fn row_length_in_bytes(&self) -> usize {
+-        (self.columns * self.bits_per_pixel() as usize).div_ceil(8)
++    /// Patched: `None` for a row of no bytes (no columns or no colours), which rows were divided
++    /// by, or one too long to count.
++    fn row_length_in_bytes(&self) -> Option<usize> {
++        let bits = self.columns.checked_mul(self.bits_per_pixel())?;
++        Some(bits.div_ceil(8)).filter(|&len| len > 0)
+     }
+ }
+ 
+@@ -740,7 +754,7 @@
+         i => {
+             let is_png_predictor = i >= 10;
+ 
+-            let row_len = params.row_length_in_bytes();
++            let row_len = params.row_length_in_bytes()?;
+ 
+             let total_row_len = if is_png_predictor {
+                 // + 1 Because each row must start with the predictor that is used for PNG predictors.
+@@ -756,10 +770,7 @@
+             }
+ 
+             let (bit_size, chunk_len) = if is_png_predictor {
+-                (
+-                    8,
+-                    (params.colors * params.bits_per_component).div_ceil(8) as usize,
+-                )
++                (8, params.bits_per_pixel().div_ceil(8))
+             } else {
+                 (params.bits_per_component, params.colors as usize)
+             };
 diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
 --- a/src/filter/run_length.rs
 +++ b/src/filter/run_length.rs
@@ -1535,7 +1577,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,330 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -1835,7 +1877,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +
 +// FUZZ-09: a TIFF predictor over rows of no columns divided by zero.
 +#[test]
-+#[ignore = "fails on main: attempt to divide by zero (lzw_flate.rs:762)"]
 +fn predictor_rows_without_bytes() {
 +    let data = zlib_stored(b"abc");
 +    for params in ["/Predictor 2 /Columns 0", "/Predictor 2 /Colors 0"] {
@@ -1847,7 +1888,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// FUZZ-08: `/Colors 100` at 8 bits is 800 bits a pixel, which overflowed a `u8` (allowed: PDF 1.3
 +// takes any number of colors); a row too long for `usize` is refused.
 +#[test]
-+#[ignore = "fails on main: attempt to multiply with overflow (lzw_flate.rs:715); release: 160 bytes, not 200"]
 +fn predictor_pixel_and_row_sizes() {
 +    let rows = [[2u8; 101], [0u8; 101]].concat();
 +    let dict = "/Filter /FlateDecode /DecodeParms <</Predictor 12 /Colors 100 /BitsPerComponent 8 /Columns 1>>";
@@ -1868,3 +1908,4 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +    };
 +    let _ = decode("/Filter /JPXDecode", &J2K_GRAY_4X4, params);
 +}
+\ No newline at end of file

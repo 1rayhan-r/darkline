@@ -297,7 +297,6 @@ fn filter_chains_are_capped() {
 
 // FUZZ-09: a TIFF predictor over rows of no columns divided by zero.
 #[test]
-#[ignore = "fails on main: attempt to divide by zero (lzw_flate.rs:762)"]
 fn predictor_rows_without_bytes() {
     let data = zlib_stored(b"abc");
     for params in ["/Predictor 2 /Columns 0", "/Predictor 2 /Colors 0"] {
@@ -309,7 +308,6 @@ fn predictor_rows_without_bytes() {
 // FUZZ-08: `/Colors 100` at 8 bits is 800 bits a pixel, which overflowed a `u8` (allowed: PDF 1.3
 // takes any number of colors); a row too long for `usize` is refused.
 #[test]
-#[ignore = "fails on main: attempt to multiply with overflow (lzw_flate.rs:715); release: 160 bytes, not 200"]
 fn predictor_pixel_and_row_sizes() {
     let rows = [[2u8; 101], [0u8; 101]].concat();
     let dict = "/Filter /FlateDecode /DecodeParms <</Predictor 12 /Colors 100 /BitsPerComponent 8 /Columns 1>>";
