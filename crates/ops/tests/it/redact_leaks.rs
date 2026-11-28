@@ -414,8 +414,8 @@ fn the_removed_words_width_isnt_kept_exactly() {
 /// \`bytes\` saved encrypted with the user password "pw".
 fn encrypted(bytes: &[u8]) -> Vec<u8> {
     let d = edit::open(Arc::new(Bytes::Owned(bytes.to_vec())), None, None).unwrap();
-    let mut o = SaveOptions::default();
-    o.encrypt = Some(reader_ops::pdf::crypt::EncryptOptions {
+    let o = SaveOptions {
+        encrypt: Some(reader_ops::pdf::crypt::EncryptOptions {
         user_password: "pw".into(),
         owner_password: "owner".into(),
         method: reader_ops::pdf::crypt::Method::Aes256,
@@ -428,7 +428,9 @@ fn encrypted(bytes: &[u8]) -> Vec<u8> {
         accessibility: true,
         assemble: true,
         encrypt_metadata: true,
-    });
+        }),
+        ..Default::default()
+    };
     d.to_bytes(&o).unwrap()
 }
 
