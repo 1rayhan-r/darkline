@@ -1150,6 +1150,9 @@ pub fn restore(s: &mut App, saved: &crate::session::SavedSplit, ids: [u64; 2]) {
         t.second = Some(View::new());
     }
     s.split = Some(sp);
+    // The views take their panes' sizes now (at launch the canvas is the window's guess, and a
+    // first layout of the same size wouldn't arrange them).
+    arrange(s);
 }
 
 #[cfg(test)]
