@@ -81,6 +81,15 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
     let mut layer = Vec::new();
     layer.extend(tools::drag_el(s, k));
+    edit::markup::layers(s, k, &mut layer);
+    arrange::layers(s, k, &mut layer);
+    edit::redact::dialog(s, k, &mut layer);
+    edit::dialogs(s, k, &mut layer);
+    edit::closing_dialog(s, k, &mut layer);
+    settings::dialog(s, k, &mut layer);
+    recovery::dialog(s, k, &mut layer);
+    recovery::failed_dialog(s, k, &mut layer);
+    // Last, so a menu a dialog opens (Settings' Language) is over the dialog, not under its scrim.
     if let Some(req) = &s.popup {
         let _ = rune_kit::Menu::from_popup_menu("popup", req, |s: &mut App, picked, tx: &mut Tx| {
             s.popup = None;
@@ -91,14 +100,6 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .label(reader_i18n::t::sys_context_menu())
         .build(k, &mut layer);
     }
-    edit::markup::layers(s, k, &mut layer);
-    arrange::layers(s, k, &mut layer);
-    edit::redact::dialog(s, k, &mut layer);
-    edit::dialogs(s, k, &mut layer);
-    edit::closing_dialog(s, k, &mut layer);
-    settings::dialog(s, k, &mut layer);
-    recovery::dialog(s, k, &mut layer);
-    recovery::failed_dialog(s, k, &mut layer);
     launch::mark("app.view.built");
     // The window lays out in the interface's language's direction (the pages keep the PDF's).
     rune_kit::root(root, layer).dir(i18n::direction())
