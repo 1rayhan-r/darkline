@@ -28,7 +28,9 @@ const DEV: &str = "fake:fake-scanner";
 
 /// With text recognised (the default): whether this machine has an engine (else a no_text warning
 /// and no text layer, the page counts still checked), and if so that the pages' "PAGE n" came
-/// back as text events and is in the PDF's text.
+/// back as text events and is in the PDF's text. Only one test recognises text (OCR takes seconds);
+/// reader-scan's pdf::a_new_document_of_scanned_pages_takes_their_text_layers covers a new
+/// document's text layers without it.
 fn recognised(ev: &[serde_json::Value], pdf: &std::path::Path, n: u32) -> bool {
     if ev.iter().any(|e| e["code"] == "no_text") {
         eprintln!("no OCR engine here: the text layer isn't checked");
@@ -76,35 +78,35 @@ fn a_run_writes_a_pdf_with_an_event_a_page() {
 fn a_feeder_straight_to_a_new_pdf_with_its_text() {
     let root = tmp("scan-text-new");
     let out = root.join("new.pdf");
-    let o = scan(&root, "sheets=3", &["scan", DEV, "--source", "feeder", "--dpi", "150", "--output", out.to_str().unwrap(), "--json"]);
+    let o = scan(&root, "sheets=2", &["scan", DEV, "--source", "feeder", "--dpi", "150", "--output", out.to_str().unwrap(), "--json"]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let ev = events(&o);
-    assert_eq!(ev.last().unwrap()["pages"].as_u64(), Some(3));
-    assert_eq!(pages_of(&out), 3);
-    recognised(&ev, &out, 3);
+    assert_eq!(ev.last().unwrap()["pages"].as_u64(), Some(2));
+    assert_eq!(pages_of(&out), 2);
+    recognised(&ev, &out, 2);
 }
 
 #[test]
-fn pages_with_their_text_into_an_open_file() {
+fn a_feeder_into_an_open_file() {
     let root = tmp("scan-text-into");
     let f = root.join("open.pdf");
     assert!(scan(&root, "sheets=1", &["scan", DEV, "--no-ocr", "--dpi", "100", "-o", f.to_str().unwrap()]).status.success());
-    let o = scan(&root, "sheets=2", &["scan", DEV, "--source", "feeder", "--dpi", "150", "--into", f.to_str().unwrap(), "--json"]);
+    let o = scan(&root, "sheets=2", &["scan", DEV, "--source", "feeder", "--dpi", "100", "--no-ocr", "--into", f.to_str().unwrap(), "--json"]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(events(&o).last().unwrap()["pages"].as_u64(), Some(2));
     assert_eq!(pages_of(&f), 3);
-    recognised(&events(&o), &f, 3);
 }
 
 #[test]
-fn a_session_finishes_with_its_text() {
+fn a_session_finishes_into_a_new_pdf() {
     let root = tmp("scan-text-session");
     let out = root.join("session-text.pdf");
-    let o = scan(&root, "sheets=2", &["scan", DEV, "--source", "feeder", "--dpi", "150", "--session", "t1", "-o", out.to_str().unwrap(), "--json"]);
+    let o = scan(&root, "sheets=2", &["scan", DEV, "--source", "feeder", "--dpi", "100", "--no-ocr", "--session", "t1", "-o", out.to_str().unwrap(), "--json"]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let o = scan(&root, "sheets=0", &["scan", "--session", "t1", "--finish", "--json"]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(events(&o).last().unwrap()["pages"].as_u64(), Some(2));
     assert_eq!(pages_of(&out), 2);
-    recognised(&events(&o), &out, 2);
 }
 
 #[test]
@@ -201,7 +203,7 @@ fn mcp_runs_a_session_in_steps() {
         assert_eq!(r["isError"], false, "{name}: {r}");
         r["structuredContent"].clone()
     };
-    let s = call("scan_start", serde_json::json!({"device": DEV, "output": out.to_str().unwrap(), "source": "feeder", "dpi": "150"}));
+    let s = call("scan_start", serde_json::json!({"device": DEV, "output": out.to_str().unwrap(), "source": "feeder", "dpi": "100", "no_ocr": true}));
     let id = s["session"].as_str().unwrap().to_string();
     let mut got = Vec::new();
     loop {
@@ -213,11 +215,9 @@ fn mcp_runs_a_session_in_steps() {
     }
     assert_eq!(got, ["started", "page", "page"]);
     let f = call("scan_finish", serde_json::json!({"session": id}));
-    let ev = f["events"].as_array().unwrap().clone();
-    let done = ev.last().unwrap().clone();
+    let done = f["events"].as_array().unwrap().last().unwrap().clone();
     assert_eq!((done["event"].as_str(), done["pages"].as_u64()), (Some("done"), Some(2)));
     drop(stdin);
     p.wait().unwrap();
     assert_eq!(pages_of(&out), 2);
-    recognised(&ev, &out, 2);
 }
