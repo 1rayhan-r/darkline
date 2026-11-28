@@ -64,6 +64,35 @@ outline-row-matches = Eşleşiyor
 empty-hint = Dosyaları buraya bırakın veya { $keys } ile açın
 recent = Son Kullanılanlar
 cant-open = Açılamıyor: { $name }
+open-in-split-view = Bölünmüş Görünümde Aç
+choose-a-document = Belge Seç
+this-document = Bu Belge
+swap-sides = Yerlerini Değiştir
+stack-top-and-bottom = Alt Alta Yerleştir
+side-by-side = Yan Yana
+separate-views = Ayrı Görünümler
+close-left-pane = Sol Bölmeyi Kapat
+close-right-pane = Sağ Bölmeyi Kapat
+close-top-pane = Üst Bölmeyi Kapat
+close-bottom-pane = Alt Bölmeyi Kapat
+split-right-ahead = { $count ->
+    [one] Sağ { $count } sayfa önde
+   *[other] Sağ { $count } sayfa önde
+}
+split-left-ahead = { $count ->
+    [one] Sol { $count } sayfa önde
+   *[other] Sol { $count } sayfa önde
+}
+split-bottom-ahead = { $count ->
+    [one] Alt { $count } sayfa önde
+   *[other] Alt { $count } sayfa önde
+}
+split-top-ahead = { $count ->
+    [one] Üst { $count } sayfa önde
+   *[other] Üst { $count } sayfa önde
+}
+split-pane-of = { $n } / 2
+split-other-pane = Diğer Bölmeyi Göster
 settings = Ayarlar
 troubleshooting = Sorun Giderme
 debug-logs = Hata ayıklama günlükleri
@@ -116,6 +145,9 @@ pages = Sayfalar
 markup = İşaretleme
 tools = Araçlar
 customize-toolbar = Araç Çubuğunu Özelleştir…
+split-view = Bölünmüş Görünüm
+sync-scrolling = Kaydırmayı Eşitle
+match-pages = Sayfaları Eşleştir
 rename-bookmark = Yer İmini Yeniden Adlandır
 delete-bookmark = Yer İmini Sil
 set-bookmark-to-current-view = Yer İmini Geçerli Görünüme Ayarla
@@ -525,6 +557,14 @@ sys-resize-window = Pencereyi Yeniden Boyutlandır
 sys-power-off = Gücü Kapat
 sys-terminal = Terminal
 sys-workspaces = Çalışma Alanları
+sys-working = Çalışıyor
+sys-needs-attention = Dikkat gerekiyor
+sys-unread = Okunmadı
+sys-failed = Başarısız
+sys-loading = Yükleniyor
+sys-search = Ara
+sys-search-named = { $name } içinde ara
+sys-zoom-to-fit = Sığacak şekilde yakınlaştır
 key-shift = Shift
 key-super = Super
 key-win = Win

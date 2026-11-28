@@ -64,6 +64,35 @@ outline-row-matches = Coincide
 empty-hint = Pulsa { $keys } o suelta archivos aquí
 recent = Recientes
 cant-open = No se puede abrir { $name }
+open-in-split-view = Abrir en vista dividida
+choose-a-document = Elegir un documento
+this-document = Este documento
+swap-sides = Intercambiar lados
+stack-top-and-bottom = Apilar arriba y abajo
+side-by-side = Lado a lado
+separate-views = Separar vistas
+close-left-pane = Cerrar panel izquierdo
+close-right-pane = Cerrar panel derecho
+close-top-pane = Cerrar panel superior
+close-bottom-pane = Cerrar panel inferior
+split-right-ahead = { $count ->
+    [one] El panel derecho va { $count } página por delante
+   *[other] El panel derecho va { $count } páginas por delante
+}
+split-left-ahead = { $count ->
+    [one] El panel izquierdo va { $count } página por delante
+   *[other] El panel izquierdo va { $count } páginas por delante
+}
+split-bottom-ahead = { $count ->
+    [one] El panel inferior va { $count } página por delante
+   *[other] El panel inferior va { $count } páginas por delante
+}
+split-top-ahead = { $count ->
+    [one] El panel superior va { $count } página por delante
+   *[other] El panel superior va { $count } páginas por delante
+}
+split-pane-of = { $n } de 2
+split-other-pane = Mostrar el otro panel
 settings = Ajustes
 troubleshooting = Solución de problemas
 debug-logs = Registros de depuración
@@ -116,6 +145,9 @@ pages = Páginas
 markup = Marcado
 tools = Herramientas
 customize-toolbar = Personalizar barra de herramientas…
+split-view = Vista dividida
+sync-scrolling = Sincronizar desplazamiento
+match-pages = Igualar páginas
 rename-bookmark = Renombrar marcador
 delete-bookmark = Eliminar marcador
 set-bookmark-to-current-view = Definir marcador en la vista actual
@@ -525,6 +557,14 @@ sys-resize-window = Cambiar tamaño de ventana
 sys-power-off = Apagar equipo
 sys-terminal = Terminal
 sys-workspaces = Espacios de trabajo
+sys-working = Trabajando
+sys-needs-attention = Requiere atención
+sys-unread = Sin leer
+sys-failed = Falló
+sys-loading = Cargando
+sys-search = Buscar
+sys-search-named = Buscar en { $name }
+sys-zoom-to-fit = Ajustar a la ventana
 key-shift = Mayús
 key-super = Super
 key-win = Win

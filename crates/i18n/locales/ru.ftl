@@ -70,6 +70,43 @@ outline-row-matches = Совпадение
 empty-hint = { $keys } или перетащите файлы сюда
 recent = Недавние
 cant-open = Не удалось открыть { $name }
+open-in-split-view = Открыть в разделённом виде
+choose-a-document = Выберите документ
+this-document = Этот документ
+swap-sides = Поменять местами
+stack-top-and-bottom = Сверху и снизу
+side-by-side = Слева и справа
+separate-views = Открыть в отдельных вкладках
+close-left-pane = Закрыть левую панель
+close-right-pane = Закрыть правую панель
+close-top-pane = Закрыть верхнюю панель
+close-bottom-pane = Закрыть нижнюю панель
+split-right-ahead = { $count ->
+    [one] Правая панель опережает на { $count } страницу
+    [few] Правая панель опережает на { $count } страницы
+    [many] Правая панель опережает на { $count } страниц
+   *[other] Правая панель опережает на { $count } страницы
+}
+split-left-ahead = { $count ->
+    [one] Левая панель опережает на { $count } страницу
+    [few] Левая панель опережает на { $count } страницы
+    [many] Левая панель опережает на { $count } страниц
+   *[other] Левая панель опережает на { $count } страницы
+}
+split-bottom-ahead = { $count ->
+    [one] Нижняя панель опережает на { $count } страницу
+    [few] Нижняя панель опережает на { $count } страницы
+    [many] Нижняя панель опережает на { $count } страниц
+   *[other] Нижняя панель опережает на { $count } страницы
+}
+split-top-ahead = { $count ->
+    [one] Верхняя панель опережает на { $count } страницу
+    [few] Верхняя панель опережает на { $count } страницы
+    [many] Верхняя панель опережает на { $count } страниц
+   *[other] Верхняя панель опережает на { $count } страницы
+}
+split-pane-of = { $n } из 2
+split-other-pane = Показать другую панель
 settings = Настройки
 troubleshooting = Устранение неполадок
 debug-logs = Журналы отладки
@@ -122,6 +159,9 @@ pages = Страницы
 markup = Разметка
 tools = Инструменты
 customize-toolbar = Настроить панель инструментов…
+split-view = Разделённый вид
+sync-scrolling = Синхронная прокрутка
+match-pages = Синхронизировать страницы
 rename-bookmark = Переименовать закладку
 delete-bookmark = Удалить закладку
 set-bookmark-to-current-view = Установить закладку на текущий вид
@@ -551,6 +591,14 @@ sys-resize-window = Изменить размер окна
 sys-power-off = Выключить
 sys-terminal = Терминал
 sys-workspaces = Рабочие области
+sys-working = Выполняется
+sys-needs-attention = Требует внимания
+sys-unread = Не прочитано
+sys-failed = Не удалось
+sys-loading = Загрузка
+sys-search = Поиск
+sys-search-named = Поиск: { $name }
+sys-zoom-to-fit = Вписать в окно
 key-shift = Shift
 key-super = Super
 key-win = Win

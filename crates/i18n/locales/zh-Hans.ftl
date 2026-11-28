@@ -55,6 +55,31 @@ outline-row-matches = 匹配
 empty-hint = { $keys }，或将文件拖放到此处
 recent = 最近使用
 cant-open = 无法打开“{ $name }”
+open-in-split-view = 在分屏视图中打开
+choose-a-document = 选取文稿
+this-document = 此文稿
+swap-sides = 交换两侧
+stack-top-and-bottom = 上下堆叠
+side-by-side = 并排显示
+separate-views = 分开显示
+close-left-pane = 关闭左侧窗格
+close-right-pane = 关闭右侧窗格
+close-top-pane = 关闭顶部窗格
+close-bottom-pane = 关闭底部窗格
+split-right-ahead = { $count ->
+   *[other] 右侧领先 { $count } 页
+}
+split-left-ahead = { $count ->
+   *[other] 左侧领先 { $count } 页
+}
+split-bottom-ahead = { $count ->
+   *[other] 底部领先 { $count } 页
+}
+split-top-ahead = { $count ->
+   *[other] 顶部领先 { $count } 页
+}
+split-pane-of = { $n }/2
+split-other-pane = 显示另一个窗格
 settings = 设置
 troubleshooting = 故障排除
 debug-logs = 调试日志
@@ -107,6 +132,9 @@ pages = 页面
 markup = 标记
 tools = 工具
 customize-toolbar = 自定工具栏…
+split-view = 分屏视图
+sync-scrolling = 同步滚动
+match-pages = 匹配页面
 rename-bookmark = 重新命名书签
 delete-bookmark = 删除书签
 set-bookmark-to-current-view = 将书签设为当前视图
@@ -486,6 +514,14 @@ sys-resize-window = 调整窗口大小
 sys-power-off = 关机
 sys-terminal = 终端
 sys-workspaces = 工作区
+sys-working = 正在工作
+sys-needs-attention = 需要注意
+sys-unread = 未读
+sys-failed = 失败
+sys-loading = 正在载入
+sys-search = 搜索
+sys-search-named = 搜索{ $name }
+sys-zoom-to-fit = 缩放以适合
 key-shift = Shift
 key-super = Super
 key-win = Win

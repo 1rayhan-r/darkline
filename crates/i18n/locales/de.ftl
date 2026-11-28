@@ -64,6 +64,35 @@ outline-row-matches = Treffer
 empty-hint = { $keys } oder Dateien hier ablegen
 recent = Zuletzt verwendet
 cant-open = { $name } kann nicht geöffnet werden
+open-in-split-view = In Split View öffnen
+choose-a-document = Dokument auswählen
+this-document = Dieses Dokument
+swap-sides = Bereiche tauschen
+stack-top-and-bottom = Übereinander anordnen
+side-by-side = Nebeneinander anordnen
+separate-views = Getrennte Ansichten
+close-left-pane = Linken Bereich schließen
+close-right-pane = Rechten Bereich schließen
+close-top-pane = Oberen Bereich schließen
+close-bottom-pane = Unteren Bereich schließen
+split-right-ahead = { $count ->
+    [one] Rechts ist { $count } Seite voraus
+   *[other] Rechts ist { $count } Seiten voraus
+}
+split-left-ahead = { $count ->
+    [one] Links ist { $count } Seite voraus
+   *[other] Links ist { $count } Seiten voraus
+}
+split-bottom-ahead = { $count ->
+    [one] Unten ist { $count } Seite voraus
+   *[other] Unten ist { $count } Seiten voraus
+}
+split-top-ahead = { $count ->
+    [one] Oben ist { $count } Seite voraus
+   *[other] Oben ist { $count } Seiten voraus
+}
+split-pane-of = { $n } von 2
+split-other-pane = Anderen Bereich anzeigen
 settings = Einstellungen
 troubleshooting = Fehlerbehebung
 debug-logs = Debug-Protokolle
@@ -116,6 +145,9 @@ pages = Seiten
 markup = Markup
 tools = Werkzeuge
 customize-toolbar = Werkzeugleiste anpassen …
+split-view = Split View
+sync-scrolling = Scrollen synchronisieren
+match-pages = Seiten angleichen
 rename-bookmark = Lesezeichen umbenennen
 delete-bookmark = Lesezeichen löschen
 set-bookmark-to-current-view = Lesezeichen auf aktuelle Ansicht setzen
@@ -525,6 +557,14 @@ sys-resize-window = Fenstergröße ändern
 sys-power-off = Ausschalten
 sys-terminal = Terminal
 sys-workspaces = Arbeitsbereiche
+sys-working = In Arbeit
+sys-needs-attention = Aufmerksamkeit nötig
+sys-unread = Ungelesen
+sys-failed = Fehlgeschlagen
+sys-loading = Wird geladen
+sys-search = Suchen
+sys-search-named = { $name } suchen
+sys-zoom-to-fit = An Fenster anpassen
 key-shift = Umschalt
 key-super = Super
 key-win = Win

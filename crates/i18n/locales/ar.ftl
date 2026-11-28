@@ -76,6 +76,51 @@ outline-row-matches = مطابق
 empty-hint = استخدم { $keys }، أو أفلت الملفات هنا
 recent = الحديثة
 cant-open = تعذر فتح { $name }
+open-in-split-view = فتح في عرض منقسم
+choose-a-document = اختيار مستند
+this-document = هذا المستند
+swap-sides = تبديل الجانبين
+stack-top-and-bottom = رصّ أعلى وأسفل
+side-by-side = جنبًا إلى جنب
+separate-views = عروض منفصلة
+close-left-pane = إغلاق الجزء الأيسر
+close-right-pane = إغلاق الجزء الأيمن
+close-top-pane = إغلاق الجزء العلوي
+close-bottom-pane = إغلاق الجزء السفلي
+split-right-ahead = { $count ->
+    [zero] الجزء الأيمن غير متقدم بأي صفحة
+    [one] الجزء الأيمن متقدم بمقدار صفحة واحدة
+    [two] الجزء الأيمن متقدم بمقدار صفحتين
+    [few] الجزء الأيمن متقدم بمقدار { $count } صفحات
+    [many] الجزء الأيمن متقدم بمقدار { $count } صفحة
+   *[other] الجزء الأيمن متقدم بمقدار { $count } صفحة
+}
+split-left-ahead = { $count ->
+    [zero] الجزء الأيسر غير متقدم بأي صفحة
+    [one] الجزء الأيسر متقدم بمقدار صفحة واحدة
+    [two] الجزء الأيسر متقدم بمقدار صفحتين
+    [few] الجزء الأيسر متقدم بمقدار { $count } صفحات
+    [many] الجزء الأيسر متقدم بمقدار { $count } صفحة
+   *[other] الجزء الأيسر متقدم بمقدار { $count } صفحة
+}
+split-bottom-ahead = { $count ->
+    [zero] الجزء السفلي غير متقدم بأي صفحة
+    [one] الجزء السفلي متقدم بمقدار صفحة واحدة
+    [two] الجزء السفلي متقدم بمقدار صفحتين
+    [few] الجزء السفلي متقدم بمقدار { $count } صفحات
+    [many] الجزء السفلي متقدم بمقدار { $count } صفحة
+   *[other] الجزء السفلي متقدم بمقدار { $count } صفحة
+}
+split-top-ahead = { $count ->
+    [zero] الجزء العلوي غير متقدم بأي صفحة
+    [one] الجزء العلوي متقدم بمقدار صفحة واحدة
+    [two] الجزء العلوي متقدم بمقدار صفحتين
+    [few] الجزء العلوي متقدم بمقدار { $count } صفحات
+    [many] الجزء العلوي متقدم بمقدار { $count } صفحة
+   *[other] الجزء العلوي متقدم بمقدار { $count } صفحة
+}
+split-pane-of = { $n } من 2
+split-other-pane = إظهار الجزء الآخر
 settings = الإعدادات
 troubleshooting = استكشاف الأخطاء وإصلاحها
 debug-logs = سجلات تصحيح الأخطاء
@@ -128,6 +173,9 @@ pages = الصفحات
 markup = تعليم
 tools = الأدوات
 customize-toolbar = تخصيص شريط الأدوات…
+split-view = عرض منقسم
+sync-scrolling = مزامنة التمرير
+match-pages = مطابقة الصفحات
 rename-bookmark = إعادة تسمية الإشارة المرجعية
 delete-bookmark = حذف الإشارة المرجعية
 set-bookmark-to-current-view = تعيين الإشارة المرجعية إلى العرض الحالي
@@ -577,6 +625,14 @@ sys-resize-window = تغيير حجم النافذة
 sys-power-off = إيقاف التشغيل
 sys-terminal = الطرفية
 sys-workspaces = مساحات العمل
+sys-working = جارٍ العمل
+sys-needs-attention = يتطلب انتباهًا
+sys-unread = غير مقروء
+sys-failed = فشل
+sys-loading = جارٍ التحميل
+sys-search = بحث
+sys-search-named = بحث في { $name }
+sys-zoom-to-fit = تكبير لملاءمة الصورة
 key-shift = Shift
 key-super = Super
 key-win = Win

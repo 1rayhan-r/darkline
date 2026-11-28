@@ -64,6 +64,35 @@ outline-row-matches = Corresponde
 empty-hint = { $keys } ou solte arquivos aqui
 recent = Recentes
 cant-open = Não é possível abrir { $name }
+open-in-split-view = Abrir em Visualização Dividida
+choose-a-document = Escolher um Documento
+this-document = Este Documento
+swap-sides = Trocar os Lados
+stack-top-and-bottom = Um Acima do Outro
+side-by-side = Lado a Lado
+separate-views = Visualizações Separadas
+close-left-pane = Fechar Painel Esquerdo
+close-right-pane = Fechar Painel Direito
+close-top-pane = Fechar Painel Superior
+close-bottom-pane = Fechar Painel Inferior
+split-right-ahead = { $count ->
+    [one] A direita está { $count } página à frente
+   *[other] A direita está { $count } páginas à frente
+}
+split-left-ahead = { $count ->
+    [one] A esquerda está { $count } página à frente
+   *[other] A esquerda está { $count } páginas à frente
+}
+split-bottom-ahead = { $count ->
+    [one] A parte inferior está { $count } página à frente
+   *[other] A parte inferior está { $count } páginas à frente
+}
+split-top-ahead = { $count ->
+    [one] A parte superior está { $count } página à frente
+   *[other] A parte superior está { $count } páginas à frente
+}
+split-pane-of = { $n } de 2
+split-other-pane = Mostrar o Outro Painel
 settings = Ajustes
 troubleshooting = Solução de Problemas
 debug-logs = Logs de Depuração
@@ -116,6 +145,9 @@ pages = Páginas
 markup = Marcação
 tools = Ferramentas
 customize-toolbar = Personalizar Barra de Ferramentas…
+split-view = Visualização Dividida
+sync-scrolling = Sincronizar Rolagem
+match-pages = Igualar Páginas
 rename-bookmark = Renomear Favorito
 delete-bookmark = Apagar Favorito
 set-bookmark-to-current-view = Definir Favorito para a Visualização Atual
@@ -525,6 +557,14 @@ sys-resize-window = Redimensionar Janela
 sys-power-off = Desligar
 sys-terminal = Terminal
 sys-workspaces = Áreas de Trabalho
+sys-working = Trabalhando
+sys-needs-attention = Requer atenção
+sys-unread = Não lido
+sys-failed = Falhou
+sys-loading = Carregando
+sys-search = Pesquisar
+sys-search-named = Pesquisar { $name }
+sys-zoom-to-fit = Ajustar para caber
 key-shift = Shift
 key-super = Super
 key-win = Win
