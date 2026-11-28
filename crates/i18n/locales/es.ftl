@@ -274,6 +274,7 @@ markup-redact = Redactar
 markup-edit-text = Editar texto
 markup-delete-note = Eliminar nota
 page-n = Página { $n }
+page-failed = No se pudo mostrar esta página
 pages-duplicate = Duplicar
 pages-delete = Eliminar
 pages-extract = Extraer…

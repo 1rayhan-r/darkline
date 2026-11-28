@@ -162,14 +162,16 @@ impl Document {
                 Err(_) => read(&mut file)?,
             }
         };
-        let mut doc = Self::from_backend(Box::new(HayroBackend::open(bytes, password)?));
+        let backend = crate::error::contained(ErrorKind::InvalidPdf, "reading the document", || HayroBackend::open(bytes, password))?;
+        let mut doc = Self::from_backend(Box::new(backend));
         Arc::get_mut(&mut doc.inner).expect("fresh").path = Some(path.to_path_buf());
         Ok(doc)
     }
 
     /// Open from bytes (stdin, network).
     pub fn from_bytes(bytes: Vec<u8>, password: Option<&str>) -> Result<Self> {
-        Ok(Self::from_backend(Box::new(HayroBackend::open(Bytes::Owned(bytes), password)?)))
+        let backend = crate::error::contained(ErrorKind::InvalidPdf, "reading the document", || HayroBackend::open(Bytes::Owned(bytes), password))?;
+        Ok(Self::from_backend(Box::new(backend)))
     }
 
     /// This document with an edit's objects in place of (or beside) its own (`reader-ops`'s
@@ -296,7 +298,7 @@ impl Document {
 
     /// Rasterise a page region. Call from any thread.
     pub fn render(&self, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap> {
-        self.inner.backend.rasterizer().render(req, cancel)
+        crate::error::contained(ErrorKind::Render, "drawing the page", || self.inner.backend.rasterizer().render(req, cancel))
     }
 
     /// The page's display list at `scale`, interpreted once and cached with the CPU tiles'

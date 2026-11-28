@@ -1,6 +1,6 @@
 diff -ruN a/src/font/mod.rs b/src/font/mod.rs
---- a/src/font/mod.rs	2026-11-28 18:04:38
-+++ b/src/font/mod.rs	2026-11-28 18:04:38
+--- a/src/font/mod.rs
++++ b/src/font/mod.rs
 @@ -95,6 +95,7 @@
  pub struct GlyphRun<'run, 'a> {
      pub(crate) glyphs: &'run [PositionedGlyph<'a>],
@@ -9,22 +9,22 @@ diff -ruN a/src/font/mod.rs b/src/font/mod.rs
  }
  
  impl<'run, 'a> GlyphRun<'run, 'a> {
-@@ -106,6 +107,12 @@
-     /// Return the writing mode of the font the run was shown with.
+@@ -107,6 +108,12 @@
      pub fn writing_mode(&self) -> WritingMode {
          self.writing_mode
-+    }
+     }
 +
 +    /// Return the font dictionary the run was shown with (`None` for the fallback font), for
 +    /// its `/BaseFont` and `/FontDescriptor`.
 +    pub fn font_dict(&self) -> Option<&'run hayro_syntax::object::Dict<'a>> {
 +        self.font_dict
-     }
++    }
  }
  
+ /// A type3 glyph.
 diff -ruN a/src/interpret/appearance.rs b/src/interpret/appearance.rs
---- a/src/interpret/appearance.rs	1970-01-01 01:00:00
-+++ b/src/interpret/appearance.rs	2026-11-28 18:04:38
+--- a/src/interpret/appearance.rs
++++ b/src/interpret/appearance.rs
 @@ -0,0 +1,518 @@
 +//! Appearances for annotations that have none (no `/AP`), drawn as PDFium and pdf.js draw them:
 +//! the basic markup annotations from their geometry and colors (square, circle, line, polyline,
@@ -545,8 +545,8 @@ diff -ruN a/src/interpret/appearance.rs b/src/interpret/appearance.rs
 +    }
 +}
 diff -ruN a/src/interpret/mod.rs b/src/interpret/mod.rs
---- a/src/interpret/mod.rs	2026-11-28 18:04:38
-+++ b/src/interpret/mod.rs	2026-11-28 18:04:38
+--- a/src/interpret/mod.rs
++++ b/src/interpret/mod.rs
 @@ -23,6 +23,7 @@
  use smallvec::smallvec;
  use std::sync::Arc;
@@ -592,8 +592,8 @@ diff -ruN a/src/interpret/mod.rs b/src/interpret/mod.rs
              TypedInstruction::ShowText(s) => {
                  if context.text_state().font.is_none() {
 diff -ruN a/src/interpret/state.rs b/src/interpret/state.rs
---- a/src/interpret/state.rs	2026-11-28 18:04:38
-+++ b/src/interpret/state.rs	2026-11-28 18:04:38
+--- a/src/interpret/state.rs
++++ b/src/interpret/state.rs
 @@ -127,6 +127,9 @@
      pub(crate) horizontal_scaling: f32,
      pub(crate) leading: f32,
@@ -621,8 +621,8 @@ diff -ruN a/src/interpret/state.rs b/src/interpret/state.rs
          "D" => {
              let arr = dict.get::<Array<'_>>(key)?;
 diff -ruN a/src/interpret/text.rs b/src/interpret/text.rs
---- a/src/interpret/text.rs	2026-11-28 18:04:38
-+++ b/src/interpret/text.rs	2026-11-28 18:04:38
+--- a/src/interpret/text.rs
++++ b/src/interpret/text.rs
 @@ -91,6 +91,7 @@
          let run = GlyphRun {
              glyphs: &ctx.glyph_scratch,
@@ -632,8 +632,8 @@ diff -ruN a/src/interpret/text.rs b/src/interpret/text.rs
  
          let clip_path = if matches!(
 diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
---- a/src/x_object/decode/mask.rs	2026-11-28 18:04:38
-+++ b/src/x_object/decode/mask.rs	2026-11-28 18:04:38
+--- a/src/x_object/decode/mask.rs
++++ b/src/x_object/decode/mask.rs
 @@ -16,6 +16,19 @@
      lut
  });
@@ -654,7 +654,22 @@ diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
  pub(crate) struct DecodedMask {
      pub(crate) luma: LumaData,
  }
-@@ -35,6 +48,9 @@
+@@ -27,6 +40,14 @@
+     let ctx = decode_context(obj, target_dimension)?;
+     let width = ctx.width;
+     let scale_factors = ctx.scale_factors;
++    // Patched: a mask more than 2^26 columns wide (real ones are under 30 K) is reduced by
++    // `wide_bilevel_mask`: `reduced_bilevel_mask`'s row buffers, a byte and a `u32` a column, were
++    // 40 times the data of one a row high, and drawn whole the resampler plans for every column.
++    if width > 1 << 26 {
++        let invert = obj.kind == ImageKind::StencilMask;
++        let luma = wide_bilevel_mask(&ctx, invert, target_dimension, obj.interpolate)?;
++        return Some(DecodedMask { luma });
++    }
+ 
+     // Note: The semantics between "normal" soft masks (i.e. masks defined in
+     // the graphics state or via `Mask`/`SMask` are inverted compared to
+@@ -35,6 +56,9 @@
      // fully opaque. For stencil masks, it's the other way around: 1 means the
      // paint is visible, while 0 means it's invisible.
      let invert = obj.kind == ImageKind::StencilMask;
@@ -664,13 +679,10 @@ diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
      let (data, height) = decode_mask_data(ctx, invert)?;
  
      Some(DecodedMask {
-@@ -45,6 +61,77 @@
-             interpolate: obj.interpolate,
-             scale_factors,
-         },
-+    })
-+}
-+
+@@ -48,6 +72,78 @@
+     })
+ }
+ 
 +/// A 1-bit mask at least twice the size it's drawn at, box-filtered from its packed bits straight
 +/// to (about) that size: each pixel the share of its source pixels that are set. Expanding it to a
 +/// byte per pixel first took width x height bytes (a 24765x29060 map stencil: 720 MB) for an
@@ -725,10 +737,11 @@ diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
 +                *sum += bit as u32;
 +            }
 +        }
-+        let cell_h = (y1 - y0) as u32;
++        // In u64: a cell of more than 16843009 pixels overflowed u32.
++        let cell_h = (y1 - y0) as u64;
 +        for group in sums.chunks(fx) {
-+            let set: u32 = group.iter().sum();
-+            let cell = group.len() as u32 * cell_h;
++            let set: u64 = group.iter().map(|&s| u64::from(s)).sum();
++            let cell = group.len() as u64 * cell_h;
 +            let on = if set_is_on { set } else { cell - set };
 +            out.push(((on * 255 + cell / 2) / cell) as u8);
 +        }
@@ -739,6 +752,88 @@ diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
 +        height: oh as u32,
 +        interpolate,
 +        scale_factors: (ctx.scale_factors.0 * width as f32 / ow as f32, ctx.scale_factors.1 * rows as f32 / oh as f32),
-     })
++    })
++}
++
+ fn decode_mask_data(mut ctx: DecodeContext<'_>, invert: bool) -> Option<(Vec<u8>, u32)> {
+     let default_decode = ctx
+         .color_space
+@@ -145,3 +241,78 @@
+     }
+     out
  }
- 
++
++/// A 1-bit mask too wide for `reduced_bilevel_mask`'s row buffers, reduced to (about) `target`
++/// (2^16 columns without one): each output pixel the share of its source pixels that are set,
++/// counted from the packed bits a byte at a time, so it takes a sum per output column.
++fn wide_bilevel_mask(
++    ctx: &DecodeContext<'_>,
++    invert: bool,
++    target: Option<(u32, u32)>,
++    interpolate: bool,
++) -> Option<LumaData> {
++    if ctx.bits_per_component != 1 || ctx.color_space.num_components() != 1 {
++        return None;
++    }
++    let default_decode = ctx.color_space.default_decode_arr(1.0);
++    let inverted_default = ctx.color_space.inverted_default_decode_arr(1.0);
++    let flipped = if ctx.decode_arr.as_slice() == default_decode.as_slice() {
++        false
++    } else if ctx.decode_arr.as_slice() == inverted_default.as_slice() {
++        true
++    } else {
++        return None;
++    };
++    let set_is_on = !(invert ^ flipped);
++    let (width, height) = (ctx.width as usize, ctx.height as usize);
++    let (tw, th) = target.unwrap_or((1 << 16, ctx.height));
++    let fx = width.div_ceil(tw.max(1) as usize).max(1);
++    let fy = (height / th.max(1) as usize).max(1);
++    let row_bytes = width.div_ceil(8);
++    let data = ctx.decoded.data.as_ref();
++    let rows = (data.len() / row_bytes).min(height);
++    if rows == 0 {
++        return None;
++    }
++    let (ow, oh) = (width.div_ceil(fx), rows.div_ceil(fy));
++    let mut sums = vec![0_u64; ow];
++    let mut out = Vec::with_capacity(ow * oh);
++    for oy in 0..oh {
++        sums.fill(0);
++        let (y0, y1) = (oy * fy, ((oy + 1) * fy).min(rows));
++        for row in data.chunks(row_bytes).skip(y0).take(y1 - y0) {
++            for (j, sum) in sums.iter_mut().enumerate() {
++                *sum += set_bits(row, j * fx, ((j + 1) * fx).min(width));
++            }
++        }
++        for (j, &set) in sums.iter().enumerate() {
++            let cell = (((j + 1) * fx).min(width) - j * fx) as u64 * (y1 - y0) as u64;
++            let on = if set_is_on { set } else { cell - set };
++            out.push(((on * 255 + cell / 2) / cell) as u8);
++        }
++    }
++    Some(LumaData {
++        data: out,
++        width: ow as u32,
++        height: oh as u32,
++        interpolate,
++        scale_factors: (
++            ctx.scale_factors.0 * width as f32 / ow as f32,
++            ctx.scale_factors.1 * rows as f32 / oh as f32,
++        ),
++    })
++}
++
++/// The set bits of `row` (most significant first) from bit `start` up to `end`.
++fn set_bits(row: &[u8], start: usize, end: usize) -> u64 {
++    let mut count = 0;
++    let mut bit = start;
++    while bit < end {
++        let (byte, offset) = (bit / 8, bit % 8);
++        let take = (8 - offset).min(end - bit);
++        let mask = (0xFF_u8 >> offset) & (0xFF_u8 << (8 - offset - take));
++        count += u64::from((row[byte] & mask).count_ones());
++        bit += take;
++    }
++    count
++}

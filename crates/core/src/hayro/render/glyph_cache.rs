@@ -71,9 +71,10 @@ impl Renderer<'_> {
         };
 
         let (width, height) = (cached.pixmap.width(), cached.pixmap.height());
+        // Added as f64: a glyph far off the page (its position saturated to i32) overflowed i32.
         self.ctx.set_transform(Affine::translate((
-            f64::from(x + cached.x),
-            f64::from(y + cached.y),
+            f64::from(x) + f64::from(cached.x),
+            f64::from(y) + f64::from(cached.y),
         )));
         self.ctx.set_paint_transform(Affine::IDENTITY);
         self.ctx.set_paint(Image {

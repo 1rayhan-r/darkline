@@ -269,6 +269,7 @@ markup-redact = रिडैक्ट करें
 markup-edit-text = टेक्स्ट संपादित करें
 markup-delete-note = नोट हटाएँ
 page-n = पृष्ठ { $n }
+page-failed = यह पृष्ठ दिखाया नहीं जा सका
 pages-duplicate = डुप्लिकेट करें
 pages-delete = हटाएँ
 pages-extract = निकालें…

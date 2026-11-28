@@ -269,6 +269,7 @@ markup-redact = Karart
 markup-edit-text = Metni Düzenle
 markup-delete-note = Notu Sil
 page-n = Sayfa { $n }
+page-failed = Bu sayfa gösterilemedi
 pages-duplicate = Çoğalt
 pages-delete = Sil
 pages-extract = Çıkar…

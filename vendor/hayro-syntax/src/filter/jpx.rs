@@ -20,16 +20,14 @@ impl ImageColorSpace {
 pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterResult<'static>> {
     use crate::object::stream::ImageColorSpace;
 
-    let settings = DecodeSettings {
+    let mut settings = DecodeSettings {
         resolve_palette_indices: false,
         strict: false,
         target_resolution: params.target_dimension,
     };
 
-    let image = hayro_jpeg2000::Image::new(data, &settings).ok()?;
+    let mut image = hayro_jpeg2000::Image::new(data, &settings).ok()?;
 
-    let width = image.width();
-    let height = image.height();
     let bpc = if params.is_indexed {
         params.bpc.unwrap_or(image.original_bit_depth())
     } else {
@@ -51,6 +49,26 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         },
     };
     let has_alpha = image.has_alpha();
+    // Patched: an image whose samples (four bytes each while decoding, at the resolution asked
+    // for) would come to more than the limit (30000 x 30000 in one tile: 3.6 GB) is decoded at
+    // the highest resolution level that fits instead, drawn less sharp; refused only without one.
+    let channels = usize::from(cs.num_components()) + usize::from(has_alpha);
+    loop {
+        let (width, height) = (image.width(), image.height());
+        let samples = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(channels)?;
+        if samples.checked_mul(4)? <= crate::max_decoded_len() {
+            break;
+        }
+        settings.target_resolution = Some((width.div_ceil(2), height.div_ceil(2)));
+        let lower = hayro_jpeg2000::Image::new(data, &settings).ok()?;
+        if lower.width() >= width && lower.height() >= height {
+            return None;
+        }
+        image = lower;
+    }
+    let (width, height) = (image.width(), image.height());
     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
     let bitmap = image.decode(&mut decoder_context).ok()?.data_u8();
 
@@ -99,7 +117,8 @@ fn scale(
     width: u32,
     height: u32,
 ) -> Option<Vec<u8>> {
-    if bit_per_component == 0 || bit_per_component > 32 {
+    // Patched: past 16 bits (PDF's most) `1 << bit_per_component` overflowed at 32.
+    if bit_per_component == 0 || bit_per_component > 16 {
         return None;
     }
 

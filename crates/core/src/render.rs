@@ -44,6 +44,27 @@ impl RenderRequest {
     pub fn full_pixels(page_size: Size, scale: f32) -> (u32, u32) {
         ((page_size.w * scale).ceil().max(1.0) as u32, (page_size.h * scale).ceil().max(1.0) as u32)
     }
+    /// Whether one render can draw `w` x `h` pixels: 2^28 at most, 16384 x 16384 or 1 GiB of RGBA
+    /// (each side within `u16` let a page ask for 17 GB; the fidelity sweep's largest whole page is
+    /// 80 million), and 65532 a side, past which vello's tile grid, in fours, overflows `u16`. Tiles
+    /// are far smaller.
+    pub fn fits(w: u32, h: u32) -> bool {
+        w <= u16::MAX as u32 - 3 && h <= u16::MAX as u32 - 3 && u64::from(w) * u64::from(h) <= 1 << 28
+    }
+    /// The largest scale up to `scale` at which the whole page fits one render ([`Self::fits`]):
+    /// a page printed too large for one is drawn less sharp, not left blank.
+    pub fn fitting_scale(page_size: Size, scale: f32) -> f32 {
+        let area = f64::from(page_size.w.max(1.0)) * f64::from(page_size.h.max(1.0));
+        let side = f64::from(page_size.w.max(page_size.h).max(1.0));
+        let mut s = f64::from(scale).min(((1u64 << 28) as f64 / area).sqrt()).min(f64::from(u16::MAX - 3) / side) as f32;
+        while s > 0.0 && !{
+            let (w, h) = Self::full_pixels(page_size, s);
+            Self::fits(w, h)
+        } {
+            s *= 0.999;
+        }
+        s
+    }
     /// The region this request covers, clamped to the page.
     pub fn resolved_region(&self, page_size: Size) -> PixelRect {
         let (fw, fh) = Self::full_pixels(page_size, self.scale);

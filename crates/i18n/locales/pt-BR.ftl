@@ -274,6 +274,7 @@ markup-redact = Tarja
 markup-edit-text = Editar Texto
 markup-delete-note = Apagar nota
 page-n = Página { $n }
+page-failed = Não foi possível mostrar esta página
 pages-duplicate = Duplicar
 pages-delete = Apagar
 pages-extract = Extrair…

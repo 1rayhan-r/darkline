@@ -251,6 +251,7 @@ markup-redact = Redaksi
 markup-edit-text = Edit Teks
 markup-delete-note = Hapus catatan
 page-n = Halaman { $n }
+page-failed = Halaman ini tidak dapat ditampilkan
 pages-duplicate = Duplikat
 pages-delete = Hapus
 pages-extract = Ekstrak…

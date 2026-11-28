@@ -37,7 +37,9 @@ incremental = false
 [patch.crates-io]
 # Our patches to vendored crates: vendor/CRATE.patch against its crates.io release, regenerated
 # with scripts/vendor-patch.sh. Each fix is commented where it's made; all are worth proposing upstream.
-# hayro-syntax: decoders stop at 512 MiB a stream (a 400 KB flate bomb took 3 GB); the page tree
+# hayro-syntax: decoders stop at 1 GiB a stream (a 400 KB flate bomb took 3 GB), and the image
+# decoders refuse an image past it (16 bytes of fax asked for 3.3 GB); at most eight filters a
+# stream; a predictor's sizes checked (/Columns 0 divided by zero); the page tree
 # read lazily (10k pages: open 8.2 -> 0.8 ms); a broken xref rebuilt by a parallel scan; pages
 # detached from their decoded content (one search kept ~700 MB of the Arm manual's); overlays (an
 # edit shown without writing the file); repairs noted; Letter for a missing media box;
@@ -46,14 +48,21 @@ hayro-syntax = { path = "vendor/hayro-syntax" }
 # hayro-interpret: 1-bit masks box-filtered to the size they're drawn at (the USGS map's stencil
 # took 720 MB for a 650-pixel preview); a glyph run's font dictionary, for text extraction;
 # annotations and fields without an appearance stream drawn from their data, as PDFium and
-# pdf.js draw them.
+# pdf.js draw them; a mask over 2^26 columns not drawn, a reduced cell's share in u64.
 hayro-interpret = { path = "vendor/hayro-interpret" }
 # hayro-font: a code no CID is mapped to read at its codespace length (one byte, it put every
 # code after it out of step: a Japanese line lost its rest), and a Unicode CMap's codes read as
-# their characters, so a substitute for a non-embedded CJK font draws and extracts them.
+# their characters, so a substitute for a non-embedded CJK font draws and extracts them;
+# /Differences counted on from i64::MAX without overflowing.
 hayro-font = { path = "vendor/hayro-font" }
 # hayro-cmap: a CMap's codespace ranges public, what hayro-font needs (backport of upstream #1771).
 hayro-cmap = { path = "vendor/hayro-cmap" }
+# hayro-jpeg2000: at most 65535 tiles a codestream, what a tile-part can number (4 million 4 x 4
+# tiles asked for 400 MB and minutes).
+hayro-jpeg2000 = { path = "vendor/hayro-jpeg2000" }
+# hayro-jbig2: a symbol dictionary with more empty height classes than symbols refused (past its
+# data's end they repeated for 38 s).
+hayro-jbig2 = { path = "vendor/hayro-jbig2" }
 # vello (only the optional reader-render-gpu): work buffers sized per frame by the caller, with
 # the GPU's use read back (upstream sizes them once, by hand: a USGS map overflows and draws
 # blank), and a binning room that doesn't underflow on scenes with a lot of draw-object info.

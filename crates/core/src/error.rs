@@ -58,6 +58,13 @@ impl Error {
     }
 }
 
+/// `f`'s result, with a panic inside it (a bug in the engine on this file or page) as a `kind`
+/// error, so it fails that call and not the thread, the render worker or the app; the panic hook
+/// has logged it.
+pub(crate) fn contained<T>(kind: ErrorKind, what: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(Error::new(kind, format!("{what} failed: an engine bug"))))
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.code(), self.message)

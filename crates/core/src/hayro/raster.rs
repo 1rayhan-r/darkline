@@ -49,16 +49,18 @@ pub(crate) const DRAW_BUDGET: u64 = 8_000_000;
 /// Drawing calls per render (paths, glyph runs, images).
 pub(crate) const MAX_CALLS: u64 = 500_000;
 
-/// Run an interpretation that may stop early (see `Guard`). A stop leaves the thread's render
-/// cache in an unknown state, so it is dropped.
+/// Run an interpretation that may stop early (see `Guard`). A stop, or a panic going on to
+/// `Document::render`, leaves the thread's render cache in an unknown state, so it is dropped.
 pub(super) fn guarded(b: &HayroBackend, f: impl FnOnce()) -> bool {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(()) => true,
-        Err(payload) if payload.is::<StopRender>() => {
+        Err(payload) => {
             CACHES.with(|c| c.borrow_mut().retain(|s| s.id != b.id));
+            if !payload.is::<StopRender>() {
+                std::panic::resume_unwind(payload);
+            }
             false
         }
-        Err(payload) => std::panic::resume_unwind(payload),
     }
 }
 
@@ -424,7 +426,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     }
     let size = crate::backend::Backend::page_size(b, req.page)?;
     let region = req.resolved_region(size);
-    if region.w == 0 || region.h == 0 || region.w > u16::MAX as u32 || region.h > u16::MAX as u32 {
+    if region.w == 0 || region.h == 0 || !RenderRequest::fits(region.w, region.h) {
         return Err(Error::new(ErrorKind::InvalidArgument, format!("region {}x{} is empty or too large; lower the scale", region.w, region.h)));
     }
     let mut settings = b.settings.clone();

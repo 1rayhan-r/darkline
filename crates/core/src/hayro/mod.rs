@@ -227,12 +227,12 @@ impl Backend for HayroBackend {
 
     fn content(&self, page: usize) -> Result<PageContent> {
         self.check(page)?;
-        Ok(text::content(self, page))
+        crate::error::contained(ErrorKind::InvalidPdf, "reading the page", || Ok(text::content(self, page)))
     }
 
     fn content_styled(&self, page: usize) -> Result<PageContent> {
         self.check(page)?;
-        Ok(text::content_styled(self, page))
+        crate::error::contained(ErrorKind::InvalidPdf, "reading the page", || Ok(text::content_styled(self, page)))
     }
 
     fn structure_headings(&self) -> Vec<crate::backend::StructHeading> {

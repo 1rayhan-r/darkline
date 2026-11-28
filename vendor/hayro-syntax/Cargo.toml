@@ -58,6 +58,11 @@ unsafe = [
 name = "hayro_syntax"
 path = "src/lib.rs"
 
+[[test]]
+name = "limits"
+path = "tests/limits.rs"
+required-features = ["images"]
+
 [[example]]
 name = "iterate"
 path = "examples/iterate.rs"
@@ -74,11 +79,14 @@ default-features = false
 
 [dependencies.hayro-jbig2]
 version = "0.4.0"
+# Patched: the vendored decoders, as upstream's workspace has them, built on their own too.
+path = "../hayro-jbig2"
 optional = true
 default-features = false
 
 [dependencies.hayro-jpeg2000]
 version = "0.5.0"
+path = "../hayro-jpeg2000"
 optional = true
 default-features = false
 

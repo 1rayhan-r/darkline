@@ -1,3 +1,28 @@
+diff -ruN a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -79,8 +79,6 @@
+ [[package]]
+ name = "hayro-cmap"
+ version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a14afde3344be69225fec4f6f44f6a219a3a492f9d8301eb25ef608fe4b7014c"
+ dependencies = [
+  "hayro-postscript",
+ ]
+diff -ruN a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -40,6 +40,9 @@
+ 
+ [dependencies.hayro-cmap]
+ version = "0.1.1"
++# Patched: the vendored hayro-cmap, whose codespace ranges cid.rs reads (upstream's workspace has
++# it by path too), so the crate builds and tests on its own.
++path = "../hayro-cmap"
+ default-features = false
+ 
+ [dependencies.hayro-syntax]
 diff -ruN a/src/cid.rs b/src/cid.rs
 --- a/src/cid.rs
 +++ b/src/cid.rs
@@ -109,11 +134,10 @@ diff -ruN a/src/cid.rs b/src/cid.rs
          if let Some(to_unicode) = &self.to_unicode {
              let key = if self.to_unicode_is_cid_indexed {
                  self.code_to_cid(code).unwrap_or(0)
-@@ -505,4 +558,25 @@
-         }
+@@ -506,3 +559,24 @@
          _ => None,
      }
-+}
+ }
 +
 +/// The length of the code at the start of `bytes` by the CMap's codespace ranges (its own, else
 +/// those of the CMap it uses).
@@ -134,7 +158,7 @@ diff -ruN a/src/cid.rs b/src/cid.rs
 +        cur = m.base();
 +    }
 +    None
- }
++}
 diff -ruN a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
@@ -219,5 +243,41 @@ diff -ruN a/src/lib.rs b/src/lib.rs
 +                assert_eq!(text(0x3092), Some(hayro_cmap::BfString::Char('を')));
 +            }
 +        }
++    }
++}
+diff -ruN a/src/true_type.rs b/src/true_type.rs
+--- a/src/true_type.rs
++++ b/src/true_type.rs
+@@ -403,7 +403,8 @@
+                         if let Ok(code) = code.try_into() {
+                             map.insert(code, name.as_str().to_string());
+                         }
+-                        code += 1;
++                        // Patched: counting on from `i64::MAX` overflowed.
++                        code = code.saturating_add(1);
+                     }
+                     _ => {}
+                 }
+@@ -429,3 +430,22 @@
+ 
+     s[1..].parse::<u32>().ok()
+ }
++
++#[cfg(test)]
++mod differences_tests {
++    use super::read_encoding;
++    use hayro_syntax::object::{Dict, FromBytes};
++
++    // Each name after a code takes the next one: counting on from `i64::MAX` overflowed (found by
++    // fuzzing).
++    #[test]
++    fn differences_from_the_largest_code() {
++        let dict = Dict::from_bytes(
++            b"<< /Encoding << /Differences [9223372036854775807 /A /B 65 /C] >> >>",
++        )
++        .unwrap();
++        let (_, map) = read_encoding(&dict);
++        assert_eq!(map.get(&65).map(String::as_str), Some("C"));
++        assert_eq!(map.len(), 1);
 +    }
 +}

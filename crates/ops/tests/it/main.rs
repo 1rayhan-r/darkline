@@ -9,6 +9,7 @@ mod files;
 mod forms;
 mod image_pages;
 mod journal;
+mod limits;
 mod outline;
 mod overlay;
 mod page_images;

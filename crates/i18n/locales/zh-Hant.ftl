@@ -251,6 +251,7 @@ markup-redact = 塗黑
 markup-edit-text = 編輯文字
 markup-delete-note = 刪除註記
 page-n = 第 { $n } 頁
+page-failed = 無法顯示此頁面
 pages-duplicate = 製作副本
 pages-delete = 刪除
 pages-extract = 擷取…

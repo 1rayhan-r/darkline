@@ -57,8 +57,15 @@ pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
 
     let mut decoded = Vec::with_capacity(data.len() * 4 / 5);
     let mut group = Vec::with_capacity(5);
+    // Patched: cut off at the limit, as Flate, LZW and RunLength are (`z` is four bytes).
+    let max = crate::max_decoded_len();
 
     loop {
+        if decoded.len() >= max {
+            decoded.truncate(max);
+            return Some(decoded);
+        }
+
         let Some(b) = read_byte() else {
             // Be lenient and accept what we have (see PDFBOX-5910).
             flush_group(&mut group, &mut decoded)?;

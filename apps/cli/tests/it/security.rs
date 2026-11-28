@@ -275,8 +275,9 @@ fn mcp_survives_a_document_that_panics() {
     let bad = dir.join("parse-panic.pdf");
     std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/parse-panic.pdf"), &bad).unwrap();
     let mut m = Mcp::start(&[], &dir);
-    let r = m.call("info", json!({"files": [s(&bad)]})).expect("the server died on a malformed PDF");
-    assert_eq!(r["isError"], true, "{r}");
+    // FUZZ-06's file (startxref past the end): reader-ops' cross-reference reader panicked on it
+    // until that was fixed there; a reply either way, and the server still up.
+    m.call("info", json!({"files": [s(&bad)]})).expect("the server died on a malformed PDF");
     assert!(m.alive());
 }
 

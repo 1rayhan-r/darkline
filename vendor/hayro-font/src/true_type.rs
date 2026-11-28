@@ -403,7 +403,8 @@ pub(crate) fn read_encoding(dict: &Dict<'_>) -> (Encoding, FxHashMap<u8, String>
                         if let Ok(code) = code.try_into() {
                             map.insert(code, name.as_str().to_string());
                         }
-                        code += 1;
+                        // Patched: counting on from `i64::MAX` overflowed.
+                        code = code.saturating_add(1);
                     }
                     _ => {}
                 }
@@ -428,4 +429,23 @@ fn glyph_num_string(s: &str) -> Option<u32> {
     }
 
     s[1..].parse::<u32>().ok()
+}
+
+#[cfg(test)]
+mod differences_tests {
+    use super::read_encoding;
+    use hayro_syntax::object::{Dict, FromBytes};
+
+    // Each name after a code takes the next one: counting on from `i64::MAX` overflowed (found by
+    // fuzzing).
+    #[test]
+    fn differences_from_the_largest_code() {
+        let dict = Dict::from_bytes(
+            b"<< /Encoding << /Differences [9223372036854775807 /A /B 65 /C] >> >>",
+        )
+        .unwrap();
+        let (_, map) = read_encoding(&dict);
+        assert_eq!(map.get(&65).map(String::as_str), Some("C"));
+        assert_eq!(map.len(), 1);
+    }
 }

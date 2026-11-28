@@ -109,12 +109,14 @@ pub mod reader;
 
 pub use data::PdfData;
 
-/// Patched (ours): the most bytes one stream may decode to. Decoders stop
-/// there, so a small compressed "bomb" can't allocate gigabytes.
-static MAX_DECODED_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(512 << 20);
+/// Patched (ours): the most bytes one stream may decode to. Decoders stop there, or refuse an image
+/// that would be larger, so a small compressed "bomb" can't allocate gigabytes. Real images
+/// reach 808 MiB decoded (a 12608 x 16806 JPEG 2000 at four bytes a pixel; fax and JBIG2 scans
+/// at a byte a pixel 530-560 MiB), hence 1 GiB.
+static MAX_DECODED_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(1 << 30);
 
-/// Set the most bytes one stream may decode to (default 512 MiB). A stream that decodes to
-/// more is cut off there.
+/// Set the most bytes one stream may decode to (default 1 GiB). A stream that decodes to
+/// more is cut off there, an image that would is refused.
 pub fn set_max_decoded_len(bytes: usize) {
     MAX_DECODED_LEN.store(bytes.max(1), core::sync::atomic::Ordering::Relaxed);
 }

@@ -226,7 +226,10 @@ impl State {
     fn image(&mut self, idx: usize, dpi: f32) -> Option<CFRetained<CGImage>> {
         let (path, _) = self.made(idx)?;
         let doc = reader_core::Document::open(path).ok()?;
-        let req = reader_core::RenderRequest::page(0, (dpi / 72.0).clamp(0.1, 12.0)).threads(4);
+        // A page too large for one render at the printer's resolution (A0 at 600 dpi) is printed
+        // at the largest that fits, less sharp, not blank.
+        let scale = reader_core::RenderRequest::fitting_scale(doc.page_size(0).ok()?, (dpi / 72.0).clamp(0.1, 12.0));
+        let req = reader_core::RenderRequest::page(0, scale).threads(4);
         let b = doc.render(&req, &reader_core::CancelToken::new()).ok()?;
         let data = CFData::from_bytes(&b.data);
         let provider = CGDataProvider::with_cf_data(Some(&data))?;

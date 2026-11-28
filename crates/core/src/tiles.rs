@@ -189,6 +189,11 @@ impl PageRenderer {
         *self.shared.notify.lock().unwrap() = Some(Arc::new(f));
     }
 
+    /// The tile couldn't be drawn (an error, or a panic in the engine): it isn't asked for again.
+    pub fn failed(&self, key: &TileKey) -> bool {
+        self.shared.state.lock().unwrap().failed.contains(key)
+    }
+
     /// A cached tile, marked as recently used.
     pub fn get(&self, key: &TileKey) -> Option<Arc<Tile>> {
         let mut s = self.shared.state.lock().unwrap();

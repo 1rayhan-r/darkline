@@ -317,6 +317,7 @@ markup-redact = حجب
 markup-edit-text = تحرير النص
 markup-delete-note = حذف الملاحظة
 page-n = صفحة { $n }
+page-failed = تعذر عرض هذه الصفحة
 pages-duplicate = تكرار
 pages-delete = حذف
 pages-extract = استخراج…

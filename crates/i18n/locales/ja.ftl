@@ -251,6 +251,7 @@ markup-redact = 墨消し
 markup-edit-text = テキストを編集
 markup-delete-note = ノートを削除
 page-n = ページ{ $n }
+page-failed = このページを表示できませんでした
 pages-duplicate = 複製
 pages-delete = 削除
 pages-extract = 抽出…
