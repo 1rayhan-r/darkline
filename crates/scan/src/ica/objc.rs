@@ -76,6 +76,9 @@ pub(crate) struct Ev {
     pub completed: VecDeque<Option<(isize, String)>>,
     /// Errors the scanner reported meanwhile (a jam comes this way).
     pub errors: Vec<(isize, String)>,
+    /// Reads of the scanner's status since the session opened (each one updates
+    /// `documentLoaded`).
+    pub status_reads: u32,
 }
 
 impl Chan {
@@ -218,8 +221,17 @@ define_class!(
             }
         }
 
+        /// A read of the scanner's status comes with an empty dictionary (seen as one per eSCL
+        /// `ScannerStatus` request, `documentLoaded` already updated); notices such as "warming
+        /// up" carry keys.
         #[unsafe(method(device:didReceiveStatusInformation:))]
-        fn did_receive_status(&self, _device: &AnyObject, _status: &AnyObject) {}
+        fn did_receive_status(&self, _device: &AnyObject, status: &AnyObject) {
+            // SAFETY: an NSDictionary's count.
+            let n: usize = unsafe { msg_send![status, count] };
+            if n == 0 {
+                self.ivars().update(|e| e.status_reads += 1);
+            }
+        }
 
         #[unsafe(method(scannerDeviceDidBecomeAvailable:))]
         fn did_become_available(&self, _device: &AnyObject) {}

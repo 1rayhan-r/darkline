@@ -29,6 +29,9 @@ struct State {
     log: Vec<String>,
     jobs: u32,
     uuid: String,
+    status_reads: u32,
+    /// Paper to put in (sheets) at the first read of the status from this time on.
+    paper_at: Option<(std::time::Instant, u32)>,
 }
 
 struct Job {
@@ -147,11 +150,28 @@ type Answer = (u16, &'static str, Vec<u8>, Option<String>);
 
 fn handle(state: &Mutex<State>, method: &str, path: &str, body: &[u8]) -> Answer {
     let mut s = state.lock().unwrap();
+    // For a test's other process, not part of the scanner: how many status reads so far, and
+    // paper put in as the first read from a time on is answered (`/test/paper/<ms>/<sheets>`).
+    if path == "/test/status-reads" {
+        return (200, "text/plain", s.status_reads.to_string().into_bytes(), None);
+    }
+    if let Some([ms, sheets]) = path.strip_prefix("/test/paper/").and_then(|p| p.split('/').map(|n| n.parse::<u64>().ok()).collect::<Option<Vec<_>>>()).as_deref().and_then(|v| <[u64; 2]>::try_from(v).ok()) {
+        s.paper_at = Some((std::time::Instant::now() + Duration::from_millis(ms), sheets as u32));
+        return (200, "text/plain", Vec::new(), None);
+    }
     s.log.push(format!("{method} {path}"));
     let xml = |x: String| (200, "text/xml", x.into_bytes(), None);
     match (method, path) {
         ("GET", "/eSCL/ScannerCapabilities") => xml(CAPS.replace(UUID, &s.uuid)),
         ("GET", "/eSCL/ScannerStatus") => {
+            s.status_reads += 1;
+            if let Some((at, sheets)) = s.paper_at
+                && std::time::Instant::now() >= at
+            {
+                s.paper_at = None;
+                s.script.sheets = sheets;
+                s.feeder = "ScannerAdfLoaded";
+            }
             let state = if s.script.busy || s.job.as_ref().is_some_and(|j| !j.done) { "Processing" } else { "Idle" };
             let job = s.job.as_ref().map_or(String::new(), |j| {
                 let js = if j.done { "Completed" } else { "Processing" };

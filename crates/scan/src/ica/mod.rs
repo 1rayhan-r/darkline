@@ -8,8 +8,11 @@
 //! - Its callbacks come only on the main thread's run loop (`main_loop`).
 //! - A scanner just opened reports a placeholder functional unit first (`objc::populated`).
 //! - An empty feeder isn't an error: ICA reads the scanner's status, starts no job and reports the
-//!   scan complete with no page. `documentLoaded` lags the scanner until ICA's next status
-//!   poll (every one to three seconds while a session is open).
+//!   scan complete with no page. `documentLoaded` is what ICA's last read of the scanner's status
+//!   said: maybe one as the session opens (or none, the value left from an earlier session), the
+//!   next within three seconds, then every three, and sometimes one on selecting a functional
+//!   unit, each followed by `didReceiveStatusInformation` with an empty dictionary
+//!   (`Ica::feeder_loaded`).
 //! - A jam, and other trouble with the paper, comes as `didEncounterError` -9933 ("received
 //!   unsolicited scanner error info") with the scanner's own words in the user's language ("The
 //!   document feeder is jammed."), and then the scan completes with no error, the pages before
@@ -45,8 +48,9 @@ const SELECT: Duration = Duration::from_secs(30);
 const APPEAR: Duration = Duration::from_secs(8);
 /// No word from a scan in progress for this long: the scanner is gone.
 const SILENT: Duration = Duration::from_secs(300);
-/// How long an empty feeder is given to turn out loaded: ICA's next status poll (above).
-const PAPER_GRACE: Duration = Duration::from_secs(3);
+/// ICA reads an open scanner's status this often (above), so `documentLoaded` is never older
+/// than this once a read has come.
+const STATUS_POLL: Duration = Duration::from_secs(3);
 
 /// Scanners through ImageCaptureCore. Nothing loads until a discovery or an open.
 #[derive(Default)]
@@ -106,7 +110,7 @@ impl crate::Backend for Backend {
         let chan = Arc::new(Chan::default());
         let (u, c) = (uuid.clone(), chan.clone());
         main_loop::call(CALL, move || objc::open_session(&u, c)).ok_or_else(not_answering)??;
-        let d = Ica { info, uuid, chan, caps: None, units: Vec::new() };
+        let d = Ica { info, uuid, chan, caps: None, units: Vec::new(), opened: Instant::now() };
         let name = d.info.name.clone();
         let opened = d.wait(OPEN, |e| match (&e.opened, e.ready) {
             (Some(Err(err)), _) => Some(Err(err.clone())),
@@ -120,6 +124,7 @@ impl crate::Backend for Backend {
             None => return Err(Error::new(ErrorKind::Offline, format!("{name} didn't answer"))),
         }
         let mut d = d;
+        d.opened = Instant::now();
         let u = d.uuid.clone();
         d.units = main_loop::call(CALL, move || objc::with_opened(&u, objc::unit_types).unwrap_or_default()).unwrap_or_default();
         Ok(Box::new(d))
@@ -138,6 +143,8 @@ struct Ica {
     caps: Option<Capabilities>,
     /// ICA's functional unit types the scanner has (flatbed 0, feeder 3, film 1 and 2).
     units: Vec<usize>,
+    /// When the session became ready.
+    opened: Instant,
 }
 
 impl Drop for Ica {
@@ -237,19 +244,23 @@ impl Ica {
         Ok(c)
     }
 
-    /// Whether paper is in the feeder (selected), giving ICA's status poll `grace` to catch up
-    /// with paper just put in.
-    fn feeder_loaded(&self, grace: Duration) -> Result<bool> {
-        let end = Instant::now() + grace;
-        loop {
-            if self.props()?.loaded {
-                return Ok(true);
-            }
-            if Instant::now() >= end {
-                return Ok(false);
-            }
-            let _ = self.wait(Duration::from_millis(100), |e| e.removed.then_some(()));
+    /// Whether paper is in the feeder (selected). Once ICA has read the scanner's status in this
+    /// session, or could have (the session older than one poll), `documentLoaded` is as fresh as
+    /// ICA gets, so an empty feeder answers at once. Just after opening it may still be a value
+    /// left from an earlier session (once, against the fake, ICA skipped a job on such a stale
+    /// "empty" in a new session), so an empty feeder waits for ICA's first read, which comes
+    /// within three seconds of opening.
+    fn feeder_loaded(&self) -> Result<bool> {
+        if self.props()?.loaded {
+            return Ok(true);
         }
+        let read = self.chan.m.lock().unwrap_or_else(|e| e.into_inner()).status_reads > 0;
+        let left = (self.opened + STATUS_POLL).saturating_duration_since(Instant::now());
+        if read || left.is_zero() {
+            return Ok(false);
+        }
+        let _ = self.wait(left + Duration::from_millis(500), |e| (e.status_reads > 0 || e.removed).then_some(()));
+        Ok(self.props()?.loaded)
     }
 }
 
@@ -345,7 +356,7 @@ impl Device for Ica {
             sink(Event::Warning(Warning { kind: WarningKind::SettingChanged, message: format!("{name} scans at {dpi} dpi, not {}", settings.dpi) }));
         }
         self.select(if feeder { FEEDER } else { FLATBED })?;
-        if feeder && !self.feeder_loaded(PAPER_GRACE)? {
+        if feeder && !self.feeder_loaded()? {
             return Err(Error::new(ErrorKind::NoPaper, format!("{name}'s feeder is empty")));
         }
         let doc_type = match (feeder, settings.size) {

@@ -60,6 +60,18 @@ fn child(spec: &str) -> i32 {
                     Ok(s) => say(format!("status {:?} {:?}", s.state, s.feeder)),
                     Err(e) => say(format!("status {}", e.code())),
                 },
+                // Wait for one more read of the fake's status (port parts[1]) from now.
+                "read" => {
+                    let port: u16 = parts[1].parse().unwrap();
+                    let (from, end) = (fake_get(port, "status-reads").parse::<u32>().unwrap_or(0), Instant::now() + Duration::from_secs(20));
+                    while fake_get(port, "status-reads").parse::<u32>().unwrap_or(0) <= from && Instant::now() < end {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                }
+                // Paper (parts[3] sheets) put in the fake at its first status read parts[2] ms from now.
+                "paper" => {
+                    fake_get(parts[1].parse().unwrap(), &format!("paper/{}/{}", parts[2], parts[3]));
+                }
                 "scan" => {
                     let settings = Settings { source: if parts[1] == "feeder" { Source::Feeder } else { Source::Flatbed }, duplex: parts[2] == "1", ..Settings::default() };
                     let cancel_after: u32 = parts[3].parse().unwrap();
@@ -84,6 +96,16 @@ fn child(spec: &str) -> i32 {
         }
     });
     0
+}
+
+/// A test endpoint of the fake's (`/test/<what>`), asked over HTTP from the child: its body.
+fn fake_get(port: u16, what: &str) -> String {
+    use std::io::{Read, Write};
+    let Ok(mut c) = std::net::TcpStream::connect(("127.0.0.1", port)) else { return String::new() };
+    let _ = c.write_all(format!("GET /test/{what} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes());
+    let mut s = String::new();
+    let _ = c.read_to_string(&mut s);
+    s.rsplit("\r\n\r\n").next().unwrap_or("").trim().to_string()
 }
 
 /// A unique UUID and name for each fake this process announces.
@@ -188,6 +210,30 @@ fn paper_put_in_after_an_empty_feeder_is_scanned_next_time() {
     let Some(out) = run(&f, &uuid, &name, "status,scan:feeder:0:0") else { return };
     let h = hashes(&f);
     assert_eq!(out[1..], ["status Idle Some(Loaded)".to_string(), format!("page 0 Front {}", h[0]), format!("page 1 Front {}", h[1]), "result ok 2".into()]);
+}
+
+#[test]
+fn paper_put_in_just_after_opening_is_waited_for() {
+    // Just after opening, documentLoaded may be what ICA last knew (empty here): paper put in then
+    // is seen at ICA's first read of the status, which the scan waits for. (Capabilities first:
+    // selecting a functional unit can make ICA read the status itself.)
+    let (uuid, name) = ident();
+    let f = Fake::start_as(loaded(0), &uuid);
+    let Some(out) = run(&f, &uuid, &name, &format!("caps,paper:{}:0:2,scan:feeder:0:0", f.port)) else { return };
+    let h = hashes(&f);
+    assert_eq!(out[2..], [format!("page 0 Front {}", h[0]), format!("page 1 Front {}", h[1]), "result ok 2".into()], "{:?}", f.log());
+}
+
+#[test]
+fn an_empty_feeder_answers_at_once_after_a_status_read() {
+    // Once ICA has read the status since opening, an empty feeder is no_paper at once, with no
+    // job started. Paper comes at the first read 1.5 s on, so a scan that waited for another read
+    // (ICA's next comes within three seconds) would get it.
+    let (uuid, name) = ident();
+    let f = Fake::start_as(loaded(0), &uuid);
+    let Some(out) = run(&f, &uuid, &name, &format!("read:{0},paper:{0}:1500:2,scan:feeder:0:0", f.port)) else { return };
+    assert_eq!(out[1..], ["result no_paper 0"]);
+    assert!(!f.log().iter().any(|l| l == "POST /eSCL/ScanJobs"), "{:?}", f.log());
 }
 
 #[test]
