@@ -475,6 +475,44 @@ mod imp {
     /// The renderer and presenter a background thread is compiling.
     type Compiling = std::sync::mpsc::Receiver<reader_core::Result<(Renderer, Presenter)>>;
 
+    /// The pipeline builds' threads, for `settle`.
+    static BUILDS: Mutex<Vec<std::thread::JoinHandle<()>>> = Mutex::new(Vec::new());
+
+    /// How long `settle` waits for a build before leaving without exit handlers.
+    const SETTLE: std::time::Duration = std::time::Duration::from_secs(10);
+
+    /// Before the process exits, wait for pipeline builds still running: a thread inside the GPU
+    /// driver while the exit handlers tear the driver down crashes the process (NVIDIA's Vulkan
+    /// driver: a segfault or a heap abort, on a first run that compiles the shaders and saves the
+    /// cache). The wait ends with `join`, since the thread's own exit still touches the heap the
+    /// driver frees. A build that hasn't ended after `SETTLE` is left by leaving without exit
+    /// handlers.
+    pub fn settle() {
+        let builds = std::mem::take(&mut *BUILDS.lock().unwrap_or_else(|e| e.into_inner()));
+        let t = std::time::Instant::now();
+        let n = builds.len();
+        for b in builds {
+            while !b.is_finished() && t.elapsed() < SETTLE {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            if !b.is_finished() {
+                tracing::warn!("GPU pipelines still building after {SETTLE:?} at exit: leaving without exit handlers");
+                reader_log::flush();
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+                #[cfg(unix)]
+                // SAFETY: _exit takes no pointers and ends the process at once; the log is flushed.
+                unsafe {
+                    libc::_exit(0)
+                };
+            }
+            let _ = b.join();
+        }
+        if n > 0 && std::env::var_os(brand::env_var("TRACE")).is_some() {
+            eprintln!("trace: {:>7.1} ms gpu: {n} pipeline builds settled before exit in {:.1} ms", crate::app::process_ms(), t.elapsed().as_secs_f64() * 1e3);
+        }
+    }
+
     pub fn compositor(trace: bool) -> Compositor {
         Compositor { trace, ..Default::default() }
     }
@@ -484,7 +522,7 @@ mod imp {
     /// switches pages to them.
     fn build(handle: rune::compose::GpuHandle, trace: bool, wake: Option<Waker>) -> Compiling {
         let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("gpu-pipelines".into())
             .spawn(move || {
                 let file = cache_file();
@@ -515,6 +553,7 @@ mod imp {
                 }
             })
             .expect("spawn gpu pipelines");
+        BUILDS.lock().unwrap_or_else(|e| e.into_inner()).push(thread);
         rx
     }
 
@@ -862,6 +901,8 @@ mod imp {
         }
         pub fn wait_idle(&self, _timeout: std::time::Duration) {}
     }
+
+    pub fn settle() {}
 
     pub fn effect(_doc: u64, _page: usize) -> El {
         rune::el()
