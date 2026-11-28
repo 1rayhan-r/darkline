@@ -122,6 +122,23 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
     uses them speaks two languages at once. Wanted: these words through `rune::labels` as
     Rune's own are, or a words struct per component as `TabStrip` has.
 
+21. **Right to left, the drawn pop-up menu (Linux) opens at the window's other end.** Under
+    `El::dir(Rtl)`, the ≡ button sits at the right, but `Menu::from_popup_menu` places its
+    menu from the request's anchor rectangle at the left. Its items mirror correctly.
+22. **The drawn menu writes shortcuts as accelerator strings** (`ctrl+alt+0`), in English
+    whatever the language. The app names keys in the language (`Strg+Alt+0`, `i18n::keycap`),
+    but this text is rune-kit's. Wanted: the item's shortcut as keycaps, through `Label` for key
+    names, or the app's own text.
+23. **A tab's end fade cuts a left-to-right title in a right-to-left strip**: `attention.pdf`
+    loses part of its first letter to the fade, which sits at the strip's end edge even when the
+    title fits.
+24. **Width.** Submenus of the drawn menu can't be widened from the app; the app sizes the
+    top-level menu from its words (`i18n::menu_width`).
+
+Also: the system's fallback fonts load on the UI thread on macOS too (gap 7). The first time a
+lot of CJK text shows (Settings in Japanese), that frame takes 35–47 ms instead of 10, once a
+launch.
+
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line
 selection, `virtual_rows` for a 1000-entry outline, `on_drop_files`, `open_files`, `set_title`,

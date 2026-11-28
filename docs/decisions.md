@@ -776,6 +776,10 @@ Nothing is parsed, hashed or allocated at launch.
   `en.ftl`, named after its id (`save-changes` → `save_changes`), with its variables as
   parameters in the order the English first uses them (`Page { $page } of { $count }` is
   `page_of(page, count)`). A message that isn't in `en.ftl` fails the build.
+- **A message without variables is also a value**, `msg::GO_TO_PAGE` (a `u16`), with `text()`
+  and `english()`. Tables of words use it (the menus, colours, page positions). A menu entry's
+  id, which keys the user's changed shortcuts, stays the slug of its English (`go-to-page`) in
+  every language.
 - **Lookup is one slice.** Each language is one text blob plus the end offset of each message;
   a lookup is `&TEXT[ends[i-1]..ends[i]]`, returning `&'static str`. A message with variables
   fills them into one `String` (as the `format!` it replaces did). The current language is an
@@ -855,5 +859,61 @@ ru, it after English); Firefox's desktop locales (de 11%, fr 8%, zh-CN 6.7%, es-
 downloads by country (India, US, Brazil, Indonesia, Mexico, China, Turkey, Philippines,
 Germany, UK).
 
-All languages are in the binary. They're small next to everything else: `en.ftl` is 403
-messages, 16 KB of text. The cost measured is in "What it costs" below.
+All languages are in the binary.
+
+**What it costs** (2026-11-28, `main` 9597ba9 against this branch; interleaved launches of
+`attention.pdf` with `scripts/launch.sh`, medians):
+- **Binary** (dist, all 15 languages):
+  - Linux x86-64 +280,480 bytes (264 KB stripped);
+  - macOS arm64 +289,040 bytes (274 KB stripped);
+  - of that, the text tables and their ends are 242 KB of read-only data, and the code 21–22 KB.
+    Each lookup is one out-of-line call: inlining the slice at the app's ~730 call sites had cost
+    60 KB more code.
+- **Startup**, to the first page:
+  - Linux, 20 rounds: `main` 266.4 ms; English 269.5, German 273.2, Japanese 269.1, Arabic 271.0.
+    Again with 30 rounds: `main` 259.5 ms, English 253.2. No difference beyond the run-to-run
+    spread. Working out the language takes 0.04 ms.
+  - macOS (M5, load 7–11), 20 rounds: `main` 73.6 ms encoded (89.7 presented); English 73.6
+    (88.5); Japanese 74.8 (89.7). The system's languages are asked for on a thread beside the
+    launch: macOS's first `NSLocale.preferredLanguages` takes 2–3 ms, which on the main thread
+    put the first page 2–4 ms later.
+  - Building the first view: 0.2 ms, unchanged.
+- **Frames** (M5, a real window replaying the tools row, markup, zoom, a fling and Settings, 5
+  rounds of about 370 frames each), frame CPU (update + encode):
+  - `main` p50 0.39 ms, p95 2.24, p99 6.17;
+  - English 0.39, 2.26, 5.78;
+  - Japanese 0.38, 2.44, 6.29.
+  - The first time a lot of CJK text shows, one frame pays for the system's fallback font: Settings
+    opened first takes 35–47 ms in Japanese (10 ms in English), opened again 4.6 ms
+    (`docs/rune-gaps.md` 7).
+- **Memory** (Linux, resident 4 s after opening the paper, 6 rounds): `main` 248.5 MB; English
+  250.5, Japanese 246.8. Lowest runs 246.2, 246.4 and 246.5. Nothing measurable: the tables are
+  read-only data, and only the pages read are touched.
+
+**How the translations were made** (DeepSeek, `deepseek-flash` at high effort), per language:
+- **A glossary** of about 110 PDF and app terms (`crates/i18n/glossary/<tag>.tsv`), as Apple's
+  localisation writes them, with Microsoft's where it differs, and the platform's conventions
+  (ellipsis, capitalisation, quotation marks, register). Where the two differ, Apple's term is
+  used.
+- **The messages in 7 chunks**, each message with its comment from `en.ftl`: where it shows,
+  its role, its length budget and its variables. Then the build's own checks: anything they
+  refuse is asked for again, with the reason.
+- **A critic's pass**: back-translation in its head, flagging meaning drift, wrong terms, broken
+  variables or plurals, grammar and length, each with a fixed message.
+  - 7–17 findings per language, 187 in all, applied.
+  - 5 fixes the build refused went back to the first translation.
+- **Later messages** (Keyboard Shortcuts, key and system names) went through the same steps with
+  the glossary and the translation's existing terms.
+- Every language has every message with its English variables (`reader-i18n`'s tests). A
+  native speaker's review is the step left (`docs/deferred.md`).
+
+**Checked in real windows**: German, Japanese, Arabic and Hindi on the M5
+(`scripts/i18n-shots-macos.sh`) and in nested GNOME (`scripts/linux-nested/i18n.sh`): the main
+window with the tools row, Settings, the Stamp dialog, the menus.
+- **Fixed along the way:**
+  - the Japanese stamp note now wraps;
+  - drawn menus are as wide as their words (German was cut short);
+  - in Arabic, chords, slider values and the zoom keep their own order (`Ctrl O`, `72 pt`,
+    `203%`).
+- **Shaping:** Arabic joins and Devanagari conjuncts shape correctly; CJK uses the system's
+  fonts.
