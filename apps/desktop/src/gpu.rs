@@ -348,6 +348,24 @@ mod imp {
             }
         }
 
+        /// The GPU was too slow drawing `pages`: they draw with CPU tiles from now on (their
+        /// documents' other pages stay on the GPU).
+        pub fn fail_pages(&self, pages: &[(u64, usize)], why: &str) {
+            let waker = {
+                let mut st = self.shared.0.lock().unwrap();
+                for &p in pages {
+                    let e = st.map.entry(p).or_default();
+                    (e.cpu_only, e.scene) = (true, None);
+                }
+                st.waker.clone()
+            };
+            tracing::warn!("GPU pages failed ({why}); drawing {} page(s) with the CPU", pages.len());
+            self.landed.store(true, Ordering::Release);
+            if let Some(w) = waker {
+                w();
+            }
+        }
+
         pub fn has(&self, doc: u64, page: usize) -> bool {
             self.get(doc, page).is_some()
         }
@@ -456,6 +474,25 @@ mod imp {
         drawn: Vec<(usize, [f32; 4])>,
         /// The last render hasn't reported whether it fit.
         unchecked: bool,
+        /// Frames the GPU failed (`Engine::failed`).
+        stalls: u32,
+    }
+
+    impl Engine {
+        /// The GPU failed drawing `sites` (a frame that didn't finish in time, a page too big
+        /// for it): the first time, those pages draw with CPU tiles (one heavy map on an
+        /// integrated GPU); after that, their documents (a GPU that hangs or is lost).
+        fn failed(&mut self, scenes: Option<&Scenes>, sites: &[(u32, [f32; 4], Arc<PageScene>, u64)], why: &str) {
+            self.stalls += 1;
+            let Some(scenes) = scenes else { return };
+            if self.stalls == 1 {
+                let pages: Vec<(u64, usize)> = sites.iter().map(|s| (s.3, s.2.page())).collect();
+                scenes.fail_pages(&pages, why);
+            } else {
+                let docs: Vec<u64> = sites.iter().map(|s| s.3).collect();
+                scenes.fail(&docs, why);
+            }
+        }
     }
 
     /// Draws the GPU pages into Rune's frame at their effect slots.
@@ -523,7 +560,7 @@ mod imp {
             match built {
                 Ok((renderer, presenter)) => {
                     tracing::info!("pages drawn on the GPU: {}", gpu.adapter);
-                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false });
+                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false, stalls: 0 });
                     if let Some(s) = scenes {
                         if s.ready.load(Ordering::Acquire) != READY && !rune::is_headless() {
                             self.settle = true;
@@ -660,12 +697,9 @@ mod imp {
                 eng.target = Some((t, v));
                 eng.drawn.clear();
             }
-            // Watchdog: a frame the GPU hasn't finished in time sends these documents to the CPU.
+            // Watchdog: a frame the GPU hasn't finished in time goes to the CPU.
             if eng.unchecked && eng.renderer.stalled() {
-                let docs: Vec<u64> = sites.iter().map(|s| s.3).collect();
-                if let Some(scenes) = &f.rt.state.gpu {
-                    scenes.fail(&docs, "a frame didn't finish in time");
-                }
+                eng.failed(f.rt.state.gpu.as_ref(), &sites, "a frame didn't finish in time");
                 eng.unchecked = false;
                 eng.drawn.clear();
                 f.draw_ui();
@@ -714,10 +748,7 @@ mod imp {
                         }
                     }
                     Err(e) => {
-                        let docs: Vec<u64> = sites.iter().map(|s| s.3).collect();
-                        if let Some(scenes) = &f.rt.state.gpu {
-                            scenes.fail(&docs, &e.to_string());
-                        }
+                        eng.failed(f.rt.state.gpu.as_ref(), &sites, &e.to_string());
                         eng.unchecked = false;
                         eng.drawn.clear();
                         f.draw_ui();
