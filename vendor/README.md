@@ -154,3 +154,8 @@ Fidelity fixes to the renderer (same rules as above):
   `MIN_DASH_PERIOD`): drawn as it was, a long line dashed every 0.002 pt became millions of
   dashes (PDFium's `long_dashed_line.pdf` was killed at 8 GB) and came out half grey. *Backport of
   upstream #1748 (fa9f1fb), as it is.*
+- **A stroke with more than 100,000 dashes along it is dashed only where it crosses the target**
+  (`path.rs`, `visible_dashes`): each visible stretch is dashed from the phase it has along the
+  whole path and stroked solid, so the dashes shown are where they'd be and the work is what's on
+  the page. PDFium's `long_dashed_line.pdf` (a 75-million-point line, 19 million dashes) was killed
+  at 8 GB; now 0.01 s and 32 MB, the same as PDFium's. *Ours, upstream-ready.*
