@@ -495,7 +495,6 @@ const OVER_SECRET: [f64; 4] = [15.0, 25.0, 110.0, 60.0];
 /// A form XObject drawing the text: the redaction draws a copy without it, but the original stays
 /// in the page's resources, and so in the file.
 #[test]
-#[ignore = "leaks on main (item 7): a redacted form's original stays in the resources"]
 fn a_redacted_forms_original_goes() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /XObject << /Fm0 6 0 R >>",
@@ -504,6 +503,35 @@ fn a_redacted_forms_original_goes() {
     );
     let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
     assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+/// A form in resources two pages inherit from their parent: redacted on page 1, it stays for page 2
+/// when page 2 draws it, and leaves the file when it doesn't.
+#[test]
+fn a_shared_forms_original_stays_only_for_another_page_that_draws_it() {
+    let two = |second: &[u8]| {
+        build(
+            &[
+                obj("<< /Type /Catalog /Pages 2 0 R >>"),
+                obj("<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> /XObject << /Fm0 6 0 R >> >> >>"),
+                obj("<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>"),
+                stream("", b"/Fm0 Do BT /F1 20 Tf 20 50 Td (public) Tj ET"),
+                obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+                stream("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >>", b"BT /F1 20 Tf 20 150 Td (SECRET) Tj ET"),
+                obj("<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>"),
+                stream("", second),
+            ],
+            "",
+        )
+    };
+    let text = |b: &[u8], p: usize| Document::from_bytes(b.to_vec(), None).unwrap().text_page(p).unwrap().text();
+    let shown = two(b"/Fm0 Do");
+    let out = redact_save(&shown, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert!(!text(&out, 0).contains("SECRET") && text(&out, 1).contains("SECRET"), "page 2 still draws the form");
+    let unused = two(b"BT /F1 20 Tf 20 50 Td (other) Tj ET");
+    let out = redact_save(&unused, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+    assert!(text(&out, 1).contains("other"));
 }
 
 /// A Type 3 glyph is a little content stream: one drawn far from its advance width (a square
