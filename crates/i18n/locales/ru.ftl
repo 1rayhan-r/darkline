@@ -1,0 +1,571 @@
+# Русский: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+
+language-name = Русский
+open = Открыть…
+close-tab = Закрыть вкладку
+cancel = Отмена
+close = Закрыть
+copy = Копировать
+select-all = Выбрать все
+fit-width = По ширине
+fit-page = По размеру страницы
+zoom-percent = { $percent }%
+reveal-finder = Показать в Finder
+reveal-explorer = Показать в Проводнике
+reveal-folder = Показать в папке
+done = Готово
+open-a-pdf = Открыть PDF
+tab-opening = Открытие
+tab-failed = Не удалось открыть
+tab-edited = Изменён
+tab-attention = Требует внимания
+tabs = Вкладки
+menu = Меню
+close-other-tabs = Закрыть остальные вкладки
+close-tabs-right = Закрыть вкладки справа
+sidebar = Боковая панель
+goto-of = из { $count }
+go-to-page-help = Перейти к странице
+zoom-out-help = Уменьшить
+zoom = Масштаб
+zoom-in-help = Увеличить
+find = Найти
+find-invalid = Неверное выражение
+find-no-matches = Нет совпадений
+previous-match = Предыдущее совпадение
+next-match = Следующее совпадение
+outline = Структура
+outline-made-from-links = { $count ->
+    [one] { $count } запись создана по ссылкам со страниц оглавления.
+    [few] { $count } записи созданы по ссылкам со страниц оглавления.
+    [many] { $count } записей создано по ссылкам со страниц оглавления.
+   *[other] { $count } записи создано по ссылкам со страниц оглавления.
+}
+outline-made-from-tags = { $count ->
+    [one] { $count } запись создана по помеченным заголовкам документа.
+    [few] { $count } записи созданы по помеченным заголовкам документа.
+    [many] { $count } записей создано по помеченным заголовкам документа.
+   *[other] { $count } записи создано по помеченным заголовкам документа.
+}
+outline-made-from-text = { $count ->
+    [one] { $count } запись создана по строкам, похожим на заголовки.
+    [few] { $count } записи созданы по строкам, похожим на заголовки.
+    [many] { $count } записей создано по строкам, похожим на заголовки.
+   *[other] { $count } записи создано по строкам, похожим на заголовки.
+}
+outline-made-replaces = { $made } Новая структура заменит существующую в документе.
+outline-use = Использовать
+from-headings = Из заголовков
+from-contents = Из оглавления
+add-bookmark = Добавить закладку
+generate-outline = Создать структуру
+filter = Фильтр
+filter-outline-label = Фильтровать структуру
+outline-no-matches = Записей не найдено.
+outline-looking = Поиск заголовков…
+outline-empty = Закладок нет. Добавьте закладку для текущей страницы ({ $keys }) или создайте структуру по заголовкам.
+collapse = Свернуть
+expand = Развернуть
+outline-row-matches = Совпадение
+empty-hint = { $keys } или перетащите файлы сюда
+recent = Недавние
+cant-open = Не удалось открыть { $name }
+settings = Настройки
+troubleshooting = Устранение неполадок
+debug-logs = Журналы отладки
+debug-logs-about = Подробнее в журнале — помогает найти проблему
+log-file = Файл журнала
+log-not-written = Не записывается: нет папки для журнала
+menu-file = Файл
+menu-edit = Правка
+menu-view = Вид
+menu-bookmarks = Закладки
+menu-window = Окно
+save = Сохранить
+save-as = Сохранить как…
+reduce-file-size = Уменьшить размер файла…
+encrypt = Зашифровать…
+properties = Свойства…
+save-as-pdf = Сохранить как PDF…
+print = Печать…
+settings-menu = Настройки…
+undo = Отменить
+redo = Повторить
+rotate-left = Повернуть влево
+rotate-right = Повернуть вправо
+duplicate-pages = Дублировать страницы
+delete-pages = Удалить страницы
+insert-blank-page = Вставить пустую страницу
+insert-from-file = Вставить из файла…
+extract-pages = Извлечь страницы…
+crop = Обрезать…
+page-size = Размер страницы…
+sign = Подписать…
+stamp = Штамп…
+number-pages = Пронумеровать страницы…
+add-image = Добавить изображение…
+find-menu = Найти…
+find-next = Найти далее
+find-previous = Найти предыдущее
+zoom-in = Увеличить
+zoom-out = Уменьшить
+single-page = Одна страница
+two-pages = Две страницы
+page-grid = Сетка страниц
+cover-page-alone = Обложка отдельно
+right-to-left = Справа налево
+go-to-page = Перейти к странице…
+back = Назад
+forward = Вперёд
+toggle-sidebar = Показать/скрыть боковую панель
+pages = Страницы
+markup = Разметка
+tools = Инструменты
+customize-toolbar = Настроить панель инструментов…
+rename-bookmark = Переименовать закладку
+delete-bookmark = Удалить закладку
+set-bookmark-to-current-view = Установить закладку на текущий вид
+indent-bookmark = Увеличить отступ
+outdent-bookmark = Уменьшить отступ
+expand-all = Развернуть все
+collapse-all = Свернуть все
+filter-outline = Фильтровать структуру
+generate-outline-from-contents = Создать структуру из оглавления
+generate-outline-from-headings = Создать структуру из заголовков
+use-generated-outline = Использовать созданную структуру
+discard-generated-outline = Отменить созданную структуру
+show-next-tab = Показать следующую вкладку
+show-previous-tab = Показать предыдущую вкладку
+exit = Выход
+quit = Завершить
+more-tools = Ещё инструменты
+customize-toolbar-help = Настроить панель инструментов
+divider = Разделитель
+tools-add = Добавить: { $name }
+tools-add-help = Перетащите на панель или щёлкните, чтобы добавить: { $name }
+tools-customize-note = Перетащите инструменты на панель; чтобы удалить, уберите с неё.
+reset-to-default = Вернуть по умолчанию
+page-layout = Макет страницы
+pages-per-row = Страниц в ряд
+layout-cover-needs-pairs = Выберите 2 или более страниц в ряд: если в ряду одна страница, нет пар, чтобы отделить обложку от остальных страниц
+layout-r2l-needs-row = Выберите 2 или более страниц в ряд: если в ряду одна страница, нет ряда, который можно читать поперёк
+colour = Цвет
+colour-yellow = Жёлтый
+colour-green = Зелёный
+colour-blue = Синий
+colour-purple = Фиолетовый
+colour-red = Красный
+colour-black = Чёрный
+markup-select = Выбор
+markup-highlight = Выделение
+markup-underline = Подчёркивание
+markup-strike-through = Зачёркивание
+markup-note = Примечание
+markup-ink = Чернила
+markup-rectangle = Прямоугольник
+markup-arrow = Стрелка
+markup-redact = Скрыть
+markup-edit-text = Изменить текст
+markup-delete-note = Удалить примечание
+page-n = Страница { $n }
+pages-duplicate = Дублировать
+pages-delete = Удалить
+pages-extract = Извлечь…
+pages-field = Страницы
+scope-this-page = Эта страница
+scope-all = Все
+scope-odd = Нечётные
+scope-even = Чётные
+scope-range = Диапазон
+crop-apply-to = Применить к
+crop-misses-pages = Рамка не захватывает эти страницы
+crop-note = Скрывает всё за пределами рамки. «Скрыть» удаляет содержимое.
+crop-fit-to-content = По содержимому
+crop-reset = Сбросить обрезку
+crop-button = Обрезать
+crop-button-help = Return. Скрывает всё за пределами рамки; «Скрыть» удаляет содержимое
+page-size-title = Размер страницы
+page-size-about = Помещает страницы на бумагу другого размера. При масштабировании всё помещается; при сохранении размера всё, что выходит за новый край, скрывается.
+page-size-size = Размер
+paper-letter = Letter
+paper-legal = Legal
+paper-custom = Другой
+page-size-width = Ширина
+page-size-height = Высота
+page-size-unit = Единицы
+page-size-content = Содержимое
+page-size-scale-to-fit = Вписать в размер
+page-size-keep-centred = Сохранить размер по центру
+page-size-note = { $count ->
+    [one] На { $count } странице. Каждая страница сохраняет свою ориентацию.
+    [few] На { $count } страницах. Каждая страница сохраняет свою ориентацию.
+    [many] На { $count } страницах. Каждая страница сохраняет свою ориентацию.
+   *[other] На { $count } страницы. Каждая страница сохраняет свою ориентацию.
+}
+page-size-invalid = Введите ширину и высоту от ¼ дюйма до 200 дюймов
+page-size-change = Изменить размер
+save-changes = Сохранить изменения в «{ $name }»?
+save-changes-about = Если не сохранить изменения, они будут потеряны.
+dont-save = Не сохранять
+save-as-title = Сохранить как
+insert-dialog-title = Вставить страницы из
+extract-dialog-title = Извлечь страницы в
+extract-file-name = { $name } (страницы).pdf
+add-image-title = Добавить изображение
+images-filter = Изображения
+untitled = Без названия
+untitled-n = Без названия { $n }
+cant-edit = Не удалось изменить «{ $name }»: { $error }
+cant-show-edit = Не удалось показать изменение: { $error }
+needs-a-page = Документ должен содержать хотя бы одну страницу
+cant-insert = Не удалось вставить «{ $name }»: { $error }
+cant-save = Не удалось сохранить «{ $name }»: { $error }
+not-saved-appended = Не сохранено: файл «{ $name }» был бы дополнен, а не перезаписан
+not-saved-doesnt-open = Не сохранено: результат не открывается ({ $error })
+not-saved-page-count = Не сохранено: количество страниц в результате — { $got }, а ожидалось — { $want }
+not-saved-redactions = { $count ->
+    [one] Не сохранено: в скрытых областях остался { $count } символ («{ $sample }»)
+    [few] Не сохранено: в скрытых областях осталось { $count } символа («{ $sample }»)
+    [many] Не сохранено: в скрытых областях осталось { $count } символов («{ $sample }»)
+   *[other] Не сохранено: в скрытых областях осталось { $count } символа («{ $sample }»)
+}
+not-saved-unchecked = Не сохранено: не удалось проверить результат ({ $error })
+cant-read = Не удалось прочитать «{ $name }»: { $error }
+cant-add = Не удалось добавить «{ $name }»: { $error }
+cant-add-images = Не удалось добавить изображения: { $error }
+cant-make-from-images = Не удалось создать документ из изображений: { $error }
+outline-still-reading = Структура ещё читается; повторите попытку чуть позже.
+outline-no-contents = Не найдены страницы оглавления со ссылками для создания структуры.
+outline-no-headings = Не найдены заголовки для создания структуры.
+outline-cant-make = Не удалось создать структуру: { $error }
+apply = Применить
+size-mb = { $size } МБ
+size-kb = { $size } КБ
+size-bytes = { $count ->
+    [one] { $count } байт
+    [few] { $count } байта
+    [many] { $count } байт
+   *[other] { $count } байта
+}
+month-1 = янв.
+month-2 = февр.
+month-3 = мар.
+month-4 = апр.
+month-5 = мая
+month-6 = июн.
+month-7 = июл.
+month-8 = авг.
+month-9 = сент.
+month-10 = окт.
+month-11 = нояб.
+month-12 = дек.
+date = { $day } { $month } { $year }
+date-time = { $date }, { $time }
+reduce-title = Уменьшить размер файла
+reduce-about = Уменьшенная копия «{ $name }»; при создании проверяется, что открываются все страницы.
+reduce-lossless = Без потерь
+reduce-balanced = Сбалансированное
+reduce-smallest = Максимальное
+reduce-compression = Сжатие
+reduce-lossless-about = Потоки упаковываются и сжимаются заново; страницы выглядят точно так же.
+reduce-balanced-about = Кроме того: изображения с разрешением выше 150 dpi уменьшаются и сохраняются как JPEG — это удобно для чтения и печати.
+reduce-smallest-about = Кроме того: изображения с разрешением выше 72 dpi уменьшаются и сохраняются как JPEG с пониженным качеством — для экрана.
+reduce-working = Вычисление размера…
+reduce-cant = Не удаётся сжать: { $error }
+reduce-no-smaller = Сейчас { $size }; при сжатии меньше не станет.
+reduce-smaller = { $before } → { $after }, на { $percent }% меньше
+reduce-unsaved-kept = Несохранённые изменения сохраняются вместе с копией.
+reduce-save-copy = Сохранить копию…
+reduce-save-title = Сохранение уменьшенной копии
+reduce-file-name = { $name } (уменьшено).pdf
+result-page-count = получено страниц: { $got }, требуется: { $want }
+result-doesnt-open = результат не открывается ({ $error })
+cant-write = Не удаётся записать { $name }: { $error }
+not-saved = Не сохранено: { $error }
+encrypt-title = Зашифровать «{ $name }»
+encrypt-about = Для открытия потребуется пароль (AES-256). Забытый пароль невозможно восстановить.
+encrypt-button = Зашифровать
+password = Пароль
+password-verify = Проверка
+password-dialog-about = Для открытия «{ $name }» требуется пароль. Введите новый, чтобы изменить его, или удалите пароль, чтобы документ мог открыть любой.
+password-change = Изменить пароль
+password-remove = Удалить пароль
+password-needed = Введите пароль.
+passwords-differ = Пароли не совпадают.
+password-protected = «{ $name }» защищён паролем
+password-protected-about = Введите пароль, чтобы открыть документ.
+password-wrong = Неверный пароль.
+password-open = Открыть
+properties-title = Свойства
+meta-title = Заголовок
+meta-author = Автор
+meta-subject = Тема
+meta-keywords = Ключевые слова
+meta-application = Приложение
+meta-producer = Производитель
+meta-created = Создан
+meta-modified = Изменён
+meta-pdf-version = Версия PDF
+meta-size = Размер
+meta-password-yes = Да (AES)
+meta-password-none = Нет
+number-pages-title = Пронумеровать страницы
+number-pages-about = Номера страниц или номера Бейтса для юридических документов, наносимые на страницы.
+stamp-title = Штамп
+stamp-about = Водяной знак на страницах или штамп у края.
+stamp-add = Добавить штамп
+stamp-style = Стиль
+stamp-format = Формат
+stamp-position = Положение
+stamp-size = Размер
+stamp-opacity = Непрозрачность
+stamp-text = Текст
+stamp-prefix = Префикс
+stamp-start-at = Начать с
+stamp-digits = Количество цифр
+stamp-page-numbers = Номера страниц
+stamp-bates = Бейтс
+stamp-watermark = Водяной знак
+stamp-stamp = Штамп
+stamp-format-page = Страница { $n }
+stamp-format-of = Страница { $n } из { $pages }
+stamp-text-help = Коды { $page }, { $pages } и { $file } подставляются автоматически.
+at-top-left = Сверху слева
+at-top = Сверху
+at-top-right = Сверху справа
+at-left = Слева
+at-centre = По центру
+at-right = Справа
+at-bottom-left = Снизу слева
+at-bottom = Снизу
+at-bottom-right = Снизу справа
+stamp-all-pages = Все страницы
+stamp-selected-pages = { $count ->
+    [one] Выбрана { $count } страница
+    [few] Выбрано { $count } страницы
+    [many] Выбрано { $count } страниц
+   *[other] Выбрано { $count } страницы
+}
+stamp-preview = Предварительный просмотр
+stamp-on-pages = { $count ->
+    [one] На { $count } странице.
+    [few] На { $count } страницах.
+    [many] На { $count } страницах.
+   *[other] На { $count } страницах.
+}
+stamp-start-invalid = В поле «Начать с» можно ввести только целое число.
+stamp-digits-invalid = В поле «Количество цифр» можно ввести от 1 до 12.
+stamp-text-needed = Введите текст штампа.
+clear = Очистить
+sign-help = Подписать
+sign-signatures = Подписи
+sign-click-where = Щёлкните там, где будет подпись
+sign-signature-n = Подпись { $n }
+sign-place = Поместить на страницу
+sign-delete = Удалить подпись
+sign-create = Создать подпись…
+sign-new-title = Новая подпись
+sign-new-about = Нарисуйте подпись, введите её текст или используйте её изображение. На странице она будет выглядеть так же, как здесь.
+sign-from = Источник подписи
+sign-draw = Нарисовать
+sign-type = Ввести
+sign-image = Изображение
+sign-here = Подпишите здесь
+sign-pad = Поле для подписи
+sign-typed-empty = Ваше имя в виде подписи
+sign-image-empty = Фото или скан вашей подписи на светлой бумаге
+sign-ink = Чернила
+sign-name = Имя
+sign-your-name = Ваше имя
+sign-image-note = Бумага убирается: на страницу помещаются только чернила.
+sign-choose-image = Выбрать изображение…
+sign-choose-image-title = Выбор изображения подписи
+sign-kept-here = Хранится только на этом компьютере.
+sign-save = Сохранить подпись
+sign-no-folder = На этом компьютере нет папки для хранения подписей.
+sign-cant-keep = Не удалось сохранить подпись: { $error }
+sign-cant-use = Не удалось использовать { $name }: { $error }
+redact-drag = Перетащите, чтобы отметить область
+redact-marked = { $count ->
+    [one] Отмечена { $count } область
+    [few] Отмечено { $count } области
+    [many] Отмечено { $count } областей
+   *[other] Отмечено { $count } области
+}
+redact-mark-hit = Отметить совпадение
+redact-mark-hit-help = Отметить текущее совпадение поиска
+redact-mark-all = Отметить все ({ $count })
+redact-mark-all-help = Отметить все совпадения поиска
+redact-apply-ellipsis = Применить скрытие…
+redact-confirm = { $count ->
+    [one] Скрыть { $count } область?
+    [few] Скрыть { $count } области?
+    [many] Скрыть { $count } областей?
+   *[other] Скрыть { $count } области?
+}
+redact-about = Текст, пиксели изображений и аннотации под отмеченными областями удаляются и закрашиваются чёрным. После сохранения они исчезнут из файла; до этого их можно вернуть командой «Отменить».
+redact-apply = Применить скрытие
+redact-not-applied = Не применено.
+redact-not-applied-because = Не применено: { $error }
+redact-unchecked = Не применено: не удалось проверить результат ({ $error }).
+redact-left = { $count ->
+    [one] Не применено: не удалось удалить { $count } символ под метками («{ $sample }»). Возможно, текст нарисован так, что средство скрытия пока не может его перезаписать.
+    [few] Не применено: не удалось удалить { $count } символа под метками («{ $sample }»). Возможно, текст нарисован так, что средство скрытия пока не может его перезаписать.
+    [many] Не применено: не удалось удалить { $count } символов под метками («{ $sample }»). Возможно, текст нарисован так, что средство скрытия пока не может его перезаписать.
+   *[other] Не применено: не удалось удалить { $count } символа под метками («{ $sample }»). Возможно, текст нарисован так, что средство скрытия пока не может его перезаписать.
+}
+text-cant-set = { $chars } не набрать: этого знака нет ни в { $font }, ни в стандартных шрифтах
+text-substituted = { $chars } нет во встроенном шрифте { $font }: вместо него используется { $other }
+text-embedded = { $font } (встроенный)
+text-not-embedded = { $font } (не встроен: программы просмотра рисуют его сами)
+text-click-line = Щёлкните строку, чтобы изменить её текст
+ok = OK
+saved-at = Сохранено в { $time }
+window-title-edited = { $name } — Изменён — { $app }
+save-failed = Не удалось сохранить «{ $name }»
+save-failed-about = Файл остался как был, а ваши изменения не потеряны (они не пропадут, даже если приложение закроется). Попробуйте ещё раз или сохраните копию в другом месте.
+recovery-title = Восстановить несохранённые изменения?
+recovery-about = Приложение { $app } завершилось до того, как эти изменения были сохранены. При восстановлении они откроются несохранёнными — их можно просмотреть, отменить или сохранить; файлы не изменятся, пока вы не сохраните.
+recovery-changes-from = { $count ->
+    [one] Найдено { $count } изменение от { $time }
+    [few] Найдено { $count } изменения от { $time }
+    [many] Найдено { $count } изменений от { $time }
+   *[other] Найдено { $count } изменения от { $time }
+}
+recovery-restore = Восстановить
+recovery-restore-anyway = Всё равно восстановить
+recovery-discard = Отменить
+recovery-file-changed = С тех пор файл на диске изменился. Сохранённые изменения могут к нему не подойти.
+recovery-file-missing = Файла больше нет.
+recovery-own-changes = У файла { $name } есть собственные изменения: сохраните или отмените их, а затем восстановите остальные
+recovery-cant = Не удалось восстановить изменения в { $name }: { $error }
+recovery-none-apply = Ни одно из изменений не подходит к { $name } в его нынешнем виде
+recovery-none-apply-because = Ни одно из изменений не подходит к { $name } в его нынешнем виде ({ $error })
+recovery-some-apply = Восстановлено { $done } из { $all } изменений: остальные не подходят к файлу в его нынешнем виде ({ $error })
+ocr-preparing = Подготовка распознавания текста (первый запуск)…
+ocr-running = Распознавание текста…
+ocr-failed = Не удалось распознать текст на этой странице
+link-not-opened = { $address } (не открыта)
+open-dialog-title = Открыть PDF
+key-ctrl = Ctrl
+key-alt = Alt
+print-preparing = Подготовка к печати…
+print-refused = Этот документ нельзя напечатать
+print-unavailable = Печать в этой системе пока недоступна; используйте «Сохранить как PDF»
+print-no-dialog = В этой среде нет диалога печати: сохраните как PDF и напечатайте его
+print-no-portal = Нет диалога печати (портал рабочего стола)
+print-failed = Ошибка печати
+cant-print = Не удалось напечатать «{ $name }»
+print-document = Документ
+print-save-title = Сохранить как PDF
+print-file-name = { $name } (для печати).pdf
+print-same-file = Выберите другое имя: это сам документ
+print-cant-save = Не удалось сохранить «{ $name }» как PDF
+print-markups = Комментарии и разметка
+print-as-image = Печать как изображение
+print-on = Вкл.
+print-off = Выкл.
+general = Основные
+language = Язык
+language-about = Меню, кнопки и сообщения приложения
+language-system = По умолчанию (системный)
+language-system-is = По умолчанию (системный) — { $name }
+cut = Вырезать
+paste = Вставить
+learn-spelling = Запомнить написание
+no-guesses = Вариантов нет
+spellcheck = Проверять орфографию
+spellcheck-languages = Языки проверки орфографии
+minimize = Уменьшить
+maximize = Развернуть
+restore = Восстановить
+window-zoom = Масштаб
+bring-all-to-front = Все окна — на передний план
+start-dictation = Начать диктовку…
+emoji-and-symbols = Эмодзи и символы
+about-app = О программе { $app }
+services = Службы
+hide-app = Скрыть { $app }
+hide-others = Скрыть остальные
+show-all = Показать все
+quit-app = Завершить { $app }
+more-nested-lines = { $count ->
+    [one] ещё { $count } вложенная строка
+    [few] ещё { $count } вложенные строки
+    [many] ещё { $count } вложенных строк
+   *[other] ещё { $count } вложенной строки
+}
+open-link = Открыть ссылку
+copy-link = Копировать ссылку
+save-image-as = Сохранить изображение как…
+copy-image = Копировать изображение
+copy-image-address = Копировать адрес изображения
+shortcuts-title = Сочетания клавиш
+shortcuts-search = Поиск сочетаний клавиш
+shortcuts-no-match = Нет подходящих команд.
+shortcuts-reset-all = Вернуть все по умолчанию
+shortcuts-reset-one = Вернуть по умолчанию
+shortcuts-type = Введите сочетание клавиш
+shortcuts-none = Нет
+shortcuts-row-label = Сочетание клавиш для { $command }: { $keys }
+shortcuts-set-by-macos = Задано в macOS
+shortcuts-click-to-change = Нажмите, затем введите новое сочетание клавиш
+shortcuts-hint = Нажмите { $esc } для отмены, { $backspace } — для очистки.
+shortcuts-swap = Поменять
+shortcuts-bad-key = Используйте букву, цифру или функциональную клавишу: эта клавиша вводит символ, который есть не на всех клавиатурах.
+shortcuts-cant = Эту клавишу нельзя назначить.
+shortcuts-add-mods-mac = Добавьте ⌘, ⌃ или ⌥.
+shortcuts-add-mods = Добавьте { $ctrl } или { $alt }.
+shortcuts-taken-system = { $keys } — системное сочетание ({ $owner }).
+shortcuts-taken-fixed = Сочетание { $keys } закреплено за командой «{ $what }» и не меняется.
+shortcuts-taken-command = Сочетание { $keys } уже назначено команде «{ $command }». Поменять?
+show-tab-n = Показать вкладку { $n }
+show-last-tab = Показать последнюю вкладку
+sys-windows-itself = Windows
+sys-the-desktop = рабочий стол
+sys-hide = Скрыть
+sys-minimize-all = Уменьшить все
+sys-spotlight = Spotlight
+sys-input-sources = Источники ввода
+sys-app-switcher = Переключатель приложений
+sys-window-switcher = Переключатель окон
+sys-force-quit = Принудительное завершение
+sys-screenshot = Снимок экрана
+sys-log-out = Выйти из системы
+sys-lock-screen = Заблокировать экран
+sys-full-screen = Полноэкранный режим
+sys-dock = Dock
+sys-voiceover = VoiceOver
+sys-task-switcher = Переключатель задач
+sys-windows = Windows
+sys-close-window = Закрыть окно
+sys-window-menu = Меню окна
+sys-start = Пуск
+sys-task-manager = Диспетчер задач
+sys-windows-security = Безопасность Windows
+sys-context-menu = Контекстное меню
+sys-system-areas = Системные области
+sys-unmaximize = Восстановить
+sys-move-window = Переместить окно
+sys-resize-window = Изменить размер окна
+sys-power-off = Выключить
+sys-terminal = Терминал
+sys-workspaces = Рабочие области
+key-shift = Shift
+key-super = Super
+key-win = Win
+key-space = Пробел
+key-return = Return
+key-tab = Tab
+key-esc = Esc
+key-backspace = Backspace
+key-delete = Delete
+key-insert = Insert
+key-home = Home
+key-end = End
+key-page-up = Page Up
+key-page-down = Page Down
+key-left = Стрелка влево
+key-right = Стрелка вправо
+key-up = Стрелка вверх
+key-down = Стрелка вниз

@@ -1,10 +1,11 @@
 //! Keyboard shortcuts.
 
+use reader_i18n::t;
 use crate::app::App;
 use rune::{FileDialogOptions, Key, KeyEvent, Tx};
 
 pub fn open_dialog(tx: &mut Tx) {
-    let options = FileDialogOptions { title: "Open PDF".into(), ..Default::default() }.filter("PDF", &["pdf"]);
+    let options = FileDialogOptions { title: t::open_dialog_title().into(), ..Default::default() }.filter("PDF", &["pdf"]);
     tx.open_files(options, |s: &mut App, result, _tx| {
         if let Ok(Some(paths)) = result {
             for p in paths {

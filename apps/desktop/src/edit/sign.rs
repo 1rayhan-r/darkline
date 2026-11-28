@@ -4,6 +4,7 @@
 //! moved by dragging it and resized by its corners, keeping its shape; ⌫ removes it. Each is one
 //! edit, undone like the others. The Sign button sits in the markup row.
 
+use reader_i18n::{Msg, msg, t};
 use super::markup::Tool;
 use crate::app::App;
 use reader_ops::edit::annots;
@@ -22,7 +23,8 @@ static FONT: &[u8] = include_bytes!("../../assets/DancingScript.ttf");
 pub static SIGN: Icon = Icon { name: "markup-sign", view: 16.0, body: r#"<path d="M2.5 10C3.5 6.5 5 4 6 5C7 6 4.8 10.5 6.2 10.5C7.5 10.5 8 7.5 9 8C10 8.5 9.6 10 10.6 10C11.5 10 12.3 8.8 13.5 8.8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 13H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
 
 /// The inks: the theme's light scales (signatures sit on paper), step 12, the darkest, as a pen's.
-const INKS: [(&str, &str); 2] = [("Black", "ink"), ("Blue", "blue")];
+/// Each ink's name (in the current language when asked) and its theme scale.
+const INKS: [(Msg, &str); 2] = [(msg::COLOUR_BLACK, "ink"), (msg::COLOUR_BLUE, "blue")];
 /// The drawing pad, in points, and where its line is.
 const PAD: [f32; 2] = [448.0, 160.0];
 const BASELINE: f32 = 124.0;
@@ -144,7 +146,7 @@ fn library(s: &mut App) -> &mut Vec<Saved> {
 fn save(s: &mut App) {
     let Some(sig) = s.edit.sg.create.as_ref().and_then(|c| current(c, &s.edit.sg.text)) else { return };
     let Some(dir) = dir(s) else {
-        set_error(s, "There's no folder to keep signatures in on this computer.".into());
+        set_error(s, t::sign_no_folder().into());
         return;
     };
     let id = format!("{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
@@ -159,7 +161,7 @@ fn save(s: &mut App) {
         std::fs::write(dir.join(format!("{id}.json")), serde_json::to_vec(&sig).unwrap_or_default())
     })();
     if let Err(e) = written {
-        set_error(s, format!("Can't keep the signature: {e}"));
+        set_error(s, t::sign_cant_keep(e));
         return;
     }
     let scale = s.scale.max(1.0);
@@ -246,7 +248,7 @@ fn draw(s: &mut App, d: &Drag) {
 }
 
 fn choose_image(_s: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions { title: "Choose a Signature Image".into(), ..Default::default() }.filter("Images", &["png", "jpg", "jpeg"]);
+    let options = FileDialogOptions { title: t::sign_choose_image_title().into(), ..Default::default() }.filter(t::images_filter(), &["png", "jpg", "jpeg"]);
     tx.open_files(options, |s: &mut App, result, _tx| {
         let Ok(Some(paths)) = result else { return };
         let Some(path) = paths.first() else { return };
@@ -258,7 +260,7 @@ fn choose_image(_s: &mut App, tx: &mut Tx) {
                     c.image = Some(sig);
                     c.error = None;
                 }
-                Err(e) => c.error = Some(format!("Can't use {name}: {e}")),
+                Err(e) => c.error = Some(t::sign_cant_use(name, e)),
             }
         }
         refresh(s);
@@ -473,13 +475,13 @@ fn popover(s: &App, k: &Kit) -> Popover {
     let trigger = IconButton::new(&SIGN)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("Sign")
+        .help(t::sign_help())
         .expanded(sg.menu_open || sg.placing.is_some())
         .on_press(open_menu)
         .build(k)
         .key("markup-sign")
         .preserve_focus_on_press(true);
-    Popover::new("sign-menu").label("Signatures").trigger(trigger).open(sg.menu_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.sg.menu_open = false)
+    Popover::new("sign-menu").label(t::sign_signatures()).trigger(trigger).open(sg.menu_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.sg.menu_open = false)
 }
 
 /// The Sign button, in the markup row.
@@ -490,7 +492,7 @@ pub fn button(s: &App, k: &Kit) -> El {
 /// What a click on the page does now, while a signature waits to be placed.
 pub fn hint(s: &App, k: &Kit) -> Option<El> {
     s.edit.sg.placing?;
-    Some(text("Click where the signature goes").font(k.ty.small).color(k.c.text_muted).pl(8.0).key("sign-hint"))
+    Some(text(t::sign_click_where()).font(k.ty.small).color(k.c.text_muted).pl(8.0).key("sign-hint"))
 }
 
 fn paper_box(key: &str, k: &Kit) -> El {
@@ -502,15 +504,15 @@ fn menu(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let lib = s.edit.sg.library.as_deref().unwrap_or(&[]);
     let mut list = col().gap(4.0).w(240.0);
     for (i, sv) in lib.iter().enumerate() {
-        let mut pick = paper_box(&format!("sign-{i}"), k).role("button").label(format!("Signature {}", i + 1)).help("Place on a page").grow(1.0).h(48.0).center().cursor(Cursor::Pointer).on_press(move |s: &mut App| start_placing(s, i));
+        let mut pick = paper_box(&format!("sign-{i}"), k).role("button").label(t::sign_signature_n(i + 1)).help(t::sign_place()).grow(1.0).h(48.0).center().cursor(Cursor::Pointer).on_press(move |s: &mut App| start_placing(s, i));
         if let Some(t) = &sv.thumb {
             let [w, h] = fit(t, [184.0, 40.0]);
             pick = pick.child(el().size(w, h).pixels(&t.0));
         }
-        let delete = IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help("Delete signature").on_press(move |s: &mut App| remove(s, i)).build(k).key(format!("sign-delete-{i}"));
+        let delete = IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help(t::sign_delete()).on_press(move |s: &mut App| remove(s, i)).build(k).key(format!("sign-delete-{i}"));
         list = list.child(row().w_full().gap(4.0).center_y().child(pick).child(delete));
     }
-    list = list.child(el().h(2.0)).child(Button::new("Create Signature…").variant(ButtonVariant::Ghost).on_press(open_create).build(k).key("sign-new"));
+    list = list.child(el().h(2.0)).child(Button::new(t::sign_create()).variant(ButtonVariant::Ghost).on_press(open_create).build(k).key("sign-new"));
     let _ = popover(s, k).padding(8.0).child(list).build(k, layer);
 }
 
@@ -526,30 +528,30 @@ fn pad(c: &Create, k: &Kit) -> El {
         }
         p = p.child(canvas(shape).absolute(0.0, 0.0).size(PAD[0], PAD[1]));
         if c.strokes.is_empty() {
-            p = p.child(text("Sign here").font(k.ty.small).color(paper.c.text_faint).absolute(24.0, BASELINE + 6.0));
+            p = p.child(text(t::sign_here()).font(k.ty.small).color(paper.c.text_faint).absolute(24.0, BASELINE + 6.0));
         }
-        return p.label("Signature pad").cursor(Cursor::Crosshair).on_drag(|s: &mut App, d: &mut Drag, _tx: &mut Tx| draw(s, d));
+        return p.label(t::sign_pad()).cursor(Cursor::Crosshair).on_drag(|s: &mut App, d: &mut Drag, _tx: &mut Tx| draw(s, d));
     }
     match &c.preview {
         Some(t) => {
             let [w, h] = fit(t, [PAD[0] - 32.0, PAD[1] - 24.0]);
-            p.center().child(el().key("sign-preview").size(w, h).pixels(&t.0).label("Preview"))
+            p.center().child(el().key("sign-preview").size(w, h).pixels(&t.0).label(t::stamp_preview()))
         }
         None => {
-            let empty = if c.mode == 1 { "Your name, as a signature" } else { "A photo or scan of your signature on light paper" };
+            let empty = if c.mode == 1 { t::sign_typed_empty() } else { t::sign_image_empty() };
             p.center().child(text(empty).font(k.ty.small).color(paper.c.text_faint))
         }
     }
 }
 
 fn inks(c: &Create, k: &Kit) -> El {
-    row().gap(6.0).role("radiogroup").label("Ink").children((0..INKS.len()).map(|i| {
+    row().gap(6.0).role("radiogroup").label(t::sign_ink()).children((0..INKS.len()).map(|i| {
         let on = i == c.ink;
         let ring = if on { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
         el().key(format!("sign-ink-{i}"))
             .role("radio")
-            .label(INKS[i].0)
-            .help(INKS[i].0)
+            .label(INKS[i].0.text())
+            .help(INKS[i].0.text())
             .checked(on)
             .padding(2.0)
             .radius(12.0)
@@ -566,7 +568,7 @@ fn inks(c: &Create, k: &Kit) -> El {
 
 fn create_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(c) = &s.edit.sg.create else { return };
-    let modes = SegmentedControl::new(&["Draw", "Type", "Image"], Some(c.mode)).width(Some(PAD[0])).label("Signature from").on_pick(|s: &mut App, i, tx: &mut Tx| {
+    let modes = SegmentedControl::new(&[t::sign_draw(), t::sign_type(), t::sign_image()], Some(c.mode)).width(Some(PAD[0])).label(t::sign_from()).on_pick(|s: &mut App, i, tx: &mut Tx| {
         if let Some(c) = s.edit.sg.create.as_mut() {
             (c.mode, c.error) = (i, None);
         }
@@ -577,19 +579,19 @@ fn create_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     });
     let mut body = col().w_full().px(16.0).gap(12.0).child(modes.build(k).key("sign-mode"));
     if c.mode == 1 {
-        let input = TextInput::new(&s.edit.sg.text).label("Name").placeholder("Your name").width(None).on_edit(|s: &mut App| &mut s.edit.sg.text).on_change(|s: &mut App, _tx: &mut Tx| refresh(s)).on_submit(|s: &mut App, _tx: &mut Tx| save(s));
+        let input = TextInput::new(&s.edit.sg.text).label(t::sign_name()).placeholder(t::sign_your_name()).width(None).on_edit(|s: &mut App| &mut s.edit.sg.text).on_change(|s: &mut App, _tx: &mut Tx| refresh(s)).on_submit(|s: &mut App, _tx: &mut Tx| save(s));
         body = body.child(input.build(k).key("sign-text"));
     }
     body = body.child(pad(c, k));
     let mut tools = row().w_full().center_y().justify_between();
-    tools = if c.mode == 2 { tools.child(text("The paper is taken out; only the ink is placed.").font(k.ty.small).color(k.c.text_muted)) } else { tools.child(inks(c, k)) };
+    tools = if c.mode == 2 { tools.child(text(t::sign_image_note()).font(k.ty.small).color(k.c.text_muted)) } else { tools.child(inks(c, k)) };
     tools = match c.mode {
-        0 => tools.child(Button::new("Clear").variant(ButtonVariant::Ghost).disabled(c.strokes.is_empty()).on_press(|s: &mut App| {
+        0 => tools.child(Button::new(t::clear()).variant(ButtonVariant::Ghost).disabled(c.strokes.is_empty()).on_press(|s: &mut App| {
             if let Some(c) = s.edit.sg.create.as_mut() {
                 c.strokes.clear();
             }
         }).build(k).key("sign-clear")),
-        2 => tools.child(Button::new("Choose Image…").variant(ButtonVariant::Outline).on_press_tx(choose_image).build(k).key("sign-image")),
+        2 => tools.child(Button::new(t::sign_choose_image()).variant(ButtonVariant::Outline).on_press_tx(choose_image).build(k).key("sign-image")),
         _ => tools,
     };
     body = body.child(tools);
@@ -601,11 +603,11 @@ fn create_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .padding(16.0)
         .gap(8.0)
         .center_y()
-        .child(text("Kept on this computer only.").font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0))
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.sg.create = None).build(k).key("sign-cancel"))
-        .child(Button::new("Save Signature").disabled(!ready(c, &s.edit.sg.text)).on_press(save).build(k).key("sign-save"));
-    Dialog::new("signature", "New Signature")
-        .description("Draw it, type it, or use a picture of it. It's placed on the page as you see it here.")
+        .child(text(t::sign_kept_here()).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0))
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.sg.create = None).build(k).key("sign-cancel"))
+        .child(Button::new(t::sign_save()).disabled(!ready(c, &s.edit.sg.text)).on_press(save).build(k).key("sign-save"));
+    Dialog::new("signature", t::sign_new_title()).close_label(t::close())
+        .description(t::sign_new_about())
         .width(PAD[0] + 32.0)
         .fit()
         .open(true)

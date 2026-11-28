@@ -1,0 +1,883 @@
+### The interface's words, in English: the source every other language translates.
+### A comment before a message says where it shows and what it is, for translators.
+
+# This language's name, in itself, as the Language setting lists it.
+language-name = English
+## Words several places share.
+
+# File menu item and the empty window's button: opens a PDF.
+open = Open…
+# Tab context menu and File menu item.
+close-tab = Close Tab
+# Button that closes a dialog without doing anything.
+cancel = Cancel
+# Tooltip of a small × button that closes a panel; also what the screen reader says.
+close = Close
+# Edit menu and the page's context menu: copies the selected text.
+copy = Copy
+# Edit menu and the page's context menu.
+select-all = Select All
+# View menu and zoom menu: zoom so the page fills the view's width.
+fit-width = Fit Width
+# View menu and zoom menu: zoom so the whole page shows.
+fit-page = Fit Page
+# The zoom as a percentage, in the toolbar's zoom button (short).
+zoom-percent = { $percent }%
+# Context menu item and Settings button that shows a file in the file manager, on macOS.
+reveal-finder = Show in Finder
+# The same, on Windows.
+reveal-explorer = Show in Explorer
+# The same, on Linux.
+reveal-folder = Show in Folder
+# Button that closes a panel when finished with it (the customiser, a note).
+done = Done
+## The window: tabs, toolbar, find bar, outline sidebar, empty window.
+
+# Tooltip of the + button after the tabs, and the empty window's title.
+open-a-pdf = Open a PDF
+# A tab whose document is still opening (screen reader; one or two words).
+tab-opening = Opening
+# A tab whose document couldn't be opened (screen reader; short).
+tab-failed = Couldn't open
+# A tab whose document has unsaved changes (screen reader; one word).
+tab-edited = Edited
+# A tab that needs attention (screen reader; short).
+tab-attention = Needs attention
+# The tab strip, as the screen reader names it.
+tabs = Tabs
+# Tooltip of the ≡ button (Windows, Linux) that opens the app's menus.
+menu = Menu
+# Tab context menu.
+close-other-tabs = Close Other Tabs
+# Tab context menu: closes the tabs after this one (to its right in left-to-right languages).
+close-tabs-right = Close Tabs to the Right
+# Tooltip of the toolbar button that shows or hides the sidebar.
+sidebar = Sidebar
+# After the go-to-page field: "[ 12 ] of 340".
+goto-of = of { $count }
+# Tooltip of the toolbar's page number, which turns into a go-to-page field.
+go-to-page-help = Go to page
+# Toolbar tooltip.
+zoom-out-help = Zoom out
+# Tooltip of the toolbar's zoom percentage, which opens the zoom menu.
+zoom = Zoom
+# Toolbar tooltip.
+zoom-in-help = Zoom in
+# Toolbar tooltip, and the find field's placeholder.
+find = Find
+# The find bar's count when the regular expression is invalid (short: about 15 characters).
+find-invalid = Invalid pattern
+# The find bar's count when nothing matches (short: about 15 characters).
+find-no-matches = No matches
+# Find bar tooltip.
+previous-match = Previous match
+# Find bar tooltip.
+next-match = Next match
+# The sidebar's outline (bookmarks) panel: its heading and the segmented control's choice.
+outline = Outline
+# A generated outline under review, made from the links on the contents pages.
+outline-made-from-links = { $count ->
+    [one] { $count } entry made from the contents pages' links.
+   *[other] { $count } entries made from the contents pages' links.
+}
+# A generated outline under review, made from the document's tagged headings.
+outline-made-from-tags = { $count ->
+    [one] { $count } entry made from the document's tagged headings.
+   *[other] { $count } entries made from the document's tagged headings.
+}
+# A generated outline under review, made from lines that look like headings.
+outline-made-from-text = { $count ->
+    [one] { $count } entry made from lines that look like headings.
+   *[other] { $count } entries made from lines that look like headings.
+}
+# The note above, when the document already has an outline; $made is one of the three above.
+outline-made-replaces = { $made } It replaces the outline the document has.
+# Button: keep the generated outline.
+outline-use = Use
+# Button: generate the outline from the document's headings instead.
+from-headings = From Headings
+# Button: generate the outline from the contents pages instead.
+from-contents = From Contents
+# Tooltip and Bookmarks menu item.
+add-bookmark = Add Bookmark
+# Tooltip and Bookmarks menu item.
+generate-outline = Generate Outline
+# Tooltip of the outline's search button, and the filter field's placeholder.
+filter = Filter
+# The outline's filter field, as the screen reader names it.
+filter-outline-label = Filter the outline
+# Under the filter field when no entry matches.
+outline-no-matches = No entries match.
+# While an outline is being generated.
+outline-looking = Looking for headings…
+# A document without bookmarks; $keys is the shortcut (⌘D).
+outline-empty = No bookmarks. Add one for the page in view ({ $keys }), or generate an outline from the headings.
+# An outline entry's disclosure triangle, as the screen reader names it.
+collapse = Collapse
+expand = Expand
+# A filtered outline entry that matches (screen reader).
+outline-row-matches = Matches
+# Under "Open a PDF" in the empty window; $keys is the shortcut (⌘O).
+empty-hint = { $keys }, or drop files here
+# Heading of the recently closed files in the empty window.
+recent = Recent
+# In place of the pages when a document can't be opened; $name is its file name.
+cant-open = Can't open { $name }
+## Settings.
+
+# The Settings dialog's title, and the menu item (Settings…) without its ellipsis.
+settings = Settings
+# Heading of a group of settings.
+troubleshooting = Troubleshooting
+# A setting: write more detail into the log.
+debug-logs = Debug logs
+# Under "Debug logs".
+debug-logs-about = More detail in the log, to help find a problem
+# A setting's label: where the log file is, shown under it.
+log-file = Log file
+# In place of the log file's path when there's nowhere to write it.
+log-not-written = Not written: there's no log folder
+## Menus: the macOS menu bar, the ≡ menu elsewhere. Their items also name the tools row's buttons (as tooltips, without the ellipsis).
+
+# The menu bar's menus.
+menu-file = File
+menu-edit = Edit
+menu-view = View
+menu-bookmarks = Bookmarks
+menu-window = Window
+
+# File menu item.
+save = Save
+# File menu item: saves the document under another name.
+save-as = Save As…
+# File menu item: makes a smaller copy of the PDF (not a zip archive; Preview and Acrobat say "Reduce File Size").
+reduce-file-size = Reduce File Size…
+# File menu item: protects the PDF with a password.
+encrypt = Encrypt…
+# File menu item: the document's title, author, dates and other information.
+properties = Properties…
+# File menu item: saves a print-ready PDF instead of printing.
+save-as-pdf = Save as PDF…
+# File menu item: opens the system print dialog.
+print = Print…
+# File menu item: the app's settings (macOS: in the app menu).
+settings-menu = Settings…
+# Edit menu item: undoes the last edit.
+undo = Undo
+# Edit menu item: redoes the edit undone.
+redo = Redo
+# Edit menu item: turns the selected pages a quarter turn counter-clockwise.
+rotate-left = Rotate Left
+# Edit menu item: turns the selected pages a quarter turn clockwise.
+rotate-right = Rotate Right
+# Edit menu item: copies the selected pages.
+duplicate-pages = Duplicate Pages
+# Edit menu item: removes the selected pages.
+delete-pages = Delete Pages
+# Edit menu item: adds an empty page.
+insert-blank-page = Insert Blank Page
+# Edit menu item: adds the pages of another PDF.
+insert-from-file = Insert from File…
+# Edit menu item: saves the selected pages as a new PDF.
+extract-pages = Extract Pages…
+# Edit menu item: crops pages (hides what is outside a box).
+crop = Crop…
+# Edit menu item: changes the paper size of pages.
+page-size = Page Size…
+# Edit menu item: places your signature on a page.
+sign = Sign…
+# Edit menu item: adds a stamp or watermark to pages.
+stamp = Stamp…
+# Edit menu item: adds page numbers or Bates numbers to pages.
+number-pages = Number Pages…
+# Edit menu item: places a picture on the page.
+add-image = Add Image…
+# Edit menu item: opens the find bar.
+find-menu = Find…
+# Edit menu item: goes to the next match.
+find-next = Find Next
+# Edit menu item: goes to the previous match.
+find-previous = Find Previous
+# View menu item.
+zoom-in = Zoom In
+# View menu item.
+zoom-out = Zoom Out
+# View menu item: page layout: one page per row.
+single-page = Single Page
+# View menu item: page layout: two pages side by side, as a book spread.
+two-pages = Two Pages
+# View menu item: page layout: a grid of many small pages.
+page-grid = Page Grid
+# View menu item: in two-page layout, shows page 1 alone on the right, like a book cover.
+cover-page-alone = Cover Page Alone
+# View menu item: spreads read right to left (for Arabic, Hebrew or Japanese books).
+right-to-left = Right to Left
+# View menu item: asks for a page number.
+go-to-page = Go to Page…
+# View menu item: goes back to the previous place in the document, as in a browser.
+back = Back
+# View menu item: goes forward again after Back.
+forward = Forward
+# View menu item: shows or hides the sidebar.
+toggle-sidebar = Toggle Sidebar
+# View menu item: the sidebar shows page thumbnails.
+pages = Pages
+# View menu item: turns on the annotation toolbar (highlight, notes, shapes).
+markup = Markup
+# View menu item: shows the row of document tools under the toolbar.
+tools = Tools
+# View menu item: chooses which tools the tools row shows.
+customize-toolbar = Customize Toolbar…
+# Bookmarks menu item.
+rename-bookmark = Rename Bookmark
+# Bookmarks menu item.
+delete-bookmark = Delete Bookmark
+# Bookmarks menu item: points the bookmark at the page and place in view now.
+set-bookmark-to-current-view = Set Bookmark to Current View
+# Bookmarks menu item: makes the bookmark a child of the one above.
+indent-bookmark = Indent Bookmark
+# Bookmarks menu item: moves the bookmark one level up.
+outdent-bookmark = Outdent Bookmark
+# Bookmarks menu item: opens every outline entry.
+expand-all = Expand All
+# Bookmarks menu item: closes every outline entry.
+collapse-all = Collapse All
+# Bookmarks menu item: searches the outline.
+filter-outline = Filter Outline
+# Bookmarks menu item: makes an outline from the contents pages' links.
+generate-outline-from-contents = Generate Outline from Contents
+# Bookmarks menu item: makes an outline from the headings.
+generate-outline-from-headings = Generate Outline from Headings
+# Bookmarks menu item: keeps the generated outline.
+use-generated-outline = Use Generated Outline
+# Bookmarks menu item: drops the generated outline.
+discard-generated-outline = Discard Generated Outline
+# Window menu item.
+show-next-tab = Show Next Tab
+# Window menu item.
+show-previous-tab = Show Previous Tab
+# File menu item in the ≡ menu (Windows): closes the app.
+exit = Exit
+# File menu item in the ≡ menu (Linux): closes the app.
+quit = Quit
+
+## The tools row under the toolbar, its customiser, and the page layout popover.
+
+# Tooltip of the button at the end of the tools row that opens the tools that don't fit (short).
+more-tools = More tools
+# Tooltip of the tools row's sliders button that opens the customiser.
+customize-toolbar-help = Customize Toolbar
+# A tile in the customiser: a thin line between groups of tools.
+divider = Divider
+# A tile in the customiser, as the screen reader names it; $name is a tool (Rotate Left).
+tools-add = Add { $name }
+# Tooltip of a tile in the customiser; $name is a tool.
+tools-add-help = Drag onto the row, or click to add { $name }
+# The customiser's one-line note (it's cut short if too long: keep it short).
+tools-customize-note = Drag tools onto the row, and off it to remove them.
+# Customiser button: back to the tools row as it comes.
+reset-to-default = Reset to Default
+# Tooltip of the toolbar's page layout button, and its popover's name.
+page-layout = Page Layout
+# Over the 1 · 2 · 4 · 8 · 16 choice in the page layout popover.
+pages-per-row = Pages per row
+# Tooltip of the greyed Cover Page Alone option at one page per row.
+layout-cover-needs-pairs = Choose 2 or more pages per row: one per row has no pairs to set the cover apart from
+# Tooltip of the greyed Right to Left option at one page per row.
+layout-r2l-needs-row = Choose 2 or more pages per row: one per row has no row to read across
+## Markup mode: its row of annotation tools (each a tooltip; short), colours and notes.
+
+# Tooltip of the colour swatch, and its popover's name.
+colour = Colour
+# Annotation colours: tooltips of the swatches.
+colour-yellow = Yellow
+colour-green = Green
+colour-blue = Blue
+colour-purple = Purple
+colour-red = Red
+colour-black = Black
+# Markup tool: pick and move annotations (the arrow pointer).
+markup-select = Select
+# Markup tool: highlight text, as with a highlighter pen.
+markup-highlight = Highlight
+# Markup tool: underline text.
+markup-underline = Underline
+# Markup tool: strike text through.
+markup-strike-through = Strike-through
+# Markup tool: a sticky note on the page; also the note editor's placeholder and name.
+markup-note = Note
+# Markup tool: freehand drawing with a pen.
+markup-ink = Ink
+# Markup tool: draws a rectangle.
+markup-rectangle = Rectangle
+# Markup tool: draws an arrow.
+markup-arrow = Arrow
+# Markup tool: marks areas whose content is permanently removed (redaction).
+markup-redact = Redact
+# Markup tool: changes the words of a line of the page's text.
+markup-edit-text = Edit Text
+# Tooltip of the trash button in a note's editor.
+markup-delete-note = Delete note
+## Editing pages: the sidebar's thumbnails, crop mode, Page Size, saving and the errors editing reports.
+## { $error } is a technical reason in English from the PDF engine; keep it as it is.
+
+# A page thumbnail, as the screen reader names it; also a new bookmark's name.
+page-n = Page { $n }
+# Page thumbnails' context menu: copies the selected pages.
+pages-duplicate = Duplicate
+# Page thumbnails' context menu: deletes the selected pages.
+pages-delete = Delete
+# Page thumbnails' context menu: saves the selected pages as a new PDF.
+pages-extract = Extract…
+# A form field's label: which pages (This Page, All, Odd, Even, Range).
+pages-field = Pages
+# Crop mode and Page Size: which pages an action applies to (a segmented control; very short).
+scope-this-page = This Page
+scope-all = All
+scope-odd = Odd
+scope-even = Even
+# A page range the user types (1-3, 7).
+scope-range = Range
+# Crop mode: before the page choice.
+crop-apply-to = Apply to
+# Crop mode's note when the box lies outside the chosen pages.
+crop-misses-pages = The box misses those pages
+# Crop mode's one-line note (short).
+crop-note = Hides what's outside the box. Redact removes content.
+# Crop mode button: fits the box to what the page draws.
+crop-fit-to-content = Fit to Content
+# Crop mode button: removes the page's crop.
+crop-reset = Reset Crop
+# Crop mode's button that applies the crop.
+crop-button = Crop
+# Its tooltip: "Return" is the key.
+crop-button-help = Return. Hides what's outside the box; Redact removes content
+# The Page Size dialog's title.
+page-size-title = Page Size
+# Under its title.
+page-size-about = Puts pages on other paper. Scaled to fit, everything stays; kept at its size, what's past the new edge is hidden.
+# Field label: the paper size.
+page-size-size = Size
+# Paper sizes: US Letter and US Legal paper.
+paper-letter = Letter
+paper-legal = Legal
+# A paper size the user types.
+paper-custom = Custom
+page-size-width = Width
+page-size-height = Height
+# Label of the mm · in · pt choice.
+page-size-unit = Unit
+# Field label: what happens to the page's content.
+page-size-content = Content
+# Content choice: the content shrinks or grows to the new paper.
+page-size-scale-to-fit = Scale to Fit
+# Content choice: the content keeps its size, centred on the new paper.
+page-size-keep-centred = Keep Size, Centred
+# The dialog's note.
+page-size-note = { $count ->
+    [one] On { $count } page. Each page keeps its orientation.
+   *[other] On { $count } pages. Each page keeps its orientation.
+}
+# When the typed size is out of range.
+page-size-invalid = Type a width and height between ¼ inch and 200 inches
+# The dialog's button.
+page-size-change = Change Size
+# The question when closing a document with unsaved changes; $name is its title.
+save-changes = Save changes to “{ $name }”?
+# Under that question.
+save-changes-about = Your changes are lost if you don't save them.
+# Button: close without saving.
+dont-save = Don't Save
+# The save dialog's title.
+save-as-title = Save As
+# The open dialog's title when inserting pages from another PDF.
+insert-dialog-title = Insert pages from
+# The save dialog's title when extracting pages.
+extract-dialog-title = Extract pages to
+# The suggested name of the extracted pages' file; $name is the document's name.
+extract-file-name = { $name } (pages).pdf
+# The open dialog's title when adding an image to a page.
+add-image-title = Add Image
+# The open dialog's filter for image files.
+images-filter = Images
+# The name of a new document made from images, before it's saved.
+untitled = Untitled
+untitled-n = Untitled { $n }
+# Errors, shown in the sidebar or a dialog.
+cant-edit = Can't edit { $name }: { $error }
+cant-show-edit = Can't show the edit: { $error }
+needs-a-page = A document needs at least one page
+cant-insert = Can't insert { $name }: { $error }
+cant-save = Can't save { $name }: { $error }
+not-saved-appended = Not saved: { $name } would have been appended to, not rewritten
+not-saved-doesnt-open = Not saved: the result doesn't open ({ $error })
+not-saved-page-count = Not saved: the result has { $got } pages instead of { $want }
+# $sample is the text that remains.
+not-saved-redactions = { $count ->
+    [one] Not saved: { $count } character remains under the redactions (“{ $sample }”)
+   *[other] Not saved: { $count } characters remain under the redactions (“{ $sample }”)
+}
+not-saved-unchecked = Not saved: the result couldn't be checked ({ $error })
+cant-read = Can't read { $name }: { $error }
+cant-add = Can't add { $name }: { $error }
+cant-add-images = Can't add the images: { $error }
+cant-make-from-images = Can't make a document from the images: { $error }
+outline-still-reading = The outline is still being read; try again in a moment.
+outline-no-contents = No contents pages with links found to make an outline from.
+outline-no-headings = No headings found to make an outline from.
+outline-cant-make = Can't make an outline: { $error }
+## Document dialogs: Reduce File Size, Encrypt and passwords, Properties; sizes and dates.
+
+# Button that applies a dialog's changes.
+apply = Apply
+# File sizes; $size is a number already formatted for the language.
+size-mb = { $size } MB
+size-kb = { $size } KB
+size-bytes = { $count ->
+    [one] { $count } byte
+   *[other] { $count } bytes
+}
+# Short month names, for dates such as "1 May 2024".
+month-1 = Jan
+month-2 = Feb
+month-3 = Mar
+month-4 = Apr
+month-5 = May
+month-6 = Jun
+month-7 = Jul
+month-8 = Aug
+month-9 = Sep
+month-10 = Oct
+month-11 = Nov
+month-12 = Dec
+# A date: $day and $year are numbers, $month a short month name from above. Order them as the language writes dates.
+date = { $day } { $month } { $year }
+# A date with its time of day ($time is already formatted, maybe with a time zone).
+date-time = { $date }, { $time }
+# The Reduce File Size dialog's title.
+reduce-title = Reduce File Size
+# Under its title; $name is the document's name.
+reduce-about = A smaller copy of “{ $name }”, checked to open with every page.
+# The compression levels (a segmented control; one word each).
+reduce-lossless = Lossless
+reduce-balanced = Balanced
+reduce-smallest = Smallest
+# The compression choice, as the screen reader names it.
+reduce-compression = Compression
+# What each level does.
+reduce-lossless-about = Streams are packed and recompressed; the pages look exactly the same.
+reduce-balanced-about = Also: images finer than 150 dpi are scaled down and saved as JPEG, good for reading and printing.
+reduce-smallest-about = Also: images finer than 72 dpi are scaled down and saved as JPEG at lower quality, for the screen.
+# While the smaller copy is made.
+reduce-working = Working out the size…
+reduce-cant = Can't compress: { $error }
+# $size is the file's size (12.5 MB).
+reduce-no-smaller = { $size } now; compressing wouldn't make it smaller.
+# $before and $after are sizes, $percent a number: "12.5 MB → 3.1 MB, 75% smaller".
+reduce-smaller = { $before } → { $after }, { $percent }% smaller
+reduce-unsaved-kept = Your unsaved changes are saved with it.
+# Button: saves the smaller copy.
+reduce-save-copy = Save Copy…
+# The save dialog's title.
+reduce-save-title = Save Reduced Copy
+# The smaller copy's suggested name; $name is the document's name.
+reduce-file-name = { $name } (reduced).pdf
+result-page-count = the result has { $got } pages instead of { $want }
+result-doesnt-open = the result doesn't open ({ $error })
+cant-write = Can't write { $name }: { $error }
+not-saved = Not saved: { $error }
+# The Encrypt dialog's title; $name is the document's name.
+encrypt-title = Encrypt “{ $name }”
+encrypt-about = Anyone who opens it will need the password (AES-256). A forgotten password can't be recovered.
+# The dialog's button that encrypts.
+encrypt-button = Encrypt
+# Field label, and the title of an encrypted document's dialog.
+password = Password
+# Field label: the password typed again.
+password-verify = Verify
+# Under the title of an encrypted document's Password dialog.
+password-dialog-about = “{ $name }” needs a password to open. Type a new one to change it, or remove it so anyone can open it.
+password-change = Change Password
+password-remove = Remove Password
+password-needed = Type a password.
+passwords-differ = The passwords don't match.
+# The dialog asking for a password to open a document.
+password-protected = “{ $name }” is password-protected
+password-protected-about = Type its password to open it.
+password-wrong = That password isn't right.
+# Its button: opens the document.
+password-open = Open
+# The Properties dialog's title.
+properties-title = Properties
+# The document's own information, as fields and facts.
+meta-title = Title
+meta-author = Author
+meta-subject = Subject
+meta-keywords = Keywords
+# The application that made the document.
+meta-application = Application
+# The software that wrote the PDF.
+meta-producer = Producer
+meta-created = Created
+meta-modified = Modified
+meta-pdf-version = PDF version
+meta-size = Size
+# The Password fact: the document is encrypted.
+meta-password-yes = Yes (AES)
+meta-password-none = None
+## The Number Pages and Stamp dialogs.
+
+# Their titles; the Number Pages title is also its button.
+number-pages-title = Number Pages
+number-pages-about = Page numbers, or Bates numbers for legal productions, drawn on the pages.
+stamp-title = Stamp
+stamp-about = A watermark across the pages, or a stamp at an edge.
+# The Stamp dialog's button.
+stamp-add = Add Stamp
+# Field labels.
+stamp-style = Style
+stamp-format = Format
+stamp-position = Position
+stamp-size = Size
+stamp-opacity = Opacity
+stamp-text = Text
+# A prefix before Bates numbers (ABC-000123).
+stamp-prefix = Prefix
+# The first number.
+stamp-start-at = Start at
+# How many digits Bates numbers have.
+stamp-digits = Digits
+# Number Pages' styles (a segmented control): plain page numbers, or Bates numbering for legal documents.
+stamp-page-numbers = Page Numbers
+stamp-bates = Bates
+# Stamp's styles: a large faint text across the page, or a stamp at an edge.
+stamp-watermark = Watermark
+stamp-stamp = Stamp
+# Page number formats, drawn on the pages: $n is the page's number, $pages how many there are.
+stamp-format-page = Page { $n }
+stamp-format-of = { $n } of { $pages }
+# Under the stamp's text field: $page, $pages and $file are codes the user types, shown as they are.
+stamp-text-help = { $page }, { $pages } and { $file } are filled in.
+# Where on the page (a 3 × 3 grid of buttons; tooltips).
+at-top-left = Top left
+at-top = Top
+at-top-right = Top right
+at-left = Left
+at-centre = Centre
+at-right = Right
+at-bottom-left = Bottom left
+at-bottom = Bottom
+at-bottom-right = Bottom right
+# Which pages (a segmented control).
+stamp-all-pages = All Pages
+stamp-selected-pages = { $count ->
+    [one] Selected Page
+   *[other] { $count } Selected Pages
+}
+# The dialog's preview of a page, and its placeholder.
+stamp-preview = Preview
+stamp-on-pages = { $count ->
+    [one] On { $count } page.
+   *[other] On { $count } pages.
+}
+stamp-start-invalid = Start at takes a whole number.
+stamp-digits-invalid = Digits takes 1 to 12.
+stamp-text-needed = Type the stamp's text.
+## Signing, redaction and Edit Text.
+
+# Button that empties a drawing or a set of marks.
+clear = Clear
+# The markup row's Sign button (tooltip).
+sign-help = Sign
+# The Sign popover, as the screen reader names it: the saved signatures.
+sign-signatures = Signatures
+# Hint while placing a signature.
+sign-click-where = Click where the signature goes
+# A saved signature, as the screen reader names it.
+sign-signature-n = Signature { $n }
+# Its tooltip.
+sign-place = Place on a page
+sign-delete = Delete signature
+sign-create = Create Signature…
+# The New Signature dialog.
+sign-new-title = New Signature
+sign-new-about = Draw it, type it, or use a picture of it. It's placed on the page as you see it here.
+# Where the signature comes from (a segmented control; one word each).
+sign-from = Signature from
+sign-draw = Draw
+sign-type = Type
+sign-image = Image
+# On the pad, under the line one signs on.
+sign-here = Sign here
+# The drawing area, as the screen reader names it.
+sign-pad = Signature pad
+sign-typed-empty = Your name, as a signature
+sign-image-empty = A photo or scan of your signature on light paper
+# The ink colour choice, as the screen reader names it.
+sign-ink = Ink
+sign-name = Name
+sign-your-name = Your name
+sign-image-note = The paper is taken out; only the ink is placed.
+sign-choose-image = Choose Image…
+sign-choose-image-title = Choose a Signature Image
+sign-kept-here = Kept on this computer only.
+sign-save = Save Signature
+sign-no-folder = There's no folder to keep signatures in on this computer.
+sign-cant-keep = Can't keep the signature: { $error }
+sign-cant-use = Can't use { $name }: { $error }
+# The Redact tool's row.
+redact-drag = Drag to mark an area
+redact-marked = { $count ->
+    [one] { $count } area marked
+   *[other] { $count } areas marked
+}
+# Button: marks the current search hit for redaction.
+redact-mark-hit = Mark Hit
+redact-mark-hit-help = Mark the current search hit
+# Button: marks every search hit; $count is how many.
+redact-mark-all = Mark All { $count }
+redact-mark-all-help = Mark every search hit
+redact-apply-ellipsis = Apply Redactions…
+# The question before redacting.
+redact-confirm = { $count ->
+    [one] Apply { $count } redaction?
+   *[other] Apply { $count } redactions?
+}
+redact-about = The text, image pixels and annotations under the marked areas are removed and covered in black. Once you save, they're gone from the file; until then, Undo brings them back.
+# Its button.
+redact-apply = Apply Redactions
+redact-not-applied = Not applied.
+redact-not-applied-because = Not applied: { $error }
+redact-unchecked = Not applied: the result couldn't be checked ({ $error }).
+# $sample is the text that remains.
+redact-left = { $count ->
+    [one] Not applied: { $count } character under the marks couldn't be removed (“{ $sample }”). The text may be drawn in a way the redactor can't rewrite yet.
+   *[other] Not applied: { $count } characters under the marks couldn't be removed (“{ $sample }”). The text may be drawn in a way the redactor can't rewrite yet.
+}
+# Edit Text's note under the line; $chars are quoted characters, $font and $other font names.
+text-cant-set = { $chars } can't be set: neither { $font } nor the standard fonts have it
+text-substituted = { $chars } isn't in the embedded { $font }: set in { $other } instead
+text-embedded = { $font } (embedded)
+text-not-embedded = { $font } (not embedded: readers draw their own)
+text-click-line = Click a line to change its text
+## Recovery of unsaved changes, the window, status pills, keys.
+
+# Button that closes a message.
+ok = OK
+# In the toolbar after a save; $time is the time of day.
+saved-at = Saved { $time }
+# The window's title while the document has unsaved changes; $app is the app's name.
+window-title-edited = { $name } — Edited — { $app }
+# A dialog after a save failed.
+save-failed = Couldn’t save “{ $name }”
+save-failed-about = The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.
+# The dialog at launch offering back unsaved changes; $app is the app's name.
+recovery-title = Restore unsaved changes?
+recovery-about = { $app } closed before these changes were saved. Restoring opens them unsaved, to review, undo or save; the files aren't touched until you save.
+# Under a file's name; $time is when.
+recovery-changes-from = { $count ->
+    [one] { $count } change from { $time }
+   *[other] { $count } changes from { $time }
+}
+recovery-restore = Restore
+recovery-restore-anyway = Restore Anyway
+recovery-discard = Discard
+recovery-file-changed = The file changed on disk since. Its changes may not fit it now.
+recovery-file-missing = The file isn't there anymore.
+recovery-own-changes = { $name } has changes of its own: save or discard them, then restore the others
+recovery-cant = Can't restore the changes to { $name }: { $error }
+recovery-none-apply = None of the changes apply to { $name } as it is now
+recovery-none-apply-because = None of the changes apply to { $name } as it is now ({ $error })
+recovery-some-apply = Restored { $done } of { $all } changes: the rest don't apply to the file as it is now ({ $error })
+# Pills at the foot of the pages while text recognition (OCR) runs.
+ocr-preparing = Preparing text recognition (first run)…
+ocr-running = Recognizing text…
+ocr-failed = Text in this page couldn't be recognized
+# A link's address in a pill, when it won't be opened.
+link-not-opened = { $address } (not opened)
+# The open dialog's title.
+open-dialog-title = Open PDF
+# Key names in shortcuts off macOS (Ctrl+O): as the keyboard's keys are labelled (German: Strg).
+key-ctrl = Ctrl
+key-alt = Alt
+## Printing. Errors show in a pill as "message: technical reason".
+
+# A pill while the print job is prepared.
+print-preparing = Preparing to print…
+print-refused = This document doesn't allow printing
+print-unavailable = Printing isn't available on this system yet; use Save as PDF
+print-no-dialog = No print dialog on this desktop: save as PDF and print that
+# Linux: the desktop portal that shows the print dialog is missing.
+print-no-portal = No print dialog (desktop portal)
+print-failed = Printing failed
+cant-print = Can't print { $name }
+# The name of a document that has no file name.
+print-document = Document
+# The save dialog's title for Save as PDF.
+print-save-title = Save as PDF
+# The print-ready copy's suggested name; $name is the document's name.
+print-file-name = { $name } (print).pdf
+print-same-file = Choose another name: that's the document itself
+print-cant-save = Can't save { $name } as PDF
+# macOS print dialog: the app's own options (check boxes), and their state in the dialog's summary.
+print-markups = Comments and Markups
+print-as-image = Print as Image
+print-on = On
+print-off = Off
+
+## Settings' Language choice.
+
+# Settings' group of everyday settings.
+general = General
+# A setting: the language of the app's menus, buttons and messages.
+language = Language
+# Under "Language".
+language-about = The app's menus, buttons and messages
+# The choice that follows the computer's language.
+language-system = System Default
+# The Language button while it follows the computer; $name is the language in use (Deutsch).
+language-system-is = System Default ({ $name })
+
+## Words the UI toolkit shows: text fields' menus, the macOS menu bar's standard items, window buttons.
+
+# Text field menu: cuts the selection.
+cut = Cut
+# Text field menu: pastes.
+paste = Paste
+# Spelling menu: adds the word to the dictionary.
+learn-spelling = Learn Spelling
+# Spelling menu, when the checker has no suggestions.
+no-guesses = No Guesses Found
+# Text field menu: checks spelling while typing (a check box).
+spellcheck = Spellcheck
+# Text field menu: the submenu of dictionaries.
+spellcheck-languages = Spellcheck Languages
+# Window menu (macOS) and window button (Windows).
+minimize = Minimize
+# Window button (Windows): makes the window fill the screen.
+maximize = Maximize
+# Window button (Windows): back from maximized.
+restore = Restore
+# Window menu (macOS): the green button's resize (Apple's "Zoom").
+window-zoom = Zoom
+# Window menu (macOS).
+bring-all-to-front = Bring All to Front
+# Edit menu (macOS): dictation.
+start-dictation = Start Dictation…
+# Edit menu (macOS): the character viewer.
+emoji-and-symbols = Emoji & Symbols
+# App menu (macOS); $app is the app's name, never translated.
+about-app = About { $app }
+services = Services
+hide-app = Hide { $app }
+hide-others = Hide Others
+show-all = Show All
+quit-app = Quit { $app }
+# Under a long nested list in formatted text.
+more-nested-lines = { $count ->
+    [one] { $count } more nested line
+   *[other] { $count } more nested lines
+}
+# A link's context menu.
+open-link = Open Link
+copy-link = Copy Link
+# An image's context menu.
+save-image-as = Save Image As…
+copy-image = Copy Image
+copy-image-address = Copy Image Address
+
+## Settings ▸ Keyboard Shortcuts, and the system's own shortcuts it won't take.
+
+# The section's heading.
+shortcuts-title = Keyboard Shortcuts
+# The search field's placeholder and name.
+shortcuts-search = Search shortcuts
+shortcuts-no-match = No command matches.
+# Button: every shortcut back to its default.
+shortcuts-reset-all = Reset All
+# Tooltip of a command's button: back to its default shortcut.
+shortcuts-reset-one = Reset to default
+# In place of the shortcut while one is being typed.
+shortcuts-type = Type a shortcut
+# A command without a shortcut.
+shortcuts-none = None
+# A command's row, as the screen reader names it; $keys is its shortcut, or None.
+shortcuts-row-label = Shortcut for { $command }: { $keys }
+# Tooltip of a shortcut macOS keeps (Undo, Copy…).
+shortcuts-set-by-macos = Set by macOS
+# Tooltip of a shortcut's button.
+shortcuts-click-to-change = Click, then type the new shortcut
+# Under a row while a shortcut is typed; $esc and $backspace are key names.
+shortcuts-hint = { $esc } cancels, { $backspace } clears
+# Button: swap shortcuts with the command that has it.
+shortcuts-swap = Swap
+shortcuts-bad-key = Use a letter, a digit or a function key: this key types a character only some keyboards have.
+shortcuts-cant = That key can't be a shortcut.
+# macOS: a shortcut needs a modifier key (the symbols are keys: Command, Control, Option).
+shortcuts-add-mods-mac = Add ⌘, ⌃ or ⌥.
+# Elsewhere; $ctrl and $alt are the keys' names.
+shortcuts-add-mods = Add { $ctrl } or { $alt }.
+# $keys is a shortcut (Ctrl+Alt+T), $owner what has it (Terminal, Windows, the desktop).
+shortcuts-taken-system = { $keys } is the system's ({ $owner }).
+# $what is a fixed command (Show Tab 3).
+shortcuts-taken-fixed = { $keys } is { $what }, which doesn't change.
+# $command is the command that has the shortcut.
+shortcuts-taken-command = { $keys } is { $command }'s. Swap them?
+# Fixed shortcuts: a tab by its place.
+show-tab-n = Show Tab { $n }
+show-last-tab = Show Last Tab
+# Who keeps a shortcut with the Windows or Super key.
+sys-windows-itself = Windows
+sys-the-desktop = the desktop
+# The system's own shortcuts (named as macOS, Windows and GNOME name them in their keyboard settings).
+sys-hide = Hide
+sys-minimize-all = Minimize All
+sys-spotlight = Spotlight
+sys-input-sources = Input Sources
+sys-app-switcher = App Switcher
+sys-window-switcher = Window Switcher
+sys-force-quit = Force Quit
+sys-screenshot = Screenshot
+sys-log-out = Log Out
+sys-lock-screen = Lock Screen
+sys-full-screen = Full Screen
+sys-dock = Dock
+sys-voiceover = VoiceOver
+sys-task-switcher = Task Switcher
+sys-windows = Windows
+sys-close-window = Close Window
+sys-window-menu = Window Menu
+sys-start = Start
+sys-task-manager = Task Manager
+sys-windows-security = Windows Security
+sys-context-menu = Context Menu
+sys-system-areas = System Areas
+sys-unmaximize = Unmaximize
+sys-move-window = Move Window
+sys-resize-window = Resize Window
+sys-power-off = Power Off
+sys-terminal = Terminal
+sys-workspaces = Workspaces
+
+## Key names in shortcuts off macOS, as the keyboard's keys are labelled in the language.
+
+key-shift = Shift
+# The Windows/Super key on Linux.
+key-super = Super
+# The Windows key.
+key-win = Win
+key-space = Space
+key-return = Return
+key-tab = Tab
+key-esc = Esc
+key-backspace = Backspace
+key-delete = Delete
+key-insert = Ins
+key-home = Home
+key-end = End
+key-page-up = Page Up
+key-page-down = Page Down
+key-left = Left
+key-right = Right
+key-up = Up
+key-down = Down

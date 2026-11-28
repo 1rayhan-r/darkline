@@ -4,6 +4,7 @@
 //! extracting the text again. Until the file is saved, Undo brings everything back; saving is
 //! always a full rewrite, checked the same way before it replaces the file.
 
+use reader_i18n::t;
 use crate::app::App;
 use reader_core::{Query, SearchOptions};
 use reader_ops::edit::{Op, OpResult, redact};
@@ -111,20 +112,16 @@ pub fn controls(s: &App, k: &Kit, tool: bool) -> Option<El> {
     // Every hit, once the search has looked everywhere.
     let done = search.is_some_and(|f| f.done);
     let current = search.is_some_and(|f| f.current.is_some());
-    let label = match n {
-        0 => "Drag to mark an area".to_string(),
-        1 => "1 area marked".to_string(),
-        n => format!("{n} areas marked"),
-    };
+    let label = if n == 0 { t::redact_drag().to_string() } else { t::redact_marked(n as u64) };
     let mut r = row().key("redact-controls").gap(2.0).center_y().child(text(label).font(k.ty.small).color(k.c.text_muted).px(6.0));
     if hits > 0 {
-        r = r.child(Button::new("Mark Hit").variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!current).help("Mark the current search hit").on_press(mark_hit).build(k).key("redact-hit").preserve_focus_on_press(true));
-        r = r.child(Button::new(format!("Mark All {hits}")).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!done).help("Mark every search hit").on_press(mark_all).build(k).key("redact-all").preserve_focus_on_press(true));
+        r = r.child(Button::new(t::redact_mark_hit()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!current).help(t::redact_mark_hit_help()).on_press(mark_hit).build(k).key("redact-hit").preserve_focus_on_press(true));
+        r = r.child(Button::new(t::redact_mark_all(hits)).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).disabled(!done).help(t::redact_mark_all_help()).on_press(mark_all).build(k).key("redact-all").preserve_focus_on_press(true));
     }
     if n > 0 {
         r = r
-            .child(Button::new("Clear").variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(|s: &mut App| s.edit.rd.marks.clear()).build(k).key("redact-clear").preserve_focus_on_press(true))
-            .child(Button::new("Apply Redactions…").variant(ButtonVariant::Danger).control_size(ControlSize::Large).on_press(|s: &mut App| {
+            .child(Button::new(t::clear()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(|s: &mut App| s.edit.rd.marks.clear()).build(k).key("redact-clear").preserve_focus_on_press(true))
+            .child(Button::new(t::redact_apply_ellipsis()).variant(ButtonVariant::Danger).control_size(ControlSize::Large).on_press(|s: &mut App| {
                 s.edit.error = None;
                 s.edit.rd.confirm = true;
             }).build(k).key("redact-apply").preserve_focus_on_press(true));
@@ -138,16 +135,16 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         return;
     }
     let n = marks(s).len();
-    let title = if n == 1 { "Apply 1 redaction?".to_string() } else { format!("Apply {n} redactions?") };
+    let title = t::redact_confirm(n as u64);
     let actions = row()
         .w_full()
         .padding(16.0)
         .gap(8.0)
         .justify_end()
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.rd.confirm = false).build(k).key("redact-cancel"))
-        .child(Button::new("Apply Redactions").variant(ButtonVariant::Danger).on_press_tx(|s: &mut App, _tx: &mut Tx| apply(s)).build(k).key("redact-confirm"));
-    let mut d = Dialog::new("redact", title)
-        .description("The text, image pixels and annotations under the marked areas are removed and covered in black. Once you save, they're gone from the file; until then, Undo brings them back.")
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.rd.confirm = false).build(k).key("redact-cancel"))
+        .child(Button::new(t::redact_apply()).variant(ButtonVariant::Danger).on_press_tx(|s: &mut App, _tx: &mut Tx| apply(s)).build(k).key("redact-confirm"));
+    let mut d = Dialog::new("redact", title).close_label(t::close())
+        .description(t::redact_about())
         .width(440.0)
         .fit()
         .open(true)
@@ -180,13 +177,13 @@ fn apply(s: &mut App) {
         Ok(i) => i,
         Err(e) => {
             reader_log::error!("redaction not applied: {e}");
-            s.edit.error = Some(format!("Not applied: {e}"));
+            s.edit.error = Some(t::redact_not_applied_because(e));
             return;
         }
     };
     let Some(OpResult::Redacted(report)) = super::apply(s, Op::Redact { areas: areas.clone(), images, fill: Some([0.0, 0.0, 0.0]) }) else {
         if let Some(e) = &s.edit.error {
-            s.edit.error = Some(format!("Not applied: {e}"));
+            s.edit.error = Some(t::redact_not_applied_because(e));
         }
         return;
     };
@@ -211,9 +208,9 @@ fn apply(s: &mut App) {
                 ed.doc.forget_redo();
             }
             s.edit.error = Some(match other {
-                Some(Ok((n, sample))) => format!("Not applied: {n} characters under the marks couldn't be removed (\u{201c}{sample}\u{201d}). The text may be drawn in a way the redactor can't rewrite yet."),
-                Some(Err(e)) => format!("Not applied: the result couldn't be checked ({e})."),
-                None => "Not applied.".into(),
+                Some(Ok((n, sample))) => t::redact_left(n as u64, sample),
+                Some(Err(e)) => t::redact_unchecked(e),
+                None => t::redact_not_applied().into(),
             });
         }
     }

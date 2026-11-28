@@ -8,6 +8,7 @@ use crate::tab::Fit;
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, Shortcut, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::shell::{Sidebar, SidebarRow, TabDensity, TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use reader_i18n::t;
 use rune_theme_opencode::icons as ic;
 
 /// The theme's kit for an appearance: built once each, then shared.
@@ -110,18 +111,18 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
     let new_tab = IconButton::new(&ic::PLUS)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("Open a PDF")
+        .help(t::open_a_pdf())
         .shortcut(crate::shortcuts::label("open"))
         .on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx))
         .build(k)
         .key("new-tab").preserve_focus_on_press(true);
-    let words = TabWords { busy: "Opening", failed: "Couldn't open", unread: "Edited", ..TabWords::default() };
+    let words = TabWords { close: t::close_tab(), busy: t::tab_opening(), attention: t::tab_attention(), unread: t::tab_edited(), failed: t::tab_failed() };
     let strip = TabStrip::new(STRIP, TabOrientation::Horizontal)
         .tabs(items)
         .active(active.as_deref())
         .viewport_width(strip_w)
         .fill(c.bg_deep)
-        .label("Tabs")
+        .label(t::tabs())
         .words(words)
         .trailing_action(new_tab)
         .drag_state(&s.tab_drag, |s: &mut App| &mut s.tab_drag)
@@ -143,6 +144,8 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         .height(TITLEBAR_H)
         .top_padding(row_pad)
         .leading_padding(leading_pad)
+        // Right to left the tabs run from the right; the room for the window's own controls stays on their side.
+        .direction(crate::i18n::direction())
         .fill(c.bg_deep);
     // Off macOS there's no menu bar: OpenCode's menu button at the row's start opens the same
     // commands (`menu::popup`).
@@ -156,7 +159,7 @@ fn menu_button(k: &Kit) -> El {
     IconButton::new(&ic::MENU)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("Menu")
+        .help(t::menu())
         .on_press_tx(|s: &mut App, tx: &mut Tx| tx.popup_menu(crate::menu::popup(s), "app-menu", |s: &mut App, picked, tx: &mut Tx| {
             if let Some(id) = picked {
                 crate::menu::pick(s, id, tx);
@@ -170,15 +173,11 @@ fn menu_button(k: &Kit) -> El {
 fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
     let Some(i) = s.tabs.iter().position(|t| t.id == id) else { return };
     let n = s.tabs.len();
-    let reveal = match () {
-        _ if cfg!(target_os = "macos") => "Show in Finder",
-        _ if cfg!(target_os = "windows") => "Show in Explorer",
-        _ => "Show in Folder",
-    };
+    let reveal = crate::settings::reveal_words();
     let menu = PopupMenu::new()
-        .item(PopupItem::new("close", "Close Tab").key_equivalent(keys("mod+w")))
-        .item(PopupItem::new("others", "Close Other Tabs").enabled(n > 1))
-        .item(PopupItem::new("right", "Close Tabs to the Right").enabled(i + 1 < n))
+        .item(PopupItem::new("close", t::close_tab()).key_equivalent(keys("mod+w")))
+        .item(PopupItem::new("others", t::close_other_tabs()).enabled(n > 1))
+        .item(PopupItem::new("right", t::close_tabs_right()).enabled(i + 1 < n))
         .separator()
         .item(PopupItem::new("reveal", reveal));
     tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| {
@@ -241,7 +240,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         && tab.doc.is_some()
     {
         lead = lead.child(
-            tool(&ic::SIDEBAR, "Sidebar", crate::shortcuts::label("toggle-sidebar"))
+            tool(&ic::SIDEBAR, t::sidebar(), crate::shortcuts::label("toggle-sidebar"))
                 .expanded(s.sidebar)
                 .on_press(crate::edit::toggle_sidebar)
                 .build(k)
@@ -269,7 +268,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                         _ => false,
                     }),
             );
-            lead = lead.child(text(format!("of {n}")).font(k.ty.ui.features(TNUM)).color(c.text_muted).ml(6.0));
+            lead = lead.child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(c.text_muted).ml(6.0));
         } else {
             let label = format!("{} / {n}", tab.vis.current + 1);
             lead = lead.child(
@@ -277,7 +276,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .variant(ButtonVariant::GhostMuted)
                     .control_size(ControlSize::Large)
                     .label_with(move |font, ink| text(label).font(font.features(TNUM)).color(ink))
-                    .help("Go to page")
+                    .help(t::go_to_page_help())
                     .shortcut(crate::shortcuts::label("go-to-page"))
                     .on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx))
                     .build(k)
@@ -286,10 +285,10 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         }
         // "Saved 14:32" after a save, until the next edit (recovery.rs).
         lead = lead.children(crate::recovery::receipt(s, k));
-        let pct = format!("{:.0}%", tab.zoom() * 100.0);
+        let pct = t::zoom_percent(format_args!("{:.0}", tab.zoom() * 100.0));
         trail = trail.child(crate::arrange::button(s, k));
         if !narrow {
-            trail = trail.child(tool(&ic::MINUS, "Zoom out", crate::shortcuts::label("zoom-out")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
+            trail = trail.child(tool(&ic::MINUS, t::zoom_out_help(), crate::shortcuts::label("zoom-out")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
         }
         trail = trail
             .child(
@@ -297,18 +296,18 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .variant(ButtonVariant::GhostMuted)
                     .control_size(ControlSize::Large)
                     .label_with(move |font, ink| text(pct).font(font.features(TNUM)).color(ink))
-                    .help("Zoom")
+                    .help(t::zoom())
                     .on_press_tx(|s: &mut App, tx: &mut Tx| zoom_menu(s, tx))
                     .build(k)
                     .key("zoom").preserve_focus_on_press(true)
                     .min_w(56.0),
             )
-            .children((!narrow).then(|| tool(&ic::PLUS, "Zoom in", crate::shortcuts::label("zoom-in")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)))
+            .children((!narrow).then(|| tool(&ic::PLUS, t::zoom_in_help(), crate::shortcuts::label("zoom-in")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)))
             .child(el().w(6.0))
             .child(crate::edit::markup::button(s, k))
             .child(crate::tools::button(s, k))
             .child(
-                tool(&ic::MAGNIFYING_GLASS, "Find", crate::shortcuts::label("find"))
+                tool(&ic::MAGNIFYING_GLASS, t::find(), crate::shortcuts::label("find"))
                     .expanded(s.search_open)
                     .on_press_tx(|s: &mut App, tx: &mut Tx| {
                         if s.search_open {
@@ -334,11 +333,11 @@ fn zoom_menu(s: &App, tx: &mut Tx) {
     let Some(tab) = s.tab() else { return };
     let z = (tab.zoom() * 100.0).round() as u32;
     let mut menu = PopupMenu::new()
-        .item(PopupItem::new("width", "Fit Width").checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", "Fit Page").checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
+        .item(PopupItem::new("width", t::fit_width()).checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", t::fit_page()).checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
         .separator();
     for p in [50, 75, 100, 125, 150, 200, 400] {
-        menu = menu.item(PopupItem::new(p.to_string(), format!("{p}%")).checked(tab.fit == Fit::None && z == p));
+        menu = menu.item(PopupItem::new(p.to_string(), t::zoom_percent(p)).checked(tab.fit == Fit::None && z == p));
     }
     tx.popup_menu(menu, "zoom", |s: &mut App, picked, _tx: &mut Tx| match picked {
         Some("width") => s.fit(Fit::Width),
@@ -360,11 +359,11 @@ pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
     }
     let selected = tab.selection.as_ref().is_some_and(|sel| !sel.is_empty());
     let menu = PopupMenu::new()
-        .item(PopupItem::new("copy", "Copy").enabled(selected).key_equivalent(keys("mod+c")))
-        .item(PopupItem::new("all", "Select All").key_equivalent(keys("mod+a")))
+        .item(PopupItem::new("copy", t::copy()).enabled(selected).key_equivalent(keys("mod+c")))
+        .item(PopupItem::new("all", t::select_all()).key_equivalent(keys("mod+a")))
         .separator()
-        .item(PopupItem::new("width", "Fit Width").checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", "Fit Page").checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
+        .item(PopupItem::new("width", t::fit_width()).checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", t::fit_page()).checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
     tx.popup_menu(menu, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
         Some("copy") => s.copy(),
         Some("all") => s.select_all(),
@@ -384,8 +383,8 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
     let c = &k.c;
     let found = &tab.search;
     let count = match (found.total(), found.position(), found.done) {
-        _ if found.error.is_some() => "Invalid pattern".to_string(),
-        (0, _, true) if !found.query.trim().is_empty() => "No matches".to_string(),
+        _ if found.error.is_some() => t::find_invalid().to_string(),
+        (0, _, true) if !found.query.trim().is_empty() => t::find_no_matches().to_string(),
         (0, _, _) => String::new(),
         (n, Some(i), done) => format!("{}/{n}{}", i + 1, if done { "" } else { "+" }),
         (n, None, done) => format!("{n}{}", if done { "" } else { "+" }),
@@ -403,7 +402,7 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
     let input = text_input(&s.search_edit, k.ty.ui)
         .key("search")
         .single_line()
-        .placeholder("Find".to_string(), c.text_faint)
+        .placeholder(t::find().to_string(), c.text_faint)
         .w(176.0)
         // The kit's 20 pt line centred in the box, so the text shares the card's centre line
         // with the icon, the count and the buttons.
@@ -443,12 +442,12 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .child(icon(&ic::MAGNIFYING_GLASS, 14.0).color(c.icon_muted))
         .child(input)
         .child(row().key("find-count").w(80.0).justify_end().child(text(count).font(k.ty.small.features(TNUM)).color(c.text_faint).truncate()))
-        .child(step(&CHEVRON_UP, "Previous match", crate::shortcuts::label("find-previous"), false).key("find-prev").preserve_focus_on_press(true))
-        .child(step(&ic::CHEVRON_DOWN, "Next match", crate::shortcuts::label("find-next"), true).key("find-next").preserve_focus_on_press(true))
+        .child(step(&CHEVRON_UP, t::previous_match(), crate::shortcuts::label("find-previous"), false).key("find-prev").preserve_focus_on_press(true))
+        .child(step(&ic::CHEVRON_DOWN, t::next_match(), crate::shortcuts::label("find-next"), true).key("find-next").preserve_focus_on_press(true))
         .child(
             IconButton::new(&ic::XMARK_SMALL)
                 .variant(IconButtonVariant::GhostMuted)
-                .help("Close")
+                .help(t::close())
                 .on_press(crate::keys::close_search)
                 .build(k)
                 .key("find-close").preserve_focus_on_press(true),
@@ -485,7 +484,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     // otherwise the rows listed are the folding's or the filter's (`outline::View`).
     let preview = bookmarks::preview(s);
     let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.ov.shown.len()), |p| p.rows.len()) };
-    let mut list = Sidebar::new().label("Outline").virtual_rows(
+    let mut list = Sidebar::new().label(t::outline()).virtual_rows(
         rows(s),
         |_: &App, i| format!("o{i}").into(),
         move |s: &App, i| {
@@ -539,39 +538,40 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     let note = |words: String| text(words).font(k.ty.small).color(c.text_muted).wrap().w_full();
     if let Some(p) = preview {
         use reader_core::outline::OutlineSource;
-        let (from, other) = match p.source {
-            OutlineSource::Toc => ("the contents pages' links", "From Headings"),
-            OutlineSource::Tagged => ("the document's tagged headings", "From Contents"),
-            OutlineSource::Text => ("lines that look like headings", "From Contents"),
+        let n = p.rows.len() as u64;
+        let (made, other) = match p.source {
+            OutlineSource::Toc => (t::outline_made_from_links(n), t::from_headings()),
+            OutlineSource::Tagged => (t::outline_made_from_tags(n), t::from_contents()),
+            OutlineSource::Text => (t::outline_made_from_text(n), t::from_contents()),
         };
         let actions = row()
             .key("outline-review")
             .w_full()
             .gap(6.0)
-            .child(Button::new("Use").on_press(bookmarks::accept).build(k).key("outline-use"))
-            .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel"))
+            .child(Button::new(t::outline_use()).on_press(bookmarks::accept).build(k).key("outline-use"))
+            .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel"))
             .child(el().grow(1.0))
             .child(Button::new(other).variant(ButtonVariant::Ghost).disabled(bookmarks::generating(s)).on_press(bookmarks::generate_other).build(k).key("outline-other"));
-        let what = if tab.outline.is_empty() { "" } else { " It replaces the outline the document has." };
-        list = list.header(note(format!("{} entries made from {from}.{what}", p.rows.len())).key("outline-made")).header(actions);
+        let made = if tab.outline.is_empty() { made } else { t::outline_made_replaces(made) };
+        list = list.header(note(made).key("outline-made")).header(actions);
     } else {
         let add = IconButton::new(&ic::PLUS)
             .variant(IconButtonVariant::GhostMuted)
-            .help("Add Bookmark")
+            .help(t::add_bookmark())
             .shortcut(crate::shortcuts::label("bookmark"))
             .on_press(bookmarks::add)
             .build(k)
             .key("outline-add");
         let generate = IconButton::new(&ic::OUTLINE_LIST_CHANGELOG)
             .variant(IconButtonVariant::GhostMuted)
-            .help("Generate Outline")
+            .help(t::generate_outline())
             .disabled(bookmarks::generating(s))
             .on_press(bookmarks::generate)
             .build(k)
             .key("outline-generate");
         let find = IconButton::new(&ic::MAGNIFYING_GLASS)
             .variant(IconButtonVariant::GhostMuted)
-            .help("Filter")
+            .help(t::filter())
             .shortcut(crate::shortcuts::label("find"))
             .on_press_tx(|s: &mut App, tx: &mut Tx| {
                 if crate::outline::filtering(s) {
@@ -582,13 +582,13 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             })
             .build(k)
             .key("outline-find");
-        list = list.header(row().key("outline-tools").w_full().center_y().child(text("Outline").font(k.ty.text_xsmall_medium).color(c.text_muted).grow(1.0)).child(find).child(generate).child(add));
+        list = list.header(row().key("outline-tools").w_full().center_y().child(text(t::outline()).font(k.ty.text_xsmall_medium).color(c.text_muted).grow(1.0)).child(find).child(generate).child(add));
         if crate::outline::filtering(s) {
             let field = text_input(&s.edit.ol.filter, k.ty.ui)
                 .key("outline-filter")
                 .single_line()
-                .label("Filter the outline")
-                .placeholder("Filter".to_string(), c.text_faint)
+                .label(t::filter_outline_label())
+                .placeholder(t::filter().to_string(), c.text_faint)
                 .w_full()
                 .h(24.0)
                 .py(2.0)
@@ -612,13 +612,13 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
                 });
             list = list.header(field);
             if tab.ov.filtering() && tab.ov.shown.is_empty() {
-                list = list.header(note("No entries match.".into()).key("outline-none"));
+                list = list.header(note(t::outline_no_matches().into()).key("outline-none"));
             }
         }
         if bookmarks::generating(s) {
-            list = list.header(note("Looking for headings…".into()).key("outline-busy"));
+            list = list.header(note(t::outline_looking().into()).key("outline-busy"));
         } else if tab.outline.is_empty() {
-            list = list.header(note(format!("No bookmarks. Add one for the page in view ({}), or generate an outline from the headings.", crate::shortcuts::label("bookmark"))).key("outline-empty"));
+            list = list.header(note(t::outline_empty(crate::shortcuts::label("bookmark"))).key("outline-empty"));
         }
     }
     let mut panel = col().key("outline").w_full().grow(1.0).min_h(0.0).on_key(bookmarks::on_key);
@@ -641,7 +641,7 @@ fn disclosure(tab: &crate::tab::Tab, r: usize, k: &Kit) -> El {
         .size(16.0, 16.0)
         .center()
         .role("button")
-        .label(if open { "Collapse" } else { "Expand" })
+        .label(if open { t::collapse() } else { t::expand() })
         .expanded(open)
         .focusable(false)
         .child(icon(glyph, 12.0).color(k.c.icon_faint))
@@ -663,7 +663,7 @@ fn filtered_row(tab: &crate::tab::Tab, r: usize, picked: bool, k: &Kit, dark: bo
     }
     let mut e = row()
         .label(item.title.clone())
-        .description(if hit { "Matches" } else { "" }.to_string())
+        .description(if hit { t::outline_row_matches() } else { "" }.to_string())
         .w_full()
         .h(28.0)
         .pl(8.0 + item.depth.min(16) as f32 * 16.0)
@@ -736,10 +736,10 @@ pub fn empty(s: &App, k: &Kit) -> El {
         .gap(6.0)
         .child(icon(&ic::FILE_DOCUMENT, 32.0).color(c.icon_faint))
         .child(el().h(6.0))
-        .child(text("Open a PDF").font(TITLE).color(c.text_base))
-        .child(text(format!("{}, or drop files here", crate::shortcuts::label("open"))).font(k.ty.ui).color(c.text_muted))
+        .child(text(t::open_a_pdf()).font(TITLE).color(c.text_base))
+        .child(text(t::empty_hint(crate::shortcuts::label("open"))).font(k.ty.ui).color(c.text_muted))
         .child(el().h(10.0))
-        .child(Button::new("Open…").control_size(ControlSize::Large).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)).build(k).key("open"));
+        .child(Button::new(t::open()).control_size(ControlSize::Large).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)).build(k).key("open"));
     if !s.recent.is_empty() {
         let rows = s.recent.iter().enumerate().map(|(i, path)| {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -751,9 +751,9 @@ pub fn empty(s: &App, k: &Kit) -> El {
             col()
                 .key("recent")
                 .role("list")
-                .label("Recent")
+                .label(t::recent())
                 .w(360.0)
-                .child(text("Recent").font(k.ty.small_medium).color(c.text_faint).px(8.0).pb(4.0))
+                .child(text(t::recent()).font(k.ty.small_medium).color(c.text_faint).px(8.0).pb(4.0))
                 .children(rows),
         );
     }
@@ -769,7 +769,7 @@ pub fn failed(title: &str, why: &str, k: &Kit) -> El {
         .h_full()
         .center()
         .gap(6.0)
-        .child(text(format!("Can't open {title}")).font(TITLE).color(c.text_base))
+        .child(text(t::cant_open(title)).font(TITLE).color(c.text_base))
         .child(text(why.to_string()).font(k.ty.ui).color(c.text_muted))
 }
 

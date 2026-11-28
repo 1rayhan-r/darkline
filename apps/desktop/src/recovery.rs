@@ -6,6 +6,7 @@
 //! replays them into the tab's history, unsaved, to review, undo or save. A file that changed on
 //! disk since is said so, and restoring it is a choice, never automatic.
 
+use reader_i18n::t;
 use crate::app::App;
 use reader_ops::edit::EditDoc;
 use reader_ops::edit::journal::{self, Fit, Journal};
@@ -60,7 +61,8 @@ pub struct Recovery {
     /// Restores waiting for their tab's document to open.
     pending: Vec<(u64, Found)>,
     /// When each tab was last saved, as the toolbar says it.
-    saved: HashMap<u64, String>,
+    /// When each tab was saved last, in seconds since 1970 (shown in the current language).
+    saved: HashMap<u64, u64>,
     /// A save that failed, and why: asked about in a dialog, never only logged.
     pub failed: Option<(u64, String)>,
 }
@@ -250,14 +252,14 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
     let path = s.tabs[i].path.clone();
     let name = s.tabs[i].title.clone();
     if s.tabs[i].edit.dirty() {
-        s.edit.error = Some(format!("{name} has changes of its own: save or discard them, then restore the others"));
+        s.edit.error = Some(t::recovery_own_changes(&name));
         return;
     }
     let j = &found.journal;
     let mut doc = match j.open(crate::edit::document::password(&path).as_deref()) {
         Ok(d) => d,
         Err(e) => {
-            s.edit.error = Some(format!("Can't restore the changes to {name}: {e}"));
+            s.edit.error = Some(t::recovery_cant(&name, e));
             return;
         }
     };
@@ -265,7 +267,10 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
     let (n, err) = j.replay(&mut doc);
     tracing::info!("restored {n} of {} unsaved change(s) to {}", j.ops.len(), path.display());
     if n == 0 {
-        s.edit.error = Some(format!("None of the changes apply to {name} as it is now{}", err.map(|e| format!(" ({e})")).unwrap_or_default()));
+        s.edit.error = Some(match err {
+            Some(e) => t::recovery_none_apply_because(&name, e),
+            None => t::recovery_none_apply(&name),
+        });
         return;
     }
     let rev = doc.revision();
@@ -273,7 +278,7 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
         return;
     }
     if let Some(e) = err {
-        s.edit.error = Some(format!("Restored {n} of {} changes: the rest don't apply to the file as it is now ({e})", j.ops.len()));
+        s.edit.error = Some(t::recovery_some_apply(n, j.ops.len() as u64, e));
     }
     // Journaled again under the file's own name before the found one goes.
     if let Some(ed) = &s.tabs[i].edit.editor {
@@ -288,7 +293,7 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
 pub fn saved(s: &mut App, i: usize) {
     let Some(tab) = s.tabs.get(i) else { return };
     let (id, path) = (tab.id, tab.path.clone());
-    s.recovery.saved.insert(id, local_hhmm());
+    s.recovery.saved.insert(id, now());
     s.recovery.failed = None;
     s.recovery.tabs.remove(&id);
     if let Some(dir) = dir(s) {
@@ -318,7 +323,7 @@ pub fn failed_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .gap(8.0)
         .child(rune::el().grow(1.0))
         .child(
-            Button::new("Save As…")
+            Button::new(t::save_as())
                 .variant(ButtonVariant::Ghost)
                 .on_press_tx(|s: &mut App, tx: &mut Tx| {
                     s.recovery.failed = None;
@@ -327,9 +332,9 @@ pub fn failed_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
                 .build(k)
                 .key("failed-save-as"),
         )
-        .child(Button::new("OK").shortcut("↩").on_press(close).build(k).key("failed-ok"));
-    Dialog::new("save-failed", format!("Couldn\u{2019}t save \u{201c}{}\u{201d}", tab.title))
-        .description("The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.")
+        .child(Button::new(t::ok()).shortcut("↩").on_press(close).build(k).key("failed-ok"));
+    Dialog::new("save-failed", t::save_failed(&tab.title)).close_label(t::close())
+        .description(t::save_failed_about())
         .width(460.0)
         .fit()
         .open(true)
@@ -363,7 +368,7 @@ pub fn flush(s: &App) {
 pub fn receipt(s: &App, k: &Kit) -> Option<El> {
     let tab = s.tab()?;
     let at = s.recovery.saved.get(&tab.id).filter(|_| !tab.edit.dirty())?;
-    Some(text(format!("Saved {at}")).font(k.ty.small).color(k.c.text_faint).ml(6.0).key("saved-receipt"))
+    Some(text(t::saved_at(local_hhmm_of(*at))).font(k.ty.small).color(k.c.text_faint).ml(6.0).key("saved-receipt"))
 }
 
 fn restore(s: &mut App, idx: usize) {
@@ -398,30 +403,30 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         let j = &f.journal;
         let name = j.file.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| j.file.path.display().to_string());
         let n = j.ops.len();
-        let what = format!("{n} change{} from {}", if n == 1 { "" } else { "s" }, local_hhmm_of(j.written));
+        let what = t::recovery_changes_from(n as u64, local_hhmm_of(j.written));
         let mut words = col().gap(2.0).grow(1.0).shrink().min_w(0.0).child(text(name).font(k.ty.ui_medium).color(k.c.text_strong).truncate()).child(text(what).font(k.ty.small).color(k.c.text_faint));
         let restore_label = match &f.fit {
-            Fit::Same => Some("Restore"),
-            Fit::Changed(_) => Some("Restore Anyway"),
+            Fit::Same => Some(t::recovery_restore()),
+            Fit::Changed(_) => Some(t::recovery_restore_anyway()),
             Fit::Missing => None,
         };
         let warning = match &f.fit {
             Fit::Same => None,
-            Fit::Changed(_) => Some("The file changed on disk since. Its changes may not fit it now."),
-            Fit::Missing => Some("The file isn't there anymore."),
+            Fit::Changed(_) => Some(t::recovery_file_changed()),
+            Fit::Missing => Some(t::recovery_file_missing()),
         };
         if let Some(w) = warning {
             words = words.child(text(w).font(k.ty.small).color(k.c.danger.fg).wrap().w_full());
         }
         let mut line = row().key(format!("found-{i}")).w_full().min_h(52.0).py(6.0).gap(8.0).center_y().child(words);
-        line = line.child(Button::new("Discard").variant(ButtonVariant::Ghost).on_press(move |s: &mut App| discard_found(s, i)).build(k).key(format!("discard-{i}")));
+        line = line.child(Button::new(t::recovery_discard()).variant(ButtonVariant::Ghost).on_press(move |s: &mut App| discard_found(s, i)).build(k).key(format!("discard-{i}")));
         if let Some(label) = restore_label {
             line = line.child(Button::new(label).variant(if matches!(f.fit, Fit::Same) { ButtonVariant::Neutral } else { ButtonVariant::Outline }).on_press(move |s: &mut App| restore(s, i)).build(k).key(format!("restore-{i}")));
         }
         rows = rows.child(line);
     }
-    Dialog::new("recovery", "Restore unsaved changes?")
-        .description(format!("{} closed before these changes were saved. Restoring opens them unsaved, to review, undo or save; the files aren't touched until you save.", crate::brand::NAME))
+    Dialog::new("recovery", t::recovery_title()).close_label(t::close())
+        .description(t::recovery_about(crate::brand::NAME))
         .width(500.0)
         .fit()
         .open(true)
@@ -430,11 +435,12 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .build(k, layer);
 }
 
-fn local_hhmm() -> String {
-    local_hhmm_of(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()))
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// `14:32`, local time, from seconds since 1970.
+/// The local time of day at `secs`, as the current language's clock shows it.
 fn local_hhmm_of(secs: u64) -> String {
     #[cfg(unix)]
     {
@@ -446,7 +452,7 @@ fn local_hhmm_of(secs: u64) -> String {
             libc::localtime_r(&t, &mut tm);
             tm
         };
-        format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+        reader_i18n::time(tm.tm_hour as u32, tm.tm_min as u32)
     }
     #[cfg(windows)]
     {
@@ -459,13 +465,13 @@ fn local_hhmm_of(secs: u64) -> String {
         unsafe {
             let (mut utc, mut local): (SYSTEMTIME, SYSTEMTIME) = (std::mem::zeroed(), std::mem::zeroed());
             if FileTimeToSystemTime(&ft, &mut utc) != 0 && SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) != 0 {
-                return format!("{:02}:{:02}", local.wHour, local.wMinute);
+                return reader_i18n::time(local.wHour.into(), local.wMinute.into());
             }
         }
-        format!("{:02}:{:02}", secs / 3600 % 24, secs / 60 % 60)
+        reader_i18n::time((secs / 3600 % 24) as u32, (secs / 60 % 60) as u32)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        format!("{:02}:{:02}", secs / 3600 % 24, secs / 60 % 60)
+        reader_i18n::time((secs / 3600 % 24) as u32, (secs / 60 % 60) as u32)
     }
 }

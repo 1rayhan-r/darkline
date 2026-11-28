@@ -369,7 +369,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         s.ocr.warm_up(s.headless);
     }
     let title = match s.tab() {
-        Some(t) if t.edit.dirty() => format!("{} — Edited — {}", t.title, brand::NAME),
+        Some(t) if t.edit.dirty() => reader_i18n::t::window_title_edited(&t.title, brand::NAME),
         Some(t) => format!("{} — {}", t.title, brand::NAME),
         None => brand::NAME.to_string(),
     };

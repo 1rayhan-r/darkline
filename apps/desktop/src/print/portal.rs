@@ -35,8 +35,8 @@ impl PrintPath for Portal {
             let e = match run(job, &parent) {
                 Ok(()) => Event::Done,
                 Err(Fail::Cancelled) => Event::Done,
-                Err(Fail::Unavailable(why)) => Event::NoDialog(Failure::new("No print dialog (desktop portal)", why, &path)),
-                Err(Fail::Other(e)) => Event::Failed(Failure::new("Printing failed", e, &path)),
+                Err(Fail::Unavailable(why)) => Event::NoDialog(Failure::new(reader_i18n::t::print_no_portal(), why, &path)),
+                Err(Fail::Other(e)) => Event::Failed(Failure::new(reader_i18n::t::print_failed(), e, &path)),
             };
             super::parent::release();
             events.send(e);

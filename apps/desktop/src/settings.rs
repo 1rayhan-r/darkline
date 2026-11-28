@@ -5,6 +5,7 @@
 
 use crate::app::App;
 use crate::shortcuts::{self, Taken};
+use reader_i18n::t;
 use rune::{El, Key, KeyEvent, ScrollSpec, Shortcut, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, IconButton, IconButtonVariant, Keybind, Kit, Switch, TextInput};
 
@@ -31,11 +32,11 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
 }
 
 /// What showing a file is called here (as the tab's menu says it).
-fn reveal_words() -> &'static str {
+pub(crate) fn reveal_words() -> &'static str {
     match () {
-        _ if cfg!(target_os = "macos") => "Show in Finder",
-        _ if cfg!(target_os = "windows") => "Show in Explorer",
-        _ => "Show in Folder",
+        _ if cfg!(target_os = "macos") => t::reveal_finder(),
+        _ if cfg!(target_os = "windows") => t::reveal_explorer(),
+        _ => t::reveal_folder(),
     }
 }
 
@@ -53,11 +54,17 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         return;
     }
     let switch = Switch::new(reader_log::debug())
-        .label("Debug logs")
+        .label(t::debug_logs())
         .hide_label()
         .on_toggle(|_: &mut App| crate::logs::set_debug(!reader_log::debug()))
         .build(k)
         .key("debug-logs-switch");
+    let language = Button::new(crate::i18n::choice_name())
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Regular)
+        .on_press_tx(|_: &mut App, tx: &mut Tx| crate::i18n::menu(tx))
+        .build(k)
+        .key("language");
     let file = reader_log::file();
     let show = Button::new(reveal_words())
         .variant(ButtonVariant::Neutral)
@@ -73,17 +80,19 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         })
         .build(k)
         .key("show-logs");
-    let where_ = file.map_or_else(|| "Not written: there's no log folder".to_string(), shown);
+    let where_ = file.map_or_else(|| t::log_not_written().to_string(), shown);
     let body = col()
         .key("settings-body")
         .w_full()
         .px(16.0)
         .pb(16.0)
+        .child(text(t::general()).font(k.ty.small_medium).color(k.c.text_faint).pb(4.0))
+        .child(setting(k, "language", t::language(), text(t::language_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), language))
         .child(shortcuts_section(s, k))
-        .child(text("Troubleshooting").font(k.ty.small_medium).color(k.c.text_faint).pb(4.0))
-        .child(setting(k, "debug-logs", "Debug logs", text("More detail in the log, to help find a problem").font(k.ty.small).color(k.c.text_faint).wrap().w_full(), switch))
-        .child(setting(k, "logs", "Log file", text(where_).font(k.ty.small).color(k.c.text_faint).wrap_anywhere().selectable(true).w_full(), show));
-    Dialog::new("settings", "Settings").width(520.0).fit().open(true).on_close(|s: &mut App| {
+        .child(text(t::troubleshooting()).font(k.ty.small_medium).color(k.c.text_faint).pb(4.0))
+        .child(setting(k, "debug-logs", t::debug_logs(), text(t::debug_logs_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), switch))
+        .child(setting(k, "logs", t::log_file(), text(where_).font(k.ty.small).color(k.c.text_faint).wrap_anywhere().selectable(true).w_full(), show));
+    Dialog::new("settings", t::settings()).close_label(t::close()).width(520.0).fit().open(true).on_close(|s: &mut App| {
         // Esc while a chord is being typed cancels it; the next one closes Settings.
         if s.settings.recording.take().is_none() {
             s.settings.open = false;
@@ -108,29 +117,29 @@ fn shortcuts_section(s: &App, k: &Kit) -> El {
     let mut shown = 0;
     for e in crate::menu::entries().iter().filter(|e| e.is_command()) {
         let keys = shortcuts::label(e.id());
-        if !q.is_empty() && !e.name().to_lowercase().contains(&q) && !e.menu().to_lowercase().contains(&q) && !keys.to_lowercase().contains(&q) {
+        if !q.is_empty() && !e.name().to_lowercase().contains(&q) && !crate::menu::menu_name(e.menu()).to_lowercase().contains(&q) && !keys.to_lowercase().contains(&q) {
             continue;
         }
         if e.menu() != last_menu {
             last_menu = e.menu();
-            list = list.child(text(last_menu).font(k.ty.small_medium).color(c.text_faint).pt(if shown == 0 { 4.0 } else { 12.0 }).pb(2.0));
+            list = list.child(text(crate::menu::menu_name(last_menu)).font(k.ty.small_medium).color(c.text_faint).pt(if shown == 0 { 4.0 } else { 12.0 }).pb(2.0));
         }
         shown += 1;
         list = list.child(shortcut_row(s, k, e));
     }
     if shown == 0 {
-        list = list.child(text("No command matches.").font(k.ty.small).color(c.text_faint).py(12.0));
+        list = list.child(text(t::shortcuts_no_match()).font(k.ty.small).color(c.text_faint).py(12.0));
     }
     let search = TextInput::new(&s.settings.search)
-        .placeholder("Search shortcuts")
-        .label("Search shortcuts")
+        .placeholder(t::shortcuts_search())
+        .label(t::shortcuts_search())
         .leading_icon(k.glyph.search)
         .clear_button()
         .width(None)
         .on_edit(|s: &mut App| &mut s.settings.search)
         .build(k)
         .key("shortcuts-search");
-    let reset_all = Button::new("Reset All")
+    let reset_all = Button::new(t::shortcuts_reset_all())
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Regular)
         .disabled(!shortcuts::any_changed())
@@ -148,7 +157,7 @@ fn shortcuts_section(s: &App, k: &Kit) -> El {
         .pb(12.0)
         .gap(8.0)
         .on_key_preview(capture)
-        .child(row().w_full().gap(8.0).center_y().child(text("Keyboard Shortcuts").font(k.ty.small_medium).color(c.text_faint).grow(1.0)).child(reset_all))
+        .child(row().w_full().gap(8.0).center_y().child(text(t::shortcuts_title()).font(k.ty.small_medium).color(c.text_faint).grow(1.0)).child(reset_all))
         .child(search)
         .child(col().key("shortcuts-scroll").w_full().h(300.0).radius(8.0).border(1.0, c.border_muted).px(10.0).pb(8.0).scroll(ScrollSpec::default()).child(list))
 }
@@ -161,11 +170,12 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
     let noticed = s.settings.notice.as_ref().is_some_and(|n| n.id == id);
     let current = shortcuts::of(id);
     let shown: El = if recording {
-        text("Type a shortcut").font(k.ty.small_medium).color(c.text_accent)
+        text(t::shortcuts_type()).font(k.ty.small_medium).color(c.text_accent)
     } else {
         match &current {
-            Some(sc) => Keybind::new(&sc.menu_keycaps()).build(k),
-            None => text("None").font(k.ty.small).color(c.text_faint),
+            // A chord reads left to right in every language, as Windows writes it in Arabic.
+            Some(sc) => Keybind::new(&shortcuts::keycaps(sc)).build(k).dir(rune::Direction::Ltr),
+            None => text(t::shortcuts_none()).font(k.ty.small).color(c.text_faint),
         }
     };
     let mut chord = row()
@@ -178,9 +188,9 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
         .border(1.0, if recording { c.border_focus } else { c.border_muted })
         .child(shown)
         .role("button")
-        .label(format!("Shortcut for {}: {}", e.name(), current.as_ref().map(shortcuts::caps).unwrap_or_else(|| "none".into())));
+        .label(t::shortcuts_row_label(e.name(), current.as_ref().map(shortcuts::caps).unwrap_or_else(|| t::shortcuts_none().into())));
     if locked(e) {
-        chord = chord.opacity(0.6).help(if cfg!(target_os = "macos") { "Set by macOS" } else { "" });
+        chord = chord.opacity(0.6).help(if cfg!(target_os = "macos") { t::shortcuts_set_by_macos() } else { "" });
     } else {
         chord = chord
             .focusable(true)
@@ -188,7 +198,7 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
             .hover_fill(c.hover)
             // No tooltip while it records or has a notice: the pointer is usually still on it, and
             // the tooltip would cover the hint, or Swap and Cancel.
-            .help(if recording || noticed { "" } else { "Click, then type the new shortcut" })
+            .help(if recording || noticed { "" } else { t::shortcuts_click_to_change() })
             .on_press_tx(move |s: &mut App, tx: &mut Tx| {
                 s.settings.recording = if s.settings.recording == Some(id) { None } else { Some(id) };
                 s.settings.notice = None;
@@ -199,7 +209,7 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
         IconButton::new(&rune_theme_opencode::icons::RESET)
             .variant(IconButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
-            .help("Reset to default")
+            .help(t::shortcuts_reset_one())
             .on_press(move |s: &mut App| {
                 shortcuts::set(id, default_of(id).as_ref());
                 s.settings.notice = None;
@@ -217,19 +227,19 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
         None if recording => col()
             .w_full()
             .child(line)
-            .child(text(if cfg!(target_os = "macos") { "Esc cancels, ⌫ clears" } else { "Esc cancels, Backspace clears" }).font(k.ty.small).color(c.text_faint).pb(6.0).key(format!("sc-hint-{id}"))),
+            .child(text(t::shortcuts_hint(crate::i18n::keycap("Esc"), if cfg!(target_os = "macos") { "⌫" } else { crate::i18n::keycap("Backspace") })).font(k.ty.small).color(c.text_faint).pb(6.0).key(format!("sc-hint-{id}"))),
         None => col().w_full().child(line),
         Some(n) => {
             let mut note = row().key(format!("sc-note-{id}")).w_full().gap(8.0).pb(6.0).center_y().child(text(n.text.clone()).font(k.ty.small).color(c.text_muted).grow(1.0).wrap());
             if let Some((other, sc)) = n.swap.clone() {
                 note = note
-                    .child(Button::new("Swap").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(move |s: &mut App| {
+                    .child(Button::new(t::shortcuts_swap()).variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(move |s: &mut App| {
                         let mine = shortcuts::of(id);
                         shortcuts::set(other, mine.as_ref());
                         shortcuts::set(id, Some(&sc));
                         s.settings.notice = None;
                     }).build(k).key("sc-swap"))
-                    .child(Button::new("Cancel").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App| s.settings.notice = None).build(k).key("sc-cancel"));
+                    .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App| s.settings.notice = None).build(k).key("sc-cancel"));
             }
             col().w_full().child(line).child(note)
         }
@@ -262,7 +272,7 @@ fn chord(ev: &KeyEvent) -> Result<Shortcut, String> {
         }
         (_, Some(ch)) if BASE.contains(ch) => punctuation(ch),
         (_, Some(' ')) => "space".into(),
-        (_, Some(_)) => return Err("Use a letter, a digit or a function key: this key types a character only some keyboards have.".into()),
+        (_, Some(_)) => return Err(t::shortcuts_bad_key().into()),
         (Key::Function(n), _) => format!("f{n}"),
         (Key::Tab, _) => "tab".into(),
         (Key::Left, _) => "left".into(),
@@ -274,13 +284,13 @@ fn chord(ev: &KeyEvent) -> Result<Shortcut, String> {
         (Key::PageUp, _) => "pageup".into(),
         (Key::PageDown, _) => "pagedown".into(),
         (Key::Enter, _) => "enter".into(),
-        _ => return Err("That key can't be a shortcut.".into()),
+        _ => return Err(t::shortcuts_cant().into()),
     };
     let function = name.starts_with('f') && name.len() > 1 && name[1..].chars().all(|d| d.is_ascii_digit());
     let mac = cfg!(target_os = "macos");
     // ⌘ (Ctrl elsewhere), ⌃ or ⌥, unless it's a function key: Shift alone would take a key from typing.
     if !function && !(m.cmd || m.ctrl || m.alt) {
-        return Err(if mac { "Add ⌘, ⌃ or ⌥.".into() } else { "Add Ctrl or Alt.".into() });
+        return Err(if mac { t::shortcuts_add_mods_mac().into() } else { t::shortcuts_add_mods(crate::i18n::keycap("Ctrl"), crate::i18n::keycap("Alt")) });
     }
     let mut parts = Vec::new();
     if m.ctrl {
@@ -300,7 +310,7 @@ fn chord(ev: &KeyEvent) -> Result<Shortcut, String> {
     }
     let spec = format!("{}+{name}", parts.join("+"));
     let spec = spec.trim_start_matches('+');
-    spec.parse::<Shortcut>().map_err(|_| "That key can't be a shortcut.".to_string())
+    spec.parse::<Shortcut>().map_err(|_| t::shortcuts_cant().to_string())
 }
 
 fn punctuation(ch: char) -> String {
@@ -347,11 +357,11 @@ fn capture(s: &mut App, ev: &KeyEvent, _tx: &mut Tx) -> bool {
                 s.settings.recording = None;
                 s.settings.notice = None;
             }
-            Some(Taken::System(who)) => s.settings.notice = notice(format!("{} is the system's ({who}).", shortcuts::caps(&sc)), None),
-            Some(Taken::Fixed(what)) => s.settings.notice = notice(format!("{} is {what}, which doesn't change.", shortcuts::caps(&sc)), None),
+            Some(Taken::System(who)) => s.settings.notice = notice(t::shortcuts_taken_system(shortcuts::caps(&sc), who), None),
+            Some(Taken::Fixed(what)) => s.settings.notice = notice(t::shortcuts_taken_fixed(shortcuts::caps(&sc), what), None),
             Some(Taken::Command(other, name)) => {
                 s.settings.recording = None;
-                s.settings.notice = notice(format!("{} is {name}'s. Swap them?", shortcuts::caps(&sc)), Some((other, sc)));
+                s.settings.notice = notice(t::shortcuts_taken_command(shortcuts::caps(&sc), name), Some((other, sc)));
             }
         },
     }

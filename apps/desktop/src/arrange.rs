@@ -3,6 +3,7 @@
 //! past fit page step down through them, ⌘+ and pinching out come back (docs/design.md, "Page
 //! layouts"). The layout math is `Layout::arranged`; the move between two is `Tab::rearrange`.
 
+use reader_i18n::t;
 use crate::app::App;
 use crate::layout::Arrange;
 use crate::tab::Fit;
@@ -211,13 +212,13 @@ fn popover(s: &App, k: &Kit) -> Popover {
     let trigger = IconButton::new(icon)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("Page Layout")
+        .help(t::page_layout())
         .expanded(s.layout_open)
         .on_press(|s: &mut App| s.layout_open = !s.layout_open)
         .build(k)
         .key("page-layout")
         .preserve_focus_on_press(true);
-    Popover::new("page-layouts").label("Page Layout").trigger(trigger).open(s.layout_open).placement(Placement::BottomEnd).on_close(|s: &mut App| s.layout_open = false)
+    Popover::new("page-layouts").label(t::page_layout()).trigger(trigger).open(s.layout_open).placement(Placement::BottomEnd).on_close(|s: &mut App| s.layout_open = false)
 }
 
 pub fn button(s: &App, k: &Kit) -> El {
@@ -237,14 +238,14 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let (cover, r2l) = if a.per_row > 1 { (a.cover, a.r2l) } else { (tab.cover.unwrap_or(h.0), tab.r2l.unwrap_or(h.1)) };
     // Both work in a spread and in the grid; one page per row has no pairs and no row to read.
     let single = a.per_row == 1;
-    let pick = SegmentedControl::new(&LABELS, Some(at)).width(Some(220.0)).label("Pages per row").on_pick(|s: &mut App, i, _tx: &mut Tx| set(s, Arrange::COUNTS[i]));
+    let pick = SegmentedControl::new(&LABELS, Some(at)).width(Some(220.0)).label(t::pages_per_row()).on_pick(|s: &mut App, i, _tx: &mut Tx| set(s, Arrange::COUNTS[i]));
     let body = col()
         .gap(8.0)
-        .child(text("Pages per row").font(k.ty.small).color(k.c.text_muted))
+        .child(text(t::pages_per_row()).font(k.ty.small).color(k.c.text_muted))
         .child(pick.build(k))
         .child(el().h(2.0))
-        .child(option(k, Checkbox::new(cover).label("Cover Page Alone"), toggle_cover, single.then_some("Choose 2 or more pages per row: one per row has no pairs to set the cover apart from"), "layout-cover"))
-        .child(option(k, Checkbox::new(r2l).label("Right to Left"), toggle_r2l, single.then_some("Choose 2 or more pages per row: one per row has no row to read across"), "layout-r2l"))
+        .child(option(k, Checkbox::new(cover).label(t::cover_page_alone()), toggle_cover, single.then(t::layout_cover_needs_pairs), "layout-cover"))
+        .child(option(k, Checkbox::new(r2l).label(t::right_to_left()), toggle_r2l, single.then(t::layout_r2l_needs_row), "layout-r2l"))
         // A press no control takes (a greyed option, a heading) stays in the popover: the scrim
         // under it would close it. Still a group, not a button.
         .on_press(|_: &mut App| {})

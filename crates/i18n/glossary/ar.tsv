@@ -1,0 +1,110 @@
+English	Apple	Microsoft (if different)	Note
+Conventions	الأوامر في القوائم تُكتب بصيغة المصدر/الاسم الفعلي (فتح، حفظ، طباعة) لا صيغة الأمر المباشر؛ العربية لا تعرف حالة الأحرف فلا تُكبر كل الكلمات، والأسماء اللاتينية مثل Finder وCtrl تبقى كما هي؛ توضع علامة الحذف … بلا مسافة قبلها للأوامر التي تفتح حوارًا؛ تُستخدم علامات التنصيص العربية «» أو “” بحسب السياق؛ المخاطبة رسمية محايدة بلا عامية ولا تاء مخاطبة.		
+Open…	فتح…		
+Close Tab	إغلاق علامة التبويب		
+Save	حفظ		
+Save As…	حفظ باسم…		
+Print…	طباعة…		
+Settings…	الإعدادات…		
+Undo	تراجع		
+Redo	إعادة		
+Cut	قص		
+Copy	نسخ		
+Paste	لصق		
+Select All	تحديد الكل		
+Find…	بحث…		
+Find Next	بحث عن التالي		
+Find Previous	بحث عن السابق		
+Zoom In	تكبير		
+Zoom Out	تصغير		
+Fit Width	ملاءمة العرض		
+Fit Page	ملاءمة الصفحة		
+Single Page	صفحة واحدة		
+Two Pages	صفحتان		
+Page Grid	شبكة الصفحات		
+Go to Page…	الانتقال إلى الصفحة…	انتقال إلى صفحة…	Microsoft قد تستخدم صيغة أقصر
+Back	رجوع		
+Forward	تقدم		
+Sidebar	الشريط الجانبي		
+Thumbnails	المصغرات	الصور المصغرة	
+Pages	الصفحات		
+Outline	المخطط	المخطط التفصيلي	
+Bookmark	إشارة مرجعية		
+Add Bookmark	إضافة إشارة مرجعية		
+Table of Contents	جدول المحتويات		
+Markup	تعليم	ترميز	Microsoft Word تستخدم «ترميز»؛ بعض تطبيقات PDF تستخدم «تعليم»
+Annotation	تعليق توضيحي		
+Highlight	تظليل	تمييز	
+Underline	تسطير		
+Strike-through	شطب	يتوسطه خط	
+Note	ملاحظة		
+Ink	حبر		
+Rectangle	مستطيل		
+Arrow	سهم		
+Redact	حجب	تنقيح	
+Redaction	حجب	تنقيح	
+Crop	اقتصاص		
+Rotate Left	تدوير لليسار	تدوير إلى اليسار	فرق صياغي
+Rotate Right	تدوير لليمين	تدوير إلى اليمين	فرق صياغي
+Insert Blank Page	إدراج صفحة فارغة		
+Insert from File…	إدراج من ملف…		
+Extract Pages…	استخراج الصفحات…		
+Delete Pages	حذف الصفحات		
+Duplicate	تكرار		
+Page Size	حجم الصفحة		
+Letter (paper)	Letter	Letter	أسماء أحجام الورق تبقى غالبًا بالإنجليزية
+Legal (paper)	Legal	Legal	أسماء أحجام الورق تبقى غالبًا بالإنجليزية
+Sign	توقيع		
+Signature	توقيع		
+Stamp	ختم		
+Watermark	علامة مائية		
+Bates numbering	ترقيم Bates		
+Number Pages	ترقيم الصفحات		
+Reduce File Size	تقليل حجم الملف		
+Encrypt	تشفير		
+Password	كلمة السر	كلمة المرور	
+Properties	الخصائص		
+Title	العنوان		
+Author	المؤلف		
+Subject	الموضوع		
+Keywords	الكلمات المفتاحية	الكلمات الأساسية	
+Producer	المنتج		
+Created	تاريخ الإنشاء	تم الإنشاء	
+Modified	تاريخ التعديل	تم التعديل	
+Tab	علامة تبويب		
+Toolbar	شريط الأدوات		
+Customize Toolbar…	تخصيص شريط الأدوات…		
+Show in Finder	إظهار في Finder		
+Show in Explorer		إظهار في مستكشف الملفات	مصطلح Windows مقابل Show in Finder
+Recent	الحديثة	الأخيرة	
+Edited	المعدلة	المعدل	
+Untitled	بدون عنوان		
+Minimize	تصغير		
+Zoom (window)	تكبير		
+Bring All to Front	إحضار الكل إلى المقدمة		
+Services	الخدمات		
+Hide Others	إخفاء الآخرين		
+Show All	إظهار الكل		
+Quit	إنهاء	خروج	قائمة التطبيق: إنهاء [App] مقابل خروج
+About	حول		
+Start Dictation…	بدء الإملاء…		
+Emoji & Symbols	الرموز التعبيرية والرموز		
+Learn Spelling	تعلم التهجئة		
+Open Link	فتح الرابط		
+Copy Link	نسخ الرابط		
+Cancel	إلغاء		
+Done	تم		
+Apply	تطبيق		
+OK	موافق		
+Don't Save	لا تحفظ	عدم الحفظ	
+Restore	استعادة		
+Discard	تجاهل		
+Debug logs	سجلات تصحيح الأخطاء	سجلات التصحيح	
+Log file	ملف السجل	ملف سجل	
+Language	اللغة		
+System Default	الافتراضي للنظام	افتراضي النظام	
+Preview (noun)	معاينة		
+Comments and Markups	التعليقات والعلامات	التعليقات والترميزات	Microsoft Word terminology
+Print as Image	طباعة كصورة		
+Ctrl key	مفتاح التحكم	مفتاح Ctrl	Mac Control؛ Windows Ctrl
+Alt key	مفتاح Alt	مفتاح Alt	Mac قد يعرض Option/Alt

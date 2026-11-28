@@ -9,6 +9,7 @@
 //! subset lacks), so nothing changes look when editing starts or ends. A text field under it, its
 //! own text unseen, takes the keys; the caret and selection are drawn from the preview.
 
+use reader_i18n::t;
 use super::markup::Tool;
 use crate::app::App;
 use reader_ops::edit::Op;
@@ -303,7 +304,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     // Takes the keys; its own text isn't seen.
     let input = text_input(&s.edit.te.text, style)
         .key("text-edit")
-        .label("Text")
+        .label(t::stamp_text())
         .single_line()
         .absolute(bx0, by0)
         .w(bw)
@@ -325,10 +326,10 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     let quote = |cs: &[char]| cs.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(" ");
     let (msg, warn) = match (&s.edit.error, none.is_empty(), sub.is_empty()) {
         (Some(e), _, _) => (e.clone(), true),
-        (None, false, _) => (format!("{} can't be set: neither {} nor the standard fonts have it", quote(&none), o.cov.font), true),
-        (None, true, false) => (format!("{} isn't in the embedded {}: set in {} instead", quote(&sub), o.cov.font, o.cov.substitute), true),
-        (None, true, true) if o.cov.embedded => (format!("{} (embedded)", o.cov.font), false),
-        (None, true, true) => (format!("{} (not embedded: readers draw their own)", o.cov.font), false),
+        (None, false, _) => (t::text_cant_set(quote(&none), &o.cov.font), true),
+        (None, true, false) => (t::text_substituted(quote(&sub), &o.cov.font, o.cov.substitute), true),
+        (None, true, true) if o.cov.embedded => (t::text_embedded(&o.cov.font), false),
+        (None, true, true) => (t::text_not_embedded(&o.cov.font), false),
     };
     let st = if warn { &k.c.warning } else { &k.c.info };
     let chip = row()
@@ -348,6 +349,6 @@ pub fn hint(s: &App, k: &Kit) -> Option<El> {
     if !active(s) || s.edit.te.open.is_some() {
         return None;
     }
-    let msg = s.edit.te.note.clone().unwrap_or_else(|| "Click a line to change its text".into());
+    let msg = s.edit.te.note.clone().unwrap_or_else(|| t::text_click_line().into());
     Some(text(msg).font(k.ty.small).color(k.c.text_muted).pl(8.0).key("text-hint"))
 }

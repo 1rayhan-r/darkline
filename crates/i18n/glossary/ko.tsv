@@ -1,0 +1,110 @@
+Conventions	메뉴·버튼 문자열은 명사형으로 쓰고(열기/저장/인쇄) 마침표를 찍지 않으며, 대화상자가 이어질 때만 말줄임표 ‘…’(U+2026)를 앞말에 공백 없이 붙임 — Apple ‘열기…’, Microsoft는 접근키를 덧붙여 ‘열기(O)…’; 한국어에는 대소문자가 없으므로 라틴 문자 두문자어(PDF, macOS, US Letter)만 원 표기를 유지하고 나머지는 전부 한글; 명령은 ‘-하십시오/-하세요’ 같은 명령·청유형을 쓰지 않고 명사형으로 종결(한국어는 부정사/명령형 구분이 없음); 인용은 겹낌표 ‘“ ”’를 쓰고 안팎에 공백을 두지 않음; 경어법은 사용자를 직접 호명하지 않는 중립 격식체(존댓말)이며 ‘당신’은 쓰지 않고 문장형 안내는 ‘-습니다’체; 조사는 앞말에 붙여 씀(‘PDF를’, ‘탭을’).
+English	Apple	Microsoft (if different)	Note
+Open…	열기…	열기(O)…	접근키 괄호 표기는 Microsoft만; 말줄임표는 U+2026
+Close Tab	탭 닫기		Close=닫기, Tab=탭
+Save	저장		
+Save As…	다음으로 저장…	다른 이름으로 저장(A)…	Apple은 ‘다른 이름으로’가 아니라 ‘다음으로’
+Print…	프린트…	인쇄(P)…	Apple=프린트, Microsoft=인쇄로 갈림
+Settings…	설정…	설정	macOS Ventura 이전 표기는 ‘환경설정…’
+Undo	실행 취소	실행 취소(U)	
+Redo	실행 복귀	다시 실행(R)	Apple만 ‘실행 복귀’
+Cut	오려두기	잘라내기(T)	
+Copy	복사	복사(C)	
+Paste	붙여넣기	붙여넣기(P)	
+Select All	전체 선택	모두 선택(A)	
+Find…	찾기…	찾기(F)…	
+Find Next	다음 찾기	다음 찾기	동일
+Find Previous	이전 찾기	이전 찾기	동일
+Zoom In	확대	확대	단축키 ⌘+/⌘-
+Zoom Out	축소	축소	
+Fit Width	폭에 맞추기	페이지 너비에 맞춤	‘너비에 맞추기’도 쓰이나 Apple은 ‘폭’
+Fit Page	페이지에 맞추기	페이지에 맞춤	
+Single Page	한 페이지	한 페이지	
+Two Pages	두 페이지	두 페이지	
+Page Grid	페이지 격자		Preview 보기 메뉴 계열 표기; 배포 전 실제 빌드에서 확인 권장
+Go to Page…	페이지로 이동…	페이지로 이동(G)…	
+Back	뒤로	뒤로	
+Forward	앞으로	앞으로	
+Sidebar	사이드바	사이드바	음차 ‘사이드바’로 통일
+Thumbnails	축소판	축소판	‘썸네일’로 음차하지 않음
+Pages	페이지	페이지	
+Outline	개요	개요	Preview 사이드바는 ‘목차’를 쓰므로 ‘개요’는 일반 표기
+Bookmark	책갈피	책갈피	
+Add Bookmark	책갈피 추가	책갈피 추가	
+Table of Contents	목차	목차	
+Markup	마크업	마크업	‘마크업 도구 막대’(Markup toolbar)
+Annotation	주석	주석	‘메모’(Note)와 구분해 사용
+Highlight	하이라이트	강조 표시	
+Underline	밑줄	밑줄	
+Strike-through	취소선	취소선	
+Note	메모	메모	‘주석’과 구분
+Ink	잉크	잉크	
+Rectangle	사각형	사각형	
+Arrow	화살표	화살표	
+Redact	가리기	교정	Apple 표기 미확정, Acrobat 계열은 ‘교정’
+Redaction	가리기	교정	동작명·명사형 동일하게 처리
+Crop	자르기	자르기	‘잘라내기’(Cut)와 혼동 금지
+Rotate Left	왼쪽으로 회전	왼쪽으로 회전	
+Rotate Right	오른쪽으로 회전	오른쪽으로 회전	
+Insert Blank Page	빈 페이지 삽입	빈 페이지 삽입	Apple PDF 앱에는 해당 메뉴 없음
+Insert from File…	파일에서 삽입…	파일에서 삽입…	
+Extract Pages…	페이지 추출…	페이지 추출…	
+Delete Pages	페이지 삭제	페이지 삭제	
+Duplicate	복제	복제	Apple ⌘D ‘복제’
+Page Size	페이지 크기	페이지 크기	Apple 인쇄 대화상자는 ‘용지 크기’(Paper Size)
+Letter (paper)	US Letter	Letter	Apple은 ‘US Letter’로 표기
+Legal (paper)	US Legal	Legal	
+Sign	서명	서명	명사·동사 동형이라 ‘서명 추가’로 명확화
+Signature	서명	서명	
+Stamp	스탬프	스탬프	
+Watermark	워터마크	워터마크	
+Bates numbering	베이츠 번호 매기기	베이츠 번호 매기기	Apple 미지원, 업계 표기 사용
+Number Pages	페이지 번호 매기기	페이지 번호 매기기	
+Reduce File Size	파일 크기 줄이기	파일 크기 줄이기	Preview 메뉴 ‘파일 크기 줄이기…’
+Encrypt	암호화	암호화	
+Password	암호	암호	‘비밀번호’보다 ‘암호’ 선호(양 플랫폼)
+Properties	속성	속성	macOS 파일 정보 창은 ‘정보 가져오기’
+Title	제목	제목	
+Author	저자	만든 사람	Windows 파일 속성은 ‘만든 사람’
+Subject	주제	주제	‘제목’과 혼동 주의
+Keywords	키워드	태그	Windows 파일 속성은 ‘태그’
+Producer	제작자	제작자	PDF 메타데이터 항목; ‘저자’와 구분
+Created	생성 일자	만든 날짜	
+Modified	수정 일자	수정한 날짜	
+Tab	탭	탭	
+Toolbar	도구 막대	도구 모음	Apple=도구 막대, Microsoft=도구 모음
+Customize Toolbar…	도구 막대 사용자화…	도구 모음 사용자 지정…	
+Show in Finder	Finder에서 보기	—	Windows 대응 항목 없음
+Show in Explorer	—	파일 탐색기에서 표시	Windows 11에서도 ‘파일 탐색기’
+Recent	최근 사용	최근 항목	
+Edited	편집됨	편집됨	상태 표기; Microsoft는 ‘수정함’도 사용
+Untitled	제목 없음	제목 없음	
+Minimize	최소화	최소화	
+Zoom (window)	확대/축소	최대화	Apple 창 메뉴 ‘확대/축소’, Windows 창 버튼 ‘최대화’
+Bring All to Front	모두 앞으로 가져오기	—	macOS 전용
+Services	서비스	—	macOS 전용
+Hide Others	기타 가리기	—	macOS 전용
+Show All	모두 보기	—	macOS 전용
+Quit	종료	끝내기	Apple ‘종료’, Microsoft ‘끝내기’
+About	정보	정보	‘Preview 정보’처럼 앱 이름 + 정보
+Start Dictation…	받아쓰기 시작…	—	Windows는 ‘음성 입력’(받아쓰기 아님)
+Emoji & Symbols	이모지 및 기호	이모지	Windows는 ‘이모지’만 표기
+Learn Spelling	철자 학습	—	Windows는 맞춤법 검사 대화상자에서 처리
+Open Link	링크 열기	링크 열기	
+Copy Link	링크 복사	링크 복사	
+Cancel	취소	취소	
+Done	완료	완료	
+Apply	적용	적용	
+OK	확인	확인	‘OK’를 음차하지 않고 ‘확인’
+Don't Save	저장 안 함	저장 안 함	
+Restore	복원	복원	
+Discard	버리기	삭제	‘변경 사항 버리기’ 맥락
+Debug logs	디버그 로그	디버그 로그	기술 용어는 번역하지 않음
+Log file	로그 파일	로그 파일	
+Language	언어	언어	
+System Default	시스템 기본값	시스템 기본값	
+Preview (noun)	미리보기	미리 보기	Microsoft는 ‘미리 보기’ 띄어 씀; 앱 이름은 ‘미리보기’
+Comments and Markups	코멘트 및 마크업	메모 및 수정 내용	Apple은 ‘코멘트’(Comments)와 ‘주석’(Annotation)을 구분
+Print as Image	이미지로 프린트	이미지로 인쇄	Apple=프린트, Microsoft=인쇄
+Ctrl key	Control 키	Ctrl 키	Apple 기호 ⌃; 주 보조 키는 Command(⌘)
+Alt key	Option 키	Alt 키	Apple 기호 ⌥

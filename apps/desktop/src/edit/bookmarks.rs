@@ -5,6 +5,7 @@
 //! is one `Op::SetOutline` of the whole tree (reader-ops' outline, as the CLI's), so undo and
 //! redo take it back like any edit.
 
+use reader_i18n::t;
 use crate::app::App;
 use crate::tab::OutlineRow;
 use reader_core::outline::{GenerateFrom, Generated, OutlineSource};
@@ -73,7 +74,7 @@ fn entries(s: &mut App) -> Option<Vec<Entry>> {
     let ed = super::editor(s)?;
     let mut items = outline::read(&ed.doc);
     if outline::flatten(&items).len() != rows {
-        s.edit.error = Some("The outline is still being read; try again in a moment.".into());
+        s.edit.error = Some(t::outline_still_reading().into());
         return None;
     }
     fn fold(items: &mut [Entry], open: &[bool], r: &mut usize) {
@@ -123,7 +124,7 @@ fn title_for(s: &App, page: usize, top: f32) -> String {
         }
         cut
     };
-    let Some(tab) = s.tab() else { return format!("Page {}", page + 1) };
+    let Some(tab) = s.tab() else { return t::page_n(page + 1) };
     let doc = tab.doc.as_ref();
     if let (Some(doc), Some(sel)) = (doc, tab.selection)
         && !sel.is_empty()
@@ -133,7 +134,7 @@ fn title_for(s: &App, page: usize, top: f32) -> String {
         return squash(&t);
     }
     let height = s.viewport[1] / tab.layout.zoom.max(0.01);
-    doc.and_then(|d| reader_core::outline::heading_near(d, page, top, height)).map(|t| squash(&t)).unwrap_or_else(|| format!("Page {}", page + 1))
+    doc.and_then(|d| reader_core::outline::heading_near(d, page, top, height)).map(|t| squash(&t)).unwrap_or_else(|| t::page_n(page + 1))
 }
 
 /// Add a bookmark for the view, among the others in page order, and rename it.
@@ -278,13 +279,13 @@ pub fn poll(s: &mut App) -> bool {
     let (tab, from) = (*tab, *from);
     s.edit.ol.job = None;
     match r {
-        Ok(g) if g.items.is_empty() && from == GenerateFrom::Toc => s.edit.error = Some("No contents pages with links found to make an outline from.".into()),
-        Ok(g) if g.items.is_empty() => s.edit.error = Some("No headings found to make an outline from.".into()),
+        Ok(g) if g.items.is_empty() && from == GenerateFrom::Toc => s.edit.error = Some(t::outline_no_contents().into()),
+        Ok(g) if g.items.is_empty() => s.edit.error = Some(t::outline_no_headings().into()),
         Ok(g) => {
             s.edit.ol.preview = Some(Preview { tab, items: outline::from_items(&g.items), rows: crate::app::outline_rows(&g.items), source: g.source });
             s.edit.error = None;
         }
-        Err(e) => s.edit.error = Some(format!("Can't make an outline: {e}")),
+        Err(e) => s.edit.error = Some(t::outline_cant_make(e)),
     }
     true
 }

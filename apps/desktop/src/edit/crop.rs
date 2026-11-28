@@ -6,6 +6,7 @@
 //! pages on other paper (`Op::Resize`): scaled to fit, or kept at their size and centred. Each is
 //! one edit, undone with the others and saved as an incremental update.
 
+use reader_i18n::t;
 use crate::app::App;
 use reader_core::Point;
 use reader_ops::edit::Op;
@@ -34,7 +35,9 @@ pub enum Scope {
     Range,
 }
 
-const SCOPES: [&str; 5] = ["This Page", "All", "Odd", "Even", "Range"];
+fn scopes() -> [&'static str; 5] {
+    [t::scope_this_page(), t::scope_all(), t::scope_odd(), t::scope_even(), t::scope_range()]
+}
 const SCOPE_OF: [Scope; 5] = [Scope::This, Scope::All, Scope::Odd, Scope::Even, Scope::Range];
 
 /// What a press on the box took hold of.
@@ -171,7 +174,7 @@ pub fn apply(s: &mut App) {
         })
         .collect();
     if boxes.is_empty() {
-        s.edit.cr.error = Some("The box misses those pages".into());
+        s.edit.cr.error = Some(t::crop_misses_pages().into());
         return;
     }
     let n = boxes.len();
@@ -200,15 +203,16 @@ fn reset(s: &mut App) {
 
 /// A size in points as people read it: millimetres and inches.
 fn size_words(w: f64, h: f64) -> String {
-    format!("{:.0} × {:.0} mm  ({:.2} × {:.2} in)", w * 25.4 / 72.0, h * 25.4 / 72.0, w / 72.0, h / 72.0)
+    let d = reader_i18n::decimal;
+    format!("{} × {} mm  ({} × {} in)", d(w * 25.4 / 72.0, 0), d(h * 25.4 / 72.0, 0), d(w / 72.0, 2), d(h / 72.0, 2))
 }
 
 fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
     let cr = &s.edit.cr;
     let i = SCOPE_OF.iter().position(|x| *x == cr.scope).unwrap_or(0);
     let mut r = row().gap(6.0).center_y().child(
-        SegmentedControl::new(&SCOPES, Some(i))
-            .label("Apply to")
+        SegmentedControl::new(&scopes(), Some(i))
+            .label(t::crop_apply_to())
             .fit()
             .on_pick(|s: &mut App, i, tx: &mut Tx| {
                 s.edit.cr.scope = SCOPE_OF[i];
@@ -224,7 +228,7 @@ fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
         let bad = pages(s).is_err() && !cr.range.text.trim().is_empty();
         r = r.child(
             TextInput::new(&cr.range)
-                .label("Pages")
+                .label(t::pages_field())
                 .placeholder("1-3, 8")
                 .width(Some(96.0))
                 .invalid(bad)
@@ -244,7 +248,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         return None;
     }
     let small = |label: &str, key: &'static str, f: fn(&mut App)| Button::new(label).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(f).build(k).key(key).preserve_focus_on_press(true);
-    let note = cr.error.clone().unwrap_or_else(|| "Hides what's outside the box. Redact removes content.".into());
+    let note = cr.error.clone().unwrap_or_else(|| t::crop_note().into());
     // The note gives way first in a narrow window; the buttons keep their size.
     let left = row()
         .gap(4.0)
@@ -253,15 +257,15 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .min_w(0.0)
         .child(scope_picker(s, k, "crop-scope"))
         .child(el().w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted))
-        .child(small("Fit to Content", "crop-auto", fit_box))
-        .child(small("Reset Crop", "crop-reset", reset))
-        .child(small("Page Size…", "crop-size", show_size))
+        .child(small(t::crop_fit_to_content(), "crop-auto", fit_box))
+        .child(small(t::crop_reset(), "crop-reset", reset))
+        .child(small(t::page_size(), "crop-size", show_size))
         .child(text(note).font(k.ty.small).color(if cr.error.is_some() { k.c.text_base } else { k.c.text_muted }).truncate().px(6.0).shrink().key("crop-note"));
     let right = row()
         .gap(4.0)
         .center_y()
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).control_size(ControlSize::Large).help("Esc").on_press(close).build(k).key("crop-cancel").preserve_focus_on_press(true))
-        .child(Button::new("Crop").control_size(ControlSize::Large).help("Return. Hides what's outside the box; Redact removes content").disabled(cr.rect.is_none()).on_press(apply).build(k).key("crop-apply").preserve_focus_on_press(true));
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).control_size(ControlSize::Large).help("Esc").on_press(close).build(k).key("crop-cancel").preserve_focus_on_press(true))
+        .child(Button::new(t::crop_button()).control_size(ControlSize::Large).help(t::crop_button_help()).disabled(cr.rect.is_none()).on_press(apply).build(k).key("crop-apply").preserve_focus_on_press(true));
     Some(
         col()
             .key("crop-row")
@@ -459,7 +463,7 @@ fn paper(s: &App) -> Result<[f64; 2], String> {
     let num = |t: &TextEdit| t.text.trim().replace(',', ".").parse::<f64>().ok().filter(|v| *v > 0.0);
     match (num(&cr.width), num(&cr.height)) {
         (Some(w), Some(h)) if w * k >= 18.0 && h * k >= 18.0 && w * k <= 14_400.0 && h * k <= 14_400.0 => Ok([w * k, h * k]),
-        _ => Err("Type a width and height between ¼ inch and 200 inches".into()),
+        _ => Err(t::page_size_invalid().into()),
     }
 }
 
@@ -492,15 +496,15 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if !cr.size_open {
         return;
     }
-    let mut names: Vec<&str> = PAPERS.iter().map(|p| p.0).collect();
-    names.push("Custom");
+    let mut names: Vec<&str> = PAPERS.iter().map(|p| match p.0 { "Letter" => t::paper_letter(), "Legal" => t::paper_legal(), n => n }).collect();
+    names.push(t::paper_custom());
     let mut body = col().w_full().px(16.0).gap(14.0);
     body = body.child(
         Field::new()
-            .label("Size")
+            .label(t::page_size_size())
             .control(
                 SegmentedControl::new(&names, Some(cr.paper))
-                    .label("Size")
+                    .label(t::page_size_size())
                     .fit()
                     .on_pick(|s: &mut App, i, _tx: &mut Tx| {
                         s.edit.cr.paper = i;
@@ -520,18 +524,18 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             row()
                 .gap(8.0)
                 .center_y()
-                .child(input(&cr.width, "size-width", "Width", |s| &mut s.edit.cr.width))
+                .child(input(&cr.width, "size-width", t::page_size_width(), |s| &mut s.edit.cr.width))
                 .child(text("×").font(k.ty.ui).color(k.c.text_muted))
-                .child(input(&cr.height, "size-height", "Height", |s| &mut s.edit.cr.height))
-                .child(SegmentedControl::new(&units, Some(cr.unit)).label("Unit").on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.unit = i).build(k).key("size-unit")),
+                .child(input(&cr.height, "size-height", t::page_size_height(), |s| &mut s.edit.cr.height))
+                .child(SegmentedControl::new(&units, Some(cr.unit)).label(t::page_size_unit()).on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.unit = i).build(k).key("size-unit")),
         );
     }
     body = body.child(
         Field::new()
-            .label("Content")
+            .label(t::page_size_content())
             .control(
-                SegmentedControl::new(&["Scale to Fit", "Keep Size, Centred"], Some((cr.fit == Fit::Centre) as usize))
-                    .label("Content")
+                SegmentedControl::new(&[t::page_size_scale_to_fit(), t::page_size_keep_centred()], Some((cr.fit == Fit::Centre) as usize))
+                    .label(t::page_size_content())
                     .width(None)
                     .on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.fit = if i == 1 { Fit::Centre } else { Fit::Scale })
                     .build(k)
@@ -539,12 +543,11 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             )
             .build(k),
     );
-    body = body.child(Field::new().label("Pages").control(scope_picker(s, k, "size-scope")).build(k));
+    body = body.child(Field::new().label(t::pages_field()).control(scope_picker(s, k, "size-scope")).build(k));
     let note = match (&cr.error, pages(s)) {
         (Some(e), _) => e.clone(),
         (None, Err(e)) => e,
-        (None, Ok(p)) if p.len() == 1 => "On 1 page. Each page keeps its orientation.".into(),
-        (None, Ok(p)) => format!("On {} pages. Each page keeps its orientation.", p.len()),
+        (None, Ok(p)) => t::page_size_note(p.len() as u64),
     };
     let foot = row()
         .w_full()
@@ -552,10 +555,10 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .gap(8.0)
         .center_y()
         .child(text(note).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0).key("size-note"))
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
-        .child(Button::new("Change Size").disabled(paper(s).is_err() || pages(s).is_err()).on_press(resize).build(k).key("size-ok"));
-    Dialog::new("page-size", "Page Size")
-        .description("Puts pages on other paper. Scaled to fit, everything stays; kept at its size, what's past the new edge is hidden.")
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
+        .child(Button::new(t::page_size_change()).disabled(paper(s).is_err() || pages(s).is_err()).on_press(resize).build(k).key("size-ok"));
+    Dialog::new("page-size", t::page_size_title()).close_label(t::close())
+        .description(t::page_size_about())
         .width(500.0)
         .fit()
         .open(true)

@@ -4,6 +4,7 @@
 //! always takes the newest request, so dragging a slider or typing never waits for a render.
 //! Applying is one `Op::Stamp`, undone like any edit.
 
+use reader_i18n::{Msg, msg, t};
 use crate::app::App;
 use reader_core::{CancelToken, Document, RenderRequest};
 use reader_ops::edit::{Anchor, EditDoc, Numbering, Op, StampFont, StampSpec, number_labels, stamp_labels};
@@ -77,18 +78,28 @@ struct Job {
     scale: f32,
 }
 
-const ANCHORS: [(Anchor, &str); 9] = [
-    (Anchor::TopLeft, "Top left"),
-    (Anchor::Top, "Top"),
-    (Anchor::TopRight, "Top right"),
-    (Anchor::Left, "Left"),
-    (Anchor::Center, "Centre"),
-    (Anchor::Right, "Right"),
-    (Anchor::BottomLeft, "Bottom left"),
-    (Anchor::Bottom, "Bottom"),
-    (Anchor::BottomRight, "Bottom right"),
+const ANCHORS: [(Anchor, Msg); 9] = [
+    (Anchor::TopLeft, msg::AT_TOP_LEFT),
+    (Anchor::Top, msg::AT_TOP),
+    (Anchor::TopRight, msg::AT_TOP_RIGHT),
+    (Anchor::Left, msg::AT_LEFT),
+    (Anchor::Center, msg::AT_CENTRE),
+    (Anchor::Right, msg::AT_RIGHT),
+    (Anchor::BottomLeft, msg::AT_BOTTOM_LEFT),
+    (Anchor::Bottom, msg::AT_BOTTOM),
+    (Anchor::BottomRight, msg::AT_BOTTOM_RIGHT),
 ];
-const FORMATS: [(&str, &str); 4] = [("1", "{n}"), ("Page 1", "Page {n}"), ("1 of 9", "{n} of {pages}"), ("1 / 9", "{n} / {pages}")];
+
+/// The page number formats: each one's label, and its template, drawn on the pages in the
+/// current language.
+fn formats() -> [(String, String); 4] {
+    [
+        ("1".into(), "{n}".into()),
+        (t::stamp_format_page(1), t::stamp_format_page("{n}")),
+        (t::stamp_format_of(1, 9), t::stamp_format_of("{n}", "{pages}")),
+        ("1 / 9".into(), "{n} / {pages}".into()),
+    ]
+}
 /// The preview's box, in points.
 const PREVIEW: [f32; 2] = [232.0, 300.0];
 
@@ -200,20 +211,20 @@ fn items(s: &App) -> Result<Vec<(usize, String)>, &'static str> {
     let n = tab.layout.len();
     match st.open {
         Some(Kind::Number) => {
-            let start = number(&st.start).ok_or("Start at takes a whole number.")?;
+            let start = number(&st.start).ok_or(t::stamp_start_invalid())?;
             let bates = if st.bates {
-                let digits = number(&st.digits).filter(|d| (1..=12).contains(d)).ok_or("Digits takes 1 to 12.")? as usize;
+                let digits = number(&st.digits).filter(|d| (1..=12).contains(d)).ok_or(t::stamp_digits_invalid())? as usize;
                 Some((st.prefix.text.trim().to_string(), digits))
             } else {
                 None
             };
-            let format = if st.bates { "{n}" } else { FORMATS[st.format].1 };
-            Ok(number_labels(&Numbering { format: format.into(), start, bates }, &pages, n))
+            let format = if st.bates { "{n}".to_string() } else { formats()[st.format].1.clone() };
+            Ok(number_labels(&Numbering { format, start, bates }, &pages, n))
         }
         _ => {
             let t = st.text.text.trim();
             if t.is_empty() {
-                return Err("Type the stamp's text.");
+                return Err(t::stamp_text_needed());
             }
             let file = tab.path.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
             Ok(stamp_labels(t, &pages, n, &file))
@@ -281,7 +292,7 @@ fn apply(s: &mut App) {
 /// Where on the page: a small sheet of paper with a spot for each of the nine places.
 fn grid(s: &App, k: &Kit) -> El {
     let paper = crate::chrome::kit(false);
-    let mut g = col().key("stamp-position").role("radiogroup").label("Position").size(64.0, 80.0).padding(6.0).justify_between().radius(4.0).fill(paper.c.bg_base).border(1.0, k.c.border_base);
+    let mut g = col().key("stamp-position").role("radiogroup").label(t::stamp_position()).size(64.0, 80.0).padding(6.0).justify_between().radius(4.0).fill(paper.c.bg_base).border(1.0, k.c.border_base);
     for r in 0..3 {
         let mut line = row().w_full().justify_between();
         for c in 0..3 {
@@ -291,8 +302,8 @@ fn grid(s: &App, k: &Kit) -> El {
             line = line.child(
                 el().key(format!("stamp-at-{i}"))
                     .role("radio")
-                    .label(ANCHORS[i].1)
-                    .help(ANCHORS[i].1)
+                    .label(ANCHORS[i].1.text())
+                    .help(ANCHORS[i].1.text())
                     .checked(on)
                     .size(16.0, 16.0)
                     .center()
@@ -310,10 +321,10 @@ fn grid(s: &App, k: &Kit) -> El {
 }
 
 fn swatches(s: &App, k: &Kit) -> El {
-    row().gap(6.0).role("radiogroup").label("Colour").children((0..super::markup::COLORS.len()).map(|i| {
+    row().gap(6.0).role("radiogroup").label(t::colour()).children((0..super::markup::COLORS.len()).map(|i| {
         let on = i == s.edit.st.color;
         let ring = if on { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
-        let name = super::markup::COLORS[i].0;
+        let name = super::markup::COLORS[i].0.text();
         el().key(format!("stamp-color-{i}"))
             .role("radio")
             .label(name)
@@ -333,7 +344,7 @@ fn swatches(s: &App, k: &Kit) -> El {
 /// A labelled slider with its value shown beside the label; fractions step by 5%, the rest by 1.
 fn slider(key: &str, label: &str, value: f32, range: std::ops::RangeInclusive<f32>, shown: String, set: fn(&mut App, f32), k: &Kit) -> El {
     let step = if *range.end() <= 1.0 { 0.05 } else { 1.0 };
-    let head = row().w_full().justify_between().child(text(label.to_string()).font(k.ty.ui_medium).color(k.c.text_base)).child(text(shown.clone()).font(k.ty.ui).color(k.c.text_muted));
+    let head = row().w_full().justify_between().child(text(label.to_string()).font(k.ty.ui_medium).color(k.c.text_base)).child(text(shown.clone()).font(k.ty.ui).color(k.c.text_muted).dir(rune::Direction::Auto));
     let s = Slider::new(key, value)
         .range(range)
         .step(step)
@@ -358,35 +369,35 @@ fn controls(s: &App, k: &Kit) -> El {
     let mut c = col().w(296.0).gap(14.0);
     match st.open {
         Some(Kind::Number) => {
-            let style = SegmentedControl::new(&["Page Numbers", "Bates"], Some(st.bates as usize)).width(Some(296.0)).label("Style").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+            let style = SegmentedControl::new(&[t::stamp_page_numbers(), t::stamp_bates()], Some(st.bates as usize)).width(Some(296.0)).label(t::stamp_style()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
                 s.edit.st.bates = i == 1;
                 s.edit.st.anchor = if i == 1 { 8 } else { 7 };
                 refresh(s);
             });
             c = c.child(style.build(k).key("number-style"));
             if st.bates {
-                c = c.child(Field::new().label("Prefix").control(input(&st.prefix, "number-prefix", "Prefix", |s| &mut s.edit.st.prefix, false, k)).build(k));
+                c = c.child(Field::new().label(t::stamp_prefix()).control(input(&st.prefix, "number-prefix", t::stamp_prefix(), |s| &mut s.edit.st.prefix, false, k)).build(k));
                 c = c.child(
                     row()
                         .w_full()
                         .gap(12.0)
-                        .child(col().grow(1.0).child(Field::new().label("Start at").control(input(&st.start, "number-start", "Start at", |s| &mut s.edit.st.start, number(&st.start).is_none(), k)).build(k)))
-                        .child(col().grow(1.0).child(Field::new().label("Digits").control(input(&st.digits, "number-digits", "Digits", |s| &mut s.edit.st.digits, number(&st.digits).is_none_or(|d| !(1..=12).contains(&d)), k)).build(k))),
+                        .child(col().grow(1.0).child(Field::new().label(t::stamp_start_at()).control(input(&st.start, "number-start", t::stamp_start_at(), |s| &mut s.edit.st.start, number(&st.start).is_none(), k)).build(k)))
+                        .child(col().grow(1.0).child(Field::new().label(t::stamp_digits()).control(input(&st.digits, "number-digits", t::stamp_digits(), |s| &mut s.edit.st.digits, number(&st.digits).is_none_or(|d| !(1..=12).contains(&d)), k)).build(k))),
                 );
             } else {
-                let labels: Vec<&str> = FORMATS.iter().map(|f| f.0).collect();
-                let format = SegmentedControl::new(&labels, Some(st.format)).width(Some(296.0)).label("Format").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                let labels: Vec<String> = formats().into_iter().map(|f| f.0).collect();
+                let format = SegmentedControl::new(&labels, Some(st.format)).width(Some(296.0)).label(t::stamp_format()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
                     s.edit.st.format = i;
                     refresh(s);
                 });
-                c = c.child(Field::new().label("Format").control(format.build(k).key("number-format")).build(k));
-                c = c.child(Field::new().label("Start at").control(input(&st.start, "number-start", "Start at", |s| &mut s.edit.st.start, number(&st.start).is_none(), k)).build(k));
+                c = c.child(Field::new().label(t::stamp_format()).control(format.build(k).key("number-format")).build(k));
+                c = c.child(Field::new().label(t::stamp_start_at()).control(input(&st.start, "number-start", t::stamp_start_at(), |s| &mut s.edit.st.start, number(&st.start).is_none(), k)).build(k));
             }
-            c = c.child(Field::new().label("Position").control(grid(s, k)).build(k));
-            c = c.child(slider("number-size", "Size", st.size, 6.0..=24.0, format!("{:.0} pt", st.size), |s, v| s.edit.st.size = v, k));
+            c = c.child(Field::new().label(t::stamp_position()).control(grid(s, k)).build(k));
+            c = c.child(slider("number-size", t::stamp_size(), st.size, 6.0..=24.0, format!("{:.0} pt", st.size), |s, v| s.edit.st.size = v, k));
         }
         _ => {
-            let style = SegmentedControl::new(&["Watermark", "Stamp"], Some(!st.watermark as usize)).width(Some(296.0)).label("Style").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+            let style = SegmentedControl::new(&[t::stamp_watermark(), t::stamp_stamp()], Some(!st.watermark as usize)).width(Some(296.0)).label(t::stamp_style()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
                 let st = &mut s.edit.st;
                 if st.watermark != (i == 0) {
                     st.watermark = i == 0;
@@ -399,15 +410,15 @@ fn controls(s: &App, k: &Kit) -> El {
                 col()
                     .w_full()
                     .gap(6.0)
-                    .child(Field::new().label("Text").control(input(&st.text, "stamp-text", "Text", |s| &mut s.edit.st.text, st.text.text.trim().is_empty(), k)).build(k))
-                    .child(text("{page}, {pages} and {file} are filled in.").font(k.ty.small).color(k.c.text_muted)),
+                    .child(Field::new().label(t::stamp_text()).control(input(&st.text, "stamp-text", t::stamp_text(), |s| &mut s.edit.st.text, st.text.text.trim().is_empty(), k)).build(k))
+                    .child(text(t::stamp_text_help("{page}", "{pages}", "{file}")).font(k.ty.small).color(k.c.text_muted).wrap().w_full()),
             );
             if !st.watermark {
-                c = c.child(Field::new().label("Position").control(grid(s, k)).build(k));
+                c = c.child(Field::new().label(t::stamp_position()).control(grid(s, k)).build(k));
             }
-            c = c.child(Field::new().label("Colour").control(swatches(s, k)).build(k));
-            c = c.child(slider("stamp-size", "Size", st.size, 12.0..=144.0, format!("{:.0} pt", st.size), |s, v| s.edit.st.size = v, k));
-            c = c.child(slider("stamp-opacity", "Opacity", st.opacity, 0.1..=1.0, format!("{:.0}%", st.opacity * 100.0), |s, v| s.edit.st.opacity = v, k));
+            c = c.child(Field::new().label(t::colour()).control(swatches(s, k)).build(k));
+            c = c.child(slider("stamp-size", t::stamp_size(), st.size, 12.0..=144.0, format!("{:.0} pt", st.size), |s, v| s.edit.st.size = v, k));
+            c = c.child(slider("stamp-opacity", t::stamp_opacity(), st.opacity, 0.1..=1.0, t::zoom_percent(format_args!("{:.0}", st.opacity * 100.0)), |s, v| s.edit.st.opacity = v, k));
         }
     }
     // Which pages, when some are selected in the sidebar.
@@ -417,12 +428,12 @@ fn controls(s: &App, k: &Kit) -> El {
         && super::pages::open(s)
     {
         let n = tab.edit.selected.len();
-        let selected = if n == 1 { "Selected Page".to_string() } else { format!("{n} Selected Pages") };
-        let pick = SegmentedControl::new(&["All Pages".to_string(), selected], Some(st.selected_only as usize)).width(Some(296.0)).label("Pages").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+        let selected = t::stamp_selected_pages(n as u64);
+        let pick = SegmentedControl::new(&[t::stamp_all_pages().to_string(), selected], Some(st.selected_only as usize)).width(Some(296.0)).label(t::pages_field()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
             s.edit.st.selected_only = i == 1;
             refresh(s);
         });
-        c = c.child(Field::new().label("Pages").control(pick.build(k).key("stamp-pages")).build(k));
+        c = c.child(Field::new().label(t::pages_field()).control(pick.build(k).key("stamp-pages")).build(k));
     }
     c
 }
@@ -431,16 +442,16 @@ fn preview(s: &App, k: &Kit) -> El {
     let frame = col().key("stamp-preview").w(PREVIEW[0]).h(PREVIEW[1]).center();
     match &s.edit.st.preview {
         // On paper in both modes, the page's own edge.
-        Some((px, w, h)) => frame.child(el().key("stamp-preview-page").size(*w, *h).pixels(px).border(1.0, k.c.border_base).label("Preview")),
-        None => frame.child(text("Preview").font(k.ty.small).color(k.c.text_muted)),
+        Some((px, w, h)) => frame.child(el().key("stamp-preview-page").size(*w, *h).pixels(px).border(1.0, k.c.border_base).label(t::stamp_preview())),
+        None => frame.child(text(t::stamp_preview()).font(k.ty.small).color(k.c.text_muted)),
     }
 }
 
 pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(kind) = s.edit.st.open else { return };
     let (title, desc, ok) = match kind {
-        Kind::Number => ("Number Pages", "Page numbers, or Bates numbers for legal productions, drawn on the pages.", "Number Pages"),
-        Kind::Stamp => ("Stamp", "A watermark across the pages, or a stamp at an edge.", "Add Stamp"),
+        Kind::Number => (t::number_pages_title(), t::number_pages_about(), t::number_pages_title()),
+        Kind::Stamp => (t::stamp_title(), t::stamp_about(), t::stamp_add()),
     };
     let n = targets(s).len();
     let why = items(s).err();
@@ -448,13 +459,12 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let note = match (&s.edit.st.error, why) {
         (Some(e), _) => e.clone(),
         (None, Some(w)) => w.to_string(),
-        (None, None) if n == 1 => "On 1 page.".into(),
-        (None, None) => format!("On {n} pages."),
+        (None, None) => t::stamp_on_pages(n as u64),
     };
     foot = foot
         .child(text(note).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0).key("stamp-note"))
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("stamp-cancel"))
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("stamp-cancel"))
         .child(Button::new(ok).disabled(why.is_some()).on_press(apply).build(k).key("stamp-ok"));
     let body = row().w_full().px(16.0).gap(20.0).items_start().child(controls(s, k)).child(preview(s, k));
-    Dialog::new("stamps", title).description(desc).width(600.0).fit().open(true).on_close(close).child(body).child(foot).build(k, layer);
+    Dialog::new("stamps", title).close_label(t::close()).description(desc).width(600.0).fit().open(true).on_close(close).child(body).child(foot).build(k, layer);
 }

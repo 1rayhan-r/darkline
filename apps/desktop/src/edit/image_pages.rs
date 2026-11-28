@@ -4,6 +4,7 @@
 //! each, which ⌘S asks where to save. Both make their pages with `reader_ops`' images code, as
 //! `from-images` does.
 
+use reader_i18n::t;
 use crate::app::App;
 use reader_ops::Bytes;
 use reader_ops::edit::picture::ImageData;
@@ -27,7 +28,7 @@ fn read(s: &mut App, files: &[PathBuf]) -> Option<Vec<ImageData>> {
         match std::fs::read(f) {
             Ok(b) => out.push(ImageData { name, bytes: Arc::new(b) }),
             Err(e) => {
-                s.edit.error = Some(format!("Can't read {name}: {e}"));
+                s.edit.error = Some(t::cant_read(name, e));
                 return None;
             }
         }
@@ -63,7 +64,7 @@ pub fn insert(s: &mut App, files: &[PathBuf], at: usize) {
         let src = match src {
             Ok(src) => src,
             Err(e) => {
-                s.edit.error = Some(format!("Can't add the images: {e}"));
+                s.edit.error = Some(t::cant_add_images(e));
                 return;
             }
         };
@@ -93,7 +94,7 @@ pub fn new_document(s: &mut App, files: &[PathBuf]) {
     let path = match res {
         Ok(p) => p,
         Err(e) => {
-            s.edit.error = Some(format!("Can't make a document from the images: {e}"));
+            s.edit.error = Some(t::cant_make_from_images(e));
             return;
         }
     };
@@ -101,7 +102,7 @@ pub fn new_document(s: &mut App, files: &[PathBuf]) {
     s.open_path(path);
     if let Some(tab) = s.tab_mut() {
         tab.edit.untitled = true;
-        tab.title = if n == 0 { "Untitled".into() } else { format!("Untitled {}", n + 1) };
+        tab.title = if n == 0 { t::untitled().into() } else { t::untitled_n(n + 1) };
     }
     if s.trace {
         eprintln!("trace: new document from {} images", inputs.len());

@@ -1,6 +1,7 @@
 //! The page view: pages laid out in a continuous scroll, drawn from previews and sharp tiles,
 //! with selection and search highlights, and the scroll, pinch and selection gestures.
 
+use reader_i18n::t;
 use crate::app::App;
 use crate::tab::Tab;
 use crate::tiles::Shown;
@@ -269,9 +270,9 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
             _ => false,
         };
         if vis.clone().zip(&states).any(|(i, s)| will_run(i, s)) {
-            notes.push(if app.ocr.preparing() { "Preparing text recognition (first run)…" } else { "Recognizing text…" }.to_string());
+            notes.push(if app.ocr.preparing() { t::ocr_preparing() } else { t::ocr_running() }.to_string());
         } else if states.contains(&Some(State::Failed)) {
-            notes.push("Text in this page couldn't be recognized".to_string());
+            notes.push(t::ocr_failed().to_string());
         }
     }
     // Stacked, the link under the pointer on top.
@@ -279,7 +280,7 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
     notes.extend(crate::edit::picture::pill(app));
     notes.extend(crate::nav::pill(app));
     over.extend(crate::chrome::pills(&notes, k));
-    rune::col().key("canvas").grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark)).children(over)
+    rune::col().key("canvas").grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark).dir(rune::Direction::Ltr)).children(over)
 }
 
 fn pages(app: &App, k: &Kit, dark: bool) -> El {

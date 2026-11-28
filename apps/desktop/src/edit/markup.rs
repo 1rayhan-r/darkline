@@ -3,6 +3,7 @@
 //! arrows drawn on the pages; annotations picked to move, recolour, retext or delete. They're
 //! reader-ops' markup annotations (`edit::annots`), standard PDF annotations every reader shows.
 
+use reader_i18n::{Msg, msg, t};
 use crate::app::App;
 use reader_core::Point;
 use reader_ops::edit::annots::{self, Markup, Shape};
@@ -30,7 +31,8 @@ pub enum Tool {
 }
 
 /// The six colours: the theme's light scales, since annotations sit on paper in both modes.
-pub(super) const COLORS: [(&str, &str); 6] = [("Yellow", "solaris"), ("Green", "apple"), ("Blue", "blue"), ("Purple", "lilac"), ("Red", "ember"), ("Black", "ink")];
+/// Each colour's name (in the current language when asked) and its theme scale.
+pub(super) const COLORS: [(Msg, &str); 6] = [(msg::COLOUR_YELLOW, "solaris"), (msg::COLOUR_GREEN, "apple"), (msg::COLOUR_BLUE, "blue"), (msg::COLOUR_PURPLE, "lilac"), (msg::COLOUR_RED, "ember"), (msg::COLOUR_BLACK, "ink")];
 /// Ink, rectangles and arrows, in points.
 const WIDTH: f64 = 2.0;
 /// Highlights are the colour's step 9 at this opacity (as search hits); the rest step 11, opaque.
@@ -79,7 +81,7 @@ pub fn button(s: &App, k: &Kit) -> El {
     IconButton::new(&ic::PENCIL_LINE)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("Markup")
+        .help(t::markup())
         .shortcut(crate::shortcuts::label("markup"))
         .expanded(s.edit.mk.on)
         .on_press(toggle)
@@ -139,16 +141,16 @@ pub(super) fn swatch(c: Color, size: f32, k: &Kit) -> El {
 /// The colour's trigger (the popover's content goes in the window's layer, `layers`).
 fn color_popover(s: &App, k: &Kit) -> Popover {
     let i = s.edit.mk.color;
-    let trigger = Button::new(COLORS[i].0)
+    let trigger = Button::new(COLORS[i].0.text())
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .label_with(move |_, _| swatch(color(i, false), 14.0, crate::chrome::kit(false)))
-        .help("Colour")
+        .help(t::colour())
         .on_press(|s: &mut App| s.edit.mk.color_open = !s.edit.mk.color_open)
         .build(k)
         .key("markup-color")
         .preserve_focus_on_press(true);
-    Popover::new("markup-colors").label("Colour").trigger(trigger).open(s.edit.mk.color_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.mk.color_open = false)
+    Popover::new("markup-colors").label(t::colour()).trigger(trigger).open(s.edit.mk.color_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.mk.color_open = false)
 }
 
 /// The tools' row under the toolbar, while the mode is on.
@@ -161,19 +163,19 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let tools = row()
         .gap(2.0)
         .center_y()
-        .child(tool_button(s, k, Tool::Select, &SELECT, "Select", "markup-select"))
-        .child(tool_button(s, k, Tool::Highlight, &HIGHLIGHT, "Highlight", "markup-highlight"))
-        .child(tool_button(s, k, Tool::Underline, &UNDERLINE, "Underline", "markup-underline"))
-        .child(tool_button(s, k, Tool::StrikeOut, &STRIKE, "Strike-through", "markup-strike"))
-        .child(tool_button(s, k, Tool::Note, &ic::COMMENT, "Note", "markup-note"))
-        .child(tool_button(s, k, Tool::Ink, &INK, "Ink", "markup-ink"))
-        .child(tool_button(s, k, Tool::Rect, &RECT, "Rectangle", "markup-rect"))
-        .child(tool_button(s, k, Tool::Arrow, &ic::ARROW_UP_RIGHT, "Arrow", "markup-arrow"))
+        .child(tool_button(s, k, Tool::Select, &SELECT, t::markup_select(), "markup-select"))
+        .child(tool_button(s, k, Tool::Highlight, &HIGHLIGHT, t::markup_highlight(), "markup-highlight"))
+        .child(tool_button(s, k, Tool::Underline, &UNDERLINE, t::markup_underline(), "markup-underline"))
+        .child(tool_button(s, k, Tool::StrikeOut, &STRIKE, t::markup_strike_through(), "markup-strike"))
+        .child(tool_button(s, k, Tool::Note, &ic::COMMENT, t::markup_note(), "markup-note"))
+        .child(tool_button(s, k, Tool::Ink, &INK, t::markup_ink(), "markup-ink"))
+        .child(tool_button(s, k, Tool::Rect, &RECT, t::markup_rectangle(), "markup-rect"))
+        .child(tool_button(s, k, Tool::Arrow, &ic::ARROW_UP_RIGHT, t::markup_arrow(), "markup-arrow"))
         .child(super::sign::button(s, k))
         // What annotates, then what changes the page itself.
         .child(el().key("markup-divider").w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted))
-        .child(tool_button(s, k, Tool::Redact, &REDACT, "Redact", "markup-redact"))
-        .child(tool_button(s, k, Tool::Text, &super::text_edit::ICON, "Edit Text", "markup-text"))
+        .child(tool_button(s, k, Tool::Redact, &REDACT, t::markup_redact(), "markup-redact"))
+        .child(tool_button(s, k, Tool::Text, &super::text_edit::ICON, t::markup_edit_text(), "markup-text"))
         .child(el().w(6.0))
         .child(color_popover(s, k).build(k, &mut Vec::new()))
         .children(super::redact::controls(s, k, s.edit.mk.tool == Tool::Redact))
@@ -182,8 +184,8 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let history = row()
         .gap(2.0)
         .center_y()
-        .child(IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Undo").shortcut(crate::shortcuts::label("undo")).disabled(!can_undo).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true))
-        .child(IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Redo").shortcut(crate::shortcuts::label("redo")).disabled(!can_redo).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true));
+        .child(IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::undo()).shortcut(crate::shortcuts::label("undo")).disabled(!can_undo).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true))
+        .child(IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::redo()).shortcut(crate::shortcuts::label("redo")).disabled(!can_redo).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true));
     Some(
         col()
             .key("markup-row")
@@ -202,14 +204,14 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if mk.color_open {
         let swatches = row().gap(6.0).children((0..COLORS.len()).map(|i| {
             let ring = if i == mk.color { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
-            el().key(format!("color-{i}")).role("button").label(COLORS[i].0).help(COLORS[i].0).padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, false), 18.0, k)).on_press(move |s: &mut App| pick_color(s, i))
+            el().key(format!("color-{i}")).role("button").label(COLORS[i].0.text()).help(COLORS[i].0.text()).padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, false), 18.0, k)).on_press(move |s: &mut App| pick_color(s, i))
         }));
         let _ = color_popover(s, k).padding(8.0).child(swatches).build(k, layer);
     }
     if mk.note_open {
         let field = text_input(&mk.note, k.ty.ui)
             .key("note-text")
-            .placeholder("Note".to_string(), k.c.text_faint)
+            .placeholder(t::markup_note().to_string(), k.c.text_faint)
             .w(240.0)
             .min_h(72.0)
             .max_lines(12)
@@ -225,9 +227,9 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .w_full()
             .pt(8.0)
             .justify_between()
-            .child(IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help("Delete note").on_press(delete_picked).build(k).key("note-delete"))
-            .child(Button::new("Done").control_size(ControlSize::Regular).on_press(close_note).build(k).key("note-done"));
-        let _ = Popover::new("markup-note").label("Note").trigger(el()).open(true).placement(Placement::RightStart).on_close(close_note).padding(10.0).child(field).child(actions).build(k, layer);
+            .child(IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help(t::markup_delete_note()).on_press(delete_picked).build(k).key("note-delete"))
+            .child(Button::new(t::done()).control_size(ControlSize::Regular).on_press(close_note).build(k).key("note-done"));
+        let _ = Popover::new("markup-note").label(t::markup_note()).trigger(el()).open(true).placement(Placement::RightStart).on_close(close_note).padding(10.0).child(field).child(actions).build(k, layer);
     }
 }
 

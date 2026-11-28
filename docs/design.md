@@ -319,6 +319,24 @@ them is a zoom, not a mode switch.
 - **Left out on purpose:** continuous column counts, mixed page sizes laid out as a masonry (pages
   of different sizes sit centred in their cells), horizontal paging, and reordering in the grid.
 
+## Languages
+
+The interface speaks 15 languages (`crates/i18n`, docs/decisions.md "Languages"): the system's
+first one we have, or the one picked in Settings.
+
+- **Settings ▸ General ▸ Language:** a button naming the choice ("System Default (Deutsch)", or
+  a language), opening a menu of System Default and every language in its own name. A pick
+  applies at once, without a restart: the next view, the menus (the macOS menu bar is sent
+  again), Rune's own words (text fields' menus, the window's buttons) and the direction.
+- **Right to left** (Arabic): the window lays out mirrored (`El::dir`): the tabs, the toolbar's
+  groups, the sidebar on the right, dialogs, menus opening leftward. The pages don't: a PDF
+  lays itself out, so the canvas stays as the file draws it, and so do page numbers and zoom.
+- **Fonts:** none added. Text Inter lacks (CJK, Arabic, Devanagari) is the system's fallback
+  through Rune's text stack, as it is for document names already.
+- **Words drawn on the page** (a new bookmark's name, page number formats, Untitled) are in the
+  interface's language, as Preview's are.
+- **Shortcut hints** name keys as the language does off macOS (Strg in German).
+
 ## Menus and context menus
 
 The native menu bar on macOS, every item `keys_first`, so the window's keys and fields keep

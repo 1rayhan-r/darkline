@@ -1,0 +1,110 @@
+English	Apple	Microsoft (if different)	Note
+CONVENTIONS	Menus use polite imperative plural (करें), not infinitive; Devanagari has no case, so only Latin loanwords and app names are capitalized; ellipsis is U+2026 appended with no preceding space; commands take no final danda; quotation marks are curly “ ”; address is formal/neutral (आप), never तुम/तू; macOS key names are Control/Option, Windows Ctrl/Alt.	Microsoft also uses polite imperative plural but prefers native verbs (चिपकाएँ, अनुकूलित करें, छोटा करें) over Apple’s transliterations.	Blank Microsoft cell = same as Apple; — = no direct equivalent. Applies to all rows.
+Open…	खोलें…		Ellipsis U+2026, no space.
+Close Tab	टैब बंद करें		
+Save	सहेजें		
+Save As…	इस रूप में सहेजें…		
+Print…	प्रिंट करें…		
+Settings…	सेटिंग्स…		
+Undo	पूर्ववत करें		
+Redo	फिर से करें		
+Cut	काटें		
+Copy	कॉपी करें		
+Paste	पेस्ट करें	चिपकाएँ	Microsoft uses the native verb.
+Select All	सभी चुनें		
+Find…	ढूंढें…		
+Find Next	अगला ढूंढें		
+Find Previous	पिछला ढूंढें		
+Zoom In	ज़ूम इन		
+Zoom Out	ज़ूम आउट		
+Fit Width	चौड़ाई फ़िट करें	चौड़ाई में फ़िट करें	Postposition differs.
+Fit Page	पृष्ठ फ़िट करें	पृष्ठ में फ़िट करें	Postposition differs.
+Single Page	एक पृष्ठ	एकल पृष्ठ	Apple uses एक; Microsoft uses एकल.
+Two Pages	दो पृष्ठ		
+Page Grid	पृष्ठ ग्रिड		
+Go to Page…	पृष्ठ पर जाएँ…		
+Back	पीछे	वापस	Apple पीछे; Microsoft वापस.
+Forward	आगे		
+Sidebar	साइडबार		
+Thumbnails	थंबनेल		
+Pages	पृष्ठ		
+Outline	रूपरेखा		
+Bookmark	बुकमार्क		
+Add Bookmark	बुकमार्क जोड़ें		
+Table of Contents	विषय-सूची		
+Markup	मार्कअप		
+Annotation	एनोटेशन		
+Highlight	हाइलाइट	हाइलाइट करें	Apple tool noun; Microsoft verb.
+Underline	रेखांकित करें		
+Strike-through	स्ट्राइक-थ्रू	स्ट्राइकथ्रू	Hyphenation differs.
+Note	नोट		
+Ink	इंक		
+Rectangle	आयत		
+Arrow	तीर		
+Redact	रिडैक्ट करें		Transliterated; avoid संपादन, which means editing.
+Redaction	रिडैक्शन		Transliterated; avoid संपादन.
+Crop	क्रॉप करें		
+Rotate Left	बाएँ घुमाएँ		
+Rotate Right	दाएँ घुमाएँ		
+Insert Blank Page	खाली पृष्ठ डालें		
+Insert from File…	फ़ाइल से डालें…		
+Extract Pages…	पृष्ठ निकालें…		
+Delete Pages	पृष्ठ हटाएँ		
+Duplicate	डुप्लिकेट करें		
+Page Size	पृष्ठ आकार		
+Letter (paper)	लेटर		Paper size; often left as Letter in print UI.
+Legal (paper)	लीगल		Paper size; often left as Legal in print UI.
+Sign	हस्ताक्षर करें		
+Signature	हस्ताक्षर		
+Stamp	स्टांप		
+Watermark	वॉटरमार्क		
+Bates numbering	बेट्स नंबरिंग		Legal feature; transliterated.
+Number Pages	पृष्ठ संख्या डालें	पृष्ठ संख्याएँ डालें	Singular vs plural.
+Reduce File Size	फ़ाइल का आकार घटाएँ	फ़ाइल का आकार कम करें	Verb choice differs.
+Encrypt	एन्क्रिप्ट करें		
+Password	पासवर्ड		
+Properties	गुणधर्म	गुण	Apple गुणधर्म; Microsoft गुण.
+Title	शीर्षक		
+Author	लेखक		
+Subject	विषय		
+Keywords	कीवर्ड		
+Producer	निर्माता		
+Created	बनाया गया		
+Modified	संशोधित		
+Tab	टैब		
+Toolbar	टूलबार		
+Customize Toolbar…	टूलबार कस्टमाइज़ करें…	टूलबार अनुकूलित करें…	Microsoft uses अनुकूलित.
+Show in Finder	Finder में दिखाएँ		Mac-only; Windows equivalent is Show in Explorer.
+Show in Explorer	—	फ़ाइल एक्सप्लोरर में दिखाएँ	Windows-only; macOS equivalent is Show in Finder.
+Recent	हाल ही के		
+Edited	संपादित		
+Untitled	बिना शीर्षक	शीर्षकहीन	Apple बिना शीर्षक; Microsoft शीर्षकहीन.
+Minimize	मिनिमाइज़ करें	छोटा करें	Microsoft uses the native verb.
+Zoom (window)	ज़ूम	बड़ा करें	Mac zoom toggles; Windows equivalent is maximize.
+Bring All to Front	सभी को सामने लाएँ		macOS-only.
+Services	सेवाएँ		macOS app-menu item.
+Hide Others	अन्य छिपाएँ		macOS-only.
+Show All	सभी दिखाएँ		macOS-only.
+Quit	बाहर निकलें		Windows often uses Exit/बाहर निकलें.
+About	के बारे में		About [App] = [App] के बारे में.
+Start Dictation…	डिक्टेशन शुरू करें…		
+Emoji & Symbols	इमोजी और प्रतीक		
+Learn Spelling	वर्तनी सीखें		
+Open Link	लिंक खोलें		
+Copy Link	लिंक कॉपी करें		
+Cancel	रद्द करें		
+Done	हो गया		
+Apply	लागू करें		
+OK	ठीक है		Some Apple builds may leave OK.
+Don't Save	सहेजें नहीं		Negative polite imperative.
+Restore	पुनर्स्थापित करें		
+Discard	खारिज करें	छोड़ें	Microsoft uses छोड़ें for discard changes.
+Debug logs	डीबग लॉग		
+Log file	लॉग फ़ाइल		
+Language	भाषा		
+System Default	सिस्टम डिफ़ॉल्ट		
+Preview (noun)	पूर्वावलोकन		App name Preview stays Preview; noun is पूर्वावलोकन.
+Comments and Markups	टिप्पणियाँ और मार्कअप		
+Print as Image	छवि के रूप में प्रिंट करें		
+Ctrl key	Control कुंजी	Ctrl कुंजी	Mac keycap is Control.
+Alt key	Option कुंजी	Alt कुंजी	Mac key is Option; Windows Alt.

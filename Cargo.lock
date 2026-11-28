@@ -1255,6 +1255,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
+name = "fluent-syntax"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
+dependencies = [
+ "memchr",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3507,6 +3517,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "reader-core",
+ "reader-i18n",
  "reader-log",
  "reader-ops",
  "reader-render-gpu",
@@ -3521,6 +3532,15 @@ dependencies = [
  "wayland-protocols",
  "windows-sys 0.61.2",
  "zbus",
+]
+
+[[package]]
+name = "reader-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-syntax",
+ "objc2-foundation 0.3.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

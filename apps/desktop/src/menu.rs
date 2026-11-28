@@ -11,12 +11,14 @@ use crate::shortcuts::{Keys, all, per};
 use crate::tab::Fit;
 use rune::{Icon, MenuItem, PopupItem, PopupMenu, Tx};
 use rune_theme_opencode::icons as ic;
+use reader_i18n::{Msg, msg, t};
 use std::sync::OnceLock;
 
 /// One command, or a separator (no action), in one of the menus.
 pub struct Entry {
     menu: &'static str,
-    title: &'static str,
+    /// Its words: in the current language, and in English for its id.
+    title: Msg,
     /// Its name in Settings and the saved shortcuts: the tool id, else the title as a slug.
     id: &'static str,
     /// Its default chords on macOS, Windows and Linux (`shortcuts.rs`; docs/design.md).
@@ -35,19 +37,32 @@ pub struct Entry {
 }
 
 
+/// What a menu is called in the current language. The ids stay English: the macOS menu bar
+/// takes these names through Rune's labels (`Label::Menu`), the ≡ menu from here.
+pub fn menu_name(id: &str) -> &'static str {
+    match id {
+        "File" => t::menu_file(),
+        "Edit" => t::menu_edit(),
+        "View" => t::menu_view(),
+        "Bookmarks" => t::menu_bookmarks(),
+        "Window" => t::menu_window(),
+        _ => "",
+    }
+}
+
 /// The menus in the order the pop-up shows them.
 const MENUS: [&str; 5] = ["File", "Edit", "View", "Bookmarks", "Window"];
 
-fn item(menu: &'static str, title: &'static str, keys: Keys, action: fn(&mut App, &mut Tx)) -> Entry {
+fn item(menu: &'static str, title: Msg, keys: Keys, action: fn(&mut App, &mut Tx)) -> Entry {
     Entry { keys, ..plain(menu, title, action) }
 }
 
-fn plain(menu: &'static str, title: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
+fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Entry {
     Entry { menu, title, id: "", keys: Keys::NONE, action: Some(action), after_standard: false, popup_only: false, app_menu: false, tool: None, enabled: None }
 }
 
 fn separator(menu: &'static str) -> Entry {
-    Entry { action: None, ..plain(menu, "", |_, _| {}) }
+    Entry { action: None, ..plain(menu, Msg::EMPTY, |_, _| {}) }
 }
 
 fn has_document(s: &App) -> bool {
@@ -64,11 +79,11 @@ impl Entry {
         Self { enabled: Some(f), ..self }
     }
     pub fn title(&self) -> &'static str {
-        self.title
+        self.title.text()
     }
     /// The title as a tooltip says it, without the menu's ellipsis.
     pub fn name(&self) -> &'static str {
-        self.title.trim_end_matches('…')
+        self.title().trim_end_matches('…')
     }
     pub fn id(&self) -> &'static str {
         self.id
@@ -122,7 +137,7 @@ pub fn entries() -> &'static [Entry] {
         for e in all.iter_mut().filter(|e| e.action.is_some()) {
             e.id = match e.tool {
                 Some((id, _)) => id,
-                None => Box::leak(slug(e.title).into_boxed_str()),
+                None => Box::leak(slug(e.title.english()).into_boxed_str()),
             };
         }
         all
@@ -137,97 +152,97 @@ fn slug(title: &str) -> String {
 
 fn table() -> Vec<Entry> {
     vec![
-        item("File", "Open…", all("mod+o"), |_, tx| crate::keys::open_dialog(tx)),
-        item("File", "Close Tab", all("mod+w"), |s, _| {
+        item("File", msg::OPEN, all("mod+o"), |_, tx| crate::keys::open_dialog(tx)),
+        item("File", msg::CLOSE_TAB, all("mod+w"), |s, _| {
             let i = s.active;
             s.close_tab(i);
         }),
         separator("File"),
-        item("File", "Save", all("mod+s"), crate::edit::save_command),
-        item("File", "Save As…", all("mod+shift+s"), crate::edit::save_as_dialog),
+        item("File", msg::SAVE, all("mod+s"), crate::edit::save_command),
+        item("File", msg::SAVE_AS, all("mod+shift+s"), crate::edit::save_as_dialog),
         separator("File"),
-        plain("File", "Reduce File Size…", |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &ic::COLLAPSE),
-        plain("File", "Encrypt…", |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
+        plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &ic::COLLAPSE),
+        plain("File", msg::ENCRYPT, |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
         separator("File"),
-        plain("File", "Properties…", |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
+        plain("File", msg::PROPERTIES, |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
         separator("File"),
-        plain("File", "Save as PDF…", crate::print::save_as_pdf),
-        item("File", "Print…", all("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
+        plain("File", msg::SAVE_AS_PDF, crate::print::save_as_pdf),
+        item("File", msg::PRINT, all("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
         separator("File").popup_only(),
-        item("File", "Settings…", all("mod+comma"), crate::settings::open).app_menu(),
+        item("File", msg::SETTINGS_MENU, all("mod+comma"), crate::settings::open).app_menu(),
         separator("File").app_menu(),
         // macOS: the app menu's own ⌘Q; Windows: Alt+F4, the window's.
-        item("File", if cfg!(target_os = "windows") { "Exit" } else { "Quit" }, per("", "", "ctrl+q"), |_, tx| tx.quit()).popup_only(),
-        item("Edit", "Undo", all("mod+z"), |s, _| crate::edit::undo(s)).popup_only(),
-        item("Edit", "Redo", per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only(),
+        item("File", if cfg!(target_os = "windows") { msg::EXIT } else { msg::QUIT }, per("", "", "ctrl+q"), |_, tx| tx.quit()).popup_only(),
+        item("Edit", msg::UNDO, all("mod+z"), |s, _| crate::edit::undo(s)).popup_only(),
+        item("Edit", msg::REDO, per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only(),
         separator("Edit").popup_only(),
-        item("Edit", "Copy", all("mod+c"), |s, _| s.copy()).popup_only(),
-        item("Edit", "Select All", all("mod+a"), |s, _| s.select_all()).popup_only(),
+        item("Edit", msg::COPY, all("mod+c"), |s, _| s.copy()).popup_only(),
+        item("Edit", msg::SELECT_ALL, all("mod+a"), |s, _| s.select_all()).popup_only(),
         separator("Edit").after_standard(),
-        item("Edit", "Rotate Left", per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
-        item("Edit", "Rotate Right", per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
-        plain("Edit", "Duplicate Pages", |s, _| crate::edit::duplicate(s)).after_standard(),
-        plain("Edit", "Delete Pages", |s, _| crate::edit::delete(s)).after_standard(),
-        plain("Edit", "Insert Blank Page", |s, _| crate::edit::insert_blank(s)).after_standard(),
-        plain("Edit", "Insert from File…", crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
-        plain("Edit", "Extract Pages…", crate::edit::extract_dialog).after_standard().tool("extract", &ic::OUTLINE_SQUARE_ARROW),
-        item("Edit", "Crop…", all("mod+k"), crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
-        plain("Edit", "Page Size…", crate::edit::crop::open_size).after_standard(),
+        item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
+        item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
+        plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard(),
+        plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard(),
+        plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard(),
+        plain("Edit", msg::INSERT_FROM_FILE, crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
+        plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &ic::OUTLINE_SQUARE_ARROW),
+        item("Edit", msg::CROP, all("mod+k"), crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
+        plain("Edit", msg::PAGE_SIZE, crate::edit::crop::open_size).after_standard(),
         separator("Edit").after_standard(),
-        plain("Edit", "Sign…", |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
-        plain("Edit", "Stamp…", |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &ic::OUTLINE_TEXT),
-        plain("Edit", "Number Pages…", |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &ic::BULLET_LIST),
-        plain("Edit", "Add Image…", crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
+        plain("Edit", msg::SIGN, |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
+        plain("Edit", msg::STAMP, |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &ic::OUTLINE_TEXT),
+        plain("Edit", msg::NUMBER_PAGES, |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &ic::BULLET_LIST),
+        plain("Edit", msg::ADD_IMAGE, crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
         separator("Edit").after_standard(),
-        item("Edit", "Find…", all("mod+f"), crate::keys::open_search).after_standard(),
-        item("Edit", "Find Next", per("mod+g", "f3", "ctrl+g"), |s, _| s.next_hit(true)).after_standard(),
-        item("Edit", "Find Previous", per("mod+shift+g", "shift+f3", "ctrl+shift+g"), |s, _| s.next_hit(false)).after_standard(),
-        item("View", "Zoom In", all("mod+plus"), |s, _| s.zoom_step(true)),
-        item("View", "Zoom Out", all("mod+minus"), |s, _| s.zoom_step(false)),
+        item("Edit", msg::FIND_MENU, all("mod+f"), crate::keys::open_search).after_standard(),
+        item("Edit", msg::FIND_NEXT, per("mod+g", "f3", "ctrl+g"), |s, _| s.next_hit(true)).after_standard(),
+        item("Edit", msg::FIND_PREVIOUS, per("mod+shift+g", "shift+f3", "ctrl+shift+g"), |s, _| s.next_hit(false)).after_standard(),
+        item("View", msg::ZOOM_IN, all("mod+plus"), |s, _| s.zoom_step(true)),
+        item("View", msg::ZOOM_OUT, all("mod+minus"), |s, _| s.zoom_step(false)),
         separator("View"),
-        item("View", "Fit Width", per("mod+0", "ctrl+2", "ctrl+0"), |s, _| s.fit(Fit::Width)),
-        item("View", "Fit Page", per("mod+alt+0", "ctrl+0", "ctrl+alt+0"), |s, _| s.fit(Fit::Page)),
+        item("View", msg::FIT_WIDTH, per("mod+0", "ctrl+2", "ctrl+0"), |s, _| s.fit(Fit::Width)),
+        item("View", msg::FIT_PAGE, per("mod+alt+0", "ctrl+0", "ctrl+alt+0"), |s, _| s.fit(Fit::Page)),
         separator("View"),
-        item("View", "Single Page", per("ctrl+cmd+1", "ctrl+6", "ctrl+shift+1"), |s, _| crate::arrange::set(s, 1)).tool("single-page", &crate::arrange::SINGLE),
-        item("View", "Two Pages", per("ctrl+cmd+2", "ctrl+7", "ctrl+shift+2"), |s, _| crate::arrange::set(s, 2)).tool("two-pages", &crate::arrange::TWO),
-        item("View", "Page Grid", per("ctrl+cmd+3", "ctrl+8", "ctrl+shift+3"), |s, _| crate::arrange::set(s, crate::arrange::per_row(s).max(4))).tool("page-grid", &crate::arrange::GRID),
-        plain("View", "Cover Page Alone", |s, _| crate::arrange::toggle_cover(s)).tool("cover-page", &crate::arrange::COVER),
-        plain("View", "Right to Left", |s, _| crate::arrange::toggle_r2l(s)).tool("right-to-left", &crate::arrange::R2L),
+        item("View", msg::SINGLE_PAGE, per("ctrl+cmd+1", "ctrl+6", "ctrl+shift+1"), |s, _| crate::arrange::set(s, 1)).tool("single-page", &crate::arrange::SINGLE),
+        item("View", msg::TWO_PAGES, per("ctrl+cmd+2", "ctrl+7", "ctrl+shift+2"), |s, _| crate::arrange::set(s, 2)).tool("two-pages", &crate::arrange::TWO),
+        item("View", msg::PAGE_GRID, per("ctrl+cmd+3", "ctrl+8", "ctrl+shift+3"), |s, _| crate::arrange::set(s, crate::arrange::per_row(s).max(4))).tool("page-grid", &crate::arrange::GRID),
+        plain("View", msg::COVER_PAGE_ALONE, |s, _| crate::arrange::toggle_cover(s)).tool("cover-page", &crate::arrange::COVER),
+        plain("View", msg::RIGHT_TO_LEFT, |s, _| crate::arrange::toggle_r2l(s)).tool("right-to-left", &crate::arrange::R2L),
         separator("View"),
-        item("View", "Go to Page…", per("mod+alt+g", "ctrl+shift+n", "ctrl+l"), crate::keys::open_goto),
-        item("View", "Back", per("mod+bracketleft", "alt+left", "alt+left"), |s, _| crate::nav::back(s)).tool("back", &ic::ARROW_LEFT).when(crate::nav::can_back),
-        item("View", "Forward", per("mod+bracketright", "alt+right", "alt+right"), |s, _| crate::nav::forward(s)).tool("forward", &ic::ARROW_RIGHT).when(crate::nav::can_forward),
-        item("View", "Toggle Sidebar", per("mod+alt+1", "f4", "f9"), |s, _| crate::edit::toggle_sidebar(s)),
-        item("View", "Pages", per("mod+alt+2", "", "ctrl+alt+2"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
-        item("View", "Outline", per("mod+alt+3", "f12", "ctrl+alt+3"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
-        item("View", "Markup", per("mod+shift+a", "ctrl+shift+a", "f6"), |s, _| crate::edit::markup::toggle(s)),
-        item("View", "Tools", per("mod+alt+t", "f8", "f8"), |s, _| crate::tools::toggle(s)),
-        plain("View", "Customize Toolbar…", |s, _| crate::tools::customize(s)),
-        item("Bookmarks", "Add Bookmark", all("mod+d"), |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
-        plain("Bookmarks", "Rename Bookmark", |s, _| {
+        item("View", msg::GO_TO_PAGE, per("mod+alt+g", "ctrl+shift+n", "ctrl+l"), crate::keys::open_goto),
+        item("View", msg::BACK, per("mod+bracketleft", "alt+left", "alt+left"), |s, _| crate::nav::back(s)).tool("back", &ic::ARROW_LEFT).when(crate::nav::can_back),
+        item("View", msg::FORWARD, per("mod+bracketright", "alt+right", "alt+right"), |s, _| crate::nav::forward(s)).tool("forward", &ic::ARROW_RIGHT).when(crate::nav::can_forward),
+        item("View", msg::TOGGLE_SIDEBAR, per("mod+alt+1", "f4", "f9"), |s, _| crate::edit::toggle_sidebar(s)),
+        item("View", msg::PAGES, per("mod+alt+2", "", "ctrl+alt+2"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
+        item("View", msg::OUTLINE, per("mod+alt+3", "f12", "ctrl+alt+3"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
+        item("View", msg::MARKUP, per("mod+shift+a", "ctrl+shift+a", "f6"), |s, _| crate::edit::markup::toggle(s)),
+        item("View", msg::TOOLS, per("mod+alt+t", "f8", "f8"), |s, _| crate::tools::toggle(s)),
+        plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)),
+        item("Bookmarks", msg::ADD_BOOKMARK, all("mod+d"), |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
+        plain("Bookmarks", msg::RENAME_BOOKMARK, |s, _| {
             if let Some(i) = bookmarks::target(s) {
                 bookmarks::rename(s, i);
             }
         })
         .when(bookmarks::has_bookmark),
-        plain("Bookmarks", "Delete Bookmark", |s, _| bookmarks::delete(s)).when(bookmarks::has_bookmark),
-        plain("Bookmarks", "Set Bookmark to Current View", |s, _| bookmarks::retarget(s)).when(bookmarks::has_bookmark),
+        plain("Bookmarks", msg::DELETE_BOOKMARK, |s, _| bookmarks::delete(s)).when(bookmarks::has_bookmark),
+        plain("Bookmarks", msg::SET_BOOKMARK_TO_CURRENT_VIEW, |s, _| bookmarks::retarget(s)).when(bookmarks::has_bookmark),
         separator("Bookmarks"),
-        plain("Bookmarks", "Indent Bookmark", |s, _| bookmarks::indent(s)).when(bookmarks::has_bookmark),
-        plain("Bookmarks", "Outdent Bookmark", |s, _| bookmarks::outdent(s)).when(bookmarks::has_bookmark),
+        plain("Bookmarks", msg::INDENT_BOOKMARK, |s, _| bookmarks::indent(s)).when(bookmarks::has_bookmark),
+        plain("Bookmarks", msg::OUTDENT_BOOKMARK, |s, _| bookmarks::outdent(s)).when(bookmarks::has_bookmark),
         separator("Bookmarks"),
-        plain("Bookmarks", "Expand All", |s, _| crate::outline::set_all(s, true)).when(crate::outline::has_folds),
-        plain("Bookmarks", "Collapse All", |s, _| crate::outline::set_all(s, false)).when(crate::outline::has_folds),
-        plain("Bookmarks", "Filter Outline", crate::outline::filter_open).when(|s| s.tab().is_some_and(|t| t.doc.is_some())),
+        plain("Bookmarks", msg::EXPAND_ALL, |s, _| crate::outline::set_all(s, true)).when(crate::outline::has_folds),
+        plain("Bookmarks", msg::COLLAPSE_ALL, |s, _| crate::outline::set_all(s, false)).when(crate::outline::has_folds),
+        plain("Bookmarks", msg::FILTER_OUTLINE, crate::outline::filter_open).when(|s| s.tab().is_some_and(|t| t.doc.is_some())),
         separator("Bookmarks"),
-        plain("Bookmarks", "Generate Outline", |s, _| bookmarks::generate(s)).tool("outline-generate", &ic::OUTLINE_LIST_CHANGELOG),
-        plain("Bookmarks", "Generate Outline from Contents", |s, _| bookmarks::generate_from(s, reader_core::outline::GenerateFrom::Toc)),
-        plain("Bookmarks", "Generate Outline from Headings", |s, _| bookmarks::generate_from(s, reader_core::outline::GenerateFrom::Headings)),
-        plain("Bookmarks", "Use Generated Outline", |s, _| bookmarks::accept(s)).when(|s| bookmarks::preview(s).is_some()),
-        plain("Bookmarks", "Discard Generated Outline", |s, _| bookmarks::dismiss(s)).when(|s| bookmarks::preview(s).is_some()),
+        plain("Bookmarks", msg::GENERATE_OUTLINE, |s, _| bookmarks::generate(s)).tool("outline-generate", &ic::OUTLINE_LIST_CHANGELOG),
+        plain("Bookmarks", msg::GENERATE_OUTLINE_FROM_CONTENTS, |s, _| bookmarks::generate_from(s, reader_core::outline::GenerateFrom::Toc)),
+        plain("Bookmarks", msg::GENERATE_OUTLINE_FROM_HEADINGS, |s, _| bookmarks::generate_from(s, reader_core::outline::GenerateFrom::Headings)),
+        plain("Bookmarks", msg::USE_GENERATED_OUTLINE, |s, _| bookmarks::accept(s)).when(|s| bookmarks::preview(s).is_some()),
+        plain("Bookmarks", msg::DISCARD_GENERATED_OUTLINE, |s, _| bookmarks::dismiss(s)).when(|s| bookmarks::preview(s).is_some()),
         separator("Window"),
-        item("Window", "Show Next Tab", all("ctrl+tab"), |s, _| step_tab(s, 1)),
-        item("Window", "Show Previous Tab", all("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
+        item("Window", msg::SHOW_NEXT_TAB, all("ctrl+tab"), |s, _| step_tab(s, 1)),
+        item("Window", msg::SHOW_PREVIOUS_TAB, all("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
     ]
 }
 
@@ -257,8 +272,8 @@ pub fn items() -> Vec<MenuItem<App>> {
         .filter(|e| !e.popup_only)
         .map(|e| {
             let mut m = match (e.action, e.app_menu) {
-                (Some(action), true) => MenuItem::new(e.title, action).keys_first(),
-                (Some(action), false) => MenuItem::new(e.title, action).menu(e.menu).keys_first(),
+                (Some(action), true) => MenuItem::new(e.title(), action).keys_first(),
+                (Some(action), false) => MenuItem::new(e.title(), action).menu(e.menu).keys_first(),
                 (None, true) => MenuItem::separator(),
                 (None, false) => MenuItem::separator().menu(e.menu),
             };
@@ -281,14 +296,14 @@ pub fn popup(s: &App) -> PopupMenu {
         let sub = all.iter().enumerate().filter(|(_, e)| e.menu == *name && !(e.app_menu && e.action.is_none())).fold(PopupMenu::new(), |sub, (i, e)| match e.action {
             None => sub.separator(),
             Some(_) => {
-                let item = PopupItem::new(i.to_string(), e.title).enabled(e.is_enabled(s));
+                let item = PopupItem::new(i.to_string(), e.title()).enabled(e.is_enabled(s));
                 sub.item(match crate::shortcuts::of(e.id) {
                     Some(sc) => item.key_equivalent(sc),
                     None => item,
                 })
             }
         });
-        menu.submenu(*name, sub)
+        menu.submenu(menu_name(name), sub)
     })
 }
 

@@ -1,0 +1,110 @@
+Convenzioni	Menu in sentence case (solo iniziale maiuscola; nomi propri e acronimi invariati); comandi all'imperativo (Apri, Salva) o all'infinito nelle etichette descrittive; ellissi U+2026 attaccata senza spazio; virgolette “ ” in Apple e « » nei testi lunghi; UI consumer con “tu”, “Lei” solo in documentazione formale/enterprise.		
+English	Apple	Microsoft (if different)	Note
+Open…	Apri…		Apri… con ellissi U+2026.
+Close Tab	Chiudi scheda		In macOS “scheda” è il tab di interfaccia.
+Save	Salva		
+Save As…	Salva con nome…		Apple non usa “Salva come”.
+Print…	Stampa…		
+Settings…	Impostazioni…		Prima di macOS Ventura: “Preferenze…”; Windows: “Impostazioni…”.
+Undo	Annulla		
+Redo	Ripeti		
+Cut	Taglia		
+Copy	Copia		
+Paste	Incolla		
+Select All	Seleziona tutto		
+Find…	Trova…		
+Find Next	Trova successivo		Senza ellissi.
+Find Previous	Trova precedente		Senza ellissi.
+Zoom In	Zoom avanti		In alcune app Windows: “Ingrandisci”.
+Zoom Out	Zoom indietro		In alcune app Windows: “Riduci”.
+Fit Width	Adatta alla larghezza		
+Fit Page	Adatta alla pagina		
+Single Page	Pagina singola		
+Two Pages	Due pagine		
+Page Grid	Griglia di pagine	Griglia pagine	Apple Preview: “Griglia di pagine”.
+Go to Page…	Vai alla pagina…	Vai a pagina…	
+Back	Indietro		
+Forward	Avanti		
+Sidebar	Barra laterale		Windows Explorer: “Riquadro di spostamento”.
+Thumbnails	Miniature		
+Pages	Pagine		
+Outline	Indice	Struttura	Nei PDF Microsoft spesso “Indice”.
+Bookmark	Segnalibro		
+Add Bookmark	Aggiungi segnalibro		
+Table of Contents	Indice	Sommario	Apple usa “Indice” anche per l’outline.
+Markup	Annota	Annotazioni	Apple: funzione “Markup” = “Annota”; sostantivo “annotazioni”.
+Annotation	Annotazione		
+Highlight	Evidenzia		Noun: evidenziazione.
+Underline	Sottolinea		Noun: sottolineatura.
+Strike-through	Barrato		In Preview il comando può essere “Barra”.
+Note	Nota		
+Ink	Inchiostro		
+Rectangle	Rettangolo		
+Arrow	Freccia		
+Redact	Oscura	Redigi	“Redaction” = oscuramento / redazione.
+Redaction	Oscuramento	Redazione	
+Crop	Ritaglia		
+Rotate Left	Ruota a sinistra		
+Rotate Right	Ruota a destra		
+Insert Blank Page	Inserisci pagina vuota		
+Insert from File…	Inserisci da file…		
+Extract Pages…	Estrai pagine…		
+Delete Pages	Elimina pagine		In alcune app: “Rimuovi pagine”.
+Duplicate	Duplica		
+Page Size	Dimensione pagina	Dimensioni pagina	Microsoft usa il plurale.
+Letter (paper)	Letter		Formato US Letter; talvolta “Lettera”.
+Legal (paper)	Legal		Formato US Legal.
+Sign	Firma		Verbo/nome coincide; “Firma” anche sostantivo.
+Signature	Firma		
+Stamp	Timbro		
+Watermark	Filigrana		
+Bates numbering	Numerazione Bates		
+Number Pages	Numera pagine		Noun: numerazione pagine.
+Reduce File Size	Riduci dimensione file…	Riduci dimensioni file	
+Encrypt	Crittografa		In alcune app: “Proteggi con password”.
+Password	Password		
+Properties	Proprietà		
+Title	Titolo		
+Author	Autore		
+Subject	Oggetto		“Soggetto” è meno comune.
+Keywords	Parole chiave		
+Producer	Produttore		
+Created	Creato		Etichetta completa: “Data creazione”.
+Modified	Modificato		Etichetta completa: “Data modifica”.
+Tab	Scheda		Tasto: “Tabulatore”.
+Toolbar	Barra degli strumenti		
+Customize Toolbar…	Personalizza barra degli strumenti…		
+Show in Finder	Mostra nel Finder	—	Windows equivalente: “Mostra in Esplora file”.
+Show in Explorer	—	Mostra in Esplora file	macOS equivalente: “Mostra nel Finder”.
+Recent	Recenti		
+Edited	Modificato		Come raccolta: “Modificati”.
+Untitled	Senza titolo		
+Minimize	Riduci	Riduci a icona	
+Zoom (window)	Zoom	Ingrandisci	Apple mantiene “Zoom”; Windows usa “Ingrandisci/Massimizza”.
+Bring All to Front	Porta tutto in primo piano	—	
+Services	Servizi	—	
+Hide Others	Nascondi altri	—	
+Show All	Mostra tutto	—	
+Quit	Esci		Menu app: “Esci da Anteprima”.
+About	Informazioni su		Menu app: “Informazioni su Anteprima”.
+Start Dictation…	Avvia dettatura…	Digita con la voce	Windows 11 usa “Digita con la voce”.
+Emoji & Symbols	Emoji e simboli		
+Learn Spelling	Impara ortografia	Aggiungi al dizionario	
+Open Link	Apri link	Apri collegamento	Apple preferisce “link”; Microsoft “collegamento”.
+Copy Link	Copia link	Copia collegamento	
+Cancel	Annulla		Conflitto contestuale con Undo = Annulla.
+Done	Fine	Fatto	
+Apply	Applica		
+OK	OK		
+Don't Save	Non salvare		
+Restore	Ripristina		
+Discard	Ignora		In alcune app: “Scarta”.
+Debug logs	Log di debug		
+Log file	File di log		
+Language	Lingua		
+System Default	Predefinito di sistema		
+Preview (noun)	Anteprima		App macOS: “Anteprima”.
+Comments and Markups	Commenti e annotazioni	Commenti e revisioni	Microsoft Word; nei PDF spesso “Commenti e annotazioni”.
+Print as Image	Stampa come immagine		
+Ctrl key	Tasto Control	Tasto CTRL	macOS: “Control” non “Ctrl”; Windows: “CTRL”.
+Alt key	Tasto Opzione	Tasto ALT	macOS: Option/Alt = “Opzione”.

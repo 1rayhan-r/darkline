@@ -764,4 +764,156 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and
 schemas stay generic.
 
-[showing lines 60-704 of 704; full output saved to /home/exedev/.local/share/opencode/shell/7193c13ecd71c2ac2a1c60ed2832f577cddaa9cc/sh_21f11c056001RcR7wcUtjPiLB7.out]
+## Languages: the interface in 15 languages, compiled in
+
+**What:** `crates/i18n` (`reader-i18n`), a crate with no UI dependency, so the desktop app and
+the iOS and Android apps share it (it builds for both). The interface's words live in
+`crates/i18n/locales/<tag>.ftl`, one Fluent file per language; `en.ftl` is the source.
+`build.rs` compiles them with `fluent-syntax` (a build dependency only) into static tables.
+Nothing is parsed, hashed or allocated at launch.
+
+- **A message is a function**: `t::save_changes(name)`, `t::open()`, one per message of
+  `en.ftl`, named after its id (`save-changes` → `save_changes`), with its variables as
+  parameters in the order the English first uses them (`Page { $page } of { $count }` is
+  `page_of(page, count)`). A message that isn't in `en.ftl` fails the build.
+- **A message without variables is also a value**, `msg::GO_TO_PAGE` (a `u16`), with `text()`
+  and `english()`. Tables of words use it (the menus, colours, page positions). A menu entry's
+  id, which keys the user's changed shortcuts, stays the slug of its English (`go-to-page`) in
+  every language.
+- **Lookup is one slice.** Each language is one text blob plus the end offset of each message;
+  a lookup is `&TEXT[ends[i-1]..ends[i]]`, returning `&'static str`. A message with variables
+  fills them into one `String` (as the `format!` it replaces did). The current language is an
+  atomic index (`Language::set`), so switching swaps one number and the next view speaks the
+  new language.
+- **The Fluent subset**: text, `{ $variable }`, string literals, and one plural select per
+  message on CLDR's categories (`[one]`, `[few]`, `*[other]`…). Terms, functions, attributes
+  and number selectors fail the build in `en.ftl`.
+- **A translation that doesn't fit its English** shows in English, never broken. That covers a
+  missing message, a variable it lacks or adds, a select on the wrong variable, or text that
+  doesn't parse. Such a translation is listed in `MISSING` and `PROBLEMS`, with a build
+  warning and a failing test. In a right-to-left language a fallback is isolated (LRI…PDI),
+  and each variable is isolated (FSI…PDI), so an English name or path keeps its own order.
+- **Plurals**: CLDR's cardinal rules for these 15 languages, written out in `plural.rs` (seven
+  rules, 60 lines) rather than ICU4X's data.
+- **Numbers, dates and times**, kept minimal:
+  - each language's decimal separator (`decimal`) and 12/24-hour clock (`time`), from CLDR, in
+    `build.rs`'s table;
+  - dates as a translated pattern with translated short month names (`date`, `month-1…12`);
+  - sizes as `{ $size } MB` messages, so French can say Mo.
+- **The system's language** (`system_languages`):
+  - macOS and iOS: `NSLocale.preferredLanguages`, which honours System Settings' per-app
+    language;
+  - Windows: `GetUserPreferredUILanguages`;
+  - Linux: `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES` and `LANG`, as gettext reads them (and
+    `LANGUAGE` is ignored in the C locale);
+  - Android: its app passes `Locale` tags to `pick`.
+
+  `pick` takes the first preferred language we have, matching by language. Chinese chooses
+  Traditional by script or region (`zh-Hant`, `TW`, `HK`, `MO`), else Simplified; `pt`
+  takes `pt-BR`. So `zh-Hant-TW` → `zh-Hant` → the next preferred language → English.
+- **Rune's own words** (field menus, the macOS standard menus and menu names, Windows' caption
+  buttons) take ours through `rune::set_labels`, `set_locale` and `set_direction`. Menu ids
+  stay English (`Label::Menu("File")`) and are named at display.
+- **Right to left**: Rune lays a subtree out mirrored with `El::dir(Direction::Rtl)` (rows,
+  alignment, padding, anchored overlays, text direction). The window's chrome takes the
+  language's direction; the pages stay as the PDF lays them out.
+- **The CLI and logs stay English**: the CLI is a stable contract for agents and scripts, and
+  logs are read by us.
+- **Kept in step by tests**:
+  - `reader-i18n`'s tests: every language has every message, with the same variables;
+  - the desktop app's `i18n::tests::no_english_is_written_into_the_interface` fails on a
+    literal with letters passed to a call that shows words (`text`, `.help`, `.label`,
+    `Button::new`, `Dialog::new`, `PopupItem::new`, errors the app shows…).
+- **Adding a language**: a line in `build.rs`'s `KNOWN` (plural rule, direction, decimal
+  separator, clock) and its `.ftl` file. `language-name` is its name in itself, for the
+  Language setting.
+
+**Why not the others:**
+- **`rune-i18n`**: Rune's crate does the same index lookup, but from JSON catalogs, with ICU4X
+  plural, number and list data built per locale at run time. It would also make the mobile
+  apps' shared crate depend on Rune. JSON is the format the owner asked to avoid, and ICU4X's
+  data is the size we're avoiding. We still use Rune's labels and direction.
+- **Fluent at run time** (`fluent-bundle`): a parser and resolver in the program, a
+  `HashMap` lookup and allocations per message. We keep Fluent's format and its translator
+  tools (Pontoon, Weblate, Crowdin read `.ftl`) without its runtime.
+- **gettext `.po`**: the best tooling, but English strings as keys (a reworded English string
+  is a new message in every language), `msgctxt` for duplicates, and plural rules as C
+  expressions in each file's header.
+- **A minimal `key = value` format**: as readable, but plurals would need syntax of our own,
+  and no tool reads it.
+
+**The languages** (15: the 12 asked for, plus three):
+- **en, zh-Hans, es, pt-BR, fr, de, ja, ko, ru, ar, hi, it.** By the sources below, the
+  largest groups of computer and phone users who mostly don't read English, and the largest
+  app markets.
+- **zh-Hant**: Taiwan and Hong Kong. A Simplified Chinese interface isn't what they read, and
+  Apple and Microsoft ship both.
+- **id**: about 4% of internet users, the fourth-largest app download market.
+- **tr**: the seventh-largest download market.
+
+Sources (November 2026): Steam's survey (English 39%, Simplified Chinese 22–31%, Russian 9%,
+then Spanish, Portuguese-Brazil, German, Japanese, French, Korean); internet users by language
+(English 26%, Chinese 19%, Spanish 8%, Arabic 5.2%, Hindi 4.4%, Indonesian 4.3%, then
+Portuguese, Japanese, Russian, French, German); W3Techs' content languages (es, de, ja, fr, pt,
+ru, it after English); Firefox's desktop locales (de 11%, fr 8%, zh-CN 6.7%, es-ES 5%); app
+downloads by country (India, US, Brazil, Indonesia, Mexico, China, Turkey, Philippines,
+Germany, UK).
+
+All languages are in the binary.
+
+**What it costs** (2026-11-28, `main` 9597ba9 against this branch; interleaved launches of
+`attention.pdf` with `scripts/launch.sh`, medians):
+- **Binary** (dist, all 15 languages):
+  - Linux x86-64 +280,480 bytes (264 KB stripped);
+  - macOS arm64 +289,040 bytes (274 KB stripped);
+  - of that, the text tables and their ends are 242 KB of read-only data, and the code 21–22 KB.
+    Each lookup is one out-of-line call: inlining the slice at the app's ~730 call sites had cost
+    60 KB more code.
+- **Startup**, to the first page:
+  - Linux, 20 rounds: `main` 266.4 ms; English 269.5, German 273.2, Japanese 269.1, Arabic 271.0.
+    Again with 30 rounds: `main` 259.5 ms, English 253.2. No difference beyond the run-to-run
+    spread. Working out the language takes 0.04 ms.
+  - macOS (M5, load 7–11), 20 rounds: `main` 73.6 ms encoded (89.7 presented); English 73.6
+    (88.5); Japanese 74.8 (89.7). The system's languages are asked for on a thread beside the
+    launch: macOS's first `NSLocale.preferredLanguages` takes 2–3 ms, which on the main thread
+    put the first page 2–4 ms later.
+  - Building the first view: 0.2 ms, unchanged.
+- **Frames** (M5, a real window replaying the tools row, markup, zoom, a fling and Settings, 5
+  rounds of about 370 frames each), frame CPU (update + encode):
+  - `main` p50 0.39 ms, p95 2.24, p99 6.17;
+  - English 0.39, 2.26, 5.78;
+  - Japanese 0.38, 2.44, 6.29.
+  - The first time a lot of CJK text shows, one frame pays for the system's fallback font: Settings
+    opened first takes 35–47 ms in Japanese (10 ms in English), opened again 4.6 ms
+    (`docs/rune-gaps.md` 7).
+- **Memory** (Linux, resident 4 s after opening the paper, 6 rounds): `main` 248.5 MB; English
+  250.5, Japanese 246.8. Lowest runs 246.2, 246.4 and 246.5. Nothing measurable: the tables are
+  read-only data, and only the pages read are touched.
+
+**How the translations were made** (DeepSeek, `deepseek-flash` at high effort), per language:
+- **A glossary** of about 110 PDF and app terms (`crates/i18n/glossary/<tag>.tsv`), as Apple's
+  localisation writes them, with Microsoft's where it differs, and the platform's conventions
+  (ellipsis, capitalisation, quotation marks, register). Where the two differ, Apple's term is
+  used.
+- **The messages in 7 chunks**, each message with its comment from `en.ftl`: where it shows,
+  its role, its length budget and its variables. Then the build's own checks: anything they
+  refuse is asked for again, with the reason.
+- **A critic's pass**: back-translation in its head, flagging meaning drift, wrong terms, broken
+  variables or plurals, grammar and length, each with a fixed message.
+  - 7–17 findings per language, 187 in all, applied.
+  - 5 fixes the build refused went back to the first translation.
+- **Later messages** (Keyboard Shortcuts, key and system names) went through the same steps with
+  the glossary and the translation's existing terms.
+- Every language has every message with its English variables (`reader-i18n`'s tests). A
+  native speaker's review is the step left (`docs/deferred.md`).
+
+**Checked in real windows**: German, Japanese, Arabic and Hindi on the M5
+(`scripts/i18n-shots-macos.sh`) and in nested GNOME (`scripts/linux-nested/i18n.sh`): the main
+window with the tools row, Settings, the Stamp dialog, the menus.
+- **Fixed along the way:**
+  - the Japanese stamp note now wraps;
+  - drawn menus are as wide as their words (German was cut short);
+  - in Arabic, chords, slider values and the zoom keep their own order (`Ctrl O`, `72 pt`,
+    `203%`).
+- **Shaping:** Arabic joins and Devanagari conjuncts shape correctly; CJK uses the system's
+  fonts.

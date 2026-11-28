@@ -14,6 +14,7 @@ mod chrome;
 mod edit;
 mod frames;
 mod gpu;
+mod i18n;
 mod keys;
 mod launch;
 mod layout;
@@ -80,13 +81,6 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
     let mut layer = Vec::new();
     layer.extend(tools::drag_el(s, k));
-    if let Some(req) = &s.popup {
-        let _ = rune_kit::Menu::from_popup_menu("popup", req, |s: &mut App, picked, tx: &mut Tx| {
-            s.popup = None;
-            tx.resolve_popup_menu(picked);
-        })
-        .build(k, &mut layer);
-    }
     edit::markup::layers(s, k, &mut layer);
     arrange::layers(s, k, &mut layer);
     edit::redact::dialog(s, k, &mut layer);
@@ -95,14 +89,28 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     settings::dialog(s, k, &mut layer);
     recovery::dialog(s, k, &mut layer);
     recovery::failed_dialog(s, k, &mut layer);
+    // Last, so a menu a dialog opens (Settings' Language) is over the dialog, not under its scrim.
+    if let Some(req) = &s.popup {
+        let _ = rune_kit::Menu::from_popup_menu("popup", req, |s: &mut App, picked, tx: &mut Tx| {
+            s.popup = None;
+            tx.resolve_popup_menu(picked);
+        })
+        // As wide as its words (rune-kit's 160 pt cuts German and Russian short), named in them.
+        .min_width(i18n::menu_width(req.menu().entries()))
+        .label(reader_i18n::t::sys_context_menu())
+        .build(k, &mut layer);
+    }
     launch::mark("app.view.built");
-    rune_kit::root(root, layer)
+    // The window lays out in the interface's language's direction (the pages keep the PDF's).
+    rune_kit::root(root, layer).dir(i18n::direction())
 }
 
 fn main() {
     reader_core::memtag::set(reader_core::memtag::Tag::Ui);
     launch::start();
     // First, so a panic anywhere after it is in the log (docs/logging.md).
+    // The interface's language is worked out beside the rest of the launch (`i18n::init` below).
+    i18n::start();
     logs::init();
     launch::mark("logs.started");
     // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
@@ -181,6 +189,8 @@ fn main() {
         });
     // The menu bar names the window's commands (`menu.rs`).
     // Elsewhere Rune has no menu bar; the titlebar's menu button opens the same commands.
+    i18n::init();
+    launch::mark("i18n.started");
     let app = if cfg!(target_os = "macos") { menu::items().into_iter().fold(app, rune::App::menu_item) } else { app };
     // To put the user's changed shortcuts in the menu bar (`menu::refresh`).
     menu::set_handle(app.handle());

@@ -1,0 +1,110 @@
+# Convenções: menus do macOS em Title Case ("Salvar Como…", "Barra de Ferramentas") e do Windows em sentence case ("Salvar como…", "Barra de ferramentas"); comandos sempre no infinitivo ("Abrir", "Apagar"), nunca no imperativo ("Abre", "Apague"); reticências no caractere único … colado à palavra, sem espaço; aspas curvas “…” na Apple e retas "…" na Microsoft; tratamento formal com "você" implícito, sem "tu" e evitando gênero quando possível; hífen em pré-visualização, palavras-chave, marca d'água; vocabulário pt-BR: arquivo (nunca "ficheiro"), senha (nunca "palavra-passe"), tela (nunca "ecrã"), criptografar (nunca "encriptar").
+English	Apple	Microsoft (if different)	Note
+Open…	Abrir…		Reticências no caractere único …, sem espaço antes. MS: "Abrir…" (idêntico).
+Close Tab	Fechar Aba	Fechar guia	Aba (Apple) vs guia (MS) para tab.
+Save	Salvar		MS: "Salvar" (idêntico).
+Save As…	Salvar Como…	Salvar como…	Só difere a caixa: Title Case na Apple, sentence case na MS.
+Print…	Imprimir…		MS: "Imprimir…" (idêntico).
+Settings…	Ajustes…	Configurações	macOS 13+ usa "Ajustes…" (antes "Preferências…"); MS "Configurações".
+Undo	Desfazer		MS: "Desfazer" (idêntico).
+Redo	Refazer		MS: "Refazer" (idêntico).
+Cut	Recortar		MS Office também "Recortar" (não "Cortar").
+Copy	Copiar		MS: "Copiar" (idêntico).
+Paste	Colar		MS: "Colar" (idêntico).
+Select All	Selecionar Tudo		MS: "Selecionar tudo" (sentence case).
+Find…	Localizar…		"Buscar" é variante popular, mas não é Apple nem MS; manter "Localizar".
+Find Next	Localizar Seguinte	Localizar Próxima	Apple usa "Seguinte"; MS concorda com "ocorrência" (Próxima).
+Find Previous	Localizar Anterior		MS: "Localizar Anterior" (idêntico).
+Zoom In	Aumentar Zoom	Ampliar	MS Fotos/Edge: "Ampliar"; "Aumentar zoom" também circula.
+Zoom Out	Diminuir Zoom	Reduzir	MS Fotos: "Reduzir".
+Fit Width	Ajustar à Largura		A crase é obrigatória (à Largura). MS: "Ajustar à largura".
+Fit Page	Ajustar à Página		MS: "Ajustar à página".
+Single Page	Página Única	Uma página	MS Word: "Uma página"; Acrobat pt-BR: "Página única".
+Two Pages	Duas Páginas	Duas páginas	Só difere a caixa.
+Page Grid	Grade de Páginas		"Grade" (não "grelha", que é pt-PT). MS: "Grade de páginas".
+Go to Page…	Ir para Página…		Menu Ir da Apple = "Ir"; MS: "Ir para página…".
+Back	Voltar		MS: "Voltar" (idêntico).
+Forward	Avançar		Não usar "Adiante" nem "Frente".
+Sidebar	Barra Lateral		Explorer chama o painel de navegação de "Painel de navegação"; para painéis de app, "Barra Lateral".
+Thumbnails	Miniaturas		MS: "Miniaturas" (idêntico).
+Pages	Páginas		MS: "Páginas" (idêntico).
+Outline	Sumário	Estrutura de Tópicos	No macOS o painel de estrutura do PDF é "Sumário" (mesma palavra de TOC); MS Word chama a vista de estrutura de "Estrutura de Tópicos". Se os dois painéis coexistirem, use "Tópicos" ou "Estrutura".
+Bookmark	Favorito	Indicador	Apple: "Favorito" (Safari/Pré-Visualização); MS Word: "Indicador", Edge: "Favorito"; Acrobat pt-BR: "Marcador".
+Add Bookmark	Adicionar Favorito	Adicionar Indicador	Manter o substantivo igual ao da linha "Bookmark".
+Table of Contents	Sumário		"Índice" é o índice remissivo (fim do livro); não usar para TOC.
+Markup	Marcação		Pré-Visualização: "Barra de Ferramentas de Marcação".
+Annotation	Anotação		MS: "Anotação" (idêntico).
+Highlight	Realce		Verbo "realçar"; Apple Books usa "Destaque" para realce de leitura.
+Underline	Sublinhar	Sublinhado	Apple usa o verbo no menu; MS usa o estado/rótulo. Substantivo: "sublinhado".
+Strike-through	Rasurado	Tachado	Apple "Rasurado"; MS Word "Tachado". Verbos: rasurar / tachar.
+Note	Nota		MS: "Nota" (idêntico).
+Ink	Tinta		"Tinta" também é tinta de impressão; para ferramenta de caneta, considerar "Caneta" ou "Desenho" (a Apple usa "Caneta").
+Rectangle	Retângulo		MS: "Retângulo" (idêntico).
+Arrow	Seta		Não usar "flecha".
+Redact	Tarjar		Sem equivalente Apple/MS; "tarjar"/"tarja" é o uso brasileiro. Alternativas: "Ocultar permanentemente", "Censurar". Evitar "Redigir" (significa escrever/editar).
+Redaction	Tarja		Ferramenta: "Tarja"; processo: "Tarjamento".
+Crop	Recortar		Mesma string de Cut ("Recortar"); o contexto desambigua (Ferramentas vs Editar). Se colidir no mesmo menu, usar "Aparar".
+Rotate Left	Girar à Esquerda		MS Fotos: "Girar à esquerda" (só a caixa difere).
+Rotate Right	Girar à Direita		MS Fotos: "Girar à direita".
+Insert Blank Page	Inserir Página em Branco		MS: "Inserir página em branco".
+Insert from File…	Inserir Página do Arquivo…		Pré-Visualização: "Editar > Inserir > Página do Arquivo…". Nunca "ficheiro".
+Extract Pages…	Extrair Páginas…		MS: "Extrair páginas…".
+Delete Pages	Apagar Páginas	Excluir Páginas	Apple usa "Apagar" para Delete; MS usa "Excluir".
+Duplicate	Duplicar		MS: "Duplicar" (idêntico).
+Page Size	Tamanho da Página		MS: "Tamanho da página".
+Letter (paper)	Carta		A4 é o padrão no Brasil; manter "Carta" e, se necessário, mostrar "Letter" entre parênteses.
+Legal (paper)	Ofício		Nunca traduzir como "Legal" (lê-se "lícito"); o nome brasileiro do formato é "Ofício".
+Sign	Assinar		MS: "Assinar" (idêntico).
+Signature	Assinatura		MS: "Assinatura" (idêntico).
+Stamp	Carimbo		Sem equivalente nativo na Apple; "Carimbo" é o termo padrão.
+Watermark	Marca d'Água	Marca d'água	Apóstrofo obrigatório; Apple capitaliza "Água", MS não. Nunca "marca de água".
+Bates numbering	Numeração Bates		Manter o nome próprio "Bates" ("Numeração de Bates" também aparece). Não traduzir como numeração de processos.
+Number Pages	Numerar Páginas		MS: "Numerar páginas".
+Reduce File Size	Reduzir Tamanho do Arquivo		Pré-Visualização usa esta string em Exportar. MS: "Reduzir tamanho do arquivo".
+Encrypt	Criptografar		Não usar "encriptar" (pt-PT/jargão). Substantivo: "criptografia".
+Password	Senha		Nunca "palavra-passe" (pt-PT). Se preciso: "Senha do documento".
+Properties	Propriedades		A Apple tende a "Informações" (Finder: "Obter Informações"); "Propriedades" é neutro e adequado para metadados de PDF.
+Title	Título		MS: "Título" (idêntico).
+Author	Autor		MS: "Autor" (idêntico).
+Subject	Assunto		MS: "Assunto" (idêntico).
+Keywords	Palavras-chave		Hífen e sem espaço; singular "palavra-chave".
+Producer	Produtor		Campo de metadados PDF (app que gerou o arquivo); não usar "Produção".
+Created	Criado	Criado em	Rótulo curto: "Criado"; se vier seguido de data, "Data de criação" (MS Explorer).
+Modified	Modificado	Modificado em	Mesma lógica: "Data de modificação" quando acompanhado de data.
+Tab	Aba	Guia	Apple "Aba"; MS "Guia" (as guias da Faixa de Opções).
+Toolbar	Barra de Ferramentas		MS: "Barra de ferramentas".
+Customize Toolbar…	Personalizar Barra de Ferramentas…		Faixa de Opções (ribbon) = "Faixa de Opções"; não usar para uma barra de ferramentas comum. MS: "Personalizar barra de ferramentas…".
+Show in Finder	Mostrar no Finder	Mostrar na Pasta	MS (Edge/Chrome): "Mostrar na pasta"; Explorer: "Abrir local do arquivo".
+Show in Explorer	—	Mostrar no Explorador de Arquivos	String só do Windows; o equivalente Apple é "Mostrar no Finder". No Windows 10+ o gerenciador de arquivos é "Explorador de Arquivos" (legado: "Windows Explorer").
+Recent	Recentes		"Recentes" como filtro; "Abrir Recentes" no menu. MS: "Arquivos recentes".
+Edited	Editado		Se significar última modificação, usar "Modificado"; "Editado" só como estado/selo.
+Untitled	Sem Título		MS: "Sem título". O macOS exibe títulos de documento novo como "Sem título".
+Minimize	Minimizar		MS: "Minimizar" (idêntico).
+Zoom (window)	Zoom	Maximizar	O menu Janela do macOS mantém "Zoom"; no Windows a ação é "Maximizar"/"Restaurar". Não confundir com "Aumentar Zoom" (ampliação).
+Bring All to Front	Trazer Tudo para a Frente		Exclusivo do macOS; sem equivalente no Windows.
+Services	Serviços		Menu exclusivo do macOS.
+Hide Others	Ocultar Outros		A Apple usa "Ocultar" para Hide; evitar "Esconder".
+Show All	Mostrar Tudo		MS: "Mostrar tudo".
+Quit	Encerrar	Sair	macOS: "Encerrar <App>" (nunca "Sair"); Windows: "Sair"/"Fechar".
+About	Sobre		"Sobre o <App>" no menu; MS: "Sobre".
+Start Dictation…	Iniciar Ditado…	Digitação por Voz	Windows (Win+H) usa "Digitação por voz"; a MS não usa "ditado".
+Emoji & Symbols	Emoji e Símbolos		Usar "e", não "&". MS: "Emoji e símbolos".
+Learn Spelling	Aprender Ortografia	Adicionar ao Dicionário	A MS adiciona ao dicionário; "Aprender Ortografia" é a formulação Apple.
+Open Link	Abrir Link		"Link" é o padrão pt-BR; "hiperligação" é pt-PT; Office prefere "hiperlink".
+Copy Link	Copiar Link		MS: "Copiar link".
+Cancel	Cancelar		MS: "Cancelar" (idêntico).
+Done	OK	Concluído	macOS usa "OK" em sheets (iOS: "Concluído"); Windows 11: "Concluído".
+Apply	Aplicar		MS: "Aplicar" (idêntico).
+OK	OK		Manter "OK" (nunca "Ok" ou "Okay").
+Don't Save	Não Salvar		MS: "Não salvar". Manter "Salvar" com a mesma caixa de Save.
+Restore	Restaurar		MS: "Restaurar" (idêntico).
+Discard	Descartar		"Descartar" para abandonar alterações; "Desfazer" é Undo.
+Debug logs	Logs de Depuração		"Depuração" é o padrão MS; "logs" costuma ficar em UI técnica. Totalmente traduzido: "Registros de depuração".
+Log file	Arquivo de Log		Nunca "ficheiro" (pt-PT). MS: "Arquivo de log".
+Language	Idioma		MS: "Idioma" (idêntico).
+System Default	Padrão do Sistema		MS: "Padrão do sistema". "Predefinição" não é usado no Windows pt-BR.
+Preview (noun)	Pré-Visualização	Visualização	O app Pré-Visualização do macOS é "Pré-Visualização"; para um modo de exibição, preferir "Visualização" para não sugerir somente leitura. MS: "Visualização" (print preview = "Visualização de Impressão").
+Comments and Markups	Comentários e Marcações		O painel da Pré-Visualização chama-se "Realces e Notas"; manter "Comentários" para comments.
+Print as Image	Imprimir como Imagem		Significa rasterizar antes de imprimir (Acrobat: opção avançada); "como imagem", não "como figura". MS: "Imprimir como imagem".
+Ctrl key	tecla Control	tecla Ctrl	Modificadores do Mac mantêm o nome em inglês (Control, Option, Command); Windows: "Ctrl"/"Alt". "tecla" minúsculo.
+Alt key	tecla Option	tecla Alt	No Mac, Alt = Option; se o app remapear teclas, escrever "tecla Option (Alt)".
