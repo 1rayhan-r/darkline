@@ -40,6 +40,9 @@ version = "2.10"
 
 [dependencies.hayro-cmap]
 version = "0.1.1"
+# Patched: the vendored hayro-cmap, whose codespace ranges cid.rs reads (upstream's workspace has
+# it by path too), so the crate builds and tests on its own.
+path = "../hayro-cmap"
 default-features = false
 
 [dependencies.hayro-syntax]
