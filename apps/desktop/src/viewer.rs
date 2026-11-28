@@ -3,10 +3,10 @@
 
 use reader_i18n::t;
 use crate::app::App;
-use crate::tab::Tab;
+use crate::tab::{Tab, View};
 use crate::tiles::Shown;
 use reader_core::{Granularity, Point, Rect, Selection, TileKey, TileKind};
-use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, PointerPress, Spring, WheelEvent, el};
+use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, PointerEvent, PointerPress, Spring, WheelEvent, el};
 use rune_kit::Kit;
 use std::sync::OnceLock;
 
@@ -55,21 +55,22 @@ fn show(e: El, s: &Shown) -> El {
     }
 }
 
-fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
-    let l = &tab.view.layout;
+/// Page `i` of `tab` as view `v` shows it; `focused`: the pane that takes markup and crop.
+fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El {
+    let l = &v.layout;
     let r = l.page_rect(i);
     let z = l.zoom;
     let grid = l.arrange.grid();
-    let mut e = k.elevate(el().key(format!("page-{i}")).absolute(r.x0, r.y0 - tab.view.origin_y).size(r.width(), r.height()).fill(Color::WHITE), &k.elevation.raised);
+    let mut e = k.elevate(el().key(format!("page-{i}")).absolute(r.x0, r.y0 - v.origin_y).size(r.width(), r.height()).fill(Color::WHITE), &k.elevation.raised);
     // Moving to a new layout: from where it was drawn, on the render thread.
-    if let Some(f) = tab.view.flip(i) {
+    if let Some(f) = v.flip(i) {
         e = e.origin(0.0, 0.0).live_offset(f.offset.smooth(crate::tab::MOVE)).live_scale(f.scale.smooth(crate::tab::MOVE)).live_opacity(f.opacity.smooth(crate::tab::MOVE));
     }
     let Some(doc) = &tab.doc else { return e };
     let id = doc.id();
     // This layout's preview, or while the page moves to it the one it had (stretched).
     let pk = crate::tiles::preview_key(l, id, i);
-    let moving = tab.view.flip(i).is_some();
+    let moving = v.flip(i).is_some();
     let preview = app.tiles.get(&pk).or_else(|| if moving { app.tiles.iter().find(|(k, _)| k.doc == id && k.page as usize == i && k.kind == TileKind::Preview).map(|(_, s)| s) } else { None });
     if let Some(s) = preview {
         e = e.child(show(el().absolute(0.0, 0.0).size(r.width(), r.height()), s));
@@ -99,7 +100,7 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
             e = e.child(place(el(), scale_rect(r, z).inflate(1.0, 1.0)).fill(color).radius(2.0));
         }
     }
-    if let Some(sel) = &tab.view.selection
+    if let Some(sel) = &v.selection
         && let Some(tp) = doc.text_page(i).ok()
         && let Some(range) = sel.page_range(i, tp.chars.len())
     {
@@ -108,7 +109,10 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
         }
     }
     if grid {
-        e = grid_marks(app, tab, i, r, k, e);
+        e = grid_marks(tab, v, i, r, k, e);
+    }
+    if !focused {
+        return e;
     }
     let e = crate::edit::markup::overlay(app, i, z, k, e);
     crate::edit::crop::overlay(app, i, z, k, e)
@@ -116,9 +120,9 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
 
 /// A grid page's number under it, and its ring: the page holding the current search hit in the
 /// accent, the current page in the focus colour (the thumbnails' look).
-fn grid_marks(app: &App, tab: &Tab, i: usize, r: Rect, k: &Kit, e: El) -> El {
+fn grid_marks(tab: &Tab, v: &View, i: usize, r: Rect, k: &Kit, e: El) -> El {
     let c = &k.c;
-    let current = tab.view.vis.current == i;
+    let current = v.vis.current == i;
     let hit = tab.search.current.is_some_and(|(p, _)| p == i);
     let label = rune::row().absolute(-6.0, r.height() + 3.0).w(r.width() + 12.0).justify_center().child(
         rune::text((i + 1).to_string()).font(k.ty.small.features(crate::chrome::TNUM)).color(if current { c.text_base } else { c.text_muted }),
@@ -127,17 +131,16 @@ fn grid_marks(app: &App, tab: &Tab, i: usize, r: Rect, k: &Kit, e: El) -> El {
     if hit || current {
         e = e.child(el().absolute(-4.0, -4.0).size(r.width() + 8.0, r.height() + 8.0).radius(4.0).border(2.0, if hit { c.bg_accent } else { c.border_focus }));
     }
-    let _ = app;
     e
 }
 
 /// Pages selected in the grid (shared with the thumbnails), behind them.
-fn grid_selection(tab: &Tab, i: usize, k: &Kit) -> Option<El> {
+fn grid_selection(tab: &Tab, v: &View, i: usize, k: &Kit) -> Option<El> {
     if !tab.edit.selected.contains(&i) {
         return None;
     }
-    let r = tab.view.layout.page_rect(i);
-    Some(el().key(format!("sel-{i}")).absolute(r.x0 - 8.0, r.y0 - tab.view.origin_y - 8.0).size(r.width() + 16.0, r.height() + crate::layout::LABEL + 12.0).radius(6.0).fill(k.c.pressed))
+    let r = v.layout.page_rect(i);
+    Some(el().key(format!("sel-{i}")).absolute(r.x0 - 8.0, r.y0 - v.origin_y - 8.0).size(r.width() + 16.0, r.height() + crate::layout::LABEL + 12.0).radius(6.0).fill(k.c.pressed))
 }
 
 fn scale_rect(r: &Rect, z: f32) -> Rect {
@@ -236,22 +239,31 @@ fn pan_drag(s: &mut App, d: &Drag, button: PointerButton, tx: &mut rune::Tx) -> 
 /// over any page, placed through live values (`Tab::place_bars`), so
 /// scrolling moves them without a rebuild. Shown while scrolling or, under the system's
 /// "always", whenever the content overflows.
-fn scroll_bars(app: &App, k: &Kit) -> Option<El> {
-    let tab = app.tab()?;
+fn scroll_bars(tab: &Tab, v: &View, k: &Kit) -> Option<El> {
     tab.doc.as_ref()?;
     let always = !rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay());
     let thumb = |i: usize| {
-        let e = el().key(if i == 0 { "bar-y" } else { "bar-x" }).absolute(0.0, 0.0).live_rect(&tab.view.bars[i]).radius(3.0).fill(k.c.text_faint.alpha(0.8)).border(1.0, k.c.bg_base.alpha(0.5));
-        if always { e } else { e.live_opacity(tab.view.bars_shown.smooth(Spring::new(0.2, 0.0))) }
+        let e = el().key(if i == 0 { "bar-y" } else { "bar-x" }).absolute(0.0, 0.0).live_rect(&v.bars[i]).radius(3.0).fill(k.c.text_faint.alpha(0.8)).border(1.0, k.c.bg_base.alpha(0.5));
+        if always { e } else { e.live_opacity(v.bars_shown.smooth(Spring::new(0.2, 0.0))) }
     };
     Some(el().key("bars").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(thumb(0)).child(thumb(1)))
 }
 
-/// The pages, with the find bar and the status pill floating over them.
+/// The pages, with the find bar and the status pill floating over them; split, two panes
+/// (split.rs).
 pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
+    if crate::split::shown(app) {
+        return crate::split::view(app, k, dark);
+    }
+    pane(app, k, dark, None)
+}
+
+/// The focused pane (`side` in a split; `None`, the only one): its pages, with the find bar
+/// and the status pill floating over them.
+pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     let mut over = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    over.extend(scroll_bars(app, k));
+    over.extend(app.tab().and_then(|t| scroll_bars(t, &t.view, k)));
     over.extend(crate::tools::grid_el(app, k));
     over.extend(crate::chrome::find_bar(app, k));
     if let Some(tab) = app.tab()
@@ -280,67 +292,103 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
     notes.extend(crate::edit::picture::pill(app));
     notes.extend(crate::nav::pill(app));
     over.extend(crate::chrome::pills(&notes, k));
-    rune::col().key("canvas").grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark).dir(rune::Direction::Ltr)).children(over)
+    if side.is_none() {
+        over.extend(crate::split::drop_tint(app, k));
+    }
+    let shown = app.tab().map(|t| (t, &t.view));
+    let key = side.map_or_else(|| "canvas".to_string(), |side| format!("pane-body-{side}"));
+    rune::col().key(key).grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark, side, shown, true).dir(rune::Direction::Ltr)).children(over)
 }
 
-fn pages(app: &App, k: &Kit, dark: bool) -> El {
+/// The other pane of a split, on `side`: its pages and scroll bars; a scroll or a pinch there
+/// moves it without focusing it, a click focuses it.
+pub fn other_pane(app: &App, k: &Kit, dark: bool, side: usize) -> El {
+    let shown = crate::split::other_view(app);
+    let bars = shown.and_then(|(t, v)| scroll_bars(t, v, k));
+    rune::col().key(format!("pane-body-{side}")).grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark, Some(side), shown, false).dir(rune::Direction::Ltr)).children(bars)
+}
+
+/// The wheel over a pane: ⌘ zooms, else it scrolls.
+fn wheel(s: &mut App, e: WheelEvent, tx: &mut rune::Tx) -> bool {
+    if e.mods.cmd {
+                s.pinch(-e.dy / 200.0, [e.x, e.y]);
+                tx.wake_after(std::time::Duration::from_millis(60));
+                tx.live_only();
+                return true;
+            }
+    // Shift turns a mouse wheel sideways (macOS has already made it dx itself); a tilt or
+    // horizontal wheel and a trackpad bring dx. A trackpad's gestures go as `Tab::wheel`
+    // has them; a mouse wheel stops at the ends.
+    let (dx, dy) = if e.mods.shift && e.dx == 0.0 { (e.dy, 0.0) } else { (e.dx, e.dy) };
+    let moved = if e.precise && !e.notch && !e.touch { s.wheel(&e, -dx, -dy) } else { s.pan(-dx, -dy) };
+    if !moved {
+        tx.live_only();
+    }
+    true
+}
+
+fn magnify(s: &mut App, e: MagnifyEvent, tx: &mut rune::Tx) -> bool {
+    s.pinch(e.delta, [e.x, e.y]);
+    if e.phase == GesturePhase::Ended && !e.wheel {
+        s.commit_pinch();
+    } else {
+        tx.wake_after(std::time::Duration::from_millis(60));
+        tx.live_only();
+    }
+    true
+}
+
+/// A pane's pages: `shown` is its tab and view, `side` its place in a split (`None`: the only
+/// pane), `focused` whether it's the focused one.
+fn pages(app: &App, k: &Kit, dark: bool, side: Option<usize>, shown: Option<(&Tab, &View)>, focused: bool) -> El {
     let mut world = el().key("world").absolute(0.0, 0.0).origin(0.0, 0.0);
     let mut body = el()
-        .key("viewport")
+        .key(side.map_or_else(|| "viewport".to_string(), |side| format!("viewport-{side}")))
         .grow(1.0)
         .w_full()
         .min_h(0.0)
         .clip_soft(0.0)
-        .fill(if app.tab().is_some_and(|t| t.doc.is_some()) { canvas(k, dark) } else { k.c.bg_base })
-        .on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut rune::Tx| {
+        .fill(if shown.is_some_and(|(t, _)| t.doc.is_some()) { canvas(k, dark) } else { k.c.bg_base });
+    // The only pane sizes the views; a split's panes have theirs from the canvas (split.rs).
+    if side.is_none() {
+        body = body.on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut rune::Tx| {
             if (r[2] - s.viewport[0]).abs() > 0.5 || (r[3] - s.viewport[1]).abs() > 0.5 {
                 if s.viewport[0] == 0.0 {
                     crate::launch::mark("app.viewport");
                     crate::app::mark(s, "viewport laid out");
                 }
                 s.viewport = [r[2], r[3]];
+                s.canvas = s.viewport;
                 s.relayout();
             } else {
                 tx.live_only();
             }
+            s.canvas_at = [r[0], r[1]];
+        });
+    }
+    body = body
+        .on_wheel(move |s: &mut App, e: WheelEvent, tx: &mut rune::Tx| {
+            crate::split::alt(s, e.mods.alt);
+            crate::split::route(s, side, |s| wheel(s, e, tx))
         })
-        .on_wheel(|s: &mut App, e: WheelEvent, tx: &mut rune::Tx| {
-            if e.mods.cmd {
-                s.pinch(-e.dy / 200.0, [e.x, e.y]);
-                tx.wake_after(std::time::Duration::from_millis(60));
-                tx.live_only();
-                return true;
-            }
-            // Shift turns a mouse wheel sideways (macOS has already made it dx itself); a tilt or
-            // horizontal wheel and a trackpad bring dx. A trackpad's gestures go as `Tab::wheel`
-            // has them; a mouse wheel stops at the ends.
-            let (dx, dy) = if e.mods.shift && e.dx == 0.0 { (e.dy, 0.0) } else { (e.dx, e.dy) };
-            let moved = if e.precise && !e.notch && !e.touch { s.wheel(&e, -dx, -dy) } else { s.pan(-dx, -dy) };
-            if !moved {
-                tx.live_only();
-            }
-            true
-        })
-        .on_magnify(|s: &mut App, e: MagnifyEvent, tx: &mut rune::Tx| {
-            s.pinch(e.delta, [e.x, e.y]);
-            if e.phase == GesturePhase::Ended && !e.wheel {
-                s.commit_pinch();
-            } else {
-                tx.wake_after(std::time::Duration::from_millis(60));
-                tx.live_only();
-            }
-            true
-        })
+        .on_magnify(move |s: &mut App, e: MagnifyEvent, tx: &mut rune::Tx| crate::split::route(s, side, |s| magnify(s, e, tx)))
         .pointer_buttons([PointerButton::Primary, PointerButton::Middle])
-        .on_drag(|s: &mut App, d: &mut Drag, tx: &mut rune::Tx| {
+        .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut rune::Tx| {
+            // A press in the other pane focuses it, and still acts there.
+            if d.phase == Phase::Down {
+                crate::split::pressed(s, side);
+            }
             let button = tx.button();
             if !pan_drag(s, d, button, tx) && button == PointerButton::Primary {
                 on_drag(s, d, tx.mods());
             }
         })
-        .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut rune::Tx| crate::chrome::page_menu(s, p, tx))
-        .on_pointer_move_local(crate::nav::hover);
-    let Some(tab) = app.tab() else {
+        .on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut rune::Tx| {
+            crate::split::pressed(s, side);
+            crate::chrome::page_menu(s, p, tx)
+        })
+        .on_pointer_move_local(move |s: &mut App, p: PointerEvent, tx: &mut rune::Tx| crate::split::route(s, side, |s| crate::nav::hover(s, p, tx)));
+    let Some((tab, v)) = shown else {
         return body.child(crate::chrome::empty(app, k));
     };
     if let Some(err) = &tab.error {
@@ -350,21 +398,23 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
         return body;
     }
     let cursor = match () {
+        _ if !focused => if v.nav.over_link.is_some() && app.space.is_none() { Cursor::Pointer } else { Cursor::Text },
         _ if app.panning.is_some() => Cursor::Grabbing,
-        _ if tab.view.nav.over_link.is_some() && app.space.is_none() && crate::edit::crop::cursor(app).is_none() => Cursor::Pointer,
+        _ if v.nav.over_link.is_some() && app.space.is_none() && crate::edit::crop::cursor(app).is_none() => Cursor::Pointer,
         _ => crate::edit::crop::cursor(app).or_else(|| crate::edit::markup::cursor(app)).unwrap_or(if app.space.is_some() { Cursor::Grab } else { Cursor::Text }),
     };
     body = body.cursor(cursor);
-    let l = &tab.view.layout;
+    let l = &v.layout;
     // The offset lands at once (`Live::snap`) but for a trackpad's pull past the ends, which
     // springs back on the render thread (`Tab::wheel`).
-    world = world.size(l.width, (l.height - tab.view.origin_y).max(1.0)).live_offset(tab.view.offset.smooth(crate::tab::RETURN)).live_scale(&tab.view.scale);
-    let vis = l.range(tab.view.scroll[1] - 1.0, tab.view.scroll[1] + app.viewport[1] / tab.view.pinch.min(1.0) + 1.0);
+    world = world.size(l.width, (l.height - v.origin_y).max(1.0)).live_offset(v.offset.smooth(crate::tab::RETURN)).live_scale(&v.scale);
+    let height = if focused { app.viewport[1] } else { v.viewport[1] };
+    let vis = l.range(v.scroll[1] - 1.0, v.scroll[1] + height / v.pinch.min(1.0) + 1.0);
     if l.arrange.grid() {
-        world = world.children(vis.clone().filter_map(|i| grid_selection(tab, i, k)));
+        world = world.children(vis.clone().filter_map(|i| grid_selection(tab, v, i, k)));
     }
     for i in vis {
-        world = world.child(page(app, tab, i, k));
+        world = world.child(page(app, tab, v, i, k, focused));
     }
     body = body.child(world);
     body

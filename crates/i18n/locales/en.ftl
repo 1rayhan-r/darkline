@@ -123,6 +123,48 @@ empty-hint = { $keys }, or drop files here
 recent = Recent
 # In place of the pages when a document can't be opened; $name is its file name.
 cant-open = Can't open { $name }
+## Split view: two panes in the window, each showing a document, with a divider between them.
+
+# A tab's and a link's context menu item: shows it in a second pane beside the current one. Also the heading of the new pane's list of documents, and the hint over the half of the window a dragged tab would open in.
+open-in-split-view = Open in Split View
+# The new pane's title while the reader picks what it shows.
+choose-a-document = Choose a Document
+# In the new pane's list: the document of the other pane again, to see two places in it.
+this-document = This Document
+# Split menu (right-click on a pane's title bar or the divider): the two panes change places.
+swap-sides = Swap Sides
+# Split menu: the panes one above the other.
+stack-top-and-bottom = Stack Top and Bottom
+# Split menu: the panes next to each other again.
+side-by-side = Side by Side
+# Split menu: back to ordinary tabs, both documents staying open.
+separate-views = Separate Views
+# Split menu: closes the pane on that side, the other taking the whole window.
+close-left-pane = Close Left Pane
+close-right-pane = Close Right Pane
+close-top-pane = Close Top Pane
+close-bottom-pane = Close Bottom Pane
+# Tooltip of the button between the panes, under "Sync Scrolling", while scrolling is locked with the panes apart.
+split-right-ahead = { $count ->
+    [one] Right is { $count } page ahead
+   *[other] Right is { $count } pages ahead
+}
+split-left-ahead = { $count ->
+    [one] Left is { $count } page ahead
+   *[other] Left is { $count } pages ahead
+}
+split-bottom-ahead = { $count ->
+    [one] Bottom is { $count } page ahead
+   *[other] Bottom is { $count } pages ahead
+}
+split-top-ahead = { $count ->
+    [one] Top is { $count } page ahead
+   *[other] Top is { $count } pages ahead
+}
+# In a pane's title bar when the window is too narrow for both panes: which one shows ("1 of 2"); click for the other.
+split-pane-of = { $n } of 2
+# Tooltip of that control.
+split-other-pane = Show the Other Pane
 ## Settings.
 
 # The Settings dialog's title, and the menu item (Settings…) without its ellipsis.
@@ -228,6 +270,12 @@ markup = Markup
 tools = Tools
 # View menu item: chooses which tools the tools row shows.
 customize-toolbar = Customize Toolbar…
+# View menu item and tools row button: shows two documents (or two places in one) side by side in the window; again, back to one.
+split-view = Split View
+# View menu item, split menu item and tooltip of the button between the two panes: scrolling one pane scrolls the other by as much.
+sync-scrolling = Sync Scrolling
+# View menu and split menu item: the other pane goes to the same page as the focused one, and their scrolling is locked.
+match-pages = Match Pages
 # Bookmarks menu item.
 rename-bookmark = Rename Bookmark
 # Bookmarks menu item.

@@ -131,7 +131,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let items = items(s);
     let width = |i: &Option<&Entry>| if i.is_some() { BUTTON + GAP } else { DIVIDER + GAP };
     // Before the first layout the width isn't known: everything, until it is.
-    let room = if s.viewport[0] > 0.0 { s.viewport[0] - 2.0 * PAD } else { f32::INFINITY };
+    let room = if s.canvas[0] > 0.0 { s.canvas[0] - 2.0 * PAD } else { f32::INFINITY };
     let mut fit = items.len();
     if items.iter().map(width).sum::<f32>() > room {
         let room = room - (BUTTON + GAP);
@@ -488,7 +488,7 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
     let pool: Vec<(&'static str, &'static str, &'static Icon)> =
         all_tools().filter_map(|e| e.tool.map(|(id, icon)| (id, e.name(), icon))).filter(|(id, _, _)| !in_row.contains(id)).chain([(SEP, t::divider(), &ic::OUTLINE_DOTS)]).collect();
     let dragging = s.custom.drag.as_ref().filter(|d| d.started);
-    let width = (s.viewport[0] - 2.0 * crate::chrome::INSET - 24.0).max(TILE_W);
+    let width = (s.canvas[0] - 2.0 * crate::chrome::INSET - 24.0).max(TILE_W);
     let cols = ((width + TILE_GAP) / (TILE_W + TILE_GAP)).floor().max(1.0) as usize;
     let rows = pool.len().div_ceil(cols);
     let mut grid = el()

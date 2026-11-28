@@ -94,6 +94,20 @@ pub struct App {
     pub space: Option<bool>,
     /// A hand pan (Space or the middle button) in progress: where the pointer was last.
     pub panning: Option<[f32; 2]>,
+    /// Two panes (split.rs), and the canvas they share: its size (`viewport` is the focused
+    /// pane's) and where it is in the window.
+    pub split: Option<crate::split::Split>,
+    pub canvas: [f32; 2],
+    pub canvas_at: [f32; 2],
+    /// A tab dragged off the strip over the canvas's left (0) or right (1) third.
+    pub split_drop: Option<usize>,
+    /// Whether the last split of two documents was left synced: the next one starts so.
+    pub sync_two: bool,
+    /// A change the other pane takes too is being made there (`split::also`).
+    pub following: bool,
+    /// Input to the other pane is running as if it were focused (`split::with_other`), and
+    /// whether it changed what the session keeps.
+    pub in_other: Option<bool>,
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
     /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
@@ -201,6 +215,13 @@ pub fn init() -> App {
         popup: None,
         space: None,
         panning: None,
+        split: None,
+        canvas: [0.0, 0.0],
+        canvas_at: [0.0, 0.0],
+        split_drop: None,
+        sync_two: false,
+        following: false,
+        in_other: None,
     };
     mark(&app, "init");
     crate::launch::mark("app.state");
@@ -215,6 +236,7 @@ pub fn init() -> App {
         // Markup mode comes back as it was; its editor opens on its first use, as ever.
         app.edit.mk.on = b.markup;
         app.viewport = crate::boot::viewport_guess(b.sidebar, b.tools || b.markup);
+        app.canvas = app.viewport;
         app.scale = crate::boot::SCALE_GUESS;
         for t in b.tabs.lock().unwrap().drain(..) {
             let mut tab = Tab::new(t.id, t.path.clone());
@@ -224,9 +246,21 @@ pub fn init() -> App {
             if !t.started {
                 app.deferred.push((t.id, t.path));
             }
+            if let Some(r) = t.second {
+                let mut v = crate::tab::View::new();
+                (v.fit, v.restore) = (Fit::parse(&r.fit), Some(r.restore()));
+                tab.second = Some(v);
+            }
             app.tabs.push(tab);
         }
         app.active = b.active.min(app.tabs.len().saturating_sub(1));
+        app.sync_two = b.sync_two;
+        if let Some(sp) = &b.split {
+            let ids = sp.tabs.map(|i| app.tabs.get(i).map(|t| t.id));
+            if let [Some(a), Some(b)] = ids {
+                crate::split::restore(&mut app, sp, [a, b]);
+            }
+        }
         if app.tabs.is_empty() {
             crate::launch::release();
         }
@@ -250,10 +284,23 @@ pub fn init() -> App {
                 let tab = app.tabs.last_mut().unwrap();
                 tab.view.fit = Fit::parse(&t.fit);
                 tab.view.restore = Some(t.restore());
+                if let Some(r) = &t.second {
+                    let mut v = crate::tab::View::new();
+                    (v.fit, v.restore) = (Fit::parse(&r.fit), Some(r.restore()));
+                    tab.second = Some(v);
+                }
                 let _ = id;
             }
         }
         app.active = sess.active.min(app.tabs.len().saturating_sub(1));
+        app.sync_two = sess.sync_two;
+        // Only when every tab came back, so the indices still name the split's.
+        if let Some(sp) = sess.split.as_ref().filter(|_| app.tabs.len() == sess.tabs.len()) {
+            let ids = sp.tabs.map(|i| app.tabs.get(i).map(|t| t.id));
+            if let [Some(a), Some(b)] = ids {
+                crate::split::restore(&mut app, sp, [a, b]);
+            }
+        }
         let mut order: Vec<(u64, PathBuf)> = app.tabs.iter().map(|t| (t.id, t.path.clone())).collect();
         if !order.is_empty() {
             order.swap(0, app.active);
@@ -267,6 +314,35 @@ pub fn init() -> App {
     }
     crate::launch::mark("app.init.done");
     app
+}
+
+/// The focused view settling: pages moving to a new layout go to rest a frame after the view
+/// bound them (done, their live values go), and a wheel zoom (no gesture end) commits after a
+/// short pause. True when the view changed.
+pub fn settle(s: &mut App, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    if let Some(tab) = s.tabs.get_mut(s.active) {
+        if tab.view.release_flips() {
+            tx.wake_after(Duration::from_millis(1));
+        } else if tab.view.flip_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
+            tab.view.flips.clear();
+            tab.view.flip_at = None;
+            changed = true;
+        } else if tab.view.flip_at.is_some() {
+            tx.wake_after(Duration::from_millis(1600));
+        }
+    }
+    if let Some(tab) = s.tabs.get(s.active)
+        && let Some((at, _)) = tab.view.pinch_at
+    {
+        if at.elapsed() > Duration::from_millis(160) {
+            s.commit_pinch();
+            changed = true;
+        } else {
+            tx.wake_after(Duration::from_millis(40));
+        }
+    }
+    changed
 }
 
 pub fn mark(s: &App, what: &str) {
@@ -396,30 +472,9 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
             }
         }
     }
-    // Pages moving to a new layout go to rest a frame after the view bound them; done, their
-    // live values go.
-    if let Some(tab) = s.tabs.get_mut(s.active) {
-        if tab.view.release_flips() {
-            tx.wake_after(Duration::from_millis(1));
-        } else if tab.view.flip_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
-            tab.view.flips.clear();
-            tab.view.flip_at = None;
-            changed = true;
-        } else if tab.view.flip_at.is_some() {
-            tx.wake_after(Duration::from_millis(1600));
-        }
-    }
-    // A wheel zoom (no gesture end) settles after a short pause.
-    if let Some(tab) = s.tabs.get(s.active)
-        && let Some((at, _)) = tab.view.pinch_at
-    {
-        if at.elapsed() > Duration::from_millis(160) {
-            s.commit_pinch();
-            changed = true;
-        } else {
-            tx.wake_after(Duration::from_millis(40));
-        }
-    }
+    changed |= settle(s, tx);
+    // The other pane of a split, the same.
+    changed |= crate::split::poll(s, tx);
     if s.landed.swap(false, Ordering::AcqRel) {
         changed |= tiles::sync(s);
     }
@@ -474,11 +529,17 @@ impl App {
     pub fn open_path(&mut self, path: PathBuf) {
         let path = std::fs::canonicalize(&path).unwrap_or(path);
         if let Some(i) = self.tabs.iter().position(|t| t.path == path) {
-            self.activate(i);
+            if !crate::split::into_chooser(self, i) {
+                self.activate(i);
+            }
             return;
         }
         let id = self.add_tab(path.clone());
-        self.active = self.tabs.len() - 1;
+        // Opened from the split's chooser: into its pane.
+        if !crate::split::into_chooser(self, self.tabs.len() - 1) {
+            self.active = self.tabs.len() - 1;
+            crate::split::left(self);
+        }
         self.start_open(id, path);
         self.mark_dirty();
     }
@@ -514,9 +575,14 @@ impl App {
                 return;
             }
             Opened::Sizes { tab, sizes } => {
-                let (viewport, scale) = (self.viewport, self.scale);
+                let (viewport, scale) = (crate::split::viewport_of(self, tab).unwrap_or(self.viewport), self.scale);
                 if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab) {
-                    t.view.set_sizes(Arc::new(sizes), viewport, scale);
+                    let sizes = Arc::new(sizes);
+                    t.view.set_sizes(sizes.clone(), viewport, scale);
+                    if let Some(v) = &mut t.second {
+                        let vp = if v.viewport[0] > 0.0 { v.viewport } else { viewport };
+                        v.set_sizes(sizes, vp, scale);
+                    }
                 }
                 tiles::sync(self);
                 return;
@@ -532,6 +598,9 @@ impl App {
             Opened::Doc { tab, result, ms } => (tab, result, ms),
         };
         mark(self, "document handed to the UI");
+        // A tab opening in the other pane lays out for that pane.
+        let viewport = crate::split::viewport_of(self, id).unwrap_or(viewport);
+        let other = crate::split::other(self).filter(|(i, second)| *second && self.tabs[*i].id == id).map(|_| crate::split::pane_viewport(self, false));
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
         match result {
             Err(e) => tab.error = Some(e),
@@ -542,9 +611,20 @@ impl App {
                 let anchor: Vec<usize> = tab.view.restore.map(|r| r.page).into_iter().collect();
                 let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
                 tab.doc = Some(doc);
-                tab.view.layout = Layout::new(sizes, 1.0, [viewport[0].max(1.0), viewport[1]], scale);
+                tab.view.layout = Layout::new(sizes.clone(), 1.0, [viewport[0].max(1.0), viewport[1]], scale);
                 if viewport[0] > 0.0 {
                     Self::place(tab, viewport, scale);
+                }
+                // A document split against itself in the saved session: its second view too.
+                if tab.second.as_ref().is_some_and(|v| !v.placed) {
+                    let vp = other.flatten().unwrap_or(viewport);
+                    std::mem::swap(&mut tab.view, tab.second.as_mut().unwrap());
+                    tab.view.layout = Layout::new(sizes, 1.0, [vp[0].max(1.0), vp[1]], scale);
+                    tab.view.viewport = vp;
+                    if vp[0] > 0.0 {
+                        Self::place(tab, vp, scale);
+                    }
+                    std::mem::swap(&mut tab.view, tab.second.as_mut().unwrap());
                 }
             }
         }
@@ -583,28 +663,56 @@ impl App {
     /// The viewer resized or the display scale changed: keep fit modes fitting and the
     /// reading position still.
     pub fn relayout(&mut self) {
-        let (viewport, scale) = (self.viewport, self.scale);
-        if viewport[0] <= 0.0 {
+        if self.viewport[0] <= 0.0 {
             return;
         }
-        for tab in &mut self.tabs {
-            if tab.doc.is_none() {
-                continue;
-            }
-            if !tab.view.placed {
-                Self::place(tab, viewport, scale);
-                continue;
-            }
-            let zoom = tab.view.fit_zoom(tab.view.fit, viewport).unwrap_or(tab.view.layout.zoom);
-            tab.view.zoom_to(zoom, [viewport[0] * 0.5, 0.0], viewport, scale);
-        }
+        self.refit_views();
         self.tiles.clear();
         tiles::sync(self);
     }
 
+    /// Every view fitted to its pane: the other pane's (split.rs) to its own size, the rest to
+    /// the focused one's.
+    pub fn refit_views(&mut self) {
+        let (viewport, scale) = (self.viewport, self.scale);
+        if viewport[0] <= 0.0 {
+            return;
+        }
+        let other = crate::split::other(self).filter(|_| crate::split::two(self));
+        let refit = |v: &mut crate::tab::View, vp: [f32; 2]| {
+            v.viewport = vp;
+            let zoom = v.fit_zoom(v.fit, vp).unwrap_or(v.layout.zoom);
+            v.zoom_to(zoom, [vp[0] * 0.5, 0.0], vp, scale);
+        };
+        for (i, tab) in self.tabs.iter_mut().enumerate() {
+            if tab.doc.is_none() {
+                continue;
+            }
+            let vp = if other == Some((i, false)) { tab.view.viewport } else { viewport };
+            if !tab.view.placed {
+                tab.view.viewport = vp;
+                Self::place(tab, vp, scale);
+            } else {
+                refit(&mut tab.view, vp);
+            }
+            if let Some(v) = tab.second.as_mut().filter(|v| v.placed) {
+                let vp = if other == Some((i, true)) { v.viewport } else { viewport };
+                refit(v, vp);
+            }
+        }
+    }
+
     pub fn activate(&mut self, i: usize) {
         if i < self.tabs.len() && i != self.active {
+            // One of the split's tabs: the split, with its pane focused.
+            if crate::split::activated(self, i) {
+                return;
+            }
+            let was = crate::split::shown(self);
             self.active = i;
+            if was {
+                crate::split::left(self);
+            }
             self.reveal_tab = true;
             self.tiles.clear();
             self.search_open = false;
@@ -618,6 +726,9 @@ impl App {
         if i >= self.tabs.len() || crate::edit::ask_before_closing(self, i) {
             return;
         }
+        // In the split: it ends, and the tab of the other pane stays active.
+        let in_split = self.split.is_some();
+        let keep = crate::split::closing(self, self.tabs[i].id);
         let mut tab = self.tabs.remove(i);
         tab.search.stop();
         if tab.edit.untitled {
@@ -647,6 +758,13 @@ impl App {
         } else if i < self.active {
             self.active -= 1;
         }
+        if let Some(j) = keep.and_then(|k| self.tabs.iter().position(|t| t.id == k)) {
+            self.active = j;
+        }
+        // The split ended, or it waits behind the tab now active: the views fit their panes.
+        if in_split {
+            crate::split::arrange(self);
+        }
         self.tiles.clear();
         tiles::sync(self);
         self.mark_dirty();
@@ -675,6 +793,10 @@ impl App {
     }
 
     pub fn mark_dirty(&mut self) {
+        if let Some(dirty) = &mut self.in_other {
+            *dirty = true;
+            return;
+        }
         if self.headless && self.use_session() {
             self.save_session(true);
             return;
@@ -685,8 +807,30 @@ impl App {
     }
 
     pub fn session(&self) -> Session {
-        let viewport = self.viewport;
+        // A view's camera: where it is, its zoom, fit and layout.
+        let camera = |v: &crate::tab::View, path: &std::path::Path| {
+            let viewport = if v.viewport[0] > 0.0 { v.viewport } else { self.viewport };
+            let (page, page_offset) = if v.layout.arrange.grid() {
+                (v.current_page(viewport), 0.0)
+            } else if v.layout.len() > 0 {
+                let p = v.layout.page_at(v.scroll[1] + GAP);
+                let h = v.layout.sizes[p].h * v.layout.zoom + GAP;
+                (p, ((v.scroll[1] - (v.layout.tops[p] - GAP)) / h).clamp(0.0, 1.0))
+            } else if let Some(r) = v.restore {
+                (r.page, r.page_offset)
+            } else {
+                (0, 0.0)
+            };
+            // The grid keeps the zoom and fit it goes back to.
+            let (zoom, fit) = v.back.filter(|_| v.layout.arrange.grid()).map_or((v.layout.zoom, v.fit), |b| (b.1, b.2));
+            let (per_row, cover, r2l) = match (v.layout.len(), v.restore) {
+                (0, Some(r)) => (r.per_row, r.cover, r.r2l),
+                _ => (v.layout.arrange.per_row, v.cover, v.r2l),
+            };
+            SavedTab { path: path.to_path_buf(), page, page_offset, zoom: if zoom > 0.0 { zoom } else { 1.0 }, fit: fit.as_str().into(), per_row, cover, r2l, second: None }
+        };
         // Untitled documents live in the cache until saved: not brought back.
+        let kept = || self.tabs.iter().filter(|t| !t.edit.untitled);
         let active = self.tabs.iter().take(self.active).filter(|t| !t.edit.untitled).count();
         Session {
             version: session::VERSION,
@@ -697,31 +841,11 @@ impl App {
             markup: self.edit.mk.on,
             tool_ids: self.tool_ids.clone(),
             folds: self.folds.clone(),
-            tabs: self
-                .tabs
-                .iter()
-                .filter(|t| !t.edit.untitled)
-                .map(|t| {
-                    let (page, page_offset) = if t.view.layout.arrange.grid() {
-                        (t.view.current_page(viewport), 0.0)
-                    } else if t.view.layout.len() > 0 {
-                        let p = t.view.layout.page_at(t.view.scroll[1] + GAP);
-                        let h = t.view.layout.sizes[p].h * t.view.layout.zoom + GAP;
-                        (p, ((t.view.scroll[1] - (t.view.layout.tops[p] - GAP)) / h).clamp(0.0, 1.0))
-                    } else if let Some(r) = t.view.restore {
-                        (r.page, r.page_offset)
-                    } else {
-                        (0, 0.0)
-                    };
-                    // The grid keeps the zoom and fit it goes back to.
-                    let (zoom, fit) = t.view.back.filter(|_| t.view.layout.arrange.grid()).map_or((t.view.layout.zoom, t.view.fit), |b| (b.1, b.2));
-                    let (per_row, cover, r2l) = match (t.view.layout.len(), t.view.restore) {
-                        (0, Some(r)) => (r.per_row, r.cover, r.r2l),
-                        _ => (t.view.layout.arrange.per_row, t.view.cover, t.view.r2l),
-                    };
-                    SavedTab { path: t.path.clone(), page, page_offset, zoom: if zoom > 0.0 { zoom } else { 1.0 }, fit: fit.as_str().into(), per_row, cover, r2l }
-                })
+            tabs: kept()
+                .map(|t| SavedTab { second: t.second.as_ref().map(|v| Box::new(camera(v, &t.path))), ..camera(&t.view, &t.path) })
                 .collect(),
+            split: crate::split::saved(self, |id| kept().position(|t| t.id == id)),
+            sync_two: self.sync_two,
         }
     }
 
@@ -777,8 +901,10 @@ impl App {
         if rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay()) {
             tab.view.bars_shown.pulse(1.0, 0.0, Duration::from_millis(800));
         }
-        let key = tiles::vis_key(tab, viewport, scale);
-        if key != tab.view.vis {
+        let changed = tiles::vis_key(&tab.view, viewport, scale) != tab.view.vis;
+        // Split and synced: the other pane follows.
+        let followed = crate::split::moved(self);
+        if changed || followed {
             self.mark_dirty();
             tiles::sync(self);
             true
@@ -796,7 +922,10 @@ impl App {
         let Some(tab) = self.tab_mut() else { return };
         tab.view.fit = Fit::None;
         let a = anchor.unwrap_or([viewport[0] * 0.5, viewport[1] * 0.5]);
+        let was = tab.view.layout.zoom;
         tab.view.zoom_to(zoom, a, viewport, scale);
+        let factor = tab.view.layout.zoom / was.max(1e-4);
+        crate::split::zoomed(self, factor);
         tiles::sync(self);
         self.mark_dirty();
     }
@@ -832,6 +961,8 @@ impl App {
                 tab.view.go_to(page, None, viewport, scale);
             }
         }
+        // Split and synced: the other pane fits its own pages, then follows.
+        crate::split::also(self, |s| s.fit(fit));
         tiles::sync(self);
         self.mark_dirty();
     }
@@ -879,7 +1010,7 @@ impl App {
         }
         let Some(tab) = self.tab_mut() else { return };
         let (layout, scroll, _) = tab.view.pinched(tab.view.pinch, tab.view.offset.get(), anchor, viewport, scale);
-        let z = layout.zoom;
+        let (z, was) = (layout.zoom, tab.view.layout.zoom);
         tab.view.layout = layout;
         tab.view.scroll = scroll;
         tab.view.fit = Fit::None;
@@ -887,6 +1018,7 @@ impl App {
         if self.trace {
             eprintln!("trace: {:>7.1} ms zoom committed at {:.0}%", process_ms(), z * 100.0);
         }
+        crate::split::zoomed(self, z / was.max(1e-4));
         tiles::sync(self);
         self.mark_dirty();
     }
@@ -896,6 +1028,7 @@ impl App {
         if let Some(tab) = self.tab_mut() {
             tab.view.go_to(page, top, viewport, scale);
         }
+        crate::split::moved(self);
         tiles::sync(self);
         self.mark_dirty();
     }
@@ -1144,6 +1277,7 @@ impl App {
             crate::nav::searched(tab, here, trace);
         }
         self.jump = jump;
+        crate::split::moved(self);
         tiles::sync(self);
     }
 }

@@ -47,6 +47,8 @@ pub fn set(s: &mut App, n: u8) {
         _ => (0.0, Fit::Page),
     };
     to(s, n, zoom, fit, None, None);
+    // Split and synced: the other pane too.
+    crate::split::also(s, |s| set(s, n));
 }
 
 /// `n` per row at `zoom` (or, for a fit, the zoom it gives), keeping the content point at
@@ -104,6 +106,7 @@ fn toggle(s: &mut App, choice: fn(&mut crate::tab::Tab) -> &mut Option<bool>, no
     } else {
         s.mark_dirty();
     }
+    crate::split::also(s, |s| toggle(s, choice, now));
 }
 
 /// ⌘− and ⌘+ through the layouts; false where they zoom as before (a column above fit page, a

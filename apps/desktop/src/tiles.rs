@@ -1,13 +1,14 @@
 //! Keeps the active tab's visible pages fed: asks the core renderer for previews and sharp
-//! tiles in priority order, and turns finished bitmaps into Rune `Pixels` for the view.
+//! tiles in priority order, and turns finished bitmaps into Rune `Pixels` for the view. In a
+//! split (split.rs) the other pane's pages are fed too, after the focused pane's.
 
 use crate::app::App;
-use crate::tab::VisKey;
+use crate::tab::{View, VisKey};
 use crate::layout::Layout;
-use reader_core::{Document, Rect, TILE, TileJob, TileKey, TileKind};
+use reader_core::{Document, PageRenderer, Rect, TILE, TileJob, TileKey, TileKind};
 use std::ops::Range;
 use rune::{Color, Pixels};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// A bitmap the view shows, and where it sits on its page (pixels at its own scale).
 pub struct Shown {
@@ -139,8 +140,103 @@ pub fn page_current(s: &App, page: usize) -> bool {
     any
 }
 
-/// Bring requests and shown pixels in line with the active tab's camera. Returns true when
-/// what the view shows changed.
+/// The other pane of a split: what it wants, planned before the focused pane's and fed after it.
+struct Other {
+    doc: Document,
+    id: u64,
+    rs: f32,
+    /// Its scenes: the pages on screen, then the ones beside them.
+    scenes: Vec<usize>,
+    plan: Plan,
+    /// Its view in content points, its pages' rectangles there, and their previews.
+    view: Rect,
+    rects: HashMap<usize, Rect>,
+    previews: Vec<TileKey>,
+    grid: bool,
+}
+
+fn other(s: &App, scale: f32) -> Option<Other> {
+    if !crate::split::two(s) {
+        return None;
+    }
+    let (tab, v) = crate::split::other_view(s)?;
+    let doc = tab.doc.clone()?;
+    let (l, [vw, vh]) = (&v.layout, v.viewport);
+    if vw <= 0.0 || l.len() == 0 {
+        return None;
+    }
+    let (id, grid) = (doc.id(), l.arrange.grid());
+    let on = l.range(v.scroll[1], v.scroll[1] + vh);
+    let near = l.range(v.scroll[1] - vh, v.scroll[1] + vh * 2.0);
+    let scenes = if grid { Vec::new() } else { on.clone().chain(near.clone().filter(|i| !on.contains(i))).collect() };
+    let plan = match &s.gpu {
+        Some(g) if !grid => plan_with(&doc, l, v.scroll, v.viewport, scale, &|i| g.draws(id, i)),
+        _ => plan(&doc, l, v.scroll, v.viewport, scale),
+    };
+    let rects = near.map(|i| (i, l.page_rect(i))).collect();
+    let previews = plan.vis.clone().map(|i| preview_key(l, id, i)).collect();
+    Some(Other { doc, id, rs: l.zoom * scale, scenes, plan, view: Rect::from_xywh(v.scroll[0], v.scroll[1], vw, vh), rects, previews, grid })
+}
+
+/// Whether tile or preview `k` of the page at `r` meets `view` (content points).
+fn meets(k: &TileKey, r: Rect, view: &Rect, scale: f32) -> bool {
+    match k.kind {
+        TileKind::Tile { col, row } => {
+            let px = TILE as f32 / scale;
+            let x0 = r.x0 + col as f32 * px;
+            let y0 = r.y0 + row as f32 * px;
+            Rect::new(x0, y0, x0 + px, y0 + px).intersects(view)
+        }
+        TileKind::Preview => r.intersects(view),
+    }
+}
+
+/// Make pixels of what's landed among `show` and `wanted` now, at most `budget` of them (the
+/// rest set `more`). True when something new shows.
+fn show_landed(tiles: &mut HashMap<TileKey, Shown>, renderer: &PageRenderer, show: &HashSet<TileKey>, wanted: &dyn Fn(&TileKey) -> bool, budget: &mut usize, more: &mut bool, trace: bool) -> bool {
+    let mut changed = false;
+    for k in show {
+        let stale = tiles.get(k).is_some_and(|sh| sh.provisional);
+        if wanted(k)
+            && (stale || !tiles.contains_key(k))
+            && let Some(t) = renderer.get(k)
+            && !(stale && t.provisional())
+        {
+            if *budget == 0 {
+                *more = true;
+                continue;
+            }
+            *budget -= 1;
+            let solid = t.solid.map_or(Color::WHITE, |[r, g, b, a]| Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: a as f32 / 255.0 });
+            if t.solid.is_some() {
+                tiles.insert(*k, Shown { px: None, solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
+                changed = true;
+                continue;
+            }
+            let px = Pixels::new();
+            if std::env::var_os("PAD_TILES").is_some() && matches!(k.kind, TileKind::Tile { .. }) {
+                let (w, h) = (t.bitmap.width as usize, t.bitmap.height as usize);
+                let mut buf = vec![255u8; TILE as usize * TILE as usize * 4];
+                for y in 0..h {
+                    buf[y * TILE as usize * 4..y * TILE as usize * 4 + w * 4].copy_from_slice(&t.bitmap.data[y * w * 4..(y + 1) * w * 4]);
+                }
+                px.set(TILE, TILE, buf);
+                tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: TILE, h: TILE });
+                continue;
+            }
+            px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
+            if trace {
+                eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms){}", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms, if t.provisional() { " provisional" } else { "" });
+            }
+            tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Bring requests and shown pixels in line with the active tab's camera (and, split, the
+/// other pane's). Returns true when what the view shows changed.
 pub fn sync(s: &mut App) -> bool {
     crate::launch::mark("app.sync.first");
     let (vw, vh) = (s.viewport[0], s.viewport[1]);
@@ -150,6 +246,7 @@ pub fn sync(s: &mut App) -> bool {
     if let Some(doc) = s.tab().and_then(|t| t.doc.clone()) {
         crate::edit::pages::jobs(s, &doc, &mut thumbs);
     }
+    let other = other(s, scale);
     let Some(tab) = s.tabs.get_mut(s.active) else { return false };
     let Some(doc) = tab.doc.clone() else { return false };
     if vw <= 0.0 || tab.view.layout.len() == 0 {
@@ -179,6 +276,9 @@ pub fn sync(s: &mut App) -> bool {
             let l = &tab.view.layout;
             let on = l.range(tab.view.scroll[1], tab.view.scroll[1] + vh);
             g.want(&doc, on.clone().chain(near.clone().filter(|i| !on.contains(i))).chain(prefetch.iter().copied()), rs);
+            if let Some(o) = &other {
+                g.want_more(&o.doc, o.scenes.iter().copied(), o.rs);
+            }
             if s.headless && !s.bench {
                 // A snapshot plans once: know which pages the GPU can't draw (no display list)
                 // before planning, so they get CPU tiles.
@@ -207,6 +307,12 @@ pub fn sync(s: &mut App) -> bool {
     // Previews of the hit pages ahead right after the on-screen ones (`plan` puts those first).
     let n = vis.len().min(jobs.len());
     jobs.splice(n..n, prefetch.iter().map(|&i| TileJob { doc: doc.clone(), key: preview_key(&tab.view.layout, id, i) }));
+    // The other pane's on-screen previews after these, the rest of its work after the view's.
+    if let Some(o) = &other {
+        let m = o.plan.vis.len().min(o.plan.jobs.len());
+        jobs.splice(n..n, o.plan.jobs[..m].iter().cloned());
+        jobs.extend(o.plan.jobs[m..].iter().cloned());
+    }
     jobs.extend(thumbs);
     s.renderer.want(jobs);
     if s.headless && !s.bench {
@@ -232,50 +338,44 @@ pub fn sync(s: &mut App) -> bool {
         }
     };
     let missing_tiles: HashSet<u32> = tiles.iter().filter(|k| on_screen(k) && s.renderer.get(k).is_none() && !s.tiles.contains_key(k)).map(|k| k.page).collect();
-    let mut changed = false;
     // A fast scroll through the grid brings hundreds of small previews on screen a second: at
     // most this many become pixels a frame, the rest the next (`landed` asks again).
     let (mut budget, mut more) = (if grid { 12 } else { usize::MAX }, false);
-    for k in &show {
-        let wanted_now = on_screen(k) && match k.kind {
-            TileKind::Preview => grid || missing_tiles.contains(&k.page),
-            TileKind::Tile { .. } => true,
-        };
-        let stale = s.tiles.get(k).is_some_and(|sh| sh.provisional);
-        if wanted_now
-            && (stale || !s.tiles.contains_key(k))
-            && let Some(t) = s.renderer.get(k)
-            && !(stale && t.provisional())
-        {
-            if budget == 0 {
-                more = true;
-                continue;
+    let wanted = |k: &TileKey| {
+        on_screen(k)
+            && match k.kind {
+                TileKind::Preview => grid || missing_tiles.contains(&k.page),
+                TileKind::Tile { .. } => true,
             }
-            budget -= 1;
-            let solid = t.solid.map_or(Color::WHITE, |[r, g, b, a]| Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: a as f32 / 255.0 });
-            if t.solid.is_some() {
-                s.tiles.insert(*k, Shown { px: None, solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
-                changed = true;
-                continue;
-            }
-            let px = Pixels::new();
-            if std::env::var_os("PAD_TILES").is_some() && matches!(k.kind, TileKind::Tile { .. }) {
-                let (w, h) = (t.bitmap.width as usize, t.bitmap.height as usize);
-                let mut buf = vec![255u8; TILE as usize * TILE as usize * 4];
-                for y in 0..h {
-                    buf[y * TILE as usize * 4..y * TILE as usize * 4 + w * 4].copy_from_slice(&t.bitmap.data[y * w * 4..(y + 1) * w * 4]);
+    };
+    let mut changed = show_landed(&mut s.tiles, &s.renderer, &show, &wanted, &mut budget, &mut more, s.trace);
+    // The other pane's, the same way, and what it keeps (as below).
+    let mut keep_other: HashSet<TileKey> = HashSet::new();
+    if let Some(o) = &other {
+        let on = |k: &TileKey| k.doc == o.id && o.rects.get(&(k.page as usize)).is_some_and(|r| meets(k, *r, &o.view, scale));
+        let missing: HashSet<u32> = o.plan.tiles.iter().filter(|k| on(k) && s.renderer.get(k).is_none() && !s.tiles.contains_key(k)).map(|k| k.page).collect();
+        let wanted = |k: &TileKey| {
+            on(k)
+                && match k.kind {
+                    TileKind::Preview => o.grid || missing.contains(&k.page),
+                    TileKind::Tile { .. } => true,
                 }
-                px.set(TILE, TILE, buf);
-                s.tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: TILE, h: TILE });
-                continue;
-            }
-            px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
-            if s.trace {
-                eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms){}", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms, if t.provisional() { " provisional" } else { "" });
-            }
-            s.tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
-            changed = true;
-        }
+        };
+        changed |= show_landed(&mut s.tiles, &s.renderer, &o.plan.show, &wanted, &mut budget, &mut more, s.trace);
+        let q = TileKey::quantize(o.rs);
+        let previewed: HashSet<u32> = o.previews.iter().filter(|k| s.tiles.contains_key(k)).map(|k| k.page).collect();
+        let incomplete: HashSet<u32> = o.plan.tiles.iter().filter(|k| !s.tiles.contains_key(k)).map(|k| k.page).collect();
+        let vis = &o.plan.vis;
+        keep_other = s
+            .tiles
+            .keys()
+            .filter(|k| {
+                o.plan.show.contains(k)
+                    || (k.doc == o.id && k.kind == TileKind::Preview && vis.contains(&(k.page as usize)) && !previewed.contains(&k.page))
+                    || (k.doc == o.id && matches!(k.kind, TileKind::Tile { .. }) && k.scale_q != q && vis.contains(&(k.page as usize)) && incomplete.contains(&k.page))
+            })
+            .copied()
+            .collect();
     }
     if more {
         s.landed.store(true, std::sync::atomic::Ordering::Release);
@@ -295,6 +395,7 @@ pub fn sync(s: &mut App) -> bool {
     let before = s.tiles.len();
     s.tiles.retain(|k, _| {
         show.contains(k)
+            || keep_other.contains(k)
             || (k.doc == id && k.kind == TileKind::Preview && vis.contains(&(k.page as usize)) && !previewed.contains(&k.page))
             || (k.doc == id
                 && matches!(k.kind, TileKind::Tile { .. })
@@ -377,7 +478,7 @@ pub fn sync(s: &mut App) -> bool {
         eprintln!("trace: {:>7.1} ms at page {}", crate::app::process_ms(), vis.start + 1);
     }
 
-    let key = vis_key(tab, [vw, vh], scale);
+    let key = vis_key(&tab.view, [vw, vh], scale);
     if tab.view.pinch == 1.0 && key != tab.view.vis || tab.view.origin_y != tab.view.layout.tops[vis.start.min(tab.view.layout.len() - 1)] {
         tab.view.vis = key;
         tab.view.origin_y = tab.view.layout.tops[vis.start.min(tab.view.layout.len() - 1)];
@@ -385,7 +486,33 @@ pub fn sync(s: &mut App) -> bool {
         changed = true;
     }
     changed |= crate::edit::pages::sync(s, &doc);
+    if let Some(o) = other {
+        changed |= settle_other(s, &o, scale);
+    }
     changed
+}
+
+/// The other pane after its pages are fed: their text read ahead, and its view rebuilt when
+/// the pages in it changed.
+fn settle_other(s: &mut App, o: &Other, scale: f32) -> bool {
+    if crate::launch::page_shown() && !o.grid {
+        for i in o.plan.vis.clone() {
+            if s.prefetched.insert((o.id, i)) {
+                let _ = s.prefetch.send((o.doc.clone(), i));
+            }
+        }
+    }
+    let Some(v) = crate::split::other_view_mut(s) else { return false };
+    let (vp, n) = (v.viewport, v.layout.len());
+    let key = vis_key(v, vp, scale);
+    let top = v.layout.tops[o.plan.vis.start.min(n - 1)];
+    if v.pinch == 1.0 && key != v.vis || v.origin_y != top {
+        v.vis = key;
+        v.origin_y = top;
+        v.apply_scroll(vp, scale);
+        return true;
+    }
+    false
 }
 
 /// A page's preview: about 640 pixels long whatever the zoom, or in the grid one at the grid's
@@ -398,15 +525,15 @@ pub fn preview_key(l: &Layout, id: u64, i: usize) -> TileKey {
 
 /// What, if it changes while scrolling, needs the view rebuilt: the visible pages, the
 /// current page, and which half-tile cell the view's corner is in.
-pub fn vis_key(tab: &crate::tab::Tab, viewport: [f32; 2], scale: f32) -> VisKey {
-    let l = &tab.view.layout;
-    let vis = l.range(tab.view.scroll[1], tab.view.scroll[1] + viewport[1]);
+pub fn vis_key(v: &View, viewport: [f32; 2], scale: f32) -> VisKey {
+    let l = &v.layout;
+    let vis = l.range(v.scroll[1], v.scroll[1] + viewport[1]);
     let cell = TILE as f32 / scale * 0.5;
     VisKey {
         first: vis.start,
         last: vis.end,
-        current: tab.view.current_page(viewport),
+        current: v.current_page(viewport),
         // The grid has no tiles: only its rows rebuild the view.
-        cell: if l.arrange.grid() { (0, 0) } else { ((tab.view.scroll[0] / cell).floor() as i32, (tab.view.scroll[1] / cell).floor() as i32) },
+        cell: if l.arrange.grid() { (0, 0) } else { ((v.scroll[0] / cell).floor() as i32, (v.scroll[1] / cell).floor() as i32) },
     }
 }
