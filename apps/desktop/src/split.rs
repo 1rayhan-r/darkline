@@ -633,6 +633,13 @@ pub fn swap_sides(s: &mut App) {
     }
     // Comparing: old and new swap with the sides, and the comparison runs again.
     s.compare = None;
+    // The tabs in the strip in the panes' order.
+    if let Some([Some(l), Some(r)]) = s.split.as_ref().map(|sp| sp.sides)
+        && let (Some(li), Some(ri)) = (s.tabs.iter().position(|t| t.id == l), s.tabs.iter().position(|t| t.id == r))
+        && ri < li
+    {
+        s.move_tab(ri, li);
+    }
     arrange(s);
     s.mark_dirty();
 }

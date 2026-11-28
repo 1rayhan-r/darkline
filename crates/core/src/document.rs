@@ -338,6 +338,17 @@ impl Document {
         }
     }
 
+    /// The page's text as the file holds it, without OCR words: a comparison compares the files,
+    /// whatever has been recognised on either side so far.
+    pub(crate) fn text_page_pdf(&self, page: usize) -> Result<Arc<TextPage>> {
+        let recognised = self.inner.ocr.lock().unwrap().get(&page).is_some_and(|o| o.word_count() > 0);
+        if !recognised {
+            return self.text_page_transient(page);
+        }
+        let content = self.inner.backend.content(page)?;
+        Ok(Arc::new(TextPage::from_glyphs(page, self.page_size(page)?, &content.glyphs)))
+    }
+
     pub(crate) fn text_index(&self) -> &TextIndex {
         &self.inner.index
     }
