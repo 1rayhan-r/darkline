@@ -6,3 +6,5 @@ target/
 /out/
 /bench/corpus/files/
 __pycache__/
+node_modules/
+.venv/
