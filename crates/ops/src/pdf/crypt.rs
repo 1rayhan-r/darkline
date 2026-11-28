@@ -7,6 +7,7 @@ use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
 use md5::Md5;
 use reader_core::{Error, ErrorKind, Result};
 use sha2::{Digest, Sha256, Sha384, Sha512};
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
@@ -18,6 +19,7 @@ pub enum Method {
     Rc4,
 }
 
+/// The passwords are wiped from memory when these are dropped (as are the keys made from them).
 #[derive(Clone, Debug)]
 pub struct EncryptOptions {
     pub user_password: String,
@@ -32,6 +34,13 @@ pub struct EncryptOptions {
     pub accessibility: bool,
     pub assemble: bool,
     pub encrypt_metadata: bool,
+}
+
+impl Drop for EncryptOptions {
+    fn drop(&mut self) {
+        self.user_password.zeroize();
+        self.owner_password.zeroize();
+    }
 }
 
 const PAD: [u8; 32] = [
@@ -94,10 +103,8 @@ fn cbc(key: &[u8], iv: &[u8; 16], data: &mut [u8]) {
     }
 }
 
-/// AES-CBC with a random IV in front and PKCS#7 padding: how PDF encrypts AES strings and streams.
-fn aes_encrypt(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut iv = [0u8; 16];
-    let _ = random(&mut iv);
+/// AES-CBC with `iv` in front and PKCS#7 padding: how PDF encrypts AES strings and streams.
+fn aes_encrypt(key: &[u8], iv: [u8; 16], data: &[u8]) -> Vec<u8> {
     let pad = 16 - data.len() % 16;
     let mut out = Vec::with_capacity(16 + data.len() + pad);
     out.extend_from_slice(&iv);
@@ -108,11 +115,12 @@ fn aes_encrypt(key: &[u8], data: &[u8]) -> Vec<u8> {
 }
 
 /// Revision 6 password hash (ISO 32000-2, algorithm 2.B).
-fn hash_r6(pw: &[u8], salt: &[u8], udata: &[u8]) -> Vec<u8> {
-    let mut k: Vec<u8> = Sha256::digest([pw, salt, udata].concat()).to_vec();
+/// Every buffer holding the password, or a key made from it, is wiped when freed.
+fn hash_r6(pw: &[u8], salt: &[u8], udata: &[u8]) -> Zeroizing<Vec<u8>> {
+    let mut k = Zeroizing::new(Sha256::digest(Zeroizing::new([pw, salt, udata].concat()).as_slice()).to_vec());
     let mut round = 0u32;
     loop {
-        let mut k1 = Vec::with_capacity(64 * (pw.len() + k.len() + udata.len()));
+        let mut k1 = Zeroizing::new(Vec::with_capacity(64 * (pw.len() + k.len() + udata.len())));
         for _ in 0..64 {
             k1.extend_from_slice(pw);
             k1.extend_from_slice(&k);
@@ -122,11 +130,11 @@ fn hash_r6(pw: &[u8], salt: &[u8], udata: &[u8]) -> Vec<u8> {
         cbc(&k[..16], &iv, &mut k1);
         let e = k1;
         let m = e[..16].iter().map(|&b| b as u32).sum::<u32>() % 3;
-        k = match m {
-            0 => Sha256::digest(&e).to_vec(),
-            1 => Sha384::digest(&e).to_vec(),
-            _ => Sha512::digest(&e).to_vec(),
-        };
+        k = Zeroizing::new(match m {
+            0 => Sha256::digest(e.as_slice()).to_vec(),
+            1 => Sha384::digest(e.as_slice()).to_vec(),
+            _ => Sha512::digest(e.as_slice()).to_vec(),
+        });
         round += 1;
         if round >= 64 && (*e.last().unwrap() as u32) <= round - 32 {
             break;
@@ -136,18 +144,26 @@ fn hash_r6(pw: &[u8], salt: &[u8], udata: &[u8]) -> Vec<u8> {
     k
 }
 
-fn padded(pw: &str) -> Vec<u8> {
+fn padded(pw: &str) -> Zeroizing<Vec<u8>> {
     let b = pw.as_bytes();
-    let mut v: Vec<u8> = b.iter().copied().take(32).collect();
-    v.extend_from_slice(&PAD[..32 - v.len()]);
+    let mut v = Zeroizing::new(Vec::with_capacity(32));
+    v.extend(b.iter().copied().take(32));
+    let n = v.len();
+    v.extend_from_slice(&PAD[..32 - n]);
     v
 }
 
-/// Encrypts the strings and streams of objects as they are written.
+/// Encrypts the strings and streams of objects as they are written. Its keys are wiped when it's
+/// dropped.
 pub struct Encryptor {
     method: Method,
-    key: Vec<u8>,
+    key: Zeroizing<Vec<u8>>,
     dict: Dict,
+    /// AES IVs: each the next count encrypted under this random key (unpredictable, never
+    /// repeated), so making the encryptor is the one step that needs random numbers, and fails
+    /// without them rather than encrypt with a zero IV.
+    iv_key: Zeroizing<[u8; 32]>,
+    ivs: std::sync::atomic::AtomicU64,
 }
 
 impl Encryptor {
@@ -165,14 +181,16 @@ impl Encryptor {
         let mut d = Dict::new();
         d.set("Filter", Obj::name(b"Standard"));
         d.set("P", Obj::Int(p as i32 as i64));
+        let mut iv_key = Zeroizing::new([0u8; 32]);
+        random(iv_key.as_mut_slice())?;
         let key;
         match o.method {
             Method::Aes256 => {
-                let mut fk = [0u8; 32];
+                let mut fk = Zeroizing::new([0u8; 32]);
                 let mut salts = [0u8; 32];
-                random(&mut fk)?;
+                random(fk.as_mut_slice())?;
                 random(&mut salts)?;
-                let trunc = |s: &str| s.as_bytes()[..s.len().min(127)].to_vec();
+                let trunc = |s: &str| Zeroizing::new(s.as_bytes()[..s.len().min(127)].to_vec());
                 let (up, op) = (trunc(&o.user_password), trunc(&o.owner_password));
                 let (uvs, uks, ovs, oks) = (&salts[0..8], &salts[8..16], &salts[16..24], &salts[24..32]);
                 let u = [hash_r6(&up, uvs, &[]).as_slice(), uvs, uks].concat();
@@ -187,7 +205,7 @@ impl Encryptor {
                 perms[8] = if o.encrypt_metadata { b'T' } else { b'F' };
                 perms[9..12].copy_from_slice(b"adb");
                 random(&mut perms[12..])?;
-                let c = aes::Aes256::new(&Array::from(fk));
+                let c = aes::Aes256::new(&Array::from(*fk));
                 let mut a = Array::from(perms);
                 c.encrypt_block(&mut a);
                 d.set("V", Obj::Int(5));
@@ -198,41 +216,41 @@ impl Encryptor {
                 d.set("OE", Obj::Str(oe));
                 d.set("UE", Obj::Str(ue));
                 d.set("Perms", Obj::Str(a.to_vec()));
-                key = fk.to_vec();
+                key = Zeroizing::new(fk.to_vec());
             }
             Method::Aes128 | Method::Rc4 => {
                 let rev = if o.method == Method::Aes128 { 4 } else { 3 };
                 // O (algorithm 3).
-                let mut h = Md5::digest(padded(if o.owner_password.is_empty() { &o.user_password } else { &o.owner_password })).to_vec();
+                let mut h = Zeroizing::new(Md5::digest(padded(if o.owner_password.is_empty() { &o.user_password } else { &o.owner_password }).as_slice()).to_vec());
                 for _ in 0..50 {
-                    h = Md5::digest(&h).to_vec();
+                    h = Zeroizing::new(Md5::digest(h.as_slice()).to_vec());
                 }
                 let mut ov = padded(&o.user_password);
                 for i in 0..20u8 {
-                    let k: Vec<u8> = h.iter().map(|b| b ^ i).collect();
+                    let k = Zeroizing::new(h.iter().map(|b| b ^ i).collect::<Vec<u8>>());
                     rc4(&k, &mut ov);
                 }
                 // The file key (algorithm 2).
                 let mut m = Md5::new();
-                m.update(padded(&o.user_password));
-                m.update(&ov);
+                m.update(padded(&o.user_password).as_slice());
+                m.update(ov.as_slice());
                 m.update((p as i32).to_le_bytes());
                 m.update(id0);
                 if rev == 4 && !o.encrypt_metadata {
                     m.update([0xFF; 4]);
                 }
-                let mut fk = m.finalize().to_vec();
+                let mut fk = Zeroizing::new(m.finalize().to_vec());
                 for _ in 0..50 {
-                    fk = Md5::digest(&fk).to_vec();
+                    fk = Zeroizing::new(Md5::digest(fk.as_slice()).to_vec());
                 }
                 // U (algorithm 5).
                 let mut u = Md5::digest([PAD.as_slice(), id0].concat()).to_vec();
                 for i in 0..20u8 {
-                    let k: Vec<u8> = fk.iter().map(|b| b ^ i).collect();
+                    let k = Zeroizing::new(fk.iter().map(|b| b ^ i).collect::<Vec<u8>>());
                     rc4(&k, &mut u);
                 }
                 u.extend_from_slice(&[0u8; 16]);
-                d.set("O", Obj::Str(ov));
+                d.set("O", Obj::Str(ov.to_vec()));
                 d.set("U", Obj::Str(u));
                 d.set("Length", Obj::Int(128));
                 if rev == 4 {
@@ -268,7 +286,7 @@ impl Encryptor {
         if !o.encrypt_metadata {
             d.set("EncryptMetadata", Obj::Bool(false));
         }
-        Ok(Encryptor { method: o.method, key, dict: d })
+        Ok(Encryptor { method: o.method, key, dict: d, iv_key, ivs: std::sync::atomic::AtomicU64::new(0) })
     }
 
     /// The `/Encrypt` dictionary to write.
@@ -284,23 +302,34 @@ impl Encryptor {
         }
     }
 
-    fn object_key(&self, num: u32, gn: u16) -> Vec<u8> {
+    fn object_key(&self, num: u32, gn: u16) -> Zeroizing<Vec<u8>> {
         let mut m = Md5::new();
-        m.update(&self.key);
+        m.update(self.key.as_slice());
         m.update(&num.to_le_bytes()[..3]);
         m.update(gn.to_le_bytes());
         if self.method == Method::Aes128 {
             m.update(b"sAlT");
         }
-        let k = m.finalize();
-        k[..(self.key.len() + 5).min(16)].to_vec()
+        let mut k = m.finalize();
+        let key = Zeroizing::new(k[..(self.key.len() + 5).min(16)].to_vec());
+        k.as_mut_slice().zeroize();
+        key
+    }
+
+    /// The next AES IV.
+    fn iv(&self) -> [u8; 16] {
+        let n = self.ivs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut b = Array::from([0u8; 16]);
+        b[..8].copy_from_slice(&n.to_le_bytes());
+        aes::Aes256::new(&Array::from(*self.iv_key)).encrypt_block(&mut b);
+        b.into()
     }
 
     /// Encrypt a string or stream of object `num gn`.
     pub fn encrypt(&self, num: u32, gn: u16, data: &[u8]) -> Vec<u8> {
         match self.method {
-            Method::Aes256 => aes_encrypt(&self.key, data),
-            Method::Aes128 => aes_encrypt(&self.object_key(num, gn), data),
+            Method::Aes256 => aes_encrypt(&self.key, self.iv(), data),
+            Method::Aes128 => aes_encrypt(&self.object_key(num, gn), self.iv(), data),
             Method::Rc4 => {
                 let mut v = data.to_vec();
                 rc4(&self.object_key(num, gn), &mut v);

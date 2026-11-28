@@ -40,6 +40,8 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "27de9a70cc8c94465
 rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "27de9a70cc8c944657e8a04182d191531ac27f8d" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Passwords wiped from memory when dropped (edit/document.rs).
+zeroize = "1"
 # The GPU pipeline cache's checksum (gpu.rs; the same crate reader-core's OCR cache uses).
 blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
 

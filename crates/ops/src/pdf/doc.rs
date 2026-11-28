@@ -660,7 +660,7 @@ impl EditDoc {
             && let Some(first) = id.first()
         {
             let mut fresh = [0u8; 16];
-            let _ = super::crypt::random(&mut fresh);
+            super::crypt::random(&mut fresh)?;
             t.set("ID", Obj::Array(vec![Obj::Str(first.clone()), Obj::Str(fresh.to_vec())]));
         }
         t.set("Prev", Obj::Int(base.trailer.startxref.unwrap_or(0) as i64));
@@ -719,11 +719,15 @@ impl EditDoc {
         };
         let fetch = |r: Ref| -> Option<Obj> { extra.get(&r).cloned().or_else(|| self.get(r)) };
         let base = self.sources.first();
-        let id0: Vec<u8> = base.and_then(|b| b.trailer.id.as_ref()).and_then(|i| i.first().cloned()).unwrap_or_else(|| {
-            let mut v = vec![0u8; 16];
-            let _ = super::crypt::random(&mut v);
-            v
-        });
+        // A new document's ID (part of an RC4 or AES-128 key): random, or the save fails.
+        let id0: Vec<u8> = match base.and_then(|b| b.trailer.id.as_ref()).and_then(|i| i.first().cloned()) {
+            Some(id) => id,
+            None => {
+                let mut v = vec![0u8; 16];
+                super::crypt::random(&mut v)?;
+                v
+            }
+        };
         let crypt = o.encrypt.as_ref().map(|e| Encryptor::new(e, &id0)).transpose()?;
         let mut version = self.sources.iter().map(|s| s.version()).max().unwrap_or_else(|| "1.7".into());
         if let Some(c) = &crypt
@@ -844,7 +848,7 @@ impl EditDoc {
             next += 1;
         }
         let mut id1 = vec![0u8; 16];
-        let _ = super::crypt::random(&mut id1);
+        super::crypt::random(&mut id1)?;
         t.set("ID", Obj::Array(vec![Obj::Str(id0), Obj::Str(id1)]));
         let (_, mut w) = wr.finish(next, t, packing, crypt.as_ref()).map_err(io)?;
         w.flush().map_err(io)?;

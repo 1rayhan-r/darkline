@@ -62,18 +62,23 @@ pub struct State {
 // ---- Passwords ----
 
 /// The passwords files were opened with this session, in memory only.
-static PASSWORDS: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
+/// Wiped from memory when replaced or removed ((security audit) M-4).
+static PASSWORDS: Mutex<Option<HashMap<PathBuf, zeroize::Zeroizing<String>>>> = Mutex::new(None);
 
 pub fn password(path: &Path) -> Option<String> {
-    PASSWORDS.lock().unwrap().as_ref().and_then(|m| m.get(path).cloned())
+    PASSWORDS.lock().unwrap().as_ref().and_then(|m| m.get(path).map(|p| p.to_string()))
 }
 
 fn set_password(path: &Path, pw: Option<String>) {
     let mut m = PASSWORDS.lock().unwrap();
     let m = m.get_or_insert_with(HashMap::new);
     match pw {
-        Some(p) => m.insert(path.to_path_buf(), p),
-        None => m.remove(path),
+        Some(p) => {
+            m.insert(path.to_path_buf(), zeroize::Zeroizing::new(p));
+        }
+        None => {
+            m.remove(path);
+        }
     };
 }
 
