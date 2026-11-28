@@ -759,6 +759,36 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
   ms; the 39 MB map 17-24 vs 31-51 ms (writing the copy). The app no longer opens the saved file a
   second time to count its pages.
 
+## Compare: one engine in reader-core, text aligned across the whole documents
+
+`reader_core::compare` (UI-free, builds for iOS and Android) is what the app's Compare and
+`derringer diff --json` read (the research: `pdf-reader-research/side-by-side.md` `4).
+
+- **Lines first, across the whole documents.** Every line with text, hashed (whitespace runs as
+  one; case and punctuation as asked), goes through one patience diff (`similar`), so an
+  inserted page or a reflowed paragraph shifts nothing after it. Lines cost 16 bytes each; words
+  are read again only for the pages a changed stretch touches.
+- **Words inside each changed stretch**, the same diff; past 40% of the words changed the stretch
+  is one rewritten block (measured, docs/perf.md). A page the stretch holds all of, but for a
+  couple of matched lines (running heads repeat on every page and match a neighbour's), none of
+  whose words match, is inserted or deleted whole. Deleted and inserted runs of 8 words or more
+  (and whole pages) sharing 80% of their word 4-grams (lines) are one move.
+- **Pixels only where text can't tell:** page pairs with fewer than 20 words on both sides,
+  rendered at 72 dpi in grey, without annotations; a pixel counts when its value is outside the
+  other render's 3×3 range widened by 16, so anti-aliasing and sub-point shifts don't; words
+  already marked are masked out; regions under 4 pixels dropped. The cell and region code is the
+  CLI's `diff`'s, moved.
+- **Form values by full name, on by default; annotations off**, by type, place (2 pt) and
+  contents on paired pages. Core can't read either, so the caller passes them
+  (`Inspector::compare_data` in reader-ops).
+- **Deterministic and progressive:** no deadlines; work on workers outward from the page in view;
+  each region (a text stretch, a page pair's pixels, the data) delivered once, final, in a fixed
+  order. A region that could be half of a move waits for the moves. Cancelling stops between
+  pages.
+- **`reader.diff/2`**, not `/1`: `derringer diff --json` printed per-page visual regions as
+  `reader.diff/1`; the change list has another shape, so it takes the next version and
+  `--schema 1` keeps the old one. The human output is unchanged (the visual diff).
+
 ## Naming
 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and

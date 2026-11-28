@@ -153,6 +153,47 @@ Okular, timed as `pdftotext` over the whole file, a lower bound for its search):
 Preview, Acrobat and Chrome themselves were not measured (no GUI automation on this machine);
 Chrome's search runs on PDFium page by page, so the PDFium column is its floor.
 
+
+## Compare (2026-11-28, linux)
+
+`cargo run --release -p reader-core --example compare_bench -- budget A B RUNS [VIEW]`: fresh
+documents each run, medians; `pair IN N A B` makes the pairs with our own ops (a word changed in
+place, a line stamped, a page deleted, one moved). Ryzen 9 9950X3D, 16 workers, load average
+8–11 from other agents. Each pair gives exactly its four edits.
+
+| Pair | Pages | First region | Text | Everything | Beyond both documents |
+|---|---:|---:|---:|---:|---:|
+| progit, edited | 501 | 38.5 ms | 38.5 ms | 58.9 ms (3 pairs by pixels) | +0 MB |
+| PDF reference's first 1,000 pages, edited | 1,000 / 999 | 86.6 ms | 86.6 ms | 89.3 ms | +0 MB |
+| Arm manual, edited | 17,150 / 17,149 | 1,434 ms | 1,434 ms | 1,439 ms | +85–106 MB |
+| Arm manual, view at page 10,290 | | 1,425 ms | 1,428 ms | 1,432 ms | |
+
+- **Where the time goes:** extracting both documents' text is most of it (Arm: 1,370–1,450 ms
+  of 1,430; 1,000 pages: 79 of 87), the line alignment of a million lines a side 50–55 ms, the
+  words of the changed hunks and the moves under 5 ms. The first region comes once the whole
+  documents are aligned, so for a document this size first results and everything are close; the
+  view's region is delivered first.
+- **Memory:** the comparison's own (the second comparison of the same two documents, peak reset;
+  `beyond both documents`) is 16 bytes a line, 62 MB for the Arm pair on one worker; with 16
+  workers 85–106 MB, the rest being 16 pages interpreted at once. Reading every page of both
+  documents grows the process to ~1.1 GB, as `derringer text` (860 MB for one) and the old
+  `textdiff` (1.5 GB) do. The patience diff of a million hashed lines takes 34 ms and 6 MB
+  (`compare_bench patience`).
+- **The CLI:** `derringer diff A B --json` on the progit pair 0.04 s (100 MB); the 1,310-page
+  reference against itself 0.18 s; both outputs byte for byte the same each run.
+- **The rewritten-block threshold** (`compare_bench rewritten`, five corpus books, 1,977 pairs
+  of 6-line paragraphs; share of both sides' words the word diff leaves unmatched):
+
+  | Pair | Median | 95th | 99th | Max |
+  |---|---:|---:|---:|---:|
+  | Unrelated paragraphs (min 0.68, 1st percentile 0.82) | 0.92 | | | |
+  | 10% of the words edited | 0.06 | 0.08 | 0.09 | 0.11 |
+  | 30% edited | 0.18 | 0.22 | 0.24 | 0.26 |
+  | 40% edited | 0.23 | 0.28 | 0.29 | 0.34 |
+  | 50% edited | 0.29 | 0.34 | 0.36 | 0.39 |
+
+  [`REWRITTEN`] = 0.4: above every edit of up to half the words, well below unrelated text.
+
 ## Scrolling (real window, `bench/run.py --suite scroll`)
 
 The same fling (4,200 pt/s for 2 s, 120 Hz wheel events) replayed in a real window

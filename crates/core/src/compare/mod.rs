@@ -32,7 +32,10 @@ use std::time::Instant;
 pub const MIN_TEXT_WORDS: usize = 20;
 
 /// A hunk in which more than this share of the words changed is marked as one rewritten block,
-/// not word by word (the confetti guard). MEASURED: see docs/perf.md, "Compare".
+/// not word by word (the confetti guard). Measured (`examples/compare_bench.rs rewritten` on five
+/// corpus books, 1,977 paragraph pairs; docs/perf.md, "Compare"): two unrelated paragraphs leave
+/// at least 0.68 of their words changed (1st percentile 0.82, median 0.92); a paragraph with
+/// 40% of its words edited at most 0.34, with half of them 0.39. So past 0.4 is a rewrite.
 pub const REWRITTEN: f32 = 0.4;
 
 /// Moved blocks: a deleted and an inserted run, each at least this many words, ...
