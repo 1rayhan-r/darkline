@@ -68,6 +68,8 @@ pub enum Command {
     Text(cmd::text::TextArgs),
     /// Words with boxes, per page.
     Words(cmd::text::WordsArgs),
+    /// The document as Markdown (headings, lists, code, tables, figures, footnotes) or plain text, with a report.
+    Export(cmd::export::ExportArgs),
     /// Characters with quads and font sizes, per page.
     Chars(cmd::text::CharsArgs),
     /// Find text in one PDF (literal or --regex); hits with page, context and highlight rectangles.
@@ -146,6 +148,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Layers(a) => cmd::inspect::layers(a, g),
         Command::Text(a) => cmd::text::run(a, g),
         Command::Words(a) => cmd::text::words(a, g),
+        Command::Export(a) => cmd::export::run(a, g),
         Command::Chars(a) => cmd::text::chars(a, g),
         Command::Search(a) => cmd::search::run(a, g),
         Command::Grep(a) => cmd::search::grep(a, g),

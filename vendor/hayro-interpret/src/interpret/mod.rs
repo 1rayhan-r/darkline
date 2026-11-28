@@ -573,17 +573,23 @@ pub fn interpret<'a>(
                 // 2) In case it's `None` because we were unable to resolve the font
                 // (for whatever reason), leave it as `None`. Better showing no
                 // text at all than garbage text.
+                let mut dict = None;
                 let font = if let Some(font_dict) = font_dict_cache.get(name).cloned() {
-                    context.resolve_font(&font_dict)
+                    let font = context.resolve_font(&font_dict);
+                    dict = Some(font_dict);
+                    font
                 } else if let Some(font_dict) = resources.get_font(name) {
                     font_dict_cache.insert(name.clone(), font_dict.clone());
-                    context.resolve_font(&font_dict)
+                    let font = context.resolve_font(&font_dict);
+                    dict = Some(font_dict);
+                    font
                 } else {
                     context.fallback_font()
                 };
 
                 context.text_state_mut().font_size = t.1.as_f32();
                 context.text_state_mut().font = font;
+                context.text_state_mut().font_dict = dict;
             }
             TypedInstruction::ShowText(s) => {
                 if context.text_state().font.is_none() {

@@ -110,5 +110,10 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
   items, and an encrypted file asking for its password (a wrong one refused, the right one
   opening it), replayed by the app (`--window-script`); screenshots in `out/document/`. Picking
   from pop-up menus doesn't work in the nested session, so the dialogs are checked headless.
+- `scripts/linux-nested/export.sh [scale]`: File ▸ Export ▸ Markdown… from the ≡ menu, its sheet,
+  Export… bringing up the portal's save dialog, and Copy as Markdown (Ctrl+A, Ctrl+Shift+C), in
+  its own nested session (`NESTED_ROOT` defaults to `/tmp/reader-nested-export`); screenshots in
+  `out/export-nested/`. `scripts/export-check.sh` runs the whole export headless, the save dialog
+  answered by the script, and checks the files written.
 - `scripts/launch.sh` (launch timing), `scripts/perf.sh` and `scripts/compare-linux.sh` (other
   readers) run on Linux.

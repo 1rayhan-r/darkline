@@ -397,6 +397,30 @@ fn safety() {
 }
 
 #[test]
+fn export_markdown_and_text() {
+    let d = tmp("export");
+    let f = fixture(&d);
+    let f = s(&f);
+    // To stdout: Markdown, the title a heading.
+    let md = ok(&["export", f, "--to", "md"]);
+    assert!(md.contains("# Hello World") && md.contains("Page two"), "{md}");
+    // To a file, with the report; the input is never overwritten.
+    let out = d.join("out.md");
+    let rep = json(&["export", f, "--to", "md", "-o", s(&out)]);
+    assert_eq!(rep["schema"], "reader.export/1");
+    assert_eq!(rep["output"], s(&out));
+    assert_eq!(rep["pages"].as_array().unwrap().len(), 3);
+    assert!(std::fs::read_to_string(&out).unwrap().contains("Hello World"));
+    let refused = run(&["export", f, "--to", "md", "-o", f]);
+    assert!(!refused.status.success());
+    // --json without -o: the text in the report.
+    let txt = json(&["export", f, "--to", "txt", "-p", "2", "--text-mode", "lines"]);
+    assert!(txt["content"].as_str().unwrap().contains("Page two"), "{txt}");
+    let sc = json(&["schema", "export"]);
+    assert!(sc["properties"]["blocks"].is_object(), "{sc}");
+}
+
+#[test]
 fn agent_surface() {
     let d = tmp("agent");
     let f = fixture(&d);

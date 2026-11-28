@@ -68,6 +68,11 @@ and keeps lines that are:
   (`Figure`, `Table`, `Algorithm`...), not sentences, not table rows or figure labels;
 - not in a style used more than three times a page on average (emphasis, not headings).
 
+Two more rules: a list of names ("Ada Lovelace, Alan Turing, Grace Hopper") is authors, and a
+numbered heading isn't a table cell for having text beside it (the other column's, "2 Method" in
+a two-column paper). Neither changes the four files' outlines above. `outline::text_headings` is this heuristic over pages' `HeadingLines`;
+the Markdown export (`docs/export.md`) uses it too.
+
 Numbered headings ("2.1", "Chapter 3", "A.1") say their depth; others nest under the last heading
 set larger, beside one set alike, under a numbered one set alike when more of its numbered
 siblings follow. A document title (the largest style, used once, on the first page) is left out.

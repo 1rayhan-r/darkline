@@ -1,0 +1,218 @@
+//! Export: a PDF as Markdown or plain text (\`reader-export\`), with a report.
+
+use crate::Global;
+use crate::input::{Common, Input};
+use crate::out::{Fail, emit, line, print_json, schema};
+use crate::write::{check_not_input, write_file};
+use clap::{Args, ValueEnum};
+use reader_core::CancelToken;
+use reader_export::{Format, Options, Report, Tables, TextMode};
+use schemars::JsonSchema;
+use serde::Serialize;
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum To {
+    /// Markdown: CommonMark with GFM tables and footnotes.
+    Md,
+    /// Plain text.
+    Txt,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
+pub enum ImagesMode {
+    /// Leave figures' images out (their captions stay).
+    None,
+    /// Save them in a folder beside the output (\`NAME_images/\`) and link them.
+    Dir,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
+pub enum TextModeArg {
+    /// Reading order, a line per paragraph, blank lines between; running heads and feet left out.
+    Paragraphs,
+    /// The page's lines as they are, broken words joined.
+    Lines,
+    /// The page's layout kept with spaces.
+    Layout,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
+pub enum PageBreaks {
+    None,
+    /// A form feed between pages.
+    Ff,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
+pub enum TablesArg {
+    /// Ruled, between horizontal rules, and aligned text.
+    Auto,
+    /// Ruled tables and tables between horizontal rules only.
+    Lattice,
+    /// Tables from text alignment only.
+    Stream,
+    None,
+}
+
+#[derive(Args, Debug)]
+pub struct ExportArgs {
+    #[command(flatten)]
+    pub common: Common,
+    /// What to write.
+    #[arg(long, value_enum)]
+    pub to: To,
+    /// Output file (stdout without it); with several inputs, a folder for \`NAME.md\` or \`NAME.txt\`.
+    #[arg(short, long, value_name = "PATH")]
+    pub output: Option<String>,
+    /// Figures' images (Markdown): \`dir\` by default when writing a file, \`none\` to stdout.
+    #[arg(long, value_enum)]
+    pub images: Option<ImagesMode>,
+    /// The folder for images, instead of \`NAME_images\` beside the output.
+    #[arg(long, value_name = "DIR")]
+    pub images_dir: Option<String>,
+    /// \`<!-- page N -->\` before each page (Markdown).
+    #[arg(long)]
+    pub page_markers: bool,
+    /// YAML front matter from the document's metadata (Markdown).
+    #[arg(long)]
+    pub front_matter: bool,
+    /// How plain text is laid out.
+    #[arg(long, value_enum, default_value_t = TextModeArg::Paragraphs)]
+    pub text_mode: TextModeArg,
+    /// Between pages in plain text.
+    #[arg(long, value_enum, default_value_t = PageBreaks::None)]
+    pub page_breaks: PageBreaks,
+    /// Keep running heads, feet and page numbers.
+    #[arg(long)]
+    pub keep_furniture: bool,
+    /// Which tables to look for.
+    #[arg(long, value_enum, default_value_t = TablesArg::Auto)]
+    pub tables: TablesArg,
+    /// Recognise text in scanned pages and images first: \`off\`, \`auto\` or \`force\`.
+    #[arg(long, value_enum, default_value_t = crate::cmd::ocr::OcrMode::Off)]
+    pub ocr: crate::cmd::ocr::OcrMode,
+    #[command(flatten)]
+    pub ocr_opts: crate::cmd::ocr::OcrOpts,
+}
+
+/// \`reader.export/1\`, one per input.
+#[derive(Serialize, JsonSchema)]
+pub struct ExportDoc {
+    schema: String,
+    file: String,
+    to: To,
+    /// The file written; absent when the output went to stdout or is in \`content\`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output: Option<String>,
+    /// The exported text, when \`--json\` is given without \`-o\`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content: Option<String>,
+    #[serde(flatten)]
+    report: Report,
+    /// Images that couldn't be saved, and similar.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    warnings: Vec<String>,
+}
+
+pub fn options(a: &ExportArgs) -> Options {
+    Options {
+        format: if a.to == To::Md { Format::Markdown } else { Format::Text },
+        text_mode: match a.text_mode {
+            TextModeArg::Paragraphs => TextMode::Paragraphs,
+            TextModeArg::Lines => TextMode::Lines,
+            TextModeArg::Layout => TextMode::Layout,
+        },
+        page_breaks: a.page_breaks == PageBreaks::Ff,
+        page_markers: a.page_markers,
+        front_matter: a.front_matter,
+        keep_furniture: a.keep_furniture,
+        tables: match a.tables {
+            TablesArg::Auto => Tables::Auto,
+            TablesArg::Lattice => Tables::Lattice,
+            TablesArg::Stream => Tables::Stream,
+            TablesArg::None => Tables::None,
+        },
+        threads: 0,
+    }
+}
+
+fn stem(name: &str) -> String {
+    if name == "-" {
+        return "stdin".into();
+    }
+    Path::new(name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into())
+}
+
+pub fn run(a: &ExportArgs, g: &Global) -> Result<(), Fail> {
+    let files = a.common.inputs()?;
+    let many = files.len() > 1;
+    if let Some(o) = &a.output {
+        check_not_input(o, &files)?;
+        if many && !Path::new(o).is_dir() {
+            return Err(Fail::usage(format!("{o}: with several inputs, -o names a folder")).hint("create it first"));
+        }
+    }
+    let mut opts = options(a);
+    opts.threads = g.threads;
+    let ext = if a.to == To::Md { "md" } else { "txt" };
+    let mut first = true;
+    a.common.each(g.json, |input| {
+        let pages = a.common.pages(input)?;
+        let doc = input.doc()?;
+        crate::cmd::ocr::prepare(doc, &pages, a.ocr, &a.ocr_opts)?;
+        let out_path = a.output.as_ref().map(|o| if many { Path::new(o).join(format!("{}.{ext}", stem(&input.name))).to_string_lossy().into_owned() } else { o.clone() }).filter(|o| o != "-");
+        // Images: beside the output file, or where --images-dir says.
+        let want_images = a.to == To::Md && a.images.unwrap_or(if out_path.is_some() { ImagesMode::Dir } else { ImagesMode::None }) == ImagesMode::Dir;
+        let (dir, href) = match (&a.images_dir, &out_path) {
+            (Some(d), Some(o)) => {
+                let base = Path::new(o).parent().unwrap_or(Path::new(""));
+                let href = Path::new(d).strip_prefix(base).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| d.clone());
+                (d.clone(), href)
+            }
+            (Some(d), None) => (d.clone(), d.clone()),
+            (None, Some(o)) => {
+                let p = Path::new(o);
+                let name = format!("{}_images", p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into()));
+                (p.with_file_name(&name).to_string_lossy().into_owned(), name)
+            }
+            (None, None) => {
+                let name = format!("{}_images", stem(&input.name));
+                (name.clone(), name)
+            }
+        };
+        let insp = if want_images { Some(input.inspector()?) } else { None };
+        let files = insp.map(|i| reader_export::files::ImageFiles::new(i, &dir, &href));
+        let mut bytes: Vec<u8> = Vec::new();
+        let report = reader_export::export(doc, &pages, &opts, files.as_ref().map(|f| f as &dyn reader_export::ImageWriter), &CancelToken::new(), &mut bytes).map_err(Fail::from)?;
+        let warnings = files.map(|f| f.errors()).unwrap_or_default();
+        match &out_path {
+            Some(p) => write_file(p, &bytes)?,
+            None if !g.json => {
+                if many {
+                    line(format!("{}==> {} <==", if first { "" } else { "\n" }, input.name))?;
+                }
+                emit(&bytes)?;
+            }
+            None => {}
+        }
+        first = false;
+        if g.json {
+            let content = out_path.is_none().then(|| String::from_utf8_lossy(&bytes).into_owned());
+            print_json(&ExportDoc { schema: schema("export"), file: input.name.clone(), to: a.to, output: out_path.clone(), content, report, warnings })?;
+        } else if let Some(p) = &out_path {
+            eprintln!("{}: {} pages, {} headings, {} tables, {} images -> {p} ({:.0} ms)", input.name, report.pages.len(), report.blocks.headings, report.blocks.tables, report.images.len(), report.ms);
+        }
+        Ok(())
+    })
+}
+
+/// \`text --format markdown\`: the export pipeline, with page markers, no images.
+pub fn markdown_pages(input: &Input, pages: &[usize], threads: usize) -> Result<(), Fail> {
+    let doc = input.doc()?;
+    let opts = Options { page_markers: true, threads, ..Options::default() };
+    let mut bytes = Vec::new();
+    reader_export::export(doc, pages, &opts, None, &CancelToken::new(), &mut bytes).map_err(Fail::from)?;
+    emit(&bytes)
+}

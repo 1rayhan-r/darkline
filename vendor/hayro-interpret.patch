@@ -1,6 +1,99 @@
+diff -ruN a/src/font/mod.rs b/src/font/mod.rs
+--- a/src/font/mod.rs	2026-11-28 02:55:11.123751165 +0100
++++ b/src/font/mod.rs	2026-11-28 02:55:11.124692914 +0100
+@@ -95,6 +95,7 @@
+ pub struct GlyphRun<'run, 'a> {
+     pub(crate) glyphs: &'run [PositionedGlyph<'a>],
+     pub(crate) writing_mode: WritingMode,
++    pub(crate) font_dict: Option<&'run hayro_syntax::object::Dict<'a>>,
+ }
+ 
+ impl<'run, 'a> GlyphRun<'run, 'a> {
+@@ -107,6 +108,12 @@
+     pub fn writing_mode(&self) -> WritingMode {
+         self.writing_mode
+     }
++
++    /// Return the font dictionary the run was shown with (`None` for the fallback font), for
++    /// its `/BaseFont` and `/FontDescriptor`.
++    pub fn font_dict(&self) -> Option<&'run hayro_syntax::object::Dict<'a>> {
++        self.font_dict
++    }
+ }
+ 
+ /// A type3 glyph.
+diff -ruN a/src/interpret/mod.rs b/src/interpret/mod.rs
+--- a/src/interpret/mod.rs	2026-11-28 02:55:11.123900674 +0100
++++ b/src/interpret/mod.rs	2026-11-28 02:55:11.124868151 +0100
+@@ -573,17 +573,23 @@
+                 // 2) In case it's `None` because we were unable to resolve the font
+                 // (for whatever reason), leave it as `None`. Better showing no
+                 // text at all than garbage text.
++                let mut dict = None;
+                 let font = if let Some(font_dict) = font_dict_cache.get(name).cloned() {
+-                    context.resolve_font(&font_dict)
++                    let font = context.resolve_font(&font_dict);
++                    dict = Some(font_dict);
++                    font
+                 } else if let Some(font_dict) = resources.get_font(name) {
+                     font_dict_cache.insert(name.clone(), font_dict.clone());
+-                    context.resolve_font(&font_dict)
++                    let font = context.resolve_font(&font_dict);
++                    dict = Some(font_dict);
++                    font
+                 } else {
+                     context.fallback_font()
+                 };
+ 
+                 context.text_state_mut().font_size = t.1.as_f32();
+                 context.text_state_mut().font = font;
++                context.text_state_mut().font_dict = dict;
+             }
+             TypedInstruction::ShowText(s) => {
+                 if context.text_state().font.is_none() {
+diff -ruN a/src/interpret/state.rs b/src/interpret/state.rs
+--- a/src/interpret/state.rs	2026-11-28 02:55:11.123970875 +0100
++++ b/src/interpret/state.rs	2026-11-28 02:55:11.124848364 +0100
+@@ -127,6 +127,9 @@
+     pub(crate) horizontal_scaling: f32,
+     pub(crate) leading: f32,
+     pub(crate) font: Option<TextStateFont<'a>>,
++    /// The dictionary `font` was resolved from (none for the fallback), for devices that want
++    /// the font's name and descriptor (`GlyphRun::font_dict`).
++    pub(crate) font_dict: Option<Dict<'a>>,
+     pub(crate) font_size: f32,
+     pub(crate) rise: f32,
+     pub(crate) render_mode: TextRenderingMode,
+@@ -226,6 +229,7 @@
+             horizontal_scaling: 100.0,
+             leading: 0.0,
+             font: None,
++            font_dict: None,
+             // Not in the specification, but we just define it so we don't need to use an option.
+             font_size: 1.0,
+             render_mode: TextRenderingMode::default(),
+@@ -367,6 +371,7 @@
+             let font = context.resolve_font(&font_dict);
+             context.text_state_mut().font_size = size;
+             context.text_state_mut().font = font;
++            context.text_state_mut().font_dict = Some(font_dict);
+         }
+         "D" => {
+             let arr = dict.get::<Array<'_>>(key)?;
+diff -ruN a/src/interpret/text.rs b/src/interpret/text.rs
+--- a/src/interpret/text.rs	2026-11-28 02:55:11.123987717 +0100
++++ b/src/interpret/text.rs	2026-11-28 02:55:11.124879272 +0100
+@@ -91,6 +91,7 @@
+         let run = GlyphRun {
+             glyphs: &ctx.glyph_scratch,
+             writing_mode,
++            font_dict: ctx.text_state().font_dict.as_ref(),
+         };
+ 
+         let clip_path = if matches!(
 diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
---- a/src/x_object/decode/mask.rs	2026-11-28 02:15:16
-+++ b/src/x_object/decode/mask.rs	2026-11-28 02:15:16
+--- a/src/x_object/decode/mask.rs	2026-11-28 02:55:11.124044763 +0100
++++ b/src/x_object/decode/mask.rs	2026-11-28 02:55:11.124926860 +0100
 @@ -16,6 +16,19 @@
      lut
  });
@@ -31,13 +124,10 @@ diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
      let (data, height) = decode_mask_data(ctx, invert)?;
  
      Some(DecodedMask {
-@@ -45,6 +61,77 @@
-             interpolate: obj.interpolate,
-             scale_factors,
-         },
-+    })
-+}
-+
+@@ -48,6 +64,77 @@
+     })
+ }
+ 
 +/// A 1-bit mask at least twice the size it's drawn at, box-filtered from its packed bits straight
 +/// to (about) that size: each pixel the share of its source pixels that are set. Expanding it to a
 +/// byte per pixel first took width x height bytes (a 24765x29060 map stencil: 720 MB) for an
@@ -106,6 +196,9 @@ diff -ruN a/src/x_object/decode/mask.rs b/src/x_object/decode/mask.rs
 +        height: oh as u32,
 +        interpolate,
 +        scale_factors: (ctx.scale_factors.0 * width as f32 / ow as f32, ctx.scale_factors.1 * rows as f32 / oh as f32),
-     })
- }
- 
++    })
++}
++
+ fn decode_mask_data(mut ctx: DecodeContext<'_>, invert: bool) -> Option<(Vec<u8>, u32)> {
+     let default_decode = ctx
+         .color_space

@@ -27,7 +27,7 @@ pub mod text;
 pub mod text_index;
 pub mod tiles;
 
-pub use backend::{Backend, DocInfo, Overlay, PageContent, Rasterizer, RawGlyph, StructHeading};
+pub use backend::{Backend, DocInfo, FontInfo, Overlay, PageContent, Rasterizer, RawGlyph, StructHeading};
 pub use document::{Document, OcrParams, PageAnalysis, PageKind};
 pub use error::{Error, ErrorKind, Result};
 pub use hayro::raster::{display_list_usage, fill_paths, set_display_list_budget, trim_thread_caches};
@@ -45,6 +45,6 @@ pub use pages::parse_page_range;
 pub use render::{Bitmap, CancelToken, RenderRequest};
 pub use search::{Query, SearchHit, SearchOptions, TextMatch, pages_from, pages_outward};
 pub use selection::{Granularity, Selection, TextPos};
-pub use text::{TextChar, TextLine, TextPage, TextSource, TextWord};
+pub use text::{CharStyle, TextChar, TextLine, TextPage, TextSource, TextWord};
 pub use text_index::{FindEvent, FindProgress, FindRequest, FindSummary, PageMatches, SearchOrder, TextIndexStats, set_default_text_index_budget};
 pub use tiles::{CacheStats, PageRenderer, TILE, Tile, TileJob, TileKey, TileKind};

@@ -1,0 +1,524 @@
+//! Pass 1, a page at a time (pages in parallel): the page read with styles, its lines as
+//! styled spans, its tables and figures, its lines grouped into blocks, and their reading order.
+
+use crate::model::{Link, Span, TableMethod};
+use crate::tables::{self, Found};
+use crate::{ImageWriter, Tables};
+use reader_core::outline::HeadingLines;
+use reader_core::{Document, LinkTarget, Rect, Size, TextPage, TextSource};
+use std::ops::Range;
+
+/// A line of text with its styled spans.
+pub(crate) struct Line {
+    pub spans: Vec<Span>,
+    /// The spans' text.
+    pub text: String,
+    pub bbox: Rect,
+    /// The size most of its characters are set in.
+    pub size: f32,
+    /// All (or nearly all) of it is bold.
+    pub bold: bool,
+    /// Most of it is in a fixed-pitch font.
+    pub mono: bool,
+    /// A fixed-pitch character's advance (code indentation), 0 when not monospace.
+    pub advance: f32,
+    /// Its place in the page's own order (the content stream's).
+    pub order: usize,
+}
+
+/// Something on a page, in reading order.
+pub(crate) enum Item {
+    Lines(Vec<Line>),
+    Table { rows: Vec<Vec<String>>, header_rows: usize, method: TableMethod },
+    Figure { path: Option<String> },
+}
+
+/// What pass 1 keeps of a page.
+pub(crate) struct PageDraft {
+    pub page: usize,
+    pub size: Size,
+    pub items: Vec<Item>,
+    pub source: TextSource,
+    /// For the heading heuristic (untagged documents).
+    pub heading_lines: Option<HeadingLines>,
+    /// The tagged headings on this page: level, top (when found) and text.
+    pub tagged: Vec<(u8, Option<f32>, String)>,
+    /// Characters it has (0: no text).
+    pub chars: usize,
+    /// Glyphs drawn with no Unicode mapping.
+    pub unmapped: usize,
+}
+
+/// The structure tree's headings by page: level, marked-content ids, alternate text.
+pub(crate) type Tagged = std::collections::HashMap<usize, Vec<(u8, Vec<i32>, Option<String>)>>;
+
+/// How pass 1 reads a page.
+pub(crate) struct Read<'a> {
+    pub tables: Tables,
+    pub headings: bool,
+    pub images: Option<&'a dyn ImageWriter>,
+    /// The structure tree's headings by page: level, marked-content ids, alternate text.
+    pub tagged: Option<&'a Tagged>,
+}
+
+/// Scripts written without spaces between words, and their punctuation.
+pub(crate) fn is_cjk(c: char) -> bool {
+    let u = c as u32;
+    matches!(u, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF) && !matches!(u, 0x3130..=0x318F)
+}
+
+fn median(mut v: Vec<f32>) -> f32 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    v.sort_by(f32::total_cmp);
+    v[v.len() / 2]
+}
+
+#[derive(Clone, Copy, Default)]
+struct Flags {
+    bold: bool,
+    italic: bool,
+    mono: bool,
+}
+
+/// Bold, italic and monospace for each of the page's styles (\`TextChar::style\` - 1).
+fn style_flags(tp: &TextPage) -> Vec<Flags> {
+    let n = tp.styles.len();
+    let mut count = vec![0usize; n];
+    let mut widths: Vec<(f32, f32, std::collections::HashSet<char>)> = vec![(f32::MAX, 0.0, Default::default()); n];
+    for c in &tp.chars {
+        if c.style == 0 || c.synthetic || c.c.is_whitespace() {
+            continue;
+        }
+        let i = c.style as usize - 1;
+        count[i] += 1;
+        let w = c.quad.bbox().width() / c.size.max(0.1);
+        // Latin letters and digits only: ideographs and Hangul are all an em wide in any font.
+        if c.c.is_ascii_alphanumeric() && w > 0.0 {
+            let e = &mut widths[i];
+            e.0 = e.0.min(w);
+            e.1 = e.1.max(w);
+            if e.2.len() < 8 && c.c.is_ascii_alphabetic() {
+                e.2.insert(c.c);
+            }
+        }
+    }
+    // The body's ink: that of the style most characters are set in (bold type covers more).
+    let body = (0..n).filter(|&i| tp.styles[i].weight < 600 && !tp.styles[i].bold).max_by_key(|&i| count[i]);
+    let body_ink = body.map(|i| tp.styles[i].ink).unwrap_or(0.0);
+    // Ink tells bold only within a family (a sans covers more than a serif at the same weight).
+    let family = |n: &str| n.split(['-', ',']).next().unwrap_or("").to_ascii_lowercase();
+    let body_family = body.map(|i| family(&tp.styles[i].name)).unwrap_or_default();
+    tp.styles
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let same_family = s.name.is_empty() || body_family.is_empty() || family(&s.name) == body_family;
+            let bold = s.bold || s.weight >= 600 || (s.weight == 0 && same_family && s.ink > 0.0 && body_ink > 0.0 && s.ink > body_ink * 1.18);
+            // Every glyph as wide, over enough different letters: fixed pitch, whatever the
+            // font says (tabular figures alone don't count).
+            let (lo, hi, letters) = &widths[i];
+            let uniform = count[i] >= 8 && letters.len() >= 6 && *hi > 0.0 && (hi - lo) / hi < 0.03;
+            Flags { bold, italic: s.italic, mono: s.mono || uniform }
+        })
+        .collect()
+}
+
+/// A line's characters (within \`range\`, the page's caret positions) as spans.
+fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], range: Option<&Range<usize>>) -> Option<Line> {
+    let l = &tp.lines[li];
+    let mut idx: Vec<usize> = l.chars.clone().collect();
+    if let Some(r) = range {
+        idx.retain(|i| r.contains(i));
+    }
+    let real: Vec<usize> = idx.iter().copied().filter(|&i| !tp.chars[i].synthetic && !tp.chars[i].c.is_whitespace()).collect();
+    if real.is_empty() {
+        return None;
+    }
+    let size = median(real.iter().map(|&i| tp.chars[i].size).collect());
+    let base = median(real.iter().filter(|&&i| tp.chars[i].size >= 0.9 * size).map(|&i| tp.chars[i].quad.points[3].y).collect());
+    let flag = |i: usize| {
+        let s = tp.chars[i].style;
+        if s == 0 { Flags::default() } else { flags.get(s as usize - 1).copied().unwrap_or_default() }
+    };
+    let n = real.len();
+    let mono_n = real.iter().filter(|&&i| flag(i).mono).count();
+    let bold_n = real.iter().filter(|&&i| flag(i).bold).count();
+    let mono = mono_n * 5 >= n * 4;
+    let advance = if mono { median(real.iter().map(|&i| tp.chars[i].quad.bbox().width()).collect()) } else { 0.0 };
+    let mut spans: Vec<Span> = Vec::new();
+    let mut prev = Flags::default();
+    let mut prev_sup = false;
+    let mut prev_link: Option<usize> = None;
+    // The last span's style, to add to it without making a span (or a string) per character.
+    let mut last: Option<(bool, bool, bool, bool, Option<usize>)> = None;
+    let mut push = |spans: &mut Vec<Span>, key: (bool, bool, bool, bool, Option<usize>), text: &str| {
+        if last == Some(key)
+            && let Some(s) = spans.last_mut()
+        {
+            s.text.push_str(text);
+            return;
+        }
+        last = Some(key);
+        let (bold, italic, code, sup, link) = key;
+        spans.push(Span { text: text.to_string(), bold, italic, code, sup, link: link.map(|j| links[j].1.clone()), note: None });
+    };
+    for (k, &i) in idx.iter().enumerate() {
+        let ch = &tp.chars[i];
+        if ch.synthetic || ch.c.is_whitespace() {
+            // A gap: one space, several in code (the gap's width in characters), none between
+            // two CJK characters a justified line spread apart.
+            let before = idx[..k].iter().rev().map(|&j| &tp.chars[j]).find(|c| !c.synthetic && !c.c.is_whitespace());
+            let after = idx[k + 1..].iter().map(|&j| &tp.chars[j]).find(|c| !c.synthetic && !c.c.is_whitespace());
+            let (Some(b), Some(a)) = (before, after) else { continue };
+            if spans.last().is_some_and(|s| s.text.ends_with(' ')) && !mono {
+                continue;
+            }
+            let gap = a.quad.bbox().x0 - b.quad.bbox().x1;
+            if is_cjk(b.c) && is_cjk(a.c) && gap.abs() < 0.6 * size {
+                continue;
+            }
+            let count = if mono && advance > 0.0 { ((gap / advance).round() as usize).clamp(1, 80) } else { 1 };
+            const SPACES: &str = "                                                                                ";
+            push(&mut spans, (prev.bold, prev.italic, prev.mono && !mono, prev_sup, prev_link), &SPACES[..count]);
+            continue;
+        }
+        if ch.c == '\u{00AD}' && k + 1 < idx.len() {
+            continue;
+        }
+        let f = flag(i);
+        let b = ch.quad.bbox();
+        let sup = ch.size < 0.8 * size && ch.quad.points[3].y < base - 0.15 * size;
+        let centre = b.center();
+        let link = links.iter().position(|(r, _)| r.contains(centre));
+        let mut buf = [0u8; 4];
+        push(&mut spans, (f.bold, f.italic, f.mono && !mono, sup, link), ch.c.encode_utf8(&mut buf));
+        prev = f;
+        prev_sup = sup;
+        prev_link = link;
+    }
+    // Spaces at a span's edges belong outside its emphasis.
+    let text: String = spans.iter().map(|s| s.text.as_str()).collect();
+    let bbox = real.iter().fold(Rect::EMPTY, |r, &i| r.union(&tp.chars[i].quad.bbox()));
+    Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= n * 9, mono, advance, order: li })
+}
+
+/// Things top to bottom, those on one row (their tops within half a height) left to right.
+pub(crate) fn in_rows<T>(mut v: Vec<T>, bbox: impl Fn(&T) -> Rect) -> Vec<T> {
+    v.sort_by(|a, b| bbox(a).y0.total_cmp(&bbox(b).y0));
+    let mut rows: Vec<Vec<T>> = Vec::new();
+    for t in v {
+        let b = bbox(&t);
+        match rows.last_mut() {
+            Some(row) if (b.y0 - bbox(&row[0]).y0).abs() < 0.5 * b.height().min(bbox(&row[0]).height()) => row.push(t),
+            _ => rows.push(vec![t]),
+        }
+    }
+    for row in &mut rows {
+        row.sort_by(|a, b| bbox(a).x0.total_cmp(&bbox(b).x0));
+    }
+    rows.into_iter().flatten().collect()
+}
+
+/// Lines set vertically (margin stamps, spine text).
+fn vertical(tp: &TextPage, li: usize) -> bool {
+    let l = &tp.lines[li];
+    let dir = tp.chars.get(l.chars.start).map(|c| c.quad.direction()).unwrap_or(reader_core::Point::new(1.0, 0.0));
+    dir.y.abs() > 0.7
+}
+
+/// Lines into blocks: a line joins the block whose last line is just above it, overlapping it
+/// or aligned with it, in the same size and kind (code, bold).
+fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
+    let mut order: Vec<usize> = (0..lines.len()).collect();
+    order.sort_by(|&a, &b| lines[a].bbox.y0.total_cmp(&lines[b].bbox.y0).then(lines[a].bbox.x0.total_cmp(&lines[b].bbox.x0)));
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for &i in &order {
+        let li = &lines[i];
+        let mut best: Option<(usize, f32)> = None;
+        for (g, members) in groups.iter().enumerate() {
+            let lj = &lines[*members.last().unwrap()];
+            if li.mono != lj.mono || li.size.max(lj.size) / li.size.min(lj.size).max(0.1) > 1.2 {
+                continue;
+            }
+            if li.bold != lj.bold && (li.bold && li.text.len() < 100 || lj.bold && lj.text.len() < 100) {
+                continue;
+            }
+            let h = li.bbox.height().min(lj.bbox.height()).max(1.0);
+            let gap = li.bbox.y0 - lj.bbox.y1;
+            // Code keeps its blank lines: a listing stays one block.
+            let most = if li.mono && lj.mono { 2.6 } else { 0.9 };
+            if gap < -0.4 * h || gap > most * h {
+                continue;
+            }
+            let overlap = li.bbox.x1.min(lj.bbox.x1) - li.bbox.x0.max(lj.bbox.x0);
+            let aligned = (li.bbox.x0 - lj.bbox.x0).abs() < 1.5 * h;
+            if overlap <= 0.0 || (overlap < 0.3 * li.bbox.width().min(lj.bbox.width()) && !aligned) {
+                continue;
+            }
+            if best.is_none_or(|(_, g0)| gap < g0) {
+                best = Some((g, gap));
+            }
+        }
+        match best {
+            Some((g, _)) => groups[g].push(i),
+            None => groups.push(vec![i]),
+        }
+    }
+    let mut slots: Vec<Option<Line>> = lines.into_iter().map(Some).collect();
+    groups.into_iter().map(|g| g.into_iter().map(|i| slots[i].take().unwrap()).collect()).collect()
+}
+
+/// A recursive XY-cut over boxes: columns first when both sides hold running text, else rows.
+fn xy_cut(rects: &[(Rect, usize)], idx: &mut [usize], line_h: f32, out: &mut Vec<usize>) {
+    if idx.len() <= 1 {
+        out.extend_from_slice(idx);
+        return;
+    }
+    let split = |x_axis: bool, min_gap: f32| -> Vec<Vec<usize>> {
+        let span = |i: usize| {
+            let r = rects[i].0;
+            if x_axis { (r.x0, r.x1) } else { (r.y0, r.y1) }
+        };
+        let mut sorted = idx.to_vec();
+        sorted.sort_by(|&a, &b| span(a).0.total_cmp(&span(b).0));
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        let mut end = f32::MIN;
+        for i in sorted {
+            let (a, b) = span(i);
+            if groups.is_empty() || a - end > min_gap {
+                groups.push(vec![i]);
+                end = b;
+            } else {
+                groups.last_mut().unwrap().push(i);
+                end = end.max(b);
+            }
+        }
+        groups
+    };
+    let cols = split(true, 0.5 * line_h);
+    let rows = split(false, 0.0);
+    let running = |g: &Vec<usize>| g.iter().map(|&i| rects[i].1).sum::<usize>() >= 3;
+    let groups = if cols.len() > 1 && cols.iter().filter(|g| running(g)).count() >= 2 {
+        cols
+    } else if rows.len() > 1 {
+        rows
+    } else if cols.len() > 1 {
+        cols
+    } else {
+        let mut v = idx.to_vec();
+        v.sort_by(|&a, &b| ((rects[a].0.y0 / line_h).round()).total_cmp(&(rects[b].0.y0 / line_h).round()).then(rects[a].0.x0.total_cmp(&rects[b].0.x0)));
+        out.extend(v);
+        return;
+    };
+    for mut g in groups {
+        xy_cut(rects, &mut g, line_h, out);
+    }
+}
+
+/// Read page \`page\`: \`range\` limits it to those caret positions (a selection).
+pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how: &Read<'_>) -> reader_core::Result<PageDraft> {
+    let (tp, content) = doc.styled_page(page)?;
+    let size = tp.size;
+    let unmapped = content.glyphs.iter().filter(|g| g.text.is_empty() && !g.invisible).count();
+    let chars = tp.chars.iter().filter(|c| !c.synthetic).count();
+    let page_area = size.w * size.h;
+    let heading_lines = how.headings.then(|| HeadingLines::new(page, size.h, &content.glyphs));
+    let tagged: Vec<(u8, Option<f32>, String)> = how
+        .tagged
+        .and_then(|t| t.get(&page))
+        .map(|hs| {
+            hs.iter()
+                .filter_map(|(level, mcids, alt)| {
+                    let found = reader_core::outline::heading_text(&content.glyphs, mcids);
+                    match found {
+                        Some((t, top)) => Some((*level, Some(top), t)),
+                        None => alt.clone().map(|t| (*level, None, t)),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let flags = style_flags(&tp);
+    let links: Vec<(Rect, Link)> = doc
+        .links(page)
+        .into_iter()
+        .map(|l| {
+            let [x0, y0, x1, y1] = l.rect;
+            let r = Rect::new(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1));
+            (r, match l.target {
+                LinkTarget::Uri(u) => Link::Uri(u),
+                LinkTarget::Page { page, top } => Link::Page(page, top),
+            })
+        })
+        .collect();
+
+    // Tables first: their lines leave the flow.
+    // Lines in a fixed-pitch font are code, never a borderless table (aligned options).
+    let mono_lines: Vec<bool> = tp
+        .lines
+        .iter()
+        .map(|l| {
+            let cs = &tp.chars[l.chars.clone()];
+            let n = cs.iter().filter(|c| !c.synthetic).count();
+            let m = cs.iter().filter(|c| !c.synthetic && c.style > 0 && flags.get(c.style as usize - 1).is_some_and(|f| f.mono)).count();
+            n > 0 && m * 5 >= n * 4
+        })
+        .collect();
+    let found: Vec<Found> = if how.tables == Tables::None || range.is_some() { Vec::new() } else { tables::find(&tp, &content.rules, how.tables, &mono_lines) };
+    let in_table = |r: &Rect| found.iter().position(|t| t.bbox.contains(r.center()));
+
+    // Figures: images an inch or more each way, not the whole page; short lines on them are
+    // their labels.
+    let mut figures: Vec<Rect> = if tp.source == TextSource::Pdf && range.is_none() {
+        content.images.iter().map(|q| q.bbox().intersect(&Rect::new(0.0, 0.0, size.w, size.h))).filter(|b| b.width() >= 54.0 && b.height() >= 54.0 && b.area() < 0.9 * page_area).collect()
+    } else {
+        Vec::new()
+    };
+    figures.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+    figures.dedup_by(|b, a| a.intersect(b).area() > 0.8 * b.area().min(a.area()));
+
+    let mut table_lines: Vec<Vec<usize>> = vec![Vec::new(); found.len()];
+    let mut lines: Vec<Line> = Vec::new();
+    for li in 0..tp.lines.len() {
+        if vertical(&tp, li) {
+            continue;
+        }
+        let Some(line) = read_line(&tp, li, &flags, &links, range.as_ref()) else { continue };
+        if let Some(t) = in_table(&line.bbox) {
+            table_lines[t].push(li);
+            continue;
+        }
+        lines.push(line);
+    }
+    // A footnote's mark set as a line of its own (raised, so the line breaks there) goes at
+    // the start of the line it marks.
+    let mut k = 0;
+    while k < lines.len() {
+        let l = &lines[k];
+        let mark = l.text.chars().count() <= 3 && l.text.chars().all(|c| c.is_ascii_digit() || "*∗†‡§¶".contains(c));
+        let target = mark
+            .then(|| {
+                (0..lines.len()).filter(|&j| j != k).find(|&j| {
+                    let m = &lines[j];
+                    m.bbox.x0 >= l.bbox.x1 - 1.0 && m.bbox.x0 - l.bbox.x1 < 2.0 * m.size && l.bbox.y0 >= m.bbox.y0 - 0.6 * m.size && l.bbox.y1 <= m.bbox.y1 + 0.2 * m.size
+                })
+            })
+            .flatten();
+        match target {
+            Some(j) => {
+                let mut mark = lines.remove(k);
+                let j = if j > k { j - 1 } else { j };
+                for s in &mut mark.spans {
+                    s.sup = true;
+                }
+                let m = &mut lines[j];
+                let mut spans = std::mem::take(&mut mark.spans);
+                spans.append(&mut m.spans);
+                m.spans = spans;
+                m.text = format!("{}{}", mark.text, m.text);
+                m.bbox = m.bbox.union(&mark.bbox);
+                m.order = m.order.min(mark.order);
+            }
+            None => k += 1,
+        }
+    }
+    // Lines on a figure: its labels, unless it holds running text (a background).
+    let mut drop = vec![false; lines.len()];
+    figures.retain(|f| {
+        let on: Vec<usize> = (0..lines.len()).filter(|&i| f.contains(lines[i].bbox.center())).collect();
+        let prose = on.iter().filter(|&&i| lines[i].text.split_whitespace().count() > 8).count();
+        if prose >= 3 {
+            return false;
+        }
+        for i in on {
+            drop[i] = true;
+        }
+        true
+    });
+    let mut k = 0;
+    lines.retain(|_| {
+        k += 1;
+        !drop[k - 1]
+    });
+
+    // Blocks, then everything in reading order.
+    let groups = blocks(lines);
+    enum Raw {
+        Block(Vec<Line>),
+        Table(usize),
+        Figure(Rect),
+    }
+    let mut raws: Vec<(Raw, Rect, Option<usize>, usize)> = Vec::new(); // item, box, stream order, lines
+    for g in groups {
+        let bbox = g.iter().fold(Rect::EMPTY, |r, l| r.union(&l.bbox));
+        let order = g.iter().map(|l| l.order).min();
+        let n = g.len();
+        raws.push((Raw::Block(g), bbox, order, n));
+    }
+    for (t, f) in found.iter().enumerate() {
+        let order = table_lines[t].iter().min().copied().or(f.order);
+        raws.push((Raw::Table(t), f.bbox, order, f.rows.len()));
+    }
+    for f in &figures {
+        raws.push((Raw::Figure(*f), *f, None, 0));
+    }
+    // The page's own order, when it reads top to bottom within each column: no paragraph
+    // comes after one that it sits above.
+    let paras: Vec<usize> = (0..raws.len()).filter(|&i| raws[i].3 >= 2 && raws[i].2.is_some()).collect();
+    let mut by_stream = paras.clone();
+    by_stream.sort_by_key(|&i| raws[i].2);
+    let consistent = by_stream.iter().enumerate().all(|(k, &a)| {
+        by_stream[k + 1..].iter().all(|&b| {
+            let (ra, rb) = (raws[a].1, raws[b].1);
+            let overlap = ra.x1.min(rb.x1) - ra.x0.max(rb.x0);
+            !(rb.y1 <= ra.y0 + 1.0 && overlap > 0.5 * ra.width().min(rb.width()))
+        })
+    });
+    let line_h = median(raws.iter().filter(|r| r.3 > 0).map(|r| r.1.height() / r.3 as f32).collect()).max(4.0);
+    let mut order: Vec<usize> = Vec::new();
+    if consistent {
+        let mut keyed: Vec<usize> = (0..raws.len()).filter(|&i| raws[i].2.is_some()).collect();
+        keyed.sort_by_key(|&i| raws[i].2);
+        order = keyed;
+        // Figures go before the first item below their top that they overlap, else last.
+        for i in (0..raws.len()).filter(|&i| raws[i].2.is_none()) {
+            let r = raws[i].1;
+            let at = order.iter().position(|&j| {
+                let o = raws[j].1;
+                o.y0 >= r.y0 - 1.0 && o.x1.min(r.x1) - o.x0.max(r.x0) > 0.0
+            });
+            match at {
+                Some(p) => order.insert(p, i),
+                None => order.push(i),
+            }
+        }
+    } else {
+        let rects: Vec<(Rect, usize)> = raws.iter().map(|r| (r.1, r.3)).collect();
+        let mut idx: Vec<usize> = (0..raws.len()).collect();
+        xy_cut(&rects, &mut idx, line_h, &mut order);
+    }
+    let saved = match how.images {
+        Some(w) if !figures.is_empty() => w.page_images(page),
+        _ => Vec::new(),
+    };
+    let mut slots: Vec<Option<Raw>> = raws.into_iter().map(|r| Some(r.0)).collect();
+    let mut found: Vec<Option<Found>> = found.into_iter().map(Some).collect();
+    let mut items = Vec::new();
+    for i in order {
+        match slots[i].take() {
+            Some(Raw::Block(g)) => items.push(Item::Lines(in_rows(g, |l| l.bbox))),
+            Some(Raw::Table(t)) => {
+                let f = found[t].take().unwrap();
+                items.push(Item::Table { rows: f.rows, header_rows: f.header_rows, method: f.method });
+            }
+            Some(Raw::Figure(bbox)) => {
+                let path = saved.iter().filter(|(r, _)| r.intersect(&bbox).area() > 0.5 * bbox.area().min(r.area())).max_by(|a, b| a.0.intersect(&bbox).area().total_cmp(&b.0.intersect(&bbox).area())).map(|(_, p)| p.clone());
+                items.push(Item::Figure { path });
+            }
+            None => {}
+        }
+    }
+    Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped })
+}

@@ -395,6 +395,7 @@ pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
     }
     let menu = menu
         .item(PopupItem::new("copy", t::copy()).enabled(selected).key_equivalent(keys("mod+c")))
+        .item(PopupItem::new("copy-md", t::copy_as_markdown()).enabled(selected))
         .item(PopupItem::new("all", t::select_all()).key_equivalent(keys("mod+a")))
         .separator()
         .item(PopupItem::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).key_equivalent(keys("mod+0")))
@@ -406,6 +407,7 @@ pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
             }
         }
         Some("copy") => s.copy(),
+        Some("copy-md") => s.copy_markdown(),
         Some("all") => s.select_all(),
         Some("width") => s.fit(Fit::Width),
         Some("page") => s.fit(Fit::Page),

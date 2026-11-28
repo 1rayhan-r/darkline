@@ -193,6 +193,30 @@ place, a line stamped, a page deleted, one moved). Ryzen 9 9950X3D, 16 workers, 
   | 50% edited | 0.29 | 0.34 | 0.36 | 0.39 |
 
   [`REWRITTEN`] = 0.4: above every edit of up to half the words, well below unrelated text.
+## Export (2026-11-28, linux; `scripts/export-eval.sh`, `docs/export.md`)
+
+Markdown, whole process, best of three: pdf_reference 1,310 pages 0.58 s (0.44 ms a page),
+pdf32000 756 pages 0.27 s (0.36), progit 501 pages 0.10 s (0.20); 0.38 ms a page over the four
+(target ≤ 2 ms). Each page is read once with styles, in parallel (the reading is the outline
+generator's: glyph outlines measured for ink), then one pass over the document in order. On one
+thread (`--threads 1`) pdf_reference takes 3.75 s (2.9 ms a page): reading 3.1 s, the document
+pass 0.14 s, the structure tree 0.15 s. Peak memory for pdf_reference: 154 MB on one thread, 289
+MB on 16 (`text` takes 64 MB on one thread; the rest is the pages' blocks and each thread's
+parsed fonts).
+
+What the export's additions cost the rest (hyperfine, 10 runs, against a `main` build with the
+same text code, same machine):
+
+| | main | export | |
+|---|---|---|---|
+| `text pdf_reference --json` (text extraction) | 63.1 ms | 62.9 ms | unchanged |
+| `outline generate pdf_reference --from headings` (reads styles, now with fonts and rules) | 317.8 ms | 317.7 ms | unchanged; outlines byte-identical on attention, progit, pdf_reference, pdf32000 |
+| `render attention --dpi 144` | 75.5 ms | 73.3 ms | unchanged (the vendored `font_dict` is an `Arc` clone per `Tf`) |
+| `render map_sf_north --dpi 36` | 119.4 ms | 103.8 ms | noise |
+| `text pdf_reference` (plain) | 63 ms | 68–80 ms | +11–17 ms: it now joins the 4,076 words broken at line ends (pages without one skip it) |
+
+`TextChar` is still 44 bytes (its style index fits in the padding); `PageContent` gains two
+`Vec`s, filled only by `content_styled`.
 
 ## Scrolling (real window, `bench/run.py --suite scroll`)
 

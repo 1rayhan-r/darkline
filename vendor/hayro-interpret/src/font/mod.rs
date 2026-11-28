@@ -95,6 +95,7 @@ impl<'a> Deref for PositionedGlyph<'a> {
 pub struct GlyphRun<'run, 'a> {
     pub(crate) glyphs: &'run [PositionedGlyph<'a>],
     pub(crate) writing_mode: WritingMode,
+    pub(crate) font_dict: Option<&'run hayro_syntax::object::Dict<'a>>,
 }
 
 impl<'run, 'a> GlyphRun<'run, 'a> {
@@ -106,6 +107,12 @@ impl<'run, 'a> GlyphRun<'run, 'a> {
     /// Return the writing mode of the font the run was shown with.
     pub fn writing_mode(&self) -> WritingMode {
         self.writing_mode
+    }
+
+    /// Return the font dictionary the run was shown with (`None` for the fallback font), for
+    /// its `/BaseFont` and `/FontDescriptor`.
+    pub fn font_dict(&self) -> Option<&'run hayro_syntax::object::Dict<'a>> {
+        self.font_dict
     }
 }
 

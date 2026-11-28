@@ -1,0 +1,25 @@
+[package]
+name = "reader-export"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "PDF to plain text and Markdown (later Word and Excel): a deterministic pipeline from the text layer to headings, paragraphs, lists, code, tables, figures and footnotes."
+
+[features]
+default = []
+# Figures' images saved as files beside the output (`files::ImageFiles`), through reader-ops.
+files = ["dep:reader-ops", "dep:png"]
+# The report's JSON schema (the CLI's `reader.export/1`).
+serde = ["dep:serde", "dep:schemars"]
+
+[dependencies]
+reader-core = { path = "../core" }
+unicode-normalization = "0.1"
+reader-ops = { path = "../ops", optional = true }
+png = { version = "0.18", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+schemars = { version = "1", optional = true }
+
+[dev-dependencies]
+# Builds the test fixture: an independent writer, so the tests don't read our own output.
+lopdf = { version = "0.47", default-features = false }

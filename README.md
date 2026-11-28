@@ -18,6 +18,7 @@ It installs the app (in Applications on macOS; on Linux in `~/.local/bin`, with 
 |---|---|---|
 | `crates/core` | `reader-core` | Everything PDF: parsing, page rendering, text extraction and hit-testing, selection, search, background tile rendering. No UI dependencies, so a future mobile app can reuse it. |
 | `crates/ocr` | `reader-ocr` | Text recognition for image content (scans, screenshots, figures), returning words with positions so the app can select them. |
+| `crates/export` | `reader-export` | PDF to Markdown and plain text: headings, paragraphs, lists, code, tables, figures, footnotes, deterministically (`docs/export.md`). No UI dependencies. |
 | `crates/ops` | `reader-ops` | A PDF's structure (fonts, images, annotations, forms, attachments, layers) and new PDFs from old ones (split, merge, pages, crop, compress, encrypt, stamps, redaction): operations with undo, incremental or streaming saves. |
 | `apps/cli` | `reader-cli` | The `derringer` command: 36 commands to inspect, extract, render, diff and rewrite PDFs, with versioned JSON output, batch and MCP modes. No Rune. |
 | `apps/desktop` | `reader-desktop` | The Rune desktop app: window, tabs, viewer, selection, copy, page editing (`src/edit/`). |
@@ -60,7 +61,8 @@ The keys below are macOS's. Windows and Linux have their own where their convent
 | ⌥⌘G | Go to page (or click the page number) |
 | ⌘[, ⌘] (Alt+←, Alt+→ on Linux and Windows); mouse buttons 4 and 5 | Back and Forward: to where you were before following a link (a click; links within the document), an outline entry, a search hit off screen (a run of ⌘G is one step), Go to Page or a thumbnail, the view as it was. Web and mail links open in the system's browser or mail app (the address shows while the pointer is over them); links to files don't |
 | ⌘+, ⌘−, ⌘0, ⌥⌘0 | Zoom in, out, fit width, fit page (pinch and ⌘-scroll zoom too) |
-| ⌘A, ⌘C | Select all, copy (drag selects, double-click a word, triple-click a line) |
+| ⌘A, ⌘C; ⌥⌘C | Select all, copy (drag selects, double-click a word, triple-click a line); copy as Markdown |
+| File ▸ Export ▸ Markdown…, Text… | The document (all, the page in view or a range) as Markdown, with its images in a folder beside it, or as plain text; `derringer export` from the command line (`docs/export.md`) |
 | ⌥⌘1; ⌥⌘2, ⌥⌘3 | Sidebar; its pages, its outline (as Preview) |
 | ⌘D; Return, ⌫, Tab, ⇧Tab | Bookmarks: add one for the view (titled with the selected text or the heading in view); in the Outline sidebar rename (also double-click), delete, indent, outdent the picked one, drag to reorder and nest; Bookmarks ▸ Set Bookmark to Current View, Generate Outline (from the contents pages' links, else the headings, shown for review before Use; `docs/outline.md`) |
 | ←, →, ⌥←, ⌥→; ⌥-click; ⌘F in the outline | Outline: fold or unfold the picked entry (or click its arrow), everything below it with ⌥; Bookmarks ▸ Expand All, Collapse All; filter the outline as you type (matches marked, their parents shown), Return to the first match, Esc to clear |
