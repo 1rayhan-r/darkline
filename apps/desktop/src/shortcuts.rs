@@ -176,9 +176,10 @@ pub fn caps(sc: &Shortcut) -> String {
     keycaps(sc).join(if cfg!(target_os = "macos") { "" } else { "+" })
 }
 
-/// `sc`'s keycaps, their names in the interface's language off macOS (Strg, Umschalt).
+/// `sc`'s keycaps, their names in the interface's language off macOS (Strg, Umschalt: Rune
+/// asks `i18n` through `Label::Key`).
 pub fn keycaps(sc: &Shortcut) -> Vec<String> {
-    sc.menu_keycaps().iter().map(|cap| crate::i18n::keycap(cap).to_owned()).collect()
+    sc.menu_keycaps()
 }
 
 /// Command `id`'s chord as a tooltip writes it, or "" without one.
