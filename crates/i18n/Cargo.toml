@@ -2,6 +2,7 @@
 name = "reader-i18n"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 # The interface's words in every language the app ships, compiled into the program (docs/decisions.md,

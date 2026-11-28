@@ -2,6 +2,7 @@
 name = "reader-log"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Logging for the app and the CLI: a log file written on its own thread, panics with backtraces, a live debug switch."
 

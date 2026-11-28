@@ -10,7 +10,7 @@
 - **Licences:** permissive only (MIT, Apache-2.0, BSD, Zlib). No GPL or AGPL dependencies.
 - **Tests run on our machines, not in CI.** Before merging, run on the M5 and on Linux: `cargo test --release --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo check -p reader-core -p reader-ocr -p reader-export --target aarch64-apple-ios` / `--target aarch64-linux-android`.
 - **Tests stay cheap.** A crate's integration tests are modules of one binary, `tests/it/` (each file under `tests/` would be its own binary and link step). No test times anything, waits on the machine's load or reads the user's own state; speed belongs in `docs/perf.md`, and a hang guard (a minute, for something that takes a second) is the only clock allowed. Corpus tests skip a file that isn't fetched. Anything that takes more than a few seconds (soak, kill loops, benchmarks, the nested GUI scripts) is a script, not a test.
-- **Toolchain:** `rust-toolchain.toml` pins Rust to Rune's version; build with rustup's `cargo`, not Homebrew's. On the M5 a non-interactive shell finds Homebrew's `cargo` (1.95, which ignores `rust-toolchain.toml`) first: run `export PATH=$HOME/.cargo/bin:$PATH` or call `~/.cargo/bin/cargo`, and check `cargo --version` says 1.99.
+- **Toolchain:** `rust-toolchain.toml` pins Rust to Rune's version; build with rustup's `cargo`, not Homebrew's. On the M5 a non-interactive shell finds Homebrew's `cargo` (1.95, which ignores `rust-toolchain.toml`) first: run `export PATH=$HOME/.cargo/bin:$PATH` or call `~/.cargo/bin/cargo`, and check `cargo --version` says 1.99. The workspace's `rust-version` (1.99.1) makes an older cargo stop with an error rather than build and lint with its own version.
 
 ## Naming
 

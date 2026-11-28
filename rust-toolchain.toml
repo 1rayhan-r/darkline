@@ -1,4 +1,11 @@
 [toolchain]
 channel = "1.99.1"
 components = ["clippy", "rustfmt"]
-targets = ["aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android"]
+# Every target a release or a check builds; each machine's own is added by rustup.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-apple-ios",
+    "aarch64-linux-android",
+    "x86_64-pc-windows-msvc",
+]

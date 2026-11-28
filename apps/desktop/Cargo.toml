@@ -2,6 +2,7 @@
 name = "reader-desktop"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 # The product name lives in src/brand.rs (and the CLI's [[bin]] name); see AGENTS.md.
