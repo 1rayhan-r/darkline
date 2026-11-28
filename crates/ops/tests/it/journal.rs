@@ -206,7 +206,14 @@ fn a_file_changed_since_is_noticed() {
     d.apply(Op::Rotate { pages: vec![0], degrees: 90, absolute: false }).unwrap();
     let j = Journal::of(&d, mtime).unwrap();
     assert_eq!(j.fit(), Fit::Same);
-    std::fs::write(&path, tiny("Changed")).unwrap();
+    // Another program saves over it. On Windows the open document's mapping refuses a write in
+    // place (ERROR_USER_MAPPED_FILE), so it's replaced as editors save: a new file renamed over it.
+    if cfg!(windows) {
+        std::fs::write(w.join("new"), tiny("Changed")).unwrap();
+        std::fs::rename(w.join("new"), &path).unwrap();
+    } else {
+        std::fs::write(&path, tiny("Changed")).unwrap();
+    }
     assert!(matches!(j.fit(), Fit::Changed(_)), "{:?}", j.fit());
     std::fs::remove_file(&path).unwrap();
     assert_eq!(j.fit(), Fit::Missing);
