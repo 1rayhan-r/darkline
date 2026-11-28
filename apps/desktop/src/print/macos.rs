@@ -24,7 +24,7 @@
 //! `READER_PRINT_TO=path.pdf` saves through the same operation without the panel (the panel's
 //! "Save as PDF"), and `READER_PRINT_TO=printer:NAME` sends it to that queue, for checking the
 //! output without paper; `READER_PRINT_RANGE=FIRST-LAST` (1-based) prints those pages, as the
-//! panel's Pages field would; `READER_PRINT_OPTIONS=copies=2,nup=2,duplex,odd,even,reverse,scale=50`
+//! panel's Pages field would; `READER_PRINT_OPTIONS=copies=2,nup=2,duplex,odd,even,reverse,scale=50,paper=na-letter`
 //! sets what the panel's other fields would, through the same print settings. They need a window
 //! (the scripts use `--window-script`): a headless run never prints (`print::headless_refusal`).
 
@@ -493,6 +493,10 @@ impl PrintView {
             } else {
                 oversized.then_some(Sheet { scale: Scale::Shrink, auto_rotate: true, ..paper })
             };
+            // As Linux's "print job of" line: what the checks lay their own job out on.
+            if let Some(s) = &sheet {
+                super::trace(&format!("print laid out on {:.2}x{:.2} pt, margins {:?}", s.width, s.height, s.margins));
+            }
             Plan::Write(PrintOptions { pages, markups: st.markups, sheet, as_image: image.then_some(IMAGE_DPI) })
         };
         let why = if original { "the document's own file" } else { rewrite.unwrap_or(if image { "print as image" } else if scaled { "scaled" } else if oversized { "pages larger than the paper" } else { "a range" }) };
@@ -554,8 +558,12 @@ fn submit(plan: Plan, doc: &reader_ops::edit::EditDoc, to_file: Option<PathBuf>,
 }
 
 /// Checks only (`READER_PRINT_OPTIONS`): set the panel's fields in the print settings as the panel
-/// does (PrintCore's setters, and its keys for layout, page set and order).
+/// does (PrintCore's setters, and its keys for layout, page set and order). `paper=NAME` is the
+/// panel's Paper Size by PrintCore's name (`na-letter`, `iso-a4`): without it the job is laid
+/// out on the shared print info's paper, macOS's default paper size, whatever the printer's own
+/// default is.
 fn set_options(info: &NSPrintInfo, spec: &str) {
+    let mut paper = None;
     let (s, f) = (info.PMPrintSettings().as_ptr(), info.PMPageFormat().as_ptr());
     let set = |key: &str, value: &AnyObject| {
         let key = NSString::from_str(key);
@@ -583,12 +591,17 @@ fn set_options(info: &NSPrintInfo, spec: &str) {
                 "scale" => {
                     pm::PMSetScale(f, v.parse().unwrap_or(100.0));
                 }
+                "paper" => paper = Some(v),
                 _ => {}
             }
         }
     }
     info.updateFromPMPrintSettings();
     info.updateFromPMPageFormat();
+    // After the page format's update, which would put the old paper back.
+    if let Some(p) = paper {
+        info.setPaperName(Some(&NSString::from_str(p)));
+    }
 }
 
 /// Where the panel's Save as PDF writes.
