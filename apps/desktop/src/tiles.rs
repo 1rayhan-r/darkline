@@ -341,7 +341,11 @@ pub fn sync(s: &mut App) -> bool {
             TileKind::Preview => r.intersects(&view),
         }
     };
-    let missing_tiles: HashSet<u32> = tiles.iter().filter(|k| on_screen(k) && s.renderer.get(k).is_none() && !s.tiles.contains_key(k)).map(|k| k.page).collect();
+    let mut missing_tiles: HashSet<u32> = tiles.iter().filter(|k| on_screen(k) && s.renderer.get(k).is_none() && !s.tiles.contains_key(k)).map(|k| k.page).collect();
+    // Pages without CPU tiles that would otherwise show white: moving to a new layout (one
+    // fading in shows no GPU scene until it's opaque), or drawn by the GPU without a scene yet.
+    // Their previews show, as the CPU path's do, until the sharp content is there.
+    missing_tiles.extend(vis.clone().filter(|&i| tab.view.flip(i).is_some() || s.gpu.as_ref().is_some_and(|g| g.draws(id, i) && !g.has(id, i))).map(|i| i as u32));
     // A fast scroll through the grid brings hundreds of small previews on screen a second: at
     // most this many become pixels a frame, the rest the next (`landed` asks again).
     let (mut budget, mut more) = (if grid { 12 } else { usize::MAX }, false);
