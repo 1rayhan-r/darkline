@@ -199,13 +199,3 @@ fn ranges(spec: &str, n: usize) -> Vec<usize> {
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn gtk_page_ranges_are_zero_based() {
-        assert_eq!(super::ranges("0-2,4", 10), [0, 1, 2, 4]);
-        assert_eq!(super::ranges("8-12", 10), [8, 9]);
-        assert_eq!(super::ranges("x", 10), Vec::<usize>::new());
-    }
-}

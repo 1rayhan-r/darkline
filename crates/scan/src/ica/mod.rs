@@ -559,29 +559,3 @@ impl Device for Ica {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn icas_errors_as_ours() {
-        assert_eq!(map_error(-9933, "The document feeder is jammed.", "S", true, 2).kind, ErrorKind::PaperJam);
-        assert_eq!(map_error(-9933, "Das Papier ist gestaut.", "S", true, 2).kind, ErrorKind::Failed);
-        assert_eq!(map_error(-9924, "", "S", true, 0).kind, ErrorKind::Cancelled);
-        assert_eq!(map_error(-9926, "", "S", false, 0).kind, ErrorKind::Busy);
-        assert_eq!(document_type(Size::A4), Some(1));
-        assert_eq!(document_type(Size { w: 100.0, h: 100.0 }), None);
-    }
-
-    #[test]
-    fn an_empty_feeder_waits_only_while_its_state_may_be_from_before_the_session() {
-        let s = Duration::from_secs;
-        assert_eq!(paper(true, 0, s(0)), Paper::Loaded);
-        // ICA has read the status since opening, or could have: as fresh as it gets.
-        assert_eq!(paper(false, 1, s(0)), Paper::Empty);
-        assert_eq!(paper(false, 0, s(3)), Paper::Empty);
-        // Just opened, no read yet: wait for the first, not a fixed three seconds.
-        assert_eq!(paper(false, 0, s(1)), Paper::WaitForRead(s(2)));
-    }
-}

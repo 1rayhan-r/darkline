@@ -43,13 +43,11 @@ const PAGES: &[u8] = b"<</Type /Pages /Kids [3 0 R] /Count 1>>";
 const PAGE: &[u8] = b"<</Type /Page /Parent 2 0 R /MediaBox [0 0 10 10]>>";
 
 // FUZZ-06: `startxref` past the end of the file sliced past it.
-#[test]
 fn fuzz_06_xref_past_the_end() {
     inspect_and_rewrite(regression("fuzz-06-ops-parse-oob.pdf"));
 }
 
 // A table subsection numbered up to `u32::MAX`: its object numbers overflowed.
-#[test]
 fn xref_table_numbers_past_u32() {
     inspect_and_rewrite(pdf(&[CATALOG, PAGES, PAGE], |o| {
         let rows: String = o.iter().map(|o| format!("{o:010} 00000 n \n")).collect();
@@ -58,7 +56,6 @@ fn xref_table_numbers_past_u32() {
 }
 
 // The same in a cross-reference stream's `/Index`.
-#[test]
 fn xref_stream_numbers_past_u32() {
     inspect_and_rewrite(pdf(&[CATALOG, PAGES, PAGE], |o| {
         let mut rows = Vec::new();
@@ -73,9 +70,23 @@ fn xref_stream_numbers_past_u32() {
 }
 
 // A cross-reference stream's `/W` too wide to add up.
-#[test]
 fn xref_stream_field_widths_past_usize() {
     inspect_and_rewrite(pdf(&[CATALOG, PAGES, PAGE], |_| {
         b"4 0 obj\n<</Type /XRef /Size 4 /Root 1 0 R /W [18446744073709551615 1 1] /Length 4>>\nstream\n\x01\x02\x03\x04\nendstream\nendobj".to_vec()
     }));
+}
+
+/// Fuzz and security-review repros of the cross-reference reader: each fails or recovers, never panics or overflows.
+#[test]
+fn hostile_cross_references_fail_cleanly() {
+    let cases: &[(&str, fn())] = &[
+        ("fuzz_06_xref_past_the_end", fuzz_06_xref_past_the_end),
+        ("xref_table_numbers_past_u32", xref_table_numbers_past_u32),
+        ("xref_stream_numbers_past_u32", xref_stream_numbers_past_u32),
+        ("xref_stream_field_widths_past_usize", xref_stream_field_widths_past_usize),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
 }

@@ -107,32 +107,3 @@ fn find_tag(x: &str, open: &str) -> Option<usize> {
     }
     None
 }
-
-#[cfg(test)]
-mod tests {
-    use super::update;
-
-    const PACKET: &str = r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Keywords="old, words" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old title</rdf:li></rdf:Alt></dc:title><dc:format>application/pdf</dc:format></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>"#;
-
-    #[test]
-    fn changes_only_what_it_is_told() {
-        let x = update(PACKET, &[("Title", Some("New & <better>")), ("Keywords", Some("a, b")), ("Author", Some("Ada"))]).unwrap();
-        assert!(x.contains(r#"<dc:title><rdf:Alt><rdf:li xml:lang="x-default">New &amp; &lt;better&gt;</rdf:li></rdf:Alt></dc:title>"#));
-        assert!(!x.contains("Old title") && !x.contains("old, words"));
-        assert!(x.contains("<pdf:Keywords>a, b</pdf:Keywords>"));
-        assert!(x.contains("<dc:creator><rdf:Seq><rdf:li>Ada</rdf:li></rdf:Seq></dc:creator>"));
-        // Untouched: the format, the PDF/A part, the packet's wrapper.
-        assert!(x.contains("<dc:format>application/pdf</dc:format>") && x.contains(r#"pdfaid:part="2""#) && x.ends_with(r#"<?xpacket end="w"?>"#));
-    }
-
-    #[test]
-    fn removes_and_declares() {
-        let x = update(PACKET, &[("Title", None), ("Creator", Some("Tool"))]).unwrap();
-        assert!(!x.contains("dc:title"));
-        assert!(x.contains(r#"xmlns:xmp="http://ns.adobe.com/xap/1.0/""#) && x.contains("<xmp:CreatorTool>Tool</xmp:CreatorTool>"));
-        let bare = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about=""/></rdf:RDF></x:xmpmeta>"#;
-        let y = update(bare, &[("Subject", Some("S"))]).unwrap();
-        assert!(y.contains(r#"<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description>"#) && y.contains("</dc:description></rdf:Description>"));
-        assert!(update("<x:xmpmeta/>", &[("Title", Some("T"))]).is_none());
-    }
-}

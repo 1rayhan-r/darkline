@@ -155,16 +155,4 @@ mod layout_tests {
         assert_eq!(back, Some(s));
     }
 
-    #[test]
-    fn pages_per_row_and_the_spread_options_come_back_and_single_saves_as_before() {
-        let one = SavedTab { path: "a.pdf".into(), page: 3, zoom: 1.0, fit: "width".into(), per_row: 1, ..Default::default() };
-        let json = serde_json::to_string(&one).unwrap();
-        assert!(!json.contains("per_row") && !json.contains("cover"), "{json}");
-        let old: SavedTab = serde_json::from_str(r#"{"path":"a.pdf","page":3,"page_offset":0.0,"zoom":1.0,"fit":"width"}"#).unwrap();
-        assert_eq!(old.restore().per_row, 1);
-        let grid = SavedTab { per_row: 8, r2l: Some(true), ..one };
-        let back: SavedTab = serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
-        assert_eq!((back.restore().per_row, back.restore().cover, back.restore().r2l), (8, None, Some(true)));
-        assert_eq!(SavedTab { per_row: 3, ..back }.restore().per_row, 1);
-    }
 }

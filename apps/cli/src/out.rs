@@ -356,7 +356,7 @@ pub fn base64(data: &[u8]) -> String {
 mod tests {
     #[test]
     fn passwords_stay_out_of_the_log() {
-        let args = ["derringer", "decrypt", "x.pdf", "--password", "hunter2", "--owner-password=s3cret", "-o", "y.pdf"].map(String::from);
-        assert_eq!(super::command_line(args.into_iter()), "derringer decrypt x.pdf --password … --owner-password=… -o y.pdf");
+        let args = ["cli", "decrypt", "x.pdf", "--password", "hunter2", "--owner-password=s3cret", "-o", "y.pdf"].map(String::from);
+        assert_eq!(super::command_line(args.into_iter()), "cli decrypt x.pdf --password … --owner-password=… -o y.pdf");
     }
 }

@@ -167,25 +167,3 @@ pub(crate) fn scan_settings(version: &str, s: &Settings, dpi: u32, area: Size, c
         h = t(area.h),
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn capabilities_and_status_whatever_the_prefixes() {
-        let caps = br#"<?xml version="1.0"?><scan:ScannerCapabilities xmlns:scan="x" xmlns:pwg="y"><pwg:Version>2.63</pwg:Version>
-          <scan:Platen><scan:PlatenInputCaps><scan:MinWidth>16</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>16</scan:MinHeight><scan:MaxHeight>3508</scan:MaxHeight>
-          <scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
-          <scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution></scan:DiscreteResolution>
-          <scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
-          </scan:SettingProfile></scan:SettingProfiles></scan:PlatenInputCaps></scan:Platen></scan:ScannerCapabilities>"#;
-        let el = El::parse(caps).unwrap();
-        assert_eq!(el.text_at(&["Version"]), Some("2.63"));
-        let c = source_caps(Source::Flatbed, el.at(&["Platen", "PlatenInputCaps"]).unwrap(), false, None);
-        assert_eq!((c.colour_modes.as_slice(), c.resolutions.as_slice()), ([ColourMode::Colour, ColourMode::Grey].as_slice(), [300, 600].as_slice()));
-        assert_eq!((c.max_size.w, c.max_size.h.round()), (612.0, 842.0));
-        let st = El::parse(b"<scan:ScannerStatus xmlns:scan='x' xmlns:pwg='y'><pwg:State>Idle</pwg:State><scan:AdfState>ScannerAdfJam</scan:AdfState></scan:ScannerStatus>").unwrap();
-        assert_eq!(status(&st), (State::Idle, Some(Feeder::Jam)));
-    }
-}

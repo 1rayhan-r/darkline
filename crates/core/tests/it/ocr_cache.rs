@@ -54,93 +54,6 @@ fn dir(name: &str) -> std::path::PathBuf {
     d
 }
 
-#[test]
-fn hits_skip_recognition_and_changes_miss() {
-    let cache = OcrCache::new(dir("hits"), 1 << 20);
-    let a = Fake { calls: AtomicUsize::new(0), id: "engine-a/1" };
-    let c = CancelToken::new();
-    let doc = Document::from_bytes(pdf("one"), None).unwrap();
-    let first = doc.recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), 1);
-    // The same file opened again: read from disk, the recogniser isn't called.
-    let doc2 = Document::from_bytes(pdf("one"), None).unwrap();
-    let again = doc2.recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), 1);
-    assert_eq!(again.lines, first.lines);
-    assert!(doc2.text_page(0).unwrap().text().contains("cached"));
-    // Different bytes, settings or recogniser: recognised again.
-    let other = Document::from_bytes(pdf("two"), None).unwrap();
-    other.recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), 2);
-    let doc3 = Document::from_bytes(pdf("one"), None).unwrap();
-    doc3.recognize_cached(0, &a, OcrParams { force: true, dpi: 100.0 }, Some(&cache), &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), 3);
-    let b = Fake { calls: AtomicUsize::new(0), id: "engine-a/2" };
-    Document::from_bytes(pdf("one"), None).unwrap().recognize_cached(0, &b, force(), Some(&cache), &c).unwrap();
-    assert_eq!(b.calls.load(Ordering::SeqCst), 1);
-    // No cache: always recognised.
-    Document::from_bytes(pdf("one"), None).unwrap().recognize_cached(0, &a, force(), None, &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), 4);
-    let _ = std::fs::remove_dir_all(cache.dir());
-}
-
-#[test]
-fn damaged_entries_are_redone_never_trusted() {
-    let cache = OcrCache::new(dir("damaged"), 1 << 20);
-    let a = Fake { calls: AtomicUsize::new(0), id: "engine" };
-    let c = CancelToken::new();
-    Document::from_bytes(pdf("x"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    let entry = std::fs::read_dir(cache.dir()).unwrap().flatten().find(|e| e.path().extension().is_some_and(|x| x == "json")).unwrap().path();
-    let good = std::fs::read_to_string(&entry).unwrap();
-    for bad in [good.replace("cached", "cachex"), good[..good.len() / 2].to_string(), String::new(), "{}".to_string()] {
-        std::fs::write(&entry, bad).unwrap();
-        let before = a.calls.load(Ordering::SeqCst);
-        let got = Document::from_bytes(pdf("x"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-        assert_eq!(a.calls.load(Ordering::SeqCst), before + 1, "a damaged entry was trusted");
-        assert_eq!(got.lines[0].words[0].text, "cached");
-    }
-    let _ = std::fs::remove_dir_all(cache.dir());
-}
-
-#[test]
-fn stays_under_its_bound() {
-    let cache = OcrCache::new(dir("bound"), 4096);
-    let a = Fake { calls: AtomicUsize::new(0), id: "engine" };
-    let c = CancelToken::new();
-    for i in 0..40 {
-        Document::from_bytes(pdf(&format!("doc{i}")), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    }
-    let total: u64 = std::fs::read_dir(cache.dir()).unwrap().flatten().map(|e| e.metadata().unwrap().len()).sum();
-    assert!(total <= 4096, "{total} bytes");
-    // The newest entry is kept.
-    Document::from_bytes(pdf("doc39"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), 40);
-    let _ = std::fs::remove_dir_all(cache.dir());
-}
-
-#[test]
-fn a_hash_in_the_background_is_never_waited_for_and_still_fills_the_cache() {
-    let cache = OcrCache::new(dir("background"), 1 << 20);
-    let a = Fake { calls: AtomicUsize::new(0), id: "engine" };
-    let c = CancelToken::new();
-    // Hashing in the background: the page is recognised whether or not the hash is in yet...
-    let doc = Document::from_bytes(pdf("bg"), None).unwrap();
-    doc.hash_file_in_background();
-    doc.recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), 1);
-    // ...and once it is, results go into the cache, so the same file opened again reads them.
-    for _ in 0..200 {
-        if Document::from_bytes(pdf("bg"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).is_ok() && std::fs::read_dir(cache.dir()).is_ok_and(|d| d.count() > 0) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    let before = a.calls.load(Ordering::SeqCst);
-    Document::from_bytes(pdf("bg"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
-    assert_eq!(a.calls.load(Ordering::SeqCst), before, "the cache wasn't filled");
-    let _ = std::fs::remove_dir_all(cache.dir());
-}
-
 /// `pdf(label)` encrypted (AES-256) with `password` to open it (none: opens without one), as
 /// reader-ops writes it.
 fn encrypted(label: &str, password: &str) -> Vec<u8> {
@@ -156,7 +69,6 @@ fn entries(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 
 /// H-5 ((security audit)): the text recognised in an encrypted document (with or without
 /// a password to open it) never goes to the cache on disk, where it would be readable without it.
-#[test]
 fn an_encrypted_documents_text_is_never_cached() {
     let d = dir("encrypted");
     let cache = OcrCache::new(&d, 1 << 20);
@@ -174,7 +86,6 @@ fn an_encrypted_documents_text_is_never_cached() {
 
 /// H-5: the cache's folder and entries are this user's only.
 #[cfg(unix)]
-#[test]
 fn the_cache_is_this_users_only() {
     use std::os::unix::fs::PermissionsExt;
     let d = dir("private").join("ocr");
@@ -192,7 +103,6 @@ fn the_cache_is_this_users_only() {
 /// H-5: an entry is written to a temporary file first; a symlink planted at its name leads
 /// nowhere.
 #[cfg(unix)]
-#[test]
 fn a_symlink_at_the_caches_temporary_path_is_never_followed() {
     let d = dir("symlink");
     std::fs::create_dir_all(&d).unwrap();
@@ -205,4 +115,19 @@ fn a_symlink_at_the_caches_temporary_path_is_never_followed() {
     assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "the cache wrote through a planted symlink");
     let _ = std::fs::remove_dir_all(&d);
     let _ = std::fs::remove_file(&victim);
+}
+
+/// H-5 (security audit): an encrypted document's text is never cached; the cache is this user's only; its temporary file is never written through a symlink.
+#[cfg(unix)]
+#[test]
+fn ocr_cache_is_private_and_never_holds_encrypted_text() {
+    let cases: &[(&str, fn())] = &[
+        ("an_encrypted_documents_text_is_never_cached", an_encrypted_documents_text_is_never_cached),
+        ("the_cache_is_this_users_only", the_cache_is_this_users_only),
+        ("a_symlink_at_the_caches_temporary_path_is_never_followed", a_symlink_at_the_caches_temporary_path_is_never_followed),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
 }

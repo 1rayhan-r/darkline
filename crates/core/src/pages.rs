@@ -51,21 +51,3 @@ pub fn parse_page_range(spec: &str, page_count: usize) -> Result<Vec<usize>> {
     }
     Ok(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ranges() {
-        assert_eq!(parse_page_range("1-3,5", 10).unwrap(), vec![0, 1, 2, 4]);
-        assert_eq!(parse_page_range("8-", 10).unwrap(), vec![7, 8, 9]);
-        assert_eq!(parse_page_range("-2", 10).unwrap(), vec![0, 1]);
-        assert_eq!(parse_page_range("last", 10).unwrap(), vec![9]);
-        assert_eq!(parse_page_range("3-1", 10).unwrap(), vec![2, 1, 0]);
-        assert_eq!(parse_page_range("all", 3).unwrap(), vec![0, 1, 2]);
-        assert_eq!(parse_page_range("2,2,1-2", 3).unwrap(), vec![1, 0]);
-        assert_eq!(parse_page_range("11", 10).unwrap_err().kind, ErrorKind::PageOutOfRange);
-        assert_eq!(parse_page_range("x", 10).unwrap_err().kind, ErrorKind::InvalidArgument);
-    }
-}

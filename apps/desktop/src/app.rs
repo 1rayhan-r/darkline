@@ -146,10 +146,9 @@ pub(crate) fn outline_rows(items: &[OutlineItem]) -> Vec<OutlineRow> {
     flat.into_iter().map(|(depth, i)| OutlineRow { depth, title: i.title.clone(), page: i.page, top: i.top, open: i.open }).collect()
 }
 
-/// The app's folders (state, data, cache, logs). Tests get none: the user's own session and
-/// settings can't change what they see, and nothing they do lands there.
+/// The app's folders (state, data, cache, logs).
 pub fn app_dirs() -> Option<AppDirs> {
-    if cfg!(test) { None } else { AppDirs::new(brand::BUNDLE_ID) }
+    AppDirs::new(brand::BUNDLE_ID)
 }
 
 pub fn init() -> App {

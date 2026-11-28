@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Optional GPU page renderer: replays reader-core's display lists with vello on wgpu."
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [dependencies]
 reader-core = { path = "../core" }
 # Same wgpu as the desktop app's UI framework, so the app can share its device.

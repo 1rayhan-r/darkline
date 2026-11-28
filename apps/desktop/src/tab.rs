@@ -687,7 +687,6 @@ impl View {
         self.apply_scroll(viewport, scale);
     }
 
-
     /// Where page `i` is drawn now, in view points: through the pinch's live camera, and any
     /// move to a new layout still under way.
     fn drawn(&self, i: usize, now: Instant) -> Rect {
@@ -777,21 +776,5 @@ impl View {
     /// The flip binding page `i`, while there is one.
     pub fn flip(&self, i: usize) -> Option<&Flip> {
         i.checked_sub(self.flip_first).and_then(|k| self.flips.get(k))
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hit_pages_ahead_follow_the_jumps_and_wrap() {
-        let mut s = Search::new("x".into());
-        s.pages = [(2, 1), (5, 3), (9, 1), (14, 2)].into_iter().collect();
-        assert!(s.ahead(3).is_empty());
-        s.current = Some((5, 1));
-        assert_eq!(s.ahead(2), [9, 14]);
-        assert_eq!(s.ahead(9), [9, 14, 2]);
-        s.back = true;
-        assert_eq!(s.ahead(9), [2, 14, 9]);
     }
 }

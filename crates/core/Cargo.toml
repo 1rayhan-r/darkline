@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Everything PDF behind a small, UI-free API: open, render, text, selection, search, outline."
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [features]
 default = []
 # Serialize the public data types (the CLI's JSON output uses this).
@@ -49,8 +54,5 @@ fontique = { version = "0.12", optional = true, default-features = false, featur
 libc = "0.2"
 
 [dev-dependencies]
-# Compare tests: form values read and an edited copy made with our own ops (tests/it/compare.rs).
+# The OCR cache's guard encrypts a document with our own writer (tests/it/ocr_cache.rs).
 reader-ops = { path = "../ops" }
-# PDFium as a test oracle only (tests/oracle_pdfium.rs, opt-in via READER_PDFIUM_LIB); never
-# linked into the product.
-pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe"] }

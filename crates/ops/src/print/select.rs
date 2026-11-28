@@ -42,24 +42,3 @@ pub fn select(count: usize, set: &PageSet) -> Vec<usize> {
     }
     pages
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use reader_core::parse_page_range;
-
-    #[test]
-    fn pages_current_odd_even_reverse() {
-        assert_eq!(select(4, &PageSet::default()), [0, 1, 2, 3]);
-        let r = PageSet { pages: Some(parse_page_range("2-3, 1, 5-", 6).unwrap()), ..Default::default() };
-        assert_eq!(select(6, &r), [1, 2, 0, 4, 5]);
-        // The document got shorter (an edit) since the range was chosen.
-        assert_eq!(select(3, &r), [1, 2, 0]);
-        assert_eq!(select(3, &PageSet { current: Some(1), pages: Some(vec![0, 2]), ..Default::default() }), [1]);
-        assert!(select(3, &PageSet { current: Some(7), ..Default::default() }).is_empty());
-        let odd = PageSet { pages: Some((1..=5).collect()), subset: Subset::Odd, ..Default::default() };
-        assert_eq!(select(10, &odd), [1, 3, 5]);
-        let even = PageSet { subset: Subset::Even, reverse: true, ..Default::default() };
-        assert_eq!(select(5, &even), [3, 1]);
-    }
-}

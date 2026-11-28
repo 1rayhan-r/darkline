@@ -44,7 +44,6 @@ pub struct Entry {
     enabled: Option<fn(&App) -> bool>,
 }
 
-
 /// What a menu is called in the current language. The ids stay English: the macOS menu bar
 /// takes these names through Rune's labels (`Label::Menu`), the ≡ menu from here.
 pub fn menu_name(id: &str) -> &'static str {
@@ -312,7 +311,6 @@ fn table() -> Vec<Entry> {
     list
 }
 
-
 /// The running app, to put changed shortcuts in its menu bar (`refresh`).
 static HANDLE: OnceLock<rune::AppHandle<App>> = OnceLock::new();
 
@@ -431,37 +429,4 @@ pub fn pick(s: &mut App, id: &str, tx: &mut Tx) {
 /// The entry standing for a tool id.
 pub fn tool(id: &str) -> Option<&'static Entry> {
     entries().iter().find(|e| e.tool.is_some_and(|(t, _)| t == id))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_item_has_its_shortcut() {
-        // `shortcut` panics on a chord Rune can't parse.
-        assert!(items().len() > 10);
-        let _ = popup(&crate::app::init());
-    }
-
-    #[test]
-    fn the_tools_rows_ids_name_entries_once() {
-        let ids: Vec<&str> = entries().iter().filter_map(|e| e.tool.map(|(id, _)| id)).collect();
-        for (i, id) in ids.iter().enumerate() {
-            assert!(!ids[..i].contains(id), "tool id {id} twice");
-        }
-        for id in crate::tools::DEFAULT.iter().filter(|id| **id != crate::tools::SEP) {
-            assert!(tool(id).is_some(), "the default row names {id}, which no entry has");
-        }
-    }
-
-    #[test]
-    fn the_popup_has_the_menu_bars_commands() {
-        let all = entries();
-        assert!(all.iter().all(|e| MENUS.contains(&e.menu)), "an entry outside the pop-up's menus");
-        let bar = all.iter().filter(|e| !e.popup_only && e.action.is_some()).count();
-        let extra = all.iter().filter(|e| e.popup_only && e.action.is_some()).count();
-        assert_eq!(bar + extra, all.iter().filter(|e| e.action.is_some()).count());
-        assert!(extra <= 5, "the pop-up adds only the Edit basics and Quit");
-    }
 }

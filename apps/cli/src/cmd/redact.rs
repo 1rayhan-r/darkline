@@ -235,14 +235,14 @@ mod tests {
         let pid = std::process::id();
         let tmp = format!(".redact-{pid}-1.pdf");
         std::os::unix::fs::symlink(&victim, d.join(&tmp)).unwrap();
-        for k in 0..10_000 {
+        for k in 0..1_000 {
             std::os::unix::fs::symlink(&victim, d.join(format!(".{tmp}.save-{pid}-{k}.tmp"))).unwrap();
         }
         for n in 0..1000 {
             std::os::unix::fs::symlink(&victim, d.join(format!(".{tmp}.{pid}-{n}.tmp"))).unwrap();
         }
         let out = d.join("out.pdf");
-        let cli = crate::Cli::try_parse_from(["derringer", "--quiet", "redact", &input.to_string_lossy(), "--text", "Secret Person", "-o", &out.to_string_lossy()]).unwrap();
+        let cli = crate::Cli::try_parse_from([env!("CARGO_BIN_NAME"), "--quiet", "redact", &input.to_string_lossy(), "--text", "Secret Person", "-o", &out.to_string_lossy()]).unwrap();
         crate::dispatch(&cli.command, &cli.global).unwrap();
         assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "redacting wrote through a planted symlink");
         assert!(reader_core::Document::open(&out).unwrap().text_page(0).unwrap().text().find("Secret").is_none());

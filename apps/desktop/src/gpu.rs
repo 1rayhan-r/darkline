@@ -1046,10 +1046,9 @@ mod imp {
             d
         }
 
-        /// M-2 ((security audit)): what's handed to the driver (`create_pipeline_cache` is
+        /// M-2 (security audit): what's handed to the driver (`create_pipeline_cache` is
         /// unsafe: drivers don't promise to parse damaged data safely) is only ever what this
         /// build saved, intact.
-        #[test]
         fn a_damaged_or_foreign_pipeline_cache_is_never_used() {
             let d = dir("foreign");
             std::fs::create_dir_all(&d).unwrap();
@@ -1069,7 +1068,6 @@ mod imp {
         /// M-2: the cache's folder and file are this user's only, and its temporary file is
         /// never reached through a planted symlink.
         #[cfg(unix)]
-        #[test]
         fn the_pipeline_cache_is_this_users_only() {
             use std::os::unix::fs::PermissionsExt;
             let d = dir("private");
@@ -1085,6 +1083,19 @@ mod imp {
             assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "wrote through a planted symlink");
             let _ = std::fs::remove_dir_all(&d);
         }
+
+        /// M-2 (security audit): a damaged or foreign pipeline cache never reaches the driver; the cache is this user's only.
+        #[cfg(unix)]
+        #[test]
+        fn the_pipeline_cache_is_checked_and_private() {
+            let cases: &[(&str, fn())] = &[
+                ("a_damaged_or_foreign_pipeline_cache_is_never_used", a_damaged_or_foreign_pipeline_cache_is_never_used),
+                ("the_pipeline_cache_is_this_users_only", the_pipeline_cache_is_this_users_only),
+            ];
+            for (name, case) in cases {
+                eprintln!("case: {name}");
+                case();
+            }
     }
 }
 
@@ -1131,4 +1142,5 @@ mod imp {
     pub fn effect(_doc: u64, _page: usize) -> El {
         rune::el()
     }
+        }
 }

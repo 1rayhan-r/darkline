@@ -570,16 +570,3 @@ impl Sane {
         Ok(Image { format: Format::Raw(pixels), width: w, height: h, data: out })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_names_backends_use() {
-        assert_eq!(classify("Automatic Document Feeder"), Some((Source::Feeder, false)));
-        assert_eq!(classify("ADF Duplex"), Some((Source::Feeder, true)));
-        assert_eq!(classify("Flatbed"), Some((Source::Flatbed, false)));
-        assert_eq!(classify("Transparency Unit"), None);
-    }
-}

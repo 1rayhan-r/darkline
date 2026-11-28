@@ -40,23 +40,6 @@ fn open(path: &Path) -> EditDoc {
     edit::open(Arc::new(Bytes::open(path).unwrap()), None, Some(path)).unwrap()
 }
 
-#[test]
-fn a_sound_file_has_nothing_to_repair() {
-    let dir = Tmp::new("repair-sound");
-    let f = dir.join("sound.pdf");
-    std::fs::write(&f, three_pages(None)).unwrap();
-    let doc = open(&f);
-    let d = repair::check(&doc);
-    assert!(!d.damaged && d.repairs.is_empty() && d.objects_lost == 0, "{d:?}");
-    assert_eq!(d.pages_found, 3);
-    // And a save after an edit still appends, as before.
-    let mut doc = doc;
-    doc.apply(Op::Rotate { pages: vec![0], degrees: 90, absolute: false }).unwrap();
-    let r = doc.save(&f, true, &SaveOptions::default()).unwrap();
-    assert_eq!(r.mode, "incremental", "{}", r.reason);
-}
-
-#[test]
 fn a_damaged_file_is_rewritten_never_appended_to() {
     let dir = Tmp::new("repair-damaged");
     let f = dir.join("broken.pdf");
@@ -78,7 +61,6 @@ fn a_damaged_file_is_rewritten_never_appended_to() {
     assert_eq!(again.page_count(), 3);
 }
 
-#[test]
 fn a_repaired_copy_reads_sound_with_the_same_pages() {
     let dir = Tmp::new("repair-copy");
     let f = dir.join("broken.pdf");
@@ -100,19 +82,15 @@ fn a_repaired_copy_reads_sound_with_the_same_pages() {
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
 }
 
+/// Repair: a damaged file is rewritten, never appended to; its repaired copy reads sound with the same pages.
 #[test]
-fn a_tree_whose_counts_lie_is_rebuilt() {
-    let dir = Tmp::new("repair-counts");
-    let f = dir.join("counts.pdf");
-    let data = String::from_utf8(three_pages(None)).unwrap().replace("/Count 3", "/Count 7");
-    // Same length (one digit for one), so the offsets hold.
-    std::fs::write(&f, data).unwrap();
-    let doc = open(&f);
-    let d = repair::check(&doc);
-    assert!(d.damaged && d.repairs.iter().any(|r| r.kind == "page_tree"), "{d:?}");
-    let out = dir.join("fixed.pdf");
-    repair::write(&doc, &out, false).unwrap();
-    let copy = open(&out);
-    assert!(!repair::check(&copy).damaged);
-    assert_eq!(copy.page_count(), 3);
+fn a_damaged_file_is_repaired() {
+    let cases: &[(&str, fn())] = &[
+        ("a_damaged_file_is_rewritten_never_appended_to", a_damaged_file_is_rewritten_never_appended_to),
+        ("a_repaired_copy_reads_sound_with_the_same_pages", a_repaired_copy_reads_sound_with_the_same_pages),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
 }

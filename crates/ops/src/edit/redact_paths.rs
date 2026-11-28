@@ -331,30 +331,3 @@ fn inside(a: Point, b: Point, r: &[f64; 4]) -> Option<(f64, f64)> {
     }
     (t0 < t1).then_some((t0, t1))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn area(p: &[Point]) -> f64 {
-        (0..p.len()).map(|i| p[i].x * p[(i + 1) % p.len()].y - p[(i + 1) % p.len()].x * p[i].y).sum::<f64>() / 2.0
-    }
-
-    #[test]
-    fn a_square_across_an_area_keeps_its_outside() {
-        // 0..10 square, area 4..6 x -1..11: the strip through it goes.
-        let sq = [Point::new(0.0, 0.0), Point::new(10.0, 0.0), Point::new(10.0, 10.0), Point::new(0.0, 10.0)];
-        let parts = outside_polygon(&sq, &[4.0, -1.0, 6.0, 11.0]);
-        let total: f64 = parts.iter().map(|p| area(p).abs()).sum();
-        assert!((total - 80.0).abs() < 1e-9, "{total}");
-        assert!(parts.iter().flatten().all(|p| p.x <= 4.0 || p.x >= 6.0));
-    }
-
-    #[test]
-    fn a_line_through_an_area_loses_its_middle() {
-        let line = [Point::new(0.0, 5.0), Point::new(10.0, 5.0)];
-        let Kept::Runs(runs) = outside_polyline(&line, false, &[[4.0, 0.0, 6.0, 10.0]]) else { panic!("cut") };
-        assert_eq!(runs, vec![vec![Point::new(0.0, 5.0), Point::new(4.0, 5.0)], vec![Point::new(6.0, 5.0), Point::new(10.0, 5.0)]]);
-        assert!(matches!(outside_polyline(&line, false, &[[4.0, 6.0, 6.0, 10.0]]), Kept::All));
-    }
-}

@@ -498,8 +498,6 @@ fn generate(english: &[Message], langs: &[(&Known, Vec<Text>)], problems: &[(Str
     }
     out.push_str("];\n\n");
 
-    let _ = writeln!(out, "#[cfg(test)]\nstatic IDS: [&str; {count}] = {:?};", english.iter().map(|m| m.id.as_str()).collect::<Vec<_>>());
-    let _ = writeln!(out, "/// The messages that are plurals.\n#[cfg(test)]\nstatic PLURALS: [usize; {}] = {plurals:?};", plurals.len());
     let _ = writeln!(out, "/// Messages a translation lacks (language, id); they show in English.\npub static MISSING: &[(&str, &str)] = &{missing:?};");
     let _ = writeln!(out, "/// Translations that don't fit their English (language, id, what); they show in English.\npub static PROBLEMS: &[(&str, &str, &str)] = &{problems:?};");
     out

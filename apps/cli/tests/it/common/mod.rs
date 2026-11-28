@@ -1,7 +1,4 @@
-//! Test helpers: the binary (its name read from Cargo.toml, per AGENTS.md), a fixture PDF built
-//! in code, and golden files.
-
-#![allow(dead_code)]
+//! Test helpers: the binary (its name read from Cargo.toml) and fixture PDFs built in code.
 
 use lopdf::{Dictionary, Document, Object, Stream, StringFormat, dictionary};
 use std::path::{Path, PathBuf};
@@ -50,42 +47,6 @@ pub fn tmp(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("reader-cli-tests-{}", std::process::id())).join(name);
     std::fs::create_dir_all(&d).unwrap();
     d
-}
-
-/// Compare with `tests/golden/<name>.json` (rewrite it with UPDATE_GOLDEN=1). Values under
-/// `file` keys are replaced by their file name, so goldens don't depend on temp paths. The golden
-/// is compared as JSON, not as text, so a checkout's line endings (CRLF on Windows) don't matter.
-pub fn golden(name: &str, mut v: serde_json::Value) {
-    fn scrub(v: &mut serde_json::Value) {
-        match v {
-            serde_json::Value::Object(m) => {
-                for (k, x) in m.iter_mut() {
-                    if (k == "file" || k == "path") && x.is_string() {
-                        let s = x.as_str().unwrap().to_string();
-                        *x = serde_json::Value::String(Path::new(&s).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or(s));
-                    } else if k == "ms" {
-                        *x = serde_json::json!(0);
-                    } else {
-                        scrub(x);
-                    }
-                }
-            }
-            serde_json::Value::Array(a) => a.iter_mut().for_each(scrub),
-            _ => {}
-        }
-    }
-    scrub(&mut v);
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(format!("{name}.json"));
-    let got = serde_json::to_string_pretty(&v).unwrap() + "\n";
-    if std::env::var_os("UPDATE_GOLDEN").is_some() || !path.exists() {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, &got).unwrap();
-        return;
-    }
-    let want: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    if v != want {
-        assert_eq!(got, serde_json::to_string_pretty(&want).unwrap() + "\n", "golden {name} differs (UPDATE_GOLDEN=1 rewrites it)");
-    }
 }
 
 fn text_stream(lines: &[(f64, f64, f64, &str)]) -> Stream {

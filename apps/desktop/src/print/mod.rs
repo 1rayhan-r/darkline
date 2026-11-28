@@ -483,12 +483,11 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::headless_refusal;
+
 
     /// H-6 ((security audit)): print jobs (a decrypted copy of an encrypted document,
     /// say) are spooled in a folder that is this user's only, never a shared one.
     #[cfg(unix)]
-    #[test]
     fn print_jobs_are_spooled_where_only_this_user_can_reach() {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let job = super::job_path().unwrap();
@@ -502,7 +501,6 @@ mod tests {
 
     /// H-6: a print job is never written through a symlink planted at a name it could take.
     #[cfg(unix)]
-    #[test]
     fn a_print_job_is_never_written_through_a_planted_symlink() {
         let dir = super::job_path().unwrap().parent().unwrap().to_path_buf();
         let scratch = std::env::temp_dir().join(format!("reader-print-victim-{}", std::process::id()));
@@ -538,9 +536,17 @@ mod tests {
         assert!(r.is_ok(), "{:?}", r.err());
     }
 
+    /// H-6 (security audit): print jobs are spooled in a folder that is this user's only, and never written through a planted symlink.
+    #[cfg(unix)]
     #[test]
-    fn a_headless_run_never_shows_the_dialog() {
-        assert_eq!(headless_refusal(false), None, "a real window gets the dialog");
-        assert!(headless_refusal(true).is_some(), "a headless run never starts the system's print");
+    fn print_jobs_are_private() {
+        let cases: &[(&str, fn())] = &[
+            ("print_jobs_are_spooled_where_only_this_user_can_reach", print_jobs_are_spooled_where_only_this_user_can_reach),
+            ("a_print_job_is_never_written_through_a_planted_symlink", a_print_job_is_never_written_through_a_planted_symlink),
+        ];
+        for (name, case) in cases {
+            eprintln!("case: {name}");
+            case();
+        }
     }
 }

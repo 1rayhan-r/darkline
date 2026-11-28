@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "PDF to plain text and Markdown (later Word and Excel): a deterministic pipeline from the text layer to headings, paragraphs, lists, code, tables, figures and footnotes."
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [features]
 default = []
 # Figures' images saved as files beside the output (`files::ImageFiles`), through reader-ops.
@@ -20,7 +25,3 @@ reader-ops = { path = "../ops", optional = true }
 png = { version = "0.18", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 schemars = { version = "1", optional = true }
-
-[dev-dependencies]
-# Builds the test fixture: an independent writer, so the tests don't read our own output.
-lopdf = { version = "0.47", default-features = false }

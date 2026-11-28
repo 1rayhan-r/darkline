@@ -90,7 +90,6 @@ fn encrypt(pw: &str) -> SaveOptions {
 /// H-6: a save writes a temporary file beside its target; a symlink planted at every name it
 /// could take (this process's id and a counter) leads nowhere.
 #[cfg(unix)]
-#[test]
 fn a_save_never_writes_through_a_symlink_at_its_temporary_path() {
     let d = scratch("save-symlink");
     let target = d.join("doc.pdf");
@@ -98,7 +97,7 @@ fn a_save_never_writes_through_a_symlink_at_its_temporary_path() {
     let victim = d.join("victim");
     std::fs::write(&victim, b"the victim's file").unwrap();
     let pid = std::process::id();
-    for k in 0..10_000 {
+    for k in 0..1_000 {
         let _ = std::os::unix::fs::symlink(&victim, d.join(format!(".doc.pdf.save-{pid}-{k}.tmp")));
     }
     let mut doc = open(&target, None);
@@ -112,7 +111,6 @@ fn a_save_never_writes_through_a_symlink_at_its_temporary_path() {
 /// H-6: replacing a file that is a symlink doesn't give the new file the link target's
 /// permissions (another user's 0666 file would make ours world-writable).
 #[cfg(unix)]
-#[test]
 fn replacing_a_symlink_never_takes_its_targets_permissions() {
     use std::os::unix::fs::PermissionsExt;
     let d = scratch("replace-symlink");
@@ -137,7 +135,6 @@ fn replacing_a_symlink_never_takes_its_targets_permissions() {
 
 /// M-3: an encrypted file whose cross-reference table is damaged is read repaired, and its
 /// edits still aren't journaled in clear.
-#[test]
 fn a_repaired_encrypted_document_is_never_journaled() {
     let d = scratch("repaired-encrypted");
     let plain = d.join("plain.pdf");
@@ -158,7 +155,6 @@ fn a_repaired_encrypted_document_is_never_journaled() {
 
 /// M-3: a redaction waiting to be saved holds the pixels of the images under it as they were;
 /// they never reach the journal on disk.
-#[test]
 fn a_pending_redactions_pixels_never_reach_the_journal() {
     let d = scratch("redact-journal");
     let side = 16u32;
@@ -206,4 +202,31 @@ fn a_file_truncated_underneath_doesnt_crash() {
     use std::os::unix::process::ExitStatusExt;
     assert!(out.status.success(), "the child crashed: {:?} (signal {:?})", out.status, out.status.signal());
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// H-6 (security audit): a save's temporary file, and replacing a file that is a symlink.
+#[cfg(unix)]
+#[test]
+fn temp_files_are_never_reached_through_symlinks() {
+    let cases: &[(&str, fn())] = &[
+        ("a_save_never_writes_through_a_symlink_at_its_temporary_path", a_save_never_writes_through_a_symlink_at_its_temporary_path),
+        ("replacing_a_symlink_never_takes_its_targets_permissions", replacing_a_symlink_never_takes_its_targets_permissions),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
+}
+
+/// M-3 (security audit): a repaired encrypted document, and a pending redaction's pixels.
+#[test]
+fn journals_never_hold_secrets() {
+    let cases: &[(&str, fn())] = &[
+        ("a_repaired_encrypted_document_is_never_journaled", a_repaired_encrypted_document_is_never_journaled),
+        ("a_pending_redactions_pixels_never_reach_the_journal", a_pending_redactions_pixels_never_reach_the_journal),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
 }

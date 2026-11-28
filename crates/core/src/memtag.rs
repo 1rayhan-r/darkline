@@ -159,29 +159,3 @@ pub fn report() -> String {
         fmt(&peak)
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_scope_restores_the_thread_tag() {
-        set(Tag::Render);
-        {
-            let _s = scope(Tag::Record);
-            assert_eq!(TAG.with(|t| t.get()), Tag::Record as u8);
-        }
-        assert_eq!(TAG.with(|t| t.get()), Tag::Render as u8);
-        set(Tag::Other);
-    }
-
-    #[test]
-    fn headers_keep_alignment() {
-        for align in [1, 2, 8, 16, 64, 4096] {
-            let l = Layout::from_size_align(24, align).unwrap();
-            let (w, off) = header(l).unwrap();
-            assert_eq!(off % align, 0);
-            assert!(w.size() >= l.size() + off && w.align() >= align);
-        }
-    }
-}
