@@ -14,8 +14,6 @@ paddle = ["dep:rten", "dep:rten-tensor"]
 vision = []
 # Windows.Media.Ocr, the recognizer in Windows 10 and 11. Only has an effect on Windows.
 windows = ["dep:windows"]
-# ocrs engine, for comparison in the benchmark only. Its models are CC-BY-SA-4.0 and English only.
-ocrs = ["dep:ocrs", "dep:rten-imageproc", "paddle"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -25,8 +23,6 @@ blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
 rayon = "1"
 rten = { version = "0.28", optional = true }
 rten-tensor = { version = "0.28", optional = true }
-ocrs = { version = "0.14", optional = true }
-rten-imageproc = { version = "0.28", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # The version Rune uses.
@@ -41,4 +37,3 @@ objc2-vision = { version = "0.3", default-features = false, features = ["std", "
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
-unicode-normalization = "0.1"

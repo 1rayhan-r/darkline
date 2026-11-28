@@ -31,9 +31,6 @@ pub mod paddle;
 #[cfg(all(feature = "vision", target_vendor = "apple"))]
 pub mod vision;
 
-#[cfg(feature = "ocrs")]
-pub mod ocrs_engine;
-
 #[cfg(all(feature = "windows", windows))]
 pub mod windows;
 
