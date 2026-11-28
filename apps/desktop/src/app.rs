@@ -639,6 +639,8 @@ impl App {
 
     /// First placement once both the document and the viewport size are known.
     fn place(tab: &mut Tab, viewport: [f32; 2], scale: f32) {
+        // The size it's laid out for is its pane's (a split swaps the app's viewport with it).
+        tab.view.viewport = viewport;
         let restore = tab.view.restore.take();
         if let Some(r) = restore {
             (tab.view.cover, tab.view.r2l) = (tab.view.cover.or(r.cover), tab.view.r2l.or(r.r2l));
