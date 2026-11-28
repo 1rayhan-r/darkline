@@ -54,6 +54,8 @@ hayro-interpret = { path = "vendor/hayro-interpret" }
 hayro-font = { path = "vendor/hayro-font" }
 # hayro-cmap: a CMap's codespace ranges public, what hayro-font needs (backport of upstream #1771).
 hayro-cmap = { path = "vendor/hayro-cmap" }
+# hayro-jpeg2000: as published, for the fixes that follow.
+hayro-jpeg2000 = { path = "vendor/hayro-jpeg2000" }
 # vello (only the optional reader-render-gpu): work buffers sized per frame by the caller, with
 # the GPU's use read back (upstream sizes them once, by hand: a USGS map overflows and draws
 # blank), and a binning room that doesn't underflow on scenes with a lot of draw-object info.
