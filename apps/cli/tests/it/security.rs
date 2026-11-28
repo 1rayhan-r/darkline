@@ -377,6 +377,14 @@ fn listing_attachments_does_not_decode_them() {
     let doc = json(&["attachments", s(&f)]);
     let a = &doc["attachments"][0];
     assert!(a["size"].is_null(), "listing decoded the whole stream to give its size: {a}");
+    // Extracting decodes it, within the cap.
+    let out = dir.join("out");
+    let doc = json(&["attachments", s(&f), "--extract", s(&out)]);
+    assert_eq!(doc["extracted"][0]["bytes"], 32 << 20);
+    // One that says it's bigger than the cap isn't extracted.
+    let f = write(&dir, "big.pdf", &with_attachment("big.bin", "/Filter /FlateDecode /Params << /Size 300000000 >>", &packed));
+    let o = run(&["attachments", s(&f), "--extract", s(&dir.join("out2")), "--json"]);
+    assert!(!o.status.success() && !dir.join("out2/big.bin").exists(), "{}", String::from_utf8_lossy(&o.stderr));
 }
 
 #[test]
