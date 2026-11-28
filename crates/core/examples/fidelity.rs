@@ -19,6 +19,8 @@ use std::path::Path;
 use std::time::Instant;
 
 const SCALES: [f32; 2] = [1.0, 2.0];
+/// Pages bigger than this (whole) aren't rendered by `ours`.
+const MAX_PIXELS: f64 = 80e6;
 
 fn emit(s: String) {
     let mut o = std::io::stdout().lock();
@@ -152,6 +154,13 @@ fn ours(file: &str, dir: &Path, pages: usize, against: Option<&Path>) {
     emit(format!("{{\"ev\":\"open\",\"ok\":true,\"pages\":{n},\"ms\":{:.1}}}", t.elapsed().as_secs_f64() * 1000.0));
     for p in 0..n.min(pages) {
         for s in SCALES {
+            // A whole page this big is drawn in tiles by the app; whole, it only tests memory.
+            if let Ok(size) = doc.page_size(p)
+                && (size.w * s).ceil() as f64 * (size.h * s).ceil() as f64 > MAX_PIXELS
+            {
+                emit(format!("{{\"ev\":\"page\",\"page\":{p},\"scale\":{s},\"ok\":true,\"skipped\":\"over {MAX_PIXELS} pixels\"}}"));
+                continue;
+            }
             let t = Instant::now();
             let r = catch_unwind(AssertUnwindSafe(|| doc.render(&RenderRequest::page(p, s), &CancelToken::new())));
             let ms = t.elapsed().as_secs_f64() * 1000.0;

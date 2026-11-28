@@ -1,5 +1,10 @@
 # Vendored crates
 
+Each `vendor/CRATE.patch` is the vendored tree against the crates.io release it came from;
+`scripts/vendor-patch.sh CRATE` regenerates it (no timestamps, so two branches' patches merge: merge
+the trees, then regenerate). One fix is one commit; a numbered patch series per crate would keep them
+apart in the files too.
+
 ## hayro-syntax 0.9.0
 
 `hayro-syntax` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
