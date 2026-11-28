@@ -30,7 +30,10 @@ when asked, and falls back to CPU tiles per page and when the GPU path fails.
   `rune::Compositor` finds the slots in the frame's instances (device rects with
   `live_scale`/`live_offset` applied), renders all visible pages with vello into one
   window-sized texture, then `Renderer::draw_with` calls back at each slot inside Rune's own
-  pass, where `reader_render_gpu::Presenter` copies the page's pixels 1:1, clipped to the slot.
+  pass, where `reader_render_gpu::Presenter` copies the page's pixels 1:1, clipped to the slot:
+  Rune scissors it to the slot's rectangular clips (an enclosing scope's too, Rune 9508661), and
+  the presenter cuts it to the slot's rounded clip (the panel's corners). `scripts/clip-check.sh`
+  checks it headless on any platform; `scripts/toolbar-check.sh` in a macOS window.
   Nothing is copied through the CPU, and only on-screen pixels are rasterised. Scenes record on
   two background threads; until a page's scene lands its preview shows.
 - **Zoom.** During a pinch the slots grow every frame and the GPU redraws the pages at the live

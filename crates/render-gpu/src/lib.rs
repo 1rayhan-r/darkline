@@ -18,7 +18,7 @@ pub mod compare;
 mod encode;
 mod present;
 
-pub use present::Presenter;
+pub use present::{Clip, Presenter};
 
 use encode::{Encoder, Images};
 use reader_core::display::ListOptions;
