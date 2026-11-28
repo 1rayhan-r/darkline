@@ -528,18 +528,17 @@ pub fn jumped(s: &mut App) {
         return;
     }
     let t = std::time::Instant::now();
-    loop {
-        let bare = bare_previews(s);
-        if bare.is_empty() {
-            return;
-        }
-        if bare.iter().all(|k| s.renderer.has(k)) || t.elapsed() >= JUMP_WAIT {
-            break;
-        }
+    let mut bare = bare_previews(s);
+    if bare.is_empty() {
+        return;
+    }
+    // Until each has its preview (or a GPU scene, or tiles: `bare_previews` drops it).
+    while !bare.iter().all(|k| s.renderer.has(k)) && t.elapsed() < JUMP_WAIT {
         std::thread::sleep(std::time::Duration::from_millis(1));
+        bare = bare_previews(s);
     }
     if s.trace {
-        eprintln!("trace: {:>7.1} ms jump waited {:.1} ms for previews", crate::app::process_ms(), t.elapsed().as_secs_f64() * 1e3);
+        eprintln!("trace: {:>7.1} ms jump waited {:.1} ms for {} page(s)", crate::app::process_ms(), t.elapsed().as_secs_f64() * 1e3, bare.len());
     }
     sync(s);
 }
