@@ -3469,6 +3469,7 @@ dependencies = [
  "lopdf",
  "png 0.18.1",
  "reader-core",
+ "reader-export",
  "reader-log",
  "reader-ops",
  "regex",
@@ -3519,6 +3520,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "reader-core",
+ "reader-export",
  "reader-i18n",
  "reader-log",
  "reader-ops",
@@ -3534,6 +3536,19 @@ dependencies = [
  "wayland-protocols",
  "windows-sys 0.61.2",
  "zbus",
+]
+
+[[package]]
+name = "reader-export"
+version = "0.1.0"
+dependencies = [
+ "lopdf",
+ "png 0.18.1",
+ "reader-core",
+ "reader-ops",
+ "schemars",
+ "serde",
+ "unicode-normalization",
 ]
 
 [[package]]

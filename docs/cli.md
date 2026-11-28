@@ -50,7 +50,8 @@ target/release/derringer commands --json      # every command, flag and output s
 
 | Command | What it gives | Schema |
 |---|---|---|
-| `text FILE...` | Text per page in reading order. `--format plain` (pages separated by form feeds), `markdown` (headings from font size, paragraphs, lists, tables as best effort, `<!-- page N -->` markers), `json` (= `--json`; `--detail lines|words` adds boxes and quads), `hocr` (HTML with line and word boxes in points). `--layout` keeps columns and indentation with spaces. `--ocr auto|force` adds recognised text. | `reader.text/1` per page |
+| `text FILE...` | Text per page in reading order. `--format plain` (pages separated by form feeds; a word broken by a hyphen at a line's end is joined on its first line), `markdown` (`export --to md` with `<!-- page N -->` before each page, no images), `json` (= `--json`, the text as the page has it; `--detail lines|words` adds boxes and quads), `hocr` (HTML with line and word boxes in points). `--layout` keeps columns and indentation with spaces. `--ocr auto|force` adds recognised text. | `reader.text/1` per page |
+| `export FILE... --to md\|txt` | The document as Markdown (CommonMark with GFM tables and footnotes: headings, paragraphs joined across pages, lists, fenced code, ruled and borderless tables, figures and captions, bold, italic, links) or plain text (`--text-mode paragraphs` (default), `lines` as on the page, `layout`; `--page-breaks ff`). `-o OUT` (a folder with several inputs; stdout without it), `-p`, `--images dir\|none` (figures saved in `NAME_images/` beside the output, the default with `-o`; `--images-dir DIR`), `--page-markers`, `--front-matter`, `--keep-furniture` (running heads, feet, page numbers), `--tables auto\|lattice\|stream\|none`, `--ocr auto\|force`. `--json` reports what was found (blocks by kind, tables with their method, images, heading source, OCR pages, pages without text, unmapped glyphs, ms), with the text in `content` when there's no `-o`. `docs/export.md`. | `reader.export/1` per file |
 | `words FILE...` | Words with box, quad and line index, per page (TSV without `--json`). | `reader.words/1` per page |
 | `chars FILE...` | Characters with box, quad and font size, per page. `--spaces` includes inserted spaces. | `reader.chars/1` per page |
 | `search FILE QUERY` | Hits with page, matched text, context and highlight rectangles. Whitespace in the query matches any whitespace, across line breaks. `--regex` (Rust syntax), `--case-sensitive`, `--whole-word`, `--context N`, `--max-hits N`, `--ocr`. | `reader.search/1` |
@@ -129,6 +130,7 @@ outputs are not encrypted (run `encrypt` afterwards).
 ```sh
 derringer info report.pdf --json
 derringer text report.pdf -p 1-3 --format markdown
+derringer export report.pdf --to md -o report.md --json
 derringer search report.pdf 'net income' --json
 derringer grep -i 'invoice (no|number)' 'invoices/*.pdf' --json
 derringer images scan.pdf --extract imgs/ --format png --json
@@ -220,6 +222,7 @@ shared with other builds (load 10–15), so treat small differences as noise. Fi
 | text pdf_reference (1310 pages) | 90.0 ms | 1.3 |
 | text book_postgresql (3120 pages) | 148.9 ms | 2.0 |
 | text pdf_reference --format markdown | 164.9 ms | 4.3 |
+| export pdf_reference --to md (1310 pages; 2026-11-28, `scripts/export-eval.sh`) | 580 ms | |
 | text pdf_reference --layout | 104.4 ms | 5.0 |
 | words pdf_reference --json | 182.9 ms | 3.6 |
 | search pdf_reference 'cross-reference' | 87.2 ms | 4.4 |

@@ -6,15 +6,16 @@ use crate::input::{Common, Input};
 use crate::out::{Fail, emit, line, par_stream, print_json, quad, r2, rect, schema};
 use clap::{Args, ValueEnum};
 use reader_core::{Rect, TextPage, TextSource};
+use reader_export::layout;
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
 pub enum Format {
-    /// Text in reading order; pages separated by a form feed.
+    /// Text in reading order, broken words joined; pages separated by a form feed.
     Plain,
-    /// Markdown: headings from font size, paragraphs, lists, tables (best effort); `<!-- page N -->` between pages.
+    /// Markdown through the export pipeline (`export --to md`), with `<!-- page N -->` before each page.
     Markdown,
     /// JSON Lines, one `reader.text/1` record per page (same as --json).
     Json,
@@ -130,317 +131,6 @@ fn page_json(file: &str, tp: &TextPage, detail: Detail, text: String) -> PageTex
     PageText { schema: schema("text"), file: file.to_string(), page: tp.page + 1, width: r2(tp.size.w), height: r2(tp.size.h), source: tp.source.into(), text, lines }
 }
 
-// ---- Geometry helpers shared by layout and Markdown ----
-
-fn median(mut v: Vec<f32>) -> Option<f32> {
-    if v.is_empty() {
-        return None;
-    }
-    v.sort_by(f32::total_cmp);
-    Some(v[v.len() / 2])
-}
-
-/// Lines grouped into visual rows (lines whose vertical extents overlap), top to bottom; each
-/// row's lines sorted left to right.
-fn rows(tp: &TextPage) -> Vec<Vec<usize>> {
-    let vertical = vertical_lines(tp);
-    let mut order: Vec<usize> = (0..tp.lines.len()).filter(|&i| !tp.lines[i].chars.is_empty() && !vertical.contains(&i)).collect();
-    order.sort_by(|&a, &b| {
-        let (ra, rb) = (&tp.lines[a].bbox, &tp.lines[b].bbox);
-        ((ra.y0 + ra.y1) * 0.5).total_cmp(&((rb.y0 + rb.y1) * 0.5))
-    });
-    let mut out: Vec<(Rect, Vec<usize>)> = Vec::new();
-    for i in order {
-        let b = tp.lines[i].bbox;
-        if let Some((rb, members)) = out.last_mut() {
-            let overlap = b.y1.min(rb.y1) - b.y0.max(rb.y0);
-            if overlap > 0.5 * b.height().min(rb.height()) {
-                *rb = rb.union(&b);
-                members.push(i);
-                continue;
-            }
-        }
-        out.push((b, vec![i]));
-    }
-    for (_, m) in &mut out {
-        m.sort_by(|&a, &b| tp.lines[a].bbox.x0.total_cmp(&tp.lines[b].bbox.x0));
-    }
-    out.into_iter().map(|(_, m)| m).collect()
-}
-
-/// Lines set vertically (rotated margin notes, spine text): their boxes span many rows, so
-/// layout leaves them out of the grid and prints them after it.
-fn vertical_lines(tp: &TextPage) -> Vec<usize> {
-    let lh = median(tp.lines.iter().map(|l| l.bbox.height()).collect()).unwrap_or(12.0);
-    (0..tp.lines.len())
-        .filter(|&i| {
-            let l = &tp.lines[i];
-            let b = l.bbox;
-            let dir = tp.chars.get(l.chars.start).map(|c| c.quad.direction()).unwrap_or(reader_core::Point::new(1.0, 0.0));
-            dir.y.abs() > 0.7 || (b.height() > 3.0 * lh && b.height() > 2.0 * b.width())
-        })
-        .collect()
-}
-
-fn char_width(tp: &TextPage) -> f32 {
-    median(tp.chars.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).map(|c| c.quad.bbox().width()).filter(|w| *w > 0.1).collect()).unwrap_or(5.0).max(1.0)
-}
-
-/// The page as a character grid: words at columns from their x position, blank lines for gaps.
-pub fn layout(tp: &TextPage) -> String {
-    let cw = char_width(tp);
-    let lh = median(tp.lines.iter().map(|l| l.bbox.height()).collect()).unwrap_or(12.0).max(1.0);
-    let left = tp.lines.iter().map(|l| l.bbox.x0).fold(f32::INFINITY, f32::min);
-    let mut out = String::new();
-    let mut prev_bottom: Option<f32> = None;
-    for row in rows(tp) {
-        let top = row.iter().map(|&i| tp.lines[i].bbox.y0).fold(f32::INFINITY, f32::min);
-        let bottom = row.iter().map(|&i| tp.lines[i].bbox.y1).fold(f32::NEG_INFINITY, f32::max);
-        if let Some(pb) = prev_bottom {
-            let blank = ((top - pb) / lh).floor().clamp(0.0, 2.0) as usize;
-            for _ in 0..blank {
-                out.push('\n');
-            }
-        }
-        prev_bottom = Some(bottom);
-        // Each line at the column of its left edge; within a line its own spacing stays.
-        let mut words: Vec<(f32, String)> = row.iter().map(|&i| (tp.lines[i].bbox.x0, tp.text_range(tp.lines[i].chars.clone()))).collect();
-        words.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut cur = 0usize;
-        let mut s = String::new();
-        for (x, w) in words {
-            let mut col = ((x - left) / cw).round().max(0.0) as usize;
-            if cur > 0 && col <= cur {
-                col = cur + 1;
-            }
-            while cur < col {
-                s.push(' ');
-                cur += 1;
-            }
-            s.push_str(&w);
-            cur += w.chars().count();
-        }
-        out.push_str(s.trim_end());
-        out.push('\n');
-    }
-    for i in vertical_lines(tp) {
-        out.push('\n');
-        out.push_str(&tp.text_range(tp.lines[i].chars.clone()));
-    }
-    while out.ends_with('\n') {
-        out.pop();
-    }
-    out
-}
-
-// ---- Markdown ----
-
-fn line_size(tp: &TextPage, l: usize) -> f32 {
-    median(tp.chars[tp.lines[l].chars.clone()].iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).map(|c| c.size).collect()).unwrap_or(0.0)
-}
-
-fn body_size(tp: &TextPage) -> f32 {
-    let mut counts: std::collections::HashMap<i32, usize> = Default::default();
-    for c in tp.chars.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()) {
-        *counts.entry((c.size * 2.0).round() as i32).or_insert(0) += 1;
-    }
-    counts.into_iter().max_by_key(|&(s, n)| (n, -s)).map(|(s, _)| s as f32 / 2.0).unwrap_or(10.0)
-}
-
-fn bullet(s: &str) -> Option<(bool, &str)> {
-    let t = s.trim_start();
-    for b in ['•', '◦', '▪', '‣', '●', '○', '■', '–', '-', '*', '·'] {
-        if let Some(rest) = t.strip_prefix(b)
-            && (rest.starts_with(' ') || rest.is_empty())
-        {
-            return Some((false, rest.trim_start()));
-        }
-    }
-    let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
-    if (1..=3).contains(&digits) {
-        let rest = &t[digits..];
-        if (rest.starts_with(". ") || rest.starts_with(") ")) && rest.len() > 2 {
-            return Some((true, t));
-        }
-    }
-    None
-}
-
-fn escape_md(s: &str) -> String {
-    s.replace('|', "\\|")
-}
-
-/// Tables: runs of three or more visual rows that split into two or more short cells at
-/// aligned column positions. Returns the rows (as cell strings) and the lines they use.
-fn tables(tp: &TextPage, rows: &[Vec<usize>]) -> Vec<(Vec<Vec<String>>, Vec<usize>)> {
-    let body = body_size(tp);
-    let gap = body.max(4.0) * 1.2;
-    let cells_of = |row: &Vec<usize>| -> Vec<(f32, String)> {
-        let mut words: Vec<(f32, f32, String)> = row.iter().flat_map(|&i| tp.words[tp.lines[i].words.clone()].iter().map(|w| (w.bbox.x0, w.bbox.x1, tp.text_range(w.chars.clone())))).collect();
-        words.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut cells: Vec<(f32, f32, String)> = Vec::new();
-        for (x0, x1, t) in words {
-            match cells.last_mut() {
-                Some(c) if x0 - c.1 < gap => {
-                    c.2.push(' ');
-                    c.2.push_str(&t);
-                    c.1 = x1;
-                }
-                _ => cells.push((x0, x1, t)),
-            }
-        }
-        cells.into_iter().map(|(x, _, t)| (x, t)).collect()
-    };
-    let cells: Vec<Vec<(f32, String)>> = rows.iter().map(cells_of).collect();
-    let tabular = |c: &Vec<(f32, String)>| c.len() >= 2 && c.iter().map(|x| x.1.chars().count()).sum::<usize>() / c.len() <= 28;
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < rows.len() {
-        if !tabular(&cells[i]) {
-            i += 1;
-            continue;
-        }
-        let mut j = i;
-        while j < rows.len() && tabular(&cells[j]) {
-            j += 1;
-        }
-        if j - i >= 3 {
-            // Column anchors: cell starts clustered across the run.
-            let mut xs: Vec<f32> = cells[i..j].iter().flat_map(|r| r.iter().map(|c| c.0)).collect();
-            xs.sort_by(f32::total_cmp);
-            let mut anchors: Vec<(f32, usize)> = Vec::new();
-            for x in xs {
-                match anchors.last_mut() {
-                    Some((a, n)) if x - *a < gap * 1.5 => {
-                        *a = (*a * *n as f32 + x) / (*n + 1) as f32;
-                        *n += 1;
-                    }
-                    _ => anchors.push((x, 1)),
-                }
-            }
-            // Keep columns most rows use.
-            let min_use = ((j - i) as f32 * 0.3).ceil() as usize;
-            let anchors: Vec<f32> = anchors.into_iter().filter(|(_, n)| *n >= min_use.max(2)).map(|(a, _)| a).collect();
-            if anchors.len() >= 2 {
-                let mut table = Vec::new();
-                for r in &cells[i..j] {
-                    let mut row = vec![String::new(); anchors.len()];
-                    for (x, t) in r {
-                        let k = anchors.iter().enumerate().min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs())).map(|(k, _)| k).unwrap_or(0);
-                        if !row[k].is_empty() {
-                            row[k].push(' ');
-                        }
-                        row[k].push_str(t);
-                    }
-                    table.push(row);
-                }
-                let lines = rows[i..j].iter().flatten().copied().collect();
-                out.push((table, lines));
-            }
-        }
-        i = j;
-    }
-    out
-}
-
-pub fn markdown(tp: &TextPage) -> String {
-    let body = body_size(tp);
-    let geo = rows(tp);
-    let found = tables(tp, &geo);
-    let mut in_table = vec![None; tp.lines.len()];
-    for (t, (_, lines)) in found.iter().enumerate() {
-        for &l in lines {
-            in_table[l] = Some(t);
-        }
-    }
-    let mut emitted = vec![false; found.len()];
-    let mut blocks: Vec<String> = Vec::new();
-    let mut para = String::new();
-    let mut para_hyphen = false;
-    let mut prev: Option<usize> = None;
-    let flush = |para: &mut String, blocks: &mut Vec<String>| {
-        if !para.trim().is_empty() {
-            blocks.push(para.trim().to_string());
-        }
-        para.clear();
-    };
-    for (li, l) in tp.lines.iter().enumerate() {
-        if l.chars.is_empty() {
-            continue;
-        }
-        if let Some(t) = in_table[li] {
-            if !emitted[t] {
-                emitted[t] = true;
-                flush(&mut para, &mut blocks);
-                let rows = &found[t].0;
-                let mut s = String::new();
-                for (k, r) in rows.iter().enumerate() {
-                    s.push_str("| ");
-                    s.push_str(&r.iter().map(|c| escape_md(c)).collect::<Vec<_>>().join(" | "));
-                    s.push_str(" |\n");
-                    if k == 0 {
-                        s.push_str(&format!("|{}\n", " --- |".repeat(r.len())));
-                    }
-                }
-                blocks.push(s.trim_end().to_string());
-            }
-            prev = None;
-            continue;
-        }
-        let text: String = tp.chars[l.chars.clone()].iter().map(|c| c.c).collect::<String>().trim().to_string();
-        if text.is_empty() {
-            continue;
-        }
-        let size = line_size(tp, li);
-        let ratio = if body > 0.0 { size / body } else { 1.0 };
-        let heading = ratio >= 1.18 && text.chars().count() < 120 && text.chars().any(char::is_alphabetic);
-        let gap_break = prev.is_some_and(|p| {
-            let pb = &tp.lines[p].bbox;
-            let lh = pb.height().max(l.bbox.height()).max(1.0);
-            l.bbox.y0 - pb.y1 > lh * 0.9 || l.bbox.y1 < pb.y0 || (l.bbox.x0 - pb.x0) > lh * 1.5
-        });
-        if heading {
-            flush(&mut para, &mut blocks);
-            let level = if ratio >= 1.8 { 1 } else if ratio >= 1.4 { 2 } else { 3 };
-            // A heading wrapped over two lines continues the previous block.
-            let prev_heading = prev.is_some_and(|p| (line_size(tp, p) - size).abs() < 0.5) && blocks.last().is_some_and(|b| b.starts_with('#'));
-            let close = prev.is_some_and(|p| {
-                let pb = &tp.lines[p].bbox;
-                l.bbox.y0 - pb.y1 < pb.height().max(l.bbox.height()) * 0.9 && l.bbox.y0 >= pb.y0
-            });
-            if prev_heading && close {
-                let last = blocks.last_mut().unwrap();
-                last.push(' ');
-                last.push_str(&text);
-            } else {
-                blocks.push(format!("{} {text}", "#".repeat(level)));
-            }
-            prev = Some(li);
-            para_hyphen = false;
-            continue;
-        }
-        if let Some((numbered, rest)) = bullet(&text) {
-            flush(&mut para, &mut blocks);
-            para = if numbered { rest.to_string() } else { format!("- {rest}") };
-        } else if gap_break || prev.is_some_and(|p| blocks.last().is_some_and(|b| b.starts_with('#')) && para.is_empty() && tp.lines[p].bbox.y1 > 0.0) && para.is_empty() {
-            flush(&mut para, &mut blocks);
-            para = text.clone();
-        } else if para.is_empty() {
-            para = text.clone();
-        } else if para_hyphen && para.ends_with('-') {
-            para.pop();
-            para.push_str(&text);
-        } else {
-            para.push(' ');
-            para.push_str(&text);
-        }
-        para_hyphen = l.hyphenated;
-        prev = Some(li);
-    }
-    flush(&mut para, &mut blocks);
-    blocks.join("\n\n")
-}
-
 // ---- hOCR ----
 
 fn esc(s: &str) -> String {
@@ -507,6 +197,9 @@ pub fn run(a: &TextArgs, g: &Global) -> Result<(), Fail> {
             line(format!("{}==> {} <==", if first_file { "" } else { "\n" }, input.name))?;
         }
         first_file = false;
+        if format == Format::Markdown {
+            return crate::cmd::export::markdown_pages(input, &pages, g.threads);
+        }
         stream_pages(input, &pages, g.threads, |i, tp| match format {
             Format::Json => {
                 let text = if a.layout { layout(&tp) } else { tp.text() };
@@ -514,15 +207,10 @@ pub fn run(a: &TextArgs, g: &Global) -> Result<(), Fail> {
             }
             Format::Plain => {
                 let mut s = if i > 0 { "\x0c".to_string() } else { String::new() };
-                s.push_str(&if a.layout { layout(&tp) } else { tp.text() });
+                s.push_str(&if a.layout { layout(&tp) } else { reader_export::lines_text(&tp) });
                 line(s)
             }
-            Format::Markdown => {
-                let mut s = if i > 0 { "\n".to_string() } else { String::new() };
-                s.push_str(&format!("<!-- page {} -->\n\n", tp.page + 1));
-                s.push_str(&markdown(&tp));
-                line(s)
-            }
+            Format::Markdown => Ok(()),
             Format::Hocr => emit(hocr_page(&input.name, &tp).as_bytes()),
         })
     });
