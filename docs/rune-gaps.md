@@ -1,6 +1,6 @@
 # Rune gaps
 
-What the reader needed from Rune (rev `7a7ed14e`; the gpu branch pins `cbd135ff` on `embedded-gpu-renderers`) that it doesn't have, and how the app works
+What the reader needed from Rune (pinned at `333bc3e8` on `embedded-gpu-renderers`) that it doesn't have, and how the app works
 around it. None of these block v1.
 
 1. **Shown images are copied several times.** A rendered tile is our RGBA buffer, then the
@@ -108,36 +108,28 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
 
 ### Languages (`docs/decisions.md`, "Languages")
 
-20. **rune-kit components name some of their parts in English, with no way to set them.**
-    `Dialog` takes `close_label` (the app sets it on every dialog). These don't:
-    - `TabWords::default`, which the app replaces whole;
-    - `TextInput`'s Clear and Copy buttons;
-    - `Sidebar`'s Unread and Close;
-    - the spinner's Loading;
-    - `Toast`'s Close;
-    - the combobox's Search;
-    - `ImageZoom`'s labels.
+Fixed in Rune `333bc3e8` (the app's workarounds removed):
 
-    Most are what a screen reader says, and none shows in this app today, but the next app that
-    uses them speaks two languages at once. Wanted: these words through `rune::labels` as
-    Rune's own are, or a words struct per component as `TabStrip` has.
-
-21. **Right to left, the drawn pop-up menu (Linux) opens at the window's other end.** Under
-    `El::dir(Rtl)`, the ≡ button sits at the right, but `Menu::from_popup_menu` places its
-    menu from the request's anchor rectangle at the left. Its items mirror correctly.
-22. **The drawn menu writes shortcuts as accelerator strings** (`ctrl+alt+0`), in English
-    whatever the language. The app names keys in the language (`Strg+Alt+0`, `i18n::keycap`),
-    but this text is rune-kit's. Wanted: the item's shortcut as keycaps, through `Label` for key
-    names, or the app's own text.
-23. **A tab's end fade cuts a left-to-right title in a right-to-left strip**: `attention.pdf`
-    loses part of its first letter to the fade, which sits at the strip's end edge even when the
-    title fits.
-24. **Width.** Submenus of the drawn menu can't be widened from the app; the app sizes the
-    top-level menu from its words (`i18n::menu_width`).
+20. **rune-kit components named some of their parts in English, with no way to set them.**
+    Their defaults are `rune::Label`s now (`Clear`, `CloseTab`, `Working`, `Loading`,
+    `Search`, `ZoomIn`, `ContextMenu`, …), named through `set_labels` like Rune's own; the app
+    names those it has words for (`i18n::label`). Left: `Working`, `NeedsAttention`, `Unread`,
+    `Failed`, `Loading`, `Search` and `ZoomToFit` have no key in `en.ftl` yet, and none of them
+    shows in this app today.
+21. **Right to left, the drawn pop-up menu (Linux) opened at the window's other end**: the
+    overlay mirrored the request's window coordinates. It opens at the ≡ button now.
+22. **The drawn menu wrote shortcuts as accelerator strings** (`ctrl+alt+0`). It writes keycaps
+    (`Strg+Alt+0`), each key's name through `Label::Key`, which the app answers from
+    `i18n::keycap`; `Shortcut::menu_keycaps` names them too. Right to left a chord still reads
+    left to right (`Ctrl+=`, which the menu's direction had turned into `=+Ctrl`).
+23. **A tab's end fade cut a left-to-right title in a right-to-left strip** (`attention.pdf`'s
+    first letter). The fade follows the title's own direction.
+24. **Width.** The drawn menu and its submenus stayed at 160 pt and cut longer items short; they
+    are as wide as their longest item now (the app estimated it, `i18n::menu_width`).
 
 Also: the system's fallback fonts load on the UI thread on macOS too (gap 7). The first time a
 lot of CJK text shows (Settings in Japanese), that frame takes 35–47 ms instead of 10, once a
-launch.
+launch. Deferred to the performance work (`docs/deferred.md`, `perf-mem`).
 
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line
