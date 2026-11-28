@@ -321,6 +321,13 @@ impl Type0Font {
             }
         }
 
+        // No CID for any length: the code is as long as the codespace range it falls in (PDF
+        // 9.7.6.2), so the codes after it stay in step.
+        if let Some(n) = codespace_len(&self.encoding, &bytes[offset..]) {
+            let code = bytes[offset..offset + n].iter().fold(0, |c, b| (c << 8) | u32::from(*b));
+            return (code, n);
+        }
+
         (0, 1)
     }
 
@@ -505,4 +512,25 @@ fn read_encoding(object: &Object<'_>, cmap_resolver: &CMapResolverFn) -> Option<
         }
         _ => None,
     }
+}
+
+/// The length of the code at the start of `bytes` by the CMap's codespace ranges (its own, else
+/// those of the CMap it uses).
+fn codespace_len(cmap: &CMap, bytes: &[u8]) -> Option<usize> {
+    let mut cur = Some(cmap);
+    while let Some(m) = cur {
+        let ranges = m.codespace_ranges();
+        if !ranges.is_empty() {
+            let mut code = 0_u32;
+            for (n, b) in bytes.iter().take(4).enumerate() {
+                code = (code << 8) | u32::from(*b);
+                if ranges.iter().any(|r| usize::from(r.byte_len()) == n + 1 && (r.low()..=r.high()).contains(&code)) {
+                    return Some(n + 1);
+                }
+            }
+            return None;
+        }
+        cur = m.base();
+    }
+    None
 }

@@ -83,6 +83,12 @@ whether it's ready to propose upstream:
 
 `hayro-font` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
 `hayro-font.patch`, applied through `[patch.crates-io]`:
+- **A code no CID is mapped to is read at its codespace length** (`cid.rs`, `read_code`): it was
+  read as one byte, so every code after it in the string was out of step, drawn as the wrong
+  characters or none and extracted the same. A Japanese line with four characters Adobe-Japan1
+  has no CID for (pdf.js `perf_text_cjk_nonembedded.pdf`) lost the rest of its line. Codes that map
+  read as before. Needs `hayro-cmap`'s `codespace_ranges` (#1771). *Ours (upstream reads codes the
+  same way), upstream-ready.*
 
 ## hayro-cmap 0.1.1
 

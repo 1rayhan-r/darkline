@@ -849,3 +849,62 @@ mod tests {
         assert_eq!(map("u110000"), None);
     }
 }
+
+#[cfg(test)]
+mod cid_tests {
+    use crate::{CMapResolverFn, FontCache, FontQuery, FontResolverFn, StandardFont};
+    use hayro_syntax::Pdf;
+    use hayro_syntax::object::{Dict, ObjectIdentifier};
+    use std::sync::Arc;
+
+    /// A PDF whose object 1 is a non-embedded Adobe-Japan1 font encoded with a CMap named `name`
+    /// (in the file: two-byte codes, of which only U+3092 has a CID).
+    fn japan1(name: &str) -> Vec<u8> {
+        let cmap = format!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> def /CMapName /{name} def /CMapType 1 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <3092> <3092> 923 endcidrange endcmap CMapName currentdict /CMap defineresource pop end end"
+        );
+        let objs = [
+            "<< /Type /Font /Subtype /Type0 /BaseFont /KozMinPr6N-Regular /Encoding 4 0 R /DescendantFonts [2 0 R] >>".to_string(),
+            "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /KozMinPr6N-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /FontDescriptor 3 0 R >>".to_string(),
+            "<< /Type /FontDescriptor /FontName /KozMinPr6N-Regular /Flags 4 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>".to_string(),
+            format!("<< /Type /CMap /CMapName /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /Length {} >>\nstream\n{cmap}\nendstream", cmap.len()),
+            "<< /Type /Catalog /Pages 6 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [7 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 6 0 R >>".to_string(),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = vec![];
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+        for o in offsets {
+            out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 5 0 R >>\nstartxref\n{xref}\n%%EOF", objs.len() + 1).as_bytes());
+        out
+    }
+
+    fn resolvers() -> (FontResolverFn, CMapResolverFn) {
+        // A substitute without CJK glyphs is enough for reading codes and their text.
+        let fonts: FontResolverFn = Arc::new(|q| match q {
+            FontQuery::Standard(s) => Some(s.get_font_data()),
+            FontQuery::Fallback(_) => Some(StandardFont::Helvetica.get_font_data()),
+        });
+        (fonts, Arc::new(|_| None))
+    }
+
+    #[test]
+    fn a_code_without_a_cid_is_read_at_its_codespace_length() {
+        let pdf = Pdf::new(japan1("UniJIS-UCS2-H")).unwrap();
+        let dict: Dict<'_> = pdf.xref().get(ObjectIdentifier::new(1, 0)).unwrap();
+        let (fonts, cmaps) = resolvers();
+        let font = FontCache::new().font(&dict, &fonts, &cmaps).unwrap();
+        // U+505E has no Adobe-Japan1 CID; U+3092 (を) has one.
+        let bytes = [0x50, 0x5e, 0x30, 0x92];
+        assert_eq!(font.read_code(&bytes, 0), (0x505e, 2));
+        assert_eq!(font.read_code(&bytes, 2), (0x3092, 2));
+    }
+}
