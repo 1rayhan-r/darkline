@@ -690,7 +690,6 @@ fn jpx_scaled_to_32_bits() {
 // An image past the limit is drawn less sharp, never not at all: a JPEG 2000 of 2100 x 2100
 // (17.6 MB of samples) is decoded at its next resolution level down.
 #[test]
-#[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode)"]
 fn jpx_past_the_limit_decodes_a_lower_resolution() {
     let (data, width, height) = decoded("/Filter /JPXDecode", JPX_2100, image(2100, 2100)).unwrap();
     assert_eq!((width, height), (1050, 1050));

@@ -312,7 +312,6 @@ fn mean(doc: &Document, x: u32, y: u32) -> u32 {
 // Nothing is left blank: a 2100 x 2100 JPEG 2000 drawn 1:1 is past the limit (17.6 MB of
 // samples), so its next resolution level down is drawn, scaled up; its square shows.
 #[test]
-#[ignore = "fails on sec-engine 58095d4: the square's crop is white (mean 255), the image refused"]
 fn a_jpx_past_the_limit_is_drawn_less_sharp() {
     let image = fixture("jpx-2100-square.j2k");
     let dict = "/Type /XObject /Subtype /Image /Width 2100 /Height 2100 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode";
