@@ -50,6 +50,12 @@ const SILENT: Duration = Duration::from_secs(300);
 /// ICA reads an open scanner's status this often (above), so `documentLoaded` is never older
 /// than this once a read has come.
 const STATUS_POLL: Duration = Duration::from_secs(3);
+/// Further asks to open a session ICA failed to connect to (`Backend::open`).
+const OPEN_RETRIES: u32 = 5;
+/// How long dropping a scanner waits for ICA to close its session.
+const CLOSE: Duration = Duration::from_secs(5);
+/// How long a feeder run's clean end waits for an error that may come after it (`scan`).
+const TRAILING_ERROR: Duration = Duration::from_millis(300);
 
 /// Scanners through ImageCaptureCore. Nothing loads until a discovery or an open.
 #[derive(Default)]
@@ -111,16 +117,36 @@ impl crate::Backend for Backend {
         main_loop::call(CALL, move || objc::open_session(&u, c)).ok_or_else(not_answering)??;
         let d = Ica { info, uuid, chan, caps: None, units: Vec::new(), opened: Instant::now() };
         let name = d.info.name.clone();
-        let opened = d.wait(OPEN, |e| match (&e.opened, e.ready) {
-            (Some(Err(err)), _) => Some(Err(err.clone())),
-            (Some(Ok(())), true) => Some(Ok(())),
-            _ if e.removed => Some(Err((0, "it went away".into()))),
-            _ => None,
-        });
+        // A session another process left open (it exited before closing it) makes ICA fail the
+        // next open with -21345 until it notices: seen against the fake when a second process
+        // opened the scanner just after the first exited. We close ours before exiting (`Drop`);
+        // for others', ask again a few times.
+        let mut tries = 0;
+        let opened = loop {
+            let r = d.wait(OPEN, |e| match (&e.opened, e.ready) {
+                (Some(Err(err)), _) => Some(Err(err.clone())),
+                (Some(Ok(())), true) => Some(Ok(())),
+                _ if e.removed => Some(Err((0, "it went away".into()))),
+                _ => None,
+            });
+            match r {
+                Some(Err((-21345, _))) if tries < OPEN_RETRIES => {
+                    tries += 1;
+                    let _ = d.wait(Duration::from_secs(1), |e| e.removed.then_some(()));
+                    d.chan.update_with(|e| e.opened = None);
+                    let u = d.uuid.clone();
+                    main_loop::call(CALL, move || objc::reopen_session(&u)).ok_or_else(not_answering)?;
+                }
+                r => break r,
+            }
+        };
         match opened {
             Some(Ok(())) => {}
             Some(Err((code, text))) => return Err(map_error(code, &text, &name, false, 0)),
-            None => return Err(Error::new(ErrorKind::Offline, format!("{name} didn't answer"))),
+            None => {
+                let opened = d.chan.m.lock().unwrap_or_else(|e| e.into_inner()).opened.is_some();
+                return Err(Error::new(ErrorKind::Offline, format!("{name} didn't answer (ImageCaptureCore {})", if opened { "opened a session but the scanner never became ready" } else { "didn't open a session" })));
+            }
         }
         let mut d = d;
         d.opened = Instant::now();
@@ -147,9 +173,16 @@ struct Ica {
 }
 
 impl Drop for Ica {
+    /// Closes the session and waits for ICA to say so: a process that exits with it open leaves
+    /// the scanner unopenable for the next one for a while (`Backend::open`).
     fn drop(&mut self) {
+        let open = matches!(self.chan.m.lock().unwrap_or_else(|e| e.into_inner()).opened, Some(Ok(())));
+        let u = self.uuid.clone();
+        if open && main_loop::call(CALL, move || objc::close_session(&u)).is_some() {
+            let _ = self.wait(CLOSE, |e| (e.closed || e.removed).then_some(()));
+        }
         let uuid = self.uuid.clone();
-        main_loop::post(move || objc::close_session(&uuid));
+        main_loop::post(move || objc::forget(&uuid));
     }
 }
 
@@ -250,16 +283,36 @@ impl Ica {
     /// "empty" in a new session), so an empty feeder waits for ICA's first read, which comes
     /// within three seconds of opening.
     fn feeder_loaded(&self) -> Result<bool> {
-        if self.props()?.loaded {
-            return Ok(true);
+        let reads = self.chan.m.lock().unwrap_or_else(|e| e.into_inner()).status_reads;
+        match paper(self.props()?.loaded, reads, self.opened.elapsed()) {
+            Paper::Loaded => Ok(true),
+            Paper::Empty => Ok(false),
+            Paper::WaitForRead(left) => {
+                let _ = self.wait(left + Duration::from_millis(500), |e| (e.status_reads > 0 || e.removed).then_some(()));
+                Ok(self.props()?.loaded)
+            }
         }
-        let read = self.chan.m.lock().unwrap_or_else(|e| e.into_inner()).status_reads > 0;
-        let left = (self.opened + STATUS_POLL).saturating_duration_since(Instant::now());
-        if read || left.is_zero() {
-            return Ok(false);
-        }
-        let _ = self.wait(left + Duration::from_millis(500), |e| (e.status_reads > 0 || e.removed).then_some(()));
-        Ok(self.props()?.loaded)
+    }
+}
+
+/// What `documentLoaded` means now (`Ica::feeder_loaded`).
+#[derive(Debug, PartialEq)]
+enum Paper {
+    Loaded,
+    /// Empty, as fresh as ICA knows.
+    Empty,
+    /// Empty by what may be a value from before this session: wait up to this long for ICA's first
+    /// read of the status.
+    WaitForRead(Duration),
+}
+
+fn paper(loaded: bool, status_reads: u32, since_open: Duration) -> Paper {
+    if loaded {
+        Paper::Loaded
+    } else if status_reads > 0 || since_open >= STATUS_POLL {
+        Paper::Empty
+    } else {
+        Paper::WaitForRead(STATUS_POLL - since_open)
     }
 }
 
@@ -348,8 +401,10 @@ impl Device for Ica {
         if has_feeder {
             self.select(FEEDER)?;
         }
+        // The feeder's paper as fresh as a scan would take it (`feeder_loaded`).
+        let loaded = has_feeder && self.feeder_loaded()?;
         let p = self.props()?;
-        Ok(Status { state: if p.busy { State::Busy } else { State::Idle }, feeder: has_feeder.then_some(if p.loaded { Feeder::Loaded } else { Feeder::Empty }) })
+        Ok(Status { state: if p.busy { State::Busy } else { State::Idle }, feeder: has_feeder.then_some(if loaded { Feeder::Loaded } else { Feeder::Empty }) })
     }
 
     fn scan(&mut self, settings: &Settings, cancel: &Cancel, sink: &mut dyn FnMut(Event)) -> Result<Done> {
@@ -456,8 +511,10 @@ impl Device for Ica {
                 None => break Err(Error::new(ErrorKind::Offline, format!("{name} stopped answering{}", if pages > 0 { format!(" after page {pages}") } else { String::new() }))),
                 Some(Step::Removed) => break Err(Error::new(ErrorKind::Offline, format!("{name} went away"))),
                 Some(Step::Page(p)) => {
+                    // The file stays until the run ends (`PageDir`): ICA names a page after the
+                    // first name free in the folder, so removing each as it's read had it write
+                    // the next page to a name just read, under load before its callback for it.
                     let data = std::fs::read(&p);
-                    let _ = std::fs::remove_file(&p);
                     if cancelled_at.is_some() {
                         continue;
                     }
@@ -476,6 +533,12 @@ impl Device for Ica {
                 Some(Step::Complete(_)) if cancelled_at.is_some() => continue,
                 Some(Step::Complete(Some((code, text)))) => break Err(map_error(code, &text, &name, feeder, pages)),
                 Some(Step::Complete(None)) => {
+                    // ICA's error for the trouble that ended a run usually comes before its
+                    // "complete", but not always: with many sessions at once it came 1.6 ms
+                    // after. A clean end is taken once a short wait brings no error.
+                    if feeder {
+                        let _ = self.wait(TRAILING_ERROR, |e| (!e.errors.is_empty() || e.removed).then_some(()));
+                    }
                     let reported = std::mem::take(&mut self.chan.m.lock().unwrap_or_else(|e| e.into_inner()).errors);
                     if let Some((code, text)) = reported.into_iter().next() {
                         break Err(map_error(code, &text, &name, feeder, pages));
@@ -509,5 +572,16 @@ mod tests {
         assert_eq!(map_error(-9926, "", "S", false, 0).kind, ErrorKind::Busy);
         assert_eq!(document_type(Size::A4), Some(1));
         assert_eq!(document_type(Size { w: 100.0, h: 100.0 }), None);
+    }
+
+    #[test]
+    fn an_empty_feeder_waits_only_while_its_state_may_be_from_before_the_session() {
+        let s = Duration::from_secs;
+        assert_eq!(paper(true, 0, s(0)), Paper::Loaded);
+        // ICA has read the status since opening, or could have: as fresh as it gets.
+        assert_eq!(paper(false, 1, s(0)), Paper::Empty);
+        assert_eq!(paper(false, 0, s(3)), Paper::Empty);
+        // Just opened, no read yet: wait for the first, not a fixed three seconds.
+        assert_eq!(paper(false, 0, s(1)), Paper::WaitForRead(s(2)));
     }
 }

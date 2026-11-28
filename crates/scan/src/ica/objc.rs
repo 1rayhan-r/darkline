@@ -68,6 +68,7 @@ pub(crate) struct Ev {
     pub opened: Option<std::result::Result<(), (isize, String)>>,
     pub ready: bool,
     pub removed: bool,
+    pub closed: bool,
     /// The functional unit a select is waiting for, and its answer.
     pub want: Option<usize>,
     pub selected: Option<std::result::Result<(), (isize, String)>>,
@@ -212,7 +213,9 @@ define_class!(
         }
 
         #[unsafe(method(device:didCloseSessionWithError:))]
-        fn did_close(&self, _device: &AnyObject, _error: Option<&NSError>) {}
+        fn did_close(&self, _device: &AnyObject, _error: Option<&NSError>) {
+            self.ivars().update(|e| e.closed = true);
+        }
 
         #[unsafe(method(device:didEncounterError:))]
         fn did_encounter_error(&self, _device: &AnyObject, error: Option<&NSError>) {
@@ -348,12 +351,24 @@ pub(crate) fn with_opened<R>(uuid: &str, f: impl FnOnce(&AnyObject) -> R) -> Opt
 
 /// End our session with `uuid` (main thread).
 pub(crate) fn close_session(uuid: &str) {
+    // SAFETY: requestCloseSession on the main thread; the delegate stays until `forget`.
+    with_opened(uuid, |dev| -> () { unsafe { msg_send![dev, requestCloseSession] } });
+}
+
+/// Let go of `uuid`'s device and delegate (main thread), after its session closed or was given
+/// up on.
+pub(crate) fn forget(uuid: &str) {
     let gone = WORLD.with_borrow_mut(|w| w.opened.iter().position(|(u, ..)| u == uuid).map(|i| w.opened.remove(i)));
     if let Some((_, dev, _delegate)) = gone {
         // SAFETY: on the main thread; the delegate is cleared before it's released.
         unsafe {
-            let _: () = msg_send![&*dev, requestCloseSession];
             let _: () = msg_send![&*dev, setDelegate: None::<&AnyObject>];
         }
     }
+}
+
+/// Ask for the session again after ICA failed to open it (main thread).
+pub(crate) fn reopen_session(uuid: &str) {
+    // SAFETY: requestOpenSession on the main thread, its delegate still set.
+    with_opened(uuid, |dev| -> () { unsafe { msg_send![dev, requestOpenSession] } });
 }
