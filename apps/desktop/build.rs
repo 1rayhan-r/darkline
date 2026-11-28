@@ -2,8 +2,10 @@
 //! from src/brand.rs, so a bare `reader-desktop` (not in a .app) shows the product's name in the
 //! menu bar and the Dock instead of its file name. A bundle's own Info.plist takes precedence.
 //! Windows: the executable's icon and name (`windows_resources`).
+//! Every platform: the crates About's Acknowledgements lists (`acknowledgements`).
 
 fn main() {
+    acknowledgements();
     println!("cargo:rerun-if-changed=src/brand.rs");
     let brand = std::fs::read_to_string("src/brand.rs").expect("src/brand.rs");
     let constant = |name: &str| {
@@ -22,6 +24,63 @@ fn main() {
     let path = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("Info.plist");
     std::fs::write(&path, plist).expect("write Info.plist");
     println!("cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{}", path.display());
+}
+
+/// `OUT_DIR/acknowledgements.tsv`: every third-party crate this build links (for the target being
+/// built, normal dependencies), its version and licence, a crate a line, from `cargo metadata`.
+/// Made again whenever Cargo.lock changes, so it can't drift from what's built. Vendored crates
+/// (`vendor/`) count as third-party; the workspace's own don't. If cargo can't say, the list is
+/// empty and About names no count.
+fn acknowledgements() {
+    let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
+    println!("cargo:rerun-if-changed={}", root.join("Cargo.lock").display());
+    let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("acknowledgements.tsv");
+    let target = std::env::var("TARGET").unwrap();
+    let meta = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+        .args(["metadata", "--format-version", "1", "--locked", "--offline", "--filter-platform", &target])
+        .current_dir(&root)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok());
+    let rows = meta.as_ref().map(third_party).unwrap_or_else(|| {
+        println!("cargo:warning=cargo metadata failed: About's Acknowledgements will be empty");
+        Vec::new()
+    });
+    std::fs::write(&out, rows.iter().map(|r| format!("{r}\n")).collect::<String>()).expect("write acknowledgements.tsv");
+}
+
+/// The crates reader-desktop depends on, through normal dependencies, outside the workspace's own:
+/// `name\tversion\tlicence`, sorted.
+fn third_party(meta: &serde_json::Value) -> Vec<String> {
+    use std::collections::{BTreeSet, HashMap};
+    let s = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
+    let root = s(&meta["workspace_root"]);
+    let vendor = format!("{root}/vendor/");
+    let packages: HashMap<String, &serde_json::Value> = meta["packages"].as_array().into_iter().flatten().map(|p| (s(&p["id"]), p)).collect();
+    let nodes: HashMap<String, &serde_json::Value> = meta["resolve"]["nodes"].as_array().into_iter().flatten().map(|n| (s(&n["id"]), n)).collect();
+    let Some(start) = packages.values().find(|p| p["name"] == "reader-desktop").map(|p| s(&p["id"])) else { return Vec::new() };
+    let (mut seen, mut todo) = (BTreeSet::new(), vec![start]);
+    while let Some(at) = todo.pop() {
+        if !seen.insert(at.clone()) {
+            continue;
+        }
+        for d in nodes.get(&at).and_then(|n| n["deps"].as_array()).into_iter().flatten() {
+            if d["dep_kinds"].as_array().is_some_and(|k| k.iter().any(|k| k["kind"].is_null())) {
+                todo.push(s(&d["pkg"]));
+            }
+        }
+    }
+    let rows: BTreeSet<String> = seen
+        .iter()
+        .filter_map(|id| packages.get(id))
+        .filter(|p| !p["source"].is_null() || s(&p["manifest_path"]).starts_with(&vendor))
+        .map(|p| {
+            let licence = p["license"].as_str().map(|l| l.replace('/', " OR ")).unwrap_or_else(|| "see its licence file".into());
+            format!("{}\t{}\t{licence}", s(&p["name"]), s(&p["version"]))
+        })
+        .collect();
+    rows.into_iter().collect()
 }
 
 /// Windows: the executable's icon, resource 1 (assets/icon/icon.ico; src/main.rs hands it to Rune
