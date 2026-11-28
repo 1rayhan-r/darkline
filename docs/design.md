@@ -331,9 +331,91 @@ Context menus are `Tx::popup_menu`: native on macOS and Windows; on Linux Rune h
 request to the app (`App::on_popup_menu`) and rune-kit's `Menu::from_popup_menu` draws it. The
 page's: Copy, Select All, then Fit Width, Fit Page. A tab's: above.
 
-## Keyboard
+## Keyboard shortcuts
 
-Unchanged (README's table); the menus show the same chords. ⌘ is Ctrl and ⌥ is Alt off macOS.
+One table: each command's entry in `menu.rs` carries its default on macOS, Windows and Linux
+(`shortcuts::Keys`), and `shortcuts.rs` holds the user's changes, the chords the system keeps,
+the few fixed keys, and matching a press to a command. The menu bar, the ≡ menu, every tooltip
+(toolbar, tools row, markup row, sidebar switch, find card) and `keys::on_key` read it there, so
+they can't disagree. A press matches by the character it types, as AppKit matches menu items.
+`shortcuts::tests` checks that no two defaults collide on any platform and none takes a
+reserved chord (Windows' defaults are checked there, by `Shortcut::parse_on`, until the port
+lands).
+
+| Action | macOS | Windows | Linux | Sources |
+|---|---|---|---|---|
+| Open | ⌘O | Ctrl+O | Ctrl+O | Apple, Sumatra, GNOME |
+| Close Tab | ⌘W | Ctrl+W | Ctrl+W | Apple, Win, GNOME |
+| Save, Save As | ⌘S, ⇧⌘S | Ctrl+S, Ctrl+Shift+S | Ctrl+S, Ctrl+Shift+S | Apple, Foxit, GNOME |
+| Print | ⌘P | Ctrl+P | Ctrl+P | Apple, Sumatra, GNOME |
+| Settings | ⌘, | Ctrl+, | Ctrl+, | Apple, GNOME |
+| About | (menu) | (menu) | (menu) | Evince has none either |
+| Quit | ⌘Q (app menu) | Alt+F4 (the system's) | Ctrl+Q | Apple, Win, GNOME |
+| Undo, Redo | ⌘Z, ⇧⌘Z | Ctrl+Z, Ctrl+Y | Ctrl+Z, Ctrl+Shift+Z | Apple, Win, GNOME |
+| Copy, Select All | ⌘C, ⌘A | Ctrl+C, Ctrl+A | Ctrl+C, Ctrl+A | all |
+| Rotate Left, Right | ⌘L, ⌘R | Ctrl+Shift+−, Ctrl+Shift++ | Ctrl+←, Ctrl+→ | Preview; Acrobat, Foxit, Sumatra; Evince |
+| Crop | ⌘K | Ctrl+K | Ctrl+K | Preview (no convention elsewhere) |
+| Find | ⌘F | Ctrl+F | Ctrl+F | all |
+| Find Next, Previous | ⌘G, ⇧⌘G | F3, Shift+F3 | Ctrl+G, Ctrl+Shift+G | Apple; Acrobat, Sumatra; GNOME, Evince |
+| Go to Page | ⌥⌘G | Ctrl+Shift+N | Ctrl+L | Preview; Acrobat; Evince |
+| Zoom In, Out | ⌘+, ⌘− | Ctrl++, Ctrl+− | Ctrl++, Ctrl+− | all |
+| Fit Width | ⌘0 | Ctrl+2 | Ctrl+0 | the default zoom here, so Safari's and GNOME's "actual size" key; Acrobat, Sumatra |
+| Fit Page | ⌥⌘0 | Ctrl+0 | Ctrl+Alt+0 | Acrobat, Sumatra (Preview's ⌘9 is the last tab here, as Safari) |
+| Single Page, Two Pages, Page Grid | ⌃⌘1–3 | Ctrl+6–8 | Ctrl+Shift+1–3 | Sumatra (Preview's ⌘1–3 are tabs here, as Safari) |
+| Back, Forward | ⌘[, ⌘] | Alt+←, Alt+→ | Alt+←, Alt+→ | Preview, Safari; Win; GNOME, KDE |
+| Sidebar | ⌥⌘1 | F4 | F9 | Preview; Foxit; GNOME, Evince |
+| Sidebar's pages, outline | ⌥⌘2, ⌥⌘3 | —, F12 | Ctrl+Alt+2, Ctrl+Alt+3 | Preview; Sumatra |
+| Markup | ⇧⌘A | Ctrl+Shift+A | F6 | Preview; Okular's annotation bar |
+| Tools row | ⌥⌘T | F8 | F8 | Preview's toolbar; Sumatra's |
+| Add Bookmark | ⌘D | Ctrl+D | Ctrl+D | Preview, Safari, GNOME, Evince |
+| Next, Previous Tab | ⌃⇥, ⌃⇧⇥ | Ctrl+Tab, Ctrl+Shift+Tab | the same | Safari, Win, Acrobat |
+| Tab 1–8, last (fixed) | ⌘1–9 | Alt+1–9 | Ctrl+1–9 | Safari; Sumatra (Ctrl+digits zoom and lay out there); browsers |
+| First, last page (fixed) | Home, End, ⌘↑, ⌘↓ | Home, End, Ctrl+Home, Ctrl+End | the same | Safari; Win, Acrobat; GNOME, Evince |
+| Page up, down (fixed) | PgUp, PgDn, ⇧Space, Space | the same | the same | all |
+
+Not commands yet, kept free for them: Reopen Tab (⇧⌘T, Ctrl+Shift+T; Safari, browsers), Full
+Screen (⌃⌘F, which Rune's window already does; F11 elsewhere; Apple, Win, Evince), Presentation
+(⇧⌘F as Preview's Slideshow; F5; Sumatra, Evince), markup's tools (⌃⌘H, ⌃⌘U, ⌃⌘S, ⌃⌘N as
+Preview; Alt+1–7 as Okular).
+
+**What changed, and why** (the defaults agents had picked as they went):
+
+- **Off macOS, rotate was Ctrl+L and Ctrl+R.** Ctrl+R is Reload on Windows, GNOME and KDE;
+  Ctrl+L is full screen in Acrobat and Foxit and Go to Page in Evince.
+- **Off macOS, Go to Page, Fit Page, the sidebar's panels and Tools were Ctrl+Alt chords.** On
+  Windows Ctrl+Alt is AltGr, which types characters on most non-US layouts; Ubuntu keeps
+  Ctrl+Alt+T for its terminal. Linux keeps Ctrl+Alt+2, 3 and 0 (AltGr is its own key there).
+- **The sidebar was ⌘\\.** \\ needs ⌥ or AltGr on German, French, Nordic and other layouts; Preview
+  uses ⌥⌘1, GNOME F9.
+- **Markup was Ctrl+Shift+A on Linux**, GNOME's and KDE's Deselect All.
+- **Windows' own:** Redo Ctrl+Y, Find Next F3, zoom and layouts as Acrobat and Sumatra.
+- **Missing:** Ctrl+Q on Linux, Ctrl+Home and Ctrl+End, ⌘↑ and ⌘↓.
+- **Scattered:** `keys.rs` matched every chord again by hand, five files built keycaps as
+  strings, the tools row showed raw accelerators (`mod+l`), and ⌘T was a hidden second Open.
+
+**Reserved:** `shortcuts::RESERVED` (Apple's list and HIG: ⌘H, ⌘M, ⌘Q, ⌘Space, ⌘Tab, ⌘\`, ⌥⌘Esc,
+⇧⌘3–5, ⌃Space, ⌃⌘F, …; Windows: Alt+Tab, Alt+F4, Alt+Space, Ctrl+Esc, Ctrl+Shift+Esc, F10, any
+Win chord; GNOME's HIG and Ubuntu: Alt+F4–F8, Alt+Space, Ctrl+Alt+T, Ctrl+Alt+arrows, F10, any
+Super chord). Settings refuses them and names who has them.
+
+**Other layouts:** since macOS 12 AppKit remaps a menu item's equivalent that the layout can't
+type, keeping pairs paired (`allowsAutomaticKeyEquivalentLocalization`, on by default; Rune
+leaves it): on German QWERTZ Back and Forward become ⌘Ö and ⌘Ä, as in Safari and Preview. The
+menu items are `keys_first`, so a press our handler doesn't recognise reaches them. Apple asks
+apps that let people change shortcuts to turn the remapping off and handle layouts themselves;
+we keep it, since it's what Safari does for the same keys, and Settings records the character a
+key types. Tooltips still say ⌘[ there (a Rune wish below). Defaults otherwise use letters,
+digits, F-keys and arrows, which every layout types, and `+`/`−`, which AppKit leaves alone.
+
+**Settings ▸ Keyboard Shortcuts:** every command by menu, searchable by name, menu or keys. Click
+a chord (or Tab to it and press Space) and type the new one: Esc cancels, ⌫ clears; a key
+without ⌘, ⌃ or ⌥ (Ctrl or Alt) is refused unless it's an F-key; a reserved chord is refused
+with who has it; another command's offers Swap or Cancel. Reset per command and Reset All. It
+applies at once: the key handler, tooltips and the ≡ menu read the table, and the macOS menu bar
+is set again (`AppHandle::set_menu`). Saved per platform under `shortcuts.<platform>` in the
+app's prefs, only what differs from the default; read the first time a shortcut is asked for,
+which the first view's tooltips already do (no extra file). On macOS the Edit basics and Quit
+are AppKit's standard items: they show, greyed, and don't change.
 
 ## Motion
 
@@ -398,6 +480,9 @@ launches of `progit.pdf` at load 25–30, `scripts/launch.sh`'s marks):
   customiser needs a tile dragged from a grid into a row and back, a ghost left in the slot and a
   remove zone, so `tools.rs` tracks the drag and its drop zones itself. A drag-and-drop source
   and target pair (a payload, targets that open a gap) would replace it.
+- **The key a menu item ends up with.** AppKit remaps ⌘[ to ⌘Ö on German layouts, but Rune
+  can't read that back, so tooltips name ⌘[. `Shortcut::menu_keycaps` following the remap
+  (or a way to turn it off per item) would keep them true.
 - **Overflow in `Toolbar`.** rune-kit's `Toolbar` clips; the tools row works out its own ⋯. A
   toolbar that moves what doesn't fit into a ⋯ menu would do it for every app.
 - **An up chevron** in the theme's icons (it has down, left and right); the find bar draws one.

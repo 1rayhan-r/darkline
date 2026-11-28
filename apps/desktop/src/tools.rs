@@ -55,7 +55,7 @@ pub fn button(s: &App, k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .help("Tools")
-        .shortcut(crate::keys::shortcut_alt("T"))
+        .shortcut(crate::shortcuts::label("tools"))
         .expanded(shown(s))
         .on_press(toggle)
         .build(k)
@@ -89,7 +89,8 @@ fn items(s: &App) -> Vec<Option<&'static Entry>> {
 fn tool_button(s: &App, k: &Kit, e: &'static Entry) -> El {
     let Some((id, icon)) = e.tool else { return el() };
     let mut b = IconButton::new(icon).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(e.name()).disabled(!e.is_enabled(s));
-    if let Some(keys) = e.keys() {
+    let keys = crate::shortcuts::label(e.id());
+    if !keys.is_empty() {
         b = b.shortcut(keys);
     }
     b.on_press_tx(move |s: &mut App, tx: &mut Tx| e.run(s, tx)).build(k).key(format!("tool-{id}")).preserve_focus_on_press(true)

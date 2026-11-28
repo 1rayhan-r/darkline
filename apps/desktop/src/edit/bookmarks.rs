@@ -312,7 +312,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     match &e.key {
-        Key::Command('f') if !e.mods.shift && !e.mods.alt => crate::outline::filter_open(s, tx),
+        _ if crate::shortcuts::is("find", e) => crate::outline::filter_open(s, tx),
         Key::Left | Key::Right if !crate::outline::filtering(s) => {
             let Some(t) = s.tab() else { return false };
             let Some(r) = target(s).and_then(|r| t.ov.listed_at(r)).map(|i| t.ov.shown[i] as usize) else { return false };

@@ -4,7 +4,6 @@
 //! reader-ops' markup annotations (`edit::annots`), standard PDF annotations every reader shows.
 
 use crate::app::App;
-use crate::keys::shortcut;
 use reader_core::Point;
 use reader_ops::edit::annots::{self, Markup, Shape};
 use reader_ops::edit::{Op, OpResult};
@@ -81,7 +80,7 @@ pub fn button(s: &App, k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .help("Markup")
-        .shortcut(format!("⇧{}", shortcut("A")))
+        .shortcut(crate::shortcuts::label("markup"))
         .expanded(s.edit.mk.on)
         .on_press(toggle)
         .build(k)
@@ -183,8 +182,8 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let history = row()
         .gap(2.0)
         .center_y()
-        .child(IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Undo").shortcut(shortcut("Z")).disabled(!can_undo).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true))
-        .child(IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Redo").shortcut(format!("⇧{}", shortcut("Z"))).disabled(!can_redo).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true));
+        .child(IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Undo").shortcut(crate::shortcuts::label("undo")).disabled(!can_undo).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true))
+        .child(IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help("Redo").shortcut(crate::shortcuts::label("redo")).disabled(!can_redo).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true));
     Some(
         col()
             .key("markup-row")

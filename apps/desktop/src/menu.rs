@@ -7,6 +7,7 @@
 
 use crate::app::App;
 use crate::edit::bookmarks;
+use crate::shortcuts::{Keys, all, per};
 use crate::tab::Fit;
 use rune::{Icon, MenuItem, PopupItem, PopupMenu, Tx};
 use rune_theme_opencode::icons as ic;
@@ -16,7 +17,10 @@ use std::sync::OnceLock;
 pub struct Entry {
     menu: &'static str,
     title: &'static str,
-    keys: Option<&'static str>,
+    /// Its name in Settings and the saved shortcuts: the tool id, else the title as a slug.
+    id: &'static str,
+    /// Its default chords on macOS, Windows and Linux (`shortcuts.rs`; docs/design.md).
+    keys: Keys,
     action: Option<fn(&mut App, &mut Tx)>,
     /// macOS: right after Rune's standard Edit items (`selectAll:`) instead of the menu's end.
     after_standard: bool,
@@ -30,19 +34,16 @@ pub struct Entry {
     enabled: Option<fn(&App) -> bool>,
 }
 
-/// Single Page, Two Pages and Page Grid: ⌃⌘1–3 on macOS; Ctrl+Shift+1–3 elsewhere, where
-/// Ctrl+Alt+2 and 3 are the sidebar's.
-const LAYOUT_KEYS: [&str; 3] = if cfg!(target_os = "macos") { ["ctrl+mod+1", "ctrl+mod+2", "ctrl+mod+3"] } else { ["mod+shift+1", "mod+shift+2", "mod+shift+3"] };
 
 /// The menus in the order the pop-up shows them.
 const MENUS: [&str; 5] = ["File", "Edit", "View", "Bookmarks", "Window"];
 
-fn item(menu: &'static str, title: &'static str, keys: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
-    Entry { keys: Some(keys), ..plain(menu, title, action) }
+fn item(menu: &'static str, title: &'static str, keys: Keys, action: fn(&mut App, &mut Tx)) -> Entry {
+    Entry { keys, ..plain(menu, title, action) }
 }
 
 fn plain(menu: &'static str, title: &'static str, action: fn(&mut App, &mut Tx)) -> Entry {
-    Entry { menu, title, keys: None, action: Some(action), after_standard: false, popup_only: false, app_menu: false, tool: None, enabled: None }
+    Entry { menu, title, id: "", keys: Keys::NONE, action: Some(action), after_standard: false, popup_only: false, app_menu: false, tool: None, enabled: None }
 }
 
 fn separator(menu: &'static str) -> Entry {
@@ -69,8 +70,21 @@ impl Entry {
     pub fn name(&self) -> &'static str {
         self.title.trim_end_matches('…')
     }
-    pub fn keys(&self) -> Option<&'static str> {
+    pub fn id(&self) -> &'static str {
+        self.id
+    }
+    /// A command, not a separator.
+    pub fn is_command(&self) -> bool {
+        self.action.is_some()
+    }
+    pub fn default_keys(&self) -> Keys {
         self.keys
+    }
+    pub fn menu(&self) -> &'static str {
+        self.menu
+    }
+    pub fn is_popup_only(&self) -> bool {
+        self.popup_only
     }
     pub fn is_enabled(&self, s: &App) -> bool {
         self.enabled.is_none_or(|f| f(s))
@@ -103,19 +117,34 @@ fn step_tab(s: &mut App, by: usize) {
 /// Every command, built once.
 pub fn entries() -> &'static [Entry] {
     static ENTRIES: OnceLock<Vec<Entry>> = OnceLock::new();
-    ENTRIES.get_or_init(table)
+    ENTRIES.get_or_init(|| {
+        let mut all = table();
+        for e in all.iter_mut().filter(|e| e.action.is_some()) {
+            e.id = match e.tool {
+                Some((id, _)) => id,
+                None => Box::leak(slug(e.title).into_boxed_str()),
+            };
+        }
+        all
+    })
+}
+
+/// "Go to Page…" as "go-to-page".
+fn slug(title: &str) -> String {
+    let words: Vec<String> = title.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    words.join("-")
 }
 
 fn table() -> Vec<Entry> {
     vec![
-        item("File", "Open…", "mod+o", |_, tx| crate::keys::open_dialog(tx)),
-        item("File", "Close Tab", "mod+w", |s, _| {
+        item("File", "Open…", all("mod+o"), |_, tx| crate::keys::open_dialog(tx)),
+        item("File", "Close Tab", all("mod+w"), |s, _| {
             let i = s.active;
             s.close_tab(i);
         }),
         separator("File"),
-        item("File", "Save", "mod+s", crate::edit::save_command),
-        item("File", "Save As…", "mod+shift+s", crate::edit::save_as_dialog),
+        item("File", "Save", all("mod+s"), crate::edit::save_command),
+        item("File", "Save As…", all("mod+shift+s"), crate::edit::save_as_dialog),
         separator("File"),
         plain("File", "Reduce File Size…", |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &ic::COLLAPSE),
         plain("File", "Encrypt…", |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
@@ -123,25 +152,26 @@ fn table() -> Vec<Entry> {
         plain("File", "Properties…", |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
         separator("File"),
         plain("File", "Save as PDF…", crate::print::save_as_pdf),
-        item("File", "Print…", "mod+p", crate::print::open).tool("print", &crate::tools::PRINTER),
+        item("File", "Print…", all("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
         separator("File").popup_only(),
-        item("File", "Settings…", "mod+comma", crate::settings::open).app_menu(),
+        item("File", "Settings…", all("mod+comma"), crate::settings::open).app_menu(),
         separator("File").app_menu(),
-        plain("File", if cfg!(target_os = "windows") { "Exit" } else { "Quit" }, |_, tx| tx.quit()).popup_only(),
-        item("Edit", "Undo", "mod+z", |s, _| crate::edit::undo(s)).popup_only(),
-        item("Edit", "Redo", "mod+shift+z", |s, _| crate::edit::redo(s)).popup_only(),
+        // macOS: the app menu's own ⌘Q; Windows: Alt+F4, the window's.
+        item("File", if cfg!(target_os = "windows") { "Exit" } else { "Quit" }, per("", "", "ctrl+q"), |_, tx| tx.quit()).popup_only(),
+        item("Edit", "Undo", all("mod+z"), |s, _| crate::edit::undo(s)).popup_only(),
+        item("Edit", "Redo", per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only(),
         separator("Edit").popup_only(),
-        item("Edit", "Copy", "mod+c", |s, _| s.copy()).popup_only(),
-        item("Edit", "Select All", "mod+a", |s, _| s.select_all()).popup_only(),
+        item("Edit", "Copy", all("mod+c"), |s, _| s.copy()).popup_only(),
+        item("Edit", "Select All", all("mod+a"), |s, _| s.select_all()).popup_only(),
         separator("Edit").after_standard(),
-        item("Edit", "Rotate Left", "mod+l", |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
-        item("Edit", "Rotate Right", "mod+r", |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
+        item("Edit", "Rotate Left", per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
+        item("Edit", "Rotate Right", per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
         plain("Edit", "Duplicate Pages", |s, _| crate::edit::duplicate(s)).after_standard(),
         plain("Edit", "Delete Pages", |s, _| crate::edit::delete(s)).after_standard(),
         plain("Edit", "Insert Blank Page", |s, _| crate::edit::insert_blank(s)).after_standard(),
         plain("Edit", "Insert from File…", crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
         plain("Edit", "Extract Pages…", crate::edit::extract_dialog).after_standard().tool("extract", &ic::OUTLINE_SQUARE_ARROW),
-        item("Edit", "Crop…", "mod+k", crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
+        item("Edit", "Crop…", all("mod+k"), crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
         plain("Edit", "Page Size…", crate::edit::crop::open_size).after_standard(),
         separator("Edit").after_standard(),
         plain("Edit", "Sign…", |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
@@ -149,31 +179,31 @@ fn table() -> Vec<Entry> {
         plain("Edit", "Number Pages…", |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &ic::BULLET_LIST),
         plain("Edit", "Add Image…", crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
         separator("Edit").after_standard(),
-        item("Edit", "Find…", "mod+f", crate::keys::open_search).after_standard(),
-        item("Edit", "Find Next", "mod+g", |s, _| s.next_hit(true)).after_standard(),
-        item("Edit", "Find Previous", "mod+shift+g", |s, _| s.next_hit(false)).after_standard(),
-        item("View", "Zoom In", "mod+plus", |s, _| s.zoom_step(true)),
-        item("View", "Zoom Out", "mod+minus", |s, _| s.zoom_step(false)),
+        item("Edit", "Find…", all("mod+f"), crate::keys::open_search).after_standard(),
+        item("Edit", "Find Next", per("mod+g", "f3", "ctrl+g"), |s, _| s.next_hit(true)).after_standard(),
+        item("Edit", "Find Previous", per("mod+shift+g", "shift+f3", "ctrl+shift+g"), |s, _| s.next_hit(false)).after_standard(),
+        item("View", "Zoom In", all("mod+plus"), |s, _| s.zoom_step(true)),
+        item("View", "Zoom Out", all("mod+minus"), |s, _| s.zoom_step(false)),
         separator("View"),
-        item("View", "Fit Width", "mod+0", |s, _| s.fit(Fit::Width)),
-        item("View", "Fit Page", "mod+alt+0", |s, _| s.fit(Fit::Page)),
+        item("View", "Fit Width", per("mod+0", "ctrl+2", "ctrl+0"), |s, _| s.fit(Fit::Width)),
+        item("View", "Fit Page", per("mod+alt+0", "ctrl+0", "ctrl+alt+0"), |s, _| s.fit(Fit::Page)),
         separator("View"),
-        item("View", "Single Page", LAYOUT_KEYS[0], |s, _| crate::arrange::set(s, 1)).tool("single-page", &crate::arrange::SINGLE),
-        item("View", "Two Pages", LAYOUT_KEYS[1], |s, _| crate::arrange::set(s, 2)).tool("two-pages", &crate::arrange::TWO),
-        item("View", "Page Grid", LAYOUT_KEYS[2], |s, _| crate::arrange::set(s, crate::arrange::per_row(s).max(4))).tool("page-grid", &crate::arrange::GRID),
+        item("View", "Single Page", per("ctrl+cmd+1", "ctrl+6", "ctrl+shift+1"), |s, _| crate::arrange::set(s, 1)).tool("single-page", &crate::arrange::SINGLE),
+        item("View", "Two Pages", per("ctrl+cmd+2", "ctrl+7", "ctrl+shift+2"), |s, _| crate::arrange::set(s, 2)).tool("two-pages", &crate::arrange::TWO),
+        item("View", "Page Grid", per("ctrl+cmd+3", "ctrl+8", "ctrl+shift+3"), |s, _| crate::arrange::set(s, crate::arrange::per_row(s).max(4))).tool("page-grid", &crate::arrange::GRID),
         plain("View", "Cover Page Alone", |s, _| crate::arrange::toggle_cover(s)).tool("cover-page", &crate::arrange::COVER),
         plain("View", "Right to Left", |s, _| crate::arrange::toggle_r2l(s)).tool("right-to-left", &crate::arrange::R2L),
         separator("View"),
-        item("View", "Go to Page…", "mod+alt+g", crate::keys::open_goto),
-        item("View", "Back", if cfg!(target_os = "macos") { "mod+bracketleft" } else { "alt+left" }, |s, _| crate::nav::back(s)).tool("back", &ic::ARROW_LEFT).when(crate::nav::can_back),
-        item("View", "Forward", if cfg!(target_os = "macos") { "mod+bracketright" } else { "alt+right" }, |s, _| crate::nav::forward(s)).tool("forward", &ic::ARROW_RIGHT).when(crate::nav::can_forward),
-        item("View", "Toggle Sidebar", "mod+backslash", |s, _| crate::edit::toggle_sidebar(s)),
-        item("View", "Pages", "mod+alt+2", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
-        item("View", "Outline", "mod+alt+3", |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
-        item("View", "Markup", "mod+shift+a", |s, _| crate::edit::markup::toggle(s)),
-        item("View", "Tools", "mod+alt+t", |s, _| crate::tools::toggle(s)),
+        item("View", "Go to Page…", per("mod+alt+g", "ctrl+shift+n", "ctrl+l"), crate::keys::open_goto),
+        item("View", "Back", per("mod+bracketleft", "alt+left", "alt+left"), |s, _| crate::nav::back(s)).tool("back", &ic::ARROW_LEFT).when(crate::nav::can_back),
+        item("View", "Forward", per("mod+bracketright", "alt+right", "alt+right"), |s, _| crate::nav::forward(s)).tool("forward", &ic::ARROW_RIGHT).when(crate::nav::can_forward),
+        item("View", "Toggle Sidebar", per("mod+alt+1", "f4", "f9"), |s, _| crate::edit::toggle_sidebar(s)),
+        item("View", "Pages", per("mod+alt+2", "", "ctrl+alt+2"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
+        item("View", "Outline", per("mod+alt+3", "f12", "ctrl+alt+3"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
+        item("View", "Markup", per("mod+shift+a", "ctrl+shift+a", "f6"), |s, _| crate::edit::markup::toggle(s)),
+        item("View", "Tools", per("mod+alt+t", "f8", "f8"), |s, _| crate::tools::toggle(s)),
         plain("View", "Customize Toolbar…", |s, _| crate::tools::customize(s)),
-        item("Bookmarks", "Add Bookmark", "mod+d", |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
+        item("Bookmarks", "Add Bookmark", all("mod+d"), |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
         plain("Bookmarks", "Rename Bookmark", |s, _| {
             if let Some(i) = bookmarks::target(s) {
                 bookmarks::rename(s, i);
@@ -196,13 +226,28 @@ fn table() -> Vec<Entry> {
         plain("Bookmarks", "Use Generated Outline", |s, _| bookmarks::accept(s)).when(|s| bookmarks::preview(s).is_some()),
         plain("Bookmarks", "Discard Generated Outline", |s, _| bookmarks::dismiss(s)).when(|s| bookmarks::preview(s).is_some()),
         separator("Window"),
-        item("Window", "Show Next Tab", "ctrl+tab", |s, _| step_tab(s, 1)),
-        item("Window", "Show Previous Tab", "ctrl+shift+tab", |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
+        item("Window", "Show Next Tab", all("ctrl+tab"), |s, _| step_tab(s, 1)),
+        item("Window", "Show Previous Tab", all("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
     ]
 }
 
-fn shortcut(keys: &str) -> rune::Shortcut {
-    keys.parse().expect("a valid shortcut")
+
+/// The running app, to put changed shortcuts in its menu bar (`refresh`).
+static HANDLE: OnceLock<rune::AppHandle<App>> = OnceLock::new();
+
+pub fn set_handle(h: rune::AppHandle<App>) {
+    let _ = HANDLE.set(h);
+}
+
+/// macOS: the menu bar again, with the shortcuts as they are now. The ≡ menu reads them as it
+/// opens.
+pub fn refresh() {
+    if cfg!(target_os = "macos")
+        && let Some(h) = HANDLE.get()
+        && let Err(e) = h.set_menu(items())
+    {
+        tracing::warn!("can't update the menu bar: {e}");
+    }
 }
 
 /// The macOS menu bar.
@@ -217,8 +262,8 @@ pub fn items() -> Vec<MenuItem<App>> {
                 (None, true) => MenuItem::separator(),
                 (None, false) => MenuItem::separator().menu(e.menu),
             };
-            if let Some(keys) = e.keys {
-                m = m.key_equivalent(shortcut(keys));
+            if let Some(sc) = crate::shortcuts::of(e.id) {
+                m = m.key_equivalent(sc);
             }
             if e.after_standard {
                 m = m.after("selectAll:");
@@ -237,8 +282,8 @@ pub fn popup(s: &App) -> PopupMenu {
             None => sub.separator(),
             Some(_) => {
                 let item = PopupItem::new(i.to_string(), e.title).enabled(e.is_enabled(s));
-                sub.item(match e.keys {
-                    Some(keys) => item.key_equivalent(shortcut(keys)),
+                sub.item(match crate::shortcuts::of(e.id) {
+                    Some(sc) => item.key_equivalent(sc),
                     None => item,
                 })
             }
