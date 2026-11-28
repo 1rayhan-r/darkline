@@ -185,7 +185,7 @@ fn numbering(text: &str) -> Option<(usize, usize)> {
 }
 
 /// Text normalised for telling repeated headers and footers: digits as `#`, lower case.
-fn furniture_key(t: &str) -> String {
+pub fn furniture_key(t: &str) -> String {
     t.chars().map(|c| if c.is_ascii_digit() { '#' } else { c.to_ascii_lowercase() }).filter(|c| !c.is_whitespace()).collect()
 }
 
@@ -197,11 +197,40 @@ fn median(mut v: Vec<f32>) -> f32 {
     v[v.len() / 2]
 }
 
-/// An outline from lines that look like headings.
-fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
-    let all: Vec<&Line> = pages.iter().flat_map(|(_, _, l)| l.iter()).collect();
+/// One page's lines as the heading heuristic reads them, for [`text_headings`].
+pub struct HeadingLines {
+    page: usize,
+    height: f32,
+    lines: Vec<Line>,
+}
+
+impl HeadingLines {
+    /// Page `page` (`height` points tall) from its glyphs read with styles
+    /// ([`crate::Backend::content_styled`]).
+    pub fn new(page: usize, height: f32, glyphs: &[crate::backend::RawGlyph]) -> Self {
+        Self { page, height, lines: lines_of(page, glyphs) }
+    }
+}
+
+/// A heading the heuristic found: its depth (1-6), page, where its lines are (page space), the
+/// size it is set in, and its title (the lines of one heading joined).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heading {
+    pub level: u8,
+    pub page: usize,
+    pub top: f32,
+    pub bottom: f32,
+    pub size: f32,
+    pub title: String,
+}
+
+/// Lines that look like headings among `pages` (in page order), and the document's title when
+/// it has one (the largest style, used once, on the first page it appears on; not a heading).
+/// What [`generate`] builds its outline from.
+pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) {
+    let all: Vec<&Line> = pages.iter().flat_map(|p| p.lines.iter()).collect();
     if all.is_empty() {
-        return Vec::new();
+        return (Vec::new(), None);
     }
     // The body: the size most characters are set in, and its ink.
     let mut by_size: std::collections::HashMap<i32, usize> = std::collections::HashMap::new();
@@ -214,7 +243,7 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
         > all.iter().filter(|l| (l.size - body_size).abs() < 0.6).map(|l| l.chars).sum::<usize>();
     // Headers and footers: the same line (numbers aside) near the top or bottom of many pages.
     let mut furniture: std::collections::HashMap<String, std::collections::HashSet<usize>> = std::collections::HashMap::new();
-    for (p, h, ls) in pages {
+    for HeadingLines { page: p, height: h, lines: ls } in pages {
         for l in ls {
             if l.top < 0.1 * h || l.bottom > 0.9 * h {
                 furniture.entry(furniture_key(&l.text)).or_default().insert(*p);
@@ -234,7 +263,7 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
         ratio: f32,
     }
     let mut cands: Vec<Cand> = Vec::new();
-    for (_, h, ls) in pages {
+    for HeadingLines { height: h, lines: ls, .. } in pages {
         for (i, l) in ls.iter().enumerate() {
             let t = l.text.trim();
             let words = t.split_whitespace().count();
@@ -253,8 +282,14 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
             if letters * 10 < t.chars().count() * 4 {
                 continue; // mostly figures: a table row
             }
-            // A table cell: another line on the same baseline beside it.
-            if ls.iter().any(|o| !std::ptr::eq(o, l) && (o.top - l.top).abs() < 0.3 * l.size && (o.right < l.left - 0.5 * l.size || o.left > l.right + 0.5 * l.size)) {
+            // A table cell: another line on the same baseline beside it. Not for a numbered
+            // heading, which can have the other column's text beside it ("2 Method").
+            if numbering(t).is_none() && ls.iter().any(|o| !std::ptr::eq(o, l) && (o.top - l.top).abs() < 0.3 * l.size && (o.right < l.left - 0.5 * l.size || o.left > l.right + 0.5 * l.size)) {
+                continue;
+            }
+            // A list of names ("Ada Lovelace, Alan Turing, Grace Hopper"): authors, not a title.
+            let parts: Vec<&str> = t.split([',', '∗', '†', '‡']).map(str::trim).filter(|p| !p.is_empty()).collect();
+            if parts.len() >= 3 && parts.iter().all(|p| (2..=4).contains(&p.split_whitespace().count()) && p.split_whitespace().all(|w| w.starts_with(char::is_uppercase))) {
                 continue;
             }
             let lead = t.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
@@ -331,10 +366,12 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
     merged.retain(|c| styles.contains_key(&key(c)));
     // A document title: the largest style, used once, on the first page it appears on. It
     // stands over everything rather than beside the first chapter, so it is left out.
+    let mut title = None;
     if let Some((&top_style, _)) = styles.iter().max_by(|a, b| a.0.0.cmp(&b.0.0)) {
         let uses: Vec<usize> = merged.iter().enumerate().filter(|(_, c)| key(c) == top_style).map(|(i, _)| i).collect();
         if uses.len() == 1 && merged.len() > 3 && merged[uses[0]].page <= 1 {
-            merged.remove(uses[0]);
+            let c = merged.remove(uses[0]);
+            title = Some(Heading { level: 1, page: c.page, top: c.top, bottom: c.bottom, size: c.size, title: c.text });
             styles.remove(&top_style);
         }
     }
@@ -351,7 +388,7 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
         let r = ranks[i];
         merged[i + 1..].iter().zip(&ranks[i + 1..]).take_while(|(_, rj)| **rj >= r).any(|(c, rj)| *rj == r && c.number.is_some())
     };
-    let mut flat: Vec<(usize, OutlineItem)> = Vec::new();
+    let mut flat: Vec<Heading> = Vec::new();
     let mut open: Vec<(usize, usize, bool)> = Vec::new(); // (style rank, level, numbered) above
     for (i, c) in merged.iter().enumerate() {
         let r = ranks[i];
@@ -373,8 +410,14 @@ fn from_text(pages: &[(usize, f32, Vec<Line>)]) -> Vec<OutlineItem> {
             open.pop();
         }
         open.push((r, level, c.number.is_some()));
-        flat.push((level, OutlineItem { title: c.text.clone(), page: Some(c.page), top: Some((c.top - 0.2 * c.size).max(0.0)), ..Default::default() }));
+        flat.push(Heading { level: level as u8, page: c.page, top: c.top, bottom: c.bottom, size: c.size, title: c.text.clone() });
     }
+    (flat, title)
+}
+
+/// An outline from lines that look like headings.
+fn from_text(pages: &[HeadingLines]) -> Vec<OutlineItem> {
+    let flat = text_headings(pages).0.into_iter().map(|h| (h.level as usize, OutlineItem { title: h.title, page: Some(h.page), top: Some((h.top - 0.2 * h.size).max(0.0)), ..Default::default() })).collect();
     nest(flat)
 }
 
@@ -426,7 +469,7 @@ pub fn heading_near(doc: &crate::Document, page: usize, top: f32, height: f32) -
 }
 
 /// The text of a heading's marked content on its page, and where it starts.
-fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Option<(String, f32)> {
+pub fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Option<(String, f32)> {
     let mine: Vec<&crate::backend::RawGlyph> = glyphs.iter().filter(|g| g.mcid.is_some_and(|m| mcids.contains(&m)) && !g.invisible).collect();
     let top = mine.iter().map(|g| g.quad.points[0].y).fold(f32::MAX, f32::min);
     let mut text = String::new();
@@ -466,32 +509,44 @@ fn clearly(items: &[OutlineItem]) -> bool {
     flat.len() >= 8 && pages.len() >= 6
 }
 
+/// Tagged headings: level, page, top when found, title.
+type TaggedFlat = Vec<(u8, usize, Option<f32>, String)>;
+
+/// The tagged structure's headings (`H1`-`H6`), with their text from their marked content,
+/// when it has at least two.
+fn tagged_headings(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Result<Option<TaggedFlat>> {
+    let n = doc.page_count();
+    let tagged = doc.backend().structure_headings();
+    if tagged.iter().filter(|h| h.page.is_some()).count() < 2 {
+        return Ok(None);
+    }
+    let mut cache: std::collections::HashMap<usize, Vec<crate::backend::RawGlyph>> = std::collections::HashMap::new();
+    let mut flat = Vec::new();
+    for h in &tagged {
+        if cancel.is_cancelled() {
+            return Err(crate::Error::cancelled());
+        }
+        let Some(p) = h.page.filter(|p| *p < n) else { continue };
+        let glyphs = cache.entry(p).or_insert_with(|| doc.backend().content_styled(p).map(|c| c.glyphs).unwrap_or_default());
+        let found = heading_text(glyphs, &h.mcids);
+        let Some((title, top)) = found.or_else(|| h.text.clone().map(|t| (t, f32::MAX))) else { continue };
+        flat.push((h.level, p, (top < f32::MAX).then_some(top), title));
+    }
+    Ok((flat.len() >= 2).then_some(flat))
+}
+
 /// An outline from the headings only (see [`generate_from`]).
 pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Result<Generated> {
     let n = doc.page_count();
     let styled = |p: usize| doc.backend().content_styled(p);
-    let tagged = doc.backend().structure_headings();
-    if tagged.iter().filter(|h| h.page.is_some()).count() >= 2 {
-        let mut cache: std::collections::HashMap<usize, Vec<crate::backend::RawGlyph>> = std::collections::HashMap::new();
-        let mut flat = Vec::new();
-        for h in &tagged {
-            if cancel.is_cancelled() {
-                return Err(crate::Error::cancelled());
-            }
-            let Some(p) = h.page.filter(|p| *p < n) else { continue };
-            let glyphs = cache.entry(p).or_insert_with(|| styled(p).map(|c| c.glyphs).unwrap_or_default());
-            let found = heading_text(glyphs, &h.mcids);
-            let Some((title, top)) = found.or_else(|| h.text.clone().map(|t| (t, f32::MAX))) else { continue };
-            flat.push((h.level as usize, OutlineItem { title, page: Some(p), top: (top < f32::MAX).then_some(top), ..Default::default() }));
-        }
-        if flat.len() >= 2 {
-            return Ok(Generated { items: nest(flat), source: OutlineSource::Tagged });
-        }
+    if let Some(flat) = tagged_headings(doc, cancel)? {
+        let flat = flat.into_iter().map(|(level, page, top, title)| (level as usize, OutlineItem { title, page: Some(page), top, ..Default::default() })).collect();
+        return Ok(Generated { items: nest(flat), source: OutlineSource::Tagged });
     }
     // Every page's lines, on all cores.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let results: Vec<(usize, f32, Vec<Line>)> = std::thread::scope(|sc| {
+    let results: Vec<HeadingLines> = std::thread::scope(|sc| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
                 sc.spawn(|| {
@@ -503,7 +558,7 @@ pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Re
                         }
                         let h = doc.page_size(p).map(|s| s.h).unwrap_or(792.0);
                         let lines = styled(p).map(|c| lines_of(p, &c.glyphs)).unwrap_or_default();
-                        mine.push((p, h, lines));
+                        mine.push(HeadingLines { page: p, height: h, lines });
                     }
                     mine
                 })
@@ -515,7 +570,7 @@ pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Re
         return Err(crate::Error::cancelled());
     }
     let mut pages = results;
-    pages.sort_by_key(|(p, ..)| *p);
+    pages.sort_by_key(|p| p.page);
     Ok(Generated { items: from_text(&pages), source: OutlineSource::Text })
 }
 // ---- An outline from the contents pages' links ----

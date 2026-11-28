@@ -1,8 +1,8 @@
 //! Glyph and image collection: a hayro `Device` that records instead of drawing.
 
 use super::HayroBackend;
-use crate::backend::{PageContent, RawGlyph};
-use crate::geom::{Point, Quad};
+use crate::backend::{FontInfo, PageContent, RawGlyph};
+use crate::geom::{Point, Quad, Rect};
 use hayro_interpret::font::{Glyph, GlyphRun};
 use hayro_interpret::hayro_cmap::{BfString, WritingMode};
 use hayro_interpret::util::TransformExt;
@@ -10,7 +10,8 @@ use hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, SoftMask,
     interpret_page,
 };
-use kurbo::{Affine, BezPath, Rect as KRect};
+use hayro_interpret::hayro_syntax::object::{Array, Dict, Name, Object};
+use kurbo::{Affine, BezPath, PathEl, Rect as KRect};
 
 /// Glyph-space box of an em, in the 1000-units-per-em space glyph transforms map from.
 const ASCENT: f64 = 880.0;
@@ -23,6 +24,148 @@ struct Collect {
     styled: bool,
     /// Marked-content ids, innermost last (`None` for a sequence without one).
     marked: Vec<Option<i32>>,
+    /// Fonts read so far (styled): the font dictionary's identity, its `RawGlyph::font` key and
+    /// weight. A page uses a handful, so a list.
+    fonts: Vec<(u64, u32, u16)>,
+}
+
+/// Rules kept per page at most (a map draws hundreds of thousands of strokes).
+const MAX_RULES: usize = 20_000;
+
+/// Words in font names that say how a font is set.
+const BOLD_NAMES: [&str; 5] = ["bold", "black", "heavy", "semibold", "demi"];
+const ITALIC_NAMES: [&str; 4] = ["italic", "oblique", "cmti", "cmsl"];
+const MONO_NAMES: [&str; 9] = ["mono", "courier", "consol", "menlo", "code", "cmtt", "typewriter", "inconsolata", "lucidaconsole"];
+
+/// `/BaseFont` without a subset prefix (six capitals and `+`).
+fn base_name(dict: &Dict<'_>) -> String {
+    let name = dict.get::<Name<'_>>(b"BaseFont").map(|n| n.as_str().to_string()).unwrap_or_default();
+    match name.split_once('+') {
+        Some((tag, rest)) if tag.len() == 6 && tag.chars().all(|c| c.is_ascii_uppercase()) => rest.to_string(),
+        _ => name,
+    }
+}
+
+/// The font's descriptor: its own, or its descendant's for a composite font.
+fn descriptor<'a>(dict: &Dict<'a>) -> Option<Dict<'a>> {
+    dict.get::<Dict<'_>>(b"FontDescriptor").or_else(|| dict.get::<Array<'_>>(b"DescendantFonts")?.iter::<Object<'_>>().next()?.into_dict()?.get::<Dict<'_>>(b"FontDescriptor"))
+}
+
+impl Collect {
+    /// The run's font key and weight, reading its dictionary the first time the page uses it.
+    fn font_of(&mut self, run: &GlyphRun<'_, '_>) -> (u32, u16) {
+        let data = || {
+            run.glyphs().iter().find_map(|g| match &**g {
+                Glyph::Outline(o) => Some(o.font_data()),
+                _ => None,
+            })
+            .flatten()
+        };
+        let Some(dict) = run.font_dict() else {
+            // The fallback font: what its program says.
+            return data()
+                .map(|f| {
+                    let name = f.postscript_name.unwrap_or_default().to_ascii_lowercase();
+                    let bold = BOLD_NAMES.iter().any(|w| name.contains(w));
+                    ((f.cache_key as u32).max(1), f.weight.unwrap_or(if bold { 700 } else { 400 }).max(if bold { 700 } else { 0 }).min(1000) as u16)
+                })
+                .unwrap_or((0, 0));
+        };
+        let id = match dict.obj_id() {
+            Some(o) => {
+                use std::hash::{Hash, Hasher};
+                let mut h = rustc_hash::FxHasher::default();
+                o.hash(&mut h);
+                h.finish()
+            }
+            None => dict.data().as_ptr() as u64,
+        };
+        if let Some(&(_, key, weight)) = self.fonts.iter().find(|f| f.0 == id) {
+            return (key, weight);
+        }
+        let name = base_name(dict);
+        let lower = name.to_ascii_lowercase();
+        let desc = descriptor(dict);
+        let flags = desc.as_ref().and_then(|d| d.get::<u32>(b"Flags")).unwrap_or(0);
+        let angle = desc.as_ref().and_then(|d| d.get::<f32>(b"ItalicAngle")).unwrap_or(0.0);
+        let program = data();
+        let bold = BOLD_NAMES.iter().any(|w| lower.contains(w) || program.as_ref().and_then(|f| f.postscript_name.as_ref()).is_some_and(|p| p.to_ascii_lowercase().contains(w)));
+        // Fonts whose program says: its weight (400 when it doesn't, 700 when the name says
+        // bold). A Type 1 font says nothing: 0, which leaves bold to the ink (the name's word is
+        // in `FontInfo::bold`).
+        let weight = match &program {
+            Some(f) => f.weight.unwrap_or(if bold { 700 } else { 400 }).max(if bold { 700 } else { 0 }),
+            None => 0,
+        }
+        .min(1000) as u16;
+        let italic = flags & 64 != 0 || angle.abs() > 0.5 || program.as_ref().is_some_and(|f| f.is_italic) || ITALIC_NAMES.iter().any(|w| lower.contains(w)) || lower.ends_with("-it");
+        let mono = flags & 1 != 0 || program.as_ref().is_some_and(|f| f.is_monospace) || MONO_NAMES.iter().any(|w| lower.contains(w));
+        let key = ((id ^ (id >> 32)) as u32).max(1);
+        self.fonts.push((id, key, weight));
+        self.out.fonts.push(FontInfo { key, name, bold, italic, mono });
+        (key, weight)
+    }
+}
+
+/// Straight horizontal and vertical strokes, and thin filled bars, of `path` drawn with `t`.
+fn rules(path: &BezPath, t: Affine, mode: &DrawMode, out: &mut Vec<Rect>) {
+    let els = path.elements();
+    if out.len() >= MAX_RULES || els.len() > 4096 {
+        return;
+    }
+    let [a, b, c, d, ..] = t.as_coeffs();
+    let scale = (a * d - b * c).abs().sqrt();
+    let stroke = match mode {
+        DrawMode::Stroke(s) | DrawMode::FillAndStroke(_, s) => Some((s.line_width as f64 * scale).max(0.1)),
+        _ => None,
+    };
+    let fill = matches!(mode, DrawMode::Fill(_) | DrawMode::FillAndStroke(..));
+    let mut sub: Vec<kurbo::Point> = Vec::new();
+    let flush = |sub: &mut Vec<kurbo::Point>, out: &mut Vec<Rect>| {
+        let pts: Vec<kurbo::Point> = sub.drain(..).map(|p| t * p).collect();
+        if pts.len() < 2 {
+            return;
+        }
+        let axis = |p: kurbo::Point, q: kurbo::Point| (p.y - q.y).abs() < 0.3 || (p.x - q.x).abs() < 0.3;
+        if let Some(w) = stroke {
+            for s in pts.windows(2) {
+                let (p, q) = (s[0], s[1]);
+                if axis(p, q) && (p - q).hypot() >= 4.0 && out.len() < MAX_RULES {
+                    let r = KRect::from_points(p, q).inflate(w / 2.0, w / 2.0);
+                    out.push(Rect::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32));
+                }
+            }
+        }
+        if fill && (4..=5).contains(&pts.len()) && pts.windows(2).all(|s| axis(s[0], s[1])) {
+            let r = pts.iter().fold(KRect::from_points(pts[0], pts[0]), |r, p| r.union_pt(*p));
+            let (thin, long) = (r.width().min(r.height()), r.width().max(r.height()));
+            if thin <= 3.0 && long >= 4.0 && out.len() < MAX_RULES {
+                out.push(Rect::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32));
+            }
+        }
+    };
+    for el in els {
+        match *el {
+            PathEl::MoveTo(p) => {
+                flush(&mut sub, out);
+                sub.push(p);
+            }
+            PathEl::LineTo(p) => sub.push(p),
+            PathEl::ClosePath => {
+                if let (Some(f), Some(l)) = (sub.first().copied(), sub.last().copied())
+                    && f != l
+                {
+                    sub.push(f);
+                }
+                flush(&mut sub, out);
+            }
+            // A curve: not a rule; what came before it still can be.
+            PathEl::QuadTo(..) | PathEl::CurveTo(..) => {
+                flush(&mut sub, out);
+            }
+        }
+    }
+    flush(&mut sub, out);
 }
 
 /// Device calls one page's text extraction may take (the heaviest real page makes ~41 k).
@@ -48,9 +191,12 @@ fn quad(t: Affine, x0: f64, y0: f64, x1: f64, y1: f64) -> Quad {
 }
 
 impl<'a> Device<'a> for Collect {
-    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
+    fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, mode: &DrawMode) {
         self.charge();
         self.out.paths += 1;
+        if self.styled {
+            rules(path, props.transform, mode, &mut self.out.rules);
+        }
     }
     fn push_clip_path(&mut self, _: &ClipPath) {}
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
@@ -59,25 +205,8 @@ impl<'a> Device<'a> for Collect {
         let invisible = matches!(mode, DrawMode::Invisible);
         let vertical = run.writing_mode() == WritingMode::Vertical;
         let mcid = self.marked.iter().rev().find_map(|m| *m);
-        // The run's font, from its first outline glyph (Type 1 fonts say nothing: key 0).
-        let (font, weight) = if self.styled {
-            run.glyphs()
-                .iter()
-                .find_map(|g| match &**g {
-                    Glyph::Outline(o) => Some(o.font_data()),
-                    _ => None,
-                })
-                .flatten()
-                .map(|f| {
-                    let name = f.postscript_name.unwrap_or_default();
-                    let bold = ["bold", "black", "heavy", "semibold", "demi"].iter().any(|w| name.to_ascii_lowercase().contains(w));
-                    let weight = f.weight.unwrap_or(if bold { 700 } else { 400 }).max(if bold { 700 } else { 0 });
-                    ((f.cache_key as u32).max(1), weight.min(1000) as u16)
-                })
-                .unwrap_or((0, 0))
-        } else {
-            (0, 0)
-        };
+        // The run's font: its dictionary's name and descriptor, and its program's weight.
+        let (font, weight) = if self.styled { self.font_of(run) } else { (0, 0) };
         for g in run.glyphs() {
             let t = props.transform * g.transform();
             let advance = match &**g {
@@ -128,7 +257,7 @@ pub(crate) fn content_styled(b: &HayroBackend, index: usize) -> PageContent {
 }
 
 fn collect(b: &HayroBackend, index: usize, styled: bool) -> PageContent {
-    let mut dev = Collect { out: PageContent::default(), calls: 0, styled, marked: Vec::new() };
+    let mut dev = Collect { out: PageContent::default(), calls: 0, styled, marked: Vec::new(), fonts: Vec::new() };
     // The thread's render cache holds the document's parsed fonts: a fresh cache per page spent
     // 37% of extraction parsing them again. A stop at the call cap keeps what was collected.
     super::raster::guarded(b, || {

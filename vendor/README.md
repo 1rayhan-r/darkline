@@ -47,7 +47,12 @@ Worth proposing upstream, then dropping.
   page (M5): 0.25x 808 → 122 MB and 0.36 → 0.20 s; 1x 885 → 200 MB and 0.42 → 0.24 s; 2x
   1,020 → 337 MB and 0.48 → 0.35 s; images within 0.5/255 on average of before (the renderer's
   own downscale filter vs a box filter).
-  `crates/core/tests/it/large_masks.rs` checks it. Applied through `[patch.crates-io]`; to update,
+  `crates/core/tests/it/large_masks.rs` checks it.
+- `GlyphRun::font_dict`: the font dictionary a run was shown with (`TextState::font_dict`, set
+  by `Tf` and an ExtGState's `/Font`), so text extraction can read `/BaseFont` and the
+  descriptor's `/Flags` and `/ItalicAngle` for every font kind: `OutlineGlyph::font_data` says
+  nothing for Type 1 fonts (most LaTeX papers). One `Arc` clone per `Tf`; the renderer ignores it.
+  Applied through `[patch.crates-io]`; to update,
   copy the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-interpret <
   vendor/hayro-interpret.patch`). Worth proposing upstream, then dropping.
 

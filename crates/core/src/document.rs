@@ -241,6 +241,11 @@ impl Document {
     }
     /// Page `page`'s links to places in the document and to URIs (read from the file each time:
     /// cache them).
+    /// The headings of the document's structure tree (none when untagged).
+    pub fn structure_headings(&self) -> Vec<crate::backend::StructHeading> {
+        self.inner.backend.structure_headings()
+    }
+
     pub fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
         self.inner.backend.links(page)
     }
@@ -282,6 +287,20 @@ impl Document {
             analysis.ocr = ocr.word_count() > 0;
         }
         Ok((tp, analysis))
+    }
+
+    /// The page read with styles, for conversion (`reader-export`): its text layer with each
+    /// character's style (`TextPage::from_content`, plus OCR words once [`Document::set_ocr`]
+    /// gave them), and what it draws, with fonts and ruling lines. Not cached; slower than
+    /// [`Document::text_page`], which it doesn't touch.
+    pub fn styled_page(&self, page: usize) -> Result<(TextPage, PageContent)> {
+        let size = self.page_size(page)?;
+        let content = self.inner.backend.content_styled(page)?;
+        let mut tp = TextPage::from_content(page, size, &content);
+        if let Some(ocr) = self.inner.ocr.lock().unwrap().get(&page).cloned() {
+            tp = tp.with_ocr(&ocr);
+        }
+        Ok((tp, content))
     }
 
     /// The page's text layer (PDF text, plus OCR words once [`Document::set_ocr`] gave them).

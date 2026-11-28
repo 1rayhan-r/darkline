@@ -27,6 +27,27 @@ pub struct TextChar {
     pub quad: Quad,
     pub size: f32,
     pub synthetic: bool,
+    /// The character's style, 1-based in `TextPage::styles`; 0 when unknown (text read without
+    /// styles, OCR, synthetic spaces). Fits in the padding, so a character is no larger.
+    pub style: u16,
+}
+
+/// How some of a page's characters are set, when the page was read with styles
+/// ([`TextPage::from_content`] of [`crate::Backend::content_styled`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CharStyle {
+    /// `RawGlyph::font`.
+    pub font: u32,
+    /// `/BaseFont` (without a subset prefix).
+    pub name: String,
+    /// 100-900 when the font says, else 0.
+    pub weight: u16,
+    /// The font's name says bold.
+    pub bold: bool,
+    pub italic: bool,
+    pub mono: bool,
+    /// Mean ink of its letters and digits (`RawGlyph::ink`), 0 when unmeasured.
+    pub ink: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,6 +81,8 @@ pub struct TextPage {
     pub words: Vec<TextWord>,
     pub lines: Vec<TextLine>,
     pub source: TextSource,
+    /// Character styles (`TextChar::style`); empty unless read with styles.
+    pub styles: Vec<CharStyle>,
 }
 
 fn is_rtl(c: char) -> bool {
@@ -93,13 +116,49 @@ fn split_quad(q: &Quad, n: usize) -> Vec<Quad> {
         .collect()
 }
 
-/// Expand compatibility forms (ligatures, Arabic presentation forms) so copy and search see
-/// plain letters.
+/// CJK Radicals Supplement characters some fonts map ideographs to, and the ideograph each
+/// stands for (Unicode's EquivalentUnifiedIdeograph.txt, 18.0); NFKC leaves them alone.
+const CJK_RADICALS: [(u32, u32); 114] = [
+    (0x2E81, 0x5382), (0x2E82, 0x4E5B), (0x2E83, 0x4E5A), (0x2E84, 0x4E59), (0x2E85, 0x4EBB), (0x2E86, 0x5182), (0x2E87, 0x20628), (0x2E88, 0x5200),
+    (0x2E89, 0x5202), (0x2E8A, 0x535C), (0x2E8B, 0x353E), (0x2E8C, 0x5C0F), (0x2E8D, 0x5C0F), (0x2E8E, 0x5140), (0x2E8F, 0x5C23), (0x2E90, 0x5C22),
+    (0x2E91, 0x21BC2), (0x2E92, 0x5DF3), (0x2E93, 0x5E7A), (0x2E94, 0x5F51), (0x2E95, 0x2B739), (0x2E96, 0x5FC4), (0x2E97, 0x5FC3), (0x2E98, 0x624C),
+    (0x2E99, 0x6535), (0x2E9B, 0x65E1), (0x2E9C, 0x65E5), (0x2E9D, 0x6708), (0x2E9E, 0x6B7A), (0x2E9F, 0x6BCD), (0x2EA0, 0x6C11), (0x2EA1, 0x6C35),
+    (0x2EA2, 0x6C3A), (0x2EA3, 0x706C), (0x2EA4, 0x722B), (0x2EA5, 0x722B), (0x2EA6, 0x4E2C), (0x2EA7, 0x725B), (0x2EA8, 0x72AD), (0x2EA9, 0x738B),
+    (0x2EAA, 0x24D14), (0x2EAB, 0x76EE), (0x2EAC, 0x793A), (0x2EAD, 0x793B), (0x2EAE, 0x25AD7), (0x2EAF, 0x7CF9), (0x2EB0, 0x7E9F), (0x2EB1, 0x7F53),
+    (0x2EB2, 0x7F52), (0x2EB3, 0x34C1), (0x2EB4, 0x5197), (0x2EB5, 0x2626B), (0x2EB6, 0x7F8A), (0x2EB7, 0x2634C), (0x2EB8, 0x2634B), (0x2EB9, 0x8002),
+    (0x2EBA, 0x8080), (0x2EBB, 0x807F), (0x2EBC, 0x8089), (0x2EBD, 0x26951), (0x2EBE, 0x8279), (0x2EBF, 0x8279), (0x2EC0, 0x8279), (0x2EC1, 0x864E),
+    (0x2EC2, 0x8864), (0x2EC3, 0x8980), (0x2EC4, 0x897F), (0x2EC5, 0x89C1), (0x2EC6, 0x89D2), (0x2EC7, 0x278B2), (0x2EC8, 0x8BA0), (0x2EC9, 0x8D1D),
+    (0x2ECA, 0x27FB7), (0x2ECB, 0x8F66), (0x2ECC, 0x8FB6), (0x2ECD, 0x8FB6), (0x2ECE, 0x8FB6), (0x2ECF, 0x9091), (0x2ED0, 0x9485), (0x2ED1, 0x9577),
+    (0x2ED2, 0x9578), (0x2ED3, 0x957F), (0x2ED4, 0x95E8), (0x2ED5, 0x28E0F), (0x2ED6, 0x961D), (0x2ED7, 0x96E8), (0x2ED8, 0x9752), (0x2ED9, 0x97E6),
+    (0x2EDA, 0x9875), (0x2EDB, 0x98CE), (0x2EDC, 0x98DE), (0x2EDD, 0x98DF), (0x2EDE, 0x2967F), (0x2EDF, 0x98E0), (0x2EE0, 0x9963), (0x2EE1, 0x29810),
+    (0x2EE2, 0x9A6C), (0x2EE3, 0x9AA8), (0x2EE4, 0x9B3C), (0x2EE5, 0x9C7C), (0x2EE6, 0x9E1F), (0x2EE7, 0x5364), (0x2EE8, 0x9EA6), (0x2EE9, 0x9EC4),
+    (0x2EEA, 0x9EFE), (0x2EEB, 0x6589), (0x2EEC, 0x9F50), (0x2EED, 0x6B6F), (0x2EEE, 0x9F7F), (0x2EEF, 0x7ADC), (0x2EF0, 0x9F99), (0x2EF1, 0x9F9C),
+    (0x2EF2, 0x4E80), (0x2EF3, 0x9F9F),
+];
+
+/// The ideograph a CJK radical stands for.
+fn radical(c: char) -> Option<char> {
+    let u = c as u32;
+    CJK_RADICALS.binary_search_by_key(&u, |p| p.0).ok().and_then(|i| char::from_u32(CJK_RADICALS[i].1))
+}
+
+/// Full-width punctuation (`，`, `：`, `（`) is CJK typography, kept as it is; full-width
+/// letters and digits become ASCII for search.
+fn fullwidth_punctuation(u: u32) -> bool {
+    matches!(u, 0xFF01..=0xFF0F | 0xFF1A..=0xFF20 | 0xFF3B..=0xFF40 | 0xFF5B..=0xFF65)
+}
+
+/// Expand compatibility forms (ligatures, Arabic presentation forms, full-width letters, the
+/// radicals some CJK fonts map their ideographs to) so copy and search see plain letters.
 fn normalize(text: &str) -> Vec<char> {
     let mut out = Vec::with_capacity(text.len());
     for c in text.chars() {
         let u = c as u32;
-        if matches!(u, 0xFB00..=0xFB4F | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF | 0xFF00..=0xFFEF) {
+        if (0x2E80..=0x2EFF).contains(&u)
+            && let Some(r) = radical(c)
+        {
+            out.push(r);
+        } else if matches!(u, 0xFB00..=0xFB4F | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF | 0xFF00..=0xFFEF | 0x2F00..=0x2FDF) && !fullwidth_punctuation(u) {
             out.extend(c.to_string().nfkc());
         } else if c == '\u{00A0}' {
             out.push(' ');
@@ -120,6 +179,7 @@ struct G {
     along: f32,
     across: f32,
     end: f32,
+    style: u16,
 }
 
 fn project(q: &Quad, dir: Point) -> (f32, f32, f32) {
@@ -133,11 +193,43 @@ fn project(q: &Quad, dir: Point) -> (f32, f32, f32) {
 
 impl TextPage {
     pub fn empty(page: usize, size: Size) -> Self {
-        Self { page, size, chars: Vec::new(), words: Vec::new(), lines: Vec::new(), source: TextSource::Pdf }
+        Self { page, size, chars: Vec::new(), words: Vec::new(), lines: Vec::new(), source: TextSource::Pdf, styles: Vec::new() }
     }
 
     /// Lay out glyphs (in content-stream order) into lines and words in reading order.
     pub fn from_glyphs(page: usize, size: Size, glyphs: &[RawGlyph]) -> Self {
+        Self::build(page, size, glyphs, &[])
+    }
+
+    /// [`TextPage::from_glyphs`] of a page read with styles, with each character's style
+    /// (`TextChar::style`, `TextPage::styles`) from its glyph's font.
+    pub fn from_content(page: usize, size: Size, content: &crate::backend::PageContent) -> Self {
+        Self::build(page, size, &content.glyphs, &content.fonts)
+    }
+
+    fn build(page: usize, size: Size, glyphs: &[RawGlyph], fonts: &[crate::backend::FontInfo]) -> Self {
+        // Styles, one per font the glyphs are set in (none when read without styles).
+        let mut styles: Vec<CharStyle> = Vec::new();
+        let mut inks: Vec<(f32, u32)> = Vec::new();
+        let mut style_of = |g: &RawGlyph| -> u16 {
+            if g.font == 0 {
+                return 0;
+            }
+            let i = match styles.iter().position(|s| s.font == g.font) {
+                Some(i) => i,
+                None => {
+                    let f = fonts.iter().find(|f| f.key == g.font);
+                    styles.push(CharStyle { font: g.font, name: f.map(|f| f.name.clone()).unwrap_or_default(), weight: g.weight, bold: f.is_some_and(|f| f.bold), italic: f.is_some_and(|f| f.italic), mono: f.is_some_and(|f| f.mono), ink: 0.0 });
+                    inks.push((0.0, 0));
+                    styles.len() - 1
+                }
+            };
+            if g.ink > 0.0 {
+                inks[i].0 += g.ink;
+                inks[i].1 += 1;
+            }
+            (i + 1).min(u16::MAX as usize) as u16
+        };
         // 1. Normalise and split multi-character glyphs; keep whitespace as break hints.
         let mut runs: Vec<Vec<G>> = Vec::new();
         let mut cur: Vec<G> = Vec::new();
@@ -159,10 +251,11 @@ impl TextPage {
             if chars.len() > 1 && is_rtl(chars[0]) {
                 parts.reverse();
             }
+            let style = style_of(g);
             for (c, q) in chars.into_iter().zip(parts) {
                 let (along, across, end) = project(&q, cur_dir);
                 let size = g.size.max(0.1);
-                let ng = G { c, quad: q, size, along, across, end };
+                let ng = G { c, quad: q, size, along, across, end, style };
                 let breaks = match last {
                     None => false,
                     Some(p) => {
@@ -207,12 +300,16 @@ impl TextPage {
             run.dedup_by(|b, a| a.c == b.c && (a.along - b.along).abs() < 0.05 * a.size && (a.across - b.across).abs() < 0.05 * a.size);
             tp.push_line(run);
         }
+        for (s, (sum, n)) in styles.iter_mut().zip(inks) {
+            s.ink = if n > 0 { sum / n as f32 } else { 0.0 };
+        }
+        tp.styles = styles;
         tp
     }
 
     fn push_line(&mut self, visual: Vec<G>) {
         // Insert word gaps as spaces (visual order), drop original whitespace (re-added).
-        let mut cells: Vec<(char, Quad, f32, bool)> = Vec::with_capacity(visual.len() + 8);
+        let mut cells: Vec<(char, Quad, f32, bool, u16)> = Vec::with_capacity(visual.len() + 8);
         let mut prev: Option<G> = None;
         let mut pending_space = false;
         for g in visual {
@@ -226,10 +323,10 @@ impl TextPage {
                 if pending_space || gap > threshold * p.size.max(g.size) {
                     let [_, ptr, pbr, _] = p.quad.points;
                     let [gtl, _, _, gbl] = g.quad.points;
-                    cells.push((' ', Quad { points: [ptr, gtl, gbl, pbr] }, p.size, true));
+                    cells.push((' ', Quad { points: [ptr, gtl, gbl, pbr] }, p.size, true, 0));
                 }
             }
-            cells.push((g.c, g.quad, g.size, false));
+            cells.push((g.c, g.quad, g.size, false, g.style));
             prev = Some(g);
             pending_space = false;
         }
@@ -267,7 +364,7 @@ impl TextPage {
         let wstart = self.words.len();
         let mut bbox = Rect::EMPTY;
         let mut word: Option<(usize, Rect)> = None;
-        for (c, q, size, synthetic) in cells {
+        for (c, q, size, synthetic, style) in cells {
             let idx = self.chars.len();
             let qb = q.bbox();
             if synthetic {
@@ -281,7 +378,7 @@ impl TextPage {
                     None => (idx, qb),
                 });
             }
-            self.chars.push(TextChar { c, quad: q, size, synthetic });
+            self.chars.push(TextChar { c, quad: q, size, synthetic, style });
         }
         if let Some((ws, wb)) = word.take() {
             self.words.push(TextWord { chars: ws..self.chars.len(), bbox: wb });

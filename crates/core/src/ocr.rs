@@ -147,7 +147,7 @@ mod plan_tests {
     fn page_with(chars: &[(char, Rect)]) -> TextPage {
         let mut tp = TextPage::empty(0, Size::new(600.0, 800.0));
         for (c, r) in chars {
-            tp.chars.push(TextChar { c: *c, quad: Quad::from_rect(*r), size: 10.0, synthetic: false });
+            tp.chars.push(TextChar { c: *c, quad: Quad::from_rect(*r), size: 10.0, synthetic: false, style: 0 });
         }
         tp
     }
@@ -258,6 +258,7 @@ impl TextPage {
         }
         let anchor = |l: &OcrLine| blocks.iter().find(|(b, ..)| *b == l.block).map_or(self.lines.len(), |b| b.2);
         let mut tp = TextPage::empty(self.page, self.size);
+        tp.styles = self.styles.clone();
         for i in 0..=self.lines.len() {
             for l in lines.iter().filter(|l| anchor(l) == i) {
                 tp.push_ocr_line(l);
@@ -291,12 +292,12 @@ impl TextPage {
             if let Some(p) = prev {
                 let [_, ptr, pbr, _] = p.quad.points;
                 let [wtl, _, _, wbl] = w.quad.points;
-                self.chars.push(TextChar { c: ' ', quad: Quad { points: [ptr, wtl, wbl, pbr] }, size, synthetic: true });
+                self.chars.push(TextChar { c: ' ', quad: Quad { points: [ptr, wtl, wbl, pbr] }, size, synthetic: true, style: 0 });
             }
             let chars: Vec<char> = w.text.chars().filter(|c| !c.is_whitespace()).collect();
             let start = self.chars.len();
             for (c, q) in chars.iter().zip(split(&w.quad, chars.len())) {
-                self.chars.push(TextChar { c: *c, quad: q, size, synthetic: false });
+                self.chars.push(TextChar { c: *c, quad: q, size, synthetic: false, style: 0 });
             }
             let wb = w.quad.bbox();
             bbox = bbox.union(&wb);

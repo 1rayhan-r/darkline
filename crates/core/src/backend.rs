@@ -63,11 +63,28 @@ pub struct RawGlyph {
     /// The marked-content id it was drawn in (tagged PDFs), innermost first.
     pub mcid: Option<i32>,
     /// Only from [`Backend::content_styled`] (0 otherwise): a key for the glyph's font (equal
-    /// for glyphs of one font), its weight when the font says (100-900), and its ink, the
-    /// share of the glyph's advance box its outline covers (bold type covers more).
+    /// for glyphs of one font; its [`FontInfo`] in `PageContent::fonts`), its weight when the
+    /// font says (100-900), and its ink, the share of the glyph's advance box its outline
+    /// covers (bold type covers more).
     pub font: u32,
     pub weight: u16,
     pub ink: f32,
+}
+
+/// A font a page shows text in, as [`Backend::content_styled`] reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FontInfo {
+    /// `RawGlyph::font` of the glyphs set in it.
+    pub key: u32,
+    /// `/BaseFont` without a subset prefix (`ABCDEF+`).
+    pub name: String,
+    /// The name says bold ("Bold", "Semibold"...). `RawGlyph::weight` says it only for fonts
+    /// whose program has a weight (not Type 1), so the outline's heuristic reads Type 1 by ink.
+    pub bold: bool,
+    /// Italic or oblique: the descriptor's `/Flags` or `/ItalicAngle`, else the name.
+    pub italic: bool,
+    /// Fixed pitch (every glyph as wide): the descriptor's `/Flags`, else the name.
+    pub mono: bool,
 }
 
 /// A heading in a tagged PDF's structure tree (`H1`-`H6`, or `H`).
@@ -90,6 +107,12 @@ pub struct PageContent {
     pub images: Vec<Quad>,
     /// Vector paths filled or stroked.
     pub paths: usize,
+    /// Only from [`Backend::content_styled`]: the fonts `glyphs` are set in.
+    pub fonts: Vec<FontInfo>,
+    /// Only from [`Backend::content_styled`]: ruling lines in page space (table borders, rules
+    /// under headers): straight horizontal and vertical strokes, and filled bars at most 3 pt
+    /// thick, each at least 4 pt long.
+    pub rules: Vec<crate::geom::Rect>,
 }
 
 /// Objects that replace or add to a document's own: an edit, shown without writing the file.
