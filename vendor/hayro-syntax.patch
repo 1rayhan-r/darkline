@@ -1,6 +1,6 @@
 diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
---- a/src/crypto/mod.rs	2026-11-28 16:27:35
-+++ b/src/crypto/mod.rs	2026-11-28 16:27:35
+--- a/src/crypto/mod.rs	2026-11-28 17:31:04.993838902 +0100
++++ b/src/crypto/mod.rs	2026-11-28 17:31:04.995766304 +0100
 @@ -10,7 +10,8 @@
  use crate::crypto::rc4::Rc4;
  use crate::object;
@@ -46,7 +46,7 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
      } else {
 -        decryption_key_rev56(dict, revision, password, &owner_string, &user_string)?
 +        decryption_key_rev56(dict, revision, password, &owner_string, &user_string)
-     };
++    };
 +    let mut decryption_key = match authenticated {
 +        Ok(key) => key,
 +        // Only embedded files need the password: open without a key, so that what isn't
@@ -57,7 +57,7 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
 +            Vec::new()
 +        }
 +        Err(e) => return Err(e),
-+    };
+     };
  
      // See pdf.js issue 19484.
 -    if encryption_v == 4 && decryption_key.len() < 16 {
@@ -96,11 +96,10 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
          })
      }
  }
-@@ -685,4 +711,71 @@
-     // the file encryption key as the key. Verify that bytes 9-11 of the result are the characters "a", "d",
+@@ -686,3 +712,70 @@
      // "b". Bytes 0-3 of the decrypted Perms entry, treated as a little-endian integer, are the user
      // permissions. They shall match the value in the P key.
-+}
+ }
 +
 +#[cfg(test)]
 +mod tests {
@@ -167,10 +166,10 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
 +        let r = Pdf::new(encrypted(""));
 +        assert!(matches!(r, Err(LoadPdfError::Decryption(DecryptionError::PasswordProtected))));
 +    }
- }
++}
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-28 16:27:35
-+++ b/src/filter/lzw_flate.rs	2026-11-28 16:27:35
+--- a/src/filter/lzw_flate.rs	2026-11-28 17:31:04.994070194 +0100
++++ b/src/filter/lzw_flate.rs	2026-11-28 17:31:04.995922165 +0100
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -219,8 +218,8 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-28 16:27:35
-+++ b/src/filter/run_length.rs	2026-11-28 16:27:35
+--- a/src/filter/run_length.rs	2026-11-28 17:31:04.994146657 +0100
++++ b/src/filter/run_length.rs	2026-11-28 17:31:04.995985673 +0100
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -237,8 +236,8 @@ diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
  
          match length {
 diff -ruN a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs
-+++ b/src/lib.rs
+--- a/src/lib.rs	2026-11-28 17:31:04.994159601 +0100
++++ b/src/lib.rs	2026-11-28 17:31:04.995998878 +0100
 @@ -17,8 +17,8 @@
  
  # Example
@@ -281,8 +280,8 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  pub use filter::*;
  pub use pdf::*;
 diff -ruN a/src/object/dict.rs b/src/object/dict.rs
---- a/src/object/dict.rs	2026-11-28 16:27:35
-+++ b/src/object/dict.rs	2026-11-28 16:27:35
+--- a/src/object/dict.rs	2026-11-28 17:31:04.994254609 +0100
++++ b/src/object/dict.rs	2026-11-28 17:31:04.996093495 +0100
 @@ -414,6 +414,7 @@
      key!(ASCII85_DECODE, b"ASCII85Decode");
      key!(ASCII85_DECODE_ABBREVIATION, b"A85");
@@ -301,8 +300,8 @@ diff -ruN a/src/object/dict.rs b/src/object/dict.rs
      key!(EMBEDDED_FILE, b"EmbeddedFile");
      key!(EMBEDDED_FILES, b"EmbeddedFiles");
 diff -ruN a/src/object/stream.rs b/src/object/stream.rs
---- a/src/object/stream.rs	2026-11-28 16:27:35
-+++ b/src/object/stream.rs	2026-11-28 16:27:35
+--- a/src/object/stream.rs	2026-11-28 17:31:04.994374874 +0100
++++ b/src/object/stream.rs	2026-11-28 17:31:04.996208810 +0100
 @@ -272,7 +272,11 @@
          let offset = r.offset();
          parse_proper(r, &dict).or_else(|| {
@@ -317,8 +316,8 @@ diff -ruN a/src/object/stream.rs b/src/object/stream.rs
      }
  }
 diff -ruN a/src/page.rs b/src/page.rs
---- a/src/page.rs
-+++ b/src/page.rs
+--- a/src/page.rs	2026-11-28 17:31:04.994432511 +0100
++++ b/src/page.rs	2026-11-28 17:31:04.996259806 +0100
 @@ -10,13 +10,13 @@
  use crate::object::dict::keys::*;
  use crate::object::{MaybeRef, Object};
@@ -335,12 +334,13 @@ diff -ruN a/src/page.rs b/src/page.rs
  
  /// Attributes that can be inherited.
  #[derive(Debug, Clone)]
-@@ -40,24 +40,77 @@
+@@ -40,22 +40,75 @@
  
  /// A structure holding the pages of a PDF document.
  pub struct Pages<'a> {
 -    pages: Vec<Page<'a>>,
      xref: &'a XRef,
+-}
 +    ctx: ReaderContext<'a>,
 +    /// The root of a page tree whose `/Count` is trusted: pages are resolved on demand, by
 +    /// descending the tree along the kids' counts. `None` when the tree was walked up front.
@@ -353,8 +353,8 @@ diff -ruN a/src/page.rs b/src/page.rs
 +    /// Page-tree nodes already read during lookups, by where their dictionary sits in the
 +    /// file's bytes (stable, and unique per object; direct and indirect alike).
 +    nodes: Mutex<FxHashMap<usize, Arc<Node<'a>>>>,
- }
- 
++}
++
 +/// A kid in a page-tree node: an indirect object, or an index into `Node::direct`.
 +#[derive(Clone, Copy)]
 +enum Kid {
@@ -374,7 +374,7 @@ diff -ruN a/src/page.rs b/src/page.rs
 +const MAX_LAZY_PAGES: usize = 1 << 24;
 +/// A deeper tree than this is treated as malformed.
 +const MAX_TREE_DEPTH: usize = 64;
-+
+ 
  impl<'a> Pages<'a> {
 -    /// Create a new `Pages` object.
 +    /// Create a new `Pages` object. When the root's `/Count` agrees with its kids, no page is
@@ -405,18 +405,16 @@ diff -ruN a/src/page.rs b/src/page.rs
  
 -        Some(Self { pages, xref })
 +        Some(Self::from_walk(pages, ctx, xref))
-     }
- 
++    }
++
 +    fn from_walk(pages: Vec<Page<'a>>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Self {
 +        let walked = OnceLock::new();
 +        let _ = walked.set(pages);
 +        Self { xref, ctx: ctx.clone(), root: None, slots: Vec::new(), walked, nodes: Mutex::new(FxHashMap::default()) }
-+    }
-+
+     }
+ 
      /// Create a new `Pages` object by bruteforce-searching.
-     ///
-     /// Of course this could result in the order of pages being messed up, but
-@@ -76,24 +129,217 @@
+@@ -76,22 +129,215 @@
          if pages.is_empty() {
              return None;
          }
@@ -572,20 +570,18 @@ diff -ruN a/src/page.rs b/src/page.rs
 +        }
 +        None
 +    }
++}
++
++impl<'a> core::ops::Index<usize> for Pages<'a> {
++    type Output = Page<'a>;
++
++    fn index(&self, index: usize) -> &Self::Output {
++        self.get(index).expect("page index out of range")
++    }
  }
  
 -impl<'a> Deref for Pages<'a> {
 -    type Target = [Page<'a>];
-+impl<'a> core::ops::Index<usize> for Pages<'a> {
-+    type Output = Page<'a>;
- 
--    fn deref(&self) -> &Self::Target {
--        &self.pages
-+    fn index(&self, index: usize) -> &Self::Output {
-+        self.get(index).expect("page index out of range")
-     }
- }
- 
 +/// The attributes a page-tree node passes down to its pages.
 +fn inherit<'a>(dict: &Dict<'a>, mut ctx: PagesContext<'a>) -> PagesContext<'a> {
 +    ctx.media_box = dict.get::<Rect>(MEDIA_BOX).or(ctx.media_box);
@@ -596,7 +592,9 @@ diff -ruN a/src/page.rs b/src/page.rs
 +    }
 +    ctx
 +}
-+
+ 
+-    fn deref(&self) -> &Self::Target {
+-        &self.pages
 +fn is_pages_node(dict: &Dict<'_>) -> bool {
 +    dict.get::<Name<'_>>(TYPE).as_deref() == Some(PAGES)
 +}
@@ -615,7 +613,7 @@ diff -ruN a/src/page.rs b/src/page.rs
 +    // A flat tree (every kid a page) is checked page by page as it is read.
 +    if kids.raw_iter().count() == count {
 +        return Some(count);
-+    }
+     }
 +    let mut n_kids = 0;
 +    let mut sum = 0usize;
 +    for kid in kids.raw_iter() {
@@ -634,11 +632,9 @@ diff -ruN a/src/page.rs b/src/page.rs
 +        };
 +    }
 +    (sum == count).then_some(count)
-+}
-+
+ }
+ 
  struct PageTreeFrame<'a> {
-     kids: ArrayIter<'a>,
-     ctx: PagesContext<'a>,
 @@ -209,7 +455,7 @@
              return None;
          }
@@ -712,8 +708,8 @@ diff -ruN a/src/page.rs b/src/page.rs
 +            // `OnceLock`s), so shortening it needs this cast rather than plain subtyping.
 +            unsafe { core::mem::transmute::<&Pages<'static>, &Pages<'_>>(&self.pages) }
          }
-+    }
-+}
+     }
+ }
 +
 +#[cfg(test)]
 +mod tests {
@@ -753,11 +749,11 @@ diff -ruN a/src/page.rs b/src/page.rs
 +        assert_eq!(pdf.pages()[0].render_dimensions(), (612.0, 792.0));
 +        let pdf = Pdf::new(one_page("/MediaBox [0 0 200 300]")).unwrap();
 +        assert_eq!(pdf.pages()[0].render_dimensions(), (200.0, 300.0));
-     }
- }
++    }
++}
 diff -ruN a/src/pdf.rs b/src/pdf.rs
---- a/src/pdf.rs
-+++ b/src/pdf.rs
+--- a/src/pdf.rs	2026-11-28 17:31:04.994446097 +0100
++++ b/src/pdf.rs	2026-11-28 17:31:04.996357869 +0100
 @@ -6,6 +6,7 @@
  use crate::page::cached::CachedPages;
  use crate::reader::Reader;
@@ -766,7 +762,7 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
  use crate::xref::{XRef, XRefError, fallback, root_xref};
  
  pub use crate::crypto::DecryptionError;
-@@ -68,6 +69,20 @@
+@@ -68,6 +69,26 @@
          })
      }
  
@@ -784,10 +780,16 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
 +        self.xref.repairs()
 +    }
 +
++    /// Whether the document is encrypted: its strings and streams are decrypted as they're read
++    /// (with the password given, or the empty one). True also when the file was read repaired.
++    pub fn is_encrypted(&self) -> bool {
++        self.xref.is_encrypted()
++    }
++
      /// Return the number of objects present in the PDF file.
      pub fn len(&self) -> usize {
          self.xref.len()
-@@ -169,7 +184,11 @@
+@@ -169,7 +190,11 @@
  
      #[test]
      fn pdf_version_header() {
@@ -800,7 +802,7 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
          let pdf = Pdf::new(data).unwrap();
  
          assert_eq!(pdf.version(), PdfVersion::Pdf17);
-@@ -177,7 +196,11 @@
+@@ -177,7 +202,11 @@
  
      #[test]
      fn pdf_version_catalog() {
@@ -814,8 +816,8 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
  
          assert_eq!(pdf.version(), PdfVersion::Pdf17);
 diff -ruN a/src/reader.rs b/src/reader.rs
---- a/src/reader.rs
-+++ b/src/reader.rs
+--- a/src/reader.rs	2026-11-28 17:31:04.994461345 +0100
++++ b/src/reader.rs	2026-11-28 17:31:04.996289802 +0100
 @@ -166,6 +166,11 @@
          })
      }
@@ -829,9 +831,9 @@ diff -ruN a/src/reader.rs b/src/reader.rs
          &Self(ReaderContextInner::Dummy {
              in_content_stream: true,
 diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
---- a/src/repair_tests.rs	1970-01-01 01:00:00
-+++ b/src/repair_tests.rs	2026-11-28 16:27:35
-@@ -0,0 +1,76 @@
+--- a/src/repair_tests.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/src/repair_tests.rs	2026-11-28 17:31:04.996277599 +0100
+@@ -0,0 +1,95 @@
 +//! `Pdf::repairs`: what reading a damaged file needed, and nothing for a sound one.
 +
 +use crate::object::{ObjectIdentifier, Stream};
@@ -908,9 +910,28 @@ diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
 +    assert_eq!(pdf.pages().len(), 2);
 +    assert_eq!(pdf.repairs(), vec![Repair::PageTree { searched: false }]);
 +}
++
++/// One page, encrypted (RC4, no password needed to open it).
++const ENCRYPTED: &[u8] = b"%PDF-1.7\n%\xc3\xa2\xc3\xa3\xc3\x8f\xc3\x93\n1 0 obj\n<</Pages 2 0 R/Type/Catalog>>\nendobj\n2 0 obj\n<</Count 1/Kids[3 0 R]/Type/Pages>>\nendobj\n3 0 obj\n<</MediaBox[0 0 200 200]/Parent 2 0 R/Type/Page>>\nendobj\n4 0 obj\n<</Filter/Standard/P -4/O<77B8FB098022D3AB34237EA5643C08710EA5123FC5F88BF993A68CCA5F12B40F>/U<DFFC8B03B014C66ABF1A8DBEC4A1D87E00000000000000000000000000000000>/Length 128/V 2/R 3>>\nendobj\nxref\n0 5\n0000000000 65535 f\r\n0000000019 00000 n\r\n0000000064 00000 n\r\n0000000115 00000 n\r\n0000000180 00000 n\r\ntrailer\n<</Root 1 0 R/Encrypt 4 0 R/ID[<896E97EE51DE64A210CE39BE73848DB1> <6D84CC4B802603D6F12D40B996066E6E>]/Size 5>>\nstartxref\n376\n%%EOF\n";
++
++#[test]
++fn encryption_is_known_also_when_repaired() {
++    assert!(!Pdf::new(file(15, 2, true)).unwrap().is_encrypted());
++    let pdf = Pdf::new(ENCRYPTED.to_vec()).unwrap();
++    assert!(pdf.is_encrypted());
++    assert_eq!(pdf.repairs(), vec![]);
++    // startxref pointing at the start of the file: the table is rebuilt by scanning.
++    let at = ENCRYPTED.windows(9).rposition(|w| w == b"startxref").unwrap();
++    let mut broken = ENCRYPTED[..at].to_vec();
++    broken.extend_from_slice(b"startxref\n9\n%%EOF\n");
++    let pdf = Pdf::new(broken).unwrap();
++    assert!(matches!(pdf.repairs().as_slice(), [Repair::XrefRebuilt { .. }]));
++    assert!(pdf.is_encrypted());
++    assert_eq!(pdf.pages().len(), 1);
++}
 diff -ruN a/src/xref.rs b/src/xref.rs
---- a/src/xref.rs
-+++ b/src/xref.rs
+--- a/src/xref.rs	2026-11-28 17:31:04.994532889 +0100
++++ b/src/xref.rs	2026-11-28 17:31:04.996381223 +0100
 @@ -18,7 +18,7 @@
  use crate::pdf::PdfVersion;
  use crate::reader::Reader;
@@ -1043,6 +1064,21 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 -                            for (idx, (obj_num, offset)) in obj_stream.offsets.iter().enumerate() {
 -                                if offset.is_none() {
 -                                    continue;
+-                                }
+-
+-                                let id = ObjectIdentifier::new(*obj_num, 0);
+-                                // If we already found an entry for that object number that was not
+-                                // inside an object stream. Somewhat arbitrary and maybe
+-                                // we can do better, but that seems to work for the current
+-                                // set of tests.
+-                                if xref_map
+-                                    .get(&id)
+-                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
+-                                {
+-                                    xref_map.insert(
+-                                        id,
+-                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
+-                                    );
 +                ScanEvent::Trailer(dict) => trailer_dicts.push(dict),
 +                ScanEvent::Catalog => root_ref = last_obj_num,
 +                ScanEvent::ObjStm(entries) => {
@@ -1060,21 +1096,6 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 +                                if !matches!(e, EntryType::Normal(_)) {
 +                                    *e = entry;
                                  }
--
--                                let id = ObjectIdentifier::new(*obj_num, 0);
--                                // If we already found an entry for that object number that was not
--                                // inside an object stream. Somewhat arbitrary and maybe
--                                // we can do better, but that seems to work for the current
--                                // set of tests.
--                                if xref_map
--                                    .get(&id)
--                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
--                                {
--                                    xref_map.insert(
--                                        id,
--                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
--                                    );
--                                }
 -                            }
 -                        }
 +                            })
@@ -1211,10 +1232,19 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      pub(crate) fn len(&self) -> usize {
          match &self.0 {
              Inner::Dummy => 0,
-@@ -391,6 +442,48 @@
+@@ -391,6 +442,57 @@
          }
      }
  
++    /// Whether the file's strings and streams are decrypted as they're read (the trailer names a
++    /// security handler that's in use), also when the cross-reference data was rebuilt.
++    pub fn is_encrypted(&self) -> bool {
++        match &self.0 {
++            Inner::Dummy => false,
++            Inner::Some(r) => !matches!(r.decryptor.as_ref(), Decryptor::None),
++        }
++    }
++
 +    /// What reading the file has needed repairing so far (`Repair`).
 +    pub fn repairs(&self) -> Vec<Repair> {
 +        let Inner::Some(r) = &self.0 else { return Vec::new() };
@@ -1260,7 +1290,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      pub(crate) fn trailer_data(&self) -> &TrailerData {
          match &self.0 {
              Inner::Dummy => unreachable!(),
-@@ -532,6 +625,20 @@
+@@ -532,6 +634,20 @@
              return None;
          };
  
@@ -1281,7 +1311,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
          // The flag must describe the map this entry came from.
          let (entry, was_repaired) = {
              let locked = repr.map.get();
-@@ -583,7 +690,10 @@
+@@ -583,7 +699,10 @@
  
                  ctx.parent_chain_push(id);
  
@@ -1293,7 +1323,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  
                  if object_stream.obj_number(index) == Some(id.obj_number) {
                      return object_stream.get(index, &ctx);
-@@ -683,11 +793,13 @@
+@@ -683,11 +802,13 @@
  struct SomeRepr {
      data: Arc<Data>,
      map: Arc<RwLock<MapRepr>>,
@@ -1307,7 +1337,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  }
  
  #[derive(Debug, Clone)]
-@@ -741,6 +853,159 @@
+@@ -741,6 +862,159 @@
      populate_xref_impl_inner(data, pos, xref_map, &mut visited)
  }
  
@@ -1467,7 +1497,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  /// Maximum number of allowed xref `Prev` pointers before we abort.
  const MAX_XREF_CHAIN_DEPTH: usize = 256;
  
-@@ -821,6 +1086,11 @@
+@@ -821,6 +1095,11 @@
          populate_xref_impl_inner(data, xref_stm as usize, insert_map, visited)?;
      }
  
@@ -1479,7 +1509,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      while let Some(header) = reader.read_without_context::<SubsectionHeader>() {
          reader.skip_white_spaces();
  
-@@ -862,6 +1132,7 @@
+@@ -862,6 +1141,7 @@
      }
  
      let size = stream.dict().get::<u32>(SIZE)?;

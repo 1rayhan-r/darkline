@@ -83,6 +83,12 @@ impl Pdf {
         self.xref.repairs()
     }
 
+    /// Whether the document is encrypted: its strings and streams are decrypted as they're read
+    /// (with the password given, or the empty one). True also when the file was read repaired.
+    pub fn is_encrypted(&self) -> bool {
+        self.xref.is_encrypted()
+    }
+
     /// Return the number of objects present in the PDF file.
     pub fn len(&self) -> usize {
         self.xref.len()

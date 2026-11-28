@@ -74,3 +74,22 @@ fn a_page_tree_with_wrong_counts_is_walked() {
     assert_eq!(pdf.pages().len(), 2);
     assert_eq!(pdf.repairs(), vec![Repair::PageTree { searched: false }]);
 }
+
+/// One page, encrypted (RC4, no password needed to open it).
+const ENCRYPTED: &[u8] = b"%PDF-1.7\n%\xc3\xa2\xc3\xa3\xc3\x8f\xc3\x93\n1 0 obj\n<</Pages 2 0 R/Type/Catalog>>\nendobj\n2 0 obj\n<</Count 1/Kids[3 0 R]/Type/Pages>>\nendobj\n3 0 obj\n<</MediaBox[0 0 200 200]/Parent 2 0 R/Type/Page>>\nendobj\n4 0 obj\n<</Filter/Standard/P -4/O<77B8FB098022D3AB34237EA5643C08710EA5123FC5F88BF993A68CCA5F12B40F>/U<DFFC8B03B014C66ABF1A8DBEC4A1D87E00000000000000000000000000000000>/Length 128/V 2/R 3>>\nendobj\nxref\n0 5\n0000000000 65535 f\r\n0000000019 00000 n\r\n0000000064 00000 n\r\n0000000115 00000 n\r\n0000000180 00000 n\r\ntrailer\n<</Root 1 0 R/Encrypt 4 0 R/ID[<896E97EE51DE64A210CE39BE73848DB1> <6D84CC4B802603D6F12D40B996066E6E>]/Size 5>>\nstartxref\n376\n%%EOF\n";
+
+#[test]
+fn encryption_is_known_also_when_repaired() {
+    assert!(!Pdf::new(file(15, 2, true)).unwrap().is_encrypted());
+    let pdf = Pdf::new(ENCRYPTED.to_vec()).unwrap();
+    assert!(pdf.is_encrypted());
+    assert_eq!(pdf.repairs(), vec![]);
+    // startxref pointing at the start of the file: the table is rebuilt by scanning.
+    let at = ENCRYPTED.windows(9).rposition(|w| w == b"startxref").unwrap();
+    let mut broken = ENCRYPTED[..at].to_vec();
+    broken.extend_from_slice(b"startxref\n9\n%%EOF\n");
+    let pdf = Pdf::new(broken).unwrap();
+    assert!(matches!(pdf.repairs().as_slice(), [Repair::XrefRebuilt { .. }]));
+    assert!(pdf.is_encrypted());
+    assert_eq!(pdf.pages().len(), 1);
+}
