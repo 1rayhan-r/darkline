@@ -4,9 +4,10 @@
 //! print-ready PDF (`reader_ops::print`, the dialog's pages laid out on its paper by core's
 //! `place`) is rendered by our renderer a band at a time at the printer's resolution (at most
 //! 600 dpi, 150 for a document that allows only low quality; in grey when the printer is set to
-//! black and white), and each band goes to the printer's device context with StretchDIBits, as
-//! Chrome's and SumatraPDF's classic paths do. Every driver prints bitmaps the same way, so the
-//! page looks as it does on screen.
+//! black and white). Each band goes into the job as a PNG on an XPS page (`modern.rs`), or with
+//! the classic dialog to the printer's device context with StretchDIBits, as Chrome's and
+//! SumatraPDF's classic paths do. Every driver prints bitmaps the same way, so the page looks as
+//! it does on screen.
 //!
 //! The dialog is Windows 11's (`modern.rs`), which previews our pages and takes them as XPS. Where
 //! it can't show, it's the classic `PrintDlgEx` and GDI. Both run on a thread of their own,
