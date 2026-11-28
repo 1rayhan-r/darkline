@@ -88,6 +88,10 @@ whether it's ready to propose upstream:
 
 `hayro-cmap` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
 `hayro-cmap.patch`, applied through `[patch.crates-io]`:
+- **A CMap's codespace ranges, CID and `.notdef` ranges and base CMap are public**
+  (`codespace_ranges`, `cid_ranges`, `notdef_ranges`, `base`), and CMaps read from the built-in
+  binary ones keep their codespace: what `hayro-font` needs to read a code of the right length.
+  *Backport of upstream #1771 (3c56367), as it is.*
 
 ## vello 0.11.0
 
