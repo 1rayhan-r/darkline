@@ -271,8 +271,13 @@ pub fn pill(s: &App) -> Option<String> {
         return None;
     }
     let Some(LinkTarget::Uri(u)) = &s.tab()?.view.nav.over_link else { return None };
-    let shown: String = if u.chars().count() > 120 { u.chars().take(119).chain(['…']).collect() } else { u.clone() };
-    Some(if crate::open_url::allowed(u) { shown } else { t::link_not_opened(shown) })
+    Some(pill_text(u))
+}
+
+/// What the pill says for link `u`.
+fn pill_text(u: &str) -> String {
+    let shown: String = if u.chars().count() > 120 { u.chars().take(119).chain(['…']).collect() } else { u.to_string() };
+    if crate::open_url::allowed(u) { shown } else { t::link_not_opened(shown) }
 }
 
 /// A click at view point (x, y): a link followed, as a jump, or opened (a web or mail link).
@@ -297,6 +302,20 @@ pub fn follow(s: &mut App, x: f32, y: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pill shows where a link really goes (the security audit's L-1).
+    #[test]
+    fn the_link_pill_shows_the_real_host() {
+        // A long user name ahead of the host: the pill's cut fell before it.
+        let long = format!("https://www.trusted-bank.example.com.session.{}@evil.example/login", "a".repeat(120));
+        assert!(pill_text(&long).contains("evil.example"), "{}", pill_text(&long));
+        // Right-to-left and invisible characters turn what's shown around.
+        let flipped = "https://evil.example/\u{202E}fdp.exe";
+        assert!(!pill_text(flipped).contains('\u{202E}'), "{:?}", pill_text(flipped));
+        assert!(!pill_text("https://exa\u{200B}mple.org/").contains('\u{200B}'));
+        // A host in look-alike letters (a Cyrillic "a") shows as what it is.
+        assert!(pill_text("https://\u{430}pple.com/").contains("xn--pple-43d.com"), "{}", pill_text("https://\u{430}pple.com/"));
+    }
 
     fn at(page: usize, y: f32) -> Spot {
         Spot { page, at: [0.0, y], zoom: 1.5, fit: Fit::Width, arrange: Arrange::default(), current: None }

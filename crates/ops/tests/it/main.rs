@@ -18,3 +18,4 @@ mod repair;
 mod session;
 mod sign;
 mod text;
+mod truncated;
