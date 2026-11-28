@@ -231,7 +231,6 @@ fn glyphless_font(d: &mut EditDoc, chars: &[char], glyph: Ref) -> Ref {
     d.add(Obj::Dict(f))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

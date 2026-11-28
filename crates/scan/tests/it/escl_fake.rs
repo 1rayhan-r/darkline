@@ -72,7 +72,8 @@ impl Fake {
         Self::bind(0, script, uuid)
     }
 
-    /// On this port (0: any free one).
+    /// On this port (0: any free one): the fake as a program (examples/escl_fake.rs).
+    #[allow(dead_code)]
     pub fn start_on(port: u16, script: Script) -> Fake {
         Self::bind(port, script, UUID)
     }
