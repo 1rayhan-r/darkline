@@ -267,6 +267,26 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          };
          let mut context = DecoderContext::new(settings);
          let result = hayro_ccitt::decode(data, &mut decoder, &mut context);
+diff -ruN a/src/filter/dct.rs b/src/filter/dct.rs
+--- a/src/filter/dct.rs
++++ b/src/filter/dct.rs
+@@ -60,6 +60,16 @@
+         out_colorspace = ColorSpace::RGB;
+     }
+ 
++    // Patched: a JPEG that would decode to more than the limit is refused before it's decoded
++    // (65535 x 65535 in CMYK is 17 GB).
++    let (width, height) = decoder.dimensions()?;
++    let len = width
++        .checked_mul(height)?
++        .checked_mul(out_colorspace.num_components())?;
++    if len > crate::max_decoded_len() {
++        return None;
++    }
++
+     decoder.set_options(DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace));
+     let mut decoded = decoder.decode().ok()?;
+ 
 diff -ruN a/src/filter/jbig2.rs b/src/filter/jbig2.rs
 --- a/src/filter/jbig2.rs
 +++ b/src/filter/jbig2.rs
@@ -1705,7 +1725,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,325 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -1961,7 +1981,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// The review's 65535 x 65535 CMYK JPEG (17 GB decoded): an 8 x 8 one with its frame header
 +// changed.
 +#[test]
-+#[ignore = "fails on main: memory allocation of 17179344900 bytes failed"]
 +fn dct_output_is_within_the_limit() {
 +    let mut data = JPEG_CMYK_8X8;
 +    data[87 + 5..87 + 9].copy_from_slice(&[0xFF; 4]);

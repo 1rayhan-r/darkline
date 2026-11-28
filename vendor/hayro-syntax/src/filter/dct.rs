@@ -60,6 +60,16 @@ pub(crate) fn decode(
         out_colorspace = ColorSpace::RGB;
     }
 
+    // Patched: a JPEG that would decode to more than the limit is refused before it's decoded
+    // (65535 x 65535 in CMYK is 17 GB).
+    let (width, height) = decoder.dimensions()?;
+    let len = width
+        .checked_mul(height)?
+        .checked_mul(out_colorspace.num_components())?;
+    if len > crate::max_decoded_len() {
+        return None;
+    }
+
     decoder.set_options(DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace));
     let mut decoded = decoder.decode().ok()?;
 

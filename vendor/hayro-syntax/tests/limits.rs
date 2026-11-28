@@ -253,7 +253,6 @@ fn jpx_pixels_are_within_the_limit() {
 // The review's 65535 x 65535 CMYK JPEG (17 GB decoded): an 8 x 8 one with its frame header
 // changed.
 #[test]
-#[ignore = "fails on main: memory allocation of 17179344900 bytes failed"]
 fn dct_output_is_within_the_limit() {
     let mut data = JPEG_CMYK_8X8;
     data[87 + 5..87 + 9].copy_from_slice(&[0xFF; 4]);
