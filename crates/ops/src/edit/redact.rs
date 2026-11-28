@@ -834,44 +834,54 @@ fn scrub_form(d: &mut EditDoc, gone: &std::collections::HashSet<Ref>, terms: &[S
 /// /Alt and /E go.
 fn scrub_structure(d: &mut EditDoc, lost: &HashMap<Ref, Vec<i64>>, terms: &[String], report: &mut RedactReport) {
     let Some(root) = d.catalog().and_then(|c| c.get(b"StructTreeRoot").cloned()) else { return };
-    fn walk(d: &mut EditDoc, o: &Obj, pg: Option<Ref>, lost: &HashMap<Ref, Vec<i64>>, terms: &[String], seen: &mut std::collections::HashSet<Ref>, depth: usize, report: &mut RedactReport) -> bool {
-        if depth > 64 {
-            return false;
-        }
-        match o {
-            Obj::Int(m) => pg.and_then(|p| lost.get(&p)).is_some_and(|l| l.contains(m)),
-            Obj::Array(a) => a.iter().fold(false, |acc, x| walk(d, x, pg, lost, terms, seen, depth + 1, report) | acc),
-            Obj::Dict(e) => {
-                let pg = e.get(b"Pg").and_then(|p| p.as_ref()).or(pg);
-                if e.name(b"Type") == Some(b"MCR") {
-                    let m = e.get(b"MCID").and_then(|m| m.as_f64()).map(|m| m as i64);
-                    return m.is_some_and(|m| pg.and_then(|p| lost.get(&p)).is_some_and(|l| l.contains(&m)));
-                }
-                e.get(b"K").cloned().is_some_and(|k| walk(d, &k, pg, lost, terms, seen, depth + 1, report))
+    /// The walk's state: what it looks for, where it's been, what it took.
+    struct Walk<'a> {
+        lost: &'a HashMap<Ref, Vec<i64>>,
+        terms: &'a [String],
+        seen: std::collections::HashSet<Ref>,
+        report: &'a mut RedactReport,
+    }
+    impl Walk<'_> {
+        /// Whether `o` (under page `pg`) holds marked content that lost something; the elements in
+        /// it that do, or whose alternate text holds the redacted text, lose theirs.
+        fn walk(&mut self, d: &mut EditDoc, o: &Obj, pg: Option<Ref>, depth: usize) -> bool {
+            if depth > 64 {
+                return false;
             }
-            Obj::Ref(r) => {
-                if !seen.insert(*r) {
-                    return false;
+            let lost_at = |pg: Option<Ref>, m: i64| pg.and_then(|p| self.lost.get(&p)).is_some_and(|l| l.contains(&m));
+            match o {
+                Obj::Int(m) => lost_at(pg, *m),
+                Obj::Array(a) => a.iter().fold(false, |acc, x| self.walk(d, x, pg, depth + 1) | acc),
+                Obj::Dict(e) => {
+                    let pg = e.get(b"Pg").and_then(|p| p.as_ref()).or(pg);
+                    if e.name(b"Type") == Some(b"MCR") {
+                        return e.get(b"MCID").and_then(|m| m.as_f64()).is_some_and(|m| lost_at(pg, m as i64));
+                    }
+                    e.get(b"K").cloned().is_some_and(|k| self.walk(d, &k, pg, depth + 1))
                 }
-                let Some(mut e) = d.get_dict(*r) else { return false };
-                if e.name(b"Type") == Some(b"OBJR") {
-                    return false;
+                Obj::Ref(r) => {
+                    if !self.seen.insert(*r) {
+                        return false;
+                    }
+                    let Some(mut e) = d.get_dict(*r) else { return false };
+                    if e.name(b"Type") == Some(b"OBJR") {
+                        return false;
+                    }
+                    let pg2 = e.get(b"Pg").and_then(|p| p.as_ref()).or(pg);
+                    let inner = e.get(b"K").cloned().is_some_and(|k| self.walk(d, &k, pg2, depth + 1));
+                    if (inner || alt_holds(&e, self.terms)) && ALT.iter().any(|k| e.has(k)) {
+                        self.report.alt_texts_removed += strip_alt(&mut e);
+                        d.set(*r, Obj::Dict(e));
+                    }
+                    inner
                 }
-                let pg2 = e.get(b"Pg").and_then(|p| p.as_ref()).or(pg);
-                let inner = e.get(b"K").cloned().is_some_and(|k| walk(d, &k, pg2, lost, terms, seen, depth + 1, report));
-                if (inner || alt_holds(&e, terms)) && ALT.iter().any(|k| e.has(k)) {
-                    report.alt_texts_removed += strip_alt(&mut e);
-                    d.set(*r, Obj::Dict(e));
-                }
-                inner
+                _ => false,
             }
-            _ => false,
         }
     }
-    let mut seen = std::collections::HashSet::new();
     let root = d.resolve(&root);
     if let Some(k) = root.as_dict().and_then(|r| r.get(b"K").cloned()) {
-        walk(d, &k, None, lost, terms, &mut seen, 0, report);
+        Walk { lost, terms, seen: std::collections::HashSet::new(), report }.walk(d, &k, None, 0);
     }
 }
 
