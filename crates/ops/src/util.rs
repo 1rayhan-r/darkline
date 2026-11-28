@@ -13,7 +13,12 @@ impl Bytes {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
-        // SAFETY: read-only map; a file truncated underneath can fault, as with every
+        // A small file (up to 4 MiB) is read, as reader-core reads it: a map faults (SIGBUS) when
+        // another program truncates the file under it.
+        if file.metadata().is_ok_and(|m| m.len() <= 4 << 20) {
+            return Ok(Bytes::Owned(std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?));
+        }
+        // SAFETY: read-only map; a big file truncated underneath can fault, as with every
         // mmap-based reader (reader-core makes the same trade).
         #[allow(unsafe_code)]
         match unsafe { memmap2::Mmap::map(&file) } {
