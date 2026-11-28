@@ -73,6 +73,11 @@ pub(crate) fn decode(
         }
     };
 
+    // Patched: a height class can end before its first symbol, which makes no progress; past the
+    // end of the data that repeated until the height overflowed (34 s for 2400 bytes, found by
+    // fuzzing). More empty height classes than symbols is a broken dictionary.
+    let mut empty_height_classes: u32 = 0;
+
     while ctx.symbols_decoded_count < num_new_symbols {
         let height_class_delta =
             read_height_class_delta(&mut ctx)?.ok_or(SymbolError::UnexpectedOob)?;
@@ -133,6 +138,13 @@ pub(crate) fn decode(
             }
 
             ctx.symbols_decoded_count += 1;
+        }
+
+        if ctx.symbols_decoded_count == ctx.height_class_first_symbol {
+            empty_height_classes += 1;
+            if empty_height_classes > num_new_symbols {
+                bail!(SymbolError::UnexpectedOob);
+            }
         }
 
         if ctx.header.flags.use_huffman && !ctx.header.flags.use_refagg {
@@ -982,7 +994,6 @@ mod height_class_tests {
     // Past the end of its data the dictionary's height classes each ended before their first
     // symbol, and the next began: 34 s, until the height overflowed.
     #[test]
-    #[ignore = "fails on 0.4.0: still decoding after 10 s (34 s in release)"]
     fn height_classes_without_symbols() {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {

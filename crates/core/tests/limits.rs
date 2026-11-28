@@ -180,7 +180,6 @@ fn fuzz_07_differences_past_i64() {
 // Fuzzed on this branch: a JBIG2 mask whose symbol dictionary's height classes, past the end of
 // its data, each ended before their first symbol (38 s a decode in release).
 #[test]
-#[ignore = "fails on hayro-jbig2 0.4.0: still running after 30 s"]
 fn fuzz_11_jbig2_height_classes_without_symbols() {
     within(30, || exercise(regression("fuzz-11-jbig2-empty-height-classes.pdf")));
 }
