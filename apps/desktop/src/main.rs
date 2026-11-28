@@ -138,16 +138,10 @@ fn main() {
         chrome::kit(true);
         chrome::kit(false);
     });
-    // The GPU device and pipelines are made on a thread while AppKit starts.
+    // The GPU device is made on a thread while AppKit starts. Not the page pipelines: built
+    // beside AppKit's launch they put the window on screen ~10 ms later (src/gpu.rs).
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
-        // With GPU pages, the pipelines start building on the prewarmed device (macOS).
-        // Not headless: a headless run draws on a device of its own, so the build would happen
-        // twice (once here, once in its first frame), the shaders compiling twice side by side.
-        if gpu::enabled() && !rune::is_headless() {
-            rune::prewarm_gpu_with(gpu::prewarm);
-        } else {
-            rune::prewarm_gpu();
-        }
+        rune::prewarm_gpu();
     }
     // Open the document the first frame shows before Rune starts (not for headless runs).
     if !rune::is_headless() && std::env::var_os(brand::env_var("NO_BOOT")).is_none() {

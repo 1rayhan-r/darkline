@@ -272,12 +272,16 @@ pub fn sync(s: &mut App) -> bool {
     let Plan { mut jobs, show, tiles, vis } = match &s.gpu {
         // The grid draws small bitmaps, not a scene per page.
         Some(g) if !grid => {
-            // Scenes for what's on screen, then the pages next to it, then the hit pages ahead.
+            // Scenes for what's on screen, then the pages next to it, then the hit pages ahead. A
+            // window's first view is drawn by its CPU tiles alone: recording a map's scene beside
+            // them made both them and the window later (src/gpu.rs).
             let l = &tab.view.layout;
             let on = l.range(tab.view.scroll[1], tab.view.scroll[1] + vh);
-            g.want(&doc, on.clone().chain(near.clone().filter(|i| !on.contains(i))).chain(prefetch.iter().copied()), rs);
-            if let Some(o) = &other {
-                g.want_more(&o.doc, o.scenes.iter().copied(), o.rs);
+            if s.headless || s.sharp.is_some() || g.on_gpu() {
+                g.want(&doc, on.clone().chain(near.clone().filter(|i| !on.contains(i))).chain(prefetch.iter().copied()), rs);
+                if let Some(o) = &other {
+                    g.want_more(&o.doc, o.scenes.iter().copied(), o.rs);
+                }
             }
             if s.headless && !s.bench {
                 // A snapshot plans once: know which pages the GPU can't draw (no display list)
@@ -383,8 +387,10 @@ pub fn sync(s: &mut App) -> bool {
             w();
         }
     }
-    // Only on-screen tiles are uploaded, so only they can cover the first page.
+    // Only on-screen tiles are uploaded, so only they can cover the first page, or make the view
+    // sharp (those just past its edge wait until they scroll in).
     let top_tiles_up = tiles.iter().filter(|k| k.page as usize == vis.start && on_screen(k)).all(|k| s.tiles.contains_key(k));
+    let sharp_now = tiles.iter().any(&on_screen) && tiles.iter().filter(|k| on_screen(k)).all(|k| s.tiles.contains_key(k));
     // Old-zoom tiles stay under the new ones until a page's new tiles have all landed.
     let current_q = TileKey::quantize(rs);
     let incomplete: HashSet<u32> =
@@ -442,7 +448,7 @@ pub fn sync(s: &mut App) -> bool {
             eprintln!("trace: {:>7.1} ms scale changed to {:.0}%", crate::app::process_ms(), tab.view.layout.zoom * 100.0);
         }
     }
-    if s.sharp != Some(want) && !tiles.is_empty() && tiles.iter().all(|k| s.tiles.contains_key(k)) {
+    if s.sharp != Some(want) && sharp_now {
         s.sharp = Some(want);
         if s.trace {
             let ms = s.sharp_since.map_or(0.0, |(_, t)| t.elapsed().as_secs_f64() * 1000.0);

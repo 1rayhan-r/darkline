@@ -1,9 +1,18 @@
 //! GPU page drawing (cargo feature `gpu`; on unless `READER_GPU=0`).
 //!
 //! The GPU pipelines build on a worker from the first frame, through a pipeline cache saved in the
-//! cache folder (milliseconds when it's valid). If they're ready within `FIRST_WAIT` pages draw
-//! on the GPU from that frame; otherwise (first run, an update, an evicted shader cache) CPU tiles
-//! draw until they are, then pages switch to the GPU once and the cache is saved.
+//! cache folder (milliseconds when it's valid); building them during AppKit's launch instead put
+//! the window on screen ~10 ms later. A window's first view is drawn as the CPU path draws it:
+//! boot renders its CPU tiles, nothing waits, and its scenes are recorded once it is sharp. The
+//! first page drawn on the GPU in the first frame (with the pipelines built during launch) put
+//! the window on screen 10-20 ms later on every document and a scan's sharp page 100 ms later;
+//! recording a map's scene beside its CPU tiles made both them and the window later, and its
+//! tiles still came first. Once the pipelines are in, the GPU draws the scenes it has over the
+//! tiles, and the window settles on the GPU when every page on screen has one (tiles never give
+//! way to a preview), dropping what only the CPU drew for them. Headless,
+//! the first frame waits up to `FIRST_WAIT` for the pipelines (a snapshot until they are built)
+//! and draws on the GPU; when they aren't ready (first run, an update, an evicted OS shader cache)
+//! CPU tiles draw until they are.
 //!
 //! Pages with a display list are encoded once (`reader-render-gpu`) on background threads and
 //! drawn by the GPU inside Rune's frame, at whatever size they are shown: a pinch redraws them
@@ -47,67 +56,22 @@ mod imp {
         Some(crate::app::app_dirs()?.cache().join("gpu-pipelines.bin"))
     }
 
-    /// How long the first frame waits for the pipelines (from a valid cache they take 7-8 ms).
+    /// How long a headless run's first frame waits for the pipelines (from a valid cache they take
+    /// 5-8 ms).
     const FIRST_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 
-    /// The scale a page's scene records at for render scale `rs` (also used to record ahead).
+    /// The scale a page's scene records at for render scale `rs`.
     pub fn scene_scale(rs: f32) -> f32 {
         TileKey::quantize(rs.min(MAX_SCALE)) as f32 / 256.0
-    }
-
-    /// Build the scenes of `pages` ahead (at boot, before the window) and hand them to the UI's
-    /// scenes, so the first view already has their GPU slots.
-    pub fn prerecord(doc: &Document, pages: std::ops::Range<usize>, rs: f32) {
-        let (doc, scale) = (doc.clone(), scene_scale(rs));
-        let _ = std::thread::Builder::new().name("gpu-prerecord".into()).spawn(move || {
-            reader_core::memtag::set(reader_core::memtag::Tag::Record);
-            for page in pages {
-                let size = doc.page_size(page).map(|s| (s.w, s.h)).unwrap_or((1.0, 1.0));
-                if let Some(list) = doc.display_list(page, scale, ListOptions::default()) {
-                    deliver(doc.id(), page, scale, Arc::new(PageScene::from_list(&list, page, size)));
-                }
-            }
-        });
-    }
-
-    /// Scenes built before the UI's `Scenes` existed, and the store once it does.
-    struct Early {
-        /// (document, page, scale, scene) built before the store existed.
-        scenes: Vec<(u64, usize, f32, Arc<PageScene>)>,
-        store: Option<std::sync::Weak<(Mutex<State>, Condvar)>>,
-        landed: Option<Arc<AtomicBool>>,
-    }
-
-    static EARLY: Mutex<Early> = Mutex::new(Early { scenes: Vec::new(), store: None, landed: None });
-
-    fn deliver(doc: u64, page: usize, scale: f32, scene: Arc<PageScene>) {
-        let mut early = EARLY.lock().unwrap();
-        match early.store.as_ref().and_then(|w| w.upgrade()) {
-            Some(shared) => {
-                let waker = {
-                    let mut st = shared.0.lock().unwrap();
-                    let e = st.map.entry((doc, page)).or_default();
-                    if e.scene.is_none() {
-                        e.scene = Some(scene);
-                        e.wanted = scale;
-                    }
-                    st.waker.clone()
-                };
-                if let Some(l) = &early.landed {
-                    l.store(true, Ordering::Release);
-                }
-                if let Some(w) = waker {
-                    w();
-                }
-            }
-            None => early.scenes.push((doc, page, scale, scene)),
-        }
     }
 
     /// Whether pages draw on the GPU yet.
     const UNDECIDED: u8 = 0;
     const CPU_FOR_NOW: u8 = 1;
     const READY: u8 = 2;
+    /// A window's renderer is in: the GPU draws the scenes it has over CPU tiles, which go on
+    /// being made, until every page on screen has one (`Compositor::render`).
+    const RACING: u8 = 3;
 
     #[derive(Clone, Default)]
     struct Entry {
@@ -145,8 +109,9 @@ mod imp {
         shared: Arc<(Mutex<State>, Condvar)>,
         landed: Arc<AtomicBool>,
         trace: bool,
-        /// `UNDECIDED` until the first frame (no CPU tiles yet, previews only), then `READY`, or
-        /// `CPU_FOR_NOW` while the pipelines still compile.
+        /// Headless, `UNDECIDED` until the first frame (no CPU tiles yet, previews only), then
+        /// `READY`, or `CPU_FOR_NOW` while the pipelines still compile. A window starts at
+        /// `CPU_FOR_NOW`, then `RACING` once the pipelines are in, then `READY`.
         ready: std::sync::atomic::AtomicU8,
     }
 
@@ -165,17 +130,19 @@ mod imp {
                     .spawn(move || worker(shared, landed, trace))
                     .expect("spawn gpu scene worker");
             }
-            {
-                // Take the scenes boot built, and receive the rest as they finish.
-                let mut early = EARLY.lock().unwrap();
-                let mut st = shared.0.lock().unwrap();
-                for (doc, page, scale, scene) in early.scenes.drain(..) {
-                    st.map.insert((doc, page), Entry { scene: Some(scene), wanted: scale, ..Default::default() });
-                }
-                early.store = Some(Arc::downgrade(&shared));
-                early.landed = Some(landed.clone());
-            }
-            Some(Self { shared, landed, trace, ready: std::sync::atomic::AtomicU8::new(UNDECIDED) })
+            let ready = if rune::is_headless() { UNDECIDED } else { CPU_FOR_NOW };
+            Some(Self { shared, landed, trace, ready: std::sync::atomic::AtomicU8::new(ready) })
+        }
+
+        /// Pages draw on the GPU (a window has settled on it).
+        pub fn on_gpu(&self) -> bool {
+            self.ready.load(Ordering::Acquire) == READY
+        }
+
+        /// Every page of `pages` has its scene (or is one the CPU draws).
+        fn has_all(&self, doc: u64, pages: std::ops::Range<usize>) -> bool {
+            let st = self.shared.0.lock().unwrap();
+            st.failed.contains(&doc) || pages.into_iter().all(|p| st.map.get(&(doc, p)).is_some_and(|e| e.cpu_only || e.scene.is_some()))
         }
 
         fn set_ready(&self, state: u8) {
@@ -313,7 +280,7 @@ mod imp {
         /// Whether the GPU draws this page (or will once its scene lands): the CPU skips its
         /// sharp tiles.
         pub fn draws(&self, doc: u64, page: usize) -> bool {
-            if FAILED.load(Ordering::Relaxed) || self.ready.load(Ordering::Acquire) == CPU_FOR_NOW {
+            if FAILED.load(Ordering::Relaxed) || matches!(self.ready.load(Ordering::Acquire), CPU_FOR_NOW | RACING) {
                 return false;
             }
             let st = self.shared.0.lock().unwrap();
@@ -454,33 +421,21 @@ mod imp {
         losses: u32,
         /// The renderer building on a worker.
         pending: Option<Compiling>,
+        /// A window's renderer is in: pages settle on the GPU once those on screen have scenes.
+        settle: bool,
     }
 
     /// The renderer and presenter a background thread is compiling.
     type Compiling = std::sync::mpsc::Receiver<reader_core::Result<(Renderer, Presenter)>>;
-
-    /// The pipeline build started on Rune's prewarmed device before the first frame, with the key
-    /// of that device.
-    static PREWARMED: Mutex<Option<(rune::compose::DeviceKey, Compiling)>> = Mutex::new(None);
-
-    /// Start the pipeline build as soon as Rune's prewarmed device exists (`rune::prewarm_gpu_with`,
-    /// ~14 ms after start on macOS), so the first frame finds it done.
-    pub fn prewarm(handle: rune::compose::GpuHandle) {
-        let trace = std::env::var_os(brand::env_var("TRACE")).is_some();
-        let key = handle.key();
-        if trace {
-            eprintln!("trace: {:>7.1} ms gpu: pipeline build starts on the prewarmed device {key:?}", crate::app::process_ms());
-        }
-        *PREWARMED.lock().unwrap() = Some((key, build(handle, trace)));
-    }
 
     pub fn compositor(trace: bool) -> Compositor {
         Compositor { trace, ..Default::default() }
     }
 
     /// Build the renderer on a worker through Rune's device handle and the saved pipeline cache;
-    /// save the cache again when it didn't hold the pipelines.
-    fn build(handle: rune::compose::GpuHandle, trace: bool) -> Compiling {
+    /// save the cache again when it didn't hold the pipelines. `wake` asks for the frame that
+    /// switches pages to them.
+    fn build(handle: rune::compose::GpuHandle, trace: bool, wake: Option<Waker>) -> Compiling {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .name("gpu-pipelines".into())
@@ -500,6 +455,9 @@ mod imp {
                     eprintln!("trace: {:>7.1} ms gpu: pipelines built in {ms:.0} ms ({} cache)", crate::app::process_ms(), if bytes.is_some() { "saved" } else { "no" });
                 }
                 let _ = tx.send(built);
+                if let Some(w) = wake {
+                    w();
+                }
                 // A cache that didn't hold them (none, stale, foreign): save what was compiled.
                 if ok
                     && (bytes.is_none() || ms > 50.0)
@@ -526,7 +484,12 @@ mod imp {
                     tracing::info!("pages drawn on the GPU: {}", gpu.adapter);
                     self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false });
                     if let Some(s) = scenes {
-                        s.set_ready(READY);
+                        if s.ready.load(Ordering::Acquire) != READY && !rune::is_headless() {
+                            self.settle = true;
+                            s.set_ready(RACING);
+                        } else {
+                            s.set_ready(READY);
+                        }
                     }
                 }
                 Err(e) => {
@@ -543,29 +506,29 @@ mod imp {
     impl rune::Compositor<App> for Compositor {
         fn render(&mut self, f: &mut rune::Frame<'_, App>) {
             let gpu = || Gpu { device: f.device.clone(), queue: f.queue.clone(), adapter: f.adapter().map(|a| a.get_info().name).unwrap_or_default() };
-            if self.key != Some(f.device_key()) && !FAILED.load(Ordering::Relaxed) {
+            // No renderer until a document is open: an empty window draws no pages (~5 MB).
+            if self.key != Some(f.device_key()) && !FAILED.load(Ordering::Relaxed) && f.rt.state.tabs.iter().any(|t| t.doc.is_some()) {
                 self.key = Some(f.device_key());
                 self.eng = None;
-                // The build started on the prewarmed device, if this frame draws on that device;
-                // else (another device, or the handle was lost) one on this frame's device.
-                let prewarmed = PREWARMED.lock().unwrap().take();
-                if self.trace {
-                    eprintln!("trace: {:>7.1} ms gpu: first frame on device {:?}; prewarmed build: {:?}", crate::app::process_ms(), f.device_key(), prewarmed.as_ref().map(|(k, _)| *k));
-                }
-                let early = prewarmed.filter(|(key, _)| *key == f.device_key()).map(|(_, rx)| rx);
                 let trace = self.trace;
                 let start = |f: &rune::Frame<'_, App>| {
                     if trace {
                         eprintln!("trace: {:>7.1} ms gpu: pipeline build starts in the frame", crate::app::process_ms());
                     }
-                    f.gpu_handle().map(|h| build(h, trace))
+                    f.gpu_handle().map(|h| build(h, trace, f.rt.state.waker.clone()))
                 };
-                let mut rx = early.or_else(|| start(f));
-                // A valid cache builds them in milliseconds: draw this frame on the GPU. A snapshot
-                // takes this one frame and planned it for GPU pages, so it waits for the build
-                // (a first launch compiles the shaders: blank pages otherwise).
-                let snapshot = f.rt.state.headless && !f.rt.state.bench;
-                let wait = if snapshot { std::time::Duration::from_secs(30) } else { FIRST_WAIT };
+                let mut rx = start(f);
+                // A window doesn't wait: its first pages come from whichever path has them first
+                // (`Scenes::ready`). Headless, a valid cache builds them in milliseconds: draw this
+                // frame on the GPU. A snapshot takes this one frame and planned it for GPU pages,
+                // so it waits for the build (a first launch compiles the shaders: blank pages
+                // otherwise).
+                let (window, snapshot) = (!f.rt.state.headless, f.rt.state.headless && !f.rt.state.bench);
+                let wait = match (window, snapshot) {
+                    (true, _) => std::time::Duration::ZERO,
+                    (false, false) => FIRST_WAIT,
+                    (false, true) => std::time::Duration::from_secs(30),
+                };
                 let mut first = rx.as_ref().map(|rx| rx.recv_timeout(wait));
                 if matches!(first, Some(Err(std::sync::mpsc::RecvTimeoutError::Disconnected))) {
                     rx = start(f);
@@ -576,10 +539,12 @@ mod imp {
                         match first {
                             Ok(built) => self.install(gpu(), built, f.rt.state.gpu.as_ref()),
                             Err(_) => {
-                                if self.trace {
+                                if self.trace && !window {
                                     eprintln!("trace: {:>7.1} ms gpu: pipelines not ready; CPU tiles until they are", crate::app::process_ms());
                                 }
-                                if let Some(s) = &f.rt.state.gpu {
+                                if let Some(s) = &f.rt.state.gpu
+                                    && !window
+                                {
                                     s.set_ready(CPU_FOR_NOW);
                                 }
                                 self.pending = Some(rx);
@@ -594,10 +559,34 @@ mod imp {
                 && let Ok(built) = rx.try_recv()
             {
                 if self.trace {
-                    eprintln!("trace: {:>7.1} ms gpu: pages switch to the GPU", crate::app::process_ms());
+                    eprintln!("trace: {:>7.1} ms gpu: pipelines in", crate::app::process_ms());
                 }
                 self.pending = None;
                 self.install(gpu(), built, f.rt.state.gpu.as_ref());
+            }
+            // A window settles on the GPU once each page on screen has its scene, so its CPU tiles
+            // never give way to a preview; the grid draws no scenes.
+            if self.settle
+                && let Some(s) = &f.rt.state.gpu
+            {
+                let app = &f.rt.state;
+                let on = app.tab().filter(|t| !t.view.layout.arrange.grid()).and_then(|t| {
+                    let y = t.view.scroll[1];
+                    t.doc.as_ref().map(|d| (d.id(), t.view.layout.range(y, y + app.viewport[1])))
+                });
+                if on.as_ref().is_none_or(|(doc, pages)| s.has_all(*doc, pages.clone())) {
+                    if self.trace {
+                        eprintln!("trace: {:>7.1} ms gpu: pages on screen have their scenes; the GPU draws them", crate::app::process_ms());
+                    }
+                    self.settle = false;
+                    s.set_ready(READY);
+                    // What only the CPU drew for them: their sharp tiles and the lists recorded
+                    // for those (a scan's page holds its image in each, ~30 MB).
+                    if let (Some((id, pages)), Some(doc)) = (on, app.tab().and_then(|t| t.doc.as_ref())) {
+                        app.renderer.forget_tiles(id, pages.clone());
+                        doc.forget_tile_lists(pages);
+                    }
+                }
             }
             let Some(eng) = self.eng.as_mut() else {
                 f.draw_ui();
@@ -781,10 +770,6 @@ mod imp {
         }
         pub fn wait_idle(&self, _timeout: std::time::Duration) {}
     }
-
-    pub fn prerecord(_doc: &Document, _pages: std::ops::Range<usize>, _rs: f32) {}
-
-    pub fn prewarm(_handle: rune::compose::GpuHandle) {}
 
     pub fn effect(_doc: u64, _page: usize) -> El {
         rune::el()

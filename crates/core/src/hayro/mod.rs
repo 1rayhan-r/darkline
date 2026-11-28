@@ -238,6 +238,10 @@ impl Backend for HayroBackend {
         }
         raster::page_list(self, page, scale, opts).map(|list| crate::display::PageList { list, scale })
     }
+
+    fn forget_tile_lists(&self, pages: std::ops::Range<usize>) {
+        raster::forget_tile_lists(self.id, pages);
+    }
 }
 
 impl Rasterizer for HayroBackend {

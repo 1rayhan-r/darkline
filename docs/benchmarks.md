@@ -88,6 +88,11 @@ within that band.
 **Not a regression:** with ten tabs on the GPU path, one rep in two sometimes keeps the CPU busy for
 ~23 s instead of settling in 0.9 s (24.0 s in the previous run, 22.9 s in the perf rerun, not in the
 release run; never on the CPU path; no daemon above 4% in those reps). It predates this build.
+*Explained (gpu-regress, M4):* Vision preparing its text-recognition models on its first use after
+the machine has been idle (12.6-24.7 s, mostly waiting on the ANE compiler; the scan tab asks for
+OCR at once), on either renderer: with the CPU path launched first, the CPU rep was the slow one.
+The GPU reps run first, so they always took it. The readers suite now warms Vision up with one
+launch on the scan right before each ten-tab rep (`warm_vision`).
 
 **Where we win and lose against the other readers (this run):**
 

@@ -313,6 +313,36 @@ The GPU draws pages by default (`reader-render-gpu`, vello on Rune's native Meta
 against this CPU path (fidelity, zoom frame times, time to sharp, memory) are in `docs/gpu.md`.
 The CPU numbers above don't change: the GPU path is off by default.
 
+**Startup on the GPU path** (2026-11-28, macbook-m4, quiet, under the bench lock; `--suite startup`,
+perf builds, n=10, fresh app folders): window on screen / first page / first sharp page, process
+age, ms. All three builds carry the view-sharp mark fix (it waited for tiles just past the
+view's edge, which are never uploaded, so it never fired on either path).
+
+| | 760d2aa | main 776076d | now |
+|---|---|---|---|
+| paper | 102 | 110 | 105 |
+| PostgreSQL manual | 99 | 110 | 100 |
+| Arm manual | 100 | 112 | 99 |
+| US Code title 42 | 101 | 109 | 103 |
+| scan | 104 | 125 | 105 |
+| CAD set | 101 | 122 | 100 |
+| Codex Gigas | 105 / 105 / 105 | 121 / 121 / 217 | 104 / 104 / 104 |
+| NPS Yosemite map | 97 / 141 (preview) / - | 116 / 116 / 142 | 101 / 157 / 157 |
+| USGS map | 96 / 147 (preview) / - | 128 / 128 / 128 | 101 / 153 / 153 |
+
+One number where all three coincide. The CPU path is level on every row (93-105 ms; maps' first
+sharp page 147-153). `main` built the GPU pipelines during AppKit's launch (~10 ms of window
+creation) and drew the first page on the GPU in the first frame (a scan's sharp page 100 ms
+later). Now a window's first view is drawn as the CPU path draws it and its pages settle on the
+GPU once their scenes are in (`src/gpu.rs`). 760d2aa had no mark for a map's sharp view: it
+handed the page to the GPU before its tiles landed, showing the preview meanwhile. Maps' windows
+are 4-5 ms behind the CPU path (the pipeline build beside the first frame).
+
+Memory, same runs: an empty window 62.1 / 69.2 / 63.0 MB (no renderer until a document is open;
+CPU path 59.7 / 63.0 / 63.1, the rest is UI); Codex Gigas at the end of its window 692 / 1,030 /
+894 MB (CPU path 573 / 847 / 851: the scan side's +278 MB and its 1.9 -> 2.3 s settling are on
+both paths), its CPU tiles and their lists dropped once the GPU draws the page.
+
 ## Next
 
 - Heavy-page zoom: replay the previous scale's list immediately as a sharp placeholder

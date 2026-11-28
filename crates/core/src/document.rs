@@ -280,6 +280,12 @@ impl Document {
         self.inner.backend.display_list(page, scale, opts)
     }
 
+    /// Forget the display lists CPU tiles recorded for `pages`, once another rasteriser draws
+    /// them (the app's GPU pages); recorded again if tiles are asked for.
+    pub fn forget_tile_lists(&self, pages: std::ops::Range<usize>) {
+        self.inner.backend.forget_tile_lists(pages);
+    }
+
     fn build(&self, page: usize) -> Result<(TextPage, PageAnalysis)> {
         let size = self.page_size(page)?;
         let content = self.inner.backend.content(page)?;
