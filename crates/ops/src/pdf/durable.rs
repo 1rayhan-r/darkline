@@ -71,7 +71,17 @@ pub fn sweep(dest: &Path) {
 /// redirect the change. A `dest` that is a symlink is replaced by the file (as `rename` does),
 /// which keeps its own 0600 rather than take the link target's permissions; a new `dest` gets
 /// what a file created there would (0666 less the umask).
+///
+/// On Windows a file `dest` is replaced with `ReplaceFileW`, which keeps its ACL, attributes and
+/// alternate streams (its Zone identifier, the Mark of the Web), as Office's saves do; if that
+/// refuses, the steps below.
 pub fn replace(tmp: &Path, dest: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    if std::fs::symlink_metadata(dest).is_ok_and(|m| m.is_file()) && open_nofollow(tmp).is_ok() && windows::replace_file(tmp, dest).is_ok() {
+        // Flushed as a rename with write-through is (best effort: a read-only file can't be).
+        let _ = std::fs::OpenOptions::new().write(true).open(dest).and_then(|f| f.sync_all());
+        return Ok(());
+    }
     let f = open_nofollow(tmp)?;
     match std::fs::symlink_metadata(dest) {
         Ok(m) if m.is_file() => {
@@ -86,7 +96,7 @@ pub fn replace(tmp: &Path, dest: &Path) -> io::Result<()> {
         Err(e) => return Err(e),
     }
     drop(f);
-    std::fs::rename(tmp, dest)?;
+    rename(tmp, dest)?;
     sync_dir(dest)
 }
 
@@ -127,6 +137,46 @@ fn set_default_mode(_: &File) -> io::Result<()> {
     Ok(())
 }
 
+/// `std::fs::rename`; on Windows with write-through, so the rename is on disk when it returns
+/// (Windows' counterpart of syncing the folder).
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    return windows::move_file(from, to);
+    #[cfg(not(windows))]
+    std::fs::rename(from, to)
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows {
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW, REPLACEFILE_IGNORE_ACL_ERRORS, REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW,
+    };
+
+    fn wide(p: &Path) -> Vec<u16> {
+        p.as_os_str().encode_wide().chain(Some(0)).collect()
+    }
+
+    pub fn replace_file(tmp: &Path, dest: &Path) -> io::Result<()> {
+        let (t, d) = (wide(tmp), wide(dest));
+        // SAFETY: NUL-terminated wide paths that outlive the call; no backup file, no reserved arguments.
+        let ok = unsafe {
+            ReplaceFileW(d.as_ptr(), t.as_ptr(), std::ptr::null(), REPLACEFILE_IGNORE_MERGE_ERRORS | REPLACEFILE_IGNORE_ACL_ERRORS, std::ptr::null(), std::ptr::null())
+        };
+        if ok != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+
+    pub fn move_file(from: &Path, to: &Path) -> io::Result<()> {
+        let (f, t) = (wide(from), wide(to));
+        // SAFETY: NUL-terminated wide paths that outlive the call.
+        let ok = unsafe { MoveFileExW(f.as_ptr(), t.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) };
+        if ok != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+}
+
 /// Sync the folder `path` is in, so a file made or renamed there stays after a power cut.
 /// (`File::sync_all` is `F_FULLFSYNC` on macOS, so the drive's cache is flushed too.)
 pub fn sync_dir(path: &Path) -> io::Result<()> {
@@ -156,7 +206,7 @@ pub fn write(dest: &Path, bytes: &[u8]) -> io::Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
-        std::fs::rename(&tmp, dest)?;
+        rename(&tmp, dest)?;
         sync_dir(dest)
     })();
     if r.is_err() {
@@ -232,6 +282,9 @@ mod tests {
             std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o640)).unwrap();
         }
         let tagged = set_xattr(&dest, "user.reader.test", b"tag");
+        // A downloaded file's Mark of the Web, an NTFS alternate data stream.
+        #[cfg(windows)]
+        let zone = std::fs::write(dir.join("a.pdf:Zone.Identifier"), b"[ZoneTransfer]\r\nZoneId=3\r\n").is_ok();
         let tmp = temp_beside(&dest, "t");
         std::fs::write(&tmp, b"new").unwrap();
         replace(&tmp, &dest).unwrap();
@@ -244,6 +297,10 @@ mod tests {
         }
         if tagged {
             assert_eq!(get_xattr(&dest, "user.reader.test").as_deref(), Some(b"tag".as_slice()));
+        }
+        #[cfg(windows)]
+        if zone {
+            assert_eq!(std::fs::read(dir.join("a.pdf:Zone.Identifier")).ok().as_deref(), Some(b"[ZoneTransfer]\r\nZoneId=3\r\n".as_slice()), "the Mark of the Web stays");
         }
         write(&dir.join("b"), b"atomic").unwrap();
         assert_eq!(std::fs::read(dir.join("b")).unwrap(), b"atomic");
