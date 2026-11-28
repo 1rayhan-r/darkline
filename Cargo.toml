@@ -41,6 +41,8 @@ hayro-syntax = { path = "vendor/hayro-syntax" }
 hayro-interpret = { path = "vendor/hayro-interpret" }
 # A Unicode CMap's codes read as their characters (vendor/README.md).
 hayro-font = { path = "vendor/hayro-font" }
+# A CMap's codespace ranges exposed (vendor/README.md).
+hayro-cmap = { path = "vendor/hayro-cmap" }
 # GPU buffers sized per frame, with the GPU's use read back (vendor/README.md); used only by
 # the optional reader-render-gpu.
 vello = { path = "vendor/vello" }
