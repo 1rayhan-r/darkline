@@ -344,3 +344,16 @@ fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
     let row = &bm.data[(99 * 100 * 4) as usize..];
     assert!(row.as_chunks::<4>().0.iter().filter(|p| p[0] < 128).count() > 90, "the mask's row isn't painted");
 }
+
+// An A0 page at 600 dpi (19867 x 28084, 558 M pixels) is past what one render draws; printing
+// it at the largest scale that fits draws it, a little less sharp, instead of nothing.
+#[test]
+fn a_page_too_large_for_one_render_draws_at_the_scale_that_fits() {
+    let doc = open(pdf("[0 0 2384 3370]", b"0 g 100 100 200 200 re f", None));
+    let (size, asked) = (doc.page_size(0).unwrap(), 600.0 / 72.0);
+    assert!(doc.render(&RenderRequest::page(0, asked), &CancelToken::new()).is_err());
+    let scale = RenderRequest::fitting_scale(size, asked);
+    let (w, h) = RenderRequest::full_pixels(size, scale);
+    assert!(scale < asked && scale > asked * 0.65 && u64::from(w) * u64::from(h) <= 1 << 28, "{scale}: {w} x {h}");
+    assert_eq!(RenderRequest::fitting_scale(size, 2.0), 2.0);
+}
