@@ -38,6 +38,9 @@ pub(crate) struct Type0Font {
     /// Whether the `to_unicode` map is a UCS2 `CMap` (CID-indexed) rather than
     /// a `ToUnicode` `CMap` (code-indexed).
     to_unicode_is_cid_indexed: bool,
+    /// The encoding is a Unicode CMap (`UniJIS-UCS2-H`, `UniGB-UTF16-H`, ...): each code is its
+    /// character, in UCS-2 or UTF-16.
+    unicode_encoding: bool,
 }
 
 impl Type0Font {
@@ -46,6 +49,9 @@ impl Type0Font {
         let cmap = read_encoding(&dict.get::<Object<'_>>(ENCODING)?, cmap_resolver)?;
 
         let horizontal = cmap.metadata().writing_mode != Some(WritingMode::Vertical);
+        let unicode_encoding = cmap.metadata().name.as_deref().is_some_and(|n| {
+            n.starts_with(b"Uni") && (n.windows(4).any(|w| w == b"UCS2") || n.windows(5).any(|w| w == b"UTF16"))
+        });
 
         let descendant_font = dict
             .get::<Array<'_>>(DESCENDANT_FONTS)?
@@ -136,10 +142,20 @@ impl Type0Font {
             font_flags,
             fallback,
             to_unicode_is_cid_indexed,
+            unicode_encoding,
         })
+
     }
 
     pub(crate) fn map_code(&self, code: u32) -> GlyphId {
+        // A Unicode encoding's code is its character: the substitute's glyph for it, even for a
+        // character the collection has no CID for.
+        if self.fallback
+            && let Some(glyph) = self.code_char(code).and_then(|c| self.char_glyph(c))
+        {
+            return glyph;
+        }
+
         let Some(cid) = self.code_to_cid(code) else {
             return GlyphId::NOTDEF;
         };
@@ -208,12 +224,32 @@ impl Type0Font {
                 BfString::String(_) => None,
             })?;
 
+        self.char_glyph(character)
+    }
+
+    /// The glyph for a character: through the font's cmap, or its glyph names via the AGL.
+    fn char_glyph(&self, character: char) -> Option<GlyphId> {
         match self.program.kind() {
             ProgramKind::Sfnt => self.program.cmap_glyph(character),
-            // Map the character to a glyph name via the AGL, and then look it up.
             ProgramKind::Cff | ProgramKind::Type1 => glyph_names::get_reverse(character)
                 .and_then(|name| self.program.glyph_by_name(name)),
         }
+    }
+
+    /// The character a code stands for in a Unicode encoding: UCS-2, or UTF-16 with a
+    /// surrogate pair in a four-byte code.
+    fn code_char(&self, code: u32) -> Option<char> {
+        if !self.unicode_encoding {
+            return None;
+        }
+        if code > 0xFFFF {
+            let (high, low) = (code >> 16, code & 0xFFFF);
+            if !(0xD800..0xDC00).contains(&high) || !(0xDC00..0xE000).contains(&low) {
+                return None;
+            }
+            return char::from_u32(0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00));
+        }
+        char::from_u32(code)
     }
 
     fn code_to_cid(&self, code: u32) -> Option<u32> {
@@ -344,6 +380,16 @@ impl Type0Font {
     }
 
     pub(crate) fn char_code_to_unicode(&self, code: u32) -> Option<BfString> {
+        // The document's own ToUnicode map comes first; without it, a Unicode encoding's code
+        // is its character.
+        if !self.to_unicode_is_cid_indexed
+            && let Some(to_unicode) = &self.to_unicode
+        {
+            return to_unicode.lookup_bf_string(code);
+        }
+        if let Some(c) = self.code_char(code) {
+            return Some(BfString::Char(c));
+        }
         if let Some(to_unicode) = &self.to_unicode {
             let key = if self.to_unicode_is_cid_indexed {
                 self.code_to_cid(code).unwrap_or(0)

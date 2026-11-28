@@ -907,4 +907,24 @@ mod cid_tests {
         assert_eq!(font.read_code(&bytes, 0), (0x505e, 2));
         assert_eq!(font.read_code(&bytes, 2), (0x3092, 2));
     }
+
+    #[test]
+    fn a_unicode_encodings_codes_are_their_characters() {
+        for (name, unicode) in [("UniJIS-UCS2-H", true), ("Custom-H", false)] {
+            let pdf = Pdf::new(japan1(name)).unwrap();
+            let dict: Dict<'_> = pdf.xref().get(ObjectIdentifier::new(1, 0)).unwrap();
+            let (fonts, cmaps) = resolvers();
+            let font = FontCache::new().font(&dict, &fonts, &cmaps).unwrap();
+            let text = |code: u32| match font.glyph(font.map_code(code), code) {
+                crate::FontGlyph::Outline(g) => g.as_unicode(),
+                _ => None,
+            };
+            // U+505E has no CID (no UCS2 entry either), U+3092 has one.
+            let expected = unicode.then_some(hayro_cmap::BfString::Char('偞'));
+            assert_eq!(text(0x505e), expected, "{name}");
+            if unicode {
+                assert_eq!(text(0x3092), Some(hayro_cmap::BfString::Char('を')));
+            }
+        }
+    }
 }

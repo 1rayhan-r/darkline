@@ -89,6 +89,11 @@ whether it's ready to propose upstream:
   has no CID for (pdf.js `perf_text_cjk_nonembedded.pdf`) lost the rest of its line. Codes that map
   read as before. Needs `hayro-cmap`'s `codespace_ranges` (#1771). *Ours (upstream reads codes the
   same way), upstream-ready.*
+- **A Unicode CMap's codes are their characters** (`cid.rs`, `code_char`): with `UniJIS-UCS2-H`,
+  `UniGB-UTF16-H` and the like, a code is its character in UCS-2 or UTF-16, so a substitute for a
+  non-embedded font draws its glyph for it, and it's the text when the document has no ToUnicode
+  map, also for the characters the collection has no CID or UCS2 entry for (which drew and
+  extracted as nothing), as pdf.js and PDFium read them. *Ours, upstream-ready.*
 
 ## hayro-cmap 0.1.1
 
