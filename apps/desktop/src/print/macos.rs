@@ -478,6 +478,7 @@ impl PrintView {
         drop(st);
         super::trace(&format!("print hand-off decided in {:.1} ms: {why}", t0.elapsed().as_secs_f64() * 1000.0));
         let _ = std::thread::Builder::new().name("print-handoff".into()).spawn(move || {
+            reader_core::memtag::set(reader_core::memtag::Tag::Edit);
             let t = Instant::now();
             let r = submit(plan, &doc, to_file, printer, s2, f2);
             match r {

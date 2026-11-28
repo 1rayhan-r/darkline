@@ -2,6 +2,10 @@
 // A Windows GUI program, so opening the app shows no console window (the CLI is the console one).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(feature = "alloc-stats")]
+#[global_allocator]
+static COUNTING: reader_core::memtag::Counting = reader_core::memtag::Counting;
+
 mod app;
 mod arrange;
 mod boot;
@@ -95,6 +99,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn main() {
+    reader_core::memtag::set(reader_core::memtag::Tag::Ui);
     launch::start();
     // First, so a panic anywhere after it is in the log (docs/logging.md).
     logs::init();

@@ -13,6 +13,9 @@ path = "src/main.rs"
 default = ["gpu"]
 # The optional GPU page renderer, switched on at run time (`READER_GPU=1`, see src/gpu.rs).
 gpu = ["dep:reader-render-gpu"]
+# Count allocations by what they're for (reader_core::memtag), printed with READER_TRACE. For
+# measuring only: every allocation carries a small header.
+alloc-stats = []
 
 [dependencies]
 reader-core = { path = "../../crates/core", features = ["ocr"] }

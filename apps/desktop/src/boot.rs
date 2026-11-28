@@ -120,7 +120,10 @@ pub fn start(session_on: bool) {
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders
 /// when `prerender` says how it will be shown), then its outline.
 pub fn open(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f32; 2], f32)>, renderer: Arc<PageRenderer>, tx: Sender<Opened>) {
-    std::thread::Builder::new().name("open".into()).spawn(move || open_now(id, path, prerender, renderer, tx)).expect("spawn open");
+    std::thread::Builder::new().name("open".into()).spawn(move || {
+        reader_core::memtag::set(reader_core::memtag::Tag::Open);
+        open_now(id, path, prerender, renderer, tx)
+    }).expect("spawn open");
 }
 
 pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f32; 2], f32)>, renderer: Arc<PageRenderer>, tx: Sender<Opened>) {

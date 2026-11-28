@@ -326,6 +326,7 @@ impl Drop for PageRenderer {
 }
 
 fn worker(shared: Arc<Shared>) {
+    crate::memtag::set(crate::memtag::Tag::Render);
     loop {
         let (job, cancel) = {
             let mut s = shared.state.lock().unwrap();
