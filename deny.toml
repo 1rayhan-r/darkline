@@ -1,0 +1,9 @@
+# cargo deny, for advisories only (scripts/deny.sh): a known vulnerability or a yanked crate in
+# Cargo.lock fails; an unmaintained crate fails only when the workspace depends on it directly
+# (the transitive ones, such as zbus 5's zvariant, wait on the crates that pull them in).
+# Licences aren't checked.
+
+[advisories]
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []

@@ -5,8 +5,10 @@
 # (.github/release/sign-checksums.sh, render-install.sh), which needs OpenSSL 3: OPENSSL_BIN names
 # its directory, else Homebrew's openssl@3, else the openssl on PATH. Then, from file:// URLs:
 #   1. the system's tools, a good signature: installs, and says it verified the signature;
-#   2. the system's tools, a changed signature: refuses;
-#   3. no tool that can check a signature: refuses, unless READER_ALLOW_UNVERIFIED=1.
+#   2. the system's tools, SHA256SUMS changed after it was signed: refuses;
+#   3. no openssl but ssh-keygen (as on a stock Mac): verifies with ssh-keygen, refuses a changed one;
+#   4. no tool that can check a signature: refuses, unless READER_ALLOW_UNVERIFIED=1 or
+#      --allow-unverified.
 # Nothing outside a temporary directory is touched.
 #   scripts/install-check.sh
 set -eu
@@ -48,11 +50,13 @@ mv "$T/sums" "$rel/SHA256SUMS"
 PATH="$signing_path" RELEASE_SIGNING_KEY=$(cat "$T/key.pem") bash "$tree/.github/release/sign-checksums.sh" "$rel" >/dev/null
 GITHUB_REPOSITORY=example/example bash "$tree/.github/release/render-install.sh" "$T/install.sh"
 
-# A PATH with every system tool except the ones that check signatures.
-mkdir "$T/nocheck"
+# PATHs with every system tool but the ones that check signatures, and but openssl (ssh-keygen
+# then checks, as on a stock Mac).
+mkdir "$T/nocheck" "$T/nossl"
 for f in /usr/bin/* /bin/*; do
   b=${f##*/}
   case "$b" in openssl | ssh-keygen | minisign) ;; *) [ -e "$T/nocheck/$b" ] || ln -s "$f" "$T/nocheck/$b" ;; esac
+  case "$b" in openssl) ;; *) [ -e "$T/nossl/$b" ] || ln -s "$f" "$T/nossl/$b" ;; esac
 done
 
 fails=0
@@ -72,14 +76,25 @@ run "$STOCK" "$rel" && rc=0 || rc=$?
 check "the system's tools install a signed release and verify it" '[ $rc = 0 ] && grep -qi "verified the release" "$T/out" && ! grep -qi "not verified" "$T/out"'
 
 cp -R "$rel" "$T/bad"
-for f in "$T"/bad/SHA256SUMS.sig*; do printf 'x' | dd of="$f" bs=1 seek=40 conv=notrunc 2>/dev/null; done
+# What an attacker with the release files would change: SHA256SUMS, after it was signed.
+echo "0000000000000000000000000000000000000000000000000000000000000000  extra" >> "$T/bad/SHA256SUMS"
 run "$STOCK" "$T/bad" && rc=0 || rc=$?
 check "the system's tools refuse a release whose signature doesn't verify" '[ $rc != 0 ] && [ ! -e "$T/i$n/bin/$CLI" ]'
+
+if command -v ssh-keygen >/dev/null 2>&1; then
+  run "$T/nossl" "$rel" && rc=0 || rc=$?
+  check "without openssl, ssh-keygen verifies the signature" '[ $rc = 0 ] && grep -qi "verified the release.*ssh-keygen" "$T/out"'
+  run "$T/nossl" "$T/bad" && rc=0 || rc=$?
+  check "without openssl, ssh-keygen refuses a changed signature" '[ $rc != 0 ] && [ ! -e "$T/i$n/bin/$CLI" ]'
+fi
 
 run "$T/nocheck" "$rel" && rc=0 || rc=$?
 check "without a tool that checks signatures, nothing is installed" '[ $rc != 0 ] && [ ! -e "$T/i$n/bin/$CLI" ]'
 
 run "$T/nocheck" "$rel" READER_ALLOW_UNVERIFIED=1 && rc=0 || rc=$?
 check "READER_ALLOW_UNVERIFIED=1 installs it, saying it wasn't verified" '[ $rc = 0 ] && grep -qi "not verified" "$T/out"'
+n=$((n + 1))
+env -i HOME="$T/home$n" PATH="$T/nocheck" READER_RELEASE_URL="file://$rel" READER_INSTALL="$T/i$n/bin" READER_APPLICATIONS="$T/i$n/Applications" XDG_DATA_HOME="$T/i$n/share" sh "$T/install.sh" --allow-unverified > "$T/out" 2>&1 && rc=0 || rc=$?
+check "--allow-unverified does the same" '[ $rc = 0 ] && grep -qi "not verified" "$T/out"'
 
 [ "$fails" = 0 ] && echo "install-check: all passed ($os-$arch)" || { echo "install-check: $fails failed ($os-$arch)"; exit 1; }
