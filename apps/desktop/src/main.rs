@@ -27,6 +27,7 @@ mod print;
 mod recovery;
 mod session;
 mod settings;
+mod shortcuts;
 mod tab;
 mod tiles;
 mod tools;
@@ -181,6 +182,8 @@ fn main() {
     // The menu bar names the window's commands (`menu.rs`).
     // Elsewhere Rune has no menu bar; the titlebar's menu button opens the same commands.
     let app = if cfg!(target_os = "macos") { menu::items().into_iter().fold(app, rune::App::menu_item) } else { app };
+    // To put the user's changed shortcuts in the menu bar (`menu::refresh`).
+    menu::set_handle(app.handle());
     app.run();
 }
 #[cfg(test)]

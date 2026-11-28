@@ -1,18 +1,7 @@
 //! Keyboard shortcuts.
 
 use crate::app::App;
-use crate::tab::Fit;
 use rune::{FileDialogOptions, Key, KeyEvent, Tx};
-
-/// A shortcut as this platform writes it: `shortcut("T")` is ⌘T on macOS and Ctrl+T elsewhere
-/// (Rune's `Key::Command` is Ctrl there); `shortcut_alt` adds ⌥ or Alt.
-pub fn shortcut(key: &str) -> String {
-    if cfg!(target_os = "macos") { format!("⌘{key}") } else { format!("Ctrl+{key}") }
-}
-
-pub fn shortcut_alt(key: &str) -> String {
-    if cfg!(target_os = "macos") { format!("⌥⌘{key}") } else { format!("Ctrl+Alt+{key}") }
-}
 
 pub fn open_dialog(tx: &mut Tx) {
     let options = FileDialogOptions { title: "Open PDF".into(), ..Default::default() }.filter("PDF", &["pdf"]);
@@ -78,65 +67,21 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     if crate::edit::crop::on_key(s, e) || crate::edit::markup::on_key(s, e) {
         return true;
     }
-    match &e.key {
-        Key::Command(c) => match c {
-            ',' => crate::settings::open(s, tx),
-            't' if e.mods.alt => crate::tools::toggle(s),
-            'o' | 't' => open_dialog(tx),
-            'z' if e.mods.shift => crate::edit::redo(s),
-            'z' => crate::edit::undo(s),
-            's' if e.mods.shift => crate::edit::save_as_dialog(s, tx),
-            's' => crate::edit::save_command(s, tx),
-            'w' => {
-                let i = s.active;
-                s.close_tab(i);
-            }
-            'f' => open_search(s, tx),
-            'p' => crate::print::open(s, tx),
-            'g' if e.mods.alt => open_goto(s, tx),
-            'g' => s.next_hit(!e.mods.shift),
-            'a' if e.mods.shift => crate::edit::markup::toggle(s),
-            'a' => s.select_all(),
-            'c' => s.copy(),
-            'd' => crate::edit::bookmarks::add(s),
-            '=' | '+' => s.zoom_step(true),
-            '-' => s.zoom_step(false),
-            '0' if e.mods.alt => s.fit(Fit::Page),
-            '0' => s.fit(Fit::Width),
-            '\\' => crate::edit::toggle_sidebar(s),
-            '2' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Pages),
-            '3' if e.mods.alt => crate::edit::show_panel(s, crate::edit::Panel::Outline),
-            '[' if cfg!(target_os = "macos") => crate::nav::back(s),
-            ']' if cfg!(target_os = "macos") => crate::nav::forward(s),
-            'l' => crate::edit::rotate(s, -90),
-            'k' => crate::edit::crop::open(s, tx),
-            'r' => crate::edit::rotate(s, 90),
-            // Page layouts: ⌃⌘1–3 on macOS, Ctrl+Shift+1–3 elsewhere (Ctrl+Alt+2 and 3 are the
-            // sidebar's there).
-            '1' | '2' | '3' | '!' | '@' | '#' if if cfg!(target_os = "macos") { e.mods.ctrl } else { e.mods.shift } => match c {
-                '1' | '!' => crate::arrange::set(s, 1),
-                '2' | '@' => crate::arrange::set(s, 2),
-                _ => crate::arrange::set(s, crate::arrange::per_row(s).max(4)),
-            },
-            '1'..='8' => {
-                let i = (*c as u8 - b'1') as usize;
-                if i < s.tabs.len() {
-                    s.activate(i);
-                }
-            }
-            '9' => {
-                let last = s.tabs.len().saturating_sub(1);
-                s.activate(last);
-            }
-            _ => return false,
-        },
-        Key::Tab if e.mods.ctrl => {
-            let n = s.tabs.len();
-            if n > 1 {
-                let i = if e.mods.shift { (s.active + n - 1) % n } else { (s.active + 1) % n };
-                s.activate(i);
-            }
+    // A command's chord (`shortcuts.rs`: the user's, else the platform's default), then a tab by
+    // its place.
+    if let Some(cmd) = crate::shortcuts::command_for(e) {
+        cmd.run(s, tx);
+        return true;
+    }
+    if let Some(i) = crate::shortcuts::tab_for(e) {
+        let i = i.min(s.tabs.len().saturating_sub(1));
+        if i < s.tabs.len() {
+            s.activate(i);
         }
+        return true;
+    }
+    let mac = cfg!(target_os = "macos");
+    match &e.key {
         Key::Escape => {
             if s.custom.open {
                 crate::tools::close(s);
@@ -162,6 +107,10 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(t) if t == " " => {
             s.space.get_or_insert(false);
         }
+        // The first and last page: Home and End, ⌘↑ and ⌘↓ on macOS (Safari, Finder), Ctrl+Home
+        // and Ctrl+End elsewhere (Windows, GNOME, Acrobat).
+        Key::Up if mac && e.mods.cmd => s.go_to_page(0, None),
+        Key::Down if mac && e.mods.cmd => last_page(s),
         Key::Down => {
             s.scroll_by(0.0, 48.0);
         }
@@ -169,8 +118,6 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             s.scroll_by(0.0, -48.0);
         }
         // Back and Forward (⌘[ and ⌘] on macOS).
-        Key::Left if e.mods.alt && !cfg!(target_os = "macos") => crate::nav::back(s),
-        Key::Right if e.mods.alt && !cfg!(target_os = "macos") => crate::nav::forward(s),
         Key::Right => {
             s.scroll_by(48.0, 0.0);
         }
@@ -178,16 +125,18 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             s.scroll_by(-48.0, 0.0);
         }
         Key::Home => s.go_to_page(0, None),
-        Key::End => {
-            let last = s.tab().map(|t| t.layout.len().saturating_sub(1)).unwrap_or(0);
-            s.go_to_page(last, None);
-        }
+        Key::End => last_page(s),
         _ => return false,
     }
     true
 }
 
 /// Space let go: a page down (up with Shift), unless a drag used it to pan.
+fn last_page(s: &mut App) {
+    let last = s.tab().map(|t| t.layout.len().saturating_sub(1)).unwrap_or(0);
+    s.go_to_page(last, None);
+}
+
 pub fn on_key_up(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
     if !matches!(&e.key, Key::Text(t) if t == " ") {
         return false;

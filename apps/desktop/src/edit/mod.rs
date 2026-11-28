@@ -163,8 +163,8 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
         let pick = SegmentedControl::new(&["Pages", "Outline"], Some(outline.is_some() as usize))
             .width(Some(crate::chrome::SIDEBAR_W - 16.0))
             .label("Sidebar")
-            .shortcut(0, crate::keys::shortcut_alt("2"))
-            .shortcut(1, crate::keys::shortcut_alt("3"))
+            .shortcut(0, crate::shortcuts::label("pages"))
+            .shortcut(1, crate::shortcuts::label("outline"))
             .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, if i == 0 { Panel::Pages } else { Panel::Outline }));
         side = side.child(row().key("sidebar-switch").w_full().h(40.0).px(8.0).center_y().child(pick.build(k)));
     }

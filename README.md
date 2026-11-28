@@ -48,11 +48,11 @@ Copying to the clipboard on GNOME goes through Xwayland (`docs/rune-gaps.md`).
 
 The app restores the open tabs, each tab's page and zoom, on the next launch. Pages draw on the GPU (sharp while zooming, see `docs/gpu.md`); `READER_GPU=0` uses CPU tiles instead. Text in scanned pages and images is recognised in the background (Apple Vision on macOS; PP-OCR elsewhere, models via `crates/ocr/scripts/fetch-models.sh`) and then selects, copies and searches like any other text.
 
-⌘ is Ctrl and ⌥ is Alt on Linux and Windows.
+The keys below are macOS's. Windows and Linux have their own where their conventions differ (Redo Ctrl+Y and Find Next F3 on Windows; rotate Ctrl+← and Ctrl+→, the sidebar F9 and Go to Page Ctrl+L on Linux, as in Evince); `docs/design.md` (Keyboard shortcuts) lists every one. Settings ▸ Keyboard Shortcuts changes any command's.
 
 | Keys | |
 |---|---|
-| ⌘O, ⌘T | Open (also drag files onto the window, or pass them as arguments) |
+| ⌘O | Open (also drag files onto the window, or pass them as arguments) |
 | ⌘W | Close tab |
 | ⌘1…⌘8, ⌘9 | Go to tab, last tab |
 | ⌃Tab, ⌃⇧Tab | Next, previous tab |
@@ -61,7 +61,7 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | ⌘[, ⌘] (Alt+←, Alt+→ on Linux and Windows); mouse buttons 4 and 5 | Back and Forward: to where you were before following a link (a click; links within the document), an outline entry, a search hit off screen (a run of ⌘G is one step), Go to Page or a thumbnail, the view as it was. Web and mail links open in the system's browser or mail app (the address shows while the pointer is over them); links to files don't |
 | ⌘+, ⌘−, ⌘0, ⌥⌘0 | Zoom in, out, fit width, fit page (pinch and ⌘-scroll zoom too) |
 | ⌘A, ⌘C | Select all, copy (drag selects, double-click a word, triple-click a line) |
-| ⌘\\; ⌥⌘2, ⌥⌘3 | Sidebar; its pages, its outline |
+| ⌥⌘1; ⌥⌘2, ⌥⌘3 | Sidebar; its pages, its outline (as Preview) |
 | ⌘D; Return, ⌫, Tab, ⇧Tab | Bookmarks: add one for the view (titled with the selected text or the heading in view); in the Outline sidebar rename (also double-click), delete, indent, outdent the picked one, drag to reorder and nest; Bookmarks ▸ Set Bookmark to Current View, Generate Outline (from the contents pages' links, else the headings, shown for review before Use; `docs/outline.md`) |
 | ←, →, ⌥←, ⌥→; ⌥-click; ⌘F in the outline | Outline: fold or unfold the picked entry (or click its arrow), everything below it with ⌥; Bookmarks ▸ Expand All, Collapse All; filter the outline as you type (matches marked, their parents shown), Return to the first match, Esc to clear |
 | ⌘L, ⌘R; ⌫ | Rotate the selected pages (or the page in view) left, right; delete the selected pages. Thumbnails: click, ⌘-click, ⇧-click select, drag reorders, right-click for duplicate, insert and extract; drop a PDF on a page to insert it after; drop PNGs or JPEGs between pages to add them as pages (each sized to its image, the image unchanged; the line shows where) |
@@ -71,5 +71,5 @@ The app restores the open tabs, each tab's page and zoom, on the next launch. Pa
 | ⌘Z, ⇧⌘Z | Undo, redo |
 | ⌘S, ⇧⌘S | Save (an incremental update where the save policy allows), Save As |
 | File and Edit menus (the titlebar's ≡ off macOS) | Stamp… (a watermark or a stamp at an edge) and Number Pages… (page or Bates numbers), with a preview, also in the thumbnails' menu; Reduce File Size… (lossless, or with images scaled down; the saving shown, then Save Copy…); Encrypt… (on an encrypted file: change or remove its password; encrypted files ask for their password when opened); Properties… (title, author, subject, keywords) |
-| Space, ⇧Space, PageUp/Down, arrows, Home, End | Move through the document |
+| Space, ⇧Space, PageUp/Down, arrows, Home, End, ⌘↑, ⌘↓ | Move through the document; the first and last page |
 | Space-drag, middle-drag; ⇧-wheel | Pan a page wider than the window; scroll sideways |
