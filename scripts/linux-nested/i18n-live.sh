@@ -9,6 +9,7 @@ export NESTED_ROOT=/tmp/reader-nested-i18n
 $HERE/start.sh 1.5 >/dev/null || exit 1
 . "$NESTED_ROOT/env" || exit 1
 [ "${READER_NESTED:-}" = 1 ] && [ "$WAYLAND_DISPLAY" = nested-0 ] || { echo "not nested"; exit 1; }
+mkdir -p out/i18n
 W=$(mktemp -d)
 cat > "$W/live.json" <<'EOF'
 [{"t": 1.0, "type": "key", "name": ",", "cmd": true},
