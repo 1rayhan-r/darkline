@@ -161,7 +161,6 @@ fn fuzz_04_jpx_in_4_million_tiles() {
 
 // FUZZ-05: a glyph drawn from the glyph cache at an offset past `i32`.
 #[test]
-#[ignore = "fails on main (debug): attempt to add with overflow (glyph_cache.rs:76)"]
 fn fuzz_05_glyph_offset_past_i32() {
     within(30, || exercise(regression("fuzz-05-glyph-cache-overflow.pdf")));
 }
