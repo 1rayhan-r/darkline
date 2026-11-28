@@ -7,11 +7,13 @@ license.workspace = true
 description = "Text recognition for image content in PDFs: words with quads, confidences and reading order."
 
 [features]
-default = ["paddle", "vision"]
+default = ["paddle", "vision", "windows"]
 # PP-OCR (PaddleOCR v5/v6) models run with the pure-Rust rten runtime. All platforms.
 paddle = ["dep:rten", "dep:rten-tensor"]
 # Apple Vision (VNRecognizeTextRequest). Only has an effect on macOS and iOS.
 vision = []
+# Windows.Media.Ocr, the recognizer in Windows 10 and 11. Only has an effect on Windows.
+windows = ["dep:windows"]
 # ocrs engine, for comparison in the benchmark only. Its models are CC-BY-SA-4.0 and English only.
 ocrs = ["dep:ocrs", "dep:rten-imageproc", "paddle"]
 
@@ -25,6 +27,10 @@ rten = { version = "0.28", optional = true }
 rten-tensor = { version = "0.28", optional = true }
 ocrs = { version = "0.14", optional = true }
 rten-imageproc = { version = "0.28", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+# The version Rune uses.
+windows = { version = "0.62", optional = true, features = ["Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "System_Profile"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6"

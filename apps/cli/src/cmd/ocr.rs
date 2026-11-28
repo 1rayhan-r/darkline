@@ -32,7 +32,7 @@ pub struct OcrOpts {
     /// PP-OCR model directory (default: $READER_OCR_MODELS or ~/.cache/reader-ocr/models).
     #[arg(long)]
     pub models: Option<std::path::PathBuf>,
-    /// Force an engine: `vision` (Apple platforms) or `paddle` (PP-OCR, needs models).
+    /// Force an engine: `vision` (Apple platforms), `windows` (Windows' own) or `paddle` (PP-OCR, needs models).
     #[arg(long)]
     pub engine: Option<String>,
     /// Recognise again instead of reading results the app or an earlier run stored (they are
