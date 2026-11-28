@@ -108,10 +108,10 @@ fn main() {
     reader_core::memtag::set(reader_core::memtag::Tag::Ui);
     launch::start();
     // First, so a panic anywhere after it is in the log (docs/logging.md).
+    // The interface's language is worked out beside the rest of the launch (`i18n::init` below).
+    i18n::start();
     logs::init();
     launch::mark("logs.started");
-    i18n::init();
-    launch::mark("i18n.started");
     // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
     // (scripts/linux-desktop-entry.sh names both after it).
     rune::set_app_id(brand::BUNDLE_ID);
@@ -188,6 +188,8 @@ fn main() {
         });
     // The menu bar names the window's commands (`menu.rs`).
     // Elsewhere Rune has no menu bar; the titlebar's menu button opens the same commands.
+    i18n::init();
+    launch::mark("i18n.started");
     let app = if cfg!(target_os = "macos") { menu::items().into_iter().fold(app, rune::App::menu_item) } else { app };
     // To put the user's changed shortcuts in the menu bar (`menu::refresh`).
     menu::set_handle(app.handle());

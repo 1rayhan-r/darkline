@@ -16,13 +16,33 @@ const PREF: &str = "language";
 /// Settings' choice: 0 follows the system, else 1 + the language's place in `Language::all`.
 static CHOSEN: AtomicU8 = AtomicU8::new(0);
 
-/// First thing in `main`, before the menus are made: Settings' choice, else the system's
-/// languages (`READER_LANGUAGE=de` overrides both, for captures and checks).
-pub fn init() {
+/// The language being worked out on a thread (`start`), for `init`.
+static PENDING: std::sync::Mutex<Option<std::thread::JoinHandle<Picked>>> = std::sync::Mutex::new(None);
+
+/// Settings' choice, and the language in use.
+type Picked = (Option<Language>, Language);
+
+fn pick_now() -> Picked {
     let saved: Option<String> = rune::prefs::Prefs::open(brand::BUNDLE_ID).get(PREF);
     let chosen = saved.as_deref().and_then(Language::from_tag);
+    (chosen, resolve(chosen))
+}
+
+/// First thing in `main`: Settings' choice, else the system's languages (`READER_LANGUAGE=de`
+/// overrides both, for captures and checks), worked out on a thread. macOS's first
+/// `NSLocale.preferredLanguages` takes 2–3 ms, which now overlaps the rest of the launch.
+pub fn start() {
+    let handle = std::thread::Builder::new().name("language".into()).spawn(pick_now);
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = handle.ok();
+}
+
+/// Before anything shows words (the menu bar is the first): the language `start` worked out
+/// (on the spot if it didn't run), in use from here on.
+pub fn init() {
+    let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let (chosen, language) = pending.and_then(|h| h.join().ok()).unwrap_or_else(pick_now);
     CHOSEN.store(chosen.map_or(0, place), Ordering::Relaxed);
-    apply(resolve(chosen));
+    apply(language);
     rune::set_labels(label);
 }
 
