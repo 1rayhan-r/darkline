@@ -272,7 +272,11 @@ impl<'a> Readable<'a> for Stream<'a> {
         let offset = r.offset();
         parse_proper(r, &dict).or_else(|| {
             r.jump(offset);
-            parse_fallback(r, &dict)
+            let stream = parse_fallback(r, &dict);
+            if stream.is_some() {
+                ctx.xref().note_stream_length(dict.data().as_ptr() as usize);
+            }
+            stream
         })
     }
 }

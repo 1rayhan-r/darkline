@@ -29,7 +29,13 @@
 - `Pdf::with_overlay` (`xref::Overlay`): the same file with some objects replaced or added from
   a separate buffer (an edit shown without writing the file, `Document::with_overlay`). The
   file's bytes, xref map and decoded object streams are shared; overlay objects are read
-  unencrypted; the catalog is read again for the page tree. Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
+  unencrypted; the catalog is read again for the page tree.
+- `Pdf::repairs` (`xref::Repair`): what reading a damaged file needed, in memory: the xref
+  rebuilt by scanning (and how many objects it found), streams whose `/Length` was wrong, a
+  page tree whose counts were wrong (walked, or searched for), object streams that couldn't be
+  read. Noted only on those repair paths (a stream or object stream once each), so a sound file
+  costs nothing; the ones found by reading an object are listed once it has been read.
+  `src/repair_tests.rs`. Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
 

@@ -90,6 +90,8 @@ pub(crate) mod util;
 
 pub mod content;
 mod crypto;
+#[cfg(test)]
+mod repair_tests;
 pub mod metadata;
 pub mod object;
 pub mod page;

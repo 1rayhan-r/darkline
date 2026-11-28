@@ -1,6 +1,6 @@
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-27 12:53:43.103191333 +0100
-+++ b/src/filter/lzw_flate.rs	2026-11-27 12:53:43.104585135 +0100
+--- a/src/filter/lzw_flate.rs	2026-11-28 15:52:17.968290184 +0100
++++ b/src/filter/lzw_flate.rs	2026-11-28 15:52:17.969887079 +0100
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -49,8 +49,8 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-27 12:53:43.103314894 +0100
-+++ b/src/filter/run_length.rs	2026-11-27 12:53:43.104633776 +0100
+--- a/src/filter/run_length.rs	2026-11-28 15:52:17.968339206 +0100
++++ b/src/filter/run_length.rs	2026-11-28 15:52:17.969934568 +0100
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -67,9 +67,18 @@ diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
  
          match length {
 diff -ruN a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-11-27 12:53:43.103334450 +0100
-+++ b/src/lib.rs	2026-11-27 12:53:43.104267903 +0100
-@@ -106,5 +106,20 @@
+--- a/src/lib.rs	2026-11-28 15:52:17.968346189 +0100
++++ b/src/lib.rs	2026-11-28 15:52:17.970206125 +0100
+@@ -90,6 +90,8 @@
+ 
+ pub mod content;
+ mod crypto;
++#[cfg(test)]
++mod repair_tests;
+ pub mod metadata;
+ pub mod object;
+ pub mod page;
+@@ -106,5 +108,20 @@
  pub mod reader;
  
  pub use data::PdfData;
@@ -90,9 +99,25 @@ diff -ruN a/src/lib.rs b/src/lib.rs
 +}
  pub use filter::*;
  pub use pdf::*;
+diff -ruN a/src/object/stream.rs b/src/object/stream.rs
+--- a/src/object/stream.rs	2026-11-28 15:52:17.968522088 +0100
++++ b/src/object/stream.rs	2026-11-28 15:52:17.970190416 +0100
+@@ -272,7 +272,11 @@
+         let offset = r.offset();
+         parse_proper(r, &dict).or_else(|| {
+             r.jump(offset);
+-            parse_fallback(r, &dict)
++            let stream = parse_fallback(r, &dict);
++            if stream.is_some() {
++                ctx.xref().note_stream_length(dict.data().as_ptr() as usize);
++            }
++            stream
+         })
+     }
+ }
 diff -ruN a/src/page.rs b/src/page.rs
---- a/src/page.rs	2026-11-27 12:53:43.103722735 +0100
-+++ b/src/page.rs	2026-11-27 12:53:43.104295986 +0100
+--- a/src/page.rs	2026-11-28 15:52:17.968566902 +0100
++++ b/src/page.rs	2026-11-28 15:52:17.970222967 +0100
 @@ -10,13 +10,13 @@
  use crate::object::dict::keys::*;
  use crate::object::{MaybeRef, Object};
@@ -109,7 +134,7 @@ diff -ruN a/src/page.rs b/src/page.rs
  
  /// Attributes that can be inherited.
  #[derive(Debug, Clone)]
-@@ -40,22 +40,71 @@
+@@ -40,22 +40,75 @@
  
  /// A structure holding the pages of a PDF document.
  pub struct Pages<'a> {
@@ -173,6 +198,10 @@ diff -ruN a/src/page.rs b/src/page.rs
          let mut pages = vec![];
          let pages_ctx = PagesContext::new();
          resolve_pages(pages_dict, &mut pages, pages_ctx, ctx)?;
++        // Walked because the counts couldn't be trusted (not merely a very large tree).
++        if node_count(pages_dict) != Some(pages.len()) {
++            xref.note_page_tree(false);
++        }
  
 -        Some(Self { pages, xref })
 +        Some(Self::from_walk(pages, ctx, xref))
@@ -185,9 +214,11 @@ diff -ruN a/src/page.rs b/src/page.rs
      }
  
      /// Create a new `Pages` object by bruteforce-searching.
-@@ -77,21 +126,210 @@
+@@ -76,22 +129,215 @@
+         if pages.is_empty() {
              return None;
          }
++        xref.note_page_tree(true);
  
 -        Some(Self { pages, xref })
 +        Some(Self::from_walk(pages, ctx, xref))
@@ -241,6 +272,7 @@ diff -ruN a/src/page.rs b/src/page.rs
 +                let _ = slot.set(Some(page));
 +            }
 +        } else {
++            self.xref.note_page_tree(false);
 +            let _ = self.walked.set(pages);
 +        }
 +    }
@@ -253,6 +285,8 @@ diff -ruN a/src/page.rs b/src/page.rs
 +
 +    fn walk(&self) -> &Vec<Page<'a>> {
 +        self.walked.get_or_init(|| {
++            // Only a tree that contradicts its counts is walked here.
++            self.xref.note_page_tree(false);
 +            let mut pages = vec![];
 +            if let Some(root) = &self.root {
 +                let _ = resolve_pages(root, &mut pages, PagesContext::new(), &self.ctx);
@@ -401,7 +435,7 @@ diff -ruN a/src/page.rs b/src/page.rs
  }
  
  struct PageTreeFrame<'a> {
-@@ -245,6 +483,21 @@
+@@ -245,6 +491,21 @@
          })
      }
  
@@ -423,7 +457,7 @@ diff -ruN a/src/page.rs b/src/page.rs
      fn operations_impl(&self) -> Option<UntypedIter<'_>> {
          let stream = self.page_stream()?;
          let iter = UntypedIter::new(stream);
-@@ -537,7 +790,10 @@
+@@ -537,7 +798,10 @@
          }
  
          pub(crate) fn get(&self) -> &Pages<'_> {
@@ -436,9 +470,17 @@ diff -ruN a/src/page.rs b/src/page.rs
      }
  }
 diff -ruN a/src/pdf.rs b/src/pdf.rs
---- a/src/pdf.rs	2026-11-27 12:53:43.103743474 +0100
-+++ b/src/pdf.rs	2026-11-27 12:53:43.104348403 +0100
-@@ -68,6 +68,14 @@
+--- a/src/pdf.rs	2026-11-28 15:52:17.968577471 +0100
++++ b/src/pdf.rs	2026-11-28 15:52:17.970240159 +0100
+@@ -6,6 +6,7 @@
+ use crate::page::cached::CachedPages;
+ use crate::reader::Reader;
+ use crate::sync::Arc;
++pub use crate::xref::Repair;
+ use crate::xref::{XRef, XRefError, fallback, root_xref};
+ 
+ pub use crate::crypto::DecryptionError;
+@@ -68,6 +69,20 @@
          })
      }
  
@@ -450,12 +492,18 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
 +        Ok(Self { xref, header_version: self.header_version, pages, data: self.data.clone() })
 +    }
 +
++    /// What reading the file has needed repairing so far, in memory ([`Repair`]): none for a
++    /// sound file. Repairs found by reading an object are listed once it has been read.
++    pub fn repairs(&self) -> Vec<Repair> {
++        self.xref.repairs()
++    }
++
      /// Return the number of objects present in the PDF file.
      pub fn len(&self) -> usize {
          self.xref.len()
 diff -ruN a/src/reader.rs b/src/reader.rs
---- a/src/reader.rs	2026-11-27 12:53:43.103763942 +0100
-+++ b/src/reader.rs	2026-11-27 12:53:43.104310673 +0100
+--- a/src/reader.rs	2026-11-28 15:52:17.968625120 +0100
++++ b/src/reader.rs	2026-11-28 15:52:17.970249065 +0100
 @@ -166,6 +166,11 @@
          })
      }
@@ -468,10 +516,124 @@ diff -ruN a/src/reader.rs b/src/reader.rs
      pub(crate) fn dummy_ref() -> &'static Self {
          &Self(ReaderContextInner::Dummy {
              in_content_stream: true,
+diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
+--- a/src/repair_tests.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/src/repair_tests.rs	2026-11-28 15:52:17.970327061 +0100
+@@ -0,0 +1,76 @@
++//! `Pdf::repairs`: what reading a damaged file needed, and nothing for a sound one.
++
++use crate::object::{ObjectIdentifier, Stream};
++use crate::{Pdf, Repair};
++
++/// A two-page file; `length` is the content stream's `/Length`, `count` the tree's `/Count`.
++fn file(length: usize, count: usize, good_startxref: bool) -> Vec<u8> {
++    let objs = [
++        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
++        format!("<< /Type /Pages /Kids [3 0 R 4 0 R] /Count {count} >>"),
++        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 5 0 R >>".to_string(),
++        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>".to_string(),
++        format!("<< /Length {length} >>\nstream\n0 0 m 10 10 l S\nendstream"),
++    ];
++    let mut out = b"%PDF-1.7\n".to_vec();
++    let mut offsets = Vec::new();
++    for (i, o) in objs.iter().enumerate() {
++        offsets.push(out.len());
++        out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
++    }
++    let xref = out.len();
++    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
++    for o in offsets {
++        out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
++    }
++    let start = if good_startxref { xref } else { xref / 2 };
++    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n", objs.len() + 1).as_bytes());
++    out
++}
++
++fn content(pdf: &Pdf) -> Option<Stream<'_>> {
++    pdf.xref().get::<Stream<'_>>(ObjectIdentifier::new(5, 0))
++}
++
++#[test]
++fn a_sound_file_needs_none() {
++    let pdf = Pdf::new(file(15, 2, true)).unwrap();
++    assert!(content(&pdf).is_some());
++    assert_eq!(pdf.pages().len(), 2);
++    assert_eq!(pdf.repairs(), vec![]);
++}
++
++#[test]
++fn a_broken_xref_is_rebuilt() {
++    let pdf = Pdf::new(file(15, 2, false)).unwrap();
++    assert_eq!(pdf.pages().len(), 2);
++    assert!(matches!(pdf.repairs().as_slice(), [Repair::XrefRebuilt { objects }] if *objects >= 5), "{:?}", pdf.repairs());
++}
++
++#[test]
++fn a_wrong_stream_length_is_noted_once_read() {
++    let pdf = Pdf::new(file(9, 2, true)).unwrap();
++    assert_eq!(pdf.repairs(), vec![], "nothing is read at open");
++    assert_eq!(content(&pdf).unwrap().raw_data().as_ref(), b"0 0 m 10 10 l S");
++    let _ = content(&pdf);
++    assert_eq!(pdf.repairs(), vec![Repair::StreamLength { count: 1 }]);
++}
++
++#[test]
++fn a_lost_end_is_noted() {
++    // The file's end is gone; an earlier section (with its own startxref) remains.
++    let mut data = file(15, 2, true);
++    data.extend_from_slice(b"% the next update was here, and its trailer\n");
++    data.extend(std::iter::repeat_n(b'%', 2048));
++    data.push(b'\n');
++    let pdf = Pdf::new(data).unwrap();
++    assert_eq!(pdf.pages().len(), 2);
++    assert_eq!(pdf.repairs(), vec![Repair::Truncated]);
++}
++
++#[test]
++fn a_page_tree_with_wrong_counts_is_walked() {
++    let pdf = Pdf::new(file(15, 5, true)).unwrap();
++    assert_eq!(pdf.pages().len(), 2);
++    assert_eq!(pdf.repairs(), vec![Repair::PageTree { searched: false }]);
++}
 diff -ruN a/src/xref.rs b/src/xref.rs
---- a/src/xref.rs	2026-11-27 12:53:43.103872084 +0100
-+++ b/src/xref.rs	2026-11-27 12:53:43.104365275 +0100
-@@ -71,7 +71,7 @@
+--- a/src/xref.rs	2026-11-28 15:52:17.968721390 +0100
++++ b/src/xref.rs	2026-11-28 15:52:17.970312614 +0100
+@@ -18,7 +18,7 @@
+ use crate::pdf::PdfVersion;
+ use crate::reader::Reader;
+ use crate::reader::{Readable, ReaderContext, ReaderExt};
+-use crate::sync::{Arc, FxHashMap, RwLock, RwLockExt};
++use crate::sync::{Arc, FxHashMap, FxHashSet, Mutex, MutexExt, RwLock, RwLockExt};
+ use crate::trivia::is_white_space_character;
+ use crate::util::findr_needle;
+ use crate::{PdfData, object};
+@@ -45,13 +45,22 @@
+     let trailer =
+         populate_xref_impl(data.as_ref(), xref_pos, &mut xref_map).ok_or(XRefError::Unknown)?;
+ 
+-    XRef::new(
++    let xref = XRef::new(
+         data.clone(),
+         xref_map,
+         XRefInput::TrailerDictData(trailer),
+         false,
+         password,
+-    )
++    )?;
++    // The last `startxref` belongs in the file's last 1024 bytes; one further back means the
++    // end is missing, and the file was read from an earlier section.
++    let bytes = data.as_ref();
++    if findr_needle(bytes, b"startxref").is_some_and(|p| p + 1024 < bytes.len()) {
++        if let Inner::Some(r) = &xref.0 {
++            *r.noted.truncated.get() = true;
++        }
++    }
++    Ok(xref)
+ }
+ 
+ /// Try to manually parse the PDF to build an xref table and trailer dictionary.
+@@ -71,7 +80,7 @@
  
  fn fallback_xref_map_inner<'a>(
      data: &'a PdfData,
@@ -480,7 +642,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      recurse: bool,
      password: &[u8],
  ) -> (XrefMap, Option<XRefInput<'a>>) {
-@@ -79,101 +79,58 @@
+@@ -79,101 +88,58 @@
      let mut trailer_dicts = vec![];
      let mut root_ref = None;
  
@@ -569,6 +731,21 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 -                            for (idx, (obj_num, offset)) in obj_stream.offsets.iter().enumerate() {
 -                                if offset.is_none() {
 -                                    continue;
+-                                }
+-
+-                                let id = ObjectIdentifier::new(*obj_num, 0);
+-                                // If we already found an entry for that object number that was not
+-                                // inside an object stream. Somewhat arbitrary and maybe
+-                                // we can do better, but that seems to work for the current
+-                                // set of tests.
+-                                if xref_map
+-                                    .get(&id)
+-                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
+-                                {
+-                                    xref_map.insert(
+-                                        id,
+-                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
+-                                    );
 +                ScanEvent::Trailer(dict) => trailer_dicts.push(dict),
 +                ScanEvent::Catalog => root_ref = last_obj_num,
 +                ScanEvent::ObjStm(entries) => {
@@ -586,21 +763,6 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 +                                if !matches!(e, EntryType::Normal(_)) {
 +                                    *e = entry;
                                  }
--
--                                let id = ObjectIdentifier::new(*obj_num, 0);
--                                // If we already found an entry for that object number that was not
--                                // inside an object stream. Somewhat arbitrary and maybe
--                                // we can do better, but that seems to work for the current
--                                // set of tests.
--                                if xref_map
--                                    .get(&id)
--                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
--                                {
--                                    xref_map.insert(
--                                        id,
--                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
--                                    );
--                                }
 -                            }
 -                        }
 +                            })
@@ -626,7 +788,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      }
  
      // Try to choose the right trailer dict by doing basic validation.
-@@ -268,6 +225,22 @@
+@@ -268,6 +234,66 @@
  
  const DUMMY_XREF: XRef = XRef(Inner::Dummy);
  
@@ -646,10 +808,60 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 +    map: FxHashMap<ObjectIdentifier, usize>,
 +}
 +
++/// Something a damaged file needed for it to be read ([`crate::Pdf::repairs`]). The file itself
++/// is untouched: the repair is in memory. A repair that comes from reading an object (a stream,
++/// an object stream) is noted when that object is first read, so the list can grow as more of
++/// the file is read.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[non_exhaustive]
++pub enum Repair {
++    /// The cross-reference data didn't lead to the objects: `objects` were found by scanning the
++    /// file.
++    XrefRebuilt {
++        /// How many objects the scan found.
++        objects: usize,
++    },
++    /// Streams whose `/Length` was wrong: their data was taken up to `endstream`.
++    StreamLength {
++        /// How many such streams have been read.
++        count: usize,
++    },
++    /// The page tree's counts didn't match its pages, which were found by walking it, or, when
++    /// `searched`, by searching the file for page objects (there was no usable tree).
++    PageTree {
++        /// Whether the pages were found by searching rather than walking.
++        searched: bool,
++    },
++    /// Object streams that couldn't be read: the objects stored in them are missing.
++    ObjectStream {
++        /// How many such object streams have been met.
++        count: usize,
++    },
++    /// The file doesn't end with its last cross-reference section (no `startxref` in its last
++    /// 1024 bytes): it was read from an earlier one, so later updates may be missing.
++    Truncated,
++}
++
++/// Repairs noted while reading (`Repair`): each stream or object stream once.
++#[derive(Debug, Default)]
++struct Noted {
++    streams: Mutex<FxHashSet<usize>>,
++    object_streams: Mutex<FxHashSet<u32>>,
++    /// 0: no repair, 1: walked, 2: searched.
++    page_tree: Mutex<u8>,
++    truncated: Mutex<bool>,
++}
++
  /// An xref table.
  #[derive(Debug, Clone)]
  pub struct XRef(Inner);
-@@ -293,6 +266,7 @@
+@@ -288,11 +314,13 @@
+         let mut xref = Self(Inner::Some(Arc::new(SomeRepr {
+             data: Arc::new(Data::new(data)),
+             map: Arc::new(RwLock::new(MapRepr { xref_map, repaired })),
++            noted: Arc::new(Noted::default()),
+             decryptor: Arc::new(Decryptor::None),
+             has_ocgs: false,
              metadata: Arc::new(Metadata::default()),
              trailer_data,
              password: password.to_vec(),
@@ -657,7 +869,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
          })));
  
          // We read the trailer twice, once to determine the encryption used and then a second
-@@ -384,6 +358,29 @@
+@@ -384,6 +412,29 @@
          &DUMMY_XREF
      }
  
@@ -687,7 +899,56 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      pub(crate) fn len(&self) -> usize {
          match &self.0 {
              Inner::Dummy => 0,
-@@ -532,6 +529,20 @@
+@@ -391,6 +442,48 @@
+         }
+     }
+ 
++    /// What reading the file has needed repairing so far (`Repair`).
++    pub fn repairs(&self) -> Vec<Repair> {
++        let Inner::Some(r) = &self.0 else { return Vec::new() };
++        let mut out = Vec::new();
++        {
++            let map = r.map.get();
++            if map.repaired {
++                out.push(Repair::XrefRebuilt { objects: map.xref_map.len() });
++            } else if *r.noted.truncated.get() {
++                out.push(Repair::Truncated);
++            }
++        }
++        let count = r.noted.streams.get().len();
++        if count > 0 {
++            out.push(Repair::StreamLength { count });
++        }
++        match *r.noted.page_tree.get() {
++            0 => {}
++            n => out.push(Repair::PageTree { searched: n == 2 }),
++        }
++        let count = r.noted.object_streams.get().len();
++        if count > 0 {
++            out.push(Repair::ObjectStream { count });
++        }
++        out
++    }
++
++    /// A stream (`key`: where its dictionary starts) had a wrong `/Length`.
++    pub(crate) fn note_stream_length(&self, key: usize) {
++        if let Inner::Some(r) = &self.0 {
++            r.noted.streams.get().insert(key);
++        }
++    }
++
++    /// The page tree's counts were wrong (`searched`: there was no usable tree).
++    pub(crate) fn note_page_tree(&self, searched: bool) {
++        if let Inner::Some(r) = &self.0 {
++            let mut n = r.noted.page_tree.get();
++            *n = (*n).max(if searched { 2 } else { 1 });
++        }
++    }
++
+     pub(crate) fn trailer_data(&self) -> &TrailerData {
+         match &self.0 {
+             Inner::Dummy => unreachable!(),
+@@ -532,6 +625,20 @@
              return None;
          };
  
@@ -708,7 +969,25 @@ diff -ruN a/src/xref.rs b/src/xref.rs
          // The flag must describe the map this entry came from.
          let (entry, was_repaired) = {
              let locked = repr.map.get();
-@@ -688,6 +699,7 @@
+@@ -583,7 +690,10 @@
+ 
+                 ctx.parent_chain_push(id);
+ 
+-                let object_stream = repr.data.object_stream(obj_stream_id, &ctx)?;
++                let Some(object_stream) = repr.data.object_stream(obj_stream_id, &ctx) else {
++                    repr.noted.object_streams.get().insert(obj_stream_id.obj_number);
++                    return None;
++                };
+ 
+                 if object_stream.obj_number(index) == Some(id.obj_number) {
+                     return object_stream.get(index, &ctx);
+@@ -683,11 +793,13 @@
+ struct SomeRepr {
+     data: Arc<Data>,
+     map: Arc<RwLock<MapRepr>>,
++    noted: Arc<Noted>,
+     metadata: Arc<Metadata>,
+     decryptor: Arc<Decryptor>,
      has_ocgs: bool,
      password: Vec<u8>,
      trailer_data: TrailerData,
@@ -716,7 +995,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  }
  
  #[derive(Debug, Clone)]
-@@ -741,6 +753,159 @@
+@@ -741,6 +853,159 @@
      populate_xref_impl_inner(data, pos, xref_map, &mut visited)
  }
  
@@ -876,7 +1155,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  /// Maximum number of allowed xref `Prev` pointers before we abort.
  const MAX_XREF_CHAIN_DEPTH: usize = 256;
  
-@@ -821,6 +986,11 @@
+@@ -821,6 +1086,11 @@
          populate_xref_impl_inner(data, xref_stm as usize, insert_map, visited)?;
      }
  
@@ -888,7 +1167,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      while let Some(header) = reader.read_without_context::<SubsectionHeader>() {
          reader.skip_white_spaces();
  
-@@ -862,6 +1032,7 @@
+@@ -862,6 +1132,7 @@
      }
  
      let size = stream.dict().get::<u32>(SIZE)?;

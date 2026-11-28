@@ -6,6 +6,7 @@ use crate::page::Pages;
 use crate::page::cached::CachedPages;
 use crate::reader::Reader;
 use crate::sync::Arc;
+pub use crate::xref::Repair;
 use crate::xref::{XRef, XRefError, fallback, root_xref};
 
 pub use crate::crypto::DecryptionError;
@@ -74,6 +75,12 @@ impl Pdf {
         let xref = Arc::new(self.xref.with_overlay(overlay).ok_or(LoadPdfError::Invalid)?);
         let pages = CachedPages::new(xref.clone()).ok_or(LoadPdfError::Invalid)?;
         Ok(Self { xref, header_version: self.header_version, pages, data: self.data.clone() })
+    }
+
+    /// What reading the file has needed repairing so far, in memory ([`Repair`]): none for a
+    /// sound file. Repairs found by reading an object are listed once it has been read.
+    pub fn repairs(&self) -> Vec<Repair> {
+        self.xref.repairs()
     }
 
     /// Return the number of objects present in the PDF file.

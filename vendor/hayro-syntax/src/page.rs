@@ -97,6 +97,10 @@ impl<'a> Pages<'a> {
         let mut pages = vec![];
         let pages_ctx = PagesContext::new();
         resolve_pages(pages_dict, &mut pages, pages_ctx, ctx)?;
+        // Walked because the counts couldn't be trusted (not merely a very large tree).
+        if node_count(pages_dict) != Some(pages.len()) {
+            xref.note_page_tree(false);
+        }
 
         Some(Self::from_walk(pages, ctx, xref))
     }
@@ -125,6 +129,7 @@ impl<'a> Pages<'a> {
         if pages.is_empty() {
             return None;
         }
+        xref.note_page_tree(true);
 
         Some(Self::from_walk(pages, ctx, xref))
     }
@@ -177,6 +182,7 @@ impl<'a> Pages<'a> {
                 let _ = slot.set(Some(page));
             }
         } else {
+            self.xref.note_page_tree(false);
             let _ = self.walked.set(pages);
         }
     }
@@ -189,6 +195,8 @@ impl<'a> Pages<'a> {
 
     fn walk(&self) -> &Vec<Page<'a>> {
         self.walked.get_or_init(|| {
+            // Only a tree that contradicts its counts is walked here.
+            self.xref.note_page_tree(false);
             let mut pages = vec![];
             if let Some(root) = &self.root {
                 let _ = resolve_pages(root, &mut pages, PagesContext::new(), &self.ctx);

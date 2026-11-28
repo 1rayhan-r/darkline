@@ -18,7 +18,7 @@ use crate::object::{Object, ObjectLike};
 use crate::pdf::PdfVersion;
 use crate::reader::Reader;
 use crate::reader::{Readable, ReaderContext, ReaderExt};
-use crate::sync::{Arc, FxHashMap, RwLock, RwLockExt};
+use crate::sync::{Arc, FxHashMap, FxHashSet, Mutex, MutexExt, RwLock, RwLockExt};
 use crate::trivia::is_white_space_character;
 use crate::util::findr_needle;
 use crate::{PdfData, object};
@@ -45,13 +45,22 @@ pub(crate) fn root_xref(data: PdfData, password: &[u8]) -> Result<XRef, XRefErro
     let trailer =
         populate_xref_impl(data.as_ref(), xref_pos, &mut xref_map).ok_or(XRefError::Unknown)?;
 
-    XRef::new(
+    let xref = XRef::new(
         data.clone(),
         xref_map,
         XRefInput::TrailerDictData(trailer),
         false,
         password,
-    )
+    )?;
+    // The last `startxref` belongs in the file's last 1024 bytes; one further back means the
+    // end is missing, and the file was read from an earlier section.
+    let bytes = data.as_ref();
+    if findr_needle(bytes, b"startxref").is_some_and(|p| p + 1024 < bytes.len()) {
+        if let Inner::Some(r) = &xref.0 {
+            *r.noted.truncated.get() = true;
+        }
+    }
+    Ok(xref)
 }
 
 /// Try to manually parse the PDF to build an xref table and trailer dictionary.
@@ -241,6 +250,50 @@ struct OverlayRepr {
     map: FxHashMap<ObjectIdentifier, usize>,
 }
 
+/// Something a damaged file needed for it to be read ([`crate::Pdf::repairs`]). The file itself
+/// is untouched: the repair is in memory. A repair that comes from reading an object (a stream,
+/// an object stream) is noted when that object is first read, so the list can grow as more of
+/// the file is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Repair {
+    /// The cross-reference data didn't lead to the objects: `objects` were found by scanning the
+    /// file.
+    XrefRebuilt {
+        /// How many objects the scan found.
+        objects: usize,
+    },
+    /// Streams whose `/Length` was wrong: their data was taken up to `endstream`.
+    StreamLength {
+        /// How many such streams have been read.
+        count: usize,
+    },
+    /// The page tree's counts didn't match its pages, which were found by walking it, or, when
+    /// `searched`, by searching the file for page objects (there was no usable tree).
+    PageTree {
+        /// Whether the pages were found by searching rather than walking.
+        searched: bool,
+    },
+    /// Object streams that couldn't be read: the objects stored in them are missing.
+    ObjectStream {
+        /// How many such object streams have been met.
+        count: usize,
+    },
+    /// The file doesn't end with its last cross-reference section (no `startxref` in its last
+    /// 1024 bytes): it was read from an earlier one, so later updates may be missing.
+    Truncated,
+}
+
+/// Repairs noted while reading (`Repair`): each stream or object stream once.
+#[derive(Debug, Default)]
+struct Noted {
+    streams: Mutex<FxHashSet<usize>>,
+    object_streams: Mutex<FxHashSet<u32>>,
+    /// 0: no repair, 1: walked, 2: searched.
+    page_tree: Mutex<u8>,
+    truncated: Mutex<bool>,
+}
+
 /// An xref table.
 #[derive(Debug, Clone)]
 pub struct XRef(Inner);
@@ -261,6 +314,7 @@ impl XRef {
         let mut xref = Self(Inner::Some(Arc::new(SomeRepr {
             data: Arc::new(Data::new(data)),
             map: Arc::new(RwLock::new(MapRepr { xref_map, repaired })),
+            noted: Arc::new(Noted::default()),
             decryptor: Arc::new(Decryptor::None),
             has_ocgs: false,
             metadata: Arc::new(Metadata::default()),
@@ -385,6 +439,48 @@ impl XRef {
         match &self.0 {
             Inner::Dummy => 0,
             Inner::Some(r) => r.map.get().xref_map.len(),
+        }
+    }
+
+    /// What reading the file has needed repairing so far (`Repair`).
+    pub fn repairs(&self) -> Vec<Repair> {
+        let Inner::Some(r) = &self.0 else { return Vec::new() };
+        let mut out = Vec::new();
+        {
+            let map = r.map.get();
+            if map.repaired {
+                out.push(Repair::XrefRebuilt { objects: map.xref_map.len() });
+            } else if *r.noted.truncated.get() {
+                out.push(Repair::Truncated);
+            }
+        }
+        let count = r.noted.streams.get().len();
+        if count > 0 {
+            out.push(Repair::StreamLength { count });
+        }
+        match *r.noted.page_tree.get() {
+            0 => {}
+            n => out.push(Repair::PageTree { searched: n == 2 }),
+        }
+        let count = r.noted.object_streams.get().len();
+        if count > 0 {
+            out.push(Repair::ObjectStream { count });
+        }
+        out
+    }
+
+    /// A stream (`key`: where its dictionary starts) had a wrong `/Length`.
+    pub(crate) fn note_stream_length(&self, key: usize) {
+        if let Inner::Some(r) = &self.0 {
+            r.noted.streams.get().insert(key);
+        }
+    }
+
+    /// The page tree's counts were wrong (`searched`: there was no usable tree).
+    pub(crate) fn note_page_tree(&self, searched: bool) {
+        if let Inner::Some(r) = &self.0 {
+            let mut n = r.noted.page_tree.get();
+            *n = (*n).max(if searched { 2 } else { 1 });
         }
     }
 
@@ -594,7 +690,10 @@ impl XRef {
 
                 ctx.parent_chain_push(id);
 
-                let object_stream = repr.data.object_stream(obj_stream_id, &ctx)?;
+                let Some(object_stream) = repr.data.object_stream(obj_stream_id, &ctx) else {
+                    repr.noted.object_streams.get().insert(obj_stream_id.obj_number);
+                    return None;
+                };
 
                 if object_stream.obj_number(index) == Some(id.obj_number) {
                     return object_stream.get(index, &ctx);
@@ -694,6 +793,7 @@ impl TrailerData {
 struct SomeRepr {
     data: Arc<Data>,
     map: Arc<RwLock<MapRepr>>,
+    noted: Arc<Noted>,
     metadata: Arc<Metadata>,
     decryptor: Arc<Decryptor>,
     has_ocgs: bool,
