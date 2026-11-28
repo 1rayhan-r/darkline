@@ -27,7 +27,7 @@ pub mod text;
 pub mod text_index;
 pub mod tiles;
 
-pub use backend::{Backend, DocInfo, FontInfo, Overlay, PageContent, Rasterizer, RawGlyph, StructHeading};
+pub use backend::{Backend, DocInfo, FontInfo, Overlay, PageContent, Rasterizer, RawGlyph, Repair, StructHeading};
 pub use document::{Document, OcrParams, PageAnalysis, PageKind};
 pub use error::{Error, ErrorKind, Result};
 pub use hayro::raster::{display_list_usage, fill_paths, set_display_list_budget, trim_thread_caches};

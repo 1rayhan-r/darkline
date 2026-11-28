@@ -14,6 +14,45 @@ use crate::geom::{Quad, Size};
 use crate::outline::OutlineItem;
 use crate::render::{Bitmap, CancelToken, RenderRequest};
 
+/// What a damaged file needed for it to be read. The engine repairs it in memory; the file on
+/// disk is untouched. Repairs found by reading an object (a stream) are known once it has been
+/// read, so the list can grow as more of the file is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", rename_all = "snake_case"))]
+pub enum Repair {
+    /// The cross-reference table didn't lead to the objects: `objects` were found by scanning.
+    XrefRebuilt { objects: usize },
+    /// Streams whose `/Length` was wrong (their data was taken up to `endstream`).
+    StreamLength { count: usize },
+    /// The page tree's counts were wrong: the pages were found by walking it, or, when
+    /// `searched`, by searching the file for page objects.
+    PageTree { searched: bool },
+    /// Object streams that couldn't be read: the objects in them are missing.
+    ObjectStream { count: usize },
+    /// The file's end is missing (no `startxref` near it): it was read from an earlier
+    /// cross-reference section, so later changes to it may be missing.
+    Truncated,
+}
+
+impl Repair {
+    /// The engine's repairs as ours (for crates that read a file with the engine themselves).
+    #[doc(hidden)]
+    pub fn from_engine(list: &[hayro_interpret::hayro_syntax::Repair]) -> Vec<Repair> {
+        use hayro_interpret::hayro_syntax::Repair as R;
+        list.iter()
+            .filter_map(|r| match *r {
+                R::XrefRebuilt { objects } => Some(Repair::XrefRebuilt { objects }),
+                R::StreamLength { count } => Some(Repair::StreamLength { count }),
+                R::PageTree { searched } => Some(Repair::PageTree { searched }),
+                R::ObjectStream { count } => Some(Repair::ObjectStream { count }),
+                R::Truncated => Some(Repair::Truncated),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 /// Document metadata from the info dictionary.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -148,6 +187,10 @@ pub trait Backend: Send + Sync {
         false
     }
     fn info(&self) -> DocInfo;
+    /// What reading the file has needed repairing so far (none for a sound file).
+    fn repairs(&self) -> Vec<Repair> {
+        Vec::new()
+    }
     fn outline(&self) -> Vec<OutlineItem>;
     /// The page's links to places in the document and to URIs.
     fn links(&self, _page: usize) -> Vec<crate::outline::PageLink> {

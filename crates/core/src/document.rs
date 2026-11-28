@@ -242,6 +242,11 @@ impl Document {
     pub fn info(&self) -> DocInfo {
         self.inner.backend.info()
     }
+    /// What reading the file has needed repairing so far, in memory (none for a sound file): the
+    /// file on disk is untouched. Cheap: nothing is read to answer.
+    pub fn repairs(&self) -> Vec<crate::backend::Repair> {
+        self.inner.backend.repairs()
+    }
     pub fn outline(&self) -> Vec<OutlineItem> {
         self.inner.backend.outline()
     }

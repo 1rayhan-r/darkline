@@ -34,6 +34,8 @@ pub struct Source {
     pub path: Option<std::path::PathBuf>,
     pub(crate) pages: Vec<Ref>,
     root: Ref,
+    /// Pages as a viewer shows them (`engine_pages`).
+    view_pages: usize,
 }
 
 impl Source {
@@ -44,13 +46,20 @@ impl Source {
             LoadPdfError::Decryption(e) => Error::new(ErrorKind::Encrypted, format!("cannot decrypt the document: {e:?}")),
             LoadPdfError::Invalid => bad_pdf("not a PDF the engine can read"),
         })?;
+        // The pages as a viewer shows them (as reader-core counts: the lazy lookup, its last page
+        // read so a tree whose counts lie is found out), before the walk below, which reads a page
+        // listed twice once.
+        let all = pdf.pages();
+        let _ = all.get(0);
+        let _ = all.get(all.len().saturating_sub(1));
+        let view_pages = all.len();
         let pages: Vec<Ref> = pdf.pages().iter().filter_map(|p| p.raw().obj_id()).map(|id| Ref { src: index, num: id.obj_number, gn: id.gen_number as u16 }).collect();
         if pages.is_empty() {
             return Err(bad_pdf("the document has no pages the engine can read"));
         }
         let rid = pdf.xref().root_id();
         let root = Ref { src: index, num: rid.obj_number, gn: rid.gen_number as u16 };
-        let mut s = Source { pdf, bytes, index, trailer: Trailer::default(), path: None, pages, root };
+        let mut s = Source { pdf, bytes, index, trailer: Trailer::default(), path: None, pages, root, view_pages };
         s.trailer = s.read_trailer();
         Ok(s)
     }
@@ -129,6 +138,24 @@ impl Source {
             t.size = self.pdf.objects().into_iter().count() as u32 + 1;
         }
         t
+    }
+
+    /// Pages as a viewer shows them (reader-core's count), a page that isn't an object of its own
+    /// or one listed twice included: `page_refs` has only pages that are objects, each once.
+    pub fn engine_pages(&self) -> usize {
+        self.view_pages
+    }
+
+    /// Each page as the engine reads it: its decoded content's length. Decodes every page's
+    /// content (one at a time, nothing kept): for checking a repaired copy, not for opening.
+    pub fn content_sizes(&self) -> Vec<usize> {
+        let pages = self.pdf.pages();
+        (0..pages.len()).map(|i| pages.get(i).and_then(|p| p.detached().page_stream().map(<[u8]>::len)).unwrap_or(0)).collect()
+    }
+
+    /// What reading the file has needed repairing so far, in memory (none for a sound file).
+    pub fn repairs(&self) -> Vec<reader_core::Repair> {
+        reader_core::Repair::from_engine(&self.pdf.repairs())
     }
 
     pub fn data(&self) -> &[u8] {

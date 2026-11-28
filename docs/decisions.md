@@ -711,6 +711,20 @@ before a dialog opens; huge files cost about their own bytes, not a copy (resear
 - **Signed documents** (a signature field with a value) are saved incrementally, even to a new
   path, so existing signatures stay valid; the write report counts the signatures. A rewrite the
   policy forces (removing data) warns that it invalidates them.
+- **A damaged file is always rewritten, never appended to.** When reading it needed repairs
+  (`Document::repairs`, from hayro-syntax's `Pdf::repairs`: the cross-reference table rebuilt by
+  scanning, a stream's /Length wrong, a page tree whose counts lie, an unreadable object stream,
+  the file's end missing), every save of it is a full rewrite: Save after an edit, Save As,
+  Save Repaired Copy… and `derringer repair`. An update appended to a damaged file would
+  carry the damage forward, and the read-back that checks every save before it replaces the
+  file would trip on the damaged original's own cross-reference data. The rule sits before the
+  signed rule: a signed damaged file is rewritten too (the CLI warns that this invalidates
+  the signatures), and `--incremental` doesn't override it. Opening a damaged file doesn't mark it changed (closing never asks); the app
+  shows a quiet notice with Save Repaired Copy… instead. A repaired copy is checked against the
+  repaired reading (every page, each page's content, every form field) before it replaces
+  anything; one that would drop a page (one listed twice in the tree, say, which the writer
+  can't carry yet) is refused, never written short. Finding repairs costs a sound file nothing:
+  the engine notes them only on its repair paths.
 - **The report** (`reader.write/1`) gives each output's `mode` (`incremental` or `rewrite`) and
   `reason`.
 

@@ -403,7 +403,10 @@ pub fn plan(d: &EditDoc) -> Result<Plan> {
             }
             let top_fields: Vec<Ref> = d.dget(&af, b"Fields").and_then(|f| f.as_array().cloned()).unwrap_or_default().iter().filter_map(|x| x.as_ref()).collect();
             for f in top_fields {
-                if !field_has(d, f, &kept, 0) {
+                // A damaged tree rebuilt (the same document, every page): every field stays, even
+                // one whose widgets no page lists.
+                let whole = d.st.pages.is_none() && d.sources.len() == 1;
+                if !whole && !field_has(d, f, &kept, 0) {
                     continue;
                 }
                 // The same name in two merged files would make them one field: rename.

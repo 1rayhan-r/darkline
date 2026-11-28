@@ -409,24 +409,33 @@ impl EditDoc {
         let want = self.source_pages(0);
         let mut leaves = Vec::with_capacity(want.len());
         let mut seen = HashSet::new();
-        let mut stack = vec![top];
-        while let Some(n) = stack.pop() {
-            if !seen.insert(n) || seen.len() > 4 * want.len() + 64 {
-                return false;
-            }
-            match self.key(n, b"Type").and_then(|t| t.as_name().map(|x| x.to_vec())).as_deref() {
-                Some(b"Page") => leaves.push(n),
-                Some(b"Pages") => {
-                    let Some(Obj::Array(kids)) = self.key(n, b"Kids").map(|k| self.resolve(&k)) else { return false };
-                    for k in kids.iter().rev() {
-                        let Some(r) = k.as_ref() else { return false };
-                        stack.push(r);
-                    }
-                }
-                _ => return false,
-            }
+        // The root must be a tree node (not a page), and every node's /Count its pages: a tree
+        // copied with wrong counts would need repairing again.
+        self.key(top, b"Type").is_some_and(|t| t.as_name() == Some(b"Pages")) && self.tree_node(top, &mut leaves, &mut seen, 0, 4 * want.len() + 64).is_some() && leaves == want
+    }
+
+    /// The pages under page tree node `n`, added to `leaves`; `None` when the tree is malformed
+    /// (a loop, a non-page, too deep) or a node's /Count isn't what's under it.
+    fn tree_node(&self, n: Ref, leaves: &mut Vec<Ref>, seen: &mut HashSet<Ref>, depth: usize, limit: usize) -> Option<usize> {
+        if depth > 64 || !seen.insert(n) || seen.len() > limit {
+            return None;
         }
-        leaves == want
+        match self.key(n, b"Type").and_then(|t| t.as_name().map(|x| x.to_vec())).as_deref() {
+            Some(b"Page") => {
+                leaves.push(n);
+                Some(1)
+            }
+            Some(b"Pages") => {
+                let Some(Obj::Array(kids)) = self.key(n, b"Kids").map(|k| self.resolve(&k)) else { return None };
+                let mut under = 0;
+                for k in &kids {
+                    under += self.tree_node(k.as_ref()?, leaves, seen, depth + 1, limit)?;
+                }
+                let count = self.key(n, b"Count").map(|c| self.resolve(&c)).and_then(|c| c.as_f64())?;
+                (count == under as f64).then_some(under)
+            }
+            _ => None,
+        }
     }
 
     /// Signature fields that carry a value.
@@ -463,6 +472,10 @@ impl EditDoc {
         let base = self.sources.first();
         if !self.st.removes_data.is_empty() {
             return (false, format!("{}: an incremental update would leave the removed data in the file", self.st.removes_data.join(", ")));
+        }
+        // Before the signed rule: an update appended onto damage would keep the damage.
+        if base.is_some_and(|b| !b.repairs().is_empty()) {
+            return (false, "the file was damaged and is read repaired: it's written whole, never appended to".into());
         }
         if o.encrypt.is_some() {
             return (false, "encrypting: every object is written again".into());
@@ -575,7 +588,11 @@ impl EditDoc {
     fn check_written(&self, file: &Path, appended_to: Option<u64>, password: Option<&str>) -> Result<()> {
         let bad = |why: String| Error::new(ErrorKind::Io, format!("not saved: the written file {why}"));
         let bytes = crate::util::Bytes::open(file)?;
-        let pages = (self.st.root.is_none() && !self.sources.is_empty()).then(|| self.page_count());
+        // With the page list unchanged, the pages the engine reads too: one that isn't an object of
+        // its own, or is listed twice, isn't in `page_count`, and a save that would drop it is
+        // refused.
+        let unlisted = if self.st.pages.is_none() && self.sources.len() == 1 { self.sources[0].engine_pages().saturating_sub(self.source_pages(0).len()) } else { 0 };
+        let pages = (self.st.root.is_none() && !self.sources.is_empty()).then(|| self.page_count() + unlisted);
         let last = Source::check(Arc::new(bytes), password, pages).map_err(bad)?;
         if appended_to.is_some_and(|len| last < len) {
             return Err(bad("ends without the update's cross-reference data".into()));

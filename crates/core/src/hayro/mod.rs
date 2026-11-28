@@ -171,6 +171,10 @@ impl Backend for HayroBackend {
         sizes.len() == self.count && self.sizes.set(sizes).is_ok()
     }
 
+    fn repairs(&self) -> Vec<crate::backend::Repair> {
+        crate::backend::Repair::from_engine(&self.pdf.repairs())
+    }
+
     fn info(&self) -> DocInfo {
         let m = self.pdf.metadata();
         let s = |v: &Option<Box<[u8]>>| v.as_deref().map(strings::decode_text_string).filter(|s| !s.is_empty());
