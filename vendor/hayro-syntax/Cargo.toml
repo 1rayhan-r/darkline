@@ -58,6 +58,11 @@ unsafe = [
 name = "hayro_syntax"
 path = "src/lib.rs"
 
+[[test]]
+name = "limits"
+path = "tests/limits.rs"
+required-features = ["images"]
+
 [[example]]
 name = "iterate"
 path = "examples/iterate.rs"
