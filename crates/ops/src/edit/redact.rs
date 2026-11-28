@@ -664,6 +664,47 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                     continue;
                 }
             }
+            // A soft mask's group is drawn where the mask is set, with the CTM at that moment: what
+            // it draws under an area is cut like a form's, in a private copy of the mask and its
+            // ExtGState (the original goes with the names the page no longer uses).
+            "gs" if cx.depth < 12 => {
+                let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
+                if let Some(eg) = d.dget(res, b"ExtGState").and_then(|e| e.as_dict().cloned()).and_then(|e| d.dget(&e, &name)).and_then(|e| e.as_dict().cloned())
+                    && let Some(sm) = d.dget(&eg, b"SMask").and_then(|s| s.as_dict().cloned())
+                    && let Some(Obj::Stream(g)) = d.dget(&sm, b"G")
+                {
+                    let m = g.dict.get(b"Matrix").and_then(|x| x.as_array()).and_then(|a| affine_of(a)).unwrap_or(Affine::IDENTITY);
+                    let bbox = g.dict.get(b"BBox").and_then(|b| rect_of(d, b)).unwrap_or([-1e9, -1e9, 1e9, 1e9]);
+                    let ctm = gs.ctm * m;
+                    if bbox_hits(cx.rects, ctm, bbox)
+                        && let Some(content) = d.stream_decoded(&g)
+                    {
+                        let gres = d.dget(&g.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_else(|| res.clone());
+                        cx.depth += 1;
+                        let r = rewrite(d, parse(&content), &gres, ctm, cx);
+                        cx.depth -= 1;
+                        if let Some((new_ops, sub)) = r {
+                            let gres = prune_resources(d, &gres, &new_ops, &sub).0;
+                            let mut gd = g.dict.clone();
+                            gd.remove(b"DecodeParms");
+                            gd.set("Filter", Obj::name(b"FlateDecode"));
+                            gd.set("Resources", Obj::Dict(gres));
+                            let gid = d.add(Obj::Stream(Box::new(StreamObj { dict: gd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&new_ops), 6)) })));
+                            let mut sm2 = sm.clone();
+                            sm2.set("G", gid);
+                            let mut eg2 = eg.clone();
+                            eg2.set("SMask", Obj::Dict(sm2));
+                            let eid = d.add(Obj::Dict(eg2));
+                            let new_name = format!("RdrG{}", eid.num).into_bytes();
+                            forms.push((b"ExtGState", new_name.clone(), eid));
+                            cx.report.forms_rewritten += 1;
+                            changed = true;
+                            out.push(Operation::new("gs", vec![Obj::Name(new_name)]));
+                            continue;
+                        }
+                    }
+                }
+            }
             "Do" if cx.depth < 12 => {
                 let name = o.first().and_then(|x| x.as_name()).map(|x| x.to_vec()).unwrap_or_default();
                 if let Some(Obj::Stream(s)) = d.dget(&xobjects, &name)

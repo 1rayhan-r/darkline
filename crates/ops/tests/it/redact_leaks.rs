@@ -576,7 +576,6 @@ fn a_tiling_patterns_cell_under_an_area_goes() {
 /// A soft mask's group (an ExtGState's /SMask /G) holds the text: the fill it masks shows the
 /// text's shape, and the group's stream keeps the text itself.
 #[test]
-#[ignore = "leaks on main (item 7): a soft mask's group keeps the text"]
 fn a_soft_mask_groups_text_under_an_area_goes() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /ExtGState << /GS1 6 0 R >>",
