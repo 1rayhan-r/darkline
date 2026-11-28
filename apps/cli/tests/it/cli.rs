@@ -309,6 +309,24 @@ fn redact_removes_text() {
     qpdf_check(s(&out));
 }
 
+/// An encrypted document stays encrypted when redacted (the security review's H-4): the output
+/// needs the same password, and its text is gone.
+#[test]
+#[ignore = "leaks on main (H-4): redact writes an encrypted input decrypted"]
+fn redact_keeps_encryption() {
+    let d = tmp("redact-enc");
+    let f = fixture(&d);
+    let enc = d.join("enc.pdf");
+    ok(&["encrypt", s(&f), "--user-password", "pw", "--owner-password", "own", "-o", s(&enc)]);
+    let out = d.join("red.pdf");
+    ok(&["redact", s(&enc), "--password", "pw", "--text", "Hello World", "-o", s(&out)]);
+    let open = run(&["text", s(&out)]);
+    assert!(!open.status.success(), "the redacted output opens without the password: {}", String::from_utf8_lossy(&open.stdout));
+    let t = ok(&["text", s(&out), "--password", "pw"]);
+    assert!(!t.contains("Hello World") && t.contains("Second line"), "{t}");
+    qpdf_check(s(&out));
+}
+
 #[test]
 fn diffs() {
     let d = tmp("diff");
