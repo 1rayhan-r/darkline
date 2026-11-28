@@ -137,6 +137,8 @@ impl Source {
         if t.size == 0 {
             t.size = self.pdf.objects().into_iter().count() as u32 + 1;
         }
+        // The engine knows even when the trailer above couldn't be read (a file read repaired).
+        t.encrypted |= self.pdf.is_encrypted();
         t
     }
 
