@@ -773,7 +773,7 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
 ## Compare: one engine in reader-core, text aligned across the whole documents
 
 `reader_core::compare` (UI-free, builds for iOS and Android) is what the app's Compare and
-`derringer diff --json` read (the research: `pdf-reader-research/side-by-side.md` `4).
+`derringer diff --json` read (the research: `pdf-reader-research/side-by-side.md` §4).
 
 - **Lines first, across the whole documents.** Every line with text, hashed (whitespace runs as
   one; case and punctuation as asked), goes through one patience diff (`similar`), so an
@@ -802,7 +802,7 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
 
 ## Split View: two panes, each a view of a tab
 
-Spec: ~/workspace/pdf-reader-research/side-by-side.md `1–3 (Compare, `4, comes later).
+Spec: ~/workspace/pdf-reader-research/side-by-side.md §1–3 (Compare, §4, is the next section).
 
 - **Model** (`split.rs`): a split is two panes, each showing a tab, or one document twice. A
   tab's camera is a `View` (zoom, fit, layout, scroll, pinch, rubber band, flips, selection,
@@ -855,6 +855,41 @@ Spec: ~/workspace/pdf-reader-research/side-by-side.md `1–3 (Compare, `4, comes
   scale 2): one pane as on `main` (frame CPU mean 0.304 against 0.298 ms, p50 0.241 against
   0.239, peak RSS 428.5 against 428.3 MB, medians of five); two synced panes 0.50 ms mean
   against 0.39 for one pane at the same zoom, peak RSS +55 MB.
+
+## Compare: the engine's changes on the split
+
+Spec: ~/workspace/pdf-reader-research/side-by-side.md §4. `compare.rs`, on top of Split View.
+
+- **Model.** Comparing is a flag of the split (`Split.compare`, saved with it): old is the left
+  (top) pane, new the right. `compare::poll` starts, restarts and stops it from that flag, so
+  every way in (View ▸ Split View ▸ Compare With…, the split's menu, a tab's Compare with
+  Current Tab, a second file dropped with ⌥) only sets it. A worker runs `reader_core::compare`
+  from the page in view and sends regions as they're final; dropping the state cancels it.
+  Swap Sides, an edit (after 300 ms quiet) and hiding the split restart or stop it.
+- **The engine compares the files' own text** (`Document::text_page_pdf`), not OCR words
+  recognised on one side so far: the app gave a change more than `derringer diff` on the same
+  pair until both sides read the same text. Comparing recognised text is deferred.
+- **Marks never rely on colour alone**: deletions struck through on the old side, insertions
+  underlined on the new, moves with a dashed edge, regions and fields outlined, a page one side
+  lacks ruled down its edge with a pill. Paper is white in both appearances, so the marks use
+  the theme's light scales (coral, apple, lilac), as search hits do. No connector bands.
+- **Content sync.** Both documents stacked as one column of points each; the anchors (page pairs'
+  tops and bottoms, the engine's matched lines) kept monotone; the follower placed by linear
+  interpolation between them, 1:1 outside. Content only one side has makes the follower jump;
+  past 0.6 of a viewport the jump becomes a glide (35% of the way a frame, handing back to 1:1
+  within two of the leader's steps). Tried against pausing in replays of the reference with an
+  inserted page: the glide crosses the page in about two wheel steps and reads as "the other
+  side has nothing here", so it stays. ⌥ moves one pane; on release it glides back into line
+  (no offset is kept, unlike plain sync).
+- **The change map draws once.** The ticks go into one bitmap at the screen's scale, redrawn when
+  the changes, the current one, the size or the appearance change; the viewport box is a live
+  rectangle the scroll moves without a rebuild. The hover card is an overlay of the pane (the
+  20 pt strip would clip it). Measured on Linux (CPU path, release): one pane 0.33 ms a frame
+  (median) with or without this branch; scrolling the reference pair compared 0.79–1.04 ms
+  against 0.72–0.78 for the same pair synced without comparing, and 95 MB more resident.
+- **Restoring a split on macOS** happens before the first layout and before its documents open;
+  a restored split now arranges its views at once and a view placed when its document opens keeps
+  its pane's size (both were blank panes on the M5, Split View's bug as much as Compare's).
 
 ## Naming
 

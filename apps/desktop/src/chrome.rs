@@ -191,6 +191,7 @@ fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
         .item(PopupItem::new("right", t::close_tabs_right()).enabled(i + 1 < n))
         .separator()
         .item(PopupItem::new("split", t::open_in_split_view()).enabled(i != s.active && s.tab().is_some_and(|t| t.doc.is_some())))
+        .item(PopupItem::new("compare", t::compare_with_current_tab()).enabled(i != s.active && s.tab().is_some_and(|t| t.doc.is_some())))
         .item(PopupItem::new("reveal", reveal));
     tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| {
         let at = s.tabs.iter().position(|t| t.id == id);
@@ -200,6 +201,10 @@ fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
             (Some("right"), Some(i)) => s.tabs[i + 1..].iter().map(|t| t.id).collect(),
             (Some("split"), Some(_)) => {
                 crate::split::open_with(s, id);
+                Vec::new()
+            }
+            (Some("compare"), Some(_)) => {
+                crate::split::compare_tab(s, id);
                 Vec::new()
             }
             (Some("reveal"), Some(i)) => {
@@ -293,6 +298,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         let n = tab.view.layout.len();
         // Split, each pane's header has its page (split.rs).
         if crate::split::shown(s) {
+            // Comparing: Previous and Next Change, and where among them.
+            lead = lead.children(crate::compare::toolbar(s, k));
         } else if s.goto_open {
             lead = lead.child(goto_field(s, k));
         } else {
@@ -517,6 +524,10 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     let tab = s.tab()?;
     if !s.sidebar || tab.doc.is_none() {
         return None;
+    }
+    // Comparing: the Changes list.
+    if s.edit.panel == crate::edit::Panel::Changes && crate::compare::active(s) {
+        return Some(crate::edit::sidebar(s, k, dark, Some(crate::compare::panel(s, k, dark))));
     }
     if !crate::edit::shows_outline(s) {
         return Some(crate::edit::sidebar(s, k, dark, None));

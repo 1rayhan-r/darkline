@@ -11,6 +11,7 @@ mod arrange;
 mod boot;
 mod brand;
 mod chrome;
+mod compare;
 mod edit;
 mod export;
 mod frames;
@@ -58,8 +59,15 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .fill(k.c.bg_deep)
-        .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut Tx| {
+        .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], tx: &mut Tx| {
             s.drop_hover = false;
+            // A file dropped on a split's chooser with ⌥ (Alt) held is compared (it's old).
+            if tx.mods().alt
+                && let Some(sp) = &mut s.split
+                && sp.choosing()
+            {
+                sp.compare_pick = true;
+            }
             // Images on an empty window: a new document of them (with a document open, images
             // go on a page or in the sidebar, which take them first).
             let images: Vec<std::path::PathBuf> = files.iter().filter(|f| edit::image_pages::is_image(f)).cloned().collect();

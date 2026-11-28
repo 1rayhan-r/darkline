@@ -323,16 +323,20 @@ them is a zoom, not a mode switch.
 
 Two panes in the frame, side by side (or stacked from the split's menu), each with a header:
 
-- **Header**, 28 pt, \`bg_base\`: the document's title (\`small_medium\`, truncated), its page
-  \`12 / 340\` (ghost-muted, small; a click turns it into the go-to-page field, as the toolbar's
-  does), and × at the end, shown while the pointer is over the header. The focused pane's header
-  has a 2 pt \`border_focus\` line under it and \`text_base\` words; the other's a 1 pt
-  \`border_base\` line and \`text_muted\` words. While split, the toolbar has no page number.
-- **Divider**: a 1 pt line in \`border_base\` (the accent at 40% while synced) with an 8 pt
-  grip over it (\`ResizeColumn\` / \`ResizeRow\`); double-click halves the room. The sync button
-  sits on it halfway down: a 24 pt circle in \`bg_base\` with a 1 pt edge and a 14 pt link icon,
-  \`icon_accent\` while synced, \`icon_faint\` and broken while not (or while ⌥ is held); its
-  tooltip says how far ahead a side is.
+- **Header**, 28 pt, `bg_base`, with the toolbar's insets (6 pt at the ends, the words at 12 pt
+  where the toolbar's first icon starts): the document's title (`small_medium`, truncated), its
+  page `12 / 340` in tabular figures (ghost-muted, small; a click turns it into the go-to-page
+  field, as the toolbar's does), and × at the end, shown while the pointer is over the header. The focused pane's header
+  has a 2 pt `border_focus` line under it and `text_base` words; the other's a 1 pt
+  `border_base` line and `text_muted` words. While split, the toolbar has no page number.
+- **The unfocused pane's pages are never dimmed**: dimming would alter the very colours being
+  compared. Focus shows in the header's line and words only.
+- **Divider**: a 1 pt line in `border_base` (the accent at 40% while synced) with an 8 pt
+  grip over it (`ResizeColumn` / `ResizeRow`); double-click halves the room. The sync button
+  sits on it halfway down: the small icon button, 20 pt in `bg_base` with `radius.sm` corners, a
+  1 pt `border_base` edge and a 12 pt link icon, in a 28 pt hit area; `icon_accent` while
+  synced, `icon_faint` and broken while not (or while ⌥ is held); its tooltip says how far ahead
+  a side is.
 - **Chooser** (the new pane): "Open in Split View" over the other tabs and This Document as
   sidebar rows (the first highlighted; arrows and Return), then the empty window's own content.
 - **Narrow** (under 2 × 280 pt + the line): the focused pane alone, its header with a small
@@ -342,8 +346,35 @@ Two panes in the frame, side by side (or stacked from the split's menu), each wi
 - **A tab dragged to the pages' outer third**: that half tints in the accent at 12% with "Open in
   Split View".
 
-Open questions for review: the header's height and type against the toolbar's; whether the
-unfocused pane's pages should dim slightly; the sync button's size on the 1 pt line.
+The design agent's review (2026-11-28) settled the header, the dimming and the sync button as
+above. The split's commands are also in View ▸ Split View (Toggle Split View, Sync Scrolling,
+Match Pages, Swap Sides, Stack Top and Bottom and Side by Side (the one for the other
+arrangement enabled, since the menu bar can't retitle items), Separate Views, Close Pane,
+Compare With…).
+
+## Compare (as built; for the design agent's review)
+
+On the split: old left (top), new right. The headers say Old and New in `text_faint` before the
+title.
+
+- **On the page**: deletions on the old side `coral` 9 at 30% with a 1 pt `coral` 11 strike;
+  insertions on the new side `apple` 9 at 30% with a 1 pt underline in `apple` 11; changes
+  both; moves `lilac` 9 at 25% with a dashed 1 pt `lilac` 11 edge; graphics, fields and
+  annotations a 1.5 pt outline (coral old, apple new); a page only one side has a 3 pt rule
+  down its leading edge and a 20 pt pill ("Only in New", "Not in New", "Moved"). The current
+  change: 50% fill and a 2 pt edge (2.5 pt for outlines; a 2 pt ring round a whole page). Light
+  scales in both appearances: the paper is white.
+- **Change map**: a 20 pt strip at the new pane's right edge in place of its scroll bar, two 8 pt
+  lanes (old, new) with 2 pt ticks in the theme's diff colours, page hairlines in
+  `border_muted` where pages are 4 pt apart, the viewport as a box in `text_faint` at 15% (35%
+  while dragged). Click or drag jumps, the wheel scrolls; resting 0.3 s on a tick shows a 220 pt
+  card to its left (`bg_base`, 1 pt `border_base`, `radius.md`): "Page 51 · 1 change" in
+  `small_medium` and the change in `small` `text_muted`.
+- **Toolbar** (split, comparing): ↑ and ↓ (Previous and Next Change: ⌥⌘↑/⌥⌘↓, Shift+F7/F7) and
+  "3 of 17" (or "Comparing…", "No differences") where the page number was.
+- **Sidebar**: a Changes tab beside Pages and Outline, its counts at the top and a row per change
+  (an icon by kind, the words, the page); a click goes there.
+- **Progress**: a pill "Comparing… 40%" after 300 ms on large documents.
 
 ## Languages
 

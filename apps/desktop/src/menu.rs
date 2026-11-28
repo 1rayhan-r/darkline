@@ -248,9 +248,23 @@ fn table() -> Vec<Entry> {
         item("View", msg::TOOLS, per("mod+alt+t", "f8", "f8"), |s, _| crate::tools::toggle(s)),
         plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)),
         separator("View"),
-        item("View", msg::SPLIT_VIEW, per("mod+alt+n", "shift+alt+n", "shift+alt+n"), |s, _| crate::split::toggle(s)).tool("split-view", &ic::SPLIT),
-        plain("View", msg::SYNC_SCROLLING, |s, _| crate::split::toggle_sync(s)).when(crate::split::two),
-        plain("View", msg::MATCH_PAGES, |s, _| crate::split::match_pages(s)).when(crate::split::two),
+        item("View", msg::TOGGLE_SPLIT_VIEW, per("mod+alt+n", "shift+alt+n", "shift+alt+n"), |s, _| crate::split::toggle(s)).tool("split-view", &ic::SPLIT).sub(msg::SPLIT_VIEW, msg::SPLIT_VIEW),
+        plain("View", msg::SYNC_SCROLLING, |s, _| crate::split::toggle_sync(s)).sub(msg::SPLIT_VIEW, msg::SYNC_SCROLLING).when(crate::split::two),
+        plain("View", msg::MATCH_PAGES, |s, _| crate::split::match_pages(s)).sub(msg::SPLIT_VIEW, msg::MATCH_PAGES).when(crate::split::two),
+        plain("View", msg::SWAP_SIDES, |s, _| crate::split::swap_sides(s)).sub(msg::SPLIT_VIEW, msg::SWAP_SIDES).when(|s| crate::split::two(s) && !s.split.as_ref().is_some_and(|sp| sp.choosing())),
+        // The menu bar can't retitle an item: both, the one for the other arrangement enabled.
+        plain("View", msg::STACK_TOP_AND_BOTTOM, |s, _| crate::split::toggle_stacked(s)).sub(msg::SPLIT_VIEW, msg::STACK_TOP_AND_BOTTOM).when(|s| crate::split::two(s) && !s.split.as_ref().is_some_and(|sp| sp.stacked)),
+        plain("View", msg::SIDE_BY_SIDE, |s, _| crate::split::toggle_stacked(s)).sub(msg::SPLIT_VIEW, msg::SIDE_BY_SIDE).when(|s| crate::split::two(s) && s.split.as_ref().is_some_and(|sp| sp.stacked)),
+        plain("View", msg::SEPARATE_VIEWS, |s, _| crate::split::separate(s)).sub(msg::SPLIT_VIEW, msg::SEPARATE_VIEWS).when(crate::split::shown),
+        plain("View", msg::CLOSE_PANE, |s, _| {
+            crate::split::close_focused(s);
+        })
+        .sub(msg::SPLIT_VIEW, msg::CLOSE_PANE)
+        .when(crate::split::two),
+        plain("View", msg::COMPARE_WITH, |s, _| crate::split::compare_with(s)).sub(msg::SPLIT_VIEW, msg::COMPARE_WITH).when(has_document),
+        item("View", msg::NEXT_CHANGE, per("mod+alt+down", "f7", "f7"), |s, _| crate::compare::next(s)).when(crate::compare::active),
+        item("View", msg::PREVIOUS_CHANGE, per("mod+alt+up", "shift+f7", "shift+f7"), |s, _| crate::compare::previous(s)).when(crate::compare::active),
+        plain("View", msg::STOP_COMPARING, |s, _| crate::compare::stop(s)).when(crate::compare::active),
         item("Bookmarks", msg::ADD_BOOKMARK, all("mod+d"), |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
         plain("Bookmarks", msg::RENAME_BOOKMARK, |s, _| {
             if let Some(i) = bookmarks::target(s) {

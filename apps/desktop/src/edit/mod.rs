@@ -70,6 +70,8 @@ pub enum Panel {
     #[default]
     Pages,
     Outline,
+    /// A comparison's changes (compare.rs).
+    Changes,
 }
 
 /// What to do once unsaved changes are settled.
@@ -161,12 +163,19 @@ pub fn show_panel(s: &mut App, panel: Panel) {
 pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
     let mut side = col().key("sidebar").w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0);
     {
-        let pick = SegmentedControl::new(&[t::pages(), t::outline()], Some(outline.is_some() as usize))
+        // Comparing, a third: the changes.
+        let comparing = crate::compare::active(s);
+        let picked = match s.edit.panel {
+            Panel::Changes if comparing => 2,
+            _ => outline.is_some() as usize,
+        };
+        let labels: &[&str] = if comparing { &[t::pages(), t::outline(), t::changes()] } else { &[t::pages(), t::outline()] };
+        let pick = SegmentedControl::new(labels, Some(picked))
             .width(Some(crate::chrome::SIDEBAR_W - 16.0))
             .label(t::sidebar())
             .shortcut(0, crate::shortcuts::label("pages"))
             .shortcut(1, crate::shortcuts::label("outline"))
-            .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, if i == 0 { Panel::Pages } else { Panel::Outline }));
+            .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, [Panel::Pages, Panel::Outline, Panel::Changes][i.min(2)]));
         side = side.child(row().key("sidebar-switch").w_full().h(40.0).px(8.0).center_y().child(pick.build(k)));
     }
     match outline {

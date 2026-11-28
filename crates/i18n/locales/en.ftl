@@ -167,6 +167,73 @@ split-top-ahead = { $count ->
 split-pane-of = { $n } of 2
 # Tooltip of that control.
 split-other-pane = Show the Other Pane
+## Compare: two versions of a document side by side, old on the left and new on the right, what changed marked on both.
+
+# View menu item: compares the current document (new) with one picked next (old).
+compare-with = Compare With…
+# Split menu item: compares the two documents side by side.
+compare = Compare
+# Tab context menu item: compares that tab's document (old) with the current one (new).
+compare-with-current-tab = Compare with Current Tab
+# View menu and split menu item: back to a plain split, both documents staying open.
+stop-comparing = Stop Comparing
+# View menu items and toolbar tooltips: go to the next or previous difference.
+next-change = Next Change
+previous-change = Previous Change
+# Toolbar, while comparing: which difference is current, of how many.
+change-n-of = { $n } of { $count }
+# Toolbar, while comparing, before one is picked.
+changes-count = { $count ->
+    [one] { $count } change
+   *[other] { $count } changes
+}
+# Toolbar: the documents are the same.
+no-differences = No differences
+# Toolbar, while the comparison runs.
+comparing = Comparing…
+# Pill over the pages while a large comparison runs.
+comparing-percent = Comparing… { $percent }%
+# Pill over the pages when few lines match.
+little-in-common = These documents have little in common
+# Sidebar panel listing the differences.
+changes = Changes
+# Top of that panel: how many of each kind.
+changes-kinds = { $added } added · { $deleted } deleted · { $changed } changed · { $moved } moved
+# Pane titles while comparing: which version is which (short).
+old-side = Old
+new-side = New
+# Tooltip of the button between the panes while comparing: the panes keep matching text level.
+synced-by-content = Synced by content
+# Pills at the top of a page only one version has (short).
+only-in-new = Only in New
+not-in-new = Not in New
+page-moved = Moved
+page-changed = Page changed
+# Rows of the Changes list and the change map's card: what changed, in a few words.
+page-only-in-new = Page only in New
+page-not-in-new = Page not in New
+drawing-changed = Drawing changed
+# $name is a form field's name; $old and $new its values.
+field-changed = { $name }: ‘{ $old }’ → ‘{ $new }’
+# $name is the kind of comment (Highlight, Note).
+comment-changed = { $name } changed
+words-replaced = ‘{ $old }’ → ‘{ $new }’
+words-moved = ‘{ $text }’ moved
+words-added = { $count ->
+    [one] { $count } word added
+   *[other] { $count } words added
+}
+words-added-text = ‘{ $text }’ added
+words-deleted = { $count ->
+    [one] { $count } word deleted
+   *[other] { $count } words deleted
+}
+words-deleted-text = ‘{ $text }’ deleted
+# The change map's card: the page under the pointer and its differences.
+change-map-page = Page { $page } · { $count ->
+    [one] { $count } change
+   *[other] { $count } changes
+}
 ## Settings.
 
 # The Settings dialog's title, and the menu item (Settings…) without its ellipsis.
@@ -322,8 +389,12 @@ markup = Markup
 tools = Tools
 # View menu item: chooses which tools the tools row shows.
 customize-toolbar = Customize Toolbar…
-# View menu item and tools row button: shows two documents (or two places in one) side by side in the window; again, back to one.
+# View menu: the submenu of Split View's commands (two documents, or two places in one, side by side in the window); the tools row button and its tooltip.
 split-view = Split View
+# View ▸ Split View item: shows the document in two panes; again, back to one.
+toggle-split-view = Toggle Split View
+# View ▸ Split View item: closes the focused pane, leaving the other one.
+close-pane = Close Pane
 # View menu item, split menu item and tooltip of the button between the two panes: scrolling one pane scrolls the other by as much.
 sync-scrolling = Sync Scrolling
 # View menu and split menu item: the other pane goes to the same page as the focused one, and their scrolling is locked.

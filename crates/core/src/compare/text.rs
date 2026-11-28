@@ -87,7 +87,7 @@ struct PageLines {
 }
 
 fn page_lines(d: &Document, page: usize, o: &Options) -> Result<PageLines> {
-    let tp = match d.text_page_transient(page) {
+    let tp = match d.text_page_pdf(page) {
         Ok(tp) => tp,
         Err(e) if e.kind == ErrorKind::Cancelled => return Err(e),
         // A page that can't be read compares as one without text.
@@ -303,7 +303,7 @@ impl<'a> Pages<'a> {
         if let Some(tp) = self.pages.get(&page) {
             return Ok(tp.clone());
         }
-        let tp = self.doc.text_page_transient(page as usize)?;
+        let tp = self.doc.text_page_pdf(page as usize)?;
         self.pages.insert(page, tp.clone());
         Ok(tp)
     }
