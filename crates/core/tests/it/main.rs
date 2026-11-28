@@ -14,6 +14,7 @@ mod oracle_pdfium;
 mod outline_generate;
 mod robustness;
 mod search_index;
+mod shared_page_stream;
 mod text_accuracy;
 mod text_layer;
 mod text_rotated;
