@@ -513,7 +513,7 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
         out.extend_from_slice(&(!len).to_le_bytes());
         out.extend_from_slice(chunk);
     }
-    let (mut a, mut b) = (1u32, 0u32);
+    let (mut a, mut b) = (1_u32, 0_u32);
     for &byte in data {
         a = (a + u32::from(byte)) % 65521;
         b = (b + a) % 65521;
@@ -527,12 +527,15 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
 fn ccitt_output_is_within_the_limit() {
     let dict =
         "/Filter /CCITTFaxDecode /DecodeParms <</K 54 /Columns 57825 /Rows 57825 /BlackIs1 true>>";
-    assert!(decode(dict, &[0x4d, 0x7a], image(57825, 57825)).is_err());
+    // Decoded smaller (or not at all: there's next to no data), never past the limit.
+    let fits =
+        |r: Result<(usize, u32, u32), DecodeFailure>| r.map_or(true, |(len, _, _)| len <= LIMIT);
+    assert!(fits(decode(dict, &[0x4d, 0x7a], image(57825, 57825))));
     let bits = ImageDecodeParams {
         is_indexed: true,
         ..image(57825, 57825)
     };
-    assert!(decode(dict, &[0x4d, 0x7a], bits).is_err());
+    assert!(fits(decode(dict, &[0x4d, 0x7a], bits)));
 }
 
 // Without `/Rows` the image grows by a row per row decoded, and in Group 4 each 1 bit is another
@@ -551,7 +554,7 @@ fn ccitt_work_is_within_the_limit() {
     let dict = "/Filter [/RunLengthDecode /CCITTFaxDecode] /DecodeParms [null <</K -78 /Columns 19789 /Rows 19789>>]";
     let data = [0xb2, 0x00, 0x00, 0x01, 0x4d];
     let decoded = within(10, move || decode(dict, &data, image(19789, 19789)));
-    assert!(decoded.is_err());
+    assert!(decoded.map_or(true, |(len, _, _)| len <= LIMIT));
 }
 
 // Fuzzed on this branch: three Group 4 filters of unknown height in a chain (29 bytes), each
@@ -581,8 +584,8 @@ fn ccitt_rows_past_the_limit_are_not_decoded() {
 #[test]
 fn jbig2_page_is_within_the_limit() {
     let mut data = vec![0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19];
-    data.extend_from_slice(&65535u32.to_be_bytes());
-    data.extend_from_slice(&65535u32.to_be_bytes());
+    data.extend_from_slice(&65535_u32.to_be_bytes());
+    data.extend_from_slice(&65535_u32.to_be_bytes());
     data.extend_from_slice(&[0; 11]);
     data.extend_from_slice(&[0, 0, 0, 1, 49, 0, 1, 0, 0, 0, 0]);
     assert!(decode("/Filter /JBIG2Decode", &data, image(65535, 65535)).is_err());
@@ -602,7 +605,7 @@ fn jpx_tiles_are_bounded() {
 #[test]
 fn jpx_tile_memory_is_bounded() {
     let mut data = JPX_4M_TILES;
-    data[97..101].copy_from_slice(&100_663_300u32.to_be_bytes());
+    data[97..101].copy_from_slice(&100_663_300_u32.to_be_bytes());
     let decoded = within(10, move || decode("/Filter /JPXDecode", &data, image(4, 4)));
     assert!(decoded.is_err());
 }
@@ -612,7 +615,7 @@ fn jpx_tile_memory_is_bounded() {
 fn jpx_pixels_are_within_the_limit() {
     let mut data = J2K_GRAY_4X4;
     for at in [8, 12, 24, 28] {
-        data[at..at + 4].copy_from_slice(&30_000u32.to_be_bytes());
+        data[at..at + 4].copy_from_slice(&30_000_u32.to_be_bytes());
     }
     assert!(decode("/Filter /JPXDecode", &data, image(4, 4)).is_err());
 }
@@ -668,7 +671,7 @@ fn predictor_rows_without_bytes() {
 // takes any number of colors); a row too long for `usize` is refused.
 #[test]
 fn predictor_pixel_and_row_sizes() {
-    let rows = [[2u8; 101], [0u8; 101]].concat();
+    let rows = [[2_u8; 101], [0_u8; 101]].concat();
     let dict = "/Filter /FlateDecode /DecodeParms <</Predictor 12 /Colors 100 /BitsPerComponent 8 /Columns 1>>";
     let (len, _, _) = decode(dict, &zlib_stored(&rows), image(0, 0)).unwrap();
     assert_eq!(len, 200);
@@ -700,7 +703,6 @@ fn jpx_past_the_limit_decodes_a_lower_resolution() {
 // A fax image of 4200 x 4200 (17.6 MB as bytes) is decoded at half the size, each pixel the
 // share of its four that are white; with `/Rows` missing too.
 #[test]
-#[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode); without /Rows, cut off at 3994 of 4200 rows"]
 fn ccitt_past_the_limit_decodes_reduced() {
     for parms in ["/Columns 4200 /Rows 4200", "/Columns 4200"] {
         let dict = format!("/Filter /CCITTFaxDecode /DecodeParms <</K -1 {parms}>>");
@@ -718,7 +720,6 @@ fn ccitt_past_the_limit_decodes_reduced() {
 // The same for one decoded a bit a pixel (an indexed image, 18 MB): sampled, as its values are
 // indices.
 #[test]
-#[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode)"]
 fn ccitt_indexed_past_the_limit_decodes_reduced() {
     let dict = "/Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 12000 /Rows 12000>>";
     let bits = ImageDecodeParams {
@@ -727,7 +728,7 @@ fn ccitt_indexed_past_the_limit_decodes_reduced() {
     };
     let (data, width, height) = decoded(dict, G4_12000, bits).unwrap();
     assert_eq!((width, height), (6000, 6000));
-    let stride = 6000usize.div_ceil(8);
+    let stride = 6000_usize.div_ceil(8);
     assert_eq!(data.len(), stride * 6000);
     let bit = |x: usize, y: usize| data[y * stride + x / 8] >> (7 - x % 8) & 1;
     assert_ne!(bit(2250, 2250), bit(100, 100));
@@ -738,13 +739,13 @@ fn ccitt_indexed_past_the_limit_decodes_reduced() {
 #[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode)"]
 fn jbig2_past_the_limit_decodes_reduced() {
     let mut data = vec![0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19];
-    data.extend_from_slice(&4200u32.to_be_bytes());
-    data.extend_from_slice(&4200u32.to_be_bytes());
+    data.extend_from_slice(&4200_u32.to_be_bytes());
+    data.extend_from_slice(&4200_u32.to_be_bytes());
     data.extend_from_slice(&[0; 11]);
     data.extend_from_slice(&[0, 0, 0, 1, 38, 0, 1]);
     data.extend_from_slice(&(18 + G4_4200.len() as u32).to_be_bytes());
-    data.extend_from_slice(&4200u32.to_be_bytes());
-    data.extend_from_slice(&4200u32.to_be_bytes());
+    data.extend_from_slice(&4200_u32.to_be_bytes());
+    data.extend_from_slice(&4200_u32.to_be_bytes());
     data.extend_from_slice(&[0; 9]);
     data.push(1);
     data.extend_from_slice(G4_4200);

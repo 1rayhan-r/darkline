@@ -324,7 +324,6 @@ fn a_jpx_past_the_limit_is_drawn_less_sharp() {
 
 // The same for a fax image of 4200 x 4200 (17.6 MB as bytes) drawn 1:1.
 #[test]
-#[ignore = "fails on sec-engine 58095d4: both crops white (mean 255), the image refused"]
 fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
     let image = fixture("g4-4200-square.bin");
     let dict = "/Type /XObject /Subtype /Image /Width 4200 /Height 4200 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 4200 /Rows 4200>>";

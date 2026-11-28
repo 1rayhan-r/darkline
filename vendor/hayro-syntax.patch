@@ -269,7 +269,35 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          end_of_block: params.get::<bool>(END_OF_BLOCK).unwrap_or(true),
          end_of_line: params.get::<bool>(END_OF_LINE).unwrap_or(false),
          rows_are_byte_aligned: params.get::<bool>(ENCODED_BYTE_ALIGN).unwrap_or(false),
-@@ -60,6 +77,7 @@
+@@ -47,6 +64,27 @@
+         0xFF
+     };
+ 
++    // Patched: an image past the limit is decoded smaller, not refused: up to 16 times the rows
++    // that fit unreduced (1 << 20 at most), so its work stays a multiple of the limit's.
++    let rows_cap = u32::try_from((max / row_len.max(1)).saturating_mul(16))
++        .unwrap_or(u32::MAX)
++        .clamp(1, 1 << 20);
++    let fits = rows == 0
++        || row_len
++            .checked_mul(rows as usize)
++            .is_some_and(|len| len <= max);
++    if !fits {
++        return reduced(
++            data,
++            settings,
++            white,
++            image_params.is_indexed,
++            rows,
++            max,
++            rows_cap,
++        );
++    }
++
+     // Whenever possible (if we don't have an indexed color space), we convert
+     // the data as 8-bit instead of 1-bit, so that it can be easier converted
+     // into an RGBA8 image.
+@@ -60,6 +98,7 @@
              /// The bits of the last byte in a row that belong to the image.
              last_byte_mask: u8,
              decoded_rows: u32,
@@ -277,7 +305,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          }
  
          impl Decoder for BitPackDecoder {
-@@ -69,6 +87,9 @@
+@@ -69,6 +108,9 @@
  
                  // If the number of rows is unknown, the output grows on demand.
                  if self.output.len() < end {
@@ -287,19 +315,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
                      self.output.resize(end, self.white);
                  }
  
-@@ -99,13 +120,18 @@
-         }
- 
-         let stride = (columns as usize).div_ceil(8);
-+        let len = stride.checked_mul(rows as usize)?;
-+        if len > max {
-+            return None;
-+        }
-         let mut decoder = BitPackDecoder {
--            output: vec![white; stride.checked_mul(rows as usize)?],
-+            output: vec![white; len],
-             columns,
-             stride,
+@@ -106,6 +148,7 @@
              white,
              last_byte_mask: 0xFF_u8 << ((8 - columns % 8) % 8),
              decoded_rows: 0,
@@ -307,7 +323,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          };
          let mut context = DecoderContext::new(settings);
          let result = hayro_ccitt::decode(data, &mut decoder, &mut context);
-@@ -127,6 +153,7 @@
+@@ -127,6 +170,7 @@
              columns: u32,
              white: u8,
              decoded_rows: u32,
@@ -315,7 +331,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          }
  
          impl Decoder for Luma8Decoder {
-@@ -136,6 +163,9 @@
+@@ -136,6 +180,9 @@
  
                  // If the number of rows is unknown, the output grows on demand.
                  if self.output.len() < end {
@@ -325,15 +341,7 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
                      self.output.resize(end, self.white);
                  }
  
-@@ -149,11 +179,15 @@
-             }
-         }
- 
-+        if output_len > max {
-+            return None;
-+        }
-         let mut decoder = Luma8Decoder {
-             output: vec![white; output_len],
+@@ -154,6 +201,7 @@
              columns,
              white,
              decoded_rows: 0,
@@ -341,6 +349,177 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          };
          let mut context = DecoderContext::new(settings);
          let result = hayro_ccitt::decode(data, &mut decoder, &mut context);
+@@ -171,6 +219,20 @@
+         (decoder.output, 8, decoder.decoded_rows)
+     };
+ 
++    // Patched: an image of unknown height that filled the limit without ending is decoded
++    // smaller, not cut off.
++    if rows == 0 && decoded_rows == rows_to_decode {
++        return reduced(
++            data,
++            settings,
++            white,
++            image_params.is_indexed,
++            0,
++            max,
++            rows_cap,
++        );
++    }
++
+     Some(FilterResult {
+         data: Cow::Owned(decoded),
+         image_data: Some(ImageData {
+@@ -183,6 +245,149 @@
+     })
+ }
+ 
++/// Patched: `data` decoded `f` times smaller each way, for the smallest power of two `f` that
++/// fits in `max` (`rows` 0 for an unknown height: decoded as far as fits, and smaller again if
++/// that fills it). Each pixel is the share of its block that is white; an indexed image's, whose
++/// values are palette indices, its block's first pixel. At most `rows_cap` rows are decoded: every
++/// 1 bit of Group 4 can be another row, so a reduction that went on making room would decode
++/// all of them.
++fn reduced(
++    data: &[u8],
++    mut settings: DecodeSettings,
++    white: u8,
++    indexed: bool,
++    rows: u32,
++    max: usize,
++    rows_cap: u32,
++) -> Option<FilterResult<'static>> {
++    let columns = settings.columns as usize;
++    let mut f = 2_usize;
++    loop {
++        let width = columns.div_ceil(f);
++        let stride = if indexed { width.div_ceil(8) } else { width };
++        let max_rows = max / stride.max(1);
++        if rows > 0 {
++            if (rows as usize).div_ceil(f) > max_rows {
++                f = f.checked_mul(2)?;
++                continue;
++            }
++            settings.rows = rows.min(rows_cap);
++        } else {
++            settings.rows = u32::try_from(max_rows.checked_mul(f)?)
++                .unwrap_or(u32::MAX)
++                .clamp(1, rows_cap);
++        }
++        let mut sink = Reducer {
++            columns,
++            f,
++            white,
++            indexed,
++            width,
++            stride,
++            black: vec![0; if indexed { 0 } else { width }],
++            rows: 0,
++            output: Vec::new(),
++        };
++        let mut context = DecoderContext::new(settings);
++        let result = hayro_ccitt::decode(data, &mut sink, &mut context);
++        if result.is_err() && sink.rows == 0 {
++            return None;
++        }
++        if rows == 0 && sink.rows == settings.rows && settings.rows < rows_cap {
++            f = f.checked_mul(2)?;
++            continue;
++        }
++        sink.flush();
++        let height = if rows > 0 { rows } else { sink.rows }.div_ceil(f as u32);
++        sink.output.resize(height as usize * stride, white);
++        return Some(FilterResult {
++            data: Cow::Owned(sink.output),
++            image_data: Some(ImageData {
++                alpha: None,
++                color_space: Some(ImageColorSpace::Gray),
++                bits_per_component: if indexed { 1 } else { 8 },
++                width: width as u32,
++                height,
++            }),
++        });
++    }
++}
++
++/// The rows of a fax image reduced `f` times each way (`reduced`).
++struct Reducer {
++    columns: usize,
++    f: usize,
++    white: u8,
++    indexed: bool,
++    width: usize,
++    stride: usize,
++    /// Per output column, the black pixels of the rows of the band so far.
++    black: Vec<u64>,
++    rows: u32,
++    output: Vec<u8>,
++}
++
++impl Reducer {
++    /// The band so far as an output row (a byte a pixel).
++    fn flush(&mut self) {
++        let band = self.rows as usize % self.f;
++        let band = if band == 0 { self.f } else { band };
++        if self.indexed
++            || self.rows == 0
++            || self.output.len() / self.stride == (self.rows as usize).div_ceil(self.f)
++        {
++            return;
++        }
++        let (white, black) = (u64::from(self.white), u64::from(!self.white));
++        for (j, b) in self.black.iter_mut().enumerate() {
++            let cell = ((j + 1) * self.f).min(self.columns) - j * self.f;
++            let n = (cell * band) as u64;
++            let b64 = *b;
++            self.output
++                .push(((b64 * black + (n - b64) * white + n / 2) / n) as u8);
++            *b = 0;
++        }
++    }
++}
++
++impl Decoder for Reducer {
++    fn push_row(&mut self, changes: &[u32]) {
++        let f = self.f;
++        if self.indexed {
++            // A block's first row, sampled at each block's first column.
++            if (self.rows as usize).is_multiple_of(f) {
++                let start = self.output.len();
++                self.output.resize(start + self.stride, self.white);
++                let row = &mut self.output[start..];
++                for (s, e) in black_spans(changes, self.columns as u32) {
++                    for j in s.div_ceil(f)..e.div_ceil(f) {
++                        row[j / 8] ^= 0x80 >> (j % 8);
++                    }
++                }
++                if let Some(last) = row.last_mut() {
++                    *last &= 0xFF_u8 << ((8 - self.width % 8) % 8);
++                }
++            }
++        } else {
++            for (s, e) in black_spans(changes, self.columns as u32) {
++                let mut x = s;
++                while x < e {
++                    let j = x / f;
++                    let end = ((j + 1) * f).min(e);
++                    self.black[j] += (end - x) as u64;
++                    x = end;
++                }
++            }
++            if self.rows as usize % f == f - 1 {
++                self.rows += 1;
++                self.flush();
++                return;
++            }
++        }
++        self.rows += 1;
++    }
++}
++
+ fn black_spans(changes: &[u32], columns: u32) -> impl Iterator<Item = (usize, usize)> + '_ {
+     changes.chunks(2).map(move |span| {
+         let end = span.get(1).copied().unwrap_or(columns);
 diff -ruN a/src/filter/dct.rs b/src/filter/dct.rs
 --- a/src/filter/dct.rs
 +++ b/src/filter/dct.rs
@@ -1870,7 +2049,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,755 @@
+@@ -0,0 +1,756 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -2386,7 +2565,7 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +        out.extend_from_slice(&(!len).to_le_bytes());
 +        out.extend_from_slice(chunk);
 +    }
-+    let (mut a, mut b) = (1u32, 0u32);
++    let (mut a, mut b) = (1_u32, 0_u32);
 +    for &byte in data {
 +        a = (a + u32::from(byte)) % 65521;
 +        b = (b + a) % 65521;
@@ -2400,12 +2579,15 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +fn ccitt_output_is_within_the_limit() {
 +    let dict =
 +        "/Filter /CCITTFaxDecode /DecodeParms <</K 54 /Columns 57825 /Rows 57825 /BlackIs1 true>>";
-+    assert!(decode(dict, &[0x4d, 0x7a], image(57825, 57825)).is_err());
++    // Decoded smaller (or not at all: there's next to no data), never past the limit.
++    let fits =
++        |r: Result<(usize, u32, u32), DecodeFailure>| r.map_or(true, |(len, _, _)| len <= LIMIT);
++    assert!(fits(decode(dict, &[0x4d, 0x7a], image(57825, 57825))));
 +    let bits = ImageDecodeParams {
 +        is_indexed: true,
 +        ..image(57825, 57825)
 +    };
-+    assert!(decode(dict, &[0x4d, 0x7a], bits).is_err());
++    assert!(fits(decode(dict, &[0x4d, 0x7a], bits)));
 +}
 +
 +// Without `/Rows` the image grows by a row per row decoded, and in Group 4 each 1 bit is another
@@ -2424,7 +2606,7 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +    let dict = "/Filter [/RunLengthDecode /CCITTFaxDecode] /DecodeParms [null <</K -78 /Columns 19789 /Rows 19789>>]";
 +    let data = [0xb2, 0x00, 0x00, 0x01, 0x4d];
 +    let decoded = within(10, move || decode(dict, &data, image(19789, 19789)));
-+    assert!(decoded.is_err());
++    assert!(decoded.map_or(true, |(len, _, _)| len <= LIMIT));
 +}
 +
 +// Fuzzed on this branch: three Group 4 filters of unknown height in a chain (29 bytes), each
@@ -2454,8 +2636,8 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +#[test]
 +fn jbig2_page_is_within_the_limit() {
 +    let mut data = vec![0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19];
-+    data.extend_from_slice(&65535u32.to_be_bytes());
-+    data.extend_from_slice(&65535u32.to_be_bytes());
++    data.extend_from_slice(&65535_u32.to_be_bytes());
++    data.extend_from_slice(&65535_u32.to_be_bytes());
 +    data.extend_from_slice(&[0; 11]);
 +    data.extend_from_slice(&[0, 0, 0, 1, 49, 0, 1, 0, 0, 0, 0]);
 +    assert!(decode("/Filter /JBIG2Decode", &data, image(65535, 65535)).is_err());
@@ -2475,7 +2657,7 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +#[test]
 +fn jpx_tile_memory_is_bounded() {
 +    let mut data = JPX_4M_TILES;
-+    data[97..101].copy_from_slice(&100_663_300u32.to_be_bytes());
++    data[97..101].copy_from_slice(&100_663_300_u32.to_be_bytes());
 +    let decoded = within(10, move || decode("/Filter /JPXDecode", &data, image(4, 4)));
 +    assert!(decoded.is_err());
 +}
@@ -2485,7 +2667,7 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +fn jpx_pixels_are_within_the_limit() {
 +    let mut data = J2K_GRAY_4X4;
 +    for at in [8, 12, 24, 28] {
-+        data[at..at + 4].copy_from_slice(&30_000u32.to_be_bytes());
++        data[at..at + 4].copy_from_slice(&30_000_u32.to_be_bytes());
 +    }
 +    assert!(decode("/Filter /JPXDecode", &data, image(4, 4)).is_err());
 +}
@@ -2541,7 +2723,7 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// takes any number of colors); a row too long for `usize` is refused.
 +#[test]
 +fn predictor_pixel_and_row_sizes() {
-+    let rows = [[2u8; 101], [0u8; 101]].concat();
++    let rows = [[2_u8; 101], [0_u8; 101]].concat();
 +    let dict = "/Filter /FlateDecode /DecodeParms <</Predictor 12 /Colors 100 /BitsPerComponent 8 /Columns 1>>";
 +    let (len, _, _) = decode(dict, &zlib_stored(&rows), image(0, 0)).unwrap();
 +    assert_eq!(len, 200);
@@ -2573,7 +2755,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// A fax image of 4200 x 4200 (17.6 MB as bytes) is decoded at half the size, each pixel the
 +// share of its four that are white; with `/Rows` missing too.
 +#[test]
-+#[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode); without /Rows, cut off at 3994 of 4200 rows"]
 +fn ccitt_past_the_limit_decodes_reduced() {
 +    for parms in ["/Columns 4200 /Rows 4200", "/Columns 4200"] {
 +        let dict = format!("/Filter /CCITTFaxDecode /DecodeParms <</K -1 {parms}>>");
@@ -2591,7 +2772,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// The same for one decoded a bit a pixel (an indexed image, 18 MB): sampled, as its values are
 +// indices.
 +#[test]
-+#[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode)"]
 +fn ccitt_indexed_past_the_limit_decodes_reduced() {
 +    let dict = "/Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 12000 /Rows 12000>>";
 +    let bits = ImageDecodeParams {
@@ -2600,7 +2780,7 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +    };
 +    let (data, width, height) = decoded(dict, G4_12000, bits).unwrap();
 +    assert_eq!((width, height), (6000, 6000));
-+    let stride = 6000usize.div_ceil(8);
++    let stride = 6000_usize.div_ceil(8);
 +    assert_eq!(data.len(), stride * 6000);
 +    let bit = |x: usize, y: usize| data[y * stride + x / 8] >> (7 - x % 8) & 1;
 +    assert_ne!(bit(2250, 2250), bit(100, 100));
@@ -2611,13 +2791,13 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +#[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode)"]
 +fn jbig2_past_the_limit_decodes_reduced() {
 +    let mut data = vec![0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19];
-+    data.extend_from_slice(&4200u32.to_be_bytes());
-+    data.extend_from_slice(&4200u32.to_be_bytes());
++    data.extend_from_slice(&4200_u32.to_be_bytes());
++    data.extend_from_slice(&4200_u32.to_be_bytes());
 +    data.extend_from_slice(&[0; 11]);
 +    data.extend_from_slice(&[0, 0, 0, 1, 38, 0, 1]);
 +    data.extend_from_slice(&(18 + G4_4200.len() as u32).to_be_bytes());
-+    data.extend_from_slice(&4200u32.to_be_bytes());
-+    data.extend_from_slice(&4200u32.to_be_bytes());
++    data.extend_from_slice(&4200_u32.to_be_bytes());
++    data.extend_from_slice(&4200_u32.to_be_bytes());
 +    data.extend_from_slice(&[0; 9]);
 +    data.push(1);
 +    data.extend_from_slice(G4_4200);

@@ -64,6 +64,27 @@ pub(crate) fn decode(
         0xFF
     };
 
+    // Patched: an image past the limit is decoded smaller, not refused: up to 16 times the rows
+    // that fit unreduced (1 << 20 at most), so its work stays a multiple of the limit's.
+    let rows_cap = u32::try_from((max / row_len.max(1)).saturating_mul(16))
+        .unwrap_or(u32::MAX)
+        .clamp(1, 1 << 20);
+    let fits = rows == 0
+        || row_len
+            .checked_mul(rows as usize)
+            .is_some_and(|len| len <= max);
+    if !fits {
+        return reduced(
+            data,
+            settings,
+            white,
+            image_params.is_indexed,
+            rows,
+            max,
+            rows_cap,
+        );
+    }
+
     // Whenever possible (if we don't have an indexed color space), we convert
     // the data as 8-bit instead of 1-bit, so that it can be easier converted
     // into an RGBA8 image.
@@ -120,12 +141,8 @@ pub(crate) fn decode(
         }
 
         let stride = (columns as usize).div_ceil(8);
-        let len = stride.checked_mul(rows as usize)?;
-        if len > max {
-            return None;
-        }
         let mut decoder = BitPackDecoder {
-            output: vec![white; len],
+            output: vec![white; stride.checked_mul(rows as usize)?],
             columns,
             stride,
             white,
@@ -179,9 +196,6 @@ pub(crate) fn decode(
             }
         }
 
-        if output_len > max {
-            return None;
-        }
         let mut decoder = Luma8Decoder {
             output: vec![white; output_len],
             columns,
@@ -205,6 +219,20 @@ pub(crate) fn decode(
         (decoder.output, 8, decoder.decoded_rows)
     };
 
+    // Patched: an image of unknown height that filled the limit without ending is decoded
+    // smaller, not cut off.
+    if rows == 0 && decoded_rows == rows_to_decode {
+        return reduced(
+            data,
+            settings,
+            white,
+            image_params.is_indexed,
+            0,
+            max,
+            rows_cap,
+        );
+    }
+
     Some(FilterResult {
         data: Cow::Owned(decoded),
         image_data: Some(ImageData {
@@ -215,6 +243,149 @@ pub(crate) fn decode(
             height: if rows == 0 { decoded_rows } else { rows },
         }),
     })
+}
+
+/// Patched: `data` decoded `f` times smaller each way, for the smallest power of two `f` that
+/// fits in `max` (`rows` 0 for an unknown height: decoded as far as fits, and smaller again if
+/// that fills it). Each pixel is the share of its block that is white; an indexed image's, whose
+/// values are palette indices, its block's first pixel. At most `rows_cap` rows are decoded: every
+/// 1 bit of Group 4 can be another row, so a reduction that went on making room would decode
+/// all of them.
+fn reduced(
+    data: &[u8],
+    mut settings: DecodeSettings,
+    white: u8,
+    indexed: bool,
+    rows: u32,
+    max: usize,
+    rows_cap: u32,
+) -> Option<FilterResult<'static>> {
+    let columns = settings.columns as usize;
+    let mut f = 2_usize;
+    loop {
+        let width = columns.div_ceil(f);
+        let stride = if indexed { width.div_ceil(8) } else { width };
+        let max_rows = max / stride.max(1);
+        if rows > 0 {
+            if (rows as usize).div_ceil(f) > max_rows {
+                f = f.checked_mul(2)?;
+                continue;
+            }
+            settings.rows = rows.min(rows_cap);
+        } else {
+            settings.rows = u32::try_from(max_rows.checked_mul(f)?)
+                .unwrap_or(u32::MAX)
+                .clamp(1, rows_cap);
+        }
+        let mut sink = Reducer {
+            columns,
+            f,
+            white,
+            indexed,
+            width,
+            stride,
+            black: vec![0; if indexed { 0 } else { width }],
+            rows: 0,
+            output: Vec::new(),
+        };
+        let mut context = DecoderContext::new(settings);
+        let result = hayro_ccitt::decode(data, &mut sink, &mut context);
+        if result.is_err() && sink.rows == 0 {
+            return None;
+        }
+        if rows == 0 && sink.rows == settings.rows && settings.rows < rows_cap {
+            f = f.checked_mul(2)?;
+            continue;
+        }
+        sink.flush();
+        let height = if rows > 0 { rows } else { sink.rows }.div_ceil(f as u32);
+        sink.output.resize(height as usize * stride, white);
+        return Some(FilterResult {
+            data: Cow::Owned(sink.output),
+            image_data: Some(ImageData {
+                alpha: None,
+                color_space: Some(ImageColorSpace::Gray),
+                bits_per_component: if indexed { 1 } else { 8 },
+                width: width as u32,
+                height,
+            }),
+        });
+    }
+}
+
+/// The rows of a fax image reduced `f` times each way (`reduced`).
+struct Reducer {
+    columns: usize,
+    f: usize,
+    white: u8,
+    indexed: bool,
+    width: usize,
+    stride: usize,
+    /// Per output column, the black pixels of the rows of the band so far.
+    black: Vec<u64>,
+    rows: u32,
+    output: Vec<u8>,
+}
+
+impl Reducer {
+    /// The band so far as an output row (a byte a pixel).
+    fn flush(&mut self) {
+        let band = self.rows as usize % self.f;
+        let band = if band == 0 { self.f } else { band };
+        if self.indexed
+            || self.rows == 0
+            || self.output.len() / self.stride == (self.rows as usize).div_ceil(self.f)
+        {
+            return;
+        }
+        let (white, black) = (u64::from(self.white), u64::from(!self.white));
+        for (j, b) in self.black.iter_mut().enumerate() {
+            let cell = ((j + 1) * self.f).min(self.columns) - j * self.f;
+            let n = (cell * band) as u64;
+            let b64 = *b;
+            self.output
+                .push(((b64 * black + (n - b64) * white + n / 2) / n) as u8);
+            *b = 0;
+        }
+    }
+}
+
+impl Decoder for Reducer {
+    fn push_row(&mut self, changes: &[u32]) {
+        let f = self.f;
+        if self.indexed {
+            // A block's first row, sampled at each block's first column.
+            if (self.rows as usize).is_multiple_of(f) {
+                let start = self.output.len();
+                self.output.resize(start + self.stride, self.white);
+                let row = &mut self.output[start..];
+                for (s, e) in black_spans(changes, self.columns as u32) {
+                    for j in s.div_ceil(f)..e.div_ceil(f) {
+                        row[j / 8] ^= 0x80 >> (j % 8);
+                    }
+                }
+                if let Some(last) = row.last_mut() {
+                    *last &= 0xFF_u8 << ((8 - self.width % 8) % 8);
+                }
+            }
+        } else {
+            for (s, e) in black_spans(changes, self.columns as u32) {
+                let mut x = s;
+                while x < e {
+                    let j = x / f;
+                    let end = ((j + 1) * f).min(e);
+                    self.black[j] += (end - x) as u64;
+                    x = end;
+                }
+            }
+            if self.rows as usize % f == f - 1 {
+                self.rows += 1;
+                self.flush();
+                return;
+            }
+        }
+        self.rows += 1;
+    }
 }
 
 fn black_spans(changes: &[u32], columns: u32) -> impl Iterator<Item = (usize, usize)> + '_ {
