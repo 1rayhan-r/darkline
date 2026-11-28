@@ -3646,6 +3646,7 @@ dependencies = [
  "reader-log",
  "reader-ops",
  "reader-render-gpu",
+ "reader-scan",
  "rune",
  "rune-kit",
  "rune-theme-opencode",

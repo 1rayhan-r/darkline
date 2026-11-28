@@ -1106,6 +1106,108 @@ about-crates = { $count ->
 }
 # The way back from Acknowledgements.
 about-back = About
+## Scanning: the scan row under the toolbar, its popovers, and the thumbnails' menu.
+
+# File menu: a new document from the scanner.
+scan-new = New from Scanner…
+# Edit menu and the thumbnails' menu: pages from the scanner after the selected one.
+scan-insert = Insert from Scanner…
+# The row, to a screen reader.
+scan-row = Scan
+scan-scanner = Scanner
+scan-add-address = Add by Address…
+scan-source = Source
+# Where the paper is: the document feeder, or the glass.
+scan-feeder = Feeder
+scan-glass = Glass
+scan-two-sided = Two-Sided
+scan-options = Scan Options
+scan-button = Scan
+# On the glass, after a page.
+scan-next-page = Scan Next Page
+scan-stop = Stop
+scan-continue = Continue
+scan-try-again = Try Again
+scan-done = Done
+# After a one-sided feeder run: the backs of the same sheets.
+scan-back-sides = Scan Back Sides
+scan-back-sides-hint = Back sides? Turn the stack over as it came out.
+scan-backs-reversed = Backs Reversed
+scan-rescan-last = Rescan Last Page
+scan-looking = Looking for scanners…
+scan-connecting = Connecting…
+scan-warming-up = Warming up…
+scan-paper-loaded = Paper loaded
+scan-feeder-empty = Feeder empty
+scan-on-glass = Put the page on the glass
+scan-next-on-glass = Put the next page on the glass
+scan-scanning-page = Scanning page { $page }
+# The pages scanned and their size: "14 pages · 1.8 MB".
+scan-size = { $count ->
+    [one] One page · { $size }
+   *[other] { $count } pages · { $size }
+}
+scan-none-found = No scanner found
+scan-help = Can't Find Your Scanner?
+scan-help-title = Can't find your scanner?
+scan-help-on = Is it on, and on this network? A USB scanner: is it plugged in?
+scan-help-driver = Most network scanners need no driver. Document scanners (ScanSnap, fi, Canon DR) need their maker's.
+scan-help-address = Or add it by the address on its panel or in your router's list.
+scan-help-looking = Still looking: a scanner that appears is picked by itself.
+scan-address-title = Scanner address
+scan-address-hint = Its IP address or URL, as its panel or your router shows it.
+scan-address-add = Add
+scan-address-failed = No scanner answers there.
+scan-jam = Paper jam. Clear it, put the rest back and press Continue.
+scan-jam-after = Paper jam after page { $page }. Clear it, put the rest back and press Continue.
+scan-double-feed = Two sheets may have fed together after page { $page }.
+scan-cover-open = The scanner's cover is open.
+scan-no-paper = The feeder is empty.
+# $owner is the program holding the scanner (another session: the command line, an agent).
+scan-in-use = Scanner in use by another session ({ $owner }).
+scan-busy = The scanner is busy.
+# $name is the scanner's name.
+scan-offline = { $name } isn't answering.
+# $reason is the scanner's own words (English).
+scan-failed = Scanning stopped: { $reason }
+scan-count = { $fronts } fronts, { $backs } back sides: check the order.
+scan-replaces = The next scan replaces page { $page }.
+# A sheet's two sides after a double feed.
+scan-replaces-pages = The next scan replaces pages { $first } and { $last }.
+scan-blanks = { $count ->
+    [one] One blank page removed
+   *[other] { $count } blank pages removed
+}
+scan-restore = Restore
+# A new scan's name until it's saved: "Scan 2026-11-28 14.32".
+scan-untitled = Scan { $date } { $time }
+scan-saving-waits = { $count ->
+    [one] Recognizing text before saving · one page left
+   *[other] Recognizing text before saving · { $count } pages left
+}
+scan-colour = Colour
+scan-colour-auto = Auto
+scan-colour-colour = Colour
+scan-colour-grey = Grey
+scan-colour-bw = B&W
+scan-paper = Paper Size
+scan-paper-auto = Auto
+scan-paper-a4 = A4
+scan-paper-letter = Letter
+scan-paper-legal = Legal
+scan-resolution = Resolution
+scan-dpi = { $dpi } dpi
+scan-straighten = Straighten and Crop
+scan-upright = Turn Pages Upright
+scan-remove-blank = Remove Blank Pages
+scan-recognize = Recognize Text
+scan-keep-images = Keep the Scanner's Images
+# Under the options: they're kept for this scanner ($name).
+scan-remembered = Remembered for { $name }
+pages-rescan = Rescan Page
+pages-interleave = Interleave
+pages-interleave-reversed = Interleave (Backs Reversed)
+pages-deinterleave = Deinterleave
 
 ## What the window's controls say to a screen reader and nowhere else (sentence case, as spoken).
 

@@ -74,7 +74,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
-    if crate::split::on_key(s, e) || crate::edit::crop::on_key(s, e) || crate::edit::markup::on_key(s, e) {
+    if crate::scan::on_key(s, e) || crate::split::on_key(s, e) || crate::edit::crop::on_key(s, e) || crate::edit::markup::on_key(s, e) {
         return true;
     }
     // A command's chord (`shortcuts.rs`: the user's, else the platform's default), then a tab by

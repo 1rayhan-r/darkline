@@ -21,6 +21,8 @@ pub struct Script {
     /// while the scanner is "scanning" it, and the page comes after. The one way tests time
     /// anything against a page: no clock races the scanner.
     pub hold_page: Option<u32>,
+    /// The pages to send (JPEG files, in turn); none sends small drawn ones.
+    pub images: Arc<Vec<Vec<u8>>>,
 }
 
 #[derive(Default)]
@@ -67,7 +69,17 @@ impl Fake {
 
     /// One with its own UUID (several at once, each seen as its own scanner).
     pub fn start_as(script: Script, uuid: &str) -> Fake {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        Self::bind(0, script, uuid)
+    }
+
+    /// On this port (0: any free one): the fake as a program (examples/escl_fake.rs).
+    #[allow(dead_code)]
+    pub fn start_on(port: u16, script: Script) -> Fake {
+        Self::bind(port, script, UUID)
+    }
+
+    fn bind(port: u16, script: Script, uuid: &str) -> Fake {
+        let l = TcpListener::bind(("127.0.0.1", port)).unwrap();
         let port = l.local_addr().unwrap().port();
         let feeder = if script.sheets > 0 || !script.reports_feeder { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
         let state = Arc::new(Mutex::new(State { script, feeder, uuid: uuid.to_string(), ..State::default() }));
@@ -242,6 +254,30 @@ fn handle(state: &Mutex<State>, method: &str, path: &str, body: &[u8]) -> Answer
             // A broken host, as some devices send: only the path is to be used.
             (201, "text/plain", Vec::new(), Some(format!("http://[fe80::bad%eth9]:1/eSCL/ScanJobs/{id}")))
         }
+        // Not eSCL: the paper handled from outside, by a check driving the app
+        // (`examples/escl_fake.rs`): `load=N`, `clear`, `jam=N`, `double=N`, `busy=0|1`.
+        ("POST", "/control") => {
+            for item in String::from_utf8_lossy(body).split(',').map(str::trim) {
+                let (k, v) = item.split_once('=').unwrap_or((item, ""));
+                let n = v.parse::<u32>().ok();
+                match k {
+                    "load" => {
+                        s.script.sheets = n.unwrap_or(0);
+                        s.feeder = if s.script.sheets > 0 { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
+                    }
+                    "clear" => {
+                        s.script.jam_after = None;
+                        s.script.double_after = None;
+                        s.feeder = if s.script.sheets > 0 { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
+                    }
+                    "jam" => s.script.jam_after = n,
+                    "double" => s.script.double_after = n,
+                    "busy" => s.script.busy = n == Some(1),
+                    _ => return (400, "text/plain", format!("unknown control {item:?}").into_bytes(), None),
+                }
+            }
+            (200, "text/plain", b"ok".to_vec(), None)
+        }
         ("DELETE", p) if p.starts_with("/eSCL/ScanJobs/") => {
             if let Some(j) = s.job.as_mut() {
                 j.done = true;
@@ -295,7 +331,8 @@ fn next_document(s: &mut State) -> Answer {
         }
         j.sent += 1;
         j.not_ready = s.script.not_ready;
-        let page = jpeg(s.pages.len() as u32);
+        let n = s.pages.len();
+        let page = if s.script.images.is_empty() { jpeg(n as u32) } else { s.script.images[n % s.script.images.len()].clone() };
         s.pages.push(page.clone());
         (200, "image/jpeg", page, None)
     })();

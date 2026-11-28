@@ -206,6 +206,7 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         tab.edit.anchor = Some(i);
     }
     let all = tab.edit.selected.len() >= tab.view.layout.len();
+    let several = tab.edit.selected.len() >= 2;
     let keys = |k: &str| k.parse().expect("a valid shortcut");
     let menu = PopupMenu::new()
         .item(PopupItem::new("left", t::rotate_left()).key_equivalent(keys("mod+l")))
@@ -216,17 +217,28 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         .separator()
         .item(PopupItem::new("blank", t::insert_blank_page()))
         .item(PopupItem::new("insert", t::insert_from_file()))
+        .item(PopupItem::new("scan", t::scan_insert()))
+        .item(PopupItem::new("rescan", t::pages_rescan()))
         .item(PopupItem::new("extract", t::pages_extract()))
+        .separator()
+        .item(PopupItem::new("interleave", t::pages_interleave()).enabled(several))
+        .item(PopupItem::new("interleave-reversed", t::pages_interleave_reversed()).enabled(several))
+        .item(PopupItem::new("deinterleave", t::pages_deinterleave()).enabled(several))
         .separator()
         .item(PopupItem::new("stamp", t::stamp()))
         .item(PopupItem::new("number", t::number_pages()));
-    tx.popup_menu(menu, p, |s: &mut App, picked, tx: &mut Tx| match picked {
+    tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| match picked {
         Some("left") => super::rotate(s, -90),
         Some("right") => super::rotate(s, 90),
         Some("duplicate") => super::duplicate(s),
         Some("delete") => super::delete(s),
         Some("blank") => super::insert_blank(s),
         Some("insert") => super::insert_dialog(s, tx),
+        Some("scan") => crate::scan::insert(s, tx),
+        Some("rescan") => crate::scan::rescan(s, i, tx),
+        Some("interleave") => crate::scan::interleave(s, crate::scan::Order::Interleave),
+        Some("interleave-reversed") => crate::scan::interleave(s, crate::scan::Order::BacksReversed),
+        Some("deinterleave") => crate::scan::interleave(s, crate::scan::Order::Deinterleave),
         Some("extract") => super::extract_dialog(s, tx),
         Some("stamp") => super::stamps::open(s, super::stamps::Kind::Stamp),
         Some("number") => super::stamps::open(s, super::stamps::Kind::Number),

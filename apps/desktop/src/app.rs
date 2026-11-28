@@ -117,6 +117,7 @@ pub struct App {
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
     pub about: crate::about::About,
+    pub scan: crate::scan::Scan,
     /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
     pub recovery: crate::recovery::Recovery,
     pub print: crate::print::Printing,
@@ -213,6 +214,7 @@ pub fn init() -> App {
         edit: Default::default(),
         settings: Default::default(),
         about: Default::default(),
+        scan: Default::default(),
         recovery: Default::default(),
         print: Default::default(),
         layout_open: false,
@@ -435,6 +437,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     changed |= crate::edit::poll(s);
     changed |= crate::export::poll(s);
     changed |= crate::recovery::poll(s, tx);
+    changed |= crate::scan::poll(s, tx);
     while let Ok(o) = s.opened_rx.try_recv() {
         s.on_opened(o);
         changed = true;

@@ -8,6 +8,7 @@ static COUNTING: reader_core::memtag::Counting = reader_core::memtag::Counting;
 
 mod about;
 mod app;
+mod scan;
 mod arrange;
 mod boot;
 mod brand;
@@ -95,6 +96,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     layer.extend(tools::drag_el(s, k));
     edit::markup::layers(s, k, &mut layer);
     arrange::layers(s, k, &mut layer);
+    scan::layers(s, k, &mut layer);
     edit::redact::dialog(s, k, &mut layer);
     edit::dialogs(s, k, &mut layer);
     export::dialog(s, k, &mut layer);
