@@ -121,5 +121,8 @@ mod tests {
         assert_eq!(file_uri("file://localhost/tmp"), Some(PathBuf::from("/tmp")));
         assert_eq!(file_uri("file://server/share"), None);
         assert_eq!(file_uri("https://example.org/"), None);
+        // VS Code's form on Windows: the drive's colon escaped.
+        #[cfg(windows)]
+        assert_eq!(file_uri("file:///c%3A/Users/a%20b"), Some(PathBuf::from("c:/Users/a b")));
     }
 }

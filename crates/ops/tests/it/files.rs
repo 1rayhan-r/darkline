@@ -6,6 +6,7 @@
 
 use reader_ops::Bytes;
 use reader_ops::edit::{self, EncryptOptions, Method, Op, SaveMode, SaveOptions, journal};
+#[cfg(unix)]
 use reader_ops::inspect::Inspector;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

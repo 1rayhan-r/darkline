@@ -2,10 +2,13 @@
 //! it, a network share going away) gives an error or the old bytes, never a crash. Run in a
 //! child process, since a crash would take the test runner with it.
 
+#[cfg(unix)]
 use reader_core::Document;
+#[cfg(unix)]
 use std::path::PathBuf;
 
 /// One page of text, `lines` lines of it, stored uncompressed.
+#[cfg(unix)]
 fn pdf(lines: usize) -> Vec<u8> {
     let content = "BT /F1 12 Tf 72 720 Td (A line of text on the page.) Tj ET\n".repeat(lines);
     let objs = [
