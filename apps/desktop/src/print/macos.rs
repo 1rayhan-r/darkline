@@ -152,7 +152,7 @@ impl State {
     /// on demand: what the preview draws.
     fn made(&mut self, idx: usize) -> Option<&(PathBuf, CFRetained<CGPDFDocument>)> {
         if !self.made.contains_key(&idx) {
-            let out = super::job_path();
+            let out = super::job_path().map_err(|e| reader_log::error!("printing: page {} of {} for the preview: {e}", idx + 1, self.job.path.display())).ok()?;
             let o = PrintOptions { pages: vec![idx], markups: self.markups, sheet: None, as_image: None };
             if let Err(e) = reader_ops::print::print_document(&self.job.doc, &o, &out) {
                 let _ = std::fs::remove_file(&out);

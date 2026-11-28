@@ -601,9 +601,8 @@ fn redactions(doc: &EditDoc) -> Vec<(usize, Vec<[f64; 4]>)> {
 /// Save with redactions: always a full rewrite, to a file beside the target, whose text is
 /// extracted again (nothing may be left under a redaction) before it replaces the target.
 fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<reader_ops::edit::SaveReport, String> {
-    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.redacted-{}.pdf", std::process::id()));
+    // A random name beside the target (the save renames over it): nothing can be planted there ahead.
+    let tmp = reader_ops::pdf::durable::temp_beside(path, "redacted");
     let mut o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
     document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
     let res = (|| {

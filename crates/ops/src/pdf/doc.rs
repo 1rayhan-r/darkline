@@ -532,8 +532,10 @@ impl EditDoc {
         let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{}: {e}", path.display()));
         let mut report = SaveReport { reason, signatures: self.signatures(), ..Default::default() };
         super::durable::sweep(path);
-        let tmp = super::durable::temp_beside(path, "save");
+        // Made new, 0600, under a random name: nothing planted beside the file is written through.
+        let (tmp, f) = super::durable::create_beside(path, "save").map_err(io)?;
         let res = (|| -> Result<bool> {
+            let mut f = f;
             let base_len = if incremental {
                 let base = &self.sources[0];
                 let len = base.data().len() as u64;
@@ -545,7 +547,6 @@ impl EditDoc {
                 if !same_start(&src_path, base.data()) {
                     return Err(Error::new(ErrorKind::Io, format!("{} changed on disk since it was opened", src_path.display())));
                 }
-                let mut f = std::fs::File::create(&tmp).map_err(io)?;
                 f.write_all(base.data()).map_err(io)?;
                 self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report)?;
                 let end = f.metadata().map_err(io)?.len();
@@ -557,12 +558,13 @@ impl EditDoc {
                 f.sync_all().map_err(io)?;
                 (end > len).then_some(len)
             } else {
-                let mut f = std::fs::File::create(&tmp).map_err(io)?;
                 self.write_full(std::io::BufWriter::with_capacity(1 << 20, &mut f), o, &mut report)?;
                 f.sync_all().map_err(io)?;
                 report.mode = "rewrite".into();
                 None
             };
+            // Closed before it's read back and renamed (Windows can't rename an open file).
+            drop(f);
             self.check_written(&tmp, base_len, o.encrypt.as_ref().map(|e| e.user_password.as_str()))?;
             super::durable::replace(&tmp, path).map_err(io)?;
             Ok(true)

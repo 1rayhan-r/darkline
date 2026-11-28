@@ -109,8 +109,9 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     };
     // Written to a temporary file beside the target, checked, then moved into place.
     let out = a.write.target(&a.file, std::slice::from_ref(&a.file))?;
-    let dir = if out == "-" { std::env::temp_dir() } else { std::path::Path::new(&out).parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()).unwrap_or_else(|| ".".into()) };
-    let tmp = dir.join(format!(".redact-{}-{}.pdf", std::process::id(), n));
+    // Made new, this user's only, under a random name ((security audit) H-6); the save
+    // below renames over it.
+    let tmp = if out == "-" { reader_core::private::create_in(&std::env::temp_dir(), ".redact-", ".pdf") } else { reader_ops::pdf::durable::create_beside(std::path::Path::new(&out), "redact") }.map_err(Fail::write)?.0;
     let tmp_s = tmp.to_string_lossy().into_owned();
     let _cleanup = TmpFile(tmp.clone());
     let mut w = a.write.clone();

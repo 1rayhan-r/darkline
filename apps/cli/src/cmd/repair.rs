@@ -70,7 +70,7 @@ pub fn run(a: &RepairArgs, g: &Global) -> Result<(), Fail> {
         }
         // Written beside its destination and checked against the repaired reading before it
         // replaces anything (`repair::write`); stdout gets it through a temporary file.
-        let dest = if out == "-" { std::env::temp_dir().join(format!("reader-repair-{}.pdf", std::process::id())) } else { std::path::PathBuf::from(&out) };
+        let dest = if out == "-" { reader_core::private::create_in(&std::env::temp_dir(), "reader-repair-", ".pdf").map_err(Fail::write)?.0 } else { std::path::PathBuf::from(&out) };
         let rep = repair::write(&doc, &dest, a.in_place).map_err(|e| Fail::from(e).file(&a.file))?;
         let again = Input::open(&dest.to_string_lossy(), None)?;
         let again = super::edit::open(&again, None)?;

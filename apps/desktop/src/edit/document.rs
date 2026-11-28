@@ -206,8 +206,8 @@ fn compress(mut doc: EditDoc, path: &Path, pw: Option<&str>, level: usize, job: 
     }
     let mut o = edit::compress::options();
     keep_encrypted(&doc, path, &mut o);
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let temp = path.with_file_name(format!(".{name}.compress-{}-{job}.pdf", std::process::id()));
+    // A random name beside the file (the save renames over it): nothing can be planted there ahead.
+    let temp = reader_ops::pdf::durable::temp_beside(path, &format!("compress{job}"));
     let report = doc.save(&temp, false, &o).map_err(|e| e.to_string())?;
     match Document::open_with_password(&temp, pw) {
         Ok(d) if d.page_count() == doc.page_count() => Ok(Compressed { temp, size: report.bytes, images }),
@@ -245,8 +245,11 @@ fn finish_compress(s: &mut App, dest: PathBuf) {
     // Renamed into place; on another volume, copied beside the destination first and renamed
     // from there, so `dest` is never half written.
     let moved = reader_ops::pdf::durable::replace(&c.temp, &dest).or_else(|_| {
-        let near = reader_ops::pdf::durable::temp_beside(&dest, "copy");
-        let r = std::fs::copy(&c.temp, &near).and_then(|_| std::fs::File::open(&near)?.sync_all()).and_then(|_| reader_ops::pdf::durable::replace(&near, &dest));
+        let (near, mut f) = reader_ops::pdf::durable::create_beside(&dest, "copy")?;
+        let r = std::fs::File::open(&c.temp).and_then(|mut from| std::io::copy(&mut from, &mut f)).and_then(|_| f.sync_all()).and_then(|_| {
+            drop(f);
+            reader_ops::pdf::durable::replace(&near, &dest)
+        });
         if r.is_err() {
             let _ = std::fs::remove_file(&near);
         }
