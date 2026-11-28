@@ -78,7 +78,9 @@ pub struct Summary {
     /// Has a structure tree (tagged PDF, for accessibility and reflow).
     pub tagged: bool,
     pub page_labels: bool,
-    /// Document-level JavaScript or an open action that runs script.
+    /// JavaScript anywhere a viewer would run it: the document's names, its open action, additional
+    /// actions (/AA) of the catalog, pages and annotations, or an annotation's action. Reported,
+    /// never run.
     pub javascript: bool,
     /// Size in bytes of the XMP metadata stream, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -262,16 +264,22 @@ impl Inspector {
         let names = cat.as_ref().and_then(|c| c.get::<Dict<'_>>(b"Names"));
         let xmp = cat.as_ref().and_then(|c| c.get::<hayro_interpret::hayro_syntax::object::Stream<'_>>(b"Metadata")).and_then(|s| s.decoded().ok().map(|d| d.into_owned()));
         let pdfa = xmp.as_deref().and_then(pdfa_claim);
-        let js = names.as_ref().is_some_and(|n| n.contains_key(b"JavaScript"))
-            || cat.as_ref().and_then(|c| c.get::<Dict<'_>>(b"OpenAction")).is_some_and(|a| name(&a, b"S").as_deref() == Some("JavaScript"));
+        // Reported, never run: the document's names, its opening action, and (in the page pass
+        // below) additional actions on the catalog, pages and annotations, and links' actions.
+        let mut js = names.as_ref().is_some_and(|n| n.contains_key(b"JavaScript"))
+            || cat.as_ref().and_then(|c| c.get::<Dict<'_>>(b"OpenAction")).is_some_and(|a| js_action(&a, 0))
+            || cat.as_ref().is_some_and(aa_js);
         let res = self.resource_summary();
         let mut annotation_types = BTreeMap::new();
         let mut annotations = 0;
         let per = par_pages(self.page_count(), |i| {
-            let Some(p) = self.pdf.pages().get(i) else { return Vec::new() };
-            p.raw().get::<Array<'_>>(b"Annots").map(|a| a.iter::<Dict<'_>>().map(|d| name(&d, b"Subtype").unwrap_or_else(|| "Unknown".into())).collect::<Vec<_>>()).unwrap_or_default()
+            let Some(p) = self.pdf.pages().get(i) else { return (Vec::new(), false) };
+            let annots: Vec<Dict<'_>> = p.raw().get::<Array<'_>>(b"Annots").map(|a| a.iter::<Dict<'_>>().collect()).unwrap_or_default();
+            let js = aa_js(p.raw()) || annots.iter().any(|d| aa_js(d) || d.get::<Dict<'_>>(b"A").is_some_and(|a| js_action(&a, 0)));
+            (annots.iter().map(|d| name(d, b"Subtype").unwrap_or_else(|| "Unknown".into())).collect::<Vec<_>>(), js)
         });
-        for t in per.into_iter().flatten() {
+        js |= per.iter().any(|(_, j)| *j);
+        for t in per.into_iter().flat_map(|(t, _)| t) {
             annotations += 1;
             *annotation_types.entry(t).or_insert(0) += 1;
         }
@@ -355,6 +363,23 @@ pub(crate) fn quads_of(t: Affine, d: &Dict<'_>) -> Vec<Quad> {
     let Some(a) = d.get::<Array<'_>>(b"QuadPoints") else { return vec![] };
     let v: Vec<f64> = a.iter::<f64>().collect();
     v.as_chunks::<8>().0.iter().map(|c| Quad { points: [apply(t, c[0], c[1]), apply(t, c[2], c[3]), apply(t, c[6], c[7]), apply(t, c[4], c[5])] }).collect()
+}
+
+/// Whether action `a`, or one it chains to with /Next, runs JavaScript.
+fn js_action(a: &Dict<'_>, depth: usize) -> bool {
+    if name(a, b"S").as_deref() == Some("JavaScript") {
+        return true;
+    }
+    depth < 8
+        && (a.get::<Dict<'_>>(b"Next").is_some_and(|n| js_action(&n, depth + 1))
+            || a.get::<Array<'_>>(b"Next").is_some_and(|n| n.iter::<Dict<'_>>().any(|n| js_action(&n, depth + 1))))
+}
+
+/// Whether `owner`'s additional actions (/AA, on the catalog, a page, a field or an annotation)
+/// run JavaScript.
+fn aa_js(owner: &Dict<'_>) -> bool {
+    const TRIGGERS: &[&[u8]] = &[b"E", b"X", b"D", b"U", b"Fo", b"Bl", b"PO", b"PC", b"PV", b"PI", b"O", b"C", b"K", b"F", b"V", b"WC", b"WS", b"DS", b"WP", b"DP"];
+    owner.get::<Dict<'_>>(b"AA").is_some_and(|aa| TRIGGERS.iter().any(|k| aa.get::<Dict<'_>>(*k).is_some_and(|a| js_action(&a, 0))))
 }
 
 pub(crate) fn name(d: &Dict<'_>, key: &[u8]) -> Option<String> {
