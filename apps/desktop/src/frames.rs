@@ -1,4 +1,4 @@
-//! When frames reach the screen, for benchmarks (`bench/`). An event
+//! When frames reach the screen. An event
 //! the app marks (the first frame, the first page, a sharp view) is reported once the frame
 //! that shows it has been presented, from Metal's presented time, not when the app finished
 //! its work: `trace: 312.4 ms presented first page (frame 9, at 1764230000123.4)`, process

@@ -19,8 +19,3 @@ pollster = "0.4"
 
 [dev-dependencies]
 png = "0.18"
-
-# Benchmarks and tests only (`--native`): Rune's native Metal device, the one the desktop app
-# draws with. The library never depends on Rune.
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "4b2e695b8b354a49bc06a04b90eec6337b0ae1de" }

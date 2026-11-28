@@ -3,7 +3,6 @@
 # (default: $READER_OCR_MODELS or ~/.cache/reader-ocr/models) and check them.
 #
 #   scripts/fetch-models.sh            # default set (about 47 MB)
-#   scripts/fetch-models.sh --all      # plus comparison models used by the benchmark
 #
 # All models are Apache-2.0, from https://huggingface.co/PaddlePaddle (official ONNX exports).
 set -e
@@ -38,15 +37,4 @@ fetch arabic_PP-OCRv5_mobile_rec inference.yml 21368419e6c016c31db55d316d59e11c1
 fetch PP-LCNet_x1_0_doc_ori inference.onnx af9a0a4f317ff0709ce752067807f819cb15d883f8ecad89f28df1c6ee2d9c92
 fetch PP-LCNet_x1_0_doc_ori inference.yml 9e195eb729a8173588cd0e8a852c8b373aa606e79e77b4ac7d8346f5426caf26
 
-if [ "$1" = "--all" ]; then
-  for m in PP-OCRv5_mobile_det PP-OCRv5_mobile_rec PP-OCRv6_medium_det PP-OCRv6_medium_rec korean_PP-OCRv5_mobile_rec eslav_PP-OCRv5_mobile_rec; do
-    fetch $m inference.onnx ""
-    fetch $m inference.yml ""
-  done
-  # ocrs comparison models (CC-BY-SA-4.0, English only; benchmark only).
-  mkdir -p "$DIR/ocrs"
-  for f in text-detection.onnx text-recognition.onnx; do
-    [ -s "$DIR/ocrs/$f" ] || curl -sfL -o "$DIR/ocrs/$f" "https://ocrs-models.s3-accelerate.amazonaws.com/$f"
-  done
-fi
 echo "models in $DIR"
