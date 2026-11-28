@@ -334,12 +334,14 @@ impl IPrintPreviewPageCollection_Impl for Collection_Impl {
         let page = if page == JOB_PAGE_APPLICATION_DEFINED { 1 } else { page };
         let (plan, job) = (st.plan.as_ref().ok_or_else(|| fail("not paginated"))?, st.job()?);
         let Some(&index) = plan.pages.get(page as usize - 1) else { return Ok(()) };
-        let o = PrintOptions { pages: vec![index], markups: plan.markups, sheet: Some(plan.sheet), as_image: None };
         // The sheet fills the preview's box (in DIPs), in the window's pixels.
         // SAFETY: the app's window.
         let px = unsafe { GetDpiForWindow(HWND(self.0.owner as *mut _)) }.max(96) as f64 / 96.0;
         let fit = (width as f64 / (plan.sheet.width * 96.0 / 72.0)).min(height as f64 / (plan.sheet.height * 96.0 / 72.0));
         let scale = (fit * px * 96.0 / 72.0) as f32;
+        // A page that prints as an image is made at the preview's resolution, not the job's.
+        let as_image = reader_ops::print::prints_as_image(&job.doc, index).then_some((scale * 72.0).max(10.0));
+        let o = PrintOptions { pages: vec![index], markups: plan.markups, sheet: Some(plan.sheet), as_image };
         let grey = plan.grey;
         let handoff = prepare(&job.doc, &o).map_err(fail)?;
         let bmp = Document::open(handoff.path()).map_err(|e| fail(reader_log::chain(&e))).and_then(|sheets| {

@@ -414,7 +414,7 @@ fn build_page(d: &mut EditDoc, page: Ref, turn: i32, o: &PrintOptions, layers: &
             None => report.annotations_skipped += 1,
         }
     }
-    let needs_image = layers.any_off() && uses_layers(d, &d.resolve(&res_obj));
+    let needs_image = needs_image(d, layers, &res_obj);
     let v = g.visible();
     let c = m.as_coeffs();
     let head = format!(
@@ -513,6 +513,20 @@ fn add_xobject(d: &EditDoc, res: &mut Dict, form: Ref) -> String {
     xo.set(name.as_bytes(), form);
     res.set("XObject", Obj::Dict(xo));
     name
+}
+
+/// Whether a page with these resources prints as an image: a layer is hidden for printing and
+/// its content may be in one.
+fn needs_image(d: &EditDoc, layers: &Layers, res: &Obj) -> bool {
+    layers.any_off() && uses_layers(d, &d.resolve(res))
+}
+
+/// Whether page `page` (0-based, as edited) prints as an image, as a job made of it would at
+/// [`IMAGE_DPI`]. A preview asks for such a page [`PrintOptions::as_image`] at its own
+/// resolution instead: the map in `corpus/` took 0.9 s at 300 dpi for a 558-pixel preview.
+pub fn prints_as_image(d: &EditDoc, page: usize) -> bool {
+    let layers = Layers::read(d);
+    layers.any_off() && d.pages().get(page).is_some_and(|&p| needs_image(d, &layers, &d.inherited(p, b"Resources").unwrap_or(Obj::Dict(Dict::new()))))
 }
 
 /// Whether content under these resources can be marked optional (a `/Properties` entry, or

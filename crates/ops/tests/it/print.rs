@@ -302,6 +302,22 @@ fn the_print_permission_is_honoured() {
     assert!(!std::fs::read(&out).unwrap().windows(8).any(|w| w == b"/Encrypt"), "the job is decrypted");
 }
 
+/// A preview makes a page that prints as an image at its own resolution, still in its print state.
+#[test]
+fn previews_make_layered_pages_at_their_resolution() {
+    let d = open(&layered(true));
+    assert!(print::prints_as_image(&d, 0));
+    assert!(!print::prints_as_image(&d, 1), "no layers on it");
+    assert!(print::prints_as_image(&open(&layered(false)), 0), "the viewer's state hides one too");
+    assert!(!print::prints_as_image(&open(&turned()), 0), "no layers at all");
+    let (out, r) = job(&d, &PrintOptions { pages: vec![0], as_image: Some(36.0), ..PrintOptions::all(2) }, "preview.pdf");
+    assert_eq!((r.image_pages, r.image_dpi), (1, Some(36.0)));
+    let b = render(&Document::open(&out).unwrap(), 0, 0.5, false);
+    assert_eq!((b.width, b.height), (100, 100));
+    assert_eq!(px(&b, 25, 50), [255, 255, 255], "the screen-only layer doesn't print");
+    assert_eq!(px(&b, 75, 50), [0, 0, 255], "the print-only layer prints");
+}
+
 #[test]
 fn print_as_image_matches_the_vector_job() {
     let d = open(&annotated());
