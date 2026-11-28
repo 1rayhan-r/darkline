@@ -81,6 +81,47 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } dari 2
 split-other-pane = Tampilkan Panel Lain
+compare-with = Bandingkan dengan…
+compare = Bandingkan
+compare-with-current-tab = Bandingkan dengan Tab Saat Ini
+stop-comparing = Hentikan Perbandingan
+next-change = Perubahan Berikutnya
+previous-change = Perubahan Sebelumnya
+change-n-of = { $n } dari { $count }
+changes-count = { $count ->
+   *[other] { $count } perubahan
+}
+no-differences = Tidak ada perbedaan
+comparing = Membandingkan…
+comparing-percent = Membandingkan… { $percent }%
+little-in-common = Kedua dokumen ini hanya memiliki sedikit kesamaan
+changes = Perubahan
+changes-kinds = Ditambahkan: { $added } · Dihapus: { $deleted } · Diubah: { $changed } · Dipindahkan: { $moved }
+old-side = Lama
+new-side = Baru
+synced-by-content = Disinkronkan berdasarkan konten
+only-in-new = Hanya di Baru
+not-in-new = Tidak ada di Baru
+page-moved = Dipindahkan
+page-changed = Halaman diubah
+page-only-in-new = Halaman hanya di Baru
+page-not-in-new = Halaman tidak ada di Baru
+drawing-changed = Gambar diubah
+field-changed = { $name }: “{ $old }” → “{ $new }”
+comment-changed = { $name } diubah
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = “{ $text }” dipindahkan
+words-added = { $count ->
+   *[other] { $count } kata ditambahkan
+}
+words-added-text = “{ $text }” ditambahkan
+words-deleted = { $count ->
+   *[other] { $count } kata dihapus
+}
+words-deleted-text = “{ $text }” dihapus
+change-map-page = Halaman { $page } · { $count ->
+   *[other] { $count } perubahan
+}
 settings = Pengaturan
 troubleshooting = Pemecahan Masalah
 debug-logs = Log Debug
@@ -160,6 +201,8 @@ markup = Markup
 tools = Alat
 customize-toolbar = Sesuaikan Bilah Alat…
 split-view = Split View
+toggle-split-view = Alihkan Split View
+close-pane = Tutup Panel
 sync-scrolling = Sinkronkan Gulir
 match-pages = Cocokkan Halaman
 rename-bookmark = Ganti Nama Penanda

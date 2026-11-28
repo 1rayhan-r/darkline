@@ -81,6 +81,47 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n }/2
 split-other-pane = 다른 패널 보기
+compare-with = 다른 문서와 비교…
+compare = 비교
+compare-with-current-tab = 현재 탭과 비교
+stop-comparing = 비교 중지
+next-change = 다음 변경
+previous-change = 이전 변경
+change-n-of = { $n }/{ $count }
+changes-count = { $count ->
+    *[other] 변경 { $count }개
+}
+no-differences = 차이 없음
+comparing = 비교 중…
+comparing-percent = 비교 중… { $percent }%
+little-in-common = 두 문서에 공통점이 거의 없습니다
+changes = 변경 사항
+changes-kinds = 추가 { $added }개 · 삭제 { $deleted }개 · 변경 { $changed }개 · 이동 { $moved }개
+old-side = 이전 버전
+new-side = 새 버전
+synced-by-content = 콘텐츠로 동기화됨
+only-in-new = 새 버전에만
+not-in-new = 새 버전에 없음
+page-moved = 이동됨
+page-changed = 페이지 변경됨
+page-only-in-new = 새 버전에만 있는 페이지
+page-not-in-new = 새 버전에 없는 페이지
+drawing-changed = 그림 변경됨
+field-changed = { $name }: “{ $old }” → “{ $new }”
+comment-changed = { $name } 변경됨
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = “{ $text }” 이동됨
+words-added = { $count ->
+    *[other] 단어 { $count }개 추가됨
+}
+words-added-text = “{ $text }” 추가됨
+words-deleted = { $count ->
+    *[other] 단어 { $count }개 삭제됨
+}
+words-deleted-text = “{ $text }” 삭제됨
+change-map-page = 페이지 { $page } · { $count ->
+    *[other] 변경 { $count }개
+}
 settings = 설정
 troubleshooting = 문제 해결
 debug-logs = 디버그 로그
@@ -160,6 +201,8 @@ markup = 마크업
 tools = 도구
 customize-toolbar = 도구 막대 사용자화…
 split-view = 분할 보기
+toggle-split-view = 분할 보기 전환
+close-pane = 패널 닫기
 sync-scrolling = 스크롤 동기화
 match-pages = 같은 페이지로 맞추기
 rename-bookmark = 책갈피 이름 변경

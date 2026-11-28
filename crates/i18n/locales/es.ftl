@@ -94,6 +94,55 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } de 2
 split-other-pane = Mostrar el otro panel
+compare-with = Comparar con…
+compare = Comparar
+compare-with-current-tab = Comparar con la pestaña actual
+stop-comparing = Dejar de comparar
+next-change = Cambio siguiente
+previous-change = Cambio anterior
+change-n-of = { $n } de { $count }
+changes-count = { $count ->
+    [one] { $count } cambio
+    [many] { $count } cambios
+   *[other] { $count } cambios
+}
+no-differences = Sin diferencias
+comparing = Comparando…
+comparing-percent = Comparando… { $percent } %
+little-in-common = Estos documentos tienen poco en común
+changes = Cambios
+changes-kinds = Añadidos: { $added } · Eliminados: { $deleted } · Modificados: { $changed } · Movidos: { $moved }
+old-side = Antiguo
+new-side = Nuevo
+synced-by-content = Sincronizado por contenido
+only-in-new = Solo en el nuevo
+not-in-new = No está en el nuevo
+page-moved = Página movida
+page-changed = Página modificada
+page-only-in-new = Página solo en el nuevo
+page-not-in-new = Página no incluida en el nuevo
+drawing-changed = Dibujo modificado
+field-changed = { $name }: “{ $old }” → “{ $new }”
+comment-changed = { $name } ha cambiado
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = Se movió “{ $text }”
+words-added = { $count ->
+    [one] { $count } palabra añadida
+    [many] { $count } palabras añadidas
+   *[other] { $count } palabras añadidas
+}
+words-added-text = Se añadió “{ $text }”
+words-deleted = { $count ->
+    [one] { $count } palabra eliminada
+    [many] { $count } palabras eliminadas
+   *[other] { $count } palabras eliminadas
+}
+words-deleted-text = Se eliminó “{ $text }”
+change-map-page = Página { $page } · { $count ->
+    [one] { $count } cambio
+    [many] { $count } cambios
+   *[other] { $count } cambios
+}
 settings = Ajustes
 troubleshooting = Solución de problemas
 debug-logs = Registros de depuración
@@ -175,6 +224,8 @@ markup = Marcado
 tools = Herramientas
 customize-toolbar = Personalizar barra de herramientas…
 split-view = Vista dividida
+toggle-split-view = Alternar vista dividida
+close-pane = Cerrar panel
 sync-scrolling = Sincronizar desplazamiento
 match-pages = Igualar páginas
 rename-bookmark = Renombrar marcador

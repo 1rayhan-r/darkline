@@ -94,6 +94,55 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } de 2
 split-other-pane = Mostrar o Outro Painel
+compare-with = Comparar com…
+compare = Comparar
+compare-with-current-tab = Comparar com a Aba Atual
+stop-comparing = Parar de Comparar
+next-change = Próxima Alteração
+previous-change = Alteração Anterior
+change-n-of = { $n } de { $count }
+changes-count = { $count ->
+    [one] { $count } alteração
+    [many] { $count } alterações
+   *[other] { $count } alterações
+}
+no-differences = Sem diferenças
+comparing = Comparando…
+comparing-percent = Comparando… { $percent }%
+little-in-common = Estes documentos têm pouco em comum
+changes = Alterações
+changes-kinds = Adicionado: { $added } · Apagado: { $deleted } · Alterado: { $changed } · Movido: { $moved }
+old-side = Antigo
+new-side = Novo
+synced-by-content = Sincronizado pelo conteúdo
+only-in-new = Somente no Novo
+not-in-new = Ausente no Novo
+page-moved = Movida
+page-changed = Página alterada
+page-only-in-new = Página somente no Novo
+page-not-in-new = Página ausente no Novo
+drawing-changed = Desenho alterado
+field-changed = { $name }: “{ $old }” → “{ $new }”
+comment-changed = Alteração em { $name }
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = “{ $text }” movido
+words-added = { $count ->
+    [one] { $count } palavra adicionada
+    [many] { $count } palavras adicionadas
+   *[other] { $count } palavras adicionadas
+}
+words-added-text = “{ $text }” adicionado
+words-deleted = { $count ->
+    [one] { $count } palavra apagada
+    [many] { $count } palavras apagadas
+   *[other] { $count } palavras apagadas
+}
+words-deleted-text = “{ $text }” apagado
+change-map-page = Página { $page } · { $count ->
+    [one] { $count } alteração
+    [many] { $count } alterações
+   *[other] { $count } alterações
+}
 settings = Ajustes
 troubleshooting = Solução de Problemas
 debug-logs = Logs de Depuração
@@ -175,6 +224,8 @@ markup = Marcação
 tools = Ferramentas
 customize-toolbar = Personalizar Barra de Ferramentas…
 split-view = Visualização Dividida
+toggle-split-view = Mostrar/Ocultar Visualização Dividida
+close-pane = Fechar Painel
 sync-scrolling = Sincronizar Rolagem
 match-pages = Igualar Páginas
 rename-bookmark = Renomear Favorito

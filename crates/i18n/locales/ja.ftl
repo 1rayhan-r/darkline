@@ -81,6 +81,47 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n }／2
 split-other-pane = もう一方のペインを表示
+compare-with = 比較…
+compare = 比較
+compare-with-current-tab = 現在のタブと比較
+stop-comparing = 比較を停止
+next-change = 次の変更
+previous-change = 前の変更
+change-n-of = { $n } / { $count }
+changes-count = { $count ->
+   *[other] { $count }件の変更
+}
+no-differences = 違いはありません
+comparing = 比較しています…
+comparing-percent = 比較しています… { $percent }%
+little-in-common = 共通点がほとんどありません
+changes = 変更点
+changes-kinds = 追加：{ $added } · 削除：{ $deleted } · 変更：{ $changed } · 移動：{ $moved }
+old-side = 旧版
+new-side = 新版
+synced-by-content = 内容で同期
+only-in-new = 新版のみ
+not-in-new = 新版になし
+page-moved = 移動
+page-changed = ページ変更
+page-only-in-new = 新版のみにあるページ
+page-not-in-new = 新版にないページ
+drawing-changed = 図形の変更
+field-changed = { $name }：「{ $old }」 → 「{ $new }」
+comment-changed = { $name }の変更
+words-replaced = 「{ $old }」 → 「{ $new }」
+words-moved = 「{ $text }」を移動
+words-added = { $count ->
+   *[other] { $count }語を追加
+}
+words-added-text = 「{ $text }」を追加
+words-deleted = { $count ->
+   *[other] { $count }語を削除
+}
+words-deleted-text = 「{ $text }」を削除
+change-map-page = ページ{ $page } · { $count ->
+   *[other] { $count }件の変更
+}
 settings = 設定
 troubleshooting = トラブルシューティング
 debug-logs = デバッグログ
@@ -160,6 +201,8 @@ markup = マークアップ
 tools = ツール
 customize-toolbar = ツールバーをカスタマイズ…
 split-view = 分割表示
+toggle-split-view = 分割表示を切り替え
+close-pane = ペインを閉じる
 sync-scrolling = スクロールを同期
 match-pages = ページを揃える
 rename-bookmark = ブックマークの名前を変更

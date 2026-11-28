@@ -81,6 +81,47 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n }/2
 split-other-pane = 显示另一个窗格
+compare-with = 与其他文稿比较…
+compare = 比较
+compare-with-current-tab = 与当前标签页比较
+stop-comparing = 停止比较
+next-change = 下一个更改
+previous-change = 上一个更改
+change-n-of = 第 { $n } 项更改，共 { $count } 项
+changes-count = { $count ->
+   *[other] { $count } 项更改
+}
+no-differences = 无差异
+comparing = 正在比较…
+comparing-percent = 正在比较… { $percent }%
+little-in-common = 这些文稿几乎没有共同内容
+changes = 更改
+changes-kinds = 添加：{ $added } · 删除：{ $deleted } · 更改：{ $changed } · 移动：{ $moved }
+old-side = 旧版
+new-side = 新版
+synced-by-content = 按内容同步
+only-in-new = 仅新版有
+not-in-new = 新版中无
+page-moved = 已移动
+page-changed = 页面已更改
+page-only-in-new = 仅新版有的页面
+page-not-in-new = 新版中没有的页面
+drawing-changed = 绘图已更改
+field-changed = { $name }：“{ $old }” → “{ $new }”
+comment-changed = { $name }已更改
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = 已移动“{ $text }”
+words-added = { $count ->
+   *[other] 已添加 { $count } 个词
+}
+words-added-text = 已添加“{ $text }”
+words-deleted = { $count ->
+   *[other] 已删除 { $count } 个词
+}
+words-deleted-text = 已删除“{ $text }”
+change-map-page = 第 { $page } 页 · { $count ->
+   *[other] { $count } 项更改
+}
 settings = 设置
 troubleshooting = 故障排除
 debug-logs = 调试日志
@@ -160,6 +201,8 @@ markup = 标记
 tools = 工具
 customize-toolbar = 自定工具栏…
 split-view = 分屏视图
+toggle-split-view = 切换分屏视图
+close-pane = 关闭窗格
 sync-scrolling = 同步滚动
 match-pages = 匹配页面
 rename-bookmark = 重新命名书签

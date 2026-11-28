@@ -94,6 +94,51 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } von 2
 split-other-pane = Anderen Bereich anzeigen
+compare-with = Vergleichen mit …
+compare = Vergleichen
+compare-with-current-tab = Mit aktuellem Tab vergleichen
+stop-comparing = Vergleich beenden
+next-change = Nächste Änderung
+previous-change = Vorherige Änderung
+change-n-of = { $n } von { $count }
+changes-count = { $count ->
+    [one] { $count } Änderung
+   *[other] { $count } Änderungen
+}
+no-differences = Keine Unterschiede
+comparing = Wird verglichen …
+comparing-percent = Wird verglichen … { $percent } %
+little-in-common = Diese Dokumente haben wenig gemeinsam
+changes = Änderungen
+changes-kinds = Hinzugefügt: { $added } · Gelöscht: { $deleted } · Geändert: { $changed } · Verschoben: { $moved }
+old-side = Alt
+new-side = Neu
+synced-by-content = Nach Inhalt synchronisiert
+only-in-new = Nur in Neu
+not-in-new = Nicht in Neu
+page-moved = Verschoben
+page-changed = Seite geändert
+page-only-in-new = Seite nur in Neu
+page-not-in-new = Seite nicht in Neu
+drawing-changed = Zeichnung geändert
+field-changed = { $name }: „{ $old }“ → „{ $new }“
+comment-changed = { $name } geändert
+words-replaced = „{ $old }“ → „{ $new }“
+words-moved = „{ $text }“ verschoben
+words-added = { $count ->
+    [one] { $count } Wort hinzugefügt
+   *[other] { $count } Wörter hinzugefügt
+}
+words-added-text = „{ $text }“ hinzugefügt
+words-deleted = { $count ->
+    [one] { $count } Wort gelöscht
+   *[other] { $count } Wörter gelöscht
+}
+words-deleted-text = „{ $text }“ gelöscht
+change-map-page = Seite { $page } · { $count ->
+    [one] { $count } Änderung
+   *[other] { $count } Änderungen
+}
 settings = Einstellungen
 troubleshooting = Fehlerbehebung
 debug-logs = Debug-Protokolle
@@ -174,6 +219,8 @@ markup = Markup
 tools = Werkzeuge
 customize-toolbar = Werkzeugleiste anpassen …
 split-view = Split View
+toggle-split-view = Split View ein-/ausblenden
+close-pane = Bereich schließen
 sync-scrolling = Scrollen synchronisieren
 match-pages = Seiten angleichen
 rename-bookmark = Lesezeichen umbenennen

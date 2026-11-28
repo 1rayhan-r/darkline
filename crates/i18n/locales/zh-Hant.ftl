@@ -81,6 +81,47 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n }／2
 split-other-pane = 顯示另一個窗格
+compare-with = 與文件比較…
+compare = 比較
+compare-with-current-tab = 與目前標籤頁比較
+stop-comparing = 停止比較
+next-change = 下一個變更
+previous-change = 上一個變更
+change-n-of = 第 { $n } 個，共 { $count } 個
+changes-count = { $count ->
+   *[other] { $count } 個變更
+}
+no-differences = 沒有差異
+comparing = 正在比較…
+comparing-percent = 正在比較… { $percent }%
+little-in-common = 這些文件幾乎沒有共通點
+changes = 變更
+changes-kinds = 新增：{ $added } · 刪除：{ $deleted } · 變更：{ $changed } · 移動：{ $moved }
+old-side = 舊版
+new-side = 新版
+synced-by-content = 依內容同步
+only-in-new = 僅新版有
+not-in-new = 新版沒有
+page-moved = 已移動
+page-changed = 頁面已變更
+page-only-in-new = 頁面僅在新版
+page-not-in-new = 頁面不在新版
+drawing-changed = 繪圖已變更
+field-changed = { $name }：「{ $old }」 → 「{ $new }」
+comment-changed = { $name }已變更
+words-replaced = 「{ $old }」 → 「{ $new }」
+words-moved = 「{ $text }」已移動
+words-added = { $count ->
+   *[other] 新增 { $count } 個字詞
+}
+words-added-text = 已新增「{ $text }」
+words-deleted = { $count ->
+   *[other] 刪除 { $count } 個字詞
+}
+words-deleted-text = 已刪除「{ $text }」
+change-map-page = 第 { $page } 頁 · { $count ->
+   *[other] { $count } 個變更
+}
 settings = 設定
 troubleshooting = 疑難排解
 debug-logs = 除錯記錄
@@ -160,6 +201,8 @@ markup = 標示
 tools = 工具
 customize-toolbar = 自訂工具列…
 split-view = 分割顯示
+toggle-split-view = 切換分割顯示
+close-pane = 關閉窗格
 sync-scrolling = 同步捲動
 match-pages = 同步頁面
 rename-bookmark = 重新命名書籤
