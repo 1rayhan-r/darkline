@@ -70,6 +70,12 @@ purpose (and remove it when it's done).
   - **Flat display-list paths**: one buffer of path elements per list instead of one allocation per path, so lists free as a few large blocks; with mimalloc, after-close 432 -> 219 MB in the research's synthetic test (worse with macOS's malloc alone).
   - **One global memory budget with priorities**: tiles, lists, text index and caches under one cap, the visible tab first, halved on memory pressure.
   - **mimalloc v3 with a collect on every thread**: after close the research reached ~217 MB synthetic (system malloc ~500), the switching peak about halved in the lead's test; a documented C exception the owner pre-approved, with a system-allocator build kept. Linux: compare glibc + `malloc_trim(0)` (124-139 MB synthetic) first.
+  - **OCR on two workers under the allocator change**: with Vision, Codex Gigas keeps ~100 MB
+    more with two workers than with one, and ending idle workers frees none of it, most likely
+    fragmentation from two 300 dpi renders in flight (`docs/decisions.md`, OCR). Re-measure the
+    two-worker footprint under mimalloc with a collect on every thread, which may return it
+    without the 0.3 s. Also there: the third page read took 0.83-0.92 s at `760d2aa` (one
+    worker, before ocr-speed) against 1.09-1.39 s now with two; find what slowed it.
   - **Memory-pressure handlers**: macOS's dispatch memory-pressure source, Linux PSI, Windows' low-memory notification, dropping caches and collecting when the system asks.
   - **The system's fallback fonts off the UI thread** (`docs/rune-gaps.md` 7, a Rune change): the first frame showing a lot of CJK text (Settings in Japanese) takes 35-47 ms instead of 10, once a launch, on Linux and macOS, while fontconfig or CoreText loads them; wanted loaded off the UI thread or lazily for the glyphs that need them, and once.
 - **Split View: the tab strip's group.** The split's two tabs sit side by side, the unfocused one drawn with the hover background; they aren't drawn as one tab, dragging one doesn't move both, and the strip's right-click has Open in Split View but not Separate Views (the split's own menu has it). Deferred 2026-11-28. Back when: rune-kit has tab groups ([rune-gaps](rune-gaps.md) 26).

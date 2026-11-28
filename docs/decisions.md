@@ -265,10 +265,28 @@ mobile get the same behaviour (`crates/core/src/ocr.rs`; `reader-core`'s `ocr` f
   line ends join for copy and search. OCR lines are marked (`TextLine::ocr`) and otherwise
   behave exactly like native lines: hit-testing, word and line selection, highlights, copy,
   search.
-- **When (app):** pages on screen first, then two either side, on one background worker;
+- **When (app):** pages on screen first, then two either side, on two background workers;
   a page that scrolls away is cancelled and asked for again when it returns. A small
   "Recognizing text…" note sits in the page's corner while it runs. Results stay in memory
-  per document (no disk cache yet).
+  per document and in the on-disk OCR cache.
+- **Two workers cost memory, one costs speed: two workers, speed wins (the owner, 28 November).** With Vision, a
+  second worker reads the first three pages of Codex Gigas (scans) about 0.3 s sooner and leaves
+  ~100 MB more behind for good. M4, perf builds without LTO, 3 launches each, 25 s after opening:
+
+  | | CPU tiles, end | GPU pages, end | third page read |
+  |---|---|---|---|
+  | two workers (main) | 834-870 MB | 1,031-1,046 MB | 1.09-1.39 s |
+  | one worker | 744 MB | 943 MB | 1.35-2.15 s |
+  | `760d2aa` (one worker, before ocr-speed) | 734 MB | 837 MB | 0.83-0.92 s |
+
+  What doesn't bring the memory back with two workers: workers that end their thread after 5 s
+  idle (both exit; 837 / 1,037 MB), one Vision call at a time with the renders still in parallel
+  (879 / 1,033), dropping a worker's render caches or trimming the heap after each page
+  (828-857 / 1,028-1,046), no OCR cache (853 / 1,043). So it isn't Vision's per-thread or
+  per-request state, nor data we hold: most likely two pages' 300 dpi renders and buffers in
+  flight at once leave the allocator's regions fragmented, which the allocator work in
+  `pdf-reader-research/memory-measurements.md` may change. **Decided: two workers; speed wins.**
+  Re-measured under the allocator change in `perf-mem` (`docs/deferred.md`).
 
 ## PDF writer: our own streaming writer in reader-ops (lopdf dropped)
 
