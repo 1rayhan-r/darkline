@@ -16,7 +16,7 @@ fn inspect_and_rewrite(bytes: Vec<u8>) {
     if let Ok(inspector) = Inspector::open(bytes.clone(), None) {
         let _ = inspector.summary();
     }
-    if let Ok(mut doc) = edit::open(bytes, None, None) {
+    if let Ok(doc) = edit::open(bytes, None, None) {
         let _ = doc.to_bytes(&SaveOptions { mode: SaveMode::Rewrite, ..Default::default() });
     }
 }
@@ -44,14 +44,12 @@ const PAGE: &[u8] = b"<</Type /Page /Parent 2 0 R /MediaBox [0 0 10 10]>>";
 
 // FUZZ-06: `startxref` past the end of the file sliced past it.
 #[test]
-#[ignore = "fails on main: range start index 1270 out of range for slice of length 271 (parse.rs:45)"]
 fn fuzz_06_xref_past_the_end() {
     inspect_and_rewrite(regression("fuzz-06-ops-parse-oob.pdf"));
 }
 
 // A table subsection numbered up to `u32::MAX`: its object numbers overflowed.
 #[test]
-#[ignore = "fails on main (debug): attempt to add with overflow (parse.rs:248)"]
 fn xref_table_numbers_past_u32() {
     inspect_and_rewrite(pdf(&[CATALOG, PAGES, PAGE], |o| {
         let rows: String = o.iter().map(|o| format!("{o:010} 00000 n \n")).collect();
@@ -61,7 +59,6 @@ fn xref_table_numbers_past_u32() {
 
 // The same in a cross-reference stream's `/Index`.
 #[test]
-#[ignore = "fails on main (debug): attempt to add with overflow (parse.rs:288)"]
 fn xref_stream_numbers_past_u32() {
     inspect_and_rewrite(pdf(&[CATALOG, PAGES, PAGE], |o| {
         let mut rows = Vec::new();
@@ -77,7 +74,6 @@ fn xref_stream_numbers_past_u32() {
 
 // A cross-reference stream's `/W` too wide to add up.
 #[test]
-#[ignore = "fails on main: range end index 18446744073709551615 out of range for slice of length 1 (parse.rs:278); debug: attempt to add with overflow"]
 fn xref_stream_field_widths_past_usize() {
     inspect_and_rewrite(pdf(&[CATALOG, PAGES, PAGE], |_| {
         b"4 0 obj\n<</Type /XRef /Size 4 /Root 1 0 R /W [18446744073709551615 1 1] /Length 4>>\nstream\n\x01\x02\x03\x04\nendstream\nendobj".to_vec()

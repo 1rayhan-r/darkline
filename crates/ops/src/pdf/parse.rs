@@ -17,8 +17,10 @@ fn delim(c: u8) -> bool {
 }
 
 impl<'a> P<'a> {
+    /// At `i`, or at the end past it (`startxref`, `/Prev` or `/XRefStm` past the end of the file
+    /// sliced past it).
     pub fn new(b: &'a [u8], i: usize) -> Self {
-        P { b, i }
+        P { b, i: i.min(b.len()) }
     }
     pub fn skip_ws(&mut self) {
         while self.i < self.b.len() {
@@ -245,7 +247,7 @@ pub fn section(b: &[u8], off: u64, decode: &dyn Fn(u32, u16) -> Option<Vec<u8>>)
                 let kind = *p.b.get(p.i)?;
                 p.i += 1;
                 if kind == b'n' && o > 0 {
-                    entries.push((start + k, g, o));
+                    entries.push((start.checked_add(k)?, g, o));
                 }
             }
         }
@@ -264,7 +266,9 @@ pub fn section(b: &[u8], off: u64, decode: &dyn Fn(u32, u16) -> Option<Vec<u8>>)
     }
     let data = decode(num, gn)?;
     let w: Vec<usize> = trailer.get(b"W")?.as_array()?.iter().filter_map(|x| x.as_f64()).map(|v| v as usize).collect();
-    if w.len() < 3 || w.iter().sum::<usize>() == 0 {
+    // Widths that don't add up in a usize: no row length to read by.
+    let row = w.iter().try_fold(0usize, |a, &x| a.checked_add(x))?;
+    if w.len() < 3 || row == 0 {
         return None;
     }
     let size = trailer.get(b"Size").and_then(|s| s.as_f64()).unwrap_or(0.0) as u32;
@@ -272,7 +276,6 @@ pub fn section(b: &[u8], off: u64, decode: &dyn Fn(u32, u16) -> Option<Vec<u8>>)
         Some(a) => a.iter().filter_map(|x| x.as_f64()).map(|v| v as u32).collect(),
         None => vec![0, size],
     };
-    let row = w.iter().sum::<usize>();
     let field = |r: &[u8], i: usize| -> u64 {
         let s: usize = w[..i].iter().sum();
         r[s..s + w[i]].iter().fold(0u64, |a, &c| a << 8 | c as u64)
@@ -284,9 +287,10 @@ pub fn section(b: &[u8], off: u64, decode: &dyn Fn(u32, u16) -> Option<Vec<u8>>)
         for k in 0..*count {
             let Some(r) = rows.next() else { break };
             let t = if w[0] == 0 { 1 } else { field(r, 0) };
+            let num = start.checked_add(k)?;
             match t {
-                1 => entries.push((start + k, field(r, 2) as u16, field(r, 1))),
-                2 => entries.push((start + k, 0, 0)),
+                1 => entries.push((num, field(r, 2) as u16, field(r, 1))),
+                2 => entries.push((num, 0, 0)),
                 _ => {}
             }
         }
