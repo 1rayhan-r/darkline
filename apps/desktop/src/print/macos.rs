@@ -119,6 +119,28 @@ struct State {
     /// This run's job is handed off (one per Print click).
     handed: bool,
     events: Events,
+    /// Set when the operation is over (`finish`): a save to a file waits for it.
+    over: std::sync::Arc<Over>,
+}
+
+/// The operation's end, for the hand-off's worker to wait on.
+#[derive(Default)]
+struct Over {
+    done: std::sync::Mutex<bool>,
+    cv: std::sync::Condvar,
+}
+
+impl Over {
+    fn set(&self) {
+        *self.done.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.cv.notify_all();
+    }
+
+    /// Until the operation is over, or `limit` has passed.
+    fn wait(&self, limit: std::time::Duration) {
+        let done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = self.cv.wait_timeout_while(done, limit, |d| !*d);
+    }
 }
 
 impl Drop for State {
@@ -474,13 +496,13 @@ impl PrintView {
             Plan::Write(PrintOptions { pages, markups: st.markups, sheet, as_image: image.then_some(IMAGE_DPI) })
         };
         let why = if original { "the document's own file" } else { rewrite.unwrap_or(if image { "print as image" } else if scaled { "scaled" } else if oversized { "pages larger than the paper" } else { "a range" }) };
-        let (doc, path, title, events) = (st.job.doc.clone(), st.job.path.clone(), st.job.title.clone(), st.events.clone());
+        let (doc, path, title, events, over) = (st.job.doc.clone(), st.job.path.clone(), st.job.title.clone(), st.events.clone(), st.over.clone());
         drop(st);
         super::trace(&format!("print hand-off decided in {:.1} ms: {why}", t0.elapsed().as_secs_f64() * 1000.0));
         let _ = std::thread::Builder::new().name("print-handoff".into()).spawn(move || {
             reader_core::memtag::set(reader_core::memtag::Tag::Edit);
             let t = Instant::now();
-            let r = submit(plan, &doc, to_file, printer, s2, f2);
+            let r = submit(plan, &doc, to_file, printer, s2, f2, &over);
             match r {
                 Ok((pages, bytes)) => super::trace(&format!("print handed off: {pages} pages, {bytes} bytes in {:.1} ms", t.elapsed().as_secs_f64() * 1000.0)),
                 Err(e) => events.send(Event::Failed(Failure::new(reader_i18n::t::cant_print(&title), e, &path))),
@@ -498,7 +520,7 @@ enum Plan {
 /// Make the file and hand it over (on a worker): to the printer, or copied where the panel's
 /// Save as PDF said. Returns the pages and bytes handed over; the file goes afterwards, whatever
 /// happened.
-fn submit(plan: Plan, doc: &reader_ops::edit::EditDoc, to_file: Option<PathBuf>, printer: pm::Held, settings: pm::Held, format: pm::Held) -> Result<(usize, u64), String> {
+fn submit(plan: Plan, doc: &reader_ops::edit::EditDoc, to_file: Option<PathBuf>, printer: pm::Held, settings: pm::Held, format: pm::Held, over: &Over) -> Result<(usize, u64), String> {
     let (handoff, pages) = match plan {
         Plan::Original(p, snapshot) => (Handoff::Original(p, snapshot), doc.page_count()),
         Plan::Write(o) => {
@@ -508,7 +530,14 @@ fn submit(plan: Plan, doc: &reader_ops::edit::EditDoc, to_file: Option<PathBuf>,
     };
     let bytes = std::fs::metadata(handoff.path()).map(|m| m.len()).unwrap_or(0);
     let r = match &to_file {
-        Some(dst) => std::fs::copy(handoff.path(), dst).map(|_| ()).map_err(|e| reader_log::chain(&e)),
+        Some(dst) => {
+            // AppKit removes its cancelled save job's file at the destination when the operation
+            // ends, and ours with it if ours got there first (it usually did): copy only once the
+            // operation is over. The file is made meanwhile; the minute is a bound, never waited
+            // in practice (a cancelled job ends at once).
+            over.wait(std::time::Duration::from_secs(60));
+            std::fs::copy(handoff.path(), dst).map(|_| ()).map_err(|e| reader_log::chain(&e))
+        }
         None => {
             let url = CFURL::from_file_path(handoff.path()).ok_or("the job's path")?;
             let mime = CFString::from_static_str("application/pdf");
@@ -734,6 +763,7 @@ fn finish(view: &PrintView, events: &Events) {
     let mut st = view.ivars().state.borrow_mut();
     st.clear_made();
     st.job.snapshot.take();
+    st.over.set();
     events.send(Event::Done);
 }
 
@@ -758,7 +788,7 @@ fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result
     let pages = job.doc.page_count();
     // Print as Image starts off (`READER_PRINT_AS_IMAGE=1`: on, for checks and until settings have it).
     let as_image = std::env::var_os(crate::brand::env_var("PRINT_AS_IMAGE")).is_some();
-    let state = State { job, pages, markups: true, as_image, made: HashMap::new(), rewrite: None, handed: false, events: events.clone() };
+    let state = State { job, pages, markups: true, as_image, made: HashMap::new(), rewrite: None, handed: false, events: events.clone(), over: Default::default() };
     let view = PrintView::new(mtm, state);
     // A copy of the app's print info: the panel's last choices (printer, paper) carry over.
     // SAFETY: NSPrintInfo implements NSCopying.
