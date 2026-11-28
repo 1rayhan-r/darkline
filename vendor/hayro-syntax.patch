@@ -1,6 +1,6 @@
-diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-28 15:52:17.968290184 +0100
-+++ b/src/filter/lzw_flate.rs	2026-11-28 15:52:17.969887079 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
+--- a/src/filter/lzw_flate.rs	2026-11-28 16:19:40
++++ b/src/filter/lzw_flate.rs	2026-11-28 16:19:40
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -48,9 +48,9 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
              let next = match reader.read(bit_size) {
                  Some(code) => code as usize,
                  None => {
-diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-28 15:52:17.968339206 +0100
-+++ b/src/filter/run_length.rs	2026-11-28 15:52:17.969934568 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/filter/run_length.rs b/src/filter/run_length.rs
+--- a/src/filter/run_length.rs	2026-11-28 16:19:40
++++ b/src/filter/run_length.rs	2026-11-28 16:19:40
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -66,9 +66,20 @@ diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
          let length = reader.read_byte()?;
  
          match length {
-diff -ruN a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-11-28 15:52:17.968346189 +0100
-+++ b/src/lib.rs	2026-11-28 15:52:17.970206125 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-11-28 16:19:40
++++ b/src/lib.rs	2026-11-28 16:19:40
+@@ -17,8 +17,8 @@
+ 
+ # Example
+ This short example shows you how to load a PDF file and iterate over the content streams of all
+-pages.
+-```rust
++pages (it reads a file from hayro's repository, which isn't vendored: compiled, not run).
++```rust,no_run
+ use hayro_syntax::Pdf;
+ use std::path::PathBuf;
+ 
 @@ -90,6 +90,8 @@
  
  pub mod content;
@@ -99,9 +110,9 @@ diff -ruN a/src/lib.rs b/src/lib.rs
 +}
  pub use filter::*;
  pub use pdf::*;
-diff -ruN a/src/object/stream.rs b/src/object/stream.rs
---- a/src/object/stream.rs	2026-11-28 15:52:17.968522088 +0100
-+++ b/src/object/stream.rs	2026-11-28 15:52:17.970190416 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/object/stream.rs b/src/object/stream.rs
+--- a/src/object/stream.rs	2026-11-28 16:19:40
++++ b/src/object/stream.rs	2026-11-28 16:19:40
 @@ -272,7 +272,11 @@
          let offset = r.offset();
          parse_proper(r, &dict).or_else(|| {
@@ -115,9 +126,9 @@ diff -ruN a/src/object/stream.rs b/src/object/stream.rs
          })
      }
  }
-diff -ruN a/src/page.rs b/src/page.rs
---- a/src/page.rs	2026-11-28 15:52:17.968566902 +0100
-+++ b/src/page.rs	2026-11-28 15:52:17.970222967 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/page.rs b/src/page.rs
+--- a/src/page.rs	2026-11-28 16:19:40
++++ b/src/page.rs	2026-11-28 16:19:40
 @@ -10,13 +10,13 @@
  use crate::object::dict::keys::*;
  use crate::object::{MaybeRef, Object};
@@ -134,13 +145,12 @@ diff -ruN a/src/page.rs b/src/page.rs
  
  /// Attributes that can be inherited.
  #[derive(Debug, Clone)]
-@@ -40,22 +40,75 @@
+@@ -40,24 +40,77 @@
  
  /// A structure holding the pages of a PDF document.
  pub struct Pages<'a> {
 -    pages: Vec<Page<'a>>,
      xref: &'a XRef,
--}
 +    ctx: ReaderContext<'a>,
 +    /// The root of a page tree whose `/Count` is trusted: pages are resolved on demand, by
 +    /// descending the tree along the kids' counts. `None` when the tree was walked up front.
@@ -153,8 +163,8 @@ diff -ruN a/src/page.rs b/src/page.rs
 +    /// Page-tree nodes already read during lookups, by where their dictionary sits in the
 +    /// file's bytes (stable, and unique per object; direct and indirect alike).
 +    nodes: Mutex<FxHashMap<usize, Arc<Node<'a>>>>,
-+}
-+
+ }
+ 
 +/// A kid in a page-tree node: an indirect object, or an index into `Node::direct`.
 +#[derive(Clone, Copy)]
 +enum Kid {
@@ -174,7 +184,7 @@ diff -ruN a/src/page.rs b/src/page.rs
 +const MAX_LAZY_PAGES: usize = 1 << 24;
 +/// A deeper tree than this is treated as malformed.
 +const MAX_TREE_DEPTH: usize = 64;
- 
++
  impl<'a> Pages<'a> {
 -    /// Create a new `Pages` object.
 +    /// Create a new `Pages` object. When the root's `/Count` agrees with its kids, no page is
@@ -205,16 +215,18 @@ diff -ruN a/src/page.rs b/src/page.rs
  
 -        Some(Self { pages, xref })
 +        Some(Self::from_walk(pages, ctx, xref))
-+    }
-+
+     }
+ 
 +    fn from_walk(pages: Vec<Page<'a>>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Self {
 +        let walked = OnceLock::new();
 +        let _ = walked.set(pages);
 +        Self { xref, ctx: ctx.clone(), root: None, slots: Vec::new(), walked, nodes: Mutex::new(FxHashMap::default()) }
-     }
- 
++    }
++
      /// Create a new `Pages` object by bruteforce-searching.
-@@ -76,22 +129,215 @@
+     ///
+     /// Of course this could result in the order of pages being messed up, but
+@@ -76,24 +129,217 @@
          if pages.is_empty() {
              return None;
          }
@@ -370,16 +382,20 @@ diff -ruN a/src/page.rs b/src/page.rs
 +        }
 +        None
 +    }
-+}
-+
+ }
+ 
+-impl<'a> Deref for Pages<'a> {
+-    type Target = [Page<'a>];
 +impl<'a> core::ops::Index<usize> for Pages<'a> {
 +    type Output = Page<'a>;
-+
+ 
+-    fn deref(&self) -> &Self::Target {
+-        &self.pages
 +    fn index(&self, index: usize) -> &Self::Output {
 +        self.get(index).expect("page index out of range")
-+    }
-+}
-+
+     }
+ }
+ 
 +/// The attributes a page-tree node passes down to its pages.
 +fn inherit<'a>(dict: &Dict<'a>, mut ctx: PagesContext<'a>) -> PagesContext<'a> {
 +    ctx.media_box = dict.get::<Rect>(MEDIA_BOX).or(ctx.media_box);
@@ -393,16 +409,12 @@ diff -ruN a/src/page.rs b/src/page.rs
 +
 +fn is_pages_node(dict: &Dict<'_>) -> bool {
 +    dict.get::<Name<'_>>(TYPE).as_deref() == Some(PAGES)
- }
- 
--impl<'a> Deref for Pages<'a> {
--    type Target = [Page<'a>];
++}
++
 +fn node_count(dict: &Dict<'_>) -> Option<usize> {
 +    usize::try_from(dict.get::<i64>(COUNT)?).ok()
 +}
- 
--    fn deref(&self) -> &Self::Target {
--        &self.pages
++
 +/// The root's `/Count`, when it is believable and its kids' counts add up to it.
 +fn trusted_count<'a>(root: &Dict<'a>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Option<usize> {
 +    let count = node_count(root)?;
@@ -430,11 +442,13 @@ diff -ruN a/src/page.rs b/src/page.rs
 +            Some(_) => 1,
 +            None => 0,
 +        };
-     }
++    }
 +    (sum == count).then_some(count)
- }
- 
++}
++
  struct PageTreeFrame<'a> {
+     kids: ArrayIter<'a>,
+     ctx: PagesContext<'a>,
 @@ -245,6 +491,21 @@
          })
      }
@@ -469,9 +483,9 @@ diff -ruN a/src/page.rs b/src/page.rs
          }
      }
  }
-diff -ruN a/src/pdf.rs b/src/pdf.rs
---- a/src/pdf.rs	2026-11-28 15:52:17.968577471 +0100
-+++ b/src/pdf.rs	2026-11-28 15:52:17.970240159 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/pdf.rs b/src/pdf.rs
+--- a/src/pdf.rs	2026-11-28 16:19:40
++++ b/src/pdf.rs	2026-11-28 16:19:40
 @@ -6,6 +6,7 @@
  use crate::page::cached::CachedPages;
  use crate::reader::Reader;
@@ -501,9 +515,35 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
      /// Return the number of objects present in the PDF file.
      pub fn len(&self) -> usize {
          self.xref.len()
-diff -ruN a/src/reader.rs b/src/reader.rs
---- a/src/reader.rs	2026-11-28 15:52:17.968625120 +0100
-+++ b/src/reader.rs	2026-11-28 15:52:17.970249065 +0100
+@@ -169,7 +184,11 @@
+ 
+     #[test]
+     fn pdf_version_header() {
+-        let data = std::fs::read("../tests/pdfs/other/version_header.pdf").unwrap();
++        // hayro's own test files, which aren't vendored: skipped without them.
++        let Ok(data) = std::fs::read("../tests/pdfs/other/version_header.pdf") else {
++            eprintln!("skipped: ../tests/pdfs/other/version_header.pdf isn't here");
++            return;
++        };
+         let pdf = Pdf::new(data).unwrap();
+ 
+         assert_eq!(pdf.version(), PdfVersion::Pdf17);
+@@ -177,7 +196,11 @@
+ 
+     #[test]
+     fn pdf_version_catalog() {
+-        let data = std::fs::read("../tests/pdfs/other/version_catalog.pdf").unwrap();
++        // hayro's own test files, which aren't vendored: skipped without them.
++        let Ok(data) = std::fs::read("../tests/pdfs/other/version_catalog.pdf") else {
++            eprintln!("skipped: ../tests/pdfs/other/version_catalog.pdf isn't here");
++            return;
++        };
+         let pdf = Pdf::new(data).unwrap();
+ 
+         assert_eq!(pdf.version(), PdfVersion::Pdf17);
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/reader.rs b/src/reader.rs
+--- a/src/reader.rs	2026-11-28 16:19:40
++++ b/src/reader.rs	2026-11-28 16:19:40
 @@ -166,6 +166,11 @@
          })
      }
@@ -516,9 +556,9 @@ diff -ruN a/src/reader.rs b/src/reader.rs
      pub(crate) fn dummy_ref() -> &'static Self {
          &Self(ReaderContextInner::Dummy {
              in_content_stream: true,
-diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
---- a/src/repair_tests.rs	1970-01-01 01:00:00.000000000 +0100
-+++ b/src/repair_tests.rs	2026-11-28 15:52:17.970327061 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/repair_tests.rs b/src/repair_tests.rs
+--- a/src/repair_tests.rs	1970-01-01 01:00:00
++++ b/src/repair_tests.rs	2026-11-28 16:19:40
 @@ -0,0 +1,76 @@
 +//! `Pdf::repairs`: what reading a damaged file needed, and nothing for a sound one.
 +
@@ -596,9 +636,9 @@ diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
 +    assert_eq!(pdf.pages().len(), 2);
 +    assert_eq!(pdf.repairs(), vec![Repair::PageTree { searched: false }]);
 +}
-diff -ruN a/src/xref.rs b/src/xref.rs
---- a/src/xref.rs	2026-11-28 15:52:17.968721390 +0100
-+++ b/src/xref.rs	2026-11-28 15:52:17.970312614 +0100
+diff -ruN -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/xref.rs b/src/xref.rs
+--- a/src/xref.rs	2026-11-28 16:19:40
++++ b/src/xref.rs	2026-11-28 16:19:40
 @@ -18,7 +18,7 @@
  use crate::pdf::PdfVersion;
  use crate::reader::Reader;
@@ -731,21 +771,6 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 -                            for (idx, (obj_num, offset)) in obj_stream.offsets.iter().enumerate() {
 -                                if offset.is_none() {
 -                                    continue;
--                                }
--
--                                let id = ObjectIdentifier::new(*obj_num, 0);
--                                // If we already found an entry for that object number that was not
--                                // inside an object stream. Somewhat arbitrary and maybe
--                                // we can do better, but that seems to work for the current
--                                // set of tests.
--                                if xref_map
--                                    .get(&id)
--                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
--                                {
--                                    xref_map.insert(
--                                        id,
--                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
--                                    );
 +                ScanEvent::Trailer(dict) => trailer_dicts.push(dict),
 +                ScanEvent::Catalog => root_ref = last_obj_num,
 +                ScanEvent::ObjStm(entries) => {
@@ -763,6 +788,21 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 +                                if !matches!(e, EntryType::Normal(_)) {
 +                                    *e = entry;
                                  }
+-
+-                                let id = ObjectIdentifier::new(*obj_num, 0);
+-                                // If we already found an entry for that object number that was not
+-                                // inside an object stream. Somewhat arbitrary and maybe
+-                                // we can do better, but that seems to work for the current
+-                                // set of tests.
+-                                if xref_map
+-                                    .get(&id)
+-                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
+-                                {
+-                                    xref_map.insert(
+-                                        id,
+-                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
+-                                    );
+-                                }
 -                            }
 -                        }
 +                            })

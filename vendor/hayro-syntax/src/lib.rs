@@ -17,8 +17,8 @@ The crate is `no_std` compatible but requires an allocator to be available.
 
 # Example
 This short example shows you how to load a PDF file and iterate over the content streams of all
-pages.
-```rust
+pages (it reads a file from hayro's repository, which isn't vendored: compiled, not run).
+```rust,no_run
 use hayro_syntax::Pdf;
 use std::path::PathBuf;
 
