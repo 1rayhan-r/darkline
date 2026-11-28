@@ -102,7 +102,7 @@ const POP: &[Beat] = &[
 fn derringer(size: f32) -> El {
     // The tile spans 3..29 of the icon's 32: the drawing's own margin is the card's.
     let u = size / 26.0;
-    let mut tile = el().key("derringer").size(size, size).radius(size * 0.2237).continuous_corners().fill(hex(TILE)).role("img").label(t::about_icon(brand::NAME));
+    let mut tile = el().key("icon").size(size, size).radius(size * 0.2237).continuous_corners().fill(hex(TILE)).role("img").label(t::about_icon(brand::NAME));
     for &[x, y] in pixels() {
         let (px, py) = ((x as f32 - 3.0) * u, (y as f32 - 3.0) * u);
         // A pixel's own small offset, so the wave doesn't read as a wipe.

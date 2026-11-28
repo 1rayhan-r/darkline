@@ -297,7 +297,8 @@ struct Session {
     stopped: bool,
 }
 
-const OWNER: &str = "derringer scan";
+/// Who holds a scanner, as its lock says to the app: this binary's name.
+const OWNER: &str = concat!(env!("CARGO_BIN_NAME"), " scan");
 
 fn state() -> Result<PathBuf, Fail> {
     let dir = reader_scan::lock::state_dir(crate::brand::BUNDLE_ID).ok_or_else(|| Fail::io("no folder for scanning state (HOME isn't set)"))?;

@@ -591,8 +591,8 @@ save-as-title = Save As
 save-repaired-copy-title = Save Repaired Copy
 # The suggested name of a damaged file's repaired copy; $name is the file's name without .pdf.
 repaired-copy-name = { $name } (repaired).pdf
-# A quiet notice under the pages of a damaged file, beside a Save Repaired Copy… button.
-repaired-notice = This file was damaged. Derringer repaired it for viewing; the file on disk is unchanged.
+# A quiet notice under the pages of a damaged file, beside a Save Repaired Copy… button; $app is the app's name.
+repaired-notice = This file was damaged. { $app } repaired it for viewing; the file on disk is unchanged.
 # The open dialog's title when inserting pages from another PDF.
 insert-dialog-title = Insert pages from
 # The save dialog's title when extracting pages.

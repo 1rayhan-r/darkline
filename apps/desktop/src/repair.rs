@@ -37,7 +37,7 @@ pub fn is_repaired(s: &App) -> bool {
 pub fn notice(s: &App, k: &Kit) -> Option<El> {
     let d = s.tab()?.damaged.as_ref().filter(|d| !d.dismissed)?;
     let c = &k.c;
-    let words = d.error.clone().unwrap_or_else(|| t::repaired_notice().to_string());
+    let words = d.error.clone().unwrap_or_else(|| t::repaired_notice(crate::brand::NAME));
     let p = row()
         .key("repair-notice")
         .h(28.0)
