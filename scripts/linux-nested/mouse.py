@@ -5,7 +5,8 @@
 # with keyboard focus, and the headless shell doesn't focus a newly opened window: click into it
 # first (`at X Y click`), or keys reach nothing.
 #   mouse.py SCALE at X Y | click | dbl | right | middle | back | forward | down | up | drag DX DY | wheel N | hwheel N
-#                  | shiftwheel N | type TEXT | key NAME | shift NAME | ctrl NAME | alt NAME | super NAME | sleep S ...
+#                  | shiftwheel N | altwheel N | type TEXT | key NAME | shift NAME | ctrl NAME | alt NAME | super NAME
+#                  | chord MODS NAME (MODS like shift+alt) | sleep S ...
 # `type` holds Shift for capitals and the shifted symbols of a US layout; `key` takes the names in
 # NAMED (Tab, BackSpace, Return, arrows...) or one character. `shift Tab` is Shift+Tab.
 import os, sys
@@ -101,6 +102,19 @@ while args:
         for _ in range(abs(steps)):
             call(rd, S, "NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (0, 1 if steps > 0 else -1))); time.sleep(0.03)
         keysym(0xffe1, False); time.sleep(0.3)
+    elif op == "altwheel":
+        steps = int(args.pop(0))
+        keysym(ALT, True); time.sleep(0.1)
+        for _ in range(abs(steps)):
+            call(rd, S, "NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (0, 1 if steps > 0 else -1))); time.sleep(0.03)
+        time.sleep(0.2); keysym(ALT, False); time.sleep(0.3)
+    elif op == "chord":
+        mods = [{"shift": SHIFT, "ctrl": CTRL, "alt": ALT, "super": SUPER}[m] for m in args.pop(0).split("+")]
+        k = sym(args.pop(0))
+        for m in mods: keysym(m, True); time.sleep(0.02)
+        tap(k)
+        for m in reversed(mods): keysym(m, False); time.sleep(0.02)
+        time.sleep(0.3)
     elif op == "type":
         type_text(args.pop(0)); time.sleep(0.2)
     elif op in ("shift", "ctrl", "alt", "super"):

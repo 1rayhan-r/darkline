@@ -65,7 +65,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
-    if crate::edit::crop::on_key(s, e) || crate::edit::markup::on_key(s, e) {
+    if crate::split::on_key(s, e) || crate::edit::crop::on_key(s, e) || crate::edit::markup::on_key(s, e) {
         return true;
     }
     // A command's chord (`shortcuts.rs`: the user's, else the platform's default), then a tab by
@@ -91,7 +91,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             } else if s.goto_open {
                 s.goto_open = false;
             } else if let Some(t) = s.tab_mut() {
-                t.selection = None;
+                t.view.selection = None;
             }
         }
         // Pages selected in the sidebar or the grid.
@@ -134,7 +134,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Space let go: a page down (up with Shift), unless a drag used it to pan.
 fn last_page(s: &mut App) {
-    let last = s.tab().map(|t| t.layout.len().saturating_sub(1)).unwrap_or(0);
+    let last = s.tab().map(|t| t.view.layout.len().saturating_sub(1)).unwrap_or(0);
     s.go_to_page(last, None);
 }
 

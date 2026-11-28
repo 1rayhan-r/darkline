@@ -22,6 +22,23 @@ pub struct SavedTab {
     pub cover: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r2l: Option<bool>,
+    /// The second view of a document split against itself (`Session::split`): its camera.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second: Option<Box<SavedTab>>,
+}
+
+/// Two panes (split.rs): their tabs (indices in `Session::tabs`, the same twice for one
+/// document split against itself), which is focused, stacked or side by side, the left (top)
+/// pane's share, and the sync offset (pages, page widths) when locked.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SavedSplit {
+    pub tabs: [usize; 2],
+    pub focus: usize,
+    #[serde(default)]
+    pub stacked: bool,
+    pub ratio: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync: Option<[f32; 2]>,
 }
 
 fn one() -> u8 {
@@ -59,6 +76,11 @@ pub struct Session {
     /// Outline entries the reader folded or unfolded, per document, newest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folds: Vec<Folds>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<SavedSplit>,
+    /// The last split of two documents was left synced: the next one starts so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sync_two: bool,
 }
 
 /// A document's outline entries whose open state the reader changed from the file's (rows in

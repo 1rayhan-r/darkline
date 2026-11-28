@@ -111,61 +111,61 @@ pub struct Nav {
 impl Tab {
     /// The view now.
     pub fn spot(&self) -> Option<Spot> {
-        let l = &self.layout;
+        let l = &self.view.layout;
         if l.len() == 0 {
             return None;
         }
-        let page = l.page_at(self.scroll[1]);
-        Some(Spot { page, at: [(self.scroll[0] - l.lefts[page]) / l.zoom, (self.scroll[1] - l.tops[page]) / l.zoom], zoom: l.zoom, fit: self.fit, arrange: l.arrange, current: self.current.filter(|_| l.arrange.grid()) })
+        let page = l.page_at(self.view.scroll[1]);
+        Some(Spot { page, at: [(self.view.scroll[0] - l.lefts[page]) / l.zoom, (self.view.scroll[1] - l.tops[page]) / l.zoom], zoom: l.zoom, fit: self.view.fit, arrange: l.arrange, current: self.view.current.filter(|_| l.arrange.grid()) })
     }
 
     /// Back to view `to`: its zoom (a fit worked out again for the window now), then where it was.
     fn show(&mut self, to: Spot, viewport: [f32; 2], scale: f32) {
-        if self.layout.len() == 0 {
+        if self.view.layout.len() == 0 {
             return;
         }
-        let page = to.page.min(self.layout.len() - 1);
+        let page = to.page.min(self.view.layout.len() - 1);
         let zoom = match to.fit {
             Fit::None => to.zoom,
-            f => self.fit_zoom(f, viewport).unwrap_or(to.zoom),
+            f => self.view.fit_zoom(f, viewport).unwrap_or(to.zoom),
         };
-        self.fit = to.fit;
-        let from = self.layout.arrange;
+        self.view.fit = to.fit;
+        let from = self.view.layout.arrange;
         if to.arrange.grid() && !from.grid() {
-            self.back = Some((from, self.layout.zoom, self.fit));
+            self.view.back = Some((from, self.view.layout.zoom, self.view.fit));
         }
-        if (zoom - self.layout.zoom).abs() > 1e-4 || to.arrange != from {
-            self.layout = Layout::arranged(self.layout.sizes.clone(), zoom, viewport, scale, to.arrange);
+        if (zoom - self.view.layout.zoom).abs() > 1e-4 || to.arrange != from {
+            self.view.layout = Layout::arranged(self.view.layout.sizes.clone(), zoom, viewport, scale, to.arrange);
         }
-        self.current = to.current.filter(|_| to.arrange.grid());
-        let l = &self.layout;
-        self.scroll = [l.lefts[page] + to.at[0] * l.zoom, l.tops[page] + to.at[1] * l.zoom];
-        self.apply_scroll(viewport, scale);
+        self.view.current = to.current.filter(|_| to.arrange.grid());
+        let l = &self.view.layout;
+        self.view.scroll = [l.lefts[page] + to.at[0] * l.zoom, l.tops[page] + to.at[1] * l.zoom];
+        self.view.apply_scroll(viewport, scale);
     }
 
     fn links(&mut self, page: usize) -> Rc<Vec<PageLink>> {
         let Some(doc) = self.doc.as_ref() else { return Rc::default() };
         let key = (doc.id(), page);
-        if let Some(l) = self.nav.links.get(&key) {
+        if let Some(l) = self.view.nav.links.get(&key) {
             return l.clone();
         }
         // Pages of the document shown, and not every page the pointer ever crossed (a flung
         // grid passes thousands).
-        self.nav.links.retain(|k, _| k.0 == key.0);
-        if self.nav.links.len() >= 64 {
-            self.nav.links.clear();
+        self.view.nav.links.retain(|k, _| k.0 == key.0);
+        if self.view.nav.links.len() >= 64 {
+            self.view.nav.links.clear();
         }
         let l = Rc::new(doc.links(page));
-        self.nav.links.insert(key, l.clone());
+        self.view.nav.links.insert(key, l.clone());
         l
     }
 
     /// The link at view point (x, y), if any.
     fn link_at(&mut self, x: f32, y: f32) -> Option<PageLink> {
-        if self.layout.len() == 0 || self.pinch != 1.0 {
+        if self.view.layout.len() == 0 || self.view.pinch != 1.0 {
             return None;
         }
-        let (page, pt) = self.layout.to_page(reader_core::Point::new(self.scroll[0] + x, self.scroll[1] + y));
+        let (page, pt) = self.view.layout.to_page(reader_core::Point::new(self.view.scroll[0] + x, self.view.scroll[1] + y));
         self.links(page).iter().find(|l| pt.x >= l.rect[0] && pt.x <= l.rect[2] && pt.y >= l.rect[1] && pt.y <= l.rect[3]).cloned()
     }
 }
@@ -185,7 +185,7 @@ pub fn jump(s: &mut App, go: impl FnOnce(&mut App)) {
     if let (Some(here), Some(now)) = (here, tab.spot())
         && !here.near(&now)
     {
-        tab.nav.history.push(here);
+        tab.view.nav.history.push(here);
         trace(on, "from", Some(here));
     }
 }
@@ -194,7 +194,7 @@ pub fn jump(s: &mut App, go: impl FnOnce(&mut App)) {
 /// where the last hit left it (a run of ⌘G is one place).
 pub fn searched(tab: &mut Tab, here: Option<Spot>, on: bool) {
     let (Some(here), Some(now)) = (here, tab.spot()) else { return };
-    if !here.near(&now) && tab.nav.history.searched(here, now) {
+    if !here.near(&now) && tab.view.nav.history.searched(here, now) {
         trace(on, "from", Some(here));
     }
 }
@@ -203,11 +203,12 @@ fn go(s: &mut App, forward: bool) {
     let (viewport, scale, on) = (s.viewport, s.scale, s.trace);
     let Some(tab) = s.tab_mut() else { return };
     let Some(here) = tab.spot() else { return };
-    let to = if forward { tab.nav.history.forward(here) } else { tab.nav.history.back(here) };
+    let to = if forward { tab.view.nav.history.forward(here) } else { tab.view.nav.history.back(here) };
     let Some(to) = to else { return };
     trace(on, "leaving", Some(here));
     tab.show(to, viewport, scale);
     trace(on, if forward { "forward to" } else { "back to" }, tab.spot());
+    crate::split::moved(s);
     crate::tiles::sync(s);
     s.mark_dirty();
 }
@@ -221,11 +222,11 @@ pub fn forward(s: &mut App) {
 }
 
 pub fn can_back(s: &App) -> bool {
-    s.tab().is_some_and(|t| t.nav.history.can_back())
+    s.tab().is_some_and(|t| t.view.nav.history.can_back())
 }
 
 pub fn can_forward(s: &App) -> bool {
-    s.tab().is_some_and(|t| t.nav.history.can_forward())
+    s.tab().is_some_and(|t| t.view.nav.history.can_forward())
 }
 
 /// Mouse buttons 4 and 5.
@@ -247,16 +248,16 @@ pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
     // Not while the view scrolls under the pointer: a page's links are read the first time it's
     // under it, and an index page's hundreds of named destinations took a frame or more
     // (flinging a grid into the end of the PDF reference). The next move after it stops reads them.
-    if tab.wheel_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250)) {
+    if tab.view.wheel_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250)) {
         tx.live_only();
         return;
     }
     let over = (!markup && !p.pressing).then(|| tab.link_at(p.x, p.y).map(|l| l.target)).flatten();
-    if over == tab.nav.over_link {
+    if over == tab.view.nav.over_link {
         tx.live_only();
         return;
     }
-    tab.nav.over_link = over;
+    tab.view.nav.over_link = over;
 }
 
 /// The address of the web or mail link under the pointer, for the pill over the pages.
@@ -264,7 +265,7 @@ pub fn pill(s: &App) -> Option<String> {
     if s.edit.cr.on {
         return None;
     }
-    let Some(LinkTarget::Uri(u)) = &s.tab()?.nav.over_link else { return None };
+    let Some(LinkTarget::Uri(u)) = &s.tab()?.view.nav.over_link else { return None };
     let shown: String = if u.chars().count() > 120 { u.chars().take(119).chain(['…']).collect() } else { u.clone() };
     Some(if crate::open_url::allowed(u) { shown } else { t::link_not_opened(shown) })
 }

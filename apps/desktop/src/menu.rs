@@ -123,6 +123,10 @@ impl Entry {
 }
 
 fn step_tab(s: &mut App, by: usize) {
+    // One document split against itself: its other pane first.
+    if crate::split::step(s, by == 1) {
+        return;
+    }
     let n = s.tabs.len();
     if n > 1 {
         s.activate((s.active + by) % n);
@@ -154,6 +158,10 @@ fn table() -> Vec<Entry> {
     vec![
         item("File", msg::OPEN, all("mod+o"), |_, tx| crate::keys::open_dialog(tx)),
         item("File", msg::CLOSE_TAB, all("mod+w"), |s, _| {
+            // Split: the focused pane (only its view, for one document split against itself).
+            if crate::split::close_focused(s) {
+                return;
+            }
             let i = s.active;
             s.close_tab(i);
         }),
@@ -218,6 +226,10 @@ fn table() -> Vec<Entry> {
         item("View", msg::MARKUP, per("mod+shift+a", "ctrl+shift+a", "f6"), |s, _| crate::edit::markup::toggle(s)),
         item("View", msg::TOOLS, per("mod+alt+t", "f8", "f8"), |s, _| crate::tools::toggle(s)),
         plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)),
+        separator("View"),
+        item("View", msg::SPLIT_VIEW, per("mod+alt+n", "shift+alt+n", "shift+alt+n"), |s, _| crate::split::toggle(s)).tool("split-view", &ic::SPLIT),
+        plain("View", msg::SYNC_SCROLLING, |s, _| crate::split::toggle_sync(s)).when(crate::split::two),
+        plain("View", msg::MATCH_PAGES, |s, _| crate::split::match_pages(s)).when(crate::split::two),
         item("Bookmarks", msg::ADD_BOOKMARK, all("mod+d"), |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
         plain("Bookmarks", msg::RENAME_BOOKMARK, |s, _| {
             if let Some(i) = bookmarks::target(s) {

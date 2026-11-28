@@ -20,6 +20,8 @@ pub struct BootTab {
     pub restore: Option<Restore>,
     /// Its document is already being opened.
     pub started: bool,
+    /// The second view of a document split against itself.
+    pub second: Option<crate::session::SavedTab>,
 }
 
 pub struct Boot {
@@ -35,6 +37,9 @@ pub struct Boot {
     pub markup: bool,
     pub tool_ids: Option<Vec<String>>,
     pub folds: Vec<crate::session::Folds>,
+    /// The split the session left, and whether the next split of two documents starts synced.
+    pub split: Option<crate::session::SavedSplit>,
+    pub sync_two: bool,
 }
 
 static BOOT: OnceLock<Boot> = OnceLock::new();
@@ -92,6 +97,7 @@ pub fn start(session_on: bool) {
                 fit: Fit::parse(&t.fit),
                 restore: Some(t.restore()),
                 started: false,
+                second: t.second.as_deref().cloned(),
             });
             next += 1;
         }
@@ -101,7 +107,7 @@ pub fn start(session_on: bool) {
         match tabs.iter().position(|t| t.path == a) {
             Some(i) => active = i,
             None => {
-                tabs.push(BootTab { id: next, path: a, fit: Fit::Width, restore: None, started: false });
+                tabs.push(BootTab { id: next, path: a, fit: Fit::Width, restore: None, started: false, second: None });
                 next += 1;
                 active = tabs.len() - 1;
             }
@@ -109,12 +115,17 @@ pub fn start(session_on: bool) {
     }
     let renderer = Arc::new(PageRenderer::new(0, RENDER_BUDGET));
     let (tx, rx) = channel();
+    let split = sess.as_ref().and_then(|s| s.split.clone());
     if let Some(t) = tabs.get_mut(active) {
         t.started = true;
-        open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport_guess(sidebar, row), SCALE_GUESS)), renderer.clone(), tx.clone());
+        // In a split, the first page renders for its pane.
+        let guess = viewport_guess(sidebar, row);
+        let viewport = split.as_ref().filter(|sp| sp.tabs[sp.focus.min(1)] == active).map_or(guess, |sp| crate::split::guess(guess, sp));
+        open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport, SCALE_GUESS)), renderer.clone(), tx.clone());
     }
+    let sync_two = sess.as_ref().is_some_and(|s| s.sync_two);
     let (recent, tools, markup, tool_ids, folds) = sess.map(|s| (s.recent, s.tools, s.markup, s.tool_ids, s.folds)).unwrap_or_default();
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids, folds });
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids, folds, split, sync_two });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders

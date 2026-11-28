@@ -198,16 +198,33 @@ mod imp {
         /// Ask for `pages` of `doc` at render scale `scale`, in priority order; replaces what
         /// was queued. Pages keep their current scene until the new one lands.
         pub fn want(&self, doc: &Document, pages: impl IntoIterator<Item = usize>, scale: f32) {
+            self.want_in(doc, pages, scale, true);
+        }
+
+        /// `want`, after what's queued: the other pane of a split. Pages the last `want` asked
+        /// for stay at its scale.
+        pub fn want_more(&self, doc: &Document, pages: impl IntoIterator<Item = usize>, scale: f32) {
+            self.want_in(doc, pages, scale, false);
+        }
+
+        fn want_in(&self, doc: &Document, pages: impl IntoIterator<Item = usize>, scale: f32, fresh: bool) {
             let scale = scene_scale(scale);
             let (lock, cv) = &*self.shared;
             let mut st = lock.lock().unwrap();
-            st.tick += 1;
+            if fresh {
+                st.tick += 1;
+            }
             let tick = st.tick;
             let id = doc.id();
             let mut queue = Vec::new();
             for page in pages {
                 let building = st.building.contains(&(id, page, scale.to_bits()));
                 let e = st.map.entry((id, page)).or_default();
+                // A page the focused pane wants too keeps its scale: both panes draw that scene,
+                // rather than each pane's want rebuilding it at its own.
+                if !fresh && e.tick == tick {
+                    continue;
+                }
                 e.tick = tick;
                 if e.cpu_only || building || (!e.stale && e.wanted == scale && e.scene.as_ref().is_some_and(|s| s.scale() == scale)) {
                     continue;
@@ -215,7 +232,11 @@ mod imp {
                 e.wanted = scale;
                 queue.push(Job { doc: doc.clone(), page, scale });
             }
-            st.queue = queue;
+            if fresh {
+                st.queue = queue;
+            } else {
+                st.queue.extend(queue);
+            }
             // Forget the least recently wanted pages past the limit.
             if st.map.len() > KEEP {
                 let mut ticks: Vec<((u64, usize), u64)> = st.map.iter().map(|(k, e)| (*k, e.tick)).collect();
@@ -649,7 +670,7 @@ mod imp {
                         // The view is sharp once every page shown has its scene at this zoom (the
                         // same "view sharp" mark CPU tiles give, for comparing the two).
                         let app = &mut f.rt.state;
-                        if let Some(zoom) = app.tab().map(|t| t.layout.zoom) {
+                        if let Some(zoom) = app.tab().map(|t| t.view.layout.zoom) {
                             let rs = zoom * app.scale;
                             let key = (sites[0].3, TileKey::quantize(rs));
                             if app.sharp != Some(key) && sites.iter().all(|s| s.2.scale() == scene_scale(rs)) {
@@ -737,6 +758,7 @@ mod imp {
             false
         }
         pub fn want(&self, _doc: &Document, _pages: impl IntoIterator<Item = usize>, _scale: f32) {}
+        pub fn want_more(&self, _doc: &Document, _pages: impl IntoIterator<Item = usize>, _scale: f32) {}
         pub fn forget(&self, _doc: u64) {}
         pub fn replace_doc(&self, _old: u64, _new: u64, _pairs: &[(usize, usize)], _redrawn: &std::collections::HashSet<usize>) {}
         pub fn draws(&self, _doc: u64, _page: usize) -> bool {

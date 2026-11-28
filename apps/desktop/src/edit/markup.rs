@@ -255,7 +255,7 @@ fn add(s: &mut App, page: usize, m: Markup) -> Option<Ref> {
 /// annotation per page, one rectangle per line.
 fn mark_selection(s: &mut App) {
     let Some(tab) = s.tab() else { return };
-    let (Some(doc), Some(sel)) = (tab.doc.clone(), tab.selection) else { return };
+    let (Some(doc), Some(sel)) = (tab.doc.clone(), tab.view.selection) else { return };
     if sel.is_empty() {
         return;
     }
@@ -281,7 +281,7 @@ fn mark_selection(s: &mut App) {
         add(s, p, m);
     }
     if let Some(t) = s.tab_mut() {
-        t.selection = None;
+        t.view.selection = None;
     }
 }
 
@@ -363,10 +363,10 @@ pub(super) fn pick(s: &App, page: usize, pt: [f64; 2]) -> Option<Ref> {
 
 fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
     let tab = s.tab()?;
-    let l = &tab.layout;
+    let l = &tab.view.layout;
     let sz = l.sizes.get(page)?;
-    let x = ((tab.scroll[0] + d.x - l.lefts[page]) / l.zoom).clamp(0.0, sz.w);
-    let y = ((tab.scroll[1] + d.y - l.tops[page]) / l.zoom).clamp(0.0, sz.h);
+    let x = ((tab.view.scroll[0] + d.x - l.lefts[page]) / l.zoom).clamp(0.0, sz.w);
+    let y = ((tab.view.scroll[1] + d.y - l.tops[page]) / l.zoom).clamp(0.0, sz.h);
     Some([x as f64, y as f64])
 }
 
@@ -381,14 +381,14 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
         return false;
     }
     let Some(tab) = s.tab() else { return false };
-    if tab.doc.is_none() || tab.layout.len() == 0 || tab.pinch != 1.0 {
+    if tab.doc.is_none() || tab.view.layout.len() == 0 || tab.view.pinch != 1.0 {
         return false;
     }
     let page = match (d.phase, &s.edit.mk.drawing, s.edit.mk.picked) {
-        (Phase::Down, _, _) => tab.layout.to_page(Point::new(tab.scroll[0] + d.x, tab.scroll[1] + d.y)).0,
+        (Phase::Down, _, _) => tab.view.layout.to_page(Point::new(tab.view.scroll[0] + d.x, tab.view.scroll[1] + d.y)).0,
         (_, Some((p, _)), _) => *p,
         (_, None, Some((p, _))) => p,
-        _ => tab.layout.to_page(Point::new(tab.scroll[0] + d.x, tab.scroll[1] + d.y)).0,
+        _ => tab.view.layout.to_page(Point::new(tab.view.scroll[0] + d.x, tab.view.scroll[1] + d.y)).0,
     };
     let Some(pt) = page_point(s, page, d) else { return false };
     if super::sign::on_drag(s, page, pt, d) || super::picture::on_drag(s, page, pt, d) {
@@ -429,7 +429,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
             Phase::Up => match s.edit.mk.moving.take() {
                 Some((_, off)) => {
                     // A drag's distance on screen, not a click's jitter (`sign::DRAG`).
-                    let z = s.tab().map_or(1.0, |t| t.layout.zoom);
+                    let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
                     let moved = off[0].hypot(off[1]) * z as f64 >= super::sign::DRAG;
                     if let Some((page, a)) = picked_annot(s)
                         && let Some(m) = a.markup
@@ -568,7 +568,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         return e;
     }
     let Some(tab) = s.tab() else { return e };
-    let Some(sz) = tab.layout.sizes.get(i) else { return e };
+    let Some(sz) = tab.view.layout.sizes.get(i) else { return e };
     let (w, h) = (sz.w * z, sz.h * z);
     e = super::redact::overlay(s, i, z, k, e);
     if let Some((p, pts)) = &mk.drawing

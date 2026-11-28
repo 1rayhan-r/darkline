@@ -27,26 +27,28 @@ const LABELS: [&str; 5] = ["1", "2", "4", "8", "16"];
 
 /// The active tab's pages per row (1 without a document).
 pub fn per_row(s: &App) -> u8 {
-    s.tab().map_or(1, |t| t.layout.arrange.per_row)
+    s.tab().map_or(1, |t| t.view.layout.arrange.per_row)
 }
 
 pub fn grid(s: &App) -> bool {
-    s.tab().is_some_and(|t| t.layout.arrange.grid())
+    s.tab().is_some_and(|t| t.view.layout.arrange.grid())
 }
 
 /// The menu, keys and toolbar: `n` per row, keeping the current page where it is on screen.
 /// One per row comes back to the zoom the grid left (or fits the width), two fits the spread.
 pub fn set(s: &mut App, n: u8) {
     let Some(tab) = s.tab_mut() else { return };
-    if tab.layout.arrange.per_row == n || tab.layout.len() == 0 {
+    if tab.view.layout.arrange.per_row == n || tab.view.layout.len() == 0 {
         return;
     }
-    let (zoom, fit) = match (n, tab.back) {
+    let (zoom, fit) = match (n, tab.view.back) {
         (1, Some((b, z, f))) if b.per_row == 1 => (z, f),
         (1, _) => (0.0, Fit::Width),
         _ => (0.0, Fit::Page),
     };
     to(s, n, zoom, fit, None, None);
+    // Split and synced: the other pane too.
+    crate::split::also(s, |s| set(s, n));
 }
 
 /// `n` per row at `zoom` (or, for a fit, the zoom it gives), keeping the content point at
@@ -55,26 +57,26 @@ pub fn set(s: &mut App, n: u8) {
 fn to(s: &mut App, n: u8, zoom: f32, fit: Fit, anchor: Option<[f32; 2]>, page: Option<usize>) {
     let (viewport, scale) = (s.viewport, s.scale);
     let Some(tab) = s.tab_mut() else { return };
-    if tab.layout.len() == 0 {
+    if tab.view.layout.len() == 0 {
         return;
     }
-    let from = tab.layout.arrange;
+    let from = tab.view.layout.arrange;
     let a = tab.arrangement(n);
-    let current = tab.current_page(viewport);
+    let current = tab.view.current_page(viewport);
     let anchor = anchor.unwrap_or_else(|| {
         // The view's middle, or the nearest point of the current page to it.
-        let r = tab.layout.page_rect(current);
-        let (x0, y0) = (r.x0 - tab.scroll[0], r.y0 - tab.scroll[1]);
+        let r = tab.view.layout.page_rect(current);
+        let (x0, y0) = (r.x0 - tab.view.scroll[0], r.y0 - tab.view.scroll[1]);
         [(viewport[0] * 0.5).clamp(x0, x0 + r.width()), (viewport[1] * 0.5).clamp(y0, y0 + r.height())]
     });
     if a.grid() && !from.grid() {
-        tab.back = Some((from, tab.layout.zoom, tab.fit));
+        tab.view.back = Some((from, tab.view.layout.zoom, tab.view.fit));
     }
-    let zoom = tab.fit_zoom_in(a, fit, viewport).unwrap_or(zoom);
-    tab.rearrange(a, zoom, anchor, page, viewport, scale);
-    tab.fit = if a.grid() { Fit::None } else { fit };
-    if a.grid() && tab.current.is_none() {
-        tab.current = Some(page.unwrap_or(current));
+    let zoom = tab.view.fit_zoom_in(a, fit, viewport).unwrap_or(zoom);
+    tab.view.rearrange(a, zoom, anchor, page, viewport, scale);
+    tab.view.fit = if a.grid() { Fit::None } else { fit };
+    if a.grid() && tab.view.current.is_none() {
+        tab.view.current = Some(page.unwrap_or(current));
     }
     crate::tiles::sync(s);
     s.mark_dirty();
@@ -85,25 +87,26 @@ fn to(s: &mut App, n: u8, zoom: f32, fit: Fit, anchor: Option<[f32; 2]>, page: O
 
 /// Cover Page Alone and Right to Left: the reader's choice from now on, over the file's.
 pub fn toggle_cover(s: &mut App) {
-    toggle(s, |t| &mut t.cover, |a| a.cover);
+    toggle(s, |t| &mut t.view.cover, |a| a.cover);
 }
 
 pub fn toggle_r2l(s: &mut App) {
-    toggle(s, |t| &mut t.r2l, |a| a.r2l);
+    toggle(s, |t| &mut t.view.r2l, |a| a.r2l);
 }
 
 fn toggle(s: &mut App, choice: fn(&mut crate::tab::Tab) -> &mut Option<bool>, now: fn(Arrange) -> bool) {
     let Some(tab) = s.tab_mut() else { return };
-    let n = tab.layout.arrange.per_row;
+    let n = tab.view.layout.arrange.per_row;
     // As it stands now, the file's say included, before the reader turns it over.
     let on = now(tab.arrangement(n.max(2)));
     *choice(tab) = Some(!on);
     if n > 1 {
-        let (zoom, fit) = (tab.layout.zoom, tab.fit);
+        let (zoom, fit) = (tab.view.layout.zoom, tab.view.fit);
         to(s, n, zoom, fit, None, None);
     } else {
         s.mark_dirty();
     }
+    crate::split::also(s, |s| toggle(s, choice, now));
 }
 
 /// ⌘− and ⌘+ through the layouts; false where they zoom as before (a column above fit page, a
@@ -111,8 +114,8 @@ fn toggle(s: &mut App, choice: fn(&mut crate::tab::Tab) -> &mut Option<bool>, no
 pub fn zoom_step(s: &mut App, up: bool) -> bool {
     let viewport = s.viewport;
     let Some(tab) = s.tab() else { return false };
-    let (n, z) = (tab.layout.arrange.per_row, tab.zoom());
-    let fits = |a: Arrange| tab.fit_zoom_in(a, Fit::Page, viewport).unwrap_or(z);
+    let (n, z) = (tab.view.layout.arrange.per_row, tab.view.zoom());
+    let fits = |a: Arrange| tab.view.fit_zoom_in(a, Fit::Page, viewport).unwrap_or(z);
     let single = fits(Arrange::default());
     match n {
         1 if !up && z <= single * 1.01 => to(s, 2, 0.0, Fit::Page, None, None),
@@ -128,7 +131,7 @@ pub fn zoom_step(s: &mut App, up: bool) -> bool {
 
 /// The smallest zoom ⌘− takes the column or spread to before the next layout: its fit page.
 pub fn floor(s: &App) -> f32 {
-    s.tab().and_then(|t| t.fit_zoom_in(t.layout.arrange, Fit::Page, s.viewport)).unwrap_or(0.0)
+    s.tab().and_then(|t| t.view.fit_zoom_in(t.view.layout.arrange, Fit::Page, s.viewport)).unwrap_or(0.0)
 }
 
 /// A pinch ended about `anchor`: past fit page it lands on the nearest count (in halvings and
@@ -137,9 +140,9 @@ pub fn floor(s: &App) -> f32 {
 pub fn land_pinch(s: &mut App, anchor: [f32; 2]) -> bool {
     let viewport = s.viewport;
     let Some(tab) = s.tab() else { return false };
-    let (n, f) = (tab.layout.arrange.per_row, tab.pinch);
-    let z = tab.zoom() * f;
-    let fits = |a: Arrange| tab.fit_zoom_in(a, Fit::Page, viewport).unwrap_or(z);
+    let (n, f) = (tab.view.layout.arrange.per_row, tab.view.pinch);
+    let z = tab.view.zoom() * f;
+    let fits = |a: Arrange| tab.view.fit_zoom_in(a, Fit::Page, viewport).unwrap_or(z);
     let spread = fits(Arrange { per_row: 2, ..Arrange::default() });
     // The count the pinched size comes nearest to, from `n` at `scale` of its size.
     let nearest = |n: u8, scale: f32| -> u8 { (n as f32 / scale.max(1e-3)).log2().round().clamp(0.0, 4.0).exp2() as u8 };
@@ -151,7 +154,7 @@ pub fn land_pinch(s: &mut App, anchor: [f32; 2]) -> bool {
             }
             nearest(1, z / single)
         }
-        2 if tab.zoom() > spread * 1.01 && z >= spread * 0.85 => return false,
+        2 if tab.view.zoom() > spread * 1.01 && z >= spread * 0.85 => return false,
         2 => nearest(2, z / spread),
         _ => nearest(n, f),
     };
@@ -167,9 +170,9 @@ pub fn open(s: &mut App, page: usize) {
 
 fn open_now(s: &mut App, page: usize) {
     let Some(tab) = s.tab_mut() else { return };
-    let (b, zoom, fit) = tab.back.take().unwrap_or((Arrange::default(), 0.0, Fit::Width));
-    let r = tab.layout.page_rect(page);
-    let anchor = [r.x0 - tab.scroll[0] + r.width() * 0.5, r.y0 - tab.scroll[1] + r.height() * 0.5];
+    let (b, zoom, fit) = tab.view.back.take().unwrap_or((Arrange::default(), 0.0, Fit::Width));
+    let r = tab.view.layout.page_rect(page);
+    let anchor = [r.x0 - tab.view.scroll[0] + r.width() * 0.5, r.y0 - tab.view.scroll[1] + r.height() * 0.5];
     to(s, b.per_row, zoom, fit, Some(anchor), Some(page));
 }
 
@@ -178,11 +181,11 @@ fn open_now(s: &mut App, page: usize) {
 pub fn on_key(s: &mut App, key: &Key) -> bool {
     let viewport = s.viewport;
     let Some(tab) = s.tab() else { return false };
-    let a = tab.layout.arrange;
+    let a = tab.view.layout.arrange;
     if !a.grid() {
         return false;
     }
-    let (c, len, n) = (tab.current_page(viewport), tab.layout.len(), a.per_row as isize);
+    let (c, len, n) = (tab.view.current_page(viewport), tab.view.layout.len(), a.per_row as isize);
     let step: isize = match key {
         Key::Enter => {
             open(s, c);
@@ -230,12 +233,12 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if !s.layout_open {
         return;
     }
-    let a = tab.layout.arrange;
+    let a = tab.view.layout.arrange;
     let at = Arrange::COUNTS.iter().position(|c| *c == a.per_row).unwrap_or(0);
     // The options as they stand: the layout's, or outside it the reader's choice (the file's
     // say is read only once a layout needs it).
     let h = tab.hints.unwrap_or((false, false));
-    let (cover, r2l) = if a.per_row > 1 { (a.cover, a.r2l) } else { (tab.cover.unwrap_or(h.0), tab.r2l.unwrap_or(h.1)) };
+    let (cover, r2l) = if a.per_row > 1 { (a.cover, a.r2l) } else { (tab.view.cover.unwrap_or(h.0), tab.view.r2l.unwrap_or(h.1)) };
     // Both work in a spread and in the grid; one page per row has no pairs and no row to read.
     let single = a.per_row == 1;
     let pick = SegmentedControl::new(&LABELS, Some(at)).width(Some(220.0)).label(t::pages_per_row()).on_pick(|s: &mut App, i, _tx: &mut Tx| set(s, Arrange::COUNTS[i]));

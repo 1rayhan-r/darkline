@@ -178,8 +178,8 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
 /// Insert a blank page (the size of the one before it) after the selection or the page in view.
 pub fn insert_blank(s: &mut App) {
     let Some(tab) = s.tab() else { return };
-    let at = tab.edit.selected.last().copied().unwrap_or(tab.vis.current) + 1;
-    let sz = tab.layout.sizes.get(at - 1).copied().unwrap_or(reader_core::Size::new(612.0, 792.0));
+    let at = tab.edit.selected.last().copied().unwrap_or(tab.view.vis.current) + 1;
+    let sz = tab.view.layout.sizes.get(at - 1).copied().unwrap_or(reader_core::Size::new(612.0, 792.0));
     let Some(ed) = editor(s) else { return };
     let index = ed.doc.source_count();
     let src = match edit::source(Arc::new(Bytes::Owned(blank_pdf(sz.w, sz.h))), None, None, index as u16) {
@@ -345,32 +345,21 @@ fn show(s: &mut App, i: usize) {
     }
     let ocr_pairs: Vec<(usize, usize)> = ckeys.iter().enumerate().filter_map(|(j, k)| cfirst.get(k).map(|&p| (p, j))).collect();
     ed.ckeys = ckeys;
-    // The page in view stays in view (where it went, if it moved).
-    let l = &tab.layout;
-    let top = if l.len() > 0 { l.page_at(tab.scroll[1]) } else { 0 };
-    let frac = if l.len() > 0 { (tab.scroll[1] - l.tops[top]) / (l.sizes[top].h * l.zoom + crate::layout::GAP) } else { 0.0 };
-    let new_top = pairs.iter().find(|(p, _)| *p == top).map_or(top.min(keys.len().saturating_sub(1)), |(_, j)| *j);
     ed.keys = keys;
     tab.edit.fields = edit::forms::fields(&ed.doc);
     let old = tab.doc.replace(doc.clone());
-    tab.selection = None;
-    let old_sizes = tab.layout.sizes.clone();
+    let old_sizes = tab.view.layout.sizes.clone();
     let sizes = Arc::new(doc.page_sizes());
     // Pages the edit changed in place (an annotation added): their old pixels stay up, marked
     // provisional, until the new ones land, so the page doesn't flash white.
     let kept: std::collections::HashSet<usize> = pairs.iter().map(|&(_, j)| j).collect();
     let redrawn: std::collections::HashSet<usize> = (0..sizes.len()).filter(|j| !kept.contains(j) && old_sizes.get(*j) == sizes.get(*j)).collect();
-    tab.layout = Layout::arranged(sizes, tab.layout.zoom, [viewport[0].max(1.0), viewport[1]], scale, tab.layout.arrange);
-    if let Some(z) = tab.fit_zoom(tab.fit, viewport)
-        && tab.fit != crate::tab::Fit::None
-    {
-        tab.layout = Layout::arranged(tab.layout.sizes.clone(), z, [viewport[0].max(1.0), viewport[1]], scale, tab.layout.arrange);
+    relay(&mut tab.view, sizes.clone(), &pairs, viewport, scale);
+    // A document split against itself: its other view too, in its own pane.
+    if let Some(v) = &mut tab.second {
+        let vp = if v.viewport[0] > 0.0 { v.viewport } else { viewport };
+        relay(v, sizes, &pairs, vp, scale);
     }
-    let l = &tab.layout;
-    if l.len() > 0 {
-        tab.scroll[1] = l.tops[new_top] + frac * (l.sizes[new_top].h * l.zoom + crate::layout::GAP);
-    }
-    tab.apply_scroll(viewport, scale);
     let query = tab.search.query.clone();
     // The outline follows page edits and its own (`Op::SetOutline`), and their undoing.
     let rows = crate::app::outline_rows(&doc.outline());
@@ -423,9 +412,30 @@ fn show(s: &mut App, i: usize) {
 // ---- Page operations on the active tab's selection ----
 
 /// The selected pages, or the page in view when none is selected.
+/// A view of an edited document laid out for its new pages, the page in view kept in view
+/// (where it went, if it moved).
+fn relay(v: &mut crate::tab::View, sizes: Arc<Vec<reader_core::Size>>, pairs: &[(usize, usize)], viewport: [f32; 2], scale: f32) {
+    let l = &v.layout;
+    let top = if l.len() > 0 { l.page_at(v.scroll[1]) } else { 0 };
+    let frac = if l.len() > 0 { (v.scroll[1] - l.tops[top]) / (l.sizes[top].h * l.zoom + crate::layout::GAP) } else { 0.0 };
+    let new_top = pairs.iter().find(|(p, _)| *p == top).map_or(top.min(sizes.len().saturating_sub(1)), |(_, j)| *j);
+    v.selection = None;
+    v.layout = Layout::arranged(sizes, v.layout.zoom, [viewport[0].max(1.0), viewport[1]], scale, v.layout.arrange);
+    if let Some(z) = v.fit_zoom(v.fit, viewport)
+        && v.fit != crate::tab::Fit::None
+    {
+        v.layout = Layout::arranged(v.layout.sizes.clone(), z, [viewport[0].max(1.0), viewport[1]], scale, v.layout.arrange);
+    }
+    let l = &v.layout;
+    if l.len() > 0 {
+        v.scroll[1] = l.tops[new_top] + frac * (l.sizes[new_top].h * l.zoom + crate::layout::GAP);
+    }
+    v.apply_scroll(viewport, scale);
+}
+
 fn targets(s: &App) -> Vec<usize> {
     let Some(tab) = s.tab() else { return vec![] };
-    if tab.edit.selected.is_empty() { vec![tab.vis.current.min(tab.layout.len().saturating_sub(1))] } else { tab.edit.selected.iter().copied().collect() }
+    if tab.edit.selected.is_empty() { vec![tab.view.vis.current.min(tab.view.layout.len().saturating_sub(1))] } else { tab.edit.selected.iter().copied().collect() }
 }
 
 fn picks(s: &mut App) -> Option<Vec<Pick>> {

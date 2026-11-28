@@ -110,22 +110,27 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
 
 Fixed in Rune `333bc3e8` (the app's workarounds removed):
 
-20. **rune-kit components named some of their parts in English, with no way to set them.**
+21. **rune-kit components named some of their parts in English, with no way to set them.**
     Their defaults are `rune::Label`s now (`Clear`, `CloseTab`, `Working`, `Loading`,
     `Search`, `ZoomIn`, `ContextMenu`, …), named through `set_labels` like Rune's own; the app
     names those it has words for (`i18n::label`). Left: `Working`, `NeedsAttention`, `Unread`,
     `Failed`, `Loading`, `Search` and `ZoomToFit` have no key in `en.ftl` yet, and none of them
     shows in this app today.
-21. **Right to left, the drawn pop-up menu (Linux) opened at the window's other end**: the
+22. **Right to left, the drawn pop-up menu (Linux) opened at the window's other end**: the
     overlay mirrored the request's window coordinates. It opens at the ≡ button now.
-22. **The drawn menu wrote shortcuts as accelerator strings** (`ctrl+alt+0`). It writes keycaps
+23. **The drawn menu wrote shortcuts as accelerator strings** (`ctrl+alt+0`). It writes keycaps
     (`Strg+Alt+0`), each key's name through `Label::Key`, which the app answers from
     `i18n::keycap`; `Shortcut::menu_keycaps` names them too. Right to left a chord still reads
     left to right (`Ctrl+=`, which the menu's direction had turned into `=+Ctrl`).
-23. **A tab's end fade cut a left-to-right title in a right-to-left strip** (`attention.pdf`'s
+24. **A tab's end fade cut a left-to-right title in a right-to-left strip** (`attention.pdf`'s
     first letter). The fade follows the title's own direction.
-24. **Width.** The drawn menu and its submenus stayed at 160 pt and cut longer items short; they
+25. **Width.** The drawn menu and its submenus stayed at 160 pt and cut longer items short; they
     are as wide as their longest item now (the app estimated it, `i18n::menu_width`).
+26. **Two panes.** rune-kit's `SplitView` is the window's sidebar / main / inspector layout; a
+    `SplitPanes { a, b, axis, ratio }` with its grip (drag, double-click to halve, a minimum per
+    pane) and a slot for a control on the divider would replace Split View's own divider
+    (`split::view`). And tab groups in `TabStrip`: two tabs drawn as one, the selected half
+    marked, dragged as a unit.
 
 Also: the system's fallback fonts load on the UI thread on macOS too (gap 7). The first time a
 lot of CJK text shows (Settings in Japanese), that frame takes 35–47 ms instead of 10, once a

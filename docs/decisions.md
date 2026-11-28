@@ -800,6 +800,62 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
   `reader.diff/1`; the change list has another shape, so it takes the next version and
   `--schema 1` keeps the old one. The human output is unchanged (the visual diff).
 
+## Split View: two panes, each a view of a tab
+
+Spec: ~/workspace/pdf-reader-research/side-by-side.md `1–3 (Compare, `4, comes later).
+
+- **Model** (`split.rs`): a split is two panes, each showing a tab, or one document twice. A
+  tab's camera is a `View` (zoom, fit, layout, scroll, pinch, rubber band, flips, selection,
+  Back/Forward); the document side stays in `Tab`, which has `view` and, split against itself,
+  `second`. The focused pane's tab is the active tab and its camera is always `tab.view`, so the
+  toolbar, sidebar, find, tools, markup and every "active tab" command act on the focused pane
+  unchanged; focusing the other half of one document swaps `view` and `second`. The other pane's
+  camera is the other tab's `view` or `second`.
+- **Input to the other pane** (a scroll or pinch there doesn't focus it, as in Chrome; the
+  pointer over its links) runs through `split::with_other`: the panes swap focus, the usual
+  handler runs, they swap back. A press there focuses it and still acts (selects, follows a link,
+  starts a stroke). The session isn't saved mid-swap (`App::in_other`).
+- **Sizes:** `App::canvas` is the area both panes share, `App::viewport` the focused pane's
+  view, `View::viewport` each view's own. Pane sizes come from the canvas, the divider's ratio
+  and the 28 pt headers (`split::pane_sizes`), set before the frame that shows them, so a split
+  never lays out a frame at the wrong size. Neither pane under 280 pt wide (200 tall stacked);
+  below twice that the focused pane shows alone with a "1 of 2" control.
+- **Sync** (off by default; two documents start as the last such split was left, one document
+  always unsynced): a pane's position is the content point at its centre as `page + fraction
+  down its row` (rows of two count two pages) and the fraction across its page; turning sync on
+  stores right less left (`Lock { d, dx }`); when one pane moves the other goes to its position
+  plus or minus the lock, clamped to its pages, the offset kept across the ends, never stretched
+  (no rubber band in the follower). Only the pane taking input leads. Scrolling (momentum
+  included), keys, Go to Page, links, search hits and Back/Forward move the follower; a zoom
+  step, a set zoom or a committed pinch scales it by the same factor about its centre; Fit Width
+  and Fit Page, pages per row and Cover Page Alone apply to both, each fitting its own pages.
+  Holding ⌥ (Alt) moves one pane alone (the button shows a broken link); letting go locks the new
+  offset, if a pane moved. Match Pages puts the other pane at the focused one's place, locked.
+- **Tiles and scenes:** `tiles::sync` plans the other pane after the focused one: its on-screen
+  previews right after the focused pane's, the rest after the focused pane's work; it keeps what
+  the other pane shows. GPU scenes are one per page and scale: the other pane's scenes are wanted
+  after the focused pane's (`Scenes::want_more`), and a page both panes show keeps the focused
+  pane's scale (both draw that scene), or each pane's want rebuilt it at its own, every frame.
+- **Entry points:** View ▸ Split View (⌥⌘N; Shift+Alt+N elsewhere; tool id `split-view`, not in
+  the default row) splits the active tab with a chooser in the new pane (the other tabs, This
+  Document, over the empty window's Open… and recent files; a file opened or dropped while it's
+  up goes there; Esc or a click in the left pane cancels); again, the panes go back to tabs. A
+  tab's right-click ▸ Open in Split View; a tab pulled off the strip over the pages' outer third
+  (the strip's tear-out; the half tints, the tab shown before the press takes the other side); a
+  page link's right-click ▸ Open in Split View (its target in a second view of the document).
+- **Keys:** ⌘W closes the focused pane (only its view, for one document); ⌃Tab from the left pane
+  of one document goes to its right pane, otherwise between tabs as ever (a split's two tabs sit
+  side by side in the strip, the unfocused one drawn as hovered); Back/Forward are the focused
+  pane's.
+- **Session:** `Session::split` keeps the two tabs (one twice for a document split against
+  itself, whose second camera is `SavedTab::second`), focus, stacked, ratio and the lock, and
+  `sync_two` the last two-document choice. A tab outside the split shown leaves the split waiting;
+  choosing either of its tabs brings it back.
+- **Cost** (Linux, headless scroll replay of the 1310-page reference, 260 frames at 120 Hz,
+  scale 2): one pane as on `main` (frame CPU mean 0.304 against 0.298 ms, p50 0.241 against
+  0.239, peak RSS 428.5 against 428.3 MB, medians of five); two synced panes 0.50 ms mean
+  against 0.39 for one pane at the same zoom, peak RSS +55 MB.
+
 ## Naming
 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and

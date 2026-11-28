@@ -94,6 +94,9 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
     };
     let ids: Vec<String> = s.tabs.iter().map(|t| t.id.to_string()).collect();
     let active = s.tabs.get(s.active).map(|t| t.id.to_string());
+    // A split's other pane: its tab drawn as hovered, next to the focused one (one group).
+    let paired = crate::split::other(s).map(|(i, _)| s.tabs[i].id).filter(|id| Some(*id) != s.tab().map(|t| t.id));
+    let hover = c.hover;
     let items = s.tabs.iter().zip(&ids).map(|(tab, id)| {
         let status = match (&tab.doc, &tab.error) {
             (_, Some(_)) => Some(TabItemStatus::Failed),
@@ -103,10 +106,14 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
             _ => None,
         };
         let tab_id = tab.id;
+        let grouped = paired == Some(tab_id);
         TabItem::new(id.as_str(), tab.title.as_str())
             .icon(&ic::FILE_DOCUMENT)
             .status(status)
-            .decorate(move |e: El, _: TabDensity| e.on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| tab_menu(s, tab_id, p, tx)))
+            .decorate(move |e: El, _: TabDensity| {
+                let e = e.on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| tab_menu(s, tab_id, p, tx));
+                if grouped { e.fill(hover) } else { e }
+            })
     });
     let new_tab = IconButton::new(&ic::PLUS)
         .variant(IconButtonVariant::GhostMuted)
@@ -126,6 +133,10 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         .words(words)
         .trailing_action(new_tab)
         .drag_state(&s.tab_drag, |s: &mut App| &mut s.tab_drag)
+        // A tab pulled down over the pages' left or right third opens in a split there.
+        .tear_out(Some(rune_kit::shell::TearOutSpec::default()))
+        .on_tear_move(|s: &mut App, m: rune_kit::shell::TabTearMove, _tx: &mut Tx| crate::split::tear_move(s, m.window_point, m.torn))
+        .on_tear_out(|s: &mut App, t: rune_kit::shell::TabTearOut, _tx: &mut Tx| crate::split::tear_out(s, &t.id, t.window_point))
         .on_select(|s: &mut App, id, _| {
             if let Some(i) = s.tabs.iter().position(|t| t.id.to_string() == id) {
                 s.activate(i);
@@ -179,6 +190,7 @@ fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
         .item(PopupItem::new("others", t::close_other_tabs()).enabled(n > 1))
         .item(PopupItem::new("right", t::close_tabs_right()).enabled(i + 1 < n))
         .separator()
+        .item(PopupItem::new("split", t::open_in_split_view()).enabled(i != s.active && s.tab().is_some_and(|t| t.doc.is_some())))
         .item(PopupItem::new("reveal", reveal));
     tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| {
         let at = s.tabs.iter().position(|t| t.id == id);
@@ -186,6 +198,10 @@ fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
             (Some("close"), Some(_)) => vec![id],
             (Some("others"), Some(_)) => s.tabs.iter().map(|t| t.id).filter(|t| *t != id).collect(),
             (Some("right"), Some(i)) => s.tabs[i + 1..].iter().map(|t| t.id).collect(),
+            (Some("split"), Some(_)) => {
+                crate::split::open_with(s, id);
+                Vec::new()
+            }
             (Some("reveal"), Some(i)) => {
                 let _ = tx.reveal_path(&s.tabs[i].path);
                 Vec::new()
@@ -227,13 +243,41 @@ fn field(key: &'static str, edit: &rune::TextEdit, placeholder: &str, w: f32, k:
         .caret(c.text_base, k.selection())
 }
 
+/// The go-to-page field, "[ 12 ] of 340": in the toolbar, or a split pane's header.
+pub fn goto_field(s: &App, k: &Kit) -> El {
+    let n = s.tab().map_or(0, |t| t.view.layout.len());
+    row()
+        .center_y()
+        .child(
+            field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, k)
+                .on_edit(|s: &mut App| &mut s.goto_edit)
+                .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
+                    Key::Enter => {
+                        if let Ok(p) = s.goto_edit.text.trim().parse::<usize>()
+                            && p >= 1
+                        {
+                            crate::nav::jump(s, |s| s.go_to_page(p - 1, None));
+                        }
+                        s.goto_open = false;
+                        true
+                    }
+                    Key::Escape => {
+                        s.goto_open = false;
+                        true
+                    }
+                    _ => false,
+                }),
+        )
+        .child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(k.c.text_muted).ml(6.0))
+}
+
 /// The frame's first row: the outline toggle and the page at its leading end; zoom and Find at
 /// its trailing end. Empty space moves the window, as the band above does.
 pub fn toolbar(s: &App, k: &Kit) -> El {
     let c = &k.c;
     // A narrow frame (a small window with the sidebar open) drops zoom − and + (the zoom's menu
     // and ⌘− ⌘+ stay), and the page number gives way before Markup, Tools and Find do.
-    let narrow = s.viewport[0] > 0.0 && s.viewport[0] < NARROW;
+    let narrow = s.canvas[0] > 0.0 && s.canvas[0] < NARROW;
     let mut lead = row().gap(2.0).center_y().shrink().min_w(0.0).clip_soft(0.0);
     let mut trail = row().gap(2.0).center_y();
     if let Some(tab) = s.tab()
@@ -246,31 +290,13 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                 .build(k)
                 .key("sidebar").preserve_focus_on_press(true),
         );
-        let n = tab.layout.len();
-        if s.goto_open {
-            lead = lead.child(
-                field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, k)
-                    .on_edit(|s: &mut App| &mut s.goto_edit)
-                    .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
-                        Key::Enter => {
-                            if let Ok(p) = s.goto_edit.text.trim().parse::<usize>()
-                                && p >= 1
-                            {
-                                crate::nav::jump(s, |s| s.go_to_page(p - 1, None));
-                            }
-                            s.goto_open = false;
-                            true
-                        }
-                        Key::Escape => {
-                            s.goto_open = false;
-                            true
-                        }
-                        _ => false,
-                    }),
-            );
-            lead = lead.child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(c.text_muted).ml(6.0));
+        let n = tab.view.layout.len();
+        // Split, each pane's header has its page (split.rs).
+        if crate::split::shown(s) {
+        } else if s.goto_open {
+            lead = lead.child(goto_field(s, k));
         } else {
-            let label = format!("{} / {n}", tab.vis.current + 1);
+            let label = format!("{} / {n}", tab.view.vis.current + 1);
             lead = lead.child(
                 Button::new(label.clone())
                     .variant(ButtonVariant::GhostMuted)
@@ -285,7 +311,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         }
         // "Saved 14:32" after a save, until the next edit (recovery.rs).
         lead = lead.children(crate::recovery::receipt(s, k));
-        let pct = t::zoom_percent(format_args!("{:.0}", tab.zoom() * 100.0));
+        let pct = t::zoom_percent(format_args!("{:.0}", tab.view.zoom() * 100.0));
         trail = trail.child(crate::arrange::button(s, k));
         if !narrow {
             trail = trail.child(tool(&ic::MINUS, t::zoom_out_help(), crate::shortcuts::label("zoom-out")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
@@ -331,13 +357,13 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
 /// The zoom's menu: the fits, then a few set zooms, the one in use checked.
 fn zoom_menu(s: &App, tx: &mut Tx) {
     let Some(tab) = s.tab() else { return };
-    let z = (tab.zoom() * 100.0).round() as u32;
+    let z = (tab.view.zoom() * 100.0).round() as u32;
     let mut menu = PopupMenu::new()
-        .item(PopupItem::new("width", t::fit_width()).checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", t::fit_page()).checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
+        .item(PopupItem::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
         .separator();
     for p in [50, 75, 100, 125, 150, 200, 400] {
-        menu = menu.item(PopupItem::new(p.to_string(), t::zoom_percent(p)).checked(tab.fit == Fit::None && z == p));
+        menu = menu.item(PopupItem::new(p.to_string(), t::zoom_percent(p)).checked(tab.view.fit == Fit::None && z == p));
     }
     tx.popup_menu(menu, "zoom", |s: &mut App, picked, _tx: &mut Tx| match picked {
         Some("width") => s.fit(Fit::Width),
@@ -357,14 +383,28 @@ pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
     if tab.doc.is_none() {
         return;
     }
-    let selected = tab.selection.as_ref().is_some_and(|sel| !sel.is_empty());
-    let menu = PopupMenu::new()
+    let selected = tab.view.selection.as_ref().is_some_and(|sel| !sel.is_empty());
+    // A link to a page under the pointer: it can open in the other pane.
+    let link = match &tab.view.nav.over_link {
+        Some(reader_core::LinkTarget::Page { page, top }) => Some((*page, *top)),
+        _ => None,
+    };
+    let mut menu = PopupMenu::new();
+    if link.is_some() {
+        menu = menu.item(PopupItem::new("split", t::open_in_split_view())).separator();
+    }
+    let menu = menu
         .item(PopupItem::new("copy", t::copy()).enabled(selected).key_equivalent(keys("mod+c")))
         .item(PopupItem::new("all", t::select_all()).key_equivalent(keys("mod+a")))
         .separator()
-        .item(PopupItem::new("width", t::fit_width()).checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", t::fit_page()).checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
-    tx.popup_menu(menu, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
+        .item(PopupItem::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
+    tx.popup_menu(menu, p, move |s: &mut App, picked, _tx: &mut Tx| match picked {
+        Some("split") => {
+            if let Some((page, top)) = link {
+                crate::split::open_link(s, page, top);
+            }
+        }
         Some("copy") => s.copy(),
         Some("all") => s.select_all(),
         Some("width") => s.fit(Fit::Width),
@@ -727,13 +767,21 @@ pub fn body(s: &App, k: &Kit, dark: bool, content: El) -> El {
 
 /// No document: what to do, the files closed last, and the drop target (the whole window).
 pub fn empty(s: &App, k: &Kit) -> El {
+    empty_with(s, k, None)
+}
+
+/// `empty` with `top` over it (a split's chooser: the open tabs and This Document).
+pub fn empty_with(s: &App, k: &Kit, top: Option<El>) -> El {
     let c = &k.c;
+    let gap = top.is_some().then(|| el().h(28.0));
     let mut e = col()
         .key("empty")
         .w_full()
         .h_full()
         .center()
         .gap(6.0)
+        .children(top)
+        .children(gap)
         .child(icon(&ic::FILE_DOCUMENT, 32.0).color(c.icon_faint))
         .child(el().h(6.0))
         .child(text(t::open_a_pdf()).font(TITLE).color(c.text_base))

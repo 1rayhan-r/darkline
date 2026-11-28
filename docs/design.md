@@ -319,6 +319,32 @@ them is a zoom, not a mode switch.
 - **Left out on purpose:** continuous column counts, mixed page sizes laid out as a masonry (pages
   of different sizes sit centred in their cells), horizontal paging, and reordering in the grid.
 
+## Split view (as built; for the design agent's review)
+
+Two panes in the frame, side by side (or stacked from the split's menu), each with a header:
+
+- **Header**, 28 pt, \`bg_base\`: the document's title (\`small_medium\`, truncated), its page
+  \`12 / 340\` (ghost-muted, small; a click turns it into the go-to-page field, as the toolbar's
+  does), and × at the end, shown while the pointer is over the header. The focused pane's header
+  has a 2 pt \`border_focus\` line under it and \`text_base\` words; the other's a 1 pt
+  \`border_base\` line and \`text_muted\` words. While split, the toolbar has no page number.
+- **Divider**: a 1 pt line in \`border_base\` (the accent at 40% while synced) with an 8 pt
+  grip over it (\`ResizeColumn\` / \`ResizeRow\`); double-click halves the room. The sync button
+  sits on it halfway down: a 24 pt circle in \`bg_base\` with a 1 pt edge and a 14 pt link icon,
+  \`icon_accent\` while synced, \`icon_faint\` and broken while not (or while ⌥ is held); its
+  tooltip says how far ahead a side is.
+- **Chooser** (the new pane): "Open in Split View" over the other tabs and This Document as
+  sidebar rows (the first highlighted; arrows and Return), then the empty window's own content.
+- **Narrow** (under 2 × 280 pt + the line): the focused pane alone, its header with a small
+  "1 of 2" button that switches.
+- **Tabs**: the two tabs side by side, the unfocused one with the hover background (no group
+  drawing yet).
+- **A tab dragged to the pages' outer third**: that half tints in the accent at 12% with "Open in
+  Split View".
+
+Open questions for review: the header's height and type against the toolbar's; whether the
+unfocused pane's pages should dim slightly; the sync button's size on the 1 pt line.
+
 ## Languages
 
 The interface speaks 15 languages (`crates/i18n`, docs/decisions.md "Languages"): the system's

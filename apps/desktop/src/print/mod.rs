@@ -274,7 +274,7 @@ fn source(s: &App) -> Option<Source> {
     tab.doc.as_ref()?;
     let doc = tab.edit.editor.as_ref().map(|e| e.doc.clone());
     let selected = if tab.edit.selected.len() > 1 { tab.edit.selected.iter().copied().collect() } else { vec![] };
-    Some(Source { doc, path: tab.path.clone(), title: tab.title.clone(), current: tab.current_page(s.viewport), selected, sizes: tab.layout.sizes.clone() })
+    Some(Source { doc, path: tab.path.clone(), title: tab.title.clone(), current: tab.view.current_page(s.viewport), selected, sizes: tab.view.layout.sizes.clone() })
 }
 
 fn open_doc(doc: Option<EditDoc>, path: &Path) -> Result<EditDoc, String> {

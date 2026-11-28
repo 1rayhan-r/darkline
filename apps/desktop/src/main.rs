@@ -29,6 +29,7 @@ mod recovery;
 mod session;
 mod settings;
 mod shortcuts;
+mod split;
 mod tab;
 mod tiles;
 mod tools;
@@ -150,7 +151,13 @@ fn main() {
     };
     // The tabs sit in the titlebar band, the traffic lights centred on them.
     let app = rune::App::new(spec)
-        .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1));
+        .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
+        // ⌥ (Alt) held moves one pane of a synced split alone.
+        .on_modifiers(|s: &mut App, m: rune::Mods, tx: &mut Tx| {
+            if !split::alt(s, m.alt) {
+                tx.live_only();
+            }
+        });
     // GPU pages draw in Rune's frame through a compositor; without one the frame is Rune's own.
     #[cfg(feature = "gpu")]
     let app = if gpu::enabled() {
