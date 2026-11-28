@@ -39,6 +39,8 @@ incremental = false
 hayro-syntax = { path = "vendor/hayro-syntax" }
 # Large 1-bit masks decoded straight to the size they're drawn at (vendor/README.md).
 hayro-interpret = { path = "vendor/hayro-interpret" }
+# A Unicode CMap's codes read as their characters (vendor/README.md).
+hayro-font = { path = "vendor/hayro-font" }
 # GPU buffers sized per frame, with the GPU's use read back (vendor/README.md); used only by
 # the optional reader-render-gpu.
 vello = { path = "vendor/vello" }

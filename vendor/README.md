@@ -79,6 +79,11 @@ whether it's ready to propose upstream:
   copy the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-interpret <
   vendor/hayro-interpret.patch`). Worth proposing upstream, then dropping.
 
+## hayro-font 0.5.0
+
+`hayro-font` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
+`hayro-font.patch`, applied through `[patch.crates-io]`:
+
 ## vello 0.11.0
 
 `vello` (the compute renderer; Apache-2.0 OR MIT, the Vello authors) as published on
