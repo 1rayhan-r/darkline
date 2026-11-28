@@ -1129,7 +1129,7 @@ pub fn pill(s: &App) -> Option<String> {
     let c = s.compare.as_ref()?;
     if !c.done && c.started.elapsed() > Duration::from_millis(300) {
         let (d, total) = c.progress;
-        let pct = if total > 0 { d * 100 / total } else { 0 };
+        let pct = (d * 100).checked_div(total).unwrap_or(0);
         return Some(t::comparing_percent(pct as u64));
     }
     c.little.then(|| t::little_in_common().to_string())
@@ -1183,7 +1183,10 @@ mod tests {
         vec![Size::new(600.0, 800.0); n]
     }
 
-    fn align(pairs: &[(Option<usize>, Option<usize>)], anchors: &[((usize, f32), (usize, f32))]) -> Alignment {
+    /// A page and a height on it.
+    type At = (usize, f32);
+
+    fn align(pairs: &[(Option<usize>, Option<usize>)], anchors: &[(At, At)]) -> Alignment {
         Alignment {
             pages: pairs.iter().map(|&(a, b)| PagePair { a, b }).collect(),
             anchors: anchors.iter().map(|&(a, b)| Anchor { a, b }).collect(),
