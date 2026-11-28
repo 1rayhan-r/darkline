@@ -96,3 +96,11 @@ renderer redraws or hands to the CPU) instead of keeping the GPU busy. Re-apply 
 
 The renderer is vendored separately, into `crates/core/src/hayro/render` (see its header and
 `docs/decisions.md`).
+
+Fidelity fixes to the renderer (same rules as above):
+- **A small stencil mask painted with a pattern is filled as the outline of its set pixels**
+  (`image.rs`, `set_pixels`): a stencil of at most 65,536 pixels, drawn without interpolation,
+  covers exactly those pixels, so the pattern fills their path instead of a canvas-sized mask
+  being drawn for each one, which the context kept until the page was done. A map drawn with
+  33,000 16×16 inline masks in a pattern (pdf.js issue8078) took over 8 GB and was killed; now
+  0.9 s and 205 MB. *Ours (upstream's `hayro` has the same code), upstream-ready.*
