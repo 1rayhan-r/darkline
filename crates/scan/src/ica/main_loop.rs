@@ -9,7 +9,6 @@
 //! loop does, and [`crate::main_loop`] does for the CLI.
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -19,8 +18,6 @@ use objc2::MainThreadMarker;
 unsafe extern "C" {
     static kCFRunLoopDefaultMode: *const c_void;
     fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, return_after_source_handled: u8) -> i32;
-    fn CFRunLoopGetMain() -> *mut c_void;
-    fn CFRunLoopWakeUp(rl: *mut c_void);
 }
 
 // libdispatch, in libSystem. `dispatch_get_main_queue()` is a macro for `&_dispatch_main_q`.
@@ -47,7 +44,23 @@ pub(crate) fn post(f: impl FnOnce() + Send + 'static) {
     let job: Box<Job> = Box::new(Box::new(f));
     // SAFETY: the main queue lives for the process; run takes the box back.
     unsafe { dispatch_async_f((&raw const _dispatch_main_q).cast(), Box::into_raw(job).cast(), run) };
+    // A main thread parked in `run` starts running its loop now.
+    if let Some(r) = RUNNER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        r.0.lock().unwrap_or_else(|e| e.into_inner()).pump = true;
+        r.1.notify_all();
+    }
 }
+
+/// What the main thread parked in `run` waits for: work on the main queue, or the end.
+#[derive(Default)]
+struct Wake {
+    pump: bool,
+    done: bool,
+}
+
+type Runner = Arc<(Mutex<Wake>, Condvar)>;
+
+static RUNNER: Mutex<Option<Runner>> = Mutex::new(None);
 
 /// Run the main thread's loop for up to `d` (the caller is the main thread).
 fn pump(d: Duration) {
@@ -94,30 +107,58 @@ pub(crate) fn call<R: Send + 'static>(timeout: Duration, f: impl FnOnce() -> R +
     wait(&slot.0, &slot.1, Instant::now() + timeout, |r| r.take())
 }
 
-/// Run `f` with the main thread's run loop going, so ImageCaptureCore can answer: called on the
-/// main thread, `f` runs on a thread of its own (with the main thread's 8 MB stack) while the
-/// main thread runs the loop until `f` returns. Elsewhere it just calls `f`.
+/// Run `f` with the main thread there to run its loop for ImageCaptureCore: called on the main
+/// thread, `f` runs on a thread of its own (with the main thread's 8 MB stack) while the main
+/// thread waits. The main thread starts running its run loop only when ICA work is posted to it,
+/// so a run that never scans never enters the run loop: the first `CFRunLoopRunInMode` on the
+/// main thread took about 400 ms whatever its timeout or a `CFRunLoopWakeUp` (M5, macOS 26.7),
+/// which every `derringer mcp` and `batch` would otherwise have paid on exit. Elsewhere it just
+/// calls `f`.
 pub fn run<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     if !on_main_thread() {
         return f();
     }
-    let done = AtomicBool::new(false);
-    std::thread::scope(|s| {
-        let done = &done;
+    let runner: Runner = Arc::default();
+    *RUNNER.lock().unwrap_or_else(|e| e.into_inner()) = Some(runner.clone());
+    let out = std::thread::scope(|s| {
+        let r = runner.clone();
         let h = std::thread::Builder::new()
             .name("main".into())
             .stack_size(8 << 20)
             .spawn_scoped(s, move || {
-                let r = f();
-                done.store(true, Ordering::SeqCst);
-                // SAFETY: CFRunLoopGetMain and CFRunLoopWakeUp may be called from any thread.
-                unsafe { CFRunLoopWakeUp(CFRunLoopGetMain()) };
-                r
+                // Wake the main thread whatever way `f` ends.
+                struct End(Runner);
+                impl Drop for End {
+                    fn drop(&mut self) {
+                        let pumping = {
+                            let mut w = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
+                            w.done = true;
+                            w.pump
+                        };
+                        self.0.1.notify_all();
+                        if pumping {
+                            // Work on the main queue wakes its run loop.
+                            post(|| ());
+                        }
+                    }
+                }
+                let _end = End(r);
+                f()
             })
             .expect("a thread for the program while the main thread runs ImageCaptureCore's loop");
-        while !done.load(Ordering::SeqCst) {
+        loop {
+            let mut w = runner.0.lock().unwrap_or_else(|e| e.into_inner());
+            while !w.done && !w.pump {
+                w = runner.1.wait(w).unwrap_or_else(|e| e.into_inner());
+            }
+            if w.done {
+                break;
+            }
+            drop(w);
             pump(Duration::from_millis(250));
         }
-        h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))
-    })
+        h.join()
+    });
+    *RUNNER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    out.unwrap_or_else(|p| std::panic::resume_unwind(p))
 }
