@@ -80,6 +80,7 @@ impl<'a> ImageRef<'a> {
     }
 
     /// Bilinear sample of RGB at a fractional position (pixel centres at +0.5).
+    #[cfg(feature = "paddle")]
     #[inline]
     pub(crate) fn sample(&self, x: f32, y: f32) -> [f32; 3] {
         let fx = (x - 0.5).clamp(0.0, (self.width - 1) as f32);
@@ -104,6 +105,7 @@ impl<'a> ImageRef<'a> {
     }
 
     /// Resize to `w` x `h` RGB (area average when shrinking, bilinear when growing).
+    #[cfg(feature = "paddle")]
     pub(crate) fn resize_rgb(&self, w: u32, h: u32) -> Vec<[u8; 3]> {
         use rayon::prelude::*;
         let sx = self.width as f32 / w as f32;

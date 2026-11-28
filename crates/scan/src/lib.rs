@@ -20,6 +20,8 @@ mod error;
 pub mod escl;
 pub mod fake;
 pub mod lock;
+#[cfg(feature = "process")]
+pub mod process;
 #[cfg(target_os = "linux")]
 pub mod sane;
 
