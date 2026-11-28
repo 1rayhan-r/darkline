@@ -8,7 +8,7 @@
 
 use reader_i18n::t;
 use crate::app::App;
-use reader_ops::edit::EditDoc;
+use reader_ops::edit::{EditDoc, Op};
 use reader_ops::edit::journal::{self, Fit, Journal};
 use rune::{El, Tx, Waker, col, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Kit};
@@ -65,6 +65,9 @@ pub struct Recovery {
     saved: HashMap<u64, u64>,
     /// A save that failed, and why: asked about in a dialog, never only logged.
     pub failed: Option<(u64, String)>,
+    /// What a restore couldn't do (a title and why), asked about in a dialog: the sidebar,
+    /// where edit errors go, may be closed.
+    pub result: Option<(String, String)>,
 }
 
 fn dir(s: &App) -> Option<PathBuf> {
@@ -251,24 +254,31 @@ fn finish_restores(s: &mut App, dir: &Path) -> bool {
 fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
     let path = s.tabs[i].path.clone();
     let name = s.tabs[i].title.clone();
+    let failed = |s: &mut App, words: String| s.recovery.result = Some((t::recovery_failed_title().into(), words));
     if s.tabs[i].edit.dirty() {
-        s.edit.error = Some(t::recovery_own_changes(&name));
+        failed(s, t::recovery_own_changes(&name));
         return;
     }
     let j = &found.journal;
     let mut doc = match j.open(crate::edit::document::password(&path).as_deref()) {
         Ok(d) => d,
         Err(e) => {
-            s.edit.error = Some(t::recovery_cant(&name, e));
+            tracing::warn!("can't open {} to restore its changes: {e}", path.display());
+            failed(s, t::recovery_cant(&name, reason(&e, None, 0)));
             return;
         }
     };
     let (keys, ckeys) = (doc.page_keys(), doc.content_keys());
     let (n, err) = j.replay(&mut doc);
     tracing::info!("restored {n} of {} unsaved change(s) to {}", j.ops.len(), path.display());
+    // The engine's words for the log; the person's for the dialog.
+    let why = err.map(|e| {
+        tracing::warn!("restoring {}: change {} of {} doesn't apply: {e}", path.display(), n + 1, j.ops.len());
+        reason(&e, j.ops.get(n), doc.page_count())
+    });
     if n == 0 {
-        s.edit.error = Some(match err {
-            Some(e) => t::recovery_none_apply_because(&name, e),
+        failed(s, match why {
+            Some(w) => t::recovery_none_apply_because(&name, w),
             None => t::recovery_none_apply(&name),
         });
         return;
@@ -277,8 +287,8 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
     if !crate::edit::restore(s, i, doc, keys, ckeys) {
         return;
     }
-    if let Some(e) = err {
-        s.edit.error = Some(t::recovery_some_apply(j.ops.len() as u64, n, e));
+    if let Some(w) = why {
+        s.recovery.result = Some((t::recovery_partial_title().into(), t::recovery_some_apply(j.ops.len() as u64, n, w)));
     }
     // Journaled again under the file's own name before the found one goes.
     if let Some(ed) = &s.tabs[i].edit.editor {
@@ -287,6 +297,70 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
         send(s, job);
     }
     send(s, Job::Delete(found.file));
+}
+
+/// Why a change didn't apply, in the person's words: a page it touches that's past the document's
+/// end now (`pages`), something it edits that's gone, or the file having changed. The engine's
+/// error (English, technical) goes only to the log.
+fn reason(e: &reader_core::Error, op: Option<&Op>, pages: usize) -> String {
+    use reader_core::ErrorKind as K;
+    let touched: Vec<usize> = match op {
+        Some(Op::Rotate { pages, .. } | Op::Uncrop { pages } | Op::Resize { pages, .. }) => pages.clone(),
+        Some(Op::Crop { boxes }) => boxes.iter().map(|b| b.0).collect(),
+        Some(Op::Stamp { items, .. }) => items.iter().map(|i| i.0).collect(),
+        Some(Op::Redact { areas, .. }) => areas.iter().map(|a| a.0).collect(),
+        Some(Op::DeleteAnnots { items }) => items.iter().map(|i| i.0).collect(),
+        Some(
+            Op::AddMarkup { page, .. }
+            | Op::EditMarkup { page, .. }
+            | Op::AddSignature { page, .. }
+            | Op::SetAnnotRect { page, .. }
+            | Op::AddImage { page, .. }
+            | Op::MoveImage { page, .. }
+            | Op::RemoveImage { page, .. }
+            | Op::MovePageImage { page, .. }
+            | Op::RemovePageImage { page, .. }
+            | Op::EditText { page, .. },
+        ) => vec![*page],
+        _ => Vec::new(),
+    };
+    if let Some(p) = touched.into_iter().find(|&p| p >= pages).filter(|_| op.is_some()) {
+        return t::recovery_reason_page(p + 1);
+    }
+    match (e.kind, op) {
+        (K::Io | K::InvalidPdf | K::Encrypted, None) => t::recovery_reason_unreadable().into(),
+        (
+            _,
+            Some(
+                Op::EditMarkup { .. }
+                | Op::DeleteAnnots { .. }
+                | Op::SetAnnotRect { .. }
+                | Op::MoveImage { .. }
+                | Op::RemoveImage { .. }
+                | Op::MovePageImage { .. }
+                | Op::RemovePageImage { .. }
+                | Op::EditText { .. }
+                | Op::SetFields { .. },
+            ),
+        ) => t::recovery_reason_gone().into(),
+        _ => t::recovery_reason_changed().into(),
+    }
+}
+
+/// "Some changes couldn't be restored": what was and wasn't, and why.
+pub fn result_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    let Some((title, words)) = &s.recovery.result else { return };
+    let close = |s: &mut App| s.recovery.result = None;
+    let actions = row().w_full().padding(16.0).gap(8.0).child(rune::el().grow(1.0)).child(Button::new(t::ok()).shortcut("↩").on_press(close).build(k).key("result-ok"));
+    Dialog::new("recovery-result", title.clone())
+        .close_label(t::close())
+        .description(words.clone())
+        .width(460.0)
+        .fit()
+        .open(true)
+        .on_close(close)
+        .child(actions)
+        .build(k, layer);
 }
 
 /// Tab `i` was saved to its file: its journal goes and the toolbar says when.
@@ -395,7 +469,7 @@ fn discard_found(s: &mut App, idx: usize) {
 
 /// "Restore unsaved changes?": one row per document, with what changed since.
 pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
-    if !s.recovery.offer || s.recovery.found.is_empty() {
+    if !s.recovery.offer || s.recovery.found.is_empty() || s.recovery.result.is_some() {
         return;
     }
     let mut rows = col().key("recovery-rows").w_full().px(16.0).pb(16.0).gap(4.0);

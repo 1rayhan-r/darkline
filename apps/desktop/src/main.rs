@@ -100,6 +100,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     settings::dialog(s, k, &mut layer);
     recovery::dialog(s, k, &mut layer);
     recovery::failed_dialog(s, k, &mut layer);
+    recovery::result_dialog(s, k, &mut layer);
     // Last, so a menu a dialog opens (Settings' Language) is over the dialog, not under its scrim.
     if let Some(req) = &s.popup {
         let _ = rune_kit::Menu::from_popup_menu("popup", req, |s: &mut App, picked, tx: &mut Tx| {

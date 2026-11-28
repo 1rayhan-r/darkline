@@ -58,9 +58,10 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     // Settings' keys are its own (Esc closes it).
-    if s.settings.open || s.recovery.offer || s.recovery.failed.is_some() {
-        if s.recovery.failed.is_some() && e.key == Key::Enter {
+    if s.settings.open || s.recovery.offer || s.recovery.failed.is_some() || s.recovery.result.is_some() {
+        if (s.recovery.failed.is_some() || s.recovery.result.is_some()) && e.key == Key::Enter {
             s.recovery.failed = None;
+            s.recovery.result = None;
             return true;
         }
         return false;

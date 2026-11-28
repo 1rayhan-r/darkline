@@ -863,6 +863,16 @@ recovery-restore-anyway = Restore Anyway
 recovery-discard = Discard
 recovery-file-changed = The file changed on disk since. Its changes may not fit it now.
 recovery-file-missing = The file isn't there anymore.
+# The dialog after Restore when not every change could be put back (its text is one of the
+# messages below).
+recovery-partial-title = Some changes couldn't be restored
+recovery-failed-title = The changes couldn't be restored
+# Why changes didn't fit the file, in place of { $error } in the messages below. $page is a page
+# number.
+recovery-reason-page = page { $page } no longer exists
+recovery-reason-gone = a note, image, text or field they change is no longer in the file
+recovery-reason-changed = the file changed since they were made
+recovery-reason-unreadable = the file can't be opened
 recovery-own-changes = { $name } has changes of its own: save or discard them, then restore the others
 recovery-cant = Can't restore the changes to { $name }: { $error }
 recovery-none-apply = None of the changes apply to { $name } as it is now
