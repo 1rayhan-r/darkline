@@ -88,7 +88,12 @@ fn child(spec: &str) -> i32 {
                     });
                     match r {
                         Ok(d) => say(format!("result ok {}", d.pages)),
-                        Err(e) => say(format!("result {} {n}", e.code())),
+                        Err(e) => {
+                            say(format!("result {} {n}", e.code()));
+                            if e.kind == ErrorKind::Failed {
+                                say(format!("message {}", e.message));
+                            }
+                        }
                     }
                 }
                 s => panic!("unknown step {s}"),
@@ -210,6 +215,18 @@ fn paper_put_in_after_an_empty_feeder_is_scanned_next_time() {
     let Some(out) = run(&f, &uuid, &name, "status,scan:feeder:0:0") else { return };
     let h = hashes(&f);
     assert_eq!(out[1..], ["status Idle Some(Loaded)".to_string(), format!("page 0 Front {}", h[0]), format!("page 1 Front {}", h[1]), "result ok 2".into()]);
+}
+
+#[test]
+fn trouble_ica_has_no_words_for_is_a_scanner_error_with_the_scanners_words() {
+    // A double feed comes from ICA as "Check the document feeder for errors.": not a kind it can
+    // tell, so scanner_error, its words the message, and the pages before it kept.
+    let (uuid, name) = ident();
+    let f = Fake::start_as(Script { double_after: Some(2), ..loaded(4) }, &uuid);
+    let Some(out) = run(&f, &uuid, &name, "scan:feeder:0:0") else { return };
+    let h = hashes(&f);
+    assert_eq!(out[1..4], [format!("page 0 Front {}", h[0]), format!("page 1 Front {}", h[1]), "result scanner_error 2".into()]);
+    assert!(out[4].starts_with("message ") && out[4].contains("Check the document feeder for errors."), "{out:?}");
 }
 
 #[test]

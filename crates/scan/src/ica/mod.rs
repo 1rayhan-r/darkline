@@ -14,9 +14,8 @@
 //!   unit, each followed by `didReceiveStatusInformation` with an empty dictionary
 //!   (`Ica::feeder_loaded`).
 //! - A jam, and other trouble with the paper, comes as `didEncounterError` -9933 ("received
-//!   unsolicited scanner error info") with the scanner's own words in the user's language ("The
-//!   document feeder is jammed."), and then the scan completes with no error, the pages before
-//!   it delivered. Nothing else tells a jam from the paper running out.
+//!   unsolicited scanner error info") with words for it ("The document feeder is jammed."), and
+//!   then the scan completes with no error, the pages before it delivered (`map_error`).
 //! - `cancelScan` lets the page in transfer finish (ICA fetches it but doesn't hand it over),
 //!   reports the scan complete with no error, then again with -9924.
 //! - In file mode ICA hands over an AirScan scanner's own JPEG, byte for byte. (A maker's driver
@@ -270,9 +269,19 @@ impl Chan {
     }
 }
 
-/// ICA's NSError codes, and the scanner's own words for -9933 (paper trouble). The words come in
-/// the user's language; a kind is told from English ones, and otherwise stays `Failed` with
-/// the scanner's words as the message.
+/// ICA's NSError codes, and for -9933 (the scanner reporting trouble) its words.
+///
+/// Nothing but the words tells one trouble from another. Against the fake eSCL scanner a jam, an
+/// open feeder hatch and a double feed each came as `didEncounterError` with the same domain
+/// (com.apple.ImageCaptureCore) and code (-9933), a `userInfo` of `NSLocalizedDescription` alone
+/// ("The document feeder is jammed.", "The document feeder hatch is open.", "Check the document
+/// feeder for errors."), no status notice, and the same functional unit afterwards: its state
+/// back to ready, `documentLoaded` false at ICA's next read, as when the paper runs out. So the
+/// kind is told from English words. The words stayed English with `-AppleLanguages (de)` in a
+/// command-line process; a bundled app may get them translated, and then, as for words this
+/// doesn't know (the double feed's), the kind is `Failed` (`scanner_error`) with the scanner's
+/// words as the message and the pages before it kept: the person at the scanner reads what to do
+/// either way, and continuing the batch works the same.
 fn map_error(code: isize, text: &str, name: &str, feeder: bool, pages: u32) -> Error {
     let after = if pages > 0 { format!(" after page {pages}") } else { String::new() };
     let t = text.to_lowercase();
