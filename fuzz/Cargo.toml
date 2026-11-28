@@ -1,0 +1,68 @@
+# cargo-fuzz targets, outside the workspace and `cargo test`. Run one from here, seeded with every finding so far:
+#   cargo +nightly fuzz run render_cpu corpus/render_cpu regressions -- -rss_limit_mb=4096 -timeout=15
+[package]
+name = "reader-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+reader-core = { path = "../crates/core" }
+reader-ops = { path = "../crates/ops" }
+hayro-syntax = { path = "../vendor/hayro-syntax", features = ["std", "images", "unsafe"] }
+
+[workspace]
+members = ["."]
+
+# The workspace's patches (../Cargo.toml).
+[patch.crates-io]
+hayro-syntax = { path = "../vendor/hayro-syntax" }
+hayro-interpret = { path = "../vendor/hayro-interpret" }
+hayro-jpeg2000 = { path = "../vendor/hayro-jpeg2000" }
+hayro-font = { path = "../vendor/hayro-font" }
+
+[[bin]]
+name = "open_parse"
+path = "fuzz_targets/open_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "render_cpu"
+path = "fuzz_targets/render_cpu.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_extract"
+path = "fuzz_targets/text_extract.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "save_rewrite"
+path = "fuzz_targets/save_rewrite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decoders"
+path = "fuzz_targets/decoders.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decoders_edge"
+path = "fuzz_targets/decoders_edge.rs"
+test = false
+doc = false
+bench = false
