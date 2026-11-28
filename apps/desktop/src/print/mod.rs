@@ -16,6 +16,8 @@ mod macos;
 mod portal;
 #[cfg(target_os = "linux")]
 mod parent;
+#[cfg(windows)]
+mod windows;
 
 use reader_i18n::t;
 use crate::app::App;
@@ -31,8 +33,6 @@ use std::time::{Duration, Instant};
 const ERROR_FOR: Duration = Duration::from_secs(6);
 
 /// A job on its way to the system: the tab's document as shown (edits included).
-// Windows has no print path yet (system() is None): nothing reads a job there.
-#[cfg_attr(windows, allow(dead_code))]
 pub struct Job {
     pub doc: EditDoc,
     /// The document's file (for the log when printing fails).
@@ -139,7 +139,6 @@ pub enum Event {
     /// Something went wrong; the words to show.
     Failed(Failure),
     /// The dialog closed (printed or cancelled).
-    #[cfg_attr(windows, allow(dead_code))]
     Done,
     /// No system print dialog here (Linux without a portal): offer Save as PDF.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -204,16 +203,20 @@ fn system() -> Option<impl PrintPath> {
     Some(portal::Portal)
 }
 
-/// Windows: not yet (its print path is built and tested on a Windows machine).
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+fn system() -> Option<impl PrintPath> {
+    Some(windows::Dialog)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn system() -> Option<Unsupported> {
     None
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 struct Unsupported;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 impl PrintPath for Unsupported {
     fn print(&self, _: Job, _: Option<&rune::WindowHandle>, _: Events) {}
 }
