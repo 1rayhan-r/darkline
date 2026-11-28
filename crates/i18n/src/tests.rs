@@ -5,11 +5,6 @@ fn lang_of(tag: &str) -> &'static Lang {
 }
 
 #[test]
-fn every_language_has_every_message() {
-    assert!(MISSING.is_empty(), "{} messages missing: {MISSING:?}", MISSING.len());
-}
-
-#[test]
 fn translations_fit_their_english() {
     assert!(PROBLEMS.is_empty(), "{} translations shown in English instead: {PROBLEMS:#?}", PROBLEMS.len());
 }

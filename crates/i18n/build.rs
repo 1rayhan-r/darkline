@@ -9,8 +9,8 @@
 //! The Fluent used here is a subset: text, `{ $variable }`, string literals (`{ "{" }`) and one
 //! `{ $count -> [one] … *[other] … }` per message selecting on CLDR plural categories. Anything
 //! else in `en.ftl` fails the build. In a translation it's reported (`PROBLEMS`, a warning and a
-//! failing test) and the message shows in English, as does a message the translation lacks
-//! (`MISSING`).
+//! failing test) and the message shows in English. A message the translation lacks shows in
+//! English too, with a build warning only (`MISSING`): new English lands before its translations.
 
 use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternElement, VariantKey};
 use std::collections::BTreeSet;

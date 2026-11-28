@@ -829,10 +829,11 @@ Nothing is parsed, hashed or allocated at launch.
 - **The Fluent subset**: text, `{ $variable }`, string literals, and one plural select per
   message on CLDR's categories (`[one]`, `[few]`, `*[other]`…). Terms, functions, attributes
   and number selectors fail the build in `en.ftl`.
-- **A translation that doesn't fit its English** shows in English, never broken. That covers a
-  missing message, a variable it lacks or adds, a select on the wrong variable, or text that
-  doesn't parse. Such a translation is listed in `MISSING` and `PROBLEMS`, with a build
-  warning and a failing test. In a right-to-left language a fallback is isolated (LRI…PDI),
+- **A translation that doesn't fit its English** shows in English, never broken: a variable it
+  lacks or adds, a select on the wrong variable, a key English doesn't have, or text that doesn't
+  parse. It's listed in `PROBLEMS`, with a build warning and a failing test. **A missing
+  message** shows in English with a build warning only (`MISSING`), so a branch can land its
+  English before the translation pass (decided 2026-11-28, when Split View's strings came in). In a right-to-left language a fallback is isolated (LRI…PDI),
   and each variable is isolated (FSI…PDI), so an English name or path keeps its own order.
 - **Plurals**: CLDR's cardinal rules for these 15 languages, written out in `plural.rs` (seven
   rules, 60 lines) rather than ICU4X's data.
