@@ -258,7 +258,6 @@ fn dct_output_is_within_the_limit() {
 
 // `z` is four zero bytes: run-length data of `z`s at the limit decodes to four times it.
 #[test]
-#[ignore = "fails on main: 67108864 bytes"]
 fn ascii85_output_is_within_the_limit() {
     let mut data = [129, b'z'].repeat(LIMIT / 128);
     data.push(128);

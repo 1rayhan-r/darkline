@@ -182,6 +182,25 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
 +        assert!(matches!(r, Err(LoadPdfError::Decryption(DecryptionError::PasswordProtected))));
 +    }
 +}
+diff -ruN a/src/filter/ascii_85.rs b/src/filter/ascii_85.rs
+--- a/src/filter/ascii_85.rs
++++ b/src/filter/ascii_85.rs
+@@ -57,8 +57,15 @@
+ 
+     let mut decoded = Vec::with_capacity(data.len() * 4 / 5);
+     let mut group = Vec::with_capacity(5);
++    // Patched: cut off at the limit, as Flate, LZW and RunLength are (`z` is four bytes).
++    let max = crate::max_decoded_len();
+ 
+     loop {
++        if decoded.len() >= max {
++            decoded.truncate(max);
++            return Some(decoded);
++        }
++
+         let Some(b) = read_byte() else {
+             // Be lenient and accept what we have (see PDFBOX-5910).
+             flush_group(&mut group, &mut decoded)?;
 diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
 --- a/src/filter/ccitt.rs
 +++ b/src/filter/ccitt.rs
@@ -1754,7 +1773,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,320 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -2015,7 +2034,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +
 +// `z` is four zero bytes: run-length data of `z`s at the limit decodes to four times it.
 +#[test]
-+#[ignore = "fails on main: 67108864 bytes"]
 +fn ascii85_output_is_within_the_limit() {
 +    let mut data = [129, b'z'].repeat(LIMIT / 128);
 +    data.push(128);
