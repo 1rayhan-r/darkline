@@ -124,6 +124,8 @@ pub enum Command {
     EditImage(cmd::edit::EditImageArgs),
     /// Make a PDF from images, one page each sized to its image (as the desktop app does with dropped images).
     FromImages(cmd::edit::FromImagesArgs),
+    /// Scan into a PDF: one JSON event a page, straightened, cropped, turned upright, blank pages left out, each page black and white (lossless JBIG2), grey or colour (JPEG), its text recognised; `--session` keeps the pages for more runs (the backs, after a jam) until `--finish`; `scan devices` and `scan status` say what is there.
+    Scan(cmd::scan::ScanArgs),
     /// EXPERIMENTAL: remove text, image pixels and annotations under areas or search matches, verified by re-extracting.
     Redact(cmd::redact::RedactArgs),
     // Agent
@@ -177,6 +179,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::ImagesToPdf(a) => cmd::edit::images_to_pdf(a, g),
         Command::EditImage(a) => cmd::edit::edit_image(a, g),
         Command::FromImages(a) => cmd::edit::from_images(a, g),
+        Command::Scan(a) => cmd::scan::run(a, g),
         Command::Redact(a) => cmd::redact::run(a, g),
         Command::Commands(a) => meta::commands(a, g),
         Command::Schema(a) => meta::schema(a, g),

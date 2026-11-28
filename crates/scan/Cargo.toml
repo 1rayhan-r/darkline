@@ -33,6 +33,10 @@ jbig2enc-rust = { version = "=0.6.2", default-features = false, features = ["enc
 reader-ocr = { path = "../ocr", default-features = false, optional = true }
 reader-ops = { path = "../ops", optional = true }
 
+[target.'cfg(unix)'.dependencies]
+# The private folder's owner check (lock::private_dir).
+libc = "0.2"
+
 # SANE, loaded at run time (src/sane.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 libloading = "0.8"

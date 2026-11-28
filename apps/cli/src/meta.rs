@@ -62,6 +62,7 @@ pub const META: &[CmdMeta] = &[
     m("edit-image", "transform", true, false, &["write"]),
     m("from-images", "transform", true, false, &["write"]),
     m("print", "render", true, false, &["write"]),
+    m("scan", "transform", true, true, &["scan-event", "scan-devices", "scan-status"]),
     CmdMeta { name: "redact", category: "transform", writes: true, streams: false, experimental: true, outputs: &["write"] },
     m("commands", "agent", false, false, &["commands"]),
     m("schema", "agent", false, false, &[]),
@@ -122,6 +123,9 @@ fn extra_schema(short: &str, version: Option<&str>) -> Option<Schema> {
         "textdiff" => schema_for!(cmd::diff::TextdiffDoc),
         "metadata" => schema_for!(cmd::edit::MetadataDoc),
         "bookmarks" => schema_for!(cmd::outline::BookmarksDoc),
+        "scan-event" => schema_for!(cmd::scan::ScanEvent),
+        "scan-devices" => schema_for!(cmd::scan::DevicesDoc),
+        "scan-status" => schema_for!(cmd::scan::StatusDoc),
         _ => return None,
     })
 }
@@ -129,7 +133,7 @@ fn extra_schema(short: &str, version: Option<&str>) -> Option<Schema> {
 /// Every schema name the CLI emits.
 pub const SCHEMAS: &[&str] = &[
     "info", "outline", "links", "annotations", "forms", "attachments", "fonts", "layers", "images", "text", "export", "words", "chars", "search", "grep", "ocr", "render", "diff",
-    "textdiff", "write", "repair", "metadata", "bookmarks", "batch", "commands", "error",
+    "textdiff", "write", "repair", "metadata", "bookmarks", "scan-event", "scan-devices", "scan-status", "batch", "commands", "error",
 ];
 
 /// `reader.error/1`, on stderr.
@@ -268,6 +272,7 @@ pub fn commands_doc() -> CommandsDoc {
             ExitDoc { exit: 4, codes: vec!["invalid_pdf"], meaning: "not a PDF the engine can read" },
             ExitDoc { exit: 5, codes: vec!["encrypted"], meaning: "password missing or wrong" },
             ExitDoc { exit: 6, codes: vec!["render_failed", "unsupported", "cancelled", "write_failed", "output_too_large", "busy", "internal"], meaning: "the operation failed" },
+            ExitDoc { exit: 7, codes: vec!["scanner_not_found", "scanner_busy", "scanner_offline", "no_paper", "paper_jam", "double_feed", "cover_open", "scanner_error", "no_pages"], meaning: "the scanner isn't there, is in use, or needs the person at it" },
         ],
     }
 }

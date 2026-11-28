@@ -10,6 +10,7 @@ pub mod print;
 pub mod redact;
 pub mod repair;
 pub mod render;
+pub mod scan;
 pub mod search;
 pub mod stamp;
 pub mod text;

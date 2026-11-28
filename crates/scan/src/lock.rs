@@ -13,6 +13,51 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// This user's folder for scanning state (claims, the CLI's sessions) under app `app_id`: in its
+/// cache folder, where the OCR cache is (`RUNE_DIRS_ROOT` overrides, as for the app's other
+/// folders). Made with [`private_dir`].
+pub fn state_dir(app_id: &str) -> Option<PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(root) = var("RUNE_DIRS_ROOT") {
+        return Some(root.join("cache").join(app_id).join("scan"));
+    }
+    let home = var("HOME").or_else(|| var("USERPROFILE"));
+    let base = if cfg!(target_vendor = "apple") {
+        home?.join("Library/Caches").join(app_id)
+    } else if cfg!(windows) {
+        var("LOCALAPPDATA").or_else(|| home.map(|h| h.join("AppData").join("Local")))?.join(app_id).join("Cache")
+    } else {
+        var("XDG_CACHE_HOME").filter(|p| p.is_absolute()).or_else(|| home.map(|h| h.join(".cache")))?.join(app_id)
+    };
+    Some(base.join("scan"))
+}
+
+/// Make `dir` (and missing parents) this user's only: 0700, owned by this user and not a symlink,
+/// or refused, so nothing another user made or planted there is used. (The pattern of
+/// `reader_core::private` on the security branch; this crate doesn't depend on reader-core.) On
+/// Windows the per-user folders this goes in are already this user's.
+pub fn private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let m = std::fs::symlink_metadata(dir)?;
+        // SAFETY: geteuid can't fail.
+        let me = unsafe { libc::geteuid() };
+        if !m.is_dir() || m.uid() != me {
+            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("{} isn't a folder of this user's own", dir.display())));
+        }
+        if m.mode() & 0o077 != 0 {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    Ok(())
+}
+
 /// How long a session's claim outlives the process that made it.
 pub const SESSION_IDLE: Duration = Duration::from_secs(30 * 60);
 
