@@ -155,3 +155,27 @@ impl WriteReport {
         Self { schema: schema("write"), command: command.into(), inputs, outputs: vec![], dry_run, details: serde_json::Value::Null, warnings: vec![] }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// H-6 ((security audit)): the temporary file beside the output is never reached
+    /// through a symlink planted at a name it could take (this process's id and a counter).
+    #[cfg(unix)]
+    #[test]
+    fn write_file_never_writes_through_a_planted_symlink() {
+        let d = std::env::temp_dir().join(format!("reader-cli-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let victim = d.join("victim");
+        std::fs::write(&victim, b"the victim's file").unwrap();
+        let pid = std::process::id();
+        for n in 0..1000 {
+            std::os::unix::fs::symlink(&victim, d.join(format!(".out.pdf.{pid}-{n}.tmp"))).unwrap();
+        }
+        let out = d.join("out.pdf");
+        super::write_file(&out.to_string_lossy(), b"new bytes").unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"new bytes");
+        assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "wrote through a planted symlink");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

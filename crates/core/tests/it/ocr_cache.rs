@@ -140,3 +140,69 @@ fn a_hash_in_the_background_is_never_waited_for_and_still_fills_the_cache() {
     assert_eq!(a.calls.load(Ordering::SeqCst), before, "the cache wasn't filled");
     let _ = std::fs::remove_dir_all(cache.dir());
 }
+
+/// `pdf(label)` encrypted (AES-256) with `password` to open it (none: opens without one), as
+/// reader-ops writes it.
+fn encrypted(label: &str, password: &str) -> Vec<u8> {
+    use reader_ops::edit::{EncryptOptions, Method, SaveMode, SaveOptions};
+    let doc = reader_ops::edit::open(std::sync::Arc::new(reader_ops::Bytes::Owned(pdf(label))), None, None).unwrap();
+    let e = EncryptOptions { user_password: password.into(), owner_password: "owner".into(), method: Method::Aes256, print: true, print_high_quality: true, modify: true, copy: true, annotate: true, fill_forms: true, accessibility: true, assemble: true, encrypt_metadata: true };
+    doc.to_bytes(&SaveOptions { mode: SaveMode::Rewrite, encrypt: Some(e), ..Default::default() }).unwrap()
+}
+
+fn entries(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect()
+}
+
+/// H-5 ((security audit)): the text recognised in an encrypted document (with or without
+/// a password to open it) never goes to the cache on disk, where it would be readable without it.
+#[test]
+fn an_encrypted_documents_text_is_never_cached() {
+    let d = dir("encrypted");
+    let cache = OcrCache::new(&d, 1 << 20);
+    let a = Fake { calls: AtomicUsize::new(0), id: "engine-a/1" };
+    let c = CancelToken::new();
+    for pw in ["pw", ""] {
+        let doc = Document::from_bytes(encrypted("secret", pw), if pw.is_empty() { None } else { Some(pw) }).unwrap();
+        let page = doc.recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
+        assert!(!page.lines.is_empty(), "recognised");
+    }
+    assert_eq!(a.calls.load(Ordering::SeqCst), 2);
+    assert!(entries(&d).is_empty(), "cached: {:?}", entries(&d));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// H-5: the cache's folder and entries are this user's only.
+#[cfg(unix)]
+#[test]
+fn the_cache_is_this_users_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("private").join("ocr");
+    let cache = OcrCache::new(&d, 1 << 20);
+    let a = Fake { calls: AtomicUsize::new(0), id: "engine-a/1" };
+    Document::from_bytes(pdf("private"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &CancelToken::new()).unwrap();
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&d), 0o700, "the cache folder");
+    let files = entries(&d);
+    assert_eq!(files.len(), 1);
+    assert_eq!(mode(&files[0]), 0o600, "a cache entry");
+    let _ = std::fs::remove_dir_all(d.parent().unwrap());
+}
+
+/// H-5: an entry is written to a temporary file first; a symlink planted at its name leads
+/// nowhere.
+#[cfg(unix)]
+#[test]
+fn a_symlink_at_the_caches_temporary_path_is_never_followed() {
+    let d = dir("symlink");
+    std::fs::create_dir_all(&d).unwrap();
+    let victim = d.with_extension("victim");
+    std::fs::write(&victim, b"the victim's file").unwrap();
+    let key = "0123456789abcdef";
+    std::os::unix::fs::symlink(&victim, d.join(format!("{key}.{}.tmp", std::process::id()))).unwrap();
+    let w = OcrWord { text: "cached".into(), quad: Quad::from_rect(Rect::new(10.0, 10.0, 60.0, 22.0)), confidence: 0.9 };
+    OcrCache::new(&d, 1 << 20).put(key, &OcrPage { lines: vec![OcrLine { words: vec![w], ..Default::default() }], ..Default::default() });
+    assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "the cache wrote through a planted symlink");
+    let _ = std::fs::remove_dir_all(&d);
+    let _ = std::fs::remove_file(&victim);
+}

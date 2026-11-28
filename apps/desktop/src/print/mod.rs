@@ -471,6 +471,59 @@ fn same_file(a: &Path, b: &Path) -> bool {
 mod tests {
     use super::headless_refusal;
 
+    /// H-6 ((security audit)): print jobs (a decrypted copy of an encrypted document,
+    /// say) are spooled in a folder that is this user's only, never a shared one.
+    #[cfg(unix)]
+    #[test]
+    fn print_jobs_are_spooled_where_only_this_user_can_reach() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let job = super::job_path();
+        let dir = job.parent().unwrap();
+        let m = std::fs::symlink_metadata(dir).unwrap();
+        assert!(m.is_dir());
+        // SAFETY: geteuid can't fail.
+        assert_eq!(m.uid(), unsafe { libc::geteuid() });
+        assert_eq!(m.permissions().mode() & 0o777, 0o700, "{} is reachable by others", dir.display());
+    }
+
+    /// H-6: a print job is never written through a symlink planted at a name it could take.
+    #[cfg(unix)]
+    #[test]
+    fn a_print_job_is_never_written_through_a_planted_symlink() {
+        let dir = super::job_path().parent().unwrap().to_path_buf();
+        let scratch = std::env::temp_dir().join(format!("reader-print-victim-{}", std::process::id()));
+        std::fs::create_dir_all(&scratch).unwrap();
+        let victim = scratch.join("victim");
+        std::fs::write(&victim, b"the victim's file").unwrap();
+        let pid = std::process::id();
+        let planted: Vec<_> = (0..500).map(|n| dir.join(format!("{pid}-{n}.pdf"))).filter(|p| std::os::unix::fs::symlink(&victim, p).is_ok()).collect();
+        let objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>", "<< /Length 13 >>\nstream\n(secret text)\nendstream"];
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let x = pdf.len();
+        pdf.extend_from_slice(b"xref\n0 5\n0000000000 65535 f\r\n");
+        for o in offs {
+            pdf.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        pdf.extend_from_slice(format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        let doc = reader_ops::edit::open(std::sync::Arc::new(reader_ops::Bytes::Owned(pdf)), None, None).unwrap();
+        let r = super::prepare(&doc, &reader_ops::print::PrintOptions::all(1));
+        let followed = std::fs::read(&victim).unwrap() != b"the victim's file";
+        for p in planted {
+            let _ = std::fs::remove_file(p);
+        }
+        if let Ok(super::Handoff::Written(p)) = &r {
+            let _ = std::fs::remove_file(p);
+        }
+        let _ = std::fs::remove_dir_all(&scratch);
+        assert!(!followed, "the print job was written through a planted symlink");
+        assert!(r.is_ok(), "{:?}", r.err());
+    }
+
     #[test]
     fn a_headless_run_never_shows_the_dialog() {
         assert_eq!(headless_refusal(false), None, "a real window gets the dialog");

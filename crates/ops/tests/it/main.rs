@@ -5,6 +5,7 @@ mod annots;
 mod common;
 mod crop;
 mod document;
+mod files;
 mod forms;
 mod image_pages;
 mod journal;

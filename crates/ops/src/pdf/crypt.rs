@@ -40,6 +40,10 @@ const PAD: [u8; 32] = [
 ];
 
 pub fn random(buf: &mut [u8]) -> Result<()> {
+    #[cfg(test)]
+    if tests::FAIL_RANDOM.with(|f| f.get()) {
+        return Err(Error::new(ErrorKind::Io, "no random numbers for the key: failing for a test"));
+    }
     getrandom::fill(buf).map_err(|e| Error::new(ErrorKind::Io, format!("no random numbers for the key: {e}")))
 }
 
@@ -303,5 +307,56 @@ impl Encryptor {
                 v
             }
         }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    thread_local! {
+        /// `random` fails on this thread (the system's generator failing, for M-4's tests).
+        pub(crate) static FAIL_RANDOM: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn options(method: Method) -> EncryptOptions {
+        EncryptOptions { user_password: "u".into(), owner_password: "o".into(), method, print: true, print_high_quality: true, modify: true, copy: true, annotate: true, fill_forms: true, accessibility: true, assemble: true, encrypt_metadata: true }
+    }
+
+    /// M-4 ((security audit)): with no random numbers there is no IV, and nothing is
+    /// encrypted with an all-zero one instead.
+    #[test]
+    fn no_zero_iv_when_random_fails() {
+        // AES-128's key comes from the passwords alone, so making the encryptor needs nothing random.
+        let e = Encryptor::new(&options(Method::Aes128), &[1; 16]).unwrap();
+        FAIL_RANDOM.with(|f| f.set(true));
+        let out = e.encrypt(1, 0, b"secret text");
+        FAIL_RANDOM.with(|f| f.set(false));
+        assert_ne!(&out[..16], &[0u8; 16], "encrypted with an all-zero IV");
+    }
+
+    /// M-4: an encrypted save with no random numbers fails, rather than writing a zero IV or ID.
+    #[test]
+    fn an_encrypted_save_fails_when_random_fails() {
+        let objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>", "<< /Length 13 >>\nstream\n(secret text)\nendstream"];
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let x = pdf.len();
+        pdf.extend_from_slice(b"xref\n0 5\n0000000000 65535 f\r\n");
+        for o in offs {
+            pdf.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        pdf.extend_from_slice(format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        let doc = crate::edit::open(std::sync::Arc::new(crate::util::Bytes::Owned(pdf)), None, None).unwrap();
+        let o = crate::pdf::SaveOptions { mode: crate::pdf::SaveMode::Rewrite, encrypt: Some(options(Method::Aes128)), ..Default::default() };
+        FAIL_RANDOM.with(|f| f.set(true));
+        let r = doc.to_bytes(&o);
+        FAIL_RANDOM.with(|f| f.set(false));
+        assert!(r.is_err(), "saved encrypted without random numbers");
     }
 }

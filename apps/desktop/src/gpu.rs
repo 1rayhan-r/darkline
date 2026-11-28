@@ -56,6 +56,22 @@ mod imp {
         Some(crate::app::app_dirs()?.cache().join("gpu-pipelines.bin"))
     }
 
+    /// The saved pipeline cache's bytes, for the device.
+    fn load_cache(file: &std::path::Path) -> Option<Vec<u8>> {
+        std::fs::read(file).ok()
+    }
+
+    /// Save a pipeline cache's bytes for the next run.
+    fn save_cache(file: &std::path::Path, data: &[u8]) {
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = file.with_extension("tmp");
+        if std::fs::write(&tmp, data).is_ok() {
+            let _ = std::fs::rename(&tmp, file);
+        }
+    }
+
     /// How long a headless run's first frame waits for the pipelines (from a valid cache they take
     /// 5-8 ms).
     const FIRST_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
@@ -441,7 +457,7 @@ mod imp {
             .name("gpu-pipelines".into())
             .spawn(move || {
                 let file = cache_file();
-                let bytes = file.as_ref().and_then(|f| std::fs::read(f).ok());
+                let bytes = file.as_deref().and_then(load_cache);
                 let t = std::time::Instant::now();
                 let Some((built, cache)) = handle.with(|device, _| {
                     let cache = reader_render_gpu::pipeline_cache(device, bytes.as_deref());
@@ -464,13 +480,7 @@ mod imp {
                     && let (Some(cache), Some(file)) = (cache, file)
                     && let Some(data) = cache.get_data()
                 {
-                    if let Some(dir) = file.parent() {
-                        let _ = std::fs::create_dir_all(dir);
-                    }
-                    let tmp = file.with_extension("tmp");
-                    if std::fs::write(&tmp, &data).is_ok() {
-                        let _ = std::fs::rename(&tmp, &file);
-                    }
+                    save_cache(&file, &data);
                 }
             })
             .expect("spawn gpu pipelines");
@@ -732,6 +742,57 @@ mod imp {
         fn animating(&self) -> bool {
             // Keep frames coming while a frame's report or the background compile is due.
             self.pending.is_some() || self.eng.as_ref().is_some_and(|e| e.unchecked)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{load_cache, save_cache};
+
+        fn dir(name: &str) -> std::path::PathBuf {
+            let d = std::env::temp_dir().join(format!("reader-gpu-cache-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            d
+        }
+
+        /// M-2 ((security audit)): what's handed to the driver (`create_pipeline_cache` is
+        /// unsafe: drivers don't promise to parse damaged data safely) is only ever what this
+        /// build saved, intact.
+        #[test]
+        fn a_damaged_or_foreign_pipeline_cache_is_never_used() {
+            let d = dir("foreign");
+            std::fs::create_dir_all(&d).unwrap();
+            let file = d.join("gpu-pipelines.bin");
+            std::fs::write(&file, b"not a pipeline cache this build wrote").unwrap();
+            assert_eq!(load_cache(&file), None, "a foreign file would go to the driver");
+            save_cache(&file, b"pipelines");
+            assert_eq!(load_cache(&file).as_deref(), Some(b"pipelines".as_slice()));
+            let mut b = std::fs::read(&file).unwrap();
+            let last = b.len() - 1;
+            b[last] ^= 1;
+            std::fs::write(&file, &b).unwrap();
+            assert_eq!(load_cache(&file), None, "a damaged file would go to the driver");
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        /// M-2: the cache's folder and file are this user's only, and its temporary file is
+        /// never reached through a planted symlink.
+        #[cfg(unix)]
+        #[test]
+        fn the_pipeline_cache_is_this_users_only() {
+            use std::os::unix::fs::PermissionsExt;
+            let d = dir("private");
+            let file = d.join("cache").join("gpu-pipelines.bin");
+            save_cache(&file, b"pipelines");
+            let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&file), 0o600, "the cache file");
+            assert_eq!(mode(file.parent().unwrap()), 0o700, "the cache folder");
+            let victim = d.join("victim");
+            std::fs::write(&victim, b"the victim's file").unwrap();
+            std::os::unix::fs::symlink(&victim, file.with_extension("tmp")).unwrap();
+            save_cache(&file, b"pipelines again");
+            assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "wrote through a planted symlink");
+            let _ = std::fs::remove_dir_all(&d);
         }
     }
 }
