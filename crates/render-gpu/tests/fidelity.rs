@@ -6,6 +6,22 @@ use reader_core::{CancelToken, Document, RenderRequest};
 use reader_render_gpu::{Gpu, PageScene, Renderer, compare};
 use std::path::Path;
 
+/// Whether DX12 compiles with DXC here: on Windows a release ships `dxcompiler.dll` beside the
+/// app; the tests copy the Windows SDK's (or `READER_DXC`'s) beside themselves the same way.
+/// Elsewhere there's no DX12, so it doesn't matter.
+fn dxc() -> bool {
+    if !cfg!(windows) {
+        return true;
+    }
+    static DXC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DXC.get_or_init(|| {
+        let to = std::env::current_exe().unwrap().with_file_name("dxcompiler.dll");
+        let sdk = r"C:\Program Files (x86)\Windows Kits\10\Redist\D3D\x64\dxcompiler.dll";
+        let from = std::env::var_os("READER_DXC").unwrap_or(sdk.into());
+        to.is_file() || std::fs::copy(from, &to).is_ok()
+    })
+}
+
 fn corpus(name: &str) -> Option<Document> {
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus").join(name);
     p.exists().then(|| Document::open(&p).expect("open"))
@@ -13,6 +29,7 @@ fn corpus(name: &str) -> Option<Document> {
 
 #[test]
 fn gpu_pages_match_cpu() {
+    let dxc = dxc();
     let Ok(gpu) = Gpu::headless() else {
         eprintln!("no GPU: skipped");
         return;
@@ -32,6 +49,12 @@ fn gpu_pages_match_cpu() {
     ];
     let mut ran = 0;
     for (file, page, floor) in cases {
+        // FXC's vello never finishes the map's frame on Intel UHD Graphics, and its device can't be
+        // dropped after (the app draws that page with CPU tiles).
+        if file == "map_sf_north.pdf" && !dxc {
+            eprintln!("{file}: skipped, no DXC (READER_DXC or the Windows SDK)");
+            continue;
+        }
         let Some(doc) = corpus(file) else { continue };
         let cpu = doc.render(&RenderRequest::page(page, 2.0), &CancelToken::new()).unwrap();
         for (opts, floor) in [(ListOptions::default(), floor), (ListOptions { vector_glyphs: false, ..Default::default() }, 0.99)] {
@@ -51,6 +74,7 @@ fn gpu_pages_match_cpu() {
 
 #[test]
 fn regions_match_whole_pages() {
+    dxc();
     let (Ok(gpu), Some(doc)) = (Gpu::headless(), corpus("attention.pdf")) else { return };
     let mut r = Renderer::new(&gpu.device).unwrap();
     let scene = PageScene::build(&doc, 0, 2.0).unwrap();

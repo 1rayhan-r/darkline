@@ -55,13 +55,19 @@ impl Gpu {
     /// A device of the system's default adapter, with no window (CLI, tests, benchmarks). On
     /// Windows it's DX12, as Rune's windows draw there: Intel's Vulkan driver crashes in vello's
     /// compute work (an access violation in igvk64.dll 27.20.100.8681, UHD Graphics) where DX12
-    /// draws the same pages. `WGPU_BACKEND` still chooses.
+    /// draws the same pages. `WGPU_BACKEND` still chooses. Its shaders compile as Rune's do
+    /// (`dx12_compiler`) unless `WGPU_DX12_COMPILER` says otherwise.
     pub fn headless() -> Result<Self> {
         #[allow(unused_mut)]
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
         #[cfg(windows)]
-        if std::env::var_os("WGPU_BACKEND").is_none() {
-            desc.backends = wgpu::Backends::DX12;
+        {
+            if std::env::var_os("WGPU_BACKEND").is_none() {
+                desc.backends = wgpu::Backends::DX12;
+            }
+            if std::env::var_os("WGPU_DX12_COMPILER").is_none() {
+                desc.backend_options.dx12.shader_compiler = dx12_compiler();
+            }
         }
         Self::from_instance(wgpu::Instance::new(desc))
     }
@@ -572,6 +578,19 @@ const MAX_WORK_BYTES: u64 = 1 << 30;
 
 fn too_big() -> Error {
     Error::new(ErrorKind::Render, "the page needs more GPU memory than allowed (1 GB of work buffers)")
+}
+
+/// DXC when `dxcompiler.dll` ships beside the executable, loaded by that full path; FXC (part of
+/// Windows) otherwise, as Rune's `Gpu::dx12_compiler`. FXC never finishes a frame of the USGS
+/// map on Intel UHD Graphics and builds vello's pipelines 3-4x slower; wgpu's own lookup by bare
+/// name searches PATH, where another app's incompatible copy crashes the first compile.
+#[cfg(windows)]
+fn dx12_compiler() -> wgpu::Dx12Compiler {
+    let dll = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("dxcompiler.dll"))).filter(|p| p.is_file());
+    match dll.as_deref().and_then(std::path::Path::to_str) {
+        Some(path) => wgpu::Dx12Compiler::DynamicDxc { dxc_path: path.to_owned() },
+        None => wgpu::Dx12Compiler::Fxc,
+    }
 }
 
 fn timed_out() -> Error {
