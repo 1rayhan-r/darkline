@@ -14,6 +14,7 @@ pub mod display;
 pub mod document;
 pub mod error;
 pub mod geom;
+pub mod memtag;
 mod hayro;
 pub mod ocr;
 pub mod outline;

@@ -184,6 +184,7 @@ fn start_compress(s: &mut App) {
     std::thread::Builder::new()
         .name("compress".into())
         .spawn(move || {
+            reader_core::memtag::set(reader_core::memtag::Tag::Edit);
             let r = compress(doc, &path, pw.as_deref(), level, job);
             let _ = tx.send((job, r));
             crate::boot::wake();

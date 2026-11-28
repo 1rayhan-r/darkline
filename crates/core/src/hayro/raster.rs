@@ -230,6 +230,7 @@ pub(crate) fn page_list(b: &HayroBackend, page: usize, scale: f32, opts: crate::
 }
 
 fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings, vector: bool) -> Source {
+    let _tag = crate::memtag::scope(crate::memtag::Tag::Record);
     let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, vector };
     let cell = {
         let mut l = lists().lock().unwrap();

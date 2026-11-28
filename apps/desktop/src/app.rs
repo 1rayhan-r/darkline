@@ -135,6 +135,7 @@ pub fn init() -> App {
     std::thread::Builder::new()
         .name("text-prefetch".into())
         .spawn(move || {
+                reader_core::memtag::set(reader_core::memtag::Tag::Text);
             // Idle a second: let go of closed documents' render caches.
             loop {
                 match prefetch_rx.recv_timeout(Duration::from_secs(1)) {
@@ -323,6 +324,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
             std::thread::Builder::new()
                 .name("open-rest".into())
                 .spawn(move || {
+                reader_core::memtag::set(reader_core::memtag::Tag::Open);
                     for (id, path) in deferred {
                         crate::boot::open_now(id, path, None, renderer.clone(), tx.clone());
                     }
@@ -389,6 +391,9 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
                 "trace: {:>7.1} ms memory: rendered {:.1} MB ({} bitmaps), display lists {:.1} MB ({n}), shown {:.1} MB ({}), thumbnails {:.1} MB",
                 process_ms(), mb(r.bytes), r.entries, mb(lists), mb(px(&s.tiles)), s.tiles.len(), mb(px(&s.edit.thumbs))
             );
+            if reader_core::memtag::installed() {
+                eprintln!("trace: {:>7.1} ms {}", process_ms(), reader_core::memtag::report());
+            }
         }
     }
     // Pages moving to a new layout go to rest a frame after the view bound them; done, their
@@ -993,6 +998,7 @@ impl App {
             std::thread::Builder::new()
                 .name("search-resolve".into())
                 .spawn(move || {
+                reader_core::memtag::set(reader_core::memtag::Tag::Index);
                     while let Ok(page) = resolve_rx.recv() {
                         if cancel.is_cancelled() {
                             break;
@@ -1010,6 +1016,7 @@ impl App {
         std::thread::Builder::new()
             .name("search".into())
             .spawn(move || {
+                reader_core::memtag::set(reader_core::memtag::Tag::Index);
                 let req = FindRequest { start: from, ..FindRequest::new(q) };
                 let (mut found, mut pages, mut first) = (0usize, 0usize, false);
                 let done = doc.find(&req, &cancel, |e| {

@@ -370,6 +370,7 @@ impl TextIndex {
                 let (order, chunks, next, stop, delivered, extracted, failure, memo) =
                     (&order, &chunks, &next, &stop, &delivered, &extracted, &failure, &memo);
                 s.spawn(move || {
+                    crate::memtag::set(crate::memtag::Tag::Index);
                     let mut scratch = Scratch::default();
                     loop {
                         let k = next.fetch_add(1, Ordering::Relaxed);
@@ -483,6 +484,7 @@ impl TextIndex {
             let (order, next, weak, cancel, building) = (order.clone(), next.clone(), doc.downgrade(), self.build_cancel.clone(), self.building.clone());
             building.fetch_add(1, Ordering::Relaxed);
             let spawned = std::thread::Builder::new().name("text-index".into()).spawn(move || {
+                crate::memtag::set(crate::memtag::Tag::Index);
                 background_priority();
                 const CHUNK: usize = 8;
                 'work: loop {

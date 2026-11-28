@@ -265,6 +265,7 @@ impl Document {
     /// can't be recorded (soft masks, pattern stencils, past the size or drawing budget): draw
     /// it with [`Document::render`] instead. Blocks while the page is interpreted.
     pub fn display_list(&self, page: usize, scale: f32, opts: crate::display::ListOptions) -> Option<crate::display::PageList> {
+        let _tag = crate::memtag::scope(crate::memtag::Tag::Record);
         self.inner.backend.display_list(page, scale, opts)
     }
 

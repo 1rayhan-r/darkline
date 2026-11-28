@@ -75,7 +75,10 @@ impl Default for Ocr {
         let job_started = Arc::new(AtomicBool::new(false));
         for i in 0..WORKERS {
             let (s, tx, engine, cache, dir, preparing, started) = (shared.clone(), tx.clone(), engine.clone(), cache.clone(), dir.clone(), preparing.clone(), job_started.clone());
-            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || worker(s, tx, engine, cache, dir, preparing, started)).expect("spawn OCR worker");
+            std::thread::Builder::new().name(format!("ocr-{i}")).spawn(move || {
+                reader_core::memtag::set(reader_core::memtag::Tag::Ocr);
+                worker(s, tx, engine, cache, dir, preparing, started)
+            }).expect("spawn OCR worker");
         }
         Self { state: HashMap::new(), shared, events, preparing, engine, dir, job_started, warm_up_asked: false }
     }
@@ -142,7 +145,10 @@ impl Ocr {
         let Some(dir) = self.dir.clone() else { return };
         let (engine, started) = (self.engine.clone(), self.job_started.clone());
         let delay = std::env::var(crate::brand::env_var("OCR_WARMUP_DELAY")).ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
-        let _ = std::thread::Builder::new().name("ocr-warmup".into()).spawn(move || warm_up(&dir, &engine, &started, delay));
+        let _ = std::thread::Builder::new().name("ocr-warmup".into()).spawn(move || {
+            reader_core::memtag::set(reader_core::memtag::Tag::Ocr);
+            warm_up(&dir, &engine, &started, delay)
+        });
     }
 }
 

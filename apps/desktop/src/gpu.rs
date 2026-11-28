@@ -60,6 +60,7 @@ mod imp {
     pub fn prerecord(doc: &Document, pages: std::ops::Range<usize>, rs: f32) {
         let (doc, scale) = (doc.clone(), scene_scale(rs));
         let _ = std::thread::Builder::new().name("gpu-prerecord".into()).spawn(move || {
+            reader_core::memtag::set(reader_core::memtag::Tag::Record);
             for page in pages {
                 let size = doc.page_size(page).map(|s| (s.w, s.h)).unwrap_or((1.0, 1.0));
                 if let Some(list) = doc.display_list(page, scale, ListOptions::default()) {
@@ -349,6 +350,7 @@ mod imp {
     }
 
     fn worker(shared: Arc<(Mutex<State>, Condvar)>, landed: Arc<AtomicBool>, trace: bool) {
+        reader_core::memtag::set(reader_core::memtag::Tag::Scene);
         let (lock, cv) = &*shared;
         loop {
             let job = {

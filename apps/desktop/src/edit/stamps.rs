@@ -139,6 +139,7 @@ fn worker() -> (Sender<Job>, Receiver<(u64, Rendered)>) {
     std::thread::Builder::new()
         .name("stamp-preview".into())
         .spawn(move || {
+            reader_core::memtag::set(reader_core::memtag::Tag::Edit);
             while let Ok(mut job) = inbox.recv() {
                 while let Ok(newer) = inbox.try_recv() {
                     job = newer;

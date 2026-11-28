@@ -308,6 +308,7 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
     s.print.error = None;
     let ev = events(s);
     let _ = std::thread::Builder::new().name("print-job".into()).spawn(move || {
+        reader_core::memtag::set(reader_core::memtag::Tag::Edit);
         sweep();
         let t0 = Instant::now();
         // An unedited document is read from a snapshot of its file (macOS), so the job is the
@@ -438,6 +439,7 @@ pub fn save_as_pdf(s: &mut App, tx: &mut Tx) {
         }
         let ev = ev.clone();
         let _ = std::thread::Builder::new().name("print-save".into()).spawn(move || {
+            reader_core::memtag::set(reader_core::memtag::Tag::Edit);
             let r = open_doc(doc, &path).and_then(|d| {
                 if reader_ops::print::permission(&d) == PrintPermission::Denied {
                     return Err(refused());
