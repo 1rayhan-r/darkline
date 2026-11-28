@@ -39,6 +39,11 @@ whether it's ready to propose upstream:
 - **A page without a usable media box is US Letter** (612 × 792 pt), not A4, as PDFium, pdf.js
   and Poppler make it; a zero-area one too (`page.rs`, `LETTER`; `A4` stays). *Ours,
   upstream-ready.* 32 corpus files had the wrong page size.
+- **A document that encrypts only its attachments opens without the password**: `/StmF` and
+  `/StrF` Identity and `/EFF`'s crypt filter `/AuthEvent /EFOpen` (the password is asked for when an
+  attachment is opened), as pdf.js and PDFium open it; strings and streams read as they are and
+  what a crypt filter encrypts doesn't decrypt (`crypto/mod.rs`, `embedded_files_only`). Without
+  `/EFOpen` the password is still needed. *Ours, upstream-ready.* 4 corpus files were refused.
 
 ## hayro-interpret 0.9.0
 

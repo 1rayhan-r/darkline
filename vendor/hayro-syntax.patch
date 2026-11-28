@@ -1,3 +1,172 @@
+diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
+--- a/src/crypto/mod.rs
++++ b/src/crypto/mod.rs
+@@ -10,7 +10,8 @@
+ use crate::crypto::rc4::Rc4;
+ use crate::object;
+ use crate::object::dict::keys::{
+-    CF, CFM, ENCRYPT_META_DATA, FILTER, IDENTITY, LENGTH, O, OE, P, R, STM_F, STR_F, U, UE, V,
++    AUTH_EVENT, CF, CFM, EF_OPEN, EFF, ENCRYPT_META_DATA, FILTER, IDENTITY, LENGTH, O, OE, P, R,
++    STM_F, STR_F, U, UE, V,
+ };
+ use crate::object::{Dict, Name, ObjectIdentifier};
+ use crate::sync::HashMap;
+@@ -105,6 +106,8 @@
+ 
+                 match crypt_dict.cfm {
+                     DecryptorTag::None => Some(data.to_vec()),
++                    // Opened without the password (see `DecryptorData::embedded_files_only`).
++                    _ if key.is_empty() => None,
+                     DecryptorTag::Rc4 => decrypt_rc4(key, data, id),
+                     DecryptorTag::Aes128 => decrypt_aes128(key, data, id),
+                     DecryptorTag::Aes256 => decrypt_aes256(key, data),
+@@ -169,8 +172,8 @@
+         }
+     };
+ 
+-    let mut decryption_key = if revision <= 4 {
+-        let key = decryption_key_rev1234(
++    let authenticated = if revision <= 4 {
++        decryption_key_rev1234(
+             password,
+             encrypt_metadata,
+             revision,
+@@ -178,16 +181,27 @@
+             &owner_string,
+             permissions,
+             id,
+-        )?;
+-        authenticate_user_password_rev234(revision, &key, id, &user_string)?;
+-
+-        key
++        )
++        .and_then(|key| {
++            authenticate_user_password_rev234(revision, &key, id, &user_string).map(|_| key)
++        })
+     } else {
+-        decryption_key_rev56(dict, revision, password, &owner_string, &user_string)?
++        decryption_key_rev56(dict, revision, password, &owner_string, &user_string)
++    };
++    let mut decryption_key = match authenticated {
++        Ok(key) => key,
++        // Only embedded files need the password: open without a key, so that what isn't
++        // encrypted reads and what is (an attachment) doesn't decrypt.
++        Err(DecryptionError::PasswordProtected)
++            if data.as_ref().is_some_and(|d| d.embedded_files_only) =>
++        {
++            Vec::new()
++        }
++        Err(e) => return Err(e),
+     };
+ 
+     // See pdf.js issue 19484.
+-    if encryption_v == 4 && decryption_key.len() < 16 {
++    if encryption_v == 4 && !decryption_key.is_empty() && decryption_key.len() < 16 {
+         decryption_key.resize(16, 0);
+     }
+ 
+@@ -287,6 +301,10 @@
+     stream_filter: CryptDictionary,
+     string_filter: CryptDictionary,
+     crypt_filters: HashMap<Vec<u8>, CryptDictionary>,
++    /// Only embedded files are encrypted (streams and strings use the Identity filter), and
++    /// their password is asked for when one is opened (`/EFF` names a crypt filter with
++    /// `/AuthEvent /EFOpen`): the document opens without it.
++    embedded_files_only: bool,
+ }
+ 
+ impl DecryptorData {
+@@ -309,11 +327,19 @@
+         let str_f = *mappings
+             .get(dict.get::<Name<'_>>(STR_F)?.deref())
+             .unwrap_or(&CryptDictionary::identity(default_length));
++        let embedded_files_only = stm_f.cfm == DecryptorTag::None
++            && str_f.cfm == DecryptorTag::None
++            && dict
++                .get::<Name<'_>>(EFF)
++                .and_then(|eff| dict.get::<Dict<'_>>(CF)?.get::<Dict<'_>>(eff.deref()))
++                .and_then(|cf| cf.get::<Name<'_>>(AUTH_EVENT))
++                .is_some_and(|event| event.deref() == EF_OPEN);
+ 
+         Some(Self {
+             stream_filter: stm_f,
+             string_filter: str_f,
+             crypt_filters: mappings,
++            embedded_files_only,
+         })
+     }
+ }
+@@ -686,3 +712,70 @@
+     // "b". Bytes 0-3 of the decrypted Perms entry, treated as a little-endian integer, are the user
+     // permissions. They shall match the value in the P key.
+ }
++
++#[cfg(test)]
++mod tests {
++    use crate::crypto::DecryptionError;
++    use crate::pdf::{LoadPdfError, Pdf};
++    use alloc::format;
++    use alloc::string::String;
++    use alloc::vec::Vec;
++
++    const CONTENT: &str = "BT /F1 12 Tf 72 700 Td (Hello) Tj ET";
++
++    /// An AES-256 (revision 6) document with Identity stream and string filters, whose password
++    /// is unknown (`/U` and `/O` don't authenticate an empty one); `/StdCF` gets `cf`.
++    fn encrypted(cf: &str) -> Vec<u8> {
++        let hex = |b: u8, n: usize| -> String { (0..n).map(|_| format!("{b:02x}")).collect() };
++        let objs = [
++            String::from("<< /Type /Catalog /Pages 2 0 R >>"),
++            String::from("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
++            String::from("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>"),
++            format!("<< /Length {} >>\nstream\n{CONTENT}\nendstream", CONTENT.len()),
++            format!(
++                "<< /Filter /Standard /V 5 /R 6 /Length 256 /P -4 /O <{}> /U <{}> /OE <{}> /UE <{}> \
++                 /Perms <{}> /CF << /StdCF << /CFM /AESV3 /Length 32 {cf} >> >> /StmF /Identity \
++                 /StrF /Identity /EFF /StdCF >>",
++                hex(0x11, 48),
++                hex(0x22, 48),
++                hex(0x33, 32),
++                hex(0x44, 32),
++                hex(0x55, 16)
++            ),
++        ];
++        let mut out = b"%PDF-1.7\n".to_vec();
++        let mut offsets = Vec::new();
++        for (i, o) in objs.iter().enumerate() {
++            offsets.push(out.len());
++            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
++        }
++        let xref = out.len();
++        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
++        for o in offsets {
++            out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
++        }
++        out.extend_from_slice(
++            format!(
++                "trailer\n<< /Size {} /Root 1 0 R /Encrypt 5 0 R /ID [<{id}> <{id}>] >>\nstartxref\n{xref}\n%%EOF",
++                objs.len() + 1,
++                id = hex(0x66, 16)
++            )
++            .as_bytes(),
++        );
++        out
++    }
++
++    #[test]
++    fn embedded_files_only_open_without_the_password() {
++        let pdf = Pdf::new(encrypted("/AuthEvent /EFOpen")).unwrap();
++        assert_eq!(pdf.pages().len(), 1);
++        assert_eq!(pdf.pages()[0].page_stream(), Some(CONTENT.as_bytes()));
++    }
++
++    #[test]
++    fn opening_the_document_still_needs_the_password() {
++        // Without `/AuthEvent`, the event is `/DocOpen`: the password is needed to open it.
++        let r = Pdf::new(encrypted(""));
++        assert!(matches!(r, Err(LoadPdfError::Decryption(DecryptionError::PasswordProtected))));
++    }
++}
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
 --- a/src/filter/lzw_flate.rs
 +++ b/src/filter/lzw_flate.rs
@@ -90,6 +259,26 @@ diff -ruN a/src/lib.rs b/src/lib.rs
 +}
  pub use filter::*;
  pub use pdf::*;
+diff -ruN a/src/object/dict.rs b/src/object/dict.rs
+--- a/src/object/dict.rs
++++ b/src/object/dict.rs
+@@ -414,6 +414,7 @@
+     key!(ASCII85_DECODE, b"ASCII85Decode");
+     key!(ASCII85_DECODE_ABBREVIATION, b"A85");
+     key!(ATTACHED, b"Attached");
++    key!(AUTH_EVENT, b"AuthEvent");
+     key!(AUTHOR, b"Author");
+     key!(AVG_WIDTH, b"AvgWidth");
+ 
+@@ -573,6 +574,8 @@
+     key!(E, b"E");
+     key!(EARLY_CHANGE, b"EarlyChange");
+     key!(EF, b"EF");
++    key!(EF_OPEN, b"EFOpen");
++    key!(EFF, b"EFF");
+     key!(EMBEDDED_FDFS, b"EmbeddedFDFs");
+     key!(EMBEDDED_FILE, b"EmbeddedFile");
+     key!(EMBEDDED_FILES, b"EmbeddedFiles");
 diff -ruN a/src/page.rs b/src/page.rs
 --- a/src/page.rs
 +++ b/src/page.rs
