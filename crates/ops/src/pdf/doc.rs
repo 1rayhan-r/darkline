@@ -440,29 +440,45 @@ impl EditDoc {
         }
     }
 
-    /// Signature fields that carry a value.
+    /// Signatures: signature fields that carry a value (their type their own or inherited from a
+    /// parent), and a certification (/Perms /DocMDP) whose signature isn't one of those.
     pub fn signatures(&self) -> usize {
         let Some(cat) = self.catalog() else { return 0 };
-        let Some(Obj::Dict(af)) = self.dget(&cat, b"AcroForm") else { return 0 };
         let mut n = 0;
-        let mut stack: Vec<Obj> = self.dget(&af, b"Fields").and_then(|f| f.as_array().cloned()).unwrap_or_default();
-        let mut seen = HashSet::new();
-        while let Some(f) = stack.pop() {
-            if let Obj::Ref(r) = f
-                && !seen.insert(r)
-            {
-                continue;
+        let mut values: HashSet<Ref> = HashSet::new();
+        if let Some(Obj::Dict(af)) = self.dget(&cat, b"AcroForm") {
+            let mut stack: Vec<(Obj, bool)> = self.dget(&af, b"Fields").and_then(|f| f.as_array().cloned()).unwrap_or_default().into_iter().map(|f| (f, false)).collect();
+            let mut seen = HashSet::new();
+            while let Some((f, parent_sig)) = stack.pop() {
+                if let Obj::Ref(r) = f
+                    && !seen.insert(r)
+                {
+                    continue;
+                }
+                if seen.len() > 100_000 {
+                    break;
+                }
+                let Some(d) = self.resolve(&f).as_dict().cloned() else { continue };
+                let sig = match d.name(b"FT") {
+                    Some(ft) => ft == b"Sig",
+                    None => parent_sig,
+                };
+                if sig && d.has(b"V") {
+                    n += 1;
+                    if let Some(Obj::Ref(v)) = d.get(b"V") {
+                        values.insert(*v);
+                    }
+                }
+                if let Some(Obj::Array(k)) = self.dget(&d, b"Kids") {
+                    stack.extend(k.into_iter().map(|k| (k, sig)));
+                }
             }
-            if seen.len() > 100_000 {
-                break;
-            }
-            let Some(d) = self.resolve(&f).as_dict().cloned() else { continue };
-            if d.name(b"FT") == Some(b"Sig") && d.has(b"V") {
-                n += 1;
-            }
-            if let Some(Obj::Array(k)) = self.dget(&d, b"Kids") {
-                stack.extend(k);
-            }
+        }
+        if let Some(Obj::Dict(perms)) = self.dget(&cat, b"Perms")
+            && let Some(mdp) = perms.get(b"DocMDP")
+            && !matches!(mdp, Obj::Ref(r) if values.contains(r))
+        {
+            n += 1;
         }
         n
     }

@@ -14,10 +14,19 @@ fn text_of(file: &str) -> String {
 }
 
 fn qpdf_check(file: &str) {
+    qpdf_check_pw(file, None);
+}
+
+/// `qpdf --check`, with the password of an encrypted file.
+fn qpdf_check_pw(file: &str, password: Option<&str>) {
     let qpdf = ["qpdf", "/opt/homebrew/bin/qpdf"].into_iter().map(String::from).chain(std::env::var("HOME").ok().map(|h| format!("{h}/.local/bin/qpdf"))).find(|q| std::process::Command::new(q).arg("--version").output().is_ok());
     if let Some(q) = qpdf {
-        let o = std::process::Command::new(q).args(["--check", file]).output().unwrap();
-        assert!(o.status.success(), "qpdf --check {file}: {}", String::from_utf8_lossy(&o.stdout));
+        let mut args = vec!["--check".to_string(), file.to_string()];
+        if let Some(pw) = password {
+            args.insert(0, format!("--password={pw}"));
+        }
+        let o = std::process::Command::new(q).args(&args).output().unwrap();
+        assert!(o.status.success(), "qpdf --check {file}: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     }
 }
 
@@ -301,12 +310,137 @@ fn redact_removes_text() {
     let t = text_of(s(&out));
     assert!(!t.contains("123-45-6789") && !t.contains("6789"), "{t}");
     assert!(t.contains("Second line") && t.contains("here"));
-    // The words after the redaction stay where they were.
+    // The words after the redaction keep their line, moved right by less than a quarter em (12 pt
+    // text): the gap is rounded so it doesn't keep the removed number's exact width.
     let before = json_lines(&["words", f, "-p", "1"]);
     let after = json_lines(&["words", s(&out), "-p", "1"]);
-    let pos = |v: &serde_json::Value| v["words"].as_array().unwrap().iter().find(|w| w["text"] == "here").unwrap()["bbox"].clone();
-    assert_eq!(pos(&before[0]), pos(&after[0]));
+    let pos = |v: &serde_json::Value| v["words"].as_array().unwrap().iter().find(|w| w["text"] == "here").unwrap()["bbox"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>();
+    let (b, a) = (pos(&before[0]), pos(&after[0]));
+    assert!(a[0] >= b[0] && a[0] - b[0] < 3.0 && (a[1] - b[1]).abs() < 0.01, "{b:?} -> {a:?}");
     qpdf_check(s(&out));
+}
+
+/// An encrypted document stays encrypted when redacted (the security review's H-4): the output
+/// needs the same password, and its text is gone.
+#[test]
+fn redact_keeps_encryption() {
+    let d = tmp("redact-enc");
+    let f = fixture(&d);
+    let enc = d.join("enc.pdf");
+    ok(&["encrypt", s(&f), "--user-password", "pw", "--owner-password", "own", "-o", s(&enc)]);
+    let out = d.join("red.pdf");
+    ok(&["redact", s(&enc), "--password", "pw", "--text", "Hello World", "-o", s(&out)]);
+    let open = run(&["text", s(&out)]);
+    assert!(!open.status.success(), "the redacted output opens without the password: {}", String::from_utf8_lossy(&open.stdout));
+    let t = ok(&["text", s(&out), "--password", "pw"]);
+    assert!(!t.contains("Hello World") && t.contains("Second line"), "{t}");
+    qpdf_check_pw(s(&out), Some("pw"));
+}
+
+/// A page holding "SECRET" in every place a PDF keeps text or a picture of it: the page's text,
+/// its thumbnail, an image's soft mask, a drawing, a form field and the XFA, marked content and
+/// the structure tree, a bookmark, the document's properties and XMP.
+fn leak_fixture(path: &Path) {
+    fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
+        let mut v = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
+        v.extend_from_slice(data);
+        v.extend_from_slice(b"\nendstream");
+        v
+    }
+    let content = b"/P << /MCID 0 /ActualText (SECRET) >> BDC BT /F1 20 Tf 20 150 Td (SECRET) Tj ET EMC BT /F1 20 Tf 20 50 Td (public) Tj ET 0 g 120 140 30 30 re f q 40 0 0 40 150 20 cm /Im1 Do Q";
+    let alpha: Vec<u8> = (0..64).map(|i| if i % 8 == i / 8 { 255 } else { 0 }).collect();
+    let objs: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /XFA 7 0 R >> /StructTreeRoot 8 0 R /MarkInfo << /Marked true >> /Outlines 10 0 R /Metadata 12 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /XObject << /Im1 14 0 R >> >> /Annots [6 0 R] /Thumb 13 0 R /StructParents 0 >>".to_vec(),
+        stream("", content),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        b"<< /FT /Tx /T (name) /V (SECRET NAME) /Type /Annot /Subtype /Widget /Rect [18 140 105 172] /P 3 0 R >>".to_vec(),
+        stream("", b"<xdp:xdp><xfa:datasets><data><name>SECRET NAME</name></data></xfa:datasets></xdp:xdp>"),
+        b"<< /Type /StructTreeRoot /K [9 0 R] >>".to_vec(),
+        b"<< /Type /StructElem /S /P /P 8 0 R /Pg 3 0 R /K 0 /ActualText (SECRET) /Alt (a SECRET picture) >>".to_vec(),
+        b"<< /Type /Outlines /First 11 0 R /Last 11 0 R /Count 1 >>".to_vec(),
+        b"<< /Title (The SECRET chapter) /Parent 10 0 R /Dest [3 0 R /Fit] >>".to_vec(),
+        stream("/Type /Metadata /Subtype /XML", b"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><dc:title>SECRET report</dc:title></x:xmpmeta>"),
+        stream("/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8", &[0, 255, 255, 0]),
+        stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 15 0 R", &[255u8; 192]),
+        stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", &alpha),
+        b"<< /Title (SECRET report) /Author (Someone) >>".to_vec(),
+    ];
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offs = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offs.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(o);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let x = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+    for o in offs {
+        out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R /Info 16 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+    std::fs::write(path, out).unwrap();
+}
+
+/// The file with every stream decompressed (qpdf --qdf), when qpdf is there.
+fn qpdf_plain(file: &Path, password: Option<&str>) -> Option<Vec<u8>> {
+    let q = ["qpdf", "/opt/homebrew/bin/qpdf"].into_iter().map(String::from).chain(std::env::var("HOME").ok().map(|h| format!("{h}/.local/bin/qpdf"))).find(|q| std::process::Command::new(q).arg("--version").output().is_ok())?;
+    let out = file.with_extension("qdf.pdf");
+    let mut args = vec!["--qdf".to_string(), "--object-streams=disable".into(), "--decrypt".into()];
+    if let Some(pw) = password {
+        args.push(format!("--password={pw}"));
+    }
+    args.extend([s(file).to_string(), s(&out).to_string()]);
+    let o = std::process::Command::new(q).args(&args).output().unwrap();
+    assert!(o.status.code().is_some_and(|c| c == 0 || c == 3), "qpdf --qdf: {}", String::from_utf8_lossy(&o.stderr));
+    std::fs::read(out).ok()
+}
+
+/// Redacting "SECRET" (bookmarks and metadata included) leaves it nowhere: not in the text, not in
+/// the file's bytes, not in any stream decompressed; no thumbnail, alternate text or XFA left;
+/// qpdf finds the file sound; an encrypted file stays encrypted.
+#[test]
+fn redact_leaves_nothing_behind() {
+    let d = tmp("redact-leaks");
+    let f = d.join("leaks.pdf");
+    leak_fixture(&f);
+    assert!(text_of(s(&f)).contains("SECRET"));
+    let enc = d.join("enc.pdf");
+    ok(&["encrypt", s(&f), "--user-password", "pw", "-o", s(&enc)]);
+    for (input, pw) in [(&f, None), (&enc, Some("pw"))] {
+        let out = d.join(format!("red-{}.pdf", pw.is_some()));
+        let mut args = vec!["redact", s(input), "--text", "SECRET", "--remove-hidden", "-o", s(&out)];
+        if let Some(p) = pw {
+            args.extend(["--password", p]);
+        }
+        let rep = json(&args);
+        assert_eq!(rep["details"]["verification"]["verified"], true, "{rep}");
+        let mut t = vec!["text", s(&out)];
+        if let Some(p) = pw {
+            t.extend(["--password", p]);
+            assert!(!run(&["text", s(&out)]).status.success(), "the encrypted input came out decrypted");
+        }
+        let text = ok(&t);
+        assert!(!text.contains("SECRET") && text.contains("public"), "{text}");
+        let holds = |b: &[u8], n: &[u8]| b.windows(n.len()).any(|w| w == n);
+        if pw.is_none() {
+            assert!(!holds(&std::fs::read(&out).unwrap(), b"SECRET"), "the file's bytes hold SECRET");
+        }
+        if let Some(plain) = qpdf_plain(&out, pw) {
+            for (what, needle) in [("SECRET", b"SECRET".as_slice()), ("a thumbnail", b"/Thumb"), ("alternate text", b"/ActualText"), ("alternate text", b"/Alt "), ("the XFA", b"/XFA")] {
+                assert!(!holds(&plain, needle), "the decompressed file holds {what}");
+            }
+        }
+        let mut fa = vec!["forms", s(&out)];
+        if let Some(p) = pw {
+            fa.extend(["--password", p]);
+        }
+        let forms = json(&fa);
+        assert!(forms["fields"].as_array().is_none_or(|f| f.iter().all(|x| x["value"].is_null() || x["value"] == "")), "{forms}");
+        qpdf_check_pw(s(&out), pw);
+    }
 }
 
 #[test]

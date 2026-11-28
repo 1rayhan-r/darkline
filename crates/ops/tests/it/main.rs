@@ -15,6 +15,7 @@ mod page_images;
 mod picture;
 mod print;
 mod redact;
+mod redact_leaks;
 mod repair;
 mod session;
 mod sign;

@@ -9,7 +9,7 @@ use crate::app::App;
 use reader_core::{Query, SearchOptions};
 use reader_ops::edit::{Op, OpResult, redact};
 use rune::{Color, El, Tx, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Dialog, Kit};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -19,6 +19,12 @@ pub struct State {
     tab: u64,
     /// The Apply Redactions question is open.
     pub confirm: bool,
+    /// The text under the marks, as the question opened (to find it outside the pages too).
+    terms: Vec<String>,
+    /// Bookmarks and document properties that hold it.
+    hidden: Vec<redact::Hidden>,
+    /// Leave those as they are (the question's check box, on by default: they go).
+    keep_hidden: bool,
 }
 
 fn tab_id(s: &App) -> u64 {
@@ -121,12 +127,19 @@ pub fn controls(s: &App, k: &Kit, tool: bool) -> Option<El> {
     if n > 0 {
         r = r
             .child(Button::new(t::clear()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(|s: &mut App| s.edit.rd.marks.clear()).build(k).key("redact-clear").preserve_focus_on_press(true))
-            .child(Button::new(t::redact_apply_ellipsis()).variant(ButtonVariant::Danger).control_size(ControlSize::Large).on_press(|s: &mut App| {
-                s.edit.error = None;
-                s.edit.rd.confirm = true;
-            }).build(k).key("redact-apply").preserve_focus_on_press(true));
+            .child(Button::new(t::redact_apply_ellipsis()).variant(ButtonVariant::Danger).control_size(ControlSize::Large).on_press(ask).build(k).key("redact-apply").preserve_focus_on_press(true));
     }
     Some(r)
+}
+
+/// Open the question: the text under the marks, and where outside the pages it is too.
+fn ask(s: &mut App) {
+    s.edit.error = None;
+    let areas = areas(s);
+    let terms = s.tab().and_then(|t| t.doc.as_ref()).and_then(|d| redact::text_under(d, &areas).ok()).unwrap_or_default();
+    let hidden = super::editor(s).map(|ed| redact::hidden(&ed.doc, &terms)).unwrap_or_default();
+    let rd = &mut s.edit.rd;
+    (rd.terms, rd.hidden, rd.keep_hidden, rd.confirm) = (terms, hidden, false, true);
 }
 
 /// "Apply N redactions?": a danger button, since it removes content.
@@ -149,6 +162,19 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .fit()
         .open(true)
         .on_close(|s: &mut App| s.edit.rd.confirm = false);
+    // The marked text is in bookmarks or document properties too: say so, and offer to take it out.
+    let n_hidden = s.edit.rd.hidden.len();
+    if n_hidden > 0 {
+        d = d.child(
+            rune::col()
+                .key("redact-hidden")
+                .w_full()
+                .px(16.0)
+                .gap(8.0)
+                .child(text(t::redact_hidden(n_hidden as u64)).font(k.ty.ui).color(k.c.text_base).wrap().w_full())
+                .child(Checkbox::new(!s.edit.rd.keep_hidden).label(t::redact_remove_hidden()).on_toggle(|s: &mut App| s.edit.rd.keep_hidden = !s.edit.rd.keep_hidden).build(k).key("redact-remove-hidden")),
+        );
+    }
     if let Some(e) = &s.edit.error {
         d = d.child(text(e.clone()).font(k.ty.ui).color(k.c.text_base).wrap().w_full().px(16.0).key("redact-error"));
     }
@@ -181,7 +207,8 @@ fn apply(s: &mut App) {
             return;
         }
     };
-    let Some(OpResult::Redacted(report)) = super::apply(s, Op::Redact { areas: areas.clone(), images, fill: Some([0.0, 0.0, 0.0]) }) else {
+    let (terms, remove_hidden) = (s.edit.rd.terms.clone(), !s.edit.rd.keep_hidden);
+    let Some(OpResult::Redacted(report)) = super::apply(s, Op::Redact { areas: areas.clone(), images, fill: Some([0.0, 0.0, 0.0]), terms, remove_hidden }) else {
         if let Some(e) = &s.edit.error {
             s.edit.error = Some(t::redact_not_applied_because(e));
         }

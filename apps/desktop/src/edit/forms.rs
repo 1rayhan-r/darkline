@@ -18,6 +18,19 @@ pub struct State {
     pub text: TextEdit,
     /// The focused combo or list box shows its options.
     pub choosing: bool,
+    /// The tab whose certification was read, and its level (`forms::certification`).
+    certified: Option<(u64, Option<u8>)>,
+}
+
+/// While a field of a certified document is being filled: that filling may invalidate the
+/// certification (at level 1, it does).
+pub fn pill(s: &App) -> Option<String> {
+    let tab = s.tab()?;
+    s.edit.fm.focus.filter(|f| f.0 == tab.id)?;
+    match s.edit.fm.certified.filter(|c| c.0 == tab.id)?.1? {
+        1 => Some(reader_i18n::t::form_certified_locked().to_string()),
+        _ => Some(reader_i18n::t::form_certified().to_string()),
+    }
 }
 
 /// The fields of the file at `path` (none without a form), read on the opening worker.
@@ -177,6 +190,14 @@ fn focus(s: &mut App, fi: usize, wi: usize, tx: &mut Tx) {
         s.edit.fm.text = TextEdit::new(t.clone());
         s.edit.fm.text.set_selection(0, n);
         s.edit.fm.text.focused = true;
+    }
+    // Whether the document is certified, read once per tab when filling starts.
+    if s.edit.fm.certified.is_none_or(|c| c.0 != id) {
+        let level = match s.tab().and_then(|t| t.edit.editor.as_ref()) {
+            Some(ed) => forms::certification(&ed.doc),
+            None => s.tab().and_then(|t| reader_ops::Bytes::open(&t.path).ok().and_then(|b| reader_ops::edit::open(std::sync::Arc::new(b), super::document::password(&t.path).as_deref(), None).ok())).and_then(|d| forms::certification(&d)),
+        };
+        s.edit.fm.certified = Some((id, level));
     }
     s.edit.fm.focus = Some((id, fi, wi));
     s.edit.fm.choosing = false;

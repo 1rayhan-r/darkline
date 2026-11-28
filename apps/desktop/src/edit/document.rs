@@ -100,12 +100,11 @@ pub fn encryption(pw: &str) -> EncryptOptions {
     }
 }
 
-/// How a save of `doc` (read from `path`) keeps it encrypted: with the password it was opened with.
-pub fn keep_encrypted(doc: &EditDoc, path: &Path, o: &mut SaveOptions) {
-    if doc.source(0).trailer.encrypted
-        && let Some(pw) = password(path)
-    {
-        o.encrypt = Some(encryption(&pw));
+/// How a save of `doc` keeps it encrypted as it was: the password it was opened with (or none, when
+/// it opens without one) and its permissions (reader-ops' `crypt::kept`).
+pub fn keep_encrypted(doc: &EditDoc, _path: &Path, o: &mut SaveOptions) {
+    if let Some(e) = reader_ops::pdf::crypt::kept(doc.source(0)) {
+        o.encrypt = Some(e);
     }
 }
 

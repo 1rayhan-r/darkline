@@ -21,6 +21,8 @@ pub struct Trailer {
     pub info: Option<Ref>,
     pub id: Option<Vec<Vec<u8>>>,
     pub encrypted: bool,
+    /// The encryption's permission flags (/P), when encrypted.
+    pub permissions: Option<i64>,
     /// The last section is a cross-reference stream (an update should be one too).
     pub xref_stream: bool,
 }
@@ -32,6 +34,9 @@ pub struct Source {
     pub trailer: Trailer,
     /// The file it was read from (an incremental save to another path copies it).
     pub path: Option<std::path::PathBuf>,
+    /// The password it was opened with: what reads it again (the inspector a redaction asks for
+    /// image pixels) and what keeps a save encrypted ([`super::crypt::kept`]) need it.
+    pub(crate) password: Option<String>,
     pub(crate) pages: Vec<Ref>,
     root: Ref,
     /// Pages as a viewer shows them (`engine_pages`).
@@ -59,7 +64,8 @@ impl Source {
         }
         let rid = pdf.xref().root_id();
         let root = Ref { src: index, num: rid.obj_number, gn: rid.gen_number as u16 };
-        let mut s = Source { pdf, bytes, index, trailer: Trailer::default(), path: None, pages, root, view_pages };
+        let password = password.filter(|p| !p.is_empty()).map(str::to_owned);
+        let mut s = Source { pdf, bytes, index, trailer: Trailer::default(), path: None, password, pages, root, view_pages };
         s.trailer = s.read_trailer();
         Ok(s)
     }
@@ -129,6 +135,13 @@ impl Source {
             t.info = d.get(b"Info").and_then(|r| r.as_ref()).map(|r| Ref { src: self.index, ..r });
             t.id = d.get(b"ID").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|s| if let Obj::Str(s) = s { Some(s.clone()) } else { None }).collect());
             t.encrypted = d.has(b"Encrypt");
+            t.permissions = match d.get(b"Encrypt") {
+                Some(Obj::Ref(r)) => self.get_key(r.num, r.gn, b"P"),
+                Some(Obj::Dict(e)) => e.get(b"P").cloned(),
+                _ => None,
+            }
+            .and_then(|p| p.as_f64())
+            .map(|p| p as i64);
             // A root that disagrees with what was parsed means the trailer isn't the one in use.
             if d.get(b"Root").and_then(|r| r.as_ref()).is_none_or(|r| r.num != self.root.num) {
                 t.startxref = None;
@@ -162,6 +175,16 @@ impl Source {
 
     pub fn data(&self) -> &[u8] {
         self.bytes.as_ref().as_ref()
+    }
+
+    /// The password it was opened with, if any.
+    pub fn password(&self) -> Option<&str> {
+        self.password.as_deref()
+    }
+
+    /// Whether it opens without a password (an empty user password: encrypted only to restrict).
+    pub fn opens_without_password(&self) -> bool {
+        Pdf::new_with_password(PdfData::from(self.bytes.clone()), "").is_ok()
     }
 
     pub fn root(&self) -> Ref {

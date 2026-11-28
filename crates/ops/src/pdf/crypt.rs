@@ -48,6 +48,43 @@ const PAD: [u8; 32] = [
     0xFE, 0x64, 0x53, 0x69, 0x7A,
 ];
 
+/// How a save keeps `src` encrypted as it was (none when it isn't): AES-256 with the same user
+/// password (the one it was opened with, or none when it opens without one) and the same
+/// permissions; the owner password when it was opened with that, else a random one nobody knows,
+/// so the restrictions can't be lifted either.
+pub fn kept(src: &super::Source) -> Option<EncryptOptions> {
+    if !src.trailer.encrypted {
+        return None;
+    }
+    let pw = src.password().unwrap_or("").to_string();
+    let open = src.opens_without_password();
+    let user = if open { String::new() } else { pw.clone() };
+    let owner = if !pw.is_empty() {
+        pw
+    } else {
+        let mut b = [0u8; 16];
+        random(&mut b).ok()?;
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    };
+    // Unknown permissions: as the app's own encryption does, everything allowed.
+    let p = src.trailer.permissions.unwrap_or(-1) as u32;
+    let on = |bit: u32| p & (1 << bit) != 0;
+    Some(EncryptOptions {
+        user_password: user,
+        owner_password: owner,
+        method: Method::Aes256,
+        print: on(2),
+        modify: on(3),
+        copy: on(4),
+        annotate: on(5),
+        fill_forms: on(8),
+        accessibility: on(9),
+        assemble: on(10),
+        print_high_quality: on(11),
+        encrypt_metadata: true,
+    })
+}
+
 pub fn random(buf: &mut [u8]) -> Result<()> {
     #[cfg(test)]
     if tests::FAIL_RANDOM.with(|f| f.get()) {
