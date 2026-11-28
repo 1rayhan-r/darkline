@@ -259,7 +259,10 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
     let list = cell
         .get_or_init(|| {
             built = true;
-            record(b, req, settings, vector).map(Arc::new)
+            crate::memtag::watch();
+            let l = record(b, req, settings, vector).map(Arc::new);
+            heavy_note("record", b, req);
+            l
         })
         .clone();
     if built {
@@ -311,6 +314,14 @@ fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::Int
     rec.finish()
 }
 
+/// With the counting allocator: a record or render that took over 50 MB, and where.
+fn heavy_note(what: &str, b: &HayroBackend, req: &RenderRequest) {
+    let high = crate::memtag::watched_high();
+    if crate::memtag::installed() && high > 50 << 20 {
+        eprintln!("heavy: {what} doc {} page {} at {:.2}: {:.0} MB net", b.id, req.page + 1, req.scale, high as f64 / 1048576.0);
+    }
+}
+
 // ---- Rendering ----
 
 fn raster_settings(threads: u16) -> vello_cpu::RenderSettings {
@@ -335,7 +346,10 @@ fn finish(mut ctx: RenderContext, w: u16, h: u16, background: [u8; 4]) -> Vec<u8
     let mut pixmap = Pixmap::new(w, h);
     let [r, g, b, a] = background;
     ctx.render_with(&mut pixmap, &mut Resources::default(), RasterizerSettings { target_init: TargetInit::Clear(AlphaColor::from_rgba8(r, g, b, a)), ..Default::default() });
-    let mut data = pixmap.data_as_u8_slice().to_vec();
+    let mut data = {
+        let _tag = crate::memtag::scope(crate::memtag::Tag::Pixels);
+        pixmap.data_as_u8_slice().to_vec()
+    };
     // Over an opaque background premultiplied equals straight alpha; otherwise unpremultiply.
     if a < 255 {
         for px in data.as_chunks_mut::<4>().0 {
@@ -392,6 +406,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     if b.pdf.pages().get(req.page).is_none() {
         return Err(Error::page(req.page, b.pdf.pages().len()));
     }
+    crate::memtag::watch();
     let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
     let guard = Guard::new(Some(cancel.clone()), DRAW_BUDGET, MAX_CALLS);
     {
@@ -408,6 +423,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
         }
     }
     budget_debug("render", req.page, &guard);
+    heavy_note("render", b, req);
     // Also a cancel that came after the last drawing call: rasterising can take longer than
     // interpreting did.
     if guard.cancelled.get() || cancel.is_cancelled() {

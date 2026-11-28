@@ -31,13 +31,27 @@ pub enum Tag {
     Ocr,
     /// Edits, saves and print jobs.
     Edit,
+    /// Finished bitmaps (tiles, previews), kept in caches.
+    Pixels,
 }
 
-pub const TAGS: usize = 10;
-const NAMES: [&str; TAGS] = ["other", "ui", "open", "render", "record", "scene", "text", "index", "ocr", "edit"];
+pub const TAGS: usize = 11;
+const NAMES: [&str; TAGS] = ["other", "ui", "open", "render", "record", "scene", "text", "index", "ocr", "edit", "pixels"];
 
 thread_local! {
     static TAG: Cell<u8> = const { Cell::new(0) };
+    /// Net bytes this thread allocated since \`watch\`, and the most it reached.
+    static NET: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
+}
+
+/// Start watching this thread's net allocations (counting allocator only).
+pub fn watch() {
+    let _ = NET.try_with(|n| n.set((0, 0)));
+}
+
+/// The most this thread had allocated net since \`watch\`, in bytes.
+pub fn watched_high() -> isize {
+    NET.try_with(|n| n.get().1).unwrap_or(0)
 }
 
 /// This thread's allocations from now on are `tag`'s.
@@ -77,6 +91,10 @@ fn header(l: Layout) -> Option<(Layout, usize)> {
 }
 
 fn account(tag: u8, bytes: isize) {
+    let _ = NET.try_with(|n| {
+        let (net, high) = n.get();
+        n.set((net + bytes, high.max(net + bytes)));
+    });
     LIVE[tag as usize % TAGS].fetch_add(bytes, Ordering::Relaxed);
     let total = TOTAL.fetch_add(bytes, Ordering::Relaxed) + bytes;
     // A new high a megabyte past the last: note what each category held (racy, close enough).
