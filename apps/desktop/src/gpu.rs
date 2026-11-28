@@ -22,11 +22,15 @@
 pub use imp::*;
 
 #[cfg(feature = "gpu")]
+mod gate;
+
+#[cfg(feature = "gpu")]
 mod imp {
+    use super::gate;
     use crate::app::App;
     use crate::brand;
     use reader_core::display::ListOptions;
-    use reader_core::{Document, TileKey};
+    use reader_core::{CancelToken, Document, PixelRect, RenderRequest, TileKey};
     use reader_render_gpu::{Clip, Gpu, PageScene, Placement, Presenter, Renderer, target_texture, wgpu};
     use rune::{El, Waker};
     use std::collections::{HashMap, HashSet};
@@ -103,11 +107,37 @@ mod imp {
         }
     }
 
-    /// A GPU found slower than CPU tiles (`SLOW`), by adapter, backend and driver: later launches
-    /// don't build its renderer (pipelines and buffers, ~130 MB on an Intel UHD 620). A new
-    /// driver or another GPU is tried again; `READER_GPU=1` tries it anyway.
+    /// A GPU found slower than CPU tiles (`gate.rs`), by adapter, backend and driver: once that
+    /// has happened on two launches, later ones don't build its renderer (pipelines and buffers,
+    /// ~130 MB on an Intel UHD 620) for a while. A new driver or another GPU is tried again;
+    /// `READER_GPU=1` tries it anyway.
     fn slow_file() -> Option<std::path::PathBuf> {
         Some(crate::app::app_dirs()?.cache().join("gpu-slow.txt"))
+    }
+
+    fn now_secs() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    }
+
+    fn remembered(p: &std::path::Path) -> Option<gate::Memory> {
+        std::fs::read_to_string(p).ok().and_then(|s| gate::Memory::parse(&s))
+    }
+
+    fn remember(p: &std::path::Path, m: &gate::Memory) {
+        // As the pipeline cache: a folder of this user's own, a new 0600 file.
+        if p.parent().is_some_and(|d| reader_core::private::dir(d).is_ok()) {
+            let _ = reader_core::private::write(p, m.write().as_bytes());
+        }
+    }
+
+    /// Whether this launch skips the GPU on adapter `id` (`gate::Memory::at_launch`), counting it.
+    fn skip_at_launch(id: &str) -> bool {
+        let Some(p) = slow_file().filter(|_| gate::ENABLED) else { return false };
+        let (skip, write) = gate::Memory::at_launch(remembered(&p).as_ref(), id, now_secs());
+        if let Some(m) = write {
+            remember(&p, &m);
+        }
+        skip
     }
 
     fn adapter_id(f: &rune::Frame<'_, App>) -> Option<String> {
@@ -488,14 +518,51 @@ mod imp {
         unchecked: bool,
         /// Frames the GPU failed (`Engine::failed`).
         stalls: u32,
-        /// Completed renders in a row that took longer than `SLOW`.
-        slow: u32,
     }
 
-    /// A completed render of the view slower than this (two frames at 60 Hz), twice in a row, and
-    /// the GPU draws pages slower than CPU tiles do: an Intel UHD 620 takes about 50 ms a view
-    /// (20 fps scrolling, against 60 with tiles), a GPU vello suits a few ms.
-    const SLOW: std::time::Duration = std::time::Duration::from_millis(33);
+    /// A CPU reference for a slow GPU render (`gate.rs`): the GPU's time, the share of the CPUs
+    /// busy around it, and the reference's time with the share others used, once it's done.
+    type Check = (std::time::Duration, f64, std::sync::mpsc::Receiver<Option<(std::time::Duration, f64)>>);
+
+    /// Render on the CPU what the GPU just drew, as tiles would: each page's part of the view at
+    /// its scale, with the tile workers' thread count, through the document's own caches (the
+    /// lists it records are dropped after, as when pages settle on the GPU).
+    fn reference(app: &App, sites: &[(u32, [f32; 4], Arc<PageScene>, u64)], w: u32, h: u32) -> std::sync::mpsc::Receiver<Option<(std::time::Duration, f64)>> {
+        let jobs: Vec<(Document, usize, f32, PixelRect)> = sites
+            .iter()
+            .filter_map(|(_, r, s, doc)| {
+                let d = app.tabs.iter().filter_map(|t| t.doc.as_ref()).find(|d| d.id() == *doc)?.clone();
+                let page = s.page();
+                let scale = r[2] / d.page_size(page).ok()?.w;
+                let (x0, y0, x1, y1) = (r[0].max(0.0), r[1].max(0.0), (r[0] + r[2]).min(w as f32), (r[1] + r[3]).min(h as f32));
+                (x1 > x0 && y1 > y0).then(|| (d, page, scale, PixelRect::new((x0 - r[0]) as u32, (y0 - r[1]) as u32, (x1 - x0).ceil() as u32, (y1 - y0).ceil() as u32)))
+            })
+            .collect();
+        // As `PageRenderer::new(0, _)` picks its workers.
+        let threads = std::thread::available_parallelism().map(|n| n.get().saturating_sub(2)).unwrap_or(4).clamp(2, 8) as u16;
+        let waker = app.waker.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = std::thread::Builder::new().name("gpu-reference".into()).spawn(move || {
+            let c0 = gate::Clock::now();
+            let t = std::time::Instant::now();
+            let ok = !jobs.is_empty()
+                && jobs.iter().all(|(d, page, scale, region)| {
+                    let mut req = RenderRequest::page(*page, *scale).region(*region);
+                    req.threads = threads;
+                    d.render(&req, &CancelToken::new()).is_ok()
+                });
+            let took = t.elapsed();
+            let others = c0.and_then(|c| Some(gate::Clock::now()?.since(&c).1));
+            for (d, page, ..) in &jobs {
+                d.forget_tile_lists(*page..*page + 1);
+            }
+            let _ = tx.send(others.filter(|_| ok).map(|o| (took, o)));
+            if let Some(w) = waker {
+                w();
+            }
+        });
+        rx
+    }
 
     impl Engine {
         /// The GPU failed drawing `sites` (a frame that didn't finish in time, a page too big
@@ -526,6 +593,17 @@ mod imp {
         pending: Option<Compiling>,
         /// A window's renderer is in: pages settle on the GPU once those on screen have scenes.
         settle: bool,
+        /// Whether the GPU is slower than CPU tiles here (`gate.rs`): the session's slow stretches,
+        /// the CPUs' time read at most every half second, the reference being rendered, and how
+        /// many have been.
+        gate: gate::Gate,
+        clock: Option<(std::time::Instant, gate::Clock)>,
+        check: Option<Check>,
+        references: usize,
+        /// Frame intervals, moving GPU frames against tile frames (`gate::Frames`), and a slow
+        /// verdict from them waiting for the frame that switches.
+        frames: gate::Frames,
+        slow: bool,
     }
 
     /// The renderer and presenter a background thread is compiling.
@@ -579,7 +657,7 @@ mod imp {
             match built {
                 Ok((renderer, presenter)) => {
                     tracing::info!("pages drawn on the GPU: {}", gpu.adapter);
-                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false, stalls: 0, slow: 0 });
+                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false, stalls: 0 });
                     if let Some(s) = scenes {
                         if s.ready.load(Ordering::Acquire) != READY && !rune::is_headless() {
                             self.settle = true;
@@ -602,6 +680,13 @@ mod imp {
 
     impl rune::Compositor<App> for Compositor {
         fn render(&mut self, f: &mut rune::Frame<'_, App>) {
+            let now = std::time::Instant::now();
+            if let Some((v, gpu, tiles)) = self.frames.begin(now).filter(|_| gate::ENABLED) {
+                if self.trace {
+                    eprintln!("trace: {:>7.1} ms gpu: moving frames {:.1} ms on the GPU, {:.1} ms on tiles: {v:?}", crate::app::process_ms(), gpu.as_secs_f64() * 1e3, tiles.as_secs_f64() * 1e3);
+                }
+                self.slow |= gate::ENABLED && self.gate.record(&v, now);
+            }
             let gpu = || Gpu { device: f.device.clone(), queue: f.queue.clone(), adapter: f.adapter().map(|a| a.get_info().name).unwrap_or_default() };
             // No renderer until a document is open: an empty window draws no pages (~5 MB).
             if self.key != Some(f.device_key()) && !FAILED.load(Ordering::Relaxed) && f.rt.state.tabs.iter().any(|t| t.doc.is_some()) {
@@ -609,7 +694,7 @@ mod imp {
                 self.eng = None;
                 if std::env::var_os(brand::env_var("GPU")).is_none()
                     && let Some(id) = adapter_id(f)
-                    && slow_file().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|s| s.trim() == id)
+                    && skip_at_launch(&id)
                 {
                     if self.trace {
                         eprintln!("trace: {:>7.1} ms gpu: slower than CPU tiles on this GPU before; CPU tiles", crate::app::process_ms());
@@ -744,7 +829,11 @@ mod imp {
                 }
             let drawn: Vec<(usize, [f32; 4])> = sites.iter().map(|(_, r, s, _)| (Arc::as_ptr(s) as usize, *r)).collect();
             let view = &eng.target.as_ref().unwrap().1;
-            let mut too_slow = false;
+            if self.clock.is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_millis(500)) {
+                self.clock = gate::Clock::now().map(|c| (std::time::Instant::now(), c));
+            }
+            // GPU pages on this frame: not a tile frame, a moving one if they're redrawn moved.
+            self.frames.set(gate::Kind::Other);
             if drawn != eng.drawn || again {
                 let t = std::time::Instant::now();
                 let placements: Vec<Placement<'_>> = sites
@@ -790,10 +879,42 @@ mod imp {
                     eprintln!("trace: {:>7.1} ms gpu: {} page(s) at {}x{} in {:.1} ms{}", crate::app::process_ms(), sites.len(), w, h, t.elapsed().as_secs_f64() * 1e3, if new_scene { " (waited)" } else { "" });
                 }
                 eng.drawn = drawn;
-                if new_scene {
-                    eng.slow = if t.elapsed() > SLOW { eng.slow + 1 } else { 0 };
-                    too_slow = eng.slow >= 2;
+                self.frames.set(if new_scene { gate::Kind::Other } else { gate::Kind::Moving });
+                // A slow new view on quiet CPUs: the CPU draws the same, to compare.
+                let took = t.elapsed();
+                if gate::ENABLED && new_scene && took > gate::WORTH_CHECKING && self.check.is_none() && self.references < gate::REFERENCES {
+                    let busy = self.clock.and_then(|(_, c)| Some(gate::Clock::now()?.since(&c).0)).unwrap_or(1.0);
+                    if gate::candidate(took, busy) {
+                        self.references += 1;
+                        self.check = Some((took, busy, reference(&f.rt.state, &sites, w, h)));
+                    } else if self.trace {
+                        eprintln!("trace: {:>7.1} ms gpu: a new view in {:.1} ms with the CPUs {:.0}% busy: not counted", crate::app::process_ms(), took.as_secs_f64() * 1e3, busy * 100.0);
+                    }
                 }
+            }
+            let mut too_slow = std::mem::take(&mut self.slow);
+            if let Some((took, busy, rx)) = &self.check
+                && let Ok(cpu) = rx.try_recv()
+            {
+                let v = match cpu {
+                    Some((cpu, others)) => {
+                        let v = gate::judge(*took, *busy, cpu, others);
+                        if self.trace {
+                            eprintln!(
+                                "trace: {:>7.1} ms gpu: a new view in {:.1} ms (CPUs {:.0}% busy), the CPU {:.1} ms (others {:.0}%): {v:?}",
+                                crate::app::process_ms(),
+                                took.as_secs_f64() * 1e3,
+                                busy * 100.0,
+                                cpu.as_secs_f64() * 1e3,
+                                others * 100.0
+                            );
+                        }
+                        v
+                    }
+                    None => gate::Verdict::Unsure("no CPU reference"),
+                };
+                too_slow = self.gate.record(&v, std::time::Instant::now());
+                self.check = None;
             }
             // Slower than CPU tiles here: every page goes to them for the session, and the
             // renderer's buffers back to the driver.
@@ -805,10 +926,7 @@ mod imp {
                 FAILED.store(true, Ordering::Relaxed);
                 self.eng = None;
                 if let (Some(id), Some(p)) = (adapter_id(f), slow_file()) {
-                    // As the pipeline cache: a folder of this user's own, a new 0600 file.
-                    if p.parent().is_some_and(|d| reader_core::private::dir(d).is_ok()) {
-                        let _ = reader_core::private::write(&p, id.as_bytes());
-                    }
+                    remember(&p, &gate::Memory::tripped(remembered(&p).as_ref(), &id, now_secs()));
                 }
                 if let Some(s) = &f.rt.state.gpu {
                     s.landed.store(true, Ordering::Release);
