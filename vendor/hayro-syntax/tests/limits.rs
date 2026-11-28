@@ -736,7 +736,6 @@ fn ccitt_indexed_past_the_limit_decodes_reduced() {
 
 // A JBIG2 page of 4200 x 4200 (the fax data above as its MMR region) is decoded at half the size.
 #[test]
-#[ignore = "fails on sec-engine 58095d4: refused (DecodeFailure::ImageDecode)"]
 fn jbig2_past_the_limit_decodes_reduced() {
     let mut data = vec![0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19];
     data.extend_from_slice(&4200_u32.to_be_bytes());

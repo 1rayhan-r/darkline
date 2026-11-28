@@ -26,8 +26,8 @@ pub(crate) fn decode(
         .transpose()
         .ok()?;
     let page = hayro_jbig2::Page::new_embedded(data, globals.as_ref(), &settings).ok()?;
-    // Patched: a page that would decode to more than the limit is refused before it's decoded
-    // (65535 x 65535 is 4.3 GB as bytes).
+    // Patched: a page that would decode to more than the limit (65535 x 65535 is 4.3 GB as bytes)
+    // is decoded smaller, not refused, as long as hayro-jbig2's own page, a bit a pixel, fits.
     let (width, height) = (page.width() as usize, page.height() as usize);
     let row_len = if image_params.is_indexed {
         width.div_ceil(8)
@@ -35,8 +35,12 @@ pub(crate) fn decode(
         width
     };
     let len = row_len.checked_mul(height)?;
-    if len > crate::max_decoded_len() {
-        return None;
+    let max = crate::max_decoded_len();
+    if len > max {
+        if width.div_ceil(8).checked_mul(height)? > max {
+            return None;
+        }
+        return reduced(&page, image_params.is_indexed, max);
     }
 
     // Whenever possible (if we don't have an indexed color space), we convert
@@ -120,4 +124,126 @@ pub(crate) fn decode(
             height: page.height(),
         }),
     })
+}
+
+/// Patched: `page` decoded `f` times smaller each way, for the smallest power of two `f` that
+/// fits in `max`: each pixel the share of its block that's white; an indexed image's, whose
+/// values are palette indices, its block's first pixel.
+fn reduced(
+    page: &hayro_jbig2::Page<'_>,
+    indexed: bool,
+    max: usize,
+) -> Option<FilterResult<'static>> {
+    let (columns, rows) = (page.width() as usize, page.height() as usize);
+    let mut f = 2_usize;
+    let (width, height, stride) = loop {
+        let (width, height) = (columns.div_ceil(f), rows.div_ceil(f));
+        let stride = if indexed { width.div_ceil(8) } else { width };
+        if stride.checked_mul(height)? <= max {
+            break (width, height, stride);
+        }
+        f = f.checked_mul(2)?;
+    };
+    let mut sink = Reducer {
+        f,
+        columns,
+        indexed,
+        width,
+        x: 0,
+        y: 0,
+        black: vec![0; if indexed { 0 } else { width }],
+        row: vec![0xFF; if indexed { stride } else { 0 }],
+        output: Vec::with_capacity(stride * height),
+    };
+    page.decode(&mut sink).ok()?;
+    if !sink.y.is_multiple_of(f) {
+        sink.flush(sink.y % f);
+    }
+    sink.output.resize(stride * height, 0xFF);
+
+    Some(FilterResult {
+        data: Cow::Owned(sink.output),
+        image_data: Some(ImageData {
+            alpha: None,
+            color_space: Some(ImageColorSpace::Gray),
+            bits_per_component: if indexed { 1 } else { 8 },
+            width: width as u32,
+            height: height as u32,
+        }),
+    })
+}
+
+/// The pixels of a JBIG2 page reduced `f` times each way (`reduced`).
+struct Reducer {
+    f: usize,
+    columns: usize,
+    indexed: bool,
+    width: usize,
+    x: usize,
+    y: usize,
+    /// Per output column, the black pixels of the rows of the band so far.
+    black: Vec<u64>,
+    /// An indexed image's sampled row, a bit a pixel (1 white).
+    row: Vec<u8>,
+    output: Vec<u8>,
+}
+
+impl Reducer {
+    fn pixels(&mut self, black: bool, count: usize) {
+        let end = (self.x + count).min(self.columns);
+        if black && self.x < end {
+            let f = self.f;
+            if self.indexed {
+                if self.y.is_multiple_of(f) {
+                    for j in self.x.div_ceil(f)..end.div_ceil(f) {
+                        self.row[j / 8] &= !(0x80 >> (j % 8));
+                    }
+                }
+            } else {
+                let mut x = self.x;
+                while x < end {
+                    let j = x / f;
+                    let next = ((j + 1) * f).min(end);
+                    self.black[j] += (next - x) as u64;
+                    x = next;
+                }
+            }
+        }
+        self.x += count;
+    }
+
+    /// The band so far as an output row.
+    fn flush(&mut self, band: usize) {
+        if self.indexed {
+            if let Some(last) = self.row.last_mut() {
+                *last &= 0xFF_u8 << ((8 - self.width % 8) % 8);
+            }
+            self.output.extend_from_slice(&self.row);
+            self.row.fill(0xFF);
+            return;
+        }
+        for (j, b) in self.black.iter_mut().enumerate() {
+            let n = ((((j + 1) * self.f).min(self.columns) - j * self.f) * band) as u64;
+            self.output.push((((n - *b) * 255 + n / 2) / n) as u8);
+            *b = 0;
+        }
+    }
+}
+
+impl hayro_jbig2::Decoder for Reducer {
+    fn push_pixel(&mut self, black: bool) {
+        self.pixels(black, 1);
+    }
+
+    fn push_pixel_chunk(&mut self, black: bool, chunk_count: u32) {
+        self.pixels(black, chunk_count as usize * 8);
+    }
+
+    fn next_line(&mut self) {
+        self.x = 0;
+        self.y += 1;
+        if self.y.is_multiple_of(self.f) {
+            self.flush(self.f);
+        }
+    }
 }
