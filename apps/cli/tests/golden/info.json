@@ -58,6 +58,7 @@
   ],
   "pdf_version": "1.7",
   "producer": null,
+  "repaired": false,
   "schema": "reader.info/1",
   "structure": {
     "annotation_types": {

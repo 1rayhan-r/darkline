@@ -106,6 +106,11 @@ pub struct Info {
     #[serde(flatten)]
     meta: Meta,
     outline: Vec<Outline>,
+    /// Whether reading the file needed repairs (it was damaged; the file is untouched). As far as
+    /// this run read it: `repair --check` reads every object.
+    repaired: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    repairs: Vec<reader_ops::edit::repair::Fix>,
     /// Structure: counts of fonts, images, annotations, form fields, attachments and layers; security; linearization.
     #[serde(skip_serializing_if = "Option::is_none")]
     structure: Option<Summary>,
@@ -148,6 +153,8 @@ fn one(a: &InfoArgs, g: &Global, input: &Input) -> Result<(), Fail> {
     .into_iter()
     .collect::<Result<Vec<_>, _>>()?;
     let m = doc.info();
+    // After the pages were read: repairs found reading them count too.
+    let repairs = doc.repairs();
     let info = Info {
         schema: schema("info"),
         file: input.name.clone(),
@@ -166,6 +173,8 @@ fn one(a: &InfoArgs, g: &Global, input: &Input) -> Result<(), Fail> {
             encrypted: m.encrypted,
         },
         outline: outline(&doc.outline()),
+        repaired: !repairs.is_empty(),
+        repairs: reader_ops::edit::repair::fixes(&repairs),
         structure: insp.map(|i| i.summary()),
         pages: rows,
     };
@@ -182,6 +191,9 @@ fn one(a: &InfoArgs, g: &Global, input: &Input) -> Result<(), Fail> {
     }
     if !info.outline.is_empty() {
         line(format!("outline:   {} top-level entries", info.outline.len()))?;
+    }
+    for f in &info.repairs {
+        line(format!("repaired:  {}", f.description))?;
     }
     if let Some(s) = &info.structure {
         line(format!("size:      {} bytes, {} objects{}{}", s.file_size, s.objects, if s.linearized { ", linearized" } else { "" }, if s.tagged { ", tagged" } else { "" }))?;

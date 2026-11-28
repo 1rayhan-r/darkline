@@ -106,6 +106,8 @@ pub enum Command {
     Optimize(cmd::edit::OptimizeArgs),
     /// Remove encryption (needs the password).
     Decrypt(cmd::edit::DecryptArgs),
+    /// What a damaged file needed repairing (rebuilt cross-reference table, wrong stream lengths, page tree, unreadable object streams) and a whole new file written from the repaired reading. `--check` only reports, and exits 1 when there was damage.
+    Repair(cmd::repair::RepairArgs),
     /// Encrypt with AES-256 (or AES-128), with a user and owner password and permissions.
     Encrypt(cmd::edit::EncryptArgs),
     /// Read or change document metadata (title, author, dates...).
@@ -166,6 +168,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Compress(a) => cmd::edit::compress(a, g),
         Command::Optimize(a) => cmd::edit::optimize(a, g),
         Command::Decrypt(a) => cmd::edit::decrypt(a, g),
+        Command::Repair(a) => cmd::repair::run(a, g),
         Command::Encrypt(a) => cmd::edit::encrypt(a, g),
         Command::Metadata(a) => cmd::edit::metadata(a, g),
         Command::Stamp(a) => cmd::stamp::stamp(a, g),

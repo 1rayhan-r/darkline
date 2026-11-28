@@ -8,6 +8,7 @@ pub mod ocr;
 pub mod outline;
 pub mod print;
 pub mod redact;
+pub mod repair;
 pub mod render;
 pub mod search;
 pub mod stamp;

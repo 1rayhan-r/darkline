@@ -77,6 +77,7 @@ target/release/derringer commands --json      # every command, flag and output s
 | `rotate FILE...` | `-d 90` (multiples of 90, negative is counter-clockwise), `--absolute`, `-p`. In place: everything else stays as it was. |
 | `crop FILE...` | Set the crop box: `--box x,y,w,h` (page space), `--margins t,r,b,l`, or `--auto` (content bounds found by rendering, `--padding`); `--reset` removes it (the whole media box shows again). Cropping hides; `redact` removes. |
 | `resize FILE...` | Put pages on other paper: `--size a4` (a3, a5, b5, letter, legal, tabloid) or `WxH` with a unit (`210x297mm`, `8.5x11in`, points without one); each page keeps its orientation. The content is scaled to fit, or kept at its size and centred with `--center`, by a `cm` around the page's content streams (never re-encoded); annotations move with it. `-p` picks pages. |
+| `repair FILE -o OUT` | Write a damaged file's repaired copy, as the viewer reads it: a full rewrite, checked to read without repairs and to hold every page (with the same content) and form field before it replaces anything (`--in-place` replaces FILE atomically, and writes nothing for a sound file). `--check` only reports and writes nothing; exit 1 when the file is damaged. The report (`reader.repair/1`): `damaged`, `repairs` (`kind`: `xref_rebuilt`, `truncated`, `stream_length`, `page_tree`, `object_stream`; `count`; `description`), `objects_recovered`, `objects_lost` (referred to but unreadable), `pages_claimed` (the page tree's /Count), `pages_found`, and `output` (`path`, `bytes`, `pages`). `info` gives `repaired` and the same `repairs` list. |
 | `compress FILE...` | Lossless: drop unreachable objects, merge identical streams and font dictionaries, recompress Flate streams at the best level, pack objects into object streams. `--images`: also downsample images drawn above `--max-dpi` (150) and re-encode as JPEG at `--quality` (75), each kept only if 10% smaller. Reports savings; writes the input unchanged if the result isn't smaller (`--force` keeps it). |
 | `optimize FILE...` | Lossless compression. `--linearize` is not supported (see decisions). |
 | `outline set FILE... --from TREE.json` | Replace the outline with a JSON tree (`reader.bookmarks/1`, as `outline get` prints it, or its `entries`; `-` reads stdin). An entry with `page` goes there, one with `uri` opens it, and one with the `id` `get` printed keeps that entry's own target (a named destination, an action) and colour and style while its page and top are unchanged. `[]` removes the outline. A new tree of objects, appended by an incremental save. |
@@ -197,7 +198,7 @@ different results, and `engine` in the output says which ran.
 | Exit | Codes |
 |---:|---|
 | 0 | success (also when stdout's reader goes away, as with `\| head`) |
-| 1 | `grep` found nothing; `diff` and `textdiff` found differences (their output is still printed) |
+| 1 | `grep` found nothing; `diff` and `textdiff` found differences (their output is still printed); `repair --check` found damage |
 | 2 | `invalid_argument`, `page_out_of_range`, `would_overwrite_input` (and usage errors) |
 | 3 | `io` |
 | 4 | `invalid_pdf` |
