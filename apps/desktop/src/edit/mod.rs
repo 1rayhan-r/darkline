@@ -25,6 +25,7 @@ use reader_ops::Bytes;
 use reader_ops::edit::{self, EditDoc, Op, Pick, SaveOptions, redact as engine};
 use rune::{El, FileDialogOptions, Tx, col, row};
 use rune_kit::{Kit, SegmentedControl};
+use rune_theme_opencode::icons as ic;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -170,12 +171,24 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
             _ => outline.is_some() as usize,
         };
         let labels: &[&str] = if comparing { &[t::pages(), t::outline(), t::changes()] } else { &[t::pages(), t::outline()] };
-        let pick = SegmentedControl::new(labels, Some(picked))
-            .width(Some(crate::chrome::SIDEBAR_W - 16.0))
-            .label(t::sidebar())
-            .shortcut(0, crate::shortcuts::label("pages"))
-            .shortcut(1, crate::shortcuts::label("outline"))
-            .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, [Panel::Pages, Panel::Outline, Panel::Changes][i.min(2)]));
+        let tabs = |labels: &[&str]| {
+            SegmentedControl::new(labels, Some(picked))
+                .width(Some(crate::chrome::SIDEBAR_W - 16.0))
+                .label(t::sidebar())
+                .shortcut(0, crate::shortcuts::label("pages"))
+                .shortcut(1, crate::shortcuts::label("outline"))
+                .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, [Panel::Pages, Panel::Outline, Panel::Changes][i.min(2)]))
+        };
+        // Words, each tab as wide as its own needs, where they all read whole; where they
+        // wouldn't (three tabs in German), icons for all, each named in its tooltip and to
+        // assistive technology.
+        let mut pick = tabs(labels);
+        if !pick.labels_fit(k) {
+            pick = tabs(&["", "", ""][..labels.len()]);
+            for (i, (label, glyph)) in labels.iter().zip([&ic::FILE_DOCUMENT, &ic::BULLET_LIST, &ic::REVIEW]).enumerate() {
+                pick = pick.icon(i, glyph).help(i, *label);
+            }
+        }
         side = side.child(row().key("sidebar-switch").w_full().h(40.0).px(8.0).center_y().child(pick.build(k)));
     }
     match outline {

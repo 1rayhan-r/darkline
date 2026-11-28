@@ -241,6 +241,25 @@ fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
     r
 }
 
+/// The note at the end of the crop row's tools, on up to two lines. It says what Crop's tooltip
+/// says, so where it hasn't room for its words (a long translation, a narrow window) it goes
+/// rather than show a stub: too narrow, it wraps onto a second line, under a zero-width first
+/// item and out of its clipped row. An error always shows, cut short if need be.
+fn hint(note: String, error: bool, k: &Kit) -> El {
+    let h = crate::chrome::ROW_H - 1.0;
+    let words = text(note.clone()).font(k.ty.small).color(if error { k.c.text_base } else { k.c.text_muted }).max_lines(2).help_when_truncated(note.clone()).px(6.0).shrink().key("crop-note");
+    let full = rune::text::measure(&note, &[], k.ty.small, None).0;
+    let least = if error { 0.0 } else { (full / 2.0 + 24.0).min(full) + 12.0 };
+    row()
+        .flex_wrap()
+        .grow(1.0)
+        .min_w(0.0)
+        .h(h)
+        .clip_soft(0.0)
+        .child(el().h(h))
+        .child(row().h(h).grow(1.0).min_w(least).center_y().child(words))
+}
+
 /// The mode's row under the toolbar.
 pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let cr = &s.edit.cr;
@@ -260,7 +279,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .child(small(t::crop_fit_to_content(), "crop-auto", fit_box))
         .child(small(t::crop_reset(), "crop-reset", reset))
         .child(small(t::page_size(), "crop-size", show_size))
-        .child(text(note).font(k.ty.small).color(if cr.error.is_some() { k.c.text_base } else { k.c.text_muted }).truncate().px(6.0).shrink().key("crop-note"));
+        .child(hint(note, cr.error.is_some(), k));
     let right = row()
         .gap(4.0)
         .center_y()
@@ -554,7 +573,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .padding(16.0)
         .gap(8.0)
         .center_y()
-        .child(text(note).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0).key("size-note"))
+        .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap().grow(1.0).min_w(0.0).key("size-note"))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
         .child(Button::new(t::page_size_change()).disabled(paper(s).is_err() || pages(s).is_err()).on_press(resize).build(k).key("size-ok"));
     Dialog::new("page-size", t::page_size_title()).close_label(t::close())
