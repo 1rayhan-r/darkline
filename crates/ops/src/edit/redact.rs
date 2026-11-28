@@ -254,7 +254,150 @@ fn affine_of(ops: &[Obj]) -> Option<Affine> {
 }
 
 /// New operations and the form copies to register in the stream's resources (name, object).
-type Rewritten = (Vec<Operation>, Vec<(Vec<u8>, Ref)>);
+type Rewritten = (Vec<Operation>, Vec<Added>);
+
+/// A resource the rewritten content draws that its resources don't have yet: category, name, object.
+type Added = (&'static [u8], Vec<u8>, Ref);
+
+/// A resource entry the content no longer names: category, name, value.
+type Dropped = (&'static [u8], Vec<u8>, Obj);
+
+/// Resource categories whose entries hold what's drawn: kept only while the content still names
+/// them, so an original a redaction replaced (a form, a pattern, a soft mask) doesn't stay behind.
+const PRUNED: [&[u8]; 6] = [b"XObject", b"Font", b"ExtGState", b"Pattern", b"Shading", b"Properties"];
+
+/// The resource names `ops` uses, by category.
+fn names_used(ops: &[Operation]) -> HashMap<&'static [u8], std::collections::HashSet<Vec<u8>>> {
+    let mut used: HashMap<&'static [u8], std::collections::HashSet<Vec<u8>>> = HashMap::new();
+    let mut add = |cat: &'static [u8], o: Option<&Obj>| {
+        if let Some(n) = o.and_then(|x| x.as_name()) {
+            used.entry(cat).or_default().insert(n.to_vec());
+        }
+    };
+    for op in ops {
+        let o = &op.operands;
+        match op.operator.as_str() {
+            "Tf" => add(b"Font", o.first()),
+            "Do" => add(b"XObject", o.first()),
+            "gs" => add(b"ExtGState", o.first()),
+            "sh" => add(b"Shading", o.first()),
+            "scn" | "SCN" => add(b"Pattern", o.last()),
+            "BDC" | "DP" => add(b"Properties", o.get(1)),
+            _ => {}
+        }
+    }
+    used
+}
+
+/// `res` (resolved) for content `ops`, with `added` in and, in the pruned categories, only what
+/// `ops` names. Also what was dropped: category, name, value.
+fn prune_resources(d: &EditDoc, res: &Dict, ops: &[Operation], added: &[Added]) -> (Dict, Vec<Dropped>) {
+    let used = names_used(ops);
+    let mut out = res.clone();
+    let mut gone = Vec::new();
+    for cat in PRUNED {
+        let mut cd = d.dget(res, cat).and_then(|c| c.as_dict().cloned()).unwrap_or_default();
+        for (c, n, r) in added.iter().filter(|(c, ..)| *c == cat) {
+            let _ = c;
+            cd.set(n.clone(), Obj::Ref(*r));
+        }
+        let keep = used.get(cat);
+        let (kept, dropped): (Vec<_>, Vec<_>) = cd.0.into_iter().partition(|(k, _)| keep.is_some_and(|u| u.contains(k)));
+        gone.extend(dropped.into_iter().map(|(k, v)| (cat, k, v)));
+        if kept.is_empty() {
+            out.remove(cat);
+        } else {
+            out.set(cat, Obj::Dict(Dict(kept)));
+        }
+    }
+    (out, gone)
+}
+
+/// Resource names page `page` no longer uses (`gone`): taken out of every resources dictionary in
+/// the page tree that maps them to the same thing, unless another page's content still names one,
+/// so what they held leaves the file. `contents` keeps the pages' content read so far.
+fn retire(d: &mut EditDoc, page: Ref, gone: &[Dropped], contents: &mut HashMap<Ref, Vec<u8>>) {
+    if gone.is_empty() {
+        return;
+    }
+    let pages: Vec<Ref> = (0..d.picks().len()).filter_map(|i| d.page(i).ok()).filter(|q| *q != page).collect();
+    let entry = |d: &EditDoc, res: Option<Obj>, cat: &[u8], name: &[u8]| -> Option<Obj> {
+        let res = d.resolve(&res?);
+        let cd = d.resolve(res.as_dict()?.get(cat)?);
+        cd.as_dict()?.get(name).cloned()
+    };
+    for (cat, name, val) in gone {
+        let used = pages.iter().any(|q| {
+            if entry(d, d.inherited(*q, b"Resources"), cat, name).as_ref() != Some(val) {
+                return false;
+            }
+            let c = contents.entry(*q).or_insert_with(|| page_content(d, *q));
+            names_in(c, name)
+        });
+        if used {
+            continue;
+        }
+        // Every resources dictionary in the tree: the nodes' and the pages', direct or not.
+        let Some(root) = d.catalog().and_then(|c| c.get(b"Pages").and_then(|p| p.as_ref())) else { continue };
+        let mut stack = vec![root];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(n) = stack.pop() {
+            if !seen.insert(n) || seen.len() > 1_000_000 {
+                continue;
+            }
+            let Some(mut nd) = d.get_dict(n) else { continue };
+            if let Some(Obj::Array(kids)) = nd.get(b"Kids").map(|k| d.resolve(k)) {
+                stack.extend(kids.iter().filter_map(|k| k.as_ref()));
+            }
+            let Some(res_obj) = nd.get(b"Resources").cloned() else { continue };
+            let mut res = d.resolve(&res_obj).as_dict().cloned().unwrap_or_default();
+            let Some(cat_obj) = res.get(cat).cloned() else { continue };
+            let mut cd = d.resolve(&cat_obj).as_dict().cloned().unwrap_or_default();
+            if cd.get(name) != Some(val) {
+                continue;
+            }
+            cd.remove(name);
+            match cat_obj {
+                Obj::Ref(r) => d.set(r, Obj::Dict(cd)),
+                _ => {
+                    res.set(*cat, Obj::Dict(cd));
+                    match res_obj {
+                        Obj::Ref(r) => d.set(r, Obj::Dict(res)),
+                        _ => {
+                            nd.set("Resources", Obj::Dict(res));
+                            d.set(n, Obj::Dict(nd));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A page's content, its streams decoded and joined.
+fn page_content(d: &EditDoc, page: Ref) -> Vec<u8> {
+    let parts: Vec<Obj> = match d.get_dict(page).and_then(|p| p.get(b"Contents").map(|c| d.resolve(c))) {
+        Some(Obj::Array(a)) => a,
+        Some(s @ Obj::Stream(_)) => vec![s],
+        _ => vec![],
+    };
+    let mut out = Vec::new();
+    for p in parts {
+        if let Obj::Stream(s) = d.resolve(&p) {
+            out.extend(d.stream_decoded(&s).unwrap_or_default());
+            out.push(b'\n');
+        }
+    }
+    out
+}
+
+/// Whether content bytes `c` name `/name` (as a whole name).
+fn names_in(c: &[u8], name: &[u8]) -> bool {
+    let delim = |b: u8| b.is_ascii_whitespace() || b"/[]()<>{}%".contains(&b);
+    let mut pat = vec![b'/'];
+    pat.extend_from_slice(name);
+    c.windows(pat.len()).enumerate().any(|(i, w)| w == pat.as_slice() && c.get(i + pat.len()).is_none_or(|b| delim(*b)))
+}
 
 /// Rewrite one content stream. Returns the new operations and form copies to register in its
 /// resources (name, object), or None when nothing changed.
@@ -267,7 +410,7 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
     let mut out = Vec::with_capacity(ops.len());
     let mut changed = false;
-    let mut forms: Vec<(Vec<u8>, Ref)> = Vec::new();
+    let mut forms: Vec<Added> = Vec::new();
     let mut path = super::redact_paths::PathBuild::default();
     // Open marked-content spans: where their BDC is in `out` (when it has a dictionary), its MCID,
     // and whether something in the span went.
@@ -507,26 +650,21 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                     if bbox_hits(cx.rects, ctm, bbox)
                         && let Some(content) = d.stream_decoded(&s)
                     {
-                        let mut fres = d.dget(&s.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_else(|| res.clone());
+                        let fres = d.dget(&s.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_else(|| res.clone());
                         cx.depth += 1;
                         let r = rewrite(d, parse(&content), &fres, ctm, cx);
                         cx.depth -= 1;
                         if let Some((new_ops, sub)) = r {
-                            // A private copy: the form may be drawn elsewhere too.
-                            if !sub.is_empty() {
-                                let mut xo = d.dget(&fres, b"XObject").and_then(|x| x.as_dict().cloned()).unwrap_or_default();
-                                for (k, v) in sub {
-                                    xo.set(k, v);
-                                }
-                                fres.set("XObject", Obj::Dict(xo));
-                            }
+                            // A private copy (the form may be drawn elsewhere too), its resources
+                            // only what it still draws: the originals it no longer names go.
+                            let fres = prune_resources(d, &fres, &new_ops, &sub).0;
                             let mut nd = s.dict.clone();
                             nd.remove(b"DecodeParms");
                             nd.set("Filter", Obj::name(b"FlateDecode"));
                             nd.set("Resources", Obj::Dict(fres));
                             let id = d.add(Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&new_ops), 6)) })));
                             let new_name = format!("RdrX{}", id.num).into_bytes();
-                            forms.push((new_name.clone(), id));
+                            forms.push((b"XObject", new_name.clone(), id));
                             cx.report.forms_rewritten += 1;
                             changed = true;
                             mark(&mut spans);
@@ -611,6 +749,7 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
     // lost something (its structure elements' alternate text goes).
     let mut gone: std::collections::HashSet<Ref> = std::collections::HashSet::new();
     let mut lost: HashMap<Ref, Vec<i64>> = HashMap::new();
+    let mut contents: HashMap<Ref, Vec<u8>> = HashMap::new();
     for (p, rects) in areas {
         if rects.is_empty() {
             continue;
@@ -636,32 +775,15 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
         let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new() };
         let rewritten = rewrite(d, parse(&content), &res, Affine::IDENTITY, &mut cx);
         lost.insert(pid, std::mem::take(&mut cx.mcids));
-        if let Some((ops, forms)) = rewritten {
+        if let Some((ops, added)) = rewritten {
             let cid = new_stream(d, &encode(&ops));
             pd.set("Contents", cid);
-            for (name, id) in forms {
-                let n = super::stamp::add_resource(d, pid, &mut pd, b"XObject", &String::from_utf8_lossy(&name), id);
-                // add_resource appends a counter to keep names unique: point the operator at it.
-                if n.as_bytes() != name.as_slice() {
-                    let ops2: Vec<Operation> = parse(&d.stream_decoded(&match d.get(cid) {
-                        Some(Obj::Stream(s)) => *s,
-                        _ => continue,
-                    }).unwrap_or_default())
-                    .into_iter()
-                    .map(|mut o| {
-                        if o.operator == "Do" && o.operands.first().and_then(|x| x.as_name()) == Some(name.as_slice()) {
-                            o.operands = vec![Obj::Name(n.as_bytes().to_vec())];
-                        }
-                        o
-                    })
-                    .collect();
-                    let data = crate::pdf::write::deflate(&encode(&ops2), 6);
-                    if let Some(Obj::Stream(mut s)) = d.get(cid) {
-                        s.data = Data::Bytes(data);
-                        d.set(cid, Obj::Stream(s));
-                    }
-                }
-            }
+            // The page's own resources: what its new content draws (the copies made for it in), and
+            // nothing it no longer names; those leave shared dictionaries too when no page uses them.
+            let (own, gone) = prune_resources(d, &res, &ops, &added);
+            pd.set("Resources", Obj::Dict(own));
+            d.set(pid, Obj::Dict(pd.clone()));
+            retire(d, pid, &gone, &mut contents);
         }
         // Annotations touching an area go.
         if let Some(Obj::Array(list)) = pd.get(b"Annots").map(|a| d.resolve(a)) {
