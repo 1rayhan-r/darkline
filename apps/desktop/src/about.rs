@@ -6,7 +6,7 @@
 use crate::app::App;
 use crate::brand;
 use reader_i18n::t;
-use rune::{Beat, Color, Cursor, Easing, El, Image, ImageCache, ScrollSpec, Sequence, SurfaceFit, TextStyle, Transition, Tx, col, el, row, text};
+use rune::{Beat, Color, Cursor, Easing, El, Icon, ScrollSpec, Sequence, TextStyle, Transition, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use rune_theme_opencode::icons as ic;
 use std::sync::{Mutex, OnceLock};
@@ -17,15 +17,13 @@ pub struct About {
     /// Acknowledgements, in place of the card's front.
     credits: bool,
     copied: bool,
-    /// The maker's wordmark, decoded off the main thread the first time About opens.
-    art: Option<(ImageCache, Image)>,
     /// Counts the openings: the card's key, so the icon's pixels pop in each time.
     shown: u32,
 }
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Anomaly's wordmark (its press kit's, white), drawn tinted with the text colour.
-const WORDMARK: &[u8] = include_bytes!("../assets/about/anomaly-wordmark.svg");
+/// Anomaly's wordmark (its press kit's), drawn as vector paths in the text colour.
+const WORDMARK: &str = include_str!("../assets/about/anomaly-wordmark.svg");
 /// build.rs: name, version and licence of every third-party crate in this build, a crate a line.
 const CRATES: &str = include_str!(concat!(env!("OUT_DIR"), "/acknowledgements.tsv"));
 /// The app icon's own 32 px drawing: its pixels are the derringer's.
@@ -34,17 +32,11 @@ const SIZE: (f32, f32) = (360.0, 480.0);
 
 pub fn open(s: &mut App, tx: &mut Tx) {
     tx.animated();
-    let waker = s.waker.clone().unwrap_or_else(|| std::sync::Arc::new(|| {}));
     let a = &mut s.about;
     a.open = true;
     a.credits = false;
     a.copied = false;
     a.shown += 1;
-    if a.art.is_none() {
-        let cache = ImageCache::new(waker);
-        let wordmark = cache.svg(WORDMARK, 160.0, tx.scale());
-        a.art = Some((cache, wordmark));
-    }
 }
 
 pub fn close(s: &mut App) {
@@ -120,15 +112,28 @@ fn derringer(size: f32) -> El {
     tile
 }
 
-/// The maker's wordmark, tinted `color`, fitted to `w` × `h`; it links to the maker.
-fn maker(s: &App, w: f32, h: f32, color: Color) -> El {
-    let mut e = el().key("maker").size(w, h).role("link").label(brand::MAKER).cursor(Cursor::Pointer).focusable(true).on_press_tx(|_: &mut App, tx: &mut Tx| {
-        let _ = tx.open_url(brand::MAKER_URL);
-    });
-    if let Some((_, wordmark)) = &s.about.art {
-        e = e.pixels_fit(wordmark.pixels(), SurfaceFit::Fit).pixels_tint(color);
-    }
-    e
+/// The wordmark as an icon: its paths in the current colour, on a square view as wide as the art,
+/// which fills its top (1639 × 719), so an icon `w` wide draws it `w` × 0.439 at its top.
+fn wordmark() -> &'static Icon {
+    static ICON: OnceLock<Icon> = OnceLock::new();
+    ICON.get_or_init(|| {
+        let inner = WORDMARK.split_once('>').map_or("", |(_, rest)| rest).rsplit_once("</svg>").map_or("", |(body, _)| body);
+        Icon { name: "anomaly-wordmark", view: 1639.0, body: Box::leak(inner.replace("fill=\"white\"", "fill=\"currentColor\"").into_boxed_str()) }
+    })
+}
+
+/// The maker's wordmark, `w` wide, in `color`; it links to the maker.
+fn maker(w: f32, color: Color) -> El {
+    el().key("maker")
+        .size(w, (w * 719.0 / 1639.0).ceil())
+        .role("link")
+        .label(brand::MAKER)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .on_press_tx(|_: &mut App, tx: &mut Tx| {
+            let _ = tx.open_url(brand::MAKER_URL);
+        })
+        .child(rune::icon(wordmark(), w).color(color).absolute(0.0, 0.0).a11y_hidden())
 }
 
 fn display(k: &Kit, size: f32) -> TextStyle {
@@ -225,7 +230,7 @@ fn front(s: &App, k: &Kit) -> El {
         .children((!CRATES.is_empty()).then(|| built_on(k).mb(14.0)))
         .child(links(k))
         .child(el().w_full().h(1.0).fill(c.border_muted).mt(20.0))
-        .child(row().h(64.0).gap(10.0).center_y().child(text(t::about_by()).font(k.ty.small).color(c.text_faint)).child(maker(s, 104.0, 46.0, c.text_strong)))
+        .child(row().h(64.0).gap(10.0).center_y().child(text(t::about_by()).font(k.ty.small).color(c.text_faint)).child(maker(104.0, c.text_strong)))
 }
 
 /// The licence and the crates it's built with, all of them listed.
