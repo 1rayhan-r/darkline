@@ -24,6 +24,7 @@ hayro-syntax = { path = "../vendor/hayro-syntax" }
 hayro-interpret = { path = "../vendor/hayro-interpret" }
 hayro-jpeg2000 = { path = "../vendor/hayro-jpeg2000" }
 hayro-font = { path = "../vendor/hayro-font" }
+hayro-jbig2 = { path = "../vendor/hayro-jbig2" }
 
 [[bin]]
 name = "open_parse"
