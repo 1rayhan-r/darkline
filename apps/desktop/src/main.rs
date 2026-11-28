@@ -14,6 +14,7 @@ mod chrome;
 mod edit;
 mod frames;
 mod gpu;
+mod i18n;
 mod keys;
 mod launch;
 mod layout;
@@ -96,7 +97,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     recovery::dialog(s, k, &mut layer);
     recovery::failed_dialog(s, k, &mut layer);
     launch::mark("app.view.built");
-    rune_kit::root(root, layer)
+    // The window lays out in the interface's language's direction (the pages keep the PDF's).
+    rune_kit::root(root, layer).dir(i18n::direction())
 }
 
 fn main() {
@@ -105,6 +107,8 @@ fn main() {
     // First, so a panic anywhere after it is in the log (docs/logging.md).
     logs::init();
     launch::mark("logs.started");
+    i18n::init();
+    launch::mark("i18n.started");
     // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
     // (scripts/linux-desktop-entry.sh names both after it).
     rune::set_app_id(brand::BUNDLE_ID);

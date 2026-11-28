@@ -1,0 +1,110 @@
+Conventions	Menu labels use sentence case (initial capital only; proper nouns/feature names excepted); commands use the imperative/base form (Buka, Simpan), not an infinitive; ellipsis is the single character … with no space before it; quotation marks are curly “…” (UI strings avoid quotes unless needed); address is formal/impersonal, with Anda only when a pronoun is unavoidable.		—
+English	Apple	Microsoft (if different)	Note
+Open…	Buka…		—
+Close Tab	Tutup Tab		—
+Save	Simpan		—
+Save As…	Simpan Sebagai…		—
+Print…	Cetak…		—
+Settings…	Pengaturan…		macOS Ventura+; older macOS uses Preferensi…
+Undo	Urungkan		—
+Redo	Ulangi		—
+Cut	Potong		—
+Copy	Salin		—
+Paste	Tempel		—
+Select All	Pilih Semua		—
+Find…	Cari…	Temukan…	Microsoft Office/Edge; Explorer search may use Cari
+Find Next	Cari Berikutnya	Temukan Berikutnya	—
+Find Previous	Cari Sebelumnya	Temukan Sebelumnya	—
+Zoom In	Perbesar		—
+Zoom Out	Perkecil		Same form as Minimize; context distinguishes
+Fit Width	Sesuaikan Lebar	Sesuaikan dengan Lebar	Microsoft uses prepositional phrase
+Fit Page	Sesuaikan Halaman	Sesuaikan dengan Halaman	—
+Single Page	Halaman Tunggal	Satu Halaman	—
+Two Pages	Dua Halaman		—
+Page Grid	Kisi Halaman		—
+Go to Page…	Pergi ke Halaman…	Buka Halaman…	Windows PDF readers often use Buka
+Back	Kembali		—
+Forward	Maju		—
+Sidebar	Bilah Samping		—
+Thumbnails	Miniatur		—
+Pages	Halaman		—
+Outline	Kerangka		—
+Bookmark	Penanda	Bookmark	Microsoft often retains English in PDF/Office
+Add Bookmark	Tambahkan Penanda	Tambahkan Bookmark	—
+Table of Contents	Daftar Isi		—
+Markup	Markup		Feature name retained
+Annotation	Anotasi		—
+Highlight	Sorot		—
+Underline	Garis Bawah		—
+Strike-through	Coret		—
+Note	Catatan		—
+Ink	Tinta		—
+Rectangle	Persegi Panjang		—
+Arrow	Panah		—
+Redact	Redaksi		Noun/verb same in Indonesian; context
+Redaction	Redaksi		—
+Crop	Pangkas		—
+Rotate Left	Putar Kiri		—
+Rotate Right	Putar Kanan		—
+Insert Blank Page	Sisipkan Halaman Kosong		—
+Insert from File…	Sisipkan dari File…		—
+Extract Pages…	Ekstrak Halaman…		—
+Delete Pages	Hapus Halaman		—
+Duplicate	Duplikat		—
+Page Size	Ukuran Halaman		—
+Letter (paper)	Letter		Paper-size name retained
+Legal (paper)	Legal		Paper-size name retained
+Sign	Tanda Tangan		Verb/noun same
+Signature	Tanda Tangan		—
+Stamp	Stempel		—
+Watermark	Tanda Air		—
+Bates numbering	Penomoran Bates		—
+Number Pages	Nomor Halaman		As a command, Beri Nomor Halaman is possible
+Reduce File Size	Perkecil Ukuran File		—
+Encrypt	Enkripsi		—
+Password	Kata Sandi		—
+Properties	Properti		—
+Title	Judul		—
+Author	Penulis		—
+Subject	Subjek		—
+Keywords	Kata Kunci		—
+Producer	Produser		—
+Created	Dibuat		—
+Modified	Dimodifikasi		—
+Tab	Tab		—
+Toolbar	Bilah Alat		—
+Customize Toolbar…	Sesuaikan Bilah Alat…		—
+Show in Finder	Tampilkan di Finder	Tampilkan di Explorer	Windows equivalent; Finder is macOS-only
+Show in Explorer	Tampilkan di Finder	Tampilkan di Explorer	Platform-specific equivalent
+Recent	Terbaru		—
+Edited	Diedit		—
+Untitled	Tanpa Judul		—
+Minimize	Perkecil		Same as Zoom Out; window context
+Zoom (window)	Zoom	Perbesar	Window action; not view zoom
+Bring All to Front	Bawa Semua ke Depan		—
+Services	Layanan		—
+Hide Others	Sembunyikan Lainnya		—
+Show All	Tampilkan Semua		—
+Quit	Keluar		—
+About	Tentang		—
+Start Dictation…	Mulai Dikte…		—
+Emoji & Symbols	Emoji & Simbol		—
+Learn Spelling	Pelajari Ejaan		—
+Open Link	Buka Tautan		—
+Copy Link	Salin Tautan		—
+Cancel	Batal		—
+Done	Selesai		—
+Apply	Terapkan		—
+OK	OK		—
+Don't Save	Jangan Simpan		—
+Restore	Pulihkan		—
+Discard	Buang		—
+Debug logs	Log Debug	Log debug	Casing differs; debug often retained
+Log file	File Log	File log	Casing differs; Microsoft may use Berkas log
+Language	Bahasa		—
+System Default	Default Sistem	Bawaan Sistem	—
+Preview (noun)	Pratinjau		—
+Comments and Markups	Komentar dan Markup		—
+Print as Image	Cetak sebagai Gambar		—
+Ctrl key	Tombol Control	Tombol Ctrl	macOS labels the key Control; Windows Ctrl
+Alt key	Tombol Option	Tombol Alt	macOS Option key; Windows Alt

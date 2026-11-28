@@ -98,7 +98,7 @@ impl PrintPath for Panel {
     fn print(&self, job: Job, window: Option<&rune::WindowHandle>, events: Events) {
         let (title, path) = (job.title.clone(), job.path.clone());
         if let Err(e) = run(job, window, &events) {
-            events.send(Event::Failed(Failure::new(format!("Can't print {title}"), e, &path)));
+            events.send(Event::Failed(Failure::new(reader_i18n::t::cant_print(&title), e, &path)));
         }
     }
 }
@@ -483,7 +483,7 @@ impl PrintView {
             let r = submit(plan, &doc, to_file, printer, s2, f2);
             match r {
                 Ok((pages, bytes)) => super::trace(&format!("print handed off: {pages} pages, {bytes} bytes in {:.1} ms", t.elapsed().as_secs_f64() * 1000.0)),
-                Err(e) => events.send(Event::Failed(Failure::new(format!("Can't print {title}"), e, &path))),
+                Err(e) => events.send(Event::Failed(Failure::new(reader_i18n::t::cant_print(&title), e, &path))),
             }
         });
     }
@@ -600,10 +600,10 @@ define_class!(
             let item = |name: &str, on: bool| {
                 // SAFETY: the keys are AppKit's statics.
                 let keys: [&NSString; 2] = unsafe { [NSPrintPanelAccessorySummaryItemNameKey, NSPrintPanelAccessorySummaryItemDescriptionKey] };
-                let values = [NSString::from_str(name), NSString::from_str(if on { "On" } else { "Off" })];
+                let values = [NSString::from_str(name), NSString::from_str(if on { reader_i18n::t::print_on() } else { reader_i18n::t::print_off() })];
                 NSDictionary::from_retained_objects(&keys, &values)
             };
-            NSArray::from_retained_slice(&[item("Comments and Markups", st.markups), item("Print as Image", st.as_image || st.job.permission == PrintPermission::LowQuality)])
+            NSArray::from_retained_slice(&[item(reader_i18n::t::print_markups(), st.markups), item(reader_i18n::t::print_as_image(), st.as_image || st.job.permission == PrintPermission::LowQuality)])
         }
 
         #[unsafe(method_id(keyPathsForValuesAffectingPreview))]
@@ -662,8 +662,8 @@ impl Options {
             b.setState(if on { NSControlStateValueOn } else { NSControlStateValueOff });
             b
         };
-        let markups = check("Comments and Markups", st.markups);
-        let image = check("Print as Image", st.as_image);
+        let markups = check(reader_i18n::t::print_markups(), st.markups);
+        let image = check(reader_i18n::t::print_as_image(), st.as_image);
         if st.job.permission == PrintPermission::LowQuality {
             // The document allows only low-quality printing: always images (core writes them).
             image.setState(NSControlStateValueOn);

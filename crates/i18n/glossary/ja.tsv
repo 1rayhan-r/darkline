@@ -1,0 +1,110 @@
+Conventions: menu commands are plain non-past verb or noun forms (開く, 保存, 取り消す), never imperative, and no 〜してください in menu items; a trailing ellipsis is U+2026 … set immediately after the word with no space (開く…, 別名で保存…) and marks an item that opens a dialog or needs further input; Japanese has no case distinction, so English title-case rules do not apply, but Latin tokens keep their original casing (PDF, OK, Finder) and Apple attaches them to Japanese with no space (Finderに表示) whereas older Microsoft strings insert a half-width space (ページ サイズ, ログ ファイル); UI names inside prose take full-width corner brackets 「」 with 『』 for nesting, never "" or ''; address is neutral-polite — plain form in menu items, labels and field names, です・ます in sentences and dialogs, no honorifics, no first-person pronouns.
+English	Apple	Microsoft (if different)	Note
+Open…	開く…		File > 開く…; ellipsis because a file dialog follows
+Close Tab	タブを閉じる		Same on both; ⌘W / Ctrl+W
+Save	保存		
+Save As…	別名で保存…	名前を付けて保存…	Apple 別名で保存 (also 複製を保存… for Duplicate); Microsoft 名前を付けて保存
+Print…	プリント…	印刷…	Apple uses プリント as verb and noun; Microsoft 印刷
+Settings…	設定…		Ventura+ 設定…; older macOS 環境設定…; Office-style Windows apps may use オプション…
+Undo	取り消す	元に戻す	
+Redo	やり直す	やり直し	Apple verb form, Microsoft noun form
+Cut	カット	切り取り	Apple katakana loanword, Microsoft native verb
+Copy	コピー		
+Paste	ペースト	貼り付け	Apple ペースト (not 貼り付け)
+Select All	すべてを選択	すべて選択	Microsoft drops the を
+Find…	検索…		Edit > 検索 > 検索… in Preview
+Find Next	次を検索		
+Find Previous	前を検索		
+Zoom In	拡大		
+Zoom Out	縮小		
+Fit Width	幅に合わせる		Edge PDF uses 幅に合わせる; Preview has no exact item (closest 自動サイズ変更)
+Fit Page	ページに合わせる		Edge PDF uses ページに合わせる; Preview's Zoom to Fit is ウインドウに合わせる
+Single Page	単一ページ		Preview defaults to 連続ページ rather than this mode
+Two Pages	見開きページ		Preview View menu 見開きページ
+Page Grid	ページグリッド		No first-party Apple/Microsoft term; Acrobat/Edge style
+Go to Page…	ページへ移動…		Preview Go menu; Acrobat also ページへ移動
+Back	戻る		
+Forward	進む		
+Sidebar	サイドバー		
+Thumbnails	サムネール	サムネイル	Key difference: Apple サムネール, Microsoft サムネイル
+Pages	ページ		Pane label; Japanese does not mark plural
+Outline	アウトライン		
+Bookmark	ブックマーク		
+Add Bookmark	ブックマークを追加		
+Table of Contents	目次		
+Markup	マークアップ		Apple's markup tool set (iOS/macOS マークアップ)
+Annotation	注釈		Acrobat also 注釈
+Highlight	ハイライト	強調表示	Edge PDF uses ハイライト; Office uses 強調表示/蛍光ペン
+Underline	下線		
+Strike-through	取り消し線		
+Note	ノート	メモ	Preview annotation is ノート; Edge PDF メモ; Office コメント
+Ink	インク		No Apple first-party string; Markup exposes pens/スケッチ
+Rectangle	四角形		Markup 図形 > 四角形
+Arrow	矢印		
+Redact	墨消し		Legal-industry standard (Acrobat 墨消し); Preview has no redaction tool
+Redaction	墨消し		
+Crop	切り抜き	トリミング	Preview ツール > 切り抜き; Office トリミング; Acrobat 切り抜き
+Rotate Left	左に回転	左へ回転	Edge PDF 左に回転; Word 左へ90度回転
+Rotate Right	右に回転	右へ回転	Edge PDF 右に回転; Word 右へ90度回転
+Insert Blank Page	白紙ページを挿入		Edge PDF 白紙ページを挿入; Pages uses 白紙ページを追加
+Insert from File…	ファイルから挿入…		
+Extract Pages…	ページを抽出…	ページの抽出…	Microsoft prefers noun form ページの抽出
+Delete Pages	ページを削除		
+Duplicate	複製		
+Page Size	ページサイズ	ページ サイズ	Apple 用紙サイズ = Paper Size; older Microsoft style inserts a space
+Letter (paper)	レター		Japanese-locale default is A4; Apple print dialog may show US Letter
+Legal (paper)	リーガル		
+Sign	署名		macOS/iOS マークアップ 署名
+Signature	署名		
+Stamp	スタンプ		
+Watermark	ウォーターマーク	透かし	Microsoft Office 透かし; Acrobat ウォーターマーク
+Bates numbering	ベイツ番号		No Apple/Microsoft first-party term; Acrobat ベイツ番号付け
+Number Pages	ページ番号を付ける		
+Reduce File Size	ファイルサイズを小さくする	ファイルサイズの縮小	Apple Quartz filter name; Microsoft noun form
+Encrypt	暗号化		
+Password	パスワード		
+Properties	プロパティ		Preview shows metadata in the インスペクタ (Inspector) panel
+Title	タイトル		
+Author	作成者		Acrobat 作成者
+Subject	件名		Low confidence; Acrobat uses サブジェクト, Preview may label it 内容
+Keywords	キーワード		
+Producer	プロデューサー		PDF metadata field; Acrobat プロデューサー
+Created	作成日		Explorer shows 作成日時
+Modified	変更日	更新日	Explorer shows 更新日時
+Tab	タブ		
+Toolbar	ツールバー	ツール バー	Modern Microsoft strings often drop the space
+Customize Toolbar…	ツールバーをカスタマイズ…	ツールバーのカスタマイズ…	Microsoft noun form and optional ellipsis
+Show in Finder	Finderに表示		No Windows equivalent; Apple attaches Finder with no space
+Show in Explorer		—	エクスプローラーで表示	Microsoft writes the feature name in katakana in full
+Recent	最近使った項目	最近使ったファイル	Apple menu item reads 最近使った項目を開く
+Edited	編集済み		
+Untitled	名称未設定	無題	Key difference: Apple 名称未設定, Microsoft 無題
+Minimize	しまう	最小化	Apple menu item is しまう; the noun 最小化 is not used
+Zoom (window)	拡大/縮小	最大化	Apple Window menu 拡大/縮小; Microsoft 最大化
+Bring All to Front	すべてを手前に移動		No Windows equivalent
+Services	サービス		No Windows equivalent
+Hide Others	ほかを隠す		No Windows equivalent
+Show All	すべてを表示		No Windows equivalent
+Quit	終了		Apple menu item reads <App名>を終了; Microsoft same 終了
+About	バージョン情報		Apple menu item reads <App名>について; Microsoft dialog title バージョン情報
+Start Dictation…	音声入力を開始…	音声入力を開始	Microsoft usually drops the ellipsis
+Emoji & Symbols	絵文字と記号		Windows emoji panel is 絵文字パネル; no identical menu item
+Learn Spelling	スペルを学習	辞書に登録	Word uses 辞書に登録; Edge/Windows has スペルチェック
+Open Link	リンクを開く		Edge: リンクを新しいタブで開く
+Copy Link	リンクをコピー	リンクのコピー	Microsoft context menus favour noun form
+Cancel	キャンセル		
+Done	完了		Office sometimes uses OK for the same button
+Apply	適用		
+OK	OK		Latin token keeps uppercase; Apple writes OK with no periods
+Don't Save	保存しない		
+Restore	復元		
+Discard	破棄		In dialogs Apple writes 変更を破棄
+Debug logs	デバッグログ	デバッグ ログ	Spacing convention differs; not a menu string
+Log file	ログファイル	ログ ファイル	Spacing convention differs
+Language	言語		
+System Default	システムデフォルト	システム既定	Key difference: Apple デフォルト, Microsoft 既定
+Preview (noun)	プレビュー		The macOS app name stays Preview (untranslated) in the Dock and menus
+Comments and Markups	コメントとマークアップ		
+Print as Image	イメージとしてプリント	イメージとして印刷	Apple プリント vs Microsoft 印刷; Apple wording sometimes 画像としてプリント
+Ctrl key	Controlキー	Ctrlキー	Apple spells the key out in full as Controlキー
+Alt key	Optionキー	Altキー	No Alt key on Mac; Apple calls it Optionキー (⌥)

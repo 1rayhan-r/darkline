@@ -1,0 +1,110 @@
+# Conventions: menü komutları cümle düzeninde (yalnızca ilk sözcük büyük: "Farklı Kaydet…", "Sayfaya Git…"), başlık alanları da aynı biçimde; komutlar emir kipi/mastarsız fiil köküyle verilir ("Kaydet", "Kopyala", "Yakınlaştır"), mastar ("Kaydetmek") kullanılmaz; üç nokta tek karakter "…" olup kendinden önce boşluk yoktur; özel ada gelen ek Apple'da tipografik kesme işaretiyle ("Finder’da Göster", "Preview’den Çık"), Microsoft'ta düz kesme işaretiyle ayrılır ("Gezgin'de göster"); çift tırnak Apple'da “…”, Microsoft'ta "…"; hitap her iki sağlayıcıda resmî ve kibar ("siz"), "sen" kullanılmaz; Türkçe İ/ı ve noktalama kuralları korunur (İptal, İleri, ızgara, küçük resim).
+English	Apple	Microsoft (if different)	Note
+Open…	Aç…		Aç fiil kökü; üç nokta bitişik.
+Close Tab	Sekmeyi Kapat		Safari "Sekmeyi Kapat"; Edge cümle düzeninde "Sekmeyi kapat".
+Save	Kaydet		Fiil kökü, mastar değil.
+Save As…	Farklı Kaydet…		Office de "Farklı Kaydet"; "Farklı olarak kaydet" yanlış.
+Print…	Yazdır…		
+Settings…	Ayarlar…		Apple uygulama menüsünde "Ayarlar…" (eski sürümlerde "Tercihler…"); Microsoft dişli menüde "Ayarlar".
+Undo	Geri Al		macOS Düzen menüsü; kısayol Cmd+Z.
+Redo	Yinele		"Yeniden Yap" kullanılmaz; Windows Ctrl+Y.
+Cut	Kes		
+Copy	Kopyala		
+Paste	Yapıştır		
+Select All	Tümünü Seç		
+Find…	Bul…		Preview Düzen > Bul > "Bul…".
+Find Next	Sonrakini Bul		Tek sözcük, bitişik yazım.
+Find Previous	Öncekini Bul		
+Zoom In	Yakınlaştır		Belge yakınlaştırma; pencere büyütme ile karıştırmayın.
+Zoom Out	Uzaklaştır		
+Fit Width	Genişliğe Sığdır		Preview Görüntü menüsü kalıbı.
+Fit Page	Sayfaya Sığdır		Adobe Türkçesi de "Sayfaya Sığdır".
+Single Page	Tek Sayfa		
+Two Pages	İki Sayfa		
+Page Grid	Sayfa Izgarası		Apple'da hazır karşılık yok; "ızgara" Microsoft'taki "kılavuz çizgileri"nden farklıdır.
+Go to Page…	Sayfaya Git…		"Git…" tek başına kullanılmaz, nesne gerekir.
+Back	Geri		"Noktalı İ" kuralı: İleri/Geri.
+Forward	İleri		
+Sidebar	Kenar Çubuğu	Gezinti Bölmesi	Apple "Kenar Çubuğu"; Office/Gezgin "Gezinti Bölmesi".
+Thumbnails	Küçük Resimler		Preview kenar çubuğu başlığı; tekili "küçük resim".
+Pages	Sayfalar		
+Outline	Ana Hat		Pages/Word "Ana Hat"; PDF yer imi ağacı için de uygun.
+Bookmark	Yer İmi		Apple "Yer İmi"; Microsoft Office "Yer İmi", Edge/tarayıcı "Sık Kullanılan".
+Add Bookmark	Yer İmi Ekle		Edge akışında "Sık Kullanılanlara Ekle".
+Table of Contents	İçindekiler	İçindekiler Tablosu	Apple Pages "İçindekiler"; Word "İçindekiler Tablosu".
+Markup	İşaretleme		Preview araç çubuğu düğmesi "İşaretle" (eylem).
+Annotation	Açıklama / Not	Ek Açıklama	Apple nesne olarak "Not"/"Açıklama", eylem "Not Ekle"; Word "Ek Açıklama". "Anotasyon" kullanılmaz.
+Highlight	Vurgula	Vurgu	Apple eylem kipi; Microsoft biçim adı "Vurgu" (Vurgu Rengi).
+Underline	Altını Çiz	Altı Çizili	Apple eylem; Microsoft biçim adı.
+Strike-through	Üstünü Çiz	Üstü Çizili	Apple eylem; Microsoft biçim adı.
+Note	Not		"Not Ekle" (eylem) / "Not" (nesne).
+Ink	Mürekkep		iPadOS "Kalem" ile karışabilir; PDF mürekkep açıklaması "Mürekkep".
+Rectangle	Dikdörtgen		
+Arrow	Ok		
+Redact	Karart	Redaksiyon	Apple'da yerleşik PDF redaksiyonu yok; fiil "Karart". Microsoft uyumluluk ürünlerinde "Redaksiyon".
+Redaction	Karartma	Redaksiyon	"Nesne" adı; kurumsal/uyumluluk metinlerinde "redaksiyon".
+Crop	Kırp		Preview Araçlar > Kırp.
+Rotate Left	Sola Döndür		
+Rotate Right	Sağa Döndür		
+Insert Blank Page	Boş Sayfa Ekle		
+Insert from File…	Dosyadan Ekle…		Pages kalıbı; "Dosyadan Ekle…" bitişik üç nokta.
+Extract Pages…	Sayfaları Çıkar…		Apple'da yerleşik komut yok, "Çıkar" Apple tarzı; bazı Microsoft belgelerinde "Ayıkla" geçer.
+Delete Pages	Sayfaları Sil		"Sil" = Delete; "Kaldır" = Remove, karıştırmayın.
+Duplicate	Çoğalt		Finder Cmd+D kalıbı.
+Page Size	Sayfa Boyutu		
+Letter (paper)	Letter		Kağıt adları çoğunlukla çevrilmez ("US Letter"); "Mektup" kullanılmaz.
+Legal (paper)	Legal		"US Legal"; "Yasal" kesinlikle kullanılmaz.
+Sign	İmzala		Preview "İmzala" / "İmza Ekle".
+Signature	İmza		
+Stamp	Kaşe	Damga	Apple'da yerleşik damga yok; "kaşe" lastik damga, "pul" posta pulu. Adobe/Microsoft "Damga".
+Watermark	Filigran		Pages/Keynote ve Word "Filigran"; "su damgası" kullanılmaz.
+Bates numbering	Bates numaralandırma		Özel ad "Bates" çevrilmez; Adobe "Bates Numaralandırma".
+Number Pages	Sayfaları Numaralandır	Sayfa Numarası Ekle	Apple Pages "Sayfa Numarası Ekle"; çok sayfalı PDF aracında "Sayfaları Numaralandır" daha doğru.
+Reduce File Size	Dosya Boyutunu Küçült…	Dosya Boyutunu Azalt	Preview Dosya menüsü "Dosya Boyutunu Küçült…".
+Encrypt	Şifrele		Disk Utility/Windows "Şifrele".
+Password	Parola		Her iki sağlayıcı yazılım metinlerinde "Parola"; günlük dilde "şifre", Windows'un bazı yerlerinde de görülür.
+Properties	Özellikler		Finder'da karşılığı "Bilgi Al"; belge meta verisi paneli "Özellikler".
+Title	Başlık		
+Author	Yazar		"Yazan" değil.
+Subject	Konu		
+Keywords	Anahtar Sözcükler		Apple "Anahtar Sözcükler"; Office eski sürümlerde "Anahtar Kelimeler".
+Producer	Üretici		PDF meta verisi; Creator = "Oluşturan" ile karıştırmayın.
+Created	Oluşturulma Tarihi	Oluşturulma	Dar alanlarda "Oluşturma" kısaltması kullanılabilir.
+Modified	Değiştirilme Tarihi	Değiştirilme	Dar alanlarda "Değiştirilme".
+Tab	Sekme		
+Toolbar	Araç Çubuğu		
+Customize Toolbar…	Araç Çubuğunu Özelleştir…		"Uyarla" değil, "Özelleştir".
+Show in Finder	Finder’da Göster	—	macOS'a özgü; Apple tipografik kesme işareti kullanır: Finder’da.
+Show in Explorer	—	Gezgin'de Göster	Windows'a özgü; Windows 11 cümle düzeninde "Gezgin'de göster". Explorer = "Gezgin".
+Recent	Son Kullanılanlar		Apple menüde "Son Kullanılan Öğeler", kenar çubuğunda "Son Kullanılanlar".
+Edited	Düzenlendi	Değiştirildi	Filtre etiketi; Apple "Düzenlendi", Microsoft "Değiştirildi" ("Düzenlenenler" de görülür).
+Untitled	Adsız		Apple "Adsız"; Word "Belge1" üretir, Not Defteri "Adsız".
+Minimize	Simge Durumuna Küçült		Pencere menüsü, Cmd+M.
+Zoom (window)	Yakınlaştır	Büyüt	macOS yeşil düğme "Yakınlaştır"/"Tam Ekran"; Windows "Büyüt" veya "Ekranı Kapla".
+Bring All to Front	Tümünü Öne Getir	—	macOS Pencere menüsüne özgü.
+Services	Servisler	—	macOS uygulama menüsü; bazı sürümlerde "Hizmetler".
+Hide Others	Diğerlerini Gizle	—	macOS uygulama menüsü, Cmd+Option+H.
+Show All	Tümünü Göster	—	"Diğerlerini Gizle"nin karşıtı.
+Quit	Çık	Çıkış	Apple "<Uygulama>’den Çık" (ünlü uyumu: Preview’den Çık); Microsoft "Çıkış".
+About	Hakkında		Apple "<Uygulama> Hakkında".
+Start Dictation…	Dikteyi Başlat…	—	macOS Düzen menüsü; Windows'ta "Dikte Et" (Win+H) farklı akış.
+Emoji & Symbols	Emoji ve Semboller	—	macOS Düzen menüsü, Control+Command+Space.
+Learn Spelling	Yazımı Öğren	Sözlüğe Ekle	Apple "Yazımı Öğren"; Word "Sözlüğe Ekle".
+Open Link	Bağlantıyı Aç		
+Copy Link	Bağlantıyı Kopyala		Edge cümle düzeninde "Bağlantıyı kopyala".
+Cancel	Vazgeç	İptal	Klasik ayrım: macOS düğmeleri "Vazgeç", Windows "İptal".
+Done	Bitti		Apple "Bitti" (Done) ile "Tamam" (OK) ayrımını korur; Windows bazı iletişim kutularında "Tamam" kullanır.
+Apply	Uygula		"Tamam" değil.
+OK	Tamam		Her iki sağlayıcıda "Tamam".
+Don't Save	Kaydetme		Kaydetme uyarısında "Kaydet"/"Kaydetme"/"Vazgeç" üçlüsü.
+Restore	Geri Yükle		Finder çöp kutusu ve Windows "Geri Yükle".
+Discard	At	Vazgeç	Apple "Değişiklikleri At"; Microsoft bazı iletişim kutularında "Vazgeç".
+Debug logs	Hata ayıklama günlükleri		"Debug" çevrilir, "log" için "günlük".
+Log file	Günlük dosyası		Teknik metinde "log dosyası" da kabul edilir; resmî terim "günlük dosyası".
+Language	Dil		
+System Default	Sistem Varsayılanı		Microsoft bazı yerlerde "Varsayılan (sistem)".
+Preview (noun)	Önizleme		Apple'ın PDF uygulamasının adı da "Önizleme"; uygulama adı olarak büyük harfle.
+Comments and Markups	Yorumlar ve İşaretlemeler	Açıklamalar ve İşaretlemeler	Apple "Yorum", Microsoft Word "Açıklama" (Comment) kullanır.
+Print as Image	Görüntü Olarak Yazdır	—	Yazdırma gelişmiş seçeneği; Apple/Adobe kalıbı.
+Ctrl key	Control tuşu	Ctrl tuşu	macOS'ta tuşun adı "Control" (⌃); Windows'ta "Ctrl". Apple metninde "Ctrl tuşu" yanlış olur.
+Alt key	Option tuşu	Alt tuşu	macOS'ta "Option" (⌥), "Seçenek tuşu" da görülür; Windows'ta "Alt tuşu".

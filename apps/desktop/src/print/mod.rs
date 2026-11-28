@@ -17,6 +17,7 @@ mod portal;
 #[cfg(target_os = "linux")]
 mod parent;
 
+use reader_i18n::t;
 use crate::app::App;
 use reader_ops::edit::EditDoc;
 use reader_ops::print::{PrintOptions, PrintPermission};
@@ -250,7 +251,7 @@ pub fn pill(s: &App) -> Option<String> {
         return Some(e.clone());
     }
     // Only a job that takes a moment to write says so (a long document).
-    s.print.preparing.filter(|t| t.elapsed() > Duration::from_millis(250)).map(|_| "Preparing to print…".to_string())
+    s.print.preparing.filter(|t| t.elapsed() > Duration::from_millis(250)).map(|_| t::print_preparing().to_string())
 }
 
 fn events(s: &App) -> Events {
@@ -284,7 +285,7 @@ fn open_doc(doc: Option<EditDoc>, path: &Path) -> Result<EditDoc, String> {
 }
 
 fn refused() -> String {
-    "This document doesn't allow printing".into()
+    t::print_refused().into()
 }
 
 /// File ▸ Print… (⌘P).
@@ -295,7 +296,7 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
     let Some(Source { doc, path, title, current, selected, sizes }) = source(s) else { return };
     trace("print asked");
     if system().is_none() {
-        s.print.error = Some(("Printing isn't available on this system yet; use Save as PDF".into(), Instant::now()));
+        s.print.error = Some((t::print_unavailable().into(), Instant::now()));
         return;
     }
     if let Some(why) = headless_refusal(rune::is_headless()) {
@@ -316,7 +317,7 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
         let snapshot = if doc.is_none() { Snapshot::take(&path) } else { None };
         let doc = match open_doc(doc, snapshot.as_ref().map_or(path.as_path(), |s| s.path())) {
             Ok(d) => d,
-            Err(e) => return ev.send(Event::Failed(Failure::new(format!("Can't print {title}"), e, &path))),
+            Err(e) => return ev.send(Event::Failed(Failure::new(t::cant_print(&title), e, &path))),
         };
         let permission = reader_ops::print::permission(&doc);
         if permission == PrintPermission::Denied {
@@ -411,7 +412,7 @@ pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
                 s.print.busy = false;
                 s.print.preparing = None;
                 f.log();
-                s.print.error = Some(("No print dialog on this desktop: save as PDF and print that".into(), Instant::now()));
+                s.print.error = Some((t::print_no_dialog().into(), Instant::now()));
                 tx.wake_after(ERROR_FOR);
                 save_as_pdf(s, tx);
             }
@@ -428,13 +429,13 @@ pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
 /// flag, form values drawn, nothing interactive left) written to a file.
 pub fn save_as_pdf(s: &mut App, tx: &mut Tx) {
     let Some(Source { doc, path, title, .. }) = source(s) else { return };
-    let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Document".into());
-    let options = FileDialogOptions { title: "Save as PDF".into(), file_name: Some(format!("{stem} (print).pdf")), directory: path.parent().map(Path::to_path_buf), ..Default::default() }.filter("PDF", &["pdf"]);
+    let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t::print_document().into());
+    let options = FileDialogOptions { title: t::print_save_title().into(), file_name: Some(t::print_file_name(stem)), directory: path.parent().map(Path::to_path_buf), ..Default::default() }.filter("PDF", &["pdf"]);
     let ev = events(s);
     tx.save_file(options, move |s: &mut App, result, _tx| {
         let Ok(Some(out)) = result else { return };
         if same_file(&out, &path) {
-            s.print.error = Some(("Choose another name: that's the document itself".into(), Instant::now()));
+            s.print.error = Some((t::print_same_file().into(), Instant::now()));
             return;
         }
         let ev = ev.clone();
@@ -453,7 +454,7 @@ pub fn save_as_pdf(s: &mut App, tx: &mut Tx) {
                 r
             });
             if let Err(e) = r {
-                ev.send(Event::Failed(Failure::new(format!("Can't save {title} as PDF"), e, &path)));
+                ev.send(Event::Failed(Failure::new(t::print_cant_save(&title), e, &path)));
             }
         });
     });

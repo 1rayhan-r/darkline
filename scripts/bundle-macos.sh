@@ -46,6 +46,9 @@ if [ "${BUNDLE_OCR_MODELS:-0}" = 1 ]; then
   mkdir -p "$APP/Contents/Resources/ocr-models"
   for m in PP-OCRv6_small_det PP-OCRv6_small_rec; do cp -R "$M/$m" "$APP/Contents/Resources/ocr-models/"; done
 fi
+# The languages the app speaks (crates/i18n/locales), so macOS treats it as localised: the
+# per-app language in System Settings lists them, and NSLocale.preferredLanguages follows it.
+LOCALIZATIONS=$(for f in "$ROOT"/crates/i18n/locales/*.ftl; do printf '<string>%s</string>' "$(basename "$f" .ftl)"; done)
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -61,6 +64,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array>$LOCALIZATIONS</array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

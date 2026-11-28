@@ -1,0 +1,110 @@
+English	Apple	Microsoft (if different)	Note
+Conventions	Menus en casse de phrase avec majuscule initiale ; commandes à l’infinitif ; ellipse … sans espace avant ; apostrophe typographique ’ ; guillemets « » avec espaces insécables ; adresse formelle vous. Apple : Enregistrer, Réglages…, Balisage ; Microsoft : Options/Paramètres, Taille de page, Faire pivoter, Caviarder selon contexte.			Conventions de localisation.
+Open…	Ouvrir…			Infinitif.
+Close Tab	Fermer l’onglet			Tab = onglet.
+Save	Enregistrer			Apple évite Sauvegarder.
+Save As…	Enregistrer sous…			
+Print…	Imprimer…			
+Settings…	Réglages…	Paramètres…	Apple avant Ventura : Préférences… ; applications Windows classiques : Options….
+Undo	Annuler			
+Redo	Rétablir		Office peut utiliser Répéter pour Repeat.
+Cut	Couper			
+Copy	Copier			
+Paste	Coller			
+Select All	Tout sélectionner			
+Find…	Rechercher…			
+Find Next	Rechercher le suivant	Rechercher suivant	Microsoft omet l’article.
+Find Previous	Rechercher le précédent	Rechercher précédent	Microsoft omet l’article.
+Zoom In	Zoom avant			
+Zoom Out	Zoom arrière			
+Fit Width	Ajuster à la largeur			
+Fit Page	Ajuster à la page			
+Single Page	Une page			
+Two Pages	Deux pages			
+Page Grid	Grille de pages			
+Go to Page…	Aller à la page…	Atteindre la page…	Style Microsoft Go To.
+Back	Précédent			
+Forward	Suivant			
+Sidebar	Barre latérale			
+Thumbnails	Miniatures			
+Pages	Pages			
+Outline	Plan			
+Bookmark	Signet			
+Add Bookmark	Ajouter un signet			
+Table of Contents	Table des matières			
+Markup	Balisage	Annotations	Microsoft emploie souvent Annotations pour les outils de balisage.
+Annotation	Annotation			
+Highlight	Surligner	Surlignage	Apple outil en verbe ; Microsoft souvent nom.
+Underline	Souligner		Nom : Soulignement.
+Strike-through	Barrer		Office : Barré.
+Note	Note			
+Ink	Encre			
+Rectangle	Rectangle			
+Arrow	Flèche			
+Redact	Masquer	Caviarder	Apple Preview : masquage ; Microsoft : caviardage.
+Redaction	Masquage	Caviardage	
+Crop	Recadrer		Nom : Recadrage.
+Rotate Left	Pivoter à gauche	Faire pivoter à gauche	Microsoft ajoute Faire.
+Rotate Right	Pivoter à droite	Faire pivoter à droite	Microsoft ajoute Faire.
+Insert Blank Page	Insérer une page vierge			
+Insert from File…	Insérer depuis un fichier…	Insérer à partir d’un fichier…	
+Extract Pages…	Extraire les pages…	Extraire des pages…	
+Delete Pages	Supprimer les pages			
+Duplicate	Dupliquer			
+Page Size	Format de page	Taille de page	Apple emploie format pour le papier/la page.
+Letter (paper)	US Letter	Lettre US	Apple laisse souvent les formats US en anglais.
+Legal (paper)	US Legal	Legal US	Apple laisse souvent les formats US en anglais.
+Sign	Signer			
+Signature	Signature			
+Stamp	Tampon			
+Watermark	Filigrane			
+Bates numbering	Numérotation Bates			
+Number Pages	Numéroter les pages			
+Reduce File Size	Réduire la taille du fichier			
+Encrypt	Chiffrer			
+Password	Mot de passe			
+Properties	Propriétés			
+Title	Titre			
+Author	Auteur			
+Subject	Sujet			
+Keywords	Mots-clés			
+Producer	Producteur			
+Created	Créé	Date de création	Libellé de champ.
+Modified	Modifié	Date de modification	Libellé de champ.
+Tab	Onglet			
+Toolbar	Barre d’outils			
+Customize Toolbar…	Personnaliser la barre d’outils…			
+Show in Finder	Afficher dans le Finder		macOS uniquement.
+Show in Explorer	—	Afficher dans l’Explorateur de fichiers	Windows uniquement ; équivalent macOS : Show in Finder.
+Recent	Récents			
+Edited	Modifié			
+Untitled	Sans titre			
+Minimize	Réduire			
+Zoom (window)	Zoom	Agrandir	Menu Fenêtre macOS ; Windows maximise avec Agrandir.
+Bring All to Front	Tout ramener au premier plan		Menu Fenêtre macOS.
+Services	Services		Menu application macOS.
+Hide Others	Masquer les autres		Menu application macOS.
+Show All	Tout afficher		Menu application macOS.
+Quit	Quitter			
+About	À propos de [App]	À propos	Apple insère le nom de l’app.
+Start Dictation…	Démarrer la dictée…			
+Emoji & Symbols	Émoticônes et symboles	Emoji et symboles	Windows 11 peut afficher Émoji et symboles.
+Learn Spelling	Apprendre l’orthographe	Ajouter au dictionnaire	Microsoft emploie ajout au dictionnaire.
+Open Link	Ouvrir le lien			
+Copy Link	Copier le lien			
+Cancel	Annuler			
+Done	Terminé			
+Apply	Appliquer			
+OK	OK			
+Don't Save	Ne pas enregistrer			
+Restore	Restaurer			
+Discard	Ignorer			
+Debug logs	Journaux de débogage			
+Log file	Fichier journal			
+Language	Langue			
+System Default	Par défaut du système	Valeur par défaut du système	Microsoft ajoute souvent Valeur.
+Preview (noun)	Aperçu			App Preview = Aperçu.
+Comments and Markups	Commentaires et balisages	Commentaires et annotations	Apple Balisage ; Microsoft Annotations.
+Print as Image	Imprimer comme image			
+Ctrl key	Touche Contrôle	Touche Ctrl	La touche est souvent gravée ctrl ; raccourcis macOS : ⌃.
+Alt key	Touche Option	Touche Alt	Touche gravée option/alt ; Microsoft : Alt.

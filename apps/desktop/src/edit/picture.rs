@@ -9,6 +9,7 @@
 //! `reader_ops::edit::page_images`); one clipped with other drawing is picked to be removed, with
 //! a pill saying why it can't move.
 
+use reader_i18n::t;
 use super::markup::Tool;
 use super::sign::{beyond, corner_at, dragged, frame, moved};
 use crate::app::App;
@@ -108,14 +109,14 @@ fn insert(s: &mut App, page: usize, at: [f64; 2], path: &Path) {
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
         Err(e) => {
-            s.edit.error = Some(format!("Can't read {name}: {e}"));
+            s.edit.error = Some(t::cant_read(name, e));
             return;
         }
     };
     let natural = match engine::natural_size(&name, &bytes) {
         Ok(n) => n,
         Err(e) => {
-            s.edit.error = Some(format!("Can't add {name}: {e}"));
+            s.edit.error = Some(t::cant_add(name, e));
             return;
         }
     };
@@ -146,7 +147,7 @@ pub fn add_dialog(s: &mut App, tx: &mut Tx) {
     if !s.tab().is_some_and(|t| t.doc.is_some()) {
         return;
     }
-    let options = FileDialogOptions { title: "Add Image".into(), ..Default::default() }.filter("Images", &KINDS);
+    let options = FileDialogOptions { title: t::add_image_title().into(), ..Default::default() }.filter(t::images_filter(), &KINDS);
     tx.open_files(options, |s: &mut App, result, _tx| {
         let Ok(Some(paths)) = result else { return };
         let viewport = s.viewport;

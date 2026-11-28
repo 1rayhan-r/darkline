@@ -1,0 +1,110 @@
+Conventions	Apple Spanish uses sentence case, infinitive verbs for menu commands, the ellipsis character … for dialogs, curly double quotes “…” for UI labels, and informal tú in direct address; Microsoft Spanish follows the same sentence-case and infinitive style but often uses Agregar for Add, Configuración for Settings, Aceptar for OK, and Hecho for Done.		—
+English	Apple	Microsoft (if different)	Note
+Open…	Abrir…		—
+Close Tab	Cerrar pestaña		—
+Save	Guardar		—
+Save As…	Guardar como…		—
+Print…	Imprimir…		—
+Settings…	Ajustes…	Configuración	macOS Ventura+; earlier macOS uses Preferencias…; Windows Settings = Configuración.
+Undo	Deshacer		—
+Redo	Rehacer		—
+Cut	Cortar		—
+Copy	Copiar		—
+Paste	Pegar		—
+Select All	Seleccionar todo		—
+Find…	Buscar…		—
+Find Next	Buscar siguiente		—
+Find Previous	Buscar anterior		—
+Zoom In	Acercar		—
+Zoom Out	Alejar		—
+Fit Width	Ajustar al ancho		—
+Fit Page	Ajustar a la página		—
+Single Page	Una página		—
+Two Pages	Dos páginas		—
+Page Grid	Cuadrícula de páginas		—
+Go to Page…	Ir a página…	Ir a la página…	Apple omits the article; Microsoft includes la.
+Back	Atrás		—
+Forward	Adelante		—
+Sidebar	Barra lateral		—
+Thumbnails	Miniaturas		—
+Pages	Páginas		—
+Outline	Esquema		—
+Bookmark	Marcador		—
+Add Bookmark	Añadir marcador	Agregar marcador	Apple uses Añadir; Microsoft uses Agregar.
+Table of Contents	Índice	Tabla de contenido	Apple Preview uses Índice; Microsoft uses Tabla de contenido.
+Markup	Marcado	Marcas	Apple’s Markup tool is Marcado; Microsoft often uses Marcas.
+Annotation	Anotación		—
+Highlight	Resaltar		—
+Underline	Subrayar		—
+Strike-through	Tachar		Noun: Tachado.
+Note	Nota		—
+Ink	Tinta		—
+Rectangle	Rectángulo		—
+Arrow	Flecha		—
+Redact	Redactar		Some Microsoft/Adobe products use Censurar.
+Redaction	Redacción		Some products use Censura.
+Crop	Recortar		—
+Rotate Left	Girar a la izquierda		—
+Rotate Right	Girar a la derecha		—
+Insert Blank Page	Insertar página en blanco		—
+Insert from File…	Insertar desde archivo…		—
+Extract Pages…	Extraer páginas…		—
+Delete Pages	Eliminar páginas		—
+Duplicate	Duplicar		—
+Page Size	Tamaño de página		—
+Letter (paper)	Carta		—
+Legal (paper)	Legal		—
+Sign	Firmar		—
+Signature	Firma		—
+Stamp	Sello		—
+Watermark	Marca de agua		—
+Bates numbering	Numeración Bates		—
+Number Pages	Numerar páginas		—
+Reduce File Size	Reducir el tamaño del archivo	Reducir tamaño de archivo	Apple includes the article; Microsoft often omits it.
+Encrypt	Cifrar		—
+Password	Contraseña		—
+Properties	Propiedades		—
+Title	Título		—
+Author	Autor		—
+Subject	Asunto		—
+Keywords	Palabras clave		—
+Producer	Productor		—
+Created	Creado		—
+Modified	Modificado		—
+Tab	Pestaña		—
+Toolbar	Barra de herramientas		—
+Customize Toolbar…	Personalizar barra de herramientas…		—
+Show in Finder	Mostrar en Finder	Mostrar en el Explorador	Finder vs Explorer.
+Show in Explorer	—	Mostrar en el Explorador	Windows-only; macOS equivalent is Mostrar en Finder.
+Recent	Recientes		—
+Edited	Editado		—
+Untitled	Sin título		—
+Minimize	Minimizar		—
+Zoom (window)	Zoom	Maximizar	macOS window zoom vs Windows maximize.
+Bring All to Front	Traer todo al frente		—
+Services	Servicios		—
+Hide Others	Ocultar otros		—
+Show All	Mostrar todo		—
+Quit	Salir		—
+About	Acerca de		—
+Start Dictation…	Iniciar dictado…		—
+Emoji & Symbols	Emoji y símbolos		—
+Learn Spelling	Aprender ortografía		—
+Open Link	Abrir enlace		—
+Copy Link	Copiar enlace		—
+Cancel	Cancelar		—
+Done	Listo	Hecho	Microsoft Spanish often uses Hecho for Done.
+Apply	Aplicar		—
+OK	OK	Aceptar	Apple keeps OK; Microsoft uses Aceptar.
+Don't Save	No guardar		—
+Restore	Restaurar		—
+Discard	Descartar		—
+Debug logs	Registros de depuración		—
+Log file	Archivo de registro		—
+Language	Idioma		—
+System Default	Predeterminado del sistema		—
+Preview (noun)	Vista previa		Apple app name is Vista Previa.
+Comments and Markups	Comentarios y marcas		Apple uses marcas for markups.
+Print as Image	Imprimir como imagen		—
+Ctrl key	Tecla Control	Tecla Ctrl	macOS Control key; Windows Ctrl.
+Alt key	Tecla Opción	Tecla Alt	macOS Option key; Windows Alt.

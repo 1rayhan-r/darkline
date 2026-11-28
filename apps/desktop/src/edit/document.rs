@@ -4,6 +4,7 @@
 //! file (always a rewrite, per the save policy); properties are an edit, undone with the others
 //! and saved with ⌘S.
 
+use reader_i18n::t;
 use crate::app::App;
 use reader_core::Document;
 use reader_ops::edit::{self, EditDoc, EncryptOptions, Method, Metadata, Op, SaveMode, SaveOptions};
@@ -166,7 +167,9 @@ fn close(s: &mut App) {
 
 // ---- Reduce File Size ----
 
-const LEVELS: [&str; 3] = ["Lossless", "Balanced", "Smallest"];
+fn levels() -> [&'static str; 3] {
+    [t::reduce_lossless(), t::reduce_balanced(), t::reduce_smallest()]
+}
 
 fn start_compress(s: &mut App) {
     let level = s.edit.dc.level;
@@ -211,8 +214,8 @@ fn compress(mut doc: EditDoc, path: &Path, pw: Option<&str>, level: usize, job: 
         r => {
             let _ = std::fs::remove_file(&temp);
             Err(match r {
-                Ok(d) => format!("the result has {} pages instead of {}", d.page_count(), doc.page_count()),
-                Err(e) => format!("the result doesn't open ({e})"),
+                Ok(d) => t::result_page_count(d.page_count(), doc.page_count()),
+                Err(e) => t::result_doesnt_open(e),
             })
         }
     }
@@ -252,7 +255,7 @@ fn finish_compress(s: &mut App, dest: PathBuf) {
     let (size, images) = (c.size, c.images);
     drop(c);
     if let Err(e) = moved {
-        s.edit.error = Some(format!("Can't write {}: {e}", dest.display()));
+        s.edit.error = Some(t::cant_write(dest.display(), e));
         return;
     }
     if s.trace {
@@ -272,7 +275,7 @@ fn finish_compress(s: &mut App, dest: PathBuf) {
 
 fn save_copy(s: &mut App, tx: &mut Tx) {
     let stem = s.tab().and_then(|t| t.path.file_stem().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
-    let options = FileDialogOptions { title: "Save Reduced Copy".into(), file_name: Some(format!("{stem} (reduced).pdf")), ..Default::default() }.filter("PDF", &["pdf"]);
+    let options = FileDialogOptions { title: t::reduce_save_title().into(), file_name: Some(t::reduce_file_name(stem)), ..Default::default() }.filter("PDF", &["pdf"]);
     tx.save_file(options, |s: &mut App, result, _tx| {
         if let Ok(Some(path)) = result {
             finish_compress(s, path);
@@ -282,43 +285,39 @@ fn save_copy(s: &mut App, tx: &mut Tx) {
 
 pub fn size_text(n: u64) -> String {
     match n {
-        n if n >= 1 << 20 => format!("{:.1} MB", n as f64 / (1 << 20) as f64),
-        n if n >= 1 << 10 => format!("{} KB", (n as f64 / 1024.0).round()),
-        n => format!("{n} bytes"),
+        n if n >= 1 << 20 => t::size_mb(reader_i18n::decimal(n as f64 / (1 << 20) as f64, 1)),
+        n if n >= 1 << 10 => t::size_kb((n as f64 / 1024.0).round()),
+        n => t::size_bytes(n),
     }
 }
 
 fn compress_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
     let st = &s.edit.dc;
     let before = s.tab().and_then(|t| std::fs::metadata(&t.path).ok()).map_or(0, |m| m.len());
-    let what = [
-        "Streams are packed and recompressed; the pages look exactly the same.",
-        "Also: images finer than 150 dpi are scaled down and saved as JPEG, good for reading and printing.",
-        "Also: images finer than 72 dpi are scaled down and saved as JPEG at lower quality, for the screen.",
-    ][st.level];
-    let pick = SegmentedControl::new(&LEVELS, Some(st.level)).width(Some(392.0)).label("Compression").on_pick(|s: &mut App, i, _tx: &mut Tx| {
+    let what = [t::reduce_lossless_about(), t::reduce_balanced_about(), t::reduce_smallest_about()][st.level];
+    let pick = SegmentedControl::new(&levels(), Some(st.level)).width(Some(392.0)).label(t::reduce_compression()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
         if s.edit.dc.level != i {
             s.edit.dc.level = i;
             start_compress(s);
         }
     });
     let (outcome, ready) = match &st.result {
-        None => ("Working out the size…".to_string(), false),
-        Some(Err(e)) => (format!("Can't compress: {e}"), false),
-        Some(Ok(c)) if c.size >= before => (format!("{} now; compressing wouldn't make it smaller.", size_text(before)), false),
+        None => (t::reduce_working().to_string(), false),
+        Some(Err(e)) => (t::reduce_cant(e), false),
+        Some(Ok(c)) if c.size >= before => (t::reduce_no_smaller(size_text(before)), false),
         Some(Ok(c)) => {
             let pct = 100.0 - c.size as f64 * 100.0 / before.max(1) as f64;
-            (format!("{} → {}, {pct:.0}% smaller", size_text(before), size_text(c.size)), true)
+            (t::reduce_smaller(size_text(before), size_text(c.size), format_args!("{pct:.0}")), true)
         }
     };
     let mut body = col().w_full().px(16.0).gap(10.0).child(pick.build(k).key("compress-level")).child(text(what).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
     body = body.child(text(outcome).font(k.ty.ui_medium).color(if ready { k.c.text_base } else { k.c.text_muted }).wrap().w_full().key("compress-size"));
     if s.tab().is_some_and(|t| t.edit.dirty()) {
-        body = body.child(text("Your unsaved changes are saved with it.").font(k.ty.small).color(k.c.text_muted).wrap().w_full());
+        body = body.child(text(t::reduce_unsaved_kept()).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
     }
     let actions = actions(k)
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
-        .child(Button::new("Save Copy…").disabled(!ready).on_press_tx(save_copy).build(k).key("reduce-ok"));
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
+        .child(Button::new(t::reduce_save_copy()).disabled(!ready).on_press_tx(save_copy).build(k).key("reduce-ok"));
     d.child(body).child(actions)
 }
 
@@ -331,7 +330,7 @@ fn write_protected(s: &mut App, pw: Option<String>) {
     let Some(ed) = super::editor(s) else { return };
     let o = SaveOptions { mode: SaveMode::Rewrite, encrypt: pw.as_deref().map(encryption), ..Default::default() };
     let t0 = std::time::Instant::now();
-    let r = ed.doc.save(&path, true, &o).map_err(|e| e.to_string()).and_then(|_| Document::open_with_password(&path, pw.as_deref()).map_err(|e| format!("the result doesn't open ({e})")));
+    let r = ed.doc.save(&path, true, &o).map_err(|e| e.to_string()).and_then(|_| Document::open_with_password(&path, pw.as_deref()).map_err(|e| t::result_doesnt_open(e)));
     match r {
         Ok(_) => {
             if s.trace {
@@ -342,16 +341,16 @@ fn write_protected(s: &mut App, pw: Option<String>) {
             crate::recovery::saved(s, i);
             super::reopen(s, i, path);
         }
-        Err(e) => s.edit.dc.error = Some(format!("Not saved: {e}")),
+        Err(e) => s.edit.dc.error = Some(t::not_saved(e)),
     }
 }
 
 fn encrypt(s: &mut App) {
     let (a, b) = (s.edit.dc.pw.text.clone(), s.edit.dc.pw2.text.clone());
     if a.is_empty() {
-        s.edit.dc.error = Some("Type a password.".into());
+        s.edit.dc.error = Some(t::password_needed().into());
     } else if a != b {
-        s.edit.dc.error = Some("The passwords don't match.".into());
+        s.edit.dc.error = Some(t::passwords_differ().into());
     } else {
         write_protected(s, Some(a));
     }
@@ -367,26 +366,26 @@ fn encrypt_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
         .w_full()
         .px(16.0)
         .gap(12.0)
-        .child(Field::new().label("Password").control(secure(&st.pw, "doc-pw", "Password", |s| &mut s.edit.dc.pw, k)).build(k))
-        .child(Field::new().label("Verify").control(secure(&st.pw2, "doc-pw2", "Verify", |s| &mut s.edit.dc.pw2, k)).build(k));
+        .child(Field::new().label(t::password()).control(secure(&st.pw, "doc-pw", t::password(), |s| &mut s.edit.dc.pw, k)).build(k))
+        .child(Field::new().label(t::password_verify()).control(secure(&st.pw2, "doc-pw2", t::password_verify(), |s| &mut s.edit.dc.pw2, k)).build(k));
     if let Some(e) = &st.error {
         body = body.child(text(e.clone()).font(k.ty.small).color(k.c.text_base).wrap().w_full().key("doc-error"));
     }
     let mut actions = actions(k);
     // An encrypted file's dialog is Password: a new one, or none.
     if encrypted(s) {
-        actions = actions.child(Button::new("Remove Password").variant(ButtonVariant::Outline).on_press(|s: &mut App| write_protected(s, None)).build(k).key("decrypt-ok")).child(el().grow(1.0));
+        actions = actions.child(Button::new(t::password_remove()).variant(ButtonVariant::Outline).on_press(|s: &mut App| write_protected(s, None)).build(k).key("decrypt-ok")).child(el().grow(1.0));
     }
-    let label = if encrypted(s) { "Change Password" } else { "Encrypt" };
+    let label = if encrypted(s) { t::password_change() } else { t::encrypt_button() };
     let actions = actions
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
         .child(Button::new(label).on_press(encrypt).build(k).key("encrypt-ok"));
     d.child(body).child(actions)
 }
 
 // ---- Properties ----
 
-const FIELDS: [(&str, &str); 4] = [("Title", "title"), ("Author", "author"), ("Subject", "subject"), ("Keywords", "keywords")];
+const FIELDS: [(fn() -> &'static str, &str); 4] = [(t::meta_title, "title"), (t::meta_author, "author"), (t::meta_subject, "subject"), (t::meta_keywords, "keywords")];
 
 fn apply_properties(s: &mut App) {
     let st = &s.edit.dc;
@@ -404,18 +403,18 @@ fn apply_properties(s: &mut App) {
     close(s);
 }
 
-/// An ISO 8601 date as people read it: "1 May 2024, 12:00 UTC".
+/// An ISO 8601 date as people read it: "1 May 2024, 12:00 UTC" (in the current language).
 fn date_text(iso: &str) -> String {
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let months = [t::month_1(), t::month_2(), t::month_3(), t::month_4(), t::month_5(), t::month_6(), t::month_7(), t::month_8(), t::month_9(), t::month_10(), t::month_11(), t::month_12()];
     let (date, time) = iso.split_once('T').unwrap_or((iso, ""));
     let parts: Vec<&str> = date.split('-').collect();
     let (Some(y), Some(m), Some(d)) = (parts.first(), parts.get(1).and_then(|m| m.parse::<usize>().ok()), parts.get(2).and_then(|d| d.parse::<u32>().ok())) else { return iso.into() };
-    let mut out = format!("{d} {} {y}", MONTHS.get(m.wrapping_sub(1)).unwrap_or(&"?"));
-    if time.len() >= 5 {
-        let zone = &time[time.find(['Z', '+', '-']).unwrap_or(time.len())..];
-        out.push_str(&format!(", {}{}", &time[..5], if zone == "Z" { " UTC".to_string() } else if zone.is_empty() { String::new() } else { format!(" {zone}") }));
-    }
-    out
+    let date = t::date(d, months.get(m.wrapping_sub(1)).unwrap_or(&"?"), y);
+    let clock = time.get(..5).and_then(|hm| Some((hm.get(..2)?.parse::<u32>().ok()?, hm.get(3..)?.parse::<u32>().ok()?)));
+    let Some((h, min)) = clock else { return date };
+    let zone = &time[time.find(['Z', '+', '-']).unwrap_or(time.len())..];
+    let zone = if zone == "Z" { " UTC".to_string() } else if zone.is_empty() { String::new() } else { format!(" {zone}") };
+    t::date_time(date, format_args!("{}{zone}", reader_i18n::time(h, min)))
 }
 
 fn properties_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
@@ -428,33 +427,33 @@ fn properties_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
             2 => |s| &mut s.edit.dc.fields[2],
             _ => |s| &mut s.edit.dc.fields[3],
         };
-        let input = TextInput::new(&st.fields[i]).label(*label).width(None).on_edit(pick).on_submit(|s: &mut App, _tx: &mut Tx| apply_properties(s)).build(k).key(format!("doc-{key}"));
-        body = body.child(Field::new().label(*label).control(input).build(k));
+        let input = TextInput::new(&st.fields[i]).label(label()).width(None).on_edit(pick).on_submit(|s: &mut App, _tx: &mut Tx| apply_properties(s)).build(k).key(format!("doc-{key}"));
+        body = body.child(Field::new().label(label()).control(input).build(k));
     }
     // What the file says about itself, not edited here.
     let m = st.meta.clone().unwrap_or_default();
     let tab = s.tab();
     let mut facts: Vec<(&str, String)> = Vec::new();
     if let Some(v) = m.creator.filter(|v| !v.is_empty()) {
-        facts.push(("Application", v));
+        facts.push((t::meta_application(), v));
     }
     if let Some(v) = m.producer.filter(|v| !v.is_empty()) {
-        facts.push(("Producer", v));
+        facts.push((t::meta_producer(), v));
     }
     if let Some(v) = m.creation_date {
-        facts.push(("Created", date_text(&v)));
+        facts.push((t::meta_created(), date_text(&v)));
     }
     if let Some(v) = m.modification_date {
-        facts.push(("Modified", date_text(&v)));
+        facts.push((t::meta_modified(), date_text(&v)));
     }
     if let Some(doc) = tab.and_then(|t| t.doc.as_ref()) {
-        facts.push(("Pages", doc.page_count().to_string()));
-        facts.push(("PDF version", doc.info().pdf_version));
+        facts.push((t::pages(), doc.page_count().to_string()));
+        facts.push((t::meta_pdf_version(), doc.info().pdf_version));
     }
     if let Some(m) = tab.and_then(|t| std::fs::metadata(&t.path).ok()) {
-        facts.push(("Size", size_text(m.len())));
+        facts.push((t::meta_size(), size_text(m.len())));
     }
-    facts.push(("Password", if encrypted(s) { "Yes (AES)".into() } else { "None".into() }));
+    facts.push((t::password(), if encrypted(s) { t::meta_password_yes().into() } else { t::meta_password_none().into() }));
     let mut grid = col().w_full().gap(4.0).pt(4.0).key("doc-facts");
     for (label, value) in facts {
         grid = grid.child(row().w_full().gap(12.0).child(text(label).font(k.ty.small).color(k.c.text_muted).w(96.0)).child(text(value).font(k.ty.small).color(k.c.text_base).wrap().grow(1.0).min_w(0.0)));
@@ -462,8 +461,8 @@ fn properties_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
     body = body.child(grid);
     let changed = (0..4).any(|i| st.fields[i].text.trim() != st.before[i]);
     let actions = actions(k)
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
-        .child(Button::new("Apply").disabled(!changed).on_press(apply_properties).build(k).key("properties-ok"));
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
+        .child(Button::new(t::apply()).disabled(!changed).on_press(apply_properties).build(k).key("properties-ok"));
     d.child(body).child(actions)
 }
 
@@ -498,16 +497,16 @@ fn password_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if !tab.error.as_deref().is_some_and(needs_password) {
         return;
     }
-    let input = TextInput::new(&s.edit.dc.ask).secure().label("Password").width(None).on_edit(|s: &mut App| &mut s.edit.dc.ask).on_submit(|s: &mut App, _tx: &mut Tx| try_password(s)).build(k).key("open-pw");
-    let mut body = col().w_full().px(16.0).gap(8.0).child(Field::new().label("Password").control(input).build(k));
+    let input = TextInput::new(&s.edit.dc.ask).secure().label(t::password()).width(None).on_edit(|s: &mut App| &mut s.edit.dc.ask).on_submit(|s: &mut App, _tx: &mut Tx| try_password(s)).build(k).key("open-pw");
+    let mut body = col().w_full().px(16.0).gap(8.0).child(Field::new().label(t::password()).control(input).build(k));
     if s.edit.dc.tried.contains(&tab.id) {
-        body = body.child(text("That password isn't right.").font(k.ty.small).color(k.c.text_base).key("open-pw-wrong"));
+        body = body.child(text(t::password_wrong()).font(k.ty.small).color(k.c.text_base).key("open-pw-wrong"));
     }
     let actions = actions(k)
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.close_tab(s.active)).build(k).key("open-pw-cancel"))
-        .child(Button::new("Open").on_press(try_password).build(k).key("open-pw-ok"));
-    Dialog::new("open-password", format!("“{}” is password-protected", tab.title))
-        .description("Type its password to open it.")
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.close_tab(s.active)).build(k).key("open-pw-cancel"))
+        .child(Button::new(t::password_open()).on_press(try_password).build(k).key("open-pw-ok"));
+    Dialog::new("open-password", t::password_protected(&tab.title)).close_label(t::close())
+        .description(t::password_protected_about())
         .width(400.0)
         .fit()
         .open(true)
@@ -527,12 +526,12 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     password_dialog(s, k, layer);
     let Some(which) = s.edit.dc.open else { return };
     let name = s.tab().map(|t| t.title.clone()).unwrap_or_default();
-    let d = |title: String, desc: &str| Dialog::new("document", title).description(desc.to_string()).width(440.0).fit().open(true).on_close(close);
+    let d = |title: String, desc: &str| Dialog::new("document", title).close_label(t::close()).description(desc.to_string()).width(440.0).fit().open(true).on_close(close);
     let d = match which {
-        Which::Reduce => compress_dialog(s, k, d("Reduce File Size".into(), &format!("A smaller copy of “{name}”, checked to open with every page."))),
-        Which::Encrypt if encrypted(s) => encrypt_dialog(s, k, d("Password".into(), &format!("“{name}” needs a password to open. Type a new one to change it, or remove it so anyone can open it."))),
-        Which::Encrypt => encrypt_dialog(s, k, d(format!("Encrypt “{name}”"), "Anyone who opens it will need the password (AES-256). A forgotten password can't be recovered.")),
-        Which::Properties => properties_dialog(s, k, d("Properties".into(), &name)),
+        Which::Reduce => compress_dialog(s, k, d(t::reduce_title().into(), &t::reduce_about(&name))),
+        Which::Encrypt if encrypted(s) => encrypt_dialog(s, k, d(t::password().into(), &t::password_dialog_about(&name))),
+        Which::Encrypt => encrypt_dialog(s, k, d(t::encrypt_title(&name), t::encrypt_about())),
+        Which::Properties => properties_dialog(s, k, d(t::properties_title().into(), &name)),
     };
     d.build(k, layer);
 }

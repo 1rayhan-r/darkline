@@ -106,6 +106,22 @@ button turns into restore, full screen drops the buttons, tabs reorder by drag.
     contents in an inner box with the clip instead (`chrome::frame`). A way to clip only the
     children would make it one call.
 
+### Languages (`docs/decisions.md`, "Languages")
+
+20. **rune-kit components name some of their parts in English, with no way to set them.**
+    `Dialog` takes `close_label` (the app sets it on every dialog). These don't:
+    - `TabWords::default`, which the app replaces whole;
+    - `TextInput`'s Clear and Copy buttons;
+    - `Sidebar`'s Unread and Close;
+    - the spinner's Loading;
+    - `Toast`'s Close;
+    - the combobox's Search;
+    - `ImageZoom`'s labels.
+
+    Most are what a screen reader says, and none shows in this app today, but the next app that
+    uses them speaks two languages at once. Wanted: these words through `rune::labels` as
+    Rune's own are, or a words struct per component as `TabStrip` has.
+
 Things that worked well: `live_offset`/`live_scale` with `Tx::live_only` for scrolling and
 pinching (0.1 ms median frame CPU), `on_wheel`/`on_magnify`, `Drag::clicks` for word and line
 selection, `virtual_rows` for a 1000-entry outline, `on_drop_files`, `open_files`, `set_title`,

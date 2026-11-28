@@ -13,6 +13,8 @@ path = "src/main.rs"
 default = ["gpu"]
 # The optional GPU page renderer, switched on at run time (`READER_GPU=1`, see src/gpu.rs).
 gpu = ["dep:reader-render-gpu"]
+# A pseudo-language beside the real ones (accented, longer), to find words that are cut short.
+pseudo = ["reader-i18n/pseudo"]
 # Count allocations by what they're for (reader_core::memtag), printed with READER_TRACE. For
 # measuring only: every allocation carries a small header.
 alloc-stats = []
@@ -23,6 +25,8 @@ reader-core = { path = "../../crates/core", features = ["ocr"] }
 reader-ops = { path = "../../crates/ops" }
 # The log file, the panic hook and the debug switch (src/logs.rs, docs/logging.md).
 reader-log = { path = "../../crates/log" }
+# The interface's words in every language (crates/i18n, docs/decisions.md, "Languages").
+reader-i18n = { path = "../../crates/i18n" }
 tracing = "0.1.44"
 reader-render-gpu = { path = "../../crates/render-gpu", optional = true }
 kurbo = "0.13"

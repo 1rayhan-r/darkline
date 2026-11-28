@@ -6,6 +6,7 @@
 //! pointer is over it. A link to the web or an e-mail address opens with the system's handler
 //! (`open_url`), its address shown in a pill while the pointer is over it.
 
+use reader_i18n::t;
 use crate::app::App;
 use crate::layout::{Arrange, Layout};
 use crate::tab::{Fit, Tab};
@@ -265,7 +266,7 @@ pub fn pill(s: &App) -> Option<String> {
     }
     let Some(LinkTarget::Uri(u)) = &s.tab()?.nav.over_link else { return None };
     let shown: String = if u.chars().count() > 120 { u.chars().take(119).chain(['…']).collect() } else { u.clone() };
-    Some(if crate::open_url::allowed(u) { shown } else { format!("{shown} (not opened)") })
+    Some(if crate::open_url::allowed(u) { shown } else { t::link_not_opened(shown) })
 }
 
 /// A click at view point (x, y): a link followed, as a jump, or opened (a web or mail link).

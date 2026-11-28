@@ -2,6 +2,7 @@
 //! around them, under the renderer's shared budget), with selection, drag to reorder, the page
 //! menu, and PDFs dropped in to insert their pages.
 
+use reader_i18n::t;
 use crate::app::App;
 use crate::tiles::Shown;
 use reader_core::{Document, Size, TileJob, TileKey};
@@ -207,18 +208,18 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
     let all = tab.edit.selected.len() >= tab.layout.len();
     let keys = |k: &str| k.parse().expect("a valid shortcut");
     let menu = PopupMenu::new()
-        .item(PopupItem::new("left", "Rotate Left").key_equivalent(keys("mod+l")))
-        .item(PopupItem::new("right", "Rotate Right").key_equivalent(keys("mod+r")))
+        .item(PopupItem::new("left", t::rotate_left()).key_equivalent(keys("mod+l")))
+        .item(PopupItem::new("right", t::rotate_right()).key_equivalent(keys("mod+r")))
         .separator()
-        .item(PopupItem::new("duplicate", "Duplicate"))
-        .item(PopupItem::new("delete", "Delete").enabled(!all))
+        .item(PopupItem::new("duplicate", t::pages_duplicate()))
+        .item(PopupItem::new("delete", t::pages_delete()).enabled(!all))
         .separator()
-        .item(PopupItem::new("blank", "Insert Blank Page"))
-        .item(PopupItem::new("insert", "Insert from File…"))
-        .item(PopupItem::new("extract", "Extract…"))
+        .item(PopupItem::new("blank", t::insert_blank_page()))
+        .item(PopupItem::new("insert", t::insert_from_file()))
+        .item(PopupItem::new("extract", t::pages_extract()))
         .separator()
-        .item(PopupItem::new("stamp", "Stamp…"))
-        .item(PopupItem::new("number", "Number Pages…"));
+        .item(PopupItem::new("stamp", t::stamp()))
+        .item(PopupItem::new("number", t::number_pages()));
     tx.popup_menu(menu, p, |s: &mut App, picked, tx: &mut Tx| match picked {
         Some("left") => super::rotate(s, -90),
         Some("right") => super::rotate(s, 90),
@@ -253,7 +254,7 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
     let list = col()
         .key("thumbs")
         .role("list")
-        .label("Pages")
+        .label(t::pages())
         .w_full()
         .grow(1.0)
         .min_h(0.0)
@@ -294,7 +295,7 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
     let mut r = col()
         .key(format!("p{i}"))
         .role("listitem")
-        .label(format!("Page {}", i + 1))
+        .label(t::page_n(i + 1))
         .w_full()
         .h(ROW_H)
         .items_center()

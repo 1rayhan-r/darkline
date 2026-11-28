@@ -5,6 +5,7 @@
 //! command. Menus, the ≡ menu, tooltips and `keys::on_key` all ask here, so they always agree.
 
 use crate::menu::{self, Entry};
+use reader_i18n::{Msg, msg, t};
 use rune::{Key, KeyEvent, KeyPlatform, Shortcut};
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
@@ -43,76 +44,76 @@ pub const fn per(mac: &'static str, win: &'static str, linux: &'static str) -> K
 /// "Keyboard shortcuts in Windows", GNOME's HIG and Ubuntu's defaults), with who has them.
 /// Defaults never use them, and Settings refuses them. Any chord with the Windows key or Super
 /// is the system's too (`reserved`).
-const RESERVED: &[(KeyPlatform, &str, &str)] = &[
-    (KeyPlatform::Mac, "cmd+q", "Quit"),
-    (KeyPlatform::Mac, "cmd+h", "Hide"),
-    (KeyPlatform::Mac, "alt+cmd+h", "Hide Others"),
-    (KeyPlatform::Mac, "cmd+m", "Minimize"),
-    (KeyPlatform::Mac, "alt+cmd+m", "Minimize All"),
-    (KeyPlatform::Mac, "cmd+space", "Spotlight"),
-    (KeyPlatform::Mac, "alt+cmd+space", "Spotlight"),
-    (KeyPlatform::Mac, "ctrl+cmd+space", "Emoji & Symbols"),
-    (KeyPlatform::Mac, "ctrl+space", "Input Sources"),
-    (KeyPlatform::Mac, "ctrl+alt+space", "Input Sources"),
-    (KeyPlatform::Mac, "cmd+tab", "App Switcher"),
-    (KeyPlatform::Mac, "shift+cmd+tab", "App Switcher"),
-    (KeyPlatform::Mac, "cmd+backquote", "Window Switcher"),
-    (KeyPlatform::Mac, "shift+cmd+backquote", "Window Switcher"),
-    (KeyPlatform::Mac, "alt+cmd+escape", "Force Quit"),
-    (KeyPlatform::Mac, "shift+cmd+3", "Screenshot"),
-    (KeyPlatform::Mac, "shift+cmd+4", "Screenshot"),
-    (KeyPlatform::Mac, "shift+cmd+5", "Screenshot"),
-    (KeyPlatform::Mac, "ctrl+shift+cmd+3", "Screenshot"),
-    (KeyPlatform::Mac, "ctrl+shift+cmd+4", "Screenshot"),
-    (KeyPlatform::Mac, "shift+cmd+q", "Log Out"),
-    (KeyPlatform::Mac, "ctrl+cmd+q", "Lock Screen"),
-    (KeyPlatform::Mac, "ctrl+cmd+f", "Full Screen"),
-    (KeyPlatform::Mac, "alt+cmd+d", "Dock"),
-    (KeyPlatform::Mac, "cmd+f5", "VoiceOver"),
-    (KeyPlatform::Windows, "alt+tab", "Task Switcher"),
-    (KeyPlatform::Windows, "alt+shift+tab", "Task Switcher"),
-    (KeyPlatform::Windows, "ctrl+alt+tab", "Task Switcher"),
-    (KeyPlatform::Windows, "alt+escape", "Windows"),
-    (KeyPlatform::Windows, "alt+f4", "Close Window"),
-    (KeyPlatform::Windows, "alt+space", "Window Menu"),
-    (KeyPlatform::Windows, "ctrl+escape", "Start"),
-    (KeyPlatform::Windows, "ctrl+shift+escape", "Task Manager"),
-    (KeyPlatform::Windows, "ctrl+alt+delete", "Windows Security"),
-    (KeyPlatform::Windows, "f10", "Menu"),
-    (KeyPlatform::Windows, "shift+f10", "Context Menu"),
-    (KeyPlatform::Windows, "printscreen", "Screenshot"),
-    (KeyPlatform::Linux, "alt+tab", "App Switcher"),
-    (KeyPlatform::Linux, "alt+shift+tab", "App Switcher"),
-    (KeyPlatform::Linux, "ctrl+alt+tab", "System Areas"),
-    (KeyPlatform::Linux, "alt+f4", "Close Window"),
-    (KeyPlatform::Linux, "alt+f5", "Unmaximize"),
-    (KeyPlatform::Linux, "alt+f6", "Window Switcher"),
-    (KeyPlatform::Linux, "alt+f7", "Move Window"),
-    (KeyPlatform::Linux, "alt+f8", "Resize Window"),
-    (KeyPlatform::Linux, "alt+space", "Window Menu"),
-    (KeyPlatform::Linux, "ctrl+alt+delete", "Power Off"),
-    (KeyPlatform::Linux, "ctrl+alt+t", "Terminal"),
-    (KeyPlatform::Linux, "ctrl+alt+left", "Workspaces"),
-    (KeyPlatform::Linux, "ctrl+alt+right", "Workspaces"),
-    (KeyPlatform::Linux, "ctrl+alt+up", "Workspaces"),
-    (KeyPlatform::Linux, "ctrl+alt+down", "Workspaces"),
-    (KeyPlatform::Linux, "f10", "Menu"),
-    (KeyPlatform::Linux, "printscreen", "Screenshot"),
+const RESERVED: &[(KeyPlatform, &str, Msg)] = &[
+    (KeyPlatform::Mac, "cmd+q", msg::QUIT),
+    (KeyPlatform::Mac, "cmd+h", msg::SYS_HIDE),
+    (KeyPlatform::Mac, "alt+cmd+h", msg::HIDE_OTHERS),
+    (KeyPlatform::Mac, "cmd+m", msg::MINIMIZE),
+    (KeyPlatform::Mac, "alt+cmd+m", msg::SYS_MINIMIZE_ALL),
+    (KeyPlatform::Mac, "cmd+space", msg::SYS_SPOTLIGHT),
+    (KeyPlatform::Mac, "alt+cmd+space", msg::SYS_SPOTLIGHT),
+    (KeyPlatform::Mac, "ctrl+cmd+space", msg::EMOJI_AND_SYMBOLS),
+    (KeyPlatform::Mac, "ctrl+space", msg::SYS_INPUT_SOURCES),
+    (KeyPlatform::Mac, "ctrl+alt+space", msg::SYS_INPUT_SOURCES),
+    (KeyPlatform::Mac, "cmd+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Mac, "shift+cmd+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Mac, "cmd+backquote", msg::SYS_WINDOW_SWITCHER),
+    (KeyPlatform::Mac, "shift+cmd+backquote", msg::SYS_WINDOW_SWITCHER),
+    (KeyPlatform::Mac, "alt+cmd+escape", msg::SYS_FORCE_QUIT),
+    (KeyPlatform::Mac, "shift+cmd+3", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "shift+cmd+4", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "shift+cmd+5", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "ctrl+shift+cmd+3", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "ctrl+shift+cmd+4", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "shift+cmd+q", msg::SYS_LOG_OUT),
+    (KeyPlatform::Mac, "ctrl+cmd+q", msg::SYS_LOCK_SCREEN),
+    (KeyPlatform::Mac, "ctrl+cmd+f", msg::SYS_FULL_SCREEN),
+    (KeyPlatform::Mac, "alt+cmd+d", msg::SYS_DOCK),
+    (KeyPlatform::Mac, "cmd+f5", msg::SYS_VOICEOVER),
+    (KeyPlatform::Windows, "alt+tab", msg::SYS_TASK_SWITCHER),
+    (KeyPlatform::Windows, "alt+shift+tab", msg::SYS_TASK_SWITCHER),
+    (KeyPlatform::Windows, "ctrl+alt+tab", msg::SYS_TASK_SWITCHER),
+    (KeyPlatform::Windows, "alt+escape", msg::SYS_WINDOWS),
+    (KeyPlatform::Windows, "alt+f4", msg::SYS_CLOSE_WINDOW),
+    (KeyPlatform::Windows, "alt+space", msg::SYS_WINDOW_MENU),
+    (KeyPlatform::Windows, "ctrl+escape", msg::SYS_START),
+    (KeyPlatform::Windows, "ctrl+shift+escape", msg::SYS_TASK_MANAGER),
+    (KeyPlatform::Windows, "ctrl+alt+delete", msg::SYS_WINDOWS_SECURITY),
+    (KeyPlatform::Windows, "f10", msg::MENU),
+    (KeyPlatform::Windows, "shift+f10", msg::SYS_CONTEXT_MENU),
+    (KeyPlatform::Windows, "printscreen", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Linux, "alt+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Linux, "alt+shift+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Linux, "ctrl+alt+tab", msg::SYS_SYSTEM_AREAS),
+    (KeyPlatform::Linux, "alt+f4", msg::SYS_CLOSE_WINDOW),
+    (KeyPlatform::Linux, "alt+f5", msg::SYS_UNMAXIMIZE),
+    (KeyPlatform::Linux, "alt+f6", msg::SYS_WINDOW_SWITCHER),
+    (KeyPlatform::Linux, "alt+f7", msg::SYS_MOVE_WINDOW),
+    (KeyPlatform::Linux, "alt+f8", msg::SYS_RESIZE_WINDOW),
+    (KeyPlatform::Linux, "alt+space", msg::SYS_WINDOW_MENU),
+    (KeyPlatform::Linux, "ctrl+alt+delete", msg::SYS_POWER_OFF),
+    (KeyPlatform::Linux, "ctrl+alt+t", msg::SYS_TERMINAL),
+    (KeyPlatform::Linux, "ctrl+alt+left", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "ctrl+alt+right", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "ctrl+alt+up", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "ctrl+alt+down", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "f10", msg::MENU),
+    (KeyPlatform::Linux, "printscreen", msg::SYS_SCREENSHOT),
 ];
 
 /// Who keeps `sc` on `p`, if the system does.
 pub fn reserved(sc: &Shortcut, p: KeyPlatform) -> Option<&'static str> {
     if sc.modifiers().logo && p != KeyPlatform::Mac {
-        return Some(if p == KeyPlatform::Windows { "Windows" } else { "the desktop" });
+        return Some(if p == KeyPlatform::Windows { t::sys_windows_itself() } else { t::sys_the_desktop() });
     }
-    RESERVED.iter().find(|(q, k, _)| *q == p && parse(k, p).as_ref() == Some(sc)).map(|(_, _, who)| *who)
+    RESERVED.iter().find(|(q, k, _)| *q == p && parse(k, p).as_ref() == Some(sc)).map(|(_, _, who)| who.text())
 }
 
 /// Keys that aren't commands and can't be changed: a tab by its place (⌘1–8 and ⌘9 for the
 /// last, as browsers; Alt on Windows, as SumatraPDF, where Ctrl+0 and Ctrl+2 fit the page).
 pub fn fixed(p: KeyPlatform) -> Vec<(String, Shortcut)> {
     let m = if p == KeyPlatform::Windows { "alt" } else { "mod" };
-    (1..=9).filter_map(|n| parse(&format!("{m}+{n}"), p).map(|sc| (if n == 9 { "Show Last Tab".to_string() } else { format!("Show Tab {n}") }, sc))).collect()
+    (1..=9).filter_map(|n| parse(&format!("{m}+{n}"), p).map(|sc| (if n == 9 { t::show_last_tab().to_string() } else { t::show_tab_n(n) }, sc))).collect()
 }
 
 pub fn parse(k: &str, p: KeyPlatform) -> Option<Shortcut> {
@@ -172,7 +173,12 @@ pub fn any_changed() -> bool {
 
 /// `sc` as menus and tooltips write it here: "⇧⌘G" on macOS, "Ctrl+Shift+G" elsewhere.
 pub fn caps(sc: &Shortcut) -> String {
-    sc.menu_keycaps().join(if cfg!(target_os = "macos") { "" } else { "+" })
+    keycaps(sc).join(if cfg!(target_os = "macos") { "" } else { "+" })
+}
+
+/// `sc`'s keycaps, their names in the interface's language off macOS (Strg, Umschalt).
+pub fn keycaps(sc: &Shortcut) -> Vec<String> {
+    sc.menu_keycaps().iter().map(|cap| crate::i18n::keycap(cap).to_owned()).collect()
 }
 
 /// Command `id`'s chord as a tooltip writes it, or "" without one.

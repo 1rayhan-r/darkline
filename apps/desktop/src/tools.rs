@@ -5,6 +5,7 @@
 //! Customize… only edits and saves that list. One extra row at a time: while markup mode is on,
 //! its row takes this one's place.
 
+use reader_i18n::t;
 use crate::app::App;
 use crate::menu::{self, Entry};
 use rune::{Drag, El, Icon, Key, KeyEvent, Live, Phase, PopupItem, PopupMenu, Tx, col, el, row, text};
@@ -54,7 +55,7 @@ pub fn button(s: &App, k: &Kit) -> El {
     IconButton::new(&ic::GRID_PLUS)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("Tools")
+        .help(t::tools())
         .shortcut(crate::shortcuts::label("tools"))
         .expanded(shown(s))
         .on_press(toggle)
@@ -105,7 +106,7 @@ fn more(s: &App, k: &Kit, rest: Vec<&'static Entry>) -> El {
     IconButton::new(&ic::OUTLINE_DOTS)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("More tools")
+        .help(t::more_tools())
         .on_press_tx(move |_: &mut App, tx: &mut Tx| {
             tx.popup_menu(menu.clone(), "tools-more", |s: &mut App, picked, tx: &mut Tx| {
                 if let Some(e) = picked.and_then(menu::tool) {
@@ -224,7 +225,7 @@ fn edit_button(s: &App, k: &Kit) -> El {
     IconButton::new(&ic::SLIDERS)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
-        .help("Customize Toolbar")
+        .help(t::customize_toolbar_help())
         .expanded(s.custom.open)
         .on_press(|s: &mut App| if s.custom.open { close(s) } else { customize(s) })
         .build(k)
@@ -485,7 +486,7 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
     let c = &k.c;
     let in_row = list(s);
     let pool: Vec<(&'static str, &'static str, &'static Icon)> =
-        all_tools().filter_map(|e| e.tool.map(|(id, icon)| (id, e.name(), icon))).filter(|(id, _, _)| !in_row.contains(id)).chain([(SEP, "Divider", &ic::OUTLINE_DOTS)]).collect();
+        all_tools().filter_map(|e| e.tool.map(|(id, icon)| (id, e.name(), icon))).filter(|(id, _, _)| !in_row.contains(id)).chain([(SEP, t::divider(), &ic::OUTLINE_DOTS)]).collect();
     let dragging = s.custom.drag.as_ref().filter(|d| d.started);
     let width = (s.viewport[0] - 2.0 * crate::chrome::INSET - 24.0).max(TILE_W);
     let cols = ((width + TILE_GAP) / (TILE_W + TILE_GAP)).floor().max(1.0) as usize;
@@ -516,8 +517,8 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
             .radius(k.radius.md)
             .opacity(if lifted { 0.3 } else { 1.0 })
             .role("button")
-            .label(format!("Add {name}"))
-            .help(format!("Drag onto the row, or click to add {name}"))
+            .label(t::tools_add(name))
+            .help(t::tools_add_help(name))
             .cursor(rune::Cursor::Grab)
             .focusable(true)
             .focus_ring(2.0, 1.0, c.border_focus)
@@ -541,12 +542,12 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(text("Drag tools onto the row, and off it to remove them.").font(k.ty.ui).color(c.text_muted).grow(1.0).truncate())
-        .child(Button::new("Reset to Default").variant(ButtonVariant::Ghost).disabled(s.tool_ids.is_none()).on_press(|s: &mut App| {
+        .child(text(t::tools_customize_note()).font(k.ty.ui).color(c.text_muted).grow(1.0).truncate())
+        .child(Button::new(t::reset_to_default()).variant(ButtonVariant::Ghost).disabled(s.tool_ids.is_none()).on_press(|s: &mut App| {
             s.tool_ids = None;
             s.mark_dirty();
         }).build(k).key("tools-reset").preserve_focus_on_press(true))
-        .child(Button::new("Done").on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
+        .child(Button::new(t::done()).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
     let panel = col()
         .key("tools-grid")
         .pin(Some(crate::chrome::INSET), Some(crate::chrome::INSET), Some(crate::chrome::INSET), None)

@@ -1,0 +1,528 @@
+# العربية: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+
+language-name = العربية
+open = فتح…
+close-tab = إغلاق علامة التبويب
+cancel = إلغاء
+close = إغلاق
+copy = نسخ
+select-all = تحديد الكل
+fit-width = ملاءمة العرض
+fit-page = ملاءمة الصفحة
+zoom-percent = { $percent }%
+reveal-finder = إظهار في Finder
+reveal-explorer = إظهار في مستكشف الملفات
+reveal-folder = إظهار في المجلد
+done = تم
+open-a-pdf = فتح ملف PDF
+tab-opening = جارٍ الفتح
+tab-failed = تعذر الفتح
+tab-edited = معدّل
+tab-attention = يتطلب انتباهًا
+tabs = علامات التبويب
+menu = القائمة
+close-other-tabs = إغلاق علامات التبويب الأخرى
+close-tabs-right = إغلاق علامات التبويب إلى اليمين
+sidebar = الشريط الجانبي
+goto-of = من { $count }
+go-to-page-help = الانتقال إلى الصفحة
+zoom-out-help = تصغير
+zoom = تكبير/تصغير
+zoom-in-help = تكبير
+find = بحث
+find-invalid = نمط غير صالح
+find-no-matches = لا توجد مطابقات
+previous-match = المطابقة السابقة
+next-match = المطابقة التالية
+outline = المخطط
+outline-made-from-links = { $count ->
+    [zero] لم يتم إنشاء أي مدخل من روابط صفحات المحتويات.
+    [one] تم إنشاء مدخل واحد من روابط صفحات المحتويات.
+    [two] تم إنشاء مدخلين من روابط صفحات المحتويات.
+    [few] تم إنشاء { $count } مداخل من روابط صفحات المحتويات.
+    [many] تم إنشاء { $count } مدخلًا من روابط صفحات المحتويات.
+   *[other] تم إنشاء { $count } مدخل من روابط صفحات المحتويات.
+}
+outline-made-from-tags = { $count ->
+    [zero] لم يتم إنشاء أي مدخل من العناوين الموسومة في المستند.
+    [one] تم إنشاء مدخل واحد من العناوين الموسومة في المستند.
+    [two] تم إنشاء مدخلين من العناوين الموسومة في المستند.
+    [few] تم إنشاء { $count } مداخل من العناوين الموسومة في المستند.
+    [many] تم إنشاء { $count } مدخلًا من العناوين الموسومة في المستند.
+   *[other] تم إنشاء { $count } مدخل من العناوين الموسومة في المستند.
+}
+outline-made-from-text = { $count ->
+    [zero] لم يتم إنشاء أي مدخل من الأسطر التي تشبه العناوين.
+    [one] تم إنشاء مدخل واحد من الأسطر التي تشبه العناوين.
+    [two] تم إنشاء مدخلين من الأسطر التي تشبه العناوين.
+    [few] تم إنشاء { $count } مداخل من الأسطر التي تشبه العناوين.
+    [many] تم إنشاء { $count } مدخلًا من الأسطر التي تشبه العناوين.
+   *[other] تم إنشاء { $count } مدخل من الأسطر التي تشبه العناوين.
+}
+outline-made-replaces = { $made } سيحل محل المخطط الحالي للمستند.
+outline-use = استخدام
+from-headings = من العناوين
+from-contents = من المحتويات
+add-bookmark = إضافة إشارة مرجعية
+generate-outline = إنشاء مخطط
+filter = تصفية
+filter-outline-label = تصفية المخطط
+outline-no-matches = لا توجد مداخل مطابقة.
+outline-looking = جارٍ البحث عن عناوين…
+outline-empty = لا توجد إشارات مرجعية. يمكن إضافة إشارة للصفحة المعروضة ({ $keys })، أو إنشاء مخطط من العناوين.
+collapse = طي
+expand = توسيع
+outline-row-matches = مطابق
+empty-hint = استخدم { $keys }، أو أفلت الملفات هنا
+recent = الحديثة
+cant-open = تعذر فتح { $name }
+settings = الإعدادات
+troubleshooting = استكشاف الأخطاء وإصلاحها
+debug-logs = سجلات تصحيح الأخطاء
+debug-logs-about = مزيد من التفاصيل في السجل للمساعدة في تحديد مشكلة
+log-file = ملف السجل
+log-not-written = لم تتم الكتابة: لا يوجد مجلد للسجلات
+menu-file = ملف
+menu-edit = تحرير
+menu-view = عرض
+menu-bookmarks = الإشارات المرجعية
+menu-window = نافذة
+save = حفظ
+save-as = حفظ باسم…
+reduce-file-size = تقليل حجم الملف…
+encrypt = تشفير…
+properties = الخصائص…
+save-as-pdf = حفظ بصيغة PDF…
+print = طباعة…
+settings-menu = الإعدادات…
+undo = تراجع
+redo = إعادة
+rotate-left = تدوير لليسار
+rotate-right = تدوير لليمين
+duplicate-pages = تكرار الصفحات
+delete-pages = حذف الصفحات
+insert-blank-page = إدراج صفحة فارغة
+insert-from-file = إدراج من ملف…
+extract-pages = استخراج الصفحات…
+crop = اقتصاص…
+page-size = حجم الصفحة…
+sign = توقيع…
+stamp = ختم…
+number-pages = ترقيم الصفحات…
+add-image = إضافة صورة…
+find-menu = بحث…
+find-next = بحث عن التالي
+find-previous = بحث عن السابق
+zoom-in = تكبير
+zoom-out = تصغير
+single-page = صفحة واحدة
+two-pages = صفحتان
+page-grid = شبكة الصفحات
+cover-page-alone = صفحة الغلاف وحدها
+right-to-left = من اليمين إلى اليسار
+go-to-page = الانتقال إلى الصفحة…
+back = رجوع
+forward = تقدم
+toggle-sidebar = تبديل الشريط الجانبي
+pages = الصفحات
+markup = تعليم
+tools = الأدوات
+customize-toolbar = تخصيص شريط الأدوات…
+rename-bookmark = إعادة تسمية الإشارة المرجعية
+delete-bookmark = حذف الإشارة المرجعية
+set-bookmark-to-current-view = تعيين الإشارة المرجعية إلى العرض الحالي
+indent-bookmark = إزاحة الإشارة المرجعية للداخل
+outdent-bookmark = إزاحة الإشارة المرجعية للخارج
+expand-all = توسيع الكل
+collapse-all = طي الكل
+filter-outline = تصفية المخطط
+generate-outline-from-contents = إنشاء المخطط من المحتويات
+generate-outline-from-headings = إنشاء المخطط من العناوين
+use-generated-outline = استخدام المخطط المنشأ
+discard-generated-outline = تجاهل المخطط المنشأ
+show-next-tab = إظهار علامة التبويب التالية
+show-previous-tab = إظهار علامة التبويب السابقة
+exit = خروج
+quit = إنهاء
+more-tools = المزيد من الأدوات
+customize-toolbar-help = تخصيص شريط الأدوات
+divider = فاصل
+tools-add = إضافة { $name }
+tools-add-help = اسحب إلى الصف، أو انقر لإضافة { $name }
+tools-customize-note = اسحب الأدوات إلى الصف، وأخرجها منه لإزالتها.
+reset-to-default = إعادة تعيين إلى الافتراضي
+page-layout = تخطيط الصفحة
+pages-per-row = عدد الصفحات في الصف
+layout-cover-needs-pairs = اختر صفحتين أو أكثر لكل صف: فعند اختيار صفحة واحدة لكل صف لا توجد أزواج لتمييز صفحة الغلاف عن غيرها
+layout-r2l-needs-row = اختر صفحتين أو أكثر لكل صف: فعند اختيار صفحة واحدة لكل صف لا يوجد صف تمتد القراءة عبره
+colour = اللون
+colour-yellow = أصفر
+colour-green = أخضر
+colour-blue = أزرق
+colour-purple = بنفسجي
+colour-red = أحمر
+colour-black = أسود
+markup-select = تحديد
+markup-highlight = تظليل
+markup-underline = تسطير
+markup-strike-through = شطب
+markup-note = ملاحظة
+markup-ink = حبر
+markup-rectangle = مستطيل
+markup-arrow = سهم
+markup-redact = حجب
+markup-edit-text = تحرير النص
+markup-delete-note = حذف الملاحظة
+page-n = صفحة { $n }
+pages-duplicate = تكرار
+pages-delete = حذف
+pages-extract = استخراج…
+pages-field = الصفحات
+scope-this-page = هذه الصفحة
+scope-all = الكل
+scope-odd = الفردية
+scope-even = الزوجية
+scope-range = نطاق
+crop-apply-to = تطبيق على
+crop-misses-pages = الإطار لا يغطي تلك الصفحات
+crop-note = يخفي ما هو خارج الإطار. الحجب يزيل المحتوى.
+crop-fit-to-content = ملاءمة للمحتوى
+crop-reset = إعادة ضبط الاقتصاص
+crop-button = اقتصاص
+crop-button-help = Return. يخفي ما هو خارج الإطار؛ الحجب يزيل المحتوى
+page-size-title = حجم الصفحة
+page-size-about = ينقل الصفحات إلى ورق بحجم آخر. مع ملاءمة المقياس يبقى كل شيء؛ ومع الإبقاء على الحجم يُخفى ما يتجاوز الحافة الجديدة.
+page-size-size = الحجم
+paper-letter = Letter
+paper-legal = Legal
+paper-custom = مخصص
+page-size-width = العرض
+page-size-height = الارتفاع
+page-size-unit = الوحدة
+page-size-content = المحتوى
+page-size-scale-to-fit = ملاءمة المقياس
+page-size-keep-centred = الإبقاء على الحجم مع التوسيط
+page-size-note = { $count ->
+    [zero] على { $count } صفحة. تحتفظ كل صفحة باتجاهها.
+    [one] على صفحة واحدة. تحتفظ كل صفحة باتجاهها.
+    [two] على صفحتين. تحتفظ كل صفحة باتجاهها.
+    [few] على { $count } صفحات. تحتفظ كل صفحة باتجاهها.
+    [many] على { $count } صفحة. تحتفظ كل صفحة باتجاهها.
+   *[other] على { $count } صفحة. تحتفظ كل صفحة باتجاهها.
+}
+page-size-invalid = اكتب عرضًا وارتفاعًا بين ¼ بوصة و200 بوصة
+page-size-change = تغيير الحجم
+save-changes = هل تريد حفظ التغييرات في “{ $name }”؟
+save-changes-about = ستفقد تغييراتك إن لم تحفظها.
+dont-save = لا تحفظ
+save-as-title = حفظ باسم
+insert-dialog-title = إدراج صفحات من
+extract-dialog-title = استخراج الصفحات إلى
+extract-file-name = { $name } (صفحات).pdf
+add-image-title = إضافة صورة
+images-filter = الصور
+untitled = بدون عنوان
+untitled-n = بدون عنوان { $n }
+cant-edit = تعذر تحرير { $name }: { $error }
+cant-show-edit = تعذر إظهار التحرير: { $error }
+needs-a-page = يحتاج المستند إلى صفحة واحدة على الأقل
+cant-insert = تعذر إدراج { $name }: { $error }
+cant-save = تعذر حفظ { $name }: { $error }
+not-saved-appended = لم يُحفظ: كان سيُضاف إلى { $name } بدل إعادة كتابته
+not-saved-doesnt-open = لم يُحفظ: الناتج لا يُفتح ({ $error })
+not-saved-page-count = لم يُحفظ: عدد صفحات الناتج { $got } بدل { $want }
+not-saved-redactions = { $count ->
+    [zero] لم يُحفظ: { $count } حرف متبقٍ تحت الحجب (“{ $sample }”)
+    [one] لم يُحفظ: حرف واحد متبقٍ تحت الحجب (“{ $sample }”)
+    [two] لم يُحفظ: حرفان متبقيان تحت الحجب (“{ $sample }”)
+    [few] لم يُحفظ: { $count } أحرف متبقية تحت الحجب (“{ $sample }”)
+    [many] لم يُحفظ: { $count } حرفًا متبقيًا تحت الحجب (“{ $sample }”)
+   *[other] لم يُحفظ: { $count } حرف متبقٍ تحت الحجب (“{ $sample }”)
+}
+not-saved-unchecked = لم يُحفظ: تعذر التحقق من الناتج ({ $error })
+cant-read = تعذر قراءة { $name }: { $error }
+cant-add = تعذر إضافة { $name }: { $error }
+cant-add-images = تعذر إضافة الصور: { $error }
+cant-make-from-images = تعذر إنشاء مستند من الصور: { $error }
+outline-still-reading = ما زال المخطط قيد القراءة؛ أعد المحاولة بعد قليل.
+outline-no-contents = لم يُعثر على صفحات محتويات تتضمن روابط لإنشاء مخطط منها.
+outline-no-headings = لم يُعثر على عناوين لإنشاء مخطط منها.
+outline-cant-make = تعذر إنشاء مخطط: { $error }
+apply = تطبيق
+size-mb = { $size } MB
+size-kb = { $size } KB
+size-bytes = { $count ->
+    [zero] { $count } بايت
+    [one] بايت واحد
+    [two] بايتان
+    [few] { $count } بايتات
+    [many] { $count } بايتًا
+   *[other] { $count } بايت
+}
+month-1 = يناير
+month-2 = فبراير
+month-3 = مارس
+month-4 = أبريل
+month-5 = مايو
+month-6 = يونيو
+month-7 = يوليو
+month-8 = أغسطس
+month-9 = سبتمبر
+month-10 = أكتوبر
+month-11 = نوفمبر
+month-12 = ديسمبر
+date = { $day } { $month } { $year }
+date-time = { $date }، { $time }
+reduce-title = تقليل حجم الملف
+reduce-about = نسخة أصغر من «{ $name }»، جرى التحقق من فتحها بجميع صفحاتها.
+reduce-lossless = بلا فقد
+reduce-balanced = متوازن
+reduce-smallest = الأصغر
+reduce-compression = الضغط
+reduce-lossless-about = تُحزم التدفقات وتُعاد ضغطها؛ وتبقى الصفحات كما هي تمامًا.
+reduce-balanced-about = أيضًا: تُصغَّر الصور التي تتجاوز دقتها 150 dpi وتُحفظ بصيغة JPEG، وهي مناسبة للقراءة والطباعة.
+reduce-smallest-about = أيضًا: تُصغَّر الصور التي تتجاوز دقتها 72 dpi وتُحفظ بصيغة JPEG بجودة أقل، للعرض على الشاشة.
+reduce-working = جارٍ حساب الحجم…
+reduce-cant = تعذّر الضغط: { $error }
+reduce-no-smaller = الحجم الآن { $size }؛ الضغط لن يجعله أصغر.
+reduce-smaller = من { $before } إلى { $after }، أصغر بنسبة { $percent }%
+reduce-unsaved-kept = تُحفظ تغييراتك غير المحفوظة معها.
+reduce-save-copy = حفظ نسخة…
+reduce-save-title = حفظ نسخة مصغّرة
+reduce-file-name = { $name } (نسخة مصغّرة).pdf
+result-page-count = عدد صفحات النتيجة { $got } بدلًا من { $want }
+result-doesnt-open = تعذّر فتح النتيجة ({ $error })
+cant-write = تعذّرت كتابة { $name }: { $error }
+not-saved = لم يُحفظ: { $error }
+encrypt-title = تشفير «{ $name }»
+encrypt-about = سيحتاج كل من يفتحه إلى كلمة السر (AES-256). لا يمكن استرداد كلمة سر منسية.
+encrypt-button = تشفير
+password = كلمة السر
+password-verify = التحقق
+password-dialog-about = يحتاج «{ $name }» إلى كلمة سر لفتحه. أدخل كلمة سر جديدة لتغييرها، أو أزل كلمة السر ليتمكن أي شخص من فتحه.
+password-change = تغيير كلمة السر
+password-remove = إزالة كلمة السر
+password-needed = أدخل كلمة سر.
+passwords-differ = لا تتطابق كلمتا السر.
+password-protected = «{ $name }» محمي بكلمة سر
+password-protected-about = أدخل كلمة السر الخاصة به لفتحه.
+password-wrong = كلمة السر غير صحيحة.
+password-open = فتح
+properties-title = الخصائص
+meta-title = العنوان
+meta-author = المؤلف
+meta-subject = الموضوع
+meta-keywords = الكلمات المفتاحية
+meta-application = التطبيق
+meta-producer = المنتج
+meta-created = تاريخ الإنشاء
+meta-modified = تاريخ التعديل
+meta-pdf-version = إصدار PDF
+meta-size = الحجم
+meta-password-yes = نعم (AES)
+meta-password-none = لا شيء
+number-pages-title = ترقيم الصفحات
+number-pages-about = أرقام الصفحات، أو أرقام Bates للإنتاج القانوني، تُرسم على الصفحات.
+stamp-title = ختم
+stamp-about = علامة مائية تمتد عبر الصفحات، أو ختم على حافة الصفحة.
+stamp-add = إضافة ختم
+stamp-style = النمط
+stamp-format = التنسيق
+stamp-position = الموضع
+stamp-size = الحجم
+stamp-opacity = العتامة
+stamp-text = النص
+stamp-prefix = البادئة
+stamp-start-at = البدء من
+stamp-digits = عدد الأرقام
+stamp-page-numbers = أرقام الصفحات
+stamp-bates = Bates
+stamp-watermark = علامة مائية
+stamp-stamp = ختم
+stamp-format-page = صفحة { $n }
+stamp-format-of = { $n } من { $pages }
+stamp-text-help = تُستبدل { $page } و{ $pages } و{ $file } بالقيم الفعلية.
+at-top-left = أعلى اليسار
+at-top = أعلى
+at-top-right = أعلى اليمين
+at-left = يسار
+at-centre = وسط
+at-right = يمين
+at-bottom-left = أسفل اليسار
+at-bottom = أسفل
+at-bottom-right = أسفل اليمين
+stamp-all-pages = كل الصفحات
+stamp-selected-pages = { $count ->
+    [zero] لا صفحات محددة
+    [one] صفحة محددة
+    [two] صفحتان محددتان
+    [few] { $count } صفحات محددة
+    [many] { $count } صفحة محددة
+   *[other] { $count } صفحة محددة
+}
+stamp-preview = معاينة
+stamp-on-pages = { $count ->
+    [zero] على 0 صفحة.
+    [one] على صفحة واحدة.
+    [two] على صفحتين.
+    [few] على { $count } صفحات.
+    [many] على { $count } صفحة.
+   *[other] على { $count } صفحة.
+}
+stamp-start-invalid = يجب إدخال عدد صحيح في «البدء من».
+stamp-digits-invalid = يجب أن يكون «عدد الأرقام» من 1 إلى 12.
+stamp-text-needed = أدخل نص الختم.
+clear = مسح
+sign-help = توقيع
+sign-signatures = التوقيعات
+sign-click-where = انقر حيث يوضع التوقيع
+sign-signature-n = التوقيع { $n }
+sign-place = وضع على صفحة
+sign-delete = حذف التوقيع
+sign-create = إنشاء توقيع…
+sign-new-title = توقيع جديد
+sign-new-about = ارسمه أو اكتبه أو استخدم صورة له. يوضع على الصفحة كما تراه هنا.
+sign-from = مصدر التوقيع
+sign-draw = رسم
+sign-type = كتابة
+sign-image = صورة
+sign-here = التوقيع هنا
+sign-pad = لوحة التوقيع
+sign-typed-empty = اسمك، على هيئة توقيع
+sign-image-empty = صورة أو مسح ضوئي لتوقيعك على ورق فاتح
+sign-ink = الحبر
+sign-name = الاسم
+sign-your-name = اسمك
+sign-image-note = تُزال الورقة؛ ويوضع الحبر فقط.
+sign-choose-image = اختيار صورة…
+sign-choose-image-title = اختيار صورة توقيع
+sign-kept-here = يُحتفظ به على هذا الكمبيوتر فقط.
+sign-save = حفظ التوقيع
+sign-no-folder = لا يوجد مجلد لحفظ التوقيعات على هذا الكمبيوتر.
+sign-cant-keep = تعذر الاحتفاظ بالتوقيع: { $error }
+sign-cant-use = تعذر استخدام { $name }: { $error }
+redact-drag = اسحب لتحديد مساحة
+redact-marked = { $count ->
+    [zero] لم تُحدَّد أي مساحة
+    [one] حُدِّدت مساحة واحدة
+    [two] حُدِّدت مساحتان
+    [few] حُدِّدت { $count } مساحات
+    [many] حُدِّدت { $count } مساحة
+   *[other] حُدِّدت { $count } مساحة
+}
+redact-mark-hit = تحديد النتيجة
+redact-mark-hit-help = تحديد نتيجة البحث الحالية
+redact-mark-all = تحديد الكل ({ $count })
+redact-mark-all-help = تحديد كل نتائج البحث
+redact-apply-ellipsis = تطبيق الحجب…
+redact-confirm = { $count ->
+    [zero] هل تريد تطبيق الحجب؟
+    [one] هل تريد تطبيق حجب واحد؟
+    [two] هل تريد تطبيق حجبين؟
+    [few] هل تريد تطبيق { $count } عمليات حجب؟
+    [many] هل تريد تطبيق { $count } عملية حجب؟
+   *[other] هل تريد تطبيق { $count } عملية حجب؟
+}
+redact-about = تُزال النصوص ووحدات البكسل في الصور والتعليقات التوضيحية الواقعة تحت المساحات المحددة وتُغطى باللون الأسود. بعد الحفظ تختفي من الملف نهائيًا؛ وقبل ذلك تستعيدها وظيفة التراجع.
+redact-apply = تطبيق الحجب
+redact-not-applied = لم يُطبَّق.
+redact-not-applied-because = لم يُطبَّق: { $error }
+redact-unchecked = لم يُطبَّق: تعذر التحقق من النتيجة ({ $error }).
+redact-left = { $count ->
+    [zero] لم يُطبَّق: لا توجد أحرف تحت العلامات يمكن إزالتها («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
+    [one] لم يُطبَّق: تعذرت إزالة حرف واحد تحت العلامات («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
+    [two] لم يُطبَّق: تعذرت إزالة حرفين تحت العلامات («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
+    [few] لم يُطبَّق: تعذرت إزالة { $count } أحرف تحت العلامات («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
+    [many] لم يُطبَّق: تعذرت إزالة { $count } حرفًا تحت العلامات («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
+   *[other] لم يُطبَّق: تعذرت إزالة { $count } حرف تحت العلامات («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
+}
+text-cant-set = تعذر ضبط { $chars }: غير متوفر في { $font } ولا في الخطوط القياسية
+text-substituted = لا يتوفر { $chars } في { $font } المضمَّن: تم استخدام { $other } بدلًا منه
+text-embedded = { $font } (مضمَّن)
+text-not-embedded = { $font } (غير مضمَّن: يرسم القارئ خطه الخاص)
+text-click-line = انقر على سطر لتغيير نصه
+ok = موافق
+saved-at = حُفظ في { $time }
+window-title-edited = { $name } — معدَّل — { $app }
+save-failed = تعذر حفظ «{ $name }»
+save-failed-about = الملف كما كان، وتغييراتك لا تزال هنا (ويُحتفظ بها في حال إغلاق التطبيق). أعد المحاولة، أو احفظ نسخة في مكان آخر.
+recovery-title = استعادة التغييرات غير المحفوظة؟
+recovery-about = أُغلق { $app } قبل حفظ هذه التغييرات. تؤدي الاستعادة إلى فتحها غير محفوظة لمراجعتها أو التراجع عنها أو حفظها؛ ولن تتأثر الملفات حتى تحفظ.
+recovery-changes-from = { $count ->
+    [zero] لا توجد تغييرات في { $time }
+    [one] تغيير واحد في { $time }
+    [two] تغييران في { $time }
+    [few] { $count } تغييرات في { $time }
+    [many] { $count } تغييرًا في { $time }
+   *[other] { $count } تغيير في { $time }
+}
+recovery-restore = استعادة
+recovery-restore-anyway = استعادة على أي حال
+recovery-discard = تجاهل
+recovery-file-changed = تغيّر الملف على القرص منذ ذلك الحين. وقد لا تتوافق تغييراته مع حالته الحالية الآن.
+recovery-file-missing = الملف لم يعد موجودًا.
+recovery-own-changes = لدى { $name } تغييرات خاصة به: احفظها أو تجاهلها، ثم استعد التغييرات الأخرى
+recovery-cant = تعذر استعادة التغييرات إلى { $name }: { $error }
+recovery-none-apply = لا تنطبق أي من التغييرات على { $name } في حالته الحالية
+recovery-none-apply-because = لا تنطبق أي من التغييرات على { $name } في حالته الحالية ({ $error })
+recovery-some-apply = تمت استعادة { $done } من أصل { $all } من التغييرات: الباقي لا ينطبق على الملف في حالته الحالية ({ $error })
+ocr-preparing = جارٍ تحضير التعرف على النص (التشغيل الأول)…
+ocr-running = جارٍ التعرف على النص…
+ocr-failed = تعذر التعرف على النص في هذه الصفحة
+link-not-opened = { $address } (لم يُفتح)
+open-dialog-title = فتح PDF
+key-ctrl = Ctrl
+key-alt = Alt
+print-preparing = جارٍ التحضير للطباعة…
+print-refused = هذا المستند لا يسمح بالطباعة
+print-unavailable = الطباعة غير متاحة على هذا النظام بعد؛ استخدم «حفظ باسم PDF»
+print-no-dialog = لا يوجد مربع حوار طباعة على سطح المكتب هذا: احفظ باسم PDF ثم اطبع الملف
+print-no-portal = لا يوجد مربع حوار طباعة (بوابة سطح المكتب)
+print-failed = فشلت الطباعة
+cant-print = لا يمكن طباعة { $name }
+print-document = مستند
+print-save-title = حفظ باسم PDF
+print-file-name = { $name } (طباعة).pdf
+print-same-file = اختر اسمًا آخر: هذا هو المستند نفسه
+print-cant-save = لا يمكن حفظ { $name } بصيغة PDF
+print-markups = التعليقات والعلامات
+print-as-image = طباعة كصورة
+print-on = مفعّل
+print-off = غير مفعّل
+general = عام
+language = اللغة
+language-about = قوائم التطبيق وأزراره ورسائله
+language-system = الافتراضي للنظام
+language-system-is = الافتراضي للنظام ({ $name })
+cut = قص
+paste = لصق
+learn-spelling = تعلم التهجئة
+no-guesses = لا توجد تخمينات
+spellcheck = تدقيق الإملاء
+spellcheck-languages = لغات تدقيق الإملاء
+minimize = تصغير
+maximize = تكبير
+restore = استعادة
+window-zoom = تكبير
+bring-all-to-front = إحضار الكل إلى المقدمة
+start-dictation = بدء الإملاء…
+emoji-and-symbols = الرموز التعبيرية والرموز
+about-app = حول { $app }
+services = الخدمات
+hide-app = إخفاء { $app }
+hide-others = إخفاء الآخرين
+show-all = إظهار الكل
+quit-app = إنهاء { $app }
+more-nested-lines = { $count ->
+    [zero] لا توجد أسطر متداخلة إضافية
+    [one] سطر متداخل إضافي
+    [two] سطران متداخلان إضافيان
+    [few] { $count } أسطر متداخلة إضافية
+    [many] { $count } سطرًا متداخلًا إضافيًا
+   *[other] { $count } سطر متداخل إضافي
+}
+open-link = فتح الرابط
+copy-link = نسخ الرابط
+save-image-as = حفظ الصورة باسم…
+copy-image = نسخ الصورة
+copy-image-address = نسخ عنوان الصورة

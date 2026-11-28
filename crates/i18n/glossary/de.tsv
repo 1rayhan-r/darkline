@@ -1,0 +1,110 @@
+Konventionen	Menübefehle im Infinitiv ohne Schlusspunkt; nur erstes Wort groß (Eigennamen ausgenommen); Apple setzt vor „…“ ein Leerzeichen, Microsoft häufig nicht; deutsche Anführungszeichen „…“; keine direkte Anrede (weder du noch Sie).		
+English	Apple	Microsoft (if different)	Note
+Open…	Öffnen …		Ellipse: Apple mit Leerzeichen; MS oft Öffnen...
+Close Tab	Tab schließen	Registerkarte schließen	Apple: Tab; MS: Registerkarte.
+Save	Sichern	Speichern	Apple verwendet Sichern für Save.
+Save As…	Sichern unter …	Speichern unter...	MS oft ohne Leerzeichen vor der Ellipse.
+Print…	Drucken …		Drucken ... bei MS oft ohne Leerzeichen.
+Settings…	Einstellungen …	Einstellungen	Klassische Windows-Desktop-Apps oft Optionen ….
+Undo	Widerrufen	Rückgängig	Apple: Widerrufen; MS: Rückgängig.
+Redo	Wiederholen		Apple und MS: Wiederholen.
+Cut	Ausschneiden		Ausschneiden.
+Copy	Kopieren		Kopieren.
+Paste	Einsetzen	Einfügen	Apple: Einsetzen; MS: Einfügen.
+Select All	Alles auswählen		Alles auswählen.
+Find…	Suchen …		Suchen ... bei MS oft ohne Leerzeichen.
+Find Next	Weitersuchen		Weitersuchen.
+Find Previous	Vorheriges suchen		Apple und MS: Vorheriges suchen.
+Zoom In	Vergrößern		Vergrößern.
+Zoom Out	Verkleinern		Verkleinern.
+Fit Width	An Breite anpassen		An Breite anpassen.
+Fit Page	An Seite anpassen		MS je nach App auch Ganze Seite.
+Single Page	Einzelne Seite		Einzelne Seite.
+Two Pages	Zwei Seiten		Zwei Seiten.
+Page Grid	Seitenraster		Seitenraster.
+Go to Page…	Gehe zu Seite …		MS oft ohne Leerzeichen vor der Ellipse.
+Back	Zurück		Zurück.
+Forward	Vorwärts		Vorwärts.
+Sidebar	Seitenleiste		MS Office: Navigationsbereich.
+Thumbnails	Miniaturen	Miniaturansichten	Apple: Miniaturen; MS: Miniaturansichten.
+Pages	Seiten		Seiten.
+Outline	Gliederung		Gliederung.
+Bookmark	Lesezeichen		Lesezeichen.
+Add Bookmark	Lesezeichen hinzufügen		Lesezeichen hinzufügen.
+Table of Contents	Inhaltsverzeichnis		Inhaltsverzeichnis.
+Markup	Markup		Englischer Begriff üblich; funktional auch Markierungen.
+Annotation	Anmerkung		MS teils Kommentar für Comment, Anmerkung für Annotation.
+Highlight	Hervorheben		Substantiv: Hervorhebung.
+Underline	Unterstreichen		Substantiv: Unterstreichung.
+Strike-through	Durchstreichen		Substantiv: Durchstreichung.
+Note	Notiz		Notiz.
+Ink	Freihand		Wörtlich Tinte; UI meist Freihand.
+Rectangle	Rechteck		Rechteck.
+Arrow	Pfeil		Pfeil.
+Redact	Schwärzen		Schwärzen.
+Redaction	Schwärzung		Schwärzung.
+Crop	Zuschneiden		Zuschneiden.
+Rotate Left	Nach links drehen		Nach links drehen.
+Rotate Right	Nach rechts drehen		Nach rechts drehen.
+Insert Blank Page	Leere Seite einfügen		Leere Seite einfügen.
+Insert from File…	Aus Datei einfügen …		MS oft ohne Leerzeichen vor der Ellipse.
+Extract Pages…	Seiten extrahieren …		MS oft ohne Leerzeichen vor der Ellipse.
+Delete Pages	Seiten löschen		Seiten löschen.
+Duplicate	Duplizieren		Duplizieren.
+Page Size	Seitengröße		Seitengröße.
+Letter (paper)	US Letter	Letter	Apple: US Letter; MS: Letter.
+Legal (paper)	US Legal	Legal	Apple: US Legal; MS: Legal.
+Sign	Signieren		Signieren.
+Signature	Signatur		Signatur.
+Stamp	Stempel		Stempel.
+Watermark	Wasserzeichen		Wasserzeichen.
+Bates numbering	Bates-Nummerierung		Bates-Nummerierung.
+Number Pages	Seiten nummerieren		Seiten nummerieren.
+Reduce File Size	Dateigröße reduzieren	Dateigröße verkleinern	Apple: reduzieren; MS: verkleinern.
+Encrypt	Verschlüsseln		Verschlüsseln.
+Password	Passwort	Kennwort	MS klassisch Kennwort; moderne Apps teils Passwort.
+Properties	Eigenschaften		Apple Finder: Informationen; PDF-Metadaten: Eigenschaften.
+Title	Titel		Titel.
+Author	Autor		Autor.
+Subject	Thema	Betreff	Apple: Thema; MS: Betreff.
+Keywords	Stichwörter	Schlüsselwörter	Apple: Stichwörter; MS: Schlüsselwörter.
+Producer	Erzeuger	Produzent	PDF-Metadaten.
+Created	Erstellt		Erstellt.
+Modified	Geändert		Geändert.
+Tab	Tab	Registerkarte	Apple: Tab; MS: Registerkarte.
+Toolbar	Werkzeugleiste	Symbolleiste	Apple: Werkzeugleiste; MS: Symbolleiste.
+Customize Toolbar…	Werkzeugleiste anpassen …	Symbolleiste anpassen...	MS oft ohne Leerzeichen vor der Ellipse.
+Show in Finder	Im Finder zeigen	Im Explorer zeigen	Windows-Äquivalent; Finder gibt es unter Windows nicht.
+Show in Explorer	Im Finder zeigen	Im Explorer zeigen	macOS-Äquivalent; Explorer gibt es unter macOS nicht.
+Recent	Zuletzt verwendet		In Menüs auch Zuletzt geöffnet.
+Edited	Bearbeitet		Bearbeitet.
+Untitled	Unbenannt		Unbenannt.
+Minimize	Im Dock ablegen	Minimieren	Apple Window-Menü: Im Dock ablegen; MS: Minimieren.
+Zoom (window)	Zoomen	Maximieren	Apple toggelt Fenstergröße; MS maximiert.
+Bring All to Front	Alle nach vorne bringen		Kein Windows-Äquivalent.
+Services	Dienste		Windows-Dienste sind Systemdienste; macOS-Dienste sind App-Dienste.
+Hide Others	Andere ausblenden		Kein Windows-Äquivalent.
+Show All	Alle einblenden	Alle anzeigen	Windows generisch; macOS Gegenbefehl zu Andere ausblenden.
+Quit	Beenden		MS je nach App auch Schließen.
+About	Über	Info	MS modern Info; ältere Apps Über.
+Start Dictation…	Diktat starten …	Spracheingabe starten...	Windows 11: Spracheingabe; Office: Diktat.
+Emoji & Symbols	Emoji & Symbole	Emoji und Symbole	Apple mit Ampersand.
+Learn Spelling	Rechtschreibung lernen	Zum Wörterbuch hinzufügen	MS-Kontextmenü.
+Open Link	Link öffnen		Link öffnen.
+Copy Link	Link kopieren		Link kopieren.
+Cancel	Abbrechen		Abbrechen.
+Done	Fertig		Fertig.
+Apply	Anwenden		Anwenden.
+OK	OK		OK.
+Don't Save	Nicht sichern	Nicht speichern	Apple: sichern; MS: speichern.
+Restore	Wiederherstellen		Wiederherstellen.
+Discard	Verwerfen		Verwerfen.
+Debug logs	Debug-Protokolle	Debugprotokolle	Apple mit Bindestrich; MS oft ohne.
+Log file	Protokolldatei		Protokolldatei.
+Language	Sprache		Sprache.
+System Default	Systemstandard		Systemstandard; auch Standardsprache.
+Preview (noun)	Vorschau		macOS-App heißt Vorschau; nicht Preview.
+Comments and Markups	Kommentare und Markierungen	Kommentare und Markup	MS Office: Markup; PDF-Apps oft Markierungen.
+Print as Image	Als Bild drucken		Als Bild drucken.
+Ctrl key	Ctrl-Taste	STRG-Taste	Mac-Tastatur: ctrl; deutsche Windows-Tastatur: Strg.
+Alt key	Wahltaste	Alt-Taste	macOS: Wahltaste für Option; Windows: Alt-Taste.

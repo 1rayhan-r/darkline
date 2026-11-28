@@ -764,4 +764,96 @@ Silent data loss is the second most common complaint in reviews of PDF readers. 
 The working product name appears only where AGENTS.md lists it; crates, modules, folders and
 schemas stay generic.
 
-[showing lines 60-704 of 704; full output saved to /home/exedev/.local/share/opencode/shell/7193c13ecd71c2ac2a1c60ed2832f577cddaa9cc/sh_21f11c056001RcR7wcUtjPiLB7.out]
+## Languages: the interface in 15 languages, compiled in
+
+**What:** `crates/i18n` (`reader-i18n`), a crate with no UI dependency, so the desktop app and
+the iOS and Android apps share it (it builds for both). The interface's words live in
+`crates/i18n/locales/<tag>.ftl`, one Fluent file per language; `en.ftl` is the source.
+`build.rs` compiles them with `fluent-syntax` (a build dependency only) into static tables.
+Nothing is parsed, hashed or allocated at launch.
+
+- **A message is a function**: `t::save_changes(name)`, `t::open()`, one per message of
+  `en.ftl`, named after its id (`save-changes` → `save_changes`), with its variables as
+  parameters in the order the English first uses them (`Page { $page } of { $count }` is
+  `page_of(page, count)`). A message that isn't in `en.ftl` fails the build.
+- **Lookup is one slice.** Each language is one text blob plus the end offset of each message;
+  a lookup is `&TEXT[ends[i-1]..ends[i]]`, returning `&'static str`. A message with variables
+  fills them into one `String` (as the `format!` it replaces did). The current language is an
+  atomic index (`Language::set`), so switching swaps one number and the next view speaks the
+  new language.
+- **The Fluent subset**: text, `{ $variable }`, string literals, and one plural select per
+  message on CLDR's categories (`[one]`, `[few]`, `*[other]`…). Terms, functions, attributes
+  and number selectors fail the build in `en.ftl`.
+- **A translation that doesn't fit its English** shows in English, never broken. That covers a
+  missing message, a variable it lacks or adds, a select on the wrong variable, or text that
+  doesn't parse. Such a translation is listed in `MISSING` and `PROBLEMS`, with a build
+  warning and a failing test. In a right-to-left language a fallback is isolated (LRI…PDI),
+  and each variable is isolated (FSI…PDI), so an English name or path keeps its own order.
+- **Plurals**: CLDR's cardinal rules for these 15 languages, written out in `plural.rs` (seven
+  rules, 60 lines) rather than ICU4X's data.
+- **Numbers, dates and times**, kept minimal:
+  - each language's decimal separator (`decimal`) and 12/24-hour clock (`time`), from CLDR, in
+    `build.rs`'s table;
+  - dates as a translated pattern with translated short month names (`date`, `month-1…12`);
+  - sizes as `{ $size } MB` messages, so French can say Mo.
+- **The system's language** (`system_languages`):
+  - macOS and iOS: `NSLocale.preferredLanguages`, which honours System Settings' per-app
+    language;
+  - Windows: `GetUserPreferredUILanguages`;
+  - Linux: `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES` and `LANG`, as gettext reads them (and
+    `LANGUAGE` is ignored in the C locale);
+  - Android: its app passes `Locale` tags to `pick`.
+
+  `pick` takes the first preferred language we have, matching by language. Chinese chooses
+  Traditional by script or region (`zh-Hant`, `TW`, `HK`, `MO`), else Simplified; `pt`
+  takes `pt-BR`. So `zh-Hant-TW` → `zh-Hant` → the next preferred language → English.
+- **Rune's own words** (field menus, the macOS standard menus and menu names, Windows' caption
+  buttons) take ours through `rune::set_labels`, `set_locale` and `set_direction`. Menu ids
+  stay English (`Label::Menu("File")`) and are named at display.
+- **Right to left**: Rune lays a subtree out mirrored with `El::dir(Direction::Rtl)` (rows,
+  alignment, padding, anchored overlays, text direction). The window's chrome takes the
+  language's direction; the pages stay as the PDF lays them out.
+- **The CLI and logs stay English**: the CLI is a stable contract for agents and scripts, and
+  logs are read by us.
+- **Kept in step by tests**:
+  - `reader-i18n`'s tests: every language has every message, with the same variables;
+  - the desktop app's `i18n::tests::no_english_is_written_into_the_interface` fails on a
+    literal with letters passed to a call that shows words (`text`, `.help`, `.label`,
+    `Button::new`, `Dialog::new`, `PopupItem::new`, errors the app shows…).
+- **Adding a language**: a line in `build.rs`'s `KNOWN` (plural rule, direction, decimal
+  separator, clock) and its `.ftl` file. `language-name` is its name in itself, for the
+  Language setting.
+
+**Why not the others:**
+- **`rune-i18n`**: Rune's crate does the same index lookup, but from JSON catalogs, with ICU4X
+  plural, number and list data built per locale at run time. It would also make the mobile
+  apps' shared crate depend on Rune. JSON is the format the owner asked to avoid, and ICU4X's
+  data is the size we're avoiding. We still use Rune's labels and direction.
+- **Fluent at run time** (`fluent-bundle`): a parser and resolver in the program, a
+  `HashMap` lookup and allocations per message. We keep Fluent's format and its translator
+  tools (Pontoon, Weblate, Crowdin read `.ftl`) without its runtime.
+- **gettext `.po`**: the best tooling, but English strings as keys (a reworded English string
+  is a new message in every language), `msgctxt` for duplicates, and plural rules as C
+  expressions in each file's header.
+- **A minimal `key = value` format**: as readable, but plurals would need syntax of our own,
+  and no tool reads it.
+
+**The languages** (15: the 12 asked for, plus three):
+- **en, zh-Hans, es, pt-BR, fr, de, ja, ko, ru, ar, hi, it.** By the sources below, the
+  largest groups of computer and phone users who mostly don't read English, and the largest
+  app markets.
+- **zh-Hant**: Taiwan and Hong Kong. A Simplified Chinese interface isn't what they read, and
+  Apple and Microsoft ship both.
+- **id**: about 4% of internet users, the fourth-largest app download market.
+- **tr**: the seventh-largest download market.
+
+Sources (November 2026): Steam's survey (English 39%, Simplified Chinese 22–31%, Russian 9%,
+then Spanish, Portuguese-Brazil, German, Japanese, French, Korean); internet users by language
+(English 26%, Chinese 19%, Spanish 8%, Arabic 5.2%, Hindi 4.4%, Indonesian 4.3%, then
+Portuguese, Japanese, Russian, French, German); W3Techs' content languages (es, de, ja, fr, pt,
+ru, it after English); Firefox's desktop locales (de 11%, fr 8%, zh-CN 6.7%, es-ES 5%); app
+downloads by country (India, US, Brazil, Indonesia, Mexico, China, Turkey, Philippines,
+Germany, UK).
+
+All languages are in the binary. They're small next to everything else: `en.ftl` is 403
+messages, 16 KB of text. The cost measured is in "What it costs" below.

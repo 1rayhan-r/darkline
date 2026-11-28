@@ -16,6 +16,7 @@ pub mod sign;
 pub mod stamps;
 pub mod text_edit;
 
+use reader_i18n::t;
 use crate::app::App;
 use crate::layout::Layout;
 use crate::tiles::Shown;
@@ -160,9 +161,9 @@ pub fn show_panel(s: &mut App, panel: Panel) {
 pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
     let mut side = col().key("sidebar").w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0);
     {
-        let pick = SegmentedControl::new(&["Pages", "Outline"], Some(outline.is_some() as usize))
+        let pick = SegmentedControl::new(&[t::pages(), t::outline()], Some(outline.is_some() as usize))
             .width(Some(crate::chrome::SIDEBAR_W - 16.0))
-            .label("Sidebar")
+            .label(t::sidebar())
             .shortcut(0, crate::shortcuts::label("pages"))
             .shortcut(1, crate::shortcuts::label("outline"))
             .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, if i == 0 { Panel::Pages } else { Panel::Outline }));
@@ -242,7 +243,7 @@ fn editor(s: &mut App) -> Option<&mut Editor> {
         let doc = match open_bytes(&tab.path).and_then(|b| edit::open(b, document::password(&tab.path).as_deref(), Some(&tab.path))) {
             Ok(d) => d,
             Err(e) => {
-                s.edit.error = Some(format!("Can't edit {}: {e}", tab.title));
+                s.edit.error = Some(t::cant_edit(&tab.title, e));
                 return None;
             }
         };
@@ -327,7 +328,7 @@ fn show(s: &mut App, i: usize) {
     let doc = match doc {
         Ok(d) => d,
         Err(e) => {
-            s.edit.error = Some(format!("Can't show the edit: {e}"));
+            s.edit.error = Some(t::cant_show_edit(e));
             return;
         }
     };
@@ -451,7 +452,7 @@ pub fn delete(s: &mut App) {
     let pages = targets(s);
     let Some(all) = picks(s) else { return };
     if pages.len() >= all.len() {
-        s.edit.error = Some("A document needs at least one page".into());
+        s.edit.error = Some(t::needs_a_page().into());
         return;
     }
     let first = pages[0];
@@ -506,7 +507,7 @@ pub fn insert_files(s: &mut App, files: &[PathBuf], at: usize) {
                 new.extend((0..n).map(|page| Pick { source: k, page, rotate: 0 }));
             }
             Err(e) => {
-                s.edit.error = Some(format!("Can't insert {}: {e}", f.display()));
+                s.edit.error = Some(t::cant_insert(f.display(), e));
                 return;
             }
         }
@@ -518,7 +519,7 @@ pub fn insert_files(s: &mut App, files: &[PathBuf], at: usize) {
 
 pub fn insert_dialog(s: &mut App, tx: &mut Tx) {
     let at = s.tab().and_then(|t| t.edit.selected.last().map(|p| p + 1)).unwrap_or(usize::MAX);
-    let options = FileDialogOptions { title: "Insert pages from".into(), ..Default::default() }.filter("PDF", &["pdf"]);
+    let options = FileDialogOptions { title: t::insert_dialog_title().into(), ..Default::default() }.filter("PDF", &["pdf"]);
     tx.open_files(options, move |s: &mut App, result, _tx| {
         if let Ok(Some(paths)) = result {
             insert_files(s, &paths, at);
@@ -530,7 +531,7 @@ pub fn insert_dialog(s: &mut App, tx: &mut Tx) {
 pub fn extract_dialog(s: &mut App, tx: &mut Tx) {
     let Some(tab) = s.tab() else { return };
     let stem = tab.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let options = FileDialogOptions { title: "Extract pages to".into(), file_name: Some(format!("{stem} (pages).pdf")), ..Default::default() }.filter("PDF", &["pdf"]);
+    let options = FileDialogOptions { title: t::extract_dialog_title().into(), file_name: Some(t::extract_file_name(stem)), ..Default::default() }.filter("PDF", &["pdf"]);
     let pages = targets(s);
     tx.save_file(options, move |s: &mut App, result, _tx| {
         if let Ok(Some(path)) = result {
@@ -574,21 +575,21 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
     let mut o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
     document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
     let res = (|| {
-        let report = doc.save(&tmp, false, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
+        let report = doc.save(&tmp, false, &o).map_err(|e| t::cant_save(path.display(), e))?;
         if report.mode != "rewrite" {
-            return Err(format!("Not saved: {} would have been appended to, not rewritten", path.display()));
+            return Err(t::not_saved_appended(path.display()));
         }
-        let check = Document::open_with_password(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(|e| format!("Not saved: the result doesn't open ({e})"))?;
+        let check = Document::open_with_password(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(|e| t::not_saved_doesnt_open(e))?;
         if check.page_count() != doc.page_count() {
-            return Err(format!("Not saved: the result has {} pages instead of {}", check.page_count(), doc.page_count()));
+            return Err(t::not_saved_page_count(check.page_count(), doc.page_count()));
         }
         match engine::leftover(&check, areas) {
             Ok((0, _)) => {}
-            Ok((n, sample)) => return Err(format!("Not saved: {n} characters remain under the redactions (“{sample}”)")),
-            Err(e) => return Err(format!("Not saved: the result couldn't be checked ({e})")),
+            Ok((n, sample)) => return Err(t::not_saved_redactions(n as u64, sample)),
+            Err(e) => return Err(t::not_saved_unchecked(e)),
         }
         drop(check);
-        reader_ops::pdf::durable::replace(&tmp, path).map_err(|e| format!("Can't save {}: {e}", path.display()))?;
+        reader_ops::pdf::durable::replace(&tmp, path).map_err(|e| t::cant_save(path.display(), e))?;
         Ok(report)
     })();
     if res.is_err() {
@@ -606,7 +607,7 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool) -> Result<reader_ops::edit:
     document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
     // `EditDoc::save` reads the new file back (it parses, with every page) before it replaces
     // the old one, so a bad write never reaches the file.
-    doc.save(path, in_place, &o).map_err(|e| format!("Can't save {}: {e}", path.display()))
+    doc.save(path, in_place, &o).map_err(|e| t::cant_save(path.display(), e))
 }
 
 /// Save tab `i` to its file (an incremental update where the save policy allows, else a
@@ -718,7 +719,7 @@ pub fn save_as_dialog(s: &mut App, tx: &mut Tx) {
     let (id, name) = (tab.id, tab.path.file_name().map(|n| n.to_string_lossy().into_owned()));
     // An untitled document's file is under the cache: the dialog starts where it likes.
     let (name, directory) = if tab.edit.untitled { (Some(format!("{}.pdf", tab.title)), None) } else { (name, tab.path.parent().map(Path::to_path_buf)) };
-    let options = FileDialogOptions { title: "Save As".into(), file_name: name, directory, ..Default::default() }.filter("PDF", &["pdf"]);
+    let options = FileDialogOptions { title: t::save_as_title().into(), file_name: name, directory, ..Default::default() }.filter("PDF", &["pdf"]);
     tx.save_file(options, move |s: &mut App, result, _tx| {
         if let Ok(Some(path)) = result
             && let Some(i) = s.tabs.iter().position(|t| t.id == id)
@@ -735,16 +736,16 @@ pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
     use rune_kit::{Button, ButtonVariant, Dialog};
     let Some(closing) = s.edit.closing else { return };
     let Some(tab) = asked(s, closing).and_then(|i| s.tabs.get(i)) else { return };
-    let title = format!("Save changes to \u{201c}{}\u{201d}?", tab.title);
+    let title = t::save_changes(&tab.title);
     let actions = rune::row()
         .w_full()
         .padding(16.0)
         .gap(8.0)
-        .child(Button::new("Don't Save").variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(false), tx)).build(k).key("dont-save"))
+        .child(Button::new(t::dont_save()).variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(false), tx)).build(k).key("dont-save"))
         .child(rune::el().grow(1.0))
-        .child(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, None, tx)).build(k).key("cancel"))
-        .child(Button::new("Save").shortcut("↩").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save"));
-    let mut d = Dialog::new("closing", title).description("Your changes are lost if you don't save them.").width(420.0).fit().open(true).on_close(|s: &mut App| s.edit.closing = None).child(actions);
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, None, tx)).build(k).key("cancel"))
+        .child(Button::new(t::save()).shortcut("↩").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save"));
+    let mut d = Dialog::new("closing", title).close_label(t::close()).description(t::save_changes_about()).width(420.0).fit().open(true).on_close(|s: &mut App| s.edit.closing = None).child(actions);
     if let Some(e) = &s.edit.error {
         d = d.child(rune::text(e.clone()).font(k.ty.ui).color(k.c.text_muted).wrap().w_full().px(16.0));
     }
@@ -803,7 +804,7 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
     if keep && s.tabs[i].edit.untitled {
         // Where to, first; the closing goes on once it's saved (cancelling keeps the tab).
         let id = s.tabs[i].id;
-        let options = FileDialogOptions { title: "Save As".into(), file_name: Some(format!("{}.pdf", s.tabs[i].title)), ..Default::default() }.filter("PDF", &["pdf"]);
+        let options = FileDialogOptions { title: t::save_as_title().into(), file_name: Some(format!("{}.pdf", s.tabs[i].title)), ..Default::default() }.filter("PDF", &["pdf"]);
         tx.save_file(options, move |s: &mut App, result, tx| {
             if let Ok(Some(path)) = result
                 && let Some(i) = s.tabs.iter().position(|t| t.id == id)

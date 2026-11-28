@@ -1,0 +1,110 @@
+English	Apple	Microsoft (if different)	Note
+Conventions	選單指令採動詞＋受詞的祈使式，中文無大小寫；英文選單用 Title Case；省略號用 U+2026「…」且不加空格；UI 元件引用用「」；不使用「您」，採中性正式、簡潔語氣。		Apple 以「」引用 UI；Microsoft 亦以「」為主。
+Open…	打開…	開啟…	Apple 用打開；Microsoft 用開啟。
+Close Tab	關閉標籤頁	關閉索引標籤	macOS 標籤頁；Windows 索引標籤。
+Save	儲存		Apple 用儲存，不用保存。
+Save As…	儲存為…	另存新檔…	Apple 儲存為；Microsoft 另存新檔。
+Print…	列印…		—
+Settings…	設定…		macOS 13 前為偏好設定…。
+Undo	還原	復原	Apple 還原；Microsoft 復原。
+Redo	重做	取消復原	Microsoft Office 常用取消復原；部分 App 作重做。
+Cut	剪下		—
+Copy	拷貝	複製	Apple 拷貝；Microsoft 複製。
+Paste	貼上		—
+Select All	全選		—
+Find…	尋找…		Apple 用尋找，不用搜尋。
+Find Next	尋找下一個		—
+Find Previous	尋找上一個		—
+Zoom In	放大		—
+Zoom Out	縮小		—
+Fit Width	符合寬度		—
+Fit Page	符合頁面		—
+Single Page	單頁		—
+Two Pages	雙頁		—
+Page Grid	頁面格線		Preview 檢視選單。
+Go to Page…	前往頁面…	移至頁面…	Apple 前往；Microsoft 移至。
+Back	上一頁		—
+Forward	下一頁		—
+Sidebar	側邊欄		—
+Thumbnails	縮圖		—
+Pages	頁面		—
+Outline	大綱		PDF 大綱。
+Bookmark	書籤		—
+Add Bookmark	加入書籤	新增書籤	Apple 加入；Microsoft 新增。
+Table of Contents	目錄		—
+Markup	標示	標記	Apple Preview 標示工具列；Microsoft 標記。
+Annotation	註解		—
+Highlight	螢光標示	醒目提示	Microsoft Office 用醒目提示。
+Underline	底線		—
+Strike-through	刪除線		—
+Note	註記	附註	Apple 註記；Microsoft 附註。
+Ink	墨水	筆墨	Apple 墨水；Microsoft 筆墨。
+Rectangle	矩形		—
+Arrow	箭頭		—
+Redact	塗黑	遮蔽	Apple 塗黑；Microsoft 遮蔽。
+Redaction	塗黑	遮蔽	—
+Crop	裁切	裁剪	Apple 裁切；Microsoft 裁剪。
+Rotate Left	向左旋轉		—
+Rotate Right	向右旋轉		—
+Insert Blank Page	插入空白頁		—
+Insert from File…	從檔案插入…		—
+Extract Pages…	擷取頁面…		—
+Delete Pages	刪除頁面		—
+Duplicate	製作副本	建立副本	Apple 製作副本；Microsoft 建立副本。
+Page Size	頁面大小		—
+Letter (paper)	US Letter	Letter	紙張尺寸名常保留英文；Apple 常帶 US 前綴。
+Legal (paper)	US Legal	Legal	紙張尺寸名常保留英文；Apple 常帶 US 前綴。
+Sign	簽名	簽署	動詞；名詞 Signature 多作簽名。
+Signature	簽名		—
+Stamp	印章	戳記	Apple 印章；Microsoft 戳記。
+Watermark	浮水印		—
+Bates numbering	Bates 編號		Bates 保留英文。
+Number Pages	頁碼…	編號頁面…	Preview 選單作頁碼…；動詞義為編號頁面。
+Reduce File Size	縮減檔案大小	減少檔案大小	Apple 縮減；Microsoft 減少。
+Encrypt	加密		—
+Password	密碼		—
+Properties	屬性		—
+Title	標題		—
+Author	作者		—
+Subject	主旨		—
+Keywords	關鍵字		—
+Producer	製作程式	產生器	PDF 中繼資料。
+Created	建立日期	建立時間	PDF 中繼資料。
+Modified	修改日期	修改時間	PDF 中繼資料。
+Tab	標籤頁	索引標籤	macOS 標籤頁；Windows 索引標籤。
+Toolbar	工具列		—
+Customize Toolbar…	自訂工具列…		—
+Show in Finder	在 Finder 中顯示	—	macOS 對應；Windows 用 Show in Explorer。
+Show in Explorer	—	在檔案總管中顯示	Windows 對應；macOS 用 Show in Finder。
+Recent	最近使用		Apple 選單常見打開最近使用…。
+Edited	已編輯		—
+Untitled	未命名		—
+Minimize	縮到最小	最小化	Apple 縮到最小；Microsoft 最小化。
+Zoom (window)	縮放		macOS 視窗按鈕；PDF 縮放見 Zoom In/Out。
+Bring All to Front	將所有視窗移至最前	—	macOS 視窗選單。
+Services	服務	—	macOS App 選單。
+Hide Others	隱藏其他	—	macOS App 選單。
+Show All	顯示全部	—	macOS App 選單。
+Quit	結束		Apple 用結束，不譯退出。
+About	關於		Apple 作關於 [App]。
+Start Dictation…	開始聽寫…	—	macOS 聽寫。
+Emoji & Symbols	表情符號與符號	—	Windows 對應表情符號輸入面板。
+Learn Spelling	學習拼字	—	Windows 多為加入字典。
+Open Link	打開連結	開啟連結	Apple 打開；Microsoft 開啟。
+Copy Link	拷貝連結	複製連結	Apple 拷貝；Microsoft 複製。
+Cancel	取消		—
+Done	完成		—
+Apply	套用		—
+OK	好	確定	Apple 按鈕用好；Microsoft 確定。
+Don't Save	不要儲存	不儲存	Apple 不要儲存；Microsoft 不儲存。
+Restore	回復	還原	Apple 回復；Microsoft 還原；與 Undo 區分。
+Discard	捨棄		—
+Debug logs	除錯記錄	偵錯記錄	Apple 除錯；Microsoft 偵錯。
+Log file	記錄檔		—
+Language	語言		—
+System Default	系統預設	系統預設值	Microsoft 常加值。
+Preview (noun)	預覽		App 名稱作預覽程式。
+Comments and Markups	註解與標示	註解與標記	Apple Markup=標示；Microsoft=標記。
+Print as Image	以影像列印		—
+Ctrl key	Control 鍵	Ctrl 鍵	Apple 用 Control；Windows 用 Ctrl。
+Alt key	Option 鍵	Alt 鍵	Apple 用 Option；Windows 用 Alt。
