@@ -25,6 +25,7 @@ use reader_ops::Bytes;
 use reader_ops::edit::{self, EditDoc, Op, Pick, SaveOptions, redact as engine};
 use rune::{El, FileDialogOptions, Tx, col, row};
 use rune_kit::{Kit, SegmentedControl};
+use rune_theme_opencode::icons as ic;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -170,18 +171,38 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
             _ => outline.is_some() as usize,
         };
         let labels: &[&str] = if comparing { &[t::pages(), t::outline(), t::changes()] } else { &[t::pages(), t::outline()] };
-        let pick = SegmentedControl::new(labels, Some(picked))
-            .width(Some(crate::chrome::SIDEBAR_W - 16.0))
+        let w = crate::chrome::SIDEBAR_W - 16.0;
+        // Words where every one reads whole; where one wouldn't (three tabs in German), icons
+        // for all, each named in its tooltip and to assistive technology.
+        let words = labels_fit(k, labels, w);
+        let mut pick = SegmentedControl::new(if words { labels } else { &["", "", ""][..labels.len()] }, Some(picked))
+            .width(Some(w))
             .label(t::sidebar())
             .shortcut(0, crate::shortcuts::label("pages"))
             .shortcut(1, crate::shortcuts::label("outline"))
             .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, [Panel::Pages, Panel::Outline, Panel::Changes][i.min(2)]));
+        if !words {
+            for (i, (label, glyph)) in labels.iter().zip([&ic::FILE_DOCUMENT, &ic::BULLET_LIST, &ic::REVIEW]).enumerate() {
+                pick = pick.icon(i, glyph).help(i, *label);
+            }
+        }
         side = side.child(row().key("sidebar-switch").w_full().h(40.0).px(8.0).center_y().child(pick.build(k)));
     }
     match outline {
         Some(o) => side.child(o),
         None => side.child(pages::panel(s, k, dark)),
     }
+}
+
+/// Whether `labels` read whole in a segmented control `w` points wide: each segment, an equal
+/// share of it, holds its label in the control's type and its side padding (rune-kit's
+/// `SegmentedControl`, which cuts what doesn't fit, as OpenCode's does).
+pub fn labels_fit(k: &Kit, labels: &[&str], w: f32) -> bool {
+    let m = k.metrics.segmented.unwrap_or_else(|| rune_kit::SegmentedMetrics::kit(k));
+    let n = labels.len().max(1) as f32;
+    let share = (w - 2.0 * m.inset.max(0.0) - m.gap.max(0.0) * (n - 1.0)) / n;
+    let font = rune::TextStyle { line_height: 13.0, ..k.ty.ui };
+    labels.iter().all(|l| rune::text::measure(l, &[], font, None).0 + 2.0 * m.padding_x.max(0.0) <= share)
 }
 
 /// Insert a blank page (the size of the one before it) after the selection or the page in view.

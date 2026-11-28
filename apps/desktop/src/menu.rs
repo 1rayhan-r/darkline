@@ -316,8 +316,10 @@ pub fn refresh() {
 pub fn items() -> Vec<MenuItem<App>> {
     let one = |e: &Entry| {
         let mut m = match (e.action, e.app_menu) {
-            (Some(action), true) => MenuItem::new(e.title(), action).keys_first(),
-            (Some(action), false) => MenuItem::new(e.title(), action).menu(e.menu).keys_first(),
+            // Its id is the command's (`Entry::id`), the same in every language, so scripts
+            // and tools name it once (`{"menu": "compare-with"}`).
+            (Some(action), true) => MenuItem::new(e.title(), action).id(e.id).keys_first(),
+            (Some(action), false) => MenuItem::new(e.title(), action).id(e.id).menu(e.menu).keys_first(),
             (None, true) => MenuItem::separator(),
             (None, false) => MenuItem::separator().menu(e.menu),
         };
@@ -344,7 +346,7 @@ pub fn items() -> Vec<MenuItem<App>> {
                     open = Some((sub, e.menu, Vec::new()));
                 }
                 // Inside a submenu an item has no menu of its own.
-                let mut m = MenuItem::new(e.title(), e.action.unwrap_or(|_, _| {})).keys_first();
+                let mut m = MenuItem::new(e.title(), e.action.unwrap_or(|_, _| {})).id(e.id).keys_first();
                 if let Some(sc) = crate::shortcuts::of(e.id) {
                     m = m.key_equivalent(sc);
                 }
