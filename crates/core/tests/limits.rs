@@ -180,13 +180,16 @@ fn fuzz_07_differences_past_i64() {
 // The review's 17 GB render: each side was checked against `u16`, not their product (30000 pt at
 // 2x: 14.4 GB). Tiles of the page are drawn as before.
 #[test]
-#[ignore = "fails on main: memory allocation of 14400000000 bytes failed"]
 fn full_page_renders_are_capped() {
     let doc = open(pdf("[0 0 30000 30000]", b"0 0 1 rg 0 0 100 100 re f", None));
     let whole = doc.render(&RenderRequest::page(0, 2.0), &CancelToken::new());
     assert_eq!(whole.map(|_| ()).map_err(|e| e.kind), Err(ErrorKind::InvalidArgument));
     let tile = RenderRequest::page(0, 2.0).region(PixelRect::new(0, 0, 256, 256));
     assert!(doc.render(&tile, &CancelToken::new()).is_ok());
+    // 65534 px wide panicked in vello (util.rs:237, its tile grid past u16).
+    let doc = open(pdf("[0 0 32767 10]", b"", None));
+    let whole = doc.render(&RenderRequest::page(0, 2.0), &CancelToken::new());
+    assert_eq!(whole.map(|_| ()).map_err(|e| e.kind), Err(ErrorKind::InvalidArgument));
 }
 
 const MASK: &str = "/Type /XObject /Subtype /Image /ImageMask true /BitsPerComponent 1";

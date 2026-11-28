@@ -48,6 +48,12 @@ const SLOTS: usize = 3;
 pub(crate) const DRAW_BUDGET: u64 = 8_000_000;
 /// Drawing calls per render (paths, glyph runs, images).
 pub(crate) const MAX_CALLS: u64 = 500_000;
+/// The most pixels one render draws into: 16384 x 16384, 1 GiB of RGBA (each side within `u16`
+/// let a page ask for 17 GB; the fidelity sweep's largest whole page is 80 million). Tiles are far
+/// smaller.
+const MAX_PIXELS: u64 = 1 << 28;
+/// The widest and tallest: vello's tile grid, in fours, overflows `u16` past 65532.
+const MAX_SIDE: u32 = u16::MAX as u32 - 3;
 
 /// Run an interpretation that may stop early (see `Guard`). A stop, or a panic going on to
 /// `Document::render`, leaves the thread's render cache in an unknown state, so it is dropped.
@@ -426,7 +432,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     }
     let size = crate::backend::Backend::page_size(b, req.page)?;
     let region = req.resolved_region(size);
-    if region.w == 0 || region.h == 0 || region.w > u16::MAX as u32 || region.h > u16::MAX as u32 {
+    if region.w == 0 || region.h == 0 || region.w > MAX_SIDE || region.h > MAX_SIDE || u64::from(region.w) * u64::from(region.h) > MAX_PIXELS {
         return Err(Error::new(ErrorKind::InvalidArgument, format!("region {}x{} is empty or too large; lower the scale", region.w, region.h)));
     }
     let mut settings = b.settings.clone();
