@@ -174,7 +174,6 @@ fn fuzz_06_xref_past_the_end() {
 
 // FUZZ-07: a font's `/Differences` counted on from `i64::MAX`.
 #[test]
-#[ignore = "fails on main (debug): attempt to add with overflow (hayro-font true_type.rs:406)"]
 fn fuzz_07_differences_past_i64() {
     within(30, || exercise(regression("fuzz-07-hayro-font-diff-overflow.pdf")));
 }

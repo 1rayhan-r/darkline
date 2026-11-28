@@ -235,7 +235,17 @@ diff -ruN a/src/lib.rs b/src/lib.rs
 diff -ruN a/src/true_type.rs b/src/true_type.rs
 --- a/src/true_type.rs
 +++ b/src/true_type.rs
-@@ -429,3 +429,23 @@
+@@ -403,7 +403,8 @@
+                         if let Ok(code) = code.try_into() {
+                             map.insert(code, name.as_str().to_string());
+                         }
+-                        code += 1;
++                        // Patched: counting on from `i64::MAX` overflowed.
++                        code = code.saturating_add(1);
+                     }
+                     _ => {}
+                 }
+@@ -429,3 +430,22 @@
  
      s[1..].parse::<u32>().ok()
  }
@@ -248,7 +258,6 @@ diff -ruN a/src/true_type.rs b/src/true_type.rs
 +    // Each name after a code takes the next one: counting on from `i64::MAX` overflowed (found by
 +    // fuzzing).
 +    #[test]
-+    #[ignore = "fails on main (debug): attempt to add with overflow (true_type.rs:406)"]
 +    fn differences_from_the_largest_code() {
 +        let dict = Dict::from_bytes(
 +            b"<< /Encoding << /Differences [9223372036854775807 /A /B 65 /C] >> >>",

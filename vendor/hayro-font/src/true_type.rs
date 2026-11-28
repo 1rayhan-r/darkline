@@ -403,7 +403,8 @@ pub(crate) fn read_encoding(dict: &Dict<'_>) -> (Encoding, FxHashMap<u8, String>
                         if let Ok(code) = code.try_into() {
                             map.insert(code, name.as_str().to_string());
                         }
-                        code += 1;
+                        // Patched: counting on from `i64::MAX` overflowed.
+                        code = code.saturating_add(1);
                     }
                     _ => {}
                 }
@@ -438,7 +439,6 @@ mod differences_tests {
     // Each name after a code takes the next one: counting on from `i64::MAX` overflowed (found by
     // fuzzing).
     #[test]
-    #[ignore = "fails on main (debug): attempt to add with overflow (true_type.rs:406)"]
     fn differences_from_the_largest_code() {
         let dict = Dict::from_bytes(
             b"<< /Encoding << /Differences [9223372036854775807 /A /B 65 /C] >> >>",
