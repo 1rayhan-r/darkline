@@ -447,7 +447,7 @@ impl<'a> Page<'a> {
             return None;
         }
 
-        let media_box = dict.get::<Rect>(MEDIA_BOX).or(ctx.media_box).unwrap_or(A4);
+        let media_box = dict.get::<Rect>(MEDIA_BOX).or(ctx.media_box).unwrap_or(LETTER);
 
         let crop_box = dict
             .get::<Rect>(CROP_BOX)
@@ -565,13 +565,13 @@ impl<'a> Page<'a> {
     }
 
     /// Return the base dimensions of the page (same as `intersected_crop_box`, but with special
-    /// handling applied for zero-area pages).
+    /// handling applied for zero-area pages: US Letter, as for a missing media box).
     pub fn base_dimensions(&self) -> (f32, f32) {
         let crop_box = self.intersected_crop_box();
 
         if (crop_box.width() as f32).is_nearly_zero() || (crop_box.height() as f32).is_nearly_zero()
         {
-            (A4.width() as f32, A4.height() as f32)
+            (LETTER.width() as f32, LETTER.height() as f32)
         } else {
             (
                 crop_box.width().max(1.0) as f32,
@@ -748,6 +748,15 @@ pub const A4: Rect = Rect {
     y1: 297.0 * POINTS_PER_MM,
 };
 
+/// The dimension of a US Letter page: what a page without a usable media box gets, as in
+/// PDFium, pdf.js and Poppler.
+pub const LETTER: Rect = Rect {
+    x0: 0.0,
+    y0: 0.0,
+    x1: 8.5 * POINTS_PER_INCH,
+    y1: 11.0 * POINTS_PER_INCH,
+};
+
 pub(crate) mod cached {
     use crate::page::Pages;
     use crate::reader::ReaderContext;
@@ -795,5 +804,46 @@ pub(crate) mod cached {
             // `OnceLock`s), so shortening it needs this cast rather than plain subtyping.
             unsafe { core::mem::transmute::<&Pages<'static>, &Pages<'_>>(&self.pages) }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::pdf::Pdf;
+
+    /// A one-page PDF (Catalog 1, Pages 2, Page 3) whose page dictionary has `page` added.
+    pub(crate) fn one_page(page: &str) -> Vec<u8> {
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            format!("<< /Type /Page /Parent 2 0 R {page} >>"),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = vec![];
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+        for o in offsets {
+            out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF", objs.len() + 1).as_bytes());
+        out
+    }
+
+    #[test]
+    fn missing_media_box_is_letter() {
+        let pdf = Pdf::new(one_page("")).unwrap();
+        assert_eq!(pdf.pages()[0].render_dimensions(), (612.0, 792.0));
+    }
+
+    #[test]
+    fn zero_area_media_box_is_letter() {
+        let pdf = Pdf::new(one_page("/MediaBox [0 0 0 0]")).unwrap();
+        assert_eq!(pdf.pages()[0].render_dimensions(), (612.0, 792.0));
+        let pdf = Pdf::new(one_page("/MediaBox [0 0 200 300]")).unwrap();
+        assert_eq!(pdf.pages()[0].render_dimensions(), (200.0, 300.0));
     }
 }

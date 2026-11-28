@@ -33,6 +33,13 @@
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
 
+Fidelity fixes, from the sweep against PDFium (`scripts/fidelity.py`, docs/fidelity.md); one commit
+each, each with a test in the crate, marked *ours* or *backport* (with the upstream PR) and
+whether it's ready to propose upstream:
+- **A page without a usable media box is US Letter** (612 × 792 pt), not A4, as PDFium, pdf.js
+  and Poppler make it; a zero-area one too (`page.rs`, `LETTER`; `A4` stays). *Ours,
+  upstream-ready.* 32 corpus files had the wrong page size.
+
 ## hayro-interpret 0.9.0
 
 `hayro-interpret` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
