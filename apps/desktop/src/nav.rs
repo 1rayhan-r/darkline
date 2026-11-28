@@ -274,9 +274,9 @@ pub fn pill(s: &App) -> Option<String> {
     Some(pill_text(u))
 }
 
-/// What the pill says for link `u`.
+/// What the pill says for link `u`: where it really goes (`open_url::display`).
 fn pill_text(u: &str) -> String {
-    let shown: String = if u.chars().count() > 120 { u.chars().take(119).chain(['…']).collect() } else { u.to_string() };
+    let shown = crate::open_url::display(u);
     if crate::open_url::allowed(u) { shown } else { t::link_not_opened(shown) }
 }
 
