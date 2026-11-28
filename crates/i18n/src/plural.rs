@@ -29,7 +29,7 @@ const OTHER: usize = 5;
 
 impl Rule {
     pub(crate) fn category(self, n: u64) -> usize {
-        let millions = n != 0 && n % 1_000_000 == 0;
+        let millions = n != 0 && n.is_multiple_of(1_000_000);
         match self {
             Rule::One => if n == 1 { ONE } else { OTHER },
             Rule::ZeroOne => if n <= 1 { ONE } else { OTHER },

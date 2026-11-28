@@ -327,7 +327,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     let (msg, warn) = match (&s.edit.error, none.is_empty(), sub.is_empty()) {
         (Some(e), _, _) => (e.clone(), true),
         (None, false, _) => (t::text_cant_set(quote(&none), &o.cov.font), true),
-        (None, true, false) => (t::text_substituted(quote(&sub), &o.cov.font, &o.cov.substitute), true),
+        (None, true, false) => (t::text_substituted(quote(&sub), &o.cov.font, o.cov.substitute), true),
         (None, true, true) if o.cov.embedded => (t::text_embedded(&o.cov.font), false),
         (None, true, true) => (t::text_not_embedded(&o.cov.font), false),
     };

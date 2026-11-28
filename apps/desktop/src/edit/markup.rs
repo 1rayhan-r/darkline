@@ -3,7 +3,7 @@
 //! arrows drawn on the pages; annotations picked to move, recolour, retext or delete. They're
 //! reader-ops' markup annotations (`edit::annots`), standard PDF annotations every reader shows.
 
-use reader_i18n::t;
+use reader_i18n::{Msg, msg, t};
 use crate::app::App;
 use reader_core::Point;
 use reader_ops::edit::annots::{self, Markup, Shape};
@@ -32,7 +32,7 @@ pub enum Tool {
 
 /// The six colours: the theme's light scales, since annotations sit on paper in both modes.
 /// Each colour's name (in the current language when asked) and its theme scale.
-pub(super) const COLORS: [(fn() -> &'static str, &str); 6] = [(t::colour_yellow, "solaris"), (t::colour_green, "apple"), (t::colour_blue, "blue"), (t::colour_purple, "lilac"), (t::colour_red, "ember"), (t::colour_black, "ink")];
+pub(super) const COLORS: [(Msg, &str); 6] = [(msg::COLOUR_YELLOW, "solaris"), (msg::COLOUR_GREEN, "apple"), (msg::COLOUR_BLUE, "blue"), (msg::COLOUR_PURPLE, "lilac"), (msg::COLOUR_RED, "ember"), (msg::COLOUR_BLACK, "ink")];
 /// Ink, rectangles and arrows, in points.
 const WIDTH: f64 = 2.0;
 /// Highlights are the colour's step 9 at this opacity (as search hits); the rest step 11, opaque.
@@ -141,7 +141,7 @@ pub(super) fn swatch(c: Color, size: f32, k: &Kit) -> El {
 /// The colour's trigger (the popover's content goes in the window's layer, `layers`).
 fn color_popover(s: &App, k: &Kit) -> Popover {
     let i = s.edit.mk.color;
-    let trigger = Button::new(COLORS[i].0())
+    let trigger = Button::new(COLORS[i].0.text())
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .label_with(move |_, _| swatch(color(i, false), 14.0, crate::chrome::kit(false)))
@@ -204,7 +204,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if mk.color_open {
         let swatches = row().gap(6.0).children((0..COLORS.len()).map(|i| {
             let ring = if i == mk.color { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
-            el().key(format!("color-{i}")).role("button").label(COLORS[i].0()).help(COLORS[i].0()).padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, false), 18.0, k)).on_press(move |s: &mut App| pick_color(s, i))
+            el().key(format!("color-{i}")).role("button").label(COLORS[i].0.text()).help(COLORS[i].0.text()).padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, false), 18.0, k)).on_press(move |s: &mut App| pick_color(s, i))
         }));
         let _ = color_popover(s, k).padding(8.0).child(swatches).build(k, layer);
     }

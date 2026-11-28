@@ -220,7 +220,7 @@ fn time_in(l: &Lang, hour: u32, minute: u32) -> String {
         Clock::H24 { pad: true, sep } => format!("{hour:02}{sep}{minute:02}"),
         Clock::H24 { pad: false, sep } => format!("{hour}{sep}{minute:02}"),
         Clock::H12 { am, pm, before, space } => {
-            let h = if hour % 12 == 0 { 12 } else { hour % 12 };
+            let h = if hour.is_multiple_of(12) { 12 } else { hour % 12 };
             let period = if hour < 12 { am } else { pm };
             let gap = if space { " " } else { "" };
             if before { format!("{period}{gap}{h}:{minute:02}") } else { format!("{h}:{minute:02}{gap}{period}") }

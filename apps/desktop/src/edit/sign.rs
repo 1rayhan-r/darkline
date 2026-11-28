@@ -4,7 +4,7 @@
 //! moved by dragging it and resized by its corners, keeping its shape; ⌫ removes it. Each is one
 //! edit, undone like the others. The Sign button sits in the markup row.
 
-use reader_i18n::t;
+use reader_i18n::{Msg, msg, t};
 use super::markup::Tool;
 use crate::app::App;
 use reader_ops::edit::annots;
@@ -24,7 +24,7 @@ pub static SIGN: Icon = Icon { name: "markup-sign", view: 16.0, body: r#"<path d
 
 /// The inks: the theme's light scales (signatures sit on paper), step 12, the darkest, as a pen's.
 /// Each ink's name (in the current language when asked) and its theme scale.
-const INKS: [(fn() -> &'static str, &str); 2] = [(t::colour_black, "ink"), (t::colour_blue, "blue")];
+const INKS: [(Msg, &str); 2] = [(msg::COLOUR_BLACK, "ink"), (msg::COLOUR_BLUE, "blue")];
 /// The drawing pad, in points, and where its line is.
 const PAD: [f32; 2] = [448.0, 160.0];
 const BASELINE: f32 = 124.0;
@@ -550,8 +550,8 @@ fn inks(c: &Create, k: &Kit) -> El {
         let ring = if on { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
         el().key(format!("sign-ink-{i}"))
             .role("radio")
-            .label(INKS[i].0())
-            .help(INKS[i].0())
+            .label(INKS[i].0.text())
+            .help(INKS[i].0.text())
             .checked(on)
             .padding(2.0)
             .radius(12.0)

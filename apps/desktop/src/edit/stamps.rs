@@ -4,7 +4,7 @@
 //! always takes the newest request, so dragging a slider or typing never waits for a render.
 //! Applying is one `Op::Stamp`, undone like any edit.
 
-use reader_i18n::t;
+use reader_i18n::{Msg, msg, t};
 use crate::app::App;
 use reader_core::{CancelToken, Document, RenderRequest};
 use reader_ops::edit::{Anchor, EditDoc, Numbering, Op, StampFont, StampSpec, number_labels, stamp_labels};
@@ -78,16 +78,16 @@ struct Job {
     scale: f32,
 }
 
-const ANCHORS: [(Anchor, fn() -> &'static str); 9] = [
-    (Anchor::TopLeft, t::at_top_left),
-    (Anchor::Top, t::at_top),
-    (Anchor::TopRight, t::at_top_right),
-    (Anchor::Left, t::at_left),
-    (Anchor::Center, t::at_centre),
-    (Anchor::Right, t::at_right),
-    (Anchor::BottomLeft, t::at_bottom_left),
-    (Anchor::Bottom, t::at_bottom),
-    (Anchor::BottomRight, t::at_bottom_right),
+const ANCHORS: [(Anchor, Msg); 9] = [
+    (Anchor::TopLeft, msg::AT_TOP_LEFT),
+    (Anchor::Top, msg::AT_TOP),
+    (Anchor::TopRight, msg::AT_TOP_RIGHT),
+    (Anchor::Left, msg::AT_LEFT),
+    (Anchor::Center, msg::AT_CENTRE),
+    (Anchor::Right, msg::AT_RIGHT),
+    (Anchor::BottomLeft, msg::AT_BOTTOM_LEFT),
+    (Anchor::Bottom, msg::AT_BOTTOM),
+    (Anchor::BottomRight, msg::AT_BOTTOM_RIGHT),
 ];
 
 /// The page number formats: each one's label, and its template, drawn on the pages in the
@@ -219,7 +219,7 @@ fn items(s: &App) -> Result<Vec<(usize, String)>, &'static str> {
                 None
             };
             let format = if st.bates { "{n}".to_string() } else { formats()[st.format].1.clone() };
-            Ok(number_labels(&Numbering { format: format.into(), start, bates }, &pages, n))
+            Ok(number_labels(&Numbering { format, start, bates }, &pages, n))
         }
         _ => {
             let t = st.text.text.trim();
@@ -302,8 +302,8 @@ fn grid(s: &App, k: &Kit) -> El {
             line = line.child(
                 el().key(format!("stamp-at-{i}"))
                     .role("radio")
-                    .label(ANCHORS[i].1())
-                    .help(ANCHORS[i].1())
+                    .label(ANCHORS[i].1.text())
+                    .help(ANCHORS[i].1.text())
                     .checked(on)
                     .size(16.0, 16.0)
                     .center()
@@ -324,7 +324,7 @@ fn swatches(s: &App, k: &Kit) -> El {
     row().gap(6.0).role("radiogroup").label(t::colour()).children((0..super::markup::COLORS.len()).map(|i| {
         let on = i == s.edit.st.color;
         let ring = if on { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
-        let name = super::markup::COLORS[i].0();
+        let name = super::markup::COLORS[i].0.text();
         el().key(format!("stamp-color-{i}"))
             .role("radio")
             .label(name)

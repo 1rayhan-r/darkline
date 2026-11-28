@@ -579,7 +579,7 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
         if report.mode != "rewrite" {
             return Err(t::not_saved_appended(path.display()));
         }
-        let check = Document::open_with_password(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(|e| t::not_saved_doesnt_open(e))?;
+        let check = Document::open_with_password(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(t::not_saved_doesnt_open)?;
         if check.page_count() != doc.page_count() {
             return Err(t::not_saved_page_count(check.page_count(), doc.page_count()));
         }

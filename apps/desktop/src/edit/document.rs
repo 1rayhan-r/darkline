@@ -4,7 +4,7 @@
 //! file (always a rewrite, per the save policy); properties are an edit, undone with the others
 //! and saved with ⌘S.
 
-use reader_i18n::t;
+use reader_i18n::{Msg, msg, t};
 use crate::app::App;
 use reader_core::Document;
 use reader_ops::edit::{self, EditDoc, EncryptOptions, Method, Metadata, Op, SaveMode, SaveOptions};
@@ -330,7 +330,7 @@ fn write_protected(s: &mut App, pw: Option<String>) {
     let Some(ed) = super::editor(s) else { return };
     let o = SaveOptions { mode: SaveMode::Rewrite, encrypt: pw.as_deref().map(encryption), ..Default::default() };
     let t0 = std::time::Instant::now();
-    let r = ed.doc.save(&path, true, &o).map_err(|e| e.to_string()).and_then(|_| Document::open_with_password(&path, pw.as_deref()).map_err(|e| t::result_doesnt_open(e)));
+    let r = ed.doc.save(&path, true, &o).map_err(|e| e.to_string()).and_then(|_| Document::open_with_password(&path, pw.as_deref()).map_err(t::result_doesnt_open));
     match r {
         Ok(_) => {
             if s.trace {
@@ -385,7 +385,7 @@ fn encrypt_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
 
 // ---- Properties ----
 
-const FIELDS: [(fn() -> &'static str, &str); 4] = [(t::meta_title, "title"), (t::meta_author, "author"), (t::meta_subject, "subject"), (t::meta_keywords, "keywords")];
+const FIELDS: [(Msg, &str); 4] = [(msg::META_TITLE, "title"), (msg::META_AUTHOR, "author"), (msg::META_SUBJECT, "subject"), (msg::META_KEYWORDS, "keywords")];
 
 fn apply_properties(s: &mut App) {
     let st = &s.edit.dc;
@@ -427,8 +427,8 @@ fn properties_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
             2 => |s| &mut s.edit.dc.fields[2],
             _ => |s| &mut s.edit.dc.fields[3],
         };
-        let input = TextInput::new(&st.fields[i]).label(label()).width(None).on_edit(pick).on_submit(|s: &mut App, _tx: &mut Tx| apply_properties(s)).build(k).key(format!("doc-{key}"));
-        body = body.child(Field::new().label(label()).control(input).build(k));
+        let input = TextInput::new(&st.fields[i]).label(label.text()).width(None).on_edit(pick).on_submit(|s: &mut App, _tx: &mut Tx| apply_properties(s)).build(k).key(format!("doc-{key}"));
+        body = body.child(Field::new().label(label.text()).control(input).build(k));
     }
     // What the file says about itself, not edited here.
     let m = st.meta.clone().unwrap_or_default();
