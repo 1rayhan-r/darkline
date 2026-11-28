@@ -43,6 +43,9 @@ pub struct RedactReport {
     pub inline_images_removed: usize,
     pub annotations_removed: usize,
     pub forms_rewritten: usize,
+    /// Soft masks (an image's shape) painted over the same areas, or dropped when unreadable.
+    #[serde(default)]
+    pub masks_redacted: usize,
     /// Text in fonts whose glyph widths couldn't be read: whole strings touching an area were removed.
     pub strings_removed_whole: usize,
 }
@@ -389,7 +392,9 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     changed.then_some((out, forms))
 }
 
-fn paint_image(img: &RedactImage, areas: &[[f64; 4]]) -> Option<Vec<u8>> {
+/// `img`'s pixels with those under `areas` (page space) set to `value` in each colour channel (the
+/// alpha of gray+alpha and RGBA data left), or None when none are.
+fn paint_image(img: &RedactImage, areas: &[[f64; 4]], value: u8) -> Option<Vec<u8>> {
     let [tl, tr, _, bl] = img.quad;
     let to_page = Affine::new([(tr[0] - tl[0]) / img.width as f64, (tr[1] - tl[1]) / img.width as f64, (bl[0] - tl[0]) / img.height as f64, (bl[1] - tl[1]) / img.height as f64, tl[0], tl[1]]);
     if to_page.determinant().abs() < 1e-12 {
@@ -409,13 +414,38 @@ fn paint_image(img: &RedactImage, areas: &[[f64; 4]]) -> Option<Vec<u8>> {
             for x in x0..x1 {
                 let i = ((y * img.width + x) as usize) * ch;
                 for c in 0..ch.clamp(1, 3) {
-                    data[i + c] = 0;
+                    data[i + c] = value;
                 }
                 any = true;
             }
         }
     }
     any.then_some(data)
+}
+
+/// A copy of soft mask `sm` (of image `img`) opaque under `areas`: 8-bit gray, at its own size.
+fn paint_mask(d: &mut EditDoc, sm: &Obj, img: &RedactImage, areas: &[[f64; 4]]) -> Option<Ref> {
+    let Obj::Stream(s) = d.resolve(sm) else { return None };
+    let (w, h) = (s.dict.get(b"Width").and_then(|x| x.as_f64())? as u32, s.dict.get(b"Height").and_then(|x| x.as_f64())? as u32);
+    if s.dict.get(b"BitsPerComponent").and_then(|x| x.as_f64()) != Some(8.0) || w == 0 || h == 0 {
+        return None;
+    }
+    let data = d.stream_decoded(&s).filter(|x| x.len() == w as usize * h as usize)?;
+    // Placed where the image is, at the mask's own resolution.
+    let mask = RedactImage { image: img.image, width: w, height: h, channels: 1, data, quad: img.quad };
+    let painted = paint_image(&mask, areas, 255).unwrap_or(mask.data);
+    let mut nd = Dict::new();
+    nd.set("Type", Obj::name(b"XObject"));
+    nd.set("Subtype", Obj::name(b"Image"));
+    nd.set("Width", Obj::Int(w as i64));
+    nd.set("Height", Obj::Int(h as i64));
+    nd.set("ColorSpace", Obj::name(b"DeviceGray"));
+    nd.set("BitsPerComponent", Obj::Int(8));
+    nd.set("Filter", Obj::name(b"FlateDecode"));
+    if let Some(m) = s.dict.get(b"Matte") {
+        nd.set("Matte", m.clone());
+    }
+    Some(d.add(Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&painted, 6)) }))))
 }
 
 /// Redact `areas` (0-based page, page-space rectangles) with a `fill` colour box over each.
@@ -504,7 +534,7 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
     // Image pixels (the image is changed wherever it is used).
     let all: Vec<[f64; 4]> = areas.iter().flat_map(|(_, r)| r.iter().copied()).collect();
     for img in images {
-        let Some(data) = paint_image(img, &all) else { continue };
+        let Some(data) = paint_image(img, &all, 0) else { continue };
         let old = d.get_dict(img.image).unwrap_or_default();
         let (cs, ch): (&[u8], usize) = if img.channels <= 2 { (b"DeviceGray", 1) } else { (b"DeviceRGB", 3) };
         let pixels: Vec<u8> = data.chunks_exact(img.channels as usize).flat_map(|px| px[..ch].to_vec()).collect();
@@ -516,10 +546,24 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
         nd.set("ColorSpace", Obj::name(cs));
         nd.set("BitsPerComponent", Obj::Int(8));
         nd.set("Filter", Obj::name(b"FlateDecode"));
-        for k in [b"SMask".as_slice(), b"Interpolate", b"OC"] {
+        for k in [b"Interpolate".as_slice(), b"OC"] {
             if let Some(v) = old.get(k) {
                 nd.set(k, v.clone());
             }
+        }
+        // The soft mask is the image's shape (a signature, a logo, text on a transparent ground):
+        // painted opaque under the same areas, or dropped when it can't be read. An explicit mask
+        // (an image) is dropped; a colour-key mask (numbers) shows nothing and stays.
+        if let Some(sm) = old.get(b"SMask") {
+            if let Some(r) = paint_mask(d, sm, img, &all) {
+                nd.set("SMask", r);
+            }
+            report.masks_redacted += 1;
+        }
+        match old.get(b"Mask") {
+            Some(Obj::Array(a)) => nd.set("Mask", Obj::Array(a.clone())),
+            Some(_) => report.masks_redacted += 1,
+            None => {}
         }
         d.set(img.image, Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&pixels, 6)) })));
         report.images_redacted += 1;

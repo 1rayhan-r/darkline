@@ -197,7 +197,6 @@ fn smask_of(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 #[test]
-#[ignore = "leaks on main (H-4): the soft mask is kept as it was"]
 fn an_images_soft_mask_is_painted_too() {
     let bytes = masked_doc();
     // The left half of the page: the image's left four columns.
