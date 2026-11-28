@@ -241,8 +241,13 @@ fn pages_land_on_the_paper_turned_and_scaled_once() {
 /// Two layers: "Screen" is on in the viewer but off for print (its usage applied by the Print
 /// event), "Print" off in the viewer and on for print.
 fn layered(as_event: bool) -> Vec<u8> {
+    let objs = layered_objects(as_event);
+    pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+fn layered_objects(as_event: bool) -> Vec<String> {
     let as_ = if as_event { "/AS [<< /Event /Print /Category [/Print] /OCGs [5 0 R 6 0 R] >>]" } else { "" };
-    let objs = [
+    vec![
         format!("<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] {as_} >> >> >>"),
         "<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>".into(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Properties << /S 5 0 R /P 6 0 R >> >> /Contents 4 0 R >>".into(),
@@ -251,8 +256,7 @@ fn layered(as_event: bool) -> Vec<u8> {
         "<< /Type /OCG /Name (Print) /Usage << /Print << /PrintState /ON >> >> >>".into(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 8 0 R >>".into(),
         stream("0 1 0 rg 0 0 200 200 re f"),
-    ];
-    pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>())
+    ]
 }
 
 #[test]
@@ -300,6 +304,46 @@ fn the_print_permission_is_honoured() {
     let (out, r) = job(&tmp, &full, &PrintOptions::all(1), "full.pdf");
     assert_eq!(r.image_pages, 0);
     assert!(!std::fs::read(&out).unwrap().windows(8).any(|w| w == b"/Encrypt"), "the job is decrypted");
+}
+
+/// When our renderer draws the job, a page with a layer hidden for printing stays vector and
+/// looks as the image the other print paths get: layers and annotations in their print state.
+#[test]
+fn our_renderer_draws_layered_pages_as_the_image_shows_them() {
+    // `layered`, with three annotations on its first page: one that prints, one with Print but
+    // in the layer hidden for printing, one in the print-only layer.
+    let annotated_layers = |as_event: bool| {
+        let mut objs = layered_objects(as_event);
+        objs[2] = objs[2].replace("/Contents 4 0 R", "/Contents 4 0 R /Annots [9 0 R 10 0 R 11 0 R]");
+        objs.push("<< /Type /Annot /Subtype /Square /F 4 /Rect [10 150 40 180] /AP << /N 12 0 R >> >>".into());
+        objs.push("<< /Type /Annot /Subtype /Square /F 4 /OC 5 0 R /Rect [60 150 90 180] /AP << /N 12 0 R >> >>".into());
+        objs.push("<< /Type /Annot /Subtype /Square /F 4 /OC 6 0 R /Rect [110 150 140 180] /AP << /N 12 0 R >> >>".into());
+        objs.push(form("0 0 30 30", "0 g 0 0 30 30 re f"));
+        pdf(&objs.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let tmp = Tmp::new("print-our_renderer_draws_layered_pages_as_the_image_shows_them");
+    for as_event in [true, false] {
+        let d = open(&annotated_layers(as_event));
+        let (image, r) = job(&tmp, &d, &PrintOptions::all(2), &format!("layers-image-{as_event}.pdf"));
+        assert_eq!(r.image_pages, 1, "{r:?}");
+        let (vector, r) = job(&tmp, &d, &PrintOptions { drawn_by_us: true, ..PrintOptions::all(2) }, &format!("layers-vector-{as_event}.pdf"));
+        assert_eq!((r.image_pages, r.image_dpi), (0, None), "{r:?}");
+        assert_clean(&vector);
+        let (image, vector) = (Document::open(&image).unwrap(), Document::open(&vector).unwrap());
+        // At the image's own resolution the two are the same page but for the columns that
+        // straddle the layers' edges (100 pt is 416.7 pixels): 3 columns of 833 rows, 0.36%.
+        let scale = print::IMAGE_DPI / 72.0;
+        let (a, b) = (render(&image, 0, scale, false), render(&vector, 0, scale, false));
+        assert!(differ(&a, &b) < 0.005, "differ {}", differ(&a, &b));
+        let b = render(&vector, 0, 1.0, false);
+        let (shown, hidden) = if as_event { ([255, 255, 255], [0, 0, 255]) } else { ([255, 0, 0], [255, 255, 255]) };
+        assert_eq!(px(&b, 50, 100), shown, "the screen-only layer, as_event {as_event}");
+        assert_eq!(px(&b, 150, 100), hidden, "the print-only layer, as_event {as_event}");
+        assert_eq!(px(&b, 25, 35), [0, 0, 0], "the annotation with Print prints");
+        assert_eq!(px(&b, 75, 35), if as_event { [255, 255, 255] } else { [0, 0, 0] }, "the annotation in the layer off for print");
+        assert_eq!(px(&b, 125, 35), if as_event { [0, 0, 0] } else { [255, 255, 255] }, "the annotation in the print-only layer");
+        assert_eq!(render(&vector, 1, 1.0, false).data, render(&image, 1, 1.0, false).data, "the page without layers is the same job");
+    }
 }
 
 #[test]

@@ -37,3 +37,39 @@ fn paddle_reads_fixture() {
 fn vision_reads_fixture() {
     check(vision::VisionEngine::new());
 }
+
+#[cfg(all(feature = "windows", windows))]
+#[test]
+fn windows_reads_fixture() {
+    if windows::WindowsEngine::available() {
+        check(windows::WindowsEngine::new());
+    } else {
+        eprintln!("skipped: no Windows OCR language installed");
+    }
+}
+
+/// An image too large for Windows' recognizer (over 10000 px a side) is scaled down for it, and
+/// the boxes come back in the image's own pixels.
+#[cfg(all(feature = "windows", windows))]
+#[test]
+fn windows_reads_an_image_over_its_limit() {
+    if !windows::WindowsEngine::available() {
+        return;
+    }
+    let (px, w0, h0) = fixture();
+    // The fixture twice its size (halved again for Windows), at the left of a canvas 12000 px wide.
+    let (w, h, big_w) = (w0 * 2, h0 * 2, 12000u32);
+    let mut big = vec![255u8; big_w as usize * h as usize * 4];
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let s = ((y / 2) * w0 as usize + x / 2) * 4;
+            big[(y * big_w as usize + x) * 4..][..4].copy_from_slice(&px[s..s + 4]);
+        }
+    }
+    let ocr = Ocr::new().with_engine(windows::WindowsEngine::new());
+    let layer = ocr.recognize(&OcrRequest::new(ImageRef::new(&big, big_w, h, big_w as usize * 4).unwrap())).unwrap();
+    assert!(layer.text().contains("Selectable text"), "{}", layer.text());
+    for (_, wd) in layer.words() {
+        assert!(wd.quad.bounds().right() <= w as f32 + 4.0, "{wd:?}");
+    }
+}

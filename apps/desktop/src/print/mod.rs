@@ -16,6 +16,8 @@ mod macos;
 mod portal;
 #[cfg(target_os = "linux")]
 mod parent;
+#[cfg(windows)]
+mod windows;
 
 use reader_i18n::t;
 use crate::app::App;
@@ -201,16 +203,20 @@ fn system() -> Option<impl PrintPath> {
     Some(portal::Portal)
 }
 
-/// Windows: not yet (its print path is built and tested on a Windows machine).
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+fn system() -> Option<impl PrintPath> {
+    Some(windows::Dialog)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn system() -> Option<Unsupported> {
     None
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 struct Unsupported;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 impl PrintPath for Unsupported {
     fn print(&self, _: Job, _: Option<&rune::WindowHandle>, _: Events) {}
 }
@@ -295,13 +301,14 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
     }
     let Some(Source { doc, path, title, current, selected, sizes }) = source(s) else { return };
     trace("print asked");
-    if system().is_none() {
-        s.print.error = Some((t::print_unavailable().into(), Instant::now()));
-        return;
-    }
+    // A headless run says why first, on every system (one without a print path yet too).
     if let Some(why) = headless_refusal(rune::is_headless()) {
         trace(&format!("print skipped: {why}"));
         s.print.error = Some((why.into(), Instant::now()));
+        return;
+    }
+    if system().is_none() {
+        s.print.error = Some((t::print_unavailable().into(), Instant::now()));
         return;
     }
     s.print.busy = true;
@@ -352,11 +359,8 @@ fn sweep() {
     let Ok(dir) = std::fs::read_dir(job_dir()) else { return };
     for e in dir.flatten() {
         let name = e.file_name();
-        let pid: Option<i32> = name.to_str().and_then(|n| n.split('-').next()).and_then(|p| p.parse().ok());
-        // SAFETY: `kill` with signal 0 only asks whether the process exists (EPERM: it does, as
-        // another user's).
-        let alive = pid.is_some_and(|p| p == std::process::id() as i32 || unsafe { libc::kill(p, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM));
-        if !alive {
+        let pid: Option<u32> = name.to_str().and_then(|n| n.split('-').next()).and_then(|p| p.parse().ok());
+        if !pid.is_some_and(|p| p == std::process::id() || crate::recovery::alive(p)) {
             let _ = std::fs::remove_file(e.path());
         }
     }

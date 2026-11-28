@@ -169,7 +169,8 @@ jobs:
           name: build-macos
           path: ${{ runner.temp }}/dist
 
-  # The app and CLI in a zip, and the per-user installer (Inno Setup), unsigned.
+  # The app and CLI in a zip, and the per-user installer (Inno Setup), unsigned; the installer is
+  # installed and uninstalled on the runner (scripts/verify-windows-release.ps1) where it runs.
   build-windows-x64:
     name: Build Windows x64
     needs: plan
@@ -329,7 +330,7 @@ jobs:
           (cd "$RUNNER_TEMP" && cargo install --locked cargo-audit --version 0.23.0)
           "$HOME/.cargo/bin/cargo-audit" audit
 
-  # Every platform's files, install.sh and SHA256SUMS (signed with RELEASE_SIGNING_KEY when the
+  # Every platform's files, install.sh, install.ps1 and SHA256SUMS (signed with RELEASE_SIGNING_KEY when the
   # environment has it), as the GitHub release.
   publish:
     name: GitHub release

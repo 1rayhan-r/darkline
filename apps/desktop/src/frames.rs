@@ -93,10 +93,12 @@ pub fn on_encoded(f: &FrameEncoded) {
     );
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        if f.outcome() != FrameOutcome::Drawn {
-            // Never presented: written now.
+        // Never presented, or presented without a word: Rune reports presentation only on macOS
+        // (Metal), so elsewhere a drawn frame is written as it's encoded, "presented" null.
+        if f.outcome() != FrameOutcome::Drawn || !cfg!(target_os = "macos") {
             if let Some(w) = s.log.as_mut() {
-                let _ = writeln!(w, r#"{line},"presented":null,"events":[]}}"#);
+                let events: Vec<String> = events.iter().map(|s| format!("{s:?}")).collect();
+                let _ = writeln!(w, r#"{line},"presented":null,"events":[{}]}}"#, events.join(","));
                 let _ = w.flush();
             }
             return;

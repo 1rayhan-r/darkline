@@ -23,4 +23,4 @@ png = "0.18"
 # Benchmarks and tests only (`--native`): Rune's native Metal device, the one the desktop app
 # draws with. The library never depends on Rune.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "27de9a70cc8c944657e8a04182d191531ac27f8d" }
+rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "4b2e695b8b354a49bc06a04b90eec6337b0ae1de" }

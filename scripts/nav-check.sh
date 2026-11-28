@@ -11,9 +11,16 @@ cd "$(dirname "$0")/.."
 APP=${APP:-target/release/reader-desktop}
 W=$(mktemp -d)
 mac() { [ "$(uname)" = Darwin ]; }
+# Windows: Git Bash, or WSL running the .exe.
+win() { case "$(uname)" in MINGW* | MSYS*) true ;; *) [[ $APP == *.exe ]] ;; esac; }
 # Back and Forward keys on this platform.
-# The scripts are written with Linux's (shortcuts.rs: Go to Page Ctrl+L, Toggle Sidebar F9).
-keys() { if mac; then sed 's/"name":"Left","alt":true/"name":"[","cmd":true/g; s/"name":"Right","alt":true/"name":"]","cmd":true/g; s/"name":"l","cmd":true/"name":"g","cmd":true,"alt":true/g; s/"name":"F9"/"name":"1","cmd":true,"alt":true/g'; else cat; fi; }
+# The scripts are written with Linux's (menu.rs: Go to Page Ctrl+L, Toggle Sidebar F9, Outline
+# Ctrl+Alt+3, Find Next Ctrl+G); Windows has Acrobat's (Ctrl+Shift+N, F4, F12, F3).
+keys() {
+  if mac; then sed 's/"name":"Left","alt":true/"name":"[","cmd":true/g; s/"name":"Right","alt":true/"name":"]","cmd":true/g; s/"name":"l","cmd":true/"name":"g","cmd":true,"alt":true/g; s/"name":"F9"/"name":"1","cmd":true,"alt":true/g'
+  elif win; then sed 's/"name":"l","cmd":true/"name":"n","cmd":true,"shift":true/g; s/"name":"F9"/"name":"F4"/g; s/"name":"3","cmd":true,"alt":true/"name":"F12"/g; s/"name":"g","cmd":true,"shift":true/"name":"F3","shift":true/g; s/"name":"g","cmd":true/"name":"F3"/g'
+  else cat; fi
+}
 keys > "$W/jumps.json" <<'EOF'
 {"events":[{"t":0.5,"type":"move","x":600,"y":500},{"t":0.8,"type":"key","name":"l","cmd":true},{"t":1.1,"type":"type","text":"2"},{"t":1.3,"type":"key","name":"Enter"},{"t":1.9,"type":"move","x":LX,"y":LY},{"t":2.1,"type":"tap","x":LX,"y":LY},{"t":2.5,"type":"key","name":"=","cmd":true},{"t":2.8,"type":"key","name":"3","cmd":true,"alt":true},{"t":3.4,"type":"tap","key":"o4"},{"t":3.8,"type":"key","name":"F9"},{"t":4.2,"type":"key","name":"Left","alt":true},{"t":4.5,"type":"key","name":"Left","alt":true},{"t":4.8,"type":"key","name":"Left","alt":true},{"t":5.1,"type":"tap","x":900,"y":500,"button":"back"},{"t":5.4,"type":"tap","x":900,"y":500,"button":"forward"},{"t":5.7,"type":"key","name":"Right","alt":true},{"t":6,"type":"key","name":"Right","alt":true},{"t":6.4,"type":"move","x":900,"y":501}]}
 EOF

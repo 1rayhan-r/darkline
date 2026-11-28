@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# render-install.sh <out>: writes the install script (install.sh beside this) with the product's
+# render-install.sh <out>: writes the install script named like <out> (install.sh or install.ps1,
+# beside this) with the product's
 # names, its GitHub repository (GITHUB_REPOSITORY, else the origin remote) and, when
 # .github/release/signing.pub exists, the release key it checks SHA256SUMS.sig (OpenSSL) and
 # SHA256SUMS.sshsig (ssh-keygen) with.
@@ -18,6 +19,6 @@ if [ -f "$release/signing.pub" ]; then
   [ "${#ssh}" = 68 ] || die "signing.pub is not an ed25519 key."
 fi
 sed -e "s|@NAME@|$NAME|g" -e "s|@ID@|$ID|g" -e "s|@CLI@|$CLI|g" -e "s|@REPO@|$repo|g" -e "s|@SIGNING_KEY@|$key|g" -e "s|@SSH_KEY@|$ssh|g" \
-  "$release/install.sh" > "$1.next"
+  "$release/$(basename "$1")" > "$1.next"
 chmod 755 "$1.next"
 mv "$1.next" "$1"

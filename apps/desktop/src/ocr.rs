@@ -115,6 +115,22 @@ impl Ocr {
     }
 
     /// Work queued or running (headless snapshots wait for it).
+    /// Its document closed: its queued pages go, its running ones stop, and its pages are
+    /// forgotten. (Only the view on screen cancelled work, so a closed tab's recognition kept
+    /// running and starting pages: PP-OCR, 1.8 GB, on the Codex Gigas after its tab closed.)
+    pub fn forget(&mut self, doc: u64) {
+        let mut sh = self.shared.0.lock().unwrap();
+        sh.queue.retain(|(d, _)| d.id() != doc);
+        sh.wanted.retain(|k| k.0 != doc);
+        for (k, c) in &sh.running {
+            if k.0 == doc {
+                c.cancel();
+            }
+        }
+        drop(sh);
+        self.state.retain(|k, _| k.0 != doc);
+    }
+
     pub fn busy(&self) -> bool {
         let s = self.shared.0.lock().unwrap();
         !s.queue.is_empty() || !s.running.is_empty()
@@ -344,8 +360,16 @@ fn worker(
 /// Give memory the allocator has freed back to the system. Recognising a page frees hundreds of
 /// MB of buffers on the recogniser's threads, which glibc keeps in per-thread arenas (Linux, at
 /// rest: the arXiv paper 542 -> 447 MB, a scan 455 -> 354 MB); macOS's malloc keeps freed regions
-/// too (closing ten heavy tabs left 305 MB of them).
+/// too (closing ten heavy tabs left 305 MB of them), and Windows' process heap, which Rust's
+/// allocator uses, keeps its free blocks committed.
 pub(crate) fn trim_heap() {
+    #[cfg(windows)]
+    // SAFETY: HeapCompact only coalesces and decommits the heap's free blocks.
+    #[allow(unsafe_code)]
+    unsafe {
+        use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact};
+        HeapCompact(GetProcessHeap(), 0);
+    }
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: malloc_trim only returns free memory to the system and takes no pointers.
     unsafe {
@@ -365,12 +389,14 @@ pub(crate) fn trim_heap() {
 
 /// PP-OCR models shipped with the app, if any: inside the macOS bundle
 /// (`Contents/Resources/ocr-models`) or a Linux package (`<prefix>/share/<BUNDLE_ID>/ocr-models`,
-/// next to `<prefix>/bin`); otherwise reader-ocr looks in `$READER_OCR_MODELS` or
-/// `~/.cache/reader-ocr/models`. On macOS Apple Vision needs no models.
+/// next to `<prefix>/bin`) or the Windows installer's option (`ocr-models` beside the app);
+/// otherwise reader-ocr looks in `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`. On macOS
+/// Apple Vision needs no models.
 fn bundled_models() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let root = exe.parent()?.parent()?;
-    [root.join("Resources/ocr-models"), root.join("share").join(crate::brand::BUNDLE_ID).join("ocr-models")].into_iter().find(|d| d.is_dir())
+    let dir = exe.parent()?;
+    let root = dir.parent()?;
+    [dir.join("ocr-models"), root.join("Resources/ocr-models"), root.join("share").join(crate::brand::BUNDLE_ID).join("ocr-models")].into_iter().find(|d| d.is_dir())
 }
 
 static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);

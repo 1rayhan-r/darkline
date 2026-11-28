@@ -6,8 +6,10 @@
 #   scripts/export-check.sh            # builds the release app; snapshots in out/export/
 set -u
 cd "$(dirname "$0")/.."
-cargo build -q --release -p reader-desktop || exit 1
-APP=target/release/reader-desktop
+[ -n "${APP:-}" ] || cargo build -q --release -p reader-desktop || exit 1
+APP=${APP:-target/release/reader-desktop}
+# Windows: Git Bash, or WSL running the .exe.
+win() { case "$(uname)" in MINGW* | MSYS*) true ;; *) [[ $APP == *.exe ]] ;; esac; }
 OUT=out/export; mkdir -p "$OUT"
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
@@ -15,9 +17,11 @@ cp corpus/attention.pdf "$W/attention.pdf"
 fails=0
 ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; fails=$((fails + 1)); }
-# ≡ ▸ File ▸ Export ▸ (the submenu's first item is Markdown…, the second Text…).
+# ≡ ▸ File ▸ Export ▸ (the submenu's first item is Markdown…, the second Text…). Windows' ≡
+# menu is native: the script picks the item by its id (its command's index, menu::popup).
 menu() { # item
-  printf '{"t":1.0,"type":"tap","key":"app-menu"},{"t":1.3,"type":"tap","key":"popup-sub-0"},{"t":1.6,"type":"tap","key":"popup-sub-0-12"},{"t":1.9,"type":"tap","key":"%s"}' "$1"
+  if win; then printf '{"t":1.0,"type":"tap","key":"app-menu"},{"t":1.9,"type":"menu-pick","id":"%s"}' "${1#popup-item-}"
+  else printf '{"t":1.0,"type":"tap","key":"app-menu"},{"t":1.3,"type":"tap","key":"popup-sub-0"},{"t":1.6,"type":"tap","key":"popup-sub-0-12"},{"t":1.9,"type":"tap","key":"%s"}' "$1"; fi
 }
 # The sheet, as drawn.
 echo "{\"events\":[$(menu popup-item-12)]}" > "$W/sheet.json"

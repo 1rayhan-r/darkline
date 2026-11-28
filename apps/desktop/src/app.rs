@@ -770,6 +770,7 @@ impl App {
         }
         if let Some(doc) = &tab.doc {
             self.renderer.forget(doc.id());
+            self.ocr.forget(doc.id());
             if let Some(gpu) = &self.gpu {
                 gpu.forget(doc.id());
             }

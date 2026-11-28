@@ -140,6 +140,10 @@ fn make_engine(name: &str) -> Result<Box<dyn Engine>, OcrError> {
         #[cfg(target_vendor = "apple")]
         return Ok(Box::new(reader_ocr::vision::VisionEngine::new()));
     }
+    if name == "windows" {
+        #[cfg(all(feature = "windows", windows))]
+        return Ok(Box::new(reader_ocr::windows::WindowsEngine::new()));
+    }
     if name == "tesseract" {
         return Ok(Box::new(Tesseract));
     }
