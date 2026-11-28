@@ -1056,7 +1056,7 @@ impl App {
             tab.view.go_to(page, top, viewport, scale);
         }
         crate::split::moved(self);
-        tiles::sync(self);
+        tiles::jumped(self);
         self.mark_dirty();
     }
 
@@ -1325,6 +1325,6 @@ impl App {
         }
         self.jump = jump;
         crate::split::moved(self);
-        tiles::sync(self);
+        tiles::jumped(self);
     }
 }
