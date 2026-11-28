@@ -170,7 +170,8 @@ pub fn default_models_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("READER_OCR_MODELS") {
         return PathBuf::from(p);
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    // Windows has no HOME: the profile folder.
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     home.join(".cache/reader-ocr/models")
 }
 
