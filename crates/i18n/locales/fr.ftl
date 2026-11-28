@@ -64,6 +64,35 @@ outline-row-matches = Correspond
 empty-hint = { $keys }, ou déposez des fichiers ici
 recent = Récents
 cant-open = Impossible d’ouvrir { $name }
+open-in-split-view = Ouvrir dans Split View
+choose-a-document = Choisir un document
+this-document = Ce document
+swap-sides = Permuter les côtés
+stack-top-and-bottom = Empiler l’un au-dessus de l’autre
+side-by-side = Côte à côte
+separate-views = Vues séparées
+close-left-pane = Fermer le volet gauche
+close-right-pane = Fermer le volet droit
+close-top-pane = Fermer le volet supérieur
+close-bottom-pane = Fermer le volet inférieur
+split-right-ahead = { $count ->
+    [one] Le volet droit a { $count } page d’avance
+   *[other] Le volet droit a { $count } pages d’avance
+}
+split-left-ahead = { $count ->
+    [one] Le volet gauche a { $count } page d’avance
+   *[other] Le volet gauche a { $count } pages d’avance
+}
+split-bottom-ahead = { $count ->
+    [one] Le volet inférieur a { $count } page d’avance
+   *[other] Le volet inférieur a { $count } pages d’avance
+}
+split-top-ahead = { $count ->
+    [one] Le volet supérieur a { $count } page d’avance
+   *[other] Le volet supérieur a { $count } pages d’avance
+}
+split-pane-of = { $n } sur 2
+split-other-pane = Afficher l’autre volet
 settings = Réglages
 troubleshooting = Dépannage
 debug-logs = Journaux de débogage
@@ -116,6 +145,9 @@ pages = Pages
 markup = Balisage
 tools = Outils
 customize-toolbar = Personnaliser la barre d’outils…
+split-view = Split View
+sync-scrolling = Synchroniser le défilement
+match-pages = Aligner les pages
 rename-bookmark = Renommer le signet
 delete-bookmark = Supprimer le signet
 set-bookmark-to-current-view = Définir le signet sur la vue actuelle
@@ -525,6 +557,14 @@ sys-resize-window = Redimensionner la fenêtre
 sys-power-off = Éteindre
 sys-terminal = Terminal
 sys-workspaces = Espaces de travail
+sys-working = En cours
+sys-needs-attention = Attention requise
+sys-unread = Non lu
+sys-failed = Échec
+sys-loading = Chargement
+sys-search = Rechercher
+sys-search-named = Rechercher dans { $name }
+sys-zoom-to-fit = Ajuster à la fenêtre
 key-shift = Maj
 key-super = Super
 key-win = Win

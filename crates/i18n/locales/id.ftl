@@ -55,6 +55,31 @@ outline-row-matches = Cocok
 empty-hint = { $keys }, atau jatuhkan file di sini
 recent = Terbaru
 cant-open = Tidak dapat membuka { $name }
+open-in-split-view = Buka dalam Split View
+choose-a-document = Pilih Dokumen
+this-document = Dokumen Ini
+swap-sides = Tukar Sisi
+stack-top-and-bottom = Susun Atas dan Bawah
+side-by-side = Berdampingan
+separate-views = Tampilan Terpisah
+close-left-pane = Tutup Panel Kiri
+close-right-pane = Tutup Panel Kanan
+close-top-pane = Tutup Panel Atas
+close-bottom-pane = Tutup Panel Bawah
+split-right-ahead = { $count ->
+   *[other] Kanan { $count } halaman di depan
+}
+split-left-ahead = { $count ->
+   *[other] Kiri { $count } halaman di depan
+}
+split-bottom-ahead = { $count ->
+   *[other] Bawah { $count } halaman di depan
+}
+split-top-ahead = { $count ->
+   *[other] Atas { $count } halaman di depan
+}
+split-pane-of = { $n } dari 2
+split-other-pane = Tampilkan Panel Lain
 settings = Pengaturan
 troubleshooting = Pemecahan Masalah
 debug-logs = Log Debug
@@ -107,6 +132,9 @@ pages = Halaman
 markup = Markup
 tools = Alat
 customize-toolbar = Sesuaikan Bilah Alat…
+split-view = Split View
+sync-scrolling = Sinkronkan Gulir
+match-pages = Cocokkan Halaman
 rename-bookmark = Ganti Nama Penanda
 delete-bookmark = Hapus Penanda
 set-bookmark-to-current-view = Atur Penanda ke Tampilan Saat Ini
@@ -486,6 +514,14 @@ sys-resize-window = Ubah Ukuran Jendela
 sys-power-off = Matikan
 sys-terminal = Terminal
 sys-workspaces = Ruang Kerja
+sys-working = Sedang bekerja
+sys-needs-attention = Perlu perhatian
+sys-unread = Belum dibaca
+sys-failed = Gagal
+sys-loading = Memuat
+sys-search = Cari
+sys-search-named = Cari { $name }
+sys-zoom-to-fit = Perbesar agar pas
 key-shift = Shift
 key-super = Super
 key-win = Win

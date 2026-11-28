@@ -64,6 +64,35 @@ outline-row-matches = मिलान है
 empty-hint = { $keys }, या फ़ाइलें यहाँ छोड़ें
 recent = हाल ही के
 cant-open = { $name } खोला नहीं जा सका।
+open-in-split-view = स्प्लिट दृश्य में खोलें
+choose-a-document = दस्तावेज़ चुनें
+this-document = यह दस्तावेज़
+swap-sides = स्थान बदलें
+stack-top-and-bottom = ऊपर-नीचे स्टैक करें
+side-by-side = साथ-साथ
+separate-views = अलग दृश्य
+close-left-pane = बायाँ पैन बंद करें
+close-right-pane = दायाँ पैन बंद करें
+close-top-pane = ऊपरी पैन बंद करें
+close-bottom-pane = निचला पैन बंद करें
+split-right-ahead = { $count ->
+    [one] दायाँ पैन { $count } पृष्ठ आगे है
+   *[other] दायाँ पैन { $count } पृष्ठ आगे है
+}
+split-left-ahead = { $count ->
+    [one] बायाँ पैन { $count } पृष्ठ आगे है
+   *[other] बायाँ पैन { $count } पृष्ठ आगे है
+}
+split-bottom-ahead = { $count ->
+    [one] निचला पैन { $count } पृष्ठ आगे है
+   *[other] निचला पैन { $count } पृष्ठ आगे है
+}
+split-top-ahead = { $count ->
+    [one] ऊपरी पैन { $count } पृष्ठ आगे है
+   *[other] ऊपरी पैन { $count } पृष्ठ आगे है
+}
+split-pane-of = 2 में से { $n }
+split-other-pane = दूसरा पैन दिखाएँ
 settings = सेटिंग्स
 troubleshooting = समस्या निवारण
 debug-logs = डीबग लॉग
@@ -116,6 +145,9 @@ pages = पृष्ठ
 markup = मार्कअप
 tools = टूल्स
 customize-toolbar = टूलबार कस्टमाइज़ करें…
+split-view = स्प्लिट दृश्य
+sync-scrolling = स्क्रॉलिंग सिंक करें
+match-pages = पृष्ठ समान करें
 rename-bookmark = बुकमार्क का नाम बदलें
 delete-bookmark = बुकमार्क हटाएँ
 set-bookmark-to-current-view = बुकमार्क को वर्तमान दृश्य पर सेट करें
@@ -525,6 +557,14 @@ sys-resize-window = विंडो का आकार बदलें
 sys-power-off = पावर ऑफ़ करें
 sys-terminal = Terminal
 sys-workspaces = वर्कस्पेस
+sys-working = काम हो रहा है
+sys-needs-attention = ध्यान आवश्यक
+sys-unread = अपठित
+sys-failed = विफल
+sys-loading = लोड हो रहा है
+sys-search = खोजें
+sys-search-named = { $name } खोजें
+sys-zoom-to-fit = फ़िट करने के लिए ज़ूम करें
 key-shift = Shift
 key-super = Super
 key-win = Win

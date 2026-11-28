@@ -907,6 +907,25 @@ sys-power-off = Power Off
 sys-terminal = Terminal
 sys-workspaces = Workspaces
 
+## What the window's controls say to a screen reader and nowhere else (sentence case, as spoken).
+
+# What a screen reader says for a status mark on a tab or a sidebar row: work in progress.
+sys-working = Working
+# The same: the row needs the reader's attention.
+sys-needs-attention = Needs attention
+# The same: something new the reader hasn't seen.
+sys-unread = Unread
+# The same: the work failed.
+sys-failed = Failed
+# What a screen reader says for a spinner or progress indicator.
+sys-loading = Loading
+# A search field's name for a screen reader.
+sys-search = Search
+# The same, naming what it searches; $name is that list's name ("Search Fonts").
+sys-search-named = Search { $name }
+# An image viewer's button, for a screen reader: zooms so the whole image shows.
+sys-zoom-to-fit = Zoom to fit
+
 ## Key names in shortcuts off macOS, as the keyboard's keys are labelled in the language.
 
 key-shift = Shift

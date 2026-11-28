@@ -183,6 +183,14 @@ fn label(l: Label<'_>) -> Option<String> {
         Label::ZoomIn => t::zoom_in_help(),
         Label::ZoomOut => t::zoom_out_help(),
         Label::ContextMenu => t::sys_context_menu(),
+        Label::Working => t::sys_working(),
+        Label::NeedsAttention => t::sys_needs_attention(),
+        Label::Unread => t::sys_unread(),
+        Label::Failed => t::sys_failed(),
+        Label::Loading => t::sys_loading(),
+        Label::Search(None) => t::sys_search(),
+        Label::Search(Some(name)) => return Some(t::sys_search_named(name)),
+        Label::ZoomToFit => t::sys_zoom_to_fit(),
         _ => return None,
     };
     Some(words.to_owned())

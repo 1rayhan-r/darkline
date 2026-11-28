@@ -55,6 +55,31 @@ outline-row-matches = 一致
 empty-hint = ファイルをここにドロップするか、{ $keys }を押します
 recent = 最近使った項目
 cant-open = { $name }を開けません
+open-in-split-view = 分割表示で開く
+choose-a-document = 書類を選択
+this-document = この書類
+swap-sides = 位置を入れ替え
+stack-top-and-bottom = 上下に並べる
+side-by-side = 左右に並べる
+separate-views = 別々のビューに分ける
+close-left-pane = 左ペインを閉じる
+close-right-pane = 右ペインを閉じる
+close-top-pane = 上ペインを閉じる
+close-bottom-pane = 下ペインを閉じる
+split-right-ahead = { $count ->
+   *[other] 右は{ $count }ページ先行しています
+}
+split-left-ahead = { $count ->
+   *[other] 左は{ $count }ページ先行しています
+}
+split-bottom-ahead = { $count ->
+   *[other] 下は{ $count }ページ先行しています
+}
+split-top-ahead = { $count ->
+   *[other] 上は{ $count }ページ先行しています
+}
+split-pane-of = { $n }／2
+split-other-pane = もう一方のペインを表示
 settings = 設定
 troubleshooting = トラブルシューティング
 debug-logs = デバッグログ
@@ -107,6 +132,9 @@ pages = ページ
 markup = マークアップ
 tools = ツール
 customize-toolbar = ツールバーをカスタマイズ…
+split-view = 分割表示
+sync-scrolling = スクロールを同期
+match-pages = ページを揃える
 rename-bookmark = ブックマークの名前を変更
 delete-bookmark = ブックマークを削除
 set-bookmark-to-current-view = ブックマークを現在の表示位置に設定
@@ -486,6 +514,14 @@ sys-resize-window = ウィンドウのサイズ変更
 sys-power-off = 電源オフ
 sys-terminal = ターミナル
 sys-workspaces = ワークスペース
+sys-working = 処理中
+sys-needs-attention = 要注意
+sys-unread = 未読
+sys-failed = 失敗
+sys-loading = 読み込み中
+sys-search = 検索
+sys-search-named = { $name }を検索
+sys-zoom-to-fit = 全体に合わせる
 key-shift = Shift
 key-super = Super
 key-win = Windows

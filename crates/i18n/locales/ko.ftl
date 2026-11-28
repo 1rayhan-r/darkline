@@ -55,6 +55,31 @@ outline-row-matches = 일치
 empty-hint = 파일을 여기로 드래그하거나 { $keys }를 누르면 됩니다.
 recent = 최근 사용
 cant-open = “{ $name }” 파일을 열 수 없습니다.
+open-in-split-view = 분할 보기로 열기
+choose-a-document = 문서 선택
+this-document = 이 문서
+swap-sides = 자리 바꾸기
+stack-top-and-bottom = 위아래로 쌓기
+side-by-side = 나란히 보기
+separate-views = 별도 보기
+close-left-pane = 왼쪽 패널 닫기
+close-right-pane = 오른쪽 패널 닫기
+close-top-pane = 위쪽 패널 닫기
+close-bottom-pane = 아래쪽 패널 닫기
+split-right-ahead = { $count ->
+    *[other] 오른쪽이 { $count }페이지 앞서 있음
+}
+split-left-ahead = { $count ->
+    *[other] 왼쪽이 { $count }페이지 앞서 있음
+}
+split-bottom-ahead = { $count ->
+    *[other] 아래쪽이 { $count }페이지 앞서 있음
+}
+split-top-ahead = { $count ->
+    *[other] 위쪽이 { $count }페이지 앞서 있음
+}
+split-pane-of = { $n }/2
+split-other-pane = 다른 패널 보기
 settings = 설정
 troubleshooting = 문제 해결
 debug-logs = 디버그 로그
@@ -107,6 +132,9 @@ pages = 페이지
 markup = 마크업
 tools = 도구
 customize-toolbar = 도구 막대 사용자화…
+split-view = 분할 보기
+sync-scrolling = 스크롤 동기화
+match-pages = 같은 페이지로 맞추기
 rename-bookmark = 책갈피 이름 변경
 delete-bookmark = 책갈피 삭제
 set-bookmark-to-current-view = 책갈피를 현재 보기로 설정
@@ -486,6 +514,14 @@ sys-resize-window = 창 크기 조정
 sys-power-off = 전원 끄기
 sys-terminal = 터미널
 sys-workspaces = 작업 공간
+sys-working = 작업 중
+sys-needs-attention = 주의 필요
+sys-unread = 읽지 않음
+sys-failed = 실패
+sys-loading = 불러오는 중
+sys-search = 검색
+sys-search-named = { $name } 검색
+sys-zoom-to-fit = 화면에 맞추기
 key-shift = Shift
 key-super = Super
 key-win = Win

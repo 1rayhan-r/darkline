@@ -64,6 +64,35 @@ outline-row-matches = Corrisponde
 empty-hint = { $keys }, oppure trascina i file qui
 recent = Recenti
 cant-open = Impossibile aprire { $name }
+open-in-split-view = Apri in Split View
+choose-a-document = Scegli un documento
+this-document = Questo documento
+swap-sides = Scambia i lati
+stack-top-and-bottom = Disponi sopra e sotto
+side-by-side = Disponi affiancati
+separate-views = Viste separate
+close-left-pane = Chiudi riquadro sinistro
+close-right-pane = Chiudi riquadro destro
+close-top-pane = Chiudi riquadro superiore
+close-bottom-pane = Chiudi riquadro inferiore
+split-right-ahead = { $count ->
+    [one] Il riquadro a destra è { $count } pagina più avanti
+   *[other] Il riquadro a destra è { $count } pagine più avanti
+}
+split-left-ahead = { $count ->
+    [one] Il riquadro a sinistra è { $count } pagina più avanti
+   *[other] Il riquadro a sinistra è { $count } pagine più avanti
+}
+split-bottom-ahead = { $count ->
+    [one] Il riquadro in basso è { $count } pagina più avanti
+   *[other] Il riquadro in basso è { $count } pagine più avanti
+}
+split-top-ahead = { $count ->
+    [one] Il riquadro in alto è { $count } pagina più avanti
+   *[other] Il riquadro in alto è { $count } pagine più avanti
+}
+split-pane-of = { $n } di 2
+split-other-pane = Mostra l'altro riquadro
 settings = Impostazioni
 troubleshooting = Risoluzione dei problemi
 debug-logs = Log di debug
@@ -116,6 +145,9 @@ pages = Pagine
 markup = Annota
 tools = Strumenti
 customize-toolbar = Personalizza barra degli strumenti…
+split-view = Split View
+sync-scrolling = Sincronizza scorrimento
+match-pages = Abbina pagine
 rename-bookmark = Rinomina segnalibro
 delete-bookmark = Elimina segnalibro
 set-bookmark-to-current-view = Imposta segnalibro sulla vista corrente
@@ -525,6 +557,14 @@ sys-resize-window = Ridimensiona finestra
 sys-power-off = Spegni
 sys-terminal = Terminale
 sys-workspaces = Aree di lavoro
+sys-working = In corso
+sys-needs-attention = Richiede attenzione
+sys-unread = Non letto
+sys-failed = Non riuscito
+sys-loading = Caricamento
+sys-search = Cerca
+sys-search-named = Cerca { $name }
+sys-zoom-to-fit = Adatta l'immagine
 key-shift = Maiusc
 key-super = Super
 key-win = Win
