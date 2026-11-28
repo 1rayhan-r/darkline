@@ -23,7 +23,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconBut
 use rune_theme_opencode::icons as ic;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -124,6 +124,8 @@ fn remember(m: &Memory) {
 struct Waiting {
     page: ScanPage,
     side: Side,
+    /// The sheet it came off, counted through the row's session.
+    sheet: u32,
 }
 
 /// A blank page left out, until it's put back or the notice closes.
@@ -202,6 +204,13 @@ pub struct Scan {
     acks: Vec<(u64, Receiver<()>, u64)>,
     /// The newest page shown, for following the scan.
     newest: Option<(u64, u64)>,
+    /// Sheets fed so far, and the last one's sides that went in (Rescan Last Page replaces them).
+    sheets: u32,
+    sheet: (u32, Vec<u64>),
+    /// With `rescan`: the rest of its sheet, taken out when the new sheet comes in, and the
+    /// pages Rescan Last Page took off the count (back on it if the rescan is called off).
+    rescan_also: Vec<u64>,
+    uncounted: usize,
     /// Text being recognised (tab, page key), and the pages each tab has from scanning.
     reading: HashSet<(u64, u64)>,
     scanned: HashMap<u64, Vec<u64>>,
@@ -468,6 +477,9 @@ fn arrived(s: &mut App, a: work::Arrived) {
     if let Some(r) = &mut s.scan.run {
         r.sides += 1;
     }
+    if side == Side::Front {
+        s.scan.sheets += 1;
+    }
     if a.page.blank && s.scan.set.blank {
         let tab = s.scan.tab.unwrap_or(0);
         let after = s.scan.newest.and_then(|(t, k)| (t == tab).then_some(k));
@@ -476,7 +488,8 @@ fn arrived(s: &mut App, a: work::Arrived) {
     }
     s.scan.count += 1;
     s.scan.bytes += a.page.image.data.len() as u64;
-    s.scan.waiting.push(Waiting { page, side });
+    let sheet = s.scan.sheets;
+    s.scan.waiting.push(Waiting { page, side, sheet });
     flush(s);
 }
 
@@ -504,7 +517,7 @@ fn flush(s: &mut App) {
                 return;
             }
             // Its key once the document is open.
-            s.scan.waiting.insert(0, Waiting { page: first.page, side: first.side });
+            s.scan.waiting.insert(0, Waiting { page: first.page, side: first.side, sheet: first.sheet });
             return;
         }
     };
@@ -548,7 +561,7 @@ fn place(s: &mut App, i: usize, w: Waiting) -> Result<(), String> {
     if s.scan.tab == Some(id) && s.scan.at == 0 && keys(s, i).len() == 1 && s.scan.count == 1 && s.scan.newest.is_none() && s.scan.blanks.iter().all(|b| b.tab != id) && s.tabs[i].edit.untitled && history_len(s, i) == 0 {
         let key = keys(s, i)[0];
         s.scan.at = 1;
-        landed(s, id, key, w.side);
+        landed(s, id, key, (w.side, w.sheet));
         return Ok(());
     }
     if let Some((t, old)) = s.scan.rescan
@@ -557,9 +570,16 @@ fn place(s: &mut App, i: usize, w: Waiting) -> Result<(), String> {
     {
         let key = put(s, i, w.page, idx)?;
         take_out(s, i, idx + 1)?;
+        // A doubtful sheet's other side goes too: the sheet is fed again, both sides.
+        for k in std::mem::take(&mut s.scan.rescan_also) {
+            if let Some(p) = index_of(s, i, k) {
+                take_out(s, i, p)?;
+            }
+        }
         s.scan.rescan = None;
-        s.scan.at = idx + 1;
-        landed(s, id, key, w.side);
+        s.scan.uncounted = 0;
+        s.scan.at = index_of(s, i, key).map_or(idx + 1, |p| p + 1);
+        landed(s, id, key, (w.side, w.sheet));
         return Ok(());
     }
     if let Some(fronts) = s.scan.run.as_ref().and_then(|r| r.backs.clone()) {
@@ -571,17 +591,21 @@ fn place(s: &mut App, i: usize, w: Waiting) -> Result<(), String> {
         if let Some(r) = &mut s.scan.run {
             r.got.push((f.unwrap_or(usize::MAX), key));
         }
-        landed(s, id, key, w.side);
+        landed(s, id, key, (w.side, w.sheet));
         return Ok(());
     }
     let at = s.scan.at;
     let key = put(s, i, w.page, at)?;
     s.scan.at = index_of(s, i, key).map_or(at + 1, |p| p + 1);
-    landed(s, id, key, w.side);
+    landed(s, id, key, (w.side, w.sheet));
     Ok(())
 }
 
-fn landed(s: &mut App, tab: u64, key: u64, side: Side) {
+fn landed(s: &mut App, tab: u64, key: u64, (side, sheet): (Side, u32)) {
+    if s.scan.sheet.0 != sheet {
+        s.scan.sheet = (sheet, Vec::new());
+    }
+    s.scan.sheet.1.push(key);
     s.scan.newest = Some((tab, key));
     s.scan.scanned.entry(tab).or_default().push(key);
     if let Some(r) = &mut s.scan.run
@@ -649,7 +673,18 @@ fn new_file(s: &mut App, page: &ScanPage) -> Result<(), String> {
 
 /// "Scan 2026-11-28 14.32": the date and time it was scanned, as the system's clock says.
 fn untitled_title() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    untitled_title_at(std::time::SystemTime::now())
+}
+
+/// A New from Scanner document's name, for recovery: its file is written once, when its first page
+/// comes, so the file's time is the scan's.
+pub fn untitled_name(path: &Path) -> Option<String> {
+    let scan = path.file_stem().is_some_and(|n| n.to_string_lossy().contains("-scan-"));
+    scan.then(|| std::fs::metadata(path).and_then(|m| m.modified()).ok()).flatten().map(untitled_title_at)
+}
+
+fn untitled_title_at(at: std::time::SystemTime) -> String {
+    let secs = at.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (y, mo, d, h, mi) = local(secs);
     t::scan_untitled(format!("{y:04}-{mo:02}-{d:02}"), reader_i18n::time(h, mi))
 }
@@ -808,6 +843,7 @@ pub fn rescan(s: &mut App, p: usize, tx: &mut Tx) {
     insert(s, tx);
     s.scan.tab = Some(id);
     s.scan.rescan = Some((id, key));
+    s.scan.rescan_also.clear();
 }
 
 /// Interleave (fronts, then backs: the first half then the second), or Deinterleave, the
@@ -1216,7 +1252,11 @@ fn status_words(s: &App) -> String {
         && let Some(i) = tab_index(s, id)
         && let Some(p) = index_of(s, i, key)
     {
-        return t::scan_replaces(p as u64 + 1);
+        let last = sc.rescan_also.iter().filter_map(|k| index_of(s, i, *k)).max().filter(|l| *l > p);
+        return match last {
+            Some(l) => t::scan_replaces_pages(p as u64 + 1, l as u64 + 1),
+            None => t::scan_replaces(p as u64 + 1),
+        };
     }
     if sc.offer_backs.is_some() {
         return t::scan_back_sides_hint().into();
@@ -1331,7 +1371,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         }
         lead = lead.child(status_el(k, if sc.problem == Some(Problem::NoPaper) { t::scan_no_paper().into() } else { status_words(s) }));
         if sc.rescan.is_some() && sc.run.is_none() {
-            lead = lead.child(IconButton::new(&ic::CLOSE_SMALL).variant(IconButtonVariant::GhostMuted).label(t::close()).on_press(|s: &mut App| s.scan.rescan = None).build(k).key("scan-rescan-cancel"));
+            lead = lead.child(IconButton::new(&ic::CLOSE_SMALL).variant(IconButtonVariant::GhostMuted).label(t::close()).on_press(cancel_rescan).build(k).key("scan-rescan-cancel"));
         }
         trail = trail.children(size);
         if sc.run.is_some() {
@@ -1365,13 +1405,29 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     )
 }
 
-/// Rescan Last Page: the last page scanned is replaced by the next, and the feeder goes on.
+/// Rescan Last Page: the last sheet scanned (both its sides, two-sided) is replaced by the next,
+/// and the feeder goes on.
 fn rescan_last(s: &mut App) {
-    if let Some((tab, key)) = s.scan.newest {
-        s.scan.rescan = Some((tab, key));
-        s.scan.count = s.scan.count.saturating_sub(1);
+    if let Some((tab, _)) = s.scan.newest
+        && let Some(i) = tab_index(s, tab)
+    {
+        let mut sides: Vec<u64> = s.scan.sheet.1.iter().copied().filter(|k| index_of(s, i, *k).is_some()).collect();
+        if !sides.is_empty() {
+            let first = sides.remove(0);
+            s.scan.count = s.scan.count.saturating_sub(1 + sides.len());
+            s.scan.uncounted = 1 + sides.len();
+            s.scan.rescan = Some((tab, first));
+            s.scan.rescan_also = sides;
+        }
     }
     start(s, None);
+}
+
+/// The page (or sheet) stays: the row's count has it again.
+fn cancel_rescan(s: &mut App) {
+    s.scan.rescan = None;
+    s.scan.rescan_also.clear();
+    s.scan.count += std::mem::take(&mut s.scan.uncounted);
 }
 
 /// The row's popovers and menus, in the window's layer.
@@ -1635,6 +1691,30 @@ mod tests {
         let ks = b.keys();
         assert!(!ks.contains(&last), "the doubtful page is gone");
         assert_eq!(b.pages(), 18, "replaced by the next sheet, the last one after it");
+    }
+
+    #[test]
+    fn rescan_last_page_two_sided_replaces_the_whole_sheet() {
+        let mut b = bench(fake::Script { double_feed_after: Some(4), ..feeder(4, true) });
+        b.open();
+        b.rt.update(|s, _| {
+            s.scan.source = Source::Feeder;
+            s.scan.set.duplex = true;
+        });
+        b.scan();
+        assert_eq!(b.rt.state.scan.problem, Some(Problem::DoubleFeed));
+        let ks = b.keys();
+        assert_eq!(ks.len(), 19, "two sheets, four sides");
+        let (front, back) = (ks[3], ks[4]);
+        b.scanner.clear();
+        b.rt.update(|s, _| rescan_last(s));
+        b.until("the rescan", |s| s.scan.run.is_none() && s.scan.acks.is_empty());
+        let ks2 = b.keys();
+        assert!(!ks2.contains(&front) && !ks2.contains(&back), "both sides of the doubtful sheet are gone");
+        assert_eq!(ks2[..3], ks[..3], "the first sheet stays");
+        assert_eq!(b.pages(), 15 + 2 + 4, "the first sheet, then the two sheets left");
+        b.rt.update(|s, _| crate::edit::undo(s));
+        assert_eq!(b.pages(), 15, "the run and its rescan, one step");
     }
 
     #[test]

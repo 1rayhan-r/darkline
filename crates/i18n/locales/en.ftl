@@ -1172,6 +1172,8 @@ scan-offline = { $name } isn't answering.
 scan-failed = Scanning stopped: { $reason }
 scan-count = { $fronts } fronts, { $backs } back sides: check the order.
 scan-replaces = The next scan replaces page { $page }.
+# A sheet's two sides after a double feed.
+scan-replaces-pages = The next scan replaces pages { $first } and { $last }.
 scan-blanks = { $count ->
     [one] One blank page removed
    *[other] { $count } blank pages removed

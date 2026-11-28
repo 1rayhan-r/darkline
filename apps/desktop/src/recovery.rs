@@ -27,6 +27,8 @@ pub struct Found {
     pub file: PathBuf,
     pub journal: Journal,
     pub fit: Fit,
+    /// The document's name as the dialog and its tab show it.
+    pub name: String,
 }
 
 enum Job {
@@ -152,10 +154,19 @@ fn scan(dir: &Path) -> Vec<Found> {
         };
         let fit = j.fit();
         tracing::info!("unsaved changes found for {}: {} edit(s), {fit:?}", j.file.path.display(), j.ops.len());
-        out.push(Found { file, journal: j, fit });
+        let name = shown_name(&j.file.path);
+        out.push(Found { file, journal: j, fit, name });
     }
     out.sort_by_key(|f| std::cmp::Reverse(f.journal.written));
     out
+}
+
+/// A file's name; a document never saved (in the cache's untitled folder) by the name its tab had.
+fn shown_name(path: &Path) -> String {
+    if path.parent().and_then(Path::file_name).is_some_and(|d| d == "untitled") {
+        return crate::scan::untitled_name(path).unwrap_or_else(|| t::untitled().into());
+    }
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
 }
 
 /// Whether process `pid` is running. One we may not ask about (another user's) counts as
@@ -502,7 +513,7 @@ fn restore(s: &mut App, idx: usize) {
     if let Some(t) = s.tabs.iter_mut().find(|t| t.path == found.journal.file.path || std::fs::canonicalize(&found.journal.file.path).is_ok_and(|p| p == t.path)) {
         if untitled {
             t.edit.untitled = true;
-            t.title = t::untitled().into();
+            t.title = found.name.clone();
         }
         s.recovery.pending.push((t.id, found));
     }
@@ -527,7 +538,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let mut rows = col().key("recovery-rows").w_full().px(16.0).pb(16.0).gap(4.0);
     for (i, f) in s.recovery.found.iter().enumerate() {
         let j = &f.journal;
-        let name = j.file.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| j.file.path.display().to_string());
+        let name = f.name.clone();
         let n = j.ops.len();
         let what = t::recovery_changes_from(n as u64, local_hhmm_of(j.written));
         let mut words = col().gap(2.0).grow(1.0).shrink().min_w(0.0).child(text(name).font(k.ty.ui_medium).color(k.c.text_strong).truncate()).child(text(what).font(k.ty.small).color(k.c.text_faint));
