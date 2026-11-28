@@ -357,34 +357,8 @@ fn sweep() {
     for e in dir.flatten() {
         let name = e.file_name();
         let pid: Option<u32> = name.to_str().and_then(|n| n.split('-').next()).and_then(|p| p.parse().ok());
-        if !pid.is_some_and(|p| p == std::process::id() || alive(p)) {
+        if !pid.is_some_and(|p| p == std::process::id() || crate::recovery::alive(p)) {
             let _ = std::fs::remove_file(e.path());
-        }
-    }
-}
-
-/// Whether process `pid` is running. On Windows a process we may not query (another user's)
-/// counts as running, so its files stay.
-fn alive(pid: u32) -> bool {
-    #[cfg(unix)]
-    {
-        // SAFETY: `kill` with signal 0 only asks whether the process exists.
-        unsafe { libc::kill(pid as i32, 0) == 0 }
-    }
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE};
-        use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-        // SAFETY: a handle opened only to read the exit code, and closed before returning.
-        unsafe {
-            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if process.is_null() {
-                return GetLastError() == ERROR_ACCESS_DENIED;
-            }
-            let mut code = 0;
-            let running = GetExitCodeProcess(process, &mut code) != 0 && code == STILL_ACTIVE as u32;
-            CloseHandle(process);
-            running
         }
     }
 }
