@@ -43,6 +43,18 @@ fn doc() -> Vec<u8> {
     out
 }
 
+/// The form of `doc` in a certified document: /Perms /DocMDP points at the certification's signature
+/// (filling allowed, P 2), and a usage-rights signature (/UR3), which filling does break.
+fn certified() -> Vec<u8> {
+    let plain = String::from_utf8(doc()).unwrap();
+    let cat = "<< /Type /Catalog /Pages 2 0 R /AcroForm";
+    let at = plain.find(cat).unwrap();
+    let certified = plain.replacen(cat, "<< /Type /Catalog /Pages 2 0 R /Perms << /DocMDP << /Type /Sig /Filter /Adobe.PPKLite /Contents <00> /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 2 /V /1.2 >> >>] >> /UR3 << /Type /Sig /Contents <00> >> >> /AcroForm", 1);
+    let _ = at;
+    // The xref offsets are off by the insertion: rebuilt as the engine reads it (repaired).
+    certified.into_bytes()
+}
+
 fn open(b: &[u8]) -> EditDoc {
     edit::open(Arc::new(Bytes::Owned(b.to_vec())), None, None).unwrap()
 }
@@ -66,6 +78,38 @@ fn fill(d: &mut EditDoc) {
     let fs = forms::fields(d);
     let values = filled().into_iter().map(|(n, v)| (fs.iter().find(|f| f.name == n).unwrap().field, v)).collect();
     d.apply(Op::SetFields { values }).unwrap();
+}
+
+/// Filling a certified document's form keeps its certification (/Perms /DocMDP, the security
+/// review's M-5); only the usage-rights signature, which filling breaks, goes.
+#[test]
+#[ignore = "fails on main (M-5): filling removes all of /Perms, the certification included"]
+fn filling_keeps_the_certification() {
+    let mut d = open(&certified());
+    fill(&mut d);
+    let out = d.to_bytes(&SaveOptions::default()).unwrap();
+    let src = reader_ops::pdf::Source::open(Arc::new(Bytes::Owned(out)), None, 0).unwrap();
+    let r = src.root();
+    let cat = src.get_dict(r.num, r.gn).unwrap();
+    let perms = cat.get(b"Perms").and_then(|p| match p {
+        reader_ops::pdf::Obj::Dict(d) => Some(d.clone()),
+        reader_ops::pdf::Obj::Ref(r) => src.get_dict(r.num, r.gn),
+        _ => None,
+    });
+    let perms = perms.expect("/Perms is gone: the certification with it");
+    assert!(perms.has(b"DocMDP") && !perms.has(b"UR3"), "{perms:?}");
+}
+
+/// A signed field whose type it inherits from its parent, and a certification alone, count as
+/// signatures (the save policy keeps them valid by appending).
+#[test]
+#[ignore = "fails on main (M-5): signatures() reads only /FT on the field itself"]
+fn signatures_inherit_their_type_and_count_certifications() {
+    let plain = String::from_utf8(doc()).unwrap();
+    // The radio group's parent becomes a signature field: its kid (with a value) inherits /FT.
+    let inherited = plain.replacen("<< /FT /Btn /T (size) /Ff 49152 /Kids [9 0 R 10 0 R] >>", "<< /FT /Sig /T (size) /Kids [9 0 R 10 0 R] >>", 1).replacen("<< /Parent 8 0 R /Type /Annot /Subtype /Widget /Rect [20 190 34 204]", "<< /Parent 8 0 R /T (a) /V << /Type /Sig /Contents <00> >> /Type /Annot /Subtype /Widget /Rect [20 190 34 204]", 1);
+    assert_eq!(open(inherited.as_bytes()).signatures(), 1, "a signature field typed by its parent");
+    assert!(open(&certified()).signatures() >= 1, "a certified document");
 }
 
 #[test]

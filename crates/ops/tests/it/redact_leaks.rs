@@ -1,0 +1,399 @@
+//! Redaction must remove what's under an area from every place a PDF keeps it, not only from the
+//! page's text and images (the security review's H-4). One fixture per channel, with the secret
+//! really in that channel; each is redacted and saved, then the channel is read back.
+
+use reader_core::{CancelToken, Document, RenderRequest};
+use reader_ops::edit::{self, EditDoc, Op, SaveOptions, redact};
+use reader_ops::pdf::{Obj, Source};
+use reader_ops::Bytes;
+use std::sync::Arc;
+
+const SECRET: &[u8] = b"SECRET";
+
+/// An object's body: a dictionary or other value as written.
+fn obj(s: &str) -> Vec<u8> {
+    s.as_bytes().to_vec()
+}
+
+/// A stream object: \`dict\` (without /Length) and its data, uncompressed.
+fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
+    let mut v = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
+    v.extend_from_slice(data);
+    v.extend_from_slice(b"\nendstream");
+    v
+}
+
+/// A PDF of \`objs\` (object 1 the catalog), with \`trailer\` added to the trailer dictionary.
+fn build(objs: &[Vec<u8>], trailer: &str) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offs = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offs.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(o);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let x = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+    for o in offs {
+        out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R {trailer} >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out
+}
+
+/// One 200 x 200 page (object 3) drawing \`content\` (object 4) with Helvetica as /F1 (object 5)
+/// and \`resources\` added; \`catalog\` and \`page\` add to those dictionaries; \`more\` are objects 6...
+fn page_doc(catalog: &str, page: &str, resources: &str, content: &[u8], more: Vec<Vec<u8>>, trailer: &str) -> Vec<u8> {
+    let mut objs = vec![
+        obj(&format!("<< /Type /Catalog /Pages 2 0 R {catalog} >>")),
+        obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        obj(&format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> {resources} >> {page} >>")),
+        stream("", content),
+        obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+    ];
+    objs.extend(more);
+    build(&objs, trailer)
+}
+
+/// "SECRET" at (20, 150) and "public" at (20, 50), 20 pt.
+const TEXT: &str = "BT /F1 20 Tf 20 150 Td (SECRET) Tj 0 -100 Td (public) Tj ET";
+
+/// The areas over every "SECRET" on page 1, as the CLI and the app mark search hits.
+fn secret_areas(bytes: &[u8], password: Option<&str>) -> Vec<(usize, Vec<[f64; 4]>)> {
+    let doc = Document::from_bytes(bytes.to_vec(), password).unwrap();
+    let tp = doc.text_page(0).unwrap();
+    let rects: Vec<[f64; 4]> = tp.find("SECRET", Default::default()).iter().flat_map(|h| tp.range_rects(h.start..h.end)).map(|r| [r.x0 as f64 - 0.5, r.y0 as f64 - 0.5, r.x1 as f64 + 0.5, r.y1 as f64 + 0.5]).collect();
+    assert!(!rects.is_empty(), "the fixture shows SECRET");
+    vec![(0, rects)]
+}
+
+/// What a redaction is told: the areas, the text found under them (for the channels that hold
+/// text elsewhere: form values, outline titles, metadata), whether to remove what holds it.
+struct Ask<'a> {
+    password: Option<&'a str>,
+    areas: Vec<(usize, Vec<[f64; 4]>)>,
+    terms: Vec<String>,
+    remove_hidden: bool,
+    fill: Option<[f64; 3]>,
+}
+
+impl<'a> Ask<'a> {
+    fn new(areas: Vec<(usize, Vec<[f64; 4]>)>) -> Self {
+        Ask { password: None, areas, terms: vec!["SECRET".into()], remove_hidden: true, fill: None }
+    }
+}
+
+/// Redact as the CLI and the app do (images under the areas found, then the operation), and save.
+fn redact_save(bytes: &[u8], a: &Ask) -> reader_core::Result<Vec<u8>> {
+    let mut d = edit::open(Arc::new(Bytes::Owned(bytes.to_vec())), a.password, None)?;
+    let images = redact::images_under(&d, &a.areas)?;
+    let _ = (&a.terms, a.remove_hidden);
+    d.apply(Op::Redact { areas: a.areas.clone(), images, fill: a.fill })?;
+    d.to_bytes(&SaveOptions::default())
+}
+
+/// Every string and every decoded stream of \`bytes\`, one after another: what anyone can read
+/// out of the file with a PDF library.
+fn scan(bytes: &[u8], password: Option<&str>) -> Vec<u8> {
+    fn walk(o: &Obj, out: &mut Vec<u8>) {
+        match o {
+            Obj::Str(s) | Obj::Name(s) => {
+                out.extend_from_slice(s);
+                out.push(b'\n');
+            }
+            Obj::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            Obj::Dict(d) => d.iter().for_each(|(_, v)| walk(v, out)),
+            Obj::Stream(s) => s.dict.iter().for_each(|(_, v)| walk(v, out)),
+            _ => {}
+        }
+    }
+    let src = Source::open(Arc::new(Bytes::Owned(bytes.to_vec())), password, 0).unwrap();
+    let mut out = Vec::new();
+    for num in 1..src.trailer.size.max(1) {
+        let Some(o) = src.get(num, 0) else { continue };
+        walk(&o, &mut out);
+        if matches!(o, Obj::Stream(_)) {
+            out.extend(src.decoded(num, 0).unwrap_or_default());
+            out.push(b'\n');
+        }
+    }
+    out
+}
+
+fn holds(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Where "SECRET" was found: the leak, shown.
+fn leaks(bytes: &[u8], password: Option<&str>) -> Vec<String> {
+    let all = scan(bytes, password);
+    all.split(|b| *b == b'\n').filter(|l| holds(l, SECRET)).map(|l| String::from_utf8_lossy(&l[..l.len().min(80)]).into_owned()).collect()
+}
+
+/// The saved page's pixel at a page point (1 px per point).
+fn pixel(bytes: &[u8], password: Option<&str>, x: u32, y: u32) -> [u8; 3] {
+    let doc = Document::from_bytes(bytes.to_vec(), password).unwrap();
+    let b = doc.render(&RenderRequest { annotations: false, ..RenderRequest::page(0, 1.0) }, &CancelToken::new()).unwrap();
+    let i = ((y * b.width + x) * 4) as usize;
+    [b.data[i], b.data[i + 1], b.data[i + 2]]
+}
+
+/// The first page's dictionary in a saved file.
+fn page_dict(bytes: &[u8], password: Option<&str>) -> (Source, reader_ops::pdf::Dict) {
+    let src = Source::open(Arc::new(Bytes::Owned(bytes.to_vec())), password, 0).unwrap();
+    let p = src.page_refs()[0];
+    let d = src.get_dict(p.num, p.gn).unwrap();
+    (src, d)
+}
+
+// ---- 1. Page thumbnails ----
+
+#[test]
+#[ignore = "leaks on main (H-4): the page's /Thumb is written as it was"]
+fn a_redacted_pages_thumbnail_goes() {
+    // A 2 x 2 thumbnail: the miniature of the page as it was.
+    let bytes = page_doc("", "/Thumb 6 0 R", "", TEXT.as_bytes(), vec![stream("/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8", &[0, 255, 255, 0])], "");
+    assert!(page_dict(&bytes, None).1.has(b"Thumb"));
+    let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
+    let (_, page) = page_dict(&out, None);
+    assert!(!page.has(b"Thumb"), "the redacted page keeps its thumbnail: {:?}", page.get(b"Thumb"));
+}
+
+// ---- 2. Image soft masks ----
+
+/// An 8 x 8 white image over the whole page whose soft mask is the secret: a diagonal.
+fn masked_doc() -> Vec<u8> {
+    let rgb = vec![255u8; 8 * 8 * 3];
+    let alpha: Vec<u8> = (0..64).map(|i| if i % 8 == i / 8 { 255 } else { 0 }).collect();
+    page_doc(
+        "",
+        "",
+        "/XObject << /Im1 6 0 R >>",
+        b"q 200 0 0 200 0 0 cm /Im1 Do Q",
+        vec![
+            stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 7 0 R", &rgb),
+            stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", &alpha),
+        ],
+        "",
+    )
+}
+
+/// The page image's soft mask in a saved file (its pixels), if it has one.
+fn smask_of(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (src, page) = page_dict(bytes, None);
+    let res = match page.get(b"Resources")? {
+        Obj::Ref(r) => src.get_dict(r.num, r.gn)?,
+        Obj::Dict(d) => d.clone(),
+        _ => return None,
+    };
+    let xo = match res.get(b"XObject")? {
+        Obj::Ref(r) => src.get_dict(r.num, r.gn)?,
+        Obj::Dict(d) => d.clone(),
+        _ => return None,
+    };
+    let Some(Obj::Ref(im)) = xo.get(b"Im1") else { return None };
+    let Some(Obj::Ref(sm)) = src.get_dict(im.num, im.gn)?.get(b"SMask").cloned() else { return None };
+    src.decoded(sm.num, sm.gn)
+}
+
+#[test]
+#[ignore = "leaks on main (H-4): the soft mask is kept as it was"]
+fn an_images_soft_mask_is_painted_too() {
+    let bytes = masked_doc();
+    // The left half of the page: the image's left four columns.
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[0.0, 0.0, 100.0, 200.0]])])).unwrap();
+    if let Some(m) = smask_of(&out) {
+        assert_eq!(m.len(), 64, "8 x 8 gray");
+        let left: Vec<u8> = (0..64).filter(|i| i % 8 < 4).map(|i| m[i]).collect();
+        assert!(left.iter().all(|v| *v == left[0]), "the mask under the area still shows the shape: {left:?}");
+    }
+}
+
+// ---- 3. Vector graphics and outlined text ----
+
+/// Under the area page-space (20, 20)-(120, 120): a filled square and a glyph-like outline, and a
+/// line across it that goes on outside.
+fn vector_doc() -> Vec<u8> {
+    let content = b"0 g 30 130 40 40 re f 80 90 m 100 130 l 110 90 l h f 0 G 4 w 10 150 m 190 150 l S";
+    page_doc("", "", "", content, vec![], "")
+}
+
+#[test]
+#[ignore = "leaks on main (H-4): vector graphics under an area are only covered"]
+fn vector_graphics_under_an_area_are_removed() {
+    let bytes = vector_doc();
+    assert_eq!(pixel(&bytes, None, 50, 40), [0, 0, 0], "the square is drawn");
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[20.0, 20.0, 120.0, 120.0]])])).unwrap();
+    // No box drawn (fill none): what's under the area is what's left in the file.
+    assert_eq!(pixel(&out, None, 50, 40), [255, 255, 255], "the square is still in the file");
+    assert_eq!(pixel(&out, None, 95, 90), [255, 255, 255], "the outline is still in the file");
+    assert_eq!(pixel(&out, None, 60, 50), [255, 255, 255], "the line's part under the area is still in the file");
+    // What's outside the area stays as it was.
+    assert_eq!(pixel(&out, None, 160, 50), [0, 0, 0], "the line outside the area went too");
+    assert_eq!(pixel(&out, None, 15, 50), [0, 0, 0], "the line outside the area went too");
+}
+
+// ---- 4. Form field values and XFA ----
+
+/// A text field whose widget is under the area, another elsewhere whose value holds the redacted
+/// text too, and the form's XFA, which holds it as well.
+fn form_doc() -> Vec<u8> {
+    page_doc(
+        "/AcroForm << /Fields [6 0 R 7 0 R] /XFA 8 0 R >>",
+        "/Annots [6 0 R 7 0 R]",
+        "",
+        TEXT.as_bytes(),
+        vec![
+            obj("<< /FT /Tx /T (name) /V (SECRET NAME) /DV (SECRET NAME) /Type /Annot /Subtype /Widget /Rect [18 140 120 172] /P 3 0 R >>"),
+            obj("<< /FT /Tx /T (other) /V (also SECRET) /Type /Annot /Subtype /Widget /Rect [20 10 120 30] /P 3 0 R >>"),
+            stream("", b"<xdp:xdp><xfa:datasets><data><name>SECRET NAME</name></data></xfa:datasets></xdp:xdp>"),
+        ],
+        "",
+    )
+}
+
+#[test]
+#[ignore = "leaks on main (H-4): field values and the XFA stay in the form"]
+fn form_values_and_xfa_holding_the_text_are_cleared() {
+    let bytes = form_doc();
+    let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+// ---- 5. The structure tree and marked content ----
+
+fn tagged_doc() -> Vec<u8> {
+    let content = b"/P << /MCID 0 /ActualText (SECRET) >> BDC BT /F1 20 Tf 20 150 Td (SECRET) Tj ET EMC BT /F1 20 Tf 20 50 Td (public) Tj ET";
+    page_doc(
+        "/StructTreeRoot 6 0 R /MarkInfo << /Marked true >>",
+        "/StructParents 0",
+        "",
+        content,
+        vec![
+            obj("<< /Type /StructTreeRoot /K [7 0 R] >>"),
+            obj("<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 /ActualText (SECRET) /Alt (a SECRET picture) /E (SECRET) >>"),
+        ],
+        "",
+    )
+}
+
+#[test]
+#[ignore = "leaks on main (H-4): ActualText, Alt and E keep the text"]
+fn structure_and_marked_content_text_is_stripped() {
+    let bytes = tagged_doc();
+    let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+// ---- 6. Outline titles ----
+
+fn outlined_doc() -> Vec<u8> {
+    page_doc(
+        "/Outlines 6 0 R",
+        "",
+        "",
+        TEXT.as_bytes(),
+        vec![obj("<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>"), obj("<< /Title (The SECRET chapter) /Parent 6 0 R /Dest [3 0 R /Fit] >>")],
+        "",
+    )
+}
+
+#[test]
+#[ignore = "leaks on main (H-4): outline titles keep the text"]
+fn outline_titles_holding_the_text_are_cleaned_when_asked() {
+    let bytes = outlined_doc();
+    let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+// ---- 7. Metadata ----
+
+fn metadata_doc() -> Vec<u8> {
+    page_doc(
+        "/Metadata 7 0 R",
+        "",
+        "",
+        TEXT.as_bytes(),
+        vec![
+            obj("<< /Title (SECRET report) /Author (Someone) >>"),
+            stream("/Type /Metadata /Subtype /XML", b"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF><rdf:Description><dc:title>SECRET report</dc:title></rdf:Description></rdf:RDF></x:xmpmeta>"),
+        ],
+        "/Info 6 0 R",
+    )
+}
+
+#[test]
+#[ignore = "leaks on main (H-4): Info and XMP keep the text"]
+fn metadata_holding_the_text_is_cleaned_when_asked() {
+    let bytes = metadata_doc();
+    let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+}
+
+// ---- 8. Glyph positions ----
+
+/// The page content of a saved file, all streams decoded and joined.
+fn content_of(bytes: &[u8]) -> Vec<u8> {
+    let (src, page) = page_dict(bytes, None);
+    let parts = match page.get(b"Contents") {
+        Some(Obj::Array(a)) => a.clone(),
+        Some(o) => vec![o.clone()],
+        None => vec![],
+    };
+    parts.iter().filter_map(|p| if let Obj::Ref(r) = p { src.decoded(r.num, r.gn) } else { None }).flatten().collect()
+}
+
+#[test]
+#[ignore = "leaks on main (H-4): the gap left is the removed text's exact width"]
+fn the_removed_words_width_isnt_kept_exactly() {
+    // Two words the same length but not the same width (T is 611/1000 em in Helvetica, X 667):
+    // once redacted, the files must not tell them apart.
+    let doc = |w: &str| page_doc("", "", "", format!("BT /F1 20 Tf 20 150 Td ({w} public) Tj ET").as_bytes(), vec![], "");
+    let out = |w: &str| {
+        let bytes = doc(w);
+        let doc = Document::from_bytes(bytes.clone(), None).unwrap();
+        let tp = doc.text_page(0).unwrap();
+        let rects: Vec<[f64; 4]> = tp.find(w, Default::default()).iter().flat_map(|h| tp.range_rects(h.start..h.end)).map(|r| [r.x0 as f64 - 0.5, r.y0 as f64 - 0.5, r.x1 as f64 + 0.5, r.y1 as f64 + 0.5]).collect();
+        let a = Ask { fill: Some([0.0, 0.0, 0.0]), ..Ask::new(vec![(0, rects)]) };
+        content_of(&redact_save(&bytes, &a).unwrap())
+    };
+    let (a, b) = (out("SECRET"), out("SECREX"));
+    assert_eq!(String::from_utf8_lossy(&a), String::from_utf8_lossy(&b), "the redacted files differ by the removed word's width");
+}
+
+// ---- 9. Encrypted documents ----
+
+/// \`bytes\` saved encrypted with the user password "pw".
+fn encrypted(bytes: &[u8]) -> Vec<u8> {
+    let d = edit::open(Arc::new(Bytes::Owned(bytes.to_vec())), None, None).unwrap();
+    let mut o = SaveOptions::default();
+    o.encrypt = Some(reader_ops::pdf::crypt::EncryptOptions {
+        user_password: "pw".into(),
+        owner_password: "owner".into(),
+        method: reader_ops::pdf::crypt::Method::Aes256,
+        print: true,
+        print_high_quality: true,
+        modify: true,
+        copy: false,
+        annotate: true,
+        fill_forms: true,
+        accessibility: true,
+        assemble: true,
+        encrypt_metadata: true,
+    });
+    d.to_bytes(&o).unwrap()
+}
+
+#[test]
+#[ignore = "fails on main (H-4): the images under an area are read without the password"]
+fn an_encrypted_documents_images_are_redacted() {
+    let bytes = encrypted(&masked_doc());
+    let a = Ask { password: Some("pw"), ..Ask::new(vec![(0, vec![[0.0, 0.0, 100.0, 200.0]])]) };
+    let out = redact_save(&bytes, &a).expect("redacting an encrypted document's image");
+    assert!(Document::from_bytes(out.clone(), None).is_err() || pixel(&out, Some("pw"), 10, 100) == [0, 0, 0]);
+}
+
+/// \`EditDoc\` is what the app saves through: nothing here decides about encryption by itself.
+#[allow(dead_code)]
+fn _uses(_: &EditDoc) {}
