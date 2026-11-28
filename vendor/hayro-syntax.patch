@@ -347,6 +347,16 @@ diff -ruN a/src/filter/jpx.rs b/src/filter/jpx.rs
      let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
      let bitmap = image.decode(&mut decoder_context).ok()?.data_u8();
  
+@@ -99,7 +108,8 @@
+     width: u32,
+     height: u32,
+ ) -> Option<Vec<u8>> {
+-    if bit_per_component == 0 || bit_per_component > 32 {
++    // Patched: past 16 bits (PDF's most) `1 << bit_per_component` overflowed at 32.
++    if bit_per_component == 0 || bit_per_component > 16 {
+         return None;
+     }
+ 
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
 --- a/src/filter/lzw_flate.rs
 +++ b/src/filter/lzw_flate.rs
@@ -1744,7 +1754,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,321 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -2058,7 +2068,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +
 +// The review's 32-bit JPEG 2000 samples in an indexed image: `1 << 32` overflowed.
 +#[test]
-+#[ignore = "fails on main (debug): attempt to shift left with overflow (jpx.rs:107)"]
 +fn jpx_scaled_to_32_bits() {
 +    let params = ImageDecodeParams {
 +        is_indexed: true,

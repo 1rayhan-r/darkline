@@ -108,7 +108,8 @@ fn scale(
     width: u32,
     height: u32,
 ) -> Option<Vec<u8>> {
-    if bit_per_component == 0 || bit_per_component > 32 {
+    // Patched: past 16 bits (PDF's most) `1 << bit_per_component` overflowed at 32.
+    if bit_per_component == 0 || bit_per_component > 16 {
         return None;
     }
 

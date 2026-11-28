@@ -311,7 +311,6 @@ fn predictor_pixel_and_row_sizes() {
 
 // The review's 32-bit JPEG 2000 samples in an indexed image: `1 << 32` overflowed.
 #[test]
-#[ignore = "fails on main (debug): attempt to shift left with overflow (jpx.rs:107)"]
 fn jpx_scaled_to_32_bits() {
     let params = ImageDecodeParams {
         is_indexed: true,
