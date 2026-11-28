@@ -118,6 +118,28 @@ impl Ocr {
     }
 }
 
+/// What an export uses to recognise its scanned pages: the workers' engine and cache.
+#[derive(Clone)]
+pub struct Recognizer {
+    engine: Arc<Mutex<Option<Result<OcrEngine, String>>>>,
+    cache: Option<OcrCache>,
+}
+
+impl Recognizer {
+    /// Recognise `page` (from the cache when it has it); the words join the page's text.
+    pub fn recognize(&self, doc: &Document, page: usize, cancel: &CancelToken) {
+        if let Ok(engine) = shared_engine(&self.engine) {
+            let _ = doc.recognize_cached(page, &engine, OcrParams::default(), self.cache.as_ref(), cancel);
+        }
+    }
+}
+
+impl Ocr {
+    pub fn recognizer(&self) -> Recognizer {
+        Recognizer { engine: self.engine.clone(), cache: self.dir.clone().map(|d| OcrCache::new(d, OcrCache::DEFAULT_MAX_BYTES)) }
+    }
+}
+
 /// The recogniser both workers and the warm-up use, built on first use.
 fn shared_engine(engine: &Mutex<Option<Result<OcrEngine, String>>>) -> Result<OcrEngine, String> {
     engine.lock().unwrap().get_or_insert_with(|| OcrEngine::platform_default(bundled_models().as_deref(), Vec::new(), false).map_err(|e| e.to_string())).clone()

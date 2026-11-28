@@ -12,6 +12,7 @@ mod boot;
 mod brand;
 mod chrome;
 mod edit;
+mod export;
 mod frames;
 mod gpu;
 mod i18n;
@@ -86,6 +87,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     arrange::layers(s, k, &mut layer);
     edit::redact::dialog(s, k, &mut layer);
     edit::dialogs(s, k, &mut layer);
+    export::dialog(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
     settings::dialog(s, k, &mut layer);
     recovery::dialog(s, k, &mut layer);

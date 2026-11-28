@@ -145,6 +145,11 @@ What the numbers don't show, and why the two misses:
 
 ## Tests
 
+`scripts/export-check.sh` (headless: the sheet, the save dialog answered, the Markdown with its
+images and the text written, Copy as Markdown) and `scripts/linux-nested/export.sh` (real Wayland
+windows: the submenu, the sheet, the portal's save dialog, Copy as Markdown); macOS's menu bar
+in a real window on the M5 (below).
+
 \`crates/export/tests/it\`: a fixture built in code (a title, numbered headings, a broken word,
 italic, a list, code, a ruled table, a paragraph over the page, a running footer) through every
 writer and mode, the report, a selection; and corpus checks (attention's tables and compounds,

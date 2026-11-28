@@ -374,7 +374,7 @@ has to be crammed into a context menu to be reachable.
 
 | Menu | Items |
 |---|---|
-| File | Open… ⌘O, Close Tab ⌘W, Save as PDF…, Print… ⌘P (the system's print panel; `docs/decisions.md`, Printing) |
+| File | Open… ⌘O, Close Tab ⌘W, Save as PDF…, Export ▸ Markdown…, Text… (`docs/export.md`), Print… ⌘P (the system's print panel; `docs/decisions.md`, Printing) |
 | Edit | Rune's standard items (Undo … Select All), then Find ⌘F, Find Next ⌘G, Find Previous ⇧⌘G; Crop… ⌘K, Page Size… (`crop` branch) |
 | View | Zoom In ⌘+, Zoom Out ⌘−, Fit Width ⌘0, Fit Page ⌥⌘0, Go to Page… ⌥⌘G, Back ⌘[, Forward ⌘] (⌥← and ⌥→ off macOS, as browsers there), Toggle Sidebar ⌘\, Pages ⌥⌘2, Outline ⌥⌘3 |
 | Bookmarks | Add Bookmark ⌘D, Rename Bookmark, Delete Bookmark, Set Bookmark to Current View; Indent Bookmark, Outdent Bookmark; Generate Outline, Use Generated Outline, Discard Generated Outline (`outline` branch; between View and Window) |
@@ -382,7 +382,8 @@ has to be crammed into a context menu to be reachable.
 
 Context menus are `Tx::popup_menu`: native on macOS and Windows; on Linux Rune hands the
 request to the app (`App::on_popup_menu`) and rune-kit's `Menu::from_popup_menu` draws it. The
-page's: Copy, Select All, then Fit Width, Fit Page. A tab's: above.
+page's: Copy, Copy as Markdown, Select All, then Fit Width, Fit Page. A tab's: above. Copy as
+Markdown is also in the Edit menu, after Copy.
 
 ## Keyboard shortcuts
 
@@ -406,6 +407,7 @@ lands).
 | Quit | ⌘Q (app menu) | Alt+F4 (the system's) | Ctrl+Q | Apple, Win, GNOME |
 | Undo, Redo | ⌘Z, ⇧⌘Z | Ctrl+Z, Ctrl+Y | Ctrl+Z, Ctrl+Shift+Z | Apple, Win, GNOME |
 | Copy, Select All | ⌘C, ⌘A | Ctrl+C, Ctrl+A | Ctrl+C, Ctrl+A | all |
+| Copy as Markdown | ⌥⌘C | Ctrl+Shift+C | Ctrl+Shift+C | none has one; free in Preview, Acrobat and Evince |
 | Rotate Left, Right | ⌘L, ⌘R | Ctrl+Shift+−, Ctrl+Shift++ | Ctrl+←, Ctrl+→ | Preview; Acrobat, Foxit, Sumatra; Evince |
 | Crop | ⌘K | Ctrl+K | Ctrl+K | Preview (no convention elsewhere) |
 | Find | ⌘F | Ctrl+F | Ctrl+F | all |
