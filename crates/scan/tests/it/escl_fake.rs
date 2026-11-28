@@ -1,0 +1,247 @@
+//! A scripted eSCL scanner on `127.0.0.1`, over real HTTP: capabilities, status, jobs and
+//! pages, with the paper problems real feeders have.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Clone, Debug, Default)]
+pub struct Script {
+    pub sheets: u32,
+    /// The feeder reports itself (`AdfState`); some don't, and a job just ends with no page.
+    pub reports_feeder: bool,
+    pub jam_after: Option<u32>,
+    pub double_after: Option<u32>,
+    pub busy: bool,
+    /// `503`s before each page.
+    pub not_ready: u32,
+    /// Time before each page's answer.
+    pub page_time: Duration,
+}
+
+#[derive(Default)]
+struct State {
+    script: Script,
+    feeder: &'static str,
+    job: Option<Job>,
+    pages: Vec<Vec<u8>>,
+    log: Vec<String>,
+    jobs: u32,
+}
+
+struct Job {
+    id: u32,
+    platen: bool,
+    duplex: bool,
+    sent: u32,
+    done: bool,
+    reason: &'static str,
+    not_ready: u32,
+}
+
+#[derive(Clone)]
+pub struct Fake {
+    pub url: String,
+    pub port: u16,
+    state: Arc<Mutex<State>>,
+}
+
+impl Fake {
+    pub fn start(script: Script) -> Fake {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let feeder = if script.sheets > 0 || !script.reports_feeder { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
+        let state = Arc::new(Mutex::new(State { script, feeder, ..State::default() }));
+        let s = state.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                let s = s.clone();
+                std::thread::spawn(move || serve(c, &s));
+            }
+        });
+        Fake { url: format!("http://127.0.0.1:{port}/eSCL"), port, state }
+    }
+
+    /// The requests so far, as `METHOD path`.
+    pub fn log(&self) -> Vec<String> {
+        self.state.lock().unwrap().log.clone()
+    }
+
+    /// The JPEGs it sent, in order.
+    pub fn pages(&self) -> Vec<Vec<u8>> {
+        self.state.lock().unwrap().pages.clone()
+    }
+
+    /// Clear the jam (or double feed) and put the feeder back to loaded.
+    pub fn clear(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.script.jam_after = None;
+        s.script.double_after = None;
+        s.feeder = if s.script.sheets > 0 { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
+    }
+}
+
+fn serve(c: TcpStream, state: &Mutex<State>) {
+    let mut r = BufReader::new(c.try_clone().unwrap());
+    let mut line = String::new();
+    if r.read_line(&mut line).is_err() {
+        return;
+    }
+    let mut parts = line.split_whitespace();
+    let (method, path) = (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string());
+    let mut len = 0;
+    loop {
+        let mut h = String::new();
+        if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+            break;
+        }
+        if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
+            len = v.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = vec![0; len];
+    let _ = r.read_exact(&mut body);
+    let delay = state.lock().unwrap().script.page_time;
+    if path.ends_with("/NextDocument") && !delay.is_zero() {
+        std::thread::sleep(delay);
+    }
+    let (status, ty, out, location) = handle(state, &method, &path, &body);
+    let mut w = c;
+    let mut head = format!("HTTP/1.1 {status} X\r\nContent-Type: {ty}\r\nConnection: close\r\n");
+    if let Some(l) = location {
+        head.push_str(&format!("Location: {l}\r\n"));
+    }
+    // Pages go chunked, as many scanners send them; the rest by length.
+    if ty == "image/jpeg" {
+        head.push_str("Transfer-Encoding: chunked\r\n\r\n");
+        let _ = w.write_all(head.as_bytes());
+        for chunk in out.chunks(1000) {
+            let _ = w.write_all(format!("{:x}\r\n", chunk.len()).as_bytes());
+            let _ = w.write_all(chunk);
+            let _ = w.write_all(b"\r\n");
+        }
+        let _ = w.write_all(b"0\r\n\r\n");
+    } else {
+        head.push_str(&format!("Content-Length: {}\r\n\r\n", out.len()));
+        let _ = w.write_all(head.as_bytes());
+        let _ = w.write_all(&out);
+    }
+}
+
+type Answer = (u16, &'static str, Vec<u8>, Option<String>);
+
+fn handle(state: &Mutex<State>, method: &str, path: &str, body: &[u8]) -> Answer {
+    let mut s = state.lock().unwrap();
+    s.log.push(format!("{method} {path}"));
+    let xml = |x: String| (200, "text/xml", x.into_bytes(), None);
+    match (method, path) {
+        ("GET", "/eSCL/ScannerCapabilities") => xml(CAPS.to_string()),
+        ("GET", "/eSCL/ScannerStatus") => {
+            let state = if s.script.busy || s.job.as_ref().is_some_and(|j| !j.done) { "Processing" } else { "Idle" };
+            let job = s.job.as_ref().map_or(String::new(), |j| {
+                let js = if j.done { "Completed" } else { "Processing" };
+                format!("<scan:Jobs><scan:JobInfo><pwg:JobUri>/eSCL/ScanJobs/{}</pwg:JobUri><pwg:JobState>{js}</pwg:JobState><pwg:JobStateReasons><pwg:JobStateReason>{}</pwg:JobStateReason></pwg:JobStateReasons></scan:JobInfo></scan:Jobs>", j.id, j.reason)
+            });
+            let adf = if s.script.reports_feeder { format!("<scan:AdfState>{}</scan:AdfState>", s.feeder) } else { String::new() };
+            xml(format!("<?xml version='1.0'?><scan:ScannerStatus xmlns:scan='http://schemas.hp.com/imaging/escl/2011/05/03' xmlns:pwg='http://www.pwg.org/schemas/2010/12/sm'><pwg:Version>2.63</pwg:Version><pwg:State>{state}</pwg:State>{adf}{job}</scan:ScannerStatus>"))
+        }
+        ("POST", "/eSCL/ScanJobs") => {
+            let body = String::from_utf8_lossy(body);
+            if s.script.busy {
+                return (503, "text/plain", Vec::new(), None);
+            }
+            let platen = body.contains("<pwg:InputSource>Platen</pwg:InputSource>");
+            if !platen && s.script.reports_feeder && s.feeder == "ScannerAdfEmpty" {
+                return (409, "text/plain", Vec::new(), None);
+            }
+            s.jobs += 1;
+            let id = s.jobs;
+            let not_ready = s.script.not_ready;
+            s.job = Some(Job { id, platen, duplex: body.contains("<scan:Duplex>true</scan:Duplex>"), sent: 0, done: false, reason: "JobScanning", not_ready });
+            // A broken host, as some devices send: only the path is to be used.
+            (201, "text/plain", Vec::new(), Some(format!("http://[fe80::bad%eth9]:1/eSCL/ScanJobs/{id}")))
+        }
+        ("DELETE", p) if p.starts_with("/eSCL/ScanJobs/") => {
+            if let Some(j) = s.job.as_mut() {
+                j.done = true;
+                j.reason = "JobCanceledByUser";
+            }
+            (200, "text/plain", Vec::new(), None)
+        }
+        ("GET", p) if p.starts_with("/eSCL/ScanJobs/") && p.ends_with("/NextDocument") => next_document(&mut s),
+        _ => (404, "text/plain", Vec::new(), None),
+    }
+}
+
+fn next_document(s: &mut State) -> Answer {
+    let none = (404, "text/plain", Vec::new(), None);
+    let Some(mut j) = s.job.take() else { return none };
+    let answer = (|| {
+        if j.done {
+            return none;
+        }
+        if j.not_ready > 0 {
+            j.not_ready -= 1;
+            return (503, "text/plain", Vec::new(), None);
+        }
+        if j.platen {
+            if j.sent > 0 {
+                j.done = true;
+                j.reason = "JobCompletedSuccessfully";
+                return none;
+            }
+        } else {
+            if s.script.jam_after == Some(j.sent) {
+                (s.feeder, j.done, j.reason) = ("ScannerAdfJam", true, "JobAborted");
+                return none;
+            }
+            if s.script.double_after == Some(j.sent) {
+                (s.feeder, j.done, j.reason) = ("ScannerAdfMultipickDetected", true, "JobAborted");
+                return none;
+            }
+            let back = j.duplex && j.sent % 2 == 1;
+            if !back && s.script.sheets == 0 {
+                j.done = true;
+                j.reason = "JobCompletedSuccessfully";
+                if s.script.reports_feeder {
+                    s.feeder = "ScannerAdfEmpty";
+                }
+                return none;
+            }
+            if back || !j.duplex {
+                s.script.sheets -= 1;
+            }
+        }
+        j.sent += 1;
+        j.not_ready = s.script.not_ready;
+        let page = jpeg(s.pages.len() as u32);
+        s.pages.push(page.clone());
+        (200, "image/jpeg", page, None)
+    })();
+    s.job = Some(j);
+    answer
+}
+
+/// A small grey JPEG, a different one each page.
+pub fn jpeg(n: u32) -> Vec<u8> {
+    let (w, h) = (120u16, 160u16);
+    let px: Vec<u8> = (0..w as u32 * h as u32).map(|i| if (i / w as u32 + n * 7) % 23 < 3 { 40 } else { 245 }).collect();
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, 80).encode(&px, w, h, jpeg_encoder::ColorType::Luma).unwrap();
+    out
+}
+
+const CAPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+<pwg:Version>2.63</pwg:Version><pwg:MakeAndModel>Fake MFP-9000</pwg:MakeAndModel><scan:UUID>4509a320-00a0-008f-00b6-002507510eca</scan:UUID>
+<scan:Platen><scan:PlatenInputCaps><scan:MinWidth>16</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>16</scan:MinHeight><scan:MaxHeight>3508</scan:MaxHeight>
+<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
+<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>200</scan:XResolution><scan:YResolution>200</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
+</scan:SettingProfile></scan:SettingProfiles></scan:PlatenInputCaps></scan:Platen>
+<scan:Adf><scan:AdfSimplexInputCaps><scan:MinWidth>600</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>600</scan:MinHeight><scan:MaxHeight>4200</scan:MaxHeight>
+<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
+<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
+</scan:SettingProfile></scan:SettingProfiles></scan:AdfSimplexInputCaps>
+<scan:FeederCapacity>50</scan:FeederCapacity><scan:AdfOptions><scan:AdfOption>DetectPaperLoaded</scan:AdfOption><scan:AdfOption>Duplex</scan:AdfOption></scan:AdfOptions></scan:Adf>
+</scan:ScannerCapabilities>"#;

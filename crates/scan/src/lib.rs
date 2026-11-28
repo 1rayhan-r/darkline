@@ -17,6 +17,7 @@
 mod cancel;
 mod device;
 mod error;
+pub mod escl;
 pub mod fake;
 pub mod lock;
 
@@ -41,8 +42,7 @@ impl Scanners {
     /// WIA follows eSCL on Windows. `READER_SCAN_FAKE` adds [`fake::Backend`]'s scripted scanner
     /// (see [`fake::Script::parse`]), for building and testing without hardware.
     pub fn platform() -> Self {
-        #[allow(unused_mut)]
-        let mut backends: Vec<Arc<dyn Backend>> = Vec::new();
+        let mut backends: Vec<Arc<dyn Backend>> = vec![Arc::new(escl::Backend::new())];
         if let Some(script) = std::env::var_os("READER_SCAN_FAKE") {
             let script = fake::Script::parse(&script.to_string_lossy()).unwrap_or_default();
             backends.push(Arc::new(fake::Backend::new(vec![fake::Scanner::new("Fake Scanner", script)])));

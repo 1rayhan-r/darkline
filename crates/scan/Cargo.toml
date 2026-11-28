@@ -11,3 +11,11 @@ serde = ["dep:serde"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
+# eSCL: capabilities and status XML; DNS-SD discovery (no async runtime; runs only while
+# discovering).
+quick-xml = "0.41"
+mdns-sd = { version = "0.22", default-features = false }
+
+[dev-dependencies]
+jpeg-encoder = "0.6"
+mdns-sd = { version = "0.22", default-features = false }
