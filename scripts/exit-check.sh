@@ -4,8 +4,10 @@
 # the driver compiles cold), quitting as early as it can, which is when the GPU pipelines are
 # still building or their cache is being saved:
 #   headless   a bench run of one frame (READER_BENCH=1 doesn't wait for the GPU build)
-#   windowed   a real window quit from a window script as soon as it shows: Cmd+Q at 0.3 s on
-#              macOS; on Linux the titlebar menu's Quit, picked by 1 s (the menu can take a few frames to open on a busy machine)
+#   windowed   a real window quit as soon as it can be: on macOS a quit Apple Event, as the Dock
+#              sends (scripts/mac-quit.swift, retried from launch until the app takes it; a window
+#              script can't reach the menu bar's Quit); on Linux the titlebar menu's Quit from a
+#              window script, picked by 1 s (the menu can take a few frames to open on a busy machine)
 # each with GPU pages on and off (READER_GPU=0). A run that doesn't exit 0, or doesn't quit within
 # 60 s, fails (its log goes to out/exit-check/); on macOS a crash report written meanwhile fails too.
 #   scripts/exit-check.sh [RUNS] [MODES]   MODES: "headless windowed" (default), APP=another build
@@ -26,7 +28,10 @@ OUT=out/exit-check; mkdir -p "$OUT"
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 if [ "$OS" = Darwin ]; then
-  printf '[{"t": 0.3, "type": "key", "name": "q", "cmd": true}]\n' > "$W/quit.json"
+  QUIT=target/mac-quit
+  if [ ! -x "$QUIT" ] || [ scripts/mac-quit.swift -nt "$QUIT" ]; then
+    swiftc -O scripts/mac-quit.swift -o "$QUIT" || exit 1
+  fi
 else
   # Linux has no Quit shortcut: the titlebar's menu, File (Right), its last item Quit (Up), Enter.
   printf '[{"t": 0.1, "type": "click", "key": "app-menu"}, {"t": 0.8, "type": "key", "name": "Right"}, {"t": 0.9, "type": "key", "name": "Up"}, {"t": 1.0, "type": "key", "name": "Enter"}]\n' > "$W/quit.json"
@@ -48,11 +53,16 @@ for mode in $MODES; do
       if [ "$mode" = headless ]; then
         env RUNE_DIRS_ROOT="$R/dirs" __GL_SHADER_DISK_CACHE_PATH="$R/nv" ${ENVP}_GPU=$gpu ${ENVP}_TRACE=1 ${ENVP}_BENCH=1 \
           "$BIN" --frames 1 "$DOC" > "$R/log" 2>&1 &
+      elif [ "$OS" = Darwin ]; then
+        env RUNE_DIRS_ROOT="$R/dirs" ${ENVP}_GPU=$gpu ${ENVP}_TRACE=1 "$BIN" "$DOC" > "$R/log" 2>&1 &
       else
         env RUNE_DIRS_ROOT="$R/dirs" __GL_SHADER_DISK_CACHE_PATH="$R/nv" ${ENVP}_GPU=$gpu ${ENVP}_TRACE=1 \
           "$BIN" --window-script "$W/quit.json" "$DOC" > "$R/log" 2>&1 &
       fi
       pid=$!
+      if [ "$mode" = windowed ] && [ "$OS" = Darwin ]; then
+        for _ in $(seq 200); do "$QUIT" $pid 2>/dev/null && break; kill -0 $pid 2>/dev/null || break; sleep 0.02; done
+      fi
       for _ in $(seq 600); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
       if kill -0 $pid 2>/dev/null; then
         kill $pid; wait $pid 2>/dev/null
