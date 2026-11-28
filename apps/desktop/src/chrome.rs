@@ -687,6 +687,21 @@ fn filtered_row(tab: &crate::tab::Tab, r: usize, picked: bool, k: &Kit, dark: bo
 /// is dragged over the window.
 pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
     let c = &k.c;
+    // Its contents clip to its rounded corners, as OpenCode's `overflow: hidden` does: a
+    // rectangular clip let the pages' square canvas paint over the corners and the ring around
+    // them. On a box of its own, since `clip_rounded` on the frame would clip its shadows too.
+    let inside = col()
+        .key("frame-clip")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .clip_rounded(FRAME_RADIUS)
+        // With no tab there's nothing for the toolbar to say.
+        .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
+        .children((!s.tabs.is_empty()).then(|| crate::edit::markup::row_el(s, k)).flatten())
+        .children(crate::edit::crop::row_el(s, k))
+        .children(crate::tools::row_el(s, k))
+        .child(content);
     let f = col()
         .key("frame")
         .grow(1.0)
@@ -696,13 +711,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .mr(INSET)
         .radius(FRAME_RADIUS)
         .fill(c.bg_base)
-        .clip_soft(0.0)
-        // With no tab there's nothing for the toolbar to say.
-        .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
-        .children((!s.tabs.is_empty()).then(|| crate::edit::markup::row_el(s, k)).flatten())
-        .children(crate::edit::crop::row_el(s, k))
-        .children(crate::tools::row_el(s, k))
-        .child(content)
+        .child(inside)
         // Over the contents, which would paint over a border of the frame's own.
         .children(s.drop_hover.then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
     k.elevate(f, &k.elevation.raised)
