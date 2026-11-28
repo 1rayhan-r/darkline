@@ -537,7 +537,6 @@ fn a_shared_forms_original_stays_only_for_another_page_that_draws_it() {
 /// A Type 3 glyph is a little content stream: one drawn far from its advance width (a square
 /// glyph 10 pt wide in the text, 100 pt drawn) reaches into an area its centre isn't in.
 #[test]
-#[ignore = "leaks on main (item 7): a Type 3 glyph reaching into an area is kept whole"]
 fn a_type3_glyph_reaching_into_an_area_is_cut() {
     let bytes = page_res(
         "/Font << /F1 5 0 R /T3 6 0 R >>",

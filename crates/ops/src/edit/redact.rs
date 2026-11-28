@@ -84,6 +84,7 @@ pub struct Hidden {
     pub removed: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct FontInfo {
     pub(crate) two_byte: bool,
     pub(crate) widths: HashMap<u32, f64>,
@@ -184,9 +185,48 @@ pub(crate) fn font_info(d: &EditDoc, font: &Dict) -> FontInfo {
     f
 }
 
+/// A Type 3 font's glyphs: little content streams, drawn through the font matrix.
+struct Type3 {
+    matrix: Affine,
+    /// Each code's glyph procedure.
+    procs: HashMap<u32, Ref>,
+    resources: Option<Dict>,
+    bbox: [f64; 4],
+}
+
+fn type3_of(d: &EditDoc, font: &Dict) -> Option<Type3> {
+    if font.name(b"Subtype") != Some(b"Type3") {
+        return None;
+    }
+    let matrix = d.dget(font, b"FontMatrix").and_then(|m| m.as_array().cloned()).map(|a| a.iter().map(|x| d.resolve(x)).collect::<Vec<_>>()).and_then(|a| affine_of(&a)).unwrap_or(Affine::new([0.001, 0.0, 0.0, 0.001, 0.0, 0.0]));
+    let names = d.dget(font, b"CharProcs").and_then(|c| c.as_dict().cloned()).unwrap_or_default();
+    let mut procs = HashMap::new();
+    if let Some(Obj::Array(diffs)) = d.dget(font, b"Encoding").and_then(|e| e.as_dict().cloned()).and_then(|e| d.dget(&e, b"Differences")) {
+        let mut code = 0u32;
+        for x in diffs.iter().map(|x| d.resolve(x)) {
+            match x {
+                Obj::Int(c) => code = c as u32,
+                Obj::Real(c) => code = c as u32,
+                Obj::Name(n) => {
+                    if let Some(Obj::Ref(r)) = names.get(&n) {
+                        procs.insert(code, *r);
+                    }
+                    code += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    let bbox = d.dget(font, b"FontBBox").and_then(|b| rect_of(d, &b)).unwrap_or([0.0, 0.0, 1000.0, 1000.0]);
+    let resources = d.dget(font, b"Resources").and_then(|r| r.as_dict().cloned());
+    Some(Type3 { matrix, procs, resources, bbox })
+}
+
 #[derive(Clone)]
 struct GState {
     ctm: Affine,
+    /// The text rendering mode (3 and 7 draw nothing).
+    tr: f64,
     /// The clipping paths' bounds so far (page user space), when any.
     clip: Option<kurbo::Rect>,
     /// The pattern fills and strokes paint with, when they paint with one.
@@ -216,6 +256,8 @@ struct Ctx<'a> {
     /// Pictures to draw for regions that can't be cut exactly: the placeholder image, the region's
     /// pixels on the page at the scale, and the scale.
     raster: Vec<(Ref, reader_core::PixelRect, f32)>,
+    /// Type 3 fonts' glyph procedures, by font as `fonts`.
+    type3: HashMap<(Vec<u8>, usize), Option<std::rc::Rc<Type3>>>,
 }
 
 /// The resolution regions are drawn again at (points to pixels: 300 dpi), and the most pixels one
@@ -529,7 +571,7 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     let font_dict = d.dget(res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let xobjects = d.dget(res, b"XObject").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let font_scope = cx.depth;
-    let mut gs = GState { ctm: base, clip: None, fill_pat: None, stroke_pat: None, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 };
+    let mut gs = GState { ctm: base, tr: 0.0, clip: None, fill_pat: None, stroke_pat: None, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0 };
     let mut stack: Vec<GState> = Vec::new();
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
     let mut out = Vec::with_capacity(ops.len());
@@ -538,6 +580,9 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     let mut path = super::redact_paths::PathBuild::default();
     // Patterns whose painting under an area became a picture.
     let mut pictured: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
+    // Type 3 glyphs an area cut, drawn as forms after their text object: the form's name, and where
+    // (glyph space to this content's space).
+    let mut glyph_forms: Vec<(Vec<u8>, Affine)> = Vec::new();
     // Open marked-content spans: where their BDC is in `out` (when it has a dictionary), its MCID,
     // and whether something in the span went.
     let mut spans: Vec<(Option<usize>, Option<i64>, bool)> = Vec::new();
@@ -754,6 +799,19 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
             "Tz" => gs.th = n(0) / 100.0,
             "TL" => gs.tl = n(0),
             "Ts" => gs.rise = n(0),
+            "Tr" => gs.tr = n(0),
+            // Type 3 glyphs cut by an area are drawn after their text object (Do isn't allowed
+            // inside one).
+            "ET" => {
+                out.push(op);
+                for (name, m) in glyph_forms.drain(..) {
+                    out.push(Operation::new("q", vec![]));
+                    out.push(Operation::new("cm", m.as_coeffs().iter().map(|v| Obj::Real((v * 10000.0).round() / 10000.0)).collect()));
+                    out.push(Operation::new("Do", vec![Obj::Name(name)]));
+                    out.push(Operation::new("Q", vec![]));
+                }
+                continue;
+            }
             "Td" => {
                 tlm *= Affine::translate((n(0), n(1)));
                 tm = tlm;
@@ -801,7 +859,12 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                     let fi = d.dget(&font_dict, &fname).and_then(|f| f.as_dict().cloned()).map(|f| font_info(d, &f)).unwrap_or(FontInfo { two_byte: false, widths: HashMap::new(), default: 500.0, scale: 0.001, ascent: 0.8, descent: -0.2, known: false });
                     cx.fonts.insert(key.clone(), fi);
                 }
-                let f = &cx.fonts[&key];
+                if !cx.type3.contains_key(&key) {
+                    let t3 = d.dget(&font_dict, &fname).and_then(|f| f.as_dict().cloned()).and_then(|f| type3_of(d, &f)).map(std::rc::Rc::new);
+                    cx.type3.insert(key.clone(), t3);
+                }
+                let t3 = cx.type3[&key].clone().filter(|_| !matches!(gs.tr as i64, 3 | 7) && gs.size != 0.0);
+                let f = &cx.fonts[&key].clone();
                 let trm = |tm: Affine| gs.ctm * tm * Affine::new([gs.size * gs.th, 0.0, 0.0, gs.size, 0.0, gs.rise]);
                 let mut new_items: Vec<Obj> = Vec::new();
                 let mut removed_here = 0;
@@ -830,6 +893,49 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
                                 let center = trm(tm) * Point::new(w0 / 2.0, (f.ascent + f.descent) / 2.0);
                                 let space = if step == 1 && code == 32 { gs.tw } else { 0.0 };
                                 let tx = (w0 * gs.size + gs.tc + space) * gs.th;
+                                // A Type 3 glyph reaching into an area (by its own box, not its
+                                // advance): its procedure is cut like a form, drawn after the text
+                                // object, and the glyph leaves the text.
+                                if let Some(t) = &t3
+                                    && let Some(pr) = t.procs.get(&code)
+                                    && let Some(Obj::Stream(ps)) = d.get(*pr)
+                                {
+                                    let m = tm * Affine::new([gs.size * gs.th, 0.0, 0.0, gs.size, 0.0, gs.rise]) * t.matrix;
+                                    let body = parse(&d.stream_decoded(&ps).unwrap_or_default());
+                                    let gbox = body.first().filter(|o| o.operator == "d1").and_then(|o| {
+                                        let v: Vec<f64> = o.operands.iter().filter_map(|x| x.as_f64()).collect();
+                                        (v.len() == 6).then(|| [v[2].min(v[4]), v[3].min(v[5]), v[2].max(v[4]), v[3].max(v[5])])
+                                    });
+                                    let gbox = gbox.unwrap_or(t.bbox);
+                                    if bbox_hits(cx.rects, gs.ctm * m, gbox) {
+                                        let body: Vec<Operation> = body.into_iter().filter(|o| o.operator != "d0" && o.operator != "d1").collect();
+                                        let gres = t.resources.clone().unwrap_or_else(|| res.clone());
+                                        cx.depth += 1;
+                                        let r = rewrite(d, body, &gres, gs.ctm * m, cx);
+                                        cx.depth -= 1;
+                                        if let Some((new_ops, sub)) = r {
+                                            let gres = prune_resources(d, &gres, &new_ops, &sub).0;
+                                            let mut nd = Dict::new();
+                                            nd.set("Type", Obj::name(b"XObject"));
+                                            nd.set("Subtype", Obj::name(b"Form"));
+                                            nd.set("BBox", Obj::Array(gbox.iter().map(|v| Obj::Real(*v)).collect()));
+                                            nd.set("Resources", Obj::Dict(gres));
+                                            nd.set("Filter", Obj::name(b"FlateDecode"));
+                                            let id = d.add(Obj::Stream(Box::new(StreamObj { dict: nd, data: Data::Bytes(crate::pdf::write::deflate(&encode(&new_ops), 6)) })));
+                                            let name = format!("RdrT{}", id.num).into_bytes();
+                                            forms.push((b"XObject", name.clone(), id));
+                                            glyph_forms.push((name, m));
+                                            if !keep.is_empty() {
+                                                new_items.push(Obj::Str(std::mem::take(&mut keep)));
+                                            }
+                                            let space = if step == 1 && code == 32 { gs.tw } else { 0.0 };
+                                            *run.get_or_insert(0.0) += -(w0 * gs.size + gs.tc + space) * 1000.0 / gs.size;
+                                            removed_here += 1;
+                                            tm *= Affine::translate((tx, 0.0));
+                                            continue;
+                                        }
+                                    }
+                                }
                                 let inside = hit(cx.rects, center);
                                 if inside && !f.known {
                                     whole = true;
@@ -1026,7 +1132,7 @@ fn redact_cell(d: &mut EditDoc, res: &Dict, name: &[u8], base: Affine, areas: &[
     let content = d.stream_decoded(&p)?;
     let pres = d.dget(&p.dict, b"Resources").and_then(|r| r.as_dict().cloned()).unwrap_or_default();
     let terms = cx.terms;
-    let mut sub = Ctx { rects: &rects, report: &mut *cx.report, fonts: HashMap::new(), depth: cx.depth + 1, terms, mcids: Vec::new(), to_page: Affine::IDENTITY, page_box: kurbo::Rect::ZERO, raster: Vec::new() };
+    let mut sub = Ctx { rects: &rects, report: &mut *cx.report, fonts: HashMap::new(), depth: cx.depth + 1, terms, mcids: Vec::new(), to_page: Affine::IDENTITY, page_box: kurbo::Rect::ZERO, raster: Vec::new(), type3: HashMap::new() };
     let (ops, added) = rewrite(d, parse(&content), &pres, Affine::IDENTITY, &mut sub)?;
     let pres = prune_resources(d, &pres, &ops, &added).0;
     let mut nd = p.dict.clone();
@@ -1163,7 +1269,7 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
         }
         let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
         let v = g.visible();
-        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new(), to_page: g.to_page(), page_box: kurbo::Rect::new(v[0], v[1], v[2], v[3]), raster: Vec::new() };
+        let mut cx = Ctx { rects: &user, report: &mut report, fonts: HashMap::new(), depth: 0, terms: &terms, mcids: Vec::new(), to_page: g.to_page(), page_box: kurbo::Rect::new(v[0], v[1], v[2], v[3]), raster: Vec::new(), type3: HashMap::new() };
         let rewritten = rewrite(d, parse(&content), &res, Affine::IDENTITY, &mut cx);
         lost.insert(pid, std::mem::take(&mut cx.mcids));
         // The pictures of what couldn't be cut, from the page as it still is in `d`.
