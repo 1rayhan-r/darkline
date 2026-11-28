@@ -1,7 +1,7 @@
 //! Compare: a split of two documents, old on the left and new on the right, with what changed
 //! marked on both, a change map over the new pane's right edge, Next and Previous Change, a
-//! Changes list in the sidebar, and sync by matched content. The diff is `reader_core::compare`'s
-//! (docs/decisions.md, "Compare"), run on a worker from the page in view outward; each region
+//! Changes list in the sidebar, and sync by matched content. The diff is `reader_core::compare`'s,
+//! run on a worker from the page in view outward; each region
 //! lands once, final.
 
 use crate::app::App;

@@ -1,4 +1,4 @@
-# Türkçe: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# Türkçe: the interface translated from en.ftl (crates/i18n).
 
 language-name = Türkçe
 open = Aç…

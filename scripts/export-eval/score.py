@@ -4,7 +4,7 @@ usage: python -I score.py OUT GT CORPUS [OTHERS]
   OUT/derringer/<doc>.md (and .json reports), OUT/derringer-txt/<doc>.txt, OUT/timings.tsv;
   OTHERS/<tool>/<doc>.md|txt for other tools. Prints Markdown tables, ours against the targets.
 
-Metrics (docs/export.md, "Evaluation"):
+Metrics:
   anchors   share of ground-truth paragraphs whose middle six words appear, in order of the
             output's words (reading order; a split word or interleaved columns break them)
   editsim   1 - normalised Levenshtein distance between word sequences (math, tables and

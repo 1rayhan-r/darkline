@@ -1,4 +1,4 @@
-# 繁體中文: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# 繁體中文: the interface translated from en.ftl (crates/i18n).
 
 language-name = 繁體中文
 open = 打開…

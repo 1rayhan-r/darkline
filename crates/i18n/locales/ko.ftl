@@ -1,4 +1,4 @@
-# 한국어: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# 한국어: the interface translated from en.ftl (crates/i18n).
 
 language-name = 한국어
 open = 열기…

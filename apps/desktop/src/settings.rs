@@ -1,6 +1,6 @@
 //! Settings (⌘, on macOS, Ctrl+, elsewhere): a dialog over the window with the keyboard
-//! shortcuts (`shortcuts.rs`), the debug logs switch and the log file, shown in the file manager
-//! (docs/logging.md). Rows as Deadbolt's Settings: a label over a faint line, the control at the
+//! shortcuts (`shortcuts.rs`), the debug logs switch and the log file, shown in the file manager.
+//! Rows as Deadbolt's Settings: a label over a faint line, the control at the
 //! end.
 
 use crate::app::App;

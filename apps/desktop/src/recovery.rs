@@ -1,4 +1,4 @@
-//! Never losing work (docs/decisions.md, "Never losing work"). Each edited tab's unsaved
+//! Never losing work. Each edited tab's unsaved
 //! operations go to a journal in the app's data folder (`reader_ops::edit::journal`) a second
 //! after the last edit, written on a thread of its own; saving the document or discarding its
 //! changes deletes it. After a crash or a kill, the next launch looks for journals once the first

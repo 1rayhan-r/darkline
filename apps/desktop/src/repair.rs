@@ -1,4 +1,4 @@
-//! A damaged file, read repaired (docs/decisions.md, Save policy): a quiet notice under the
+//! A damaged file, read repaired: a quiet notice under the
 //! pages with Save Repaired Copy…, the same as File ▸ Save Repaired Copy…. The document isn't
 //! dirty for it (closing never asks), and any save of it is a full rewrite.
 

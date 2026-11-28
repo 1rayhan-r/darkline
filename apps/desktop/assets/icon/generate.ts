@@ -1,5 +1,8 @@
-// Regenerates the app icon's files from the SVGs beside this script (README.md): png/icon-<N>.png,
-// icon.icns (with macOS's iconutil) and icon.ico. On a Mac: bun install && bun run generate.ts
+// Regenerates the app icon's files from the SVGs beside this script: png/icon-<N>.png (Linux's
+// hicolor icons and window icon), icon.icns (with macOS's iconutil) and icon.ico (Windows: the
+// executable and the installer). icon.svg is the master; an icon-<N>.svg is drawn for N px and
+// wins over it at that size (pixel art needs its own drawing per size). Every build takes its
+// icon from these files. On a Mac: bun install && bun run generate.ts, then commit what changed.
 import { Resvg } from "@resvg/resvg-js"
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"

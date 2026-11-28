@@ -22,7 +22,7 @@ enum AtlasProxyAction {
 /// State for a render in progress.
 pub struct Render {
     /// Sizes for the dynamic (bump-allocated) buffers instead of the hand-picked defaults;
-    /// zero fields keep the default. (Patch: vendor/README.md.)
+    /// zero fields keep the default. (Our patch.)
     pub bump_sizes: Option<vello_encoding::BumpAllocators>,
     fine_wg_count: Option<WorkgroupSize>,
     fine_resources: Option<FineResources>,
@@ -683,7 +683,7 @@ impl Render {
 /// underflows once the info passes 2^18: the SF map with outline glyphs, a panic in debug builds
 /// (in release the wrapped size was replaced by `bump_sizes`, so nothing drew wrong). Here the room
 /// comes after the info: `binning` words (the bump size), else what vello would leave, at least
-/// 2^16. (Patch: vendor/README.md.)
+/// 2^16. (Our patch.)
 fn render_config(
     layout: &vello_encoding::Layout,
     params: &RenderParams,

@@ -1,4 +1,4 @@
-// pdf.js (Firefox's PDF engine) timings under Node for the comparison in docs/benchmarks.md, with
+// pdf.js (Firefox's PDF engine) timings under Node for bench/run.py's engine comparison, with
 // @napi-rs/canvas standing in for Firefox's canvas. One JSON line on stdout.
 //   node pdfjs.mjs open FILE [PAGE]           open, first page drawn at 2x
 //   node pdfjs.mjs search FILE QUERY [FROM]   text of every page, as pdf.js's find bar extracts it

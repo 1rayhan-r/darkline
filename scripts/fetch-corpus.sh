@@ -1,5 +1,6 @@
 #!/bin/sh
-# Download the test corpus (docs/corpus.md) into corpus/. Safe to re-run.
+# Download the test corpus into corpus/ (gitignored): freely published PDFs, each with its source
+# below. corpus/bench/ and corpus/heavy/ come from the engine-bench worktree. Safe to re-run.
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p corpus

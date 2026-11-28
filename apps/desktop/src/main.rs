@@ -118,7 +118,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
 fn main() {
     reader_core::memtag::set(reader_core::memtag::Tag::Ui);
     launch::start();
-    // First, so a panic anywhere after it is in the log (docs/logging.md).
+    // First, so a panic anywhere after it is in the log.
     // The interface's language is worked out beside the rest of the launch (`i18n::init` below).
     i18n::start();
     logs::init();
@@ -126,8 +126,8 @@ fn main() {
     // Wayland app_id and X11 WM_CLASS: desktops match it to the .desktop entry and its icon
     // (scripts/linux-desktop-entry.sh names both after it).
     rune::set_app_id(brand::BUNDLE_ID);
-    // The windows' icon where the desktop doesn't take it from the bundle or the desktop entry
-    // (assets/icon/README.md): the executable's own icon on Windows (build.rs), on Linux the
+    // The windows' icon where the desktop doesn't take it from the bundle or the desktop entry:
+    // the executable's own icon on Windows (build.rs), on Linux the
     // 256 px PNG (X11, and Wayland compositors with xdg-toplevel-icon).
     #[cfg(windows)]
     rune::set_app_icon_resource(1);

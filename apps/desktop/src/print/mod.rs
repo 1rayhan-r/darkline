@@ -1,4 +1,4 @@
-//! Printing (`docs/decisions.md`, "Printing"): core writes the print-ready PDF
+//! Printing: core writes the print-ready PDF
 //! (`reader_ops::print`) and the system's own print path and dialog take it from there; there is
 //! no print dialog of our own. macOS: the print panel as a sheet on the window, with a small
 //! accessory for our two options (`macos.rs`). Linux: the desktop portal's dialog (`portal.rs`).
@@ -184,7 +184,7 @@ impl Events {
     }
 }
 
-/// A platform's print path. Windows slots in here (`docs/decisions.md`).
+/// A platform's print path. Windows slots in here.
 pub trait PrintPath {
     /// Show the system's print dialog for `job` on the window, from the UI thread, returning at
     /// once; what happens next goes to `events`.

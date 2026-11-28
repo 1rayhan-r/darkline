@@ -1,4 +1,4 @@
-# Português (Brasil): the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# Português (Brasil): the interface translated from en.ftl (crates/i18n).
 
 language-name = Português (Brasil)
 open = Abrir…

@@ -73,6 +73,8 @@ pub struct FindRequest {
 
 impl FindRequest {
     pub fn new(query: Query) -> Self {
+        // Past 100,000 offsets pages report only their count: a one-letter query on 17,000 pages
+        // (3 M hits) would otherwise hold 24 MB of offsets.
         Self { query, start: 0, order: SearchOrder::Forward, pages: None, max_matches: 100_000, threads: 0, build_index: true }
     }
 }
@@ -602,7 +604,7 @@ pub fn background_priority() {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     #[allow(unsafe_code)]
     // SAFETY: changes the nice value of the calling thread (its tid) only. The tid comes from the
-    // syscall: glibc's gettid() is 2.30 and newer, and releases run on 2.28 (docs/releasing.md).
+    // syscall: glibc's gettid() is 2.30 and newer, and releases run on 2.28 (scripts/release-linux.sh).
     unsafe {
         libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as _, 10);
     }

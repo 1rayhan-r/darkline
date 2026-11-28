@@ -1,5 +1,5 @@
 #!/bin/sh
-# Time every CLI command on the corpus (docs/cli.md, "Speed"). Needs hyperfine and corpus/.
+# Time every CLI command on the corpus. Needs hyperfine and corpus/.
 #
 #   scripts/cli-bench.sh            # builds the perf profile, prints a Markdown table
 #

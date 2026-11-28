@@ -1,4 +1,8 @@
 //! Compiles `locales/<tag>.ftl` (Fluent) into static tables, so nothing is parsed at run time.
+//! Fluent's format, which translators' tools read, without its runtime (a parser, a hash lookup
+//! and allocations per message); not rune-i18n (JSON catalogs and ICU4X data built at run time,
+//! and a Rune dependency the mobile apps can't take), nor gettext (English strings as the keys,
+//! so a reworded English string is a new message in every language).
 //!
 //! `en.ftl` is the source: its messages are the ids (one function each in `t`, named after the
 //! id), their variables the functions' parameters (in the order the English first uses them:

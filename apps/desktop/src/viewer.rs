@@ -11,7 +11,7 @@ use rune_kit::Kit;
 use std::sync::OnceLock;
 
 /// The ground the pages sit on: a light grey under white paper in light, the frame's own dark
-/// around it in dark (docs/design.md).
+/// around it in dark.
 fn canvas(k: &Kit, dark: bool) -> Color {
     if dark { k.c.bg_base } else { k.c.layer_02 }
 }

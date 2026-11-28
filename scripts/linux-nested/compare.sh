@@ -3,7 +3,7 @@
 # tab's right-click (Compare with Current Tab); F7 through the changes (a word, a deleted page),
 # the Changes list, the change map's card; the PDF reference with a page inserted (the old pane
 # holds while the new one shows it); a drawing with a room moved (both places outlined).
-# Fixtures: OLD/NEW pairs in $FIX (progit, ref, plan; see docs/decisions.md "Compare UI").
+# Fixtures: OLD/NEW pairs in $FIX (progit, ref, plan).
 # The CPU path unless READER_GPU is set (GPU pages aren't clipped in nested GNOME yet).
 # Screenshots go to out/compare/.
 #   FIX=/tmp/cmp scripts/linux-nested/compare.sh [SCALE]

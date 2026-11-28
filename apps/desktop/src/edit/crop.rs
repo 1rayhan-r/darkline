@@ -1,4 +1,4 @@
-//! Crop and page size (docs/design.md, Editing). Crop is a mode, as markup is: its row under the
+//! Crop and page size. Crop is a mode, as markup is: its row under the
 //! toolbar, a box on the page with handles and its size, first fitted to what the page draws
 //! (`reader_ops::edit::crop::content_bounds`); Return crops, Esc leaves. The box goes to this page,
 //! every page, the odd or even ones, or a range. Cropping hides what's outside the box (the crop

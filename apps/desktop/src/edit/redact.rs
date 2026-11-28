@@ -1,4 +1,4 @@
-//! Redaction (docs/design.md, Editing): areas marked with the Redact tool or from search hits show
+//! Redaction: areas marked with the Redact tool or from search hits show
 //! as a strong outline over a faint wash; Apply Redactions asks first, then removes the text,
 //! image pixels and annotations under them (reader-ops' engine, the CLI's `redact`) and proves it by
 //! extracting the text again. Until the file is saved, Undo brings everything back; saving is

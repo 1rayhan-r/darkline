@@ -1,6 +1,6 @@
 diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
---- a/src/crypto/mod.rs	2026-11-28 16:27:35
-+++ b/src/crypto/mod.rs	2026-11-28 16:27:35
+--- a/src/crypto/mod.rs	2026-11-28 17:59:58
++++ b/src/crypto/mod.rs	2026-11-28 17:59:58
 @@ -10,7 +10,8 @@
  use crate::crypto::rc4::Rc4;
  use crate::object;
@@ -169,8 +169,8 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
 +    }
  }
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-28 16:27:35
-+++ b/src/filter/lzw_flate.rs	2026-11-28 16:27:35
+--- a/src/filter/lzw_flate.rs	2026-11-28 17:59:58
++++ b/src/filter/lzw_flate.rs	2026-11-28 17:59:58
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -219,8 +219,8 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-28 16:27:35
-+++ b/src/filter/run_length.rs	2026-11-28 16:27:35
+--- a/src/filter/run_length.rs	2026-11-28 17:59:58
++++ b/src/filter/run_length.rs	2026-11-28 17:59:58
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -264,7 +264,7 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  
  pub use data::PdfData;
 +
-+/// Patched (see vendor/README.md): the most bytes one stream may decode to. Decoders stop
++/// Patched (ours): the most bytes one stream may decode to. Decoders stop
 +/// there, so a small compressed "bomb" can't allocate gigabytes.
 +static MAX_DECODED_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(512 << 20);
 +
@@ -281,8 +281,8 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  pub use filter::*;
  pub use pdf::*;
 diff -ruN a/src/object/dict.rs b/src/object/dict.rs
---- a/src/object/dict.rs	2026-11-28 16:27:35
-+++ b/src/object/dict.rs	2026-11-28 16:27:35
+--- a/src/object/dict.rs	2026-11-28 17:59:58
++++ b/src/object/dict.rs	2026-11-28 17:59:58
 @@ -414,6 +414,7 @@
      key!(ASCII85_DECODE, b"ASCII85Decode");
      key!(ASCII85_DECODE_ABBREVIATION, b"A85");
@@ -301,8 +301,8 @@ diff -ruN a/src/object/dict.rs b/src/object/dict.rs
      key!(EMBEDDED_FILE, b"EmbeddedFile");
      key!(EMBEDDED_FILES, b"EmbeddedFiles");
 diff -ruN a/src/object/stream.rs b/src/object/stream.rs
---- a/src/object/stream.rs	2026-11-28 16:27:35
-+++ b/src/object/stream.rs	2026-11-28 16:27:35
+--- a/src/object/stream.rs	2026-11-28 17:59:58
++++ b/src/object/stream.rs	2026-11-28 17:59:58
 @@ -272,7 +272,11 @@
          let offset = r.offset();
          parse_proper(r, &dict).or_else(|| {
@@ -830,7 +830,7 @@ diff -ruN a/src/reader.rs b/src/reader.rs
              in_content_stream: true,
 diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
 --- a/src/repair_tests.rs	1970-01-01 01:00:00
-+++ b/src/repair_tests.rs	2026-11-28 16:27:35
++++ b/src/repair_tests.rs	2026-11-28 17:59:58
 @@ -0,0 +1,76 @@
 +//! `Pdf::repairs`: what reading a damaged file needed, and nothing for a sound one.
 +

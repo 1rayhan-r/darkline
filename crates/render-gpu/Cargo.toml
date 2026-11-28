@@ -11,7 +11,9 @@ reader-core = { path = "../core" }
 # Same wgpu as the desktop app's UI framework, so the app can share its device.
 wgpu = "30"
 # Classic vello: paths are flattened and rasterised on the GPU, so a page encoded once redraws
-# at any zoom without CPU work per frame (docs/gpu.md has the comparison with vello_gpu).
+# at any zoom without CPU work per frame.
+# Not vello_gpu: it cuts paths into strips on the CPU every frame at the target size, which on
+# the USGS map is most of what the CPU renderer itself costs (2x: GPU 9-26 ms, CPU 170-570 ms).
 vello = "0.11"
 pollster = "0.4"
 

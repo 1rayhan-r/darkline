@@ -319,6 +319,9 @@ impl TextPage {
             }
             if let Some(p) = prev {
                 let gap = g.along - p.end;
+                // A word break: a gap over 0.18 em, or 0.8 em between CJK characters (set without
+                // spaces). Hangul isn't CJK here: Korean spaces its words (treated as CJK, it lost
+                // its spaces and scored 0.764 against the generated ground truth).
                 let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { 0.18 };
                 if pending_space || gap > threshold * p.size.max(g.size) {
                     let [_, ptr, pbr, _] = p.quad.points;

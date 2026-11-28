@@ -31,6 +31,8 @@ pub struct TileKey {
 }
 
 impl TileKey {
+    /// Render scales in 1/256 steps, the layout's zoom snapped to the same grid, so a tile is drawn
+    /// one device pixel per pixel (tiles drawn 0.01% too large had every one resampled).
     pub fn quantize(scale: f32) -> u32 {
         (scale * 256.0).round().max(1.0) as u32
     }

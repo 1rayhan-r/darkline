@@ -1,4 +1,4 @@
-//! The app's log (docs/logging.md): started first thing in `main`, with the debug switch
+//! The app's log: started first thing in `main`, with the debug switch
 //! Settings shows (saved in Rune's prefs) and the file Settings reveals.
 
 use crate::brand;

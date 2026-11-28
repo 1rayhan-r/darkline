@@ -19,7 +19,7 @@ const BOUNCE: f32 = 6.0;
 const BOUNCE_HOLD: Duration = Duration::from_millis(50);
 /// A pause that ends a gesture from a device without phases (most trackpads off macOS).
 const IDLE: Duration = Duration::from_millis(100);
-/// The spring pages move on when the layout changes (docs/design.md: `.35/0`).
+/// The spring pages move on when the layout changes.
 pub const MOVE: Spring = Spring::new(0.35, 0.0);
 
 /// A page on screen moving to its place in a new layout (`Tab::rearrange`): it's drawn at its

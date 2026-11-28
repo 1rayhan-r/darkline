@@ -1,5 +1,5 @@
 #!/bin/sh
-# Measure what docs/perf.md reports. Needs a release build (cargo build --release) and the
+# Launch, render, search and memory timings on the corpus. Needs a release build (cargo build --release) and the
 # corpus (scripts/fetch-corpus.sh). The windowed runs open a real window for ~2 s each.
 #   scripts/perf.sh [runs]
 set -eu

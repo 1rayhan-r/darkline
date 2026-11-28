@@ -1,4 +1,8 @@
-//! OCR benchmark against the generated corpus in bench/data (see bench/README.md).
+//! OCR benchmark against the generated corpus in bench/data (gitignored). From crates/ocr:
+//! `scripts/fetch-models.sh --all`, `bench/fetch-sources.sh`, then `bench/gen.py` (Pillow, numpy;
+//! every word drawn with its exact box, then degraded), then
+//! `cargo run --release -p reader-ocr --features ocrs --example bench -- --engines vision,paddle:v6s:v6s,ocrs`.
+//! `--only PREFIX`, `--fast`, `--no-refine`, `--json OUT`; `BENCH_DUMP=dir` writes every text layer.
 //!
 //! cargo run --release -p reader-ocr --features ocrs --example bench -- \
 //!     [--data DIR] [--engines vision,paddle,ocrs,tesseract] [--only PREFIX] [--fast] [--no-refine] [--json OUT]

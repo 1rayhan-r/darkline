@@ -1,5 +1,5 @@
 //! Replacing a file so that a crash or a kill at any moment leaves the old file or the new one,
-//! never a mix (docs/decisions.md, "Never losing work"): the new bytes go to a temporary file in
+//! never a mix: the new bytes go to a temporary file in
 //! the same folder, are synced, checked by the caller, then renamed over the old file, and the
 //! folder is synced so the rename itself survives a power cut.
 

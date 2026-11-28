@@ -1,4 +1,4 @@
-# Français: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# Français: the interface translated from en.ftl (crates/i18n).
 
 language-name = Français
 open = Ouvrir…

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The export evaluation (docs/export.md): our Markdown and text against ground truth on a fixed
+# The export evaluation: our Markdown and text against ground truth on a fixed
 # set, with the targets. Not a test: it fetches sources and takes a minute.
 #
 #   scripts/export-eval.sh                 # builds the perf profile, scores ours

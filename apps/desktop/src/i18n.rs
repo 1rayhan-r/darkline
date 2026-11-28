@@ -1,5 +1,5 @@
 //! The interface's language: the words come from `reader-i18n` (`reader_i18n::t`), one function
-//! per message of `crates/i18n/locales/en.ftl` (docs/decisions.md, "Languages"). Settings'
+//! per message of `crates/i18n/locales/en.ftl`. Settings'
 //! choice, else the system's, at launch; a new choice applies at once: the next view is in it,
 //! Rune's own words (field menus, the macOS standard menus, caption buttons) with it, and on
 //! macOS the menu bar is sent again.

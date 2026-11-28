@@ -8,7 +8,9 @@
 //! - Compression and encryption are save options: they rewrite every object, one at a time.
 //!
 //! Inputs are read lazily from memory-mapped files; stream data is copied as stored unless a
-//! command has to change it. See `docs/decisions.md` (PDF writer, save policy).
+//! command has to change it. Our own writer rather than lopdf, which parsed every object up
+//! front and held about 30 times the file's size: memory here follows the object count (the
+//! renumbering map, the cross-reference table), not the file's bytes.
 
 pub mod annots;
 pub mod assemble;

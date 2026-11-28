@@ -1,4 +1,4 @@
-// PDFKit (the engine behind Preview) timings for the comparison in docs/benchmarks.md. One JSON
+// PDFKit (the engine behind Preview) timings for bench/run.py's engine comparison. One JSON
 // line on stdout.
 //   pdfkit search FILE QUERY [FROM]   open, first hit, first hit from page FROM, whole document
 //   pdfkit open FILE                  open, page count, first page drawn at 2x (CoreGraphics)

@@ -10,7 +10,7 @@ Backgrounds: empty pages of a real scan rendered at 200 and 300 dpi (pass them
 as arguments: PNG files named <anything>-<dpi>dpi.png), plus clean white paper
 and a dark cover. Writes bench/data/blank/*.png and manifest.json.
 
-Usage: blank_set.py BG.png... (see bench/README.md)
+Usage: blank_set.py BG.png... (see examples/bench.rs)
 """
 import json, os, random, re, sys
 import numpy as np

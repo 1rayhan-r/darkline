@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Kill an editing session with SIGKILL at random moments, mid-edit and mid-save (incremental and
-rewrite), and check what's left every time (docs/decisions.md, "Never losing work"): the file is
+rewrite), and check what's left every time: the file is
 the old version or the new one, never torn (qpdf --check, and it opens with every page), and a
 journal left behind reads back whole and replays its edits.
   python3 -I scripts/crashloop.py KILLS FILE.pdf [FILE.pdf ...]

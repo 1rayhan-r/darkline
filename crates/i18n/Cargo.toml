@@ -5,8 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-# The interface's words in every language the app ships, compiled into the program (docs/decisions.md,
-# "Languages"). No UI dependency: the desktop app and the mobile apps share it.
+# The interface's words in every language the app ships, compiled into the program.
+# No UI dependency: the desktop app and the mobile apps share it.
 
 [features]
 # A pseudo-language (accented, a third longer) to find text that's cut short or overflows.

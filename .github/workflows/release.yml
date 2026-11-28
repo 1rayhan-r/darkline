@@ -2,7 +2,7 @@ name: Release
 
 # Builds the desktop app and the CLI for macOS, Linux and Windows from one commit, signs what the
 # release environment has keys for, and publishes a GitHub release with every file and their
-# SHA256SUMS (docs/releasing.md). These are Deadbolt's and Hex's release workflows, split the
+# SHA256SUMS. These are Deadbolt's and Hex's release workflows, split the
 # same way, but publishing to GitHub releases instead of the Anomaly release service:
 #
 # - build jobs run repository code (cargo, build.rs, scripts/release-*.sh) with no environment
@@ -23,6 +23,13 @@ name: Release
 #   as the latest release v<version>.
 # Without the Apple values macOS ships signed ad hoc; with RELEASE_SIGNING_KEY, SHA256SUMS is
 # signed for install.sh. Windows ships unsigned (Hex signs through Azure Artifact Signing).
+# The release environment's values, each optional and none in the repository: secrets
+# APPLE_SIGNING_CERTIFICATE (the Developer ID Application .p12, base64, no password),
+# APPLE_NOTARY_KEY (an App Store Connect API key) and RELEASE_SIGNING_KEY (ed25519 PEM; its public
+# half is .github/release/signing.pub, and once it's there every release must be signed);
+# variables APPLE_TEAM_ID, APPLE_NOTARY_KEY_ID and APPLE_NOTARY_ISSUER_ID.
+# A dev build: git push origin main:dev. A stable one: tag v<version>. Locally, each
+# scripts/release-*.sh builds what its job builds.
 on:
   workflow_dispatch:
     inputs:

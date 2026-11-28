@@ -14,7 +14,7 @@ hayro-interpret = "0.9"
 # Editing text: fonts read as the renderer reads them (the version hayro-interpret uses).
 hayro-font = "0.5"
 kurbo = "0.13"
-# Writing is our own streaming writer over hayro (docs/decisions.md); AES, SHA-2 and MD5 for encryption.
+# Writing is our own streaming writer over hayro (lopdf held whole documents, ~30x the file); AES, SHA-2 and MD5 for encryption.
 memmap2 = "0.9"
 png = "0.18"
 # Typed signatures: glyph outlines (the version hayro-font uses).

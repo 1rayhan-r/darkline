@@ -18,14 +18,14 @@ codegen-units = 16
 opt-level = 3
 
 # What ships (scripts/bundle-macos.sh): one codegen unit, fat LTO. Panics still unwind:
-# drawing budgets and cancellation stop a render by unwinding (docs/decisions.md, "Limits").
+# drawing budgets and cancellation stop a render by unwinding out of the interpreter mid-page.
 [profile.dist]
 inherits = "release"
 codegen-units = 1
 lto = "fat"
 incremental = false
 
-# Measured builds (docs/perf.md).
+# Measured builds (bench/run.py).
 [profile.perf]
 inherits = "release"
 codegen-units = 1
@@ -35,14 +35,24 @@ incremental = false
 # Rune vendors patched crates; an app that builds Rune applies the same patches, from the same
 # rev as the `rune` dependency in apps/desktop/Cargo.toml.
 [patch.crates-io]
-# Decode limits (vendor/README.md).
+# Our patches to vendored crates: vendor/CRATE.patch against its crates.io release, regenerated
+# with scripts/vendor-patch.sh. Each fix is commented where it's made; all are worth proposing upstream.
+# hayro-syntax: decoders stop at 512 MiB a stream (a 400 KB flate bomb took 3 GB); the page tree
+# read lazily (10k pages: open 8.2 -> 0.8 ms); a broken xref rebuilt by a parallel scan; pages
+# detached from their decoded content (one search kept ~700 MB of the Arm manual's); overlays (an
+# edit shown without writing the file); repairs noted; Letter for a missing media box;
+# attachment-only encryption.
 hayro-syntax = { path = "vendor/hayro-syntax" }
-# Large 1-bit masks decoded straight to the size they're drawn at (vendor/README.md).
+# hayro-interpret: 1-bit masks box-filtered to the size they're drawn at (the USGS map's stencil
+# took 720 MB for a 650-pixel preview); a glyph run's font dictionary, for text extraction.
 hayro-interpret = { path = "vendor/hayro-interpret" }
-# GPU buffers sized per frame, with the GPU's use read back (vendor/README.md); used only by
-# the optional reader-render-gpu.
+# vello (only the optional reader-render-gpu): work buffers sized per frame by the caller, with
+# the GPU's use read back (upstream sizes them once, by hand: a USGS map overflows and draws
+# blank), and a binning room that doesn't underflow on scenes with a lot of draw-object info.
 vello = { path = "vendor/vello" }
-# vello's shaders, with the fine stage bounded against inconsistent command lists (vendor/README.md).
+# vello_shaders: the fine stage bounded (a bounded command count, no backward jumps, no reads
+# past the segments buffer), so too-small buffers or corrupt data end a frame wrong in
+# milliseconds instead of keeping the GPU busy.
 vello_shaders = { path = "vendor/vello_shaders" }
 winit = { git = "https://github.com/anomalyco/rune", rev = "27de9a70cc8c944657e8a04182d191531ac27f8d" }
 sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "27de9a70cc8c944657e8a04182d191531ac27f8d" }

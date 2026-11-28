@@ -1,6 +1,6 @@
 #!/bin/sh
-# Real launches of the desktop app, timed from the process's start to the first page on screen
-# (docs/perf.md). Each run appends one JSON line of marks to a trace; the summary prints, per
+# Real launches of the desktop app, timed from the process's start to the first page on screen.
+# Each run appends one JSON line of marks to a trace; the summary prints, per
 # file and variant, the median and spread of every mark, and the load average the runs saw.
 #   scripts/launch.sh [runs] [file.pdf ...]
 #   VARIANTS="base:READER_NO_BOOT=1 new:" scripts/launch.sh 10 corpus/attention.pdf

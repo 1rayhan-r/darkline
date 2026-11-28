@@ -11,7 +11,8 @@ use std::process::ExitCode;
 /// The binary's name (set in Cargo.toml, the one place it is spelled; see AGENTS.md).
 pub const BIN: &str = env!("CARGO_BIN_NAME");
 
-/// Bumped when a schema changes incompatibly; see docs/cli.md.
+/// Bumped when a schema changes incompatibly: scripts and agents parse this output, so a change
+/// that would break them is a new version.
 pub const SCHEMA_VERSION: u32 = 1;
 
 pub fn schema(name: &str) -> String {

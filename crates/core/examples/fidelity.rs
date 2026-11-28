@@ -1,4 +1,4 @@
-//! The fidelity sweep's engines (docs/fidelity.md): one file, one engine, one process, so a crash
+//! The fidelity sweep's engines (scripts/fidelity.py): one file, one engine, one process, so a crash
 //! or a hang is that engine's on that file. Prints JSON lines on stdout as it goes.
 //!
 //! - `fidelity theirs FILE DIR [PAGES]`: PDFium (`READER_PDFIUM_LIB`) renders the first PAGES

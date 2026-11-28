@@ -3,7 +3,8 @@
 //! toolbar, sidebar, find and tools act on it as they always have; the other pane's camera is
 //! that tab's `second` (one document split against itself) or the other tab's own `view`.
 //! Scrolling can be locked between the panes in page units (`pos`, `follow`); holding ⌥ (Alt)
-//! moves one pane alone, and letting go locks the new offset.
+//! moves one pane alone, and letting go locks the new offset. The unfocused pane isn't dimmed:
+//! Compare reads colours across the two.
 
 use crate::app::App;
 use crate::layout::{GAP, Layout};

@@ -109,7 +109,7 @@ pub mod reader;
 
 pub use data::PdfData;
 
-/// Patched (see vendor/README.md): the most bytes one stream may decode to. Decoders stop
+/// Patched (ours): the most bytes one stream may decode to. Decoders stop
 /// there, so a small compressed "bomb" can't allocate gigabytes.
 static MAX_DECODED_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(512 << 20);
 

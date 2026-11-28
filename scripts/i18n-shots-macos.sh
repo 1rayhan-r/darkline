@@ -1,5 +1,5 @@
 #!/bin/sh
-# Real-window captures of the interface in other languages (docs/decisions.md, "Languages"):
+# Real-window captures of the interface in other languages:
 # the main window with the tools row, Settings, the Stamp dialog and the page's context menu.
 #   scripts/i18n-shots-macos.sh OUT_DIR [LANG...]      (default: de ja ar hi)
 # Each scene is its own launch of APP (default target/release/reader-desktop) in the language

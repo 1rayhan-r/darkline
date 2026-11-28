@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compare with other Linux PDF readers on the heaviest files (docs/perf.md, "Linux").
+# Compare with other Linux PDF readers on the heaviest files.
 #   scripts/compare-linux.sh [runs] [file.pdf ...]
 # Engines, one process per run, first page at 144 dpi to PNG: this app's CLI (hayro), Poppler
 # (pdftoppm; pdftocairo, the cairo path Evince and zathura draw through), MuPDF (mutool) and

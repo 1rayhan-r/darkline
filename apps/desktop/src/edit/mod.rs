@@ -631,7 +631,8 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
 }
 
 /// Save atomically, checked before it replaces the file. A file read repaired (`repaired`, as
-/// the view found it) is rewritten whole, never appended to (docs/decisions.md, Save policy).
+/// the view found it) is rewritten whole, never appended to: an update would carry the damage forward, and the
+/// read-back that checks the save would trip on the original's own cross-reference data.
 fn write(doc: &EditDoc, path: &Path, in_place: bool, repaired: bool) -> Result<reader_ops::edit::SaveReport, String> {
     if doc.history().iter().any(|o| matches!(o, Op::Redact { .. })) {
         return write_redacted(doc, path, in_place, &redactions(doc));

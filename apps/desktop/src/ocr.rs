@@ -45,7 +45,10 @@ struct Shared {
     running: Vec<(Key, CancelToken)>,
 }
 
-/// Pages recognised at once.
+/// Pages recognised at once. Two, though they cost memory: with Vision a second worker reads
+/// Codex Gigas's first three pages ~0.3 s sooner and leaves ~100 MB more behind for good (M4:
+/// 834-870 against 744 MB on CPU tiles; ending idle workers or trimming the heap didn't return
+/// it). Speed wins (the owner, 2026-11-28).
 const WORKERS: usize = 2;
 
 pub struct Ocr {

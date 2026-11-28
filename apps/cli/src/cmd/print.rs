@@ -1,5 +1,4 @@
-//! `print`: the print-ready PDF a print job sends, written to a file (`docs/decisions.md`,
-//! "Printing"). The app hands the same file to the system's print path; here it is how printing
+//! `print`: the print-ready PDF a print job sends, written to a file. The app hands the same file to the system's print path; here it is how printing
 //! is checked without paper, and how a script prints (`lp job.pdf`).
 
 use crate::Global;

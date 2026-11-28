@@ -1,5 +1,5 @@
-//! The window around the pages, drawn as OpenCode (Rune) and Deadbolt draw theirs
-//! (docs/design.md): the tabs in the titlebar, the raised frame with its toolbar, the outline
+//! The window around the pages, drawn as OpenCode (Rune) and Deadbolt draw theirs:
+//! the tabs in the titlebar, the raised frame with its toolbar, the outline
 //! beside it, the find bar, the empty state, the status pill and the context menus. rune-kit
 //! components on the theme both use; quiet, small and out of the way.
 

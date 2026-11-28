@@ -1,4 +1,4 @@
-//! Logging for the app and the CLI (docs/logging.md). `tracing` events go to a log file, written
+//! Logging for the app and the CLI. `tracing` events go to a log file, written
 //! on a thread of its own so a log call never waits on the disk, and to stderr. Panics on any
 //! thread are logged with their backtraces. The debug switch changes what our crates log at once,
 //! without a restart.

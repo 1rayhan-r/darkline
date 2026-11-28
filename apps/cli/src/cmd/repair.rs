@@ -1,6 +1,6 @@
 //! `repair`: what reading a damaged file needed (`--check`: only that), and a whole new file
-//! written from the repaired reading (docs/decisions.md, save policy: a repaired document is
-//! always rewritten, never appended to).
+//! written from the repaired reading (a repaired document is always rewritten, never appended
+//! to: an update would carry the damage forward).
 
 use crate::Global;
 use crate::input::Input;

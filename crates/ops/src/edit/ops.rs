@@ -86,7 +86,8 @@ pub enum OpResult {
 }
 
 impl Op {
-    /// Whether the operation removes data (and so may only be saved by rewriting).
+    /// Whether the operation removes data, and so may only be saved by rewriting: an appended
+    /// update leaves the old objects in the file, where anyone can recover them.
     pub fn removes_data(&self) -> Option<&'static str> {
         match self {
             Op::Redact { .. } => Some("redaction"),

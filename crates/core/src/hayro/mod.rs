@@ -1,6 +1,7 @@
 //! The hayro backend: a pure-Rust PDF parser, interpreter and CPU rasteriser.
 //!
-//! Why hayro and the numbers behind it are in `docs/decisions.md`.
+//! hayro because it's pure Rust (the core builds for iOS and Android as it is) and close to PDFium:
+//! SSIM 0.954-0.997 against PDFium at 2x on our corpus pages.
 
 mod outline;
 pub(crate) mod raster;

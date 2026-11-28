@@ -1,4 +1,4 @@
-# العربية: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# العربية: the interface translated from en.ftl (crates/i18n).
 
 language-name = العربية
 open = فتح…

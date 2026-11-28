@@ -1,4 +1,4 @@
-# Bahasa Indonesia: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# Bahasa Indonesia: the interface translated from en.ftl (crates/i18n).
 
 language-name = Bahasa Indonesia
 open = Buka…

@@ -1,4 +1,4 @@
-//! The save policy (docs/decisions.md): incremental updates where they are safe, rewrites where
+//! The save policy: incremental updates where they are safe, rewrites where
 //! data is removed (and the removed bytes really are gone), signatures kept, compaction.
 
 

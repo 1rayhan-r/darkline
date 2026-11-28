@@ -1,4 +1,4 @@
-# 简体中文: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# 简体中文: the interface translated from en.ftl (crates/i18n).
 
 language-name = 简体中文
 open = 打开…

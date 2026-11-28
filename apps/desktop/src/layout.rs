@@ -8,7 +8,7 @@ use std::sync::Arc;
 pub const GAP: f32 = 12.0;
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 16.0;
-/// Under each page of the grid, its number in `ty.small` (docs/design.md).
+/// Under each page of the grid, its number in `ty.small`.
 pub const LABEL: f32 = 18.0;
 
 /// How the pages are set out: pages per row (1, a column; 2, a spread; 4 to 16, a grid), page 1

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Linux release for this machine's architecture (x64 or arm64) as the Release
-# workflow's build-linux jobs publish it (docs/releasing.md), into dist/ or <out>:
+# workflow's build-linux jobs publish it, into dist/ or <out>:
 #   <cli>-<v>-linux-<arch>.tar.gz        <cli>, <lower>-desktop, its desktop entry and icon
 #   <cli>-<v>-linux-<arch>-musl.tar.gz   <cli> alone, static: Alpine, containers, older glibc
 #   <cli>-<v>-linux-<arch>.deb, .rpm     /usr/bin/<cli> and <lower>-desktop, desktop entry, icon

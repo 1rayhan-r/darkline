@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""The fidelity sweep (docs/fidelity.md): every file of a corpus through PDFium and reader-core's
+"""The fidelity sweep: every file of a corpus through PDFium and reader-core's
 vendored hayro, each file and engine in its own process, classified and ranked.
 
   scripts/fidelity.py theirs               PDFium's renders, once (they don't change)

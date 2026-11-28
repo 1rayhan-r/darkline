@@ -1,7 +1,7 @@
 //! Display lists for rasterisers outside this crate (the GPU renderer in `reader-render-gpu`).
 //!
 //! A [`PageList`] is a page interpreted once at a scale and kept as drawing operations in that
-//! scale's device pixels (the same lists the CPU tiles replay; see `docs/decisions.md`).
+//! scale's device pixels (the same lists the CPU tiles replay).
 //! [`PageList::replay`] hands the operations that touch a region to a [`Sink`] in order. The
 //! paint, stroke and path types are vello_cpu's, re-exported as [`vello_cpu`], so a sink
 //! converts them to its own renderer's.

@@ -1,4 +1,4 @@
-//! The recovery journal (docs/decisions.md, "Never losing work"): a document's unsaved edits,
+//! The recovery journal: a document's unsaved edits,
 //! the operations undo replays, in a small file, so a crash or a kill loses none of them.
 //!
 //! A journal names the file the edits apply to by its identity (path, size, modified time and a

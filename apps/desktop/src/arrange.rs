@@ -1,7 +1,7 @@
 //! Page layouts: pages per row, 1 (a column), 2 (a spread) or 4, 8 and 16 (a grid), with the
 //! spread's Cover Page Alone and Right to Left. Moving between them is a zoom: ⌘− and pinching in
-//! past fit page step down through them, ⌘+ and pinching out come back (docs/design.md, "Page
-//! layouts"). The layout math is `Layout::arranged`; the move between two is `Tab::rearrange`.
+//! past fit page step down through them, ⌘+ and pinching out come back. The
+//! layout math is `Layout::arranged`; the move between two is `Tab::rearrange`.
 
 use reader_i18n::t;
 use crate::app::App;

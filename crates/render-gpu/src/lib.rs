@@ -216,7 +216,7 @@ pub struct Renderer {
     frame: vello::Scene,
     /// vello's GPU work buffers, grown when a frame runs out of room and shrunk when they stay
     /// mostly empty. (Upstream vello sizes them once, by hand; a USGS map needs several times
-    /// that. See `vendor/README.md`.)
+    /// that and draws blank; `vendor/vello.patch` lets the caller size them.)
     sizes: BumpAllocators,
     max_elems: u32,
     quiet_frames: u32,

@@ -1,6 +1,6 @@
 //! Broken and hostile files (corpus/bench/broken, from the engine benchmark): opening, rendering
 //! and extracting text must fail cleanly, never panic or run away (the drawing budget stops them:
-//! hostile_content_stops_at_the_budget). How fast is docs/perf.md's: no test here times anything.
+//! hostile_content_stops_at_the_budget). No test here times anything.
 
 use reader_core::{CancelToken, Document, RenderRequest};
 use std::time::Duration;

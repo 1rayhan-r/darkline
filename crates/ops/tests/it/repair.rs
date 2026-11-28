@@ -1,5 +1,5 @@
 //! A damaged file, read repaired: reported, never appended to, and written whole as a copy
-//! that reads without repairs and shows the same pages (docs/decisions.md, Save policy).
+//! that reads without repairs and shows the same pages.
 
 use reader_ops::Bytes;
 use reader_ops::edit::{self, EditDoc, Op, SaveOptions, repair};

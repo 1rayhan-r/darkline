@@ -20,7 +20,7 @@ fn gpu_pages_match_cpu() {
     let mut r = Renderer::new(&gpu.device).expect("renderer");
     // (file, page, SSIM floor with outline glyphs). With the CPU's glyph bitmaps pages reach
     // 0.9999-1.0, except nearest-neighbour images that round half-texel positions differently
-    // (the progit cover, 0.994); outlines differ in small-text anti-aliasing (docs/gpu.md).
+    // (the progit cover, 0.994); outlines differ in small-text anti-aliasing.
     let cases = [
         ("attention.pdf", 0, 0.975),
         ("f1040.pdf", 0, 0.99),

@@ -1,4 +1,4 @@
-//! Measuring the compare engine (docs/perf.md, "Compare"):
+//! Measuring the compare engine:
 //!
 //! - `pair IN N OUT_A OUT_B`: OUT_A is IN's first N pages (all: 0); OUT_B is OUT_A edited with
 //!   our own ops: a word changed in place, a line stamped, a page deleted and one moved.

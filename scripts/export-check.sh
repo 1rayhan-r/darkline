@@ -1,5 +1,5 @@
 #!/bin/sh
-# The app's export, headless (Rune's scripted runs, docs/cli.md): File ▸ Export ▸ Markdown… from
+# The app's export, headless (Rune's scripted runs): File ▸ Export ▸ Markdown… from
 # the ≡ menu opens its sheet (snapshot), Export… asks where (the scripted save dialog), the file
 # and its images are written; Text… the same; Edit ▸ Copy as Markdown copies the selection
 # (READER_TRACE prints it). Off macOS (the ≡ menu is the app's own; macOS's menu bar is native).

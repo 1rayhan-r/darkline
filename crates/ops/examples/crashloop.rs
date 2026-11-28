@@ -1,5 +1,5 @@
-//! Edits, journals and saves a PDF in a loop, for scripts/crashloop.py to kill at random moments
-//! (docs/decisions.md, "Never losing work"). Each step is logged (and synced) before it's taken:
+//! Edits, journals and saves a PDF in a loop, for scripts/crashloop.py to kill at random moments.
+//! Each step is logged (and synced) before it's taken:
 //!   journaled N      N operations are in the journal
 //!   before HASH      a save starts; the file is HASH
 //!   saved MODE HASH  the save is done

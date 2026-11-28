@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The scoreboard: us against the other readers, every cell saying better or worse and by how
-much. Reads bench/run.py results (the readers and engines suites; later files win) and writes the
-tables between the scoreboard markers in docs/benchmarks.md, or prints them.
-  bench/scoreboard.py out/bench/A.json [B.json ...] [--write]"""
+much. Reads bench/run.py results (the readers and engines suites; later files win) and prints the
+tables (Markdown).
+  bench/scoreboard.py out/bench/A.json [B.json ...]"""
 import argparse, json, re, statistics
 from pathlib import Path
 
@@ -159,18 +159,8 @@ def build(files):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="+")
-    ap.add_argument("--write", action="store_true", help="replace the scoreboard in docs/benchmarks.md")
     a = ap.parse_args()
-    text = build(a.files)
-    if not a.write:
-        print(text)
-        return
-    doc = ROOT / "docs/benchmarks.md"
-    cur = doc.read_text() if doc.exists() else f"# Benchmarks\n\n{START}\n{END}\n"
-    if START not in cur:
-        cur += f"\n{START}\n{END}\n"
-    doc.write_text(re.sub(re.escape(START) + r".*?" + re.escape(END), lambda _: text, cur, flags=re.S))
-    print(f"wrote {doc}")
+    print(build(a.files))
 
 
 if __name__ == "__main__":

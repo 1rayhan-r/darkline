@@ -21,7 +21,7 @@ pub struct Entry {
     title: Msg,
     /// Its name in Settings and the saved shortcuts: the tool id, else the title as a slug.
     id: &'static str,
-    /// Its default chords on macOS, Windows and Linux (`shortcuts.rs`; docs/design.md).
+    /// Its default chords on macOS, Windows and Linux (`shortcuts.rs`).
     keys: Keys,
     action: Option<fn(&mut App, &mut Tx)>,
     /// In a submenu of `menu` (File ▸ Export): its title. Neighbouring entries with the same

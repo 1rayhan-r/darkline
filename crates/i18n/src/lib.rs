@@ -1,5 +1,6 @@
 //! The interface's words in every language the app ships, for the desktop app and the mobile
-//! apps alike (no UI dependency; docs/decisions.md, "Languages").
+//! apps alike (no UI dependency). The CLI and the logs stay English: the CLI is a stable contract
+//! for scripts and agents, and logs are read by us.
 //!
 //! The build compiles `locales/<tag>.ftl` (Fluent) into one text blob per language and the end
 //! of each message in it. A message is a function in [`t`], checked at compile time; calling it

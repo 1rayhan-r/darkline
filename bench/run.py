@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Benchmarks for the reader: real launches, opens, renders, text, search, OCR, scrolling, zoom,
 memory and the CLI, with warm-up, repetitions, statistics, machine state and a quiet-window lock.
-See docs/benchmarks.md.
+On the bench machine (macbook-m4) it runs through bench/tools/benchhost.sh under bench/tools/locked.sh,
+so nothing else measures at the same time; `--compare BASE NEW` says what changed beyond noise.
 
   bench/run.py                                 every suite on the default documents (warm)
   bench/run.py --suite startup,scroll --reps 15
@@ -1250,7 +1251,7 @@ def _cold(suite_fn, name, R, a):
 
 
 def suite_startup_cold(R, docs, a, files):
-    """Launches on fresh F_NOCACHE copies of the files (see "Cold" in docs/benchmarks.md)."""
+    """Launches on fresh F_NOCACHE copies of the files (none of them in the page cache)."""
     _cold(suite_startup, "startup_cold", R, a)
 
 

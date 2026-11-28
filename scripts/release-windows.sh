@@ -1,12 +1,12 @@
 #!/bin/sh
 # Builds the Windows release for READER_WINDOWS_ARCH (x86_64, the default, or aarch64) from Git
-# Bash on Windows, as the Release workflow's build-windows jobs publish it (docs/releasing.md),
+# Bash on Windows, as the Release workflow's build-windows jobs publish it,
 # into dist/ or <out>:
 #   <cli>-<v>-windows-<x64|arm64>.zip         <cli>.exe and <lower>-desktop.exe, to run unpacked
 #   <cli>-setup-<v>-windows-<x64|arm64>.exe   the per-user installer (packaging/windows/setup.iss)
 #   install.sh, SHA256SUMS                    the install script (macOS, Linux) and the checksums
 # Unsigned: Hex Authenticode-signs its executables and installers through Azure Artifact
-# Signing, which this release has no account for yet (docs/releasing.md). READER_VERSION stamps
+# Signing, which this release has no account for yet. READER_VERSION stamps
 # a release version first (scripts/set-crate-version.sh; CI does, and never commits it).
 #
 #   scripts/release-windows.sh [<out>]

@@ -52,7 +52,7 @@ fn hover(s: &mut App, row: usize, at: Option<usize>) {
 fn takes(p: &std::path::Path) -> bool {
     super::image_pages::is_pdf(p) || super::image_pages::is_image(p)
 }
-/// No wider than 160 pt, so the render (about 320 px at 2x) stays sharp (docs/design.md).
+/// No wider than 160 pt, so the render (about 320 px at 2x) stays sharp.
 const BOX: (f32, f32) = (160.0, 160.0);
 /// Rows rendered beyond those on screen, each way.
 const MARGIN: usize = 4;

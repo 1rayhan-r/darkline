@@ -1,6 +1,70 @@
-diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-11-28 04:37:44
-+++ b/src/lib.rs	2026-11-28 04:37:44
+diff -ruN a/Cargo.toml.orig b/Cargo.toml.orig
+--- a/Cargo.toml.orig	2026-11-28 17:59:58
++++ b/Cargo.toml.orig	1970-01-01 01:00:00
+@@ -1,60 +0,0 @@
+-[package]
+-name = "vello"
+-version.workspace = true
+-description = "A GPU compute-centric 2D renderer."
+-categories = ["rendering", "graphics"]
+-keywords = ["2d", "vector-graphics"]
+-edition.workspace = true
+-rust-version.workspace = true
+-license.workspace = true
+-repository.workspace = true
+-
+-[package.metadata.docs.rs]
+-all-features = true
+-# There are no platform specific docs.
+-default-target = "x86_64-unknown-linux-gnu"
+-targets = []
+-
+-[features]
+-default = ["wgpu", "wgpu_default"]
+-# Enables GPU memory usage estimation. This performs additional computations
+-# in order to estimate the minimum required allocations for buffers backing
+-# bump-allocated GPU memory.
+-# TODO: Turn this into a runtime option used at resolve time and remove the feature.
+-bump_estimate = ["vello_encoding/bump_estimate"]
+-wgpu = ["dep:wgpu", "dep:vello_shaders", "dep:futures-intrusive"]
+-# Enable wgpu with its default features. If you need to customise the set of enabled wgpu features,
+-# please disable this crate's default features, enable its "wgpu" feature, then depend on wgpu directly
+-# with the features which you need enabled.
+-wgpu_default = ["wgpu", "wgpu/default"]
+-
+-# Development only features
+-
+-# Enables debug features when using the "async" pipeline.
+-# This is only intended for development of Vello itself.
+-debug_layers = []
+-# Enables an embedded wgpu-profiler profiler.
+-# This is only intended for development of Vello itself.
+-wgpu-profiler = ["dep:wgpu-profiler"]
+-# Enables hot reloading of Vello shaders.
+-# This is only intended for development of Vello itself.
+-# In practise, this won't compile outside of the Vello repository.
+-hot_reload = ["vello_shaders/compile"]
+-
+-[lints]
+-workspace = true
+-
+-[dependencies]
+-vello_encoding = { workspace = true }
+-vello_shaders = { workspace = true, optional = true }
+-bytemuck = { workspace = true }
+-skrifa = { workspace = true, features = ["std"] }
+-peniko = { workspace = true, default-features = true }
+-wgpu = { workspace = true, default-features = false, optional = true }
+-log = { workspace = true }
+-static_assertions = { workspace = true }
+-futures-intrusive = { workspace = true, optional = true }
+-wgpu-profiler = { workspace = true, optional = true }
+-thiserror = { workspace = true }
+-# TODO: Add feature for built-in bitmap emoji support?
+-png = { workspace = true }
+diff -ruN a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
 @@ -145,7 +145,7 @@
  pub use wgpu;
  
@@ -45,7 +109,7 @@ diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src
 +    /// Like [`Self::render_to_texture`], with the dynamic GPU buffers sized by `sizes` (lines,
 +    /// binning, tile, seg_counts, segments, ptcl; a zero keeps the hand-picked default), and the
 +    /// GPU's actual use of them read back for [`Self::bump_usage`]. A render that ran out of
-+    /// room reports `failed != 0` there and its output is incomplete. (Patch: vendor/README.md.)
++    /// room reports `failed != 0` there and its output is incomplete. (Our patch.)
 +    pub fn render_to_texture_sized(
 +        &mut self,
 +        device: &Device,
@@ -92,7 +156,7 @@ diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src
 +    }
 +
 +    /// Release the GPU buffers kept between frames for reuse (work buffers of every size used
-+    /// so far); the next render allocates what it needs. (Patch: vendor/README.md.)
++    /// so far); the next render allocates what it needs. (Our patch.)
 +    pub fn free_pooled_buffers(&mut self) {
 +        self.engine.free_pool();
 +    }
@@ -116,15 +180,15 @@ diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src
      }
  
      /// Overwrite `image` with `texture`.
-diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/render.rs b/src/render.rs
---- a/src/render.rs	2026-11-28 04:37:44
-+++ b/src/render.rs	2026-11-28 04:37:44
+diff -ruN a/src/render.rs b/src/render.rs
+--- a/src/render.rs
++++ b/src/render.rs
 @@ -21,6 +21,9 @@
  
  /// State for a render in progress.
  pub struct Render {
 +    /// Sizes for the dynamic (bump-allocated) buffers instead of the hand-picked defaults;
-+    /// zero fields keep the default. (Patch: vendor/README.md.)
++    /// zero fields keep the default. (Our patch.)
 +    pub bump_sizes: Option<vello_encoding::BumpAllocators>,
      fine_wg_count: Option<WorkgroupSize>,
      fine_resources: Option<FineResources>,
@@ -191,7 +255,7 @@ diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src
 +/// underflows once the info passes 2^18: the SF map with outline glyphs, a panic in debug builds
 +/// (in release the wrapped size was replaced by `bump_sizes`, so nothing drew wrong). Here the room
 +/// comes after the info: `binning` words (the bump size), else what vello would leave, at least
-+/// 2^16. (Patch: vendor/README.md.)
++/// 2^16. (Our patch.)
 +fn render_config(
 +    layout: &vello_encoding::Layout,
 +    params: &RenderParams,
@@ -231,14 +295,14 @@ diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src
 +        buffer_sizes,
      }
  }
-diff -ru -x target -x .cargo-ok -x .cargo_vcs_info.json -x Cargo.toml.orig a/src/wgpu_engine.rs b/src/wgpu_engine.rs
---- a/src/wgpu_engine.rs	2026-11-28 04:37:44
-+++ b/src/wgpu_engine.rs	2026-11-28 04:37:44
+diff -ruN a/src/wgpu_engine.rs b/src/wgpu_engine.rs
+--- a/src/wgpu_engine.rs
++++ b/src/wgpu_engine.rs
 @@ -780,6 +780,15 @@
          self.downloads.get(&buf.id)
      }
  
-+    /// Drop the buffers kept for reuse. (Patch: vendor/README.md.)
++    /// Drop the buffers kept for reuse. (Our patch.)
 +    pub fn free_pool(&mut self) {
 +        self.pool.bufs.clear();
 +    }

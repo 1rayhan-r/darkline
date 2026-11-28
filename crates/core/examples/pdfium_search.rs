@@ -1,5 +1,5 @@
 //! PDFium's search on a document, the way Chrome's viewer does it: one page at a time on one
-//! thread from the start page, loading each page's text (for comparisons in docs/perf.md).
+//! thread from the start page, loading each page's text (to compare with ours).
 //!
 //! READER_PDFIUM_LIB=/path/libpdfium.so cargo run --release -p reader-core --example pdfium_search -- FILE START QUERY
 

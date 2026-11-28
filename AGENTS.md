@@ -2,14 +2,14 @@
 
 - **Core stays portable.** `crates/core`, `crates/ocr` and `crates/export` must not depend on Rune, winit, wgpu or any UI crate. They must build for `aarch64-apple-darwin`, `aarch64-apple-ios` and `aarch64-linux-android` (check with `cargo check -p <crate> --target <triple>`). Platform code goes behind `cfg` and a backend trait.
 - **The app is thin.** `apps/desktop` turns core output into Rune views and input into core calls. PDF logic does not live in the app.
-- **Headless first.** Everything the app can do must be callable without a UI, through `reader-core`, and reachable from the CLI (`apps/cli`, no Rune dependency). CLI conventions (JSON schemas, page ranges, exit codes) are in `docs/cli.md`.
+- **No spec files or technical documentation in the repo; the code is the spec.** Plans go in `docs/plans.md`. Explain non-obvious code with comments at the code. Document only what the code can't say (the why, a non-obvious constraint, a measured trade-off), as a comment where it's implemented, with the key number where it matters; never a separate decisions file.
+- **Headless first.** Everything the app can do must be callable without a UI, through `reader-core`, and reachable from the CLI (`apps/cli`, no Rune dependency). CLI conventions (JSON schemas `reader.<name>/<n>`, page ranges, exit codes) live in `apps/cli`.
 - **No AI features** in the product: no summarising, no chat, no model calls.
-- **Speed is the product.** Measure open time, first-page time, render time and memory, and keep the numbers in `docs/perf.md` (`scripts/perf.sh`). No regression without saying so.
-- **Rust only.** Native libraries are allowed only behind a backend trait, with the reason written down in `docs/decisions.md`.
-- **Deferred on purpose:** when something is deliberately left for later, add a line to `docs/deferred.md` (what, why, the date, what would bring it back); remove it when it's done.
-- **Licences:** permissive only (MIT, Apache-2.0, BSD, Zlib). No GPL or AGPL dependencies.
+- **Speed is the product.** Measure open time, first-page time, render time and memory (`bench/run.py`, `scripts/perf.sh`) and put the numbers in the commit message. No regression without saying so.
+- **Rust only.** Native libraries are allowed only behind a backend trait, with the reason in a comment where it's used.
+- **Deferred on purpose:** when something is deliberately left for later, add a line to `docs/plans.md` (what, why, the date, what would bring it back); remove it when it's done.
 - **Tests run on our machines, not in CI.** Before merging, run on the M5 and on Linux: `cargo test --release --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo check -p reader-core -p reader-ocr -p reader-export --target aarch64-apple-ios` / `--target aarch64-linux-android`.
-- **Tests stay cheap.** A crate's integration tests are modules of one binary, `tests/it/` (each file under `tests/` would be its own binary and link step). No test times anything, waits on the machine's load or reads the user's own state; speed belongs in `docs/perf.md`, and a hang guard (a minute, for something that takes a second) is the only clock allowed. Corpus tests skip a file that isn't fetched. Anything that takes more than a few seconds (soak, kill loops, benchmarks, the nested GUI scripts) is a script, not a test.
+- **Tests stay cheap.** A crate's integration tests are modules of one binary, `tests/it/` (each file under `tests/` would be its own binary and link step). No test times anything, waits on the machine's load or reads the user's own state; speed belongs in benchmarks (`bench/`, `scripts/`), and a hang guard (a minute, for something that takes a second) is the only clock allowed. Corpus tests skip a file that isn't fetched. Anything that takes more than a few seconds (soak, kill loops, benchmarks, the nested GUI scripts) is a script, not a test.
 - **Toolchain:** `rust-toolchain.toml` pins Rust to Rune's version; build with rustup's `cargo`, not Homebrew's. On the M5 a non-interactive shell finds Homebrew's `cargo` (1.95, which ignores `rust-toolchain.toml`) first: run `export PATH=$HOME/.cargo/bin:$PATH` or call `~/.cargo/bin/cargo`, and check `cargo --version` says 1.99. The workspace's `rust-version` (1.99.1) makes an older cargo stop with an error rather than build and lint with its own version.
 
 ## Naming
@@ -21,7 +21,6 @@ The product's name is **Derringer**, and it appears only in these places:
    caches).
 2. `apps/cli/Cargo.toml`: `[[bin]] name = "derringer"`.
 3. `README.md`: the title, and the command in its examples.
-4. User-facing docs that show the command (`docs/cli.md`, `docs/perf.md`).
 
 Everything else stays generic and technical: crates are `reader-*`, modules and types say what
 they are (`Document`, `PageRenderer`, `TextPage`), JSON schemas are `reader.<name>/<n>`,
@@ -30,5 +29,4 @@ error codes are plain words, and environment variables use the fixed prefix `REA
 instead of spelling it.
 
 **Rename checklist:** change `NAME` and `BUNDLE_ID` in `brand.rs`, the `[[bin]] name`, and the
-README; replace the command in `docs/cli.md` and `docs/perf.md`; then `rg -i <old name>`
-should find nothing else.
+README; then `rg -i <old name>` should find nothing else.

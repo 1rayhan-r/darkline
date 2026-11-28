@@ -151,7 +151,7 @@ fn fill_path_ms(fill: CmdFill, local_id: vec2<u32>, result: ptr<function, array<
         fill_path_ms_evenodd(fill, local_id, result);
         return;
     }
-    // Patch (vendor/README.md): never read past the segments buffer, whatever the count says.
+    // Our patch: never read past the segments buffer, whatever the count says.
     let seg_room = arrayLength(&segments) - min(fill.seg_data, arrayLength(&segments));
     let n_segs = min(fill.size_and_rule >> 1u, seg_room);
     let th_ix = local_id.y * (TILE_WIDTH / PIXELS_PER_THREAD) + local_id.x;
@@ -1062,7 +1062,7 @@ fn fill_path(fill: CmdFill, xy: vec2<f32>, result: ptr<function, array<f32, PIXE
 
 #endif
 
-// Most commands one tile's list may run (patch, vendor/README.md).
+// Most commands one tile's list may run (our patch).
 const MAX_FINE_STEPS = 65536u;
 
 // The X size should be 16 / PIXELS_PER_THREAD
@@ -1092,7 +1092,7 @@ fn main(
     let blend_offset = ptcl[cmd_ix];
     cmd_ix += 1u;
     // main interpretation loop
-    // Patch (vendor/README.md): bounded, and only within the command list, so a list left
+    // Our patch: bounded, and only within the command list, so a list left
     // inconsistent by a stage that ran out of room can't keep the GPU busy.
     var steps = 0u;
     let ptcl_len = arrayLength(&ptcl);

@@ -522,7 +522,7 @@ impl Renderer {
     /// Like [`Self::render_to_texture`], with the dynamic GPU buffers sized by `sizes` (lines,
     /// binning, tile, seg_counts, segments, ptcl; a zero keeps the hand-picked default), and the
     /// GPU's actual use of them read back for [`Self::bump_usage`]. A render that ran out of
-    /// room reports `failed != 0` there and its output is incomplete. (Patch: vendor/README.md.)
+    /// room reports `failed != 0` there and its output is incomplete. (Our patch.)
     pub fn render_to_texture_sized(
         &mut self,
         device: &Device,
@@ -569,7 +569,7 @@ impl Renderer {
     }
 
     /// Release the GPU buffers kept between frames for reuse (work buffers of every size used
-    /// so far); the next render allocates what it needs. (Patch: vendor/README.md.)
+    /// so far); the next render allocates what it needs. (Our patch.)
     pub fn free_pooled_buffers(&mut self) {
         self.engine.free_pool();
     }

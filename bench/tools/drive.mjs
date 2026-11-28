@@ -1,5 +1,5 @@
 // Drive a reader's window through the app's own channel and record its frames from outside, for
-// scrolling and zoom in docs/benchmarks.md. No system-wide input: ours replays a --window-script,
+// bench/run.py's scrolling and zoom suites. No system-wide input: ours replays a --window-script,
 // Chrome gets DevTools-protocol input events on its tab, Firefox WebDriver BiDi actions. The
 // observer (observe.swift, ScreenCaptureKit) logs every frame's content signature. JSON lines on
 // stdout, epoch ms: {"event":"input",...} marks, then the observer's frames.

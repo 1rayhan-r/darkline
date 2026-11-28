@@ -1,4 +1,4 @@
-//! Markup mode (docs/design.md, Editing): a second toolbar row of tools; highlight, underline and
+//! Markup mode: a second toolbar row of tools; highlight, underline and
 //! strike-through on the selected text (recognised text too); notes, freehand ink, rectangles and
 //! arrows drawn on the pages; annotations picked to move, recolour, retext or delete. They're
 //! reader-ops' markup annotations (`edit::annots`), standard PDF annotations every reader shows.

@@ -1,4 +1,4 @@
-# Italiano: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# Italiano: the interface translated from en.ftl (crates/i18n).
 
 language-name = Italiano
 open = Apri…

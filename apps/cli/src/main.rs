@@ -1,4 +1,4 @@
-//! The command-line interface. Conventions (output, exit codes, schemas) are in docs/cli.md.
+//! The command-line interface: a module per command in `cmd/`; JSON output names its schema (`out.rs`).
 
 mod batch;
 // The product's ids, from the one place they are spelled: the log folder and the OCR cache are
@@ -224,7 +224,7 @@ pub fn run_captured(argv: &[String], defaults: &Global) -> (u8, out::Captured) {
 
 fn main() -> ExitCode {
     // The app's log folder, `cli.log`, opened only once there's something to say: a run that
-    // goes well writes nothing. Stderr is the CLI's own (docs/cli.md); `READER_LOG` adds logs.
+    // goes well writes nothing. Stderr is the CLI's own messages; `READER_LOG` adds logs.
     reader_log::init(reader_log::Config {
         dir: reader_log::logs_dir(brand::BUNDLE_ID),
         file: "cli.log",

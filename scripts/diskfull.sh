@@ -1,5 +1,5 @@
 #!/bin/sh
-# Saving onto a full disk (docs/decisions.md, "Never losing work"), macOS: a 20 MB disk image
+# Saving onto a full disk, macOS: a 20 MB disk image
 # (hdiutil, no root) holding a PDF, the rest filled. The CLI's in-place edits (an incremental
 # update and a rewrite) and the app's Save must fail with a clear error and leave the file as it
 # was, with no temporary file left; the app's edits stay journaled (its data folder is elsewhere),

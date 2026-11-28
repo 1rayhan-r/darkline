@@ -1,4 +1,4 @@
-# हिन्दी: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# हिन्दी: the interface translated from en.ftl (crates/i18n).
 
 language-name = हिन्दी
 open = खोलें…

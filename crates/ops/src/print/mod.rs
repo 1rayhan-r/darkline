@@ -1,5 +1,5 @@
-//! Printing: the print-ready PDF every job sends to the system's print path (`docs/decisions.md`,
-//! "Printing"). Whatever reads it next (CoreGraphics, CUPS's filters, a printer's own
+//! Printing: the print-ready PDF every job sends to the system's print path.
+//! Whatever reads it next (CoreGraphics, CUPS's filters, a printer's own
 //! interpreter) has nothing left to decide:
 //!
 //! - only the job's pages, in print order ([`select`]);

@@ -1,6 +1,6 @@
 //! The outline sidebar's view of the tab's outline: which entries are open (folding), and the
 //! filter. A view state only: folding starts from the file's open state, is kept per document in
-//! the session, and changes nothing in the file (`docs/decisions.md`). Rows listed are recomputed
+//! the session, and changes nothing in the file. Rows listed are recomputed
 //! when the folding or the filter changes, never while drawing; the buffers are reused, so a
 //! keystroke on a long outline allocates nothing.
 

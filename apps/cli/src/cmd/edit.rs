@@ -1,7 +1,7 @@
 //! Writing commands: split, merge, pages, rotate, crop, compress, optimize, decrypt, encrypt,
 //! metadata, images-to-pdf. They parse flags into operations on an [`EditDoc`] and save
-//! it: an incremental update in place, a streaming rewrite otherwise (the policy is in
-//! docs/decisions.md). Never over an input without --in-place, always atomic, --dry-run writes
+//! it: an incremental update in place, a streaming rewrite otherwise (`SaveMode::Auto`'s
+//! policy, in reader-ops). Never over an input without --in-place, always atomic, --dry-run writes
 //! nothing.
 
 use crate::Global;

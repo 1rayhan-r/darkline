@@ -1,8 +1,13 @@
-//! Keyboard shortcuts (docs/design.md, Keyboard shortcuts). Each command's default on macOS,
+//! Keyboard shortcuts. Each command's default on macOS,
 //! Windows and Linux lives with the command in `menu.rs`'s table; this module holds the user's
 //! overrides (Settings, saved per platform, only what differs), the chords the system keeps for
 //! itself, the few fixed keys that aren't commands, and the matching of a key press to a
 //! command. Menus, the ≡ menu, tooltips and `keys::on_key` all ask here, so they always agree.
+//!
+//! Off macOS the defaults avoid Ctrl+Alt chords (AltGr on Windows, which types characters on most
+//! non-US layouts; Ubuntu's terminal is Ctrl+Alt+T), Ctrl+R and Ctrl+L (Reload; full screen in
+//! Acrobat, Go to Page in Evince) and `\` (⌥ or AltGr on many layouts). On macOS AppKit's
+//! remapping of equivalents a layout can't type stays on, as in Safari (⌘[ is ⌘Ö on German).
 
 use crate::menu::{self, Entry};
 use reader_i18n::{Msg, msg, t};

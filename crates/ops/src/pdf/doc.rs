@@ -53,7 +53,7 @@ pub struct EditDoc {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum SaveMode {
-    /// Incremental when allowed and worthwhile, else a rewrite (see `docs/decisions.md`).
+    /// Incremental when allowed and worthwhile, else a rewrite.
     #[default]
     Auto,
     /// Append an update; refused where the policy forbids it.
@@ -105,7 +105,9 @@ pub struct SaveReport {
 }
 
 /// Compact (rewrite) instead of appending when earlier updates left this share of the file dead,
-/// or this many update sections.
+/// or this many update sections. A quarter caps the waste where one rewrite costs less than
+/// carrying the dead bytes in every copy and every open; ten sections cap the chain a reader
+/// walks on open.
 pub const COMPACT_DEAD_SHARE: f64 = 0.25;
 pub const COMPACT_SECTIONS: usize = 10;
 
@@ -706,7 +708,7 @@ impl EditDoc {
         // The page list changed: a save-time overlay holds the new catalog and page tree.
         // A new page list, or a damaged page tree: a save-time overlay with a fresh catalog and tree.
         // A catalog the edits made (images to PDF, a print job) is written as it is: such an edit
-        // builds its own page tree, since page reassembly is skipped (docs/decisions.md, Printing).
+        // builds its own page tree, since page reassembly is skipped.
         let plan = if self.st.root.is_none() && (self.st.pages.is_some() || self.sources.len() > 1 || !self.page_tree_sound()) { Some(crate::edit::assemble::plan(self)?) } else { None };
         if let Some(p) = &plan {
             report.warnings = p.warnings.clone();

@@ -67,7 +67,8 @@ pub fn generating(s: &App) -> bool {
 }
 
 /// The outline as entries, row for row as the sidebar lists it. An edit writes the tree, so it
-/// takes the sidebar's folding as each entry's open state (`docs/decisions.md`).
+/// takes the sidebar's folding as each entry's open state; until then the file's own `/Count`
+/// signs stay as they were (folding alone is a view state, never written).
 fn entries(s: &mut App) -> Option<Vec<Entry>> {
     let open = s.tab()?.ov.open.clone();
     let rows = s.tab()?.outline.len();

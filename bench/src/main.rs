@@ -1,5 +1,5 @@
 //! In-process timings of reader-core, one JSON object on stdout per run. `bench/run.py` starts
-//! a fresh process for every repetition and does the statistics; see docs/benchmarks.md.
+//! a fresh process for every repetition and does the statistics.
 //!
 //!   reader-bench open FILE                       open, page sizes, first page preview and 2x
 //!   reader-bench render FILE PAGE SCALE          whole page (scale <= 2) or a centre tile (> 2)

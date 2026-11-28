@@ -1,4 +1,4 @@
-# Español: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# Español: the interface translated from en.ftl (crates/i18n).
 
 language-name = Español
 open = Abrir…

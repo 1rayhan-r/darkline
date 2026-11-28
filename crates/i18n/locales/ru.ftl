@@ -1,4 +1,4 @@
-# Русский: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# Русский: the interface translated from en.ftl (crates/i18n).
 
 language-name = Русский
 open = Открыть…

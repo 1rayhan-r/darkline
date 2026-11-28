@@ -1,4 +1,4 @@
-# 日本語: the interface translated from en.ftl (crates/i18n, docs/decisions.md "Languages").
+# 日本語: the interface translated from en.ftl (crates/i18n).
 
 language-name = 日本語
 open = 開く…

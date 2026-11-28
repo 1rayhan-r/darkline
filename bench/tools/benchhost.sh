@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run bench/run.py on the dedicated bench machine (macbook-m4): no Xcode, so a standalone Python
-# and Node from ~/bench (see docs/benchmarks.md, "Reference machine"), the build's commit from the
+# and Node from ~/bench, the build's commit from the
 # packed COMMIT files, and PDFium where the engine harness was built to find it.
 #   ~/bench.noindex/reader/bench/tools/benchhost.sh --suite readers ...
 set -eu

@@ -1,12 +1,58 @@
-diff -ru a/shader/fine.wgsl b/shader/fine.wgsl
---- a/shader/fine.wgsl	2026-11-27 11:51:27
-+++ b/shader/fine.wgsl	2026-11-27 11:51:27
+diff -ruN a/Cargo.toml.orig b/Cargo.toml.orig
+--- a/Cargo.toml.orig	2026-11-28 17:59:58
++++ b/Cargo.toml.orig	1970-01-01 01:00:00
+@@ -1,42 +0,0 @@
+-[package]
+-name = "vello_shaders"
+-version.workspace = true # We mimic Vello's version
+-description = "Vello infrastructure to preprocess and cross-compile shaders at compile time."
+-categories = ["rendering", "graphics"]
+-keywords = ["2d", "vector-graphics"]
+-edition.workspace = true
+-rust-version.workspace = true
+-license.workspace = true
+-repository.workspace = true
+-
+-[package.metadata.docs.rs]
+-all-features = true
+-# There are no platform specific docs.
+-default-target = "x86_64-unknown-linux-gnu"
+-targets = []
+-
+-[features]
+-default = ["wgsl", "cpu"]
+-compile = ["dep:naga", "dep:thiserror", "dep:log"]
+-
+-# Target shading language variants of the vello shaders to link into the library.
+-wgsl = []
+-msl = ["naga?/msl-out"]
+-
+-# Enable the CPU versions of the shaders
+-cpu = ["dep:bytemuck", "dep:vello_encoding"]
+-
+-[lints]
+-workspace = true
+-
+-[dependencies]
+-bytemuck = { workspace = true, optional = true }
+-naga = { workspace = true, features = ["wgsl-in"], optional = true }
+-thiserror = { workspace = true, optional = true }
+-vello_encoding = { workspace = true, optional = true }
+-log = { workspace = true, optional = true }
+-
+-[build-dependencies]
+-naga = { workspace = true, features = ["wgsl-in"] }
+-thiserror = { workspace = true }
+-log = { workspace = true }
+diff -ruN a/shader/fine.wgsl b/shader/fine.wgsl
+--- a/shader/fine.wgsl
++++ b/shader/fine.wgsl
 @@ -151,7 +151,9 @@
          fill_path_ms_evenodd(fill, local_id, result);
          return;
      }
 -    let n_segs = fill.size_and_rule >> 1u;
-+    // Patch (vendor/README.md): never read past the segments buffer, whatever the count says.
++    // Our patch: never read past the segments buffer, whatever the count says.
 +    let seg_room = arrayLength(&segments) - min(fill.seg_data, arrayLength(&segments));
 +    let n_segs = min(fill.size_and_rule >> 1u, seg_room);
      let th_ix = local_id.y * (TILE_WIDTH / PIXELS_PER_THREAD) + local_id.x;
@@ -16,7 +62,7 @@ diff -ru a/shader/fine.wgsl b/shader/fine.wgsl
  
  #endif
  
-+// Most commands one tile's list may run (patch, vendor/README.md).
++// Most commands one tile's list may run (our patch).
 +const MAX_FINE_STEPS = 65536u;
 +
  // The X size should be 16 / PIXELS_PER_THREAD
@@ -27,7 +73,7 @@ diff -ru a/shader/fine.wgsl b/shader/fine.wgsl
      cmd_ix += 1u;
      // main interpretation loop
 -    while true {
-+    // Patch (vendor/README.md): bounded, and only within the command list, so a list left
++    // Our patch: bounded, and only within the command list, so a list left
 +    // inconsistent by a stage that ran out of room can't keep the GPU busy.
 +    var steps = 0u;
 +    let ptcl_len = arrayLength(&ptcl);

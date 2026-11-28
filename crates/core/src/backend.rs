@@ -7,7 +7,7 @@
 //! - [`Rasterizer`] turns a page region into pixels. Today that is a CPU rasteriser writing
 //!   an RGBA buffer. A GPU rasteriser (drawing into a wgpu texture or render pass) lives in its
 //!   own crate that depends on `wgpu`, takes the same document, and is handed to the app
-//!   instead; the core never names a GPU type. See `docs/decisions.md`.
+//!   instead; the core never names a GPU type.
 
 use crate::error::Result;
 use crate::geom::{Quad, Size};
