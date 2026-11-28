@@ -268,12 +268,16 @@ them is a zoom, not a mode switch.
     `/ViewerPreferences /Direction /R2L`), until the reader chooses.
   - **4, 8, 16 — grid:** that many columns of pages scaled to the frame's width, page number under
     each page in `ty.small`, the current page ringed 2 pt in `border_focus` (the thumbnails'
-    look). Right to Left applies here too; the cover option doesn't.
+    look). Both options apply here too: Right to Left mirrors the rows, and Cover Page Alone puts
+    page 1 in the first row's second cell, an empty one before it, so 2–3, 4–5 line up as spreads
+    across the grid.
   - No continuous slider: five steps are easier to hit, name and come back to than a value.
 - **Where it lives.**
   - **Toolbar:** one button left of the zoom, its icon drawn from the current count (one, two, four
     small pages). It opens a popover with a `SegmentedControl` (1 · 2 · 4 · 8 · 16) and, under it,
-    the two spread options as checkboxes (greyed outside 2). Tooltip: Page Layout.
+    the two options as checkboxes, greyed only at 1 per row, where they have no effect, with why
+    in their tooltips. A press on an option or its label never closes the popover. Tooltip:
+    Page Layout.
   - **View menu:** Single Page ⌃⌘1, Two Pages ⌃⌘2, Page Grid ⌃⌘3 (Ctrl+Shift+1–3 off macOS,
     where Ctrl+Alt+2 and 3 are the sidebar's), then Cover Page Alone and Right to Left as checked
     items. The macOS menu bar can't check items yet (rune-kit wish above), so they read as toggles.

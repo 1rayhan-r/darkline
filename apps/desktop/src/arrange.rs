@@ -234,16 +234,29 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     // The options as they stand: the layout's, or outside it the reader's choice (the file's
     // say is read only once a layout needs it).
     let h = tab.hints.unwrap_or((false, false));
-    let cover = if a.per_row == 2 { a.cover } else { tab.cover.unwrap_or(h.0) };
-    let r2l = if a.per_row > 1 { a.r2l } else { tab.r2l.unwrap_or(h.1) };
+    let (cover, r2l) = if a.per_row > 1 { (a.cover, a.r2l) } else { (tab.cover.unwrap_or(h.0), tab.r2l.unwrap_or(h.1)) };
+    // Both work in a spread and in the grid; one page per row has no pairs and no row to read.
+    let single = a.per_row == 1;
     let pick = SegmentedControl::new(&LABELS, Some(at)).width(Some(220.0)).label("Pages per row").on_pick(|s: &mut App, i, _tx: &mut Tx| set(s, Arrange::COUNTS[i]));
     let body = col()
         .gap(8.0)
         .child(text("Pages per row").font(k.ty.small).color(k.c.text_muted))
         .child(pick.build(k))
         .child(el().h(2.0))
-        // The cover only means something for a spread; Right to Left for any row of two or more.
-        .child(Checkbox::new(cover).label("Cover Page Alone").disabled(a.per_row != 2).on_toggle(toggle_cover).build(k).key("layout-cover"))
-        .child(Checkbox::new(r2l).label("Right to Left").disabled(a.per_row == 1).on_toggle(toggle_r2l).build(k).key("layout-r2l"));
+        .child(option(k, Checkbox::new(cover).label("Cover Page Alone"), toggle_cover, single.then_some("Choose 2 or more pages per row: one per row has no pairs to set the cover apart from"), "layout-cover"))
+        .child(option(k, Checkbox::new(r2l).label("Right to Left"), toggle_r2l, single.then_some("Choose 2 or more pages per row: one per row has no row to read across"), "layout-r2l"))
+        // A press no control takes (a greyed option, a heading) stays in the popover: the scrim
+        // under it would close it. Still a group, not a button.
+        .on_press(|_: &mut App| {})
+        .role("group");
     let _ = popover(s, k).padding(12.0).child(row().child(body)).build(k, layer);
+}
+
+/// One of the popover's options; where it has no effect, greyed (at the kit's 50%: its
+/// checkbox alone looks no different) with why in its tooltip.
+fn option(k: &Kit, checkbox: Checkbox, toggle: fn(&mut App), why: Option<&str>, key: &str) -> El {
+    match why {
+        None => checkbox.on_toggle(toggle).build(k).key(key),
+        Some(why) => row().child(checkbox.disabled(true).build(k)).layer_opacity(0.5).help(why).key(key),
+    }
 }

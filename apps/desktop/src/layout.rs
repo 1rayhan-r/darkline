@@ -12,7 +12,8 @@ pub const MAX_ZOOM: f32 = 16.0;
 pub const LABEL: f32 = 18.0;
 
 /// How the pages are set out: pages per row (1, a column; 2, a spread; 4 to 16, a grid), page 1
-/// alone on the right of the first spread (`cover`), and rows read right to left (`r2l`).
+/// in the first row's second cell, as a book's cover (`cover`), and rows read right to left
+/// (`r2l`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Arrange {
     pub per_row: u8,
@@ -79,9 +80,11 @@ impl Layout {
         // grid draws them one device pixel per pixel, so nothing is resampled.
         let zoom = reader_core::TileKey::quantize(zoom * scale) as f32 / 256.0 / scale;
         let label = if a.grid() { LABEL } else { 0.0 };
-        let cover = a.cover && n == 2;
-        // The rows as page ranges: page 1 alone first for a cover, then `n` at a time.
-        let first = if cover { 1.min(sizes.len()) } else { 0 };
+        // A cover leaves the first cell empty, so with an even count per row each pair of cells
+        // holds a spread (2-3, 4-5, ...), in a grid as in a spread.
+        let cover = a.cover && n.is_multiple_of(2);
+        // The rows as page ranges: one short first for a cover, then `n` at a time.
+        let first = if cover { (n - 1).min(sizes.len()) } else { 0 };
         let rows = (first > 0).then_some(0..first).into_iter().chain((first..sizes.len()).step_by(n).map(|s| s..(s + n).min(sizes.len())));
         let row_h = |r: &Range<usize>| sizes[r.clone()].iter().map(|s| s.h).fold(0.0, f32::max) * zoom + label;
         let (cell, count) = (max_w * zoom, rows.clone().count());
@@ -234,8 +237,8 @@ mod tests {
     #[test]
     fn a_grid_fills_the_width_and_finds_pages_across_its_rows() {
         let sizes = Arc::new(vec![Size::new(600.0, 800.0); 10]);
-        let l = Layout::arranged(sizes, 3.0, [1000.0, 700.0], 2.0, Arrange { per_row: 4, cover: true, r2l: false });
-        // Its own zoom (four columns and five gaps fill 1000), no cover, no sideways scrolling.
+        let l = Layout::arranged(sizes, 3.0, [1000.0, 700.0], 2.0, Arrange { per_row: 4, cover: false, r2l: false });
+        // Its own zoom (four columns and five gaps fill 1000), no sideways scrolling.
         assert!((l.zoom - (1000.0 - 60.0) / 2400.0).abs() < 0.005, "{}", l.zoom);
         assert_eq!(l.width, 1000.0);
         assert_eq!((l.row_of(0), l.row_of(5), l.row_of(9)), (0..4, 4..8, 8..10));
@@ -248,5 +251,11 @@ mod tests {
         // Right to left mirrors the columns.
         let r = Layout::arranged(l.sizes.clone(), 1.0, [1000.0, 700.0], 2.0, Arrange { per_row: 4, cover: false, r2l: true });
         assert_eq!((r.lefts[0], r.lefts[3]), (l.lefts[3], l.lefts[0]));
+        // A cover: page 1 in the second cell, then 2-3, 4-5 as spreads across the rows.
+        let c = Layout::arranged(l.sizes.clone(), 1.0, [1000.0, 700.0], 2.0, Arrange { per_row: 4, cover: true, r2l: false });
+        assert_eq!((c.row_of(0), c.row_of(3), c.row_of(9)), (0..3, 3..7, 7..10));
+        assert_eq!((c.lefts[0], c.lefts[1], c.lefts[3], c.lefts[4]), (l.lefts[1], l.lefts[2], l.lefts[0], l.lefts[1]));
+        let c = Layout::arranged(l.sizes.clone(), 1.0, [1000.0, 700.0], 2.0, Arrange { per_row: 4, cover: true, r2l: true });
+        assert_eq!(c.lefts[0], l.lefts[2]);
     }
 }
