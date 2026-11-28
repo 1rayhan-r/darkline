@@ -66,7 +66,7 @@ enum Paper {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-enum Colour {
+enum Tone {
     #[default]
     Auto,
     Colour,
@@ -79,7 +79,7 @@ enum Colour {
 #[serde(default)]
 struct Remembered {
     duplex: bool,
-    colour: Colour,
+    colour: Tone,
     dpi: u32,
     paper: Paper,
     straighten: bool,
@@ -91,7 +91,7 @@ struct Remembered {
 
 impl Default for Remembered {
     fn default() -> Self {
-        Self { duplex: true, colour: Colour::Auto, dpi: 300, paper: Paper::Auto, straighten: true, upright: true, blank: true, text: true, keep: false }
+        Self { duplex: true, colour: Tone::Auto, dpi: 300, paper: Paper::Auto, straighten: true, upright: true, blank: true, text: true, keep: false }
     }
 }
 
@@ -147,6 +147,10 @@ struct Run {
     sides: u32,
 }
 
+/// After a back-sides run: the fronts, each back with its front's index, and whether the backs
+/// came last sheet first.
+type Backs = (Vec<u64>, Vec<(usize, u64)>, bool);
+
 #[derive(Default)]
 pub struct Scan {
     pub open: bool,
@@ -185,7 +189,7 @@ pub struct Scan {
     /// After a one-sided feeder run: its fronts, for Scan Back Sides.
     offer_backs: Option<Vec<u64>>,
     /// After a backs run: the fronts and backs paired (front index, back key), and the order.
-    backs: Option<(Vec<u64>, Vec<(usize, u64)>, bool)>,
+    backs: Option<Backs>,
     /// The next page scanned replaces this one (by key).
     rescan: Option<(u64, u64)>,
     blanks: Vec<Blank>,
@@ -352,7 +356,7 @@ fn start(s: &mut App, backs: Option<Vec<u64>>) {
         Paper::Legal => Some(Size { w: 612.0, h: 1008.0 }),
     };
     let colour = match set.colour {
-        Colour::Grey | Colour::BlackAndWhite => ColourMode::Grey,
+        Tone::Grey | Tone::BlackAndWhite => ColourMode::Grey,
         _ => ColourMode::Colour,
     };
     let settings = Settings { source: src, duplex, colour, dpi, size };
@@ -362,10 +366,10 @@ fn start(s: &mut App, backs: Option<Vec<u64>>) {
         upright: set.upright,
         detect_blank: set.blank,
         colour: match set.colour {
-            Colour::Auto => ColourChoice::Auto,
-            Colour::Colour => ColourChoice::Colour,
-            Colour::Grey => ColourChoice::Grey,
-            Colour::BlackAndWhite => ColourChoice::BlackAndWhite,
+            Tone::Auto => ColourChoice::Auto,
+            Tone::Colour => ColourChoice::Colour,
+            Tone::Grey => ColourChoice::Grey,
+            Tone::BlackAndWhite => ColourChoice::BlackAndWhite,
         },
         keep_device_images: set.keep,
     };
@@ -737,18 +741,18 @@ fn flip_backs(s: &mut App) {
         if back_keys.contains(key) {
             continue;
         }
-        out.push(picks[j].clone());
+        out.push(picks[j]);
         if let Some(b) = new_back.get(key)
             && let Some(bj) = ks.iter().position(|k| k == b)
         {
-            out.push(picks[bj].clone());
+            out.push(picks[bj]);
             moved.push(*b);
         }
     }
     // Backs whose front is gone stay at the end.
     for (j, key) in ks.iter().enumerate() {
         if back_keys.contains(key) && !moved.contains(key) {
-            out.push(picks[j].clone());
+            out.push(picks[j]);
         }
     }
     if crate::edit::apply_to(s, i, Op::SetPages { picks: out, options: Default::default() }).is_ok() {
@@ -808,7 +812,7 @@ pub fn rescan(s: &mut App, p: usize, tx: &mut Tx) {
 
 /// Interleave (fronts, then backs: the first half then the second), or Deinterleave, the
 /// selected pages in their places; one step.
-pub fn interleave(s: &mut App, how: Interleave) {
+pub fn interleave(s: &mut App, how: Order) {
     let Some(tab) = s.tab() else { return };
     let sel: Vec<usize> = tab.edit.selected.iter().copied().collect();
     if sel.len() < 2 || crate::edit::editor(s).is_none() {
@@ -819,35 +823,35 @@ pub fn interleave(s: &mut App, how: Interleave) {
     let chosen: Vec<Pick> = sel.iter().filter_map(|&p| picks.get(p).cloned()).collect();
     let order: Vec<usize> = arrange(chosen.len(), how);
     for (slot, &from) in sel.iter().zip(&order) {
-        picks[*slot] = chosen[from].clone();
+        picks[*slot] = chosen[from];
     }
     let select: BTreeSet<usize> = sel.iter().copied().collect();
     crate::edit::set_pages(s, picks, select);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Interleave {
+pub enum Order {
     Interleave,
     BacksReversed,
     Deinterleave,
 }
 
 /// Where each of `n` pages comes from, in the new order.
-fn arrange(n: usize, how: Interleave) -> Vec<usize> {
+fn arrange(n: usize, how: Order) -> Vec<usize> {
     let h = n.div_ceil(2);
     match how {
-        Interleave::Interleave | Interleave::BacksReversed => {
+        Order::Interleave | Order::BacksReversed => {
             let mut out = Vec::with_capacity(n);
             for k in 0..h {
                 out.push(k);
-                let b = if how == Interleave::BacksReversed { n.checked_sub(k + 1).filter(|b| *b >= h) } else { Some(h + k).filter(|b| *b < n) };
+                let b = if how == Order::BacksReversed { n.checked_sub(k + 1).filter(|b| *b >= h) } else { Some(h + k).filter(|b| *b < n) };
                 if let Some(b) = b {
                     out.push(b);
                 }
             }
             out
         }
-        Interleave::Deinterleave => (0..n).step_by(2).chain((1..n).step_by(2)).collect(),
+        Order::Deinterleave => (0..n).step_by(2).chain((1..n).step_by(2)).collect(),
     }
 }
 
@@ -1027,10 +1031,8 @@ fn message(s: &mut App, m: Msg) {
             }
             if s.scan.device.is_none() {
                 pick(s, d);
-            } else if s.scan.device.as_ref().is_some_and(|x| x.id == d.id) {
-                if let Some(x) = &mut s.scan.device {
-                    x.name = d.name;
-                }
+            } else if let Some(x) = s.scan.device.as_mut().filter(|x| x.id == d.id) {
+                x.name = d.name;
             }
         }
         Msg::Opened(id, r) => {
@@ -1387,10 +1389,10 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         let line = |label: &str, control: El| row().w_full().center_y().justify_between().gap(12.0).child(text(label.to_string()).font(k.ty.ui).color(c.text_base)).child(control);
         let colours = [t::scan_colour_auto(), t::scan_colour_colour(), t::scan_colour_grey(), t::scan_colour_bw()];
         let colour_at = match set.colour {
-            Colour::Auto => 0,
-            Colour::Colour => 1,
-            Colour::Grey => 2,
-            Colour::BlackAndWhite => 3,
+            Tone::Auto => 0,
+            Tone::Colour => 1,
+            Tone::Grey => 2,
+            Tone::BlackAndWhite => 3,
         };
         let papers = [t::scan_paper_auto(), t::scan_paper_a4(), t::scan_paper_letter(), t::scan_paper_legal()];
         let paper_at = match set.paper {
@@ -1416,7 +1418,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .w(280.0)
             .gap(10.0)
             .child(line(t::scan_colour(), SegmentedControl::new(&colours, Some(colour_at)).fit().label(t::scan_colour()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
-                s.scan.set.colour = [Colour::Auto, Colour::Colour, Colour::Grey, Colour::BlackAndWhite][i.min(3)];
+                s.scan.set.colour = [Tone::Auto, Tone::Colour, Tone::Grey, Tone::BlackAndWhite][i.min(3)];
                 save_settings(s);
             }).build(k).key("scan-colour")))
             .child(text(t::scan_resolution()).font(k.ty.small).color(c.text_muted))
@@ -1552,7 +1554,7 @@ mod tests {
         }
         /// The row opened to insert, its scanner connected.
         fn open(&mut self) {
-            self.rt.update(|s, tx| insert(s, tx));
+            self.rt.update(insert);
             self.until("the scanner", |s| s.scan.connected && s.scan.caps.is_some());
         }
         fn scan(&mut self) {
@@ -1711,7 +1713,7 @@ mod tests {
     #[test]
     fn new_from_scanner_makes_an_untitled_document() {
         let mut b = bench(feeder(2, true));
-        b.rt.update(|s, tx| new_document(s, tx));
+        b.rt.update(new_document);
         b.until("the scanner", |s| s.scan.connected);
         b.rt.update(|s, _| s.scan.source = Source::Feeder);
         let before = b.rt.state.tabs.len();
@@ -1723,11 +1725,95 @@ mod tests {
         assert!(tab.title.starts_with("Scan "), "{}", tab.title);
     }
 
+    /// A scanned page, as the fake scanner makes and the pipeline processes it.
+    fn a_page() -> ScanPage {
+        let be = fake::Backend::new(vec![fake::Scanner::new("x", feeder(1, false))]);
+        let mut found = Vec::new();
+        let _ = reader_scan::Backend::discover(&be, Duration::from_millis(1), &reader_scan::Cancel::new(), &mut |i| found.push(i));
+        let mut dev = reader_scan::Backend::open(&be, &found[0].id).unwrap();
+        let mut pages = Vec::new();
+        let _ = dev.scan(&Settings { source: Source::Feeder, ..Settings::default() }, &reader_scan::Cancel::new(), &mut |e| {
+            if let reader_scan::Event::Page(p) = e {
+                pages.push(p);
+            }
+        });
+        reader_scan::process::process(&pages[0], &Options::default()).unwrap().scan_page()
+    }
+
+    #[test]
+    fn the_glass_scans_a_page_at_a_time_and_return_scans_the_next() {
+        let mut b = bench(feeder(0, true));
+        b.open();
+        b.rt.update(|s, _| s.scan.source = Source::Flatbed);
+        b.scan();
+        assert_eq!(b.pages(), 16);
+        assert!(b.rt.state.scan.next_page, "Scan Next Page");
+        b.rt.update(|s, _| {
+            assert!(on_key(s, &rune::KeyEvent::from(rune::Key::Enter)), "Return scans the next page");
+        });
+        b.until("the next page", |s| s.scan.run.is_none() && s.scan.acks.is_empty());
+        assert_eq!(b.pages(), 17);
+        let ks = b.keys();
+        let scanned = b.rt.state.scan.scanned.values().next().cloned().unwrap();
+        assert_eq!(scanned, ks[1..3].to_vec(), "one after the other");
+    }
+
+    #[test]
+    fn restore_puts_a_blank_page_back_where_it_was() {
+        // Blanks are left out of a run, so there is one: a page scanned, and a blank after page 5.
+        let mut b = bench(feeder(1, false));
+        b.open();
+        b.rt.update(|s, _| s.scan.source = Source::Feeder);
+        b.scan();
+        let ks = b.keys();
+        assert_eq!(ks.len(), 16);
+        let id = b.rt.state.tab().unwrap().id;
+        let page = a_page();
+        let anchor = ks[4];
+        b.rt.update(move |s, _| s.scan.blanks.push(Blank { page: page.clone(), tab: id, after: Some(anchor) }));
+        b.rt.update(|s, _| restore_blanks(s));
+        b.until("the blank page", |s| s.scan.acks.is_empty());
+        let after = b.keys();
+        assert_eq!(after.len(), 17);
+        assert_eq!(after[..5], ks[..5], "the pages before it as they were");
+        assert_eq!(after[6..], ks[5..], "and the pages after it");
+        assert!(b.rt.state.scan.blanks.is_empty());
+        b.rt.update(|s, _| crate::edit::undo(s));
+        assert_eq!(b.pages(), 16, "one step");
+    }
+
+    #[test]
+    fn a_save_waits_for_the_text_then_happens_by_itself() {
+        let mut b = bench(feeder(1, false));
+        b.open();
+        b.rt.update(|s, _| {
+            s.scan.source = Source::Feeder;
+            s.scan.set.text = false;
+        });
+        b.scan();
+        assert_eq!(b.pages(), 16);
+        let (id, key) = b.rt.state.scan.newest.unwrap();
+        b.rt.update(move |s, _| {
+            s.scan.reading.insert((id, key));
+            let i = s.active;
+            assert!(!crate::edit::save(s, i, None), "put off");
+            assert!(s.scan.save_after.is_some());
+            assert!(pill(s).is_some(), "the pill says why");
+        });
+        assert!(b.rt.state.tab().unwrap().edit.dirty(), "not saved yet");
+        b.rt.update(move |s, _| {
+            s.scan.reading.remove(&(id, key));
+        });
+        b.until("the save", |s| s.scan.save_after.is_none() && s.tab().is_some_and(|t| !t.edit.dirty()));
+        let path = b.rt.state.tab().unwrap().path.clone();
+        assert_eq!(reader_core::Document::open(&path).unwrap().page_count(), 16, "saved with the scanned page");
+    }
+
     #[test]
     fn interleaving_orders() {
-        assert_eq!(arrange(6, Interleave::Interleave), vec![0, 3, 1, 4, 2, 5]);
-        assert_eq!(arrange(6, Interleave::BacksReversed), vec![0, 5, 1, 4, 2, 3]);
-        assert_eq!(arrange(5, Interleave::Interleave), vec![0, 3, 1, 4, 2]);
-        assert_eq!(arrange(6, Interleave::Deinterleave), vec![0, 2, 4, 1, 3, 5]);
+        assert_eq!(arrange(6, Order::Interleave), vec![0, 3, 1, 4, 2, 5]);
+        assert_eq!(arrange(6, Order::BacksReversed), vec![0, 5, 1, 4, 2, 3]);
+        assert_eq!(arrange(5, Order::Interleave), vec![0, 3, 1, 4, 2]);
+        assert_eq!(arrange(6, Order::Deinterleave), vec![0, 2, 4, 1, 3, 5]);
     }
 }
