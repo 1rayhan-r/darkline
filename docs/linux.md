@@ -7,7 +7,7 @@ an AMD iGPU, Rust 1.99.1. Numbers are in `docs/perf.md` ("Linux"), Rune-side iss
 ## Build and packages
 
 - **Build:** `libxkbcommon-dev` is the only build dependency (see the README for a way without
-  root). The binaries link only libc; Rune loads Wayland, X11, xkbcommon, Vulkan and fontconfig at
+  root). Our Linux box has no sudo: its `~/.cargo/config.toml` sets `LIBRARY_PATH` (`[env]`) to that no-root `libxkbcommon.so`. The binaries link only libc; Rune loads Wayland, X11, xkbcommon, Vulkan and fontconfig at
   run time.
 - **Run time:** a Vulkan driver (`libvulkan1` with Mesa or NVIDIA), `libwayland-client0`,
   `libxkbcommon0`, fontconfig, `xdg-desktop-portal` for the file dialog, and on X11
