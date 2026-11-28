@@ -2,7 +2,7 @@
 //! (corpus/bench/gen; English in two columns, Japanese, Chinese, Korean, Arabic, Hebrew).
 //! Score: 1 - normalised Levenshtein distance, the benchmark's metric. PDFium's text API is
 //! the bar (>= 0.995 except Arabic at 0.909, per docs/engine-benchmark.md on engine-bench).
-//!   cargo test --release -p reader-core --test text_accuracy -- --nocapture
+//!   cargo test --release -p reader-core --test it text_accuracy -- --nocapture
 
 use reader_core::Document;
 use unicode_normalization::UnicodeNormalization;

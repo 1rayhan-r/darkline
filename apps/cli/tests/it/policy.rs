@@ -1,9 +1,8 @@
 //! The save policy (docs/decisions.md): incremental updates where they are safe, rewrites where
 //! data is removed (and the removed bytes really are gone), signatures kept, compaction.
 
-mod common;
 
-use common::*;
+use crate::common::*;
 use std::path::Path;
 
 fn s(p: &Path) -> &str {

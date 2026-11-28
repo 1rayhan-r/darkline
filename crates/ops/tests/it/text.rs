@@ -71,7 +71,7 @@ fn a_typo_fixed_in_a_standard_font() {
 }
 
 fn corpus(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(std::path::Path::new(&std::env::var("READER_CORPUS").ok()?).join(name)).ok()
+    std::fs::read(crate::common::corpus_dir().join(name)).ok()
 }
 
 /// Pixels of page 0 at scale 2 inside a page-space box.

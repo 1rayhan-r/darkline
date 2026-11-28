@@ -265,11 +265,10 @@ fn resizing_never_touches_the_content_streams() {
 #[test]
 fn pdfium_agrees() {
     use pdfium_render::prelude::*;
-    let Some(lib) = std::env::var_os("READER_PDFIUM_LIB") else {
+    let Some(pdfium) = crate::common::pdfium() else {
         eprintln!("READER_PDFIUM_LIB not set: skipping the PDFium check");
         return;
     };
-    let pdfium = Pdfium::new(Pdfium::bind_to_library(lib).expect("load PDFium"));
     let mut d = open(&pages());
     d.apply(Op::Crop { boxes: vec![(0, [40.0, 60.0, 240.0, 330.0])] }).unwrap();
     d.apply(Op::Resize { pages: vec![1], size: [595.28, 841.89], fit: Fit::Scale }).unwrap();

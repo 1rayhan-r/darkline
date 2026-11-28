@@ -1,9 +1,8 @@
 //! End-to-end tests of every command against a fixture built in code (and the corpus, when
 //! `corpus/` is there). Goldens live in tests/golden (UPDATE_GOLDEN=1 rewrites them).
 
-mod common;
 
-use common::*;
+use crate::common::*;
 use std::path::Path;
 
 fn s(p: &Path) -> &str {
@@ -397,7 +396,15 @@ fn agent_surface() {
     let all = json(&["schema", "--all"]);
     assert!(all["reader.info/1"].is_object() && all["reader.error/1"].is_object());
     // Batch: in order, ids kept, a bad job doesn't stop the rest.
-    let jobs = format!("{{\"id\":\"a\",\"args\":[\"info\",\"{f}\",\"--no-analysis\"]}}\n[\"text\",\"{f}\",\"-p\",\"9\"]\n{{\"id\":7,\"command\":\"search\",\"args\":[\"{f}\",\"page\"]}}\n");
+    // Written with serde_json, which escapes the path (a Windows path's backslashes aren't JSON).
+    let jobs = [
+        serde_json::json!({"id": "a", "args": ["info", f, "--no-analysis"]}),
+        serde_json::json!(["text", f, "-p", "9"]),
+        serde_json::json!({"id": 7, "command": "search", "args": [f, "page"]}),
+    ]
+    .iter()
+    .map(|j| j.to_string() + "\n")
+    .collect::<String>();
     let o = run_stdin(&["batch"], jobs.as_bytes());
     let lines: Vec<serde_json::Value> = String::from_utf8(o.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines.len(), 3);

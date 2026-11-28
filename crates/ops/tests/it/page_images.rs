@@ -14,8 +14,7 @@ use reader_ops::pdf::{Data, Dict, Obj, StreamObj};
 use std::sync::Arc;
 
 fn corpus(name: &str) -> Option<Vec<u8>> {
-    let dir = std::env::var("READER_CORPUS").ok()?;
-    std::fs::read(std::path::Path::new(&dir).join(name)).ok()
+    std::fs::read(crate::common::corpus_dir().join(name)).ok()
 }
 
 fn open(b: &[u8]) -> EditDoc {
@@ -43,9 +42,7 @@ fn render(b: &[u8], page: usize, scale: f64) -> Shot {
 /// PDFium's render at the same size, when READER_PDFIUM_LIB points at it.
 fn pdfium(b: &[u8], page: usize, w: usize, h: usize) -> Option<Shot> {
     use pdfium_render::prelude::*;
-    // Bound once for the process.
-    static PDFIUM: std::sync::OnceLock<Option<Pdfium>> = std::sync::OnceLock::new();
-    let pdfium = PDFIUM.get_or_init(|| std::env::var("READER_PDFIUM_LIB").ok().map(|lib| Pdfium::new(Pdfium::bind_to_library(lib).expect("load PDFium")))).as_ref()?;
+    let pdfium = crate::common::pdfium()?;
     let doc = pdfium.load_pdf_from_byte_slice(b, None).unwrap();
     let p = doc.pages().get(page as i32).unwrap();
     let bm = p.render_with_config(&PdfRenderConfig::new().set_target_size(w as i32, h as i32)).unwrap();
@@ -265,8 +262,8 @@ fn images_in_clips_and_one_of_four_uses() {
     assert!(list[0].fixed.is_none(), "{:?}", list[0].fixed);
     let (room, r) = (list[0].room, list[0].rect);
     assert!(room != [0.0, 0.0, 595.2, 841.98] && room[2] - room[0] > r[2] - r[0] + 100.0, "{room:?}");
-    let after = moved_alone(None, &mut d, page, 0, 100.0, 0.0, 1.0);
-    qpdf_check(&after, "clips");
+    // qpdf checks the whole 22 MB file: once, below, on the save holding both edits.
+    moved_alone(None, &mut d, page, 0, 100.0, 0.0, 1.0);
     let r = images(&d, page)[0].rect;
     let out = [room[2] - 10.0, r[1], room[2] - 10.0 + (r[2] - r[0]), r[3]];
     assert!(d.apply(Op::MovePageImage { page, index: 0, rect: out }).is_err(), "moved out of its room {room:?}");
