@@ -353,24 +353,34 @@ impl EditDoc {
     }
 
     /// The pages, in order: source page objects (a duplicated page appears twice).
+    /// The document's own pages: source 0's, or those a document made from scratch (no source
+    /// file: images, a scan) put in its page tree.
+    fn own_pages(&self) -> &[Ref] {
+        match (&self.st.base_pages, self.sources.first()) {
+            (Some(p), _) => p,
+            (None, Some(s)) => s.page_refs(),
+            (None, None) => &[],
+        }
+    }
+
     pub fn pages(&self) -> Vec<Ref> {
         match &self.st.pages {
             Some(picks) => picks.iter().map(|p| self.source_pages(p.source)[p.page]).collect(),
-            None => if self.sources.is_empty() { Vec::new() } else { self.source_pages(0).to_vec() },
+            None => self.own_pages().to_vec(),
         }
     }
 
     pub fn page_count(&self) -> usize {
         match &self.st.pages {
             Some(p) => p.len(),
-            None => if self.sources.is_empty() { 0 } else { self.source_pages(0).len() },
+            None => self.own_pages().len(),
         }
     }
 
     pub fn page(&self, i: usize) -> Result<Ref> {
         let r = match &self.st.pages {
             Some(picks) => picks.get(i).and_then(|p| (p.source < self.sources.len()).then(|| self.source_pages(p.source).get(p.page).copied()).flatten()),
-            None => (!self.sources.is_empty()).then(|| self.source_pages(0).get(i).copied()).flatten(),
+            None => self.own_pages().get(i).copied(),
         };
         r.ok_or_else(|| Error::page(i, self.page_count()))
     }

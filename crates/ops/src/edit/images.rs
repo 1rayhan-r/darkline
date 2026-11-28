@@ -236,10 +236,13 @@ pub fn images_to_pdf(images: &[ImageInput], size: PageSize) -> Result<EditDoc> {
 pub(crate) fn new_document(n: usize, mut make: impl FnMut(&mut EditDoc, usize, crate::pdf::Ref) -> Result<crate::pdf::Ref>) -> Result<EditDoc> {
     let mut doc = EditDoc::blank();
     let pages_id = doc.add(Obj::Null);
-    let mut kids = Vec::new();
+    let mut refs = Vec::new();
     for i in 0..n {
-        kids.push(Obj::Ref(make(&mut doc, i, pages_id)?));
+        refs.push(make(&mut doc, i, pages_id)?);
     }
+    // Its pages, for operations that name them (a scan's text layer) before it's ever saved.
+    doc.st.base_pages = Some(refs.clone());
+    let kids: Vec<Obj> = refs.into_iter().map(Obj::Ref).collect();
     let mut pages = Dict::new();
     pages.set("Type", Obj::name(b"Pages"));
     pages.set("Count", Obj::Int(kids.len() as i64));

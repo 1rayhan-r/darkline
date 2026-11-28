@@ -62,6 +62,22 @@ fn a_run_becomes_a_new_document_with_every_pixel_and_byte_kept() {
 }
 
 #[test]
+fn a_new_document_of_scanned_pages_takes_their_text_layers() {
+    // The pages of a document made from scratch, before it is ever saved, are pages operations
+    // can name (the CLI lays recognised text over a new scan this way).
+    let pages: Vec<_> = run().iter().map(|p| process(p, &exact()).unwrap().scan_page()).collect();
+    let mut d = scans_to_pdf(&pages).unwrap();
+    assert_eq!(d.page_count(), 4);
+    for p in 0..4 {
+        let word = LayerWord { text: format!("Page{}", p + 1), quad: [[100.0, 100.0], [200.0, 100.0], [200.0, 120.0], [100.0, 120.0]] };
+        d.apply(Op::AddTextLayer { page: p, words: vec![word] }).unwrap();
+    }
+    let doc = Document::from_bytes(bytes(&d), None).unwrap();
+    assert_eq!(doc.page_count(), 4);
+    assert!(doc.text_page(3).unwrap().text().contains("Page4"));
+}
+
+#[test]
 fn a_run_goes_into_an_open_document_after_a_page_turned_upright() {
     let first = bytes(&scans_to_pdf(&[process(&run()[0], &exact()).unwrap().scan_page()]).unwrap());
     let mut d = EditDoc::open(Arc::new(reader_ops::edit::Source::open(Arc::new(reader_ops::Bytes::Owned(first)), None, 0).unwrap()));
