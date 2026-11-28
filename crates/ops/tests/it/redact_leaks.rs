@@ -150,7 +150,6 @@ fn page_dict(bytes: &[u8], password: Option<&str>) -> (Source, reader_ops::pdf::
 // ---- 1. Page thumbnails ----
 
 #[test]
-#[ignore = "leaks on main (H-4): the page's /Thumb is written as it was"]
 fn a_redacted_pages_thumbnail_goes() {
     // A 2 x 2 thumbnail: the miniature of the page as it was.
     let bytes = page_doc("", "/Thumb 6 0 R", "", TEXT.as_bytes(), vec![stream("/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8", &[0, 255, 255, 0])], "");

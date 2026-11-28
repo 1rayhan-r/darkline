@@ -497,6 +497,8 @@ pub fn redact(d: &mut EditDoc, areas: &[(usize, Vec<[f64; 4]>)], images: &[Redac
             s.push_str("f Q\n");
             add_content(d, &mut pd, s.as_bytes(), false);
         }
+        // The page's thumbnail is a picture of it as it was.
+        pd.remove(b"Thumb");
         d.set(pid, Obj::Dict(pd));
     }
     // Image pixels (the image is changed wherever it is used).
