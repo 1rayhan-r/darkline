@@ -8,8 +8,9 @@ use reader_ops::Bytes;
 use reader_ops::edit::crop::{self, Fit};
 use reader_ops::edit::{self, EditDoc, Op, PageGeom, SaveOptions};
 use reader_ops::print::{self, PrintOptions, Scale, Sheet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
+use crate::common::Tmp;
 
 fn pdf(objs: &[&str]) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
@@ -63,27 +64,6 @@ fn region(b: &Bitmap, r: [u32; 4]) -> Bitmap {
         data.extend_from_slice(&b.data[i..i + (r[2] * 4) as usize]);
     }
     Bitmap { width: r[2], height: r[3], data, ..b.clone() }
-}
-
-/// A test's own temporary folder, removed when the test ends.
-struct Tmp(PathBuf);
-
-impl Tmp {
-    fn new(test: &str) -> Tmp {
-        let dir = std::env::temp_dir().join(format!("reader-crop-{}-{test}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Tmp(dir)
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for Tmp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 fn qpdf(path: &Path) {
@@ -166,7 +146,7 @@ fn auto_crop_keeps_everything_a_page_draws() {
 #[test]
 fn resizing_scales_to_fit_or_keeps_the_size_centred() {
     let a4 = Sheet::paper("a4").unwrap();
-    let tmp = Tmp::new("fit");
+    let tmp = Tmp::new("crop-fit");
     for fit in [Fit::Scale, Fit::Centre] {
         let mut d = open(&pages());
         d.apply(Op::Resize { pages: vec![1], size: [a4.0, a4.1], fit }).unwrap();
@@ -207,7 +187,7 @@ fn resizing_respects_turned_pages_and_user_unit() {
     let doc = shown(&d);
     let mut sheet = Sheet::new(612.0, 792.0);
     sheet.scale = Scale::Fit;
-    let tmp = Tmp::new("turned");
+    let tmp = Tmp::new("crop-turned");
     let out = tmp.path("turned-layout.pdf");
     print::print_document(&open(&pages()), &PrintOptions { pages: vec![0], markups: true, sheet: Some(sheet), as_image: None }, &out).unwrap();
     let want = render(&Document::open(&out).unwrap(), 0, 1.0);
@@ -216,7 +196,7 @@ fn resizing_respects_turned_pages_and_user_unit() {
 
 #[test]
 fn crops_and_sizes_save_incrementally_and_print_right() {
-    let tmp = Tmp::new("save");
+    let tmp = Tmp::new("crop-save");
     let src = tmp.path("src.pdf");
     std::fs::write(&src, pages()).unwrap();
     let mut d = edit::open(Arc::new(Bytes::open(&src).unwrap()), None, Some(&src)).unwrap();

@@ -5,6 +5,7 @@ use reader_ops::Bytes;
 use reader_ops::edit::{self, EditDoc, Op, SaveOptions, repair};
 use std::path::Path;
 use std::sync::Arc;
+use crate::common::Tmp;
 
 /// Three pages, each with its own text; `startxref` pointing at `xref_at` when given (a broken
 /// cross-reference offset), else at the real table.
@@ -35,21 +36,13 @@ fn three_pages(xref_at: Option<usize>) -> Vec<u8> {
     out
 }
 
-/// An empty directory of the test's own.
-fn scratch(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("reader-repair-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
-
 fn open(path: &Path) -> EditDoc {
     edit::open(Arc::new(Bytes::open(path).unwrap()), None, Some(path)).unwrap()
 }
 
 #[test]
 fn a_sound_file_has_nothing_to_repair() {
-    let dir = scratch("sound");
+    let dir = Tmp::new("repair-sound");
     let f = dir.join("sound.pdf");
     std::fs::write(&f, three_pages(None)).unwrap();
     let doc = open(&f);
@@ -65,7 +58,7 @@ fn a_sound_file_has_nothing_to_repair() {
 
 #[test]
 fn a_damaged_file_is_rewritten_never_appended_to() {
-    let dir = scratch("damaged");
+    let dir = Tmp::new("repair-damaged");
     let f = dir.join("broken.pdf");
     let original = three_pages(Some(7));
     std::fs::write(&f, &original).unwrap();
@@ -87,7 +80,7 @@ fn a_damaged_file_is_rewritten_never_appended_to() {
 
 #[test]
 fn a_repaired_copy_reads_sound_with_the_same_pages() {
-    let dir = scratch("copy");
+    let dir = Tmp::new("repair-copy");
     let f = dir.join("broken.pdf");
     let original = three_pages(Some(7));
     std::fs::write(&f, &original).unwrap();
@@ -105,12 +98,11 @@ fn a_repaired_copy_reads_sound_with_the_same_pages() {
     }
     // Nothing left beside it.
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_tree_whose_counts_lie_is_rebuilt() {
-    let dir = scratch("counts");
+    let dir = Tmp::new("repair-counts");
     let f = dir.join("counts.pdf");
     let data = String::from_utf8(three_pages(None)).unwrap().replace("/Count 3", "/Count 7");
     // Same length (one digit for one), so the offsets hold.
