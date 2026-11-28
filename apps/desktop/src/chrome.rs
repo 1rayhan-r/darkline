@@ -246,7 +246,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                 .build(k)
                 .key("sidebar").preserve_focus_on_press(true),
         );
-        let n = tab.layout.len();
+        let n = tab.view.layout.len();
         if s.goto_open {
             lead = lead.child(
                 field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, k)
@@ -270,7 +270,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
             );
             lead = lead.child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(c.text_muted).ml(6.0));
         } else {
-            let label = format!("{} / {n}", tab.vis.current + 1);
+            let label = format!("{} / {n}", tab.view.vis.current + 1);
             lead = lead.child(
                 Button::new(label.clone())
                     .variant(ButtonVariant::GhostMuted)
@@ -285,7 +285,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         }
         // "Saved 14:32" after a save, until the next edit (recovery.rs).
         lead = lead.children(crate::recovery::receipt(s, k));
-        let pct = t::zoom_percent(format_args!("{:.0}", tab.zoom() * 100.0));
+        let pct = t::zoom_percent(format_args!("{:.0}", tab.view.zoom() * 100.0));
         trail = trail.child(crate::arrange::button(s, k));
         if !narrow {
             trail = trail.child(tool(&ic::MINUS, t::zoom_out_help(), crate::shortcuts::label("zoom-out")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
@@ -331,13 +331,13 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
 /// The zoom's menu: the fits, then a few set zooms, the one in use checked.
 fn zoom_menu(s: &App, tx: &mut Tx) {
     let Some(tab) = s.tab() else { return };
-    let z = (tab.zoom() * 100.0).round() as u32;
+    let z = (tab.view.zoom() * 100.0).round() as u32;
     let mut menu = PopupMenu::new()
-        .item(PopupItem::new("width", t::fit_width()).checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", t::fit_page()).checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
+        .item(PopupItem::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
         .separator();
     for p in [50, 75, 100, 125, 150, 200, 400] {
-        menu = menu.item(PopupItem::new(p.to_string(), t::zoom_percent(p)).checked(tab.fit == Fit::None && z == p));
+        menu = menu.item(PopupItem::new(p.to_string(), t::zoom_percent(p)).checked(tab.view.fit == Fit::None && z == p));
     }
     tx.popup_menu(menu, "zoom", |s: &mut App, picked, _tx: &mut Tx| match picked {
         Some("width") => s.fit(Fit::Width),
@@ -357,13 +357,13 @@ pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
     if tab.doc.is_none() {
         return;
     }
-    let selected = tab.selection.as_ref().is_some_and(|sel| !sel.is_empty());
+    let selected = tab.view.selection.as_ref().is_some_and(|sel| !sel.is_empty());
     let menu = PopupMenu::new()
         .item(PopupItem::new("copy", t::copy()).enabled(selected).key_equivalent(keys("mod+c")))
         .item(PopupItem::new("all", t::select_all()).key_equivalent(keys("mod+a")))
         .separator()
-        .item(PopupItem::new("width", t::fit_width()).checked(tab.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", t::fit_page()).checked(tab.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
+        .item(PopupItem::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).key_equivalent(keys("mod+0")))
+        .item(PopupItem::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
     tx.popup_menu(menu, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
         Some("copy") => s.copy(),
         Some("all") => s.select_all(),

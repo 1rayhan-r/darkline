@@ -104,12 +104,12 @@ fn commit(s: &mut App, items: Vec<Entry>, select: Option<usize>) {
 /// The view's page and top (page space), as a bookmark takes it.
 fn view(s: &App) -> Option<(usize, f32)> {
     let tab = s.tab()?;
-    let l = &tab.layout;
+    let l = &tab.view.layout;
     if l.len() == 0 {
         return None;
     }
     // `Tab::go_to` puts a top 24 points under the window's top.
-    let y = tab.scroll[1] + 24.0;
+    let y = tab.view.scroll[1] + 24.0;
     let p = l.page_at(y);
     let top = ((y - l.tops[p]) / l.zoom).clamp(0.0, l.sizes[p].h);
     Some((p, (top * 100.0).round() / 100.0))
@@ -126,14 +126,14 @@ fn title_for(s: &App, page: usize, top: f32) -> String {
     };
     let Some(tab) = s.tab() else { return t::page_n(page + 1) };
     let doc = tab.doc.as_ref();
-    if let (Some(doc), Some(sel)) = (doc, tab.selection)
+    if let (Some(doc), Some(sel)) = (doc, tab.view.selection)
         && !sel.is_empty()
         && let Ok(t) = doc.selection_text(&sel)
         && !t.trim().is_empty()
     {
         return squash(&t);
     }
-    let height = s.viewport[1] / tab.layout.zoom.max(0.01);
+    let height = s.viewport[1] / tab.view.layout.zoom.max(0.01);
     doc.and_then(|d| reader_core::outline::heading_near(d, page, top, height)).map(|t| squash(&t)).unwrap_or_else(|| t::page_n(page + 1))
 }
 
@@ -156,7 +156,7 @@ pub fn add(s: &mut App) {
 pub fn target(s: &App) -> Option<usize> {
     let tab = s.tab()?;
     s.edit.ol.selected.filter(|i| *i < tab.outline.len()).or_else(|| {
-        let current = tab.vis.current;
+        let current = tab.view.vis.current;
         tab.outline.iter().rposition(|o| o.page.is_some_and(|p| p <= current))
     })
 }

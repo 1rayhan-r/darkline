@@ -279,7 +279,7 @@ fn start_placing(s: &mut App, i: usize) {
 fn place(s: &mut App, page: usize, pt: [f64; 2]) {
     let Some(i) = s.edit.sg.placing.take() else { return };
     let Some(sig) = s.edit.sg.library.as_ref().and_then(|l| l.get(i)).map(|x| x.sig.clone()) else { return };
-    let Some(size) = s.tab().and_then(|t| t.layout.sizes.get(page).copied()) else { return };
+    let Some(size) = s.tab().and_then(|t| t.view.layout.sizes.get(page).copied()) else { return };
     let aspect = sig.size[0] as f64 / sig.size[1].max(1e-3) as f64;
     let (mut w, mut h) = (HEIGHT * aspect, HEIGHT);
     if w > MAX_W {
@@ -376,7 +376,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
             if s.edit.mk.tool != Tool::Select {
                 return false;
             }
-            let reach = ((HANDLE + 4.0) / s.tab().map_or(1.0, |t| t.layout.zoom)) as f64;
+            let reach = ((HANDLE + 4.0) / s.tab().map_or(1.0, |t| t.view.layout.zoom)) as f64;
             let list = stamps(s, page);
             let picked = s.edit.mk.picked.filter(|p| p.0 == page).and_then(|(_, r)| list.iter().find(|a| a.0 == r).copied());
             let corner = picked.and_then(|(r, rect)| corners(&rect).iter().position(|c| (c[0] - pt[0]).abs() <= reach && (c[1] - pt[1]).abs() <= reach).map(|i| (r, rect, Some(i))));
@@ -388,8 +388,8 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
             true
         }
         Phase::Move => {
-            let Some(size) = s.edit.sg.grab.and_then(|g| s.tab().and_then(|t| t.layout.sizes.get(g.page).copied())) else { return false };
-            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
+            let Some(size) = s.edit.sg.grab.and_then(|g| s.tab().and_then(|t| t.view.layout.sizes.get(g.page).copied())) else { return false };
+            let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
             let Some(g) = s.edit.sg.grab.as_mut() else { return false };
             g.going |= beyond(g.from, pt, z);
             if g.going {
@@ -398,7 +398,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
             true
         }
         Phase::Up => {
-            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
+            let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
             let Some(g) = s.edit.sg.grab.take() else { return false };
             if g.going && moved(g.rect, g.start, z) {
                 super::apply(s, Op::SetAnnotRect { page: g.page, annot: g.annot, rect: g.rect, date: annots::stamp().1 });

@@ -271,20 +271,20 @@ fn reveal(s: &mut App, fi: usize, wi: usize) {
     let Some(tab) = s.tab_mut() else { return };
     let Some(w) = tab.edit.fields.get(fi).and_then(|f| f.widgets.get(wi)) else { return };
     let (Some(p), r) = (w.page, w.rect) else { return };
-    let l = &tab.layout;
+    let l = &tab.view.layout;
     if p >= l.len() {
         return;
     }
     let z = l.zoom;
     let (top, bottom) = (l.tops[p] + r[1] as f32 * z, l.tops[p] + r[3] as f32 * z);
-    if top < tab.scroll[1] || bottom > tab.scroll[1] + viewport[1] {
-        tab.scroll[1] = top - viewport[1] * 0.35;
+    if top < tab.view.scroll[1] || bottom > tab.view.scroll[1] + viewport[1] {
+        tab.view.scroll[1] = top - viewport[1] * 0.35;
     }
     let (x0, x1) = (l.lefts[p] + r[0] as f32 * z, l.lefts[p] + r[2] as f32 * z);
-    if x0 < tab.scroll[0] || x1 > tab.scroll[0] + viewport[0] {
-        tab.scroll[0] = x0 - viewport[0] * 0.1;
+    if x0 < tab.view.scroll[0] || x1 > tab.view.scroll[0] + viewport[0] {
+        tab.view.scroll[0] = x0 - viewport[0] * 0.1;
     }
-    tab.apply_scroll(viewport, scale);
+    tab.view.apply_scroll(viewport, scale);
     crate::tiles::sync(s);
 }
 

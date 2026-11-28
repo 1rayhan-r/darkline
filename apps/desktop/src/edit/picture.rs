@@ -120,7 +120,7 @@ fn insert(s: &mut App, page: usize, at: [f64; 2], path: &Path) {
             return;
         }
     };
-    let Some(size) = s.tab().and_then(|t| t.layout.sizes.get(page).copied()) else { return };
+    let Some(size) = s.tab().and_then(|t| t.view.layout.sizes.get(page).copied()) else { return };
     let (pw, ph) = (size.w as f64, size.h as f64);
     let k = (pw * 0.5 / natural[0]).min(ph * 0.5 / natural[1]).min(1.0);
     let (w, h) = (natural[0] * k, natural[1] * k);
@@ -152,11 +152,11 @@ pub fn add_dialog(s: &mut App, tx: &mut Tx) {
         let Ok(Some(paths)) = result else { return };
         let viewport = s.viewport;
         let Some(tab) = s.tab_mut() else { return };
-        let page = tab.current_page(viewport);
-        let Some(size) = tab.layout.sizes.get(page).copied() else { return };
+        let page = tab.view.current_page(viewport);
+        let Some(size) = tab.view.layout.sizes.get(page).copied() else { return };
         // The middle of what shows of the page, else of the page.
-        let l = &tab.layout;
-        let top = (tab.scroll[1] - l.tops[page]) / l.zoom;
+        let l = &tab.view.layout;
+        let top = (tab.view.scroll[1] - l.tops[page]) / l.zoom;
         let mid_y = (top + viewport[1] / l.zoom / 2.0).clamp(0.0, size.h);
         for (n, p) in paths.iter().enumerate() {
             insert(s, page, [size.w as f64 / 2.0 + 18.0 * n as f64, mid_y as f64 + 18.0 * n as f64], p);
@@ -180,7 +180,7 @@ pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         .on_drop_files(move |s: &mut App, files: &[PathBuf], _tx: &mut Tx| {
             s.edit.pi.drop_over = None;
             let at = s.edit.pi.drop_at.take().filter(|d| d.0 == i).map(|d| d.1);
-            let Some(size) = s.tab().and_then(|t| t.layout.sizes.get(i).copied()) else { return };
+            let Some(size) = s.tab().and_then(|t| t.view.layout.sizes.get(i).copied()) else { return };
             let at = at.unwrap_or([size.w as f64 / 2.0, size.h as f64 / 2.0]);
             for (n, f) in files.iter().enumerate() {
                 insert(s, i, [at[0] + 18.0 * n as f64, at[1] + 18.0 * n as f64], f);
@@ -223,7 +223,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             if s.edit.mk.tool != Tool::Select {
                 return false;
             }
-            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
+            let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
             let list = placed(s, page);
             let picked = match &s.edit.pi.picked {
                 Some((p, Pick::Added(id))) if *p == page => list.iter().find(|a| &a.id == id),
@@ -231,7 +231,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             };
             let corner = picked.and_then(|p| corner_at(&p.rect, pt, z).map(|c| (p.clone(), Some(c))));
             let body = || list.iter().rev().find(|p| pt[0] >= p.rect[0] && pt[0] <= p.rect[2] && pt[1] >= p.rect[1] && pt[1] <= p.rect[3]).map(|p| (p.clone(), None));
-            let room = s.tab().and_then(|t| t.layout.sizes.get(page).copied()).map_or([0.0; 4], |p| [0.0, 0.0, p.w as f64, p.h as f64]);
+            let room = s.tab().and_then(|t| t.view.layout.sizes.get(page).copied()).map_or([0.0; 4], |p| [0.0, 0.0, p.w as f64, p.h as f64]);
             if let Some((p, corner)) = corner.or_else(body) {
                 s.edit.mk.picked = None;
                 s.edit.pi.picked = Some((page, Pick::Added(p.id.clone())));
@@ -259,7 +259,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             true
         }
         Phase::Move => {
-            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
+            let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
             let Some(g) = s.edit.pi.grab.as_mut() else { return false };
             g.going |= beyond(g.from, pt, z);
             if g.going {
@@ -268,7 +268,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             true
         }
         Phase::Up => {
-            let z = s.tab().map_or(1.0, |t| t.layout.zoom);
+            let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
             let Some(g) = s.edit.pi.grab.take() else { return s.edit.pi.picked.as_ref().is_some_and(|p| matches!(p.1, Pick::Drawn(_))) };
             if g.going && moved(g.rect, g.start, z) {
                 if s.trace {

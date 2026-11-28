@@ -152,14 +152,14 @@ pub fn sync(s: &mut App) -> bool {
     }
     let Some(tab) = s.tabs.get_mut(s.active) else { return false };
     let Some(doc) = tab.doc.clone() else { return false };
-    if vw <= 0.0 || tab.layout.len() == 0 {
+    if vw <= 0.0 || tab.view.layout.len() == 0 {
         return false;
     }
     let id = doc.id();
-    let rs = tab.layout.zoom * scale;
+    let rs = tab.view.layout.zoom * scale;
     // Stepping through search hits (holding cmd-G): the next hit pages the way the jumps go, and
     // the pages beside them a jump can show, so each jump finds its page ready.
-    let near = tab.layout.range(tab.scroll[1] - vh, tab.scroll[1] + vh * 2.0);
+    let near = tab.view.layout.range(tab.view.scroll[1] - vh, tab.view.scroll[1] + vh * 2.0);
     let hits = tab.search.ahead(3);
     for &h in &hits {
         // Their hit rectangles on the search worker, so a jump doesn't resolve them here.
@@ -167,17 +167,17 @@ pub fn sync(s: &mut App) -> bool {
     }
     let mut prefetch: Vec<usize> = Vec::new();
     for i in hits.iter().copied().chain(hits.iter().flat_map(|&h| [h.wrapping_sub(1), h + 1])) {
-        if i < tab.layout.len() && !near.contains(&i) && !prefetch.contains(&i) {
+        if i < tab.view.layout.len() && !near.contains(&i) && !prefetch.contains(&i) {
             prefetch.push(i);
         }
     }
-    let grid = tab.layout.arrange.grid();
+    let grid = tab.view.layout.arrange.grid();
     let Plan { mut jobs, show, tiles, vis } = match &s.gpu {
         // The grid draws small bitmaps, not a scene per page.
         Some(g) if !grid => {
             // Scenes for what's on screen, then the pages next to it, then the hit pages ahead.
-            let l = &tab.layout;
-            let on = l.range(tab.scroll[1], tab.scroll[1] + vh);
+            let l = &tab.view.layout;
+            let on = l.range(tab.view.scroll[1], tab.view.scroll[1] + vh);
             g.want(&doc, on.clone().chain(near.clone().filter(|i| !on.contains(i))).chain(prefetch.iter().copied()), rs);
             if s.headless && !s.bench {
                 // A snapshot plans once: know which pages the GPU can't draw (no display list)
@@ -185,15 +185,15 @@ pub fn sync(s: &mut App) -> bool {
                 g.wait_idle(std::time::Duration::from_secs(20));
                 g.take_landed();
             }
-            plan_with(&doc, l, tab.scroll, [vw, vh], scale, &|i| g.draws(id, i))
+            plan_with(&doc, l, tab.view.scroll, [vw, vh], scale, &|i| g.draws(id, i))
         }
-        _ => plan(&doc, &tab.layout, tab.scroll, [vw, vh], scale),
+        _ => plan(&doc, &tab.view.layout, tab.view.scroll, [vw, vh], scale),
     };
     // The grid's previews are small and many: the renderer keeps what it plans (the pages on
     // screen and a screen either side) twice over, not 256 MB of pages flung past.
     let budget = if grid {
         let bytes = |k: &TileKey| {
-            let (sz, f) = (tab.layout.sizes[k.page as usize], k.scale());
+            let (sz, f) = (tab.view.layout.sizes[k.page as usize], k.scale());
             (sz.w * f).ceil() as usize * (sz.h * f).ceil() as usize * 4
         };
         (show.iter().map(bytes).sum::<usize>() * 2).max(16 << 20)
@@ -206,7 +206,7 @@ pub fn sync(s: &mut App) -> bool {
     }
     // Previews of the hit pages ahead right after the on-screen ones (`plan` puts those first).
     let n = vis.len().min(jobs.len());
-    jobs.splice(n..n, prefetch.iter().map(|&i| TileJob { doc: doc.clone(), key: preview_key(&tab.layout, id, i) }));
+    jobs.splice(n..n, prefetch.iter().map(|&i| TileJob { doc: doc.clone(), key: preview_key(&tab.view.layout, id, i) }));
     jobs.extend(thumbs);
     s.renderer.want(jobs);
     if s.headless && !s.bench {
@@ -218,9 +218,9 @@ pub fn sync(s: &mut App) -> bool {
     // preview only while some of its on-screen tiles are missing. Bitmaps already made for the
     // margin are kept; new ones wait until they scroll in (a scroll that reaches them syncs in
     // the same frame). Each made bitmap is copied and uploaded, so the first frame stays light.
-    let view = Rect::from_xywh(tab.scroll[0], tab.scroll[1], vw, vh);
+    let view = Rect::from_xywh(tab.view.scroll[0], tab.view.scroll[1], vw, vh);
     let on_screen = |k: &TileKey| -> bool {
-        let r = tab.layout.page_rect(k.page as usize);
+        let r = tab.view.layout.page_rect(k.page as usize);
         match k.kind {
             TileKind::Tile { col, row } => {
                 let px = TILE as f32 / scale;
@@ -291,7 +291,7 @@ pub fn sync(s: &mut App) -> bool {
         tiles.iter().filter(|k| !s.tiles.contains_key(k)).map(|k| k.page).collect();
     // A page whose preview for this layout hasn't landed keeps the one it had (stretched), so
     // changing layouts doesn't flash white.
-    let previewed: HashSet<u32> = vis.clone().filter(|&i| s.tiles.contains_key(&preview_key(&tab.layout, id, i))).map(|i| i as u32).collect();
+    let previewed: HashSet<u32> = vis.clone().filter(|&i| s.tiles.contains_key(&preview_key(&tab.view.layout, id, i))).map(|i| i as u32).collect();
     let before = s.tiles.len();
     s.tiles.retain(|k, _| {
         show.contains(k)
@@ -321,7 +321,7 @@ pub fn sync(s: &mut App) -> bool {
     }
     // The first page counts as shown once its preview or all of its on-screen tiles are up.
     let top = vis.start;
-    let covered = !vis.is_empty() && (s.tiles.contains_key(&preview_key(&tab.layout, id, top)) || top_tiles_up);
+    let covered = !vis.is_empty() && (s.tiles.contains_key(&preview_key(&tab.view.layout, id, top)) || top_tiles_up);
     if covered {
         crate::launch::page_committed();
     }
@@ -338,14 +338,14 @@ pub fn sync(s: &mut App) -> bool {
     if s.sharp_since.is_none_or(|(k, _)| k != want) {
         s.sharp_since = Some((want, std::time::Instant::now()));
         if s.trace {
-            eprintln!("trace: {:>7.1} ms scale changed to {:.0}%", crate::app::process_ms(), tab.layout.zoom * 100.0);
+            eprintln!("trace: {:>7.1} ms scale changed to {:.0}%", crate::app::process_ms(), tab.view.layout.zoom * 100.0);
         }
     }
     if s.sharp != Some(want) && !tiles.is_empty() && tiles.iter().all(|k| s.tiles.contains_key(k)) {
         s.sharp = Some(want);
         if s.trace {
             let ms = s.sharp_since.map_or(0.0, |(_, t)| t.elapsed().as_secs_f64() * 1000.0);
-            eprintln!("trace: {:>7.1} ms view sharp at {:.0}%, {} tiles, {ms:.1} ms after the scale changed", crate::app::process_ms(), tab.layout.zoom * 100.0, tiles.len());
+            eprintln!("trace: {:>7.1} ms view sharp at {:.0}%, {} tiles, {ms:.1} ms after the scale changed", crate::app::process_ms(), tab.view.layout.zoom * 100.0, tiles.len());
         }
         crate::frames::mark("view sharp");
     }
@@ -355,7 +355,7 @@ pub fn sync(s: &mut App) -> bool {
         let mine: Vec<&TileKey> = tiles.iter().filter(|k| k.page as usize == p).collect();
         let on_gpu = s.gpu.as_ref().is_some_and(|g| g.draws(id, p));
         let sharp = if on_gpu { s.gpu.as_ref().is_some_and(|g| g.has(id, p)) } else { !mine.is_empty() && mine.iter().all(|k| s.tiles.contains_key(k)) };
-        let visible = sharp || s.tiles.contains_key(&preview_key(&tab.layout, id, p)) || mine.iter().any(|k| s.tiles.contains_key(k));
+        let visible = sharp || s.tiles.contains_key(&preview_key(&tab.view.layout, id, p)) || mine.iter().any(|k| s.tiles.contains_key(k));
         let ms = at.elapsed().as_secs_f64() * 1000.0;
         if visible && !shown {
             s.jump = Some((p, at, true));
@@ -378,10 +378,10 @@ pub fn sync(s: &mut App) -> bool {
     }
 
     let key = vis_key(tab, [vw, vh], scale);
-    if tab.pinch == 1.0 && key != tab.vis || tab.origin_y != tab.layout.tops[vis.start.min(tab.layout.len() - 1)] {
-        tab.vis = key;
-        tab.origin_y = tab.layout.tops[vis.start.min(tab.layout.len() - 1)];
-        tab.apply_scroll([vw, vh], scale);
+    if tab.view.pinch == 1.0 && key != tab.view.vis || tab.view.origin_y != tab.view.layout.tops[vis.start.min(tab.view.layout.len() - 1)] {
+        tab.view.vis = key;
+        tab.view.origin_y = tab.view.layout.tops[vis.start.min(tab.view.layout.len() - 1)];
+        tab.view.apply_scroll([vw, vh], scale);
         changed = true;
     }
     changed |= crate::edit::pages::sync(s, &doc);
@@ -399,14 +399,14 @@ pub fn preview_key(l: &Layout, id: u64, i: usize) -> TileKey {
 /// What, if it changes while scrolling, needs the view rebuilt: the visible pages, the
 /// current page, and which half-tile cell the view's corner is in.
 pub fn vis_key(tab: &crate::tab::Tab, viewport: [f32; 2], scale: f32) -> VisKey {
-    let l = &tab.layout;
-    let vis = l.range(tab.scroll[1], tab.scroll[1] + viewport[1]);
+    let l = &tab.view.layout;
+    let vis = l.range(tab.view.scroll[1], tab.view.scroll[1] + viewport[1]);
     let cell = TILE as f32 / scale * 0.5;
     VisKey {
         first: vis.start,
         last: vis.end,
-        current: tab.current_page(viewport),
+        current: tab.view.current_page(viewport),
         // The grid has no tiles: only its rows rebuild the view.
-        cell: if l.arrange.grid() { (0, 0) } else { ((tab.scroll[0] / cell).floor() as i32, (tab.scroll[1] / cell).floor() as i32) },
+        cell: if l.arrange.grid() { (0, 0) } else { ((tab.view.scroll[0] / cell).floor() as i32, (tab.view.scroll[1] / cell).floor() as i32) },
     }
 }

@@ -56,20 +56,20 @@ fn show(e: El, s: &Shown) -> El {
 }
 
 fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
-    let l = &tab.layout;
+    let l = &tab.view.layout;
     let r = l.page_rect(i);
     let z = l.zoom;
     let grid = l.arrange.grid();
-    let mut e = k.elevate(el().key(format!("page-{i}")).absolute(r.x0, r.y0 - tab.origin_y).size(r.width(), r.height()).fill(Color::WHITE), &k.elevation.raised);
+    let mut e = k.elevate(el().key(format!("page-{i}")).absolute(r.x0, r.y0 - tab.view.origin_y).size(r.width(), r.height()).fill(Color::WHITE), &k.elevation.raised);
     // Moving to a new layout: from where it was drawn, on the render thread.
-    if let Some(f) = tab.flip(i) {
+    if let Some(f) = tab.view.flip(i) {
         e = e.origin(0.0, 0.0).live_offset(f.offset.smooth(crate::tab::MOVE)).live_scale(f.scale.smooth(crate::tab::MOVE)).live_opacity(f.opacity.smooth(crate::tab::MOVE));
     }
     let Some(doc) = &tab.doc else { return e };
     let id = doc.id();
     // This layout's preview, or while the page moves to it the one it had (stretched).
     let pk = crate::tiles::preview_key(l, id, i);
-    let moving = tab.flip(i).is_some();
+    let moving = tab.view.flip(i).is_some();
     let preview = app.tiles.get(&pk).or_else(|| if moving { app.tiles.iter().find(|(k, _)| k.doc == id && k.page as usize == i && k.kind == TileKind::Preview).map(|(_, s)| s) } else { None });
     if let Some(s) = preview {
         e = e.child(show(el().absolute(0.0, 0.0).size(r.width(), r.height()), s));
@@ -99,7 +99,7 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
             e = e.child(place(el(), scale_rect(r, z).inflate(1.0, 1.0)).fill(color).radius(2.0));
         }
     }
-    if let Some(sel) = &tab.selection
+    if let Some(sel) = &tab.view.selection
         && let Some(tp) = doc.text_page(i).ok()
         && let Some(range) = sel.page_range(i, tp.chars.len())
     {
@@ -118,7 +118,7 @@ fn page(app: &App, tab: &Tab, i: usize, k: &Kit) -> El {
 /// accent, the current page in the focus colour (the thumbnails' look).
 fn grid_marks(app: &App, tab: &Tab, i: usize, r: Rect, k: &Kit, e: El) -> El {
     let c = &k.c;
-    let current = tab.vis.current == i;
+    let current = tab.view.vis.current == i;
     let hit = tab.search.current.is_some_and(|(p, _)| p == i);
     let label = rune::row().absolute(-6.0, r.height() + 3.0).w(r.width() + 12.0).justify_center().child(
         rune::text((i + 1).to_string()).font(k.ty.small.features(crate::chrome::TNUM)).color(if current { c.text_base } else { c.text_muted }),
@@ -136,8 +136,8 @@ fn grid_selection(tab: &Tab, i: usize, k: &Kit) -> Option<El> {
     if !tab.edit.selected.contains(&i) {
         return None;
     }
-    let r = tab.layout.page_rect(i);
-    Some(el().key(format!("sel-{i}")).absolute(r.x0 - 8.0, r.y0 - tab.origin_y - 8.0).size(r.width() + 16.0, r.height() + crate::layout::LABEL + 12.0).radius(6.0).fill(k.c.pressed))
+    let r = tab.view.layout.page_rect(i);
+    Some(el().key(format!("sel-{i}")).absolute(r.x0 - 8.0, r.y0 - tab.view.origin_y - 8.0).size(r.width() + 16.0, r.height() + crate::layout::LABEL + 12.0).radius(6.0).fill(k.c.pressed))
 }
 
 fn scale_rect(r: &Rect, z: f32) -> Rect {
@@ -146,7 +146,7 @@ fn scale_rect(r: &Rect, z: f32) -> Rect {
 
 /// Where a view point lands: page and page-space point.
 fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
-    tab.layout.to_page(Point::new(tab.scroll[0] + x, tab.scroll[1] + y))
+    tab.view.layout.to_page(Point::new(tab.view.scroll[0] + x, tab.view.scroll[1] + y))
 }
 
 fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
@@ -155,13 +155,13 @@ fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
     }
     let Some(tab) = s.tab() else { return };
     let Some(doc) = tab.doc.clone() else { return };
-    if tab.layout.len() == 0 || tab.pinch != 1.0 {
+    if tab.view.layout.len() == 0 || tab.view.pinch != 1.0 {
         return;
     }
     let (p, pt) = hit(tab, d.x, d.y);
     // In the grid a press picks the page, as in the thumbnails, and a double click opens it;
     // a drag still selects text.
-    if tab.layout.arrange.grid() && d.phase == Phase::Down {
+    if tab.view.layout.arrange.grid() && d.phase == Phase::Down {
         if d.clicks == 2 {
             crate::arrange::open(s, p);
             return;
@@ -184,17 +184,17 @@ fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
             // A double or triple click takes the word or line of the character under it; a
             // single press starts an empty selection at the caret that a drag grows.
             let at = if g == Granularity::Char { Some(caret) } else { tp.char_near(pt) };
-            tab.selection = at.map(|i| Selection::start(&tp, i, g));
+            tab.view.selection = at.map(|i| Selection::start(&tp, i, g));
         }
         Phase::Move => {
-            if let Some(sel) = &mut tab.selection {
+            if let Some(sel) = &mut tab.view.selection {
                 sel.extend(&tp, caret);
             }
         }
         Phase::Up => {
-            let click = tab.selection.is_none_or(|sel| sel.is_empty());
-            if tab.selection.is_some_and(|sel| sel.is_empty()) {
-                tab.selection = None;
+            let click = tab.view.selection.is_none_or(|sel| sel.is_empty());
+            if tab.view.selection.is_some_and(|sel| sel.is_empty()) {
+                tab.view.selection = None;
             }
             // A click on a link follows it.
             if click && d.clicks <= 1 && crate::nav::follow(s, d.x, d.y) {
@@ -241,8 +241,8 @@ fn scroll_bars(app: &App, k: &Kit) -> Option<El> {
     tab.doc.as_ref()?;
     let always = !rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay());
     let thumb = |i: usize| {
-        let e = el().key(if i == 0 { "bar-y" } else { "bar-x" }).absolute(0.0, 0.0).live_rect(&tab.bars[i]).radius(3.0).fill(k.c.text_faint.alpha(0.8)).border(1.0, k.c.bg_base.alpha(0.5));
-        if always { e } else { e.live_opacity(tab.bars_shown.smooth(Spring::new(0.2, 0.0))) }
+        let e = el().key(if i == 0 { "bar-y" } else { "bar-x" }).absolute(0.0, 0.0).live_rect(&tab.view.bars[i]).radius(3.0).fill(k.c.text_faint.alpha(0.8)).border(1.0, k.c.bg_base.alpha(0.5));
+        if always { e } else { e.live_opacity(tab.view.bars_shown.smooth(Spring::new(0.2, 0.0))) }
     };
     Some(el().key("bars").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(thumb(0)).child(thumb(1)))
 }
@@ -258,7 +258,7 @@ pub fn viewer(app: &App, k: &Kit, dark: bool) -> El {
         && let Some(doc) = &tab.doc
     {
         // While a page in view has its text recognised.
-        let vis = tab.layout.range(tab.scroll[1], tab.scroll[1] + app.viewport[1]);
+        let vis = tab.view.layout.range(tab.view.scroll[1], tab.view.scroll[1] + app.viewport[1]);
         // Until every page in view is recognised (or has nothing to recognise, or failed).
         use crate::ocr::State;
         let states: Vec<Option<State>> = vis.clone().map(|i| app.ocr.state(doc.id(), i)).collect();
@@ -351,15 +351,15 @@ fn pages(app: &App, k: &Kit, dark: bool) -> El {
     }
     let cursor = match () {
         _ if app.panning.is_some() => Cursor::Grabbing,
-        _ if tab.nav.over_link.is_some() && app.space.is_none() && crate::edit::crop::cursor(app).is_none() => Cursor::Pointer,
+        _ if tab.view.nav.over_link.is_some() && app.space.is_none() && crate::edit::crop::cursor(app).is_none() => Cursor::Pointer,
         _ => crate::edit::crop::cursor(app).or_else(|| crate::edit::markup::cursor(app)).unwrap_or(if app.space.is_some() { Cursor::Grab } else { Cursor::Text }),
     };
     body = body.cursor(cursor);
-    let l = &tab.layout;
+    let l = &tab.view.layout;
     // The offset lands at once (`Live::snap`) but for a trackpad's pull past the ends, which
     // springs back on the render thread (`Tab::wheel`).
-    world = world.size(l.width, (l.height - tab.origin_y).max(1.0)).live_offset(tab.offset.smooth(crate::tab::RETURN)).live_scale(&tab.scale);
-    let vis = l.range(tab.scroll[1] - 1.0, tab.scroll[1] + app.viewport[1] / tab.pinch.min(1.0) + 1.0);
+    world = world.size(l.width, (l.height - tab.view.origin_y).max(1.0)).live_offset(tab.view.offset.smooth(crate::tab::RETURN)).live_scale(&tab.view.scale);
+    let vis = l.range(tab.view.scroll[1] - 1.0, tab.view.scroll[1] + app.viewport[1] / tab.view.pinch.min(1.0) + 1.0);
     if l.arrange.grid() {
         world = world.children(vis.clone().filter_map(|i| grid_selection(tab, i, k)));
     }

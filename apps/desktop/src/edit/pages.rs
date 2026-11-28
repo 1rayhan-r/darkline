@@ -73,7 +73,7 @@ pub fn open(s: &App) -> bool {
 }
 
 fn wanted(s: &App) -> std::ops::Range<usize> {
-    let n = s.tab().map_or(0, |t| t.layout.len());
+    let n = s.tab().map_or(0, |t| t.view.layout.len());
     s.edit.rows.start.saturating_sub(MARGIN).min(n)..(s.edit.rows.end + MARGIN).min(n)
 }
 
@@ -85,7 +85,7 @@ pub fn jobs(s: &App, doc: &Document, out: &mut Vec<TileJob>) {
     let Some(tab) = s.tab() else { return };
     let (rows, more) = (s.edit.rows.clone(), wanted(s));
     for i in rows.clone().chain(more.filter(|i| !rows.contains(i))) {
-        if let Some(&sz) = tab.layout.sizes.get(i) {
+        if let Some(&sz) = tab.view.layout.sizes.get(i) {
             out.push(TileJob { doc: doc.clone(), key: thumb_key(doc.id(), i, sz, s.scale) });
         }
     }
@@ -101,7 +101,7 @@ pub fn sync(s: &mut App, doc: &Document) -> bool {
     let Some(tab) = s.tabs.get(s.active) else { return false };
     let id = doc.id();
     let range = wanted(s);
-    let keys: Vec<TileKey> = range.clone().filter_map(|i| tab.layout.sizes.get(i).map(|&sz| thumb_key(id, i, sz, s.scale))).collect();
+    let keys: Vec<TileKey> = range.clone().filter_map(|i| tab.view.layout.sizes.get(i).map(|&sz| thumb_key(id, i, sz, s.scale))).collect();
     let before = s.edit.thumbs.len();
     s.edit.thumbs.retain(|k, _| k.doc == id && range.contains(&(k.page as usize)) && keys.contains(k));
     let mut changed = s.edit.thumbs.len() != before;
@@ -140,9 +140,9 @@ pub fn pick(s: &mut App, i: usize, mods: rune::Mods) {
         *sel = [i].into();
         tab.edit.anchor = Some(i);
     }
-    tab.current = Some(i);
+    tab.view.current = Some(i);
     // The ring, the thumbnails' and the page field follow at once.
-    tab.vis.current = i;
+    tab.view.vis.current = i;
 }
 
 /// Click selects (and shows the page), ⌘-click and ⇧-click add; a drag moves the selected pages.
@@ -161,7 +161,7 @@ fn on_drag(s: &mut App, i: usize, d: &mut Drag, mods: rune::Mods) {
         return;
     }
     let Some(tab) = s.tab_mut() else { return };
-    let n = tab.layout.len();
+    let n = tab.view.layout.len();
     let sel = &mut tab.edit.selected;
     match d.phase {
         Phase::Down => {
@@ -205,7 +205,7 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         tab.edit.selected = [i].into();
         tab.edit.anchor = Some(i);
     }
-    let all = tab.edit.selected.len() >= tab.layout.len();
+    let all = tab.edit.selected.len() >= tab.view.layout.len();
     let keys = |k: &str| k.parse().expect("a valid shortcut");
     let menu = PopupMenu::new()
         .item(PopupItem::new("left", t::rotate_left()).key_equivalent(keys("mod+l")))
@@ -237,7 +237,7 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
 /// The thumbnails, with why the last edit or save failed above them.
 pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
     let Some(tab) = s.tab() else { return el() };
-    let n = tab.layout.len();
+    let n = tab.view.layout.len();
     let rows = col()
         .key("thumb-rows")
         .w_full()
@@ -275,7 +275,7 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
     let k = crate::chrome::kit(dark);
     let c = &k.c;
     let Some(tab) = s.tab() else { return el() };
-    let Some(&sz) = tab.layout.sizes.get(i) else { return el() };
+    let Some(&sz) = tab.view.layout.sizes.get(i) else { return el() };
     let f = fit(sz);
     let (w, h) = (sz.w * f, sz.h * f);
     let mut page = el().key("thumb").size(w, h).fill(Color::WHITE);
@@ -288,7 +288,7 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
         };
     }
     // The current page ringed in the focus colour; the page sits on it, raised like the pages.
-    let ring = if tab.vis.current == i { c.border_focus } else { Color { a: 0.0, ..c.border_focus } };
+    let ring = if tab.view.vis.current == i { c.border_focus } else { Color { a: 0.0, ..c.border_focus } };
     let page = el().padding(2.0).radius(4.0).border(2.0, ring).child(k.elevate(page, &k.elevation.raised));
     let mark = s.edit.drag.or(s.edit.drop_at);
     let line = |show: bool| el().w_full().h(2.0).fill(if show { c.border_focus } else { Color { a: 0.0, ..c.border_focus } });
@@ -303,7 +303,7 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
         .child(el().grow(1.0))
         .child(page)
         .child(el().h(4.0))
-        .child(text((i + 1).to_string()).font(k.ty.small).color(if tab.vis.current == i { c.text_base } else { c.text_muted }))
+        .child(text((i + 1).to_string()).font(k.ty.small).color(if tab.view.vis.current == i { c.text_base } else { c.text_muted }))
         .child(el().grow(1.0))
         .child(line(mark == Some(i + 1)))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| on_drag(s, i, d, tx.mods()))

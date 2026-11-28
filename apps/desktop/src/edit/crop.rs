@@ -107,7 +107,7 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
     if super::editor(s).is_none() {
         return;
     }
-    let page = s.tab().map(|t| t.current_page(s.viewport)).unwrap_or(0);
+    let page = s.tab().map(|t| t.view.current_page(s.viewport)).unwrap_or(0);
     s.edit.cr = State { on: true, page, scope: s.edit.cr.scope, range: s.edit.cr.range.clone(), paper: s.edit.cr.paper, unit: s.edit.cr.unit, fit: s.edit.cr.fit, ..Default::default() };
     fit_box(s);
 }
@@ -124,7 +124,7 @@ pub fn close(s: &mut App) {
 fn fit_box(s: &mut App) {
     let page = s.edit.cr.page;
     let Some(tab) = s.tab() else { return };
-    let Some(sz) = tab.layout.sizes.get(page).copied() else { return };
+    let Some(sz) = tab.view.layout.sizes.get(page).copied() else { return };
     let (w, h) = (sz.w as f64, sz.h as f64);
     let found = tab.doc.as_ref().and_then(|d| content_bounds(d, page).ok().flatten());
     s.edit.cr.rect = Some(match found {
@@ -148,9 +148,9 @@ pub fn scope_pages(scope: Scope, range: &str, current: usize, n: usize) -> Resul
 }
 
 fn pages(s: &App) -> Result<Vec<usize>, String> {
-    let n = s.tab().map_or(0, |t| t.layout.len());
+    let n = s.tab().map_or(0, |t| t.view.layout.len());
     let cr = &s.edit.cr;
-    let current = if cr.on { cr.page } else { s.tab().map_or(0, |t| t.current_page(s.viewport)) };
+    let current = if cr.on { cr.page } else { s.tab().map_or(0, |t| t.view.current_page(s.viewport)) };
     scope_pages(cr.scope, &cr.range.text, current, n)
 }
 
@@ -168,7 +168,7 @@ pub fn apply(s: &mut App) {
     let boxes: Vec<(usize, [f64; 4])> = list
         .iter()
         .filter_map(|&p| {
-            let sz = tab.layout.sizes.get(p)?;
+            let sz = tab.view.layout.sizes.get(p)?;
             let b = [r[0].max(0.0), r[1].max(0.0), r[2].min(sz.w as f64), r[3].min(sz.h as f64)];
             (b[2] - b[0] >= 1.0 && b[3] - b[1] >= 1.0).then_some((p, b))
         })
@@ -293,10 +293,10 @@ pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
 
 fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
     let tab = s.tab()?;
-    let l = &tab.layout;
+    let l = &tab.view.layout;
     let sz = l.sizes.get(page)?;
-    let x = ((tab.scroll[0] + d.x - l.lefts[page]) / l.zoom).clamp(0.0, sz.w);
-    let y = ((tab.scroll[1] + d.y - l.tops[page]) / l.zoom).clamp(0.0, sz.h);
+    let x = ((tab.view.scroll[0] + d.x - l.lefts[page]) / l.zoom).clamp(0.0, sz.w);
+    let y = ((tab.view.scroll[1] + d.y - l.tops[page]) / l.zoom).clamp(0.0, sz.h);
     Some([x as f64, y as f64])
 }
 
@@ -319,12 +319,12 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
         return false;
     }
     let Some(tab) = s.tab() else { return false };
-    if tab.layout.len() == 0 || tab.pinch != 1.0 {
+    if tab.view.layout.len() == 0 || tab.view.pinch != 1.0 {
         return true;
     }
-    let zoom = tab.layout.zoom as f64;
+    let zoom = tab.view.layout.zoom as f64;
     if d.phase == Phase::Down {
-        let (page, _) = tab.layout.to_page(Point::new(tab.scroll[0] + d.x, tab.scroll[1] + d.y));
+        let (page, _) = tab.view.layout.to_page(Point::new(tab.view.scroll[0] + d.x, tab.view.scroll[1] + d.y));
         let Some(pt) = page_point(s, page, d) else { return true };
         let cr = &mut s.edit.cr;
         let same = page == cr.page;
@@ -342,7 +342,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
     }
     let page = s.edit.cr.page;
     let Some(pt) = page_point(s, page, d) else { return true };
-    let Some(sz) = s.tab().and_then(|t| t.layout.sizes.get(page).copied()) else { return true };
+    let Some(sz) = s.tab().and_then(|t| t.view.layout.sizes.get(page).copied()) else { return true };
     let (w, h) = (sz.w as f64, sz.h as f64);
     let cr = &mut s.edit.cr;
     match cr.grab {
@@ -414,7 +414,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     if !cr.on || cr.page != i {
         return e;
     }
-    let (Some(r), Some(sz)) = (cr.rect, s.tab().and_then(|t| t.layout.sizes.get(i).copied())) else { return e };
+    let (Some(r), Some(sz)) = (cr.rect, s.tab().and_then(|t| t.view.layout.sizes.get(i).copied())) else { return e };
     let (w, h) = (sz.w * z, sz.h * z);
     let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
     let dim = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.35 };

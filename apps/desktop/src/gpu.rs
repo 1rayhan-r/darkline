@@ -649,7 +649,7 @@ mod imp {
                         // The view is sharp once every page shown has its scene at this zoom (the
                         // same "view sharp" mark CPU tiles give, for comparing the two).
                         let app = &mut f.rt.state;
-                        if let Some(zoom) = app.tab().map(|t| t.layout.zoom) {
+                        if let Some(zoom) = app.tab().map(|t| t.view.layout.zoom) {
                             let rs = zoom * app.scale;
                             let key = (sites[0].3, TileKey::quantize(rs));
                             if app.sharp != Some(key) && sites.iter().all(|s| s.2.scale() == scene_scale(rs)) {

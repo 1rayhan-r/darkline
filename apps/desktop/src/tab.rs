@@ -1,4 +1,5 @@
-//! One open document: its camera (zoom, scroll, pinch), selection, search and outline.
+//! One open document (its search, outline and edits) and its views: a camera each (zoom,
+//! scroll, pinch, selection).
 
 use crate::layout::{Arrange, GAP, Layout, MAX_ZOOM, MIN_ZOOM};
 use reader_core::{CancelToken, Document, FindProgress, PageMatches, Point, Rect, SearchHit, Selection};
@@ -243,12 +244,9 @@ fn unband(b: f32, size: f32) -> f32 {
     b.signum() * (s * size / ((size - s) * 0.55) + SLACK)
 }
 
-pub struct Tab {
-    pub id: u64,
-    pub path: PathBuf,
-    pub title: String,
-    pub doc: Option<Document>,
-    pub error: Option<String>,
+/// A view of a document (a pane's camera): its zoom, fit, layout, scroll, pinch and rubber band,
+/// selection and Back/Forward. A tab has one; a split of a document against itself gives it two.
+pub struct View {
     pub layout: Layout,
     pub fit: Fit,
     /// The view's top-left in content points (at `layout.zoom`).
@@ -270,7 +268,6 @@ pub struct Tab {
     /// and `/Direction` (`hints`, read the first time a layout needs them).
     pub cover: Option<bool>,
     pub r2l: Option<bool>,
-    pub hints: Option<(bool, bool)>,
     /// The grid's current page (ringed), while it's on screen; otherwise the one in view is.
     pub current: Option<usize>,
     /// The layout before the grid (with its zoom and fit), where opening a page goes back to.
@@ -288,19 +285,36 @@ pub struct Tab {
     pub bars: [Live<[f32; 4]>; 2],
     pub bars_shown: Live<f32>,
     pub selection: Option<Selection>,
+    pub restore: Option<Restore>,
+    pub vis: VisKey,
+    /// Laid out for a real viewport (not yet when the document beat the first layout).
+    pub placed: bool,
+    /// Back and Forward.
+    pub nav: crate::nav::Nav,
+    /// The size of the pane showing it, in points.
+    pub viewport: [f32; 2],
+}
+
+pub struct Tab {
+    pub id: u64,
+    pub path: PathBuf,
+    pub title: String,
+    pub doc: Option<Document>,
+    pub error: Option<String>,
+    /// The file's own `/PageLayout` and `/Direction` (cover page alone, right to left), read the
+    /// first time a layout needs them.
+    pub hints: Option<(bool, bool)>,
     pub search: Search,
     pub outline: Vec<OutlineRow>,
     /// The sidebar's folding and filter of `outline`.
     pub ov: crate::outline::View,
-    pub restore: Option<Restore>,
-    pub vis: VisKey,
     pub opened_at: Instant,
     pub first_paint: Option<f32>,
-    /// Laid out for a real viewport (not yet when the document beat the first layout).
-    pub placed: bool,
     pub edit: crate::edit::TabEdit,
-    /// Back and Forward.
-    pub nav: crate::nav::Nav,
+    /// The camera, and a second one while the document is split against itself (the focused
+    /// pane's is always `view`).
+    pub view: View,
+    pub second: Option<View>,
 }
 
 impl Tab {
@@ -312,6 +326,40 @@ impl Tab {
             title,
             doc: None,
             error: None,
+            hints: None,
+            search: Search::default(),
+            outline: Vec::new(),
+            ov: Default::default(),
+            opened_at: Instant::now(),
+            first_paint: None,
+            edit: Default::default(),
+            view: View::new(),
+            second: None,
+        }
+    }
+
+    /// The arrangement `per_row` gives this document: the spread options the reader chose, or
+    /// as the file asks (read here the first time, so a document shown one page per row never
+    /// reads them).
+    pub fn arrangement(&mut self, per_row: u8) -> Arrange {
+        if per_row <= 1 {
+            return Arrange::default();
+        }
+        let hints = match (self.hints, &self.doc) {
+            (Some(h), _) => h,
+            (None, Some(doc)) => {
+                let info = doc.info();
+                *self.hints.insert((info.cover_alone(), info.right_to_left()))
+            }
+            (None, None) => (false, false),
+        };
+        Arrange { per_row, cover: self.view.cover.unwrap_or(hints.0), r2l: self.view.r2l.unwrap_or(hints.1) }
+    }
+}
+
+impl View {
+    pub fn new() -> Self {
+        Self {
             layout: Layout::default(),
             fit: Fit::Width,
             scroll: [0.0, 0.0],
@@ -324,7 +372,6 @@ impl Tab {
             gesture: Gesture::Idle,
             cover: None,
             r2l: None,
-            hints: None,
             current: None,
             back: None,
             flips: Vec::new(),
@@ -335,16 +382,11 @@ impl Tab {
             bars: [Live::new([0.0; 4]), Live::new([0.0; 4])],
             bars_shown: Live::new(0.0),
             selection: None,
-            search: Search::default(),
-            outline: Vec::new(),
-            ov: Default::default(),
             restore: None,
             vis: VisKey::default(),
-            opened_at: Instant::now(),
-            first_paint: None,
             placed: false,
-            edit: Default::default(),
             nav: Default::default(),
+            viewport: [0.0, 0.0],
         }
     }
 
@@ -642,23 +684,6 @@ impl Tab {
         self.apply_scroll(viewport, scale);
     }
 
-    /// The arrangement `per_row` gives this document: the spread options the reader chose, or
-    /// as the file asks (read here the first time, so a document shown one page per row never
-    /// reads them).
-    pub fn arrangement(&mut self, per_row: u8) -> Arrange {
-        if per_row <= 1 {
-            return Arrange::default();
-        }
-        let hints = match (self.hints, &self.doc) {
-            (Some(h), _) => h,
-            (None, Some(doc)) => {
-                let info = doc.info();
-                *self.hints.insert((info.cover_alone(), info.right_to_left()))
-            }
-            (None, None) => (false, false),
-        };
-        Arrange { per_row, cover: self.cover.unwrap_or(hints.0), r2l: self.r2l.unwrap_or(hints.1) }
-    }
 
     /// Where page `i` is drawn now, in view points: through the pinch's live camera, and any
     /// move to a new layout still under way.

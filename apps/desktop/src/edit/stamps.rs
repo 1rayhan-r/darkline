@@ -107,7 +107,7 @@ pub fn open(s: &mut App, kind: Kind) {
     if s.tab().is_none_or(|t| t.doc.is_none()) || super::editor(s).is_none() {
         return;
     }
-    let selected = s.tab().is_some_and(|t| !t.edit.selected.is_empty() && t.edit.selected.len() < t.layout.len() && super::pages::open(s));
+    let selected = s.tab().is_some_and(|t| !t.edit.selected.is_empty() && t.edit.selected.len() < t.view.layout.len() && super::pages::open(s));
     let st = &mut s.edit.st;
     if st.open != Some(kind) {
         // Each opens with its own defaults for what they share.
@@ -182,7 +182,7 @@ fn targets(s: &App) -> Vec<usize> {
     if s.edit.st.selected_only && !tab.edit.selected.is_empty() {
         return tab.edit.selected.iter().copied().collect();
     }
-    (0..tab.layout.len()).collect()
+    (0..tab.view.layout.len()).collect()
 }
 
 fn rgb(c: Color) -> [f64; 3] {
@@ -208,7 +208,7 @@ fn items(s: &App) -> Result<Vec<(usize, String)>, &'static str> {
     let st = &s.edit.st;
     let Some(tab) = s.tab() else { return Err("") };
     let pages = targets(s);
-    let n = tab.layout.len();
+    let n = tab.view.layout.len();
     match st.open {
         Some(Kind::Number) => {
             let start = number(&st.start).ok_or(t::stamp_start_invalid())?;
@@ -237,9 +237,9 @@ fn refresh(s: &mut App) {
     let pages = targets(s);
     let (viewport, scale) = (s.viewport, s.scale);
     let Some(tab) = s.tab() else { return };
-    let here = tab.current_page(viewport);
+    let here = tab.view.current_page(viewport);
     let page = if pages.contains(&here) { here } else { pages.first().copied().unwrap_or(0) };
-    let Some(size) = tab.layout.sizes.get(page).copied() else { return };
+    let Some(size) = tab.view.layout.sizes.get(page).copied() else { return };
     let items: Vec<(usize, String)> = items(s).unwrap_or_default().into_iter().filter(|(p, _)| *p == page).collect();
     let spec = spec(s);
     let Some(ed) = super::editor(s) else { return };
@@ -424,7 +424,7 @@ fn controls(s: &App, k: &Kit) -> El {
     // Which pages, when some are selected in the sidebar.
     if let Some(tab) = s.tab()
         && !tab.edit.selected.is_empty()
-        && tab.edit.selected.len() < tab.layout.len()
+        && tab.edit.selected.len() < tab.view.layout.len()
         && super::pages::open(s)
     {
         let n = tab.edit.selected.len();
