@@ -40,11 +40,13 @@ pub(crate) fn decode_mask(
     let ctx = decode_context(obj, target_dimension)?;
     let width = ctx.width;
     let scale_factors = ctx.scale_factors;
-    // Patched: a mask more than 2^26 columns wide (real ones are under 30 K) isn't drawn:
-    // `reduced_bilevel_mask`'s row buffers, a byte and a `u32` a column, were 40 times the data of
-    // one a row high, and drawn whole the resampler plans for every column.
+    // Patched: a mask more than 2^26 columns wide (real ones are under 30 K) is reduced by
+    // `wide_bilevel_mask`: `reduced_bilevel_mask`'s row buffers, a byte and a `u32` a column, were
+    // 40 times the data of one a row high, and drawn whole the resampler plans for every column.
     if width > 1 << 26 {
-        return None;
+        let invert = obj.kind == ImageKind::StencilMask;
+        let luma = wide_bilevel_mask(&ctx, invert, target_dimension, obj.interpolate)?;
+        return Some(DecodedMask { luma });
     }
 
     // Note: The semantics between "normal" soft masks (i.e. masks defined in
@@ -238,4 +240,79 @@ fn decode_bilevel_mask_data(ctx: &DecodeContext<'_>, should_invert: bool) -> Vec
         }
     }
     out
+}
+
+/// A 1-bit mask too wide for `reduced_bilevel_mask`'s row buffers, reduced to (about) `target`
+/// (2^16 columns without one): each output pixel the share of its source pixels that are set,
+/// counted from the packed bits a byte at a time, so it takes a sum per output column.
+fn wide_bilevel_mask(
+    ctx: &DecodeContext<'_>,
+    invert: bool,
+    target: Option<(u32, u32)>,
+    interpolate: bool,
+) -> Option<LumaData> {
+    if ctx.bits_per_component != 1 || ctx.color_space.num_components() != 1 {
+        return None;
+    }
+    let default_decode = ctx.color_space.default_decode_arr(1.0);
+    let inverted_default = ctx.color_space.inverted_default_decode_arr(1.0);
+    let flipped = if ctx.decode_arr.as_slice() == default_decode.as_slice() {
+        false
+    } else if ctx.decode_arr.as_slice() == inverted_default.as_slice() {
+        true
+    } else {
+        return None;
+    };
+    let set_is_on = !(invert ^ flipped);
+    let (width, height) = (ctx.width as usize, ctx.height as usize);
+    let (tw, th) = target.unwrap_or((1 << 16, ctx.height));
+    let fx = width.div_ceil(tw.max(1) as usize).max(1);
+    let fy = (height / th.max(1) as usize).max(1);
+    let row_bytes = width.div_ceil(8);
+    let data = ctx.decoded.data.as_ref();
+    let rows = (data.len() / row_bytes).min(height);
+    if rows == 0 {
+        return None;
+    }
+    let (ow, oh) = (width.div_ceil(fx), rows.div_ceil(fy));
+    let mut sums = vec![0_u64; ow];
+    let mut out = Vec::with_capacity(ow * oh);
+    for oy in 0..oh {
+        sums.fill(0);
+        let (y0, y1) = (oy * fy, ((oy + 1) * fy).min(rows));
+        for row in data.chunks(row_bytes).skip(y0).take(y1 - y0) {
+            for (j, sum) in sums.iter_mut().enumerate() {
+                *sum += set_bits(row, j * fx, ((j + 1) * fx).min(width));
+            }
+        }
+        for (j, &set) in sums.iter().enumerate() {
+            let cell = (((j + 1) * fx).min(width) - j * fx) as u64 * (y1 - y0) as u64;
+            let on = if set_is_on { set } else { cell - set };
+            out.push(((on * 255 + cell / 2) / cell) as u8);
+        }
+    }
+    Some(LumaData {
+        data: out,
+        width: ow as u32,
+        height: oh as u32,
+        interpolate,
+        scale_factors: (
+            ctx.scale_factors.0 * width as f32 / ow as f32,
+            ctx.scale_factors.1 * rows as f32 / oh as f32,
+        ),
+    })
+}
+
+/// The set bits of `row` (most significant first) from bit `start` up to `end`.
+fn set_bits(row: &[u8], start: usize, end: usize) -> u64 {
+    let mut count = 0;
+    let mut bit = start;
+    while bit < end {
+        let (byte, offset) = (bit / 8, bit % 8);
+        let take = (8 - offset).min(end - bit);
+        let mask = (0xFF_u8 >> offset) & (0xFF_u8 << (8 - offset - take));
+        count += u64::from((row[byte] & mask).count_ones());
+        bit += take;
+    }
+    count
 }

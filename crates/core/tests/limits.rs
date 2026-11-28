@@ -337,7 +337,6 @@ fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
 // A mask too wide for the reduction's row buffers (67 M columns, one row) is reduced another way,
 // not left out: drawn 100 x 1 pt, it paints its row.
 #[test]
-#[ignore = "fails on sec-engine 58095d4: the row is white (the mask not drawn)"]
 fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
     let width = (1u32 << 26) + 64;
     let data = vec![0u8; width.div_ceil(8) as usize];
