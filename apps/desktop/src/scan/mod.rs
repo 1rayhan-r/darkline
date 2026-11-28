@@ -737,6 +737,7 @@ fn ended(s: &mut App, r: Result<u32, reader_scan::Error>) {
         Some(ErrorKind::Offline | ErrorKind::NotFound) => Some(Problem::Offline),
         Some(_) => Some(Problem::Failed(r.as_ref().err().map(|e| e.message.clone()).unwrap_or_default())),
     };
+    tracing::info!("scan ended after {sides} side(s): {:?}", s.scan.problem);
     // A run that stopped for the paper goes on as the same step when continued.
     if !matches!(s.scan.problem, Some(Problem::Jam | Problem::DoubleFeed | Problem::CoverOpen)) {
         s.scan.joined = None;
@@ -1442,7 +1443,6 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     }
     if s.scan.options_open {
         let set = &s.scan.set;
-        let line = |label: &str, control: El| row().w_full().center_y().justify_between().gap(12.0).child(text(label.to_string()).font(k.ty.ui).color(c.text_base)).child(control);
         let colours = [t::scan_colour_auto(), t::scan_colour_colour(), t::scan_colour_grey(), t::scan_colour_bw()];
         let colour_at = match set.colour {
             Tone::Auto => 0,
@@ -1473,10 +1473,11 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         let body = col()
             .w(280.0)
             .gap(10.0)
-            .child(line(t::scan_colour(), SegmentedControl::new(&colours, Some(colour_at)).fit().label(t::scan_colour()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
+            .child(text(t::scan_colour()).font(k.ty.small).color(c.text_muted))
+            .child(SegmentedControl::new(&colours, Some(colour_at)).width(Some(280.0)).label(t::scan_colour()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
                 s.scan.set.colour = [Tone::Auto, Tone::Colour, Tone::Grey, Tone::BlackAndWhite][i.min(3)];
                 save_settings(s);
-            }).build(k).key("scan-colour")))
+            }).build(k).key("scan-colour"))
             .child(text(t::scan_resolution()).font(k.ty.small).color(c.text_muted))
             .child(SegmentedControl::new(&dpi_labels, Some(dpi_at)).width(Some(280.0)).label(t::scan_resolution()).on_pick(move |s: &mut App, i, _tx: &mut Tx| {
                 s.scan.set.dpi = [200, 300, 600][i.min(2)];
