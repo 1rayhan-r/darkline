@@ -616,15 +616,10 @@ impl App {
                     Self::place(tab, viewport, scale);
                 }
                 // A document split against itself in the saved session: its second view too.
-                if tab.second.as_ref().is_some_and(|v| !v.placed) {
+                if let Some(v) = tab.second.as_mut().filter(|v| !v.placed) {
                     let vp = other.flatten().unwrap_or(viewport);
-                    std::mem::swap(&mut tab.view, tab.second.as_mut().unwrap());
-                    tab.view.layout = Layout::new(sizes, 1.0, [vp[0].max(1.0), vp[1]], scale);
-                    tab.view.viewport = vp;
-                    if vp[0] > 0.0 {
-                        Self::place(tab, vp, scale);
-                    }
-                    std::mem::swap(&mut tab.view, tab.second.as_mut().unwrap());
+                    v.layout = Layout::new(sizes, 1.0, [vp[0].max(1.0), vp[1]], scale);
+                    Self::place_second(tab, vp, scale);
                 }
             }
         }
@@ -649,6 +644,20 @@ impl App {
         }
         tab.view.placed = true;
         tab.view.apply_scroll(viewport, scale);
+    }
+
+    /// `place` for the second view of a document split against itself (split.rs).
+    fn place_second(tab: &mut Tab, viewport: [f32; 2], scale: f32) {
+        let Some(v) = tab.second.as_mut() else { return };
+        v.viewport = viewport;
+        if viewport[0] <= 0.0 || v.layout.len() == 0 {
+            return;
+        }
+        std::mem::swap(&mut tab.view, v);
+        Self::place(tab, viewport, scale);
+        if let Some(v) = tab.second.as_mut() {
+            std::mem::swap(&mut tab.view, v);
+        }
     }
 
     /// The viewer's size before the first layout: the window as the spec opens it, less the
@@ -695,9 +704,13 @@ impl App {
             } else {
                 refit(&mut tab.view, vp);
             }
-            if let Some(v) = tab.second.as_mut().filter(|v| v.placed) {
+            if let Some(v) = tab.second.as_mut() {
                 let vp = if other == Some((i, true)) { v.viewport } else { viewport };
-                refit(v, vp);
+                if v.placed {
+                    refit(v, vp);
+                } else {
+                    Self::place_second(tab, vp, scale);
+                }
             }
         }
     }

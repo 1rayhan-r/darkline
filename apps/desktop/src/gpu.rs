@@ -201,7 +201,8 @@ mod imp {
             self.want_in(doc, pages, scale, true);
         }
 
-        /// `want`, after what's queued (the other pane of a split).
+        /// `want`, after what's queued: the other pane of a split. Pages the last `want` asked
+        /// for stay at its scale.
         pub fn want_more(&self, doc: &Document, pages: impl IntoIterator<Item = usize>, scale: f32) {
             self.want_in(doc, pages, scale, false);
         }
@@ -219,6 +220,11 @@ mod imp {
             for page in pages {
                 let building = st.building.contains(&(id, page, scale.to_bits()));
                 let e = st.map.entry((id, page)).or_default();
+                // A page the focused pane wants too keeps its scale: both panes draw that scene,
+                // rather than each pane's want rebuilding it at its own.
+                if !fresh && e.tick == tick {
+                    continue;
+                }
                 e.tick = tick;
                 if e.cpu_only || building || (!e.stale && e.wanted == scale && e.scene.as_ref().is_some_and(|s| s.scale() == scale)) {
                     continue;
