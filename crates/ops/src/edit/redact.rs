@@ -765,6 +765,12 @@ fn scrub_form(d: &mut EditDoc, gone: &std::collections::HashSet<Ref>, terms: &[S
         _ => false,
     };
     let keep = |list: &[Obj]| -> Vec<Obj> { list.iter().filter(|o| !matches!(o, Obj::Ref(r) if gone.contains(r))).cloned().collect() };
+    // A widget taken that is a field of its own (named): the field goes with it, value and all.
+    for r in gone {
+        if d.get_dict(*r).is_some_and(|w| w.has(b"T")) {
+            report.fields_cleared += 1;
+        }
+    }
     if let Some(Obj::Array(fields)) = af.get(b"Fields").map(|f| d.resolve(f)) {
         let kept = keep(&fields);
         if kept.len() != fields.len() {

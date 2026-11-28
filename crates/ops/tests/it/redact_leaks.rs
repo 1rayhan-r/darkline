@@ -280,6 +280,14 @@ fn form_values_and_xfa_holding_the_text_are_cleared() {
     let bytes = form_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
     assert_eq!(leaks(&out, None), Vec::<String>::new());
+    // Both fields counted: the one whose widget went, and the one whose value held the text.
+    let mut d = edit::open(Arc::new(Bytes::Owned(bytes.clone())), None, None).unwrap();
+    let a = Ask::new(secret_areas(&bytes, None));
+    let rep = match d.apply(Op::Redact { areas: a.areas, images: vec![], fill: None, terms: a.terms, remove_hidden: true }).unwrap() {
+        edit::OpResult::Redacted(r) => r,
+        _ => panic!("a report"),
+    };
+    assert_eq!((rep.fields_cleared, rep.xfa_removed), (2, true));
 }
 
 // ---- 5. The structure tree and marked content ----
