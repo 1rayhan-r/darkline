@@ -12,8 +12,14 @@ base_ms = float(sys.argv[2]) if len(sys.argv) > 2 else 1500.0
 y0, y1 = (int(v) for v in (sys.argv[3] if len(sys.argv) > 3 else "46,82").split(","))
 for f in sorted(glob.glob(os.path.join(d, "*.bgra"))):
     m = re.search(r"(f\d+-[0-9.]+)-(\d+)x(\d+)\.bgra$", f)
-    Image.frombytes("RGBA", (int(m.group(2)), int(m.group(3))), open(f, "rb").read(), "raw", "BGRA").convert("RGB").save(os.path.join(d, m.group(1) + ".png"))
+    w, h = int(m.group(2)), int(m.group(3))
+    data = open(f, "rb").read()
     os.remove(f)
+    # A frame still being written when the recorder exited (ScreenCaptureKit can deliver one after
+    # the capture stops): not a frame of the run.
+    if len(data) < w * h * 4:
+        continue
+    Image.frombytes("RGBA", (w, h), data, "raw", "BGRA").convert("RGB").save(os.path.join(d, m.group(1) + ".png"))
 fr = [(float(re.search(r"f\d+-([0-9.]+)\.png", f).group(1)), f) for f in sorted(glob.glob(os.path.join(d, "f*.png")))]
 def white(f):
     im = Image.open(f).convert("L")

@@ -8,8 +8,14 @@ from PIL import Image, ImageFilter, ImageStat
 d = sys.argv[1]
 for f in sorted(glob.glob(os.path.join(d, "*.bgra"))):
     m = re.search(r"(f\d+-[0-9.]+)-(\d+)x(\d+)\.bgra$", f)
-    Image.frombytes("RGBA", (int(m.group(2)), int(m.group(3))), open(f, "rb").read(), "raw", "BGRA").convert("RGB").save(os.path.join(d, m.group(1) + ".png"))
+    w, h = int(m.group(2)), int(m.group(3))
+    data = open(f, "rb").read()
     os.remove(f)
+    # A frame still being written when the recorder exited (ScreenCaptureKit can deliver one after
+    # the capture stops): not a frame of the run.
+    if len(data) < w * h * 4:
+        continue
+    Image.frombytes("RGBA", (w, h), data, "raw", "BGRA").convert("RGB").save(os.path.join(d, m.group(1) + ".png"))
 crop = tuple(int(v) for v in sys.argv[2].split(",")) if len(sys.argv) > 2 else (20, 140, 1160, 850)
 rows = []
 for f in sorted(glob.glob(os.path.join(d, "f*.png"))):
