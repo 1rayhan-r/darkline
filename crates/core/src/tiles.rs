@@ -254,6 +254,18 @@ impl PageRenderer {
         self.shared.work.notify_all();
     }
 
+    /// Drop the sharp tiles cached for `pages` of `doc` (another renderer draws them now);
+    /// previews stay.
+    pub fn forget_tiles(&self, doc: u64, pages: std::ops::Range<usize>) {
+        let mut s = self.shared.state.lock().unwrap();
+        let keys: Vec<TileKey> = s.cache.keys().filter(|k| k.doc == doc && pages.contains(&(k.page as usize)) && matches!(k.kind, TileKind::Tile { .. })).copied().collect();
+        for k in keys {
+            if let Some(e) = s.cache.remove(&k) {
+                s.bytes -= e.tile.bitmap.byte_len();
+            }
+        }
+    }
+
     /// Document `old` gives way to `new` (an edit's preview): what was rendered for its pages
     /// `(old_page, new_page)` is kept under the new document, the rest is dropped. Work queued
     /// for `old` is dropped (the view asks again). A tile's `key` stays the one it was

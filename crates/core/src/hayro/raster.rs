@@ -212,6 +212,17 @@ pub(crate) fn forget_lists(doc: u64) {
     }
 }
 
+/// Forget the lists CPU tiles recorded (bitmap glyphs) for `pages` of `doc`.
+pub(crate) fn forget_tile_lists(doc: u64, pages: std::ops::Range<usize>) {
+    let mut l = lists().lock().unwrap();
+    let keys: Vec<ListKey> = l.map.keys().filter(|k| k.doc == doc && !k.vector && pages.contains(&k.page)).copied().collect();
+    for k in keys {
+        if let Some(e) = l.map.remove(&k) {
+            l.bytes -= e.bytes;
+        }
+    }
+}
+
 fn display_list(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings) -> Source {
     list_source(b, req, settings, false)
 }

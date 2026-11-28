@@ -175,6 +175,8 @@ pub trait Backend: Send + Sync {
     fn display_list(&self, _page: usize, _scale: f32, _opts: crate::display::ListOptions) -> Option<crate::display::PageList> {
         None
     }
+    /// Forget the lists CPU tiles recorded for `pages` (another rasteriser draws them now).
+    fn forget_tile_lists(&self, _pages: std::ops::Range<usize>) {}
     /// This document with `overlay`'s objects in place of (or beside) its own, sharing the
     /// file's bytes and parsed structure. `None` when the engine can't.
     fn with_overlay(&self, _overlay: Overlay) -> Option<Result<Box<dyn Backend>>> {

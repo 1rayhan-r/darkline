@@ -862,6 +862,24 @@ def reader_cmd(reader, files):
     return None
 
 
+def warm_vision(reader):
+    """Vision prepares its text-recognition models on first use after the machine has been idle
+    (12-25 s of CPU in our process on the M4, on either renderer): one launch of ours on the scan
+    until Vision is ready, right before a measured run that recognises text (the ten tabs), so the
+    preparation never lands in it."""
+    path = ROOT / DOCS["scan"]["path"]
+    rc = reader_cmd(reader, [path]) if reader.startswith("ours") and path.exists() else None
+    if rc is None:
+        return
+    dirs = tempfile.mkdtemp(prefix="reader-dirs-")
+    try:
+        ev, spawn = launch(rc["cmd"], {**app_env(dirs, frames=False), **rc.get("env", {})}, timeout=40.0, until=["OCR: Vision ready"])
+        ready = next((e["at"] - spawn for e in ev if e["event"] == "line" and "OCR: Vision ready" in e["text"]), None)
+        log(f"  {reader}: Vision warmed up ({'ready at %.0f ms' % ready if ready is not None else 'not ready within 40 s'})")
+    finally:
+        shutil.rmtree(dirs, ignore_errors=True)
+
+
 def run_reader(reader, files, seconds, env=None):
     rc = reader_cmd(reader, files)
     if rc is None:
@@ -919,6 +937,7 @@ def suite_readers(R, docs, a, files):
         for reader in readers:
             cols = {k: [] for k in ("footprint", "peak", "settled")}
             for i, warm in reps_loop(max(2, a.reps // 5), 0, "readers"):
+                warm_vision(reader)
                 dirs = tempfile.mkdtemp(prefix="reader-dirs-")
                 r = run_reader(reader, tabs, 25, env={"RUNE_DIRS_ROOT": dirs} if reader.startswith("ours") else None)
                 shutil.rmtree(dirs, ignore_errors=True)

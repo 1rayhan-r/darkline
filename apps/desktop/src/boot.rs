@@ -162,15 +162,9 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
             None => crate::layout::Arrange::default(),
         };
         let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, arrange, viewport, scale);
-        // With the GPU on, previews only: the GPU draws the pages (CPU tiles come later only if
-        // its pipelines aren't ready); record their display lists meanwhile. Not the grid's.
-        if crate::gpu::enabled() && !arrange.grid() {
-            let plan = crate::tiles::plan_with(doc, &layout, scroll, viewport, scale, &|_| true);
-            renderer.want(plan.jobs);
-            crate::gpu::prerecord(doc, plan.vis, layout.zoom * scale);
-        } else {
-            renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
-        }
+        // CPU tiles for the first frame, with the GPU on too: it draws the pages once its
+        // pipelines are in and their scenes recorded (src/gpu.rs).
+        renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
         crate::launch::mark("doc.prerender.queued");
     }
     let _ = tx.send(Opened::Doc { tab: id, result: result.map_err(|e| e.to_string()), ms });
