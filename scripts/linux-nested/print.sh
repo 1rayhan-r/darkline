@@ -86,8 +86,8 @@ job() {
     [ "$asked" = "$pages" ] && ok "$name: the dialog reported pages $asked" || fail "$name: typed $pages, the dialog reported '$asked'"
   fi
   "$CLI" print "$FILE" ${asked:+-p "$asked"} --paper "$paper" --margins "$margins" -o "$OUT/$name-ours.pdf" -q > /dev/null
-  "$CLI" diff "$OUT/$name-ours.pdf" "$OUT/$name-received.pdf" --dpi 144 --threshold 48 --json -q > "$W/diff.json"
-  set -- $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); p=d["pages"]; print(d["page_count_b"], "%.4f" % max(x["changed_ratio"] for x in p), any(x.get("size_differs") for x in p) or d["page_count_a"] != d["page_count_b"])' "$W/diff.json")
+  "$CLI" diff "$OUT/$name-ours.pdf" "$OUT/$name-received.pdf" --dpi 144 --threshold 48 --schema 1 --json -q > "$W/diff.json"
+  set -- $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["schema"] == "reader.diff/1", d["schema"]; p=d["pages"]; print(d["page_count_b"], "%.4f" % max(x["changed_ratio"] for x in p), any(x.get("size_differs") for x in p) or d["page_count_a"] != d["page_count_b"])' "$W/diff.json")
   [ "$3" = False ] && python3 -c "import sys; sys.exit(0 if $2 < 0.003 else 1)" && ok "$name: the received pages match ours: $1 pages, at most $2 of a page's pixels differ" || fail "$name: pages differ: $*"
   echo "      job attributes: $(grep -aoE '(page-ranges|print-scaling|number-up|copies|sides|media|fit-to-page|page-set|output-bin)[^,]*' "$W/ippeve.log" | sort -u | tr '\n' ' ')"
   grep -aq page-ranges "$W/ippeve.log" && fail "$name: page-ranges went to the printer too" || ok "$name: no page-ranges sent along (applied once, by us)"

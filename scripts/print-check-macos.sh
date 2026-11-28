@@ -59,7 +59,7 @@ for f in "$@"; do
   fi
   cp "$got" "$OUT/$name-received.pdf"
   "$CLI" print "$f" ${RANGE:+-p $RANGE} -o "$OUT/$name-ours.pdf" -q >/dev/null
-  diff=$("$CLI" diff "$OUT/$name-ours.pdf" "$OUT/$name-received.pdf" --dpi 144 --threshold 48 --json -q 2>/dev/null \
-    | python3 -c 'import json,sys; d=json.load(sys.stdin); p=d["pages"]; w=max(p, key=lambda x: x["changed_ratio"]); print(len(p), "%.4f" % w["changed_ratio"], "page", w["page_a"], "size differs" if any(x.get("size_differs") for x in p) else "")' || echo "? diff failed")
+  diff=$("$CLI" diff "$OUT/$name-ours.pdf" "$OUT/$name-received.pdf" --dpi 144 --threshold 48 --schema 1 --json -q 2>/dev/null \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["schema"] == "reader.diff/1", d["schema"]; p=d["pages"]; w=max(p, key=lambda x: x["changed_ratio"]); print(len(p), "%.4f" % w["changed_ratio"], "page", w["page_a"], "size differs" if any(x.get("size_differs") for x in p) else "")' || echo "? diff failed")
   printf '%-28s %6s %10s %10s %s\n' "$name" "${diff%% *}" "$(stat -f %z "$OUT/$name-ours.pdf")" "$(stat -f %z "$got")" "${diff#* }"
 done
