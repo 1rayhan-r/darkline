@@ -295,13 +295,14 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
     }
     let Some(Source { doc, path, title, current, selected, sizes }) = source(s) else { return };
     trace("print asked");
-    if system().is_none() {
-        s.print.error = Some((t::print_unavailable().into(), Instant::now()));
-        return;
-    }
+    // A headless run says why first, on every system (one without a print path yet too).
     if let Some(why) = headless_refusal(rune::is_headless()) {
         trace(&format!("print skipped: {why}"));
         s.print.error = Some((why.into(), Instant::now()));
+        return;
+    }
+    if system().is_none() {
+        s.print.error = Some((t::print_unavailable().into(), Instant::now()));
         return;
     }
     s.print.busy = true;
