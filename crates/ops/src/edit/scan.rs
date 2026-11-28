@@ -236,23 +236,46 @@ mod tests {
     use super::*;
     use crate::edit::Op;
 
+    /// A PDF of `n` empty pages under a node under the root (two levels, as most writers make).
+    fn nested(n: usize) -> Vec<u8> {
+        let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + i)).collect();
+        let mut objs = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            format!("<< /Type /Pages /Kids [3 0 R] /Count {n} >>"),
+            format!("<< /Type /Pages /Parent 2 0 R /Kids [{}] /Count {n} >>", kids.join(" ")),
+        ];
+        objs.extend((0..n).map(|_| "<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] >>".to_string()));
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut at = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            at.push(out.len());
+            out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes());
+        }
+        let xref = out.len();
+        out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).bytes());
+        for a in at {
+            out.extend(format!("{a:010} 00000 n \n").bytes());
+        }
+        out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).bytes());
+        out
+    }
+
     /// A page tree of two levels (its pages under a node under the root): every insert counts in
     /// every node up to the root, so the next page goes in place too and undo replays cleanly.
     #[test]
     fn scans_go_into_a_nested_page_tree_one_after_another() {
-        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/attention.pdf")).unwrap();
-        let mut d = crate::edit::open(std::sync::Arc::new(crate::Bytes::Owned(bytes)), None, None).unwrap();
+        let mut d = crate::edit::open(std::sync::Arc::new(crate::Bytes::Owned(nested(3))), None, None).unwrap();
         let sp = ScanPage { encoding: ScanEncoding::Jpeg, colour: ScanColour::Grey, width: 10, height: 10, dpi: 72.0, rotate: 0, data: Data::Bytes(vec![0xFF, 0xD8, 0xFF, 0xD9]) };
-        for at in [1, 2, 17] {
+        for at in [1, 2, 5] {
             assert!(d.can_insert_pages_in_place(), "before the page at {at}");
             d.apply(Op::InsertScans { at, pages: vec![sp.clone()] }).unwrap();
         }
-        assert_eq!(d.page_count(), 18);
+        assert_eq!(d.page_count(), 6);
         assert!(d.page_tree_sound());
         d.undo_many(3).unwrap();
         for _ in 0..3 {
             d.redo().unwrap();
         }
-        assert_eq!(d.page_count(), 18, "replayed in place");
+        assert_eq!(d.page_count(), 6, "replayed in place");
     }
 }
