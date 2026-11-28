@@ -52,9 +52,18 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    /// A device of the system's default adapter, with no window (CLI, tests, benchmarks).
+    /// A device of the system's default adapter, with no window (CLI, tests, benchmarks). On
+    /// Windows it's DX12, as Rune's windows draw there: Intel's Vulkan driver crashes in vello's
+    /// compute work (an access violation in igvk64.dll 27.20.100.8681, UHD Graphics) where DX12
+    /// draws the same pages. `WGPU_BACKEND` still chooses.
     pub fn headless() -> Result<Self> {
-        Self::from_instance(wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()))
+        #[allow(unused_mut)]
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        #[cfg(windows)]
+        if std::env::var_os("WGPU_BACKEND").is_none() {
+            desc.backends = wgpu::Backends::DX12;
+        }
+        Self::from_instance(wgpu::Instance::new(desc))
     }
 
     /// A device of `instance`'s default adapter (a host's own wgpu instance, e.g. Rune's native
