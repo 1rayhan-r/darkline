@@ -90,6 +90,11 @@ impl History {
         Some(to)
     }
 
+    /// Where Back and Forward would go now.
+    pub fn ends(&self) -> impl Iterator<Item = &Spot> {
+        self.back.back().into_iter().chain(self.forward.last())
+    }
+
     pub fn can_back(&self) -> bool {
         !self.back.is_empty()
     }
@@ -209,7 +214,7 @@ fn go(s: &mut App, forward: bool) {
     tab.show(to, viewport, scale);
     trace(on, if forward { "forward to" } else { "back to" }, tab.spot());
     crate::split::moved(s);
-    crate::tiles::sync(s);
+    crate::tiles::jumped(s);
     s.mark_dirty();
 }
 
