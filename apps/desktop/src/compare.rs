@@ -865,8 +865,7 @@ pub fn change_map(app: &App, k: &Kit, dark: bool, v: &View) -> Option<El> {
         r.as_ref().map(|(_, p)| p.clone())?
     };
     place_box_in(c, m, v, h);
-    let hover = c.hover.filter(|(_, at)| at.elapsed() >= Duration::from_millis(300)).and_then(|(y, _)| card(app, c, m, y, h, k).map(|e| (y, e)));
-    let mut strip = el()
+    let strip = el()
         .key("change-map")
         .pin(None, Some(4.0), Some(0.0), Some(4.0))
         .w(MAP_W)
@@ -888,9 +887,15 @@ pub fn change_map(app: &App, k: &Kit, dark: bool, v: &View) -> Option<El> {
             if let Some(c) = &mut s.compare {
                 let same = c.hover.is_some_and(|(y, _)| (y - p.y).abs() < 2.0);
                 if !same {
+                    // A new place: the card goes, and the poll that brings it back after 0.3 s is
+                    // asked for (a pass the app wakes for, not a live-only one).
+                    let was = c.hover_shown;
                     c.hover = Some((p.y, Instant::now()));
                     c.hover_shown = false;
                     tx.wake_after(Duration::from_millis(300));
+                    if was || c.hover.is_some() {
+                        return;
+                    }
                 }
             }
             tx.live_only();
@@ -900,10 +905,21 @@ pub fn change_map(app: &App, k: &Kit, dark: bool, v: &View) -> Option<El> {
                 c.hover = None;
             }
         });
-    if let Some((y, card)) = hover {
-        strip = strip.child(card.absolute(-228.0, (y - 20.0).clamp(0.0, (h - 48.0).max(0.0))));
-    }
     Some(strip)
+}
+
+/// The change map's card, 0.3 s after the pointer stopped over it: beside the map, level with
+/// the pointer (an overlay of the pane, not a child of the 20 pt strip, so nothing clips it).
+pub fn change_card(app: &App, k: &Kit, v: &View) -> Option<El> {
+    let c = app.compare.as_ref()?;
+    let m = c.map.as_ref()?;
+    let (y, at) = c.hover?;
+    if at.elapsed() < Duration::from_millis(300) {
+        return None;
+    }
+    let h = (v.viewport[1] - 8.0).max(0.0);
+    let top = 4.0 + (y - 20.0).clamp(0.0, (h - 48.0).max(0.0));
+    Some(card(app, c, m, y, h, k)?.pin(None, Some(top), Some(MAP_W + 8.0), None))
 }
 
 /// The ticks as straight-alpha pixels: page boundaries as hairlines where pages are 4 pt apart,

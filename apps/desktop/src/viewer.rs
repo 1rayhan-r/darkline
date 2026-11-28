@@ -267,7 +267,10 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     let mut notes: Vec<String> = Vec::new();
     // Comparing, the new pane's change map is its scroll indicator.
     match app.tab().filter(|t| crate::compare::is_new(app, t.id)) {
-        Some(t) => over.extend(crate::compare::change_map(app, k, dark, &t.view)),
+        Some(t) => {
+            over.extend(crate::compare::change_map(app, k, dark, &t.view));
+            over.extend(crate::compare::change_card(app, k, &t.view));
+        }
         None => over.extend(app.tab().and_then(|t| scroll_bars(t, &t.view, k))),
     }
     over.extend(crate::tools::grid_el(app, k));
@@ -311,9 +314,9 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
 /// moves it without focusing it, a click focuses it.
 pub fn other_pane(app: &App, k: &Kit, dark: bool, side: usize) -> El {
     let shown = crate::split::other_view(app);
-    let bars = match shown {
-        Some((t, v)) if crate::compare::is_new(app, t.id) => crate::compare::change_map(app, k, dark, v),
-        _ => shown.and_then(|(t, v)| scroll_bars(t, v, k)),
+    let bars: Vec<El> = match shown {
+        Some((t, v)) if crate::compare::is_new(app, t.id) => crate::compare::change_map(app, k, dark, v).into_iter().chain(crate::compare::change_card(app, k, v)).collect(),
+        _ => shown.and_then(|(t, v)| scroll_bars(t, v, k)).into_iter().collect(),
     };
     rune::col().key(format!("pane-body-{side}")).grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark, Some(side), shown, false).dir(rune::Direction::Ltr)).children(bars)
 }
