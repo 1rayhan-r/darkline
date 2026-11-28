@@ -1,9 +1,12 @@
 //! The ImageCaptureCore backend against the fake eSCL scanner, which ICA reaches as an AirScan
 //! scanner: the fake on 127.0.0.1, announced over DNS-SD with `dns-sd -P`. ICA answers only on the
 //! main thread's run loop, which the test harness keeps busy, so each test runs its steps in a
-//! child: this test binary again, taken over before the harness starts (`child_main`). A test
-//! is skipped when ICA doesn't see the fake (no `dns-sd`, no ImageCaptureCore), and fails
-//! instead with `READER_ICA_REQUIRED=1` (the M5).
+//! child: this test binary again, taken over before the harness starts (`child_main`).
+//!
+//! They talk to the system's ImageCaptureCore and take seconds, so they run only when asked:
+//! `READER_ICA_TESTS=1` (`scripts/scan-check-macos.sh`, at merge time); otherwise each returns at
+//! once. A test is skipped when ICA doesn't see the fake (no `dns-sd`, no ImageCaptureCore), and
+//! fails instead with `READER_ICA_REQUIRED=1` (which also turns them on).
 //!
 //! No step races a clock: the child waits on events (a page delivered, a read of the fake's
 //! status, the fake's request for the next page, which it holds until the child has acted), each
@@ -236,6 +239,12 @@ fn slot() -> std::fs::File {
     }
 }
 
+/// Whether the ICA tests run (see the top).
+fn wanted() -> bool {
+    let on = |k: &str| std::env::var_os(k).is_some_and(|v| v == "1");
+    on("READER_ICA_TESTS") || on("READER_ICA_REQUIRED")
+}
+
 /// A test that can't run here: skipped, or failed with `READER_ICA_REQUIRED=1`.
 fn skip(why: String) -> Option<Vec<String>> {
     if std::env::var_os("READER_ICA_REQUIRED").is_some_and(|v| v == "1") {
@@ -255,6 +264,9 @@ fn loaded(sheets: u32) -> Script {
 
 #[test]
 fn a_feeder_and_the_glass_as_the_scanner_sent_them_listed_once() {
+    if !wanted() {
+        return;
+    }
     let (uuid, name) = ident();
     let f = Fake::start_as(loaded(3), &uuid);
     let Some(out) = run(&f, &uuid, &name, "listed,caps,status,scan:flatbed:0:0,scan:feeder:0:0") else { return };
@@ -276,6 +288,9 @@ fn a_feeder_and_the_glass_as_the_scanner_sent_them_listed_once() {
 
 #[test]
 fn two_sided_then_the_empty_feeder_is_no_paper() {
+    if !wanted() {
+        return;
+    }
     let (uuid, name) = ident();
     let f = Fake::start_as(loaded(2), &uuid);
     let Some(out) = run(&f, &uuid, &name, "scan:feeder:1:0,scan:feeder:0:0") else { return };
@@ -286,6 +301,9 @@ fn two_sided_then_the_empty_feeder_is_no_paper() {
 
 #[test]
 fn an_empty_feeder_is_no_paper_not_a_run_of_no_pages() {
+    if !wanted() {
+        return;
+    }
     let (uuid, name) = ident();
     let f = Fake::start_as(loaded(0), &uuid);
     let Some(out) = run(&f, &uuid, &name, "status,scan:feeder:0:0") else { return };
@@ -295,6 +313,9 @@ fn an_empty_feeder_is_no_paper_not_a_run_of_no_pages() {
 
 #[test]
 fn paper_put_in_after_an_empty_feeder_is_scanned_next_time() {
+    if !wanted() {
+        return;
+    }
     let (uuid, name) = ident();
     let f = Fake::start_as(loaded(0), &uuid);
     let Some(out) = run(&f, &uuid, &name, "scan:feeder:0:0") else { return };
@@ -307,6 +328,9 @@ fn paper_put_in_after_an_empty_feeder_is_scanned_next_time() {
 
 #[test]
 fn trouble_ica_has_no_words_for_is_a_scanner_error_with_the_scanners_words() {
+    if !wanted() {
+        return;
+    }
     // A double feed comes from ICA as "Check the document feeder for errors.": not a kind it can
     // tell, so scanner_error, its words the message, and the pages before it kept.
     let (uuid, name) = ident();
@@ -319,6 +343,9 @@ fn trouble_ica_has_no_words_for_is_a_scanner_error_with_the_scanners_words() {
 
 #[test]
 fn paper_put_in_while_open_is_scanned_once_ica_has_seen_it() {
+    if !wanted() {
+        return;
+    }
     // Empty at opening; paper put in; once ICA has read the status (the backend says loaded), the
     // scan takes it. (Whether the scan waits for ICA's first read just after opening is decided
     // by ica::paper, tested on its own: when ICA reads is its own business.)
@@ -331,6 +358,9 @@ fn paper_put_in_while_open_is_scanned_once_ica_has_seen_it() {
 
 #[test]
 fn an_empty_feeder_after_a_status_read_is_no_paper_with_no_job() {
+    if !wanted() {
+        return;
+    }
     let (uuid, name) = ident();
     let f = Fake::start_as(loaded(0), &uuid);
     let Some(out) = run(&f, &uuid, &name, &format!("read:{},scan:feeder:0:0", f.port)) else { return };
@@ -340,6 +370,9 @@ fn an_empty_feeder_after_a_status_read_is_no_paper_with_no_job() {
 
 #[test]
 fn a_cancel_stops_the_run_and_the_pages_before_it_stand() {
+    if !wanted() {
+        return;
+    }
     // The cancel comes while the fake holds the second page, which the scanner asked for; ICA
     // fetches it once let go, and the backend doesn't hand it over.
     let (uuid, name) = ident();
@@ -350,6 +383,9 @@ fn a_cancel_stops_the_run_and_the_pages_before_it_stand() {
 
 #[test]
 fn a_jam_is_a_paper_jam_after_the_pages_before_it() {
+    if !wanted() {
+        return;
+    }
     let (uuid, name) = ident();
     let f = Fake::start_as(Script { jam_after: Some(2), ..loaded(4) }, &uuid);
     let Some(out) = run(&f, &uuid, &name, "scan:feeder:0:0") else { return };
