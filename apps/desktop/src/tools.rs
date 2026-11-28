@@ -33,7 +33,7 @@ const PAD: f32 = 6.0;
 
 /// The row is showing: asked for, a tab open, and markup mode (the other row) off.
 pub fn shown(s: &App) -> bool {
-    s.tools && !s.edit.mk.on && !s.edit.cr.on && s.tab().is_some()
+    s.tools && !s.edit.mk.on && !s.edit.cr.on && !crate::scan::shown(s) && s.tab().is_some()
 }
 
 /// The Tools button and ⌥⌘T. From markup mode it goes straight to the tools.

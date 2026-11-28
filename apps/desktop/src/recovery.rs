@@ -35,6 +35,8 @@ enum Job {
     Delete(PathBuf),
     Scan { dir: PathBuf, waker: Option<Waker>, back: Sender<Vec<Found>> },
     Flush(SyncSender<()>),
+    /// Everything before it is written: say so, and wake the window.
+    Ack(Sender<()>, Option<Waker>),
 }
 
 /// What's watched of one tab's editor.
@@ -115,6 +117,12 @@ fn worker(rx: Receiver<Job>) {
             }
             Job::Flush(done) => {
                 let _ = done.send(());
+            }
+            Job::Ack(done, waker) => {
+                let _ = done.send(());
+                if let Some(w) = waker {
+                    w();
+                }
             }
         }
     }
@@ -270,7 +278,8 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
     let path = s.tabs[i].path.clone();
     let name = s.tabs[i].title.clone();
     let failed = |s: &mut App, words: String| s.recovery.result = Some((t::recovery_failed_title().into(), words));
-    if s.tabs[i].edit.dirty() {
+    // Edits of its own (an untitled document is unsaved by being untitled, not by edits).
+    if s.tabs[i].edit.editor.as_ref().is_some_and(|e| !e.doc.history().is_empty()) {
         failed(s, t::recovery_own_changes(&name));
         return;
     }
@@ -443,6 +452,27 @@ pub fn discard(s: &mut App, i: usize) {
     }
 }
 
+/// Journal tab `i`'s edits now rather than after a quiet second, and say when it's on disk: a
+/// scanned page shows only once it's there (scan.rs). `None` when there is no journal to wait
+/// for (tooling runs keep none; an encrypted document's edits aren't journaled).
+pub fn write_now(s: &mut App, i: usize) -> Option<Receiver<()>> {
+    let dir = dir(s)?;
+    let tab = s.tabs.get(i)?;
+    let ed = tab.edit.editor.as_ref()?;
+    if !journal::allowed(&ed.doc) {
+        return None;
+    }
+    let (id, rev, path) = (tab.id, ed.doc.revision(), tab.path.clone());
+    let job = Job::Write { dir, doc: Box::new(ed.doc.clone()), mtime: mtime(&path) };
+    let w = s.recovery.tabs.entry(id).or_insert_with(|| Watch { written: 0, seen: 0, since: None, first: None, mtime: mtime(&path) });
+    (w.written, w.seen, w.since, w.first) = (rev, rev, None, None);
+    let (done, rx) = channel();
+    let waker = s.waker.clone();
+    send(s, job);
+    send(s, Job::Ack(done, waker));
+    Some(rx)
+}
+
 /// Waits (up to two seconds) for the journals queued so far: before the app quits.
 pub fn flush(s: &App) {
     if let Some(tx) = &s.recovery.jobs {
@@ -466,7 +496,14 @@ fn restore(s: &mut App, idx: usize) {
     }
     let found = s.recovery.found.remove(idx);
     s.open_path(found.journal.file.path.clone());
-    if let Some(t) = s.tabs.iter().find(|t| t.path == found.journal.file.path || std::fs::canonicalize(&found.journal.file.path).is_ok_and(|p| p == t.path)) {
+    // A document that was never saved (a scan, dropped images) lives in the cache's untitled
+    // folder: it comes back untitled, so Save asks where.
+    let untitled = s.dirs.as_ref().map(|d| d.cache().join("untitled")).is_some_and(|u| found.journal.file.path.starts_with(&u));
+    if let Some(t) = s.tabs.iter_mut().find(|t| t.path == found.journal.file.path || std::fs::canonicalize(&found.journal.file.path).is_ok_and(|p| p == t.path)) {
+        if untitled {
+            t.edit.untitled = true;
+            t.title = t::untitled().into();
+        }
         s.recovery.pending.push((t.id, found));
     }
     s.recovery.offer = !s.recovery.found.is_empty();

@@ -42,6 +42,8 @@ pub struct Editor {
     keys: Vec<u64>,
     /// `EditDoc::content_keys`: pages whose key an edit keeps keep their recognised text.
     ckeys: Vec<u64>,
+    /// Operations undone and redone together, as history ranges: a scan run's pages, one step.
+    groups: Vec<std::ops::Range<usize>>,
 }
 
 /// A tab's editing state.
@@ -259,7 +261,12 @@ fn open_bytes(path: &Path) -> reader_core::Result<Arc<Bytes>> {
 
 /// The active tab's editor, opened on its first edit.
 pub(crate) fn editor(s: &mut App) -> Option<&mut Editor> {
-    let tab = s.tabs.get_mut(s.active)?;
+    editor_at(s, s.active)
+}
+
+/// Tab `i`'s editor, opened on its first edit.
+pub(crate) fn editor_at(s: &mut App, i: usize) -> Option<&mut Editor> {
+    let tab = s.tabs.get_mut(i)?;
     if tab.edit.editor.is_none() {
         let base = tab.doc.clone()?;
         let doc = match open_bytes(&tab.path).and_then(|b| edit::open(b, document::password(&tab.path).as_deref(), Some(&tab.path))) {
@@ -270,7 +277,7 @@ pub(crate) fn editor(s: &mut App) -> Option<&mut Editor> {
             }
         };
         let (keys, ckeys) = (doc.page_keys(), doc.content_keys());
-        tab.edit.editor = Some(Editor { doc, base, saved: 0, keys, ckeys });
+        tab.edit.editor = Some(Editor { doc, base, saved: 0, keys, ckeys, groups: Vec::new() });
     }
     tab.edit.editor.as_mut()
 }
@@ -280,9 +287,42 @@ pub(crate) fn editor(s: &mut App) -> Option<&mut Editor> {
 pub fn restore(s: &mut App, i: usize, doc: EditDoc, keys: Vec<u64>, ckeys: Vec<u64>) -> bool {
     let Some(tab) = s.tabs.get_mut(i) else { return false };
     let Some(base) = tab.doc.clone() else { return false };
-    tab.edit.editor = Some(Editor { doc, base, saved: 0, keys, ckeys });
+    tab.edit.editor = Some(Editor { doc, base, saved: 0, keys, ckeys, groups: Vec::new() });
     show(s, i);
     true
+}
+
+impl Editor {
+    /// Operations from history index `from` to now are one step for undo and redo (a scan run's
+    /// pages as they came); called again as the run grows.
+    pub fn join(&mut self, from: usize) {
+        let end = self.doc.history().len();
+        self.groups.retain(|g| g.end <= from);
+        if end > from + 1 {
+            self.groups.push(from..end);
+        }
+    }
+
+    /// How many operations the next undo takes back, or redo puts back.
+    fn step(&self, undo: bool) -> usize {
+        let at = self.doc.history().len();
+        let g = self.groups.iter().find(|g| if undo { g.end == at } else { g.start == at });
+        g.map_or(1, |g| g.len())
+    }
+}
+
+/// Apply an operation to tab `i`'s editor without showing it yet (a scanned page waits for its
+/// journal, `scan`). The tab's editor must be open.
+pub(crate) fn apply_to(s: &mut App, i: usize, op: Op) -> Result<reader_ops::edit::OpResult, String> {
+    let Some(ed) = s.tabs.get_mut(i).and_then(|t| t.edit.editor.as_mut()) else { return Err("no editor".into()) };
+    let before = ed.doc.history().len();
+    let r = ed.doc.apply(op).map_err(|e| e.to_string())?;
+    if before < ed.saved {
+        ed.saved = usize::MAX;
+    }
+    // A new operation ends what could be redone, and the groups among it.
+    ed.groups.retain(|g| g.end <= before);
+    Ok(r)
 }
 
 /// Apply an operation to the active tab and show the result.
@@ -294,6 +334,7 @@ pub fn apply(s: &mut App, op: Op) -> Option<reader_ops::edit::OpResult> {
             if before < ed.saved {
                 ed.saved = usize::MAX;
             }
+            ed.groups.retain(|g| g.end <= before);
             s.edit.error = None;
             show(s, s.active);
             Some(r)
@@ -310,7 +351,8 @@ pub fn undo(s: &mut App) {
     if !ed.doc.can_undo() {
         return;
     }
-    if let Err(e) = ed.doc.undo() {
+    let n = ed.step(true);
+    if let Err(e) = if n > 1 { ed.doc.undo_many(n) } else { ed.doc.undo() } {
         s.edit.error = Some(e.to_string());
     }
     clamp_selection(s);
@@ -322,8 +364,11 @@ pub fn redo(s: &mut App) {
     if !ed.doc.can_redo() {
         return;
     }
-    if let Err(e) = ed.doc.redo() {
-        s.edit.error = Some(e.to_string());
+    for _ in 0..ed.step(false) {
+        if let Err(e) = ed.doc.redo() {
+            s.edit.error = Some(e.to_string());
+            break;
+        }
     }
     clamp_selection(s);
     show(s, s.active);
@@ -337,7 +382,7 @@ fn clamp_selection(s: &mut App) {
 
 /// Show tab `i`'s edits: a new preview replaces the shown document, keeping what was rendered
 /// (and recognised) for pages the edit didn't change, and the page in view.
-fn show(s: &mut App, i: usize) {
+pub(crate) fn show(s: &mut App, i: usize) {
     let (viewport, scale) = (s.viewport, s.scale);
     let Some(tab) = s.tabs.get_mut(i) else { return };
     let Some(ed) = tab.edit.editor.as_mut() else { return };
@@ -464,7 +509,7 @@ fn picks(s: &mut App) -> Option<Vec<Pick>> {
     editor(s).map(|e| e.doc.picks())
 }
 
-fn set_pages(s: &mut App, picks: Vec<Pick>, select: BTreeSet<usize>) {
+pub(crate) fn set_pages(s: &mut App, picks: Vec<Pick>, select: BTreeSet<usize>) {
     if apply(s, Op::SetPages { picks, options: Default::default() }).is_some()
         && let Some(tab) = s.tab_mut()
     {
@@ -656,6 +701,10 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
     if i == s.active {
         commit_typing(s);
     }
+    // A scan still coming in, or its text still being read: saved once they're done.
+    if crate::scan::wait_to_save(s, i, &to) {
+        return false;
+    }
     let Some(tab) = s.tabs.get_mut(i) else { return false };
     let path = to.clone().unwrap_or_else(|| tab.path.clone());
     let in_place = to.as_ref().is_none_or(|p| *p == tab.path);
@@ -676,6 +725,9 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
         // It has no place of its own yet: Save asks (save_command).
         return false;
     }
+    // Scanned pages' recognised text, laid over them in the file.
+    crate::scan::text_layers(s, i);
+    let tab = &mut s.tabs[i];
     let ed = tab.edit.editor.as_ref().expect("editor");
     let t0 = std::time::Instant::now();
     match write(&ed.doc, &path, in_place, tab.damaged.is_some()) {

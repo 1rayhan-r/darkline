@@ -215,7 +215,8 @@ pub(crate) fn insert_pages(d: &mut EditDoc, at: usize, n: usize, mut make: impl 
         let Some(mut nd) = d.get_dict(n) else { break };
         let count = d.dget(&nd, b"Count").and_then(|c| d.resolve(&c).as_f64()).unwrap_or(0.0) as i64;
         nd.set("Count", Obj::Int(count + new.len() as i64));
-        node = d.dget(&nd, b"Parent").and_then(|p| p.as_ref());
+        // The reference itself (`dget` would resolve it to the node's dictionary).
+        node = nd.get(b"Parent").and_then(|p| p.as_ref());
         d.set(n, Obj::Dict(nd));
     }
     let mut list = pages;

@@ -236,6 +236,24 @@ impl EditDoc {
         Ok(())
     }
 
+    /// Take back the last `n` operations at once (the state rebuilt once, not `n` times): one
+    /// step the app made of several, as a scan run's pages.
+    pub fn undo_many(&mut self, n: usize) -> Result<()> {
+        let n = n.min(self.history.len());
+        if n == 0 {
+            return Ok(());
+        }
+        let keep = self.history.len() - n;
+        let taken: Vec<Op> = self.history.drain(keep..).rev().collect();
+        self.redo.extend(taken);
+        self.rev += 1;
+        self.st = self.fresh_state();
+        for op in self.history.clone() {
+            op.apply(self)?;
+        }
+        Ok(())
+    }
+
     pub fn redo(&mut self) -> Result<()> {
         let Some(op) = self.redo.pop() else { return Ok(()) };
         op.apply(self)?;

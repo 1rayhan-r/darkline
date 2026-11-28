@@ -180,6 +180,7 @@ fn slug(title: &str) -> String {
 fn table() -> Vec<Entry> {
     vec![
         item("File", msg::OPEN, all("mod+o"), |_, tx| crate::keys::open_dialog(tx)),
+        plain("File", msg::SCAN_NEW, crate::scan::new_document),
         item("File", msg::CLOSE_TAB, all("mod+w"), |s, _| {
             // Split: the focused pane (only its view, for one document split against itself).
             if crate::split::close_focused(s) {
@@ -222,6 +223,7 @@ fn table() -> Vec<Entry> {
         plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard(),
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard(),
         plain("Edit", msg::INSERT_FROM_FILE, crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
+        plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
         plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &ic::OUTLINE_SQUARE_ARROW),
         item("Edit", msg::CROP, all("mod+k"), crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
         plain("Edit", msg::PAGE_SIZE, crate::edit::crop::open_size).after_standard(),

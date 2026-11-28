@@ -753,6 +753,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
         .children((!s.tabs.is_empty()).then(|| crate::edit::markup::row_el(s, k)).flatten())
         .children(crate::edit::crop::row_el(s, k))
+        .children(crate::scan::row_el(s, k))
         .children(crate::tools::row_el(s, k))
         .child(content);
     let f = col()

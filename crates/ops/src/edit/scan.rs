@@ -230,3 +230,30 @@ fn glyphless_font(d: &mut EditDoc, chars: &[char], glyph: Ref) -> Ref {
     f.set("ToUnicode", to_unicode);
     d.add(Obj::Dict(f))
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::edit::Op;
+
+    /// A page tree of two levels (its pages under a node under the root): every insert counts in
+    /// every node up to the root, so the next page goes in place too and undo replays cleanly.
+    #[test]
+    fn scans_go_into_a_nested_page_tree_one_after_another() {
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/attention.pdf")).unwrap();
+        let mut d = crate::edit::open(std::sync::Arc::new(crate::Bytes::Owned(bytes)), None, None).unwrap();
+        let sp = ScanPage { encoding: ScanEncoding::Jpeg, colour: ScanColour::Grey, width: 10, height: 10, dpi: 72.0, rotate: 0, data: Data::Bytes(vec![0xFF, 0xD8, 0xFF, 0xD9]) };
+        for at in [1, 2, 17] {
+            assert!(d.can_insert_pages_in_place(), "before the page at {at}");
+            d.apply(Op::InsertScans { at, pages: vec![sp.clone()] }).unwrap();
+        }
+        assert_eq!(d.page_count(), 18);
+        assert!(d.page_tree_sound());
+        d.undo_many(3).unwrap();
+        for _ in 0..3 {
+            d.redo().unwrap();
+        }
+        assert_eq!(d.page_count(), 18, "replayed in place");
+    }
+}
