@@ -86,6 +86,9 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
             s.popup = None;
             tx.resolve_popup_menu(picked);
         })
+        // As wide as its words (rune-kit's 160 pt cuts German and Russian short), named in them.
+        .min_width(i18n::menu_width(req.menu().entries()))
+        .label(reader_i18n::t::sys_context_menu())
         .build(k, &mut layer);
     }
     edit::markup::layers(s, k, &mut layer);

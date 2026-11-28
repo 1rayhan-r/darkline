@@ -344,7 +344,7 @@ fn swatches(s: &App, k: &Kit) -> El {
 /// A labelled slider with its value shown beside the label; fractions step by 5%, the rest by 1.
 fn slider(key: &str, label: &str, value: f32, range: std::ops::RangeInclusive<f32>, shown: String, set: fn(&mut App, f32), k: &Kit) -> El {
     let step = if *range.end() <= 1.0 { 0.05 } else { 1.0 };
-    let head = row().w_full().justify_between().child(text(label.to_string()).font(k.ty.ui_medium).color(k.c.text_base)).child(text(shown.clone()).font(k.ty.ui).color(k.c.text_muted));
+    let head = row().w_full().justify_between().child(text(label.to_string()).font(k.ty.ui_medium).color(k.c.text_base)).child(text(shown.clone()).font(k.ty.ui).color(k.c.text_muted).dir(rune::Direction::Auto));
     let s = Slider::new(key, value)
         .range(range)
         .step(step)
@@ -411,7 +411,7 @@ fn controls(s: &App, k: &Kit) -> El {
                     .w_full()
                     .gap(6.0)
                     .child(Field::new().label(t::stamp_text()).control(input(&st.text, "stamp-text", t::stamp_text(), |s| &mut s.edit.st.text, st.text.text.trim().is_empty(), k)).build(k))
-                    .child(text(t::stamp_text_help("{page}", "{pages}", "{file}")).font(k.ty.small).color(k.c.text_muted)),
+                    .child(text(t::stamp_text_help("{page}", "{pages}", "{file}")).font(k.ty.small).color(k.c.text_muted).wrap().w_full()),
             );
             if !st.watermark {
                 c = c.child(Field::new().label(t::stamp_position()).control(grid(s, k)).build(k));

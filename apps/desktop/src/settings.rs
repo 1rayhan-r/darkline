@@ -173,7 +173,8 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
         text(t::shortcuts_type()).font(k.ty.small_medium).color(c.text_accent)
     } else {
         match &current {
-            Some(sc) => Keybind::new(&shortcuts::keycaps(sc)).build(k),
+            // A chord reads left to right in every language, as Windows writes it in Arabic.
+            Some(sc) => Keybind::new(&shortcuts::keycaps(sc)).build(k).dir(rune::Direction::Ltr),
             None => text(t::shortcuts_none()).font(k.ty.small).color(c.text_faint),
         }
     };

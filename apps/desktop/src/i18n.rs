@@ -120,6 +120,21 @@ pub fn keycap(cap: &str) -> &str {
     }
 }
 
+/// How wide a drawn pop-up menu (Linux) must be for its longest item and shortcut, estimated
+/// from the characters (CJK twice as wide), between rune-kit's 160 pt and 480.
+pub fn menu_width(entries: &[rune::PopupEntry]) -> f32 {
+    let w = |s: &str| s.chars().map(|c| if (c as u32) >= 0x1100 && !c.is_alphabetic() || ('\u{2E80}'..='\u{FFEF}').contains(&c) { 13.0 } else { 7.2 }).sum::<f32>();
+    let widest = entries
+        .iter()
+        .map(|e| match e {
+            rune::PopupEntry::Item(i) => w(i.title()) + i.key_equivalent_shortcut().map_or(0.0, |sc| w(&crate::shortcuts::caps(sc)) + 24.0),
+            rune::PopupEntry::Submenu { title, .. } => w(title) + 24.0,
+            _ => 0.0,
+        })
+        .fold(0.0, f32::max);
+    (widest + 56.0).clamp(160.0, 480.0)
+}
+
 /// Rune's own words, in the interface's language.
 fn label(l: Label<'_>) -> Option<String> {
     let words: &str = match l {
