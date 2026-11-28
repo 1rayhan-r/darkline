@@ -12,8 +12,16 @@ pub enum Bytes {
 impl Bytes {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
-        let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
-        // SAFETY: read-only map; a file truncated underneath can fault, as with every
+        let mut file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        // Small files are read, as reader-core reads them (`MAP_ABOVE`): a file cut short
+        // underneath a mapping faults.
+        let len = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
+        if len <= reader_core::document::MAP_ABOVE {
+            let mut v = Vec::with_capacity(len as usize);
+            std::io::Read::read_to_end(&mut file, &mut v).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+            return Ok(Bytes::Owned(v));
+        }
+        // SAFETY: read-only map; a big file truncated underneath can fault, as with every
         // mmap-based reader (reader-core makes the same trade).
         #[allow(unsafe_code)]
         match unsafe { memmap2::Mmap::map(&file) } {

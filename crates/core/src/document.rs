@@ -112,6 +112,11 @@ impl Default for OcrParams {
     }
 }
 
+/// Files up to this size are read into memory when opened; bigger ones are memory-mapped
+/// ((security audit) L-5: a mapped file truncated underneath faults, a crash). 4 MiB reads
+/// in about a millisecond and covers most documents.
+pub const MAP_ABOVE: u64 = 4 << 20;
+
 /// Documents up to this many pages read every page's size at once (under ~2 ms).
 const QUICK_SIZES_MAX: usize = 500;
 
@@ -136,14 +141,26 @@ impl Document {
 
     pub fn open_with_password(path: impl AsRef<Path>, password: Option<&str>) -> Result<Self> {
         let path = path.as_ref();
-        let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
-        // Memory-map so a 500 MB scan opens without reading it; fall back to reading.
-        // SAFETY: the map is read-only; a file truncated by another process while open can
-        // fault, the same trade every mmap-based reader makes.
-        #[allow(unsafe_code)]
-        let bytes = match unsafe { memmap2::Mmap::map(&file) } {
-            Ok(m) => Bytes::Mapped(m),
-            Err(_) => Bytes::Owned(std::fs::read(path)?),
+        let mut file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        let len = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
+        let read = |file: &mut std::fs::File| -> Result<Bytes> {
+            let mut v = Vec::with_capacity(len.min(MAP_ABOVE) as usize);
+            std::io::Read::read_to_end(file, &mut v).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+            Ok(Bytes::Owned(v))
+        };
+        // A small file is read (a file cut short underneath a mapping faults: SIGBUS, a crash);
+        // a big one is memory-mapped, so a 500 MB scan opens without reading it, or read when it
+        // can't be.
+        let bytes = if len <= MAP_ABOVE {
+            read(&mut file)?
+        } else {
+            // SAFETY: the map is read-only; a big file truncated by another process while open
+            // can fault, the same trade every mmap-based reader makes.
+            #[allow(unsafe_code)]
+            match unsafe { memmap2::Mmap::map(&file) } {
+                Ok(m) => Bytes::Mapped(m),
+                Err(_) => read(&mut file)?,
+            }
         };
         let mut doc = Self::from_backend(Box::new(HayroBackend::open(bytes, password)?));
         Arc::get_mut(&mut doc.inner).expect("fresh").path = Some(path.to_path_buf());
