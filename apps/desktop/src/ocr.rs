@@ -344,8 +344,16 @@ fn worker(
 /// Give memory the allocator has freed back to the system. Recognising a page frees hundreds of
 /// MB of buffers on the recogniser's threads, which glibc keeps in per-thread arenas (Linux, at
 /// rest: the arXiv paper 542 -> 447 MB, a scan 455 -> 354 MB); macOS's malloc keeps freed regions
-/// too (closing ten heavy tabs left 305 MB of them).
+/// too (closing ten heavy tabs left 305 MB of them), and Windows' process heap, which Rust's
+/// allocator uses, keeps its free blocks committed.
 pub(crate) fn trim_heap() {
+    #[cfg(windows)]
+    // SAFETY: HeapCompact only coalesces and decommits the heap's free blocks.
+    #[allow(unsafe_code)]
+    unsafe {
+        use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact};
+        HeapCompact(GetProcessHeap(), 0);
+    }
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: malloc_trim only returns free memory to the system and takes no pointers.
     unsafe {

@@ -51,7 +51,7 @@ libc = "0.2"
 # Windows system calls, the version Rune uses: local time for the "Saved 14:32" receipt
 # (src/recovery.rs), whether a process runs (src/print).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Time"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_Time"] }
 
 # The executable's icon and name (build.rs), as Hex embeds its own.
 [target.'cfg(windows)'.build-dependencies]
