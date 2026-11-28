@@ -39,6 +39,17 @@ next to the app.
   size, a row at a time into one reused buffer: that page's preview 808 → 122 MB peak and
   0.36 → 0.20 s, 1x 0.42 → 0.24 s, 2x 0.48 → 0.35 s (M5). Counting
   builds log any record or render over 50 MB (`heavy:`) with its document and page.
+- **Tiles of a page too big to record draw two at a time.** Zoomed in past ~5x the USGS map's
+  stencil is drawn at its own size, so it isn't reduced: recording the page passes the list's
+  192 MB and is given up, and every 512-pixel tile then interprets the whole page, expanding the
+  720 MB mask for its window (~1.2 GB each), on up to eight workers at once. Such a list entry is
+  marked `heavy` (given up for its size or drawing budget, not for an unsupported feature, so
+  soft-mask pages like Tisséo aren't held back) and its tiles take one of two slots
+  (`HEAVY_AT_ONCE`), a cancelled tile leaving the queue. M5, the SIM 3267 zoom loop (GPU off):
+  the highest live 5.8 -> 3.7 GB, the worst cycle's footprint 7.2 -> 4.2 GB; the 636% view
+  finished 21-22 s after the last zoom change, against 23 s and one run not finished in 40 s
+  without the gate. Decoding only a tile's rows and columns of the mask would end it
+  (`docs/deferred.md`).
 
 ## Display lists (since the benchmark)
 

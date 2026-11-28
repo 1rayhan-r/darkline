@@ -149,6 +149,9 @@ struct ListEntry {
     cell: ListCell,
     tick: u64,
     bytes: usize,
+    /// Given up for its size or drawing budget (not for a feature lists don't have): its tiles
+    /// interpret the whole page, each as costly as a recording, so few run at once.
+    heavy: bool,
 }
 
 #[derive(Default)]
@@ -164,8 +167,8 @@ enum Source {
     Exact(Arc<DisplayList>),
     /// A list at another scale (`f32`), while the exact one records.
     Nearest(Arc<DisplayList>, f32),
-    /// No list (the page can't be recorded): draw directly.
-    None,
+    /// No list (the page can't be recorded): draw directly. `heavy`: it was too big to record.
+    None { heavy: bool },
 }
 
 static LIST_BUDGET: AtomicUsize = AtomicUsize::new(320 << 20);
@@ -236,7 +239,7 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
         let mut l = lists().lock().unwrap();
         l.tick += 1;
         let tick = l.tick;
-        let e = l.map.entry(key).or_insert_with(|| ListEntry { cell: Arc::new(OnceLock::new()), tick, bytes: 0 });
+        let e = l.map.entry(key).or_insert_with(|| ListEntry { cell: Arc::new(OnceLock::new()), tick, bytes: 0, heavy: false });
         e.tick = tick;
         let cell = e.cell.clone();
         if cell.get().is_none() && req.provisional_ok {
@@ -254,15 +257,20 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
         }
         cell
     };
-    let mut built = false;
+    let (mut built, mut heavy) = (false, false);
     // One worker records; others asking for the same page and scale wait for it.
     let list = cell
         .get_or_init(|| {
             built = true;
             crate::memtag::watch();
-            let l = record(b, req, settings, vector).map(Arc::new);
+            let (l, too_big) = record(b, req, settings, vector);
+            heavy = too_big;
+            // Before the cell is set: the workers waiting on it read this as soon as they wake.
+            if too_big && let Some(e) = lists().lock().unwrap().map.get_mut(&key) {
+                e.heavy = true;
+            }
             heavy_note("record", b, req);
-            l
+            l.map(Arc::new)
         })
         .clone();
     if built {
@@ -275,10 +283,12 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
             }
         }
         evict(Some(key));
+    } else if list.is_none() {
+        heavy = lists().lock().unwrap().map.get(&key).is_some_and(|e| e.heavy);
     }
     match list {
         Some(l) => Source::Exact(l),
-        None => Source::None,
+        None => Source::None { heavy },
     }
 }
 
@@ -286,13 +296,17 @@ fn page_transform(page: &hayro_interpret::hayro_syntax::page::Page<'_>, scale: f
     Affine::scale(scale) * page.initial_transform(true).to_kurbo()
 }
 
-fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings, vector: bool) -> Option<DisplayList> {
-    let size = crate::backend::Backend::page_size(b, req.page).ok()?;
+/// The page's list at `req.scale`, or none; and whether it was given up for being too big (its
+/// size or drawing budget) rather than for a feature lists don't have.
+fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings, vector: bool) -> (Option<DisplayList>, bool) {
+    let Ok(size) = crate::backend::Backend::page_size(b, req.page) else { return (None, false) };
     let (w, h) = RenderRequest::full_pixels(size, req.scale);
     if w > u16::MAX as u32 || h > u16::MAX as u32 {
-        return None;
+        return (None, false);
     }
-    b.pdf.pages().get(req.page)?;
+    if b.pdf.pages().get(req.page).is_none() {
+        return (None, false);
+    }
     let mut rec = Recorder::new(w as u16, h as u16, LIST_MAX_BYTES);
     let guard = Guard::new(None, DRAW_BUDGET, MAX_CALLS);
     let done = guarded(b, || {
@@ -308,10 +322,39 @@ fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::Int
     {
         eprintln!("budget: record page {} gives no display list: {why}", req.page + 1);
     }
+    let too_big = !done || rec.truncated;
     if !done {
-        return None;
+        return (None, too_big);
     }
-    rec.finish()
+    (rec.finish(), too_big)
+}
+
+/// Tiles of heavy pages (`ListEntry::heavy`) drawing at once. Each interprets the whole page, as
+/// costly as the recording that was given up (the USGS map at 9x: over 1 GB each); eight workers
+/// at once took the zoomed map to 10-14 GB.
+const HEAVY_AT_ONCE: usize = 2;
+static HEAVY: (Mutex<usize>, std::sync::Condvar) = (Mutex::new(0), std::sync::Condvar::new());
+
+struct HeavySlot;
+
+impl Drop for HeavySlot {
+    fn drop(&mut self) {
+        *HEAVY.0.lock().unwrap() -= 1;
+        HEAVY.1.notify_one();
+    }
+}
+
+/// A slot for a heavy tile, or `None` once `cancel` fires while it waits.
+fn heavy_slot(cancel: &CancelToken) -> Option<HeavySlot> {
+    let mut n = HEAVY.0.lock().unwrap();
+    while *n >= HEAVY_AT_ONCE {
+        if cancel.is_cancelled() {
+            return None;
+        }
+        n = HEAVY.1.wait_timeout(n, std::time::Duration::from_millis(20)).unwrap().0;
+    }
+    *n += 1;
+    Some(HeavySlot)
 }
 
 /// With the counting allocator: a record or render that took over 50 MB, and where.
@@ -381,6 +424,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     let (fw, fh) = RenderRequest::full_pixels(size, req.scale);
     let whole = region.x == 0 && region.y == 0 && region.w == fw && region.h == fh;
     let page_to_pixel = Transform::scale(req.scale).then(&Transform::translate(-(region.x as f32), -(region.y as f32)));
+    let mut heavy_tile = false;
 
     // A tile: replay the page's display list, built once per page and scale (or, while that
     // records, the nearest scale's list as a sharp placeholder).
@@ -388,7 +432,10 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
         let (list, ratio) = match display_list(b, req, &settings) {
             Source::Exact(l) => (Some(l), None),
             Source::Nearest(l, s) => (Some(l), Some(req.scale as f64 / s as f64)),
-            Source::None => (None, None),
+            Source::None { heavy } => {
+                heavy_tile = heavy;
+                (None, None)
+            }
         };
         if let Some(list) = list {
             if cancel.is_cancelled() {
@@ -407,6 +454,15 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
         return Err(Error::page(req.page, b.pdf.pages().len()));
     }
     crate::memtag::watch();
+    // A tile of a page too big to record costs as much as recording it: a few at once.
+    let _slot = if heavy_tile {
+        match heavy_slot(cancel) {
+            Some(s) => Some(s),
+            None => return Err(Error::cancelled()),
+        }
+    } else {
+        None
+    };
     let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
     let guard = Guard::new(Some(cancel.clone()), DRAW_BUDGET, MAX_CALLS);
     {
