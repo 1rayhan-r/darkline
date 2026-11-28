@@ -3513,6 +3513,7 @@ dependencies = [
 name = "reader-desktop"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "embed-resource",
  "kurbo 0.13.1",
  "libc",

@@ -56,19 +56,50 @@ mod imp {
         Some(crate::app::app_dirs()?.cache().join("gpu-pipelines.bin"))
     }
 
-    /// The saved pipeline cache's bytes, for the device.
-    fn load_cache(file: &std::path::Path) -> Option<Vec<u8>> {
-        std::fs::read(file).ok()
+    /// The saved cache's first bytes: what it is and which build wrote it.
+    const MAGIC: &[u8; 8] = b"DRGPUPC1";
+
+    /// The build a cache belongs to: another version or architecture starts afresh.
+    fn build_id() -> String {
+        format!("{} {}", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH)
     }
 
-    /// Save a pipeline cache's bytes for the next run.
-    fn save_cache(file: &std::path::Path, data: &[u8]) {
-        if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir);
+    /// The saved pipeline cache's bytes, for the device (`create_pipeline_cache` is unsafe:
+    /// drivers don't promise to parse damaged data safely). Only a file this build wrote, intact:
+    /// `MAGIC`, the build's id (length-prefixed), the BLAKE3 hash of both and the data, the data.
+    /// Anything else is ignored, and the pipelines compiled afresh.
+    fn load_cache(file: &std::path::Path) -> Option<Vec<u8>> {
+        let b = std::fs::read(file).ok()?;
+        let rest = b.strip_prefix(MAGIC.as_slice())?;
+        let (len, rest) = rest.split_first_chunk::<2>()?;
+        let (id, rest) = rest.split_at_checked(u16::from_le_bytes(*len) as usize)?;
+        let (sum, data) = rest.split_first_chunk::<32>()?;
+        if id != build_id().as_bytes() {
+            return None;
         }
-        let tmp = file.with_extension("tmp");
-        if std::fs::write(&tmp, data).is_ok() {
-            let _ = std::fs::rename(&tmp, file);
+        let mut h = blake3::Hasher::new();
+        h.update(&b[..MAGIC.len() + 2 + id.len()]);
+        h.update(data);
+        (h.finalize() == blake3::Hash::from(*sum)).then(|| data.to_vec())
+    }
+
+    /// Save a pipeline cache's bytes for the next run, as `load_cache` reads them: in a folder of
+    /// this user's own, a new 0600 file renamed into place (reader_core::private).
+    fn save_cache(file: &std::path::Path, data: &[u8]) {
+        let id = build_id();
+        let mut out = Vec::with_capacity(MAGIC.len() + 2 + id.len() + 32 + data.len());
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&(id.len() as u16).to_le_bytes());
+        out.extend_from_slice(id.as_bytes());
+        let mut h = blake3::Hasher::new();
+        h.update(&out);
+        h.update(data);
+        out.extend_from_slice(h.finalize().as_bytes());
+        out.extend_from_slice(data);
+        if let Some(dir) = file.parent()
+            && reader_core::private::dir(dir).is_ok()
+        {
+            let _ = reader_core::private::write(file, &out);
         }
     }
 

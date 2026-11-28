@@ -29,9 +29,10 @@ use std::sync::Arc;
 
 pub use wgpu;
 
-/// Load a pipeline cache saved by an earlier run (`bytes`, possibly stale or damaged: the
-/// device then compiles from source), or start an empty one. `None` when the device has no
-/// pipeline caches.
+/// Load a pipeline cache saved by an earlier run (`bytes`: what `PipelineCache::get_data` gave
+/// it, which the caller has checked is intact and this build's own, as the desktop's cache file
+/// is; a stale one makes the device compile from source), or start an empty one. `None` when the
+/// device has no pipeline caches.
 pub fn pipeline_cache(device: &wgpu::Device, bytes: Option<&[u8]>) -> Option<wgpu::PipelineCache> {
     if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
         return None;
