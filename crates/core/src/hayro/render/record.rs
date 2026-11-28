@@ -10,6 +10,7 @@ use super::canvas::Canvas;
 use std::collections::HashSet;
 use vello_cpu::filter_effects::Filter;
 use vello_cpu::kurbo::{Affine, BezPath, PathEl, Rect, Shape, Stroke};
+use vello_cpu::peniko::color::{AlphaColor, Srgb};
 use vello_cpu::peniko::{BlendMode, Fill};
 use vello_cpu::{ImageSource, Mask, PaintType, Pixmap, RenderSettings, Resources, Tint};
 
@@ -17,9 +18,12 @@ use vello_cpu::{ImageSource, Mask, PaintType, Pixmap, RenderSettings, Resources,
 enum Op {
     Transform(Affine),
     FillRule(Fill),
-    Paint(PaintType),
+    /// Most paints, inline. Others (gradients, images: 160 bytes) and strokes are boxed so an
+    /// item takes 96 bytes, not 200 (a map's list: 428k items).
+    Solid(AlphaColor<Srgb>),
+    Paint(Box<PaintType>),
     PaintTransform(Affine),
-    Stroke(Stroke),
+    Stroke(Box<Stroke>),
     Blend(BlendMode),
     Tint(Option<Tint>),
     Aliasing(Option<u8>),
@@ -42,6 +46,7 @@ impl Op {
             self,
             Op::Transform(_)
                 | Op::FillRule(_)
+                | Op::Solid(_)
                 | Op::Paint(_)
                 | Op::PaintTransform(_)
                 | Op::Stroke(_)
@@ -54,6 +59,8 @@ impl Op {
         )
     }
 }
+
+const _: () = assert!(std::mem::size_of::<Item>() <= 96, "display list items stay small");
 
 struct Item {
     op: Op,
@@ -102,9 +109,10 @@ impl DisplayList {
             match &it.op {
                 Op::Transform(t) => ctx.set_transform(off * *t),
                 Op::FillRule(f) => ctx.set_fill_rule(*f),
-                Op::Paint(p) => ctx.set_paint_dyn(p.clone()),
+                Op::Solid(c) => ctx.set_paint_dyn(PaintType::Solid(*c)),
+                Op::Paint(p) => ctx.set_paint_dyn((**p).clone()),
                 Op::PaintTransform(t) => ctx.set_paint_transform(*t),
-                Op::Stroke(s) => ctx.set_stroke(s.clone()),
+                Op::Stroke(s) => ctx.set_stroke((**s).clone()),
                 Op::Blend(b) => ctx.set_blend_mode(*b),
                 Op::Tint(t) => ctx.set_tint(*t),
                 Op::Aliasing(a) => ctx.set_aliasing_threshold(*a),
@@ -144,6 +152,7 @@ impl DisplayList {
             match &it.op {
                 Op::Transform(t) => sink.set_transform(*t),
                 Op::FillRule(f) => sink.set_fill_rule(*f),
+                Op::Solid(c) => sink.set_paint(&PaintType::Solid(*c)),
                 Op::Paint(p) => sink.set_paint(p),
                 Op::PaintTransform(t) => sink.set_paint_transform(*t),
                 Op::Stroke(s) => sink.set_stroke(s),
@@ -322,14 +331,22 @@ impl Canvas for Recorder {
         {
             self.account(px.width() as usize * px.height() as usize * 4);
         }
-        self.state(Op::Paint(p));
+        let op = match p {
+            PaintType::Solid(c) => Op::Solid(c),
+            p => {
+                self.account(std::mem::size_of::<PaintType>());
+                Op::Paint(Box::new(p))
+            }
+        };
+        self.state(op);
     }
     fn set_paint_transform(&mut self, t: Affine) {
         self.state(Op::PaintTransform(t));
     }
     fn set_stroke(&mut self, s: Stroke) {
         self.stroke = s.clone();
-        self.state(Op::Stroke(s));
+        self.account(std::mem::size_of::<Stroke>());
+        self.state(Op::Stroke(Box::new(s)));
     }
     fn stroke(&self) -> &Stroke {
         &self.stroke

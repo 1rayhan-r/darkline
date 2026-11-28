@@ -264,8 +264,8 @@ impl Backend for HayroBackend {
         raster::page_list(self, page, scale, opts).map(|list| crate::display::PageList { list, scale })
     }
 
-    fn forget_tile_lists(&self, pages: std::ops::Range<usize>) {
-        raster::forget_tile_lists(self.id, pages);
+    fn forget_lists(&self, pages: std::ops::Range<usize>, vector: bool) {
+        raster::forget_page_lists(self.id, pages, vector);
     }
 }
 

@@ -11,7 +11,7 @@ use crate::object::dict::keys::*;
 use crate::object::{MaybeRef, Object};
 use crate::reader::ReaderContext;
 use crate::object::ObjRef;
-use crate::sync::{Arc, FxHashMap, FxHashSet, Mutex, MutexExt, OnceLock};
+use crate::sync::{Arc, FxHashMap, FxHashSet, Mutex, MutexExt, OnceLock, Weak};
 use crate::transform::Transform;
 use crate::util::FloatExt;
 use crate::xref::XRef;
@@ -437,7 +437,10 @@ pub struct Page<'a> {
     media_box: Rect,
     crop_box: Rect,
     rotation: Rotation,
-    page_streams: OnceLock<Option<Vec<u8>>>,
+    page_streams: OnceLock<Option<Arc<Vec<u8>>>>,
+    /// Patched: the decoded content stream, shared by the page and its detached copies while
+    /// one of them holds it.
+    shared: Arc<Mutex<Weak<Vec<u8>>>>,
     resources: Resources<'a>,
     ctx: ReaderContext<'a>,
 }
@@ -486,14 +489,15 @@ impl<'a> Page<'a> {
             crop_box,
             rotation,
             page_streams: OnceLock::new(),
+            shared: Arc::new(Mutex::new(Weak::new())),
             resources,
             ctx: reader_ctx.clone(),
         })
     }
 
-    /// Patched: a copy of the page that decodes its content stream on its own instead of
-    /// sharing (and keeping) the cached one, so whole-document passes don't hold every page's
-    /// decoded content.
+    /// Patched: a copy of the page that doesn't keep the page's cached content stream, so
+    /// whole-document passes don't hold every page's decoded content. Copies alive at the same
+    /// time (one per rendering thread) share one decoded stream.
     pub fn detached(&self) -> Page<'a> {
         Page {
             inner: self.inner.clone(),
@@ -501,6 +505,7 @@ impl<'a> Page<'a> {
             crop_box: self.crop_box,
             rotation: self.rotation,
             page_streams: OnceLock::new(),
+            shared: self.shared.clone(),
             resources: self.resources.clone(),
             ctx: self.ctx.clone(),
         }
@@ -515,36 +520,49 @@ impl<'a> Page<'a> {
 
     /// Return the decoded content stream of the page.
     pub fn page_stream(&self) -> Option<&[u8]> {
+        self.page_streams
+            .get_or_init(|| {
+                // Patched: decoded once while a copy holds it (the others wait for it).
+                let mut shared = self.shared.get();
+                if let Some(data) = shared.upgrade() {
+                    return Some(data);
+                }
+                let data = Arc::new(self.decode_contents()?);
+                *shared = Arc::downgrade(&data);
+                Some(data)
+            })
+            .as_deref()
+            .map(|d| d.as_slice())
+    }
+
+    fn decode_contents(&self) -> Option<Vec<u8>> {
         let convert_single = |s: Stream<'_>| {
             let data = s.decoded_data().ok()?;
             Some(data.into_owned())
         };
 
-        self.page_streams
-            .get_or_init(|| {
-                if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
-                    convert_single(stream)
-                } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
-                    let streams = array
-                        .raw_iter()
-                        .filter_map(|item| item.resolve(&self.ctx)?.into_stream())
-                        .flat_map(convert_single);
+        if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
+            convert_single(stream)
+        } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
+            let streams: Vec<_> = array
+                .raw_iter()
+                .filter_map(|item| item.resolve(&self.ctx)?.into_stream())
+                .filter_map(convert_single)
+                .collect();
 
-                    let mut collected = vec![];
+            // Patched: one buffer of the final size (growing one left a copy per doubling).
+            let mut collected = Vec::with_capacity(streams.iter().map(|s| s.len() + 1).sum());
 
-                    for stream in streams {
-                        collected.extend(stream);
-                        // Streams must have at least one whitespace in-between.
-                        collected.push(b' ');
-                    }
+            for stream in streams {
+                collected.extend_from_slice(&stream);
+                // Streams must have at least one whitespace in-between.
+                collected.push(b' ');
+            }
 
-                    Some(collected)
-                } else {
-                    None
-                }
-            })
-            .as_ref()
-            .map(|d| d.as_slice())
+            Some(collected)
+        } else {
+            None
+        }
     }
 
     /// Get the resources of the page.

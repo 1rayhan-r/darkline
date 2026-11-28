@@ -472,6 +472,10 @@ mod imp {
             let size = job.doc.page_size(job.page).map(|s| (s.w, s.h)).unwrap_or((1.0, 1.0));
             let list = job.doc.display_list(job.page, job.scale, ListOptions::default());
             let scene = list.as_ref().map(|l| Arc::new(PageScene::from_list(l, job.page, size)));
+            // The scene holds what it draws (its images shared with the list): the list itself
+            // would only be read again to encode this page at this scale, which doesn't happen.
+            drop(list);
+            job.doc.forget_lists(job.page..job.page + 1, true);
             if trace {
                 eprintln!(
                     "trace: gpu: page {} scene at {} in {:.1} ms{}",
@@ -518,6 +522,8 @@ mod imp {
         unchecked: bool,
         /// Frames the GPU failed (`Engine::failed`).
         stalls: u32,
+        /// The work buffers hold the last render's: let go of them once a frame draws nothing new.
+        busy: bool,
     }
 
     /// A CPU reference for a slow GPU render (`gate.rs`): the GPU's time, the share of the CPUs
@@ -554,7 +560,7 @@ mod imp {
             let took = t.elapsed();
             let others = c0.and_then(|c| Some(gate::Clock::now()?.since(&c).1));
             for (d, page, ..) in &jobs {
-                d.forget_tile_lists(*page..*page + 1);
+                d.forget_lists(*page..*page + 1, false);
             }
             let _ = tx.send(others.filter(|_| ok).map(|o| (took, o)));
             if let Some(w) = waker {
@@ -696,7 +702,7 @@ mod imp {
             match built {
                 Ok((renderer, presenter)) => {
                     tracing::info!("pages drawn on the GPU: {}", gpu.adapter);
-                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false, stalls: 0 });
+                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false, stalls: 0, busy: false });
                     if let Some(s) = scenes {
                         if s.ready.load(Ordering::Acquire) != READY && !rune::is_headless() {
                             self.settle = true;
@@ -816,7 +822,7 @@ mod imp {
                     // for those (a scan's page holds its image in each, ~30 MB).
                     if let (Some((id, pages)), Some(doc)) = (on, app.tab().and_then(|t| t.doc.as_ref())) {
                         app.renderer.forget_tiles(id, pages.clone());
-                        doc.forget_tile_lists(pages);
+                        doc.forget_lists(pages, false);
                     }
                 }
             }
@@ -918,6 +924,7 @@ mod imp {
                     eprintln!("trace: {:>7.1} ms gpu: {} page(s) at {}x{} in {:.1} ms{}", crate::app::process_ms(), sites.len(), w, h, t.elapsed().as_secs_f64() * 1e3, if new_scene { " (waited)" } else { "" });
                 }
                 eng.drawn = drawn;
+                eng.busy = true;
                 self.frames.set(if new_scene { gate::Kind::Other } else { gate::Kind::Moving });
                 // A slow new view on quiet CPUs: the CPU draws the same, to compare.
                 let took = t.elapsed();
@@ -930,6 +937,11 @@ mod imp {
                         eprintln!("trace: {:>7.1} ms gpu: a new view in {:.1} ms with the CPUs {:.0}% busy: not counted", crate::app::process_ms(), took.as_secs_f64() * 1e3, busy * 100.0);
                     }
                 }
+            } else if eng.busy && !eng.unchecked {
+                // The target keeps the view; the work buffers (up to 300 MB on a map) wait unused
+                // until it changes. The next render allocates them again at the sizes learned.
+                eng.renderer.free_work();
+                eng.busy = false;
             }
             let mut too_slow = std::mem::take(&mut self.slow);
             if let Some((took, busy, rx)) = &self.check
@@ -1018,8 +1030,9 @@ mod imp {
         }
 
         fn animating(&self) -> bool {
-            // Keep frames coming while a frame's report or the background compile is due.
-            self.pending.is_some() || self.eng.as_ref().is_some_and(|e| e.unchecked)
+            // Keep frames coming while a frame's report, the background compile or the work
+            // buffers' release is due.
+            self.pending.is_some() || self.eng.as_ref().is_some_and(|e| e.unchecked || e.busy)
         }
     }
 

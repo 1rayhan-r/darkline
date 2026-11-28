@@ -273,6 +273,19 @@ impl PageRenderer {
         }
     }
 
+    /// Drop the sharp tiles cached for `doc` at scales other than `keep` (quantized): the view
+    /// is sharp at a new zoom, and the old zoom's tiles would only hold memory until the budget
+    /// pushed them out. Previews stay.
+    pub fn forget_other_scales(&self, doc: u64, keep: &[u32]) {
+        let mut s = self.shared.state.lock().unwrap();
+        let keys: Vec<TileKey> = s.cache.keys().filter(|k| k.doc == doc && matches!(k.kind, TileKind::Tile { .. }) && !keep.contains(&k.scale_q)).copied().collect();
+        for k in keys {
+            if let Some(e) = s.cache.remove(&k) {
+                s.bytes -= e.tile.bitmap.byte_len();
+            }
+        }
+    }
+
     /// Document `old` gives way to `new` (an edit's preview): what was rendered for its pages
     /// `(old_page, new_page)` is kept under the new document, the rest is dropped. Work queued
     /// for `old` is dropped (the view asks again). A tile's `key` stays the one it was

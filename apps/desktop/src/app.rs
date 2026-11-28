@@ -124,6 +124,9 @@ pub struct App {
     pub layout_open: bool,
     /// The renderer's byte budget now: `RENDER_BUDGET`, or in the grid what it shows (`tiles::sync`).
     pub render_budget: usize,
+    /// The document and zoom (quantized scale) the view was last sharp at, once the renderer let
+    /// go of its other zooms' tiles.
+    pub sharp_scale: Option<(u64, u32)>,
 }
 
 /// How many recent files the empty window lists.
@@ -214,6 +217,7 @@ pub fn init() -> App {
         print: Default::default(),
         layout_open: false,
         render_budget: RENDER_BUDGET,
+        sharp_scale: None,
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
         tools: false,
