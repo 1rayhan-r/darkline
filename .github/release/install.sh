@@ -16,8 +16,11 @@
 #                      private repository's release fetched with `gh release download`
 #
 # Every download must match the release's SHA256SUMS. When this script carries a release key,
-# SHA256SUMS must also carry its ed25519 signature, SHA256SUMS.sig, checked with OpenSSL 3; without
-# it (stock macOS has LibreSSL) the script says plainly that the signature wasn't verified.
+# SHA256SUMS must carry its ed25519 signature, checked with OpenSSL 3 (SHA256SUMS.sig) or, where
+# there's none (stock macOS has LibreSSL, RHEL 8 OpenSSL 1.1), with ssh-keygen -Y verify from
+# OpenSSH 8.1 or later (SHA256SUMS.sshsig). With neither, nothing is installed unless
+# READER_ALLOW_UNVERIFIED=1 or --allow-unverified (sh -s -- --allow-unverified) says to go on
+# with the checksums alone.
 # Linux with glibc 2.28 or newer: @CLI@ and the app beside it, a desktop entry and icons in
 # ~/.local/share; on musl (Alpine) or an older glibc, the static @CLI@ without the app.
 # macOS: @NAME@.app in Applications, and @CLI@ in READER_INSTALL.
@@ -29,6 +32,7 @@ id="@ID@"
 cli="@CLI@"
 repo="@REPO@"
 signing_key="@SIGNING_KEY@"
+ssh_key="@SSH_KEY@"
 app="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')-desktop"
 
 fail() {
@@ -120,14 +124,19 @@ uninstall() {
   echo "Settings and the saved session stay where $name keeps them."
 }
 
-case "${1:-install}" in
-  install) ;;
-  uninstall)
-    uninstall
-    exit 0
-    ;;
-  *) fail "usage: install.sh [install|uninstall]" ;;
-esac
+action=install
+allow_unverified="${READER_ALLOW_UNVERIFIED:-}"
+for arg in "$@"; do
+  case "$arg" in
+    install | uninstall) action="$arg" ;;
+    --allow-unverified) allow_unverified=1 ;;
+    *) fail "usage: install.sh [install|uninstall] [--allow-unverified]" ;;
+  esac
+done
+if [ "$action" = uninstall ]; then
+  uninstall
+  exit 0
+fi
 
 if command -v sha256sum >/dev/null 2>&1; then
   sha256() { sha256sum "$1" | cut -d ' ' -f 1; }
@@ -179,19 +188,31 @@ curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "no SHA256SUMS at $ba
 # checks one on stock macOS: its /usr/bin/openssl is LibreSSL, which has no ed25519. Hex's Linux
 # installer requires OpenSSL 3, but this release runs on glibc 2.28 (RHEL 8, Ubuntu 20.04), which
 # ship OpenSSL 1.1, so without OpenSSL 3 this installs on the checksums alone and says so.
+# The signature: OpenSSL 3, else ssh-keygen; a check that runs and fails always stops the install.
+verified=""
 unverified=""
 if [ -n "$signing_key" ]; then
-  curl -fsSL -o "$tmp/SHA256SUMS.sig" "$base/SHA256SUMS.sig" || fail "the release at $base is not signed (no SHA256SUMS.sig)"
   if command -v openssl >/dev/null 2>&1 && openssl pkeyutl -help 2>&1 | grep -q -- '-rawin'; then
+    curl -fsSL -o "$tmp/SHA256SUMS.sig" "$base/SHA256SUMS.sig" || fail "the release at $base is not signed (no SHA256SUMS.sig)"
     printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$signing_key" > "$tmp/release.pub"
     openssl pkeyutl -verify -pubin -inkey "$tmp/release.pub" -rawin -in "$tmp/SHA256SUMS" -sigfile "$tmp/SHA256SUMS.sig" >/dev/null 2>&1 ||
       fail "SHA256SUMS does not carry the release key's signature; refusing to install"
-    echo "Verified the release's signature."
+    verified="OpenSSL"
+  # OpenSSH before 8.1 has no -Y, and says so; any other failure is the signature's.
+  elif [ -n "$ssh_key" ] && command -v ssh-keygen >/dev/null 2>&1 && ! ssh-keygen -Y verify </dev/null 2>&1 | grep -qi -e 'illegal option' -e 'unknown option' -e 'unsupported operation'; then
+    curl -fsSL -o "$tmp/SHA256SUMS.sshsig" "$base/SHA256SUMS.sshsig" || fail "the release at $base has no signature ssh-keygen reads (no SHA256SUMS.sshsig)"
+    printf 'release namespaces="%s" ssh-ed25519 %s\n' "$id" "$ssh_key" > "$tmp/signers"
+    ssh-keygen -Y verify -f "$tmp/signers" -I release -n "$id" -s "$tmp/SHA256SUMS.sshsig" < "$tmp/SHA256SUMS" >/dev/null 2>&1 ||
+      fail "SHA256SUMS does not carry the release key's signature; refusing to install"
+    verified="ssh-keygen"
   else
-    unverified="$( (openssl version || echo "no openssl") 2>/dev/null | head -n 1)"
-    echo "$cli: warning: the release's signature was NOT verified: this needs OpenSSL 3, and this system has $unverified. The downloads are checked against SHA256SUMS only." >&2
+    unverified="$( (openssl version || echo "no openssl") 2>/dev/null | head -n 1), and no ssh-keygen with -Y verify"
+    [ -n "$allow_unverified" ] ||
+      fail "can't check the release's signature: that needs OpenSSL 3 or ssh-keygen from OpenSSH 8.1 or later, and this system has $unverified. Install one, or run again with READER_ALLOW_UNVERIFIED=1 (or sh -s -- --allow-unverified) to install on the checksums alone"
+    echo "$cli: warning: the release's signature was NOT verified ($unverified); the downloads are checked against SHA256SUMS only, as you asked." >&2
   fi
 fi
+[ -z "$verified" ] || echo "Verified the release's signature ($verified)."
 
 # release_file <pattern>: the release file named like <pattern> (an awk regex), from SHA256SUMS.
 release_file() {
@@ -261,7 +282,7 @@ fi
 
 echo "Installed $("$dir/$cli" --version) to $dir/$cli"
 if [ -n "$unverified" ]; then
-  echo "Signature NOT verified ($unverified can't check ed25519; OpenSSL 3 can, on macOS: brew install openssl@3)."
+  echo "Signature NOT verified ($unverified)."
 fi
 case ":$PATH:" in
   *":$dir:"*) ;;
