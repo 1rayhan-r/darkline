@@ -4,8 +4,13 @@
 ;   %APPDATA%\<lower>\<lower>-desktop.exe   the app
 ;   %APPDATA%\<lower>\dxcompiler.dll        its DX12 shader compiler (DXC)
 ;   %APPDATA%\<lower>\bin\<cli>.exe          the CLI, with bin on the user's PATH
+;   %APPDATA%\<lower>\ocr-models             text recognition's models, when asked (31 MB, downloaded)
 ;   Start Menu\Programs\<Name>.lnk
 ;   HKCU\Software\Classes                    "Open with" for PDF files
+;   HKCU\Software\RegisteredApplications     listed in Windows' Default apps; chosen there only
+;                                            when asked (Windows lets only the user set a default)
+;
+; Both options are off unless asked: the wizard's tasks, or setup.exe /TASKS="ocrmodels,defaultpdf".
 ;
 ; Settings and the saved session stay on uninstall. There is no updater yet: a newer installer
 ; installs over this one.
@@ -14,6 +19,7 @@
 ; apps/desktop/src/brand.rs and apps/cli/Cargo.toml:
 ;   /DAppVersion=0.1.0 /DArch=x64|arm64 /DAppName=<Name> /DBundleId=<BUNDLE_ID> /DCliName=<cli>
 ;   /DAppFile=<app exe> /DAppExe=<its file name> /DCliFile=<cli exe> /DDxcFile=<dxcompiler.dll>
+;   /DOcrDetOnnx=<sha256> /DOcrDetYml=<sha256> /DOcrRecOnnx=<sha256> /DOcrRecYml=<sha256>
 ;   /DOutputDir=<dir>
 
 #ifndef AppVersion
@@ -24,6 +30,9 @@
 #endif
 #ifndef DxcFile
   #error Pass /DDxcFile=<dxcompiler.dll>
+#endif
+#ifndef OcrRecYml
+  #error Pass the models' checksums, /DOcrDetOnnx, /DOcrDetYml, /DOcrRecOnnx and /DOcrRecYml
 #endif
 #ifndef OutputDir
   #define OutputDir "."
@@ -72,6 +81,15 @@ Source: "{#AppFile}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignorevers
 Source: "{#CliFile}"; DestDir: "{app}\bin"; DestName: "{#CliName}.exe"; Flags: ignoreversion
 ; DX12's shader compiler, loaded from beside the app only (Rune's Gpu::dx12_compiler).
 Source: "{#DxcFile}"; DestDir: "{app}"; Flags: ignoreversion
+; Text recognition's models (PP-OCRv6 small), downloaded and checked by PrepareToInstall.
+Source: "{tmp}\ocr-det.onnx"; DestDir: "{app}\ocr-models\PP-OCRv6_small_det"; DestName: "inference.onnx"; Tasks: ocrmodels; Flags: external ignoreversion
+Source: "{tmp}\ocr-det.yml"; DestDir: "{app}\ocr-models\PP-OCRv6_small_det"; DestName: "inference.yml"; Tasks: ocrmodels; Flags: external ignoreversion
+Source: "{tmp}\ocr-rec.onnx"; DestDir: "{app}\ocr-models\PP-OCRv6_small_rec"; DestName: "inference.onnx"; Tasks: ocrmodels; Flags: external ignoreversion
+Source: "{tmp}\ocr-rec.yml"; DestDir: "{app}\ocr-models\PP-OCRv6_small_rec"; DestName: "inference.yml"; Tasks: ocrmodels; Flags: external ignoreversion
+
+[Tasks]
+Name: "ocrmodels"; Description: "Text recognition for scanned documents: download its models (PP-OCR, 31 MB)"; Flags: unchecked
+Name: "defaultpdf"; Description: "Choose {#AppName} for PDF files in Windows' Default apps"; Flags: unchecked
 
 [Icons]
 Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
@@ -83,12 +101,21 @@ Root: HKCU; Subkey: "Software\Classes\{#BundleId}.pdf"; ValueType: string; Value
 Root: HKCU; Subkey: "Software\Classes\{#BundleId}.pdf\DefaultIcon"; ValueType: string; ValueData: """{app}\{#AppExe}"",0"
 Root: HKCU; Subkey: "Software\Classes\{#BundleId}.pdf\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExe}"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "{#BundleId}.pdf"; ValueData: ""; Flags: uninsdeletevalue
+; Its capabilities, so Windows' Default apps lists it for PDF files.
+Root: HKCU; Subkey: "Software\{#BundleId}\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppName}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\{#BundleId}\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "PDF reader"
+Root: HKCU; Subkey: "Software\{#BundleId}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "{#BundleId}.pdf"
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#AppName}"; ValueData: "Software\{#BundleId}\Capabilities"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\{#BundleId}"; Flags: uninsdeletekeyifempty
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: postinstall nowait skipifsilent
+; The default stays the user's choice: Default apps opens at this app, for them to choose it.
+Filename: "ms-settings:defaultapps?registeredAppUser={#AppName}"; Tasks: defaultpdf; Flags: shellexec nowait
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\bin"
+Type: filesandordirs; Name: "{app}\ocr-models"
 
 [Code]
 { Path's entries compared case-insensitively, ignoring a trailing backslash (Hex's). }
@@ -144,6 +171,26 @@ begin
     end;
   end;
   RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Kept);
+end;
+
+{ The models from PaddlePaddle's ONNX exports, each checked against the checksum
+  crates/ocr/scripts/fetch-models.sh pins, before anything is installed. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Base: String;
+begin
+  Result := '';
+  if not WizardIsTaskSelected('ocrmodels') then
+    exit;
+  Base := 'https://huggingface.co/PaddlePaddle/';
+  try
+    DownloadTemporaryFile(Base + 'PP-OCRv6_small_det_onnx/resolve/main/inference.onnx', 'ocr-det.onnx', '{#OcrDetOnnx}', nil);
+    DownloadTemporaryFile(Base + 'PP-OCRv6_small_det_onnx/resolve/main/inference.yml', 'ocr-det.yml', '{#OcrDetYml}', nil);
+    DownloadTemporaryFile(Base + 'PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx', 'ocr-rec.onnx', '{#OcrRecOnnx}', nil);
+    DownloadTemporaryFile(Base + 'PP-OCRv6_small_rec_onnx/resolve/main/inference.yml', 'ocr-rec.yml', '{#OcrRecYml}', nil);
+  except
+    Result := 'The text recognition models could not be downloaded (' + GetExceptionMessage + '). Install without them, or try again later.';
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

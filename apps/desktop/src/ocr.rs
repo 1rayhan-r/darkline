@@ -389,12 +389,14 @@ pub(crate) fn trim_heap() {
 
 /// PP-OCR models shipped with the app, if any: inside the macOS bundle
 /// (`Contents/Resources/ocr-models`) or a Linux package (`<prefix>/share/<BUNDLE_ID>/ocr-models`,
-/// next to `<prefix>/bin`); otherwise reader-ocr looks in `$READER_OCR_MODELS` or
-/// `~/.cache/reader-ocr/models`. On macOS Apple Vision needs no models.
+/// next to `<prefix>/bin`) or the Windows installer's option (`ocr-models` beside the app);
+/// otherwise reader-ocr looks in `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`. On macOS
+/// Apple Vision needs no models.
 fn bundled_models() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let root = exe.parent()?.parent()?;
-    [root.join("Resources/ocr-models"), root.join("share").join(crate::brand::BUNDLE_ID).join("ocr-models")].into_iter().find(|d| d.is_dir())
+    let dir = exe.parent()?;
+    let root = dir.parent()?;
+    [dir.join("ocr-models"), root.join("Resources/ocr-models"), root.join("share").join(crate::brand::BUNDLE_ID).join("ocr-models")].into_iter().find(|d| d.is_dir())
 }
 
 static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);

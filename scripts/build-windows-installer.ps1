@@ -59,8 +59,18 @@ if (-not $iscc) {
 }
 
 $appExe = Split-Path -Leaf $App
+# The optional models' checksums, where crates/ocr/scripts/fetch-models.sh pins them.
+$fetch = Get-Content (Join-Path (Split-Path -Parent $PSScriptRoot) 'crates\ocr\scripts\fetch-models.sh')
+function Pinned([string]$model, [string]$file) {
+    $m = $fetch | Select-String "^fetch $model $file ([0-9a-f]{64})$" | Select-Object -First 1
+    if (-not $m) { throw "fetch-models.sh pins no $model/$file." }
+    $m.Matches[0].Groups[1].Value
+}
 $arguments = @('/Qp', "/DAppVersion=$Version", "/DArch=$Arch", "/DAppName=$Name", "/DBundleId=$Id",
-    "/DCliName=$CliName", "/DAppFile=$App", "/DAppExe=$appExe", "/DCliFile=$Cli", "/DDxcFile=$Dxc", "/DOutputDir=$OutDir", $issFile)
+    "/DCliName=$CliName", "/DAppFile=$App", "/DAppExe=$appExe", "/DCliFile=$Cli", "/DDxcFile=$Dxc",
+    "/DOcrDetOnnx=$(Pinned PP-OCRv6_small_det inference.onnx)", "/DOcrDetYml=$(Pinned PP-OCRv6_small_det inference.yml)",
+    "/DOcrRecOnnx=$(Pinned PP-OCRv6_small_rec inference.onnx)", "/DOcrRecYml=$(Pinned PP-OCRv6_small_rec inference.yml)",
+    "/DOutputDir=$OutDir", $issFile)
 & $iscc @arguments
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
 $installer = Join-Path $OutDir "$CliName-setup-$Version-windows-$Arch.exe"

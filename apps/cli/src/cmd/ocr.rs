@@ -46,8 +46,16 @@ impl OcrOpts {
         if let Some(m) = &self.models {
             crate::confine::read(&m.to_string_lossy())?;
         }
-        Ok(OcrEngine::platform_default(self.models.as_deref(), self.lang.clone(), self.fast).map_err(Fail::from)?.with_engine(self.engine.clone()))
+        let installed = || std::env::var_os("READER_OCR_MODELS").is_none().then(installed_models).flatten();
+        let models = self.models.clone().or_else(installed);
+        Ok(OcrEngine::platform_default(models.as_deref(), self.lang.clone(), self.fast).map_err(Fail::from)?.with_engine(self.engine.clone()))
     }
+}
+
+/// The models the Windows installer adds when asked (`ocr-models` beside `bin`, where the CLI is).
+fn installed_models() -> Option<std::path::PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.parent()?.join("ocr-models");
+    dir.is_dir().then_some(dir)
 }
 
 /// Recognise `pages` of `doc` (in parallel, up to four at a time) so its text includes OCR words.
