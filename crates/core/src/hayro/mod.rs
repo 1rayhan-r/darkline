@@ -7,6 +7,8 @@ pub(crate) mod raster;
 pub(crate) mod render;
 mod strings;
 mod structure;
+#[cfg(feature = "system-fonts")]
+mod system_fonts;
 mod text;
 
 use crate::backend::{Backend, DocInfo, PageContent, Rasterizer};
@@ -55,6 +57,18 @@ fn page_dims(p: &hayro_interpret::hayro_syntax::page::Page<'_>) -> Size {
     Size::new(w, h)
 }
 
+/// The interpreter's settings: hayro's, with the system's fonts for non-embedded CJK fonts
+/// when built with them.
+fn settings() -> InterpreterSettings {
+    #[allow(unused_mut)]
+    let mut s = InterpreterSettings::default();
+    #[cfg(feature = "system-fonts")]
+    {
+        s.font_resolver = system_fonts::resolver(s.font_resolver.clone());
+    }
+    s
+}
+
 impl HayroBackend {
     pub(crate) fn open(bytes: Bytes, password: Option<&str>) -> Result<Self> {
         let data: PdfData = Arc::new(bytes).into();
@@ -80,7 +94,7 @@ impl HayroBackend {
         let _ = pages.get(pages.len() - 1);
         let count = pages.len();
         LIVE.fetch_add(1, Ordering::Relaxed);
-        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: InterpreterSettings::default(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited, page_refs: OnceLock::new() })
+        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: settings(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited, page_refs: OnceLock::new() })
     }
 
     fn check(&self, page: usize) -> Result<()> {

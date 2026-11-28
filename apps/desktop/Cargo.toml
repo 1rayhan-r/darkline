@@ -21,7 +21,7 @@ pseudo = ["reader-i18n/pseudo"]
 alloc-stats = []
 
 [dependencies]
-reader-core = { path = "../../crates/core", features = ["ocr"] }
+reader-core = { path = "../../crates/core", features = ["ocr", "system-fonts"] }
 # Editing (src/edit): operations, previews, saving.
 reader-ops = { path = "../../crates/ops" }
 # File ▸ Export and Copy as Markdown (images saved beside the output: "files").
