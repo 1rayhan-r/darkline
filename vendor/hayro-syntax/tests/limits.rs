@@ -273,17 +273,15 @@ fn ascii85_output_is_within_the_limit() {
 // Each filter may decode to the limit, so a long chain of them (nested stored deflate keeps the
 // size) multiplies the work; no document needs more than a few.
 #[test]
-#[ignore = "fails on main: nine filters applied"]
 fn filter_chains_are_capped() {
     let mut data = b"chained".to_vec();
-    for _ in 0..9 {
+    for _ in 0..8 {
         data = zlib_stored(&data);
     }
-    let dict = format!("/Filter [{}]", "/FlateDecode ".repeat(9));
-    assert!(decode(&dict, &data, image(0, 0)).is_err());
-    let dict = format!("/Filter [{}]", "/FlateDecode ".repeat(8));
-    let (len, _, _) = decode(&dict, &zlib_stored(&data), image(0, 0)).unwrap();
-    assert_eq!(len, data.len());
+    let eight = format!("/Filter [{}]", "/FlateDecode ".repeat(8));
+    assert_eq!(decode(&eight, &data, image(0, 0)).unwrap().0, 7);
+    let nine = format!("/Filter [{}]", "/FlateDecode ".repeat(9));
+    assert!(decode(&nine, &zlib_stored(&data), image(0, 0)).is_err());
 }
 
 // FUZZ-09: a TIFF predictor over rows of no columns divided by zero.

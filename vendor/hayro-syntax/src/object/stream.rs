@@ -207,6 +207,11 @@ impl<'a> Stream<'a> {
 
         let data = self.raw_data();
         let filters_and_params = self.filters_and_params();
+        // Patched: each filter may decode to the limit, so a long chain multiplies the work; no
+        // document seen has more than three.
+        if filters_and_params.filters.len() > 8 {
+            return Err(DecodeFailure::StreamDecode);
+        }
 
         let mut current: Option<FilterResult<'a>> = None;
 

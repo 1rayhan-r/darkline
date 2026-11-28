@@ -555,7 +555,19 @@ diff -ruN a/src/object/dict.rs b/src/object/dict.rs
 diff -ruN a/src/object/stream.rs b/src/object/stream.rs
 --- a/src/object/stream.rs
 +++ b/src/object/stream.rs
-@@ -272,7 +272,11 @@
+@@ -207,6 +207,11 @@
+ 
+         let data = self.raw_data();
+         let filters_and_params = self.filters_and_params();
++        // Patched: each filter may decode to the limit, so a long chain multiplies the work; no
++        // document seen has more than three.
++        if filters_and_params.filters.len() > 8 {
++            return Err(DecodeFailure::StreamDecode);
++        }
+ 
+         let mut current: Option<FilterResult<'a>> = None;
+ 
+@@ -272,7 +277,11 @@
          let offset = r.offset();
          parse_proper(r, &dict).or_else(|| {
              r.jump(offset);
@@ -1773,7 +1785,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,318 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -2049,17 +2061,15 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// Each filter may decode to the limit, so a long chain of them (nested stored deflate keeps the
 +// size) multiplies the work; no document needs more than a few.
 +#[test]
-+#[ignore = "fails on main: nine filters applied"]
 +fn filter_chains_are_capped() {
 +    let mut data = b"chained".to_vec();
-+    for _ in 0..9 {
++    for _ in 0..8 {
 +        data = zlib_stored(&data);
 +    }
-+    let dict = format!("/Filter [{}]", "/FlateDecode ".repeat(9));
-+    assert!(decode(&dict, &data, image(0, 0)).is_err());
-+    let dict = format!("/Filter [{}]", "/FlateDecode ".repeat(8));
-+    let (len, _, _) = decode(&dict, &zlib_stored(&data), image(0, 0)).unwrap();
-+    assert_eq!(len, data.len());
++    let eight = format!("/Filter [{}]", "/FlateDecode ".repeat(8));
++    assert_eq!(decode(&eight, &data, image(0, 0)).unwrap().0, 7);
++    let nine = format!("/Filter [{}]", "/FlateDecode ".repeat(9));
++    assert!(decode(&nine, &zlib_stored(&data), image(0, 0)).is_err());
 +}
 +
 +// FUZZ-09: a TIFF predictor over rows of no columns divided by zero.
@@ -2094,4 +2104,3 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +    };
 +    let _ = decode("/Filter /JPXDecode", &J2K_GRAY_4X4, params);
 +}
-\ No newline at end of file
