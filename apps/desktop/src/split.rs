@@ -19,7 +19,9 @@ use rune_theme_opencode::icons as ic;
 pub const HEADER: f32 = 28.0;
 const LINE: f32 = 1.0;
 const GRIP: f32 = 8.0;
-const BUTTON: f32 = 24.0;
+/// The sync button's hit area, and the small icon button drawn at its middle.
+const BUTTON: f32 = 28.0;
+const BUTTON_FACE: f32 = 20.0;
 /// The narrowest pane side by side and the shortest stacked; a window without room for two
 /// shows the focused pane alone.
 const MIN_W: f32 = 280.0;
@@ -961,20 +963,18 @@ pub fn view(s: &App, k: &Kit, dark: bool) -> El {
     let mut canvas = canvas.child(panes).child(grip).children(drop_tint(s, k));
     if !sp.choosing() {
         let ink = if on { c.icon_accent } else { c.icon_faint };
+        let face = row().size(BUTTON_FACE, BUTTON_FACE).radius(k.radius.sm).fill(c.bg_base).border(1.0, c.border_base).justify_center().center_y().child(icon(if on { &LINKED } else { &UNLINKED }, 12.0).color(ink));
         let button = row()
             .key("split-sync")
             .absolute(bx, by)
             .size(BUTTON, BUTTON)
-            .radius(BUTTON * 0.5)
-            .fill(c.bg_base)
-            .border(1.0, if on { c.bg_accent.alpha(0.6) } else { c.border_base })
             .justify_center()
             .center_y()
             .cursor(Cursor::Pointer)
             .role("button")
             .label(t::sync_scrolling())
             .help(sync_help(sp))
-            .child(icon(if on { &LINKED } else { &UNLINKED }, 14.0).color(ink))
+            .child(face)
             .on_press(|s: &mut App| toggle_sync(s))
             .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut Tx| menu(s, p, tx));
         canvas = canvas.child(button);
@@ -1038,7 +1038,9 @@ fn header(s: &App, k: &Kit, side: usize, alone: bool) -> El {
         .key(format!("pane-head-{side}"))
         .w_full()
         .h(HEADER)
-        .px(10.0)
+        // The toolbar's insets: its row's 6 pt at the ends, the words where its first icon starts.
+        .pl(12.0)
+        .pr(6.0)
         .gap(6.0)
         .center_y()
         .fill(c.bg_base)

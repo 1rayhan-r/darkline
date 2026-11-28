@@ -323,16 +323,20 @@ them is a zoom, not a mode switch.
 
 Two panes in the frame, side by side (or stacked from the split's menu), each with a header:
 
-- **Header**, 28 pt, \`bg_base\`: the document's title (\`small_medium\`, truncated), its page
-  \`12 / 340\` (ghost-muted, small; a click turns it into the go-to-page field, as the toolbar's
-  does), and × at the end, shown while the pointer is over the header. The focused pane's header
-  has a 2 pt \`border_focus\` line under it and \`text_base\` words; the other's a 1 pt
-  \`border_base\` line and \`text_muted\` words. While split, the toolbar has no page number.
-- **Divider**: a 1 pt line in \`border_base\` (the accent at 40% while synced) with an 8 pt
-  grip over it (\`ResizeColumn\` / \`ResizeRow\`); double-click halves the room. The sync button
-  sits on it halfway down: a 24 pt circle in \`bg_base\` with a 1 pt edge and a 14 pt link icon,
-  \`icon_accent\` while synced, \`icon_faint\` and broken while not (or while ⌥ is held); its
-  tooltip says how far ahead a side is.
+- **Header**, 28 pt, `bg_base`, with the toolbar's insets (6 pt at the ends, the words at 12 pt
+  where the toolbar's first icon starts): the document's title (`small_medium`, truncated), its
+  page `12 / 340` in tabular figures (ghost-muted, small; a click turns it into the go-to-page
+  field, as the toolbar's does), and × at the end, shown while the pointer is over the header. The focused pane's header
+  has a 2 pt `border_focus` line under it and `text_base` words; the other's a 1 pt
+  `border_base` line and `text_muted` words. While split, the toolbar has no page number.
+- **The unfocused pane's pages are never dimmed**: dimming would alter the very colours being
+  compared. Focus shows in the header's line and words only.
+- **Divider**: a 1 pt line in `border_base` (the accent at 40% while synced) with an 8 pt
+  grip over it (`ResizeColumn` / `ResizeRow`); double-click halves the room. The sync button
+  sits on it halfway down: the small icon button, 20 pt in `bg_base` with `radius.sm` corners, a
+  1 pt `border_base` edge and a 12 pt link icon, in a 28 pt hit area; `icon_accent` while
+  synced, `icon_faint` and broken while not (or while ⌥ is held); its tooltip says how far ahead
+  a side is.
 - **Chooser** (the new pane): "Open in Split View" over the other tabs and This Document as
   sidebar rows (the first highlighted; arrows and Return), then the empty window's own content.
 - **Narrow** (under 2 × 280 pt + the line): the focused pane alone, its header with a small
@@ -342,8 +346,11 @@ Two panes in the frame, side by side (or stacked from the split's menu), each wi
 - **A tab dragged to the pages' outer third**: that half tints in the accent at 12% with "Open in
   Split View".
 
-Open questions for review: the header's height and type against the toolbar's; whether the
-unfocused pane's pages should dim slightly; the sync button's size on the 1 pt line.
+The design agent's review (2026-11-28) settled the header, the dimming and the sync button as
+above. The split's commands are also in View ▸ Split View (Toggle Split View, Sync Scrolling,
+Match Pages, Swap Sides, Stack Top and Bottom and Side by Side (the one for the other
+arrangement enabled, since the menu bar can't retitle items), Separate Views, Close Pane,
+Compare With…).
 
 ## Languages
 

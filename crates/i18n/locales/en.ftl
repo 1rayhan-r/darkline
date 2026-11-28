@@ -386,8 +386,12 @@ markup = Markup
 tools = Tools
 # View menu item: chooses which tools the tools row shows.
 customize-toolbar = Customize Toolbar…
-# View menu item and tools row button: shows two documents (or two places in one) side by side in the window; again, back to one.
+# View menu: the submenu of Split View's commands (two documents, or two places in one, side by side in the window); the tools row button and its tooltip.
 split-view = Split View
+# View ▸ Split View item: shows the document in two panes; again, back to one.
+toggle-split-view = Toggle Split View
+# View ▸ Split View item: closes the focused pane, leaving the other one.
+close-pane = Close Pane
 # View menu item, split menu item and tooltip of the button between the two panes: scrolling one pane scrolls the other by as much.
 sync-scrolling = Sync Scrolling
 # View menu and split menu item: the other pane goes to the same page as the focused one, and their scrolling is locked.
