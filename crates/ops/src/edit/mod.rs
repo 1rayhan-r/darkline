@@ -22,6 +22,7 @@ pub mod ops;
 pub mod outline;
 mod pages;
 pub mod redact;
+mod redact_paths;
 pub mod repair;
 pub mod page_images;
 pub mod picture;
