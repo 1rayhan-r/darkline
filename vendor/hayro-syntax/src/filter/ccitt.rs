@@ -24,6 +24,9 @@ pub(crate) fn decode(
         params.get::<u32>(ROWS).unwrap_or(0)
     };
     let output_len = (columns as usize).checked_mul(rows as usize)?;
+    // Patched: an image that would decode to more than the limit is refused, and one of unknown
+    // height grows to the limit and no further (16 bytes declared 57825 x 57825: 3.3 GB).
+    let max = crate::max_decoded_len();
 
     let settings = DecodeSettings {
         columns,
@@ -60,6 +63,7 @@ pub(crate) fn decode(
             /// The bits of the last byte in a row that belong to the image.
             last_byte_mask: u8,
             decoded_rows: u32,
+            max: usize,
         }
 
         impl Decoder for BitPackDecoder {
@@ -69,6 +73,9 @@ pub(crate) fn decode(
 
                 // If the number of rows is unknown, the output grows on demand.
                 if self.output.len() < end {
+                    if end > self.max {
+                        return;
+                    }
                     self.output.resize(end, self.white);
                 }
 
@@ -99,13 +106,18 @@ pub(crate) fn decode(
         }
 
         let stride = (columns as usize).div_ceil(8);
+        let len = stride.checked_mul(rows as usize)?;
+        if len > max {
+            return None;
+        }
         let mut decoder = BitPackDecoder {
-            output: vec![white; stride.checked_mul(rows as usize)?],
+            output: vec![white; len],
             columns,
             stride,
             white,
             last_byte_mask: 0xFF_u8 << ((8 - columns % 8) % 8),
             decoded_rows: 0,
+            max,
         };
         let mut context = DecoderContext::new(settings);
         let result = hayro_ccitt::decode(data, &mut decoder, &mut context);
@@ -127,6 +139,7 @@ pub(crate) fn decode(
             columns: u32,
             white: u8,
             decoded_rows: u32,
+            max: usize,
         }
 
         impl Decoder for Luma8Decoder {
@@ -136,6 +149,9 @@ pub(crate) fn decode(
 
                 // If the number of rows is unknown, the output grows on demand.
                 if self.output.len() < end {
+                    if end > self.max {
+                        return;
+                    }
                     self.output.resize(end, self.white);
                 }
 
@@ -149,11 +165,15 @@ pub(crate) fn decode(
             }
         }
 
+        if output_len > max {
+            return None;
+        }
         let mut decoder = Luma8Decoder {
             output: vec![white; output_len],
             columns,
             white,
             decoded_rows: 0,
+            max,
         };
         let mut context = DecoderContext::new(settings);
         let result = hayro_ccitt::decode(data, &mut decoder, &mut context);

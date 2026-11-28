@@ -176,7 +176,6 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
 
 // FUZZ-02: 16 bytes declaring a 57825 x 57825 fax image (3.3 GB as bytes, 418 MB as bits).
 #[test]
-#[ignore = "fails on main: memory allocation of 3343730625 bytes failed"]
 fn ccitt_output_is_within_the_limit() {
     let dict =
         "/Filter /CCITTFaxDecode /DecodeParms <</K 54 /Columns 57825 /Rows 57825 /BlackIs1 true>>";
@@ -191,7 +190,6 @@ fn ccitt_output_is_within_the_limit() {
 // Without `/Rows` the image grows by a row per row decoded, and in Group 4 each 1 bit is another
 // white row: 8 KB here is 4 GiB of rows.
 #[test]
-#[ignore = "fails on main: memory allocation of 536870912 bytes failed"]
 fn ccitt_rows_stop_at_the_limit() {
     let dict = "/Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 65536>>";
     let (len, _, height) = decode(dict, &[0xFF; 8192], image(0, 0)).unwrap();
@@ -201,7 +199,6 @@ fn ccitt_rows_stop_at_the_limit() {
 // FUZZ-03: run-length data for a 19789 x 19789 Group 4 image (391 MB as bytes), its rows
 // decoded past the data's end into it (13 s under the fuzzer).
 #[test]
-#[ignore = "fails on main: memory allocation of 391604521 bytes failed"]
 fn ccitt_work_is_within_the_limit() {
     let dict = "/Filter [/RunLengthDecode /CCITTFaxDecode] /DecodeParms [null <</K -78 /Columns 19789 /Rows 19789>>]";
     let data = [0xb2, 0x00, 0x00, 0x01, 0x4d];
