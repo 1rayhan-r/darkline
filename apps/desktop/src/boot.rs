@@ -194,7 +194,9 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
             wake();
         }
         let t0 = Instant::now();
-        let fields = crate::edit::forms::load(&path);
+        // Reading the fields opens the file a second time for editing (its cross-reference
+        // table and page tree), which a long document without a form shouldn't pay for.
+        let fields = if doc.info().has_form { crate::edit::forms::load(&path) } else { Vec::new() };
         if !fields.is_empty() {
             if std::env::var_os(crate::brand::env_var("TRACE")).is_some() {
                 eprintln!("trace: form: {} fields read in {:.1} ms", fields.len(), t0.elapsed().as_secs_f32() * 1000.0);

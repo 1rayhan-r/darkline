@@ -125,6 +125,13 @@ fn catalog_name(pdf: &Pdf, path: &[&[u8]]) -> Option<String> {
     dict.get::<Name<'_>>(*last).map(|n| n.as_str().to_string())
 }
 
+fn has_form(pdf: &Pdf) -> bool {
+    use hayro_interpret::hayro_syntax::object::{Array, Dict, Object};
+    let xref = pdf.xref();
+    let fields = xref.get::<Dict<'_>>(xref.root_id()).and_then(|c| c.get::<Dict<'_>>(b"AcroForm")).and_then(|f| f.get::<Array<'_>>(b"Fields"));
+    fields.is_some_and(|a| a.iter::<Object<'_>>().next().is_some())
+}
+
 /// Open documents (backends alive), for checking that closed ones go.
 pub(crate) static LIVE: AtomicU64 = AtomicU64::new(0);
 
@@ -181,6 +188,7 @@ impl Backend for HayroBackend {
             encrypted: has_encrypt_key(self.pdf.data().as_ref()),
             page_layout: catalog_name(&self.pdf, &[b"PageLayout"]),
             direction: catalog_name(&self.pdf, &[b"ViewerPreferences", b"Direction"]),
+            has_form: has_form(&self.pdf),
         }
     }
 

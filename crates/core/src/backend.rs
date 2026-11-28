@@ -34,6 +34,8 @@ pub struct DocInfo {
     pub page_layout: Option<String>,
     /// `/ViewerPreferences /Direction`: `"L2R"` or `"R2L"`, the order pages are read in.
     pub direction: Option<String>,
+    /// The catalog has an interactive form with fields (`/AcroForm /Fields` not empty).
+    pub has_form: bool,
 }
 
 impl DocInfo {

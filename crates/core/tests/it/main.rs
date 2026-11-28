@@ -3,6 +3,7 @@
 
 mod broken_xref;
 mod compare;
+mod doc_info;
 mod large_masks;
 mod lazy_pages;
 mod mesh_shading;
