@@ -1,5 +1,10 @@
 # Vendored crates
 
+Each `vendor/CRATE.patch` is the vendored tree against the crates.io release it came from;
+`scripts/vendor-patch.sh CRATE` regenerates it (no timestamps, so two branches' patches merge: merge
+the trees, then regenerate). One fix is one commit; a numbered patch series per crate would keep them
+apart in the files too.
+
 ## hayro-syntax 0.9.0
 
 `hayro-syntax` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
@@ -38,6 +43,18 @@
   `src/repair_tests.rs`. Applied through `[patch.crates-io]` in the workspace `Cargo.toml`. To update: copy
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
+
+Fidelity fixes, from the sweep against PDFium (`scripts/fidelity.py`, docs/fidelity.md); one commit
+each, each with a test in the crate, marked *ours* or *backport* (with the upstream PR) and
+whether it's ready to propose upstream:
+- **A page without a usable media box is US Letter** (612 × 792 pt), not A4, as PDFium, pdf.js
+  and Poppler make it; a zero-area one too (`page.rs`, `LETTER`; `A4` stays). *Ours,
+  upstream-ready.* 32 corpus files had the wrong page size.
+- **A document that encrypts only its attachments opens without the password**: `/StmF` and
+  `/StrF` Identity and `/EFF`'s crypt filter `/AuthEvent /EFOpen` (the password is asked for when an
+  attachment is opened), as pdf.js and PDFium open it; strings and streams read as they are and
+  what a crypt filter encrypts doesn't decrypt (`crypto/mod.rs`, `embedded_files_only`). Without
+  `/EFOpen` the password is still needed. *Ours, upstream-ready.* 4 corpus files were refused.
 
 ## hayro-interpret 0.9.0
 
@@ -90,3 +107,15 @@ renderer redraws or hands to the CPU) instead of keeping the GPU busy. Re-apply 
 
 The renderer is vendored separately, into `crates/core/src/hayro/render` (see its header and
 `docs/decisions.md`).
+
+Fidelity fixes to the renderer (same rules as above):
+- **A small stencil mask painted with a pattern is filled as the outline of its set pixels**
+  (`image.rs`, `set_pixels`): a stencil of at most 65,536 pixels, drawn without interpolation,
+  covers exactly those pixels, so the pattern fills their path instead of a canvas-sized mask
+  being drawn for each one, which the context kept until the page was done. A map drawn with
+  33,000 16×16 inline masks in a pattern (pdf.js issue8078) took over 8 GB and was killed; now
+  0.9 s and 205 MB. *Ours (upstream's `hayro` has the same code), upstream-ready.*
+- **A dash pattern whose period is under a tenth of a device pixel is stroked solid** (`path.rs`,
+  `MIN_DASH_PERIOD`): drawn as it was, a long line dashed every 0.002 pt became millions of
+  dashes (PDFium's `long_dashed_line.pdf` was killed at 8 GB) and came out half grey. *Backport of
+  upstream #1748 (fa9f1fb), as it is.*

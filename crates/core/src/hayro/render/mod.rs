@@ -1,7 +1,10 @@
 // Vendored from hayro 0.9.0 (https://github.com/LaurenzV/hayro, crate `hayro`), Copyright Laurenz
 // Stampfl, Apache-2.0 OR MIT. Changes: the renderer draws through `canvas::Canvas` (a vello_cpu
 // context or a display-list recorder), checks a `Guard` (cancellation and a drawing budget) on
-// every device call, and refuses to rasterise full-target soft masks while recording.
+// every device call, and refuses to rasterise full-target soft masks while recording. Fidelity
+// fixes (vendor/README.md): a small stencil mask painted with a pattern is filled as the outline
+// of its set pixels (image.rs, `set_pixels`); a dash pattern finer than a tenth of a pixel is
+// stroked solid (path.rs, backport of upstream #1748).
 #![allow(dead_code, unused_imports, clippy::all)]
 
 pub(crate) mod canvas;

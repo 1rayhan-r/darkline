@@ -45,6 +45,8 @@ libc = "0.2"
 [dev-dependencies]
 # Compare tests: form values read and an edited copy made with our own ops (tests/it/compare.rs).
 reader-ops = { path = "../ops" }
+# The fidelity sweep's PNGs (examples/fidelity.rs).
+png = "0.18"
 # PDFium as a test oracle only (tests/oracle_pdfium.rs, opt-in via READER_PDFIUM_LIB); never
 # linked into the product.
 pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe"] }

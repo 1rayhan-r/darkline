@@ -3495,6 +3495,7 @@ dependencies = [
  "memmap2",
  "pdfium-render",
  "pic-scale",
+ "png 0.18.1",
  "reader-ocr",
  "reader-ops",
  "regex",

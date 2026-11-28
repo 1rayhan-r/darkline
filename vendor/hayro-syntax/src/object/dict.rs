@@ -414,6 +414,7 @@ pub mod keys {
     key!(ASCII85_DECODE, b"ASCII85Decode");
     key!(ASCII85_DECODE_ABBREVIATION, b"A85");
     key!(ATTACHED, b"Attached");
+    key!(AUTH_EVENT, b"AuthEvent");
     key!(AUTHOR, b"Author");
     key!(AVG_WIDTH, b"AvgWidth");
 
@@ -573,6 +574,8 @@ pub mod keys {
     key!(E, b"E");
     key!(EARLY_CHANGE, b"EarlyChange");
     key!(EF, b"EF");
+    key!(EF_OPEN, b"EFOpen");
+    key!(EFF, b"EFF");
     key!(EMBEDDED_FDFS, b"EmbeddedFDFs");
     key!(EMBEDDED_FILE, b"EmbeddedFile");
     key!(EMBEDDED_FILES, b"EmbeddedFiles");

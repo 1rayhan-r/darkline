@@ -2,7 +2,7 @@ use super::Renderer;
 use fearless_simd::{Level, Select, Simd, SimdBase, SimdInto, mask8x32, u8x32, u16x16};
 use hayro_interpret::util::x_y_advances;
 use hayro_interpret::{FillRule, ImageData, ImageDrawProps, LumaData, Paint, RgbData};
-use kurbo::{Affine, Rect};
+use kurbo::{Affine, BezPath, Rect};
 use pic_scale::{
     ImageSize, ImageStore, ImageStoreMut, PicScaleError, Resampling, ResamplingFunction, Scaler,
 };
@@ -493,6 +493,38 @@ impl Renderer<'_> {
 
                                 self.ctx.set_fill_rule(old_rule);
                             }
+                            // A small stencil drawn without interpolation covers exactly its set
+                            // pixels: fill their outline with the pattern, rather than drawing a
+                            // canvas-sized mask for it (a page can hold thousands of them).
+                            Paint::Pattern(_)
+                                if !stencil.interpolate
+                                    && stencil.scale_factors == (1.0, 1.0)
+                                    && u64::from(stencil.width) * u64::from(stencil.height)
+                                        <= SMALL_STENCIL =>
+                            {
+                                let stencil_rect =
+                                    Rect::new(0.0, 0.0, stencil.width as f64, stencil.height as f64);
+                                let blend_mode = self.ctx.blend_mode();
+                                let push_layer = blend_mode != peniko::BlendMode::default();
+                                self.ctx.set_transform(transform);
+                                if push_layer {
+                                    self.ctx.push_layer(None, Some(blend_mode), None, None, None);
+                                }
+                                let clip_path = self.set_paint(paint, || stencil_rect, false);
+                                if let Some(clip_path) = clip_path.as_ref() {
+                                    self.push_clip_path_inner(clip_path, FillRule::NonZero);
+                                }
+                                let old_rule = *self.ctx.fill_rule();
+                                self.ctx.set_fill_rule(Fill::NonZero);
+                                self.ctx.fill_path(&set_pixels(&stencil));
+                                self.ctx.set_fill_rule(old_rule);
+                                if clip_path.is_some() {
+                                    self.ctx.pop_clip();
+                                }
+                                if push_layer {
+                                    self.ctx.pop_layer();
+                                }
+                            }
                             Paint::Pattern(_) if self.ctx.recording() => {
                                 self.ctx.unsupported("pattern stencil");
                             }
@@ -828,4 +860,85 @@ impl<S: Simd> Div255Ext for u16x16<S> {
 #[inline(always)]
 const fn div_255(value: u16) -> u16 {
     (value + 255) >> 8
+}
+
+/// Stencils of at most this many pixels painted with a pattern are filled as paths.
+const SMALL_STENCIL: u64 = 1 << 16;
+
+/// The outline of a stencil's set pixels: a rectangle per run of them in each row, in the
+/// stencil's pixel space.
+fn set_pixels(stencil: &LumaData) -> BezPath {
+    let mut path = BezPath::new();
+    let w = stencil.width as usize;
+    for (y, row) in stencil.data.chunks_exact(w.max(1)).enumerate() {
+        let mut x = 0;
+        while x < w {
+            if row[x] < 128 {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < w && row[x] >= 128 {
+                x += 1;
+            }
+            let (x0, x1, y0, y1) = (start as f64, x as f64, y as f64, y as f64 + 1.0);
+            path.move_to((x0, y0));
+            path.line_to((x1, y0));
+            path.line_to((x1, y1));
+            path.line_to((x0, y1));
+            path.close_path();
+        }
+    }
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{CancelToken, Document, RenderRequest};
+
+    /// A page drawing a 2×2 stencil mask (only its top-left pixel paints) `n` times over, 20 pt
+    /// a side at the bottom left, painted with a pattern of solid blue.
+    fn stencils(n: usize) -> Vec<u8> {
+        let mut content = String::from("/Pattern cs /P1 scn\n");
+        for _ in 0..n {
+            content.push_str("q 20 0 0 20 0 0 cm BI /IM true /W 2 /H 2 /BPC 1 /F /AHx ID 7FFF> EI Q\n");
+        }
+        let cell = "0 0 1 rg 0 0 10 10 re f";
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Pattern << /P1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            format!("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >> /Length {} >>\nstream\n{cell}\nendstream", cell.len()),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = vec![];
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+        for o in offsets {
+            out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF", objs.len() + 1).as_bytes());
+        out
+    }
+
+    #[test]
+    fn small_stencils_painted_with_a_pattern() {
+        for n in [1, 2000] {
+            let doc = Document::from_bytes(stencils(n), None).unwrap();
+            let bm = doc.render(&RenderRequest::page(0, 4.0), &CancelToken::new()).unwrap();
+            assert!(!bm.truncated);
+            let px = |x: u32, y: u32| bm.data[((y * bm.width + x) * 4) as usize..][..3].to_vec();
+            // 4 px a point: the stencil covers x 0..80, y 320..400 (from the top); its top-left
+            // pixel is x 0..40, y 320..360.
+            assert_eq!(px(20, 340), [0, 0, 255], "{n}: the set pixel");
+            assert_eq!(px(60, 340), [255, 255, 255], "{n}: top right");
+            assert_eq!(px(20, 380), [255, 255, 255], "{n}: bottom left");
+            assert_eq!(px(60, 380), [255, 255, 255], "{n}: bottom right");
+        }
+    }
 }
