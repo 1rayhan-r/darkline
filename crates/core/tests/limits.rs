@@ -197,7 +197,6 @@ const MASK: &str = "/Type /XObject /Subtype /Image /ImageMask true /BitsPerCompo
 // Our reduction keeps a byte and a `u32` per column of a row: 40 times the data of a mask one row
 // high (67 million columns here, 8 MB).
 #[test]
-#[ignore = "fails on main: memory allocation of 268435712 bytes failed"]
 fn mask_row_buffers() {
     let width = (1u32 << 26) + 64;
     let data = vec![0u8; width.div_ceil(8) as usize];
@@ -208,7 +207,6 @@ fn mask_row_buffers() {
 // Our reduction's rounding overflowed `u32` for cells of over 16843009 pixels: 8 x 2200000
 // pixels painted through (clear bits of a stencil) drawn as one.
 #[test]
-#[ignore = "fails on main (debug): attempt to multiply with overflow (hayro-interpret mask.rs:126)"]
 fn mask_reduced_to_one_pixel() {
     let doc = open(pdf("[0 0 100 100]", b"q 1 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width 8 /Height 2200000"), &vec![0; 2_200_000]))));
     assert!(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).is_ok());

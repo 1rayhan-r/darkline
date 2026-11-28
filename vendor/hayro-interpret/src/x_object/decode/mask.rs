@@ -40,6 +40,12 @@ pub(crate) fn decode_mask(
     let ctx = decode_context(obj, target_dimension)?;
     let width = ctx.width;
     let scale_factors = ctx.scale_factors;
+    // Patched: a mask too wide for `reduced_bilevel_mask`'s row buffers (a byte and a `u32` a
+    // column) within the decode limit isn't drawn: one row high, they were 40 times its data,
+    // and drawn whole the resampler plans for every column.
+    if (width as usize).saturating_mul(5) > hayro_syntax::max_decoded_len() {
+        return None;
+    }
 
     // Note: The semantics between "normal" soft masks (i.e. masks defined in
     // the graphics state or via `Mask`/`SMask` are inverted compared to
@@ -118,10 +124,11 @@ fn reduced_bilevel_mask(
                 *sum += bit as u32;
             }
         }
-        let cell_h = (y1 - y0) as u32;
+        // In u64: a cell of more than 16843009 pixels overflowed u32.
+        let cell_h = (y1 - y0) as u64;
         for group in sums.chunks(fx) {
-            let set: u32 = group.iter().sum();
-            let cell = group.len() as u32 * cell_h;
+            let set: u64 = group.iter().map(|&s| u64::from(s)).sum();
+            let cell = group.len() as u64 * cell_h;
             let on = if set_is_on { set } else { cell - set };
             out.push(((on * 255 + cell / 2) / cell) as u8);
         }
