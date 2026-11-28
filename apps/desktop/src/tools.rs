@@ -217,7 +217,8 @@ const THRESHOLD: f32 = 44.0;
 const SLOP: f32 = 4.0;
 /// The grid's tiles: the tool's button over its name.
 const TILE_W: f32 = 84.0;
-const TILE_H: f32 = 58.0;
+// Room for a name on two lines under its button: translations run longer than a tile is wide.
+const TILE_H: f32 = 70.0;
 const TILE_GAP: f32 = 4.0;
 
 /// The customise button at the row's end, and View ▸ Customize Toolbar….
@@ -534,7 +535,7 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
                 on_drag(s, d, tx, id, None, tile, [tile[0] + (TILE_W - BUTTON) / 2.0, tile[1] + 6.0])
             })
             .child(sq)
-            .child(text(name.to_string()).font(k.ty.small).color(c.text_muted).truncate().max_w(TILE_W - 8.0));
+            .child(text(name.to_string()).font(k.ty.small).color(c.text_muted).max_lines(2).align(rune::Align::Center).max_w(TILE_W - 8.0));
         grid = grid.child(tile);
     }
     let over = dragging.is_some_and(|d| d.zone == Zone::Grid);

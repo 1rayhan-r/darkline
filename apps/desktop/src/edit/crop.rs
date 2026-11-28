@@ -260,7 +260,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .child(small(t::crop_fit_to_content(), "crop-auto", fit_box))
         .child(small(t::crop_reset(), "crop-reset", reset))
         .child(small(t::page_size(), "crop-size", show_size))
-        .child(text(note).font(k.ty.small).color(if cr.error.is_some() { k.c.text_base } else { k.c.text_muted }).truncate().px(6.0).shrink().key("crop-note"));
+        .child(text(note.clone()).font(k.ty.small).color(if cr.error.is_some() { k.c.text_base } else { k.c.text_muted }).max_lines(2).help_when_truncated(note).px(6.0).shrink().key("crop-note"));
     let right = row()
         .gap(4.0)
         .center_y()
@@ -554,7 +554,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .padding(16.0)
         .gap(8.0)
         .center_y()
-        .child(text(note).font(k.ty.small).color(k.c.text_muted).grow(1.0).min_w(0.0).key("size-note"))
+        .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap().grow(1.0).min_w(0.0).key("size-note"))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
         .child(Button::new(t::page_size_change()).disabled(paper(s).is_err() || pages(s).is_err()).on_press(resize).build(k).key("size-ok"));
     Dialog::new("page-size", t::page_size_title()).close_label(t::close())
