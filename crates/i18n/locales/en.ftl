@@ -833,6 +833,10 @@ redact-confirm = { $count ->
 redact-about = The text, image pixels and annotations under the marked areas are removed and covered in black. Once you save, they're gone from the file; until then, Undo brings them back.
 # Its button.
 redact-apply = Apply Redactions
+# Pill while filling a form in a certified document (signed by its author, allowing form filling).
+form-certified = This document is certified: filling its form may invalidate the certification
+# Pill while filling a form in a certified document that allows no changes at all.
+form-certified-locked = This document is certified against any change: filling its form invalidates the certification
 # The Apply Redactions question, when the marked text is also in bookmark titles or the document's properties (title, author, XMP metadata), which redaction doesn't otherwise touch.
 redact-hidden = { $count ->
     [one] A bookmark or a document property holds the marked text too.

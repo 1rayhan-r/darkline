@@ -83,9 +83,10 @@ fn fill(d: &mut EditDoc) {
 /// Filling a certified document's form keeps its certification (/Perms /DocMDP, the security
 /// review's M-5); only the usage-rights signature, which filling breaks, goes.
 #[test]
-#[ignore = "fails on main (M-5): filling removes all of /Perms, the certification included"]
 fn filling_keeps_the_certification() {
     let mut d = open(&certified());
+    assert_eq!(forms::certification(&d), Some(2), "certified, filling allowed");
+    assert_eq!(forms::certification(&open(&doc())), None);
     fill(&mut d);
     let out = d.to_bytes(&SaveOptions::default()).unwrap();
     let src = reader_ops::pdf::Source::open(Arc::new(Bytes::Owned(out)), None, 0).unwrap();
@@ -103,7 +104,6 @@ fn filling_keeps_the_certification() {
 /// A signed field whose type it inherits from its parent, and a certification alone, count as
 /// signatures (the save policy keeps them valid by appending).
 #[test]
-#[ignore = "fails on main (M-5): signatures() reads only /FT on the field itself"]
 fn signatures_inherit_their_type_and_count_certifications() {
     let plain = String::from_utf8(doc()).unwrap();
     // The radio group's parent becomes a signature field: its kid (with a value) inherits /FT.
