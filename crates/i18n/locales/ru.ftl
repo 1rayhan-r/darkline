@@ -108,6 +108,59 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } из 2
 split-other-pane = Показать другую панель
+compare-with = Сравнить с…
+compare = Сравнить
+compare-with-current-tab = Сравнить с текущей вкладкой
+stop-comparing = Прекратить сравнение
+next-change = Следующее изменение
+previous-change = Предыдущее изменение
+change-n-of = { $n } из { $count }
+changes-count = { $count ->
+    [one] { $count } изменение
+   [few] { $count } изменения
+   [many] { $count } изменений
+  *[other] { $count } изменения
+}
+no-differences = Различий нет
+comparing = Сравнение…
+comparing-percent = Сравнение… { $percent }%
+little-in-common = У этих документов мало общего
+changes = Изменения
+changes-kinds = Добавлено: { $added } · Удалено: { $deleted } · Изменено: { $changed } · Перемещено: { $moved }
+old-side = Старый
+new-side = Новый
+synced-by-content = Синхронизировано по содержимому
+only-in-new = Только в новом
+not-in-new = Нет в новом
+page-moved = Перемещена
+page-changed = Страница изменена
+page-only-in-new = Страница только в новом
+page-not-in-new = Страницы нет в новом
+drawing-changed = Рисунок изменён
+field-changed = { $name }: «{ $old }» → «{ $new }»
+comment-changed = { $name } изменено
+words-replaced = «{ $old }» → «{ $new }»
+words-moved = «{ $text }» перемещено
+words-added = { $count ->
+    [one] Добавлено { $count } слово
+   [few] Добавлено { $count } слова
+   [many] Добавлено { $count } слов
+  *[other] Добавлено { $count } слова
+}
+words-added-text = «{ $text }» добавлено
+words-deleted = { $count ->
+    [one] Удалено { $count } слово
+   [few] Удалено { $count } слова
+   [many] Удалено { $count } слов
+  *[other] Удалено { $count } слова
+}
+words-deleted-text = «{ $text }» удалено
+change-map-page = Страница { $page } · { $count ->
+    [one] { $count } изменение
+   [few] { $count } изменения
+   [many] { $count } изменений
+  *[other] { $count } изменения
+}
 settings = Настройки
 troubleshooting = Устранение неполадок
 debug-logs = Журналы отладки
@@ -190,6 +243,8 @@ markup = Разметка
 tools = Инструменты
 customize-toolbar = Настроить панель инструментов…
 split-view = Разделённый вид
+toggle-split-view = Показать/скрыть разделённый вид
+close-pane = Закрыть панель
 sync-scrolling = Синхронная прокрутка
 match-pages = Синхронизировать страницы
 rename-bookmark = Переименовать закладку

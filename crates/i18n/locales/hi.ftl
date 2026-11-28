@@ -94,6 +94,51 @@ split-top-ahead = { $count ->
 }
 split-pane-of = 2 में से { $n }
 split-other-pane = दूसरा पैन दिखाएँ
+compare-with = दस्तावेज़ से तुलना करें…
+compare = तुलना करें
+compare-with-current-tab = वर्तमान टैब से तुलना करें
+stop-comparing = तुलना बंद करें
+next-change = अगला बदलाव
+previous-change = पिछला बदलाव
+change-n-of = { $count } में से { $n }
+changes-count = { $count ->
+    [one] { $count } बदलाव
+   *[other] { $count } बदलाव
+}
+no-differences = कोई अंतर नहीं
+comparing = तुलना की जा रही है…
+comparing-percent = तुलना की जा रही है… { $percent }%
+little-in-common = इन दस्तावेज़ों में बहुत कम समानता है
+changes = बदलाव
+changes-kinds = जोड़ा गया: { $added } · हटाया गया: { $deleted } · बदला गया: { $changed } · स्थानांतरित: { $moved }
+old-side = पुराना
+new-side = नया
+synced-by-content = सामग्री से सिंक
+only-in-new = केवल नए में
+not-in-new = नए में नहीं
+page-moved = स्थान बदला
+page-changed = पृष्ठ बदला
+page-only-in-new = पृष्ठ केवल नए में
+page-not-in-new = पृष्ठ नए में नहीं
+drawing-changed = ड्रॉइंग बदला
+field-changed = { $name }: “{ $old }” → “{ $new }”
+comment-changed = { $name } बदला
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = “{ $text }” स्थानांतरित
+words-added = { $count ->
+    [one] { $count } शब्द जोड़ा गया
+   *[other] { $count } शब्द जोड़े गए
+}
+words-added-text = “{ $text }” जोड़ा गया
+words-deleted = { $count ->
+    [one] { $count } शब्द हटाया गया
+   *[other] { $count } शब्द हटाए गए
+}
+words-deleted-text = “{ $text }” हटाया गया
+change-map-page = पृष्ठ { $page } · { $count ->
+    [one] { $count } बदलाव
+   *[other] { $count } बदलाव
+}
 settings = सेटिंग्स
 troubleshooting = समस्या निवारण
 debug-logs = डीबग लॉग
@@ -174,6 +219,8 @@ markup = मार्कअप
 tools = टूल्स
 customize-toolbar = टूलबार कस्टमाइज़ करें…
 split-view = स्प्लिट दृश्य
+toggle-split-view = स्प्लिट दृश्य दिखाएँ/छिपाएँ
+close-pane = पैन बंद करें
 sync-scrolling = स्क्रॉलिंग सिंक करें
 match-pages = पृष्ठ समान करें
 rename-bookmark = बुकमार्क का नाम बदलें

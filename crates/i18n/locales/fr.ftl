@@ -94,6 +94,51 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } sur 2
 split-other-pane = Afficher l’autre volet
+compare-with = Comparer avec…
+compare = Comparer
+compare-with-current-tab = Comparer avec l’onglet actuel
+stop-comparing = Arrêter la comparaison
+next-change = Modification suivante
+previous-change = Modification précédente
+change-n-of = { $n } sur { $count }
+changes-count = { $count ->
+    [one] { $count } modification
+   *[other] { $count } modifications
+}
+no-differences = Aucune différence
+comparing = Comparaison…
+comparing-percent = Comparaison… { $percent } %
+little-in-common = Ces documents ont peu en commun
+changes = Modifications
+changes-kinds = Ajouts : { $added } · Suppressions : { $deleted } · Modifications : { $changed } · Déplacements : { $moved }
+old-side = Ancien
+new-side = Nouveau
+synced-by-content = Synchronisé par le contenu
+only-in-new = Uniquement dans le nouveau
+not-in-new = Absent du nouveau
+page-moved = Déplacée
+page-changed = Page modifiée
+page-only-in-new = Page uniquement dans le nouveau
+page-not-in-new = Page absente du nouveau
+drawing-changed = Dessin modifié
+field-changed = { $name } : « { $old } » → « { $new } »
+comment-changed = Modification de { $name }
+words-replaced = « { $old } » → « { $new } »
+words-moved = « { $text } » déplacé
+words-added = { $count ->
+    [one] { $count } mot ajouté
+   *[other] { $count } mots ajoutés
+}
+words-added-text = « { $text } » ajouté
+words-deleted = { $count ->
+    [one] { $count } mot supprimé
+   *[other] { $count } mots supprimés
+}
+words-deleted-text = « { $text } » supprimé
+change-map-page = Page { $page } · { $count ->
+    [one] { $count } modification
+   *[other] { $count } modifications
+}
 settings = Réglages
 troubleshooting = Dépannage
 debug-logs = Journaux de débogage
@@ -174,6 +219,8 @@ markup = Balisage
 tools = Outils
 customize-toolbar = Personnaliser la barre d’outils…
 split-view = Split View
+toggle-split-view = Afficher/Masquer Split View
+close-pane = Fermer le volet
 sync-scrolling = Synchroniser le défilement
 match-pages = Aligner les pages
 rename-bookmark = Renommer le signet

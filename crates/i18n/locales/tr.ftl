@@ -94,6 +94,51 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } / 2
 split-other-pane = Diğer Bölmeyi Göster
+compare-with = Şununla Karşılaştır…
+compare = Karşılaştır
+compare-with-current-tab = Geçerli Sekmeyle Karşılaştır
+stop-comparing = Karşılaştırmayı Durdur
+next-change = Sonraki Değişiklik
+previous-change = Önceki Değişiklik
+change-n-of = { $n } / { $count }
+changes-count = { $count ->
+    [one] bir değişiklik
+   *[other] { $count } değişiklik
+}
+no-differences = Fark yok
+comparing = Karşılaştırılıyor…
+comparing-percent = Karşılaştırılıyor… %{ $percent }
+little-in-common = Bu belgelerin çok az ortak yanı var
+changes = Değişiklikler
+changes-kinds = Eklenen: { $added } · Silinen: { $deleted } · Değişen: { $changed } · Taşınan: { $moved }
+old-side = Eski
+new-side = Yeni
+synced-by-content = İçeriğe göre eşitlendi
+only-in-new = Yalnızca yenide
+not-in-new = Yenide yok
+page-moved = Taşındı
+page-changed = Sayfa değişti
+page-only-in-new = Sayfa yalnızca yenide
+page-not-in-new = Sayfa yenide yok
+drawing-changed = Çizim değişti
+field-changed = { $name }: “{ $old }” → “{ $new }”
+comment-changed = { $name } değişti
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = “{ $text }” taşındı
+words-added = { $count ->
+    [one] bir sözcük eklendi
+   *[other] { $count } sözcük eklendi
+}
+words-added-text = “{ $text }” eklendi
+words-deleted = { $count ->
+    [one] bir sözcük silindi
+   *[other] { $count } sözcük silindi
+}
+words-deleted-text = “{ $text }” silindi
+change-map-page = { $count ->
+    [one] Sayfa { $page } · bir değişiklik
+   *[other] Sayfa { $page } · { $count } değişiklik
+}
 settings = Ayarlar
 troubleshooting = Sorun Giderme
 debug-logs = Hata ayıklama günlükleri
@@ -174,6 +219,8 @@ markup = İşaretleme
 tools = Araçlar
 customize-toolbar = Araç Çubuğunu Özelleştir…
 split-view = Bölünmüş Görünüm
+toggle-split-view = Bölünmüş Görünümü Aç/Kapat
+close-pane = Bölmeyi Kapat
 sync-scrolling = Kaydırmayı Eşitle
 match-pages = Sayfaları Eşleştir
 rename-bookmark = Yer İmini Yeniden Adlandır

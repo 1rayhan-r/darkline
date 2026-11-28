@@ -122,6 +122,67 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } من 2
 split-other-pane = إظهار الجزء الآخر
+compare-with = مقارنة مع…
+compare = مقارنة
+compare-with-current-tab = مقارنة مع علامة التبويب الحالية
+stop-comparing = إيقاف المقارنة
+next-change = التغيير التالي
+previous-change = التغيير السابق
+change-n-of = { $n } من { $count }
+changes-count = { $count ->
+    [zero] لا تغييرات
+    [one] تغيير واحد
+    [two] تغييران
+    [few] { $count } تغييرات
+    [many] { $count } تغييرًا
+   *[other] { $count } تغيير
+}
+no-differences = لا توجد اختلافات
+comparing = جارٍ المقارنة…
+comparing-percent = جارٍ المقارنة… { $percent }%
+little-in-common = لا يوجد بين هذين المستندين سوى القليل
+changes = التغييرات
+changes-kinds = أُضيف: { $added } · حُذف: { $deleted } · تغيّر: { $changed } · نُقل: { $moved }
+old-side = القديم
+new-side = الجديد
+synced-by-content = متزامن بحسب المحتوى
+only-in-new = في الجديد فقط
+not-in-new = ليس في الجديد
+page-moved = منقولة
+page-changed = تغيّرت الصفحة
+page-only-in-new = صفحة في الجديد فقط
+page-not-in-new = صفحة ليست في الجديد
+drawing-changed = تغيّر الرسم
+field-changed = { $name }: «{ $old }» → «{ $new }»
+comment-changed = تغيّر { $name }
+words-replaced = «{ $old }» → «{ $new }»
+words-moved = نُقل «{ $text }»
+words-added = { $count ->
+    [zero] لم تُضَف أي كلمة
+    [one] أُضيفت كلمة واحدة
+    [two] أُضيفت كلمتان
+    [few] أُضيفت { $count } كلمات
+    [many] أُضيفت { $count } كلمة
+   *[other] أُضيفت { $count } كلمة
+}
+words-added-text = أُضيف «{ $text }»
+words-deleted = { $count ->
+    [zero] لم تُحذف أي كلمة
+    [one] حُذفت كلمة واحدة
+    [two] حُذفت كلمتان
+    [few] حُذفت { $count } كلمات
+    [many] حُذفت { $count } كلمة
+   *[other] حُذفت { $count } كلمة
+}
+words-deleted-text = حُذف «{ $text }»
+change-map-page = صفحة { $page } · { $count ->
+    [zero] لا تغييرات
+    [one] تغيير واحد
+    [two] تغييران
+    [few] { $count } تغييرات
+    [many] { $count } تغييرًا
+   *[other] { $count } تغيير
+}
 settings = الإعدادات
 troubleshooting = استكشاف الأخطاء وإصلاحها
 debug-logs = سجلات تصحيح الأخطاء
@@ -206,6 +267,8 @@ markup = تعليم
 tools = الأدوات
 customize-toolbar = تخصيص شريط الأدوات…
 split-view = عرض منقسم
+toggle-split-view = تبديل العرض المنقسم
+close-pane = إغلاق الجزء
 sync-scrolling = مزامنة التمرير
 match-pages = مطابقة الصفحات
 rename-bookmark = إعادة تسمية الإشارة المرجعية

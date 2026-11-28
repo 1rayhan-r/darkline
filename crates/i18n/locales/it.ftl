@@ -94,6 +94,55 @@ split-top-ahead = { $count ->
 }
 split-pane-of = { $n } di 2
 split-other-pane = Mostra l'altro riquadro
+compare-with = Confronta con…
+compare = Confronta
+compare-with-current-tab = Confronta con la scheda corrente
+stop-comparing = Interrompi confronto
+next-change = Modifica successiva
+previous-change = Modifica precedente
+change-n-of = { $n } di { $count }
+changes-count = { $count ->
+    [one] { $count } modifica
+    [many] { $count } modifiche
+   *[other] { $count } modifiche
+}
+no-differences = Nessuna differenza
+comparing = Confronto in corso…
+comparing-percent = Confronto in corso… { $percent }%
+little-in-common = Questi documenti hanno poco in comune
+changes = Modifiche
+changes-kinds = Aggiunte: { $added } · Eliminate: { $deleted } · Modificate: { $changed } · Spostate: { $moved }
+old-side = Vecchio
+new-side = Nuovo
+synced-by-content = Sincronizzato in base al contenuto
+only-in-new = Solo nel nuovo
+not-in-new = Assente nel nuovo
+page-moved = Pagina spostata
+page-changed = Pagina modificata
+page-only-in-new = Pagina solo nel nuovo
+page-not-in-new = Pagina assente nel nuovo
+drawing-changed = Disegno modificato
+field-changed = { $name }: “{ $old }” → “{ $new }”
+comment-changed = { $name } modificata
+words-replaced = “{ $old }” → “{ $new }”
+words-moved = “{ $text }” spostato
+words-added = { $count ->
+    [one] { $count } parola aggiunta
+    [many] { $count } parole aggiunte
+   *[other] { $count } parole aggiunte
+}
+words-added-text = “{ $text }” aggiunto
+words-deleted = { $count ->
+    [one] { $count } parola eliminata
+    [many] { $count } parole eliminate
+   *[other] { $count } parole eliminate
+}
+words-deleted-text = “{ $text }” eliminato
+change-map-page = Pagina { $page } · { $count ->
+    [one] { $count } modifica
+    [many] { $count } modifiche
+   *[other] { $count } modifiche
+}
 settings = Impostazioni
 troubleshooting = Risoluzione dei problemi
 debug-logs = Log di debug
@@ -175,6 +224,8 @@ markup = Annota
 tools = Strumenti
 customize-toolbar = Personalizza barra degli strumenti…
 split-view = Split View
+toggle-split-view = Mostra/Nascondi Split View
+close-pane = Chiudi riquadro
 sync-scrolling = Sincronizza scorrimento
 match-pages = Abbina pagine
 rename-bookmark = Rinomina segnalibro
