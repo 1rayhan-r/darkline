@@ -1,11 +1,12 @@
 # Ink past the page area: the same scene snapped with GPU pages and with CPU tiles
-# (scripts/clip-check.sh) must agree everywhere outside the page areas (every `viewport` in the
-# tree): the toolbar, the rows under it, the split's headers, the frame's corners and the window
-# around them. GPU pages are composited in an effect slot, outside Rune's own drawing; drawn past
-# their clip they covered the toolbar (Rune 9508661), and squared the panel's rounded corners
-# (`frame-clip`: inside a page area's rectangle, outside its rounded one, is checked too). A pixel counts when a channel differs by
-# more than 24. Rune draws everything but the pages the same both ways (0 pixels differ in a good
-# run), so more than 8 fails: a squared corner is about 100, ink over the toolbar 180,000.
+# (scripts/clip-check.sh) must agree everywhere outside the page areas (every `viewport`, and a
+# split's `viewport-N`, in the tree): the toolbar, the rows under it, the split's headers, the
+# frame's corners and the window around them. GPU pages are composited in an effect slot, outside
+# Rune's own drawing; drawn past their clip they covered the toolbar (Rune 9508661) and squared
+# the panel's rounded corners (`frame-clip`: inside a page area's rectangle but outside its
+# rounded one is checked too). A pixel counts when a channel differs by more than 24. Rune draws
+# everything but the pages the same both ways (0 pixels differ in a good run), so more than 8
+# fails: a squared corner is about 100, ink over the toolbar 180,000.
 # Usage: clip-check.py GPU.png CPU.png TREE.json SCALE
 import json, sys
 from PIL import Image, ImageChops, ImageDraw
@@ -14,9 +15,10 @@ a, b = Image.open(gpu).convert("RGB"), Image.open(cpu).convert("RGB")
 pages, frames = [], []
 def walk(n):
     if isinstance(n, dict):
-        if n.get("key") in ("viewport", "frame-clip") and n.get("rect"):
+        key = n.get("key") or ""
+        if n.get("rect") and (key in ("viewport", "frame-clip") or key.startswith("viewport-")):
             x, y, w, h = n["rect"]
-            (pages if n["key"] == "viewport" else frames).append((x * s, y * s, (x + w) * s, (y + h) * s))
+            (frames if key == "frame-clip" else pages).append((x * s, y * s, (x + w) * s, (y + h) * s))
         for v in n.values(): walk(v)
     elif isinstance(n, list):
         for v in n: walk(v)
