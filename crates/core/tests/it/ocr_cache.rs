@@ -67,7 +67,7 @@ fn entries(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect()
 }
 
-/// H-5 ((security audit)): the text recognised in an encrypted document (with or without
+/// H-5 (security audit): the text recognised in an encrypted document (with or without
 /// a password to open it) never goes to the cache on disk, where it would be readable without it.
 fn an_encrypted_documents_text_is_never_cached() {
     let d = dir("encrypted");

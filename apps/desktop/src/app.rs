@@ -402,10 +402,6 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         tx.scroll_into_view_in("tabs-strip-scroll".to_string(), format!("t-{}", t.id));
     }
     if !s.polled {
-        // `READER_FULL_SCREEN=1`: open in full screen (scripts/mac-window-snap.sh -f).
-        if std::env::var_os(brand::env_var("FULL_SCREEN")).is_some() {
-            tx.set_full_screen(true);
-        }
         s.polled = true;
         crate::launch::mark("app.poll.first");
         mark(s, "first poll");

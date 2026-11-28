@@ -1,7 +1,7 @@
 //! Opening a link to the web or to an e-mail address with the system's handler: NSWorkspace on
 //! macOS, the desktop portal's OpenURI on Linux (`xdg-open` where there's no portal); Windows
 //! later. Only `http`, `https` and `mailto`: never `file:`, `javascript:` or anything else.
-//! Scripted runs, and `READER_LINKS_DRY=1`, only say what they would open.
+//! Scripted runs only say what they would open.
 
 /// The schemes opened.
 const SCHEMES: [&str; 3] = ["http://", "https://", "mailto:"];
@@ -140,7 +140,7 @@ fn punycode(label: &str) -> Option<String> {
 }
 
 fn dry() -> bool {
-    std::env::var_os("READER_LINKS_DRY").is_some() || std::env::args().any(|a| matches!(a.as_str(), "--script" | "--window-script" | "--snap"))
+    std::env::args().any(|a| matches!(a.as_str(), "--script" | "--window-script" | "--snap"))
 }
 
 /// Open `uri` (one [`allowed`] says yes to) with the system's handler.

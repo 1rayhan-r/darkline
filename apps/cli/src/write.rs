@@ -157,7 +157,7 @@ impl WriteReport {
 
 #[cfg(test)]
 mod tests {
-    /// H-6 ((security audit)): the temporary file beside the output is never reached
+    /// H-6 (security audit): the temporary file beside the output is never reached
     /// through a symlink planted at a name it could take (this process's id and a counter).
     #[cfg(unix)]
     #[test]

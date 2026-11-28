@@ -6,10 +6,10 @@
 //! gets, so the original would cost more than our job. CUPS applies copies, collation, odd or
 //! even, page order, pages per sheet, two-sided, colour and the tray; we don't, so nothing is
 //! applied twice. The portal takes no options of ours: comments and markups print, Print as
-//! image is off (`READER_PRINT_AS_IMAGE=1` until the settings page has them).
+//! image is off.
 
 use super::{Event, Events, Failure, Job, PrintPath};
-use reader_ops::print::{IMAGE_DPI, PrintOptions, Scale, Sheet};
+use reader_ops::print::{PrintOptions, Scale, Sheet};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use zbus::blocking::{Connection, Proxy};
@@ -181,8 +181,7 @@ fn options(job: &Job, settings: &Vars, setup: &Vars) -> PrintOptions {
     let scale = number(settings, "scale").unwrap_or(100.0);
     // The dialog's Scale, with shrink-oversized when it is left at 100%.
     sheet.scale = if (scale - 100.0).abs() < 0.01 { Scale::Shrink } else { Scale::Percent(scale) };
-    let as_image = std::env::var_os(crate::brand::env_var("PRINT_AS_IMAGE")).is_some().then_some(IMAGE_DPI);
-    PrintOptions { pages, markups: true, sheet: Some(sheet), as_image, drawn_by_us: false }
+    PrintOptions { pages, markups: true, sheet: Some(sheet), as_image: None, drawn_by_us: false }
 }
 
 /// GTK's `page-ranges` setting: 0-based `a-b` and `c`, comma-separated.

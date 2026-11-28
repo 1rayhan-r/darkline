@@ -347,9 +347,8 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
 
 /// Why a headless run (`--snap`, scripts) doesn't print, when it is one: nobody can answer the
 /// system's dialog, which would wait for a reply that never comes (macOS's panel: some 1,000 s,
-/// then "printed: false"; Linux's portal would ask on the desktop). Without a window macOS's
-/// print operation doesn't print even unattended (`READER_PRINT_TO`: "printed: false" at once,
-/// no file), so a headless run never starts it. A real window always gets the dialog.
+/// then "printed: false"; Linux's portal would ask on the desktop), so a headless run never
+/// starts it. A real window always gets the dialog.
 fn headless_refusal(headless: bool) -> Option<&'static str> {
     headless.then_some("A headless run doesn't print: there's no print dialog to answer")
 }
@@ -485,7 +484,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 mod tests {
 
 
-    /// H-6 ((security audit)): print jobs (a decrypted copy of an encrypted document,
+    /// H-6 (security audit): print jobs (a decrypted copy of an encrypted document,
     /// say) are spooled in a folder that is this user's only, never a shared one.
     #[cfg(unix)]
     fn print_jobs_are_spooled_where_only_this_user_can_reach() {

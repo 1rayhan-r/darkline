@@ -116,7 +116,7 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     };
     // Written to a temporary file beside the target, checked, then moved into place.
     let out = a.write.target(&a.file, std::slice::from_ref(&a.file))?;
-    // Made new, this user's only, under a random name ((security audit) H-6); the save
+    // Made new, this user's only, under a random name (security audit H-6); the save
     // below renames over it.
     let tmp = if out == "-" { reader_core::private::create_in(&std::env::temp_dir(), ".redact-", ".pdf") } else { reader_ops::pdf::durable::create_beside(std::path::Path::new(&out), "redact") }.map_err(Fail::write)?.0;
     let tmp_s = tmp.to_string_lossy().into_owned();
@@ -198,7 +198,7 @@ impl Drop for TmpFile {
 
 #[cfg(test)]
 mod tests {
-    /// H-6 ((security audit)): redacting writes the result to a temporary file (named by
+    /// H-6 (security audit): redacting writes the result to a temporary file (named by
     /// this process's id and the page count) before checking it; neither it nor the file a save
     /// writes beside it is reached through a symlink planted at a name they could take.
     #[cfg(unix)]

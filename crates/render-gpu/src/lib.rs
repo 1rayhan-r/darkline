@@ -245,7 +245,6 @@ pub struct Renderer {
     frames: u64,
     /// The last frame would need more than `MAX_WORK_BYTES`: the next render fails.
     over: bool,
-    fault: Fault,
     /// The last frame ran out of room: its output is incomplete.
     failed: bool,
 }
@@ -285,7 +284,7 @@ impl Renderer {
         .map_err(|e| Error::new(ErrorKind::Render, format!("GPU renderer: {e}")))?;
         // The largest element is 24 bytes (a line); stay inside one binding.
         let max_elems = (device.limits().max_storage_buffer_binding_size / 24).min(1 << 28) as u32;
-        Ok(Self { vello, frame: vello::Scene::new(), sizes: DEFAULT_SIZES, max_elems, quiet_frames: 0, peak: BumpAllocators { lines: 0, binning: 0, tile: 0, seg_counts: 0, segments: 0, ptcl: 0, ..DEFAULT_SIZES }, ptcl_fixed: 0, submitted: None, frames: 0, over: false, fault: Fault::from_env(), failed: false })
+        Ok(Self { vello, frame: vello::Scene::new(), sizes: DEFAULT_SIZES, max_elems, quiet_frames: 0, peak: BumpAllocators { lines: 0, binning: 0, tile: 0, seg_counts: 0, segments: 0, ptcl: 0, ..DEFAULT_SIZES }, ptcl_fixed: 0, submitted: None, frames: 0, over: false, failed: false })
     }
 
     /// Fold the GPU's report on a frame into the buffer sizes. True when the frame fit.
@@ -420,11 +419,6 @@ impl Renderer {
     /// The last frame was submitted more than [`WATCHDOG`] ago and the GPU hasn't finished it:
     /// treat the device as unusable (draw with the CPU).
     pub fn stalled(&self) -> bool {
-        if let Fault::Timeout(n) = self.fault
-            && self.frames >= n
-        {
-            return true;
-        }
         self.submitted.is_some_and(|t| t.elapsed() > WATCHDOG)
     }
 
@@ -460,13 +454,8 @@ impl Renderer {
         // GPU reports only the dynamic part, which is what `sizes.ptcl` tracks.
         let tiles = width.div_ceil(16) as u64 * height.div_ceil(16) as u64;
         let ptcl = (tiles * PTCL_INITIAL_ALLOC + self.sizes.ptcl as u64).min(self.max_elems as u64 * 6) as u32;
-        let mut sizes = BumpAllocators { ptcl, ..self.sizes };
+        let sizes = BumpAllocators { ptcl, ..self.sizes };
         self.ptcl_fixed = tiles * PTCL_INITIAL_ALLOC;
-        if self.fault == Fault::Undersize {
-            // The conditions of a hang seen before the shader guard: segments smaller than the
-            // segment counts, nothing grows.
-            sizes = BumpAllocators { segments: 1 << 10, seg_counts: 1 << 16, ..sizes };
-        }
         self.frames += 1;
         if self.submitted.is_none() {
             self.submitted = Some(std::time::Instant::now());
@@ -487,11 +476,6 @@ impl Renderer {
         self.presize(pages.iter().map(|p| p.scene.segments() as u64).sum());
         for _ in 0..RETRIES {
             self.render(gpu, target, width, height, background, pages)?;
-            if let Fault::Timeout(n) = self.fault
-                && self.frames >= n
-            {
-                return Err(timed_out());
-            }
             let used = self.vello.bump_usage(&gpu.device, Some(WATCHDOG));
             if used.is_none() {
                 return Err(timed_out());
@@ -508,9 +492,6 @@ impl Renderer {
                     if self.over {
                         self.over = false;
                         return Err(too_big());
-                    }
-                    if self.fault == Fault::Undersize {
-                        return Ok(());
                     }
                     continue;
                 }
@@ -605,21 +586,3 @@ fn timed_out() -> Error {
     Error::new(ErrorKind::Render, format!("the GPU didn't finish a frame within {} s", WATCHDOG.as_secs()))
 }
 
-/// Fault injection for tests (`READER_GPU_FAULT`): `timeout:N` makes frame N (and later
-/// waited frames) time out; `undersize` draws with work buffers that can't hold the page.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Fault {
-    None,
-    Timeout(u64),
-    Undersize,
-}
-
-impl Fault {
-    fn from_env() -> Self {
-        match std::env::var("READER_GPU_FAULT").ok().as_deref() {
-            Some("undersize") => Fault::Undersize,
-            Some(s) if s.starts_with("timeout") => Fault::Timeout(s.split(':').nth(1).and_then(|n| n.parse().ok()).unwrap_or(1)),
-            _ => Fault::None,
-        }
-    }
-}

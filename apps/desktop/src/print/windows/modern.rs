@@ -8,8 +8,6 @@
 //! core's `place`), so what the preview shows is what prints. The driver applies copies, two-sided,
 //! the paper's tray and colour from the PrintTicket; we apply the pages, the layout and Comments
 //! and Markups, our one option among the dialog's settings.
-//!
-//! `READER_PRINT_TO` sends the same job to a printer's XPS target without the dialog.
 
 use super::super::{Job, prepare, trace};
 use super::{BAND_BYTES, MAX_DPI, threads};
@@ -36,16 +34,14 @@ use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat8bppGray, GUID_WICPixelFormat24bppBGR, IWICImagingFactory, WICBitmapEncoderNoCache,
 };
 use windows::Win32::Graphics::Printing::{FinalPageCount, IPrintPreviewDxgiPackageTarget};
-use windows::Win32::Storage::Xps::Printing::{
-    ID_DOCUMENTPACKAGETARGET_MSXPS, IPrintDocumentPackageTarget, IPrintDocumentPackageTargetFactory, PrintDocumentPackageTargetFactory,
-};
+use windows::Win32::Storage::Xps::Printing::{ID_DOCUMENTPACKAGETARGET_MSXPS, IPrintDocumentPackageTarget};
 use windows::Win32::Storage::Xps::{IXpsDocumentPackageTarget, XPS_IMAGE_TYPE_PNG, XPS_POINT, XPS_RECT, XPS_SEGMENT_TYPE_LINE, XPS_SIZE};
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IStream, STGM_CREATE, STGM_SHARE_DENY_WRITE, STGM_WRITE, STREAM_SEEK_SET};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IStream, STREAM_SEEK_SET};
 use windows::Win32::System::WinRT::Printing::{
     IPrintDocumentPageSource, IPrintDocumentPageSource_Impl, IPrintManagerInterop, IPrintPreviewPageCollection, IPrintPreviewPageCollection_Impl,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Shell::{SHCreateMemStream, SHCreateStreamOnFileEx};
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage};
 use windows::core::{HSTRING, IInspectable, Interface, Ref, implement};
 use windows_future::{AsyncStatus, IAsyncOperation};
@@ -526,26 +522,4 @@ fn png(wic: &IWICImagingFactory, rgba: &[u8], w: u32, h: u32, grey: bool) -> win
         stream.Seek(0, STREAM_SEEK_SET, None)?;
         Ok(stream)
     }
-}
-
-/// `READER_PRINT_TO`: the job on `printer`'s defaults straight to its XPS target, into `output`
-/// when it's a file the driver writes (Microsoft Print to PDF).
-#[allow(unsafe_code)]
-pub fn unattended(job: &Job, printer: &str, output: Option<&str>, sheet: Sheet, dpi: f32, pages: Vec<usize>, grey: bool) -> Result<(), String> {
-    let e = |e: windows::core::Error| e.message();
-    // An empty PrintTicket: the printer's defaults.
-    const TICKET: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?><psf:PrintTicket xmlns:psf="http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework" version="1"/>"#;
-    // SAFETY: the print system's factory, and streams of our own handed to it.
-    let target = unsafe {
-        let factory: IPrintDocumentPackageTargetFactory = CoCreateInstance(&PrintDocumentPackageTargetFactory, None, CLSCTX_INPROC_SERVER).map_err(e)?;
-        let ticket = SHCreateMemStream(Some(TICKET)).ok_or("no memory for the PrintTicket")?;
-        let out: Option<IStream> = match output {
-            Some(path) => Some(SHCreateStreamOnFileEx(&HSTRING::from(path), (STGM_CREATE | STGM_WRITE | STGM_SHARE_DENY_WRITE).0, 0x80, true, None).map_err(e)?),
-            None => None,
-        };
-        factory.CreateDocumentPackageTargetForPrintJob(&HSTRING::from(printer), &HSTRING::from(job.title.as_str()), out.as_ref(), &ticket).map_err(e)?
-    };
-    let low = job.permission == PrintPermission::LowQuality;
-    let dpi = dpi.min(if low { LOW_QUALITY_DPI } else { MAX_DPI });
-    print(job, &Plan { pages, sheet, dpi, grey, markups: true }, &target)
 }

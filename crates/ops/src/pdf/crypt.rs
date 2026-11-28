@@ -390,7 +390,7 @@ pub(crate) mod tests {
         EncryptOptions { user_password: "u".into(), owner_password: "o".into(), method, print: true, print_high_quality: true, modify: true, copy: true, annotate: true, fill_forms: true, accessibility: true, assemble: true, encrypt_metadata: true }
     }
 
-    /// M-4 ((security audit)): with no random numbers there is no IV, and nothing is
+    /// M-4 (security audit): with no random numbers there is no IV, and nothing is
     /// encrypted with an all-zero one instead.
     fn no_zero_iv_when_random_fails() {
         // AES-128's key comes from the passwords alone, so making the encryptor needs nothing random.

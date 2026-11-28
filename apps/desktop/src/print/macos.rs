@@ -20,29 +20,22 @@
 //! file; the panel's Scale it ignores there, so a scaled job is ours, laid out at that scale. Saving as PDF from the panel writes the same file there; other
 //! destinations (PDF workflows, fax) let AppKit draw the view, as does any failure before the
 //! hand-off. AppKit's cancelled job stays in CUPS's history as "canceled by user".
-//!
-//! `READER_PRINT_TO=path.pdf` saves through the same operation without the panel (the panel's
-//! "Save as PDF"), and `READER_PRINT_TO=printer:NAME` sends it to that queue, for checking the
-//! output without paper; `READER_PRINT_RANGE=FIRST-LAST` (1-based) prints those pages, as the
-//! panel's Pages field would; `READER_PRINT_OPTIONS=copies=2,nup=2,duplex,odd,even,reverse,scale=50,paper=na-letter`
-//! sets what the panel's other fields would, through the same print settings. They need a window
-//! (the scripts use `--window-script`): a headless run never prints (`print::headless_refusal`).
 
 use super::{Event, Events, Failure, Handoff, Job, PrintPath};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSGraphicsContext, NSPrintAllPages, NSPrintCancelJob, NSPrintFirstPage, NSPrintInfo, NSPrintJobDisposition,
-    NSPrintJobSavingURL, NSPrintLastPage, NSPrintOperation, NSPrintPanelAccessorizing, NSPrintPanelAccessorySummaryItemDescriptionKey, NSPrintPanelAccessorySummaryItemNameKey,
-    NSPrintPanelOptions, NSPrintRenderingQuality, NSPrintSaveJob, NSPrinter, NSPrintingPaginationMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView, NSViewController,
+    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSGraphicsContext, NSPrintAllPages, NSPrintCancelJob, NSPrintFirstPage, NSPrintInfo,
+    NSPrintLastPage, NSPrintOperation, NSPrintPanelAccessorizing, NSPrintPanelAccessorySummaryItemDescriptionKey, NSPrintPanelAccessorySummaryItemNameKey,
+    NSPrintPanelOptions, NSPrintRenderingQuality, NSPrintingPaginationMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView, NSViewController,
     NSWindow,
 };
 use objc2_core_foundation::{CFData, CFRetained, CFString, CFURL, CGAffineTransform, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
     CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGContext, CGDataProvider, CGImage, CGImageAlphaInfo, CGInterpolationQuality, CGPDFBox, CGPDFDocument, CGPDFPage,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSEdgeInsets, NSInteger, NSNumber, NSPoint, NSRange, NSRect, NSSet, NSSize, NSString, NSURL, ns_string};
+use objc2_foundation::{NSArray, NSDictionary, NSEdgeInsets, NSInteger, NSNumber, NSPoint, NSRange, NSRect, NSSet, NSSize, NSString, ns_string};
 use reader_ops::print::{PrintOptions, PrintPermission, Scale, Sheet, place};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -67,11 +60,8 @@ mod pm {
         pub fn PMCopyPrintSettings(src: Obj, dst: Obj) -> i32;
         pub fn PMCreatePageFormat(out: *mut Obj) -> i32;
         pub fn PMCopyPageFormat(src: Obj, dst: Obj) -> i32;
-        pub fn PMSetCopies(settings: Obj, copies: u32, lock: u8) -> i32;
-        pub fn PMSetDuplex(settings: Obj, mode: u32) -> i32;
         pub fn PMSetScale(format: Obj, scale: f64) -> i32;
         pub fn PMGetScale(format: Obj, scale: *mut f64) -> i32;
-        pub fn PMPrintSettingsSetValue(settings: Obj, key: *const c_void, value: *const c_void, lock: u8) -> i32;
         pub fn PMRetain(o: Obj) -> i32;
         pub fn PMRelease(o: Obj) -> i32;
     }
@@ -560,53 +550,6 @@ fn submit(plan: Plan, doc: &reader_ops::edit::EditDoc, to_file: Option<PathBuf>,
     r.map(|_| (pages, bytes))
 }
 
-/// Checks only (`READER_PRINT_OPTIONS`): set the panel's fields in the print settings as the panel
-/// does (PrintCore's setters, and its keys for layout, page set and order). `paper=NAME` is the
-/// panel's Paper Size by PrintCore's name (`na-letter`, `iso-a4`): without it the job is laid
-/// out on the shared print info's paper, macOS's default paper size, whatever the printer's own
-/// default is.
-fn set_options(info: &NSPrintInfo, spec: &str) {
-    let mut paper = None;
-    let (s, f) = (info.PMPrintSettings().as_ptr(), info.PMPageFormat().as_ptr());
-    let set = |key: &str, value: &AnyObject| {
-        let key = NSString::from_str(key);
-        // SAFETY: the info's own settings; NSString and NSNumber are CFString and CFNumber.
-        unsafe { pm::PMPrintSettingsSetValue(s, (&*key as *const NSString).cast(), (value as *const AnyObject).cast(), 0) };
-    };
-    for part in spec.split(',').map(str::trim) {
-        let (k, v) = part.split_once('=').unwrap_or((part, ""));
-        // SAFETY: the info's own PrintCore objects.
-        unsafe {
-            match k {
-                "copies" => {
-                    pm::PMSetCopies(s, v.parse().unwrap_or(1), 0);
-                }
-                "nup" => {
-                    set("com.apple.print.PrintSettings.PMLayoutNUp", &NSNumber::numberWithBool(true));
-                    set("com.apple.print.PrintSettings.PMLayoutRows", &NSNumber::numberWithInteger(1));
-                    set("com.apple.print.PrintSettings.PMLayoutColumns", &NSNumber::numberWithInteger(v.parse().unwrap_or(2)));
-                }
-                "duplex" => {
-                    pm::PMSetDuplex(s, 2);
-                }
-                "odd" | "even" => set("page-set", &NSString::from_str(k)),
-                "reverse" => set("OutputOrder", &NSString::from_str("Reverse")),
-                "scale" => {
-                    pm::PMSetScale(f, v.parse().unwrap_or(100.0));
-                }
-                "paper" => paper = Some(v),
-                _ => {}
-            }
-        }
-    }
-    info.updateFromPMPrintSettings();
-    info.updateFromPMPageFormat();
-    // After the page format's update, which would put the old paper back.
-    if let Some(p) = paper {
-        info.setPaperName(Some(&NSString::from_str(p)));
-    }
-}
-
 /// Where the panel's Save as PDF writes.
 fn location(session: pm::Obj, settings: pm::Obj) -> Option<PathBuf> {
     let mut url: *const std::ffi::c_void = std::ptr::null();
@@ -802,9 +745,8 @@ fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result
     let mtm = MainThreadMarker::new().ok_or("printing must start on the main thread")?;
     let title = job.title.clone();
     let pages = job.doc.page_count();
-    // Print as Image starts off (`READER_PRINT_AS_IMAGE=1`: on, for checks and until settings have it).
-    let as_image = std::env::var_os(crate::brand::env_var("PRINT_AS_IMAGE")).is_some();
-    let state = State { job, pages, markups: true, as_image, made: HashMap::new(), rewrite: None, handed: false, events: events.clone(), over: Default::default() };
+    // Print as Image starts off.
+    let state = State { job, pages, markups: true, as_image: false, made: HashMap::new(), rewrite: None, handed: false, events: events.clone(), over: Default::default() };
     let view = PrintView::new(mtm, state);
     // A copy of the app's print info: the panel's last choices (printer, paper) carry over.
     // SAFETY: NSPrintInfo implements NSCopying.
@@ -818,37 +760,6 @@ fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result
     info.setVerticallyCentered(false);
     info.setHorizontalPagination(NSPrintingPaginationMode::Clip);
     info.setVerticalPagination(NSPrintingPaginationMode::Clip);
-    let to = std::env::var(crate::brand::env_var("PRINT_TO")).ok();
-    let printer = to.as_deref().and_then(|t| t.strip_prefix("printer:")).map(str::to_string);
-    let save_to = to.filter(|_| printer.is_none()).map(PathBuf::from);
-    if let Some(name) = &printer {
-        let p = NSPrinter::printerWithName(&NSString::from_str(name)).ok_or_else(|| format!("no printer {name}"))?;
-        info.setPrinter(&p);
-    }
-    if let Some((a, b)) = std::env::var(crate::brand::env_var("PRINT_RANGE")).ok().and_then(|r| {
-        let (a, b) = r.split_once('-')?;
-        Some((a.trim().parse::<NSInteger>().ok()?, b.trim().parse::<NSInteger>().ok()?))
-    }) {
-        // SAFETY: the documented keys and value types.
-        unsafe {
-            let d = info.dictionary();
-            d.setObject_forKey(&NSNumber::numberWithBool(false), ProtocolObject::from_ref(NSPrintAllPages));
-            d.setObject_forKey(&NSNumber::numberWithInteger(a), ProtocolObject::from_ref(NSPrintFirstPage));
-            d.setObject_forKey(&NSNumber::numberWithInteger(b), ProtocolObject::from_ref(NSPrintLastPage));
-        }
-    }
-    if let Ok(spec) = std::env::var(crate::brand::env_var("PRINT_OPTIONS")) {
-        set_options(&info, &spec);
-    }
-    if let Some(to) = &save_to {
-        // SAFETY: the documented keys and value types.
-        unsafe {
-            let d = info.dictionary();
-            let url = NSURL::fileURLWithPath(&NSString::from_str(&to.to_string_lossy()));
-            d.setObject_forKey(NSPrintSaveJob, ProtocolObject::from_ref(NSPrintJobDisposition));
-            d.setObject_forKey(&url, ProtocolObject::from_ref(NSPrintJobSavingURL));
-        }
-    }
     let op = NSPrintOperation::printOperationWithView_printInfo(&view, &info);
     op.setJobTitle(Some(&NSString::from_str(&title)));
     let panel = op.printPanel();
@@ -867,17 +778,15 @@ fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result
     unsafe { panel.addAccessoryController(&options) };
     let delegate = Delegate::new(mtm, &view, events.clone());
     let win = window.and_then(ns_window);
-    let unattended = save_to.is_some() || printer.is_some();
-    match (unattended, win) {
-        (false, Some(w)) => {
+    match win {
+        Some(w) => {
             KEEP.with(|k| *k.borrow_mut() = Some((delegate.clone(), options)));
             // SAFETY: the selector matches the delegate method's signature.
             unsafe { op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(&w, Some(&delegate), Some(sel!(printOperationDidRun:success:contextInfo:)), std::ptr::null_mut()) };
             super::trace(&format!("print sheet attached: {}", w.attachedSheet().is_some()));
         }
-        _ => {
-            // Saving to a file (checks), or no window to hang a sheet on: a modal run.
-            op.setShowsPrintPanel(!unattended);
+        None => {
+            // No window to hang a sheet on: a modal run.
             op.setShowsProgressPanel(false);
             let ok = op.runOperation();
             super::trace(&format!("print operation done (printed: {ok})"));

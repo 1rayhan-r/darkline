@@ -64,12 +64,6 @@ pub(super) fn guarded(b: &HayroBackend, f: impl FnOnce()) -> bool {
     }
 }
 
-fn budget_debug(what: &str, page: usize, guard: &Guard) {
-    if std::env::var_os("READER_DEBUG_BUDGET").is_some() {
-        let (units, calls) = guard.used();
-        eprintln!("budget: {what} page {} used {units} units, {calls} calls{}", page + 1, if guard.exceeded.get() { " (EXCEEDED)" } else { "" });
-    }
-}
 /// Pages a render cache keeps decoded (`page`).
 const RECENT_PAGES: usize = 2;
 
@@ -330,12 +324,6 @@ fn record(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::Int
             render_into(&page, cache, settings, &render_settings, &mut rec, page_transform(&page, req.scale as f64), guard.clone());
         })
     });
-    budget_debug("record", req.page, &guard);
-    if let Some(why) = rec.unsupported
-        && std::env::var_os("READER_DEBUG_BUDGET").is_some()
-    {
-        eprintln!("budget: record page {} gives no display list: {why}", req.page + 1);
-    }
     let too_big = !done || rec.truncated;
     if !done {
         return (None, too_big);
@@ -492,7 +480,6 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
             tracked.close_all();
         }
     }
-    budget_debug("render", req.page, &guard);
     heavy_note("render", b, req);
     // Also a cancel that came after the last drawing call: rasterising can take longer than
     // interpreting did.

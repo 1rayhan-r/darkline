@@ -1,4 +1,4 @@
-//! M-4 ((security audit)): passwords given for encrypting, and every copy made of them on
+//! M-4 (security audit): passwords given for encrypting, and every copy made of them on
 //! the way to the keys, are wiped before their memory is freed. An allocator that looks at each
 //! block as it's freed finds them if they aren't; its own test binary, as it's the process's.
 

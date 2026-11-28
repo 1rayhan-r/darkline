@@ -30,7 +30,7 @@ pub struct Input {
     /// As given (`-` for stdin).
     pub name: String,
     pub bytes: Arc<Bytes>,
-    /// Wiped from memory when the input is dropped ((security audit) M-4).
+    /// Wiped from memory when the input is dropped (security audit M-4).
     password: Option<zeroize::Zeroizing<String>>,
     doc: OnceLock<Result<Document, Fail>>,
     inspector: OnceLock<Result<Inspector, Fail>>,
