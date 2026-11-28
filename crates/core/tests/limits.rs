@@ -304,9 +304,8 @@ fn fixture(name: &str) -> Vec<u8> {
 /// The mean of a region's grey (RGBA pixels), rendered at 1x.
 fn mean(doc: &Document, x: u32, y: u32) -> u32 {
     let bm = doc.render(&RenderRequest::page(0, 1.0).region(PixelRect::new(x, y, 64, 64)), &CancelToken::new()).unwrap();
-    let px = bm.data.chunks_exact(4);
-    let n = px.len() as u32;
-    px.map(|p| u32::from(p[0])).sum::<u32>() / n
+    let px = bm.data.as_chunks::<4>().0;
+    px.iter().map(|p| u32::from(p[0])).sum::<u32>() / px.len() as u32
 }
 
 // Nothing is left blank: a 2100 x 2100 JPEG 2000 drawn 1:1 is past the limit (17.6 MB of
@@ -343,5 +342,5 @@ fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
     let doc = open(pdf("[0 0 100 100]", b"q 100 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width {width} /Height 1"), &data))));
     let bm = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).unwrap();
     let row = &bm.data[(99 * 100 * 4) as usize..];
-    assert!(row.chunks_exact(4).filter(|p| p[0] < 128).count() > 90, "the mask's row isn't painted");
+    assert!(row.as_chunks::<4>().0.iter().filter(|p| p[0] < 128).count() > 90, "the mask's row isn't painted");
 }
