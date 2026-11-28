@@ -33,6 +33,24 @@
 the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-syntax < vendor/hayro-syntax.patch`).
 Worth proposing upstream, then dropping.
 
+## hayro-interpret 0.9.0
+
+`hayro-interpret` as published on crates.io (Apache-2.0 OR MIT, Laurenz Stampfl) plus
+`hayro-interpret.patch`:
+- A 1-bit image mask (`/ImageMask`, or a 1-bit soft mask) at least twice the size it's drawn
+  at is box-filtered from its packed bits straight to about that size
+  (`x_object/decode/mask.rs`, `reduced_bilevel_mask`): each pixel is the share of its source
+  pixels that are set, with `scale_factors` saying how much smaller it is (as a reduced JPEG
+  decode does). Each row is expanded into one reused buffer and summed per column, so the work
+  vectorises at any reduction. It was expanded to a byte per pixel first, whatever the size
+  drawn: the USGS map's 24765x29060 stencil took 720 MB for a 650-pixel preview. Render of that
+  page (M5): 0.25x 808 → 122 MB and 0.36 → 0.20 s; 1x 885 → 200 MB and 0.42 → 0.24 s; 2x
+  1,020 → 337 MB and 0.48 → 0.35 s; images within 0.5/255 on average of before (the renderer's
+  own downscale filter vs a box filter).
+  `crates/core/tests/it/large_masks.rs` checks it. Applied through `[patch.crates-io]`; to update,
+  copy the new release here and re-apply the patch (`patch -p1 -d vendor/hayro-interpret <
+  vendor/hayro-interpret.patch`). Worth proposing upstream, then dropping.
+
 ## vello 0.11.0
 
 `vello` (the compute renderer; Apache-2.0 OR MIT, the Vello authors) as published on

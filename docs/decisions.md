@@ -30,6 +30,15 @@ next to the app.
   and starts its renders before the window exists; the UI asks for the same tiles after its
   first layout and finds them done.
 - **Files are memory-mapped**, so a large scan opens without being read.
+- **Large 1-bit masks are decoded at the size they're drawn** (`vendor/hayro-interpret`). The
+  memory plan's counting allocator (`reader_core::memtag`, the desktop's `alloc-stats`
+  feature) showed the 3 GB peak of switching through ten heavy files was not many renders at
+  once (capping recordings and whole-page renders at 2 at a time didn't lower it) but single
+  calls: every preview, tile recording or render of the USGS map's page held ~820 MB, its
+  24765x29060 stencil expanded to a byte per pixel. Box-filtering the packed bits to the drawn
+  size, a row at a time into one reused buffer: that page's preview 808 → 122 MB peak and
+  0.36 → 0.20 s, 1x 0.42 → 0.24 s, 2x 0.48 → 0.35 s (M5). Counting
+  builds log any record or render over 50 MB (`heavy:`) with its document and page.
 
 ## Display lists (since the benchmark)
 

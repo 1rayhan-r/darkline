@@ -2,6 +2,7 @@
 //! Each file here was its own test binary, linked on its own; one binary links once.
 
 mod broken_xref;
+mod large_masks;
 mod lazy_pages;
 mod mesh_shading;
 mod ocr_cache;
