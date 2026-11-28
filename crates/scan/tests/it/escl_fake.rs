@@ -3,8 +3,8 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Default)]
 pub struct Script {
@@ -18,6 +18,9 @@ pub struct Script {
     pub not_ready: u32,
     /// Time before each page's answer.
     pub page_time: Duration,
+    /// The request for this page (0-based in a job) is held until `/test/release` (or a minute,
+    /// as a hang guard): a test acts while the scanner is "scanning" it, and the page comes after.
+    pub hold_page: Option<u32>,
 }
 
 #[derive(Default)]
@@ -28,6 +31,14 @@ struct State {
     pages: Vec<Vec<u8>>,
     log: Vec<String>,
     jobs: u32,
+    uuid: String,
+    status_reads: u32,
+    /// Paper to put in (sheets) at the first read of the status from this time on.
+    paper_at: Option<(Instant, u32)>,
+    /// `NextDocument` requests so far (`/test/page-requests`).
+    page_requests: u32,
+    /// The held page may go.
+    released: bool,
 }
 
 struct Job {
@@ -49,15 +60,22 @@ pub struct Fake {
 
 impl Fake {
     pub fn start(script: Script) -> Fake {
+        Self::start_as(script, UUID)
+    }
+
+    /// One with its own UUID (several at once, each seen as its own scanner).
+    pub fn start_as(script: Script, uuid: &str) -> Fake {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let feeder = if script.sheets > 0 || !script.reports_feeder { "ScannerAdfLoaded" } else { "ScannerAdfEmpty" };
-        let state = Arc::new(Mutex::new(State { script, feeder, ..State::default() }));
-        let s = state.clone();
+        let state = Arc::new(Mutex::new(State { script, feeder, uuid: uuid.to_string(), ..State::default() }));
+        // Wakes a held page's request.
+        let gate = Arc::new(Condvar::new());
+        let (s, g) = (state.clone(), gate);
         std::thread::spawn(move || {
             for c in l.incoming().flatten() {
-                let s = s.clone();
-                std::thread::spawn(move || serve(c, &s));
+                let (s, g) = (s.clone(), g.clone());
+                std::thread::spawn(move || serve(c, &s, &g));
             }
         });
         Fake { url: format!("http://127.0.0.1:{port}/eSCL"), port, state }
@@ -73,6 +91,14 @@ impl Fake {
         self.state.lock().unwrap().pages.clone()
     }
 
+    /// Put `sheets` in the feeder (the ImageCaptureCore tests, on macOS only).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn load(&self, sheets: u32) {
+        let mut s = self.state.lock().unwrap();
+        s.script.sheets = sheets;
+        s.feeder = "ScannerAdfLoaded";
+    }
+
     /// Clear the jam (or double feed) and put the feeder back to loaded.
     pub fn clear(&self) {
         let mut s = self.state.lock().unwrap();
@@ -82,7 +108,7 @@ impl Fake {
     }
 }
 
-fn serve(c: TcpStream, state: &Mutex<State>) {
+fn serve(c: TcpStream, state: &Mutex<State>, gate: &Condvar) {
     let mut r = BufReader::new(c.try_clone().unwrap());
     let mut line = String::new();
     if r.read_line(&mut line).is_err() {
@@ -103,10 +129,21 @@ fn serve(c: TcpStream, state: &Mutex<State>) {
     let mut body = vec![0; len];
     let _ = r.read_exact(&mut body);
     let delay = state.lock().unwrap().script.page_time;
-    if path.ends_with("/NextDocument") && !delay.is_zero() {
-        std::thread::sleep(delay);
+    if path.ends_with("/NextDocument") {
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+        let mut s = state.lock().unwrap();
+        s.page_requests += 1;
+        let end = Instant::now() + Duration::from_secs(60);
+        while s.script.hold_page.is_some_and(|n| s.job.as_ref().is_some_and(|j| !j.done && j.sent == n)) && !s.released && Instant::now() < end {
+            s = gate.wait_timeout(s, Duration::from_secs(1)).unwrap().0;
+        }
     }
     let (status, ty, out, location) = handle(state, &method, &path, &body);
+    if path == "/test/release" {
+        gate.notify_all();
+    }
     let mut w = c;
     let mut head = format!("HTTP/1.1 {status} X\r\nContent-Type: {ty}\r\nConnection: close\r\n");
     if let Some(l) = location {
@@ -133,11 +170,36 @@ type Answer = (u16, &'static str, Vec<u8>, Option<String>);
 
 fn handle(state: &Mutex<State>, method: &str, path: &str, body: &[u8]) -> Answer {
     let mut s = state.lock().unwrap();
+    // For a test's other process, not part of the scanner: how many status reads and page
+    // requests so far, the held page let go, and paper put in as the first read from a time on
+    // is answered (`/test/paper/<ms>/<sheets>`).
+    if path == "/test/status-reads" {
+        return (200, "text/plain", s.status_reads.to_string().into_bytes(), None);
+    }
+    if path == "/test/page-requests" {
+        return (200, "text/plain", s.page_requests.to_string().into_bytes(), None);
+    }
+    if path == "/test/release" {
+        s.released = true;
+        return (200, "text/plain", Vec::new(), None);
+    }
+    if let Some([ms, sheets]) = path.strip_prefix("/test/paper/").and_then(|p| p.split('/').map(|n| n.parse::<u64>().ok()).collect::<Option<Vec<_>>>()).as_deref().and_then(|v| <[u64; 2]>::try_from(v).ok()) {
+        s.paper_at = Some((std::time::Instant::now() + Duration::from_millis(ms), sheets as u32));
+        return (200, "text/plain", Vec::new(), None);
+    }
     s.log.push(format!("{method} {path}"));
     let xml = |x: String| (200, "text/xml", x.into_bytes(), None);
     match (method, path) {
-        ("GET", "/eSCL/ScannerCapabilities") => xml(CAPS.to_string()),
+        ("GET", "/eSCL/ScannerCapabilities") => xml(CAPS.replace(UUID, &s.uuid)),
         ("GET", "/eSCL/ScannerStatus") => {
+            s.status_reads += 1;
+            if let Some((at, sheets)) = s.paper_at
+                && std::time::Instant::now() >= at
+            {
+                s.paper_at = None;
+                s.script.sheets = sheets;
+                s.feeder = "ScannerAdfLoaded";
+            }
             let state = if s.script.busy || s.job.as_ref().is_some_and(|j| !j.done) { "Processing" } else { "Idle" };
             let job = s.job.as_ref().map_or(String::new(), |j| {
                 let js = if j.done { "Completed" } else { "Processing" };
@@ -232,16 +294,51 @@ pub fn jpeg(n: u32) -> Vec<u8> {
     out
 }
 
-const CAPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+const UUID: &str = "4509a320-00a0-008f-00b6-002507510eca";
+
+macro_rules! formats {
+    () => {
+        "<scan:DocumentFormats><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat><pwg:DocumentFormat>application/pdf</pwg:DocumentFormat><scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt><scan:DocumentFormatExt>application/pdf</scan:DocumentFormatExt></scan:DocumentFormats><scan:ColorSpaces><scan:ColorSpace>sRGB</scan:ColorSpace></scan:ColorSpaces>"
+    };
+}
+
+macro_rules! intents {
+    () => {
+        "<scan:SupportedIntents><scan:Intent>Document</scan:Intent><scan:Intent>TextAndGraphic</scan:Intent><scan:Intent>Photo</scan:Intent><scan:Intent>Preview</scan:Intent></scan:SupportedIntents><scan:MaxOpticalXResolution>600</scan:MaxOpticalXResolution><scan:MaxOpticalYResolution>600</scan:MaxOpticalYResolution>"
+    };
+}
+
+macro_rules! adf {
+    () => {
+        concat!(
+            "<scan:MinWidth>600</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>600</scan:MinHeight><scan:MaxHeight>4200</scan:MaxHeight>",
+            "<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>",
+            "<scan:DocumentFormats><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat><pwg:DocumentFormat>application/pdf</pwg:DocumentFormat><scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt><scan:DocumentFormatExt>application/pdf</scan:DocumentFormatExt></scan:DocumentFormats><scan:ColorSpaces><scan:ColorSpace>sRGB</scan:ColorSpace></scan:ColorSpaces>",
+            "<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>",
+            "</scan:SettingProfile></scan:SettingProfiles>",
+            "<scan:SupportedIntents><scan:Intent>Document</scan:Intent><scan:Intent>TextAndGraphic</scan:Intent><scan:Intent>Photo</scan:Intent></scan:SupportedIntents><scan:MaxOpticalXResolution>600</scan:MaxOpticalXResolution><scan:MaxOpticalYResolution>600</scan:MaxOpticalYResolution>",
+        )
+    };
+}
+
+// Complete enough for ImageCaptureCore's AirScan module, which, without DocumentFormats, starts a
+// bare job (the glass, one bit a pixel) whatever was asked.
+const CAPS: &str = concat!(
+    r#"<?xml version="1.0" encoding="UTF-8"?>
 <scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
 <pwg:Version>2.63</pwg:Version><pwg:MakeAndModel>Fake MFP-9000</pwg:MakeAndModel><scan:UUID>4509a320-00a0-008f-00b6-002507510eca</scan:UUID>
 <scan:Platen><scan:PlatenInputCaps><scan:MinWidth>16</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>16</scan:MinHeight><scan:MaxHeight>3508</scan:MaxHeight>
-<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
-<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>200</scan:XResolution><scan:YResolution>200</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
-</scan:SettingProfile></scan:SettingProfiles></scan:PlatenInputCaps></scan:Platen>
-<scan:Adf><scan:AdfSimplexInputCaps><scan:MinWidth>600</scan:MinWidth><scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>600</scan:MinHeight><scan:MaxHeight>4200</scan:MaxHeight>
-<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
-<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
-</scan:SettingProfile></scan:SettingProfiles></scan:AdfSimplexInputCaps>
+<scan:SettingProfiles><scan:SettingProfile><scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>"#,
+    formats!(),
+    r#"<scan:SupportedResolutions><scan:DiscreteResolutions><scan:DiscreteResolution><scan:XResolution>200</scan:XResolution><scan:YResolution>200</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution><scan:DiscreteResolution><scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution></scan:DiscreteResolution></scan:DiscreteResolutions></scan:SupportedResolutions>
+</scan:SettingProfile></scan:SettingProfiles>"#,
+    intents!(),
+    r#"</scan:PlatenInputCaps></scan:Platen>
+<scan:Adf><scan:AdfSimplexInputCaps>"#,
+    adf!(),
+    r#"</scan:AdfSimplexInputCaps><scan:AdfDuplexInputCaps>"#,
+    adf!(),
+    r#"</scan:AdfDuplexInputCaps>
 <scan:FeederCapacity>50</scan:FeederCapacity><scan:AdfOptions><scan:AdfOption>DetectPaperLoaded</scan:AdfOption><scan:AdfOption>Duplex</scan:AdfOption></scan:AdfOptions></scan:Adf>
-</scan:ScannerCapabilities>"#;
+</scan:ScannerCapabilities>"#
+);

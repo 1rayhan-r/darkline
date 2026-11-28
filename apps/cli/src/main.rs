@@ -242,7 +242,14 @@ fn main() -> ExitCode {
     });
     let cli = Cli::parse();
     out::set_quiet(cli.global.quiet);
-    let code = match dispatch(&cli.command, &cli.global) {
+    // Commands that may scan run with the main thread's run loop going, which ImageCaptureCore
+    // answers on (macOS); the rest don't start the thread it costs.
+    let result = if matches!(cli.command, Command::Scan(_) | Command::Batch(_) | Command::Mcp(_)) {
+        reader_scan::main_loop(|| dispatch(&cli.command, &cli.global))
+    } else {
+        dispatch(&cli.command, &cli.global)
+    };
+    let code = match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(f) => {
             out::log_failure(&f);
