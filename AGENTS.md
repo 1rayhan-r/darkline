@@ -8,9 +8,22 @@
 - **Speed is the product.** Measure open time, first-page time, render time and memory and put the numbers in the commit message. No regression without saying so.
 - **Rust only.** Native libraries are allowed only behind a backend trait, with the reason in a comment where it's used.
 - **Deferred on purpose:** when something is deliberately left for later, add a line to `docs/plans.md` (what, why, the date, what would bring it back); remove it when it's done.
-- **Tests run on our machines, not in CI.** Before merging, run on the M5 and on Linux: `cargo test --release --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo check -p reader-core -p reader-ocr -p reader-export --target aarch64-apple-ios` / `--target aarch64-linux-android`.
-- **Tests stay cheap.** A crate's integration tests are modules of one binary, `tests/it/` (each file under `tests/` would be its own binary and link step). No test times anything, waits on the machine's load or reads the user's own state; speed belongs in benchmarks, and a hang guard (a minute, for something that takes a second) is the only clock allowed. Corpus tests skip a file that isn't fetched. Anything that takes more than a few seconds (soak, kill loops, benchmarks, the nested GUI scripts) is a script, not a test.
 - **Toolchain:** `rust-toolchain.toml` pins Rust to Rune's version; build with rustup's `cargo`, not Homebrew's. On the M5 a non-interactive shell finds Homebrew's `cargo` (1.95, which ignores `rust-toolchain.toml`) first: run `export PATH=$HOME/.cargo/bin:$PATH` or call `~/.cargo/bin/cargo`, and check `cargo --version` says 1.99. The workspace's `rust-version` (1.99.1) makes an older cargo stop with an error rather than build and lint with its own version.
+
+## Tests
+
+- Tests exist only for (1) a proven security finding: the failing test first, then the fix, and the test stays as its guard; (2) the critical paths, end to end through the CLI or ops: open, render, text and search, save and incremental save, repair, encrypted save, redaction, form filling, the OCR text layer, print layout, the MCP surface, recovery, scanning against the fake; (3) a real bug that shipped or was found, when a cheap end-to-end test catches it.
+- Nothing else: no unit tests of internals, mocks, golden or snapshot files, timing, motion or stress tests, or a test for every case. Verify everything else by building and running the app.
+- Every test is cheap: milliseconds, no sleeps or timing races, no network, no big fixtures; the whole `cargo test` takes seconds. Anything system-dependent is opt-in by an env var and never runs by default.
+- Don't spend time writing, fixing or running tests beyond that.
+
+## Benchmarks
+
+- No benchmarks, perf harnesses, A/B scripts, measurement results or evaluation tools in this repo, and no mention of where they live.
+
+## Before pushing
+
+`scripts/guardrails.sh`, then `cargo clippy --workspace --all-targets --release -- -D warnings`, `cargo test --workspace --release`, and `cargo check --release -p reader-core -p reader-ops -p reader-ocr -p reader-export --target aarch64-apple-ios` (and `--target aarch64-linux-android`), on the M5 and on Linux. That is the whole merge gate.
 
 ## Naming
 
