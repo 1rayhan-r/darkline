@@ -73,7 +73,7 @@ pub(super) fn graphics(a: &Document, b: &Document, la: &Lines, lb: &Lines, al: &
     let mut pairs: Vec<(usize, usize)> = al.pages.iter().filter_map(|p| Some((p.a?, p.b?))).filter(|&(x, y)| la.little_text(x) && lb.little_text(y)).collect();
     pairs.sort_by_key(|&(_, y)| (y.abs_diff(o.view), y));
     let mut mask: FxHashMap<(bool, usize), Vec<Rect>> = FxHashMap::default();
-    for c in marked.iter().filter(|c| c.on == Subject::Text) {
+    for c in marked.iter().filter(|c| matches!(c.on, Subject::Text | Subject::Form)) {
         for (in_b, s) in [(false, &c.a), (true, &c.b)] {
             for sp in s.iter().flat_map(|s| &s.spans) {
                 mask.entry((in_b, sp.page)).or_default().extend(&sp.rects);

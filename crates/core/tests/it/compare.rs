@@ -232,6 +232,23 @@ fn form_values_by_default_annotations_when_asked() {
     assert_eq!(texts(&d.changes[0]), ("ok".to_string(), "not ok".to_string()));
 }
 
+/// A page with a label and a text field whose appearance shows its value.
+fn drawn_form(value: &str) -> Vec<u8> {
+    let field = format!("<< /Type /Annot /Subtype /Widget /FT /Tx /T (amount) /V ({value}) /Rect [100 600 250 620] /P 4 0 R /F 4 /AP << /N 7 0 R >> >>");
+    let ap = format!("BT /F1 12 Tf 2 5 Td ({value}) Tj ET");
+    let ap = format!("<< /Type /XObject /Subtype /Form /BBox [0 0 150 20] /Resources << /Font << /F1 3 0 R >> >> /Length {} >>\nstream\n{ap}\nendstream", ap.len() + 1);
+    pdf_full(&[("BT /F1 12 Tf 72 700 Td (Amount) Tj ET".to_string(), [612.0, 792.0])], &["6 0 R"], &[field, ap], "/AcroForm << /Fields [6 0 R] >>")
+}
+
+#[test]
+fn a_field_value_drawn_on_the_page_is_one_form_change() {
+    let (x, y) = (drawn_form("100"), drawn_form("120"));
+    let (da, db) = (data(&x), data(&y));
+    let d = compare::compare(&open(x), &open(y), &da, &db, &Options::default(), &CancelToken::new(), |_| {}).unwrap();
+    assert_eq!(d.changes.len(), 1, "{:?}", d.changes);
+    assert_eq!((d.changes[0].on, texts(&d.changes[0])), (Subject::Form, ("100".to_string(), "120".to_string())));
+}
+
 /// A drawing: three rectangles, the second at `x`, the whole shifted by `shift` points, and a
 /// label.
 fn drawing(x: f32, shift: f32, label: &str) -> String {
