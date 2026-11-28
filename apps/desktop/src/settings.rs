@@ -158,6 +158,7 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
     let c = &k.c;
     let id = e.id();
     let recording = s.settings.recording == Some(id);
+    let noticed = s.settings.notice.as_ref().is_some_and(|n| n.id == id);
     let current = shortcuts::of(id);
     let shown: El = if recording {
         text("Type a shortcut").font(k.ty.small_medium).color(c.text_accent)
@@ -185,7 +186,9 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static crate::menu::Entry) -> El {
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
             .hover_fill(c.hover)
-            .help(if recording { "" } else { "Click, then type the new shortcut" })
+            // No tooltip while it records or has a notice: the pointer is usually still on it, and
+            // the tooltip would cover the hint, or Swap and Cancel.
+            .help(if recording || noticed { "" } else { "Click, then type the new shortcut" })
             .on_press_tx(move |s: &mut App, tx: &mut Tx| {
                 s.settings.recording = if s.settings.recording == Some(id) { None } else { Some(id) };
                 s.settings.notice = None;
