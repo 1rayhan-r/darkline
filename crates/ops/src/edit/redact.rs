@@ -545,7 +545,7 @@ pub fn images_under(d: &EditDoc, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<Vec
         let Some(pick) = picks.get(*p).copied() else { return Err(Error::page(*p, picks.len())) };
         let src = d.sources[pick.source].clone();
         if let std::collections::hash_map::Entry::Vacant(e) = inspectors.entry(pick.source) {
-            e.insert(Inspector::open(src.bytes.clone(), None)?);
+            e.insert(Inspector::open(src.bytes.clone(), src.password())?);
         }
         let insp = &inspectors[&pick.source];
         // From the file's own page space to the page's as edited. A page inserted since opening
