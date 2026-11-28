@@ -103,6 +103,18 @@ mod imp {
         }
     }
 
+    /// A GPU found slower than CPU tiles (`SLOW`), by adapter, backend and driver: later launches
+    /// don't build its renderer (pipelines and buffers, ~130 MB on an Intel UHD 620). A new
+    /// driver or another GPU is tried again; `READER_GPU=1` tries it anyway.
+    fn slow_file() -> Option<std::path::PathBuf> {
+        Some(crate::app::app_dirs()?.cache().join("gpu-slow.txt"))
+    }
+
+    fn adapter_id(f: &rune::Frame<'_, App>) -> Option<String> {
+        let i = f.adapter()?.get_info();
+        Some(format!("{} {:?} {} {}", i.name, i.backend, i.driver, i.driver_info).trim().to_string())
+    }
+
     /// How long a headless run's first frame waits for the pipelines (from a valid cache they take
     /// 5-8 ms).
     const FIRST_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
@@ -476,7 +488,14 @@ mod imp {
         unchecked: bool,
         /// Frames the GPU failed (`Engine::failed`).
         stalls: u32,
+        /// Completed renders in a row that took longer than `SLOW`.
+        slow: u32,
     }
+
+    /// A completed render of the view slower than this (two frames at 60 Hz), twice in a row, and
+    /// the GPU draws pages slower than CPU tiles do: an Intel UHD 620 takes about 50 ms a view
+    /// (20 fps scrolling, against 60 with tiles), a GPU vello suits a few ms.
+    const SLOW: std::time::Duration = std::time::Duration::from_millis(33);
 
     impl Engine {
         /// The GPU failed drawing `sites` (a frame that didn't finish in time, a page too big
@@ -560,7 +579,7 @@ mod imp {
             match built {
                 Ok((renderer, presenter)) => {
                     tracing::info!("pages drawn on the GPU: {}", gpu.adapter);
-                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false, stalls: 0 });
+                    self.eng = Some(Engine { gpu, renderer, presenter, target: None, drawn: Vec::new(), unchecked: false, stalls: 0, slow: 0 });
                     if let Some(s) = scenes {
                         if s.ready.load(Ordering::Acquire) != READY && !rune::is_headless() {
                             self.settle = true;
@@ -588,6 +607,17 @@ mod imp {
             if self.key != Some(f.device_key()) && !FAILED.load(Ordering::Relaxed) && f.rt.state.tabs.iter().any(|t| t.doc.is_some()) {
                 self.key = Some(f.device_key());
                 self.eng = None;
+                if std::env::var_os(brand::env_var("GPU")).is_none()
+                    && let Some(id) = adapter_id(f)
+                    && slow_file().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|s| s.trim() == id)
+                {
+                    if self.trace {
+                        eprintln!("trace: {:>7.1} ms gpu: slower than CPU tiles on this GPU before; CPU tiles", crate::app::process_ms());
+                    }
+                    FAILED.store(true, Ordering::Relaxed);
+                    f.draw_ui();
+                    return;
+                }
                 let trace = self.trace;
                 let start = |f: &rune::Frame<'_, App>| {
                     if trace {
@@ -714,6 +744,7 @@ mod imp {
                 }
             let drawn: Vec<(usize, [f32; 4])> = sites.iter().map(|(_, r, s, _)| (Arc::as_ptr(s) as usize, *r)).collect();
             let view = &eng.target.as_ref().unwrap().1;
+            let mut too_slow = false;
             if drawn != eng.drawn || again {
                 let t = std::time::Instant::now();
                 let placements: Vec<Placement<'_>> = sites
@@ -759,6 +790,34 @@ mod imp {
                     eprintln!("trace: {:>7.1} ms gpu: {} page(s) at {}x{} in {:.1} ms{}", crate::app::process_ms(), sites.len(), w, h, t.elapsed().as_secs_f64() * 1e3, if new_scene { " (waited)" } else { "" });
                 }
                 eng.drawn = drawn;
+                if new_scene {
+                    eng.slow = if t.elapsed() > SLOW { eng.slow + 1 } else { 0 };
+                    too_slow = eng.slow >= 2;
+                }
+            }
+            // Slower than CPU tiles here: every page goes to them for the session, and the
+            // renderer's buffers back to the driver.
+            if too_slow {
+                tracing::info!("the GPU draws pages slower than the CPU here ({}): CPU tiles from now on", eng.gpu.adapter);
+                if self.trace {
+                    eprintln!("trace: {:>7.1} ms gpu: slower than CPU tiles; pages go to them", crate::app::process_ms());
+                }
+                FAILED.store(true, Ordering::Relaxed);
+                self.eng = None;
+                if let (Some(id), Some(p)) = (adapter_id(f), slow_file()) {
+                    // As the pipeline cache: a folder of this user's own, a new 0600 file.
+                    if p.parent().is_some_and(|d| reader_core::private::dir(d).is_ok()) {
+                        let _ = reader_core::private::write(&p, id.as_bytes());
+                    }
+                }
+                if let Some(s) = &f.rt.state.gpu {
+                    s.landed.store(true, Ordering::Release);
+                }
+                if let Some(w) = &f.rt.state.waker {
+                    w();
+                }
+                f.draw_ui();
+                return;
             }
             // Each page cut to its slot's rounded clip (the panel's corners, `chrome::frame`);
             // Rune scissors the slot to its rectangular clips, and leaves the corners to us.
