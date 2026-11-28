@@ -268,6 +268,18 @@ pub fn sync(s: &mut App) -> bool {
             prefetch.push(i);
         }
     }
+    // Where a jump most often goes, so its page's preview is ready when it does: the first and
+    // last pages (Home, End), Back and Forward, and the link under the pointer. Last in the queue.
+    let n_pages = tab.view.layout.len();
+    let mut likely: Vec<usize> = vec![0, n_pages - 1];
+    for spot in tab.view.nav.history.ends() {
+        likely.extend([spot.page, spot.page + 1]);
+    }
+    if let Some(reader_core::LinkTarget::Page { page, .. }) = tab.view.nav.over_link {
+        likely.extend([page, page + 1]);
+    }
+    let mut seen = HashSet::new();
+    likely.retain(|&i| i < n_pages && !near.contains(&i) && !prefetch.contains(&i) && seen.insert(i));
     let grid = tab.view.layout.arrange.grid();
     let Plan { mut jobs, show, tiles, vis } = match &s.gpu {
         // The grid draws small bitmaps, not a scene per page.
@@ -317,6 +329,7 @@ pub fn sync(s: &mut App) -> bool {
         jobs.splice(n..n, o.plan.jobs[..m].iter().cloned());
         jobs.extend(o.plan.jobs[m..].iter().cloned());
     }
+    jobs.extend(likely.iter().map(|&i| TileJob { doc: doc.clone(), key: preview_key(&tab.view.layout, id, i) }));
     jobs.extend(thumbs);
     s.renderer.want(jobs);
     if s.headless && !s.bench {
@@ -502,6 +515,47 @@ pub fn sync(s: &mut App) -> bool {
         changed |= settle_other(s, &o, scale);
     }
     changed
+}
+
+/// The longest a jump waits for the previews of pages it brings on screen with nothing to show.
+const JUMP_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// After a jump (End, Go to Page, a link, Back, a search hit...): `sync`, then, while a page now
+/// on screen has nothing to show (no tiles, no preview, no GPU scene), wait here for its preview,
+/// asked for first, up to `JUMP_WAIT`. The old view stays on screen meanwhile, so the jump lands
+/// with every page drawn instead of white ones for a few frames.
+pub fn jumped(s: &mut App) {
+    sync(s);
+    if s.headless {
+        return;
+    }
+    let t = std::time::Instant::now();
+    let mut bare = bare_previews(s);
+    if bare.is_empty() {
+        return;
+    }
+    // Until each has its preview (or a GPU scene, or tiles: `bare_previews` drops it).
+    while !bare.iter().all(|k| s.renderer.has(k)) && t.elapsed() < JUMP_WAIT {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        bare = bare_previews(s);
+    }
+    if s.trace {
+        eprintln!("trace: {:>7.1} ms jump waited {:.1} ms for {} page(s)", crate::app::process_ms(), t.elapsed().as_secs_f64() * 1e3, bare.len());
+    }
+    sync(s);
+}
+
+/// The previews of the active view's pages on screen that show nothing at all.
+fn bare_previews(s: &App) -> Vec<TileKey> {
+    let Some(tab) = s.tab() else { return Vec::new() };
+    let Some(id) = tab.doc.as_ref().map(|d| d.id()) else { return Vec::new() };
+    let l = &tab.view.layout;
+    let vis = l.range(tab.view.scroll[1], tab.view.scroll[1] + s.viewport[1]);
+    vis.filter(|&i| {
+        !s.gpu.as_ref().is_some_and(|g| g.has(id, i)) && !s.tiles.keys().any(|k| k.doc == id && k.page as usize == i)
+    })
+    .map(|i| preview_key(l, id, i))
+    .collect()
 }
 
 /// The other pane after its pages are fed: their text read ahead, and its view rebuilt when
