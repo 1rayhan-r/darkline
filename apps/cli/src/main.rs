@@ -81,7 +81,7 @@ pub enum Command {
     Render(cmd::render::RenderArgs),
     /// The print-ready PDF a print job sends: chosen pages, annotations by their Print flag, form values drawn, laid out on paper or as images.
     Print(cmd::print::PrintArgs),
-    /// Visual diff of two PDFs: changed regions per page as boxes, and diff images.
+    /// Compare two PDFs. With --json, the change list: text aligned across the whole documents, words, moved blocks, whole pages, pixels of pages with little text, form values (and annotations). Without it, or with --schema 1, the visual diff: changed regions per page as boxes, and diff images.
     Diff(cmd::diff::DiffArgs),
     /// Text diff of two PDFs, page by page.
     Textdiff(cmd::diff::TextdiffArgs),

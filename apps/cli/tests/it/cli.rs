@@ -318,9 +318,10 @@ fn diffs() {
     assert_eq!(run(&["textdiff", f, f]).status.code(), Some(0));
     let st = d.join("st.pdf");
     ok(&["stamp", f, "--text", "CHANGED", "-p", "2", "--position", "top-right", "-o", s(&st)]);
-    let o = run(&["diff", f, s(&st), "--json", "-o", s(&d.join("d{page}.png"))]);
+    let o = run(&["diff", f, s(&st), "--json", "--schema", "1", "-o", s(&d.join("d{page}.png"))]);
     assert_eq!(o.status.code(), Some(1));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["schema"], "reader.diff/1");
     assert_eq!(v["identical"], false);
     let changed: Vec<_> = v["pages"].as_array().unwrap().iter().filter(|p| p["changed"] == true).collect();
     assert_eq!(changed.len(), 1);
@@ -328,6 +329,25 @@ fn diffs() {
     let r = &changed[0]["regions"][0]["bbox"];
     assert!(r[0].as_f64().unwrap() > 400.0 && r[1].as_f64().unwrap() < 100.0, "{r}");
     assert!(d.join("d2.png").exists());
+    // The change list: the stamp, inserted on page 2, nothing else.
+    let o = run(&["diff", f, s(&st), "--json", "--anchors"]);
+    assert_eq!(o.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["schema"], "reader.diff/2");
+    assert_eq!(v["changes"].as_array().unwrap().len(), 1, "{v}");
+    let c = &v["changes"][0];
+    assert_eq!((c["kind"].as_str(), c["on"].as_str(), c["page"].as_u64()), (Some("insert"), Some("text"), Some(2)));
+    assert_eq!(c["b"]["text"], "CHANGED");
+    assert!(c["b"]["spans"][0]["rects"][0][0].as_f64().unwrap() > 400.0);
+    assert!(v["pages"].as_array().unwrap().iter().all(|p| p["a"] == p["b"]));
+    assert!(!v["anchors"].as_array().unwrap().is_empty());
+    let id = run(&["diff", f, f, "--json"]);
+    assert_eq!(id.status.code(), Some(0));
+    let v: serde_json::Value = serde_json::from_slice(&id.stdout).unwrap();
+    assert_eq!((v["identical"].as_bool(), v["changes"].as_array().map(Vec::len)), (Some(true), Some(0)));
+    assert_eq!(run(&["diff", f, f, "--json", "-o", "x{page}.png"]).status.code(), Some(2));
+    assert_eq!(json(&["schema", "reader.diff/1"])["properties"]["dpi"]["type"], "number");
+    assert!(json(&["schema", "diff"])["properties"]["changes"].is_object());
     let o = run(&["textdiff", f, s(&st), "--json"]);
     assert_eq!(o.status.code(), Some(1));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();

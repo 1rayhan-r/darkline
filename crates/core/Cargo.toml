@@ -30,6 +30,8 @@ unicode-normalization = "0.1"
 # Search: SIMD substring search and regular expressions (src/search.rs).
 memchr = "2"
 regex = "1"
+# Compare: the patience diff of lines and words (src/compare).
+similar = "2"
 serde = { version = "1", features = ["derive"], optional = true }
 reader-ocr = { path = "../ocr", optional = true }
 blake3 = { version = "1", default-features = false, features = ["std", "pure"], optional = true }
@@ -40,6 +42,8 @@ serde_json = { version = "1", optional = true }
 libc = "0.2"
 
 [dev-dependencies]
+# Compare tests: form values read and an edited copy made with our own ops (tests/it/compare.rs).
+reader-ops = { path = "../ops" }
 # PDFium as a test oracle only (tests/oracle_pdfium.rs, opt-in via READER_PDFIUM_LIB); never
 # linked into the product.
 pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe"] }

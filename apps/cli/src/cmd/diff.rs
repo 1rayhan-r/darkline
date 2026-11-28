@@ -1,5 +1,8 @@
-//! `diff` (visual: changed regions per page and diff images) and `textdiff` (text, line by
-//! line across the whole documents, so inserted pages don't shift every later comparison).
+//! `diff` (with `--json`, the change list of [`reader_core::compare`]: text aligned across the
+//! whole documents, words, moves, pixels of pages with little text, form values; without it, or
+//! with `--schema 1`, the visual diff: changed regions per page and diff images) and `textdiff`
+//! (text, line by line across the whole documents, so inserted pages don't shift every later
+//! comparison).
 
 use crate::Global;
 use crate::input::{Input, parse_pages};
@@ -35,6 +38,148 @@ pub struct DiffArgs {
     pub output: Option<String>,
     #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
     pub password: Option<String>,
+    /// JSON shape: 2, the change list (text, pages, graphics, form values); 1, the visual diff per page (--pages, --dpi, --threshold, --min-pixels and -o apply to it).
+    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=2))]
+    pub schema: u8,
+    /// Change list: compare text ignoring case.
+    #[arg(short, long)]
+    pub ignore_case: bool,
+    /// Change list: compare letters, digits and spaces only.
+    #[arg(long)]
+    pub ignore_punctuation: bool,
+    /// Change list: don't compare pages with little text by their pixels.
+    #[arg(long)]
+    pub no_graphics: bool,
+    /// Change list: don't compare form values.
+    #[arg(long)]
+    pub no_forms: bool,
+    /// Change list: compare annotations too (by type, place and contents).
+    #[arg(long)]
+    pub annotations: bool,
+    /// Change list: include the matched lines' anchors (each run's first and last line per page), for keeping two views level.
+    #[arg(long)]
+    pub anchors: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Span {
+    /// From 1.
+    page: usize,
+    /// Characters of the page's text layer (`derringer chars`), `[start, end)`, for text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chars: Option<[usize; 2]>,
+    /// `[x0, y0, x1, y1]` in points, page space.
+    rects: Vec<[f32; 4]>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ChangeSide {
+    /// The page it starts on, from 1.
+    page: usize,
+    /// The words (cut at 2,000 characters), the field's value, the annotation's contents, the page's size.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    text: String,
+    spans: Vec<Span>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ChangeItem {
+    /// `insert` (only in B), `delete` (only in A), `change`, `move`.
+    kind: &'static str,
+    /// `text`, `page` (a whole page, or its size), `graphic` (pixels of a page with little text), `form` (a field's value), `annotation`.
+    on: &'static str,
+    /// The page of B where it shows (for a deletion, where the deleted content was), from 1.
+    page: usize,
+    /// The form field's full name, the annotation's type, or `page size`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    a: Option<ChangeSide>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    b: Option<ChangeSide>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct PagePair {
+    /// From 1; absent: the page is only in the other document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    a: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    b: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Summary {
+    inserts: usize,
+    deletes: usize,
+    changes: usize,
+    moves: usize,
+    text: usize,
+    pages: usize,
+    graphics: usize,
+    forms: usize,
+    annotations: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct LineCounts {
+    a: usize,
+    b: usize,
+    matched: usize,
+}
+
+/// `reader.diff/2`
+#[derive(Serialize, JsonSchema)]
+pub struct ChangesDoc {
+    schema: String,
+    a: String,
+    b: String,
+    page_count_a: usize,
+    page_count_b: usize,
+    identical: bool,
+    summary: Summary,
+    /// Lines with text, and how many the alignment matched.
+    lines: LineCounts,
+    /// Every page of both documents once, side by side, in order on both.
+    pages: Vec<PagePair>,
+    /// With --anchors: `[[page_a, y_a], [page_b, y_b]]` (pages from 1, the line's top in points), in order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    anchors: Option<Vec<[(usize, f32); 2]>>,
+    /// In order of B's pages.
+    changes: Vec<ChangeItem>,
+}
+
+fn changes(a: &DiffArgs, g: &Global, ia: &Input, ib: &Input) -> Result<(), Fail> {
+    use reader_core::compare;
+    if a.output.is_some() {
+        return Err(Fail::usage("-o writes the visual diff's images: add --schema 1"));
+    }
+    let (da, db) = (ia.doc()?, ib.doc()?);
+    let data = |i: &Input| -> Result<compare::Data, Fail> { Ok(if a.no_forms && !a.annotations { compare::Data::default() } else { i.inspector()?.compare_data(a.annotations) }) };
+    let o = compare::Options { ignore_case: a.ignore_case, ignore_punctuation: a.ignore_punctuation, graphics: !a.no_graphics, forms: !a.no_forms, annotations: a.annotations, threads: g.threads, view: 0 };
+    let d = compare::compare(da, db, &data(ia)?, &data(ib)?, &o, &reader_core::CancelToken::new(), |_| {})?;
+    let rect = |r: &reader_core::Rect| [r2(r.x0), r2(r.y0), r2(r.x1), r2(r.y1)];
+    let side = |s: &compare::Side| ChangeSide {
+        page: s.spans.first().map_or(0, |s| s.page + 1),
+        text: s.text.clone(),
+        spans: s.spans.iter().map(|s| Span { page: s.page + 1, chars: s.chars, rects: s.rects.iter().map(rect).collect() }).collect(),
+    };
+    let s = &d.summary;
+    let doc = ChangesDoc {
+        schema: "reader.diff/2".into(),
+        a: a.a.clone(),
+        b: a.b.clone(),
+        page_count_a: da.page_count(),
+        page_count_b: db.page_count(),
+        identical: s.identical,
+        summary: Summary { inserts: s.inserts, deletes: s.deletes, changes: s.changes, moves: s.moves, text: s.text, pages: s.pages, graphics: s.graphics, forms: s.forms, annotations: s.annotations },
+        lines: LineCounts { a: d.alignment.lines_a, b: d.alignment.lines_b, matched: d.alignment.lines_matched },
+        pages: d.alignment.pages.iter().map(|p| PagePair { a: p.a.map(|x| x + 1), b: p.b.map(|x| x + 1) }).collect(),
+        anchors: a.anchors.then(|| d.alignment.anchors.iter().map(|n| [(n.a.0 + 1, r2(n.a.1)), (n.b.0 + 1, r2(n.b.1))]).collect()),
+        changes: d.changes.iter().map(|c| ChangeItem { kind: c.kind.name(), on: c.on.name(), page: c.page + 1, label: c.label.clone(), a: c.a.as_ref().map(side), b: c.b.as_ref().map(side) }).collect(),
+    };
+    print_json(&doc)?;
+    if s.identical { Ok(()) } else { Err(Fail { reported: true, ..Fail::new("different", 1, "") }) }
 }
 
 #[derive(Serialize, JsonSchema, Clone)]
@@ -87,23 +232,22 @@ fn px(bm: &Bitmap, x: u32, y: u32) -> [u8; 3] {
 /// A diff image: width, height, RGBA.
 type DiffImage = (u32, u32, Vec<u8>);
 
-/// Changed regions: changed pixels marked on an 8-pixel grid, cells joined into components.
+/// Changed regions: pixels differing by more than `threshold` in any channel, gathered on
+/// core's 8-pixel grid (`reader_core::compare::visual::regions`).
 fn compare(a: &Bitmap, b: &Bitmap, threshold: u8, min_pixels: u32, scale: f32, image: bool) -> (u64, Vec<Region>, Option<DiffImage>) {
-    const CELL: u32 = 8;
     let (w, h) = (a.width.max(b.width), a.height.max(b.height));
-    let (cw, ch) = (w.div_ceil(CELL), h.div_ceil(CELL));
-    let mut cells = vec![0u32; (cw * ch) as usize];
-    let mut total = 0u64;
+    let differs = |x, y| {
+        let (pa, pb) = (px(a, x, y), px(b, x, y));
+        (0..3).map(|i| pa[i].abs_diff(pb[i])).max().unwrap_or(0) > threshold
+    };
+    let (total, found) = reader_core::compare::visual::regions(w, h, min_pixels, differs);
+    let k = 1.0 / scale;
+    let regions: Vec<Region> = found.iter().map(|r| Region { bbox: [r2(r.x0 as f32 * k), r2(r.y0 as f32 * k), r2(r.x1 as f32 * k), r2(r.y1 as f32 * k)], pixels: r.pixels }).collect();
     let mut img = image.then(|| vec![0u8; (w * h * 4) as usize]);
     for y in 0..h {
         for x in 0..w {
             let (pa, pb) = (px(a, x, y), px(b, x, y));
-            let d = (0..3).map(|i| pa[i].abs_diff(pb[i])).max().unwrap_or(0);
-            let changed = d > threshold;
-            if changed {
-                total += 1;
-                cells[((y / CELL) * cw + x / CELL) as usize] += 1;
-            }
+            let changed = differs(x, y);
             if let Some(img) = img.as_mut() {
                 let i = ((y * w + x) * 4) as usize;
                 let la = (pa[0] as u32 * 3 + pa[1] as u32 * 6 + pa[2] as u32) / 10;
@@ -122,43 +266,6 @@ fn compare(a: &Bitmap, b: &Bitmap, threshold: u8, min_pixels: u32, scale: f32, i
             }
         }
     }
-    let mut seen = vec![false; cells.len()];
-    let mut regions = Vec::new();
-    for start in 0..cells.len() {
-        if cells[start] == 0 || seen[start] {
-            continue;
-        }
-        let (mut x0, mut y0, mut x1, mut y1, mut n) = (u32::MAX, u32::MAX, 0, 0, 0u32);
-        let mut stack = vec![start];
-        seen[start] = true;
-        while let Some(i) = stack.pop() {
-            let (cx, cy) = (i as u32 % cw, i as u32 / cw);
-            x0 = x0.min(cx);
-            y0 = y0.min(cy);
-            x1 = x1.max(cx + 1);
-            y1 = y1.max(cy + 1);
-            n += cells[i];
-            for dy in -1i32..=1 {
-                for dx in -1i32..=1 {
-                    let (nx, ny) = (cx as i32 + dx, cy as i32 + dy);
-                    if nx < 0 || ny < 0 || nx >= cw as i32 || ny >= ch as i32 {
-                        continue;
-                    }
-                    let j = (ny as u32 * cw + nx as u32) as usize;
-                    if cells[j] > 0 && !seen[j] {
-                        seen[j] = true;
-                        stack.push(j);
-                    }
-                }
-            }
-        }
-        if n < min_pixels {
-            continue;
-        }
-        let k = 1.0 / scale;
-        regions.push(Region { bbox: [r2((x0 * CELL) as f32 * k), r2((y0 * CELL) as f32 * k), r2(((x1 * CELL).min(w)) as f32 * k), r2(((y1 * CELL).min(h)) as f32 * k)], pixels: n });
-    }
-    regions.sort_by(|a, b| a.bbox[1].total_cmp(&b.bbox[1]).then(a.bbox[0].total_cmp(&b.bbox[0])));
     // Region outlines on the image.
     if let Some(img) = img.as_mut() {
         for r in &regions {
@@ -183,6 +290,9 @@ fn compare(a: &Bitmap, b: &Bitmap, threshold: u8, min_pixels: u32, scale: f32, i
 pub fn run(a: &DiffArgs, g: &Global) -> Result<(), Fail> {
     let ia = Input::open(&a.a, a.password.as_deref())?;
     let ib = Input::open(&a.b, a.password.as_deref())?;
+    if g.json && a.schema == 2 {
+        return changes(a, g, &ia, &ib);
+    }
     let (da, db) = (ia.doc()?, ib.doc()?);
     let pa = parse_pages(&a.pages, da.page_count(), false).map_err(|e| e.file(&a.a))?;
     let pb = match &a.pages_b {
