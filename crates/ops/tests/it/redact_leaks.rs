@@ -557,7 +557,6 @@ fn a_type3_glyph_reaching_into_an_area_is_cut() {
 /// A tiling pattern's cell holds the text; a fill across the area paints it: the cell's stream
 /// stays in the file.
 #[test]
-#[ignore = "leaks on main (item 7): a tiling pattern's cell keeps the text"]
 fn a_tiling_patterns_cell_under_an_area_goes() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Pattern << /P1 6 0 R >>",
@@ -571,6 +570,23 @@ fn a_tiling_patterns_cell_under_an_area_goes() {
     let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
     assert_eq!(leaks(&out, None), Vec::<String>::new());
     assert_eq!(pixel(&out, None, 165, 55), [0, 0, 0], "the pattern outside the area went too");
+}
+
+/// The same pattern, painting only the fill across the area: it goes from the file.
+#[test]
+fn a_tiling_pattern_painting_only_under_an_area_goes() {
+    let bytes = page_res(
+        "/Font << /F1 5 0 R >> /Pattern << /P1 6 0 R >>",
+        b"/Pattern cs /P1 scn 0 120 200 60 re f 0 g BT /F1 20 Tf 20 50 Td (public) Tj ET",
+        vec![stream(
+            "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 200 200] /XStep 200 /YStep 200 /Resources << /Font << /F1 5 0 R >> >>",
+            b"0 g BT /F1 20 Tf 20 150 Td (SECRET) Tj ET 150 130 30 30 re f",
+        )],
+    );
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![OVER_SECRET])])).unwrap();
+    assert_eq!(leaks(&out, None), Vec::<String>::new());
+    assert_eq!(pixel(&out, None, 165, 55), [0, 0, 0], "the pattern outside the area went too");
+    assert_eq!(pixel(&out, None, 60, 40), [255, 255, 255], "the area is blank");
 }
 
 /// A soft mask's group (an ExtGState's /SMask /G) holds the text: the fill it masks shows the
@@ -591,7 +607,6 @@ fn a_soft_mask_groups_text_under_an_area_goes() {
 
 /// Forms nested 14 deep (the redactor reads 12): the innermost one's square under the area stays.
 #[test]
-#[ignore = "leaks on main (item 7): forms nested deeper than 12 aren't read"]
 fn forms_nested_deeper_than_twelve_are_cut() {
     let mut more = Vec::new();
     for k in 0..14 {
@@ -625,7 +640,6 @@ fn an_axial_shading_clipped_across_an_area_isnt_painted_there() {
 /// An axial shading painted with `sh` and no clipping path of its own: it covers the page, the
 /// area included.
 #[test]
-#[ignore = "leaks on main (item 7): a shading painted without a clip is painted under the area"]
 fn an_unclipped_shading_under_an_area_is_cut() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Shading << /Sh0 6 0 R >>",
@@ -640,7 +654,6 @@ fn an_unclipped_shading_under_an_area_is_cut() {
 
 /// A mesh shading (free-form triangles: data, a picture of anything) under the area.
 #[test]
-#[ignore = "leaks on main (item 7): a mesh shading under an area is painted"]
 fn a_mesh_shading_under_an_area_is_cut() {
     // One black triangle, PDF (30,30) (170,30) (100,90).
     let tri = [0u8, 30, 30, 0, 0, 170, 30, 0, 0, 100, 90, 0];
@@ -653,6 +666,50 @@ fn a_mesh_shading_under_an_area_is_cut() {
     let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[70.0, 120.0, 130.0, 165.0]])])).unwrap();
     assert_eq!(pixel(&out, None, 100, 150), [255, 255, 255], "the triangle under the area is still painted");
     assert_eq!(pixel(&out, None, 45, 166), [0, 0, 0], "the triangle outside the area went too");
+}
+
+/// On a page turned 90 degrees, the picture standing for what couldn't be cut lands where it was
+/// drawn from: outside the area the page looks as it did.
+#[test]
+fn a_picture_lands_where_it_was_drawn_from_on_a_turned_page() {
+    let tri = [0u8, 30, 30, 0, 0, 170, 30, 0, 0, 100, 90, 0];
+    let bytes = build(
+        &[
+            obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 90 /Contents 4 0 R /Resources << /Shading << /Sh1 5 0 R >> >> >>"),
+            stream("", b"/Sh1 sh"),
+            stream("/ShadingType 4 /ColorSpace /DeviceGray /BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8 /Decode [0 255 0 255 0 1]", &tri),
+        ],
+        "",
+    );
+    // Turned, the page is 300 x 200; the triangle lies along its left edge.
+    let area = [10.0, 60.0, 80.0, 110.0];
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![area])])).unwrap();
+    let draw = |b: &[u8]| {
+        let doc = Document::from_bytes(b.to_vec(), None).unwrap();
+        let bm = doc.render(&RenderRequest { annotations: false, ..RenderRequest::page(0, 1.0) }, &CancelToken::new()).unwrap();
+        move |x: i64, y: i64| bm.data[((y * bm.width as i64 + x) * 4) as usize]
+    };
+    let (a, b) = (draw(&bytes), draw(&out));
+    let mut shown = 0;
+    for x in (3..297).step_by(5) {
+        for y in (3..197).step_by(5) {
+            let inside = x as f64 >= area[0] - 1.0 && x as f64 <= area[2] + 1.0 && y as f64 >= area[1] - 1.0 && y as f64 <= area[3] + 1.0;
+            if inside {
+                assert_eq!(b(x, y), 255, "inside the area at {x},{y}");
+                continue;
+            }
+            // Away from the triangle's edges (where a picture's anti-aliasing differs from the
+            // path's), the page is as it was.
+            let flat = (-2..=2).all(|dx| (-2..=2).all(|dy| a(x + dx, y + dy) == a(x, y)));
+            if flat {
+                assert_eq!(b(x, y), a(x, y), "outside the area at {x},{y}");
+                shown += (a(x, y) == 0) as usize;
+            }
+        }
+    }
+    assert!(shown > 20, "the triangle shows outside the area ({shown} points)");
 }
 
 /// Marked content whose properties are named in the resources (/Properties): their /ActualText

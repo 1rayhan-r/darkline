@@ -91,6 +91,24 @@ impl PathBuild {
         s.ops.push(op);
     }
 
+    /// The path's bounds in the space `ctm` maps to (control points included), if it has any.
+    pub(super) fn bbox(&self, ctm: Affine) -> Option<kurbo::Rect> {
+        self.subs.iter().map(|s| (ctm * s.geom.clone()).bounding_box()).reduce(|a, b| a.union(b))
+    }
+
+    /// Whether any subpath reaches into `rects`.
+    pub(super) fn touches(&self, ctm: Affine, rects: &[[f64; 4]]) -> bool {
+        self.subs.iter().any(|s| {
+            let b = (ctm * s.geom.clone()).bounding_box();
+            rects.iter().any(|r| b.x0 <= r[2] && b.x1 >= r[0] && b.y0 <= r[3] && b.y1 >= r[1])
+        })
+    }
+
+    /// Whether the path also clips (`W`, `W*`).
+    pub(super) fn clips(&self) -> bool {
+        self.clip.is_some()
+    }
+
     /// The operators as they were (for a path left alone).
     pub(super) fn take_ops(&mut self) -> Vec<Operation> {
         let mut out: Vec<Operation> = std::mem::take(&mut self.subs).into_iter().flat_map(|s| s.ops).collect();
