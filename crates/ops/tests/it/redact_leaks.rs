@@ -223,7 +223,6 @@ fn vector_doc() -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "leaks on main (H-4): vector graphics under an area are only covered"]
 fn vector_graphics_under_an_area_are_removed() {
     let bytes = vector_doc();
     assert_eq!(pixel(&bytes, None, 50, 40), [0, 0, 0], "the square is drawn");
@@ -235,6 +234,27 @@ fn vector_graphics_under_an_area_are_removed() {
     // What's outside the area stays as it was.
     assert_eq!(pixel(&out, None, 160, 50), [0, 0, 0], "the line outside the area went too");
     assert_eq!(pixel(&out, None, 15, 50), [0, 0, 0], "the line outside the area went too");
+}
+
+/// Drawn through a transform, with a hole (even-odd), and a clipping path: the area's part goes,
+/// the rest looks as it did, the hole still a hole.
+#[test]
+fn transformed_paths_with_holes_and_clips_keep_their_outside() {
+    // A ring, PDF x 40..120, y 40..120 (page y 80..160), the hole x 60..100; and a square clipped
+    // to PDF (130..190, 20..80): page (130..190, 120..180).
+    let content = b"q 2 0 0 2 0 0 cm 0 g 20 20 40 40 re 30 30 20 20 re f* Q q 130 20 60 60 re W n 0 g 0 0 200 200 re f Q";
+    let bytes = page_doc("", "", "", content, vec![], "");
+    assert_eq!(pixel(&bytes, None, 50, 120), [0, 0, 0]);
+    assert_eq!(pixel(&bytes, None, 140, 150), [0, 0, 0]);
+    // The ring's left part, and the clipped square's left half.
+    let out = redact_save(&bytes, &Ask::new(vec![(0, vec![[30.0, 70.0, 80.0, 170.0], [125.0, 110.0, 160.0, 190.0]])])).unwrap();
+    assert_eq!(pixel(&out, None, 50, 120), [255, 255, 255], "the ring under the area");
+    assert_eq!(pixel(&out, None, 110, 120), [0, 0, 0], "the ring outside it");
+    assert_eq!(pixel(&out, None, 90, 90), [0, 0, 0], "the ring's top band outside it");
+    assert_eq!(pixel(&out, None, 90, 120), [255, 255, 255], "the hole");
+    assert_eq!(pixel(&out, None, 140, 150), [255, 255, 255], "the clipped square under the area");
+    assert_eq!(pixel(&out, None, 175, 150), [0, 0, 0], "the clipped square outside it");
+    assert_eq!(pixel(&out, None, 100, 20), [255, 255, 255], "nothing drawn outside the clip");
 }
 
 // ---- 4. Form field values and XFA ----

@@ -6,12 +6,14 @@
 //!   XObjects is handled on a private copy of the form.
 //! - Images: pixels under an area are painted over in the image data itself (callers pass the
 //!   decoded pixels; see [`RedactImage`]); inline images touching an area are removed.
+//! - Vector graphics (drawings, signatures, text turned to outlines): what a path draws under an
+//!   area is cut out of it (`redact_paths`), the rest of the path kept as it looked.
 //! - Annotations touching an area are removed.
 //! - A filled box is drawn over each area.
 //!
 //! Only the affected pages' content, fonts and images are read. Saving always rewrites the file
-//! (an appended update would leave the old content in it). Vector graphics under an area are
-//! covered, not removed. Callers should verify the result by extracting text again (the CLI does).
+//! (an appended update would leave the old content in it). Callers should verify the result by
+//! extracting text again (the CLI does).
 
 use super::content::{Operation, encode, parse};
 use super::images::fmt;
@@ -43,6 +45,9 @@ pub struct RedactReport {
     pub inline_images_removed: usize,
     pub annotations_removed: usize,
     pub forms_rewritten: usize,
+    /// Paths (drawings, outlined text) cut to the outside of the areas.
+    #[serde(default)]
+    pub paths_redacted: usize,
     /// Soft masks (an image's shape) painted over the same areas, or dropped when unreadable.
     #[serde(default)]
     pub masks_redacted: usize,
@@ -200,7 +205,26 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
     let mut out = Vec::with_capacity(ops.len());
     let mut changed = false;
     let mut forms: Vec<(Vec<u8>, Ref)> = Vec::new();
+    let mut path = super::redact_paths::PathBuild::default();
     for op in ops {
+        // A path is held until what paints it, then cut to the outside of the areas.
+        match op.operator.as_str() {
+            "m" | "l" | "c" | "v" | "y" | "h" | "re" | "W" | "W*" => {
+                path.push(op);
+                continue;
+            }
+            "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" if !path.is_empty() => {
+                let (ops, cut) = path.finish(op, gs.ctm, cx.rects);
+                if cut {
+                    cx.report.paths_redacted += 1;
+                    changed = true;
+                }
+                out.extend(ops);
+                continue;
+            }
+            _ if !path.is_empty() => out.extend(path.take_ops()),
+            _ => {}
+        }
         let o = op.operands.as_slice();
         let n = |i: usize| o.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0);
         match op.operator.as_str() {
@@ -389,6 +413,7 @@ fn rewrite(d: &mut EditDoc, ops: Vec<Operation>, res: &Dict, base: Affine, cx: &
         }
         out.push(op);
     }
+    out.extend(path.take_ops());
     changed.then_some((out, forms))
 }
 
