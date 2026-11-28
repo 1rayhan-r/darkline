@@ -117,12 +117,12 @@ fn shortcuts_section(s: &App, k: &Kit) -> El {
     let mut shown = 0;
     for e in crate::menu::entries().iter().filter(|e| e.is_command()) {
         let keys = shortcuts::label(e.id());
-        if !q.is_empty() && !e.name().to_lowercase().contains(&q) && !e.menu().to_lowercase().contains(&q) && !keys.to_lowercase().contains(&q) {
+        if !q.is_empty() && !e.name().to_lowercase().contains(&q) && !crate::menu::menu_name(e.menu()).to_lowercase().contains(&q) && !keys.to_lowercase().contains(&q) {
             continue;
         }
         if e.menu() != last_menu {
             last_menu = e.menu();
-            list = list.child(text(last_menu).font(k.ty.small_medium).color(c.text_faint).pt(if shown == 0 { 4.0 } else { 12.0 }).pb(2.0));
+            list = list.child(text(crate::menu::menu_name(last_menu)).font(k.ty.small_medium).color(c.text_faint).pt(if shown == 0 { 4.0 } else { 12.0 }).pb(2.0));
         }
         shown += 1;
         list = list.child(shortcut_row(s, k, e));

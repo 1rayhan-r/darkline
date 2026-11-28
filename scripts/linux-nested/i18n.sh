@@ -26,13 +26,13 @@ W=$(mktemp -d)
 shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null && echo "$OUT/$1.png"; }
 # The window script's clock starts with the window's first GPU frame, seconds after it shows.
 cat > "$W/main.json" <<'EOF'
-[{"t": 1.0, "type": "key", "name": "t", "cmd": true, "alt": true}]
+[{"t": 1.0, "type": "click", "key": "tools"}]
 EOF
 cat > "$W/settings.json" <<'EOF'
 [{"t": 1.0, "type": "key", "name": ",", "cmd": true}]
 EOF
 cat > "$W/dialog.json" <<'EOF'
-[{"t": 1.0, "type": "key", "name": "t", "cmd": true, "alt": true},
+[{"t": 1.0, "type": "click", "key": "tools"},
  {"t": 2.0, "type": "click", "key": "tool-stamp"}]
 EOF
 cat > "$W/menu.json" <<'EOF'

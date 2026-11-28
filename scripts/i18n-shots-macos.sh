@@ -22,13 +22,13 @@ mkdir -p "$OUT"
 W=$(mktemp -d)
 # Scenes: name, then the window script's events (seconds from the first frame).
 cat > "$W/main.json" <<'EOF'
-[{"t": 1.0, "type": "key", "name": "t", "cmd": true, "alt": true}]
+[{"t": 1.0, "type": "click", "key": "tools"}]
 EOF
 cat > "$W/settings.json" <<'EOF'
 [{"t": 1.0, "type": "key", "name": ",", "cmd": true}]
 EOF
 cat > "$W/dialog.json" <<'EOF'
-[{"t": 1.0, "type": "key", "name": "t", "cmd": true, "alt": true},
+[{"t": 1.0, "type": "click", "key": "tools"},
  {"t": 2.0, "type": "click", "key": "tool-stamp"}]
 EOF
 cat > "$W/menu.json" <<'EOF'
