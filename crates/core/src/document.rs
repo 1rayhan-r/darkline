@@ -247,6 +247,12 @@ impl Document {
     pub fn repairs(&self) -> Vec<crate::backend::Repair> {
         self.inner.backend.repairs()
     }
+
+    /// Whether the file is encrypted (opened with its password, or the empty one), also when it
+    /// was read repaired. Its text is then never cached on disk.
+    pub fn is_encrypted(&self) -> bool {
+        self.inner.backend.is_encrypted()
+    }
     pub fn outline(&self) -> Vec<OutlineItem> {
         self.inner.backend.outline()
     }
@@ -428,9 +434,11 @@ impl Document {
 
     /// [`Document::recognize`], first looking in `cache` (keyed by this file's bytes, the
     /// page, `params` and the recogniser's [`Recognizer::cache_id`]) and storing a new
-    /// result there. Blocks on disk: call it off the UI thread.
+    /// result there. An encrypted document's pages skip the cache: their text would be on disk
+    /// in clear, readable without the password. Blocks on disk: call it off the UI thread.
     #[allow(unused_variables)]
     pub fn recognize_cached(&self, page: usize, r: &dyn Recognizer, params: OcrParams, cache: Option<&crate::ocr::OcrCacheRef>, cancel: &CancelToken) -> Result<Arc<OcrPage>> {
+        let cache = cache.filter(|_| !self.is_encrypted());
         if let Some(done) = self.ocr_page(page)
             && (!params.force || done.regions.iter().any(|g| g.whole_page))
         {

@@ -20,6 +20,7 @@ mod hayro;
 pub mod ocr;
 pub mod outline;
 pub mod pages;
+pub mod private;
 pub mod render;
 pub mod search;
 pub mod selection;

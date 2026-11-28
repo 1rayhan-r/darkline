@@ -187,6 +187,11 @@ pub trait Backend: Send + Sync {
         false
     }
     fn info(&self) -> DocInfo;
+    /// Whether the file is encrypted (opened with a password, or the empty one): what's read
+    /// from it then never goes to disk in clear (the OCR cache).
+    fn is_encrypted(&self) -> bool {
+        self.info().encrypted
+    }
     /// What reading the file has needed repairing so far (none for a sound file).
     fn repairs(&self) -> Vec<Repair> {
         Vec::new()
