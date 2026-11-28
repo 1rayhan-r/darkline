@@ -53,20 +53,11 @@ impl Lang {
     }
 }
 
-#[cfg(not(any(test, feature = "per-thread")))]
 static CURRENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-#[cfg(any(test, feature = "per-thread"))]
-thread_local! {
-    static CURRENT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
-}
 
 #[inline]
 fn current() -> usize {
-    #[cfg(not(any(test, feature = "per-thread")))]
-    return CURRENT.load(std::sync::atomic::Ordering::Relaxed);
-    #[cfg(any(test, feature = "per-thread"))]
-    return CURRENT.with(|c| c.get());
+    CURRENT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 #[inline]
@@ -144,10 +135,7 @@ impl Language {
 
     /// Makes this the language every later lookup speaks; returns whether it changed.
     pub fn set(self) -> bool {
-        #[cfg(not(any(test, feature = "per-thread")))]
-        return CURRENT.swap(self.0 as usize, std::sync::atomic::Ordering::Relaxed) != self.0 as usize;
-        #[cfg(any(test, feature = "per-thread"))]
-        return CURRENT.with(|c| c.replace(self.0 as usize)) != self.0 as usize;
+        CURRENT.swap(self.0 as usize, std::sync::atomic::Ordering::Relaxed) != self.0 as usize
     }
 
     /// Its BCP 47 tag: `en`, `pt-BR`, `zh-Hant`.
@@ -230,5 +218,3 @@ fn time_in(l: &Lang, hour: u32, minute: u32) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests;

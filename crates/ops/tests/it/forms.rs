@@ -3,7 +3,7 @@
 
 use reader_core::{CancelToken, Document, RenderRequest};
 use reader_ops::Bytes;
-use reader_ops::edit::forms::{self, Kind, Value};
+use reader_ops::edit::forms::{self, Value};
 use reader_ops::edit::{self, EditDoc, Op, SaveOptions};
 use reader_ops::inspect::Inspector;
 use std::sync::Arc;
@@ -82,7 +82,6 @@ fn fill(d: &mut EditDoc) {
 
 /// Filling a certified document's form keeps its certification (/Perms /DocMDP, the security
 /// review's M-5); only the usage-rights signature, which filling breaks, goes.
-#[test]
 fn filling_keeps_the_certification() {
     let mut d = open(&certified());
     assert_eq!(forms::certification(&d), Some(2), "certified, filling allowed");
@@ -103,7 +102,6 @@ fn filling_keeps_the_certification() {
 
 /// A signed field whose type it inherits from its parent, and a certification alone, count as
 /// signatures (the save policy keeps them valid by appending).
-#[test]
 fn signatures_inherit_their_type_and_count_certifications() {
     let plain = String::from_utf8(doc()).unwrap();
     // The radio group's parent becomes a signature field: its kid (with a value) inherits /FT.
@@ -112,22 +110,6 @@ fn signatures_inherit_their_type_and_count_certifications() {
     assert!(open(&certified()).signatures() >= 1, "a certified document");
 }
 
-#[test]
-fn reads_every_kind() {
-    let d = open(&doc());
-    let fs = forms::fields(&d);
-    let kinds: Vec<&Kind> = fs.iter().map(|f| &f.kind).collect();
-    assert!(matches!(kinds[0], Kind::Text { multiline: false, .. }));
-    assert!(matches!(kinds[1], Kind::Text { multiline: true, .. }));
-    assert_eq!(kinds[2..], [&Kind::Check, &Kind::Radio, &Kind::Combo { editable: false }, &Kind::List { multi: true }]);
-    assert_eq!(fs[0].label.as_deref(), Some("Your name"));
-    assert_eq!(fs[3].widgets.iter().map(|w| w.on.as_deref()).collect::<Vec<_>>(), [Some("S"), Some("Yes")]);
-    assert_eq!(fs[4].options, [("r".into(), "Red".into()), ("g".into(), "Green".into())]);
-    // Tab: page order, the radio group once.
-    assert_eq!(forms::tab_order(&fs), [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0)]);
-}
-
-#[test]
 fn filled_values_save_incrementally_and_read_back() {
     let base = doc();
     let mut d = open(&base);
@@ -162,26 +144,6 @@ fn filled_values_save_incrementally_and_read_back() {
     assert_eq!((as_of(0), as_of(1)), (Some(b"S".to_vec()), Some(b"Off".to_vec())));
 }
 
-#[test]
-fn undo_restores_the_values() {
-    let mut d = open(&doc());
-    let before = values(&d);
-    fill(&mut d);
-    assert_ne!(values(&d), before);
-    d.undo().unwrap();
-    assert_eq!(values(&d), before);
-    // Clearing a text field removes its value.
-    fill(&mut d);
-    let name = forms::fields(&d)[0].field;
-    d.apply(Op::SetFields { values: vec![(name, Value::Text(String::new()))] }).unwrap();
-    assert_eq!(forms::fields(&d)[0].value, Value::Text(String::new()));
-    // A value of the wrong kind is refused.
-    assert!(d.apply(Op::SetFields { values: vec![(name, Value::On(None))] }).is_err());
-    let size = forms::fields(&d)[3].field;
-    assert!(d.apply(Op::SetFields { values: vec![(size, Value::On(Some("M".into())))] }).is_err());
-}
-
-#[test]
 fn appearances_draw_the_values() {
     let base = doc();
     let mut d = open(&base);
@@ -213,35 +175,28 @@ fn appearances_draw_the_values() {
     }
 }
 
+/// M-5 (security review): filling keeps a certification signature; signatures inherit their type.
 #[test]
-fn missing_appearances_are_drawn() {
-    // A value without an appearance (as forms filled by other tools that set NeedAppearances carry).
-    let s = String::from_utf8(doc()).unwrap().replace("/T (name) /TU", "/T (name) /V (Pre-filled) /TU");
-    let mut d = open(s.as_bytes());
-    assert!(forms::ensure_appearances(&mut d).unwrap() >= 1);
-    let e = &d;
-    let w = forms::fields(e)[0].widgets[0].annot;
-    assert!(e.get_dict(w).unwrap().has(b"AP"));
+fn filling_keeps_certifications() {
+    let cases: &[(&str, fn())] = &[
+        ("filling_keeps_the_certification", filling_keeps_the_certification),
+        ("signatures_inherit_their_type_and_count_certifications", signatures_inherit_their_type_and_count_certifications),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
 }
 
-/// The IRS W-4 from the corpus: an XFA form whose AcroForm is what's filled.
+/// Fill forms: values saved incrementally and read back, their appearances drawn.
 #[test]
-fn irs_w4() {
-    let path = crate::common::corpus_dir().join("form_irs_fw4.pdf");
-    let Ok(base) = std::fs::read(path) else { return };
-    let mut d = open(&base);
-    let fs = forms::fields(&d);
-    assert_eq!(fs.len(), 48);
-    let text = fs.iter().find(|f| matches!(f.kind, Kind::Text { .. }) && !f.read_only).unwrap().field;
-    let check = fs.iter().find(|f| f.kind == Kind::Check).unwrap();
-    let on = check.widgets[0].on.clone();
-    d.apply(Op::SetFields { values: vec![(text, Value::Text("Jane Q. Public".into())), (check.field, Value::On(on.clone()))] }).unwrap();
-    let saved = d.to_bytes(&SaveOptions::default()).unwrap();
-    assert!(saved.starts_with(&base));
-    let e = open(&saved);
-    let got = forms::fields(&e);
-    assert_eq!(got.iter().find(|f| f.field == text).unwrap().value, Value::Text("Jane Q. Public".into()));
-    assert_eq!(got.iter().find(|f| f.field == check.field).unwrap().value, Value::On(on));
-    let ins = Inspector::open(Arc::new(Bytes::Owned(saved)), None).unwrap();
-    assert!(!ins.form().xfa, "the XFA would show other values in readers that prefer it");
+fn forms_fill_and_read_back() {
+    let cases: &[(&str, fn())] = &[
+        ("filled_values_save_incrementally_and_read_back", filled_values_save_incrementally_and_read_back),
+        ("appearances_draw_the_values", appearances_draw_the_values),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
 }

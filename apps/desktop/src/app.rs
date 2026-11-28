@@ -146,10 +146,9 @@ pub(crate) fn outline_rows(items: &[OutlineItem]) -> Vec<OutlineRow> {
     flat.into_iter().map(|(depth, i)| OutlineRow { depth, title: i.title.clone(), page: i.page, top: i.top, open: i.open }).collect()
 }
 
-/// The app's folders (state, data, cache, logs). Tests get none: the user's own session and
-/// settings can't change what they see, and nothing they do lands there.
+/// The app's folders (state, data, cache, logs).
 pub fn app_dirs() -> Option<AppDirs> {
-    if cfg!(test) { None } else { AppDirs::new(brand::BUNDLE_ID) }
+    AppDirs::new(brand::BUNDLE_ID)
 }
 
 pub fn init() -> App {
@@ -403,10 +402,6 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         tx.scroll_into_view_in("tabs-strip-scroll".to_string(), format!("t-{}", t.id));
     }
     if !s.polled {
-        // `READER_FULL_SCREEN=1`: open in full screen (scripts/mac-window-snap.sh -f).
-        if std::env::var_os(brand::env_var("FULL_SCREEN")).is_some() {
-            tx.set_full_screen(true);
-        }
         s.polled = true;
         crate::launch::mark("app.poll.first");
         mark(s, "first poll");

@@ -291,7 +291,7 @@ impl Ocr {
         let mut engine = engine;
         // One grayscale copy serves the blank check and box refinement.
         let gray = sub.to_gray();
-        let blank = opts.skip_blank && std::env::var_os("READER_OCR_NO_SKIP").is_none() && gray.is_blank(px_per_mm(req.transform));
+        let blank = opts.skip_blank && gray.is_blank(px_per_mm(req.transform));
         let mut raw = if blank { Vec::new() } else { engine.recognize(sub, opts, cancel)? };
         cancel.check()?;
         // Vision cannot read vertical CJK and returns nothing for it. When the

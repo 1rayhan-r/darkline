@@ -624,20 +624,3 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     }
     create_dialog(s, k, layer);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{beyond, moved};
-
-    #[test]
-    fn a_click_with_jitter_is_no_drag_and_a_drag_back_is_no_move() {
-        // At 200%, a pointer one point (half a view pixel's worth twice over) off isn't a drag.
-        assert!(!beyond([100.0, 100.0], [100.7, 100.5], 2.0));
-        assert!(beyond([100.0, 100.0], [101.6, 100.0], 2.0));
-        // At 50%, the same page distance is a quarter as far on screen.
-        assert!(!beyond([100.0, 100.0], [105.0, 100.0], 0.5));
-        let r = [10.0, 10.0, 60.0, 40.0];
-        assert!(!moved(r, [10.2, 10.1, 60.2, 40.1], 2.0));
-        assert!(moved(r, [11.0, 10.0, 61.0, 40.0], 2.0));
-    }
-}

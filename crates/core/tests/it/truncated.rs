@@ -1,4 +1,4 @@
-//! L-5 ((security audit)): a file cut short while it's open (another program truncating
+//! L-5 (security audit): a file cut short while it's open (another program truncating
 //! it, a network share going away) gives an error or the old bytes, never a crash. Run in a
 //! child process, since a crash would take the test runner with it.
 

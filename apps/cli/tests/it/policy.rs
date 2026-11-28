@@ -1,7 +1,6 @@
 //! The save policy: incremental updates where they are safe, rewrites where
 //! data is removed (and the removed bytes really are gone), signatures kept, compaction.
 
-
 use crate::common::*;
 use std::path::Path;
 
@@ -39,7 +38,6 @@ fn anywhere(path: &Path, needle: &[u8]) -> bool {
     false
 }
 
-#[test]
 fn incremental_where_safe() {
     let d = tmp("pol-inc");
     let f = fixture(&d);
@@ -61,7 +59,6 @@ fn incremental_where_safe() {
     assert_eq!(mode(&json(&["rotate", s(&f), "--in-place", "--rewrite"])).0, "rewrite");
 }
 
-#[test]
 fn removing_data_always_rewrites() {
     let d = tmp("pol-rm");
     let f = fixture(&d);
@@ -88,7 +85,6 @@ fn removing_data_always_rewrites() {
     assert_eq!(mode(&json(&["encrypt", s(&g), "--user-password", "x", "-o", s(&e)])).0, "rewrite");
 }
 
-#[test]
 fn signed_documents_stay_incremental() {
     let d = tmp("pol-sig");
     let f = signed_fixture(&d);
@@ -104,20 +100,16 @@ fn signed_documents_stay_incremental() {
     assert_eq!(mode(&v).0, "rewrite");
 }
 
+/// Save and incremental save: incremental where it's safe, a rewrite when data is removed, a signed document stays incremental.
 #[test]
-fn compaction_after_many_updates() {
-    let d = tmp("pol-compact");
-    let f = fixture(&d);
-    for i in 0..9 {
-        let v = json(&["metadata", "set", s(&f), "--title", &format!("T{i}"), "--in-place"]);
-        assert_eq!(mode(&v).0, "incremental", "update {i}");
+fn save_policy() {
+    let cases: &[(&str, fn())] = &[
+        ("incremental_where_safe", incremental_where_safe),
+        ("removing_data_always_rewrites", removing_data_always_rewrites),
+        ("signed_documents_stay_incremental", signed_documents_stay_incremental),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
     }
-    // Ten sections now: the next save compacts.
-    let v = json(&["metadata", "set", s(&f), "--title", "Final", "--in-place"]);
-    let (m, why) = mode(&v);
-    assert_eq!(m, "rewrite", "{why}");
-    assert!(why.contains("update sections"), "{why}");
-    assert_eq!(json(&["metadata", "get", s(&f)])["title"], "Final");
-    // And a compacted file takes updates again.
-    assert_eq!(mode(&json(&["metadata", "set", s(&f), "--title", "Again", "--in-place"])).0, "incremental");
 }

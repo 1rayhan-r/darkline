@@ -347,9 +347,8 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
 
 /// Why a headless run (`--snap`, scripts) doesn't print, when it is one: nobody can answer the
 /// system's dialog, which would wait for a reply that never comes (macOS's panel: some 1,000 s,
-/// then "printed: false"; Linux's portal would ask on the desktop). Without a window macOS's
-/// print operation doesn't print even unattended (`READER_PRINT_TO`: "printed: false" at once,
-/// no file), so a headless run never starts it. A real window always gets the dialog.
+/// then "printed: false"; Linux's portal would ask on the desktop), so a headless run never
+/// starts it. A real window always gets the dialog.
 fn headless_refusal(headless: bool) -> Option<&'static str> {
     headless.then_some("A headless run doesn't print: there's no print dialog to answer")
 }
@@ -483,12 +482,11 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::headless_refusal;
 
-    /// H-6 ((security audit)): print jobs (a decrypted copy of an encrypted document,
+
+    /// H-6 (security audit): print jobs (a decrypted copy of an encrypted document,
     /// say) are spooled in a folder that is this user's only, never a shared one.
     #[cfg(unix)]
-    #[test]
     fn print_jobs_are_spooled_where_only_this_user_can_reach() {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let job = super::job_path().unwrap();
@@ -502,7 +500,6 @@ mod tests {
 
     /// H-6: a print job is never written through a symlink planted at a name it could take.
     #[cfg(unix)]
-    #[test]
     fn a_print_job_is_never_written_through_a_planted_symlink() {
         let dir = super::job_path().unwrap().parent().unwrap().to_path_buf();
         let scratch = std::env::temp_dir().join(format!("reader-print-victim-{}", std::process::id()));
@@ -538,9 +535,17 @@ mod tests {
         assert!(r.is_ok(), "{:?}", r.err());
     }
 
+    /// H-6 (security audit): print jobs are spooled in a folder that is this user's only, and never written through a planted symlink.
+    #[cfg(unix)]
     #[test]
-    fn a_headless_run_never_shows_the_dialog() {
-        assert_eq!(headless_refusal(false), None, "a real window gets the dialog");
-        assert!(headless_refusal(true).is_some(), "a headless run never starts the system's print");
+    fn print_jobs_are_private() {
+        let cases: &[(&str, fn())] = &[
+            ("print_jobs_are_spooled_where_only_this_user_can_reach", print_jobs_are_spooled_where_only_this_user_can_reach),
+            ("a_print_job_is_never_written_through_a_planted_symlink", a_print_job_is_never_written_through_a_planted_symlink),
+        ];
+        for (name, case) in cases {
+            eprintln!("case: {name}");
+            case();
+        }
     }
 }

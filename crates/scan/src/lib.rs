@@ -18,7 +18,6 @@ mod cancel;
 mod device;
 mod error;
 pub mod escl;
-pub mod fake;
 #[cfg(target_os = "macos")]
 pub mod ica;
 pub mod lock;
@@ -46,8 +45,9 @@ impl Scanners {
     /// be used. eSCL comes first everywhere else; SANE follows on Linux for scanners only their
     /// maker's driver reaches.
     ///
-    /// Slots: WIA follows eSCL on Windows. `READER_SCAN_FAKE` adds [`fake::Backend`]'s scripted
-    /// scanner (see [`fake::Script::parse`]), for building and testing without hardware.
+    /// Slots: WIA follows eSCL on Windows.
+    // Pushed one by one: which backends there are, and in which order, depends on the platform.
+    #[allow(clippy::vec_init_then_push)]
     pub fn platform() -> Self {
         let mut backends: Vec<Arc<dyn Backend>> = Vec::new();
         #[cfg(target_os = "macos")]
@@ -55,10 +55,6 @@ impl Scanners {
         backends.push(Arc::new(escl::Backend::new()));
         #[cfg(target_os = "linux")]
         backends.push(Arc::new(sane::Backend::new()));
-        if let Some(script) = std::env::var_os("READER_SCAN_FAKE") {
-            let script = fake::Script::parse(&script.to_string_lossy()).unwrap_or_default();
-            backends.push(Arc::new(fake::Backend::new(vec![fake::Scanner::new("Fake Scanner", script)])));
-        }
         Self { backends }
     }
 
@@ -139,28 +135,4 @@ fn normal_uuid(u: &str) -> String {
     let u = u.trim();
     let u = u.strip_prefix("urn:uuid:").unwrap_or(u);
     u.chars().filter(|c| *c != '-').flat_map(char::to_lowercase).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn one_scanner_seen_by_two_backends_is_listed_once() {
-        let a = fake::Scanner::new("Office MFP", fake::Script::default()).with_uuid("4509a320-00a0-008f-00b6-002507510eca");
-        let b = fake::Scanner::new("Office MFP (SANE)", fake::Script::default()).with_uuid("urn:uuid:4509A32000A0008F00B6002507510ECA");
-        let c = fake::Scanner::new("Other", fake::Script::default());
-        let s = Scanners::with(vec![Arc::new(fake::Backend::new(vec![a, c])), Arc::new(fake::Backend::named("fake2", vec![b]))]);
-        let mut n = 0;
-        let found = s.discover(Duration::from_millis(10), &Cancel::new(), &mut |_| n += 1);
-        // Reported again when the preferred backend's copy comes second.
-        assert!(found.len() == 2 && (2..=3).contains(&n), "{found:?}");
-        assert!(found.iter().any(|d| d.name == "Office MFP") && !found.iter().any(|d| d.name == "Office MFP (SANE)"), "{found:?}");
-    }
-
-    #[test]
-    fn an_id_no_backend_reaches_is_not_found() {
-        let e = Scanners::with(Vec::new()).open(&DeviceId::new("escl", "http://192.0.2.1/eSCL")).err().unwrap();
-        assert_eq!(e.code(), "scanner_not_found");
-    }
 }

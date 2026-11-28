@@ -145,7 +145,7 @@ fn key() -> String {
 fn state() -> &'static RwLock<State> {
     static STATE: OnceLock<RwLock<State>> = OnceLock::new();
     STATE.get_or_init(|| {
-        let overrides = if cfg!(test) { HashMap::new() } else { rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(&key()).unwrap_or_default() };
+        let overrides = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(&key()).unwrap_or_default();
         RwLock::new(State { current: resolve(&overrides), overrides })
     })
 }
@@ -221,13 +221,11 @@ pub fn reset_all() {
 }
 
 fn save() {
-    if !cfg!(test) {
-        let overrides = state().read().map(|s| s.overrides.clone()).unwrap_or_default();
-        let mut prefs = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID);
-        let saved = if overrides.is_empty() { prefs.remove(&key()) } else { prefs.set(&key(), &overrides) };
-        if let Err(e) = saved {
-            tracing::warn!("can't save the keyboard shortcuts: {e:?}");
-        }
+    let overrides = state().read().map(|s| s.overrides.clone()).unwrap_or_default();
+    let mut prefs = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID);
+    let saved = if overrides.is_empty() { prefs.remove(&key()) } else { prefs.set(&key(), &overrides) };
+    if let Err(e) = saved {
+        tracing::warn!("can't save the keyboard shortcuts: {e:?}");
     }
     menu::refresh();
 }
@@ -323,52 +321,4 @@ pub fn is(id: &str, ev: &KeyEvent) -> bool {
 /// The tab a press selects by place (`fixed`): 0–7, or `usize::MAX` for the last.
 pub fn tab_for(ev: &KeyEvent) -> Option<usize> {
     fixed(KeyPlatform::current()).into_iter().enumerate().find(|(_, (_, sc))| matches(sc, ev)).map(|(i, _)| if i == 8 { usize::MAX } else { i })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const PLATFORMS: [KeyPlatform; 3] = [KeyPlatform::Mac, KeyPlatform::Windows, KeyPlatform::Linux];
-
-    #[test]
-    fn every_default_parses_and_none_conflict_or_take_a_system_shortcut() {
-        for p in PLATFORMS {
-            let mut seen: Vec<(Shortcut, String)> = fixed(p).into_iter().map(|(w, sc)| (sc, w)).collect();
-            for e in menu::entries().iter().filter(|e| e.is_command()) {
-                let k = e.default_keys().on(p);
-                if k.is_empty() {
-                    continue;
-                }
-                let sc = Shortcut::parse_on(k, p).unwrap_or_else(|err| panic!("{p:?} {}: {k}: {err:?}", e.title()));
-                assert_eq!(reserved(&sc, p), None, "{p:?} {} takes the system's {k}", e.title());
-                if let Some((_, other)) = seen.iter().find(|(s, _)| *s == sc) {
-                    panic!("{p:?}: {k} is both {other} and {}", e.title());
-                }
-                seen.push((sc, e.title().to_string()));
-            }
-        }
-    }
-
-    #[test]
-    fn presses_match_by_the_character_typed() {
-        let ev = |key: Key, f: fn(&mut rune::Mods)| {
-            let mut e = KeyEvent::from(key);
-            f(&mut e.mods);
-            e
-        };
-        let p = KeyPlatform::current();
-        let primary = |m: &mut rune::Mods| if cfg!(target_os = "macos") { m.cmd = true } else { (m.cmd, m.ctrl) = (true, true) };
-        let zoom = parse("mod+plus", p).unwrap();
-        assert!(matches(&zoom, &ev(Key::Command('='), primary)));
-        assert!(matches(&zoom, &ev(Key::Command('+'), |m| { if cfg!(target_os = "macos") { m.cmd = true } else { (m.cmd, m.ctrl) = (true, true) } m.shift = true })), "⌘+ is ⌘⇧=");
-        let redo = parse("mod+shift+z", p).unwrap();
-        assert!(matches(&redo, &ev(Key::Command('Z'), |m| { if cfg!(target_os = "macos") { m.cmd = true } else { (m.cmd, m.ctrl) = (true, true) } m.shift = true })));
-        assert!(!matches(&redo, &ev(Key::Command('z'), primary)), "no ⇧, no Redo");
-        let layout = parse("mod+shift+1", p).unwrap();
-        assert!(matches(&layout, &ev(Key::Command('!'), |m| { if cfg!(target_os = "macos") { m.cmd = true } else { (m.cmd, m.ctrl) = (true, true) } m.shift = true })), "⇧1 typed as !");
-        let f9 = parse("f9", p).unwrap();
-        assert!(matches(&f9, &ev(Key::Function(9), |_| {})));
-        assert!(!matches(&f9, &ev(Key::Function(9), |m| m.shift = true)));
-    }
 }

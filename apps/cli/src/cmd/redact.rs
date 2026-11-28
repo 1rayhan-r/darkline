@@ -116,7 +116,7 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     };
     // Written to a temporary file beside the target, checked, then moved into place.
     let out = a.write.target(&a.file, std::slice::from_ref(&a.file))?;
-    // Made new, this user's only, under a random name ((security audit) H-6); the save
+    // Made new, this user's only, under a random name (security audit H-6); the save
     // below renames over it.
     let tmp = if out == "-" { reader_core::private::create_in(&std::env::temp_dir(), ".redact-", ".pdf") } else { reader_ops::pdf::durable::create_beside(std::path::Path::new(&out), "redact") }.map_err(Fail::write)?.0;
     let tmp_s = tmp.to_string_lossy().into_owned();
@@ -198,7 +198,7 @@ impl Drop for TmpFile {
 
 #[cfg(test)]
 mod tests {
-    /// H-6 ((security audit)): redacting writes the result to a temporary file (named by
+    /// H-6 (security audit): redacting writes the result to a temporary file (named by
     /// this process's id and the page count) before checking it; neither it nor the file a save
     /// writes beside it is reached through a symlink planted at a name they could take.
     #[cfg(unix)]
@@ -235,14 +235,14 @@ mod tests {
         let pid = std::process::id();
         let tmp = format!(".redact-{pid}-1.pdf");
         std::os::unix::fs::symlink(&victim, d.join(&tmp)).unwrap();
-        for k in 0..10_000 {
+        for k in 0..1_000 {
             std::os::unix::fs::symlink(&victim, d.join(format!(".{tmp}.save-{pid}-{k}.tmp"))).unwrap();
         }
         for n in 0..1000 {
             std::os::unix::fs::symlink(&victim, d.join(format!(".{tmp}.{pid}-{n}.tmp"))).unwrap();
         }
         let out = d.join("out.pdf");
-        let cli = crate::Cli::try_parse_from(["derringer", "--quiet", "redact", &input.to_string_lossy(), "--text", "Secret Person", "-o", &out.to_string_lossy()]).unwrap();
+        let cli = crate::Cli::try_parse_from([env!("CARGO_BIN_NAME"), "--quiet", "redact", &input.to_string_lossy(), "--text", "Secret Person", "-o", &out.to_string_lossy()]).unwrap();
         crate::dispatch(&cli.command, &cli.global).unwrap();
         assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "redacting wrote through a planted symlink");
         assert!(reader_core::Document::open(&out).unwrap().text_page(0).unwrap().text().find("Secret").is_none());

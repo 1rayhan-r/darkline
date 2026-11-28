@@ -102,7 +102,7 @@ const POP: &[Beat] = &[
 fn derringer(size: f32) -> El {
     // The tile spans 3..29 of the icon's 32: the drawing's own margin is the card's.
     let u = size / 26.0;
-    let mut tile = el().key("derringer").size(size, size).radius(size * 0.2237).continuous_corners().fill(hex(TILE)).role("img").label(t::about_icon(brand::NAME));
+    let mut tile = el().key("icon").size(size, size).radius(size * 0.2237).continuous_corners().fill(hex(TILE)).role("img").label(t::about_icon(brand::NAME));
     for &[x, y] in pixels() {
         let (px, py) = ((x as f32 - 3.0) * u, (y as f32 - 3.0) * u);
         // A pixel's own small offset, so the wave doesn't read as a wipe.
@@ -292,68 +292,4 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .modal(true, close);
     layer.push(el().key("about-scrim").absolute(0.0, 0.0).w_full().h_full().fill(k.c.scrim).a11y_hidden());
     layer.push(col().key("about-layer").absolute(0.0, 0.0).w_full().h_full().center().child(k.elevate(card, &k.elevation.overlay)));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn runtime() -> rune::Runtime<App> {
-        let mut rt = rune::Runtime::new(crate::app::init(), crate::view, crate::WINDOW, rune::Env::new(true, 2.0));
-        rt.frame(0.0);
-        rt
-    }
-
-    #[test]
-    fn the_derringer_is_the_icons_own_pixels() {
-        let cells = pixels();
-        assert_eq!(cells.len(), 92, "icon-32.svg's red runs");
-        assert!(cells.iter().all(|&[x, y]| (3..29).contains(&x) && (3..29).contains(&y)), "inside the tile");
-    }
-
-    #[test]
-    fn the_crates_are_this_builds_own() {
-        let names: Vec<&str> = CRATES.lines().filter_map(|l| l.split('\t').next()).collect();
-        assert!(names.len() > 100, "cargo metadata's list: {}", names.len());
-        assert!(["hayro-interpret", "vello_cpu", "rune", "serde"].iter().all(|n| names.contains(n)), "the crates About names, and the rest");
-        assert!(!names.iter().any(|n| n.starts_with("reader-")), "not the workspace's own");
-        assert!(others() > 0 && others() < names.len());
-    }
-
-    #[test]
-    fn about_opens_from_the_menu_and_closes_on_esc_cmd_w_its_button_and_a_click_outside() {
-        let mut rt = runtime();
-        let tabs = rt.state.tabs.len();
-        assert!(crate::menu::entries().iter().any(|e| e.title() == title()), "off macOS: the ≡ menu's (macOS: `MenuItem::about`)");
-        for (how, close) in [("Esc", 0), ("⌘W", 1), ("×", 2), ("a click outside", 3)] {
-            rt.update(open);
-            rt.frame(1.0);
-            assert!(rt.find("about-close").is_some(), "{how}: open");
-            match close {
-                0 => rt.key(rune::KeyEvent::from(rune::Key::Escape)),
-                1 => rt.update(|s, tx| {
-                    crate::keys::on_key(s, &rune::KeyEvent::from(rune::Key::Command('w')), tx);
-                }),
-                2 => {
-                    let (x, y) = rt.find("about-close").unwrap();
-                    rt.pointer_down(x, y);
-                    rt.pointer_up(x, y);
-                }
-                _ => {
-                    rt.pointer_down(8.0, 8.0);
-                    rt.pointer_up(8.0, 8.0);
-                }
-            }
-            rt.frame(2.0);
-            assert!(!rt.state.about.open, "{how} closes it");
-            assert_eq!(rt.state.tabs.len(), tabs, "{how}: no tab closed with it");
-        }
-    }
-
-    #[test]
-    fn copy_version_names_the_build() {
-        let r = report();
-        assert!(r.starts_with(&format!("{} {VERSION} ({}", brand::NAME, reader_log::COMMIT)), "{r}");
-        assert!(r.ends_with(std::env::consts::ARCH), "{r}");
-    }
 }

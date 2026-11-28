@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 description = "PDF structure and editing: inspect fonts, images, annotations, forms, attachments and layers; split, merge, rearrange, crop, compress, encrypt and stamp."
 
+[lib]
+# No doctests: rustdoc costs a second a crate in cargo test.
+doctest = false
+
 [dependencies]
 reader-core = { path = "../core" }
 # Inspection reads through the same lazy parser and interpreter as reader-core (versions match
@@ -40,8 +44,3 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 # Saves replace files with ReplaceFileW and MoveFileExW (pdf/durable.rs); the version Rune uses.
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
-
-[dev-dependencies]
-# PDFium as a test oracle only (tests/page_images.rs, tests/outline.rs reading written outlines,
-# and tests/crop.rs; opt-in via READER_PDFIUM_LIB); never linked into the product.
-pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe"] }

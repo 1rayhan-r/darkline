@@ -390,9 +390,8 @@ pub(crate) mod tests {
         EncryptOptions { user_password: "u".into(), owner_password: "o".into(), method, print: true, print_high_quality: true, modify: true, copy: true, annotate: true, fill_forms: true, accessibility: true, assemble: true, encrypt_metadata: true }
     }
 
-    /// M-4 ((security audit)): with no random numbers there is no IV, and nothing is
+    /// M-4 (security audit): with no random numbers there is no IV, and nothing is
     /// encrypted with an all-zero one instead.
-    #[test]
     fn no_zero_iv_when_random_fails() {
         // AES-128's key comes from the passwords alone, so making the encryptor needs nothing random.
         let e = Encryptor::new(&options(Method::Aes128), &[1; 16]).unwrap();
@@ -403,7 +402,6 @@ pub(crate) mod tests {
     }
 
     /// M-4: an encrypted save with no random numbers fails, rather than writing a zero IV or ID.
-    #[test]
     fn an_encrypted_save_fails_when_random_fails() {
         let objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>", "<< /Length 13 >>\nstream\n(secret text)\nendstream"];
         let mut pdf = b"%PDF-1.7\n".to_vec();
@@ -424,5 +422,18 @@ pub(crate) mod tests {
         let r = doc.to_bytes(&o);
         FAIL_RANDOM.with(|f| f.set(false));
         assert!(r.is_err(), "saved encrypted without random numbers");
+    }
+
+    /// M-4 (security audit): nothing is encrypted with a zero IV, and an encrypted save fails, when there are no random numbers.
+    #[test]
+    fn no_zero_iv_or_id_when_random_fails() {
+        let cases: &[(&str, fn())] = &[
+            ("no_zero_iv_when_random_fails", no_zero_iv_when_random_fails),
+            ("an_encrypted_save_fails_when_random_fails", an_encrypted_save_fails_when_random_fails),
+        ];
+        for (name, case) in cases {
+            eprintln!("case: {name}");
+            case();
+        }
     }
 }

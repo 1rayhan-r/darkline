@@ -6,8 +6,7 @@ use std::time::Duration;
 
 /// A way of reaching scanners (eSCL over the network, SANE, ImageCaptureCore, WIA).
 pub trait Backend: Send + Sync {
-    /// The backend's name, the first part of its devices' ids: `escl`, `sane`, `ica`, `wia`,
-    /// `fake`.
+    /// The backend's name, the first part of its devices' ids: `escl`, `sane`, `ica`, `wia`.
     fn name(&self) -> &'static str;
 
     /// Report the scanners found, one call of `found` each (from any thread of the backend's),

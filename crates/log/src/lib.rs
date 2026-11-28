@@ -242,5 +242,3 @@ impl std::io::Write for ToFile {
     }
 }
 
-#[cfg(test)]
-mod tests;

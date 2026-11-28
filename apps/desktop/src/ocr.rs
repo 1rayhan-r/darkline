@@ -167,11 +167,10 @@ fn shared_engine(engine: &Mutex<Option<Result<OcrEngine, String>>>) -> Result<Oc
 impl Ocr {
     /// Prepare Vision in the background so the first scan doesn't wait for it (macOS only).
     /// Called on every update once the first frame is up; acts once per launch. About 30 s
-    /// later (`READER_OCR_WARMUP_DELAY`, seconds, for checks), on a utility-QoS thread, it
+    /// later, on a utility-QoS thread, it
     /// recognises a tiny built-in page, but only when this binary and OS haven't prepared
     /// Vision yet (`vision_marker`), no page has been sent to the recogniser this launch (that
-    /// prepares it anyway), and Low Power Mode is off. Not in headless, scripted or printing
-    /// runs. The marker is written after a recognition that read the page: quitting halfway
+    /// prepares it anyway), and Low Power Mode is off. Not in headless or scripted runs. The marker is written after a recognition that read the page: quitting halfway
     /// leaves none, and the next launch tries again. It doesn't touch the pill: a scan opened
     /// meanwhile shows "Preparing…" from its own job.
     pub fn warm_up(&mut self, headless: bool) {
@@ -179,13 +178,12 @@ impl Ocr {
             return;
         }
         let scripted = std::env::args().any(|a| matches!(a.as_str(), "--script" | "--window-script" | "--snap"));
-        let printing = std::env::var_os(crate::brand::env_var("PRINT_TO")).is_some();
-        if !cfg!(target_os = "macos") || headless || scripted || printing {
+        if !cfg!(target_os = "macos") || headless || scripted {
             return;
         }
         let Some(dir) = self.dir.clone() else { return };
         let (engine, started) = (self.engine.clone(), self.job_started.clone());
-        let delay = std::env::var(crate::brand::env_var("OCR_WARMUP_DELAY")).ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
+        let delay = 30.0f32;
         let _ = std::thread::Builder::new().name("ocr-warmup".into()).spawn(move || {
             reader_core::memtag::set(reader_core::memtag::Tag::Ocr);
             warm_up(&dir, &engine, &started, delay)

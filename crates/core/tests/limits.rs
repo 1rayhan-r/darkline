@@ -148,45 +148,56 @@ fn open(bytes: Vec<u8>) -> Document {
 }
 
 // FUZZ-01: JPEG 2000 in 25 million tiles (4.5 GB when fuzzed).
-#[test]
 fn fuzz_01_jpx_in_25_million_tiles() {
     within(30, || exercise(regression("fuzz-01-jpx-oom.pdf")));
 }
 
 // FUZZ-04: JPEG 2000 in 4 million tiles (stopped after 121 s when fuzzed).
-#[test]
 fn fuzz_04_jpx_in_4_million_tiles() {
     within(30, || exercise(regression("fuzz-04-render-hang.pdf")));
 }
 
 // FUZZ-05: a glyph drawn from the glyph cache at an offset past `i32`.
-#[test]
 fn fuzz_05_glyph_offset_past_i32() {
     within(30, || exercise(regression("fuzz-05-glyph-cache-overflow.pdf")));
 }
 
 // FUZZ-06 (reader-ops' cross-reference reader) through the engine.
-#[test]
 fn fuzz_06_xref_past_the_end() {
     within(30, || exercise(regression("fuzz-06-ops-parse-oob.pdf")));
 }
 
 // FUZZ-07: a font's `/Differences` counted on from `i64::MAX`.
-#[test]
 fn fuzz_07_differences_past_i64() {
     within(30, || exercise(regression("fuzz-07-hayro-font-diff-overflow.pdf")));
 }
 
 // Fuzzed on this branch: a JBIG2 mask whose symbol dictionary's height classes, past the end of
 // its data, each ended before their first symbol (38 s a decode in release).
-#[test]
 fn fuzz_11_jbig2_height_classes_without_symbols() {
     within(30, || exercise(regression("fuzz-11-jbig2-empty-height-classes.pdf")));
 }
 
+// Tiny hostile files (tests/fixtures): a page tree listing itself, an image claiming huge
+// dimensions, a huge media box, an XObject drawing itself.
+fn cyclic_page_tree() {
+    within(30, || exercise(fixture("cyclic_page_tree.pdf")));
+}
+
+fn huge_image_dims() {
+    within(30, || exercise(fixture("huge_image_dims.pdf")));
+}
+
+fn huge_mediabox() {
+    within(30, || exercise(fixture("huge_mediabox.pdf")));
+}
+
+fn recursive_xobject() {
+    within(30, || exercise(fixture("recursive_xobject.pdf")));
+}
+
 // The review's 17 GB render: each side was checked against `u16`, not their product (30000 pt at
 // 2x: 14.4 GB). Tiles of the page are drawn as before.
-#[test]
 fn full_page_renders_are_capped() {
     let doc = open(pdf("[0 0 30000 30000]", b"0 0 1 rg 0 0 100 100 re f", None));
     let whole = doc.render(&RenderRequest::page(0, 2.0), &CancelToken::new());
@@ -203,7 +214,6 @@ const MASK: &str = "/Type /XObject /Subtype /Image /ImageMask true /BitsPerCompo
 
 // Our reduction keeps a byte and a `u32` per column of a row: 40 times the data of a mask one row
 // high (67 million columns here, 8 MB).
-#[test]
 fn mask_row_buffers() {
     let width = (1u32 << 26) + 64;
     let data = vec![0u8; width.div_ceil(8) as usize];
@@ -213,7 +223,6 @@ fn mask_row_buffers() {
 
 // Our reduction's rounding overflowed `u32` for cells of over 16843009 pixels: 8 x 2200000
 // pixels painted through (clear bits of a stencil) drawn as one.
-#[test]
 fn mask_reduced_to_one_pixel() {
     let doc = open(pdf("[0 0 100 100]", b"q 1 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width 8 /Height 2200000"), &vec![0; 2_200_000]))));
     assert!(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).is_ok());
@@ -268,7 +277,6 @@ fn a_page_that_panics_fails_alone() {
 }
 
 // FUZZ-09 in a cross-reference stream: opening the file divided by zero.
-#[test]
 fn opening_a_file_with_a_broken_xref_stream() {
     let mut objects = vec![
         b"<</Type /Catalog /Pages 2 0 R>>".to_vec(),
@@ -289,7 +297,6 @@ fn opening_a_file_with_a_broken_xref_stream() {
 }
 
 // The same in a page's content stream: its text divided by zero.
-#[test]
 fn text_of_a_page_with_a_broken_content_stream() {
     let content = zlib_stored(b"BT /F1 12 Tf (a) Tj ET");
     let doc = open(pdf_with("[0 0 100 100]", "/Filter /FlateDecode /DecodeParms <</Predictor 2 /Columns 0>>", &content, None));
@@ -310,7 +317,6 @@ fn mean(doc: &Document, x: u32, y: u32) -> u32 {
 
 // Nothing is left blank: a 2100 x 2100 JPEG 2000 drawn 1:1 is past the limit (17.6 MB of
 // samples), so its next resolution level down is drawn, scaled up; its square shows.
-#[test]
 fn a_jpx_past_the_limit_is_drawn_less_sharp() {
     let image = fixture("jpx-2100-square.j2k");
     let dict = "/Type /XObject /Subtype /Image /Width 2100 /Height 2100 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode";
@@ -322,7 +328,6 @@ fn a_jpx_past_the_limit_is_drawn_less_sharp() {
 }
 
 // The same for a fax image of 4200 x 4200 (17.6 MB as bytes) drawn 1:1.
-#[test]
 fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
     let image = fixture("g4-4200-square.bin");
     let dict = "/Type /XObject /Subtype /Image /Width 4200 /Height 4200 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 4200 /Rows 4200>>";
@@ -335,7 +340,6 @@ fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
 
 // A mask too wide for the reduction's row buffers (67 M columns, one row) is reduced another way,
 // not left out: drawn 100 x 1 pt, it paints its row.
-#[test]
 fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
     let width = (1u32 << 26) + 64;
     let data = vec![0u8; width.div_ceil(8) as usize];
@@ -347,7 +351,6 @@ fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
 
 // An A0 page at 600 dpi (19867 x 28084, 558 M pixels) is past what one render draws; printing
 // it at the largest scale that fits draws it, a little less sharp, instead of nothing.
-#[test]
 fn a_page_too_large_for_one_render_draws_at_the_scale_that_fits() {
     let doc = open(pdf("[0 0 2384 3370]", b"0 g 100 100 200 200 re f", None));
     let (size, asked) = (doc.page_size(0).unwrap(), 600.0 / 72.0);
@@ -356,4 +359,56 @@ fn a_page_too_large_for_one_render_draws_at_the_scale_that_fits() {
     let (w, h) = RenderRequest::full_pixels(size, scale);
     assert!(scale < asked && scale > asked * 0.65 && u64::from(w) * u64::from(h) <= 1 << 28, "{scale}: {w} x {h}");
     assert_eq!(RenderRequest::fitting_scale(size, 2.0), 2.0);
+}
+
+/// Fuzz finds and hostile files (fuzz/regressions, tests/fixtures, and broken streams built here): each opens, renders and gives its text, or fails with an error; never a panic, a runaway allocation or a hang.
+#[test]
+fn hostile_files_fail_cleanly() {
+    let cases: &[(&str, fn())] = &[
+        ("fuzz_01_jpx_in_25_million_tiles", fuzz_01_jpx_in_25_million_tiles),
+        ("fuzz_04_jpx_in_4_million_tiles", fuzz_04_jpx_in_4_million_tiles),
+        ("fuzz_05_glyph_offset_past_i32", fuzz_05_glyph_offset_past_i32),
+        ("fuzz_06_xref_past_the_end", fuzz_06_xref_past_the_end),
+        ("fuzz_07_differences_past_i64", fuzz_07_differences_past_i64),
+        ("fuzz_11_jbig2_height_classes_without_symbols", fuzz_11_jbig2_height_classes_without_symbols),
+        ("opening_a_file_with_a_broken_xref_stream", opening_a_file_with_a_broken_xref_stream),
+        ("text_of_a_page_with_a_broken_content_stream", text_of_a_page_with_a_broken_content_stream),
+        ("cyclic_page_tree", cyclic_page_tree),
+        ("huge_image_dims", huge_image_dims),
+        ("huge_mediabox", huge_mediabox),
+        ("recursive_xobject", recursive_xobject),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
+}
+
+/// H-3 (security review): a whole-page render is capped (2^28 pixels, sides to 65532); a page past it draws at the largest scale that fits.
+#[test]
+fn renders_are_capped() {
+    let cases: &[(&str, fn())] = &[
+        ("full_page_renders_are_capped", full_page_renders_are_capped),
+        ("a_page_too_large_for_one_render_draws_at_the_scale_that_fits", a_page_too_large_for_one_render_draws_at_the_scale_that_fits),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
+}
+
+/// H-1, M-7 (security review): images and masks past the decode limit are decoded within it (mask row buffers, a mask reduced to a pixel), and drawn less sharp rather than left out.
+#[test]
+fn decode_limits_hold_and_still_draw() {
+    let cases: &[(&str, fn())] = &[
+        ("mask_row_buffers", mask_row_buffers),
+        ("mask_reduced_to_one_pixel", mask_reduced_to_one_pixel),
+        ("a_mask_too_wide_for_the_row_buffers_is_drawn", a_mask_too_wide_for_the_row_buffers_is_drawn),
+        ("a_jpx_past_the_limit_is_drawn_less_sharp", a_jpx_past_the_limit_is_drawn_less_sharp),
+        ("a_fax_image_past_the_limit_is_drawn_less_sharp", a_fax_image_past_the_limit_is_drawn_less_sharp),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
 }

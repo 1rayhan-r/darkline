@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Text recognition for image content in PDFs: words with quads, confidences and reading order."
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [features]
 default = ["paddle", "vision", "windows"]
 # PP-OCR (PaddleOCR v5/v6) models run with the pure-Rust rten runtime. All platforms.

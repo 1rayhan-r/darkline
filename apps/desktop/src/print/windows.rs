@@ -14,12 +14,6 @@
 //! parented to the window, so the window keeps drawing. With the classic one the driver applies
 //! copies and collation (`PD_USEDEVMODECOPIESANDCOLLATE`), two-sided, the tray and colour from the
 //! dialog's DEVMODE; we apply the pages and the layout.
-//!
-//! `READER_PRINT_TO=path.pdf` prints without the dialog to "Microsoft Print to PDF" into that file,
-//! and `READER_PRINT_TO=printer:NAME` to that printer, for checking the output without paper;
-//! `READER_PRINT_RANGE=FIRST-LAST` (1-based) prints those pages, as the dialog's Pages would, and
-//! `READER_PRINT_OPTIONS=grey` in black and white. `READER_PRINT_OPTIONS=classic` takes the
-//! classic dialog and GDI instead.
 
 mod modern;
 
@@ -31,7 +25,7 @@ use rune::raw_window_handle::RawWindowHandle;
 use std::sync::Mutex;
 use windows_sys::Win32::Foundation::{GetLastError, HGLOBAL, HWND};
 use windows_sys::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDCW, DIB_RGB_COLORS, DM_COLOR, DMCOLOR_MONOCHROME, DEVMODEW, DeleteDC, GetDeviceCaps, HALFTONE, HDC,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DM_COLOR, DMCOLOR_MONOCHROME, DEVMODEW, DeleteDC, GetDeviceCaps, HALFTONE, HDC,
     HORZRES, LOGPIXELSX, LOGPIXELSY, PHYSICALHEIGHT, PHYSICALOFFSETX, PHYSICALOFFSETY, PHYSICALWIDTH, RGBQUAD, SRCCOPY, SetBrushOrgEx, SetStretchBltMode,
     StretchDIBits, VERTRES,
 };
@@ -82,76 +76,31 @@ struct Target {
     dc: HDC,
     pages: Vec<usize>,
     grey: bool,
-    /// A file the driver writes to instead of asking (Microsoft Print to PDF's own dialog).
-    output: Option<Vec<u16>>,
 }
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-/// Whether `READER_PRINT_OPTIONS` lists `option`.
-fn option(option: &str) -> bool {
-    std::env::var(crate::brand::env_var("PRINT_OPTIONS")).is_ok_and(|o| o.split(',').any(|o| o.trim() == option))
-}
-
 fn run(mut job: Job, owner: isize) -> Result<(), String> {
-    let to = std::env::var(crate::brand::env_var("PRINT_TO")).ok();
-    let classic = option("classic");
-    if to.is_none() && !classic {
-        match modern::show(job, owner) {
-            modern::Shown::Done(r) => return r,
-            modern::Shown::Unavailable(j, why) => {
-                super::trace(&format!("print: no Windows 11 dialog ({why}), the classic one"));
-                job = *j;
-            }
+    match modern::show(job, owner) {
+        modern::Shown::Done(r) => return r,
+        modern::Shown::Unavailable(j, why) => {
+            super::trace(&format!("print: no Windows 11 dialog ({why}), the classic one"));
+            job = *j;
         }
     }
-    let Some(target) = (match &to {
-        Some(to) => unattended(&job, to)?,
-        None => dialog(&job, owner)?,
-    }) else {
+    let Some(target) = dialog(&job, owner)? else {
         super::trace("print dialog cancelled");
         return Ok(());
     };
-    let r = match to.as_deref() {
-        Some(to) if !classic => {
-            let (sheet, dpi) = paper(target.dc);
-            let printer = to.strip_prefix("printer:");
-            modern::unattended(&job, printer.unwrap_or("Microsoft Print to PDF"), printer.is_none().then_some(to), sheet, dpi, target.pages.clone(), target.grey)
-        }
-        _ => draw(&job, &target),
-    };
-    // SAFETY: the device context the dialog or CreateDC made, not used after this.
+    let r = draw(&job, &target);
+    // SAFETY: the device context the dialog made, not used after this.
     #[allow(unsafe_code)]
     unsafe {
         DeleteDC(target.dc)
     };
     r
-}
-
-/// `READER_PRINT_TO`: no dialog.
-#[allow(unsafe_code)]
-fn unattended(job: &Job, to: &str) -> Result<Option<Target>, String> {
-    let (printer, output) = match to.strip_prefix("printer:") {
-        Some(name) => (name.to_string(), None),
-        None => ("Microsoft Print to PDF".to_string(), Some(wide(to))),
-    };
-    let name = wide(&printer);
-    // SAFETY: a NUL-terminated printer name; the driver's default settings.
-    let dc = unsafe { CreateDCW(std::ptr::null(), name.as_ptr(), std::ptr::null(), std::ptr::null()) };
-    if dc.is_null() {
-        return Err(format!("no printer {printer}"));
-    }
-    let n = job.doc.page_count();
-    let pages = std::env::var(crate::brand::env_var("PRINT_RANGE"))
-        .ok()
-        .and_then(|r| {
-            let (a, b) = r.split_once('-')?;
-            Some((a.trim().parse::<usize>().ok()?.max(1) - 1)..b.trim().parse::<usize>().ok()?.min(n))
-        })
-        .map_or_else(|| (0..n).collect(), |r| r.collect());
-    Ok(Some(Target { dc, pages, grey: option("grey"), output }))
 }
 
 /// The print dialog over the window: `None` when it's cancelled.
@@ -196,7 +145,7 @@ fn dialog(job: &Job, owner: isize) -> Result<Option<Target>, String> {
     } else {
         (0..n).collect()
     };
-    Ok(Some(Target { dc: pd.hDC, pages, grey: monochrome(pd.hDevMode), output: None }))
+    Ok(Some(Target { dc: pd.hDC, pages, grey: monochrome(pd.hDevMode) }))
 }
 
 /// Whether the dialog's settings say black and white.
@@ -257,7 +206,7 @@ fn draw(job: &Job, target: &Target) -> Result<(), String> {
         let doc_info = DOCINFOW {
             cbSize: size_of::<DOCINFOW>() as i32,
             lpszDocName: title.as_ptr(),
-            lpszOutput: target.output.as_ref().map_or(std::ptr::null(), |o| o.as_ptr()),
+            lpszOutput: std::ptr::null(),
             lpszDatatype: std::ptr::null(),
             fwType: 0,
         };

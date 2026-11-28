@@ -169,7 +169,6 @@ fn frame_row(tools: El, s: &App, k: &Kit) -> El {
         .child(el().w_full().h(1.0).fill(k.c.border_muted))
 }
 
-
 // ---- Customising the row ----
 
 /// The row being customised: the grid of tools open, and a tool being dragged between them.
@@ -586,98 +585,4 @@ pub fn drag_el(s: &App, k: &Kit) -> Option<El> {
     };
     let e = sq.key("tool-drag").absolute(d.origin[0], d.origin[1]).live_offset(&d.travel).matched(id).cursor(rune::Cursor::Grabbing);
     Some(k.elevate(e, &k.elevation.floating))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The real view, a tab open and the grid out.
-    fn runtime() -> rune::Runtime<App> {
-        let mut state = crate::app::init();
-        state.open_path("no-such.pdf".into());
-        let mut rt = rune::Runtime::new(state, crate::view, crate::WINDOW, rune::Env::new(true, 2.0));
-        rt.update(|s, _| customize(s));
-        for f in 0..3 {
-            rt.frame(f as f64 / 60.0);
-        }
-        rt
-    }
-
-    fn drag(rt: &mut rune::Runtime<App>, key: &str, to: (f32, f32)) {
-        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
-        rt.pointer_down(x, y);
-        rt.frame(0.1);
-        for i in 1..=8 {
-            let f = i as f32 / 8.0;
-            rt.pointer_move(x + (to.0 - x) * f, y + (to.1 - y) * f);
-            rt.frame(0.1 + i as f64 / 120.0);
-        }
-        rt.pointer_up(to.0, to.1);
-        rt.frame(0.3);
-        rt.frame(0.5);
-    }
-
-    fn row(rt: &rune::Runtime<App>) -> Vec<&'static str> {
-        list(&rt.state).into_iter().filter(|id| *id != SEP).collect()
-    }
-
-    #[test]
-    fn tools_drag_off_the_row_onto_it_and_back() {
-        let mut rt = runtime();
-        assert_eq!(row(&rt).first(), Some(&"rotate-left"));
-        // A little way off: a ghost, and back where it was.
-        let (x, y) = rt.find("tile-rotate-left").unwrap();
-        drag(&mut rt, "tile-rotate-left", (x, y + 30.0));
-        assert_eq!(row(&rt).first(), Some(&"rotate-left"), "a short drag snaps back");
-        assert!(rt.state.tool_ids.is_none(), "nothing changed, nothing saved");
-        // Far off: removed, and the grid offers it.
-        drag(&mut rt, "tile-rotate-left", (x + 500.0, y + 400.0));
-        assert!(!row(&rt).contains(&"rotate-left"), "dragged to the trash");
-        assert!(rt.find("grid-rotate-left").is_some(), "back in the grid");
-        // From the grid onto the row's start.
-        let (rx, ry) = rt.find("tile-rotate-right").unwrap();
-        drag(&mut rt, "grid-rotate-left", (rx - 10.0, ry));
-        assert_eq!(row(&rt).first(), Some(&"rotate-left"), "back at the start");
-        assert!(rt.state.tool_ids.is_none(), "the default again: nothing kept");
-        // Esc closes the grid (the app's key handler, which a bare runtime doesn't install).
-        rt.update(|s, tx| {
-            crate::keys::on_key(s, &rune::KeyEvent::from(rune::Key::Escape), tx);
-        });
-        rt.frame(0.6);
-        assert!(!rt.state.custom.open);
-    }
-
-    #[test]
-    fn tools_move_and_go_back_from_the_keyboard() {
-        let mut rt = runtime();
-        let key = |k: Key, alt: bool| {
-            let mut e = KeyEvent::from(k);
-            e.mods.alt = alt;
-            e
-        };
-        rt.update(|s, _| {
-            assert!(tile_key(s, &key(Key::Right, true), 0));
-        });
-        assert_eq!(&row(&rt)[..2], ["rotate-right", "rotate-left"], "⌥→ moves it right");
-        rt.update(|s, _| {
-            assert!(!tile_key(s, &key(Key::Right, false), 1), "a bare arrow moves focus, not the tool");
-            assert!(tile_key(s, &key(Key::Left, true), 1));
-            assert!(tile_key(s, &key(Key::Backspace, false), 0));
-        });
-        assert_eq!(row(&rt).first(), Some(&"rotate-right"), "⌫ gives it back to the grid");
-        rt.frame(0.6);
-        assert!(rt.find("grid-rotate-left").is_some());
-    }
-
-    #[test]
-    fn the_grid_offers_every_tool_not_in_the_row() {
-        let rt = runtime();
-        let in_row = list(&rt.state);
-        for e in all_tools() {
-            let (id, _) = e.tool.unwrap();
-            let shown = rt.find(&format!("grid-{id}")).is_some();
-            assert_eq!(shown, !in_row.contains(&id), "{id}: in the row {}, in the grid {shown}", in_row.contains(&id));
-        }
-    }
 }

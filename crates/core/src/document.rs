@@ -113,7 +113,7 @@ impl Default for OcrParams {
 }
 
 /// Files up to this size are read into memory when opened; bigger ones are memory-mapped
-/// ((security audit) L-5: a mapped file truncated underneath faults, a crash). 4 MiB reads
+/// (security audit L-5: a mapped file truncated underneath faults, a crash). 4 MiB reads
 /// in about a millisecond and covers most documents.
 pub const MAP_ABOVE: u64 = 4 << 20;
 

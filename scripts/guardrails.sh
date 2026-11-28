@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Cheap checks to run before pushing (seconds; no build): the core crates stay UI-free, the
+# product's name lives in brand.rs, every UI string goes through en.ftl and the locales know only
+# its messages and placeables, one Rune pin, no build output or benchmarks tracked. Exits non-zero
+# on any failure. Clippy, cargo test and the iOS/Android check run separately.
+#   scripts/guardrails.sh
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+fails=0
+fail() { printf 'FAIL  %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
+
+# 1. Core stays UI-free: no Rune, winit or wgpu under the crates the apps build on.
+for p in reader-core reader-ops reader-scan reader-ocr; do
+  ui=$(cargo tree -q -p "$p" -e normal,build --prefix none --target all 2>/dev/null | grep -E '^(rune|rune-[a-z-]+|winit|wgpu|wgpu-[a-z-]+) ' | sort -u)
+  [ -z "$ui" ] || fail "$p depends on UI crates" "$ui"
+done
+
+# 2. The product's name and bundle id are spelled in apps/desktop/src/brand.rs only (and the CLI's
+# binary name in apps/cli/Cargo.toml): no string literal in Rust, no message in a locale.
+name=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs)
+id=$(sed -n 's/^pub const BUNDLE_ID: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs)
+if [ -z "$name" ] || [ -z "$id" ]; then
+  fail "brand.rs: NAME or BUNDLE_ID not found"
+else
+  id_re=$(printf '%s' "$id" | sed 's/\./\\./g')
+  hits=$(git grep -n -i -E "\"[^\"]*($name|$id_re)[^\"]*\"" -- '*.rs' ':!apps/desktop/src/brand.rs' | grep -v -E '^[^:]+:[0-9]+:\s*//')
+  hits+=$(git grep -n -i -E "$name|$id_re" -- 'crates/i18n/locales/*.ftl' | grep -v -E '^[^:]+:[0-9]+:\s*#')
+  [ -z "$hits" ] || fail "the name or bundle id outside brand.rs" "$hits"
+fi
+
+# 3. i18n: every message a locale defines is in en.ftl and uses only the placeables its English
+# has (a message used in code but missing from en.ftl already fails the build); no English
+# written into the interface (a string passed straight to what shows words).
+i18n=$(perl -CSD -e '
+  sub load { my ($f) = @_; my (%m, $k); open my $h, "<", $f or die "$f: $!";
+    while (<$h>) { next if /^\s*#/; if (/^([a-z][a-z0-9-]*)\s*=/) { $k = $1; $m{$k} = {} }
+      elsif (/^\S/) { undef $k } if (defined $k) { $m{$k}{$1} = 1 while /\$([A-Za-z_][A-Za-z0-9_-]*)/g } }
+    return \%m }
+  my $en = load("crates/i18n/locales/en.ftl");
+  for my $f (sort glob "crates/i18n/locales/*.ftl") { next if $f =~ /\/en\.ftl$/; my $m = load($f);
+    for my $k (sort keys %$m) {
+      if (!exists $en->{$k}) { print "$f: $k is not in en.ftl\n"; next }
+      for my $v (sort keys %{$m->{$k}}) { print "$f: $k uses \$$v, which its English does not\n" unless $en->{$k}{$v} } } }')
+[ -z "$i18n" ] || fail "locales" "$i18n"
+english=$(git ls-files 'apps/desktop/src/*.rs' | xargs perl -CSD -ne '
+  BEGIN { @sinks = (".help(", ".label(", ".description(", ".placeholder(", "text(", "Button::new(", "IconButton::new(", "Dialog::new(", "PopupItem::new(",
+    "SegmentedControl::new(&[", "Popover::new(", "error = Some(", "set_error(s, ", "notes.push(", ".submenu(", "Failure::new(", "notice(");
+    %id_first = map { $_ => 1 } ("Dialog::new(", "PopupItem::new(", "Popover::new(") }
+  $in_test = 1 if /^\s*#\[cfg\(test\)\]/; if ($in_test) { $in_test = 0, close ARGV if eof; next }
+  if (/^\s*\/\//) { close ARGV if eof; next }
+  for my $s (@sinks) { my $from = 0;
+    while ((my $at = index($_, $s, $from)) >= 0) { $from = $at + length $s;
+      next if $s =~ /^[A-Za-z]/ && $at > 0 && substr($_, $at - 1, 1) =~ /\w/;
+      my $rest = substr($_, $from);
+      next if $s eq "text(" && $rest !~ /^\s*("|format!\(|if )/;
+      my ($depth, $n, $i) = (1, 0, 0);
+      while ($i < length $rest) { my $c = substr($rest, $i, 1);
+        if ($c eq "(") { $depth++ } elsif ($c eq ")") { last if --$depth == 0 }
+        elsif ($c eq "\"") { my $start = $i; my $lit = ""; $i++;
+          while ($i < length $rest) { my $d = substr($rest, $i, 1);
+            if ($d eq "\\") { $lit .= substr($rest, ++$i, 1) } elsif ($d eq "\"") { last } else { $lit .= $d } $i++ }
+          my $before = substr($rest, 0, $start); $before =~ s/\s+$//;
+          my $not_words = $before =~ /(=|keycap\(|label\()$/;
+          print "$ARGV:$.: \"$lit\"\n" if !($n == 0 && $id_first{$s}) && !$not_words && $lit =~ /\p{L}/ && $lit ne "Esc" && $lit !~ /^\{/;
+          $n++ }
+        $i++ } } }
+  close ARGV if eof;')
+[ -z "$english" ] || fail "English written into the interface: add it to crates/i18n/locales/en.ftl and use reader_i18n::t" "$english"
+
+# 4. One Rune: every anomalyco/rune dependency names the same rev.
+revs=$(git grep -h -o -E 'anomalyco/rune"?, rev = "[0-9a-f]+' -- '*Cargo.toml' | sed 's/.*rev = "//' | sort -u)
+[ "$(printf '%s\n' "$revs" | grep -c .)" -le 1 ] || fail "more than one Rune rev" "$revs"
+
+# 5. No build output, and no benchmarks, tracked.
+built=$(git ls-files | grep -E '(^|/)(target|dist)/|\.(o|a|rlib|dylib|so|dll|exe|pdb)$')
+[ -z "$built" ] || fail "build output tracked" "$built"
+bench=$(git ls-files | grep -i -E '(^|/)bench(es)?/|(^|/)scripts/[^/]*bench')
+[ -z "$bench" ] || fail "benchmarks tracked" "$bench"
+
+[ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }

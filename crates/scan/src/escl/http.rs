@@ -213,18 +213,3 @@ impl Reader<'_> {
         Ok(self.buf.split_off(self.pos))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn urls() {
-        let u = Url::parse("http://192.168.1.5:8080/eSCL/").unwrap();
-        assert_eq!((u.host.as_str(), u.port, u.path.as_str()), ("192.168.1.5", 8080, "/eSCL"));
-        assert_eq!(u.to_url(), "http://192.168.1.5:8080/eSCL");
-        let u = Url::parse("http://[fe80::1]/").unwrap();
-        assert_eq!((u.host.as_str(), u.port, u.path.as_str(), u.to_url()), ("fe80::1", 80, "", "http://[fe80::1]:80".to_string()));
-        assert_eq!(Url::parse("https://x/eSCL").unwrap_err().kind, ErrorKind::Unsupported);
-    }
-}

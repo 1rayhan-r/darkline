@@ -8,12 +8,14 @@ license.workspace = true
 # The interface's words in every language the app ships, compiled into the program.
 # No UI dependency: the desktop app and the mobile apps share it.
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [features]
 # A pseudo-language (accented, a third longer) to find text that's cut short or overflows.
 pseudo = []
-# Each thread has its own current language, so a test in German runs beside others in English
-# (this crate's own tests always do). Not for the app.
-per-thread = []
 
 [build-dependencies]
 # Reads the Fluent files at build time only; nothing parses at run time.

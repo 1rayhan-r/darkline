@@ -148,7 +148,6 @@ fn page_dict(bytes: &[u8], password: Option<&str>) -> (Source, reader_ops::pdf::
 
 // ---- 1. Page thumbnails ----
 
-#[test]
 fn a_redacted_pages_thumbnail_goes() {
     // A 2 x 2 thumbnail: the miniature of the page as it was.
     let bytes = page_doc("", "/Thumb 6 0 R", "", TEXT.as_bytes(), vec![stream("/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8", &[0, 255, 255, 0])], "");
@@ -195,7 +194,6 @@ fn smask_of(bytes: &[u8]) -> Option<Vec<u8>> {
     src.decoded(sm.num, sm.gn)
 }
 
-#[test]
 fn an_images_soft_mask_is_painted_too() {
     let bytes = masked_doc();
     // The left half of the page: the image's left four columns.
@@ -221,7 +219,6 @@ fn vector_doc() -> Vec<u8> {
     page_doc("", "", "", content, vec![], "")
 }
 
-#[test]
 fn vector_graphics_under_an_area_are_removed() {
     let bytes = vector_doc();
     assert_eq!(pixel(&bytes, None, 50, 40), [0, 0, 0], "the square is drawn");
@@ -237,7 +234,6 @@ fn vector_graphics_under_an_area_are_removed() {
 
 /// Drawn through a transform, with a hole (even-odd), and a clipping path: the area's part goes,
 /// the rest looks as it did, the hole still a hole.
-#[test]
 fn transformed_paths_with_holes_and_clips_keep_their_outside() {
     // A ring, PDF x 40..120, y 40..120 (page y 80..160), the hole x 60..100; and a square clipped
     // to PDF (130..190, 20..80): page (130..190, 120..180).
@@ -275,7 +271,6 @@ fn form_doc() -> Vec<u8> {
     )
 }
 
-#[test]
 fn form_values_and_xfa_holding_the_text_are_cleared() {
     let bytes = form_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
@@ -307,7 +302,6 @@ fn tagged_doc() -> Vec<u8> {
     )
 }
 
-#[test]
 fn structure_and_marked_content_text_is_stripped() {
     let bytes = tagged_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
@@ -327,7 +321,6 @@ fn outlined_doc() -> Vec<u8> {
     )
 }
 
-#[test]
 fn outline_titles_holding_the_text_are_cleaned_when_asked() {
     let bytes = outlined_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
@@ -350,7 +343,6 @@ fn metadata_doc() -> Vec<u8> {
     )
 }
 
-#[test]
 fn metadata_holding_the_text_is_cleaned_when_asked() {
     let bytes = metadata_doc();
     let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
@@ -359,7 +351,6 @@ fn metadata_holding_the_text_is_cleaned_when_asked() {
 
 /// Not asked to remove them, a redaction leaves bookmarks and metadata as they are and says which
 /// hold the text, for the caller to warn about.
-#[test]
 fn hidden_text_is_listed_when_not_removed() {
     // A bookmark and the metadata, both holding it.
     let objs = page_doc(
@@ -400,7 +391,6 @@ fn content_of(bytes: &[u8]) -> Vec<u8> {
     parts.iter().filter_map(|p| if let Obj::Ref(r) = p { src.decoded(r.num, r.gn) } else { None }).flatten().collect()
 }
 
-#[test]
 fn the_removed_words_width_isnt_kept_exactly() {
     // Two words the same length but not the same width (T is 611/1000 em in Helvetica, X 667):
     // once redacted, the files must not tell them apart.
@@ -442,7 +432,6 @@ fn encrypted(bytes: &[u8]) -> Vec<u8> {
     d.to_bytes(&o).unwrap()
 }
 
-#[test]
 fn an_encrypted_documents_images_are_redacted() {
     let bytes = encrypted(&image_doc());
     let a = Ask { password: Some("pw"), ..Ask::new(vec![(0, vec![[0.0, 0.0, 100.0, 200.0]])]) };
@@ -453,7 +442,6 @@ fn an_encrypted_documents_images_are_redacted() {
 
 /// Saved through `crypt::kept` (as the CLI's redact and the app save), an encrypted document stays
 /// encrypted: the same user password opens it, and nothing opens it without one.
-#[test]
 fn a_redacted_encrypted_document_stays_encrypted() {
     let bytes = encrypted(&image_doc());
     let mut d = edit::open(Arc::new(Bytes::Owned(bytes)), Some("pw"), None).unwrap();
@@ -471,7 +459,6 @@ fn a_redacted_encrypted_document_stays_encrypted() {
 /// `EditDoc` is what the app saves through: nothing here decides about encryption by itself.
 #[allow(dead_code)]
 fn _uses(_: &EditDoc) {}
-
 
 // ---- Audit item 7: what the first fixes didn't reach ----
 
@@ -494,7 +481,6 @@ const OVER_SECRET: [f64; 4] = [15.0, 25.0, 110.0, 60.0];
 
 /// A form XObject drawing the text: the redaction draws a copy without it, but the original stays
 /// in the page's resources, and so in the file.
-#[test]
 fn a_redacted_forms_original_goes() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /XObject << /Fm0 6 0 R >>",
@@ -507,7 +493,6 @@ fn a_redacted_forms_original_goes() {
 
 /// A form in resources two pages inherit from their parent: redacted on page 1, it stays for page 2
 /// when page 2 draws it, and leaves the file when it doesn't.
-#[test]
 fn a_shared_forms_original_stays_only_for_another_page_that_draws_it() {
     let two = |second: &[u8]| {
         build(
@@ -536,7 +521,6 @@ fn a_shared_forms_original_stays_only_for_another_page_that_draws_it() {
 
 /// A Type 3 glyph is a little content stream: one drawn far from its advance width (a square
 /// glyph 10 pt wide in the text, 100 pt drawn) reaches into an area its centre isn't in.
-#[test]
 fn a_type3_glyph_reaching_into_an_area_is_cut() {
     let bytes = page_res(
         "/Font << /F1 5 0 R /T3 6 0 R >>",
@@ -555,7 +539,6 @@ fn a_type3_glyph_reaching_into_an_area_is_cut() {
 
 /// A tiling pattern's cell holds the text; a fill across the area paints it: the cell's stream
 /// stays in the file.
-#[test]
 fn a_tiling_patterns_cell_under_an_area_goes() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Pattern << /P1 6 0 R >>",
@@ -572,7 +555,6 @@ fn a_tiling_patterns_cell_under_an_area_goes() {
 }
 
 /// The same pattern, painting only the fill across the area: it goes from the file.
-#[test]
 fn a_tiling_pattern_painting_only_under_an_area_goes() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Pattern << /P1 6 0 R >>",
@@ -590,7 +572,6 @@ fn a_tiling_pattern_painting_only_under_an_area_goes() {
 
 /// A soft mask's group (an ExtGState's /SMask /G) holds the text: the fill it masks shows the
 /// text's shape, and the group's stream keeps the text itself.
-#[test]
 fn a_soft_mask_groups_text_under_an_area_goes() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /ExtGState << /GS1 6 0 R >>",
@@ -605,7 +586,6 @@ fn a_soft_mask_groups_text_under_an_area_goes() {
 }
 
 /// Forms nested 14 deep (the redactor reads 12): the innermost one's square under the area stays.
-#[test]
 fn forms_nested_deeper_than_twelve_are_cut() {
     let mut more = Vec::new();
     for k in 0..14 {
@@ -623,7 +603,6 @@ fn forms_nested_deeper_than_twelve_are_cut() {
 
 /// An axial shading clipped to a rectangle across the area: the clipping path is cut like any
 /// path, so the shading isn't painted there. (Doesn't leak on main: kept as a guard.)
-#[test]
 fn an_axial_shading_clipped_across_an_area_isnt_painted_there() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Shading << /Sh0 6 0 R >>",
@@ -638,7 +617,6 @@ fn an_axial_shading_clipped_across_an_area_isnt_painted_there() {
 
 /// An axial shading painted with `sh` and no clipping path of its own: it covers the page, the
 /// area included.
-#[test]
 fn an_unclipped_shading_under_an_area_is_cut() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Shading << /Sh0 6 0 R >>",
@@ -652,7 +630,6 @@ fn an_unclipped_shading_under_an_area_is_cut() {
 }
 
 /// A mesh shading (free-form triangles: data, a picture of anything) under the area.
-#[test]
 fn a_mesh_shading_under_an_area_is_cut() {
     // One black triangle, PDF (30,30) (170,30) (100,90).
     let tri = [0u8, 30, 30, 0, 0, 170, 30, 0, 0, 100, 90, 0];
@@ -669,7 +646,6 @@ fn a_mesh_shading_under_an_area_is_cut() {
 
 /// On a page turned 90 degrees, the picture standing for what couldn't be cut lands where it was
 /// drawn from: outside the area the page looks as it did.
-#[test]
 fn a_picture_lands_where_it_was_drawn_from_on_a_turned_page() {
     let tri = [0u8, 30, 30, 0, 0, 170, 30, 0, 0, 100, 90, 0];
     let bytes = build(
@@ -713,7 +689,6 @@ fn a_picture_lands_where_it_was_drawn_from_on_a_turned_page() {
 
 /// Marked content whose properties are named in the resources (/Properties): their /ActualText
 /// keeps the text.
-#[test]
 fn named_marked_content_properties_lose_their_text() {
     let bytes = page_res(
         "/Font << /F1 5 0 R >> /Properties << /MC0 << /ActualText (SECRET) >> >>",
@@ -733,3 +708,37 @@ fn named_marked_content_properties_lose_their_text() {
     assert!(!holds(&scan(&out, None), b"stands for it"));
 }
 
+/// H-4 (security review): every channel a redacted secret leaked through, one case each.
+#[test]
+fn redaction_leaves_nothing_in_any_channel() {
+    let cases: &[(&str, fn())] = &[
+        ("a_redacted_pages_thumbnail_goes", a_redacted_pages_thumbnail_goes),
+        ("an_images_soft_mask_is_painted_too", an_images_soft_mask_is_painted_too),
+        ("vector_graphics_under_an_area_are_removed", vector_graphics_under_an_area_are_removed),
+        ("transformed_paths_with_holes_and_clips_keep_their_outside", transformed_paths_with_holes_and_clips_keep_their_outside),
+        ("form_values_and_xfa_holding_the_text_are_cleared", form_values_and_xfa_holding_the_text_are_cleared),
+        ("structure_and_marked_content_text_is_stripped", structure_and_marked_content_text_is_stripped),
+        ("outline_titles_holding_the_text_are_cleaned_when_asked", outline_titles_holding_the_text_are_cleaned_when_asked),
+        ("metadata_holding_the_text_is_cleaned_when_asked", metadata_holding_the_text_is_cleaned_when_asked),
+        ("hidden_text_is_listed_when_not_removed", hidden_text_is_listed_when_not_removed),
+        ("the_removed_words_width_isnt_kept_exactly", the_removed_words_width_isnt_kept_exactly),
+        ("an_encrypted_documents_images_are_redacted", an_encrypted_documents_images_are_redacted),
+        ("a_redacted_encrypted_document_stays_encrypted", a_redacted_encrypted_document_stays_encrypted),
+        ("a_redacted_forms_original_goes", a_redacted_forms_original_goes),
+        ("a_shared_forms_original_stays_only_for_another_page_that_draws_it", a_shared_forms_original_stays_only_for_another_page_that_draws_it),
+        ("a_type3_glyph_reaching_into_an_area_is_cut", a_type3_glyph_reaching_into_an_area_is_cut),
+        ("a_tiling_patterns_cell_under_an_area_goes", a_tiling_patterns_cell_under_an_area_goes),
+        ("a_tiling_pattern_painting_only_under_an_area_goes", a_tiling_pattern_painting_only_under_an_area_goes),
+        ("a_soft_mask_groups_text_under_an_area_goes", a_soft_mask_groups_text_under_an_area_goes),
+        ("forms_nested_deeper_than_twelve_are_cut", forms_nested_deeper_than_twelve_are_cut),
+        ("an_axial_shading_clipped_across_an_area_isnt_painted_there", an_axial_shading_clipped_across_an_area_isnt_painted_there),
+        ("an_unclipped_shading_under_an_area_is_cut", an_unclipped_shading_under_an_area_is_cut),
+        ("a_mesh_shading_under_an_area_is_cut", a_mesh_shading_under_an_area_is_cut),
+        ("a_picture_lands_where_it_was_drawn_from_on_a_turned_page", a_picture_lands_where_it_was_drawn_from_on_a_turned_page),
+        ("named_marked_content_properties_lose_their_text", named_marked_content_properties_lose_their_text),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
+    }
+}

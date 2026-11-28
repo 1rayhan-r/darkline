@@ -118,7 +118,7 @@ pub fn run(a: &PrintArgs, g: &Global) -> Result<(), Fail> {
     }
     let stdout = a.output == "-";
     crate::confine::write(&a.output)?;
-    // Temporary files are made new, this user's only, under random names ((security audit) H-6).
+    // Temporary files are made new, this user's only, under random names (security audit H-6).
     let target = if stdout { reader_core::private::create_in(&std::env::temp_dir(), "reader-print-", ".pdf").map_err(Fail::write)?.0 } else { Path::new(&a.output).to_path_buf() };
     let (tmp, _) = reader_ops::pdf::durable::create_beside(&target, "print").map_err(Fail::write)?;
     let r = print::print_document(&doc, &o, &tmp).map_err(|e| Fail::from(e).file(&a.file));

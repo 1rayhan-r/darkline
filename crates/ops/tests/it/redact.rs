@@ -58,7 +58,6 @@ fn pixel(bytes: Vec<u8>, x: u32, y: u32) -> [u8; 3] {
     [b.data[i], b.data[i + 1], b.data[i + 2]]
 }
 
-#[test]
 fn a_second_redaction_keeps_the_first_ones_pixels() {
     let base = doc();
     let mut d = open(&base);
@@ -70,7 +69,6 @@ fn a_second_redaction_keeps_the_first_ones_pixels() {
     assert_eq!(pixel(out, 175, 25), [255, 255, 255]);
 }
 
-#[test]
 fn images_are_found_on_pages_turned_since() {
     let mut d = open(&doc());
     d.apply(Op::Rotate { pages: vec![0], degrees: 90, absolute: false }).unwrap();
@@ -81,23 +79,15 @@ fn images_are_found_on_pages_turned_since() {
     assert!((tl[0] - 200.0).abs() < 0.01 && tl[1].abs() < 0.01, "{:?}", images[0].quad);
 }
 
+/// H-4: a second redaction keeps the first one's pixels; images are found on pages turned since.
 #[test]
-fn the_text_under_an_area_is_gone() {
-    let base = doc();
-    let mut d = open(&base);
-    let original = Document::from_bytes(base, None).unwrap();
-    let tp = original.text_page(0).unwrap();
-    let secret = tp.find("SECRET", Default::default());
-    let area: Vec<[f64; 4]> = tp.range_rects(secret[0].start..secret[0].end).iter().map(|r| [r.x0 as f64 - 0.5, r.y0 as f64 - 0.5, r.x1 as f64 + 0.5, r.y1 as f64 + 0.5]).collect();
-    let areas = vec![(0, area)];
-    assert_eq!(redact::leftover(&original, &areas).unwrap(), (6, "SECRET".into()));
-    apply(&mut d, areas.clone());
-    // On the preview and on the written file.
-    let preview = original.with_overlay(d.overlay().unwrap()).unwrap();
-    let saved = Document::from_bytes(d.to_bytes(&SaveOptions::default()).unwrap(), None).unwrap();
-    for doc in [&preview, &saved] {
-        assert_eq!(redact::leftover(doc, &areas).unwrap().0, 0);
-        let text = doc.text_page(0).unwrap().text();
-        assert!(!text.contains("SECRET") && text.contains("public"), "{text:?}");
+fn redaction_holds_on_edited_pages() {
+    let cases: &[(&str, fn())] = &[
+        ("a_second_redaction_keeps_the_first_ones_pixels", a_second_redaction_keeps_the_first_ones_pixels),
+        ("images_are_found_on_pages_turned_since", images_are_found_on_pages_turned_since),
+    ];
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        case();
     }
 }

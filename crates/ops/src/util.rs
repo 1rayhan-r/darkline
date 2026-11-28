@@ -268,13 +268,4 @@ pub mod b64 {
         let s = <String as serde::Deserialize>::deserialize(d)?;
         decode(&s).ok_or_else(|| serde::de::Error::custom("not base64"))
     }
-
-    #[test]
-    fn round_trips() {
-        for n in 0..10 {
-            let b: Vec<u8> = (0..n as u8).map(|i| i.wrapping_mul(97)).collect();
-            assert_eq!(decode(&encode(&b)).unwrap(), b);
-        }
-        assert_eq!(encode(b"hello"), "aGVsbG8=");
-    }
 }

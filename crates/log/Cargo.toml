@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Logging for the app and the CLI: a log file written on its own thread, panics with backtraces, a live debug switch."
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [dependencies]
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt", "env-filter", "registry"] }

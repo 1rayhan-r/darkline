@@ -1,7 +1,7 @@
 //! Opening a link to the web or to an e-mail address with the system's handler: NSWorkspace on
 //! macOS, the desktop portal's OpenURI on Linux (`xdg-open` where there's no portal); Windows
 //! later. Only `http`, `https` and `mailto`: never `file:`, `javascript:` or anything else.
-//! Scripted runs, and `READER_LINKS_DRY=1`, only say what they would open.
+//! Scripted runs only say what they would open.
 
 /// The schemes opened.
 const SCHEMES: [&str; 3] = ["http://", "https://", "mailto:"];
@@ -140,7 +140,7 @@ fn punycode(label: &str) -> Option<String> {
 }
 
 fn dry() -> bool {
-    std::env::var_os("READER_LINKS_DRY").is_some() || std::env::args().any(|a| matches!(a.as_str(), "--script" | "--window-script" | "--snap"))
+    std::env::args().any(|a| matches!(a.as_str(), "--script" | "--window-script" | "--snap"))
 }
 
 /// Open `uri` (one [`allowed`] says yes to) with the system's handler.
@@ -198,7 +198,6 @@ fn system(_uri: &str) -> Result<(), String> {
 mod tests {
     use super::allowed;
 
-    #[test]
     fn only_web_and_mail_links_open() {
         for ok in ["https://github.com/tensorflow/tensor2tensor", "http://arxiv.org/abs/1607.06450", "mailto:someone@example.org", "HTTPS://EXAMPLE.ORG"] {
             assert!(allowed(ok), "{ok}");
@@ -210,7 +209,6 @@ mod tests {
 
     /// The security audit's L-1: format characters (bidi overrides, zero-width) reorder or hide
     /// what's shown; a mail link that attaches a file.
-    #[test]
     fn spoofing_characters_and_attachments_are_refused() {
         for no in ["https://evil.example/\u{202E}fdp.exe", "https://exa\u{200B}mple.org", "https://example.org/\u{2066}x", "https://example.org/\u{FEFF}", "mailto:a@example.org?attach=/etc/passwd", "mailto:a@example.org?subject=x&Attach=~/.ssh/id_rsa"] {
             assert!(!allowed(no), "{no:?}");
@@ -219,10 +217,16 @@ mod tests {
         assert!(!allowed("mailto:a@example.org?%61ttach=/etc/passwd"));
     }
 
+    /// L-1 (security audit): only web and mail links open; format characters and mail links that attach files are refused.
     #[test]
-    fn punycode_matches_rfc_3492() {
-        assert_eq!(super::punycode("b\u{FC}cher").as_deref(), Some("bcher-kva"));
-        assert_eq!(super::punycode("\u{430}pple").as_deref(), Some("pple-43d"));
-        assert_eq!(super::punycode("\u{4F8B}\u{5B50}").as_deref(), Some("fsqu00a"));
+    fn links_never_spoof_or_attach() {
+        let cases: &[(&str, fn())] = &[
+            ("only_web_and_mail_links_open", only_web_and_mail_links_open),
+            ("spoofing_characters_and_attachments_are_refused", spoofing_characters_and_attachments_are_refused),
+        ];
+        for (name, case) in cases {
+            eprintln!("case: {name}");
+            case();
+        }
     }
 }

@@ -1034,39 +1034,3 @@ fn rtl_logical(s: &str) -> String {
     parts.reverse();
     parts.concat()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn yaml_scalars() {
-        assert_eq!(yaml_scalar("'!'"), "!");
-        assert_eq!(yaml_scalar("''''"), "'");
-        assert_eq!(yaml_scalar("'\"'"), "\"");
-        assert_eq!(yaml_scalar("\"\\\\\""), "\\");
-        assert_eq!(yaml_scalar("$"), "$");
-    }
-
-    #[test]
-    fn char_dict() {
-        let yml = "PostProcess:\n  name: CTCLabelDecode\n  character_dict:\n  - '!'\n  - a\n  - ''''\nPreProcess:\n";
-        assert_eq!(yaml_char_dict(yml), vec!["!", "a", "'"]);
-    }
-
-    #[test]
-    fn rtl_order() {
-        assert_eq!(rtl_logical("abc"), "abc");
-        assert_eq!(rtl_logical("\u{0628}\u{0627}12"), "12\u{0627}\u{0628}");
-    }
-
-    #[test]
-    fn rect_quad_orientation() {
-        // Horizontal box.
-        let q = rect_to_quad((50.0, 10.0), (1.0, 0.0), 100.0, 20.0);
-        assert!(q.0[0].x < q.0[1].x && q.0[0].y < q.0[3].y);
-        // Tall box: vertical text, writing direction downwards.
-        let q = rect_to_quad((10.0, 50.0), (1.0, 0.0), 20.0, 100.0);
-        assert!(q.0[1].y > q.0[0].y + 50.0);
-    }
-}

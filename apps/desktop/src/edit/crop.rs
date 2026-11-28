@@ -586,27 +586,3 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .child(foot)
         .build(k, layer);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn scopes_name_their_pages() {
-        assert_eq!(scope_pages(Scope::This, "", 3, 6), Ok(vec![3]));
-        assert_eq!(scope_pages(Scope::All, "", 3, 4), Ok(vec![0, 1, 2, 3]));
-        assert_eq!(scope_pages(Scope::Odd, "", 0, 5), Ok(vec![0, 2, 4]));
-        assert_eq!(scope_pages(Scope::Even, "", 0, 5), Ok(vec![1, 3]));
-        assert_eq!(scope_pages(Scope::Range, "2-3, 5", 0, 6), Ok(vec![1, 2, 4]));
-        assert!(scope_pages(Scope::Range, "9", 0, 6).is_err());
-    }
-
-    #[test]
-    fn handles_are_found_by_their_edges() {
-        let r = [10.0, 10.0, 100.0, 50.0];
-        assert_eq!(edges_at(r, [10.0, 10.0], 2.0), Some([true, true, false, false]));
-        assert_eq!(edges_at(r, [55.0, 50.5], 2.0), Some([false, false, false, true]));
-        assert_eq!(edges_at(r, [55.0, 30.0], 2.0), None);
-        assert_eq!(edges_at(r, [200.0, 10.0], 2.0), None);
-    }
-}

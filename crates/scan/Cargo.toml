@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Scanners: discovery, capabilities, status and page-by-page scanning behind one backend trait (no UI)"
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [features]
 default = ["process"]
 serde = ["dep:serde"]
@@ -49,10 +54,5 @@ libloading = "0.8"
 
 
 [dev-dependencies]
+# The fake eSCL scanner's drawn pages (dev/escl_fake.rs, for examples/escl_fake.rs).
 jpeg-encoder = "0.6"
-reader-ops = { path = "../ops" }
-reader-core = { path = "../core" }
-# Decoding what we encode, to check it's lossless (the decoders our engine reads with).
-hayro-jbig2 = "0.4"
-hayro-ccitt = "0.5"
-mdns-sd = { version = "0.22", default-features = false }

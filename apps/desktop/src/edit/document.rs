@@ -62,7 +62,7 @@ pub struct State {
 // ---- Passwords ----
 
 /// The passwords files were opened with this session, in memory only.
-/// Wiped from memory when replaced or removed ((security audit) M-4).
+/// Wiped from memory when replaced or removed (security audit M-4).
 static PASSWORDS: Mutex<Option<HashMap<PathBuf, zeroize::Zeroizing<String>>>> = Mutex::new(None);
 
 pub fn password(path: &Path) -> Option<String> {

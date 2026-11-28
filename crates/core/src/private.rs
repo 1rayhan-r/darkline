@@ -1,4 +1,4 @@
-//! Files only this user can reach ((security audit) H-5, H-6): folders made 0700 and
+//! Files only this user can reach (security audit H-5, H-6): folders made 0700 and
 //! checked to be this user's own, files created new (never over something already there, a
 //! symlink planted at the name included) with 0600, under random names. On Windows the
 //! per-user folders these go in (`%LOCALAPPDATA%`, `%TEMP%`) are already this user's, and a

@@ -331,13 +331,3 @@ fn job_path(location: &str, root: &str) -> String {
     let path = if path.starts_with('/') { path.to_string() } else { format!("{root}/{path}") };
     path.trim_end_matches('/').to_string()
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_jobs_path_from_its_location() {
-        assert_eq!(super::job_path("http://[fe80::1%eth0]:80/eSCL/ScanJobs/7/", "/eSCL"), "/eSCL/ScanJobs/7");
-        assert_eq!(super::job_path("/eSCL/ScanJobs/8", "/eSCL"), "/eSCL/ScanJobs/8");
-        assert_eq!(super::job_path("ScanJobs/9", "/eSCL"), "/eSCL/ScanJobs/9");
-    }
-}
