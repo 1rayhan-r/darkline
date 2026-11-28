@@ -102,6 +102,7 @@ fn one(a: &ImagesArgs, g: &Global, input: &Input) -> Result<(), Fail> {
         return finish(a, g, input, images, None);
     }
     if let Some(dir) = &a.extract {
+        crate::confine::write(dir)?;
         std::fs::create_dir_all(dir).map_err(|e| Fail::io(format!("{dir}: {e}")))?;
     }
     let mode = a.extract.as_ref().map(|_| if a.format == ImageFormat::Png { ExtractMode::Decoded } else { ExtractMode::Original });

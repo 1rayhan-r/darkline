@@ -182,6 +182,9 @@ pub fn run(a: &ExportArgs, g: &Global) -> Result<(), Fail> {
                 (name.clone(), name)
             }
         };
+        if want_images {
+            crate::confine::write(&dir)?;
+        }
         let insp = if want_images { Some(input.inspector()?) } else { None };
         let files = insp.map(|i| reader_export::files::ImageFiles::new(i, &dir, &href));
         let mut bytes: Vec<u8> = Vec::new();

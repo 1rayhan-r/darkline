@@ -467,7 +467,8 @@ fn agent_surface() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
         serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"info","arguments":{"files":[f],"no_analysis":true}}})
     );
-    let o = run_stdin(&["mcp"], msgs.as_bytes());
+    // Calls read and write only inside the server's root (security.rs has the rest).
+    let o = run_stdin(&["mcp", "--root", s(&d)], msgs.as_bytes());
     let replies: Vec<serde_json::Value> = String::from_utf8(o.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     let by_id = |id: i64| replies.iter().find(|r| r["id"] == id).unwrap().clone();
     assert_eq!(by_id(1)["result"]["protocolVersion"], "2025-06-18");

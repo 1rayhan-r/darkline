@@ -43,6 +43,9 @@ pub struct OcrOpts {
 
 impl OcrOpts {
     pub fn engine(&self) -> Result<OcrEngine, Fail> {
+        if let Some(m) = &self.models {
+            crate::confine::read(&m.to_string_lossy())?;
+        }
         Ok(OcrEngine::platform_default(self.models.as_deref(), self.lang.clone(), self.fast).map_err(Fail::from)?.with_engine(self.engine.clone()))
     }
 }
