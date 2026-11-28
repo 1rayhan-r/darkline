@@ -44,11 +44,11 @@ hayro-interpret = { path = "vendor/hayro-interpret" }
 vello = { path = "vendor/vello" }
 # vello's shaders, with the fine stage bounded against inconsistent command lists (vendor/README.md).
 vello_shaders = { path = "vendor/vello_shaders" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "9f935e88adff09de034286d5cec53a9afcd18681" }
