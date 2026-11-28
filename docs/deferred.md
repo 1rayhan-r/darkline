@@ -76,6 +76,10 @@ purpose (and remove it when it's done).
     two-worker footprint under mimalloc with a collect on every thread, which may return it
     without the 0.3 s. (The third page's slower read was the OCR cache hashing the whole
     file first; `ocr-fast` hashes it beside the first pages.)
+  - **Maps' first sharp page**: 153-157 ms on the M4 after `gpu-regress`, against 128/142 ms on
+    `main` before it; get it back without delaying other windows.
+  - **Codex Gigas against `760d2aa`**: +278 MB at the end and settling 1.9 -> 2.3 s, on both the
+    CPU and GPU paths; the scan side, likely tied to the two-worker OCR fragmentation above.
   - **Memory-pressure handlers**: macOS's dispatch memory-pressure source, Linux PSI, Windows' low-memory notification, dropping caches and collecting when the system asks.
   - **The system's fallback fonts off the UI thread** (`docs/rune-gaps.md` 7, a Rune change): the first frame showing a lot of CJK text (Settings in Japanese) takes 35-47 ms instead of 10, once a launch, on Linux and macOS, while fontconfig or CoreText loads them; wanted loaded off the UI thread or lazily for the glyphs that need them, and once.
 - **Split View: the tab strip's group.** The split's two tabs sit side by side, the unfocused one drawn with the hover background; they aren't drawn as one tab, dragging one doesn't move both, and the strip's right-click has Open in Split View but not Separate Views (the split's own menu has it). Deferred 2026-11-28. Back when: rune-kit has tab groups ([rune-gaps](rune-gaps.md) 26).
