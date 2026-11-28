@@ -26,12 +26,14 @@ ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; }
 shot() { python3 -I $HERE/shot.py "$OUT/$1.png" >/dev/null; }
 D="$W/dirs"; J="$D/data/$ID/recovery"; L="$D/logs/$ID/app.log"
+# Rotate Right is Ctrl+Right on Linux (shortcuts.rs); keys here go through the app's own replay.
+rot() { echo "{\"t\":$1,\"type\":\"key\",\"name\":\"Right\",\"cmd\":true}"; }
 key() { echo "{\"t\":$1,\"type\":\"key\",\"name\":\"$2\",\"cmd\":true}"; }
 cp "$CORPUS/attention.pdf" "$W/doc.pdf"
 before=$(sha256sum < "$W/doc.pdf")
 
 # 1. Two edits, journaled a second later; then the app is killed.
-echo "{\"events\":[$(key 1.5 r),$(key 2.0 r),{\"t\":30,\"type\":\"move\",\"x\":500,\"y\":400}]}" > "$W/edit.json"
+echo "{\"events\":[$(rot 1.5),$(rot 2.0),{\"t\":30,\"type\":\"move\",\"x\":500,\"y\":400}]}" > "$W/edit.json"
 env RUNE_DIRS_ROOT="$D" "$APP" --window-script "$W/edit.json" "$W/doc.pdf" > "$W/run1.log" 2>&1 & pid=$!
 sleep 4.5
 kill -9 $pid; wait $pid 2>/dev/null
@@ -59,7 +61,7 @@ grep -q 'restored 2 of 2 unsaved change(s)' "$L" && ok "Restore replayed the 2 e
 [ -z "$(ls "$J" 2>/dev/null | grep journal)" ] && ok "saving deleted the journal" || fail "journals left: $(ls "$J")"
 
 # 4. A file changed on disk since: said so, not applied.
-echo "{\"events\":[$(key 1.5 r),{\"t\":30,\"type\":\"move\",\"x\":500,\"y\":400}]}" > "$W/edit1.json"
+echo "{\"events\":[$(rot 1.5),{\"t\":30,\"type\":\"move\",\"x\":500,\"y\":400}]}" > "$W/edit1.json"
 env RUNE_DIRS_ROOT="$D" "$APP" --window-script "$W/edit1.json" "$W/doc.pdf" > "$W/run4.log" 2>&1 & pid=$!
 sleep 4; kill -9 $pid; wait $pid 2>/dev/null
 qpdf --linearize "$W/doc.pdf" "$W/lin.pdf" && mv "$W/lin.pdf" "$W/doc.pdf"
@@ -75,7 +77,7 @@ cp "$CORPUS/progit.pdf" "$W/big.pdf"
 bad=0; states=""
 for i in $(seq 1 "$KILLS"); do
   old=$(sha256sum < "$W/big.pdf")
-  echo "{\"events\":[$(key 1.2 r),$(key 1.4 s),{\"t\":30,\"type\":\"move\",\"x\":500,\"y\":400}]}" > "$W/save.json"
+  echo "{\"events\":[$(rot 1.2),$(key 1.4 s),{\"t\":30,\"type\":\"move\",\"x\":500,\"y\":400}]}" > "$W/save.json"
   env RUNE_DIRS_ROOT="$W/dirs-save" "$APP" --window-script "$W/save.json" "$W/big.pdf" > "$W/save.log" 2>&1 & pid=$!
   sleep "$(python3 -c "import random; print(round(random.uniform(1.35, 1.8), 3))")"
   kill -9 $pid; wait $pid 2>/dev/null
@@ -84,5 +86,25 @@ for i in $(seq 1 "$KILLS"); do
 done
 temps=$(ls -a "$W" | grep -c '\.tmp$')
 [ $bad = 0 ] && ok "killed mid-save $KILLS times: every time a whole file (old:$(echo $states | tr ' ' '\n' | grep -c old) new:$(echo $states | tr ' ' '\n' | grep -c new)), $temps temporary file(s) left" || fail "$bad torn files of $KILLS"
+# 6. A partial restore, with the sidebar closed: five rotations journaled (two on page 1, three
+# on page 15), the file cut to 9 pages, Restore Anyway. A dialog says 2 of 5 came back and that
+# page 15 no longer exists, in English and in German; the engine's words go to the log only.
+D6="$W/dirs6"; L6="$D6/logs/$ID/app.log"
+cp "$CORPUS/attention.pdf" "$W/cut.pdf"
+echo "{\"events\":[$(rot 1.5),$(rot 1.8),{\"t\":2.2,\"type\":\"key\",\"name\":\"End\"},$(rot 2.8),$(rot 3.1),$(rot 3.4),{\"t\":30,\"type\":\"move\",\"x\":500,\"y\":400}]}" > "$W/five.json"
+env RUNE_DIRS_ROOT="$D6" "$APP" --window-script "$W/five.json" "$W/cut.pdf" > "$W/run6.log" 2>&1 & pid=$!
+sleep 5.5; kill -9 $pid; wait $pid 2>/dev/null
+qpdf "$W/cut.pdf" --pages "$W/cut.pdf" 1-9 -- "$W/nine.pdf" && mv "$W/nine.pdf" "$W/cut.pdf"
+cp -a "$D6" "$W/dirs6-saved"; cp "$W/cut.pdf" "$W/cut-saved.pdf"
+echo '{"events":[{"t":3.0,"type":"tap","key":"restore-0"},{"t":30,"type":"move","x":500,"y":400}]}' > "$W/anyway.json"
+for lang in en de; do
+  rm -rf "$D6"; cp -a "$W/dirs6-saved" "$D6"; cp "$W/cut-saved.pdf" "$W/cut.pdf"
+  env RUNE_DIRS_ROOT="$D6" READER_LANGUAGE=$lang "$APP" --window-script "$W/anyway.json" "$W/cut.pdf" > "$W/run6-$lang.log" 2>&1 & pid=$!
+  sleep 5.5
+  shot "partial-$lang"
+  kill $pid; wait $pid 2>/dev/null
+  grep -q 'restored 2 of 5 unsaved change(s)' "$L6" && grep -q "change 3 of 5 doesn't apply: page_out_of_range" "$L6" && ok "partial restore ($lang): 2 of 5, the engine's reason in the log only ($OUT/partial-$lang.png)" || fail "partial restore ($lang): $(grep -i 'restor' "$L6" | tail -2)"
+done
+
 $HERE/stop.sh
 cp "$W"/run*.log "$L" "$OUT"/ 2>/dev/null; rm -rf "$W"
