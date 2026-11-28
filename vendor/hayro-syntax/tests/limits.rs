@@ -206,6 +206,29 @@ fn ccitt_work_is_within_the_limit() {
     assert!(decoded.is_err());
 }
 
+// Fuzzed on this branch: three Group 4 filters of unknown height in a chain (29 bytes), each
+// decoding the rows its data has after its output was full: 16 MiB of 1 bits is 134 million
+// rows for the next (41 s under the fuzzer).
+#[test]
+#[ignore = "fails on sec-engine 2a601f8: still decoding after 10 s (debug; 0.88 s release)"]
+fn ccitt_rows_past_the_limit_are_not_decoded() {
+    let parms = "<</K -1 /Columns 11520 /Rows 0 /BlackIs1 false>>";
+    let dict = format!(
+        "/Filter [/CCITTFaxDecode /CCITTFaxDecode /CCITTFaxDecode] /DecodeParms [{parms} {parms} {parms}]"
+    );
+    let data = [
+        0x16, 0x23, 0x00, 0x23, 0x00, 0x00, 0x39, 0x00, 0x92, 0x32, 0x00, 0xff, 0x0c, 0x85, 0x01,
+    ];
+    let params = ImageDecodeParams {
+        bpc: Some(17),
+        num_components: Some(4),
+        ..image(11520, 0)
+    };
+    within(10, move || {
+        let _ = decode(&dict, &data, params);
+    });
+}
+
 // A 65535 x 65535 JBIG2 page (4.3 GB as bytes; the review's 100000 x 100000 one is refused by
 // hayro-jbig2): a page information segment alone.
 #[test]
