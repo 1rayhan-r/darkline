@@ -1,6 +1,6 @@
 //! A scripted scanner, for building and testing without hardware: a feeder of so many sheets,
 //! two-sided or not, that can jam, double-feed, be busy or not answer. Pages are drawn (lines of
-//! dark bars on white, a different pattern each page) at the asked resolution and colour mode.
+//! "PAGE n" in a block font, for OCR to read) at the asked resolution and colour mode.
 //!
 //! `READER_SCAN_FAKE` (see [`Script::parse`]) adds one to [`crate::Scanners::platform`].
 
@@ -238,17 +238,28 @@ fn done(sink: &mut dyn FnMut(Event), pages: u32) -> Done {
     d
 }
 
-/// A page: white, with lines of dark bars a margin in, their lengths following the page number.
+/// A page: white, with lines of text in a 5 × 7 block font ("PAGE 3"), large enough for OCR to
+/// read, so a scan's text layer can be made from it.
 fn draw(size: Size, dpi: u32, mode: ColourMode, page: u32) -> Image {
     let (w, h) = ((size.w / 72.0 * dpi as f32).round().max(1.0) as u32, (size.h / 72.0 * dpi as f32).round().max(1.0) as u32);
+    // A font dot is 0.6 mm: letters 4.2 mm high (about 16 pt type).
+    let dot = (dpi as f32 * 0.6 / 25.4).max(1.0);
+    let text: Vec<u8> = format!("PAGE {}", page + 1).into_bytes();
+    let (m, line, advance) = (w as f32 / 8.0, 12.0 * dot, 6.0 * dot);
     let px = |x: u32, y: u32| -> bool {
-        let (m, line) = (w / 8, (dpi / 6).max(4));
-        if x < m || x >= w - m || y < m || y >= h - m {
+        let (fx, fy) = (x as f32 - m, y as f32 - m);
+        if fx < 0.0 || fy < 0.0 || x as f32 >= w as f32 - m || y as f32 >= h as f32 - m {
             return false;
         }
-        let (row, within) = ((y - m) / line, (y - m) % line);
-        let len = (w - 2 * m) * (5 + (row * 7 + page * 3) % 5) / 10;
-        within < line / 2 && x - m < len && !(x / (line / 2).max(1)).is_multiple_of(6)
+        let (row, within) = ((fy / line) as usize, fy % line);
+        // Every other line, so the lines stand apart.
+        if row % 2 == 1 || within >= 7.0 * dot {
+            return false;
+        }
+        let (ci, cx) = ((fx / advance) as usize, fx % advance);
+        let Some(&c) = text.get(ci % (text.len() + 2)) else { return false };
+        let (gx, gy) = ((cx / dot) as usize, (within / dot) as usize);
+        gx < 5 && glyph(c)[gy] >> (4 - gx) & 1 == 1
     };
     let pixels = match mode {
         ColourMode::Colour => Pixels::Rgb8,
@@ -269,6 +280,27 @@ fn draw(size: Size, dpi: u32, mode: ColourMode, page: u32) -> Image {
         }
     }
     Image { format: Format::Raw(pixels), width: w, height: h, data }
+}
+
+/// A letter of the 5 × 7 font, its rows top down, the leftmost dot the highest bit.
+fn glyph(c: u8) -> [u8; 7] {
+    match c {
+        b'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
+        b'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+        b'G' => [0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111],
+        b'E' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
+        b'0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+        b'1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+        b'2' => [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111],
+        b'3' => [0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110],
+        b'4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+        b'5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+        b'6' => [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+        b'7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+        b'8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+        b'9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
+        _ => [0; 7],
+    }
 }
 
 #[cfg(test)]
