@@ -419,6 +419,9 @@ pub fn visible(s: &mut App, doc: &Document, vis: std::ops::Range<usize>) {
         }
     }
     if added {
+        // The OCR cache's key needs the file's hash: worked out beside the first pages, not
+        // before them.
+        doc.hash_file_in_background();
         cv.notify_all();
     }
 }

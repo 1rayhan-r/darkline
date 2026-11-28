@@ -117,3 +117,26 @@ fn stays_under_its_bound() {
     assert_eq!(a.calls.load(Ordering::SeqCst), 40);
     let _ = std::fs::remove_dir_all(cache.dir());
 }
+
+#[test]
+fn a_hash_in_the_background_is_never_waited_for_and_still_fills_the_cache() {
+    let cache = OcrCache::new(dir("background"), 1 << 20);
+    let a = Fake { calls: AtomicUsize::new(0), id: "engine" };
+    let c = CancelToken::new();
+    // Hashing in the background: the page is recognised whether or not the hash is in yet...
+    let doc = Document::from_bytes(pdf("bg"), None).unwrap();
+    doc.hash_file_in_background();
+    doc.recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
+    assert_eq!(a.calls.load(Ordering::SeqCst), 1);
+    // ...and once it is, results go into the cache, so the same file opened again reads them.
+    for _ in 0..200 {
+        if Document::from_bytes(pdf("bg"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).is_ok() && std::fs::read_dir(cache.dir()).is_ok_and(|d| d.count() > 0) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let before = a.calls.load(Ordering::SeqCst);
+    Document::from_bytes(pdf("bg"), None).unwrap().recognize_cached(0, &a, force(), Some(&cache), &c).unwrap();
+    assert_eq!(a.calls.load(Ordering::SeqCst), before, "the cache wasn't filled");
+    let _ = std::fs::remove_dir_all(cache.dir());
+}

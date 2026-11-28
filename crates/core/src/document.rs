@@ -78,9 +78,13 @@ struct Inner {
     regions: Mutex<HashMap<usize, Vec<OcrRegion>>>,
     ocr: Mutex<HashMap<usize, Arc<OcrPage>>>,
     index: TextIndex,
-    /// BLAKE3 of the file's bytes, for the OCR cache (worked out on first use).
+    /// BLAKE3 of the file's bytes, for the OCR cache (worked out on first use, or in the
+    /// background: `hash_file_in_background`).
     #[cfg(feature = "ocr")]
     file_hash: std::sync::OnceLock<Option<[u8; 32]>>,
+    /// The hash is being worked out in the background: OCR doesn't wait for it.
+    #[cfg(feature = "ocr")]
+    hashing: std::sync::atomic::AtomicBool,
 }
 
 /// A document handle that doesn't keep it open (background work holds this).
@@ -180,6 +184,8 @@ impl Document {
                 index: TextIndex::new(pages),
                 #[cfg(feature = "ocr")]
                 file_hash: std::sync::OnceLock::new(),
+                #[cfg(feature = "ocr")]
+                hashing: std::sync::atomic::AtomicBool::new(false),
             }),
         }
     }
@@ -420,24 +426,57 @@ impl Document {
             return Ok(done);
         }
         #[cfg(feature = "ocr")]
-        let key = cache.and_then(|_| {
+        let key = || {
+            cache?;
             let id = r.cache_id()?;
-            let file = self.inner.file_hash.get_or_init(|| self.inner.backend.bytes().map(|b| *blake3::hash(b).as_bytes())).as_ref()?;
+            let file = self.file_hash()?;
             let settings = format!("force={} dpi={}", params.force, params.dpi);
-            Some(crate::ocr::OcrCache::key(file, page, &settings, &id))
-        });
+            Some(crate::ocr::OcrCache::key(&file, page, &settings, &id))
+        };
         #[cfg(feature = "ocr")]
-        if let (Some(c), Some(k)) = (cache, &key)
+        let before = key();
+        #[cfg(feature = "ocr")]
+        if let (Some(c), Some(k)) = (cache, &before)
             && let Some(hit) = c.get(k)
         {
             return Ok(self.store_ocr(page, hit));
         }
         let out = self.recognize_now(page, r, params, cancel)?;
+        // Stored under the key as soon as there is one (the hash may have come in meanwhile).
         #[cfg(feature = "ocr")]
-        if let (Some(c), Some(k)) = (cache, &key) {
-            c.put(k, &out);
+        if let (Some(c), Some(k)) = (cache, before.or_else(key)) {
+            c.put(&k, &out);
         }
         Ok(self.store_ocr(page, out))
+    }
+
+    /// The file's hash for the OCR cache: worked out here, unless it is being worked out in the
+    /// background (`None` until it's done: the page is recognised without the cache).
+    #[cfg(feature = "ocr")]
+    fn file_hash(&self) -> Option<[u8; 32]> {
+        if let Some(h) = self.inner.file_hash.get() {
+            return *h;
+        }
+        if self.inner.hashing.load(std::sync::atomic::Ordering::Acquire) {
+            return None;
+        }
+        *self.inner.file_hash.get_or_init(|| self.inner.backend.bytes().map(|b| *blake3::hash(b).as_bytes()))
+    }
+
+    /// Work out the file's hash for the OCR cache on a background thread, so the first pages
+    /// recognised don't wait for it (half a second for a 500 MB scan). Pages recognised before
+    /// it's done skip the cache lookup, and are stored once it's done. Does nothing the second
+    /// time, or without OCR.
+    pub fn hash_file_in_background(&self) {
+        #[cfg(feature = "ocr")]
+        if self.inner.file_hash.get().is_none() && !self.inner.hashing.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            let weak = self.downgrade();
+            let _ = std::thread::Builder::new().name("ocr-file-hash".into()).spawn(move || {
+                if let Some(d) = weak.upgrade() {
+                    d.inner.file_hash.get_or_init(|| d.inner.backend.bytes().map(|b| *blake3::hash(b).as_bytes()));
+                }
+            });
+        }
     }
 
     fn store_ocr(&self, page: usize, out: OcrPage) -> Arc<OcrPage> {
