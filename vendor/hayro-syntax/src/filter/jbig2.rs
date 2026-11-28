@@ -26,6 +26,18 @@ pub(crate) fn decode(
         .transpose()
         .ok()?;
     let page = hayro_jbig2::Page::new_embedded(data, globals.as_ref(), &settings).ok()?;
+    // Patched: a page that would decode to more than the limit is refused before it's decoded
+    // (65535 x 65535 is 4.3 GB as bytes).
+    let (width, height) = (page.width() as usize, page.height() as usize);
+    let row_len = if image_params.is_indexed {
+        width.div_ceil(8)
+    } else {
+        width
+    };
+    let len = row_len.checked_mul(height)?;
+    if len > crate::max_decoded_len() {
+        return None;
+    }
 
     // Whenever possible (if we don't have an indexed color space), we convert
     // the data as 8-bit instead of 1-bit, so that it can be easier converted
@@ -34,8 +46,7 @@ pub(crate) fn decode(
     // We need to invert the color because JBIG2 uses black = 1 and
     // white = 0, but PDF uses the opposite.
     let (decoded, bpc) = if image_params.is_indexed {
-        let row_bytes = (page.width() as usize).div_ceil(8);
-        let mut packed = vec![0_u8; row_bytes * page.height() as usize];
+        let mut packed = vec![0_u8; len];
 
         struct BitWriterDecoder<'a> {
             writer: BitWriter<'a>,
@@ -91,7 +102,7 @@ pub(crate) fn decode(
         }
 
         let mut decoder = Luma8Decoder {
-            output: vec![0xFF; page.width() as usize * page.height() as usize],
+            output: vec![0xFF; len],
             pos: 0,
         };
         page.decode(&mut decoder).ok()?;

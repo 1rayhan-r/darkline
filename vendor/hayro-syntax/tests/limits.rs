@@ -209,7 +209,6 @@ fn ccitt_work_is_within_the_limit() {
 // A 65535 x 65535 JBIG2 page (4.3 GB as bytes; the review's 100000 x 100000 one is refused by
 // hayro-jbig2): a page information segment alone.
 #[test]
-#[ignore = "fails on main: memory allocation of 4294836225 bytes failed"]
 fn jbig2_page_is_within_the_limit() {
     let mut data = vec![0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19];
     data.extend_from_slice(&65535u32.to_be_bytes());

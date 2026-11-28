@@ -267,6 +267,47 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
          };
          let mut context = DecoderContext::new(settings);
          let result = hayro_ccitt::decode(data, &mut decoder, &mut context);
+diff -ruN a/src/filter/jbig2.rs b/src/filter/jbig2.rs
+--- a/src/filter/jbig2.rs
++++ b/src/filter/jbig2.rs
+@@ -26,6 +26,18 @@
+         .transpose()
+         .ok()?;
+     let page = hayro_jbig2::Page::new_embedded(data, globals.as_ref(), &settings).ok()?;
++    // Patched: a page that would decode to more than the limit is refused before it's decoded
++    // (65535 x 65535 is 4.3 GB as bytes).
++    let (width, height) = (page.width() as usize, page.height() as usize);
++    let row_len = if image_params.is_indexed {
++        width.div_ceil(8)
++    } else {
++        width
++    };
++    let len = row_len.checked_mul(height)?;
++    if len > crate::max_decoded_len() {
++        return None;
++    }
+ 
+     // Whenever possible (if we don't have an indexed color space), we convert
+     // the data as 8-bit instead of 1-bit, so that it can be easier converted
+@@ -34,8 +46,7 @@
+     // We need to invert the color because JBIG2 uses black = 1 and
+     // white = 0, but PDF uses the opposite.
+     let (decoded, bpc) = if image_params.is_indexed {
+-        let row_bytes = (page.width() as usize).div_ceil(8);
+-        let mut packed = vec![0_u8; row_bytes * page.height() as usize];
++        let mut packed = vec![0_u8; len];
+ 
+         struct BitWriterDecoder<'a> {
+             writer: BitWriter<'a>,
+@@ -91,7 +102,7 @@
+         }
+ 
+         let mut decoder = Luma8Decoder {
+-            output: vec![0xFF; page.width() as usize * page.height() as usize],
++            output: vec![0xFF; len],
+             pos: 0,
+         };
+         page.decode(&mut decoder).ok()?;
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
 --- a/src/filter/lzw_flate.rs
 +++ b/src/filter/lzw_flate.rs
@@ -1664,7 +1705,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 diff -ruN a/tests/limits.rs b/tests/limits.rs
 --- a/tests/limits.rs
 +++ b/tests/limits.rs
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,326 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
 +//! allocations over 256 MiB are refused here, so a decoder that sizes its output from a stream's
@@ -1876,7 +1917,6 @@ diff -ruN a/tests/limits.rs b/tests/limits.rs
 +// A 65535 x 65535 JBIG2 page (4.3 GB as bytes; the review's 100000 x 100000 one is refused by
 +// hayro-jbig2): a page information segment alone.
 +#[test]
-+#[ignore = "fails on main: memory allocation of 4294836225 bytes failed"]
 +fn jbig2_page_is_within_the_limit() {
 +    let mut data = vec![0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19];
 +    data.extend_from_slice(&65535u32.to_be_bytes());
