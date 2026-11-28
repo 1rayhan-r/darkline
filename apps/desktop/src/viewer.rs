@@ -23,6 +23,8 @@ struct Ink {
     selection: Color,
     hit: Color,
     current: Color,
+    /// A page the engine couldn't draw says so.
+    failed: Color,
 }
 
 fn ink() -> &'static Ink {
@@ -31,6 +33,7 @@ fn ink() -> &'static Ink {
         selection: crate::chrome::kit(false).c.bg_accent.alpha(0.28),
         hit: rune_theme_opencode::scale("amber", false, 9).alpha(0.40),
         current: rune_theme_opencode::ember(false, 9).alpha(0.45),
+        failed: crate::chrome::kit(false).c.text_muted,
     })
 }
 
@@ -74,6 +77,8 @@ fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El 
     let preview = app.tiles.get(&pk).or_else(|| if moving { app.tiles.iter().find(|(k, _)| k.doc == id && k.page as usize == i && k.kind == TileKind::Preview).map(|(_, s)| s) } else { None });
     if let Some(s) = preview {
         e = e.child(show(el().absolute(0.0, 0.0).size(r.width(), r.height()), s));
+    } else if app.renderer.failed(&pk) {
+        e = e.child(el().key("failed").absolute(0.0, 0.0).size(r.width(), r.height()).center().child(rune::text(t::page_failed()).font(k.ty.ui).color(ink().failed)));
     }
     // Older-zoom tiles first, current ones over them (the grid has none).
     let current_q = TileKey::quantize(z * app.scale);

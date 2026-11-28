@@ -293,6 +293,7 @@ markup-redact = Скрыть
 markup-edit-text = Изменить текст
 markup-delete-note = Удалить примечание
 page-n = Страница { $n }
+page-failed = Не удалось показать эту страницу
 pages-duplicate = Дублировать
 pages-delete = Удалить
 pages-extract = Извлечь…

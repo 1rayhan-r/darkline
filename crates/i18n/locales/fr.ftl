@@ -269,6 +269,7 @@ markup-redact = Masquer
 markup-edit-text = Modifier le texte
 markup-delete-note = Supprimer la note
 page-n = Page { $n }
+page-failed = Impossible d’afficher cette page
 pages-duplicate = Dupliquer
 pages-delete = Supprimer
 pages-extract = Extraire…

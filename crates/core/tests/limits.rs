@@ -3,7 +3,7 @@
 //! page whose drawing panics fails alone. Single allocations over 256 MiB are refused here, so a
 //! run that asks for one stops ("memory allocation of N bytes failed") instead of taking it.
 
-use reader_core::{Backend, Bitmap, CancelToken, DocInfo, Document, OutlineItem, PageContent, PageRenderer, PixelRect, Rasterizer, RenderRequest, Result, Size, TileJob, TileKey, Transform};
+use reader_core::{Backend, Bitmap, CancelToken, DocInfo, Document, ErrorKind, OutlineItem, PageContent, PageRenderer, PixelRect, Rasterizer, RenderRequest, Result, Size, TileJob, TileKey, Transform};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -47,16 +47,24 @@ fn regression(name: &str) -> Vec<u8> {
     std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/regressions").join(name)).unwrap()
 }
 
+/// A panic the engine contained (`Document::render`, `text_page`, opening): still a bug.
+fn bug<T>(r: &Result<T>) -> bool {
+    matches!(r, Err(e) if e.message.ends_with("an engine bug"))
+}
+
 /// What the fuzz targets do with a file: open it, read what opening reads, and render and read
-/// the text of its first two pages (whole at 0.5x and a tile at 1x).
+/// the text of its first two pages (whole at 0.5x and a tile at 1x), with no engine bug on the way.
 fn exercise(bytes: Vec<u8>) {
     hayro_interpret::hayro_syntax::set_max_decoded_len(LIMIT);
-    let Ok(doc) = Document::from_bytes(bytes, None) else { return };
+    let doc = Document::from_bytes(bytes, None);
+    assert!(!bug(&doc), "opening: {:?}", doc.err());
+    let Ok(doc) = doc else { return };
     let _ = (doc.info(), doc.outline());
     for i in 0..doc.page_count().min(2) {
-        let _ = doc.render(&RenderRequest::page(i, 0.5), &CancelToken::new());
-        let _ = doc.render(&RenderRequest::page(i, 1.0).region(PixelRect::new(0, 0, 256, 256)), &CancelToken::new());
-        let _ = doc.text_page(i);
+        let whole = doc.render(&RenderRequest::page(i, 0.5), &CancelToken::new());
+        let tile = doc.render(&RenderRequest::page(i, 1.0).region(PixelRect::new(0, 0, 256, 256)), &CancelToken::new());
+        let text = doc.text_page(i);
+        assert!(!bug(&whole) && !bug(&tile) && !bug(&text), "page {}: {:?} {:?} {:?}", i + 1, whole.err(), tile.err(), text.err());
         let _ = doc.links(i);
     }
 }
@@ -179,7 +187,8 @@ fn fuzz_07_differences_past_i64() {
 #[ignore = "fails on main: memory allocation of 14400000000 bytes failed"]
 fn full_page_renders_are_capped() {
     let doc = open(pdf("[0 0 30000 30000]", b"0 0 1 rg 0 0 100 100 re f", None));
-    assert!(doc.render(&RenderRequest::page(0, 2.0), &CancelToken::new()).is_err());
+    let whole = doc.render(&RenderRequest::page(0, 2.0), &CancelToken::new());
+    assert_eq!(whole.map(|_| ()).map_err(|e| e.kind), Err(ErrorKind::InvalidArgument));
     let tile = RenderRequest::page(0, 2.0).region(PixelRect::new(0, 0, 256, 256));
     assert!(doc.render(&tile, &CancelToken::new()).is_ok());
 }
@@ -194,7 +203,7 @@ fn mask_row_buffers() {
     let width = (1u32 << 26) + 64;
     let data = vec![0u8; width.div_ceil(8) as usize];
     let doc = open(pdf("[0 0 100 100]", b"q 100 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width {width} /Height 1"), &data))));
-    let _ = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new());
+    assert!(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).is_ok());
 }
 
 // Our reduction's rounding overflowed `u32` for cells of over 16843009 pixels: 8 x 2200000
@@ -203,7 +212,7 @@ fn mask_row_buffers() {
 #[ignore = "fails on main (debug): attempt to multiply with overflow (hayro-interpret mask.rs:126)"]
 fn mask_reduced_to_one_pixel() {
     let doc = open(pdf("[0 0 100 100]", b"q 1 0 0 1 0 0 cm /Im Do Q", Some((&format!("{MASK} /Width 8 /Height 2200000"), &vec![0; 2_200_000]))));
-    let _ = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new());
+    assert!(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).is_ok());
 }
 
 /// Two pages, the first of which panics when drawn: a stand-in for a bug in the engine.
@@ -244,7 +253,6 @@ impl Rasterizer for PanicsOnFirstPage {
 // A page whose drawing panics fails alone: the worker that drew it goes on to the next page, and
 // the renderer doesn't stay busy with it.
 #[test]
-#[ignore = "fails on main: still busy after 10 s (the worker died with the page)"]
 fn a_page_that_panics_fails_alone() {
     let doc = Document::from_backend(Box::new(PanicsOnFirstPage));
     let renderer = PageRenderer::new(1, 64 << 20);
@@ -252,12 +260,11 @@ fn a_page_that_panics_fails_alone() {
     renderer.want(vec![TileJob { doc: doc.clone(), key: first }, TileJob { doc: doc.clone(), key: second }]);
     assert!(renderer.wait_idle(Duration::from_secs(10)), "still busy");
     assert!(renderer.get(&second).is_some());
-    assert!(renderer.get(&first).is_none());
+    assert!(renderer.get(&first).is_none() && renderer.failed(&first));
 }
 
 // FUZZ-09 in a cross-reference stream: opening the file divided by zero.
 #[test]
-#[ignore = "fails on main: attempt to divide by zero (lzw_flate.rs:762)"]
 fn opening_a_file_with_a_broken_xref_stream() {
     let mut objects = vec![
         b"<</Type /Catalog /Pages 2 0 R>>".to_vec(),
@@ -274,14 +281,14 @@ fn opening_a_file_with_a_broken_xref_stream() {
     }
     bytes.extend_from_slice(format!("startxref\n{xref}\n%%EOF\n").as_bytes());
     hayro_interpret::hayro_syntax::set_max_decoded_len(LIMIT);
-    let _ = Document::from_bytes(bytes, None);
+    assert!(Document::from_bytes(bytes, None).is_err());
 }
 
 // The same in a page's content stream: its text divided by zero.
 #[test]
-#[ignore = "fails on main: attempt to divide by zero (lzw_flate.rs:762)"]
 fn text_of_a_page_with_a_broken_content_stream() {
     let content = zlib_stored(b"BT /F1 12 Tf (a) Tj ET");
     let doc = open(pdf_with("[0 0 100 100]", "/Filter /FlateDecode /DecodeParms <</Predictor 2 /Columns 0>>", &content, None));
     let _ = doc.text_page(0);
+    let _ = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new());
 }

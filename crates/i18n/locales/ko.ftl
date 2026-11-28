@@ -251,6 +251,7 @@ markup-redact = 가리기
 markup-edit-text = 텍스트 편집
 markup-delete-note = 메모 삭제
 page-n = 페이지 { $n }
+page-failed = 이 페이지를 표시할 수 없음
 pages-duplicate = 복제
 pages-delete = 삭제
 pages-extract = 추출…

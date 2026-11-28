@@ -496,6 +496,8 @@ markup-delete-note = Delete note
 
 # A page thumbnail, as the screen reader names it; also a new bookmark's name.
 page-n = Page { $n }
+# Over a page the engine couldn't draw (the rest of the document still works).
+page-failed = Couldn’t draw this page
 # Page thumbnails' context menu: copies the selected pages.
 pages-duplicate = Duplicate
 # Page thumbnails' context menu: deletes the selected pages.

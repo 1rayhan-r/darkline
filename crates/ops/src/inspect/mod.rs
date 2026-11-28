@@ -125,7 +125,13 @@ pub struct PageFacts {
 }
 
 impl Inspector {
+    /// A panic reading the file (a bug in the engine) is an error, not the end of the caller (the
+    /// CLI, the MCP server); the panic hook has logged it.
     pub fn open(bytes: Arc<Bytes>, password: Option<&str>) -> Result<Self> {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Self::read(bytes, password))).unwrap_or_else(|_| Err(bad_pdf("reading the document failed: an engine bug")))
+    }
+
+    fn read(bytes: Arc<Bytes>, password: Option<&str>) -> Result<Self> {
         let data: PdfData = bytes.clone().into();
         let pdf = Pdf::new_with_password(data, password.unwrap_or("")).map_err(|e| match e {
             LoadPdfError::Decryption(DecryptionError::PasswordProtected) => Error::new(ErrorKind::Encrypted, "the document is password-protected"),

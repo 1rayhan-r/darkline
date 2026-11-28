@@ -269,6 +269,7 @@ markup-redact = Schwärzen
 markup-edit-text = Text bearbeiten
 markup-delete-note = Notiz löschen
 page-n = Seite { $n }
+page-failed = Seite konnte nicht dargestellt werden
 pages-duplicate = Duplizieren
 pages-delete = Löschen
 pages-extract = Extrahieren …

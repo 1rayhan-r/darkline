@@ -49,16 +49,18 @@ pub(crate) const DRAW_BUDGET: u64 = 8_000_000;
 /// Drawing calls per render (paths, glyph runs, images).
 pub(crate) const MAX_CALLS: u64 = 500_000;
 
-/// Run an interpretation that may stop early (see `Guard`). A stop leaves the thread's render
-/// cache in an unknown state, so it is dropped.
+/// Run an interpretation that may stop early (see `Guard`). A stop, or a panic going on to
+/// `Document::render`, leaves the thread's render cache in an unknown state, so it is dropped.
 pub(super) fn guarded(b: &HayroBackend, f: impl FnOnce()) -> bool {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(()) => true,
-        Err(payload) if payload.is::<StopRender>() => {
+        Err(payload) => {
             CACHES.with(|c| c.borrow_mut().retain(|s| s.id != b.id));
+            if !payload.is::<StopRender>() {
+                std::panic::resume_unwind(payload);
+            }
             false
         }
-        Err(payload) => std::panic::resume_unwind(payload),
     }
 }
 
