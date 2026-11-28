@@ -591,7 +591,7 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
         }
         let check = Document::open_with_password(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(t::not_saved_doesnt_open)?;
         if check.page_count() != doc.page_count() {
-            return Err(t::not_saved_page_count(check.page_count(), doc.page_count()));
+            return Err(t::not_saved_page_count(check.page_count() as u64, doc.page_count()));
         }
         match engine::leftover(&check, areas) {
             Ok((0, _)) => {}

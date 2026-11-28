@@ -5,6 +5,7 @@ open = 열기…
 close-tab = 탭 닫기
 cancel = 취소
 close = 닫기
+copy-as-markdown = Markdown으로 복사
 copy = 복사
 select-all = 전체 선택
 fit-width = 폭에 맞추기
@@ -98,6 +99,32 @@ encrypt = 암호화…
 properties = 속성…
 save-as-pdf = PDF로 저장…
 print = 프린트…
+export = 내보내기
+export-text = 텍스트…
+export-markdown = Markdown…
+export-as-text = 텍스트로 내보내기
+export-as-markdown = Markdown으로 내보내기
+export-pages = 페이지
+export-pages-all = 모두
+export-pages-current = 현재 페이지
+export-pages-range = 범위
+export-range = 내보낼 페이지
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    *[other] 페이지는 1-5, 8처럼 입력해야 합니다(문서는 { $count }페이지입니다).
+}
+export-images = 이미지를 같은 위치의 폴더에 저장
+export-page-marks = 페이지 시작 위치 표시
+export-front-matter = 문서 정보를 맨 위에 추가
+export-layout = 레이아웃
+export-layout-paragraphs = 단락
+export-layout-lines = 페이지에 보이는 줄 그대로
+export-layout-keep = 레이아웃 유지
+export-form-feeds = 페이지를 폼 피드로 구분
+export-ocr = 스캔한 페이지에서 텍스트 인식
+export-button = 내보내기…
+export-working = 내보내는 중…
+export-failed = 내보낼 수 없습니다: { $error }
 settings-menu = 설정…
 undo = 실행 취소
 redo = 실행 복귀
@@ -230,7 +257,9 @@ cant-insert = “{ $name }”을(를) 삽입할 수 없습니다: { $error }
 cant-save = “{ $name }”을(를) 저장할 수 없습니다: { $error }
 not-saved-appended = 저장되지 않음: “{ $name }” 파일이 덮어쓰이지 않고 끝에 내용이 추가되었을 것입니다.
 not-saved-doesnt-open = 저장되지 않음: 결과가 열리지 않습니다({ $error })
-not-saved-page-count = 저장되지 않음: 결과의 페이지 수가 { $want }페이지가 아니라 { $got }페이지입니다.
+not-saved-page-count = { $got ->
+    *[other] 저장되지 않음: 결과의 페이지 수가 { $want }페이지가 아니라 { $got }페이지입니다.
+}
 not-saved-redactions = 저장되지 않음: 가리기 아래에 { $count }자가 남아 있습니다 (“{ $sample }”)
 not-saved-unchecked = 저장되지 않음: 결과를 확인할 수 없습니다({ $error })
 cant-read = “{ $name }”을(를) 읽을 수 없습니다: { $error }
@@ -276,7 +305,9 @@ reduce-unsaved-kept = 저장하지 않은 변경 사항도 함께 저장됩니�
 reduce-save-copy = 복사본 저장…
 reduce-save-title = 축소된 복사본 저장
 reduce-file-name = { $name } (축소).pdf
-result-page-count = 결과의 페이지 수는 { $want }페이지가 아니라 { $got }페이지입니다
+result-page-count = { $got ->
+    *[other] 결과의 페이지 수는 { $want }페이지가 아니라 { $got }페이지입니다
+}
 result-doesnt-open = 결과가 열리지 않습니다({ $error })
 cant-write = { $name }에 쓸 수 없습니다: { $error }
 not-saved = 저장하지 못했습니다: { $error }
@@ -409,7 +440,9 @@ recovery-own-changes = { $name }에 자체 변경 사항이 있습니다: 저장
 recovery-cant = { $name }의 변경 사항을 복원할 수 없습니다: { $error }
 recovery-none-apply = 현재 상태의 { $name }에 적용되는 변경 사항이 없습니다
 recovery-none-apply-because = 현재 상태의 { $name }에 적용되는 변경 사항이 없습니다 ({ $error })
-recovery-some-apply = 변경 사항 { $all }개 중 { $done }개를 복원했습니다: 나머지는 현재 파일에 적용되지 않습니다 ({ $error })
+recovery-some-apply = { $all ->
+    *[other] 변경 사항 { $all }개 중 { $done }개를 복원했습니다: 나머지는 현재 파일에 적용되지 않습니다 ({ $error })
+}
 ocr-preparing = 텍스트 인식 준비 중(첫 실행)…
 ocr-running = 텍스트 인식 중…
 ocr-failed = 이 페이지의 텍스트를 인식할 수 없습니다

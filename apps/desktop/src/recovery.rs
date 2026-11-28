@@ -278,7 +278,7 @@ fn restore_now(s: &mut App, i: usize, found: Found, dir: &Path) {
         return;
     }
     if let Some(e) = err {
-        s.edit.error = Some(t::recovery_some_apply(n, j.ops.len() as u64, e));
+        s.edit.error = Some(t::recovery_some_apply(j.ops.len() as u64, n, e));
     }
     // Journaled again under the file's own name before the found one goes.
     if let Some(ed) = &s.tabs[i].edit.editor {

@@ -5,6 +5,7 @@ open = Открыть…
 close-tab = Закрыть вкладку
 cancel = Отмена
 close = Закрыть
+copy-as-markdown = Копировать как Markdown
 copy = Копировать
 select-all = Выбрать все
 fit-width = По ширине
@@ -125,6 +126,35 @@ encrypt = Зашифровать…
 properties = Свойства…
 save-as-pdf = Сохранить как PDF…
 print = Печать…
+export = Экспорт
+export-text = Текст…
+export-markdown = Markdown…
+export-as-text = Экспортировать как текст
+export-as-markdown = Экспортировать как Markdown
+export-pages = Страницы
+export-pages-all = Все
+export-pages-current = Текущая страница
+export-pages-range = Диапазон
+export-range = Страницы для экспорта
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] Введите страницы в виде 1-5, 8 (в документе { $count } страница).
+   [few] Введите страницы в виде 1-5, 8 (в документе { $count } страницы).
+   [many] Введите страницы в виде 1-5, 8 (в документе { $count } страниц).
+  *[other] Введите страницы в виде 1-5, 8 (в документе { $count } страницы).
+}
+export-images = Сохранять изображения в папку рядом с файлом
+export-page-marks = Отмечать начало страниц
+export-front-matter = Добавлять сведения о документе в начало файла
+export-layout = Макет
+export-layout-paragraphs = Абзацы
+export-layout-lines = Строки как на странице
+export-layout-keep = Сохранять макет
+export-form-feeds = Разделять страницы символами перевода страницы
+export-ocr = Распознавать текст на сканированных страницах
+export-button = Экспортировать…
+export-working = Выполняется экспорт…
+export-failed = Не удалось экспортировать: { $error }
 settings-menu = Настройки…
 undo = Отменить
 redo = Повторить
@@ -262,7 +292,12 @@ cant-insert = Не удалось вставить «{ $name }»: { $error }
 cant-save = Не удалось сохранить «{ $name }»: { $error }
 not-saved-appended = Не сохранено: файл «{ $name }» был бы дополнен, а не перезаписан
 not-saved-doesnt-open = Не сохранено: результат не открывается ({ $error })
-not-saved-page-count = Не сохранено: количество страниц в результате — { $got }, а ожидалось — { $want }
+not-saved-page-count = { $got ->
+    [one] Не сохранено: в результате { $got } страница, а ожидалось — { $want }
+   [few] Не сохранено: в результате { $got } страницы, а ожидалось — { $want }
+   [many] Не сохранено: в результате { $got } страниц, а ожидалось — { $want }
+  *[other] Не сохранено: в результате { $got } страницы, а ожидалось — { $want }
+}
 not-saved-redactions = { $count ->
     [one] Не сохранено: в скрытых областях остался { $count } символ («{ $sample }»)
     [few] Не сохранено: в скрытых областях осталось { $count } символа («{ $sample }»)
@@ -318,7 +353,12 @@ reduce-unsaved-kept = Несохранённые изменения сохран
 reduce-save-copy = Сохранить копию…
 reduce-save-title = Сохранение уменьшенной копии
 reduce-file-name = { $name } (уменьшено).pdf
-result-page-count = получено страниц: { $got }, требуется: { $want }
+result-page-count = { $got ->
+    [one] получена { $got } страница, требуется: { $want }
+   [few] получены { $got } страницы, требуется: { $want }
+   [many] получено { $got } страниц, требуется: { $want }
+  *[other] получено { $got } страницы, требуется: { $want }
+}
 result-doesnt-open = результат не открывается ({ $error })
 cant-write = Не удаётся записать { $name }: { $error }
 not-saved = Не сохранено: { $error }
@@ -481,7 +521,12 @@ recovery-own-changes = У файла { $name } есть собственные �
 recovery-cant = Не удалось восстановить изменения в { $name }: { $error }
 recovery-none-apply = Ни одно из изменений не подходит к { $name } в его нынешнем виде
 recovery-none-apply-because = Ни одно из изменений не подходит к { $name } в его нынешнем виде ({ $error })
-recovery-some-apply = Восстановлено { $done } из { $all } изменений: остальные не подходят к файлу в его нынешнем виде ({ $error })
+recovery-some-apply = { $all ->
+    [one] Восстановлено { $done } из { $all } изменения: остальные не подходят к файлу в его нынешнем виде ({ $error })
+   [few] Восстановлено { $done } из { $all } изменений: остальные не подходят к файлу в его нынешнем виде ({ $error })
+   [many] Восстановлено { $done } из { $all } изменений: остальные не подходят к файлу в его нынешнем виде ({ $error })
+  *[other] Восстановлено { $done } из { $all } изменения: остальные не подходят к файлу в его нынешнем виде ({ $error })
+}
 ocr-preparing = Подготовка распознавания текста (первый запуск)…
 ocr-running = Распознавание текста…
 ocr-failed = Не удалось распознать текст на этой странице

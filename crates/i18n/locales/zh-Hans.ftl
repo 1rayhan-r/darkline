@@ -5,6 +5,7 @@ open = 打开…
 close-tab = 关闭标签页
 cancel = 取消
 close = 关闭
+copy-as-markdown = 拷贝为 Markdown
 copy = 拷贝
 select-all = 全选
 fit-width = 适合宽度
@@ -98,6 +99,32 @@ encrypt = 加密…
 properties = 属性…
 save-as-pdf = 存储为 PDF…
 print = 打印…
+export = 导出
+export-text = 文本…
+export-markdown = Markdown…
+export-as-text = 导出为文本
+export-as-markdown = 导出为 Markdown
+export-pages = 页面
+export-pages-all = 全部
+export-pages-current = 当前页
+export-pages-range = 范围
+export-range = 要导出的页面
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+   *[other] 键入类似 1-5, 8 的页码（文稿共 { $count } 页）。
+}
+export-images = 将图像存储到旁边的文件夹中
+export-page-marks = 标记每页开始的位置
+export-front-matter = 在顶部添加文稿信息
+export-layout = 布局
+export-layout-paragraphs = 段落
+export-layout-lines = 页面上的各行
+export-layout-keep = 保留布局
+export-form-feeds = 用换页符分隔页面
+export-ocr = 先识别扫描页面中的文本
+export-button = 导出…
+export-working = 正在导出…
+export-failed = 无法导出：{ $error }
 settings-menu = 设置…
 undo = 撤销
 redo = 重做
@@ -230,7 +257,9 @@ cant-insert = 无法插入 { $name }：{ $error }
 cant-save = 无法存储 { $name }：{ $error }
 not-saved-appended = 未存储：原本会追加到 { $name }，而不是重写
 not-saved-doesnt-open = 未存储：结果无法打开（{ $error }）
-not-saved-page-count = 未存储：结果有 { $got } 页，而不是 { $want } 页
+not-saved-page-count = { $got ->
+   *[other] 未存储：结果有 { $got } 页，而不是 { $want } 页
+}
 not-saved-redactions = 未存储：涂黑区域下仍残留 { $count } 个字符（“{ $sample }”）
 not-saved-unchecked = 未存储：无法检查结果（{ $error }）
 cant-read = 无法读取 { $name }：{ $error }
@@ -276,7 +305,9 @@ reduce-unsaved-kept = 未存储的更改会一并存储。
 reduce-save-copy = 存储副本…
 reduce-save-title = 存储缩小副本
 reduce-file-name = { $name }（缩小）.pdf
-result-page-count = 结果为 { $got } 页，而不是 { $want } 页
+result-page-count = { $got ->
+   *[other] 结果为 { $got } 页，而不是 { $want } 页
+}
 result-doesnt-open = 结果无法打开（{ $error }）
 cant-write = 无法写入 { $name }：{ $error }
 not-saved = 未存储：{ $error }
@@ -409,7 +440,9 @@ recovery-own-changes = 请先存储或丢弃 { $name } 自身的更改，然后�
 recovery-cant = 无法恢复对 { $name } 的更改：{ $error }
 recovery-none-apply = 没有任何更改适用于当前版本的 { $name }
 recovery-none-apply-because = 没有任何更改适用于当前版本的 { $name }（{ $error }）
-recovery-some-apply = 已恢复 { $all } 项更改中的 { $done } 项：其余更改不适用于文件的当前版本（{ $error }）
+recovery-some-apply = { $all ->
+   *[other] 已恢复 { $all } 项更改中的 { $done } 项：其余更改不适用于文件的当前版本（{ $error }）
+}
 ocr-preparing = 正在准备文本识别（首次运行）…
 ocr-running = 正在识别文本…
 ocr-failed = 无法识别此页面中的文本

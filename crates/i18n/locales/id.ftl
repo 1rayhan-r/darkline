@@ -5,6 +5,7 @@ open = Buka…
 close-tab = Tutup Tab
 cancel = Batal
 close = Tutup
+copy-as-markdown = Salin sebagai Markdown
 copy = Salin
 select-all = Pilih Semua
 fit-width = Sesuaikan Lebar
@@ -98,6 +99,32 @@ encrypt = Enkripsi…
 properties = Properti…
 save-as-pdf = Simpan sebagai PDF…
 print = Cetak…
+export = Ekspor
+export-text = Teks…
+export-markdown = Markdown…
+export-as-text = Ekspor sebagai Teks
+export-as-markdown = Ekspor sebagai Markdown
+export-pages = Halaman
+export-pages-all = Semua
+export-pages-current = Halaman Ini
+export-pages-range = Rentang
+export-range = Halaman yang akan diekspor
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+   *[other] Ketik halaman seperti 1-5, 8 (dokumen memiliki { $count } halaman).
+}
+export-images = Simpan gambar dalam folder di sebelahnya
+export-page-marks = Tandai tempat halaman dimulai
+export-front-matter = Tambahkan informasi dokumen di bagian atas
+export-layout = Tata Letak
+export-layout-paragraphs = Paragraf
+export-layout-lines = Baris seperti pada halaman
+export-layout-keep = Pertahankan tata letak
+export-form-feeds = Pisahkan halaman dengan form feed
+export-ocr = Kenali teks pada halaman pindaian
+export-button = Ekspor…
+export-working = Mengekspor…
+export-failed = Tidak dapat mengekspor: { $error }
 settings-menu = Pengaturan…
 undo = Urungkan
 redo = Ulangi
@@ -230,7 +257,9 @@ cant-insert = Tidak dapat menyisipkan { $name }: { $error }
 cant-save = Tidak dapat menyimpan { $name }: { $error }
 not-saved-appended = Tidak disimpan: { $name } akan ditambahi, bukan ditulis ulang
 not-saved-doesnt-open = Tidak disimpan: hasilnya tidak dapat dibuka ({ $error })
-not-saved-page-count = Tidak disimpan: hasilnya memiliki { $got } halaman, bukan { $want }
+not-saved-page-count = { $got ->
+   *[other] Tidak disimpan: hasilnya memiliki { $got } halaman, bukan { $want }
+}
 not-saved-redactions = Tidak disimpan: { $count } karakter masih tersisa di bawah redaksi (“{ $sample }”)
 not-saved-unchecked = Tidak disimpan: hasilnya tidak dapat diperiksa ({ $error })
 cant-read = Tidak dapat membaca { $name }: { $error }
@@ -276,7 +305,9 @@ reduce-unsaved-kept = Perubahan yang belum disimpan akan disimpan bersamanya.
 reduce-save-copy = Simpan Salinan…
 reduce-save-title = Simpan Salinan Diperkecil
 reduce-file-name = { $name } (diperkecil).pdf
-result-page-count = hasilnya memiliki { $got } halaman, bukan { $want }
+result-page-count = { $got ->
+   *[other] hasilnya memiliki { $got } halaman, bukan { $want }
+}
 result-doesnt-open = hasilnya tidak dapat dibuka ({ $error })
 cant-write = Tidak dapat menulis { $name }: { $error }
 not-saved = Tidak disimpan: { $error }
@@ -409,7 +440,9 @@ recovery-own-changes = { $name } memiliki perubahannya sendiri: simpan atau buan
 recovery-cant = Tidak dapat memulihkan perubahan pada { $name }: { $error }
 recovery-none-apply = Tidak ada perubahan yang berlaku untuk { $name } dalam kondisinya saat ini
 recovery-none-apply-because = Tidak ada perubahan yang berlaku untuk { $name } dalam kondisinya saat ini ({ $error })
-recovery-some-apply = Dipulihkan { $done } dari { $all } perubahan: sisanya tidak berlaku untuk file dalam kondisinya saat ini ({ $error })
+recovery-some-apply = { $all ->
+   *[other] Dipulihkan { $done } dari { $all } perubahan: sisanya tidak berlaku untuk file dalam kondisinya saat ini ({ $error })
+}
 ocr-preparing = Menyiapkan pengenalan teks (pertama kali dijalankan)…
 ocr-running = Mengenali teks…
 ocr-failed = Teks di halaman ini tidak dapat dikenali

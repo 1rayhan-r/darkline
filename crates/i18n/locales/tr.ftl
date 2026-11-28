@@ -5,6 +5,7 @@ open = Aç…
 close-tab = Sekmeyi Kapat
 cancel = Vazgeç
 close = Kapat
+copy-as-markdown = Markdown Olarak Kopyala
 copy = Kopyala
 select-all = Tümünü Seç
 fit-width = Genişliğe Sığdır
@@ -111,6 +112,33 @@ encrypt = Şifrele…
 properties = Özellikler…
 save-as-pdf = PDF Olarak Kaydet…
 print = Yazdır…
+export = Dışa Aktar
+export-text = Metin…
+export-markdown = Markdown…
+export-as-text = Metin Olarak Dışa Aktar
+export-as-markdown = Markdown Olarak Dışa Aktar
+export-pages = Sayfalar
+export-pages-all = Tümü
+export-pages-current = Geçerli Sayfa
+export-pages-range = Aralık
+export-range = Dışa aktarılacak sayfalar
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] Sayfaları 1-5, 8 gibi yazın (belgede bir sayfa var).
+   *[other] Sayfaları 1-5, 8 gibi yazın (belgede { $count } sayfa var).
+}
+export-images = Görüntüleri yanındaki bir klasöre kaydet
+export-page-marks = Sayfaların başladığı yeri işaretle
+export-front-matter = Belgenin bilgilerini en üste ekle
+export-layout = Düzen
+export-layout-paragraphs = Paragraflar
+export-layout-lines = Sayfadaki satırlar olduğu gibi
+export-layout-keep = Düzeni koru
+export-form-feeds = Sayfaları form beslemeleriyle ayır
+export-ocr = Taranan sayfalardaki metni tanı
+export-button = Dışa Aktar…
+export-working = Dışa aktarılıyor…
+export-failed = Dışa aktarılamadı: { $error }
 settings-menu = Ayarlar…
 undo = Geri Al
 redo = Yinele
@@ -246,7 +274,10 @@ cant-insert = { $name } eklenemiyor: { $error }
 cant-save = { $name } kaydedilemiyor: { $error }
 not-saved-appended = Kaydedilmedi: { $name } yeniden yazılmak yerine sonuna eklenmiş olurdu
 not-saved-doesnt-open = Kaydedilmedi: sonuç açılmıyor ({ $error })
-not-saved-page-count = Kaydedilmedi: sonuçta { $want } yerine { $got } sayfa var
+not-saved-page-count = { $got ->
+    [one] Kaydedilmedi: sonuçta { $want } yerine bir sayfa var
+   *[other] Kaydedilmedi: sonuçta { $want } yerine { $got } sayfa var
+}
 not-saved-redactions = { $count ->
     [one] Kaydedilmedi: karartmaların altında { $count } karakter kalıyor (“{ $sample }”)
    *[other] Kaydedilmedi: karartmaların altında { $count } karakter kalıyor (“{ $sample }”)
@@ -298,7 +329,10 @@ reduce-unsaved-kept = Kaydedilmemiş değişiklikleriniz onunla birlikte kaydedi
 reduce-save-copy = Kopyayı Kaydet…
 reduce-save-title = Küçültülmüş Kopyayı Kaydet
 reduce-file-name = { $name } (küçültülmüş).pdf
-result-page-count = sonuçta { $want } yerine { $got } sayfa var
+result-page-count = { $got ->
+    [one] sonuçta { $want } yerine bir sayfa var
+   *[other] sonuçta { $want } yerine { $got } sayfa var
+}
 result-doesnt-open = sonuç açılmıyor ({ $error })
 cant-write = { $name } yazılamıyor: { $error }
 not-saved = Kaydedilmedi: { $error }
@@ -449,7 +483,10 @@ recovery-own-changes = { $name } dosyasının kendi değişiklikleri var: bunlar
 recovery-cant = { $name } dosyasındaki değişiklikler geri yüklenemiyor: { $error }
 recovery-none-apply = Değişikliklerin hiçbiri { $name } dosyasının şu anki haline uymuyor
 recovery-none-apply-because = Değişikliklerin hiçbiri { $name } dosyasının şu anki haline uymuyor ({ $error })
-recovery-some-apply = { $all } değişikliğin { $done } tanesi geri yüklendi: kalanlar dosyanın şu anki haline uymuyor ({ $error })
+recovery-some-apply = { $all ->
+    [one] { $all } değişikliğin { $done } tanesi geri yüklendi: kalanı dosyanın şu anki haline uymuyor ({ $error })
+   *[other] { $all } değişikliğin { $done } tanesi geri yüklendi: kalanlar dosyanın şu anki haline uymuyor ({ $error })
+}
 ocr-preparing = Metin tanıma hazırlanıyor (ilk çalıştırma)…
 ocr-running = Metin tanınıyor…
 ocr-failed = Bu sayfadaki metin tanınamadı

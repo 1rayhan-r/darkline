@@ -5,6 +5,7 @@ open = खोलें…
 close-tab = टैब बंद करें
 cancel = रद्द करें
 close = बंद करें
+copy-as-markdown = Markdown के रूप में कॉपी करें
 copy = कॉपी करें
 select-all = सभी चुनें
 fit-width = चौड़ाई फ़िट करें
@@ -111,6 +112,33 @@ encrypt = एन्क्रिप्ट करें…
 properties = गुणधर्म…
 save-as-pdf = PDF के रूप में सहेजें…
 print = प्रिंट करें…
+export = निर्यात करें
+export-text = टेक्स्ट…
+export-markdown = Markdown…
+export-as-text = टेक्स्ट के रूप में निर्यात करें
+export-as-markdown = Markdown के रूप में निर्यात करें
+export-pages = पृष्ठ
+export-pages-all = सभी
+export-pages-current = वर्तमान पृष्ठ
+export-pages-range = रेंज
+export-range = निर्यात करने के लिए पृष्ठ
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] पृष्ठ ऐसे टाइप करें: 1-5, 8 (दस्तावेज़ में { $count } पृष्ठ है)।
+   *[other] पृष्ठ ऐसे टाइप करें: 1-5, 8 (दस्तावेज़ में { $count } पृष्ठ हैं)।
+}
+export-images = छवियाँ इसके बगल के फ़ोल्डर में सहेजें
+export-page-marks = पृष्ठों के आरंभ पर चिह्न लगाएँ
+export-front-matter = ऊपर दस्तावेज़ की जानकारी जोड़ें
+export-layout = लेआउट
+export-layout-paragraphs = अनुच्छेद
+export-layout-lines = पृष्ठ पर जैसी पंक्तियाँ
+export-layout-keep = लेआउट रखें
+export-form-feeds = पृष्ठों को फ़ॉर्म फ़ीड से अलग करें
+export-ocr = स्कैन किए गए पृष्ठों का टेक्स्ट पहचानें
+export-button = निर्यात करें…
+export-working = निर्यात किया जा रहा है…
+export-failed = निर्यात नहीं किया जा सका: { $error }
 settings-menu = सेटिंग्स…
 undo = पूर्ववत करें
 redo = फिर से करें
@@ -246,7 +274,10 @@ cant-insert = { $name } को डाला नहीं जा सकता: { 
 cant-save = { $name } को सहेजा नहीं जा सकता: { $error }
 not-saved-appended = सहेजा नहीं गया: { $name } में जोड़ा जाता, फिर से नहीं लिखा जाता
 not-saved-doesnt-open = सहेजा नहीं गया: परिणाम नहीं खुलता ({ $error })
-not-saved-page-count = सहेजा नहीं गया: परिणाम में { $want } के बजाय { $got } पृष्ठ हैं
+not-saved-page-count = { $got ->
+    [one] सहेजा नहीं गया: परिणाम में { $want } के बजाय { $got } पृष्ठ है
+   *[other] सहेजा नहीं गया: परिणाम में { $want } के बजाय { $got } पृष्ठ हैं
+}
 not-saved-redactions = { $count ->
     [one] सहेजा नहीं गया: रिडैक्शन के नीचे { $count } वर्ण बचा है (“{ $sample }”)
    *[other] सहेजा नहीं गया: रिडैक्शन के नीचे { $count } वर्ण बचे हैं (“{ $sample }”)
@@ -298,7 +329,10 @@ reduce-unsaved-kept = आपके बिना सहेजे गए बदल
 reduce-save-copy = प्रति सहेजें…
 reduce-save-title = छोटी की गई प्रति सहेजें
 reduce-file-name = { $name } (छोटी).pdf
-result-page-count = परिणाम में { $want } के बजाय { $got } पृष्ठ हैं
+result-page-count = { $got ->
+    [one] परिणाम में { $want } के बजाय { $got } पृष्ठ है
+   *[other] परिणाम में { $want } के बजाय { $got } पृष्ठ हैं
+}
 result-doesnt-open = परिणाम नहीं खुलता ({ $error })
 cant-write = { $name } को लिखा नहीं जा सकता: { $error }
 not-saved = सहेजा नहीं गया: { $error }
@@ -449,7 +483,10 @@ recovery-own-changes = { $name } के अपने बदलाव हैं: 
 recovery-cant = { $name } के बदलाव पुनर्स्थापित नहीं किए जा सकते: { $error }
 recovery-none-apply = { $name } अब जैसा है, उस पर कोई भी बदलाव लागू नहीं होता
 recovery-none-apply-because = { $name } अब जैसा है, उस पर कोई भी बदलाव लागू नहीं होता ({ $error })
-recovery-some-apply = { $all } में से { $done } बदलाव पुनर्स्थापित किए गए: बाकी बदलाव फ़ाइल के मौजूदा रूप पर लागू नहीं होते ({ $error })
+recovery-some-apply = { $all ->
+    [one] { $all } में से { $done } बदलाव पुनर्स्थापित किया गया: बाकी बदलाव फ़ाइल के मौजूदा रूप पर लागू नहीं होते ({ $error })
+   *[other] { $all } में से { $done } बदलाव पुनर्स्थापित किए गए: बाकी बदलाव फ़ाइल के मौजूदा रूप पर लागू नहीं होते ({ $error })
+}
 ocr-preparing = टेक्स्ट पहचान की तैयारी हो रही है (पहली बार)…
 ocr-running = टेक्स्ट पहचाना जा रहा है…
 ocr-failed = इस पृष्ठ का टेक्स्ट पहचाना नहीं जा सका

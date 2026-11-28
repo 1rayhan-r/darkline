@@ -5,6 +5,7 @@ open = Apri…
 close-tab = Chiudi scheda
 cancel = Annulla
 close = Chiudi
+copy-as-markdown = Copia come Markdown
 copy = Copia
 select-all = Seleziona tutto
 fit-width = Adatta alla larghezza
@@ -111,6 +112,34 @@ encrypt = Crittografa…
 properties = Proprietà…
 save-as-pdf = Salva come PDF…
 print = Stampa…
+export = Esporta
+export-text = Testo…
+export-markdown = Markdown…
+export-as-text = Esporta come testo
+export-as-markdown = Esporta come Markdown
+export-pages = Pagine
+export-pages-all = Tutte
+export-pages-current = Pagina corrente
+export-pages-range = Intervallo
+export-range = Pagine da esportare
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] Digita le pagine, ad esempio 1-5, 8 (il documento ha una pagina).
+    [many] Digita le pagine, ad esempio 1-5, 8 (il documento ha { $count } pagine).
+   *[other] Digita le pagine, ad esempio 1-5, 8 (il documento ha { $count } pagine).
+}
+export-images = Salva le immagini in una cartella accanto al file
+export-page-marks = Contrassegna dove iniziano le pagine
+export-front-matter = Aggiungi in alto le informazioni del documento
+export-layout = Layout
+export-layout-paragraphs = Paragrafi
+export-layout-lines = Righe come sulla pagina
+export-layout-keep = Mantieni layout
+export-form-feeds = Separa le pagine con avanzamento modulo
+export-ocr = Riconosci il testo nelle pagine scansionate
+export-button = Esporta…
+export-working = Esportazione…
+export-failed = Impossibile esportare: { $error }
 settings-menu = Impostazioni…
 undo = Annulla
 redo = Ripeti
@@ -246,7 +275,11 @@ cant-insert = Impossibile inserire { $name }: { $error }
 cant-save = Impossibile salvare { $name }: { $error }
 not-saved-appended = Non salvato: { $name } sarebbe stato modificato per aggiunta, non riscritto
 not-saved-doesnt-open = Non salvato: il risultato non si apre ({ $error })
-not-saved-page-count = Non salvato: il risultato ha { $got } pagine invece di { $want }
+not-saved-page-count = { $got ->
+    [one] Non salvato: il risultato ha una pagina invece di { $want }
+    [many] Non salvato: il risultato ha { $got } pagine invece di { $want }
+   *[other] Non salvato: il risultato ha { $got } pagine invece di { $want }
+}
 not-saved-redactions = { $count ->
     [one] Non salvato: rimane { $count } carattere nelle aree oscurate (“{ $sample }”)
    *[other] Non salvato: rimangono { $count } caratteri nelle aree oscurate (“{ $sample }”)
@@ -298,7 +331,11 @@ reduce-unsaved-kept = Le modifiche non salvate vengono incluse nella copia.
 reduce-save-copy = Salva copia…
 reduce-save-title = Salva copia ridotta
 reduce-file-name = { $name } (ridotta).pdf
-result-page-count = il risultato ha { $got } pagine invece di { $want }
+result-page-count = { $got ->
+    [one] il risultato ha una pagina invece di { $want }
+    [many] il risultato ha { $got } pagine invece di { $want }
+   *[other] il risultato ha { $got } pagine invece di { $want }
+}
 result-doesnt-open = il risultato non si apre ({ $error })
 cant-write = Impossibile scrivere { $name }: { $error }
 not-saved = Non salvato: { $error }
@@ -449,7 +486,11 @@ recovery-own-changes = { $name } ha modifiche proprie: salvale o ignorale, poi r
 recovery-cant = Impossibile ripristinare le modifiche di { $name }: { $error }
 recovery-none-apply = Nessuna delle modifiche si applica a { $name } così com'è ora
 recovery-none-apply-because = Nessuna delle modifiche si applica a { $name } così com'è ora ({ $error })
-recovery-some-apply = Ripristinate { $done } modifiche su { $all }: le restanti non si applicano al file così com'è ora ({ $error })
+recovery-some-apply = { $all ->
+    [one] Ripristino: { $done } su { $all } modifica; la restante non si applica al file così com'è ora ({ $error })
+    [many] Ripristino: { $done } su { $all } modifiche; le restanti non si applicano al file così com'è ora ({ $error })
+   *[other] Ripristino: { $done } su { $all } modifiche; le restanti non si applicano al file così com'è ora ({ $error })
+}
 ocr-preparing = Preparazione del riconoscimento del testo (prima esecuzione)…
 ocr-running = Riconoscimento del testo…
 ocr-failed = Impossibile riconoscere il testo in questa pagina

@@ -5,6 +5,7 @@ open = Öffnen …
 close-tab = Tab schließen
 cancel = Abbrechen
 close = Schließen
+copy-as-markdown = Als Markdown kopieren
 copy = Kopieren
 select-all = Alles auswählen
 fit-width = An Breite anpassen
@@ -111,6 +112,33 @@ encrypt = Verschlüsseln …
 properties = Eigenschaften …
 save-as-pdf = Als PDF sichern …
 print = Drucken …
+export = Exportieren
+export-text = Text …
+export-markdown = Markdown …
+export-as-text = Als Text exportieren
+export-as-markdown = Als Markdown exportieren
+export-pages = Seiten
+export-pages-all = Alle
+export-pages-current = Aktuelle Seite
+export-pages-range = Bereich
+export-range = Seiten zum Exportieren
+export-range-example = 1-5, 8
+export-range-invalid = { $count ->
+    [one] Seiten wie 1-5, 8 eingeben (das Dokument hat eine Seite).
+   *[other] Seiten wie 1-5, 8 eingeben (das Dokument hat { $count } Seiten).
+}
+export-images = Bilder in einem Ordner daneben sichern
+export-page-marks = Markieren, wo Seiten beginnen
+export-front-matter = Die Angaben zum Dokument oben hinzufügen
+export-layout = Layout
+export-layout-paragraphs = Absätze
+export-layout-lines = Zeilen wie auf der Seite
+export-layout-keep = Layout beibehalten
+export-form-feeds = Seiten durch Seitenvorschubzeichen trennen
+export-ocr = Text in gescannten Seiten erkennen
+export-button = Exportieren …
+export-working = Wird exportiert …
+export-failed = Export fehlgeschlagen: { $error }
 settings-menu = Einstellungen …
 undo = Widerrufen
 redo = Wiederholen
@@ -246,7 +274,10 @@ cant-insert = „{ $name }“ kann nicht eingefügt werden: { $error }
 cant-save = „{ $name }“ kann nicht gesichert werden: { $error }
 not-saved-appended = Nicht gesichert: { $name } wäre angehängt worden statt neu geschrieben
 not-saved-doesnt-open = Nicht gesichert: Das Ergebnis lässt sich nicht öffnen ({ $error })
-not-saved-page-count = Nicht gesichert: Das Ergebnis hat { $got } statt { $want } Seiten
+not-saved-page-count = { $got ->
+    [one] Nicht gesichert: Das Ergebnis hat eine Seite statt { $want }
+   *[other] Nicht gesichert: Das Ergebnis hat { $got } Seiten statt { $want }
+}
 not-saved-redactions = { $count ->
     [one] Nicht gesichert: { $count } Zeichen verbleibt unter den Schwärzungen („{ $sample }“)
    *[other] Nicht gesichert: { $count } Zeichen verbleiben unter den Schwärzungen („{ $sample }“)
@@ -298,7 +329,10 @@ reduce-unsaved-kept = Ungesicherte Änderungen werden mit der Kopie gesichert.
 reduce-save-copy = Kopie sichern …
 reduce-save-title = Reduzierte Kopie sichern
 reduce-file-name = { $name } (reduziert).pdf
-result-page-count = das Ergebnis hat { $got } Seiten statt { $want }
+result-page-count = { $got ->
+    [one] das Ergebnis hat eine Seite statt { $want }
+   *[other] das Ergebnis hat { $got } Seiten statt { $want }
+}
 result-doesnt-open = das Ergebnis lässt sich nicht öffnen ({ $error })
 cant-write = Datei { $name } kann nicht geschrieben werden: { $error }
 not-saved = Nicht gesichert: { $error }
@@ -449,7 +483,10 @@ recovery-own-changes = Die Datei { $name } hat eigene Änderungen: diese sichern
 recovery-cant = Die Änderungen an { $name } können nicht wiederhergestellt werden: { $error }
 recovery-none-apply = Keine der Änderungen lässt sich auf { $name } in der aktuellen Fassung anwenden
 recovery-none-apply-because = Keine der Änderungen lässt sich auf { $name } in der aktuellen Fassung anwenden ({ $error })
-recovery-some-apply = Es wurden { $done } von { $all } Änderungen wiederhergestellt: Die übrigen lassen sich nicht auf die Datei in ihrer aktuellen Fassung anwenden ({ $error })
+recovery-some-apply = { $all ->
+    [one] { $done } von { $all } Änderung wiederhergestellt: Der Rest lässt sich nicht auf die Datei in ihrer aktuellen Fassung anwenden ({ $error })
+   *[other] { $done } von { $all } Änderungen wiederhergestellt: Der Rest lässt sich nicht auf die Datei in ihrer aktuellen Fassung anwenden ({ $error })
+}
 ocr-preparing = Texterkennung wird vorbereitet (erster Lauf) …
 ocr-running = Text wird erkannt …
 ocr-failed = Text auf dieser Seite konnte nicht erkannt werden

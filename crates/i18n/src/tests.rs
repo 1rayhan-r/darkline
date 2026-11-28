@@ -31,7 +31,11 @@ fn the_twelve_and_three_more_ship() {
 fn variables_come_in_the_englishs_order() {
     assert_eq!(t::stamp_text_help("{page}", "{pages}", "{file}"), "{page}, {pages} and {file} are filled in.");
     assert_eq!(t::window_title_edited("a.pdf", "App"), "a.pdf — Edited — App");
-    assert_eq!(t::recovery_some_apply(2, 5, "e"), "Restored 2 of 5 changes: the rest don't apply to the file as it is now (e)");
+    // A plural's selector comes first: it's the first variable the English uses.
+    assert_eq!(t::recovery_some_apply(5, 2, "e"), "Restored 2 of 5 changes: the rest don't apply to the file as it is now (e)");
+    // A count beside its noun agrees with it: one page, never "1 pages".
+    assert_eq!(t::not_saved_page_count(1, 3), "Not saved: the result has one page instead of 3");
+    assert_eq!(t::export_range_invalid(12), "Type pages like 1-5, 8 (the document has 12 pages).");
     assert_eq!(t::page_size_note(1), "On 1 page. Each page keeps its orientation.");
 }
 
