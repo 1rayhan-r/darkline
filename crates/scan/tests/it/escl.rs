@@ -128,26 +128,24 @@ fn a_resolution_it_lacks_is_its_nearest_with_a_warning() {
 
 #[test]
 fn cancelling_mid_page_stops_the_scanner_and_keeps_the_pages_so_far() {
-    let f = Fake::start(Script { page_time: Duration::from_millis(400), ..loaded(5) });
+    // The fake holds the second page once it's asked for, until the test lets it go; the cancel
+    // comes in between. No clock: whatever the machine's load, the cancel lands mid-page.
+    let f = Fake::start(Script { hold_page: Some(1), ..loaded(5) });
     let mut d = open(&f);
     let cancel = Cancel::new();
-    let mut got = 0;
-    let c = cancel.clone();
-    let t = std::time::Instant::now();
-    let r = d.scan(&feeder(false), &cancel, &mut |e| {
-        if let Event::Page(_) = e {
-            got += 1;
-            // Stop while the next page is being scanned.
-            let c = c.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(100));
-                c.cancel();
-            });
-        }
+    let (r, got) = std::thread::scope(|s| {
+        let run = s.spawn(|| {
+            let mut got = 0;
+            let r = d.scan(&feeder(false), &cancel, &mut |e| got += matches!(e, Event::Page(_)) as u32);
+            (r, got)
+        });
+        assert!(f.wait_page_requests(2), "the second page was asked for");
+        cancel.cancel();
+        let out = run.join().unwrap();
+        f.release();
+        out
     });
     assert_eq!((r.unwrap_err().kind, got), (ErrorKind::Cancelled, 1));
-    // Cut short mid-answer, not after it (a minute is the hang guard).
-    assert!(t.elapsed() < Duration::from_secs(60));
     assert!(f.log().iter().any(|l| l == "DELETE /eSCL/ScanJobs/1"), "{:?}", f.log());
 }
 
