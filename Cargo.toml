@@ -41,11 +41,11 @@ hayro-interpret = { path = "vendor/hayro-interpret" }
 vello = { path = "vendor/vello" }
 # vello's shaders, with the fine stage bounded against inconsistent command lists (vendor/README.md).
 vello_shaders = { path = "vendor/vello_shaders" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "333bc3e862ae5514955a0d3619d2f0161e0e42ca" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "9508661172751875ae70320737352b031ec3fe78" }

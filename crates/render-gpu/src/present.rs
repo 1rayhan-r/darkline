@@ -6,8 +6,9 @@ use wgpu::util::DeviceExt;
 
 const SHADER: &str = r#"
 // rect: where the draw lands (target pixels); dst: the target size, then the target's origin in src;
-// flags.x: 1 to encode linear light.
-struct U { rect: vec4<f32>, dst: vec4<f32>, flags: vec4<f32> };
+// flags.x: 1 to encode linear light; clip: the rounded rectangle it's cut to (x0 y0 x1 y1, target
+// pixels) with corner radii (top left, top right, bottom right, bottom left).
+struct U { rect: vec4<f32>, dst: vec4<f32>, flags: vec4<f32>, clip: vec4<f32>, radii: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var src: texture_2d<f32>;
 
@@ -21,12 +22,23 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
+// How much of the pixel centred at p the clip covers: its rounded rectangle's signed distance,
+// anti-aliased over a pixel, as the host's own shapes are.
+fn clip_cover(p: vec2<f32>) -> f32 {
+    let half = (u.clip.zw - u.clip.xy) * 0.5;
+    let q = p - (u.clip.xy + half);
+    let r = abs(select(select(u.radii.x, u.radii.y, q.x > 0.0), select(u.radii.w, u.radii.z, q.x > 0.0), q.y > 0.0));
+    let d = abs(q) - half + vec2<f32>(r);
+    return clamp(0.5 - (length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r), 0.0, 1.0);
+}
+
 @fragment fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let dim = vec2<i32>(textureDimensions(src));
     let xy = clamp(vec2<i32>(floor(pos.xy + u.dst.zw)), vec2<i32>(0), dim - 1);
     let c = textureLoad(src, xy, 0);
     let rgb = select(c.rgb, to_linear(c.rgb), u.flags.x > 0.5);
-    return vec4<f32>(rgb * c.a, c.a);
+    let a = c.a * clip_cover(pos.xy);
+    return vec4<f32>(rgb * a, a);
 }
 "#;
 
@@ -52,7 +64,7 @@ impl Presenter {
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: wgpu::BufferSize::new(48) },
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: wgpu::BufferSize::new(80) },
                     count: None,
                 },
                 wgpu::BindGroupLayoutEntry {
@@ -69,15 +81,18 @@ impl Presenter {
     }
 
     /// Set up the next draws: `src` is the rendered texture; `rects` are where each draw
-    /// lands, in pixels of the pass's target (`target`); `origin` is the target's offset in
-    /// `src`'s pixels; `linear` encodes to linear light (an sRGB-format target).
+    /// lands, in pixels of the pass's target (`target`), each with the rounded rectangle it's
+    /// cut to (`Clip`); `origin` is the target's offset in `src`'s pixels; `linear` encodes
+    /// to linear light (an sRGB-format target).
     #[allow(clippy::too_many_arguments)]
-    pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::TextureView, rects: &[[f32; 4]], target: (u32, u32), origin: [f32; 2], linear: bool) {
+    pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::TextureView, rects: &[([f32; 4], Clip)], target: (u32, u32), origin: [f32; 2], linear: bool) {
         let n = rects.len().max(1);
         let mut data = vec![0u8; n * STRIDE as usize];
-        for (i, r) in rects.iter().enumerate() {
-            let u: [f32; 12] = [r[0], r[1], r[2], r[3], target.0 as f32, target.1 as f32, origin[0], origin[1], if linear { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0];
-            data[i * STRIDE as usize..i * STRIDE as usize + 48].copy_from_slice(as_bytes(&u));
+        for (i, (r, clip)) in rects.iter().enumerate() {
+            let (c, k) = (clip.rect, clip.radii);
+            let u: [f32; 20] = [r[0], r[1], r[2], r[3], target.0 as f32, target.1 as f32, origin[0], origin[1], if linear { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0,
+                c[0], c[1], c[2], c[3], k[0], k[1], k[2], k[3]];
+            data[i * STRIDE as usize..i * STRIDE as usize + 80].copy_from_slice(as_bytes(&u));
         }
         match &self.uniforms {
             Some((buf, cap)) if *cap >= n => queue.write_buffer(buf, 0, &data),
@@ -91,7 +106,7 @@ impl Presenter {
             label: Some("present"),
             layout: &self.layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: buf, offset: 0, size: wgpu::BufferSize::new(48) }) },
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: buf, offset: 0, size: wgpu::BufferSize::new(80) }) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(src) },
             ],
         }));
@@ -124,7 +139,21 @@ impl Presenter {
     }
 }
 
-fn as_bytes(v: &[f32; 12]) -> &[u8] {
+fn as_bytes(v: &[f32; 20]) -> &[u8] {
     // SAFETY: f32 has no padding or invalid bit patterns; the slice covers exactly the array.
-    unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, 48) }
+    unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, 80) }
+}
+
+/// The rounded rectangle a draw is cut to, in pixels of the pass's target: `rect` as
+/// `[x0, y0, x1, y1]`, `radii` top left, top right, bottom right, bottom left. Rectangular
+/// cuts are the host's scissor; this is for the rounded corners a scissor can't make.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clip {
+    pub rect: [f32; 4],
+    pub radii: [f32; 4],
+}
+
+impl Clip {
+    /// No cut.
+    pub const NONE: Clip = Clip { rect: [-1.0e7, -1.0e7, 1.0e7, 1.0e7], radii: [0.0; 4] };
 }

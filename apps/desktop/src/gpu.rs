@@ -18,7 +18,7 @@ mod imp {
     use crate::brand;
     use reader_core::display::ListOptions;
     use reader_core::{Document, TileKey};
-    use reader_render_gpu::{Gpu, PageScene, Placement, Presenter, Renderer, target_texture, wgpu};
+    use reader_render_gpu::{Clip, Gpu, PageScene, Placement, Presenter, Renderer, target_texture, wgpu};
     use rune::{El, Waker};
     use std::collections::{HashMap, HashSet};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -699,7 +699,16 @@ mod imp {
                 }
                 eng.drawn = drawn;
             }
-            let rects: Vec<[f32; 4]> = sites.iter().map(|(_, r, _, _)| [r[0], r[1], r[0] + r[2], r[1] + r[3]]).collect();
+            // Each page cut to its slot's rounded clip (the panel's corners, `chrome::frame`);
+            // Rune scissors the slot to its rectangular clips, and leaves the corners to us.
+            let rects: Vec<([f32; 4], Clip)> = sites
+                .iter()
+                .map(|(i, r, _, _)| {
+                    let inst = &f.rt.instances[*i as usize];
+                    let clip = Clip { rect: inst.clip, radii: rune::render::unpack_clip_radii(inst.fade[3]) };
+                    ([r[0], r[1], r[0] + r[2], r[1] + r[3]], clip)
+                })
+                .collect();
             eng.presenter.prepare(&eng.gpu.device, &eng.gpu.queue, view, &rects, (w, h), [0.0, 0.0], !f.srgb_blend());
             let index: HashMap<u32, usize> = sites.iter().enumerate().map(|(n, (i, _, _, _))| (*i, n)).collect();
             let clear = f.rt.clear_color();
