@@ -24,6 +24,8 @@ pub use tracing as __tracing;
 
 /// The commit this was built from (`build.rs`).
 pub const COMMIT: &str = env!("READER_COMMIT");
+/// That commit's date, `YYYY-MM-DD` (empty when unknown).
+pub const COMMIT_DATE: &str = env!("READER_COMMIT_DATE");
 
 /// The target panics are logged under. Stderr leaves them out: Rust's own report is there.
 const PANIC: &str = "panic";

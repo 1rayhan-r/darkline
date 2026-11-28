@@ -57,6 +57,14 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
+    // So are About's, but ⌘W closes it, as it would its window.
+    if s.about.open {
+        if e.key == Key::Command('w') {
+            crate::about::close(s);
+            return true;
+        }
+        return false;
+    }
     // Settings' keys are its own (Esc closes it).
     if s.settings.open || s.recovery.offer || s.recovery.failed.is_some() || s.recovery.result.is_some() {
         if (s.recovery.failed.is_some() || s.recovery.result.is_some()) && e.key == Key::Enter {

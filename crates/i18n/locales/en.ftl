@@ -1073,6 +1073,38 @@ sys-power-off = Power Off
 sys-terminal = Terminal
 sys-workspaces = Workspaces
 
+## About (the app menu's first item on macOS, the ≡ menu's File elsewhere).
+
+# Under the app's name: what it is.
+about-tagline = A fast, free, native PDF reader.
+# The first part of the version line; the commit and its date follow it.
+about-version = Version { $version }
+about-copy-version = Copy Version
+# The button's words just after it put the version on the clipboard.
+about-copied = Copied
+# The projects' names stay as they are.
+about-built-on = { $count ->
+    [one] Built on hayro, vello, Rune and one other open-source crate.
+   *[other] Built on hayro, vello, Rune and { $count } other open-source crates.
+}
+about-website = Website
+about-source = Source
+about-licence = Licence
+about-acknowledgements = Acknowledgements
+# Before the maker's wordmark at the foot: "by Anomaly".
+about-by = by
+# The app's icon in About, to a screen reader; $app is the app's name.
+about-icon = { $app } icon
+# Acknowledgements: the app's own licence; $app is the app's name.
+about-licence-text = { $app } is free software, under the MIT or Apache 2.0 licence, at your choice.
+# Acknowledgements: over the list of crates.
+about-crates = { $count ->
+    [one] Built with one open-source crate, under its own licence:
+   *[other] Built with { $count } open-source crates, each under its own licence:
+}
+# The way back from Acknowledgements.
+about-back = About
+
 ## What the window's controls say to a screen reader and nowhere else (sentence case, as spoken).
 
 # What a screen reader says for a status mark on a tab or a sidebar row: work in progress.

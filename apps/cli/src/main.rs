@@ -2,8 +2,9 @@
 
 mod batch;
 // The product's ids, from the one place they are spelled: the log folder and the OCR cache are
-// named after the app's id.
+// named after the app's id. About's links and maker aren't the CLI's.
 #[path = "../../desktop/src/brand.rs"]
+#[allow(dead_code)]
 mod brand;
 mod cmd;
 mod confine;

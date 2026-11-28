@@ -36,6 +36,8 @@ pub struct Entry {
     popup_only: bool,
     /// macOS: in the app menu (after About) instead of `menu`, which places it in the pop-up.
     app_menu: bool,
+    /// About: the app menu's first item on macOS (`MenuItem::about`), titled with the app's name.
+    about: bool,
     /// Its id and icon in the tools row (`tools::DEFAULT`, and later the user's own list).
     pub tool: Option<(&'static str, &'static Icon)>,
     /// Whether it can run now; always when unset.
@@ -64,7 +66,7 @@ fn item(menu: &'static str, title: Msg, keys: Keys, action: fn(&mut App, &mut Tx
 }
 
 fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Entry {
-    Entry { menu, title, id: "", keys: Keys::NONE, action: Some(action), sub: None, long: None, after: None, popup_only: false, app_menu: false, tool: None, enabled: None }
+    Entry { menu, title, id: "", keys: Keys::NONE, action: Some(action), sub: None, long: None, after: None, popup_only: false, app_menu: false, about: false, tool: None, enabled: None }
 }
 
 fn separator(menu: &'static str) -> Entry {
@@ -85,7 +87,7 @@ impl Entry {
         Self { enabled: Some(f), ..self }
     }
     pub fn title(&self) -> &'static str {
-        self.title.text()
+        if self.about { crate::about::title() } else { self.title.text() }
     }
     /// The title as a tooltip says it, without the menu's ellipsis.
     pub fn name(&self) -> &'static str {
@@ -136,6 +138,9 @@ impl Entry {
     }
     fn app_menu(self) -> Self {
         Self { app_menu: true, ..self }
+    }
+    fn about(self) -> Self {
+        Self { about: true, app_menu: true, ..self }
     }
 }
 
@@ -198,6 +203,8 @@ fn table() -> Vec<Entry> {
         plain("File", msg::EXPORT_TEXT, |s, _| crate::export::open(s, crate::export::Kind::Text)).sub(msg::EXPORT, msg::EXPORT_AS_TEXT).when(has_document),
         item("File", msg::PRINT, all("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
         separator("File").popup_only(),
+        // Titled "About Derringer" (`about::title`); its words here give it the id `about`.
+        plain("File", msg::ABOUT_BACK, crate::about::open).about(),
         item("File", msg::SETTINGS_MENU, all("mod+comma"), crate::settings::open).app_menu(),
         separator("File").app_menu(),
         // macOS: the app menu's own ⌘Q; Windows: Alt+F4, the window's.
@@ -319,6 +326,7 @@ pub fn items() -> Vec<MenuItem<App>> {
         let mut m = match (e.action, e.app_menu) {
             // Its id is the command's (`Entry::id`), the same in every language, so scripts
             // and tools name it once (`{"menu": "compare-with"}`).
+            (Some(action), true) if e.about => MenuItem::about(e.title(), action).id(e.id),
             (Some(action), true) => MenuItem::new(e.title(), action).id(e.id).keys_first(),
             (Some(action), false) => MenuItem::new(e.title(), action).id(e.id).menu(e.menu).keys_first(),
             (None, true) => MenuItem::separator(),

@@ -116,6 +116,7 @@ pub struct App {
     pub in_other: Option<bool>,
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
+    pub about: crate::about::About,
     /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
     pub recovery: crate::recovery::Recovery,
     pub print: crate::print::Printing,
@@ -208,6 +209,7 @@ pub fn init() -> App {
         reveal_tab: true,
         edit: Default::default(),
         settings: Default::default(),
+        about: Default::default(),
         recovery: Default::default(),
         print: Default::default(),
         layout_open: false,

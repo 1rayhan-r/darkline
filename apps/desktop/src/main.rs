@@ -6,6 +6,7 @@
 #[global_allocator]
 static COUNTING: reader_core::memtag::Counting = reader_core::memtag::Counting;
 
+mod about;
 mod app;
 mod arrange;
 mod boot;
@@ -99,6 +100,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     export::dialog(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
     settings::dialog(s, k, &mut layer);
+    about::dialog(s, k, &mut layer);
     recovery::dialog(s, k, &mut layer);
     recovery::failed_dialog(s, k, &mut layer);
     recovery::result_dialog(s, k, &mut layer);

@@ -14,6 +14,14 @@ pub const BUNDLE_ID: &str = "dev.kommander.derringer";
 /// touches them.
 pub const ENV_PREFIX: &str = "READER";
 
+/// Where About's links go.
+pub const WEBSITE: &str = "https://github.com/kommander/derringer";
+pub const SOURCE: &str = "https://github.com/kommander/derringer";
+
+/// Who makes it, as About's foot names it, and where its wordmark goes.
+pub const MAKER: &str = "Anomaly";
+pub const MAKER_URL: &str = "https://anoma.ly";
+
 pub fn env_var(suffix: &str) -> String {
     format!("{ENV_PREFIX}_{suffix}")
 }
