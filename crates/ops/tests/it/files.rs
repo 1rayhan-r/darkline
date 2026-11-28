@@ -1,0 +1,248 @@
+//! Files on disk ((security audit) H-6, M-3, L-5): temporary files are never reached
+//! through a symlink planted at their path, replacing a file never takes a symlink target's
+//! permissions, image spill files are this user's only, journals never hold an encrypted
+//! document's edits or a pending redaction's pixels, and a file cut short underneath doesn't
+//! crash the process.
+
+use reader_ops::Bytes;
+use reader_ops::edit::{self, EncryptOptions, Method, Op, SaveMode, SaveOptions, journal};
+use reader_ops::inspect::Inspector;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// A PDF from object bodies (each without `N 0 obj`), with a correct cross-reference table.
+fn pdf(objs: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offs = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offs.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(o);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let x = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+    for o in offs {
+        out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out
+}
+
+fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
+    let mut o = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
+    o.extend_from_slice(data);
+    o.extend_from_slice(b"\nendstream");
+    o
+}
+
+/// One page of text (`lines` lines of it).
+fn text_pdf(lines: usize) -> Vec<u8> {
+    let content = "BT /F1 12 Tf 72 720 Td (A line of text on the page.) Tj ET\n".repeat(lines);
+    pdf(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+        stream("", content.as_bytes()),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+    ])
+}
+
+/// One page with a `side` x `side` RGB image (its pixels `px`, unfiltered) drawn 100 pt wide.
+fn image_pdf(side: u32, px: &[u8]) -> Vec<u8> {
+    pdf(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 300] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>".to_vec(),
+        stream("", b"q 100 0 0 100 50 50 cm /Im1 Do Q"),
+        stream(&format!("/Type /XObject /Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB /BitsPerComponent 8"), px),
+    ])
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("reader-files-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn open(path: &Path, password: Option<&str>) -> edit::EditDoc {
+    edit::open(Arc::new(Bytes::open(path).unwrap()), password, Some(path)).unwrap()
+}
+
+fn encrypt(pw: &str) -> SaveOptions {
+    let e = EncryptOptions {
+        user_password: pw.into(),
+        owner_password: pw.into(),
+        method: Method::Aes256,
+        print: true,
+        print_high_quality: true,
+        modify: true,
+        copy: true,
+        annotate: true,
+        fill_forms: true,
+        accessibility: true,
+        assemble: true,
+        encrypt_metadata: true,
+    };
+    SaveOptions { mode: SaveMode::Rewrite, encrypt: Some(e), ..Default::default() }
+}
+
+/// H-6: a save writes a temporary file beside its target; a symlink planted at every name it
+/// could take (this process's id and a counter) leads nowhere.
+#[cfg(unix)]
+#[test]
+fn a_save_never_writes_through_a_symlink_at_its_temporary_path() {
+    let d = scratch("save-symlink");
+    let target = d.join("doc.pdf");
+    std::fs::write(&target, text_pdf(3)).unwrap();
+    let victim = d.join("victim");
+    std::fs::write(&victim, b"the victim's file").unwrap();
+    let pid = std::process::id();
+    for k in 0..10_000 {
+        let _ = std::os::unix::fs::symlink(&victim, d.join(format!(".doc.pdf.save-{pid}-{k}.tmp")));
+    }
+    let mut doc = open(&target, None);
+    doc.apply(Op::Rotate { pages: vec![0], degrees: 90, absolute: false }).unwrap();
+    doc.save(&target, true, &SaveOptions { mode: SaveMode::Rewrite, ..Default::default() }).unwrap();
+    assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "the save wrote through a planted symlink");
+    assert_eq!(edit::open(Arc::new(Bytes::open(&target).unwrap()), None, None).unwrap().page_count(), 1);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// H-6: replacing a file that is a symlink doesn't give the new file the link target's
+/// permissions (another user's 0666 file would make ours world-writable).
+#[cfg(unix)]
+#[test]
+fn replacing_a_symlink_never_takes_its_targets_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = scratch("replace-symlink");
+    let victim = d.join("victim");
+    std::fs::write(&victim, b"the victim's file").unwrap();
+    std::fs::set_permissions(&victim, std::fs::Permissions::from_mode(0o666)).unwrap();
+    let dest = d.join("doc.pdf");
+    std::os::unix::fs::symlink(&victim, &dest).unwrap();
+    let tmp = d.join(".doc.pdf.new");
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).unwrap();
+        std::io::Write::write_all(&mut f, b"new bytes").unwrap();
+    }
+    reader_ops::pdf::durable::replace(&tmp, &dest).unwrap();
+    let m = std::fs::symlink_metadata(&dest).unwrap();
+    assert!(m.is_file());
+    assert_eq!(m.permissions().mode() & 0o777, 0o600, "took the symlink target's permissions");
+    assert_eq!(std::fs::read(&victim).unwrap(), b"the victim's file");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// H-6: recompressing images spills the encoded images (decoded from what may be an encrypted
+/// document) to a temporary file: this user's only, the whole time it exists.
+#[cfg(unix)]
+#[test]
+fn the_image_spill_file_is_never_readable_by_others() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let side = 1600u32;
+    let px: Vec<u8> = (0..side * side * 3).map(|i| (i % 251) as u8).collect();
+    let bytes = Arc::new(Bytes::Owned(image_pdf(side, &px)));
+    let insp = Inspector::open(bytes.clone(), None).unwrap();
+    let mut doc = edit::open(bytes.clone(), None, None).unwrap();
+    let prefix = format!("reader-images-{}-", std::process::id());
+    let done = Arc::new(AtomicBool::new(false));
+    let watch = {
+        let (done, prefix) = (done.clone(), prefix.clone());
+        std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            while !done.load(Ordering::Acquire) {
+                for e in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
+                    if e.file_name().to_string_lossy().starts_with(&prefix)
+                        && let Ok(m) = std::fs::symlink_metadata(e.path())
+                    {
+                        seen.push(m.permissions().mode() & 0o777);
+                    }
+                }
+            }
+            seen
+        })
+    };
+    let (n, _) = edit::compress::recompress_images(&insp, &bytes, &mut doc, 72.0, 70, 1).unwrap();
+    done.store(true, Ordering::Release);
+    let seen = watch.join().unwrap();
+    assert_eq!(n, 1, "the image was recompressed");
+    assert!(!seen.is_empty(), "the spill file wasn't seen");
+    assert!(seen.iter().all(|m| m & 0o077 == 0), "the spill file was readable by others: mode {:o}", seen.iter().find(|m| *m & 0o077 != 0).unwrap());
+}
+
+/// M-3: an encrypted file whose cross-reference table is damaged is read repaired, and its
+/// edits still aren't journaled in clear.
+#[test]
+fn a_repaired_encrypted_document_is_never_journaled() {
+    let d = scratch("repaired-encrypted");
+    let plain = d.join("plain.pdf");
+    std::fs::write(&plain, text_pdf(3)).unwrap();
+    let locked = open(&plain, None).to_bytes(&encrypt("pw")).unwrap();
+    // Point startxref at the start of the file: the table is found by scanning.
+    let at = locked.windows(9).rposition(|w| w == b"startxref").unwrap();
+    let mut broken = locked[..at].to_vec();
+    broken.extend_from_slice(b"startxref\n9\n%%EOF\n");
+    let path = d.join("locked.pdf");
+    std::fs::write(&path, &broken).unwrap();
+    let mut doc = open(&path, Some("pw"));
+    assert_eq!(doc.page_count(), 1, "read repaired");
+    doc.apply(Op::SetMetadata { changes: vec![("title".into(), Some("typed secret".into()))], clear: false, strip_xmp: false }).unwrap();
+    assert!(!journal::allowed(&doc), "a repaired encrypted document would be journaled in clear");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// M-3: a redaction waiting to be saved holds the pixels of the images under it as they were;
+/// they never reach the journal on disk.
+#[test]
+fn a_pending_redactions_pixels_never_reach_the_journal() {
+    let d = scratch("redact-journal");
+    let side = 16u32;
+    // A pattern no other part of the journal has.
+    let px: Vec<u8> = (0..side * side * 3).map(|i| [0x5A, 0xC3, 0x96][i as usize % 3]).collect();
+    let path = d.join("doc.pdf");
+    std::fs::write(&path, image_pdf(side, &px)).unwrap();
+    let mut doc = open(&path, None);
+    // Page space runs down from the top: the image is at 50..150 across, 150..250 down.
+    let areas = vec![(0usize, vec![[60.0, 160.0, 80.0, 180.0]])];
+    let images = edit::redact::images_under(&doc, &areas).unwrap();
+    assert_eq!(images.len(), 1, "the image under the area");
+    assert_eq!(images[0].data, px);
+    doc.apply(Op::Redact { areas, images, fill: None }).unwrap();
+    let body = match journal::Journal::of(&doc, 0) {
+        Ok(j) => j.encode(),
+        Err(_) => Vec::new(),
+    };
+    // base64 of the pattern, aligned to its 3-byte period: "WsOW" repeated.
+    assert!(!body.windows(16).any(|w| w == b"WsOWWsOWWsOWWsOW"), "the journal holds the unredacted pixels");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// L-5: a file cut short while it's open (another program truncating it, a network share
+/// going away) gives an error or the old bytes, never a crash. Run in a child process, since a
+/// crash would take the test runner with it.
+#[cfg(unix)]
+#[test]
+fn a_file_truncated_underneath_doesnt_crash() {
+    if let Some(path) = std::env::var_os("READER_TRUNCATE_CHILD") {
+        let path = PathBuf::from(path);
+        let doc = open(&path, None);
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(0).unwrap();
+        let _ = doc.to_bytes(&SaveOptions { mode: SaveMode::Rewrite, ..Default::default() });
+        return;
+    }
+    let d = scratch("truncate");
+    let path = d.join("doc.pdf");
+    std::fs::write(&path, text_pdf(4000)).unwrap();
+    let name = match module_path!().split_once("::") {
+        Some((_, m)) => format!("{m}::a_file_truncated_underneath_doesnt_crash"),
+        None => "a_file_truncated_underneath_doesnt_crash".into(),
+    };
+    let out = std::process::Command::new(std::env::current_exe().unwrap()).args([name.as_str(), "--exact", "--test-threads=1"]).env("READER_TRUNCATE_CHILD", &path).output().unwrap();
+    use std::os::unix::process::ExitStatusExt;
+    assert!(out.status.success(), "the child crashed: {:?} (signal {:?})", out.status, out.status.signal());
+    let _ = std::fs::remove_dir_all(&d);
+}

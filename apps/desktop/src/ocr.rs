@@ -217,8 +217,8 @@ fn warm_up(dir: &Path, engine: &Mutex<Option<Result<OcrEngine, String>>>, starte
         .map(|o| o.word_count());
     match read {
         Ok(words) if words > 0 => {
-            let _ = std::fs::create_dir_all(dir);
-            let _ = std::fs::write(&marker, b"");
+            // In the OCR cache's folder: this user's only (reader_core::private).
+            let _ = reader_core::private::dir(dir).and_then(|_| reader_core::private::write(&marker, b""));
             if trace {
                 eprintln!("trace: {:>7.1} ms OCR warm-up done in {:.0} ms ({words} words)", crate::app::process_ms(), t0.elapsed().as_secs_f32() * 1e3);
             }
@@ -312,8 +312,7 @@ fn worker(
                             result = doc.recognize_cached(page, &engine, OcrParams::default(), cache.as_ref(), &cancel);
                         }
                         if let (Some(m), Ok(_)) = (&marker, &result) {
-                            let _ = std::fs::create_dir_all(m.parent().unwrap_or(Path::new(".")));
-                            let _ = std::fs::write(m, b"");
+                            let _ = reader_core::private::dir(m.parent().unwrap_or(Path::new("."))).and_then(|_| reader_core::private::write(m, b""));
                         }
                         if in_preparation && preparing.fetch_sub(1, Ordering::Relaxed) == 1 && trace {
                             eprintln!("trace: {:>7.1} ms OCR: Vision ready", crate::app::process_ms());

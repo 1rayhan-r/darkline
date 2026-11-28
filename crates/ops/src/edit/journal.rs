@@ -133,11 +133,13 @@ fn bad(why: impl Into<String>) -> Error {
     Error::new(ErrorKind::InvalidPdf, format!("recovery journal: {}", why.into()))
 }
 
-/// Whether `doc`'s edits may be journaled: not when any of its documents is encrypted, since the
-/// journal would keep in clear what was typed into it (form values, text, notes) until journals
-/// are encrypted themselves.
+/// Whether `doc`'s edits may be journaled: not when any of its documents is encrypted (read
+/// repaired too), since the journal would keep in clear what was typed into it (form values,
+/// text, notes) until journals are encrypted themselves; nor while a redaction is waiting to be
+/// saved over images, since it holds their pixels as they were, unredacted (the journal written
+/// before it stays until the save).
 pub fn allowed(doc: &EditDoc) -> bool {
-    (0..doc.source_count()).all(|i| !doc.source(i).trailer.encrypted)
+    (0..doc.source_count()).all(|i| !doc.source(i).trailer.encrypted) && !doc.history().iter().any(|o| matches!(o, Op::Redact { images, .. } if !images.is_empty()))
 }
 
 impl Journal {
@@ -145,7 +147,7 @@ impl Journal {
     /// the file's when opened, so a later change on disk shows).
     pub fn of(doc: &EditDoc, mtime: i128) -> Result<Journal> {
         if !allowed(doc) {
-            return Err(bad("an encrypted document's edits aren't journaled"));
+            return Err(bad("an encrypted document's edits, and a redaction waiting to be saved, aren't journaled"));
         }
         let path = |s: &Source| s.path.clone().ok_or_else(|| bad("a document without a file can't be journaled"));
         let first = doc.source(0);

@@ -186,6 +186,12 @@ impl Backend for HayroBackend {
         sizes.len() == self.count && self.sizes.set(sizes).is_ok()
     }
 
+    fn is_encrypted(&self) -> bool {
+        // The engine's own answer holds for a file read repaired too; the trailer's `/Encrypt`
+        // is asked as well, so a file only one of them calls encrypted counts as encrypted.
+        self.pdf.is_encrypted() || has_encrypt_key(self.pdf.data().as_ref())
+    }
+
     fn repairs(&self) -> Vec<crate::backend::Repair> {
         crate::backend::Repair::from_engine(&self.pdf.repairs())
     }

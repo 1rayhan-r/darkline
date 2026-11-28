@@ -6,6 +6,7 @@ use clap::Args;
 use reader_core::Document;
 use reader_ops::Bytes;
 use reader_ops::inspect::Inspector;
+use sha2::Digest;
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,7 +30,8 @@ pub struct Input {
     /// As given (`-` for stdin).
     pub name: String,
     pub bytes: Arc<Bytes>,
-    password: Option<String>,
+    /// Wiped from memory when the input is dropped ((security audit) M-4).
+    password: Option<zeroize::Zeroizing<String>>,
     doc: OnceLock<Result<Document, Fail>>,
     inspector: OnceLock<Result<Inspector, Fail>>,
 }
@@ -44,7 +46,8 @@ impl Input {
     pub fn open_unconfined(name: &str, password: Option<&str>) -> Result<Arc<Input>, Fail> {
         let cache_key = (name != "-").then(|| {
             let meta = std::fs::metadata(name).ok();
-            (name.to_string(), meta.as_ref().map(|m| m.len()), meta.and_then(|m| m.modified().ok()), password.map(String::from))
+            // The password's hash, not the password: the key holds nothing to wipe.
+            (name.to_string(), meta.as_ref().map(|m| m.len()), meta.and_then(|m| m.modified().ok()), password.map(|p| <[u8; 32]>::from(sha2::Sha256::digest(p.as_bytes()))))
         });
         if let Some(k) = &cache_key
             && let Some(hit) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(k).cloned())
@@ -58,7 +61,7 @@ impl Input {
         } else {
             Bytes::open(name).map_err(|e| Fail::from(e).hint("check the path; globs need quotes so the shell doesn't expand them"))?
         };
-        let input = Arc::new(Input { name: name.to_string(), bytes: Arc::new(bytes), password: password.map(String::from), doc: OnceLock::new(), inspector: OnceLock::new() });
+        let input = Arc::new(Input { name: name.to_string(), bytes: Arc::new(bytes), password: password.map(|p| zeroize::Zeroizing::new(p.to_string())), doc: OnceLock::new(), inspector: OnceLock::new() });
         if let Some(k) = cache_key
             && let Some(c) = CACHE.lock().unwrap().as_mut()
         {
@@ -74,7 +77,7 @@ impl Input {
     pub fn doc(&self) -> Result<&Document, Fail> {
         self.doc
             .get_or_init(|| {
-                let pw = self.password.as_deref();
+                let pw = self.password.as_deref().map(String::as_str);
                 if self.name == "-" { Document::from_bytes(self.bytes.as_ref().as_ref().to_vec(), pw) } else { Document::open_with_password(&self.name, pw) }.map_err(|e| Fail::from(e).file(&self.name))
             })
             .as_ref()
@@ -83,7 +86,7 @@ impl Input {
 
     /// The structure inspector (fonts, annotations, forms...).
     pub fn inspector(&self) -> Result<&Inspector, Fail> {
-        self.inspector.get_or_init(|| Inspector::open(self.bytes.clone(), self.password.as_deref()).map_err(|e| Fail::from(e).file(&self.name))).as_ref().map_err(Clone::clone)
+        self.inspector.get_or_init(|| Inspector::open(self.bytes.clone(), self.password.as_deref().map(String::as_str)).map_err(|e| Fail::from(e).file(&self.name))).as_ref().map_err(Clone::clone)
     }
 
     pub fn page_count(&self) -> Result<usize, Fail> {
@@ -94,7 +97,7 @@ impl Input {
     }
 }
 
-type CacheKey = (String, Option<u64>, Option<std::time::SystemTime>, Option<String>);
+type CacheKey = (String, Option<u64>, Option<std::time::SystemTime>, Option<[u8; 32]>);
 
 /// Open documents kept across jobs in `batch` and `mcp` (off for one-shot commands).
 static CACHE: Mutex<Option<HashMap<CacheKey, Arc<Input>>>> = Mutex::new(None);

@@ -534,8 +534,10 @@ impl EditDoc {
         let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{}: {e}", path.display()));
         let mut report = SaveReport { reason, signatures: self.signatures(), ..Default::default() };
         super::durable::sweep(path);
-        let tmp = super::durable::temp_beside(path, "save");
+        // Made new, 0600, under a random name: nothing planted beside the file is written through.
+        let (tmp, f) = super::durable::create_beside(path, "save").map_err(io)?;
         let res = (|| -> Result<bool> {
+            let mut f = f;
             let base_len = if incremental {
                 let base = &self.sources[0];
                 let len = base.data().len() as u64;
@@ -547,7 +549,6 @@ impl EditDoc {
                 if !same_start(&src_path, base.data()) {
                     return Err(Error::new(ErrorKind::Io, format!("{} changed on disk since it was opened", src_path.display())));
                 }
-                let mut f = std::fs::File::create(&tmp).map_err(io)?;
                 f.write_all(base.data()).map_err(io)?;
                 self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report)?;
                 let end = f.metadata().map_err(io)?.len();
@@ -559,12 +560,13 @@ impl EditDoc {
                 f.sync_all().map_err(io)?;
                 (end > len).then_some(len)
             } else {
-                let mut f = std::fs::File::create(&tmp).map_err(io)?;
                 self.write_full(std::io::BufWriter::with_capacity(1 << 20, &mut f), o, &mut report)?;
                 f.sync_all().map_err(io)?;
                 report.mode = "rewrite".into();
                 None
             };
+            // Closed before it's read back and renamed (Windows can't rename an open file).
+            drop(f);
             self.check_written(&tmp, base_len, o.encrypt.as_ref().map(|e| e.user_password.as_str()))?;
             super::durable::replace(&tmp, path).map_err(io)?;
             Ok(true)
@@ -660,7 +662,7 @@ impl EditDoc {
             && let Some(first) = id.first()
         {
             let mut fresh = [0u8; 16];
-            let _ = super::crypt::random(&mut fresh);
+            super::crypt::random(&mut fresh)?;
             t.set("ID", Obj::Array(vec![Obj::Str(first.clone()), Obj::Str(fresh.to_vec())]));
         }
         t.set("Prev", Obj::Int(base.trailer.startxref.unwrap_or(0) as i64));
@@ -719,11 +721,15 @@ impl EditDoc {
         };
         let fetch = |r: Ref| -> Option<Obj> { extra.get(&r).cloned().or_else(|| self.get(r)) };
         let base = self.sources.first();
-        let id0: Vec<u8> = base.and_then(|b| b.trailer.id.as_ref()).and_then(|i| i.first().cloned()).unwrap_or_else(|| {
-            let mut v = vec![0u8; 16];
-            let _ = super::crypt::random(&mut v);
-            v
-        });
+        // A new document's ID (part of an RC4 or AES-128 key): random, or the save fails.
+        let id0: Vec<u8> = match base.and_then(|b| b.trailer.id.as_ref()).and_then(|i| i.first().cloned()) {
+            Some(id) => id,
+            None => {
+                let mut v = vec![0u8; 16];
+                super::crypt::random(&mut v)?;
+                v
+            }
+        };
         let crypt = o.encrypt.as_ref().map(|e| Encryptor::new(e, &id0)).transpose()?;
         let mut version = self.sources.iter().map(|s| s.version()).max().unwrap_or_else(|| "1.7".into());
         if let Some(c) = &crypt
@@ -844,7 +850,7 @@ impl EditDoc {
             next += 1;
         }
         let mut id1 = vec![0u8; 16];
-        let _ = super::crypt::random(&mut id1);
+        super::crypt::random(&mut id1)?;
         t.set("ID", Obj::Array(vec![Obj::Str(id0), Obj::Str(id1)]));
         let (_, mut w) = wr.finish(next, t, packing, crypt.as_ref()).map_err(io)?;
         w.flush().map_err(io)?;

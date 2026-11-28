@@ -112,6 +112,11 @@ impl Default for OcrParams {
     }
 }
 
+/// Files up to this size are read into memory when opened; bigger ones are memory-mapped
+/// ((security audit) L-5: a mapped file truncated underneath faults, a crash). 4 MiB reads
+/// in about a millisecond and covers most documents.
+pub const MAP_ABOVE: u64 = 4 << 20;
+
 /// Documents up to this many pages read every page's size at once (under ~2 ms).
 const QUICK_SIZES_MAX: usize = 500;
 
@@ -127,9 +132,6 @@ impl std::fmt::Debug for Document {
     }
 }
 
-/// Files up to this size are read into memory rather than mapped (4 MiB).
-pub(crate) const READ_LIMIT: u64 = 4 << 20;
-
 impl Document {
     /// Open a file. Parses only the cross-reference table and page tree; pages, text and
     /// pixels come later, on demand.
@@ -139,17 +141,26 @@ impl Document {
 
     pub fn open_with_password(path: impl AsRef<Path>, password: Option<&str>) -> Result<Self> {
         let path = path.as_ref();
-        let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
-        // Memory-map so a 500 MB scan opens without reading it; fall back to reading. A small
-        // file (most) is read: a map of a file another program truncates faults (SIGBUS) when
-        // read, and reading a few MB costs next to nothing.
-        let small = file.metadata().is_ok_and(|m| m.len() <= READ_LIMIT);
-        // SAFETY: the map is read-only; a big file truncated by another process while open can
-        // fault, the same trade every mmap-based reader makes.
-        #[allow(unsafe_code)]
-        let bytes = match if small { Err(()) } else { unsafe { memmap2::Mmap::map(&file) }.map_err(|_| ()) } {
-            Ok(m) => Bytes::Mapped(m),
-            Err(_) => Bytes::Owned(std::fs::read(path)?),
+        let mut file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        let len = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
+        let read = |file: &mut std::fs::File| -> Result<Bytes> {
+            let mut v = Vec::with_capacity(len.min(MAP_ABOVE) as usize);
+            std::io::Read::read_to_end(file, &mut v).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+            Ok(Bytes::Owned(v))
+        };
+        // A small file is read (a file cut short underneath a mapping faults: SIGBUS, a crash);
+        // a big one is memory-mapped, so a 500 MB scan opens without reading it, or read when it
+        // can't be.
+        let bytes = if len <= MAP_ABOVE {
+            read(&mut file)?
+        } else {
+            // SAFETY: the map is read-only; a big file truncated by another process while open
+            // can fault, the same trade every mmap-based reader makes.
+            #[allow(unsafe_code)]
+            match unsafe { memmap2::Mmap::map(&file) } {
+                Ok(m) => Bytes::Mapped(m),
+                Err(_) => read(&mut file)?,
+            }
         };
         let mut doc = Self::from_backend(Box::new(HayroBackend::open(bytes, password)?));
         Arc::get_mut(&mut doc.inner).expect("fresh").path = Some(path.to_path_buf());
@@ -252,6 +263,12 @@ impl Document {
     /// file on disk is untouched. Cheap: nothing is read to answer.
     pub fn repairs(&self) -> Vec<crate::backend::Repair> {
         self.inner.backend.repairs()
+    }
+
+    /// Whether the file is encrypted (opened with its password, or the empty one), also when it
+    /// was read repaired. Its text is then never cached on disk.
+    pub fn is_encrypted(&self) -> bool {
+        self.inner.backend.is_encrypted()
     }
     pub fn outline(&self) -> Vec<OutlineItem> {
         self.inner.backend.outline()
@@ -434,9 +451,11 @@ impl Document {
 
     /// [`Document::recognize`], first looking in `cache` (keyed by this file's bytes, the
     /// page, `params` and the recogniser's [`Recognizer::cache_id`]) and storing a new
-    /// result there. Blocks on disk: call it off the UI thread.
+    /// result there. An encrypted document's pages skip the cache: their text would be on disk
+    /// in clear, readable without the password. Blocks on disk: call it off the UI thread.
     #[allow(unused_variables)]
     pub fn recognize_cached(&self, page: usize, r: &dyn Recognizer, params: OcrParams, cache: Option<&crate::ocr::OcrCacheRef>, cancel: &CancelToken) -> Result<Arc<OcrPage>> {
+        let cache = cache.filter(|_| !self.is_encrypted());
         if let Some(done) = self.ocr_page(page)
             && (!params.force || done.regions.iter().any(|g| g.whole_page))
         {

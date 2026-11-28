@@ -33,8 +33,8 @@ pub(super) fn pages_as_images(vector: &Path, out: &Path, which: &[usize], dpi: f
     let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{}: {e}", out.display()));
     let doc = Document::open(vector)?;
     let mut d = edit::open(Arc::new(Bytes::open(vector)?), None, Some(vector))?;
-    let spill_path = out.with_extension("images.tmp");
-    let mut spill = std::io::BufWriter::new(std::fs::File::create(&spill_path).map_err(io)?);
+    let (spill_path, spill) = crate::pdf::durable::create_beside(out, "images").map_err(io)?;
+    let mut spill = std::io::BufWriter::new(spill);
     let mut placed = Vec::with_capacity(which.len());
     let mut off = 0usize;
     let mut truncated = 0;

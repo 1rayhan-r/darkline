@@ -113,18 +113,14 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), Fail> {
     if !dir.is_dir() {
         return Err(Fail::io(format!("{}: the directory doesn't exist", dir.display())).hint("create it first"));
     }
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "out.pdf".into());
-    let tmp = dir.join(format!(".{name}.{}-{}.tmp", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    // Made new (0600, a random name: nothing planted is written through), then given the
+    // replaced file's permissions, or a new file's, as it's renamed into place.
+    let (tmp, mut f) = reader_ops::pdf::durable::create_beside(&target, "w").map_err(|e| Fail::io(format!("{path}: {e}")))?;
     let res = (|| -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
-        // Keep the permissions of a file being replaced.
-        if let Ok(meta) = std::fs::metadata(&target) {
-            let _ = std::fs::set_permissions(&tmp, meta.permissions());
-        }
-        std::fs::rename(&tmp, &target)
+        drop(f);
+        reader_ops::pdf::durable::replace(&tmp, &target)
     })();
     if let Err(e) = res {
         let _ = std::fs::remove_file(&tmp);
@@ -156,5 +152,29 @@ pub fn report(r: WriteReport, json: bool) -> Result<(), Fail> {
 impl WriteReport {
     pub fn new(command: &str, inputs: Vec<String>, dry_run: bool) -> Self {
         Self { schema: schema("write"), command: command.into(), inputs, outputs: vec![], dry_run, details: serde_json::Value::Null, warnings: vec![] }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// H-6 ((security audit)): the temporary file beside the output is never reached
+    /// through a symlink planted at a name it could take (this process's id and a counter).
+    #[cfg(unix)]
+    #[test]
+    fn write_file_never_writes_through_a_planted_symlink() {
+        let d = std::env::temp_dir().join(format!("reader-cli-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let victim = d.join("victim");
+        std::fs::write(&victim, b"the victim's file").unwrap();
+        let pid = std::process::id();
+        for n in 0..1000 {
+            std::os::unix::fs::symlink(&victim, d.join(format!(".out.pdf.{pid}-{n}.tmp"))).unwrap();
+        }
+        let out = d.join("out.pdf");
+        super::write_file(&out.to_string_lossy(), b"new bytes").unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"new bytes");
+        assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "wrote through a planted symlink");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

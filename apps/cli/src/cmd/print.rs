@@ -118,13 +118,13 @@ pub fn run(a: &PrintArgs, g: &Global) -> Result<(), Fail> {
     }
     let stdout = a.output == "-";
     crate::confine::write(&a.output)?;
-    let target = if stdout { std::env::temp_dir().join(format!("reader-print-{}.pdf", std::process::id())) } else { Path::new(&a.output).to_path_buf() };
-    let dir = target.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let tmp = dir.join(format!(".{}.{}.tmp", target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), std::process::id()));
+    // Temporary files are made new, this user's only, under random names ((security audit) H-6).
+    let target = if stdout { reader_core::private::create_in(&std::env::temp_dir(), "reader-print-", ".pdf").map_err(Fail::write)?.0 } else { Path::new(&a.output).to_path_buf() };
+    let (tmp, _) = reader_ops::pdf::durable::create_beside(&target, "print").map_err(Fail::write)?;
     let r = print::print_document(&doc, &o, &tmp).map_err(|e| Fail::from(e).file(&a.file));
     let r = r.and_then(|r| {
         reader_core::Document::open(&tmp).map_err(|e| Fail::new("write_failed", 6, format!("the job doesn't re-open: {}", e.message)).hint("this is a bug; please report it with the input file"))?;
-        std::fs::rename(&tmp, &target).map_err(Fail::write)?;
+        reader_ops::pdf::durable::replace(&tmp, &target).map_err(Fail::write)?;
         Ok(r)
     });
     if r.is_err() {

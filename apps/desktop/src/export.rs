@@ -181,8 +181,12 @@ fn run(job: &Job, cancel: &CancelToken) -> Result<(), String> {
     let files = insp.as_ref().map(|i| reader_export::files::ImageFiles::new(i, path.with_file_name(&href), &href));
     let mut out = Vec::new();
     reader_export::export(doc, pages, opts, files.as_ref().map(|f| f as &dyn reader_export::ImageWriter), cancel, &mut out).map_err(|e| e.message)?;
-    let temp = reader_ops::pdf::durable::temp_beside(path, "export");
-    std::fs::write(&temp, &out).and_then(|_| std::fs::rename(&temp, path)).map_err(|e| {
+    // A new file beside the target (never through anything planted there), renamed over it.
+    let (temp, mut f) = reader_ops::pdf::durable::create_beside(path, "export").map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut f, &out).and_then(|_| f.sync_all()).and_then(|_| {
+        drop(f);
+        reader_ops::pdf::durable::replace(&temp, path)
+    }).map_err(|e| {
         let _ = std::fs::remove_file(&temp);
         e.to_string()
     })

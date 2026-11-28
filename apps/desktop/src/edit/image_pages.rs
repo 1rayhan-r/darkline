@@ -86,7 +86,8 @@ pub fn new_document(s: &mut App, files: &[PathBuf]) {
     let dir = s.dirs.as_ref().map(|d| d.cache().to_path_buf()).unwrap_or_else(std::env::temp_dir).join("untitled");
     let res = (|| -> Result<PathBuf, String> {
         let doc = edit::images_to_pdf(&inputs, PageSize::Natural).map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        // The cache's untitled documents are this user's only.
+        reader_core::private::dir(&dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("{}-{}.pdf", std::process::id(), s.next_id));
         doc.save(&path, false, &SaveOptions::default()).map_err(|e| e.to_string())?;
         Ok(path)

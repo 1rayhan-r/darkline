@@ -379,13 +379,9 @@ mod cache {
         pub fn put(&self, key: &str, page: &OcrPage) {
             let Ok(json) = serde_json::to_string(page) else { return };
             let entry = serde_json::json!({ "format": FORMAT, "key": key, "sum": blake3::hash(json.as_bytes()).to_hex().as_str(), "page": json });
-            let path = self.path(key);
-            let tmp = self.dir.join(format!("{key}.{}.tmp", std::process::id()));
-            let ok = std::fs::create_dir_all(&self.dir).is_ok()
-                && std::fs::write(&tmp, entry.to_string()).is_ok()
-                && std::fs::rename(&tmp, &path).is_ok();
-            if !ok {
-                let _ = std::fs::remove_file(&tmp);
+            // A folder of this user's own, and each entry a new 0600 file under a random name, renamed
+            // into place: recognised text is nobody else's to read.
+            if crate::private::dir(&self.dir).is_err() || crate::private::write(&self.path(key), entry.to_string().as_bytes()).is_err() {
                 return;
             }
             self.evict();

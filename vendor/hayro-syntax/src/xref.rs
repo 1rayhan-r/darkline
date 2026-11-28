@@ -442,6 +442,15 @@ impl XRef {
         }
     }
 
+    /// Whether the file's strings and streams are decrypted as they're read (the trailer names a
+    /// security handler that's in use), also when the cross-reference data was rebuilt.
+    pub fn is_encrypted(&self) -> bool {
+        match &self.0 {
+            Inner::Dummy => false,
+            Inner::Some(r) => !matches!(r.decryptor.as_ref(), Decryptor::None),
+        }
+    }
+
     /// What reading the file has needed repairing so far (`Repair`).
     pub fn repairs(&self) -> Vec<Repair> {
         let Inner::Some(r) = &self.0 else { return Vec::new() };

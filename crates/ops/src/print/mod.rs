@@ -290,12 +290,11 @@ fn write_job(doc: &EditDoc, o: &PrintOptions, out: Out) -> Result<PrintReport> {
         // file next to the output, or a temporary one copied into the sink).
         let (target, sink) = match out {
             Out::File(p) => (p.to_path_buf(), None),
-            Out::Sink(w) => (scratch("job.pdf"), Some(w)),
+            Out::Sink(w) => (scratch("job.pdf").map_err(io)?, Some(w)),
         };
         let out = target.as_path();
         let to_sink = sink.is_some();
-        let vector = out.with_extension("vector.tmp");
-        let f = std::fs::File::create(&vector).map_err(io)?;
+        let (vector, f) = crate::pdf::durable::create_beside(out, "vector").map_err(io)?;
         let r = d.save_to(f, &save).and_then(|_| {
             report.timings.write_ms = ms(t);
             let t = std::time::Instant::now();
@@ -340,11 +339,9 @@ impl<W: std::io::Write> std::io::Write for Counted<'_, W> {
     }
 }
 
-/// A fresh path in the system's temporary folder.
-fn scratch(name: &str) -> std::path::PathBuf {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static N: AtomicU32 = AtomicU32::new(0);
-    std::env::temp_dir().join(format!("reader-print-{}-{}-{name}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
+/// A new file in the system's temporary folder, this user's only, under a random name.
+fn scratch(name: &str) -> std::io::Result<std::path::PathBuf> {
+    reader_core::private::create_in(&std::env::temp_dir(), &format!("reader-print-{}-", std::process::id()), &format!("-{name}")).map(|(p, _)| p)
 }
 
 /// A small new stream, stored unfiltered: the few bytes that place a page or an annotation

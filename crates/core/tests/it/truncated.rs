@@ -1,20 +1,19 @@
-//! A file truncated by another program while it's open (the security audit's L-5): reading it
-//! must fail like any damaged file, never kill the process with SIGBUS. Each run is a child
-//! process, so a crash is seen rather than suffered.
-#![cfg(unix)]
+//! L-5 ((security audit)): a file cut short while it's open (another program truncating
+//! it, a network share going away) gives an error or the old bytes, never a crash. Run in a
+//! child process, since a crash would take the test runner with it.
 
 use reader_core::Document;
-use std::process::Command;
+use std::path::PathBuf;
 
-/// A one-page PDF whose page content (some 300 KB of text) sits after everything an open reads.
-fn pdf() -> Vec<u8> {
-    let content: String = (0..6000).map(|i| format!("BT /F1 9 Tf 20 {} Td (line {i} of a long page) Tj ET\n", 20 + i % 700)).collect();
+/// One page of text, `lines` lines of it, stored uncompressed.
+fn pdf(lines: usize) -> Vec<u8> {
+    let content = "BT /F1 12 Tf 72 720 Td (A line of text on the page.) Tj ET\n".repeat(lines);
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>".into(),
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
         format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
     ];
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offs = Vec::new();
@@ -31,23 +30,26 @@ fn pdf() -> Vec<u8> {
     out
 }
 
+#[cfg(unix)]
 #[test]
-fn a_file_truncated_while_open_fails_cleanly() {
-    if let Ok(path) = std::env::var("READER_TRUNCATE_CHILD") {
+fn a_file_truncated_underneath_doesnt_crash() {
+    if let Some(path) = std::env::var_os("READER_TRUNCATE_CHILD") {
+        let path = PathBuf::from(path);
         let doc = Document::open(&path).unwrap();
-        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(1024).unwrap();
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(0).unwrap();
         let _ = doc.text_page(0);
         return;
     }
-    let dir = std::env::temp_dir().join(format!("reader-truncate-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("reader-truncated-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("doc.pdf");
-    std::fs::write(&path, pdf()).unwrap();
+    std::fs::write(&path, pdf(4000)).unwrap();
     let name = match module_path!().split_once("::") {
-        Some((_, m)) => format!("{m}::a_file_truncated_while_open_fails_cleanly"),
-        None => "a_file_truncated_while_open_fails_cleanly".into(),
+        Some((_, m)) => format!("{m}::a_file_truncated_underneath_doesnt_crash"),
+        None => "a_file_truncated_underneath_doesnt_crash".into(),
     };
-    let out = Command::new(std::env::current_exe().unwrap()).args([name.as_str(), "--exact", "--nocapture", "--test-threads=1"]).env("READER_TRUNCATE_CHILD", &path).output().unwrap();
+    let out = std::process::Command::new(std::env::current_exe().unwrap()).args([name.as_str(), "--exact", "--test-threads=1"]).env("READER_TRUNCATE_CHILD", &path).output().unwrap();
+    use std::os::unix::process::ExitStatusExt;
+    assert!(out.status.success(), "the child crashed: {:?} (signal {:?})", out.status, out.status.signal());
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(out.status.code().is_some(), "the process died of a signal: {:?}\n{}", out.status, String::from_utf8_lossy(&out.stderr));
 }

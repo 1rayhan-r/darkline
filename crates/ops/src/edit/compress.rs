@@ -83,8 +83,9 @@ pub fn recompress_images(insp: &Inspector, bytes: &Bytes, doc: &mut EditDoc, max
     }
     // Pass 2: decode only those, a batch of pages at a time; JPEGs go to the spill file.
     let skip = Mutex::new(infos.keys().filter(|id| !wanted.contains(*id)).cloned().collect::<HashSet<_>>());
-    let spill_path = std::env::temp_dir().join(format!("reader-images-{}-{}.bin", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
-    let mut spill = std::io::BufWriter::new(std::fs::File::create(&spill_path).map_err(io)?);
+    // Images decoded from what may be an encrypted document: a new 0600 file under a random name.
+    let (spill_path, spill) = reader_core::private::create_in(&std::env::temp_dir(), &format!("reader-images-{}-", std::process::id()), ".bin").map_err(io)?;
+    let mut spill = std::io::BufWriter::new(spill);
     let _cleanup = Cleanup(spill_path.clone());
     let mut placed: Vec<(Ref, u32, u32, bool, u64, usize, i64)> = Vec::new();
     let mut off = 0u64;

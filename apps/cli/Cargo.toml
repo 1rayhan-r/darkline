@@ -18,6 +18,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 png = "0.18"
 reader-ops = { path = "../../crates/ops" }
+# Passwords wiped from memory when dropped, and only their hash in the open-file cache's key (input.rs).
+zeroize = "1"
+sha2 = "0.11"
 reader-export = { path = "../../crates/export", features = ["files", "serde"] }
 # The log file and the panic hook.
 reader-log = { path = "../../crates/log" }

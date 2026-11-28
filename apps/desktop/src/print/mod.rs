@@ -63,7 +63,7 @@ impl Snapshot {
     #[cfg(target_os = "macos")]
     fn take(of: &Path) -> Option<Snapshot> {
         use std::os::unix::ffi::OsStrExt;
-        let to = job_path();
+        let to = job_path().ok()?;
         let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).ok();
         let (a, b) = (c(of)?, c(&to)?);
         // SAFETY: two valid C paths; a clone needs both on one APFS volume, else it fails cleanly.
@@ -120,7 +120,7 @@ impl Handoff {
 /// Make what the OS is handed for `doc` printed with `o`.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn prepare(doc: &EditDoc, o: &PrintOptions) -> Result<Handoff, String> {
-    let out = job_path();
+    let out = job_path()?;
     let r = reader_ops::print::print_document(doc, o, &out).map_err(|e| reader_log::chain(&e))?;
     let t = &r.timings;
     trace(&format!(
@@ -353,26 +353,36 @@ fn sweep() {
     for e in dir.flatten() {
         let name = e.file_name();
         let pid: Option<i32> = name.to_str().and_then(|n| n.split('-').next()).and_then(|p| p.parse().ok());
-        // SAFETY: `kill` with signal 0 only asks whether the process exists.
-        let alive = pid.is_some_and(|p| p == std::process::id() as i32 || unsafe { libc::kill(p, 0) } == 0);
+        // SAFETY: `kill` with signal 0 only asks whether the process exists (EPERM: it does, as
+        // another user's).
+        let alive = pid.is_some_and(|p| p == std::process::id() as i32 || unsafe { libc::kill(p, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM));
         if !alive {
             let _ = std::fs::remove_file(e.path());
         }
     }
 }
 
+/// Where jobs are spooled: a folder of this user's own (a job can be a decrypted copy of an
+/// encrypted document), in the app's cache, or the temporary folder when there's none.
 fn job_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("{}-print", crate::brand::BUNDLE_ID))
+    match crate::app::app_dirs() {
+        Some(d) => d.cache().join("print"),
+        #[cfg(unix)]
+        // SAFETY: geteuid can't fail.
+        None => std::env::temp_dir().join(format!("{}-print-{}", crate::brand::BUNDLE_ID, unsafe { libc::geteuid() })),
+        #[cfg(not(unix))]
+        None => std::env::temp_dir().join(format!("{}-print", crate::brand::BUNDLE_ID)),
+    }
 }
 
-/// Where a job's print-ready PDF goes: the system's temporary folder (removed after printing).
+/// Where a job's print-ready PDF goes (removed after printing): a random name in `job_dir`,
+/// made this user's only first (0700, its own, or refused: (security audit) H-6).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn job_path() -> PathBuf {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static N: AtomicU32 = AtomicU32::new(0);
+pub fn job_path() -> Result<PathBuf, String> {
     let dir = job_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    dir.join(format!("{}-{}.pdf", std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
+    reader_core::private::dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let token = reader_core::private::token().map_err(|e| e.to_string())?;
+    Ok(dir.join(format!("{}-{token}.pdf", std::process::id())))
 }
 
 fn trace(what: &str) {
@@ -470,6 +480,59 @@ fn same_file(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::headless_refusal;
+
+    /// H-6 ((security audit)): print jobs (a decrypted copy of an encrypted document,
+    /// say) are spooled in a folder that is this user's only, never a shared one.
+    #[cfg(unix)]
+    #[test]
+    fn print_jobs_are_spooled_where_only_this_user_can_reach() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let job = super::job_path().unwrap();
+        let dir = job.parent().unwrap();
+        let m = std::fs::symlink_metadata(dir).unwrap();
+        assert!(m.is_dir());
+        // SAFETY: geteuid can't fail.
+        assert_eq!(m.uid(), unsafe { libc::geteuid() });
+        assert_eq!(m.permissions().mode() & 0o777, 0o700, "{} is reachable by others", dir.display());
+    }
+
+    /// H-6: a print job is never written through a symlink planted at a name it could take.
+    #[cfg(unix)]
+    #[test]
+    fn a_print_job_is_never_written_through_a_planted_symlink() {
+        let dir = super::job_path().unwrap().parent().unwrap().to_path_buf();
+        let scratch = std::env::temp_dir().join(format!("reader-print-victim-{}", std::process::id()));
+        std::fs::create_dir_all(&scratch).unwrap();
+        let victim = scratch.join("victim");
+        std::fs::write(&victim, b"the victim's file").unwrap();
+        let pid = std::process::id();
+        let planted: Vec<_> = (0..500).map(|n| dir.join(format!("{pid}-{n}.pdf"))).filter(|p| std::os::unix::fs::symlink(&victim, p).is_ok()).collect();
+        let objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>", "<< /Length 13 >>\nstream\n(secret text)\nendstream"];
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let x = pdf.len();
+        pdf.extend_from_slice(b"xref\n0 5\n0000000000 65535 f\r\n");
+        for o in offs {
+            pdf.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        pdf.extend_from_slice(format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        let doc = reader_ops::edit::open(std::sync::Arc::new(reader_ops::Bytes::Owned(pdf)), None, None).unwrap();
+        let r = super::prepare(&doc, &reader_ops::print::PrintOptions::all(1));
+        let followed = std::fs::read(&victim).unwrap() != b"the victim's file";
+        for p in planted {
+            let _ = std::fs::remove_file(p);
+        }
+        if let Ok(super::Handoff::Written(p)) = &r {
+            let _ = std::fs::remove_file(p);
+        }
+        let _ = std::fs::remove_dir_all(&scratch);
+        assert!(!followed, "the print job was written through a planted symlink");
+        assert!(r.is_ok(), "{:?}", r.err());
+    }
 
     #[test]
     fn a_headless_run_never_shows_the_dialog() {

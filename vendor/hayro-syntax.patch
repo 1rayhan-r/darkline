@@ -1,6 +1,6 @@
 diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
---- a/src/crypto/mod.rs	2026-11-28 18:04:38
-+++ b/src/crypto/mod.rs	2026-11-28 18:04:38
+--- a/src/crypto/mod.rs	2026-11-28 18:19:58
++++ b/src/crypto/mod.rs	2026-11-28 18:19:58
 @@ -10,7 +10,8 @@
  use crate::crypto::rc4::Rc4;
  use crate::object;
@@ -169,8 +169,8 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
 +    }
  }
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-28 18:04:38
-+++ b/src/filter/lzw_flate.rs	2026-11-28 18:04:38
+--- a/src/filter/lzw_flate.rs	2026-11-28 18:19:58
++++ b/src/filter/lzw_flate.rs	2026-11-28 18:19:58
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -219,8 +219,8 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
                  Some(code) => code as usize,
                  None => {
 diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-28 18:04:38
-+++ b/src/filter/run_length.rs	2026-11-28 18:04:38
+--- a/src/filter/run_length.rs	2026-11-28 18:19:58
++++ b/src/filter/run_length.rs	2026-11-28 18:19:58
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -281,8 +281,8 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  pub use filter::*;
  pub use pdf::*;
 diff -ruN a/src/object/dict.rs b/src/object/dict.rs
---- a/src/object/dict.rs	2026-11-28 18:04:38
-+++ b/src/object/dict.rs	2026-11-28 18:04:38
+--- a/src/object/dict.rs	2026-11-28 18:19:58
++++ b/src/object/dict.rs	2026-11-28 18:19:58
 @@ -414,6 +414,7 @@
      key!(ASCII85_DECODE, b"ASCII85Decode");
      key!(ASCII85_DECODE_ABBREVIATION, b"A85");
@@ -301,8 +301,8 @@ diff -ruN a/src/object/dict.rs b/src/object/dict.rs
      key!(EMBEDDED_FILE, b"EmbeddedFile");
      key!(EMBEDDED_FILES, b"EmbeddedFiles");
 diff -ruN a/src/object/stream.rs b/src/object/stream.rs
---- a/src/object/stream.rs	2026-11-28 18:04:38
-+++ b/src/object/stream.rs	2026-11-28 18:04:38
+--- a/src/object/stream.rs	2026-11-28 18:19:58
++++ b/src/object/stream.rs	2026-11-28 18:19:58
 @@ -272,7 +272,11 @@
          let offset = r.offset();
          parse_proper(r, &dict).or_else(|| {
@@ -766,7 +766,7 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
  use crate::xref::{XRef, XRefError, fallback, root_xref};
  
  pub use crate::crypto::DecryptionError;
-@@ -68,6 +69,20 @@
+@@ -68,6 +69,26 @@
          })
      }
  
@@ -784,10 +784,16 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
 +        self.xref.repairs()
 +    }
 +
++    /// Whether the document is encrypted: its strings and streams are decrypted as they're read
++    /// (with the password given, or the empty one). True also when the file was read repaired.
++    pub fn is_encrypted(&self) -> bool {
++        self.xref.is_encrypted()
++    }
++
      /// Return the number of objects present in the PDF file.
      pub fn len(&self) -> usize {
          self.xref.len()
-@@ -169,7 +184,11 @@
+@@ -169,7 +190,11 @@
  
      #[test]
      fn pdf_version_header() {
@@ -800,7 +806,7 @@ diff -ruN a/src/pdf.rs b/src/pdf.rs
          let pdf = Pdf::new(data).unwrap();
  
          assert_eq!(pdf.version(), PdfVersion::Pdf17);
-@@ -177,7 +196,11 @@
+@@ -177,7 +202,11 @@
  
      #[test]
      fn pdf_version_catalog() {
@@ -830,8 +836,8 @@ diff -ruN a/src/reader.rs b/src/reader.rs
              in_content_stream: true,
 diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
 --- a/src/repair_tests.rs	1970-01-01 01:00:00
-+++ b/src/repair_tests.rs	2026-11-28 18:04:38
-@@ -0,0 +1,76 @@
++++ b/src/repair_tests.rs	2026-11-28 18:19:58
+@@ -0,0 +1,95 @@
 +//! `Pdf::repairs`: what reading a damaged file needed, and nothing for a sound one.
 +
 +use crate::object::{ObjectIdentifier, Stream};
@@ -907,6 +913,25 @@ diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
 +    let pdf = Pdf::new(file(15, 5, true)).unwrap();
 +    assert_eq!(pdf.pages().len(), 2);
 +    assert_eq!(pdf.repairs(), vec![Repair::PageTree { searched: false }]);
++}
++
++/// One page, encrypted (RC4, no password needed to open it).
++const ENCRYPTED: &[u8] = b"%PDF-1.7\n%\xc3\xa2\xc3\xa3\xc3\x8f\xc3\x93\n1 0 obj\n<</Pages 2 0 R/Type/Catalog>>\nendobj\n2 0 obj\n<</Count 1/Kids[3 0 R]/Type/Pages>>\nendobj\n3 0 obj\n<</MediaBox[0 0 200 200]/Parent 2 0 R/Type/Page>>\nendobj\n4 0 obj\n<</Filter/Standard/P -4/O<77B8FB098022D3AB34237EA5643C08710EA5123FC5F88BF993A68CCA5F12B40F>/U<DFFC8B03B014C66ABF1A8DBEC4A1D87E00000000000000000000000000000000>/Length 128/V 2/R 3>>\nendobj\nxref\n0 5\n0000000000 65535 f\r\n0000000019 00000 n\r\n0000000064 00000 n\r\n0000000115 00000 n\r\n0000000180 00000 n\r\ntrailer\n<</Root 1 0 R/Encrypt 4 0 R/ID[<896E97EE51DE64A210CE39BE73848DB1> <6D84CC4B802603D6F12D40B996066E6E>]/Size 5>>\nstartxref\n376\n%%EOF\n";
++
++#[test]
++fn encryption_is_known_also_when_repaired() {
++    assert!(!Pdf::new(file(15, 2, true)).unwrap().is_encrypted());
++    let pdf = Pdf::new(ENCRYPTED.to_vec()).unwrap();
++    assert!(pdf.is_encrypted());
++    assert_eq!(pdf.repairs(), vec![]);
++    // startxref pointing at the start of the file: the table is rebuilt by scanning.
++    let at = ENCRYPTED.windows(9).rposition(|w| w == b"startxref").unwrap();
++    let mut broken = ENCRYPTED[..at].to_vec();
++    broken.extend_from_slice(b"startxref\n9\n%%EOF\n");
++    let pdf = Pdf::new(broken).unwrap();
++    assert!(matches!(pdf.repairs().as_slice(), [Repair::XrefRebuilt { .. }]));
++    assert!(pdf.is_encrypted());
++    assert_eq!(pdf.pages().len(), 1);
 +}
 diff -ruN a/src/xref.rs b/src/xref.rs
 --- a/src/xref.rs
@@ -1211,10 +1236,19 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      pub(crate) fn len(&self) -> usize {
          match &self.0 {
              Inner::Dummy => 0,
-@@ -391,6 +442,48 @@
+@@ -391,6 +442,57 @@
          }
      }
  
++    /// Whether the file's strings and streams are decrypted as they're read (the trailer names a
++    /// security handler that's in use), also when the cross-reference data was rebuilt.
++    pub fn is_encrypted(&self) -> bool {
++        match &self.0 {
++            Inner::Dummy => false,
++            Inner::Some(r) => !matches!(r.decryptor.as_ref(), Decryptor::None),
++        }
++    }
++
 +    /// What reading the file has needed repairing so far (`Repair`).
 +    pub fn repairs(&self) -> Vec<Repair> {
 +        let Inner::Some(r) = &self.0 else { return Vec::new() };
@@ -1260,7 +1294,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      pub(crate) fn trailer_data(&self) -> &TrailerData {
          match &self.0 {
              Inner::Dummy => unreachable!(),
-@@ -532,6 +625,20 @@
+@@ -532,6 +634,20 @@
              return None;
          };
  
@@ -1281,7 +1315,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
          // The flag must describe the map this entry came from.
          let (entry, was_repaired) = {
              let locked = repr.map.get();
-@@ -583,7 +690,10 @@
+@@ -583,7 +699,10 @@
  
                  ctx.parent_chain_push(id);
  
@@ -1293,7 +1327,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  
                  if object_stream.obj_number(index) == Some(id.obj_number) {
                      return object_stream.get(index, &ctx);
-@@ -683,11 +793,13 @@
+@@ -683,11 +802,13 @@
  struct SomeRepr {
      data: Arc<Data>,
      map: Arc<RwLock<MapRepr>>,
@@ -1307,7 +1341,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  }
  
  #[derive(Debug, Clone)]
-@@ -741,6 +853,159 @@
+@@ -741,6 +862,159 @@
      populate_xref_impl_inner(data, pos, xref_map, &mut visited)
  }
  
@@ -1467,7 +1501,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
  /// Maximum number of allowed xref `Prev` pointers before we abort.
  const MAX_XREF_CHAIN_DEPTH: usize = 256;
  
-@@ -821,6 +1086,11 @@
+@@ -821,6 +1095,11 @@
          populate_xref_impl_inner(data, xref_stm as usize, insert_map, visited)?;
      }
  
@@ -1479,7 +1513,7 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      while let Some(header) = reader.read_without_context::<SubsectionHeader>() {
          reader.skip_white_spaces();
  
-@@ -862,6 +1132,7 @@
+@@ -862,6 +1141,7 @@
      }
  
      let size = stream.dict().get::<u32>(SIZE)?;

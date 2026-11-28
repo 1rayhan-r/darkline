@@ -109,8 +109,9 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     };
     // Written to a temporary file beside the target, checked, then moved into place.
     let out = a.write.target(&a.file, std::slice::from_ref(&a.file))?;
-    let dir = if out == "-" { std::env::temp_dir() } else { std::path::Path::new(&out).parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()).unwrap_or_else(|| ".".into()) };
-    let tmp = dir.join(format!(".redact-{}-{}.pdf", std::process::id(), n));
+    // Made new, this user's only, under a random name ((security audit) H-6); the save
+    // below renames over it.
+    let tmp = if out == "-" { reader_core::private::create_in(&std::env::temp_dir(), ".redact-", ".pdf") } else { reader_ops::pdf::durable::create_beside(std::path::Path::new(&out), "redact") }.map_err(Fail::write)?.0;
     let tmp_s = tmp.to_string_lossy().into_owned();
     let _cleanup = TmpFile(tmp.clone());
     let mut w = a.write.clone();
@@ -171,5 +172,59 @@ struct TmpFile(std::path::PathBuf);
 impl Drop for TmpFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// H-6 ((security audit)): redacting writes the result to a temporary file (named by
+    /// this process's id and the page count) before checking it; neither it nor the file a save
+    /// writes beside it is reached through a symlink planted at a name they could take.
+    #[cfg(unix)]
+    #[test]
+    fn redacting_never_writes_through_a_planted_symlink() {
+        use clap::Parser;
+        let d = std::env::temp_dir().join(format!("reader-cli-redact-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let content = "BT /F1 12 Tf 72 720 Td (Name: Secret Person) Tj ET";
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        ];
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let x = pdf.len();
+        pdf.extend_from_slice(b"xref\n0 6\n0000000000 65535 f\r\n");
+        for o in offs {
+            pdf.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        pdf.extend_from_slice(format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        let input = d.join("in.pdf");
+        std::fs::write(&input, &pdf).unwrap();
+        let victim = d.join("victim");
+        std::fs::write(&victim, b"the victim's file").unwrap();
+        let pid = std::process::id();
+        let tmp = format!(".redact-{pid}-1.pdf");
+        std::os::unix::fs::symlink(&victim, d.join(&tmp)).unwrap();
+        for k in 0..10_000 {
+            std::os::unix::fs::symlink(&victim, d.join(format!(".{tmp}.save-{pid}-{k}.tmp"))).unwrap();
+        }
+        for n in 0..1000 {
+            std::os::unix::fs::symlink(&victim, d.join(format!(".{tmp}.{pid}-{n}.tmp"))).unwrap();
+        }
+        let out = d.join("out.pdf");
+        let cli = crate::Cli::try_parse_from(["derringer", "--quiet", "redact", &input.to_string_lossy(), "--text", "Secret Person", "-o", &out.to_string_lossy()]).unwrap();
+        crate::dispatch(&cli.command, &cli.global).unwrap();
+        assert!(std::fs::read(&victim).unwrap() == b"the victim's file", "redacting wrote through a planted symlink");
+        assert!(reader_core::Document::open(&out).unwrap().text_page(0).unwrap().text().find("Secret").is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
