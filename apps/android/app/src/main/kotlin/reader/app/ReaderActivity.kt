@@ -89,10 +89,13 @@ class ReaderActivity : ComponentActivity() {
         Log.i("reader", "first page sharp ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms after the process started")
     }
 
+    /** A link in the document: the web or mail only (linkAllowed); any other is left alone. */
     private fun openLink(uri: String) {
+        if (!linkAllowed(uri)) return
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
         }
     }
 
