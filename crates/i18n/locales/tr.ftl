@@ -758,7 +758,6 @@ mobile-print-dialog = Yazdır…
 mobile-copy-page-text = Sayfa metnini kopyala
 mobile-show-in-files = Dosyalar’da göster
 mobile-in-folder = “{ $folder }” klasöründe
-mobile-results = Sonuçlar
 mobile-match-total = { $count ->
     [one] { $count } eşleşme
    *[other] { $count } eşleşme

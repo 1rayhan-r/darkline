@@ -810,7 +810,6 @@ mobile-print-dialog = Печать…
 mobile-copy-page-text = Копировать текст страницы
 mobile-show-in-files = Показать в приложении «Файлы»
 mobile-in-folder = В папке «{ $folder }»
-mobile-results = Результаты
 mobile-match-total = { $count ->
     [one] { $count } совпадение
     [few] { $count } совпадения

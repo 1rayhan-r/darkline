@@ -1154,7 +1154,7 @@
       }
     },
     "mobile-dim-pages" : {
-      "comment" : "Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.",
+      "comment" : "Both apps, the reader's More menu, a switch: darkens the pages (and what's around them) without changing their colours.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -2498,7 +2498,7 @@
       }
     },
     "mobile-fit-page" : {
-      "comment" : "Android, the reader's More menu: zooms so each whole page fits the screen.",
+      "comment" : "Both apps, the reader's menu: zooms so each whole page fits the screen.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -4394,7 +4394,7 @@
       }
     },
     "mobile-matches" : {
-      "comment" : "Android, the title of the sheet listing a search's matches, each with the words around it.",
+      "comment" : "Both apps, the list of a search's matches, each with the words around it: its title, and on iOS the search bar's button that opens it.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -8013,102 +8013,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "從最近使用中移除"
-          }
-        }
-      }
-    },
-    "mobile-results" : {
-      "comment" : "iOS, the button by the search bar that lists every match with its context, and that list's title.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "النتائج"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ergebnisse"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Results"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resultados"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Résultats"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "परिणाम"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasil"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Risultati"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "結果"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "결과"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resultados"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Результаты"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sonuçlar"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "结果"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "結果"
           }
         }
       }

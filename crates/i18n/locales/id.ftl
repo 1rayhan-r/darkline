@@ -706,7 +706,6 @@ mobile-print-dialog = Cetak…
 mobile-copy-page-text = Salin teks halaman
 mobile-show-in-files = Tampilkan di File
 mobile-in-folder = Di “{ $folder }”
-mobile-results = Hasil
 mobile-match-total = { $count ->
    *[other] { $count } hasil
 }

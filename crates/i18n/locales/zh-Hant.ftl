@@ -706,7 +706,6 @@ mobile-print-dialog = 列印…
 mobile-copy-page-text = 拷貝頁面文字
 mobile-show-in-files = 在「檔案」中顯示
 mobile-in-folder = 位於「{ $folder }」
-mobile-results = 結果
 mobile-match-total = { $count ->
    *[other] { $count } 個符合項目
 }

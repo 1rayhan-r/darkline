@@ -29,7 +29,7 @@ struct ResultsSheet: View {
                 .listStyle(.plain)
                 .onAppear { if let id = session.currentID { proxy.scrollTo(id, anchor: .center) } }
             }
-            .navigationTitle(Strings.results)
+            .navigationTitle(Strings.matches)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(Strings.done) { dismiss() } } }
         }

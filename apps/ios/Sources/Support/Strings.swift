@@ -142,9 +142,9 @@ enum Strings {
     static var open: String { NSLocalizedString("mobile-open", comment: "") }
     /// Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
     static var language: String { NSLocalizedString("mobile-language", comment: "") }
-    /// Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
+    /// Both apps, the reader's More menu, a switch: darkens the pages (and what's around them) without changing their colours.
     static var dimPages: String { NSLocalizedString("mobile-dim-pages", comment: "") }
-    /// Android, the title of the sheet listing a search's matches, each with the words around it.
+    /// Both apps, the list of a search's matches, each with the words around it: its title, and on iOS the search bar's button that opens it.
     static var matches: String { NSLocalizedString("mobile-matches", comment: "") }
     /// Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
     static var showMatches: String { NSLocalizedString("mobile-show-matches", comment: "") }
@@ -160,7 +160,7 @@ enum Strings {
     static var nextPage: String { NSLocalizedString("mobile-next-page", comment: "") }
     /// Android, an action the screen reader offers on the pages: goes to the previous page.
     static var previousPage: String { NSLocalizedString("mobile-previous-page", comment: "") }
-    /// Android, the reader's More menu: zooms so each whole page fits the screen.
+    /// Both apps, the reader's menu: zooms so each whole page fits the screen.
     static var fitPage: String { NSLocalizedString("mobile-fit-page", comment: "") }
     /// Both apps, the reader's menu: zooms so the pages fill the screen's width.
     static var fitWidth: String { NSLocalizedString("mobile-fit-width", comment: "") }
@@ -208,8 +208,6 @@ enum Strings {
     static func inFolder(_ folder: String) -> String {
         String(format: NSLocalizedString("mobile-in-folder", comment: ""), locale: locale, folder)
     }
-    /// iOS, the button by the search bar that lists every match with its context, and that list's title.
-    static var results: String { NSLocalizedString("mobile-results", comment: "") }
     /// iOS, what a screen reader says when a search ends: how many matches it found.
     static func matchTotal(_ count: Int) -> String {
         String(format: NSLocalizedString("mobile-match-total", comment: ""), locale: locale, count)

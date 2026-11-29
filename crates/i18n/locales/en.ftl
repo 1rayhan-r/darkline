@@ -1389,9 +1389,9 @@ mobile-password-wrong = That password didn’t open it. Try again.
 mobile-open = Open
 # Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
 mobile-language = Language
-# Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
+# Both apps, the reader's More menu, a switch: darkens the pages (and what's around them) without changing their colours.
 mobile-dim-pages = Dim pages
-# Android, the title of the sheet listing a search's matches, each with the words around it.
+# Both apps, the list of a search's matches, each with the words around it: its title, and on iOS the search bar's button that opens it.
 mobile-matches = Matches
 # Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
 mobile-show-matches = Show all matches
@@ -1405,7 +1405,7 @@ mobile-print = Print
 mobile-next-page = Next page
 # Android, an action the screen reader offers on the pages: goes to the previous page.
 mobile-previous-page = Previous page
-# Android, the reader's More menu: zooms so each whole page fits the screen.
+# Both apps, the reader's menu: zooms so each whole page fits the screen.
 mobile-fit-page = Fit page
 # Both apps, the reader's menu: zooms so the pages fill the screen's width.
 mobile-fit-width = Fit width
@@ -1447,8 +1447,6 @@ mobile-copy-page-text = Copy page text
 mobile-show-in-files = Show in Files
 # iOS, the reader's More menu, a line saying where the document is; $folder is its folder's name.
 mobile-in-folder = In “{ $folder }”
-# iOS, the button by the search bar that lists every match with its context, and that list's title.
-mobile-results = Results
 # iOS, what a screen reader says when a search ends: how many matches it found.
 mobile-match-total = { $count ->
     [one] { $count } match

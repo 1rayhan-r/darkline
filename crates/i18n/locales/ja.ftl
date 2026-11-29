@@ -706,7 +706,6 @@ mobile-print-dialog = プリント…
 mobile-copy-page-text = ページのテキストをコピー
 mobile-show-in-files = 「ファイル」Appで表示
 mobile-in-folder = 「{ $folder }」内
-mobile-results = 結果
 mobile-match-total = { $count ->
    *[other] { $count }件見つかりました
 }

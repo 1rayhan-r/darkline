@@ -767,7 +767,6 @@ mobile-print-dialog = Imprimir…
 mobile-copy-page-text = Copiar texto da página
 mobile-show-in-files = Mostrar no app Arquivos
 mobile-in-folder = Em “{ $folder }”
-mobile-results = Resultados
 mobile-match-total = { $count ->
     [one] { $count } ocorrência
     [many] { $count } de ocorrências

@@ -87,7 +87,6 @@
     <string name="copy_page_text">Sayfa metnini kopyala</string>
     <string name="show_in_files">Dosyalar’da göster</string>
     <string name="in_folder">“%1$s” klasöründe</string>
-    <string name="results">Sonuçlar</string>
     <plurals name="match_total">
         <item quantity="one">%1$d eşleşme</item>
         <item quantity="other">%1$d eşleşme</item>

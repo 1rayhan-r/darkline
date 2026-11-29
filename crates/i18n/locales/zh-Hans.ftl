@@ -706,7 +706,6 @@ mobile-print-dialog = 打印…
 mobile-copy-page-text = 拷贝页面文本
 mobile-show-in-files = 在“文件”App 中显示
 mobile-in-folder = 位于“{ $folder }”
-mobile-results = 结果
 mobile-match-total = { $count ->
    *[other] { $count } 个匹配项
 }

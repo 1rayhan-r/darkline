@@ -706,7 +706,6 @@ mobile-print-dialog = 프린트…
 mobile-copy-page-text = 페이지 텍스트 복사
 mobile-show-in-files = 파일 앱에서 보기
 mobile-in-folder = “{ $folder }” 폴더
-mobile-results = 결과
 mobile-match-total = { $count ->
    *[other] 일치 항목 { $count }개
 }

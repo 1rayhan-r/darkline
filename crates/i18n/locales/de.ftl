@@ -758,7 +758,6 @@ mobile-print-dialog = Drucken …
 mobile-copy-page-text = Seitentext kopieren
 mobile-show-in-files = In „Dateien“ zeigen
 mobile-in-folder = In „{ $folder }“
-mobile-results = Ergebnisse
 mobile-match-total = { $count ->
     [one] { $count } Treffer
    *[other] { $count } Treffer

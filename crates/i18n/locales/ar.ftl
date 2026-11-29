@@ -862,7 +862,6 @@ mobile-print-dialog = طباعة…
 mobile-copy-page-text = نسخ نص الصفحة
 mobile-show-in-files = إظهار في الملفات
 mobile-in-folder = في «{ $folder }»
-mobile-results = النتائج
 mobile-match-total = { $count ->
     [zero] لا توجد مطابقات
     [one] مطابقة واحدة

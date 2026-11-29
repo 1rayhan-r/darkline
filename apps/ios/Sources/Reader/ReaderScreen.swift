@@ -121,7 +121,7 @@ struct ReaderScreen: View {
             } label: { EmptyView() }
                 .pickerStyle(.inline)
             Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
-            Button(Strings.print, systemImage: "printer") { session.print() }
+            Button(Strings.printDialog, systemImage: "printer") { session.print() }
         } label: {
             Label(Strings.more, systemImage: "ellipsis")
         }
@@ -182,7 +182,7 @@ private struct SearchBar: View {
             if session.hitCount > 0 {
                 StepButton(label: Strings.previousMatch, symbol: "chevron.up") { session.step(-1) }
                 StepButton(label: Strings.nextMatch, symbol: "chevron.down") { session.step(1) }
-                StepButton(label: Strings.results, symbol: "list.bullet") { session.resultsShown = true }
+                StepButton(label: Strings.matches, symbol: "list.bullet") { session.resultsShown = true }
             }
         }
         .frame(minHeight: 44)
