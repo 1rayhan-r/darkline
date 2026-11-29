@@ -69,8 +69,6 @@
     <string name="fit_width">幅に合わせる</string>
     <string name="choose_again">ファイルを選び直す</string>
     <string name="try_again">再試行</string>
-    <string name="password_about">開くにはパスワードを入力してください。</string>
-    <string name="password_open">開く</string>
     <string name="moved">元の場所にありません。「ファイル」Appからもう一度開いてください。</string>
     <string name="find">検索…</string>
     <string name="find_next">次を検索</string>

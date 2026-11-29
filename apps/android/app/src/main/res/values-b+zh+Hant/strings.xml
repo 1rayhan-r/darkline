@@ -69,8 +69,6 @@
     <string name="fit_width">符合寬度</string>
     <string name="choose_again">重新選擇檔案</string>
     <string name="try_again">再試一次</string>
-    <string name="password_about">請輸入密碼即可打開。</string>
-    <string name="password_open">打開</string>
     <string name="moved">檔案已不在原位置。請從「檔案」App 重新打開。</string>
     <string name="find">尋找…</string>
     <string name="find_next">尋找下一個</string>

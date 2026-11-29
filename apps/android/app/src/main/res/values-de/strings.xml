@@ -70,8 +70,6 @@
     <string name="fit_width">Seitenbreite</string>
     <string name="choose_again">Datei erneut auswählen</string>
     <string name="try_again">Erneut versuchen</string>
-    <string name="password_about">Zum Öffnen das Passwort eingeben.</string>
-    <string name="password_open">Öffnen</string>
     <string name="moved">Die Datei befindet sich nicht mehr am ursprünglichen Ort. Erneut über „Dateien“ öffnen.</string>
     <string name="find">Suchen …</string>
     <string name="find_next">Weitersuchen</string>

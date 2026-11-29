@@ -70,8 +70,6 @@
     <string name="fit_width">चौड़ाई में फ़िट</string>
     <string name="choose_again">फ़ाइल फिर से चुनें</string>
     <string name="try_again">फिर से कोशिश करें</string>
-    <string name="password_about">इसे खोलने के लिए इसका पासवर्ड टाइप करें।</string>
-    <string name="password_open">खोलें</string>
     <string name="moved">यह अब वहाँ नहीं है जहाँ पहले था। इसे फ़ाइल्स से फिर खोलें।</string>
     <string name="find">ढूंढें…</string>
     <string name="find_next">अगला ढूंढें</string>

@@ -69,8 +69,6 @@
     <string name="fit_width">Pas lebar</string>
     <string name="choose_again">Pilih file lagi</string>
     <string name="try_again">Coba lagi</string>
-    <string name="password_about">Ketik kata sandinya untuk membukanya.</string>
-    <string name="password_open">Buka</string>
     <string name="moved">File sudah tidak berada di lokasi semula. Buka lagi dari aplikasi File.</string>
     <string name="find">Cari…</string>
     <string name="find_next">Cari Berikutnya</string>

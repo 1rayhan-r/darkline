@@ -69,8 +69,6 @@
     <string name="fit_width">适合宽度</string>
     <string name="choose_again">重新选择文件</string>
     <string name="try_again">重试</string>
-    <string name="password_about">输入密码即可打开。</string>
-    <string name="password_open">打开</string>
     <string name="moved">文件已不在原位置。请从“文件”App 重新打开。</string>
     <string name="find">查找…</string>
     <string name="find_next">查找下一个</string>

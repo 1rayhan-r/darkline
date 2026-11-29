@@ -2402,7 +2402,7 @@
       }
     },
     "mobile-fit-width" : {
-      "comment" : "Android, the reader's More menu: zooms so the pages fill the screen's width.",
+      "comment" : "Both apps, the reader's menu: zooms so the pages fill the screen's width.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -4322,7 +4322,7 @@
       }
     },
     "mobile-open" : {
-      "comment" : "Android, the prompt's button that opens the document with the password typed.",
+      "comment" : "Both apps, the prompt's button that opens the document with the password typed.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6026,7 +6026,7 @@
       }
     },
     "mobile-password" : {
-      "comment" : "Android, the prompt's password field.",
+      "comment" : "Both apps, the prompt's password field.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6121,104 +6121,8 @@
         }
       }
     },
-    "mobile-password-about" : {
-      "comment" : "iOS, under that title.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أدخل كلمة السر الخاصة به لفتحه."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zum Öffnen das Passwort eingeben."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type its password to open it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escribe su contraseña para abrirlo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saisissez son mot de passe pour l’ouvrir."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इसे खोलने के लिए इसका पासवर्ड टाइप करें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ketik kata sandinya untuk membukanya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digita la sua password per aprirlo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "開くにはパスワードを入力してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 문서를 열려면 암호를 입력해야 합니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digite a senha dele para abri-lo."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Введите пароль, чтобы открыть документ."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Açmak için parolasını yazın."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "输入密码即可打开。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請輸入密碼即可打開。"
-          }
-        }
-      }
-    },
     "mobile-password-body" : {
-      "comment" : "Android, under that title.",
+      "comment" : "Both apps, under that title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6314,7 +6218,7 @@
       }
     },
     "mobile-password-empty" : {
-      "comment" : "Android, under the field when Open is pressed with nothing typed.",
+      "comment" : "Both apps, under the field when Open is pressed with nothing typed.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6409,104 +6313,8 @@
         }
       }
     },
-    "mobile-password-open" : {
-      "comment" : "iOS, the password prompt's button: opens the document.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فتح"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "खोलें"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buka"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "開く"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "열기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открыть"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aç"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打開"
-          }
-        }
-      }
-    },
     "mobile-password-title" : {
-      "comment" : "Android, the title of the prompt for an encrypted document's password; $name is its file name.",
+      "comment" : "Both apps, the title of the prompt for a protected document's password; $name is its file name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6602,7 +6410,7 @@
       }
     },
     "mobile-password-wrong" : {
-      "comment" : "Android, under the field when the password typed didn't open the document.",
+      "comment" : "Both apps, under the field when the password typed didn't open the document.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

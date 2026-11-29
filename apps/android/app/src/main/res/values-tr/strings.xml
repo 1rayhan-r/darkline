@@ -70,8 +70,6 @@
     <string name="fit_width">Genişliğe sığdır</string>
     <string name="choose_again">Dosyayı yeniden seç</string>
     <string name="try_again">Yeniden dene</string>
-    <string name="password_about">Açmak için parolasını yazın.</string>
-    <string name="password_open">Aç</string>
     <string name="moved">Artık eski yerinde değil. Dosyalar’dan yeniden açın.</string>
     <string name="find">Bul…</string>
     <string name="find_next">Sonrakini Bul</string>

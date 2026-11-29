@@ -1375,17 +1375,17 @@ mobile-error-io = The file couldn’t be read.
 mobile-error-invalid = It isn’t a PDF this app can read.
 # Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
 mobile-error-other = Something went wrong reading it ({ $error }).
-# Android, the title of the prompt for an encrypted document's password; $name is its file name.
+# Both apps, the title of the prompt for a protected document's password; $name is its file name.
 mobile-password-title = “{ $name }” is protected
-# Android, under that title.
+# Both apps, under that title.
 mobile-password-body = Enter its password to open it.
-# Android, the prompt's password field.
+# Both apps, the prompt's password field.
 mobile-password = Password
-# Android, under the field when Open is pressed with nothing typed.
+# Both apps, under the field when Open is pressed with nothing typed.
 mobile-password-empty = Enter the password
-# Android, under the field when the password typed didn't open the document.
+# Both apps, under the field when the password typed didn't open the document.
 mobile-password-wrong = That password didn’t open it. Try again.
-# Android, the prompt's button that opens the document with the password typed.
+# Both apps, the prompt's button that opens the document with the password typed.
 mobile-open = Open
 # Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
 mobile-language = Language
@@ -1407,16 +1407,12 @@ mobile-next-page = Next page
 mobile-previous-page = Previous page
 # Android, the reader's More menu: zooms so each whole page fits the screen.
 mobile-fit-page = Fit page
-# Android, the reader's More menu: zooms so the pages fill the screen's width.
+# Both apps, the reader's menu: zooms so the pages fill the screen's width.
 mobile-fit-width = Fit width
 # Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
 mobile-choose-again = Choose the file again
 # Android, the button on the screen shown when reading a document's file failed: tries to open it again.
 mobile-try-again = Try again
-# iOS, under that title.
-mobile-password-about = Type its password to open it.
-# iOS, the password prompt's button: opens the document.
-mobile-password-open = Open
 # iOS, why a document can't be opened: its file isn't where it was any more.
 mobile-moved = It’s no longer where it was. Open it again from Files.
 # iOS (iPad), the menu bar's Edit menu: shows the search field.

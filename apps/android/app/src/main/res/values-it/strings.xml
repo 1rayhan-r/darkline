@@ -71,8 +71,6 @@
     <string name="fit_width">Adatta larghezza</string>
     <string name="choose_again">Scegli di nuovo il file</string>
     <string name="try_again">Riprova</string>
-    <string name="password_about">Digita la sua password per aprirlo.</string>
-    <string name="password_open">Apri</string>
     <string name="moved">Non si trova più nella posizione originale. Riaprilo da File.</string>
     <string name="find">Trova…</string>
     <string name="find_next">Trova successivo</string>

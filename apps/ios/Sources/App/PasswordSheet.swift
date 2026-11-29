@@ -23,7 +23,7 @@ struct PasswordSheet: View {
                             // A long name wraps; its whole height shows (large text included).
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
-                        Text(Strings.passwordAbout)
+                        Text(Strings.passwordBody)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -51,7 +51,7 @@ struct PasswordSheet: View {
                     Button { window.submit(prompt) } label: {
                         // A try keeps the button's size, with a spinner for its label.
                         ZStack {
-                            Text(Strings.passwordOpen).opacity(prompt.trying ? 0 : 1)
+                            Text(Strings.open).opacity(prompt.trying ? 0 : 1)
                             if prompt.trying { ProgressView().tint(Color(.systemBackground)) }
                         }
                         .frame(maxWidth: .infinity, minHeight: 34)

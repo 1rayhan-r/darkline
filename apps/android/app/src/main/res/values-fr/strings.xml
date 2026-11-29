@@ -71,8 +71,6 @@
     <string name="fit_width">Ajuster à la largeur</string>
     <string name="choose_again">Choisir à nouveau le fichier</string>
     <string name="try_again">Réessayer</string>
-    <string name="password_about">Saisissez son mot de passe pour l’ouvrir.</string>
-    <string name="password_open">Ouvrir</string>
     <string name="moved">Il n’est plus à son emplacement d’origine. Rouvrez-le depuis Fichiers.</string>
     <string name="find">Rechercher…</string>
     <string name="find_next">Rechercher le suivant</string>

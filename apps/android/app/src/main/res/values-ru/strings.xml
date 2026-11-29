@@ -72,8 +72,6 @@
     <string name="fit_width">По ширине</string>
     <string name="choose_again">Выбрать файл снова</string>
     <string name="try_again">Повторить</string>
-    <string name="password_about">Введите пароль, чтобы открыть документ.</string>
-    <string name="password_open">Открыть</string>
     <string name="moved">Файла больше нет на прежнем месте. Откройте его снова в приложении «Файлы».</string>
     <string name="find">Найти…</string>
     <string name="find_next">Найти далее</string>

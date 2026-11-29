@@ -74,8 +74,6 @@
     <string name="fit_width">ملاءمة العرض</string>
     <string name="choose_again">اختر الملف مرة أخرى</string>
     <string name="try_again">حاول مرة أخرى</string>
-    <string name="password_about">أدخل كلمة السر الخاصة به لفتحه.</string>
-    <string name="password_open">فتح</string>
     <string name="moved">لم يعد في مكانه السابق. يمكن فتحه مرة أخرى من تطبيق الملفات.</string>
     <string name="find">بحث…</string>
     <string name="find_next">بحث عن التالي</string>

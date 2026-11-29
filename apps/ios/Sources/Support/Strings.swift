@@ -126,19 +126,19 @@ enum Strings {
     static func errorOther(_ error: String) -> String {
         String(format: NSLocalizedString("mobile-error-other", comment: ""), locale: locale, error)
     }
-    /// Android, the title of the prompt for an encrypted document's password; $name is its file name.
+    /// Both apps, the title of the prompt for a protected document's password; $name is its file name.
     static func passwordTitle(_ name: String) -> String {
         String(format: NSLocalizedString("mobile-password-title", comment: ""), locale: locale, name)
     }
-    /// Android, under that title.
+    /// Both apps, under that title.
     static var passwordBody: String { NSLocalizedString("mobile-password-body", comment: "") }
-    /// Android, the prompt's password field.
+    /// Both apps, the prompt's password field.
     static var password: String { NSLocalizedString("mobile-password", comment: "") }
-    /// Android, under the field when Open is pressed with nothing typed.
+    /// Both apps, under the field when Open is pressed with nothing typed.
     static var passwordEmpty: String { NSLocalizedString("mobile-password-empty", comment: "") }
-    /// Android, under the field when the password typed didn't open the document.
+    /// Both apps, under the field when the password typed didn't open the document.
     static var passwordWrong: String { NSLocalizedString("mobile-password-wrong", comment: "") }
-    /// Android, the prompt's button that opens the document with the password typed.
+    /// Both apps, the prompt's button that opens the document with the password typed.
     static var open: String { NSLocalizedString("mobile-open", comment: "") }
     /// Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
     static var language: String { NSLocalizedString("mobile-language", comment: "") }
@@ -162,16 +162,12 @@ enum Strings {
     static var previousPage: String { NSLocalizedString("mobile-previous-page", comment: "") }
     /// Android, the reader's More menu: zooms so each whole page fits the screen.
     static var fitPage: String { NSLocalizedString("mobile-fit-page", comment: "") }
-    /// Android, the reader's More menu: zooms so the pages fill the screen's width.
+    /// Both apps, the reader's menu: zooms so the pages fill the screen's width.
     static var fitWidth: String { NSLocalizedString("mobile-fit-width", comment: "") }
     /// Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
     static var chooseAgain: String { NSLocalizedString("mobile-choose-again", comment: "") }
     /// Android, the button on the screen shown when reading a document's file failed: tries to open it again.
     static var tryAgain: String { NSLocalizedString("mobile-try-again", comment: "") }
-    /// iOS, under that title.
-    static var passwordAbout: String { NSLocalizedString("mobile-password-about", comment: "") }
-    /// iOS, the password prompt's button: opens the document.
-    static var passwordOpen: String { NSLocalizedString("mobile-password-open", comment: "") }
     /// iOS, why a document can't be opened: its file isn't where it was any more.
     static var moved: String { NSLocalizedString("mobile-moved", comment: "") }
     /// iOS (iPad), the menu bar's Edit menu: shows the search field.

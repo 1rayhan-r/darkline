@@ -98,17 +98,17 @@
     <string name="error_invalid">It isn’t a PDF this app can read.</string>
     <!-- Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is. -->
     <string name="error_other">Something went wrong reading it (%1$s).</string>
-    <!-- Android, the title of the prompt for an encrypted document's password; $name is its file name. -->
+    <!-- Both apps, the title of the prompt for a protected document's password; $name is its file name. -->
     <string name="password_title">“%1$s” is protected</string>
-    <!-- Android, under that title. -->
+    <!-- Both apps, under that title. -->
     <string name="password_body">Enter its password to open it.</string>
-    <!-- Android, the prompt's password field. -->
+    <!-- Both apps, the prompt's password field. -->
     <string name="password">Password</string>
-    <!-- Android, under the field when Open is pressed with nothing typed. -->
+    <!-- Both apps, under the field when Open is pressed with nothing typed. -->
     <string name="password_empty">Enter the password</string>
-    <!-- Android, under the field when the password typed didn't open the document. -->
+    <!-- Both apps, under the field when the password typed didn't open the document. -->
     <string name="password_wrong">That password didn’t open it. Try again.</string>
-    <!-- Android, the prompt's button that opens the document with the password typed. -->
+    <!-- Both apps, the prompt's button that opens the document with the password typed. -->
     <string name="open">Open</string>
     <!-- Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up). -->
     <string name="language">Language</string>
@@ -130,16 +130,12 @@
     <string name="previous_page">Previous page</string>
     <!-- Android, the reader's More menu: zooms so each whole page fits the screen. -->
     <string name="fit_page">Fit page</string>
-    <!-- Android, the reader's More menu: zooms so the pages fill the screen's width. -->
+    <!-- Both apps, the reader's menu: zooms so the pages fill the screen's width. -->
     <string name="fit_width">Fit width</string>
     <!-- Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again. -->
     <string name="choose_again">Choose the file again</string>
     <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
     <string name="try_again">Try again</string>
-    <!-- iOS, under that title. -->
-    <string name="password_about">Type its password to open it.</string>
-    <!-- iOS, the password prompt's button: opens the document. -->
-    <string name="password_open">Open</string>
     <!-- iOS, why a document can't be opened: its file isn't where it was any more. -->
     <string name="moved">It’s no longer where it was. Open it again from Files.</string>
     <!-- iOS (iPad), the menu bar's Edit menu: shows the search field. -->

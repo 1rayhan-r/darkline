@@ -71,8 +71,6 @@
     <string name="fit_width">Ajustar al ancho</string>
     <string name="choose_again">Elegir el archivo de nuevo</string>
     <string name="try_again">Reintentar</string>
-    <string name="password_about">Escribe su contraseña para abrirlo.</string>
-    <string name="password_open">Abrir</string>
     <string name="moved">Ya no está donde estaba. Vuelve a abrirlo desde Archivos.</string>
     <string name="find">Buscar…</string>
     <string name="find_next">Buscar siguiente</string>
