@@ -1804,6 +1804,18 @@ mobile-straightening = Straightening…
 mobile-scan-size = { $size } · searchable
 # Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it.
 mobile-colour-mode-label = Colour mode
+# Both apps, the camera's tip when it's too dark to find the page and the torch is off (its action, Turn on light, follows).
+mobile-tip-dark = More light helps
+# Both apps, the action in the too-dark tip: switches the torch on.
+mobile-tip-dark-action = Turn on light
+# Both apps, the camera's tip when it's too dark with the torch on, or no torch.
+mobile-tip-dark-no-torch = Find more light
+# Both apps, the camera's tip when the picture is blurred or moving.
+mobile-tip-moving = Hold the phone still
+# Both apps, the camera's tip when the page hardly stands out from what it lies on.
+mobile-tip-contrast = Try a darker surface
+# Both apps, the camera's tip when the page runs past the edge of the picture.
+mobile-tip-partial = Move back a little
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

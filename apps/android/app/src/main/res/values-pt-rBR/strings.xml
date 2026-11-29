@@ -233,4 +233,10 @@
     <string name="straightening">Endireitando…</string>
     <string name="scan_size">%1$s · pesquisável</string>
     <string name="colour_mode_label">Modo de cor</string>
+    <string name="tip_dark">Mais luz ajuda</string>
+    <string name="tip_dark_action">Ligar a lanterna</string>
+    <string name="tip_dark_no_torch">Procure mais luz</string>
+    <string name="tip_moving">Mantenha o celular parado</string>
+    <string name="tip_contrast">Tente uma superfície mais escura</string>
+    <string name="tip_partial">Afaste-se um pouco</string>
 </resources>

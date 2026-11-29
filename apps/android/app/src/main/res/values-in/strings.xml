@@ -217,4 +217,10 @@
     <string name="straightening">Meluruskan…</string>
     <string name="scan_size">%1$s · dapat dicari</string>
     <string name="colour_mode_label">Mode warna</string>
+    <string name="tip_dark">Lebih banyak cahaya membantu</string>
+    <string name="tip_dark_action">Nyalakan lampu</string>
+    <string name="tip_dark_no_torch">Cari tempat lebih terang</string>
+    <string name="tip_moving">Pegang ponsel dengan stabil</string>
+    <string name="tip_contrast">Coba permukaan yang lebih gelap</string>
+    <string name="tip_partial">Mundur sedikit</string>
 </resources>

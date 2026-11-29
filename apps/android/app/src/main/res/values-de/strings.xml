@@ -225,4 +225,10 @@
     <string name="straightening">Begradigen…</string>
     <string name="scan_size">%1$s · durchsuchbar</string>
     <string name="colour_mode_label">Farbmodus</string>
+    <string name="tip_dark">Mehr Licht hilft</string>
+    <string name="tip_dark_action">Licht einschalten</string>
+    <string name="tip_dark_no_torch">Mehr Licht suchen</string>
+    <string name="tip_moving">Telefon ruhig halten</string>
+    <string name="tip_contrast">Dunkleren Untergrund probieren</string>
+    <string name="tip_partial">Etwas zurückgehen</string>
 </resources>

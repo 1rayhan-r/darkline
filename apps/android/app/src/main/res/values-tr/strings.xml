@@ -225,4 +225,10 @@
     <string name="straightening">Düzleştiriliyor…</string>
     <string name="scan_size">%1$s · aranabilir</string>
     <string name="colour_mode_label">Renk modu</string>
+    <string name="tip_dark">Daha fazla ışık iyi olur</string>
+    <string name="tip_dark_action">Feneri aç</string>
+    <string name="tip_dark_no_torch">Daha aydınlık bir yer bulun</string>
+    <string name="tip_moving">Telefonu sabit tutun</string>
+    <string name="tip_contrast">Daha koyu bir zemin deneyin</string>
+    <string name="tip_partial">Biraz geri çekilin</string>
 </resources>

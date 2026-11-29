@@ -83,6 +83,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import reader.app.ui.DarkTokens
 import reader.app.ui.Inter
 import reader.app.ui.LocalTokens
+import reader.engine.Detector
 
 // The camera scanner (the scanner design, 2026-11-29): the preview is the screen, with the page's
 // outline, one line of guidance, a shutter that always takes a page, the pages so far and a way
@@ -111,6 +112,7 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
     val seen by model.seen.collectAsStateWithLifecycle()
     val auto by model.auto.collectAsStateWithLifecycle()
     val armed by model.armed.collectAsStateWithLifecycle()
+    val tip by model.tip.collectAsStateWithLifecycle()
 
     // Auto: once the page is held steady, the arc fills round the shutter over 0.8 s, then it takes
     // the page; the page moving puts it back to nothing at once. Then not again until that page has
@@ -125,7 +127,11 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
         onTake()
         ring.snapTo(0f)
     }
-    val guide = notice ?: guidance(seen, ui, auto)?.let { Notice(it, null) {} }
+    val light = {
+        onTorch(true)
+        model.lightOn()
+    }
+    val guide = notice ?: guidance(seen, tip, ui, auto && armed, torch, light)
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val wide = maxWidth > maxHeight
@@ -161,15 +167,25 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
     }
 }
 
-/** What the pill says now: in place, the frame it changes (the core's tips come with its reasons). */
+/**
+ * What the pill says now, in place, the frame it changes: with a page, what Auto will do with it
+ * ([arming]: it will take it, held steady); without, the tip (timed by [Tips]). Too dark offers the
+ * torch while it's off ([onLight]).
+ */
 @Composable
-private fun guidance(seen: Seen, ui: CameraUi, auto: Boolean): String? = when {
-    !ui.allowed || ui.failed -> null
-    seen.dark -> stringResource(R.string.too_dark)
-    seen.quad == null -> stringResource(R.string.line_up_page)
-    seen.small -> stringResource(R.string.move_closer)
-    auto -> stringResource(R.string.hold_steady)
-    else -> stringResource(R.string.page_found)
+private fun guidance(seen: Seen, tip: Int, ui: CameraUi, arming: Boolean, torch: Boolean, onLight: () -> Unit): Notice? {
+    if (!ui.allowed || ui.failed) return null
+    val text = when {
+        seen.quad != null && seen.small -> R.string.move_closer
+        seen.quad != null -> if (arming) R.string.hold_steady else R.string.page_found
+        tip == Detector.TIP_DARK && ui.camera?.hasTorch == true && !torch -> return Notice(stringResource(R.string.tip_dark), stringResource(R.string.tip_dark_action), onLight)
+        tip == Detector.TIP_DARK -> R.string.tip_dark_no_torch
+        tip == Detector.TIP_BLURRY -> R.string.tip_moving
+        tip == Detector.TIP_LOW_CONTRAST -> R.string.tip_contrast
+        tip == Detector.TIP_PARTLY_OUT -> R.string.tip_partial
+        else -> R.string.line_up_page
+    }
+    return Notice(stringResource(text), null) {}
 }
 
 /** Close, the title (wrapping to two lines at 14 rather than cut) and the torch, 48 tall. */

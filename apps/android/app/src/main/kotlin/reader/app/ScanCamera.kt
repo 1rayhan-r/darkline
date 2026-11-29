@@ -1,8 +1,8 @@
 package reader.app
 
 import android.content.Context
-import android.view.View
 import android.util.Size
+import android.view.View
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -18,10 +18,10 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
-import reader.engine.Detector
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
+import reader.engine.Detector
 
 /**
  * What the page detector saw in a frame: the page's [quad] (TL, TR, BR, BL, x then y, normalised
@@ -59,7 +59,8 @@ object LightMeter : PageDetector {
             }
             y += 16
         }
-        return Seen(null, false, false, n > 0 && sum / n < DARK)
+        val dark = n > 0 && sum / n < DARK
+        return Seen(null, false, false, dark, if (dark) Detector.TIP_DARK else Detector.TIP_NO_PAGE)
     }
 
     private const val DARK = 40

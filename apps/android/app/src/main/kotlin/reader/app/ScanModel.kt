@@ -2,6 +2,7 @@ package reader.app
 
 import android.app.Application
 import android.os.LocaleList
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import reader.engine.Detector
 import reader.engine.Scan
 import reader.ffi.Native
 
@@ -147,9 +149,20 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** From the camera's analysis thread. */
+    private val tips = Tips()
+    private val _tip = MutableStateFlow(Detector.TIP_FOUND)
+    /** The tip for the pill when there's no page (Detector.TIP_*; TIP_NO_PAGE: Line up the page), as [Tips] times it. */
+    val tip: StateFlow<Int> = _tip
+
+    /** The torch came on for the dark tip: Line up the page at once. */
+    fun lightOn() {
+        _tip.value = tips.lightOn(SystemClock.uptimeMillis())
+    }
+
+    /** From the camera's analysis thread: every frame looked at. */
     fun saw(s: Seen) {
         _seen.value = s
+        _tip.value = tips.saw(s.quad != null, s.tip, SystemClock.uptimeMillis())
         if (_armed.value) return
         val q = s.quad
         val at = stayed

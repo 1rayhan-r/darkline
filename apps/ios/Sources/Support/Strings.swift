@@ -600,4 +600,16 @@ enum Strings {
     }
     /// Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it.
     static var colourModeLabel: String { NSLocalizedString("mobile-colour-mode-label", comment: "") }
+    /// Both apps, the camera's tip when it's too dark to find the page and the torch is off (its action, Turn on light, follows).
+    static var tipDark: String { NSLocalizedString("mobile-tip-dark", comment: "") }
+    /// Both apps, the action in the too-dark tip: switches the torch on.
+    static var tipDarkAction: String { NSLocalizedString("mobile-tip-dark-action", comment: "") }
+    /// Both apps, the camera's tip when it's too dark with the torch on, or no torch.
+    static var tipDarkNoTorch: String { NSLocalizedString("mobile-tip-dark-no-torch", comment: "") }
+    /// Both apps, the camera's tip when the picture is blurred or moving.
+    static var tipMoving: String { NSLocalizedString("mobile-tip-moving", comment: "") }
+    /// Both apps, the camera's tip when the page hardly stands out from what it lies on.
+    static var tipContrast: String { NSLocalizedString("mobile-tip-contrast", comment: "") }
+    /// Both apps, the camera's tip when the page runs past the edge of the picture.
+    static var tipPartial: String { NSLocalizedString("mobile-tip-partial", comment: "") }
 }
