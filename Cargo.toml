@@ -32,6 +32,13 @@ incremental = false
 inherits = "dist"
 strip = true
 
+# The mobile library for development (the scripts' --dev; Gradle's debug builds): thin LTO and
+# release's sixteen codegen units, so a change to the core relinks in a fraction of the time.
+[profile.mobile-dev]
+inherits = "release"
+lto = "thin"
+strip = true
+
 # Rune vendors patched crates; an app that builds Rune applies the same patches, from the same
 # rev as the `rune` dependency in apps/desktop/Cargo.toml.
 [patch.crates-io]

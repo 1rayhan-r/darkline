@@ -3,7 +3,9 @@
 # (devices) and x86_64 (the emulator), built by cargo with the NDK's clang as the linker (no
 # cargo-ndk), 16 KB pages (Play requires them of updates from 2027-02-01), the mobile profile
 # (fat LTO, one codegen unit, stripped). Into target/android/jniLibs/<abi>/, for Gradle's jniLibs.
-#   scripts/build-android-libs.sh
+# --dev: the mobile-dev profile (thin LTO, sixteen codegen units: a core change relinks far
+# faster), into target/android/jniLibs-dev/ (Gradle's debug builds).
+#   scripts/build-android-libs.sh [--dev]
 # ANDROID_NDK_HOME, else the newest NDK under $ANDROID_HOME (or ~/Android/Sdk)/ndk.
 set -eu
 cd "$(dirname "$0")/.."
@@ -20,16 +22,17 @@ esac
 BIN=$NDK/toolchains/llvm/prebuilt/$host/bin
 # The app's minSdk: the oldest Android the library links against.
 API=29
-OUT=target/android/jniLibs
+PROFILE=mobile OUT=target/android/jniLibs
+[ "${1:-}" = --dev ] && PROFILE=mobile-dev OUT=target/android/jniLibs-dev
 for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
   abi=${pair%%:*}; triple=${pair#*:}
   rustup target add "$triple" >/dev/null 2>&1 || true
   var=$(echo "$triple" | tr 'a-z-' 'A-Z_')
   env "CARGO_TARGET_${var}_LINKER=$BIN/$triple$API-clang" \
       "CARGO_TARGET_${var}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
-      cargo build -q --profile mobile --locked -p "$FFI" --features jni --target "$triple"
+      cargo build -q --profile "$PROFILE" --locked -p "$FFI" --features jni --target "$triple"
   mkdir -p "$OUT/$abi"
-  cp "target/$triple/mobile/lib$LIB.so" "$OUT/$abi/"
+  cp "target/$triple/$PROFILE/lib$LIB.so" "$OUT/$abi/"
   align=$("$BIN/llvm-readelf" -lW "$OUT/$abi/lib$LIB.so" | awk '$1 == "LOAD" { print $NF; exit }')
   echo "$OUT/$abi/lib$LIB.so: $(wc -c < "$OUT/$abi/lib$LIB.so") bytes, LOAD alignment $align"
 done

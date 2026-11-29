@@ -1,6 +1,8 @@
 import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
@@ -18,6 +20,8 @@ abstract class RustLibs @Inject constructor(private val exec: ExecOperations) : 
     @get:Internal abstract val sdk: DirectoryProperty
     @get:Internal abstract val ndk: DirectoryProperty
     @get:OutputDirectory abstract val outDir: DirectoryProperty
+    /** The script's --dev: thin LTO, for debug builds (into target/android/jniLibs-dev/). */
+    @get:Input abstract val dev: Property<Boolean>
 
     init {
         outputs.upToDateWhen { false }
@@ -28,7 +32,7 @@ abstract class RustLibs @Inject constructor(private val exec: ExecOperations) : 
         val home = System.getProperty("user.home")
         exec.exec {
             workingDir = workspace.get().asFile
-            commandLine("sh", "scripts/build-android-libs.sh")
+            commandLine(listOf("sh", "scripts/build-android-libs.sh") + if (dev.get()) listOf("--dev") else emptyList())
             environment("ANDROID_HOME", sdk.get().asFile.path)
             environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
             // rustup's cargo first: rust-toolchain.toml pins the version, a system cargo may be older.
