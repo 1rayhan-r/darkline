@@ -1718,7 +1718,7 @@ mobile-capture-page = Capture page
 # Android, the camera's switch that takes a page by itself once it's held steady (one short word), and the colour mode that picks text or colour by itself.
 mobile-auto = Auto
 # Android, that switch as a screen reader names it.
-mobile-auto-capture = Auto capture
+mobile-auto-capture = Auto-capture
 # Android, the camera's guidance when no page is in view.
 mobile-line-up-page = Line up the page
 # Android, the camera's guidance when a page is found but still moving.
@@ -1809,6 +1809,34 @@ mobile-corner-bottom-left = Bottom left corner
 mobile-making-searchable = Making page { $page } of { $count } searchable
 # iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
 mobile-scan-write-failed = Couldn’t keep that. Check the space on this device and try again.
+# Both apps, the scanner's auto-capture control: the option that takes pages only with the shutter (one short word).
+mobile-manual = Manual
+# Both apps, over the camera right after a page is taken (beside Undo); $page is its number in the scan.
+mobile-scan-page-added = Page { $page } added
+# Both apps, a scanned page's menu: moves it one place earlier.
+mobile-move-left = Move left
+# Both apps, a scanned page's menu: moves it one place later.
+mobile-move-right = Move right
+# Both apps, a scanned page's menu, last: deletes the page from the scan.
+mobile-delete-page = Delete page
+# Both apps, on a scanned page's preview while it's being made (cut along its corners, flattened).
+mobile-straightening = Straightening…
+# Both apps, under the scan review's title: the scan's size in the file ($size, like 296 kB), and that its text can be searched.
+mobile-scan-size = { $size } · searchable
+# Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it.
+mobile-colour-mode-label = Colour mode
+# Both apps, the camera's tip when it's too dark to find the page and the torch is off (its action, Turn on light, follows).
+mobile-tip-dark = More light helps
+# Both apps, the action in the too-dark tip: switches the torch on.
+mobile-tip-dark-action = Turn on light
+# Both apps, the camera's tip when it's too dark with the torch on, or no torch.
+mobile-tip-dark-no-torch = Find more light
+# Both apps, the camera's tip when the picture is blurred or moving.
+mobile-tip-moving = Hold the phone still
+# Both apps, the camera's tip when the page hardly stands out from what it lies on.
+mobile-tip-contrast = Try a darker surface
+# Both apps, the camera's tip when the page runs past the edge of the picture.
+mobile-tip-partial = Move back a little
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

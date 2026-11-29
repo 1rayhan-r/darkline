@@ -249,4 +249,18 @@
     <string name="getting_ocr">جارٍ تنزيل التعرّف على النص · ⁨%1$s⁩٪</string>
     <string name="scan_untitled">مسح ⁨%1$s⁩ ⁨%2$s⁩</string>
     <string name="page_not_kept">تعذّر الاحتفاظ بتلك الصفحة. أفرغ بعض المساحة، ثم التقطها مجددًا.</string>
+    <string name="manual">يدوي</string>
+    <string name="scan_page_added">تمت إضافة الصفحة ⁨%1$d⁩</string>
+    <string name="move_left">نقل لليسار</string>
+    <string name="move_right">نقل لليمين</string>
+    <string name="delete_page">حذف الصفحة</string>
+    <string name="straightening">جارٍ التقويم…</string>
+    <string name="scan_size">⁨%1$s⁩ · قابل للبحث</string>
+    <string name="colour_mode_label">وضع الألوان</string>
+    <string name="tip_dark">مزيد من الضوء يساعد</string>
+    <string name="tip_dark_action">تشغيل الضوء</string>
+    <string name="tip_dark_no_torch">ابحث عن ضوء أكثر</string>
+    <string name="tip_moving">ثبّت الهاتف</string>
+    <string name="tip_contrast">جرّب سطحًا أغمق</string>
+    <string name="tip_partial">ابتعد قليلًا</string>
 </resources>

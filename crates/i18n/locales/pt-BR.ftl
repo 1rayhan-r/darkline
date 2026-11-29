@@ -1188,3 +1188,17 @@ pages-selected = { $count ->
     [many] { $count } de páginas
    *[other] { $count } páginas
 }
+mobile-manual = Manual
+mobile-scan-page-added = Página { $page } adicionada
+mobile-move-left = Mover para a esquerda
+mobile-move-right = Mover para a direita
+mobile-delete-page = Apagar página
+mobile-straightening = Endireitando…
+mobile-scan-size = { $size } · pesquisável
+mobile-colour-mode-label = Modo de cor
+mobile-tip-dark = Mais luz ajuda
+mobile-tip-dark-action = Ligar a lanterna
+mobile-tip-dark-no-torch = Procure mais luz
+mobile-tip-moving = Mantenha o celular parado
+mobile-tip-contrast = Tente uma superfície mais escura
+mobile-tip-partial = Afaste-se um pouco

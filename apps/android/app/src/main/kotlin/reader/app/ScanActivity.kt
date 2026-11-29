@@ -16,9 +16,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -36,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
@@ -57,9 +61,11 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import reader.app.ui.ReaderTheme
+import reader.engine.Document
 
 /**
  * The camera scanner: pages photographed into a draft, reviewed, then added after a page of an
@@ -96,6 +102,12 @@ class ScanActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         model.draftId?.let { outState.putString(STATE_DRAFT, it) }
+    }
+
+    // The core's caches, the scan session's text recognition engine among them (about 60 MB), let go under memory pressure.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        Document.trim(all = level >= TRIM_MEMORY_RUNNING_CRITICAL)
     }
 
     override fun onDestroy() {
@@ -209,11 +221,44 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
     }
     val title = target?.let { stringResource(R.string.scan_after_page, it.after + 1, it.name) } ?: stringResource(R.string.scan_new_pdf)
 
+    var torch by remember { mutableStateOf(false) }
+    // The pill's notices over the guidance: a page that couldn't be kept (until one is), else the
+    // page just taken with Undo, for 4 s.
+    val justAdded by model.added.collectAsStateWithLifecycle()
+    LaunchedEffect(justAdded) {
+        if (justAdded == null) return@LaunchedEffect
+        delay(ADDED_MS)
+        model.dismissAdded()
+    }
+    val addedAt = justAdded?.let { pages.indexOf(it) }?.takeIf { it >= 0 }
+    val notice = when {
+        notKept -> Notice(stringResource(R.string.page_not_kept), null) {}
+        addedAt != null -> Notice(stringResource(R.string.scan_page_added, addedAt + 1), stringResource(R.string.undo), model::undoAdded)
+        else -> null
+    }
+
+    // Under the review and the corners: the torch off (the analyzer is let go too: camera.looking).
+    LaunchedEffect(review, crop) {
+        if ((review || crop != null) && torch) {
+            torch = false
+            camera.torch(false)
+        }
+    }
+
     BackHandler(enabled = crop != null || review) {
         if (crop != null) crop = null else review = false
     }
     Box(Modifier.fillMaxSize()) {
-        CameraDark { CameraScreen(model, ui, title, onClose = close, onTake = take, onReview = { if (pages.isNotEmpty()) review = true }) }
+        CameraDark {
+            CameraScreen(
+                model, ui, title, notice, torch,
+                onTorch = {
+                    torch = it
+                    ui.camera?.torch(it)
+                },
+                onClose = close, onTake = take, onReview = { if (pages.isNotEmpty()) review = true },
+            )
+        }
         if (review && pages.isNotEmpty() && crop == null) {
             val primary = target?.let { pluralStringResource(R.plurals.add_pages, pages.size, pages.size, it.name) } ?: stringResource(R.string.save_as_pdf)
             ReviewSheet(
@@ -232,21 +277,23 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         crop?.let { i -> CameraDark { CornerEditor(model, i) { crop = null } } }
         // Text recognition's models coming (the first scan that needs them): how much, over everything.
         val ocr by OcrFetch.percent.collectAsStateWithLifecycle()
-        val pill = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp)
-        if (notKept && crop == null && !review) Pill(stringResource(R.string.page_not_kept), pill)
-        else ocr?.let { Pill(stringResource(R.string.getting_ocr, it), pill) }
+        ocr?.let { Pill(stringResource(R.string.getting_ocr, it), Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp)) }
     }
     // The last page deleted: back to the camera (a review of nothing doesn't exist).
     LaunchedEffect(pages.isEmpty()) { if (pages.isEmpty()) review = false }
 }
 
-/** Over the camera: text recognition's models coming, or a page that couldn't be kept. Complete on its first frame, as every pill. */
+/** Over the camera, under its top bar: text recognition's models coming. The guidance pill's look; complete on its first frame. */
 @Composable
 private fun Pill(text: String, modifier: Modifier) {
-    Surface(modifier.padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(50), color = Color(0xCC161616), contentColor = Color.White) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.padding(horizontal = 24.dp).heightIn(min = 36.dp).clip(shape).background(Color.Black.copy(alpha = 0.5f)).border(0.5.dp, Color.White.copy(alpha = 0.14f), shape).semantics { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
     }
 }
+
+/** How long "Page N added · Undo" stays. */
+private const val ADDED_MS = 4000L
 
 /** [name].pdf in [dir], or with " 2", " 3"... once it's taken. */
 private fun unused(dir: File, name: String): File {

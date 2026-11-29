@@ -109,7 +109,7 @@ class Scan private constructor(private var handle: Long) : Closeable {
 }
 
 /** What the page detector saw in a frame: the page's [quad] (normalised to the upright frame) or null, held [steady], too [small], too [dark]. */
-class Look(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val dark: Boolean)
+class Look(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val dark: Boolean, val tip: Int)
 
 /** The live page detector for one camera (reader_detector_*): its smoothing spans frames, so one thread. */
 class Detector : Closeable {
@@ -121,7 +121,7 @@ class Detector : Closeable {
         if (handle == 0L) return null
         val f = Native.detectorLook(handle, luma, width, height, rowStride, rotation, quad)
         if (f < 0) return null
-        return Look(if (f and FOUND != 0) quad.copyOf() else null, f and STEADY != 0, f and SMALL != 0, f and DARK != 0)
+        return Look(if (f and FOUND != 0) quad.copyOf() else null, f and STEADY != 0, f and SMALL != 0, f and DARK != 0, (f shr 8) and 0xFF)
     }
 
     fun reset() {
@@ -133,11 +133,19 @@ class Detector : Closeable {
         handle = 0L
     }
 
-    private companion object {
-        const val FOUND = 1
-        const val STEADY = 2
-        const val SMALL = 4
-        const val DARK = 8
+    companion object {
+        private const val FOUND = 1
+        private const val STEADY = 2
+        private const val SMALL = 4
+        private const val DARK = 8
+
+        // READER_TIP_*: what would help when there's no page.
+        const val TIP_FOUND = 0
+        const val TIP_DARK = 1
+        const val TIP_BLURRY = 2
+        const val TIP_LOW_CONTRAST = 3
+        const val TIP_PARTLY_OUT = 4
+        const val TIP_NO_PAGE = 5
     }
 }
 

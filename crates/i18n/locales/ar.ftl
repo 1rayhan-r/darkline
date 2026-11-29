@@ -1332,3 +1332,17 @@ pages-selected = { $count ->
     [many] { $count } صفحة
    *[other] { $count } صفحة
 }
+mobile-manual = يدوي
+mobile-scan-page-added = تمت إضافة الصفحة { $page }
+mobile-move-left = نقل لليسار
+mobile-move-right = نقل لليمين
+mobile-delete-page = حذف الصفحة
+mobile-straightening = جارٍ التقويم…
+mobile-scan-size = { $size } · قابل للبحث
+mobile-colour-mode-label = وضع الألوان
+mobile-tip-dark = مزيد من الضوء يساعد
+mobile-tip-dark-action = تشغيل الضوء
+mobile-tip-dark-no-torch = ابحث عن ضوء أكثر
+mobile-tip-moving = ثبّت الهاتف
+mobile-tip-contrast = جرّب سطحًا أغمق
+mobile-tip-partial = ابتعد قليلًا

@@ -580,4 +580,36 @@ enum Strings {
     }
     /// iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
     static var scanWriteFailed: String { NSLocalizedString("mobile-scan-write-failed", comment: "") }
+    /// Both apps, the scanner's auto-capture control: the option that takes pages only with the shutter (one short word).
+    static var manual: String { NSLocalizedString("mobile-manual", comment: "") }
+    /// Both apps, over the camera right after a page is taken (beside Undo); $page is its number in the scan.
+    static func scanPageAdded(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-scan-page-added", comment: ""), locale: locale, page)
+    }
+    /// Both apps, a scanned page's menu: moves it one place earlier.
+    static var moveLeft: String { NSLocalizedString("mobile-move-left", comment: "") }
+    /// Both apps, a scanned page's menu: moves it one place later.
+    static var moveRight: String { NSLocalizedString("mobile-move-right", comment: "") }
+    /// Both apps, a scanned page's menu, last: deletes the page from the scan.
+    static var deletePage: String { NSLocalizedString("mobile-delete-page", comment: "") }
+    /// Both apps, on a scanned page's preview while it's being made (cut along its corners, flattened).
+    static var straightening: String { NSLocalizedString("mobile-straightening", comment: "") }
+    /// Both apps, under the scan review's title: the scan's size in the file ($size, like 296 kB), and that its text can be searched.
+    static func scanSize(_ size: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-size", comment: ""), locale: locale, size)
+    }
+    /// Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it.
+    static var colourModeLabel: String { NSLocalizedString("mobile-colour-mode-label", comment: "") }
+    /// Both apps, the camera's tip when it's too dark to find the page and the torch is off (its action, Turn on light, follows).
+    static var tipDark: String { NSLocalizedString("mobile-tip-dark", comment: "") }
+    /// Both apps, the action in the too-dark tip: switches the torch on.
+    static var tipDarkAction: String { NSLocalizedString("mobile-tip-dark-action", comment: "") }
+    /// Both apps, the camera's tip when it's too dark with the torch on, or no torch.
+    static var tipDarkNoTorch: String { NSLocalizedString("mobile-tip-dark-no-torch", comment: "") }
+    /// Both apps, the camera's tip when the picture is blurred or moving.
+    static var tipMoving: String { NSLocalizedString("mobile-tip-moving", comment: "") }
+    /// Both apps, the camera's tip when the page hardly stands out from what it lies on.
+    static var tipContrast: String { NSLocalizedString("mobile-tip-contrast", comment: "") }
+    /// Both apps, the camera's tip when the page runs past the edge of the picture.
+    static var tipPartial: String { NSLocalizedString("mobile-tip-partial", comment: "") }
 }

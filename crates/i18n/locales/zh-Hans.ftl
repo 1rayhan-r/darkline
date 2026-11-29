@@ -1095,3 +1095,17 @@ tools-customize-note = 将工具拖入或拖出工具栏。
 pages-selected = { $count ->
    *[other] { $count } 页
 }
+mobile-manual = 手动
+mobile-scan-page-added = 已添加第 { $page } 页
+mobile-move-left = 左移
+mobile-move-right = 右移
+mobile-delete-page = 删除页面
+mobile-straightening = 正在矫正…
+mobile-scan-size = { $size } · 可搜索
+mobile-colour-mode-label = 色彩模式
+mobile-tip-dark = 光线再亮一些会更好
+mobile-tip-dark-action = 打开手电筒
+mobile-tip-dark-no-torch = 请找更亮的地方
+mobile-tip-moving = 请保持手机稳定
+mobile-tip-contrast = 试试颜色更深的背景
+mobile-tip-partial = 请稍微后退

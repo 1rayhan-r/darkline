@@ -1095,3 +1095,17 @@ tools-customize-note = 도구를 도구 막대 안이나 밖으로 끌어 놓으
 pages-selected = { $count ->
    *[other] { $count }페이지
 }
+mobile-manual = 수동
+mobile-scan-page-added = 페이지 { $page } 추가됨
+mobile-move-left = 왼쪽으로 이동
+mobile-move-right = 오른쪽으로 이동
+mobile-delete-page = 페이지 삭제
+mobile-straightening = 펴는 중…
+mobile-scan-size = { $size } · 검색 가능
+mobile-colour-mode-label = 컬러 모드
+mobile-tip-dark = 조명이 더 필요합니다
+mobile-tip-dark-action = 손전등 켜기
+mobile-tip-dark-no-torch = 더 밝은 곳을 찾으세요
+mobile-tip-moving = 휴대전화를 움직이지 마세요
+mobile-tip-contrast = 더 어두운 바탕에 놓아 보세요
+mobile-tip-partial = 조금 뒤로 물러나세요

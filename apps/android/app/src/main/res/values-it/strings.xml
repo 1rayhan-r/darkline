@@ -225,4 +225,18 @@
     <string name="getting_ocr">Download del riconoscimento del testo · %1$s%%</string>
     <string name="scan_untitled">Scansione %1$s %2$s</string>
     <string name="page_not_kept">Impossibile tenere quella pagina. Libera spazio, poi scattala di nuovo.</string>
+    <string name="manual">Manuale</string>
+    <string name="scan_page_added">Pagina %1$d aggiunta</string>
+    <string name="move_left">Sposta a sinistra</string>
+    <string name="move_right">Sposta a destra</string>
+    <string name="delete_page">Elimina pagina</string>
+    <string name="straightening">Raddrizzamento…</string>
+    <string name="scan_size">%1$s · ricercabile</string>
+    <string name="colour_mode_label">Modalità colore</string>
+    <string name="tip_dark">Più luce aiuta</string>
+    <string name="tip_dark_action">Accendi la luce</string>
+    <string name="tip_dark_no_torch">Cerca più luce</string>
+    <string name="tip_moving">Tieni fermo il telefono</string>
+    <string name="tip_contrast">Prova una superficie più scura</string>
+    <string name="tip_partial">Allontanati un po\'</string>
 </resources>

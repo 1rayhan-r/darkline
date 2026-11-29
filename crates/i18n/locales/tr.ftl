@@ -1163,3 +1163,17 @@ pages-selected = { $count ->
     [one] { $count } sayfa
    *[other] { $count } sayfa
 }
+mobile-manual = Manuel
+mobile-scan-page-added = Sayfa { $page } eklendi
+mobile-move-left = Sola taşı
+mobile-move-right = Sağa taşı
+mobile-delete-page = Sayfayı sil
+mobile-straightening = Düzleştiriliyor…
+mobile-scan-size = { $size } · aranabilir
+mobile-colour-mode-label = Renk modu
+mobile-tip-dark = Daha fazla ışık iyi olur
+mobile-tip-dark-action = Feneri aç
+mobile-tip-dark-no-torch = Daha aydınlık bir yer bulun
+mobile-tip-moving = Telefonu sabit tutun
+mobile-tip-contrast = Daha koyu bir zemin deneyin
+mobile-tip-partial = Biraz geri çekilin

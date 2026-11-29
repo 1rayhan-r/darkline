@@ -1095,3 +1095,17 @@ tools-customize-note = Seret alat ke bilah alat, atau keluar darinya.
 pages-selected = { $count ->
    *[other] { $count } halaman
 }
+mobile-manual = Manual
+mobile-scan-page-added = Halaman { $page } ditambahkan
+mobile-move-left = Pindah ke kiri
+mobile-move-right = Pindah ke kanan
+mobile-delete-page = Hapus halaman
+mobile-straightening = Meluruskan…
+mobile-scan-size = { $size } · dapat dicari
+mobile-colour-mode-label = Mode warna
+mobile-tip-dark = Lebih banyak cahaya membantu
+mobile-tip-dark-action = Nyalakan lampu
+mobile-tip-dark-no-torch = Cari tempat lebih terang
+mobile-tip-moving = Pegang ponsel dengan stabil
+mobile-tip-contrast = Coba permukaan yang lebih gelap
+mobile-tip-partial = Mundur sedikit

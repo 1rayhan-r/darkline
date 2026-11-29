@@ -332,7 +332,7 @@
     <!-- Android, the camera's switch that takes a page by itself once it's held steady (one short word), and the colour mode that picks text or colour by itself. -->
     <string name="auto">Auto</string>
     <!-- Android, that switch as a screen reader names it. -->
-    <string name="auto_capture">Auto capture</string>
+    <string name="auto_capture">Auto-capture</string>
     <!-- Android, the camera's guidance when no page is in view. -->
     <string name="line_up_page">Line up the page</string>
     <!-- Android, the camera's guidance when a page is found but still moving. -->
@@ -409,4 +409,32 @@
     <string name="scan_untitled">Scan %1$s %2$s</string>
     <!-- Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept. -->
     <string name="page_not_kept">Couldn’t keep that page. Free up some space, then take it again.</string>
+    <!-- Both apps, the scanner's auto-capture control: the option that takes pages only with the shutter (one short word). -->
+    <string name="manual">Manual</string>
+    <!-- Both apps, over the camera right after a page is taken (beside Undo); $page is its number in the scan. -->
+    <string name="scan_page_added">Page %1$d added</string>
+    <!-- Both apps, a scanned page's menu: moves it one place earlier. -->
+    <string name="move_left">Move left</string>
+    <!-- Both apps, a scanned page's menu: moves it one place later. -->
+    <string name="move_right">Move right</string>
+    <!-- Both apps, a scanned page's menu, last: deletes the page from the scan. -->
+    <string name="delete_page">Delete page</string>
+    <!-- Both apps, on a scanned page's preview while it's being made (cut along its corners, flattened). -->
+    <string name="straightening">Straightening…</string>
+    <!-- Both apps, under the scan review's title: the scan's size in the file ($size, like 296 kB), and that its text can be searched. -->
+    <string name="scan_size">%1$s · searchable</string>
+    <!-- Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it. -->
+    <string name="colour_mode_label">Colour mode</string>
+    <!-- Both apps, the camera's tip when it's too dark to find the page and the torch is off (its action, Turn on light, follows). -->
+    <string name="tip_dark">More light helps</string>
+    <!-- Both apps, the action in the too-dark tip: switches the torch on. -->
+    <string name="tip_dark_action">Turn on light</string>
+    <!-- Both apps, the camera's tip when it's too dark with the torch on, or no torch. -->
+    <string name="tip_dark_no_torch">Find more light</string>
+    <!-- Both apps, the camera's tip when the picture is blurred or moving. -->
+    <string name="tip_moving">Hold the phone still</string>
+    <!-- Both apps, the camera's tip when the page hardly stands out from what it lies on. -->
+    <string name="tip_contrast">Try a darker surface</string>
+    <!-- Both apps, the camera's tip when the page runs past the edge of the picture. -->
+    <string name="tip_partial">Move back a little</string>
 </resources>

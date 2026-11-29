@@ -2,10 +2,13 @@ package reader.app
 
 import android.app.Application
 import android.os.LocaleList
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
@@ -17,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import reader.engine.Detector
 import reader.engine.Scan
 import reader.ffi.Native
 
@@ -45,8 +49,23 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     val pages: StateFlow<List<ScanPage>> = _pages
 
     private val _thumbs = MutableStateFlow<Map<ScanPage, ImageBitmap>>(emptyMap())
-    /** Each page's look: straightened from its photo at once, then as the core makes it. */
+    /** Each page's small look (the strip, the stack): straightened from its photo at once, then as the core makes it. */
     val thumbs: StateFlow<Map<ScanPage, ImageBitmap>> = _thumbs
+
+    private val _large = MutableStateFlow<Pair<ScanPage, ImageBitmap>?>(null)
+    /** The review's page as it will be, large: one page's at a time (the rest keep their small look). */
+    val large: StateFlow<Pair<ScanPage, ImageBitmap>?> = _large
+
+    /** The page the review shows (its large look is made, and made again with it). */
+    @Volatile
+    private var wanted: ScanPage? = null
+
+    /** The review shows [p]. */
+    fun show(p: ScanPage) {
+        wanted = p
+        if (_large.value?.first == p) return
+        viewModelScope.launch(make) { large(p) }
+    }
 
     private val _sizes = MutableStateFlow<Map<ScanPage, LongArray>>(emptyMap())
     /** Each page's size in the file in each mode (Auto, Text, Colour), once the core has made it. */
@@ -66,6 +85,35 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     /** The page Auto waits to see go (where it was when Auto stopped), on the analysis thread. */
     @Volatile
     private var stayed: FloatArray? = null
+
+    private val prefs = app.getSharedPreferences("scan", android.content.Context.MODE_PRIVATE)
+    private val _auto = MutableStateFlow(prefs.getBoolean(AUTO, true))
+    /** Auto-capture: on by default, remembered on this device. */
+    val auto: StateFlow<Boolean> = _auto
+
+    fun setAuto(on: Boolean) {
+        _auto.value = on
+        prefs.edit { putBoolean(AUTO, on) }
+    }
+
+    private val _making = MutableStateFlow<Set<ScanPage>>(emptySet())
+    /** The pages the core is making now (the review's Straightening… chip). */
+    val making: StateFlow<Set<ScanPage>> = _making
+
+    private val _added = MutableStateFlow<ScanPage?>(null)
+    /** The page just taken (the camera's "Page N added · Undo"), until the next. */
+    val added: StateFlow<ScanPage?> = _added
+
+    /** Undo on the camera: the page just taken goes. */
+    fun undoAdded() {
+        val p = _added.value ?: return
+        _added.value = null
+        _pages.value.indexOf(p).takeIf { it >= 0 }?.let(::delete)
+    }
+
+    fun dismissAdded() {
+        _added.value = null
+    }
 
     private val _busy = MutableStateFlow(false)
     /** A still is being taken: the shutter answers again when it's kept. */
@@ -96,13 +144,25 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 _target.value = ScanTarget.parse(s.target)
                 _pages.value = list
             }
-            list.forEach(::made)
+            // Their words are in the draft already: made again for their sizes and looks only.
+            list.forEach { made(it, reread = false) }
         }
     }
 
-    /** From the camera's analysis thread. */
+    private val tips = Tips()
+    private val _tip = MutableStateFlow(Detector.TIP_FOUND)
+    /** The tip for the pill when there's no page (Detector.TIP_*; TIP_NO_PAGE: Line up the page), as [Tips] times it. */
+    val tip: StateFlow<Int> = _tip
+
+    /** The torch came on for the dark tip: Line up the page at once. */
+    fun lightOn() {
+        _tip.value = tips.lightOn(SystemClock.uptimeMillis())
+    }
+
+    /** From the camera's analysis thread: every frame looked at. */
     fun saw(s: Seen) {
         _seen.value = s
+        _tip.value = tips.saw(s.quad != null, s.tip, SystemClock.uptimeMillis())
         if (_armed.value) return
         val q = s.quad
         val at = stayed
@@ -154,12 +214,16 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 val list = _pages.value.toMutableList()
                 if (replace != null && replace in list.indices) list[replace] = p else list += p
                 _pages.value = list
+                if (replace == null) _added.value = p
             }
             made(p, jpeg)
         }
     }
 
-    /** Page [i] as [p] (its corners, mode or turn changed): kept in the draft, its look and words made again. */
+    /**
+     * Page [i] as [p] (its corners, mode or turn changed): kept in the draft, made again. Its words
+     * are read again only when its corners changed: the core keeps them through a mode or a turn.
+     */
     fun change(i: Int, p: ScanPage) {
         val list = _pages.value.toMutableList()
         if (i !in list.indices) return
@@ -169,10 +233,25 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         // nothing shows half made (the change swaps in once it's ready).
         _thumbs.value[was]?.let { _thumbs.value = _thumbs.value + (p to it) }
         _sizes.value[was]?.let { _sizes.value = _sizes.value + (p to it) }
+        _large.value?.takeIf { it.first == was }?.let { _large.value = p to it.second }
+        if (wanted == was) wanted = p
         _pages.value = list
+        val reread = !p.corners.contentEquals(was.corners)
         viewModelScope.launch(disk) {
             if (scan?.set(i, p.corners, p.mode, p.turn) != true) return@launch
-            made(p)
+            made(p, reread = reread)
+        }
+    }
+
+    /** Page [from] put at [to] (the review's drag, Move left and Move right). */
+    fun move(from: Int, to: Int) {
+        val list = _pages.value.toMutableList()
+        if (from !in list.indices || to !in list.indices || from == to) return
+        list.add(to, list.removeAt(from))
+        _pages.value = list
+        viewModelScope.launch(disk) {
+            scan?.move(from, to)
+            if (from == 0 || to == 0) keepLook()
         }
     }
 
@@ -181,7 +260,10 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         if (i !in list.indices) return
         list.removeAt(i)
         _pages.value = list
-        viewModelScope.launch(disk) { scan?.delete(i) }
+        viewModelScope.launch(disk) {
+            scan?.delete(i)
+            if (i == 0) keepLook()
+        }
     }
 
     /** A page's photo upright, about as large as a screen, for its corners to be moved on. */
@@ -245,8 +327,9 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
      * The core makes page [p] (if it's still in the scan): its sizes per mode and its look; then its
      * words are read. Counted in [reading] until they are (or it's gone), so saving waits for it.
      */
-    private fun made(p: ScanPage, jpeg: ByteArray? = null) {
+    private fun made(p: ScanPage, jpeg: ByteArray? = null, reread: Boolean = true) {
         _reading.update { it + 1 }
+        _making.update { it + p }
         viewModelScope.launch(make) {
             var reads = false
             try {
@@ -263,9 +346,15 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                     _sizes.value = _sizes.value.filterKeys { it in _pages.value } + (p to info.sizes)
                     look?.let { _thumbs.value = live(_thumbs.value) + (p to it.asImageBitmap()) }
                 }
-                reads = true
-                recognize(p)
+                if (p == wanted) large(p)
+                if (i == 0) withContext(disk) { keepLook() }
+                // A new photo, or new corners: its words read (again); otherwise the draft has them.
+                if (reread || info.words == 0) {
+                    reads = true
+                    recognize(p)
+                }
             } finally {
+                _making.update { it - p }
                 if (!reads) _reading.update { it - 1 }
             }
         }
@@ -285,11 +374,30 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Page [p]'s large look, if the review still shows it (on [make]). */
+    private suspend fun large(p: ScanPage) {
+        if (wanted != p) return
+        val s = scan ?: return
+        val i = _pages.value.indexOf(p).takeIf { it >= 0 } ?: return
+        val img = s.preview(i, LARGE * 3 / 4, LARGE)?.asImageBitmap() ?: return
+        withContext(Dispatchers.Main) { if (wanted == p) _large.value = p to img }
+    }
+
+    /** The first page's small look kept in the draft for Home (on [disk]), so Home doesn't make the page. */
+    private fun keepLook() {
+        val id = draftId ?: return
+        val first = _pages.value.firstOrNull() ?: return
+        _thumbs.value[first]?.let { runCatching { drafts.keepLook(id, it.asAndroidBitmap()) } }
+    }
+
     /** Only the pages still in the scan keep a look. */
     private fun live(m: Map<ScanPage, ImageBitmap>) = m.filterKeys { it in _pages.value }
 
     private companion object {
         const val TAG = "scan"
+
+        /** The auto-capture setting's key. */
+        const val AUTO = "auto"
 
         /** What the core writes a new document as, beside its name, until it's whole. */
         const val TEMPORARY = ".reader-tmp"
@@ -300,8 +408,11 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         /** The most any corner of [a] moved from [b]. */
         fun moved(a: FloatArray, b: FloatArray) = (0 until 4).maxOf { hypot(a[it * 2] - b[it * 2], a[it * 2 + 1] - b[it * 2 + 1]) }
 
-        /** A page's look: enough for the review's large page on a tablet. */
-        const val THUMB = 1200
+        /** A page's small look: the strip's and the stack's (83 dp high at most). */
+        const val THUMB = 280
+
+        /** The review's page, large: enough for a tablet's preview. */
+        const val LARGE = 1200
 
         /** The corner editor's photo, on its long side. */
         const val PHOTO = 1600

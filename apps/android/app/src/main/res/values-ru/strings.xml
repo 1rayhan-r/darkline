@@ -233,4 +233,18 @@
     <string name="getting_ocr">Загрузка распознавания текста · %1$s %%</string>
     <string name="scan_untitled">Скан %1$s %2$s</string>
     <string name="page_not_kept">Не удалось сохранить эту страницу. Освободите место и снимите её снова.</string>
+    <string name="manual">Вручную</string>
+    <string name="scan_page_added">Страница %1$d добавлена</string>
+    <string name="move_left">Сдвинуть влево</string>
+    <string name="move_right">Сдвинуть вправо</string>
+    <string name="delete_page">Удалить страницу</string>
+    <string name="straightening">Выравнивание…</string>
+    <string name="scan_size">%1$s · с поиском</string>
+    <string name="colour_mode_label">Цветовой режим</string>
+    <string name="tip_dark">Нужно больше света</string>
+    <string name="tip_dark_action">Включить фонарик</string>
+    <string name="tip_dark_no_torch">Найдите место светлее</string>
+    <string name="tip_moving">Держите телефон неподвижно</string>
+    <string name="tip_contrast">Попробуйте фон потемнее</string>
+    <string name="tip_partial">Отойдите немного назад</string>
 </resources>

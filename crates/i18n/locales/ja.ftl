@@ -1095,3 +1095,17 @@ tools-customize-note = ツールをツールバーの中へ、または外へド
 pages-selected = { $count ->
    *[other] { $count } ページ
 }
+mobile-manual = 手動
+mobile-scan-page-added = ページ{ $page }を追加しました
+mobile-move-left = 左へ移動
+mobile-move-right = 右へ移動
+mobile-delete-page = ページを削除
+mobile-straightening = 補正中…
+mobile-scan-size = { $size } · 検索可能
+mobile-colour-mode-label = カラーモード
+mobile-tip-dark = もう少し明るくしてください
+mobile-tip-dark-action = ライトをオン
+mobile-tip-dark-no-torch = もっと明るい場所へ
+mobile-tip-moving = スマートフォンを動かさないでください
+mobile-tip-contrast = 暗い色の台に置いてください
+mobile-tip-partial = 少し離れてください

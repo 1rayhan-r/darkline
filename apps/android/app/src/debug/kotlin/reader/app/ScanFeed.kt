@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.widget.ImageView
+import androidx.core.graphics.scale
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
@@ -83,7 +84,7 @@ internal object ScanFeed {
 
         /** The photo as the camera's analysis frame: 640 x 480 (or 480 x 640 upright), grey, its rows packed. */
         private fun luma(bmp: Bitmap): ByteBuffer {
-            val s = Bitmap.createScaledBitmap(bmp, W, H, true)
+            val s = bmp.scale(W, H)
             val px = IntArray(W * H)
             s.getPixels(px, 0, W, 0, 0, W, H)
             val b = ByteBuffer.allocateDirect(W * H)

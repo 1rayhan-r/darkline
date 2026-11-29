@@ -1163,3 +1163,17 @@ pages-selected = { $count ->
     [one] { $count } पृष्ठ
    *[other] { $count } पृष्ठ
 }
+mobile-manual = मैनुअल
+mobile-scan-page-added = पृष्ठ { $page } जोड़ा गया
+mobile-move-left = बाएँ ले जाएँ
+mobile-move-right = दाएँ ले जाएँ
+mobile-delete-page = पृष्ठ हटाएँ
+mobile-straightening = सीधा किया जा रहा है…
+mobile-scan-size = { $size } · खोजने योग्य
+mobile-colour-mode-label = रंग मोड
+mobile-tip-dark = ज़्यादा रोशनी से मदद मिलेगी
+mobile-tip-dark-action = लाइट चालू करें
+mobile-tip-dark-no-torch = ज़्यादा रोशनी ढूँढें
+mobile-tip-moving = फ़ोन स्थिर रखें
+mobile-tip-contrast = गहरे रंग की सतह आज़माएँ
+mobile-tip-partial = थोड़ा पीछे हटें

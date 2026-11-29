@@ -209,4 +209,18 @@
     <string name="getting_ocr">正在下載文字辨識 · %1$s%%</string>
     <string name="scan_untitled">掃描 %1$s %2$s</string>
     <string name="page_not_kept">無法保留該頁面。請釋放一些空間，然後重新拍攝。</string>
+    <string name="manual">手動</string>
+    <string name="scan_page_added">已加入第 %1$d 頁</string>
+    <string name="move_left">向左移</string>
+    <string name="move_right">向右移</string>
+    <string name="delete_page">刪除頁面</string>
+    <string name="straightening">正在校正…</string>
+    <string name="scan_size">%1$s · 可搜尋</string>
+    <string name="colour_mode_label">色彩模式</string>
+    <string name="tip_dark">光線再亮一些會更好</string>
+    <string name="tip_dark_action">開啟手電筒</string>
+    <string name="tip_dark_no_torch">請找更亮的地方</string>
+    <string name="tip_moving">請保持手機穩定</string>
+    <string name="tip_contrast">試試顏色更深的背景</string>
+    <string name="tip_partial">請稍微後退</string>
 </resources>

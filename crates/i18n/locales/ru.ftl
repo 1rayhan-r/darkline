@@ -1247,3 +1247,17 @@ pages-selected = { $count ->
     [many] { $count } страниц
    *[other] { $count } страницы
 }
+mobile-manual = Вручную
+mobile-scan-page-added = Страница { $page } добавлена
+mobile-move-left = Сдвинуть влево
+mobile-move-right = Сдвинуть вправо
+mobile-delete-page = Удалить страницу
+mobile-straightening = Выравнивание…
+mobile-scan-size = { $size } · с поиском
+mobile-colour-mode-label = Цветовой режим
+mobile-tip-dark = Нужно больше света
+mobile-tip-dark-action = Включить фонарик
+mobile-tip-dark-no-torch = Найдите место светлее
+mobile-tip-moving = Держите телефон неподвижно
+mobile-tip-contrast = Попробуйте фон потемнее
+mobile-tip-partial = Отойдите немного назад

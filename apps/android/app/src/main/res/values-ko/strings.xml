@@ -209,4 +209,18 @@
     <string name="getting_ocr">텍스트 인식 다운로드 중 · %1$s%%</string>
     <string name="scan_untitled">스캔 %1$s %2$s</string>
     <string name="page_not_kept">그 페이지를 보관할 수 없습니다. 저장 공간을 확보한 다음 다시 촬영하세요.</string>
+    <string name="manual">수동</string>
+    <string name="scan_page_added">페이지 %1$d 추가됨</string>
+    <string name="move_left">왼쪽으로 이동</string>
+    <string name="move_right">오른쪽으로 이동</string>
+    <string name="delete_page">페이지 삭제</string>
+    <string name="straightening">펴는 중…</string>
+    <string name="scan_size">%1$s · 검색 가능</string>
+    <string name="colour_mode_label">컬러 모드</string>
+    <string name="tip_dark">조명이 더 필요합니다</string>
+    <string name="tip_dark_action">손전등 켜기</string>
+    <string name="tip_dark_no_torch">더 밝은 곳을 찾으세요</string>
+    <string name="tip_moving">휴대전화를 움직이지 마세요</string>
+    <string name="tip_contrast">더 어두운 바탕에 놓아 보세요</string>
+    <string name="tip_partial">조금 뒤로 물러나세요</string>
 </resources>
