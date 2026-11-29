@@ -1,0 +1,302 @@
+import UIKit
+
+/// The selection of the document's text on the page surface: the core's, across pages
+/// (`TextSelection`). A long press selects a word and dragging extends it, a pointer's click and
+/// drag selects from a caret, the handles at its ends move them, and dragging near the top or
+/// bottom scrolls the pages along. The edit menu over it copies, looks up and shares it. Its calls
+/// read the pages' text, so they run on one queue off the main thread, only the latest of a drag
+/// waiting: the highlight follows the finger without the main thread waiting on the core.
+@MainActor
+final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegate {
+    private unowned let host: ReaderController
+    private let selection: TextSelection?
+    private let queue = DispatchQueue(label: "selection", qos: .userInteractive)
+    private var pending: (@Sendable (TextSelection) -> Void)?
+    private var running = false
+    /// The highlight on the pages in view, page points, by page.
+    private(set) var rects: [Int: [CGRect]] = [:]
+    private(set) var span: TextSelection.Span?
+    var isActive: Bool { span != nil }
+    private var menuWhenSettled = false
+    private var menu: UIEditMenuInteraction!
+    private let handles = [SelectionHandle(end: .start), SelectionHandle(end: .end)]
+
+    private enum Drag {
+        case extend
+        case move(TextSelection.End)
+    }
+
+    private var drag: Drag?
+    /// Where the finger is, in the host's view; for a handle, where its caret is under the finger.
+    private var finger: CGPoint = .zero
+    private var grab: CGPoint = .zero
+    private var autoScroll: CADisplayLink?
+    private var autoSpeed: CGFloat = 0
+
+    init(host: ReaderController, document: PdfDocument) {
+        self.host = host
+        selection = document.makeSelection()
+        super.init()
+    }
+
+    /// Adds the gestures, the handles and the edit menu to the surface.
+    func install(in view: UIView, scroll: UIScrollView) {
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(press(_:)))
+        press.minimumPressDuration = 0.35
+        scroll.addGestureRecognizer(press)
+        // A trackpad's or mouse's click and drag selects; its two-finger scroll still scrolls (scroll
+        // events aren't touches).
+        let pointer = UIPanGestureRecognizer(target: self, action: #selector(pointerDrag(_:)))
+        pointer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        scroll.addGestureRecognizer(pointer)
+        scroll.panGestureRecognizer.allowedTouchTypes = [UITouch.TouchType.direct, .pencil].map { NSNumber(value: $0.rawValue) }
+        for h in handles {
+            h.isHidden = true
+            h.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:))))
+            view.addSubview(h)
+        }
+        menu = UIEditMenuInteraction(delegate: self)
+        scroll.addInteraction(menu)
+    }
+
+    // MARK: Work
+
+    private func perform(_ op: @escaping @Sendable (TextSelection) -> Void) {
+        guard selection != nil else { return }
+        pending = op
+        runNext()
+    }
+
+    private func runNext() {
+        guard !running, let op = pending, let selection else { return }
+        pending = nil
+        running = true
+        let pages = host.shownPages
+        queue.async {
+            op(selection)
+            let span = selection.span
+            let rects = span == nil ? [:] : selection.rects(pages: pages)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.running = false
+                    self.span = span
+                    self.rects = rects
+                    self.host.selectionChanged()
+                    self.placeHandles()
+                    if self.pending == nil, self.menuWhenSettled {
+                        self.menuWhenSettled = false
+                        if self.isActive { self.showMenu() }
+                    }
+                    self.runNext()
+                }
+            }
+        }
+    }
+
+    /// Pages came into view: their part of the highlight.
+    func refresh() {
+        if isActive { perform { _ in } }
+    }
+
+    func clear() {
+        guard isActive else { return }
+        hideMenu()
+        perform { $0.clear() }
+    }
+
+    func selectAll() {
+        menuWhenSettled = true
+        perform { $0.all() }
+    }
+
+    /// The selected text, read off the main thread.
+    private func withText(_ then: @escaping @MainActor (String) -> Void) {
+        guard let selection, isActive else { return }
+        queue.async {
+            guard let t = selection.text(), !t.isEmpty else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { then(t) } }
+        }
+    }
+
+    func copyText() { withText { UIPasteboard.general.string = $0 } }
+
+    private func lookUp() {
+        withText { [weak self] t in self?.host.present(UIReferenceLibraryViewController(term: t), animated: true) }
+    }
+
+    private func share() {
+        withText { [weak self] t in
+            guard let self else { return }
+            let vc = UIActivityViewController(activityItems: [t], applicationActivities: nil)
+            vc.popoverPresentationController?.sourceView = self.host.view
+            vc.popoverPresentationController?.sourceRect = CGRect(origin: self.menuPoint, size: .zero)
+            self.host.present(vc, animated: true)
+        }
+    }
+
+    // MARK: Gestures
+
+    @objc private func press(_ g: UILongPressGestureRecognizer) {
+        track(g, starting: .word)
+    }
+
+    @objc private func pointerDrag(_ g: UIPanGestureRecognizer) {
+        track(g, starting: .character)
+    }
+
+    private func track(_ g: UIGestureRecognizer, starting: TextSelection.Granularity) {
+        finger = g.location(in: host.view)
+        grab = .zero
+        switch g.state {
+        case .began:
+            hideMenu()
+            guard let (page, point) = host.pagePoint(nearest: finger) else { return }
+            drag = .extend
+            perform { $0.start(page: page, at: point, by: starting) }
+        case .changed:
+            follow()
+        default:
+            endDrag()
+        }
+    }
+
+    @objc private func handleDrag(_ g: UIPanGestureRecognizer) {
+        guard let h = g.view as? SelectionHandle else { return }
+        finger = g.location(in: host.view)
+        switch g.state {
+        case .began:
+            hideMenu()
+            drag = .move(h.end)
+            grab = CGPoint(x: h.caret.x - finger.x, y: h.caret.y - finger.y)
+        case .changed:
+            follow()
+        default:
+            endDrag()
+        }
+    }
+
+    /// The selection's moving end to where the finger is, and the pages scrolled along near an edge.
+    private func follow() {
+        guard let drag, let (page, point) = host.pagePoint(nearest: CGPoint(x: finger.x + grab.x, y: finger.y + grab.y)) else { return }
+        switch drag {
+        case .extend: perform { $0.extend(page: page, to: point) }
+        case let .move(end): perform { $0.move(end, page: page, to: point) }
+        }
+        updateAutoScroll()
+    }
+
+    private func endDrag() {
+        drag = nil
+        stopAutoScroll()
+        if running || pending != nil { menuWhenSettled = true } else if isActive { showMenu() }
+    }
+
+    // MARK: Scrolling along
+
+    /// Within 44 points of the bars, the pages scroll, faster the deeper the finger is.
+    private func updateAutoScroll() {
+        let inset = host.scrollView.adjustedContentInset, height = host.view.bounds.height
+        let top = inset.top + 44, bottom = height - inset.bottom - 44
+        let depth = finger.y < top ? finger.y - top : finger.y > bottom ? finger.y - bottom : 0
+        guard depth != 0 else { return stopAutoScroll() }
+        autoSpeed = max(-20, min(20, depth / 3))
+        if autoScroll == nil {
+            let l = CADisplayLink(target: self, selector: #selector(tick))
+            l.add(to: .main, forMode: .common)
+            autoScroll = l
+        }
+    }
+
+    @objc private func tick() {
+        host.scroll(by: autoSpeed)
+        guard let drag, let (page, point) = host.pagePoint(nearest: CGPoint(x: finger.x + grab.x, y: finger.y + grab.y)) else { return }
+        switch drag {
+        case .extend: perform { $0.extend(page: page, to: point) }
+        case let .move(end): perform { $0.move(end, page: page, to: point) }
+        }
+    }
+
+    private func stopAutoScroll() {
+        autoScroll?.invalidate()
+        autoScroll = nil
+    }
+
+    // MARK: Handles and menu
+
+    /// The handles at the selection's ends, where those ends are in view.
+    func placeHandles() {
+        let ends: [Int: CGRect?] = [
+            0: span.flatMap { s in rects[s.startPage]?.first.map { host.rectInView($0, page: s.startPage) } },
+            1: span.flatMap { s in rects[s.endPage]?.last.map { host.rectInView($0, page: s.endPage) } },
+        ]
+        for (i, h) in handles.enumerated() {
+            if let r = ends[i] ?? nil {
+                h.place(line: r)
+                h.isHidden = false
+            } else {
+                h.isHidden = true
+            }
+        }
+    }
+
+    /// Over the selection's first line in view, else the middle of the view.
+    private var menuPoint: CGPoint {
+        if let s = span, let page = (s.startPage...s.endPage).first(where: { rects[$0]?.isEmpty == false }), let r = rects[page]?.first {
+            let v = host.rectInView(r, page: page)
+            return CGPoint(x: v.midX, y: v.minY)
+        }
+        return CGPoint(x: host.view.bounds.midX, y: host.view.bounds.midY)
+    }
+
+    func showMenu() {
+        menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: host.scrollView.convert(menuPoint, from: host.view)))
+    }
+
+    func hideMenu() { menu?.dismissMenu() }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        UIMenu(children: [
+            UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyText() },
+            UIAction(title: Strings.lookUp, image: UIImage(systemName: "character.book.closed")) { [weak self] _ in self?.lookUp() },
+            UIAction(title: Strings.share, image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },
+            UIAction(title: Strings.selectAll, image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in self?.selectAll() },
+        ])
+    }
+}
+
+/// A selection's end, as the system draws them: a bar the line's height in the selection's
+/// colour, with a knob above the start or below the end, in a 44-point square to grab.
+final class SelectionHandle: UIView {
+    let end: TextSelection.End
+    private let bar = UIView()
+    private let knob = UIView()
+    /// The caret's middle, in the superview (a drag keeps it under the same part of the finger).
+    private(set) var caret: CGPoint = .zero
+    private static let knobSize: CGFloat = 10
+
+    init(end: TextSelection.End) {
+        self.end = end
+        super.init(frame: .zero)
+        bar.backgroundColor = Palette.handle
+        knob.backgroundColor = Palette.handle
+        knob.layer.cornerRadius = Self.knobSize / 2
+        addSubview(bar)
+        addSubview(knob)
+        isAccessibilityElement = false
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// At the selection's first line (start) or last (end), `line` in the superview.
+    func place(line: CGRect) {
+        let x = end == .start ? line.minX : line.maxX
+        caret = CGPoint(x: x, y: line.midY)
+        let k = Self.knobSize, h = line.height
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        frame = CGRect(x: x - 22, y: line.minY - 22, width: 44, height: h + 44)
+        bar.frame = CGRect(x: 21, y: 22, width: 2, height: h)
+        knob.frame = CGRect(x: 22 - k / 2, y: end == .start ? 22 - k + 1 : 22 + h - 1, width: k, height: k)
+        CATransaction.commit()
+    }
+}

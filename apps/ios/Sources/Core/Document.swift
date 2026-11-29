@@ -21,6 +21,8 @@ protocol PdfDocument: AnyObject, Sendable {
     func outline() -> [OutlineItem]
     func links(page: Int) -> [PageLink]
     func text(page: Int) -> PageText
+    /// A new, empty selection of the document's text.
+    func makeSelection() -> TextSelection?
     /// Calls `found` (on the calling thread) with the pages that have matches, in page order, a
     /// batch at a time (the pages searched since the last).
     func search(_ query: String, cancel: Cancel, found: ([SearchPage]) -> Void)

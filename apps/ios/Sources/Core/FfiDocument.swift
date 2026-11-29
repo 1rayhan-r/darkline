@@ -40,6 +40,8 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
 
     deinit { reader_close(doc) }
 
+    func makeSelection() -> TextSelection? { TextSelection(document: doc) }
+
     func exactPageSizes() -> [CGSize]? {
         guard !sizesExact else { return nil }
         var sizes = [ReaderSize](repeating: ReaderSize(width: 612, height: 792), count: pageCount)

@@ -7,7 +7,7 @@ import UIKit
 /// let go, so nothing goes blank or flashes. Rendering runs on `TileStore`'s workers; page views
 /// are pooled, so a thousand-page document costs what a screen does.
 @MainActor
-final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate, @preconcurrency UIEditMenuInteractionDelegate, UIPointerInteractionDelegate {
+final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate, UIPointerInteractionDelegate {
     private let session: ReaderSession
     private var doc: PdfDocument { session.document }
     private var sizes: [CGSize]
@@ -33,9 +33,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var linkOrder: [Int] = []
     private static let textsKept = 16
     private static let linksKept = 32
-    private var selection: (page: Int, range: ClosedRange<Int>)?
-    private var selectionAnchor: Int?
-    private var editMenu: UIEditMenuInteraction!
+    private lazy var selection = SelectionDriver(host: self, document: doc)
     private var firstPixels = false
     private var firstSharp = false
     private var initialPage: Int?
@@ -72,11 +70,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         double.numberOfTapsRequired = 2
         let single = UITapGestureRecognizer(target: self, action: #selector(singleTap(_:)))
         single.require(toFail: double)
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(longPress(_:)))
-        press.minimumPressDuration = 0.35
-        for g in [double, single, press] as [UIGestureRecognizer] { scroll.addGestureRecognizer(g) }
-        editMenu = UIEditMenuInteraction(delegate: self)
-        scroll.addInteraction(editMenu)
+        for g in [double, single] as [UIGestureRecognizer] { scroll.addGestureRecognizer(g) }
+        selection.install(in: view, scroll: scroll)
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
@@ -198,7 +193,10 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
                 wants.append(.init(key: Tiles.previewKey(i), priority: distance(frames[i], vis) / 10))
             }
         }
-        if added { pagesChanged() }
+        if added {
+            pagesChanged()
+            selection.refresh()
+        }
         if !zooming {
             let sharp = vis.insetBy(dx: 0, dy: -vis.height / 2)
             for i in pages(meeting: sharp) {
@@ -327,8 +325,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private func trim() {
         let shown = Set(views.flatMap { $0.value.tiles.keys })
         store.purge { shown.contains($0) }
-        texts = texts.filter { $0.key == selection?.page }
-        textOrder = Array(texts.keys)
+        texts = [:]
+        textOrder = []
         links = [:]
         linkOrder = []
         Core.trim()
@@ -396,7 +394,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     @objc private func zoomInKey() { zoom(.zoomIn) }
 
     @objc private func escape() {
-        if selection != nil { clearSelection() } else if session.searchShown { session.searchShown = false }
+        if selection.isActive { selection.clear() } else if session.searchShown { session.searchShown = false }
     }
 
     // MARK: VoiceOver
@@ -508,18 +506,23 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private func applyHighlights(_ v: PageView) {
         let h = session.hits(on: v.page)
         v.setHits(h.hits, current: h.current)
-        if let s = selection, s.page == v.page, let t = texts[s.page] { v.setSelection(rects(t, s.range)) } else { v.setSelection([]) }
+        v.setSelection(selection.rects[v.page] ?? [])
     }
 
     // MARK: UIScrollViewDelegate
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { Perf.measure { update() } }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        Perf.measure { update() }
+        selection.placeHandles()
+    }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { selection.placeHandles() }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
         zooming = true
-        hideMenu()
+        selection.hideMenu()
     }
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
@@ -530,7 +533,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         hitches.start()
-        hideMenu()
+        selection.hideMenu()
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -545,6 +548,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         checkLanded()
         Perf.memory("scroll")
         session.pageSettled()
+        // The edit menu hides while the pages move and comes back where they stop.
+        if selection.isActive { selection.showMenu() }
     }
 
     // MARK: Gestures
@@ -578,10 +583,10 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     private func tapped(_ link: PageLink?) {
         if let link {
-            clearSelection()
+            selection.clear()
             session.go(to: link.destination)
-        } else if selection != nil {
-            clearSelection()
+        } else if selection.isActive {
+            selection.clear()
         } else {
             session.chromeHidden.toggle()
         }
@@ -612,27 +617,6 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         }
     }
 
-    @objc private func longPress(_ g: UILongPressGestureRecognizer) {
-        guard let (page, point) = pagePoint(g.location(in: scroll)) else { return }
-        switch g.state {
-        case .began:
-            hideMenu()
-            withText(page) { [weak self] t in
-                guard let self, let w = self.word(t, at: point) else { return }
-                self.selectionAnchor = w
-                self.select(page, w...w)
-                if g.state != .began && g.state != .changed { self.presentMenu() }
-            }
-        case .changed:
-            guard let s = selection, s.page == page, let anchor = selectionAnchor, let t = texts[page], let w = word(t, at: point) else { return }
-            select(page, min(anchor, w)...max(anchor, w))
-        case .ended:
-            if selection != nil { presentMenu() }
-        default:
-            break
-        }
-    }
-
     private func withText(_ page: Int, _ then: @escaping @MainActor (PageText) -> Void) {
         if let t = texts[page] { return then(t) }
         let doc = self.doc
@@ -641,67 +625,57 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.texts[page] = t
-                    Self.remember(page, &self.textOrder, &self.texts, Self.textsKept, keeping: self.selection?.page)
+                    Self.remember(page, &self.textOrder, &self.texts, Self.textsKept, keeping: nil)
                     then(t)
                 }
             }
         }
     }
 
-    /// The word at `p` (page points), or the nearest on its line.
-    private func word(_ t: PageText, at p: CGPoint) -> Int? {
-        if let i = t.words.firstIndex(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(p) }) { return i }
-        return t.words.indices.min { d(t.words[$0].rect, p) < d(t.words[$1].rect, p) }
+    // MARK: Selection's hooks
+
+    var scrollView: UIScrollView { scroll }
+
+    /// The page nearest `p` (in the view) and the point on it (page points), clamped to the page.
+    func pagePoint(nearest p: CGPoint) -> (Int, CGPoint)? {
+        guard !frames.isEmpty else { return nil }
+        let c = view.convert(p, to: content)
+        let i = pageLayout.pageAt(c)
+        let f = frames[i]
+        let x = min(max(c.x, f.minX), f.maxX), y = min(max(c.y, f.minY), f.maxY)
+        return (i, CGPoint(x: (x - f.minX) / fit, y: (y - f.minY) / fit))
     }
 
-    private func d(_ r: CGRect, _ p: CGPoint) -> CGFloat {
-        let dx = max(0, max(r.minX - p.x, p.x - r.maxX)), dy = max(0, max(r.minY - p.y, p.y - r.maxY))
-        return dx + dy * 4
+    /// The pages with views (on screen or about to be).
+    var shownPages: Range<Int> {
+        guard let lo = views.keys.min(), let hi = views.keys.max() else { return 0..<0 }
+        return lo..<(hi + 1)
     }
 
-    private func select(_ page: Int, _ range: ClosedRange<Int>) {
-        selection = (page, range)
-        if let v = views[page], let t = texts[page] { v.setSelection(rects(t, range)) }
+    /// A page-space rectangle in the view.
+    func rectInView(_ r: CGRect, page: Int) -> CGRect { scroll.convert(viewRect(r, page), to: view) }
+
+    func selectionChanged() {
+        for v in views.values { v.setSelection(selection.rects[v.page] ?? []) }
     }
 
-    private func clearSelection() {
-        if let s = selection { views[s.page]?.setSelection([]) }
-        selection = nil
-        selectionAnchor = nil
-        hideMenu()
+    /// Scrolls by `dy` points (a selection's drag near an edge), within the content.
+    func scroll(by dy: CGFloat) {
+        let inset = scroll.adjustedContentInset
+        let y = min(max(scroll.contentOffset.y + dy, -inset.top), max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom))
+        scroll.contentOffset.y = y
     }
 
-    /// One rectangle a line for the words in `range`.
-    private func rects(_ t: PageText, _ range: ClosedRange<Int>) -> [CGRect] {
-        var out: [CGRect] = []
-        var line = -1
-        for w in t.words[range.clamped(to: 0...(t.words.count - 1))] {
-            if w.line == line, let last = out.popLast() { out.append(last.union(w.rect)) } else { out.append(w.rect) }
-            line = w.line
+    // ⌘C and ⌘A, and the Edit menu's.
+    override func copy(_ sender: Any?) { selection.copyText() }
+    override func selectAll(_ sender: Any?) { selection.selectAll() }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        switch action {
+        case #selector(copy(_:)): selection.isActive
+        case #selector(selectAll(_:)): true
+        default: super.canPerformAction(action, withSender: sender)
         }
-        return out
-    }
-
-    /// The selection as copying gives it: the core joins lines by newlines and joins up hyphenated words.
-    private func selectedText() -> String? {
-        guard let s = selection, let t = texts[s.page] else { return nil }
-        return t.string(t.words[s.range.lowerBound].chars.lowerBound..<t.words[s.range.upperBound].chars.upperBound)
-    }
-
-    private func presentMenu() {
-        guard let s = selection, let t = texts[s.page], let first = rects(t, s.range).first else { return }
-        let p = first.applying(.init(scaleX: fit, y: fit)).offsetBy(dx: frames[s.page].minX, dy: frames[s.page].minY)
-        editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: content.convert(CGPoint(x: p.midX, y: p.minY), to: scroll)))
-    }
-
-    private func hideMenu() { editMenu?.dismissMenu() }
-
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        UIMenu(children: [UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-            guard let self, let text = self.selectedText() else { return }
-            UIPasteboard.general.string = text
-            self.clearSelection()
-        }])
     }
 }
 
