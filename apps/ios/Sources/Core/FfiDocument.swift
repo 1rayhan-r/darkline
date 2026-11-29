@@ -1,0 +1,167 @@
+import CoreGraphics
+import Foundation
+import ReaderFFI
+import os
+
+/// The Rust core through its C interface (crates/ffi, reader.h; `import ReaderFFI`). The core is
+/// safe to call from several threads at once, so tiles render in parallel.
+final class FfiDocument: PdfDocument, @unchecked Sendable {
+    private let doc: OpaquePointer
+    let pageCount: Int
+    let pageSizes: [CGSize]
+    /// The core has no title call yet: the file's name shows.
+    let title: String? = nil
+    private static let log = Logger(subsystem: Perf.subsystem, category: "core")
+
+    init(url: URL) throws {
+        var d: OpaquePointer?
+        let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, &d) }
+        guard status == READER_STATUS_OK, let d else { throw FfiError(status) }
+        doc = d
+        pageCount = Int(reader_page_count(d))
+        pageSizes = (0..<pageCount).map { i in
+            var s = ReaderSize(width: 612, height: 792)
+            _ = reader_page_size(d, UInt32(i), &s)
+            return CGSize(width: CGFloat(s.width), height: CGFloat(s.height))
+        }
+        guard pageCount > 0 else { throw FfiError(READER_STATUS_INVALID_PDF) }
+    }
+
+    deinit { reader_close(doc) }
+
+    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage? {
+        let w = Int(rect.width.rounded(.up)), h = Int(rect.height.rounded(.up))
+        guard w > 0, h > 0, !cancel.isCancelled else { return nil }
+        let stride = w * 4, size = stride * h
+        let pixels = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 64)
+        let status = reader_render(doc, UInt32(page), Float(scale), UInt32(rect.minX), UInt32(rect.minY), UInt32(w), UInt32(h),
+                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, 0, nil)
+        guard status == READER_STATUS_OK else {
+            pixels.deallocate()
+            if status != READER_STATUS_CANCELLED { Self.log.error("render page \(page): \(Self.lastError, privacy: .public)") }
+            return nil
+        }
+        // The image reads the core's pixels where they are, and frees them with itself.
+        guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: size, releaseData: { _, data, _ in UnsafeMutableRawPointer(mutating: data).deallocate() }),
+              let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: stride,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        return RenderedImage(image: image)
+    }
+
+    func outline() -> [OutlineItem] {
+        var o: OpaquePointer?
+        guard reader_outline_open(doc, &o) == READER_STATUS_OK, let o else { return [] }
+        defer { reader_outline_free(o) }
+        var n = 0, len = 0
+        guard let items = reader_outline_items(o, &n), n > 0 else { return [] }
+        let strings = reader_outline_strings(o, &len)
+        // Depth first with depths: a stack of open entries' children.
+        var stack: [[OutlineItem]] = [[]]
+        var depths: [Int] = []
+        func closeTo(_ depth: Int) {
+            while depths.count > depth, let last = depths.popLast() {
+                _ = last
+                let kids = stack.removeLast()
+                var parent = stack[stack.count - 1].removeLast()
+                parent.children = kids.isEmpty ? nil : kids
+                stack[stack.count - 1].append(parent)
+            }
+        }
+        for i in 0..<n {
+            let it = items[i]
+            closeTo(Int(it.depth))
+            let title = Self.string(strings, Int(it.title_offset), Int(it.title_len))
+            let dest: Destination? = it.page >= 0 ? .page(Int(it.page), it.top.isNaN ? nil : CGPoint(x: 0, y: CGFloat(it.top))) : nil
+            stack[stack.count - 1].append(OutlineItem(id: i, title: title, destination: dest, children: nil))
+            stack.append([])
+            depths.append(Int(it.depth))
+        }
+        closeTo(0)
+        return stack[0]
+    }
+
+    func links(page: Int) -> [PageLink] {
+        var l: OpaquePointer?
+        guard reader_links_open(doc, UInt32(page), &l) == READER_STATUS_OK, let l else { return [] }
+        defer { reader_links_free(l) }
+        var n = 0, len = 0
+        guard let items = reader_links_items(l, &n) else { return [] }
+        let strings = reader_links_strings(l, &len)
+        return (0..<n).compactMap { i in
+            let it = items[i]
+            let rect = Self.rect(it.rect)
+            if it.page >= 0 { return PageLink(rect: rect, destination: .page(Int(it.page), it.top.isNaN ? nil : CGPoint(x: 0, y: CGFloat(it.top)))) }
+            if it.uri_len > 0, let url = URL(string: Self.string(strings, Int(it.uri_offset), Int(it.uri_len))) { return PageLink(rect: rect, destination: .url(url)) }
+            return nil
+        }
+    }
+
+    func text(page: Int) -> PageText {
+        var t: OpaquePointer?
+        guard reader_text_open(doc, UInt32(page), &t) == READER_STATUS_OK, let t else { return .empty }
+        var nw = 0, nc = 0
+        let chars = reader_text_chars(t, &nc)
+        guard let words = reader_text_words(t, &nw), let chars else { return PageText(words: [], handle: t) }
+        let out = (0..<nw).map { i in
+            let w = words[i]
+            let first = Int(w.first)
+            return TextWord(rect: Self.rect(w.bbox), line: first < nc ? Int(chars[first].line) : 0, chars: first..<(first + Int(w.count)))
+        }
+        return PageText(words: out, handle: t)
+    }
+
+    func search(_ query: String, cancel: Cancel, found: (SearchPage) -> Void) {
+        // A range of pages at a time, so hits show as they come.
+        var first = 0
+        while first < pageCount, !cancel.isCancelled {
+            var s: OpaquePointer?
+            let status = query.withCString { reader_search(doc, $0, UInt32(READER_SEARCH_IGNORE_DIACRITICS), UInt32(first), 16, 0, cancel.handle, &s) }
+            guard status == READER_STATUS_OK, let s else { return }
+            var nh = 0, nr = 0
+            let hits = reader_search_hits(s, &nh)
+            let rects = reader_search_rects(s, &nr)
+            var page = -1
+            var current: [[CGRect]] = []
+            for i in 0..<nh {
+                guard let h = hits?[i], let rects else { continue }
+                if Int(h.page) != page {
+                    if !current.isEmpty { found(SearchPage(page: page, hits: current)) }
+                    page = Int(h.page)
+                    current = []
+                }
+                current.append((0..<Int(h.rect_count)).map { Self.rect(rects[Int(h.first_rect) + $0]) })
+            }
+            if !current.isEmpty { found(SearchPage(page: page, hits: current)) }
+            reader_search_free(s)
+            first += 16
+        }
+    }
+
+    private static func rect(_ r: ReaderRect) -> CGRect {
+        CGRect(x: CGFloat(r.x0), y: CGFloat(r.y0), width: CGFloat(r.x1 - r.x0), height: CGFloat(r.y1 - r.y0))
+    }
+
+    private static func string(_ bytes: UnsafePointer<UInt8>?, _ offset: Int, _ len: Int) -> String {
+        guard let bytes, len > 0 else { return "" }
+        return String(decoding: UnsafeBufferPointer(start: bytes + offset, count: len), as: UTF8.self)
+    }
+
+    static var lastError: String { String(cString: reader_last_error()) }
+}
+
+/// A failed call's status, worded for the person who asked.
+struct FfiError: LocalizedError {
+    let status: ReaderStatus
+    init(_ status: ReaderStatus) { self.status = status }
+    var errorDescription: String? {
+        switch status {
+        case READER_STATUS_ENCRYPTED: "It’s protected by a password, which this version can’t open yet."
+        case READER_STATUS_IO: "The file couldn’t be read."
+        case READER_STATUS_INVALID_PDF: "It isn’t a PDF this app can read."
+        default: "Something went wrong reading it (\(FfiDocument.lastError))."
+        }
+    }
+}
