@@ -163,14 +163,15 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     fun change(i: Int, p: ScanPage) {
         val list = _pages.value.toMutableList()
         if (i !in list.indices) return
+        val was = list[i]
         list[i] = p
+        // Its look and sizes as they were, until the core has made it anew: nothing goes blank,
+        // nothing shows half made (the change swaps in once it's ready).
+        _thumbs.value[was]?.let { _thumbs.value = _thumbs.value + (p to it) }
+        _sizes.value[was]?.let { _sizes.value = _sizes.value + (p to it) }
         _pages.value = list
         viewModelScope.launch(disk) {
             if (scan?.set(i, p.corners, p.mode, p.turn) != true) return@launch
-            // The photo's look straightened anew at once, while the core makes the page.
-            jpeg(i)?.let { jpeg -> runCatching { scanPreview(jpeg, p, THUMB) }.getOrNull() }?.let { look ->
-                withContext(Dispatchers.Main) { _thumbs.value = live(_thumbs.value) + (p to look.asImageBitmap()) }
-            }
             made(p)
         }
     }

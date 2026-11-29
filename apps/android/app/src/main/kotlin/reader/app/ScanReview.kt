@@ -6,7 +6,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,6 +55,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -117,13 +123,10 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
                 }
             }
             Spacer(Modifier.height(12.dp))
-            val img = thumbs[page]
-            val shape = img?.let { it.width.toFloat() / it.height } ?: (1f / 1.414f)
-            // A frame of one height whatever the page's shape, so turning a page doesn't move the sheet.
-            Box(Modifier.fillMaxWidth().height(340.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.aspectRatio(shape).border(1.dp, t.border).background(Color.White).clickable(role = Role.Button) { onCrop(selected) }) {
-                    img?.let { Image(it, stringResource(R.string.page, selected + 1), Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                }
+            // One fixed area whatever the page's shape or state: the page fitted in it, swapped in place
+            // when it's made anew (nothing moves, nothing blinks).
+            Box(Modifier.fillMaxWidth().height(340.dp).clickable(role = Role.Button) { onCrop(selected) }, contentAlignment = Alignment.Center) {
+                thumbs[page]?.let { Image(it, stringResource(R.string.page, selected + 1), Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -143,22 +146,31 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
             Spacer(Modifier.height(8.dp))
             // The pages' size in the file once each is made (exact bytes, not an estimate); else what failed.
             val total = pages.map { sizes[it]?.get(it.mode) }
-            when {
-                error != null -> Text(error, style = MaterialTheme.typography.bodySmall, color = t.danger, textAlign = TextAlign.Center)
-                total.all { it != null } -> Text(
-                    pluralStringResource(R.plurals.scan_summary, pages.size, pages.size, Formatter.formatShortFileSize(c, total.sumOf { it ?: 0L })),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = t.textMuted,
-                )
-            }
+            // Always its line: the summary as last known while a page is made (the sheet never changes height).
+            var summary by remember { mutableStateOf("") }
+            if (total.all { it != null }) summary = pluralStringResource(R.plurals.scan_summary, pages.size, pages.size, Formatter.formatShortFileSize(c, total.sumOf { it ?: 0L }))
+            Text(
+                error ?: summary, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = if (error != null) t.danger else t.textMuted,
+                textAlign = TextAlign.Center, minLines = 1, maxLines = 2,
+            )
             Spacer(Modifier.height(12.dp))
         }
     }
 }
 
+/** A page's action: lit only while it's pressed (a ripple would stay lit after the tap). */
 @Composable
 private fun Action(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small, contentPadding = ButtonDefaults.TextButtonContentPadding, colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
-        Text(label, maxLines = 1)
+    val t = LocalTokens.current
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val shape = MaterialTheme.shapes.small
+    Box(
+        modifier.heightIn(min = 48.dp).clip(shape).background(if (pressed) t.layer02 else Color.Transparent).border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
@@ -176,10 +188,11 @@ internal fun Modes(mode: Int, sizes: LongArray?, onMode: (Int) -> Unit) {
                 }
             }
         }
-        if (sizes != null) Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        // Always its row (its sizes as last known while the page is made anew), so nothing under it moves.
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).alpha(if (sizes != null) 1f else 0f)) {
             for (m in 0..2) {
                 Text(
-                    Formatter.formatShortFileSize(c, sizes[m]), Modifier.weight(1f), textAlign = TextAlign.Center,
+                    sizes?.let { Formatter.formatShortFileSize(c, it[m]) } ?: "0 kB", Modifier.weight(1f), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontWeight = if (m == mode) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (m == mode) t.text else t.textMuted,
                 )
@@ -205,7 +218,8 @@ internal fun CornerEditor(model: ScanModel, index: Int, onDone: () -> Unit) {
     var photo by remember(page) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(page) { photo = model.photo(page) }
     val accent = LocalTokens.current.accent
-    Column(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Every touch on it is its own: none reaches the camera under it (its shutter among them).
+    Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }.windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(R.drawable.ic_close, stringResource(R.string.cancel), onDone)
             Text(stringResource(R.string.page, index + 1), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
