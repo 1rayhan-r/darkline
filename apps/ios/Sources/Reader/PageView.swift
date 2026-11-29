@@ -16,6 +16,9 @@ final class PageView: UIView {
     private let hitsLayer = CAShapeLayer()
     private let currentHitLayer = CAShapeLayer()
     private let selectionLayer = CAShapeLayer()
+    /// The form's fields to fill, and the one typed in.
+    private let fieldsLayer = CAShapeLayer()
+    private let focusLayer = CAShapeLayer()
     /// Page points to this view's points.
     private(set) var scale: CGFloat = 1
 
@@ -33,11 +36,15 @@ final class PageView: UIView {
         hitsLayer.fillColor = Palette.hit.cgColor
         currentHitLayer.fillColor = Palette.currentHit.cgColor
         selectionLayer.fillColor = Palette.selection.cgColor
-        for (l, z) in [(hitsLayer, 10.0), (currentHitLayer, 11.0), (selectionLayer, 12.0)] as [(CALayer, CGFloat)] {
+        fieldsLayer.fillColor = Palette.field.cgColor
+        focusLayer.fillColor = nil
+        focusLayer.strokeColor = Palette.fieldFocus.cgColor
+        focusLayer.lineWidth = 2
+        for (l, z) in [(fieldsLayer, 9.0), (hitsLayer, 10.0), (currentHitLayer, 11.0), (selectionLayer, 12.0), (focusLayer, 12.5)] as [(CALayer, CGFloat)] {
             l.zPosition = z
             l.actions = ["path": NSNull()]
         }
-        for l in [previewLayer, hitsLayer, currentHitLayer, selectionLayer] { layer.addSublayer(l) }
+        for l in [previewLayer, fieldsLayer, hitsLayer, currentHitLayer, selectionLayer, focusLayer] { layer.addSublayer(l) }
         isAccessibilityElement = false
     }
 
@@ -61,6 +68,8 @@ final class PageView: UIView {
                 for l in tiles.values { l.removeFromSuperlayer() }
                 tiles = [:]
                 hitsLayer.path = nil
+                fieldsLayer.path = nil
+                focusLayer.path = nil
                 currentHitLayer.path = nil
                 selectionLayer.path = nil
             }
@@ -203,6 +212,16 @@ final class PageView: UIView {
         without {
             hitsLayer.path = hits.isEmpty ? nil : all.cgPath
             currentHitLayer.path = current == nil ? nil : cur.cgPath
+        }
+    }
+
+    /// The fields to fill (page points), tinted, and the one typed in, outlined.
+    func setFields(_ rects: [CGRect], focused: CGRect?) {
+        let p = CGMutablePath()
+        for r in rects { p.addRect(r.applying(.init(scaleX: scale, y: scale))) }
+        without {
+            fieldsLayer.path = rects.isEmpty ? nil : p
+            focusLayer.path = focused.map { CGPath(roundedRect: $0.applying(.init(scaleX: scale, y: scale)).insetBy(dx: -2, dy: -2), cornerWidth: 3, cornerHeight: 3, transform: nil) }
         }
     }
 

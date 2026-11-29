@@ -82,12 +82,18 @@ struct ReaderScreen: View {
         .onSubmit(of: .search) { session.runSearch() }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if session.searchShown, session.searched { SearchBar(session: session) }
-                if session.markupShown, !session.chromeHidden { MarkupBar(session: session) }
+                if let t = session.typing {
+                    FieldBar(entry: t, session: session)
+                } else {
+                    if session.searchShown, session.searched { SearchBar(session: session) }
+                    if session.markupShown, !session.chromeHidden { MarkupBar(session: session) }
+                }
             }
             .padding(.bottom, 8)
         }
         .sheet(item: $session.textEntry) { TextEntrySheet(entry: $0, session: session) }
+        .sheet(item: $session.choosing) { ChoiceSheet(entry: $0, session: session) }
+        .sheet(item: $session.signing) { _ in SignSheet(session: session) }
         .alert(Strings.goToPage, isPresented: $goToShown) {
             TextField(Strings.pageNumber(session.document.pageCount), text: $goToText)
                 .keyboardType(.numberPad)
@@ -96,7 +102,12 @@ struct ReaderScreen: View {
         }
         .overlay(alignment: .top) {
             // Over the pages, under the bar: it moves nothing as it comes and goes.
-            if session.recoverable > 0 { RecoveryBanner(session: session).padding(.horizontal, 12).padding(.top, 8) }
+            VStack(spacing: 8) {
+                if session.recoverable > 0 { RecoveryBanner(session: session) }
+                if session.certifiedNotice, session.certification > 0, !session.chromeHidden { CertifiedPill(level: session.certification) }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
         }
         .alert(Strings.saveFailed(session.name), isPresented: Binding(get: { session.saveFailure != nil }, set: { if !$0 { session.saveFailure = nil } }), presenting: session.saveFailure) { f in
             Button(Strings.saveCopy) { session.saveCopy() }

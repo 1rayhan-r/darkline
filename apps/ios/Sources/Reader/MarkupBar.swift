@@ -1,26 +1,39 @@
 import SwiftUI
 
-/// The markup tools, a compact bar under the pages: ink, note, rectangle, arrow and text box, the
-/// colour, undo and redo. Undo and redo keep their places when there's nothing to undo or redo
-/// (hidden, not greyed), so the bar doesn't move.
+/// The markup tools, a compact bar under the pages: ink, note, rectangle, arrow and text box,
+/// Sign, the colour, undo and redo. Undo and redo keep their places when there's nothing to undo or
+/// redo (hidden, not greyed), so the bar doesn't move. Where 44-point cells don't fit across (most
+/// iPhones upright), they're 40 wide, touching, still 44 tall.
 struct MarkupBar: View {
     @Bindable var session: ReaderSession
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(44, gap: 2)
+            row(40, gap: 0)
+        }
+    }
+
+    private func row(_ cell: CGFloat, gap: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(MarkupTool.allCases, id: \.self) { t in
                 let on = session.tool == t
                 Button { session.tool = t } label: {
                     Image(systemName: t.symbol)
-                        .frame(width: 44, height: 44)
+                        .frame(width: cell, height: 44)
                         .background(on ? Color.primary.opacity(0.14) : .clear, in: .circle)
-                        .contentShape(.circle)
+                        .contentShape(.rect)
                 }
                 .foregroundStyle(.primary)
                 .accessibilityLabel(t.name)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-            Divider().frame(height: 24).padding(.horizontal, 2)
+            Button { session.signing = SignTarget(page: session.currentPage, rect: nil) } label: {
+                Image(systemName: "signature").frame(width: cell, height: 44).contentShape(.rect)
+            }
+            .foregroundStyle(.primary)
+            .accessibilityLabel(Strings.sign)
+            Divider().frame(height: 24).padding(.horizontal, gap)
             Menu {
                 ForEach(Palette.Markup.allCases) { c in
                     Button { session.toolColour = c } label: {
@@ -32,23 +45,24 @@ struct MarkupBar: View {
                     .fill(Color(session.toolColour.color))
                     .overlay(Circle().strokeBorder(.primary.opacity(0.25), lineWidth: 1))
                     .frame(width: 22, height: 22)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.circle)
+                    .frame(width: cell, height: 44)
+                    .contentShape(.rect)
             }
             .accessibilityLabel(Strings.colour)
             .accessibilityValue(session.toolColour.name)
-            Divider().frame(height: 24).padding(.horizontal, 2)
-            step(Strings.undo, "arrow.uturn.backward", session.editState.canUndo) { session.undo() }
-            step(Strings.redo, "arrow.uturn.forward", session.editState.canRedo) { session.redo() }
+            Divider().frame(height: 24).padding(.horizontal, gap)
+            step(cell, Strings.undo, "arrow.uturn.backward", session.editState.canUndo) { session.undo() }
+            step(cell, Strings.redo, "arrow.uturn.forward", session.editState.canRedo) { session.redo() }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 3 + gap * 1.5)
         .contentShape(.capsule)
         .glassEffect(.regular, in: .capsule)
+        .fixedSize()
     }
 
-    private func step(_ label: String, _ symbol: String, _ available: Bool, _ action: @escaping () -> Void) -> some View {
+    private func step(_ cell: CGFloat, _ label: String, _ symbol: String, _ available: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).frame(width: 44, height: 44).contentShape(.rect)
+            Image(systemName: symbol).frame(width: cell, height: 44).contentShape(.rect)
         }
         .foregroundStyle(.primary)
         .opacity(available ? 1 : 0)

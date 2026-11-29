@@ -70,6 +70,10 @@ enum Palette {
         }
     }
 
+    /// A form's fields to fill: a faint tint of the accent's blue; the one typed in, outlined.
+    static let field = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 0.08)
+    static let fieldFocus = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 1)
+
     /// The selection's handles: its colour, solid.
     static let handle = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 1)
 }
