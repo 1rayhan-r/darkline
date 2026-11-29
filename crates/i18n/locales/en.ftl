@@ -1537,6 +1537,58 @@ mobile-recovery-restore = Restore
 mobile-recovery-discard = Discard
 # iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
 mobile-save-read-only = It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.
+# Both apps, the markup bar's button that opens the signatures.
+mobile-sign = Sign
+# Both apps, the signatures sheet's title.
+mobile-signatures = Signatures
+# Both apps, the button that makes a new signature, and that sheet's title.
+mobile-sign-new = New signature
+# Both apps, under that title.
+mobile-sign-new-about = Draw it, type it, or use a picture of it. It’s placed on the page as you see it here.
+# Both apps, how a new signature is made: drawn on the pad.
+mobile-sign-draw = Draw
+# Both apps, how a new signature is made: typed, set in a script face.
+mobile-sign-type = Type
+# Both apps, how a new signature is made: from a picture of it.
+mobile-sign-image = Image
+# Both apps, on the pad's line, before anything is drawn.
+mobile-sign-here = Sign here
+# Both apps, the drawing pad, as a screen reader names it.
+mobile-sign-pad = Signature pad
+# Both apps, the choice of the signature's ink (black or blue).
+mobile-sign-ink = Ink
+# Both apps, the typed signature's field placeholder.
+mobile-sign-your-name = Your name
+# Both apps, under a signature's picture.
+mobile-sign-image-note = The paper is taken out; only the ink is placed.
+# Both apps, the button that keeps the new signature and places it.
+mobile-sign-save = Save signature
+# Both apps, under the pad when Save signature is pressed with nothing drawn.
+mobile-sign-need-drawing = Draw your signature in the box first.
+# Both apps, under the field when Save signature is pressed with nothing typed.
+mobile-sign-need-name = Type your name first.
+# Both apps, when Save signature is pressed with no picture chosen.
+mobile-sign-need-image = Choose a picture of your signature first.
+# Both apps, a kept signature's menu: deletes it from this device.
+mobile-sign-delete = Delete signature
+# Both apps, the button that empties the signature pad (shown once something is drawn).
+mobile-clear = Clear
+# Both apps, under the kept signatures: where they're kept.
+mobile-sign-kept = Kept on this device only.
+# iOS, the button that picks a signature's picture from Photos.
+mobile-sign-from-photos = From Photos
+# iOS, the button that picks a signature's picture from Files.
+mobile-sign-from-files = From Files
+# Both apps, the pill while filling a form in a certified document (signed by its author, allowing form filling).
+mobile-form-certified = This document is certified: filling its form may invalidate the certification
+# Both apps, the same pill for a certified document that allows no changes at all.
+mobile-form-certified-locked = This document is certified against any change: filling its form invalidates the certification
+# Both apps, the button over the keyboard that goes to the form's previous field.
+mobile-previous-field = Previous field
+# Both apps, the button over the keyboard that goes to the form's next field.
+mobile-next-field = Next field
+# Both apps, the field in a combo box's list for text of one's own, its placeholder.
+mobile-choice-other = Other
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

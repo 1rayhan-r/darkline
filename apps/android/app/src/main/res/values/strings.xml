@@ -171,4 +171,52 @@
     <string name="restore">Restore</string>
     <!-- Android, the recovery banner's button: throws those changes away. -->
     <string name="discard">Discard</string>
+    <!-- Both apps, the markup bar's button that opens the signatures. -->
+    <string name="sign">Sign</string>
+    <!-- Both apps, the signatures sheet's title. -->
+    <string name="signatures">Signatures</string>
+    <!-- Both apps, the button that makes a new signature, and that sheet's title. -->
+    <string name="sign_new">New signature</string>
+    <!-- Both apps, under that title. -->
+    <string name="sign_new_about">Draw it, type it, or use a picture of it. It’s placed on the page as you see it here.</string>
+    <!-- Both apps, how a new signature is made: drawn on the pad. -->
+    <string name="sign_draw">Draw</string>
+    <!-- Both apps, how a new signature is made: typed, set in a script face. -->
+    <string name="sign_type">Type</string>
+    <!-- Both apps, how a new signature is made: from a picture of it. -->
+    <string name="sign_image">Image</string>
+    <!-- Both apps, on the pad's line, before anything is drawn. -->
+    <string name="sign_here">Sign here</string>
+    <!-- Both apps, the drawing pad, as a screen reader names it. -->
+    <string name="sign_pad">Signature pad</string>
+    <!-- Both apps, the choice of the signature's ink (black or blue). -->
+    <string name="sign_ink">Ink</string>
+    <!-- Both apps, the typed signature's field placeholder. -->
+    <string name="sign_your_name">Your name</string>
+    <!-- Both apps, under a signature's picture. -->
+    <string name="sign_image_note">The paper is taken out; only the ink is placed.</string>
+    <!-- Both apps, the button that keeps the new signature and places it. -->
+    <string name="sign_save">Save signature</string>
+    <!-- Both apps, under the pad when Save signature is pressed with nothing drawn. -->
+    <string name="sign_need_drawing">Draw your signature in the box first.</string>
+    <!-- Both apps, under the field when Save signature is pressed with nothing typed. -->
+    <string name="sign_need_name">Type your name first.</string>
+    <!-- Both apps, when Save signature is pressed with no picture chosen. -->
+    <string name="sign_need_image">Choose a picture of your signature first.</string>
+    <!-- Both apps, a kept signature's menu: deletes it from this device. -->
+    <string name="sign_delete">Delete signature</string>
+    <!-- Both apps, the button that empties the signature pad (shown once something is drawn). -->
+    <string name="clear">Clear</string>
+    <!-- Both apps, under the kept signatures: where they're kept. -->
+    <string name="sign_kept">Kept on this device only.</string>
+    <!-- Both apps, the pill while filling a form in a certified document (signed by its author, allowing form filling). -->
+    <string name="form_certified">This document is certified: filling its form may invalidate the certification</string>
+    <!-- Both apps, the same pill for a certified document that allows no changes at all. -->
+    <string name="form_certified_locked">This document is certified against any change: filling its form invalidates the certification</string>
+    <!-- Both apps, the button over the keyboard that goes to the form's previous field. -->
+    <string name="previous_field">Previous field</string>
+    <!-- Both apps, the button over the keyboard that goes to the form's next field. -->
+    <string name="next_field">Next field</string>
+    <!-- Both apps, the field in a combo box's list for text of one's own, its placeholder. -->
+    <string name="choice_other">Other</string>
 </resources>
