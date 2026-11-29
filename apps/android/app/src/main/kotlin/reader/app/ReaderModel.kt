@@ -154,16 +154,16 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val d = p.doc
                 val name = named.await()
                 encrypted = password != null
-                editPassword = password
                 _state.value = State.Ready(name, p)
-                beginEditing(d, uri)
+                beginEditing(d, uri, password)
                 // Asked while the file is readable (its grant may not last); the recent list keeps the place.
                 val known = recents.find(uri)?.from
                 val source = runCatching { source(uri) }.getOrNull() ?: known?.let { Source(it, null) }
                 _source.value = source
                 // Written once the document shows: nothing on screen waits for it.
                 recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis(), offset, source?.place))
-                keepThumbnail(p)
+                // An encrypted document's first page isn't kept on disk in the clear (one from before goes).
+                if (password == null) keepThumbnail(p) else recents.thumbnail(uri).delete()
                 // A long document opened with quick page sizes: the exact ones, once it shows.
                 if (!d.sizesExact) launch { d.exactSizes()?.let { s -> withMain { p.useSizes(s) } } }
             } catch (e: NeedsPassword) {
@@ -566,7 +566,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private fun endEdit(e: Edit) {
         editScope.launch { e.close() }
     }
-    private var editPassword: String? = null
     // Once the file proved read-only (a share from another app), leaving doesn't try it again.
     private var readOnly = false
     // Asked for a copy: the file where it is stays as it was while the picker is up.
@@ -576,8 +575,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     var onEditFailed: (() -> Unit)? = null
     var onChanged: (() -> Unit)? = null
 
-    private fun beginEditing(d: Document, key: Uri) {
-        val password = editPassword
+    // The password goes straight to the session (which keeps its own copy, wiped with it), not kept here.
+    private fun beginEditing(d: Document, key: Uri, password: String?) {
         viewModelScope.launch(editor) {
             val dir = File(getApplication<Application>().filesDir, "journals").apply { mkdirs() }
             val e = runCatching { Edit.begin(d, password, dir.path, key.toString()) }.getOrNull() ?: return@launch
