@@ -9,6 +9,9 @@
 //!
 //! The sides are edges, not where the light region ends: a desk lit as brightly as the page
 //! (a window behind it) runs into the page's light region, but not across its edges.
+//! An open book's page has no edge at the spine (paper meets paper in a faint crease): with its
+//! other three sides found, the spine is looked for across from the third, and the page held to
+//! more than any other (`Detector::spine`).
 //! A page on a desk as light as it is, or past the frame's edges, isn't found: the camera's
 //! shutter works all the same, and the corners are set by hand.
 
@@ -263,10 +266,9 @@ impl Detector {
                 sides[group].push(line);
             }
         }
-        match sides.iter().filter(|s| s.is_empty()).count() {
-            0 => {}
-            1 => return Err(Miss::Weak),
-            _ => return Err(Miss::Nothing),
+        // One side missing may be an open book's spine (below).
+        if sides.iter().filter(|s| s.is_empty()).count() > 1 {
+            return Err(Miss::Nothing);
         }
         // Every combination of a top, right, bottom and left: the quad most edged, largest and
         // paper inside.
@@ -276,16 +278,7 @@ impl Detector {
             for r in &sides[1] {
                 for b in &sides[2] {
                     for l in &sides[3] {
-                        let (Some(tl), Some(tr), Some(br), Some(bl)) = (t.meet(l), t.meet(r), b.meet(r), b.meet(l)) else { continue };
-                        let q = [tl, tr, br, bl];
-                        let slack = 0.03 * w.max(h) as f32;
-                        if q.iter().any(|p| p[0] < -slack || p[1] < -slack || p[0] > w as f32 + slack || p[1] > h as f32 + slack) {
-                            continue;
-                        }
-                        let a = area_px(&q);
-                        if a < frame * 0.08 || !(0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0) {
-                            continue;
-                        }
+                        let Some((q, a)) = quad(w, h, [*t, *r, *b, *l]) else { continue };
                         let edged: Vec<f32> = (0..4).map(|i| self.edged(w, h, q[i], q[(i + 1) % 4], &q)).collect();
                         if edged.iter().any(|&e| e < 0.35) {
                             continue;
@@ -302,16 +295,113 @@ impl Detector {
                 }
             }
         }
+        // An open book: the page's side at the spine is no edge (paper meets paper, in a crease a
+        // few levels deep, the facing page often a little lighter). With the other three found,
+        // it's looked for across from the third.
+        let mut spine = None;
+        if found.is_none() {
+            for g in 0..4 {
+                if let Some((score, lines)) = self.spine(w, h, paper, &sides, g)
+                    && found.is_none_or(|f| score > f.0)
+                {
+                    (found, spine) = (Some((score, lines)), Some(g));
+                }
+            }
+        }
         // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
-        // long side's end would be pixels off), then met again.
+        // long side's end would be pixels off), then met again; a spine as it was found (strong
+        // edges near it are the text beside it).
         let [t, r, b, l] = found.ok_or(Miss::Weak)?.1;
         let corners = |[t, r, b, l]: [Line; 4]| Some([t.meet(&l)?, t.meet(&r)?, b.meet(&r)?, b.meet(&l)?]);
         let rough = corners([t, r, b, l]).ok_or(Miss::Weak)?;
         // Twice: first wide (a vote's line a bin off misses a long side's far end by several
         // pixels), then close to the line that gave.
-        let fitted = [(t, rough[0], rough[1]), (r, rough[1], rough[2]), (b, rough[2], rough[3]), (l, rough[3], rough[0])].map(|(line, a, z)| self.fit(self.fit(line, a, z, 8.0), a, z, 2.5));
+        let ends = [(t, rough[0], rough[1]), (r, rough[1], rough[2]), (b, rough[2], rough[3]), (l, rough[3], rough[0])];
+        let fitted: [Line; 4] = std::array::from_fn(|i| {
+            let (line, a, z) = ends[i];
+            if spine == Some(i) { line } else { self.fit(self.fit(line, a, z, 8.0), a, z, 2.5) }
+        });
         let q = corners(fitted).filter(|q| (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).unwrap_or(rough);
         Ok([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
+    }
+
+    /// Side `g` (0 top, 1 right, 2 bottom, 3 left) as an open book's spine, the other three the
+    /// strongest of their candidates: the line between the sides beside it, near parallel to the
+    /// one across, most along its length a faint edge, either way, with paper on both sides; then a
+    /// page held to more than any other, a side being faint (the three sides mostly edge, the
+    /// inside nearly all paper). Its score and the four sides.
+    fn spine(&self, w: usize, h: usize, paper: u8, sides: &[Vec<Line>; 4], g: usize) -> Option<(f32, [Line; 4])> {
+        let (o, a, b) = ((g + 2) % 4, (g + 1) % 4, (g + 3) % 4);
+        let (lo, la, lb) = (*sides[o].first()?, *sides[a].first()?, *sides[b].first()?);
+        let (pa, pb) = (lo.meet(&la)?, lo.meet(&lb)?);
+        // Along each side beside it, from the corner across, away from that side.
+        let middle = (lo.c * w as f32 / 2.0 + lo.s * h as f32 / 2.0 - lo.rho).signum();
+        let away = |l: &Line| if (lo.c * -l.s + lo.s * l.c) * middle >= 0.0 { [-l.s, l.c] } else { [l.s, -l.c] };
+        let (da, db) = (away(&la), away(&lb));
+        let at = |p: [f32; 2], d: [f32; 2], k: f32| [p[0] + d[0] * k, p[1] + d[1] * k];
+        let inside = |p: [f32; 2]| p[0] >= 1.0 && p[1] >= 1.0 && p[0] < (w - 1) as f32 && p[1] < (h - 1) as f32;
+        let mut best: Option<(f32, [f32; 2], [f32; 2])> = None;
+        for k in (w.min(h) / 4)..w.max(h) {
+            let p = at(pa, da, k as f32);
+            if !inside(p) {
+                break;
+            }
+            for dk in [-6, -4, -2, 0, 2, 4, 6] {
+                let q = at(pb, db, (k as i32 + dk) as f32);
+                if !inside(q) {
+                    continue;
+                }
+                let s = self.crease(w, h, p, q, paper, 0.7);
+                if s >= 0.7 && best.is_none_or(|b| s > b.0) {
+                    best = Some((s, p, q));
+                }
+            }
+        }
+        let (crease, p, q) = best?;
+        let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        let (c, s) = (-dy / len, dx / len);
+        let mut lines = [Line::default(); 4];
+        (lines[g], lines[o], lines[a], lines[b]) = (Line { c, s, rho: c * p[0] + s * p[1] }, lo, la, lb);
+        let (corners, area) = quad(w, h, lines)?;
+        let edged: f32 = [o, a, b].iter().map(|&i| self.edged(w, h, corners[i], corners[(i + 1) % 4], &corners)).try_fold(0.0, |sum, e| (e >= 0.6).then_some(sum + e))?;
+        let fill = self.paper(w, &corners, paper);
+        (fill >= 0.85).then(|| ((edged + crease) * (area / (w * h) as f32).sqrt() * fill, lines))
+    }
+
+    /// How much of `a`-`b` is a faint edge across it (either way, each point allowed two pixels
+    /// off: the crease bends a little with the page) with paper on both sides: a spine's crease.
+    /// 0 once it can't reach `need` (most lines tried are nowhere near one).
+    fn crease(&self, w: usize, h: usize, a: [f32; 2], b: [f32; 2], paper: u8, need: f32) -> f32 {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        let (nx, ny) = (-dy / len, dx / len);
+        let light = |x: f32, y: f32| x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32 && self.blur[y as usize * w + x as usize] > paper;
+        let n = 24;
+        let misses = n - (need * n as f32).ceil() as u32;
+        let mut hits = 0;
+        for i in 0..n {
+            if i - hits > misses {
+                return 0.0;
+            }
+            let t = (i as f32 + 0.5) / n as f32 * 0.9 + 0.05;
+            let (x, y) = (a[0] + dx * t, a[1] + dy * t);
+            if !(light(x + nx * 6.0, y + ny * 6.0) && light(x - nx * 6.0, y - ny * 6.0)) {
+                continue;
+            }
+            let hit = (-2..=2).any(|o| {
+                let (x, y) = (x + nx * o as f32, y + ny * o as f32);
+                if x < 1.0 || y < 1.0 || x >= (w - 1) as f32 || y >= (h - 1) as f32 {
+                    return false;
+                }
+                let k = y as usize * w + x as usize;
+                let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                let across = (gx * nx + gy * ny).abs();
+                across >= FAINT && across * across >= 0.64 * (gx * gx + gy * gy)
+            });
+            hits += hit as u32;
+        }
+        hits as f32 / n as f32
     }
 
     /// `line` fitted (total least squares) to the edge points within `near` pixels of it between
@@ -415,10 +505,12 @@ impl Line {
     }
 }
 
-/// Hough angles over half a turn (2 degrees each), the least edge's strength (a Sobel sum), and
+/// Hough angles over half a turn (2 degrees each), the least edge's strength (a Sobel sum), the
+/// least a spine's crease has across it (paper meeting paper: 20 to 50 where it's deepest), and
 /// the candidate lines kept for each side.
 const ANGLES: usize = 90;
 const EDGE: f32 = 60.0;
+const FAINT: f32 = 12.0;
 const CANDIDATES: usize = 5;
 const PI: f32 = std::f32::consts::PI;
 
@@ -488,6 +580,18 @@ fn otsu(v: &[u8]) -> (u8, f32) {
         }
     }
     (t, apart as f32)
+}
+
+/// The quad four sides make (TL, TR, BR, BL) and its area, when it's in the frame (a little past
+/// its edges at most), at least 8% of it, and convex.
+fn quad(w: usize, h: usize, [t, r, b, l]: [Line; 4]) -> Option<([[f32; 2]; 4], f32)> {
+    let q = [t.meet(&l)?, t.meet(&r)?, b.meet(&r)?, b.meet(&l)?];
+    let slack = 0.03 * w.max(h) as f32;
+    if q.iter().any(|p| p[0] < -slack || p[1] < -slack || p[0] > w as f32 + slack || p[1] > h as f32 + slack) {
+        return None;
+    }
+    let a = area_px(&q);
+    (a >= (w * h) as f32 * 0.08 && (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).then_some((q, a))
 }
 
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {

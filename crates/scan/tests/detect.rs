@@ -1,4 +1,5 @@
-//! The live page detector's tips: what it says when there's no page, and that a tip holds.
+//! The live page detector: an open book's page, and its tips (what it says when there's no page,
+//! and that a tip holds).
 
 use reader_scan::detect::{Detector, Tip};
 
@@ -73,4 +74,35 @@ fn a_tip_holds_until_another_has_lasted() {
     let tips: Vec<Tip> = (0..40).map(|i| d.look(if i < 20 || i % 2 == 0 { &dark } else { &blurred }, W, H, W, 0).unwrap().tip).collect();
     assert_eq!(tips[19], Tip::Dark);
     assert!(tips[20..].iter().all(|&t| t == Tip::Dark), "{tips:?}");
+}
+
+/// An open book's right page (`PAGE`, a little darker), its facing page left of it to the frame's
+/// edge (lighter), a crease between them a few levels deep: the page's side at the spine.
+fn book(crease: bool) -> Vec<u8> {
+    let mut f = frame(50, 204, PAGE);
+    for y in PAGE.2..PAGE.3 {
+        for x in 0..PAGE.0 {
+            f[y * W + x] = if (y - PAGE.2) % 14 < 3 && x > 20 && x + 20 < PAGE.0 && (x / 5) % 4 != 0 { 40 } else { 214 };
+        }
+        if crease {
+            for x in PAGE.0 - 2..PAGE.0 + 2 {
+                f[y * W + x] = 196;
+            }
+        }
+    }
+    f
+}
+
+#[test]
+fn an_open_books_page_is_found_by_its_spine() {
+    let s = Detector::new().look(&book(true), W, H, W, 0).unwrap();
+    let want = [170.0 / 640.0, 40.0 / 480.0, 470.0 / 640.0, 40.0 / 480.0, 470.0 / 640.0, 440.0 / 480.0, 170.0 / 640.0, 440.0 / 480.0];
+    assert!(s.quad.is_some_and(|q| q.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02)), "{s:?}");
+}
+
+#[test]
+fn a_page_running_off_the_frame_is_not_outlined() {
+    // The same page with no facing page and no spine: it runs on past the frame's left edge.
+    let s = Detector::new().look(&frame(50, 204, (0, 470, 40, 440)), W, H, W, 0).unwrap();
+    assert!(s.quad.is_none(), "{s:?}");
 }
