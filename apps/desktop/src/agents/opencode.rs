@@ -178,7 +178,9 @@ fn follow(generation: u64) -> Result<(), (Status, String)> {
             }
         }
     }
-    set_status(Status::Connected { projects: state().projects.len() });
+    // Counted first: the state's lock must be let go before set_status takes it.
+    let projects = state().projects.len();
+    set_status(Status::Connected { projects });
     let stream = server.connect(None).map_err(|e| (Status::NotRunning, format!("/api/event: {e}")))?;
     state().events = stream.try_clone().ok();
     let r = server.events_on(stream, "/api/event", |data| {
