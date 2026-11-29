@@ -156,6 +156,7 @@ menu-bookmarks = Marcadores
 menu-window = Ventana
 save = Guardar
 save-as = Guardar como…
+save-repaired-copy = Guardar copia reparada…
 reduce-file-size = Reducir el tamaño del archivo…
 encrypt = Cifrar…
 properties = Propiedades…
@@ -190,6 +191,18 @@ export-button = Exportar…
 export-working = Exportando…
 export-failed = No se pudo exportar: { $error }
 settings-menu = Ajustes…
+cli-install-menu = Instalar herramienta de línea de comandos…
+cli-install-title = Herramienta de línea de comandos
+cli-install-where = ¿Dónde debe ir el comando { $command }?
+cli-install-local = En { $folder }
+cli-install-system = En { $folder } (pide tu contraseña)
+cli-install-prompt = { $app } quiere instalar el comando { $command } en { $folder }.
+cli-install-done = { $link } ahora ejecuta la herramienta { $command } incluida en { $app } y se mantiene al día con sus actualizaciones. Abre una nueva ventana de terminal para usarla.
+cli-install-failed = No se instaló el comando { $command }: { $error }
+cli-install-move = Primero mueve { $app } a la carpeta Aplicaciones y ábrelo desde allí.
+cli-install-writable = Otros usuarios pueden modificar { $path }, así que { $command } no se instalará desde ahí.
+cli-install-not-root = Todas las cuentas de este Mac ejecutarían { $command } desde { $app }, que tu cuenta puede modificar. Instálalo en { $local } en su lugar, o pide a un administrador que primero asigne la app a root: sudo chown -R root:wheel "{ $app }"
+cli-install-missing = Esta copia de { $app } no incluye la herramienta { $command }.
 undo = Deshacer
 redo = Rehacer
 rotate-left = Girar a la izquierda
@@ -284,6 +297,7 @@ scope-even = Pares
 scope-range = Intervalo
 crop-apply-to = Aplicar a
 crop-misses-pages = El recuadro no cubre esas páginas
+crop-needs-box = Primero arrastra un recuadro en la página
 crop-note = Oculta lo que queda fuera del recuadro. Redactar elimina el contenido.
 crop-fit-to-content = Ajustar al contenido
 crop-reset = Restablecer recorte
@@ -311,6 +325,9 @@ save-changes = ¿Guardar los cambios en “{ $name }”?
 save-changes-about = Los cambios se perderán si no los guardas.
 dont-save = No guardar
 save-as-title = Guardar como
+save-repaired-copy-title = Guardar copia reparada
+repaired-copy-name = { $name } (reparado).pdf
+repaired-notice = Este archivo estaba dañado. { $app } lo ha reparado para mostrarlo; el archivo en el disco no ha cambiado.
 insert-dialog-title = Insertar páginas desde
 extract-dialog-title = Extraer páginas en
 extract-file-name = { $name } (páginas).pdf
@@ -485,6 +502,9 @@ sign-choose-image = Elegir imagen…
 sign-choose-image-title = Elegir una imagen de firma
 sign-kept-here = Se guarda solo en este equipo.
 sign-save = Guardar firma
+sign-need-drawing = Primero dibuja tu firma en el recuadro.
+sign-need-name = Primero escribe tu nombre.
+sign-need-image = Primero elige una imagen de tu firma.
 sign-no-folder = No hay ninguna carpeta en este equipo donde guardar firmas.
 sign-cant-keep = No se puede guardar la firma: { $error }
 sign-cant-use = No se puede usar { $name }: { $error }
@@ -504,6 +524,15 @@ redact-confirm = { $count ->
 }
 redact-about = El texto, los píxeles de las imágenes y las anotaciones que hay bajo las áreas marcadas se eliminan y se cubren de negro. Cuando guardes, desaparecerán del archivo; hasta entonces, Deshacer los recupera.
 redact-apply = Aplicar redacciones
+form-certified = Este documento está certificado: rellenar el formulario puede invalidar la certificación
+form-certified-locked = Este documento está certificado contra cualquier cambio: rellenar el formulario invalida la certificación
+redact-pictures = Donde algo no pueda eliminarse con exactitud, esa parte de la página se convierte en una imagen.
+redact-hidden = { $count ->
+    [one] Un marcador o una propiedad del documento también contiene el texto marcado.
+    [many] { $count } marcadores o propiedades del documento también contienen el texto marcado.
+   *[other] { $count } marcadores o propiedades del documento también contienen el texto marcado.
+}
+redact-remove-hidden = Eliminarlo también de ellos
 redact-not-applied = No se aplicó.
 redact-not-applied-because = No se aplicó: { $error }
 redact-unchecked = No se aplicó: no se pudo comprobar el resultado ({ $error }).
@@ -551,6 +580,16 @@ ocr-preparing = Preparando el reconocimiento de texto (primera ejecución)…
 ocr-running = Reconociendo texto…
 ocr-failed = No se pudo reconocer el texto de esta página
 ocr-models-row-title = Modelos de reconocimiento
+ocr-models-download = Descargar
+ocr-models-try-again = Volver a intentarlo
+ocr-models-ready = Descargado
+ocr-models-percent = { $percent }%
+ocr-models-downloading = Descargando el reconocimiento de texto… { $percent }%
+ocr-models-failed = No se pudo descargar el reconocimiento de texto: { $reason }. Vuelve a intentarlo en Ajustes.
+ocr-models-row-failed = No se pudo descargar: { $reason }.
+ocr-models-offline = no hay conexión a internet
+ocr-models-stopped = la descarga se detuvo (curl { $code })
+ocr-models-damaged = un archivo llegó dañado
 link-not-opened = { $address } (sin abrir)
 open-dialog-title = Abrir PDF
 key-ctrl = Ctrl
@@ -655,6 +694,118 @@ sys-resize-window = Cambiar tamaño de ventana
 sys-power-off = Apagar equipo
 sys-terminal = Terminal
 sys-workspaces = Espacios de trabajo
+about-tagline = Un lector de PDF rápido, gratuito y nativo.
+about-version = Versión { $version }
+about-copy-version = Copiar versión
+about-copied = Copiado
+about-built-on = { $count ->
+    [one] Creado con hayro, vello, Rune y otro crate de código abierto.
+    [many] Creado con hayro, vello, Rune y otros { $count } crates de código abierto.
+   *[other] Creado con hayro, vello, Rune y otros { $count } crates de código abierto.
+}
+about-website = Sitio web
+about-source = Código fuente
+about-licence = Licencia
+about-acknowledgements = Agradecimientos
+about-by = por
+about-icon = Icono de { $app }
+about-licence-text = { $app } es software libre, bajo la licencia MIT o Apache 2.0, a tu elección.
+about-crates = { $count ->
+    [one] Creado con un crate de código abierto, bajo su propia licencia:
+    [many] Creado con { $count } crates de código abierto, cada uno bajo su propia licencia:
+   *[other] Creado con { $count } crates de código abierto, cada uno bajo su propia licencia:
+}
+about-back = Acerca de
+scan-new = Nuevo desde escáner…
+scan-insert = Insertar desde escáner…
+scan-row = Escanear
+scan-scanner = Escáner
+scan-add-address = Añadir por dirección…
+scan-source = Origen
+scan-feeder = Alimentador
+scan-glass = Cristal
+scan-two-sided = A doble cara
+scan-options = Opciones de escaneo
+scan-button = Escanear
+scan-next-page = Escanear la siguiente página
+scan-stop = Detener
+scan-continue = Continuar
+scan-try-again = Volver a intentarlo
+scan-done = Listo
+scan-back-sides = Escanear los reversos
+scan-back-sides-hint = ¿Reversos? Da la vuelta a la pila tal como salió.
+scan-backs-reversed = Reversos invertidos
+scan-rescan-last = Volver a escanear la última página
+scan-looking = Buscando escáneres…
+scan-connecting = Conectando…
+scan-warming-up = Calentando…
+scan-paper-loaded = Papel cargado
+scan-feeder-empty = Alimentador vacío
+scan-on-glass = Coloca la página sobre el cristal
+scan-next-on-glass = Coloca la siguiente página sobre el cristal
+scan-scanning-page = Escaneando la página { $page }
+scan-size = { $count ->
+    [one] Una página · { $size }
+    [many] { $count } páginas · { $size }
+   *[other] { $count } páginas · { $size }
+}
+scan-none-found = No se encontró ningún escáner
+scan-help = ¿No encuentras tu escáner?
+scan-help-title = ¿No encuentras tu escáner?
+scan-help-on = ¿Está encendido y en esta red? Si es USB, ¿está conectado?
+scan-help-driver = La mayoría de los escáneres de red no necesitan controlador. Los escáneres de documentos (ScanSnap, fi, Canon DR) necesitan el de su fabricante.
+scan-help-address = O añádelo con la dirección que aparece en su panel o en la lista de tu router.
+scan-help-looking = Seguimos buscando: si aparece un escáner, se seleccionará automáticamente.
+scan-address-title = Dirección del escáner
+scan-address-hint = Su dirección IP o URL, tal como aparece en su panel o en tu router.
+scan-address-add = Añadir
+scan-address-failed = No responde ningún escáner en esa dirección.
+scan-jam = Atasco de papel. Retíralo, vuelve a colocar el resto y pulsa Continuar.
+scan-jam-after = Atasco de papel después de la página { $page }. Retíralo, vuelve a colocar el resto y pulsa Continuar.
+scan-double-feed = Puede que se hayan introducido dos hojas a la vez después de la página { $page }.
+scan-cover-open = La tapa del escáner está abierta.
+scan-no-paper = El alimentador está vacío.
+scan-in-use = Otra sesión está usando el escáner ({ $owner }).
+scan-busy = El escáner está ocupado.
+scan-offline = { $name } no responde.
+scan-failed = El escaneo se detuvo: { $reason }
+scan-count = { $fronts } anversos, { $backs } reversos: comprueba el orden.
+scan-replaces = El siguiente escaneo sustituye la página { $page }.
+scan-replaces-pages = El siguiente escaneo sustituye las páginas { $first } y { $last }.
+scan-blanks = { $count ->
+    [one] Se eliminó una página en blanco
+    [many] Se eliminaron { $count } páginas en blanco
+   *[other] Se eliminaron { $count } páginas en blanco
+}
+scan-restore = Restaurar
+scan-untitled = Escaneo { $date } { $time }
+scan-saving-waits = { $count ->
+    [one] Reconociendo texto antes de guardar · queda una página
+    [many] Reconociendo texto antes de guardar · quedan { $count } páginas
+   *[other] Reconociendo texto antes de guardar · quedan { $count } páginas
+}
+scan-colour = Color
+scan-colour-auto = Automático
+scan-colour-colour = Color
+scan-colour-grey = Gris
+scan-colour-bw = B/N
+scan-paper = Tamaño del papel
+scan-paper-auto = Automático
+scan-paper-a4 = A4
+scan-paper-letter = Letter
+scan-paper-legal = Legal
+scan-resolution = Resolución
+scan-dpi = { $dpi } dpi
+scan-straighten = Enderezar y recortar
+scan-upright = Poner las páginas derechas
+scan-remove-blank = Eliminar las páginas en blanco
+scan-recognize = Reconocer texto
+scan-keep-images = Conservar las imágenes del escáner
+scan-remembered = Se recuerda para { $name }
+pages-rescan = Volver a escanear la página
+pages-interleave = Intercalar
+pages-interleave-reversed = Intercalar (reversos invertidos)
+pages-deinterleave = Desintercalar
 sys-working = Trabajando
 sys-needs-attention = Requiere atención
 sys-unread = Sin leer
@@ -972,3 +1123,30 @@ mobile-corner-bottom-right = Esquina inferior derecha
 mobile-corner-bottom-left = Esquina inferior izquierda
 mobile-making-searchable = Haciendo que se pueda buscar en la página { $page } de { $count }
 mobile-scan-write-failed = No se pudo guardar. Comprueba el espacio en este dispositivo e inténtalo de nuevo.
+setup-title = Instalación de { $name }
+setup-tagline = Un lector de PDF rápido
+setup-install = Instalar
+setup-uninstall = Desinstalar
+setup-try-again = Volver a intentarlo
+setup-close = Cerrar
+setup-closing = Cerrando { $name }…
+setup-retiring = Eliminando la versión anterior…
+setup-installing = Instalando… { $percent }%
+setup-finishing = Preparando { $name }…
+setup-removing = Eliminando { $name }…
+setup-uninstall-note = Tus ajustes y documentos se conservan.
+setup-removed = Se ha eliminado { $name }. Tus ajustes se conservan.
+setup-still-running = { $name } sigue abierto. Ciérralo y vuelve a intentarlo.
+setup-empty = Este instalador no contiene ninguna app. Vuelve a descargarlo.
+setup-failed = No se pudo instalar: { $reason }
+setup-remove-failed = No se pudo eliminar: { $reason }
+default-app = Lector de PDF predeterminado
+default-app-is = { $name } abre los archivos PDF.
+default-app-other = Otra app abre los archivos PDF.
+default-app-set = Establecer como predeterminado
+default-app-choose = En Aplicaciones predeterminadas, elige { $name } para los archivos .pdf.
+default-app-failed = No se pudo establecer { $name } como lector de PDF: { $reason }
+default-app-toast = Abrir los PDF con { $name }
+default-app-toast-about = Ahora los archivos PDF se abren en otra app.
+ocr-models = Reconocimiento de texto
+ocr-models-about = Lee mejor los escaneos. 31 MB, se descarga la primera vez que se necesita.

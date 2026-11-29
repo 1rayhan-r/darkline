@@ -174,6 +174,7 @@ menu-bookmarks = Закладки
 menu-window = Окно
 save = Сохранить
 save-as = Сохранить как…
+save-repaired-copy = Сохранить исправленную копию…
 reduce-file-size = Уменьшить размер файла…
 encrypt = Зашифровать…
 properties = Свойства…
@@ -209,6 +210,18 @@ export-button = Экспортировать…
 export-working = Выполняется экспорт…
 export-failed = Не удалось экспортировать: { $error }
 settings-menu = Настройки…
+cli-install-menu = Установить инструмент командной строки…
+cli-install-title = Инструмент командной строки
+cli-install-where = Куда установить команду { $command }?
+cli-install-local = В { $folder }
+cli-install-system = В { $folder } (потребуется пароль)
+cli-install-prompt = Программа { $app } хочет установить команду { $command } в { $folder }.
+cli-install-done = Теперь { $link } запускает инструмент { $command } внутри { $app } и обновляется вместе с программой. Чтобы воспользоваться им, откройте новое окно терминала.
+cli-install-failed = Команда { $command } не установлена: { $error }
+cli-install-move = Сначала переместите { $app } в папку «Программы» и откройте оттуда.
+cli-install-writable = Другие пользователи могут изменить { $path }, поэтому команда { $command } не будет установлена оттуда.
+cli-install-not-root = Все учётные записи на этом Mac будут запускать { $command } из { $app }, а ваша учётная запись может изменить эту копию. Установите команду в { $local } или попросите администратора сначала передать приложение root: sudo chown -R root:wheel "{ $app }"
+cli-install-missing = В этой копии { $app } нет инструмента { $command }.
 undo = Отменить
 redo = Повторить
 rotate-left = Повернуть влево
@@ -303,6 +316,7 @@ scope-even = Чётные
 scope-range = Диапазон
 crop-apply-to = Применить к
 crop-misses-pages = Рамка не захватывает эти страницы
+crop-needs-box = Сначала растяните рамку на странице
 crop-note = Скрывает всё за пределами рамки. «Скрыть» удаляет содержимое.
 crop-fit-to-content = По содержимому
 crop-reset = Сбросить обрезку
@@ -332,6 +346,9 @@ save-changes = Сохранить изменения в «{ $name }»?
 save-changes-about = Если не сохранить изменения, они будут потеряны.
 dont-save = Не сохранять
 save-as-title = Сохранить как
+save-repaired-copy-title = Сохранить исправленную копию
+repaired-copy-name = { $name } (исправлено).pdf
+repaired-notice = Этот файл был повреждён. Для просмотра он восстановлен в { $app }; файл на диске не изменён.
 insert-dialog-title = Вставить страницы из
 extract-dialog-title = Извлечь страницы в
 extract-file-name = { $name } (страницы).pdf
@@ -516,6 +533,9 @@ sign-choose-image = Выбрать изображение…
 sign-choose-image-title = Выбор изображения подписи
 sign-kept-here = Хранится только на этом компьютере.
 sign-save = Сохранить подпись
+sign-need-drawing = Сначала нарисуйте подпись в поле.
+sign-need-name = Сначала введите своё имя.
+sign-need-image = Сначала выберите изображение подписи.
 sign-no-folder = На этом компьютере нет папки для хранения подписей.
 sign-cant-keep = Не удалось сохранить подпись: { $error }
 sign-cant-use = Не удалось использовать { $name }: { $error }
@@ -539,6 +559,16 @@ redact-confirm = { $count ->
 }
 redact-about = Текст, пиксели изображений и аннотации под отмеченными областями удаляются и закрашиваются чёрным. После сохранения они исчезнут из файла; до этого их можно вернуть командой «Отменить».
 redact-apply = Применить скрытие
+form-certified = Документ заверен: заполнение формы может сделать заверение недействительным
+form-certified-locked = Документ заверен с запретом любых изменений: заполнение формы сделает заверение недействительным
+redact-pictures = Если что-то нельзя удалить точно, эта часть страницы превращается в изображение.
+redact-hidden = { $count ->
+    [one] Отмеченный текст есть также в { $count } закладке или свойстве документа.
+    [few] Отмеченный текст есть также в { $count } закладках или свойствах документа.
+    [many] Отмеченный текст есть также в { $count } закладках или свойствах документа.
+   *[other] Отмеченный текст есть также в { $count } закладки или свойства документа.
+}
+redact-remove-hidden = Удалить его и оттуда
 redact-not-applied = Не применено.
 redact-not-applied-because = Не применено: { $error }
 redact-unchecked = Не применено: не удалось проверить результат ({ $error }).
@@ -591,6 +621,16 @@ ocr-preparing = Подготовка распознавания текста (п
 ocr-running = Распознавание текста…
 ocr-failed = Не удалось распознать текст на этой странице
 ocr-models-row-title = Модели распознавания
+ocr-models-download = Загрузить
+ocr-models-try-again = Попробовать ещё раз
+ocr-models-ready = Загружено
+ocr-models-percent = { $percent }%
+ocr-models-downloading = Загрузка распознавания текста… { $percent }%
+ocr-models-failed = Не удалось загрузить распознавание текста: { $reason }. Попробуйте ещё раз в настройках.
+ocr-models-row-failed = Не удалось загрузить: { $reason }.
+ocr-models-offline = нет подключения к интернету
+ocr-models-stopped = загрузка прервалась (curl { $code })
+ocr-models-damaged = файл повреждён при загрузке
 link-not-opened = { $address } (не открыта)
 open-dialog-title = Открыть PDF
 key-ctrl = Ctrl
@@ -697,6 +737,123 @@ sys-resize-window = Изменить размер окна
 sys-power-off = Выключить
 sys-terminal = Терминал
 sys-workspaces = Рабочие области
+about-tagline = Быстрая, бесплатная, нативная программа для чтения PDF.
+about-version = Версия { $version }
+about-copy-version = Копировать версию
+about-copied = Скопировано
+about-built-on = { $count ->
+    [one] Создано на основе hayro, vello, Rune и ещё { $count } крейта с открытым исходным кодом.
+    [few] Создано на основе hayro, vello, Rune и ещё { $count } крейтов с открытым исходным кодом.
+    [many] Создано на основе hayro, vello, Rune и ещё { $count } крейтов с открытым исходным кодом.
+   *[other] Создано на основе hayro, vello, Rune и ещё { $count } крейта с открытым исходным кодом.
+}
+about-website = Сайт
+about-source = Исходный код
+about-licence = Лицензия
+about-acknowledgements = Благодарности
+about-by = от
+about-icon = Значок { $app }
+about-licence-text = { $app } — свободное ПО, распространяемое по лицензии MIT или Apache 2.0 на ваш выбор.
+about-crates = { $count ->
+    [one] Создано с использованием { $count } крейта с открытым исходным кодом под собственной лицензией:
+    [few] Создано с использованием { $count } крейтов с открытым исходным кодом, каждый под собственной лицензией:
+    [many] Создано с использованием { $count } крейтов с открытым исходным кодом, каждый под собственной лицензией:
+   *[other] Создано с использованием { $count } крейта с открытым исходным кодом, каждый под собственной лицензией:
+}
+about-back = О программе
+scan-new = Новый со сканера…
+scan-insert = Вставить со сканера…
+scan-row = Сканирование
+scan-scanner = Сканер
+scan-add-address = Добавить по адресу…
+scan-source = Источник
+scan-feeder = Автоподатчик
+scan-glass = Стекло
+scan-two-sided = Двустороннее
+scan-options = Параметры сканирования
+scan-button = Сканировать
+scan-next-page = Сканировать следующую страницу
+scan-stop = Остановить
+scan-continue = Продолжить
+scan-try-again = Попробовать ещё раз
+scan-done = Готово
+scan-back-sides = Сканировать оборотные стороны
+scan-back-sides-hint = Оборотные стороны? Переверните стопку так, как она вышла.
+scan-backs-reversed = Обороты в обратном порядке
+scan-rescan-last = Пересканировать последнюю страницу
+scan-looking = Поиск сканеров…
+scan-connecting = Подключение…
+scan-warming-up = Прогрев…
+scan-paper-loaded = Бумага загружена
+scan-feeder-empty = Автоподатчик пуст
+scan-on-glass = Положите страницу на стекло
+scan-next-on-glass = Положите следующую страницу на стекло
+scan-scanning-page = Сканирование страницы { $page }
+scan-size = { $count ->
+    [one] { $count } страница · { $size }
+    [few] { $count } страницы · { $size }
+    [many] { $count } страниц · { $size }
+   *[other] { $count } страницы · { $size }
+}
+scan-none-found = Сканер не найден
+scan-help = Не удаётся найти сканер?
+scan-help-title = Не удаётся найти сканер?
+scan-help-on = Сканер включён и находится в этой сети? Если это USB-сканер, подключён ли он?
+scan-help-driver = Большинству сетевых сканеров драйвер не нужен. Документным сканерам (ScanSnap, fi, Canon DR) нужен драйвер производителя.
+scan-help-address = Или добавьте его по адресу, указанному на его панели или в списке устройств роутера.
+scan-help-looking = Поиск продолжается: появившийся сканер будет выбран автоматически.
+scan-address-title = Адрес сканера
+scan-address-hint = IP-адрес или URL, указанный на панели сканера или в роутере.
+scan-address-add = Добавить
+scan-address-failed = По этому адресу сканер не отвечает.
+scan-jam = Замятие бумаги. Устраните его, вложите оставшиеся листы и нажмите «Продолжить».
+scan-jam-after = Замятие бумаги после страницы { $page }. Устраните его, вложите оставшиеся листы и нажмите «Продолжить».
+scan-double-feed = После страницы { $page } могли захватиться сразу два листа.
+scan-cover-open = Крышка сканера открыта.
+scan-no-paper = Автоподатчик пуст.
+scan-in-use = Сканер используется другим сеансом ({ $owner }).
+scan-busy = Сканер занят.
+scan-offline = { $name } не отвечает.
+scan-failed = Сканирование остановлено: { $reason }
+scan-count = Лицевых сторон: { $fronts }, оборотных: { $backs } — проверьте порядок.
+scan-replaces = Следующее сканирование заменит страницу { $page }.
+scan-replaces-pages = Следующее сканирование заменит страницы { $first } и { $last }.
+scan-blanks = { $count ->
+    [one] Удалена { $count } пустая страница
+    [few] Удалено { $count } пустые страницы
+    [many] Удалено { $count } пустых страниц
+   *[other] Удалено { $count } пустой страницы
+}
+scan-restore = Восстановить
+scan-untitled = Скан { $date } { $time }
+scan-saving-waits = { $count ->
+    [one] Распознавание текста перед сохранением · осталась { $count } страница
+    [few] Распознавание текста перед сохранением · осталось { $count } страницы
+    [many] Распознавание текста перед сохранением · осталось { $count } страниц
+   *[other] Распознавание текста перед сохранением · осталось { $count } страницы
+}
+scan-colour = Цвет
+scan-colour-auto = Авто
+scan-colour-colour = Цветной
+scan-colour-grey = Оттенки серого
+scan-colour-bw = Ч/б
+scan-paper = Размер бумаги
+scan-paper-auto = Авто
+scan-paper-a4 = A4
+scan-paper-letter = Letter
+scan-paper-legal = Legal
+scan-resolution = Разрешение
+scan-dpi = { $dpi } dpi
+scan-straighten = Выравнивать и обрезать
+scan-upright = Исправлять ориентацию страниц
+scan-remove-blank = Удалять пустые страницы
+scan-recognize = Распознавать текст
+scan-keep-images = Сохранять исходные изображения сканера
+scan-remembered = Запоминается для { $name }
+pages-rescan = Пересканировать страницу
+pages-interleave = Чередовать
+pages-interleave-reversed = Чередовать (обороты в обратном порядке)
+pages-deinterleave = Отменить чередование
 sys-working = Выполняется
 sys-needs-attention = Требует внимания
 sys-unread = Не прочитано
@@ -1024,3 +1181,30 @@ mobile-corner-bottom-right = Нижний правый угол
 mobile-corner-bottom-left = Нижний левый угол
 mobile-making-searchable = Распознавание текста: страница { $page } из { $count }
 mobile-scan-write-failed = Не удалось сохранить. Проверьте свободное место на устройстве и повторите попытку.
+setup-title = Установка { $name }
+setup-tagline = Быстрая программа для чтения PDF
+setup-install = Установить
+setup-uninstall = Удалить
+setup-try-again = Попробовать ещё раз
+setup-close = Закрыть
+setup-closing = Закрытие { $name }…
+setup-retiring = Удаление предыдущей версии…
+setup-installing = Установка… { $percent }%
+setup-finishing = Подготовка { $name }…
+setup-removing = Удаление { $name }…
+setup-uninstall-note = Ваши настройки и документы сохранятся.
+setup-removed = Программа { $name } удалена. Ваши настройки сохранены.
+setup-still-running = Программа { $name } всё ещё открыта. Закройте её и попробуйте ещё раз.
+setup-empty = В этом установщике нет приложения. Скачайте его заново.
+setup-failed = Не удалось установить: { $reason }
+setup-remove-failed = Не удалось удалить: { $reason }
+default-app = Программа для PDF по умолчанию
+default-app-is = PDF-файлы открываются в { $name }.
+default-app-other = PDF-файлы открываются в другом приложении.
+default-app-set = Использовать по умолчанию
+default-app-choose = В разделе «Приложения по умолчанию» выберите { $name } для файлов .pdf.
+default-app-failed = Не удалось сделать { $name } программой для PDF по умолчанию: { $reason }
+default-app-toast = Открывать PDF в { $name }
+default-app-toast-about = Теперь PDF-файлы открываются в другом приложении.
+ocr-models = Распознавание текста
+ocr-models-about = Лучше распознаёт сканы. 31 МБ, загружается при первой необходимости.
