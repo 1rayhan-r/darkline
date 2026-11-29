@@ -70,8 +70,17 @@ final class Editing: @unchecked Sendable {
     private func begin() throws -> DocumentEdit {
         if let editor { return editor }
         let e = try DocumentEdit(document: document, password: password, journal: Self.journal(for: key), key: key)
-        if var p = password { p.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }; password = nil }
+        wipePassword()
         editor = e
         return e
     }
+
+    /// The password's bytes zeroed where they are, then let go of. In place: zeroing a copy (`var p = password`)
+    /// zeroes the copy, copy-on-write leaving the original (the security audit's M-3).
+    private func wipePassword() {
+        password?.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }
+        password = nil
+    }
+
+    deinit { wipePassword() }
 }
