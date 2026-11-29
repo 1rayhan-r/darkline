@@ -130,7 +130,8 @@ pub fn save_or_log(state_dir: &Path, s: &Session) {
     }
 }
 
-#[cfg(test)]
+// Its one test plants a Unix symlink.
+#[cfg(all(test, unix))]
 mod layout_tests {
     use super::*;
 

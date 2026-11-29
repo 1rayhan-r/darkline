@@ -117,15 +117,17 @@ fn a_symlink_at_the_caches_temporary_path_is_never_followed() {
     let _ = std::fs::remove_file(&victim);
 }
 
-/// H-5 (security audit): an encrypted document's text is never cached; the cache is this user's only; its temporary file is never written through a symlink.
-#[cfg(unix)]
+/// H-5 (security audit): an encrypted document's text is never cached; on Unix, the cache is this
+/// user's only and its temporary file is never written through a symlink.
 #[test]
 fn ocr_cache_is_private_and_never_holds_encrypted_text() {
-    let cases: &[(&str, fn())] = &[
-        ("an_encrypted_documents_text_is_never_cached", an_encrypted_documents_text_is_never_cached),
-        ("the_cache_is_this_users_only", the_cache_is_this_users_only),
+    #[allow(unused_mut)]
+    let mut cases: Vec<(&str, fn())> = vec![("an_encrypted_documents_text_is_never_cached", an_encrypted_documents_text_is_never_cached)];
+    #[cfg(unix)]
+    cases.extend([
+        ("the_cache_is_this_users_only", the_cache_is_this_users_only as fn()),
         ("a_symlink_at_the_caches_temporary_path_is_never_followed", a_symlink_at_the_caches_temporary_path_is_never_followed),
-    ];
+    ]);
     for (name, case) in cases {
         eprintln!("case: {name}");
         case();
