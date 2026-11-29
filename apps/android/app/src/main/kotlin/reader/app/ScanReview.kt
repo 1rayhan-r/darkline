@@ -82,11 +82,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -145,8 +145,8 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
     if (selected > pages.lastIndex) selected = pages.lastIndex.coerceAtLeast(0)
     if (pages.isEmpty()) return
     val r = Review(model, pages, selected, { selected = it }, primary, error, saving, onKeepScanning, onCrop, onRetake, onPrimary)
-    val conf = LocalConfiguration.current
-    if (conf.screenWidthDp >= 600 && conf.screenHeightDp >= 480) {
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.width.toDp() to it.height.toDp() } }
+    if (window.first >= 600.dp && window.second >= 480.dp) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             (LocalView.current.parent as? DialogWindowProvider)?.window?.setDimAmount(0.45f)
             Column(Modifier.widthIn(max = 880.dp).fillMaxWidth(0.92f).heightIn(max = 700.dp).fillMaxHeight(0.9f).clip(RoundedCornerShape(28.dp)).background(t.bgBase)) {

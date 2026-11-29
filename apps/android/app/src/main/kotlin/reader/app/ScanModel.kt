@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
@@ -74,7 +75,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
 
     fun setAuto(on: Boolean) {
         _auto.value = on
-        prefs.edit().putBoolean(AUTO, on).apply()
+        prefs.edit { putBoolean(AUTO, on) }
     }
 
     private val _making = MutableStateFlow<Set<ScanPage>>(emptySet())
