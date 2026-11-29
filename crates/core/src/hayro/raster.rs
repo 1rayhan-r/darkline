@@ -99,6 +99,7 @@ thread_local! {
 /// render call it when they go idle; a closed document is otherwise kept until the thread
 /// renders again.
 pub fn trim_thread_caches() {
+    super::render::trim_replayed_glyphs();
     let _ = CACHES.try_with(|c| {
         if let Ok(mut slots) = c.try_borrow_mut() {
             slots.retain(|s| s.alive.strong_count() > 0);
@@ -163,6 +164,8 @@ enum Source {
     Exact(Arc<DisplayList>),
     /// A list at another scale (`f32`), while the exact one records.
     Nearest(Arc<DisplayList>, f32),
+    /// A list recorded at a smaller scale (`f32`) that draws this one exactly (`DisplayList::serves`).
+    Scaled(Arc<DisplayList>, f32),
     /// No list (the page can't be recorded): draw directly. `heavy`: it was too big to record.
     None { heavy: bool },
 }
@@ -240,11 +243,39 @@ pub(crate) fn page_list(b: &HayroBackend, page: usize, scale: f32, opts: crate::
     }
 }
 
+/// The list recorded at the largest scale below `scale` that draws the page at `scale` exactly
+/// (`DisplayList::serves`), marked used.
+fn serving(l: &mut Lists, key: ListKey, scale: f32) -> Option<(f32, Arc<DisplayList>)> {
+    let (k, from, list) = l
+        .map
+        .iter()
+        .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && !k.vector)
+        .filter_map(|(k, e)| Some((*k, f32::from_bits(k.scale), e.cell.get()?.clone()?)))
+        .filter(|(_, from, list)| list.serves(*from, scale))
+        .max_by(|a, b| a.1.total_cmp(&b.1))?;
+    l.tick += 1;
+    let tick = l.tick;
+    if let Some(e) = l.map.get_mut(&k) {
+        e.tick = tick;
+    }
+    Some((from, list))
+}
+
 fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings, vector: bool) -> Source {
     let _tag = crate::memtag::scope(crate::memtag::Tag::Record);
     let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, vector };
     let cell = {
         let mut l = lists().lock().unwrap();
+        // Zoomed in on a page whose list doesn't depend on its scale: that list, no new one.
+        if !vector
+            && !l.map.get(&key).is_some_and(|e| e.cell.get().is_some())
+            && let Some((from, list)) = serving(&mut l, key, req.scale)
+        {
+            if l.map.get(&key).is_some_and(|e| Arc::strong_count(&e.cell) == 1) {
+                l.map.remove(&key);
+            }
+            return Source::Scaled(list, from);
+        }
         l.tick += 1;
         let tick = l.tick;
         let e = l.map.entry(key).or_insert_with(|| ListEntry { cell: Arc::new(OnceLock::new()), tick, bytes: 0, heavy: false });
@@ -428,15 +459,22 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     let page_to_pixel = Transform::scale(req.scale).then(&Transform::translate(-(region.x as f32), -(region.y as f32)));
     let mut heavy_tile = false;
 
-    // A tile: replay the page's display list, built once per page and scale (or, while that
-    // records, the nearest scale's list as a sharp placeholder).
-    if !whole && req.display_list {
-        let (list, ratio) = match display_list(b, req, &settings) {
-            Source::Exact(l) => (Some(l), None),
-            Source::Nearest(l, s) => (Some(l), Some(req.scale as f64 / s as f64)),
+    // A tile: replay the page's display list, built once per page and scale (or from a smaller
+    // scale's that draws this one exactly; or, while one records, the nearest scale's as a sharp
+    // placeholder). A whole page uses a list only if one is there already.
+    let reuse = whole && req.display_list && {
+        let mut l = lists().lock().unwrap();
+        let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, vector: false };
+        l.map.get(&key).is_some_and(|e| e.cell.get().is_some_and(Option::is_some)) || serving(&mut l, key, req.scale).is_some()
+    };
+    if (!whole || reuse) && req.display_list {
+        let (list, ratio, provisional) = match display_list(b, req, &settings) {
+            Source::Exact(l) => (Some(l), None, false),
+            Source::Scaled(l, s) => (Some(l), Some(req.scale as f64 / s as f64), false),
+            Source::Nearest(l, s) => (Some(l), Some(req.scale as f64 / s as f64), true),
             Source::None { heavy } => {
                 heavy_tile = heavy;
-                (None, None)
+                (None, None, false)
             }
         };
         if let Some(list) = list {
@@ -447,7 +485,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
             let tile = Rect::new(region.x as f64, region.y as f64, (region.x + region.w) as f64, (region.y + region.h) as f64);
             list.replay_scaled(&mut ctx as &mut dyn Canvas, tile, ratio.unwrap_or(1.0));
             let data = finish(ctx, w, h, req.background);
-            return Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: false, provisional: ratio.is_some() });
+            return Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: false, provisional });
         }
     }
 

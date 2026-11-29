@@ -47,7 +47,7 @@ mod paint;
 mod path;
 mod tiling;
 
-type OutlineCache = FxHashMap<(u128, u32), Option<Rc<BezPath>>>;
+type OutlineCache = FxHashMap<(u128, u32), Option<std::sync::Arc<BezPath>>>;
 
 pub(crate) struct GlobalState {
     level: Level,
@@ -114,6 +114,11 @@ impl Guard {
     pub(crate) fn used(&self) -> (u64, u64) {
         (self.used.get(), self.calls.get())
     }
+}
+
+/// Drop the glyphs placed for lists replayed at other scales (an idle thread's).
+pub(crate) fn trim_replayed_glyphs() {
+    glyph_cache::trim_replayed();
 }
 
 /// The unwind payload that ends an interpretation early.

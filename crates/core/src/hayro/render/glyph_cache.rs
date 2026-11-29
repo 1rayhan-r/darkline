@@ -1,7 +1,9 @@
 use super::Renderer;
+use super::canvas::Canvas;
 use ab_glyph_rasterizer::{Rasterizer, point};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape};
 use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use std::sync::Arc;
 use vello_cpu::color::palette::css::BLACK;
 use vello_cpu::color::{AlphaColor, Srgb};
@@ -27,6 +29,36 @@ pub(crate) struct CachedGlyph {
     y: i32,
 }
 
+impl CachedGlyph {
+    /// The bitmap as a paint.
+    pub(crate) fn image(&self) -> Image {
+        Image {
+            image: ImageSource::Pixmap(self.pixmap.clone()),
+            sampler: ImageSampler {
+                x_extend: peniko::Extend::Pad,
+                y_extend: peniko::Extend::Pad,
+                quality: ImageQuality::Low,
+                alpha: 1.0,
+            },
+        }
+    }
+
+    pub(crate) fn pixmap(&self) -> &Arc<Pixmap> {
+        &self.pixmap
+    }
+
+    pub(crate) fn bytes(&self) -> usize {
+        usize::from(self.pixmap.width()) * usize::from(self.pixmap.height()) * 4
+    }
+
+    /// Where the bitmap goes for a glyph placed at `(x, y)`.
+    pub(crate) fn rect(&self, x: i32, y: i32) -> Rect {
+        // Added as f64: a glyph far off the page (its position saturated to i32) overflowed i32.
+        let (x0, y0) = (f64::from(x) + f64::from(self.x), f64::from(y) + f64::from(self.y));
+        Rect::new(x0, y0, x0 + f64::from(self.pixmap.width()), y0 + f64::from(self.pixmap.height()))
+    }
+}
+
 impl Renderer<'_> {
     pub(crate) fn fill_cached_glyph(
         &mut self,
@@ -36,71 +68,119 @@ impl Renderer<'_> {
         transform: Affine,
         color: AlphaColor<Srgb>,
     ) -> bool {
-        let [a, b, c, d, e, f] = transform.as_coeffs();
-        let steps = (e * SUBPIXEL_STEPS).round() as i64;
-        let x = steps.div_euclid(SUBPIXEL_STEPS as i64) as i32;
-        let subpixel = steps.rem_euclid(SUBPIXEL_STEPS as i64) as u8;
-        let y = f.round() as i32;
-        let key = GlyphKey {
-            glyph,
-            hinted,
-            linear: [a.to_bits(), b.to_bits(), c.to_bits(), d.to_bits()],
-            subpixel,
-        };
-
-        let cached = self.global.glyph_cache.borrow().get(&key).cloned();
-        let cached = match cached {
-            Some(cached) => cached,
-            None => {
-                let offset = f64::from(subpixel) / SUBPIXEL_STEPS;
-                let Some(rasterized) = rasterize(outline, Affine::new([a, b, c, d, offset, 0.0]))
-                else {
-                    return false;
-                };
-                let rasterized = rasterized.map(Arc::new);
-                self.global
-                    .glyph_cache
-                    .borrow_mut()
-                    .insert(key, rasterized.clone());
-                rasterized
+        let placed = place(&mut self.global.glyph_cache.borrow_mut(), glyph, hinted, outline, transform);
+        match placed {
+            None => false,
+            Some(None) => true,
+            Some(Some((cached, x, y))) => {
+                draw_placed(self.ctx, &cached, x, y, color, Affine::IDENTITY);
+                true
             }
-        };
-
-        let Some(cached) = cached else {
-            return true;
-        };
-
-        let (width, height) = (cached.pixmap.width(), cached.pixmap.height());
-        // Added as f64: a glyph far off the page (its position saturated to i32) overflowed i32.
-        self.ctx.set_transform(Affine::translate((
-            f64::from(x) + f64::from(cached.x),
-            f64::from(y) + f64::from(cached.y),
-        )));
-        self.ctx.set_paint_transform(Affine::IDENTITY);
-        self.ctx.set_paint(Image {
-            image: ImageSource::Pixmap(cached.pixmap.clone()),
-            sampler: ImageSampler {
-                x_extend: peniko::Extend::Pad,
-                y_extend: peniko::Extend::Pad,
-                quality: ImageQuality::Low,
-                alpha: 1.0,
-            },
-        });
-        let tint = color != BLACK;
-        if tint {
-            self.ctx.set_tint(Some(Tint {
-                color,
-                mode: TintMode::AlphaMask,
-            }));
         }
-        self.ctx
-            .fill_rect(&Rect::new(0.0, 0.0, f64::from(width), f64::from(height)));
-        if tint {
-            self.ctx.set_tint(None);
-        }
-
-        true
     }
+}
+
+/// A glyph's cached bitmap for `transform` (made on first use) and the pixel it's placed at:
+/// `None` when it's too big to cache (it's filled as a path), `Some(None)` when it covers nothing.
+pub(crate) fn place(
+    cache: &mut GlyphCache,
+    glyph: u128,
+    hinted: bool,
+    outline: &BezPath,
+    transform: Affine,
+) -> Option<Option<(Arc<CachedGlyph>, i32, i32)>> {
+    let [a, b, c, d, e, f] = transform.as_coeffs();
+    let steps = (e * SUBPIXEL_STEPS).round() as i64;
+    let x = steps.div_euclid(SUBPIXEL_STEPS as i64) as i32;
+    let subpixel = steps.rem_euclid(SUBPIXEL_STEPS as i64) as u8;
+    let y = f.round() as i32;
+    let key = GlyphKey {
+        glyph,
+        hinted,
+        linear: [a.to_bits(), b.to_bits(), c.to_bits(), d.to_bits()],
+        subpixel,
+    };
+
+    let cached = match cache.get(&key) {
+        Some(cached) => cached.clone(),
+        None => {
+            let offset = f64::from(subpixel) / SUBPIXEL_STEPS;
+            let rasterized = rasterize(outline, Affine::new([a, b, c, d, offset, 0.0]))?.map(Arc::new);
+            cache.insert(key, rasterized.clone());
+            rasterized
+        }
+    };
+    Some(cached.map(|g| (g, x, y)))
+}
+
+/// A placed glyph's bitmap drawn in `color`, after `base` (a tile's offset).
+pub(crate) fn draw_placed(ctx: &mut dyn Canvas, cached: &CachedGlyph, x: i32, y: i32, color: AlphaColor<Srgb>, base: Affine) {
+    let r = cached.rect(x, y);
+    ctx.set_transform(base * Affine::translate((r.x0, r.y0)));
+    ctx.set_paint_transform(Affine::IDENTITY);
+    ctx.set_paint(cached.image());
+    let tint = color != BLACK;
+    if tint {
+        ctx.set_tint(Some(Tint {
+            color,
+            mode: TintMode::AlphaMask,
+        }));
+    }
+    ctx.fill_rect(&Rect::new(0.0, 0.0, f64::from(cached.pixmap.width()), f64::from(cached.pixmap.height())));
+    if tint {
+        ctx.set_tint(None);
+    }
+}
+
+/// A glyph's outline filled in `color` under `transform`.
+pub(crate) fn fill_glyph_path(ctx: &mut dyn Canvas, outline: &BezPath, transform: Affine, color: AlphaColor<Srgb>) {
+    ctx.set_paint(color);
+    ctx.set_transform(transform);
+    ctx.fill_path(outline);
+}
+
+/// Bytes of bitmaps a thread keeps for glyphs of lists replayed at other scales than they were
+/// recorded at: every zoom step makes new sizes, so they're dropped past this, not kept for good.
+const REPLAYED_BYTES: usize = 16 << 20;
+
+#[derive(Default)]
+struct Replayed {
+    glyphs: GlyphCache,
+    bytes: usize,
+}
+
+thread_local! {
+    static REPLAYED: RefCell<Replayed> = RefCell::default();
+}
+
+/// A list's glyph drawn at another scale than it was recorded at: from its unhinted `outline`
+/// under `transform`, after `base` (a tile's offset).
+pub(crate) fn draw_rescaled(ctx: &mut dyn Canvas, glyph: u128, outline: &BezPath, transform: Affine, color: AlphaColor<Srgb>, base: Affine) {
+    REPLAYED.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.bytes > REPLAYED_BYTES {
+            *r = Replayed::default();
+        }
+        let n = r.glyphs.len();
+        let placed = place(&mut r.glyphs, glyph, false, outline, transform);
+        if r.glyphs.len() > n {
+            r.bytes += placed.as_ref().and_then(Option::as_ref).map_or(0, |(g, ..)| g.bytes()) + 64;
+        }
+        match placed {
+            Some(Some((g, x, y))) => draw_placed(ctx, &g, x, y, color, base),
+            Some(None) => {}
+            None => fill_glyph_path(ctx, outline, base * transform, color),
+        }
+    });
+}
+
+/// Drop the glyphs placed for lists replayed at other scales (an idle thread's).
+pub(crate) fn trim_replayed() {
+    let _ = REPLAYED.try_with(|r| {
+        if let Ok(mut r) = r.try_borrow_mut() {
+            *r = Replayed::default();
+        }
+    });
 }
 
 fn rasterize(outline: &BezPath, transform: Affine) -> Option<Option<CachedGlyph>> {

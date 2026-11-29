@@ -446,6 +446,10 @@ impl Renderer<'_> {
         let (x, y) = x_y_advances(&transform);
         let target_width = (x.length() * image.width() as f64).ceil() as u32;
         let target_height = (y.length() * image.height() as f64).ceil() as u32;
+        // Decoded or resized for this scale's pixels: a list keeps its scale.
+        if self.ctx.recording() && (image.width() > target_width || image.height() > target_height) {
+            self.ctx.scale_bound();
+        }
 
         match image {
             hayro_interpret::Image::Stencil(s) => {

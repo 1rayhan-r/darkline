@@ -1,13 +1,14 @@
+use super::record::{GlyphAt, GlyphOp};
 use super::{Renderer, convert_fill_rule};
 use hayro_interpret::font::{Glyph, GlyphRun, OutlineGlyph};
 use hayro_interpret::hayro_cmap::WritingMode;
 use hayro_interpret::{DrawMode, DrawProps, FillRule, Paint, StrokeProps};
 use kurbo::{Affine, BezPath, Rect, Shape};
-use std::rc::Rc;
+use std::sync::Arc;
 use vello_cpu::color::AlphaColor;
 
 const MIN_HINTING_PPEM: f64 = 4.0;
-const MAX_HINTING_PPEM: f64 = 128.0;
+pub(crate) const MAX_HINTING_PPEM: f64 = 32.0;
 
 impl Renderer<'_> {
     fn fill_glyph<'a>(
@@ -22,6 +23,10 @@ impl Renderer<'_> {
                 let id = glyph.identifier().cache_key();
                 let (outline, transform, _) =
                     self.fill_outline(glyph, id, props.transform * transform, hint);
+                // A glyph that can be hinted, drawn as a path: a list keeps its scale.
+                if hint && self.ctx.recording() {
+                    self.ctx.scale_bound();
+                }
                 let props = DrawProps { transform, ..props };
 
                 self.fill_path(outline.as_ref(), props, FillRule::NonZero);
@@ -69,7 +74,7 @@ impl Renderer<'_> {
         id: u128,
         transform: Affine,
         hint: bool,
-    ) -> (Rc<BezPath>, Affine, bool) {
+    ) -> (Arc<BezPath>, Affine, bool) {
         let [a, b, c, d, e, f] = transform.as_coeffs();
         let ppem = d.abs() * 1000.0;
 
@@ -89,13 +94,13 @@ impl Renderer<'_> {
         glyph: &OutlineGlyph,
         id: u128,
         ppem: f32,
-    ) -> Option<Rc<BezPath>> {
+    ) -> Option<Arc<BezPath>> {
         self.cached_path(id, ppem, || {
             glyph.hinted_outline(ppem, &self.global.hinting_cache)
         })
     }
 
-    fn cached_outline(&self, glyph: &OutlineGlyph, id: u128) -> Rc<BezPath> {
+    fn cached_outline(&self, glyph: &OutlineGlyph, id: u128) -> Arc<BezPath> {
         self.cached_path(id, 0.0, || Some(glyph.outline()))
             .unwrap_or_default()
     }
@@ -106,14 +111,14 @@ impl Renderer<'_> {
         id: u128,
         ppem: f32,
         path: impl FnOnce() -> Option<BezPath>,
-    ) -> Option<Rc<BezPath>> {
+    ) -> Option<Arc<BezPath>> {
         let key = (id, ppem.to_bits());
 
         if let Some(path) = self.global.outline_cache.borrow().get(&key) {
             return path.clone();
         }
 
-        let path = path().map(Rc::new);
+        let path = path().map(Arc::new);
         self.global
             .outline_cache
             .borrow_mut()
@@ -222,9 +227,28 @@ impl Renderer<'_> {
                     };
 
                     let id = outline.identifier().cache_key();
-                    let (path, transform, hinted) =
-                        self.fill_outline(outline, id, props.transform * glyph.transform(), hint);
+                    let full = props.transform * glyph.transform();
+                    let (path, transform, hinted) = self.fill_outline(outline, id, full, hint);
 
+                    if use_cache && self.ctx.recording() {
+                        // Kept with its unhinted outline too, to be drawn at larger scales
+                        // (`DisplayList::serves`).
+                        let placed = super::glyph_cache::place(&mut self.global.glyph_cache.borrow_mut(), id, hinted, &path, transform);
+                        let at = match placed {
+                            Some(Some((g, x, y))) => GlyphAt::Bitmap(g, x, y),
+                            Some(None) => continue,
+                            None => GlyphAt::Path(path.clone(), transform),
+                        };
+                        let [_, b, _, d, ..] = full.as_coeffs();
+                        let ppem = (hint && b == 0.0).then_some(d.abs() * 1000.0);
+                        let outline = if hinted { self.cached_outline(outline, id) } else { path };
+                        self.ctx.record_glyph(GlyphOp { at, id, outline, transform: full, color }, ppem);
+                        continue;
+                    }
+                    // A glyph that can be hinted, drawn as a path: a list keeps its scale.
+                    if hint && self.ctx.recording() {
+                        self.ctx.scale_bound();
+                    }
                     if !use_cache || !self.fill_cached_glyph(id, hinted, &path, transform, color) {
                         self.ctx.set_paint(color);
                         self.ctx.set_transform(transform);
@@ -234,6 +258,10 @@ impl Renderer<'_> {
                 self.finish_run(clip_path);
             }
             Paint::Pattern(_) => {
+                // Glyphs that can be hinted, drawn as paths: a list keeps its scale.
+                if self.hint(glyph_run) && self.ctx.recording() {
+                    self.ctx.scale_bound();
+                }
                 let outlines = self.transformed_fill_outlines(glyph_run, props.transform);
                 let clip_path = self.begin_fill_run(props, Self::outline_bbox(&outlines));
                 for outline in &outlines {
