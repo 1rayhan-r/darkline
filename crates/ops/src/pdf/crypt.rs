@@ -51,10 +51,11 @@ const PAD: [u8; 32] = [
 /// How a save keeps `src` encrypted as it was (none when it isn't): AES-256 with the same user
 /// password (the one it was opened with, or none when it opens without one) and the same
 /// permissions; the owner password when it was opened with that, else a random one nobody knows,
-/// so the restrictions can't be lifted either.
-pub fn kept(src: &super::Source) -> Option<EncryptOptions> {
+/// so the restrictions can't be lifted either. Patched: an error when there are no random numbers
+/// for that one, which fails the save; it was none, and the document was saved decrypted.
+pub fn kept(src: &super::Source) -> Result<Option<EncryptOptions>> {
     if !src.trailer.encrypted {
-        return None;
+        return Ok(None);
     }
     let pw = src.password().unwrap_or("").to_string();
     let open = src.opens_without_password();
@@ -63,13 +64,13 @@ pub fn kept(src: &super::Source) -> Option<EncryptOptions> {
         pw
     } else {
         let mut b = [0u8; 16];
-        random(&mut b).ok()?;
+        random(&mut b)?;
         b.iter().map(|x| format!("{x:02x}")).collect()
     };
     // Unknown permissions: as the app's own encryption does, everything allowed.
     let p = src.trailer.permissions.unwrap_or(-1) as u32;
     let on = |bit: u32| p & (1 << bit) != 0;
-    Some(EncryptOptions {
+    Ok(Some(EncryptOptions {
         user_password: user,
         owner_password: owner,
         method: Method::Aes256,
@@ -82,7 +83,7 @@ pub fn kept(src: &super::Source) -> Option<EncryptOptions> {
         assemble: on(10),
         print_high_quality: on(11),
         encrypt_metadata: true,
-    })
+    }))
 }
 
 pub fn random(buf: &mut [u8]) -> Result<()> {
@@ -424,12 +425,43 @@ pub(crate) mod tests {
         assert!(r.is_err(), "saved encrypted without random numbers");
     }
 
-    /// M-4 (security audit): nothing is encrypted with a zero IV, and an encrypted save fails, when there are no random numbers.
+    /// L-2 (security review): an encrypted document that opens without a password, saved as it
+    /// was (`kept`, as the app, the CLI's redaction and the mobile library do), needs a random owner
+    /// password; when the system's generator failed for it, `kept` was `None`, and the save wrote
+    /// the document decrypted. (Failing for the whole save too, the save failed at its own.)
+    fn a_kept_encryption_fails_the_save_rather_than_dropping_it() {
+        let objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R >>"];
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let x = pdf.len();
+        pdf.extend_from_slice(b"xref\n0 4\n0000000000 65535 f\r\n");
+        for o in offs {
+            pdf.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        pdf.extend_from_slice(format!("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        let open = |b: Vec<u8>| crate::edit::open(std::sync::Arc::new(crate::util::Bytes::Owned(b)), None, None).unwrap();
+        let mut owner_only = options(Method::Aes256);
+        owner_only.user_password = String::new();
+        let o = crate::pdf::SaveOptions { mode: crate::pdf::SaveMode::Rewrite, encrypt: Some(owner_only), ..Default::default() };
+        let doc = open(open(pdf).to_bytes(&o).unwrap());
+        FAIL_RANDOM.with(|f| f.set(true));
+        let keep = kept(doc.source(0));
+        FAIL_RANDOM.with(|f| f.set(false));
+        let saved = keep.and_then(|keep| doc.to_bytes(&crate::pdf::SaveOptions { encrypt: keep, ..Default::default() }));
+        assert!(saved.map_or(true, |b| b.windows(8).any(|w| w == b"/Encrypt")), "saved without its encryption");
+    }
+
+    /// M-4 (security audit), L-2 (security review): nothing is encrypted with a zero IV, an encrypted save fails, and one keeping its encryption fails rather than dropping it, when there are no random numbers.
     #[test]
     fn no_zero_iv_or_id_when_random_fails() {
         let cases: &[(&str, fn())] = &[
             ("no_zero_iv_when_random_fails", no_zero_iv_when_random_fails),
             ("an_encrypted_save_fails_when_random_fails", an_encrypted_save_fails_when_random_fails),
+            ("a_kept_encryption_fails_the_save_rather_than_dropping_it", a_kept_encryption_fails_the_save_rather_than_dropping_it),
         ];
         for (name, case) in cases {
             eprintln!("case: {name}");

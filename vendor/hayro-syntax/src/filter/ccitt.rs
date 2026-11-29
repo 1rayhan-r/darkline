@@ -265,7 +265,14 @@ fn reduced(
     loop {
         let width = columns.div_ceil(f);
         let stride = if indexed { width.div_ceil(8) } else { width };
-        let max_rows = max / stride.max(1);
+        // Patched: the band's sums, a `u64` an output column, count against the limit with the
+        // output (one row of 2 billion columns was 1 GB of output and 8 GB of sums).
+        let sums = if indexed { 0 } else { width.checked_mul(8)? };
+        if sums >= max {
+            f = f.checked_mul(2)?;
+            continue;
+        }
+        let max_rows = (max - sums) / stride.max(1);
         if rows > 0 {
             if (rows as usize).div_ceil(f) > max_rows {
                 f = f.checked_mul(2)?;

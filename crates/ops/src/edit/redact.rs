@@ -133,16 +133,19 @@ pub(crate) fn font_info(d: &EditDoc, font: &Dict) -> FontInfo {
                 let Some(c) = w[i].as_f64() else { break };
                 match w.get(i + 1) {
                     Some(Obj::Array(ws)) => {
+                        // Codes past u32::MAX have no width (they wrapped to 0 on: the text's codes
+                        // took widths the viewer doesn't give them, and it moved out from under an
+                        // area, staying in the file).
                         for (k, x) in ws.iter().enumerate() {
-                            if let Some(x) = d.resolve(x).as_f64() {
-                                f.widths.insert(c as u32 + k as u32, x);
+                            if let (Some(x), Some(code)) = (d.resolve(x).as_f64(), (c as u32).checked_add(k as u32)) {
+                                f.widths.insert(code, x);
                             }
                         }
                         i += 2;
                     }
                     Some(e) => {
                         let (Some(e), Some(x)) = (e.as_f64(), w.get(i + 2).and_then(|x| x.as_f64())) else { break };
-                        for code in c as u32..=(e as u32).min(c as u32 + 65535) {
+                        for code in c as u32..=(e as u32).min((c as u32).saturating_add(65535)) {
                             f.widths.insert(code, x);
                         }
                         i += 3;
@@ -165,8 +168,8 @@ pub(crate) fn font_info(d: &EditDoc, font: &Dict) -> FontInfo {
     match d.dget(font, b"Widths") {
         Some(Obj::Array(ws)) => {
             for (k, x) in ws.iter().enumerate() {
-                if let Some(x) = d.resolve(x).as_f64() {
-                    f.widths.insert(first + k as u32, x);
+                if let (Some(x), Some(code)) = (d.resolve(x).as_f64(), first.checked_add(k as u32)) {
+                    f.widths.insert(code, x);
                 }
             }
         }
@@ -211,7 +214,7 @@ fn type3_of(d: &EditDoc, font: &Dict) -> Option<Type3> {
                     if let Some(Obj::Ref(r)) = names.get(&n) {
                         procs.insert(code, *r);
                     }
-                    code += 1;
+                    code = code.saturating_add(1);
                 }
                 _ => {}
             }

@@ -649,7 +649,7 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
     // A random name beside the target (the save renames over it): nothing can be planted there ahead.
     let tmp = reader_ops::pdf::durable::temp_beside(path, "redacted");
     let mut o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
-    document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
+    document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o).map_err(|e| t::cant_save(path.display(), e))?;
     let res = (|| {
         let report = doc.save(&tmp, false, &o).map_err(|e| t::cant_save(path.display(), e))?;
         if report.mode != "rewrite" {
@@ -683,7 +683,7 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool, repaired: bool) -> Result<r
     }
     let mode = if repaired { reader_ops::edit::SaveMode::Rewrite } else { Default::default() };
     let mut o = SaveOptions { new_file: !in_place, mode, ..Default::default() };
-    document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o);
+    document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o).map_err(|e| t::cant_save(path.display(), e))?;
     // `EditDoc::save` reads the new file back (it parses, with every page) before it replaces
     // the old one, so a bad write never reaches the file.
     doc.save(path, in_place, &o).map_err(|e| t::cant_save(path.display(), e))

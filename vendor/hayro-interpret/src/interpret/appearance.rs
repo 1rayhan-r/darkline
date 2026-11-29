@@ -199,6 +199,10 @@ fn text_marks(d: &Dict<'_>, kind: &[u8], s: &mut String) {
     if !color(d, b"C", kind == b"Highlight", s) {
         if kind == b"Highlight" { s.push_str("1 1 0 rg\n") } else { s.push_str("0 G\n") }
     }
+    // Patched: a squiggly underline's zigzags share 100000 points (2 MB of content; a page of
+    // squiggled lines takes a fifth of that), then the rest are straight: they were up to 2001
+    // points a quadrilateral, written out before any is drawn (20000 of them were 1.2 GB).
+    let mut points = 100_000_usize;
     for p in q.chunks_exact(8) {
         // Upper left, upper right, lower left, lower right, as written in practice.
         let (ul, ur, ll, lr) = ((p[0], p[1]), (p[2], p[3]), (p[4], p[5]), (p[6], p[7]));
@@ -212,7 +216,8 @@ fn text_marks(d: &Dict<'_>, kind: &[u8], s: &mut String) {
                 let _ = writeln!(s, "{} w", (h / 18.0).max(0.5));
                 let (a, b) = (lerp(ll, ul, 0.05), lerp(lr, ur, 0.05));
                 let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-                let n = ((len / (h / 4.0).max(1.0)) as usize).clamp(1, 2000);
+                let n = ((len / (h / 4.0).max(1.0)) as usize).clamp(1, 2000).min(points.max(1));
+                points = points.saturating_sub(n);
                 let up = lerp((0.0, 0.0), (ul.0 - ll.0, ul.1 - ll.1), 0.12);
                 for i in 0..=n {
                     let p = lerp(a, b, i as f32 / n as f32);
@@ -344,9 +349,22 @@ struct Measure<'a> {
 
 impl Measure<'_> {
     fn width(&self, codes: &[u8]) -> f32 {
+        self.scaled(self.advances(0.0, codes))
+    }
+
+    /// `codes`' advances added to `sum` one by one, as `width` adds them: a line measured a word
+    /// at a time comes to what measuring it whole does.
+    fn advances(&self, sum: f32, codes: &[u8]) -> f32 {
         match &self.font {
-            Some(f) => codes.iter().map(|&c| f.code_advance(u32::from(c)).x as f32).sum::<f32>() * self.size / 1000.0,
-            None => codes.len() as f32 * self.size * 0.5,
+            Some(f) => codes.iter().fold(sum, |s, &c| s + f.code_advance(u32::from(c)).x as f32),
+            None => sum + codes.len() as f32,
+        }
+    }
+
+    fn scaled(&self, advances: f32) -> f32 {
+        match &self.font {
+            Some(_) => advances * self.size / 1000.0,
+            None => advances * self.size * 0.5,
         }
     }
 }
@@ -368,16 +386,29 @@ fn da_font<'a>(da: &Da, dr: Option<Dict<'a>>, context: &mut Context<'a>) -> (Opt
 }
 
 /// Lines of `text` broken to fit `width` at word boundaries (and at its own line breaks).
+// Patched: the line's measure is kept as it grows, a word's advances added to it, and the line
+// grows in place: it was copied and measured again with each word, quadratic in a line's length,
+// before any of it was drawn (one line of 40000 words: still going after 10 s; now 22 ms).
 fn wrap(text: &str, width: f32, m: &Measure<'_>) -> Vec<String> {
     let mut lines = Vec::new();
     for para in text.split(['\r', '\n']) {
         let mut line = String::new();
+        let mut advances = 0.0;
         for word in para.split(' ') {
-            let candidate = if line.is_empty() { String::from(word) } else { format!("{line} {word}") };
-            if !line.is_empty() && m.width(&codes(&candidate)) > width {
+            let word_codes = codes(word);
+            if line.is_empty() {
+                line.push_str(word);
+                advances = m.advances(0.0, &word_codes);
+                continue;
+            }
+            let with = m.advances(m.advances(advances, b" "), &word_codes);
+            if m.scaled(with) > width {
                 lines.push(core::mem::replace(&mut line, String::from(word)));
+                advances = m.advances(0.0, &word_codes);
             } else {
-                line = candidate;
+                line.push(' ');
+                line.push_str(word);
+                advances = with;
             }
         }
         lines.push(line);

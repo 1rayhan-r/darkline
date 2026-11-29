@@ -21,6 +21,7 @@ unsafe impl GlobalAlloc for Capped {
         if layout.size() > REFUSED {
             return std::ptr::null_mut();
         }
+        track(layout.size() as isize);
         unsafe { System.alloc(layout) }
     }
 
@@ -28,10 +29,12 @@ unsafe impl GlobalAlloc for Capped {
         if layout.size() > REFUSED {
             return std::ptr::null_mut();
         }
+        track(layout.size() as isize);
         unsafe { System.alloc_zeroed(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        track(-(layout.size() as isize));
         unsafe { System.dealloc(ptr, layout) }
     }
 
@@ -39,8 +42,28 @@ unsafe impl GlobalAlloc for Capped {
         if new_size > REFUSED {
             return std::ptr::null_mut();
         }
+        track(new_size as isize - layout.size() as isize);
         unsafe { System.realloc(ptr, layout, new_size) }
     }
+}
+
+thread_local! {
+    /// This thread's bytes allocated since `peak` began, and the most at once.
+    static LIVE: std::cell::Cell<(isize, isize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+fn track(delta: isize) {
+    let _ = LIVE.try_with(|l| {
+        let (live, most) = l.get();
+        l.set((live + delta, most.max(live + delta)));
+    });
+}
+
+/// Runs `f`: the most this thread had allocated at once while it ran, in bytes.
+fn peak(f: impl FnOnce()) -> usize {
+    LIVE.with(|l| l.set((0, 0)));
+    f();
+    LIVE.with(|l| l.get().1.max(0) as usize)
 }
 
 #[global_allocator]
@@ -216,6 +239,76 @@ fn fuzz_14_jbig2_patterns_wider_than_128() {
         let fnv = px.clone().fold(0xcbf2_9ce4_8422_2325_u64, |a, b| (a ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
         assert_eq!((px.filter(|&b| b).count(), fnv), (black, hash), "{width} wide: the page's black pixels and hash");
     }
+}
+
+/// `data` decoded as an image stream with `dict`'s entries (`/Length` added), `width` x `height`
+/// as its dictionary would say, with `components` (none for the decoder's own).
+fn decode_image(dict: &str, data: &[u8], width: u32, height: u32, components: Option<u8>) -> Option<Vec<u8>> {
+    hayro_interpret::hayro_syntax::set_max_decoded_len(LIMIT);
+    let file = with_xref(vec![b"<</Type /Catalog /Pages 2 0 R>>".to_vec(), b"<</Type /Pages /Kids [] /Count 0>>".to_vec(), stream(dict, data)]);
+    let pdf = Pdf::new(std::sync::Arc::new(file)).unwrap();
+    let params = ImageDecodeParams { width, height, num_components: components, ..Default::default() };
+    Some(pdf.xref().get::<Stream<'_>>(ObjectIdentifier::new(3, 0))?.decoded_image(&params).ok()?.data.into_owned())
+}
+
+// H-5 (security review): a fax image decoded smaller kept a `u64` a column of its output for
+// the band's black pixels, while only its output was held to the limit: one row of 2 billion
+// columns was 1 GB of output and 8 GB of sums. Its decode is held to three times the limit, all
+// it allocates at once.
+fn a_reduced_fax_images_sums_are_within_the_limit() {
+    let dict = "/Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 33554432 /Rows 1>>";
+    let most = peak(|| drop(decode_image(dict, &[0; 16], 1 << 25, 1, None)));
+    assert!(most <= 3 * LIMIT, "{} MiB at once", most >> 20);
+}
+
+// H-5: a progressive JPEG keeps two bytes a sample of each of its components until its last scan,
+// so one with more components than it's drawn with (4, its color space 2) kept four times its
+// output: 3.7 GB under the 1 GiB limit at 22000 x 22000, as its own size was all that was checked.
+fn a_progressive_jpegs_coefficients_are_within_the_limit() {
+    let (w, h) = (2600u16, 2600u16);
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0];
+    jpeg.extend([1; 64]);
+    jpeg.extend([&[0xFF, 0xC2, 0, 20, 8][..], &h.to_be_bytes(), &w.to_be_bytes(), &[4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0]].concat());
+    for class in [0x00, 0x10] {
+        jpeg.extend([0xFF, 0xC4, 0, 20, class, 1]);
+        jpeg.extend([0; 16]);
+    }
+    jpeg.extend([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0, 0]);
+    jpeg.extend([0; 64]);
+    jpeg.extend([0xFF, 0xD9]);
+    let most = peak(|| drop(decode_image("/Filter /DCTDecode", &jpeg, w.into(), h.into(), Some(2))));
+    assert!(most <= 3 * LIMIT, "{} MiB at once", most >> 20);
+}
+
+/// A 200 x 200 page with `annot`, an annotation dictionary without an appearance stream.
+fn annotated(annot: &str) -> Document {
+    let objs = vec![
+        b"<</Type /Catalog /Pages 2 0 R>>".to_vec(),
+        b"<</Type /Pages /Kids [3 0 R] /Count 1>>".to_vec(),
+        b"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R]>>".to_vec(),
+        annot.as_bytes().to_vec(),
+    ];
+    open(with_xref(objs))
+}
+
+// M-1 (security review): a squiggly underline's appearance, made when it has none, is a zigzag
+// of up to 2001 points a quadrilateral, all of it written out before any of it is drawn (where
+// the drawing budget is counted): 20 bytes of /QuadPoints were 40 KB of content, 20000 of them
+// 1.2 GB. 1000 here; the render's allocations are held to 16 MiB at once.
+fn a_squiggly_underlines_appearance_is_bounded() {
+    let quads = "0 1 3000 1 0 0 3000 0 ".repeat(1000);
+    let doc = annotated(&format!("<</Type /Annot /Subtype /Squiggly /Rect [0 0 200 200] /QuadPoints [{quads}]>>"));
+    let most = peak(|| drop(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new())));
+    assert!(most <= 16 << 20, "{} MiB at once", most >> 20);
+}
+
+// M-1: free text's appearance, made when it has none, broke its lines by measuring each line
+// again with each word added, quadratic in a line's length, before any drawing (so the budget and
+// cancelling couldn't stop it): one line of 40000 words, in a rectangle a million points wide.
+fn free_texts_lines_are_broken_in_linear_time() {
+    let text = "a ".repeat(40_000);
+    let doc = annotated(&format!("<</Type /Annot /Subtype /FreeText /Rect [0 0 1000000 100] /DA (/Helv 1 Tf) /Contents ({text})>>"));
+    within(10, move || drop(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new())));
 }
 
 // Tiny hostile files (tests/fixtures): a page tree listing itself, an image claiming huge
@@ -442,6 +535,8 @@ fn hostile_files_fail_cleanly() {
         ("fuzz_11_jbig2_height_classes_without_symbols", fuzz_11_jbig2_height_classes_without_symbols),
         ("fuzz_13_cid_widths_over_45_million_cids", fuzz_13_cid_widths_over_45_million_cids),
         ("fuzz_14_jbig2_patterns_wider_than_128", fuzz_14_jbig2_patterns_wider_than_128),
+        ("a_squiggly_underlines_appearance_is_bounded", a_squiggly_underlines_appearance_is_bounded),
+        ("free_texts_lines_are_broken_in_linear_time", free_texts_lines_are_broken_in_linear_time),
         ("opening_a_file_with_a_broken_xref_stream", opening_a_file_with_a_broken_xref_stream),
         ("text_of_a_page_with_a_broken_content_stream", text_of_a_page_with_a_broken_content_stream),
         ("cyclic_page_tree", cyclic_page_tree),
@@ -478,6 +573,8 @@ fn decode_limits_hold_and_still_draw() {
         ("a_mask_too_wide_for_the_row_buffers_is_drawn", a_mask_too_wide_for_the_row_buffers_is_drawn),
         ("a_jpx_past_the_limit_is_drawn_less_sharp", a_jpx_past_the_limit_is_drawn_less_sharp),
         ("a_fax_image_past_the_limit_is_drawn_less_sharp", a_fax_image_past_the_limit_is_drawn_less_sharp),
+        ("a_reduced_fax_images_sums_are_within_the_limit", a_reduced_fax_images_sums_are_within_the_limit),
+        ("a_progressive_jpegs_coefficients_are_within_the_limit", a_progressive_jpegs_coefficients_are_within_the_limit),
         ("a_jpeg_past_the_limit_is_drawn_less_sharp", a_jpeg_past_the_limit_is_drawn_less_sharp),
     ];
     for (name, case) in cases {

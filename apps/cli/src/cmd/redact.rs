@@ -125,7 +125,7 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     w.dry_run = false;
     w.in_place = false;
     // An encrypted input stays encrypted, with its password and permissions.
-    let keep = reader_ops::pdf::crypt::kept(doc.source(0));
+    let keep = reader_ops::pdf::crypt::kept(doc.source(0)).map_err(Fail::from)?;
     let user = keep.as_ref().map(|e| e.user_password.clone());
     let o = edit::SaveOptions { encrypt: keep, ..Default::default() };
     let mut written = save_doc(&doc, &tmp_s, false, &w, o, n)?;
