@@ -30,6 +30,8 @@ enum Strings {
     static var justNow: String { NSLocalizedString("mobile-just-now", comment: "") }
     /// Both apps, a recent document's menu item.
     static var removeRecent: String { NSLocalizedString("mobile-remove-recent", comment: "") }
+    /// Android, the pill after a recent document was removed from the list (beside Undo).
+    static var removedRecent: String { NSLocalizedString("mobile-removed-recent", comment: "") }
     /// Both apps, the button that opens a menu of more actions (screen reader).
     static var more: String { NSLocalizedString("mobile-more", comment: "") }
     /// Android, the button that goes back (screen reader).

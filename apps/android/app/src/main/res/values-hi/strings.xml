@@ -7,6 +7,7 @@
     <string name="recent_meta">%2$d में से पृष्ठ %1$d</string>
     <string name="just_now">अभी-अभी</string>
     <string name="remove_recent">हाल ही के से हटाएँ</string>
+    <string name="removed_recent">हाल ही के से हटाया गया</string>
     <string name="more">और</string>
     <string name="back">वापस जाएँ</string>
     <string name="search">खोजें</string>

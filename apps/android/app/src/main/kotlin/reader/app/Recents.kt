@@ -11,9 +11,18 @@ import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A document opened before: where it is, what it's called, and where reading stopped ([page], [offset] points down it). */
+/**
+ * A document opened before: where it is, what it's called, and where reading stopped ([page],
+ * [offset] points down it). [file] is the file's own address in the media store, when the provider
+ * has one: the same file reached another way (the picker's Recent or Downloads, Files, a share)
+ * has another URI but the same [file], and stays one recent. A provider with no such address (the
+ * downloads list's own ids, another app's) is matched by [name] and [size] (bytes; -1 unknown).
+ */
 @Immutable
-data class Recent(val uri: Uri, val name: String, val page: Int, val pages: Int, val opened: Long, val offset: Float = 0f, val from: String? = null)
+data class Recent(val uri: Uri, val name: String, val page: Int, val pages: Int, val opened: Long, val offset: Float = 0f, val from: String? = null, val file: String? = null, val size: Long = -1) {
+    /** The same file as [o]: the same URI, the same media store file, or (one has none) the same name and size. */
+    fun same(o: Recent) = uri == o.uri || if (file != null && o.file != null) file == o.file else size > 0 && size == o.size && name == o.name
+}
 
 /**
  * The recent documents, newest first, in a small JSON list in shared preferences, and each one's
@@ -30,20 +39,40 @@ class Recents(private val context: Context) {
         val a = JSONArray(prefs.getString("list", "[]"))
         return List(a.length()) { i ->
             val o = a.getJSONObject(i)
-            Recent(Uri.parse(o.getString("uri")), o.getString("name"), o.optInt("page"), o.optInt("pages"), o.optLong("opened"), o.optDouble("offset", 0.0).toFloat(), o.optString("from").ifEmpty { null })
+            Recent(Uri.parse(o.getString("uri")), o.getString("name"), o.optInt("page"), o.optInt("pages"), o.optLong("opened"), o.optDouble("offset", 0.0).toFloat(), o.optString("from").ifEmpty { null }, o.optString("file").ifEmpty { null }, o.optLong("size", -1))
         }
     }
 
+    /** [r] first; the recent it replaces goes, and so does one of the same file reached through another URI. */
     fun put(r: Recent) {
-        val list = listOf(r) + list().filter { it.uri != r.uri }
+        val (same, rest) = list().partition { it.same(r) }
+        val list = listOf(r) + rest
         save(list.take(MAX))
-        for (old in list.drop(MAX)) forget(old.uri)
+        // The same file's look stays until it's drawn again for this URI: no row without one meanwhile.
+        val now = thumbnail(r.uri)
+        for (old in same.filter { it.uri != r.uri }) if (!now.exists()) thumbnail(old.uri).renameTo(now)
+        for (old in list.drop(MAX) + same.filter { it.uri != r.uri }) forget(old.uri)
         prune()
     }
 
     fun remove(uri: Uri) {
         save(list().filter { it.uri != uri })
         forget(uri)
+    }
+
+    /** Out of the list, its thumbnail and copy kept for [restore] until [forgetHidden] (or the next prune). */
+    fun hide(uri: Uri) = save(list().filter { it.uri != uri })
+
+    /** [r] back at [index], as it was before [hide]. */
+    fun restore(r: Recent, index: Int) {
+        val l = list().filter { it.uri != r.uri }.toMutableList()
+        l.add(index.coerceIn(0, l.size), r)
+        save(l.take(MAX))
+    }
+
+    /** A hidden recent's thumbnail and copy go, unless it was put back meanwhile. */
+    fun forgetHidden(uri: Uri) {
+        if (find(uri) == null) forget(uri)
     }
 
     private fun forget(uri: Uri) {
@@ -102,11 +131,14 @@ class Recents(private val context: Context) {
 
     fun find(uri: Uri) = list().firstOrNull { it.uri == uri }
 
+    /** The recent of [r]'s URI, or of the same file reached through another. */
+    fun find(r: Recent) = list().let { l -> l.firstOrNull { it.uri == r.uri } ?: l.firstOrNull { it.same(r) } }
+
     fun thumbnail(uri: Uri) = File(context.cacheDir, "thumbnails/${key(uri)}.png")
 
     private fun save(list: List<Recent>) {
         val a = JSONArray()
-        for (r in list) a.put(JSONObject().put("uri", r.uri.toString()).put("name", r.name).put("page", r.page).put("pages", r.pages).put("opened", r.opened).put("offset", r.offset.toDouble()).put("from", r.from ?: ""))
+        for (r in list) a.put(JSONObject().put("uri", r.uri.toString()).put("name", r.name).put("page", r.page).put("pages", r.pages).put("opened", r.opened).put("offset", r.offset.toDouble()).put("from", r.from ?: "").put("file", r.file ?: "").put("size", r.size))
         prefs.edit { putString("list", a.toString()) }
     }
 

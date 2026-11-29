@@ -1301,6 +1301,8 @@ mobile-page-count = { $count ->
 mobile-just-now = Just now
 # Both apps, a recent document's menu item.
 mobile-remove-recent = Remove from recents
+# Android, the pill after a recent document was removed from the list (beside Undo).
+mobile-removed-recent = Removed from recents
 # Both apps, the button that opens a menu of more actions (screen reader).
 mobile-more = More
 # Android, the button that goes back (screen reader).

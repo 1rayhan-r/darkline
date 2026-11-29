@@ -7,6 +7,7 @@
     <string name="recent_meta">Página %1$d de %2$d</string>
     <string name="just_now">Ahora mismo</string>
     <string name="remove_recent">Quitar de recientes</string>
+    <string name="removed_recent">Quitado de recientes</string>
     <string name="more">Más</string>
     <string name="back">Atrás</string>
     <string name="search">Buscar</string>

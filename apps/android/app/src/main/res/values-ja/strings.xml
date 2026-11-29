@@ -7,6 +7,7 @@
     <string name="recent_meta">%1$d／%2$dページ</string>
     <string name="just_now">たった今</string>
     <string name="remove_recent">最近使った項目から削除</string>
+    <string name="removed_recent">最近使った項目から削除しました</string>
     <string name="more">その他</string>
     <string name="back">戻る</string>
     <string name="search">検索</string>
