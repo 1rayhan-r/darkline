@@ -13,7 +13,6 @@ const PREF: &str = "offers";
 
 /// Kept in Rune's prefs.
 #[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
 struct History {
     /// When an offer last showed (epoch milliseconds).
     last_shown: i64,
