@@ -47,6 +47,10 @@
     <string name="version">Version</string>
     <string name="licences">Open-Source-Lizenzen</string>
     <string name="recent_meta">Seite %1$d von %2$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d Seite</item>
+        <item quantity="other">%1$d Seiten</item>
+    </plurals>
     <string name="just_now">Gerade eben</string>
     <string name="remove_recent">Aus „Zuletzt verwendet“ entfernen</string>
     <string name="removed_recent">Aus „Zuletzt verwendet“ entfernt</string>
@@ -157,4 +161,60 @@
     <string name="choose_image">Bild auswählen …</string>
     <string name="save_signature">Signatur sichern</string>
     <string name="not_a_picture">Dieses Bild kann nicht gelesen werden. Ein anderes versuchen.</string>
+    <string name="scan_document">Dokument scannen</string>
+    <string name="scan_pages">Seiten scannen</string>
+    <string name="scan_new_pdf">Neues PDF in Scans</string>
+    <string name="scan_after_page">Nach Seite %1$d · %2$s</string>
+    <string name="close">Schließen</string>
+    <string name="torch">Taschenlampe</string>
+    <string name="capture_page">Seite aufnehmen</string>
+    <string name="auto">Auto</string>
+    <string name="auto_capture">Automatische Aufnahme</string>
+    <string name="line_up_page">Seite ausrichten</string>
+    <string name="hold_steady">Ruhig halten</string>
+    <string name="page_found">Seite erkannt</string>
+    <string name="move_closer">Näher herangehen</string>
+    <string name="too_dark">Zu dunkel – Taschenlampe antippen</string>
+    <plurals name="pages_captured">
+        <item quantity="one">%1$d Seite aufgenommen</item>
+        <item quantity="other">%1$d Seiten aufgenommen</item>
+    </plurals>
+    <string name="keep_scanning">Weiter scannen</string>
+    <string name="crop">Zuschneiden</string>
+    <string name="rotate">Drehen</string>
+    <string name="retake">Neu aufnehmen</string>
+    <string name="text_mode">Text</string>
+    <string name="colour_mode">Farbe</string>
+    <plurals name="add_pages">
+        <item quantity="one">%1$d Seite zu %2$s hinzufügen</item>
+        <item quantity="other">%1$d Seiten zu %2$s hinzufügen</item>
+    </plurals>
+    <string name="save_as_pdf">Als PDF sichern</string>
+    <plurals name="scan_summary">
+        <item quantity="one">%1$d Seite · %2$s · durchsuchbar</item>
+        <item quantity="other">%1$d Seiten · %2$s · durchsuchbar</item>
+    </plurals>
+    <string name="scanned_page">Seite %1$d, gescannt, %2$s</string>
+    <string name="reset">Zurücksetzen</string>
+    <string name="looks_right">Passt so</string>
+    <plurals name="pages_added">
+        <item quantity="one">%1$d Seite hinzugefügt</item>
+        <item quantity="other">%1$d Seiten hinzugefügt</item>
+    </plurals>
+    <string name="unfinished_scan">Unfertiger Scan</string>
+    <plurals name="scan_for">
+        <item quantity="one">%1$d Seite für %2$s</item>
+        <item quantity="other">%1$d Seiten für %2$s</item>
+    </plurals>
+    <string name="resume_scan">Scan fortsetzen</string>
+    <string name="camera_off">Kamerazugriff ist deaktiviert. In den Einstellungen aktivieren.</string>
+    <string name="open_settings">Einstellungen öffnen</string>
+    <string name="camera_failed">Kamera konnte nicht verwendet werden. Erneut versuchen.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="one">Speichern fehlgeschlagen. Die Seite bleibt erhalten.</item>
+        <item quantity="other">Speichern fehlgeschlagen. Die %1$d Seiten bleiben erhalten.</item>
+    </plurals>
+    <string name="getting_ocr">Texterkennung wird geladen · %1$s %%</string>
+    <string name="scan_untitled">Scan %1$s %2$s</string>
+    <string name="page_not_kept">Diese Seite konnte nicht gespeichert werden. Schaffe Speicherplatz und nimm sie erneut auf.</string>
 </resources>

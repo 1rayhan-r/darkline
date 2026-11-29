@@ -48,6 +48,11 @@
     <string name="version">Versión</string>
     <string name="licences">Licencias de código abierto</string>
     <string name="recent_meta">Página %1$d de %2$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d página</item>
+        <item quantity="many">%1$d páginas</item>
+        <item quantity="other">%1$d páginas</item>
+    </plurals>
     <string name="just_now">Ahora mismo</string>
     <string name="remove_recent">Quitar de recientes</string>
     <string name="removed_recent">Quitado de recientes</string>
@@ -158,4 +163,66 @@
     <string name="choose_image">Elegir imagen…</string>
     <string name="save_signature">Guardar firma</string>
     <string name="not_a_picture">No se puede leer esa imagen. Prueba con otra.</string>
+    <string name="scan_document">Escanear un documento</string>
+    <string name="scan_pages">Escanear páginas</string>
+    <string name="scan_new_pdf">PDF nuevo en Escaneos</string>
+    <string name="scan_after_page">Tras la página %1$d · %2$s</string>
+    <string name="close">Cerrar</string>
+    <string name="torch">Linterna</string>
+    <string name="capture_page">Capturar página</string>
+    <string name="auto">Auto</string>
+    <string name="auto_capture">Captura automática</string>
+    <string name="line_up_page">Encuadra la página</string>
+    <string name="hold_steady">Mantenlo quieto</string>
+    <string name="page_found">Página detectada</string>
+    <string name="move_closer">Acércate</string>
+    <string name="too_dark">Demasiado oscuro — toca la linterna</string>
+    <plurals name="pages_captured">
+        <item quantity="one">%1$d página capturada</item>
+        <item quantity="many">%1$d páginas capturadas</item>
+        <item quantity="other">%1$d páginas capturadas</item>
+    </plurals>
+    <string name="keep_scanning">Seguir escaneando</string>
+    <string name="crop">Recortar</string>
+    <string name="rotate">Girar</string>
+    <string name="retake">Repetir</string>
+    <string name="text_mode">Texto</string>
+    <string name="colour_mode">Color</string>
+    <plurals name="add_pages">
+        <item quantity="one">Añadir %1$d página a %2$s</item>
+        <item quantity="many">Añadir %1$d páginas a %2$s</item>
+        <item quantity="other">Añadir %1$d páginas a %2$s</item>
+    </plurals>
+    <string name="save_as_pdf">Guardar como PDF</string>
+    <plurals name="scan_summary">
+        <item quantity="one">%1$d página · %2$s · con búsqueda</item>
+        <item quantity="many">%1$d páginas · %2$s · con búsqueda</item>
+        <item quantity="other">%1$d páginas · %2$s · con búsqueda</item>
+    </plurals>
+    <string name="scanned_page">Página %1$d, escaneada, %2$s</string>
+    <string name="reset">Restablecer</string>
+    <string name="looks_right">Está bien</string>
+    <plurals name="pages_added">
+        <item quantity="one">%1$d página añadida</item>
+        <item quantity="many">%1$d páginas añadidas</item>
+        <item quantity="other">%1$d páginas añadidas</item>
+    </plurals>
+    <string name="unfinished_scan">Escaneo sin terminar</string>
+    <plurals name="scan_for">
+        <item quantity="one">%1$d página para %2$s</item>
+        <item quantity="many">%1$d páginas para %2$s</item>
+        <item quantity="other">%1$d páginas para %2$s</item>
+    </plurals>
+    <string name="resume_scan">Reanudar escaneo</string>
+    <string name="camera_off">El acceso a la cámara está desactivado. Actívalo en Ajustes.</string>
+    <string name="open_settings">Abrir ajustes</string>
+    <string name="camera_failed">No se pudo usar la cámara. Inténtalo de nuevo.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="one">No se pudo guardar. Se conserva tu página.</item>
+        <item quantity="many">No se pudo guardar. Se conservan tus %1$d páginas.</item>
+        <item quantity="other">No se pudo guardar. Se conservan tus %1$d páginas.</item>
+    </plurals>
+    <string name="getting_ocr">Descargando el reconocimiento de texto · %1$s %%</string>
+    <string name="scan_untitled">Escaneo %1$s %2$s</string>
+    <string name="page_not_kept">No se pudo guardar esa página. Libera espacio y vuelve a tomarla.</string>
 </resources>

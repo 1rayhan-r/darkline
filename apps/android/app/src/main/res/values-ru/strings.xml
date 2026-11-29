@@ -49,6 +49,12 @@
     <string name="version">Версия</string>
     <string name="licences">Лицензии открытого ПО</string>
     <string name="recent_meta">Страница %1$d из %2$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d страница</item>
+        <item quantity="few">%1$d страницы</item>
+        <item quantity="many">%1$d страниц</item>
+        <item quantity="other">%1$d страницы</item>
+    </plurals>
     <string name="just_now">Только что</string>
     <string name="remove_recent">Удалить из недавних</string>
     <string name="removed_recent">Удалено из недавних</string>
@@ -159,4 +165,72 @@
     <string name="choose_image">Выбрать изображение…</string>
     <string name="save_signature">Сохранить подпись</string>
     <string name="not_a_picture">Не удаётся прочитать это изображение. Выберите другое.</string>
+    <string name="scan_document">Сканировать документ</string>
+    <string name="scan_pages">Сканировать страницы</string>
+    <string name="scan_new_pdf">Новый PDF в папке «Сканы»</string>
+    <string name="scan_after_page">После страницы %1$d · %2$s</string>
+    <string name="close">Закрыть</string>
+    <string name="torch">Фонарик</string>
+    <string name="capture_page">Снять страницу</string>
+    <string name="auto">Авто</string>
+    <string name="auto_capture">Автосъёмка</string>
+    <string name="line_up_page">Наведите камеру на страницу</string>
+    <string name="hold_steady">Не двигайте камеру</string>
+    <string name="page_found">Страница найдена</string>
+    <string name="move_closer">Поднесите ближе</string>
+    <string name="too_dark">Слишком темно — включите фонарик</string>
+    <plurals name="pages_captured">
+        <item quantity="one">Снята %1$d страница</item>
+        <item quantity="few">Снято %1$d страницы</item>
+        <item quantity="many">Снято %1$d страниц</item>
+        <item quantity="other">Снято %1$d страницы</item>
+    </plurals>
+    <string name="keep_scanning">Сканировать ещё</string>
+    <string name="crop">Обрезать</string>
+    <string name="rotate">Повернуть</string>
+    <string name="retake">Переснять</string>
+    <string name="text_mode">Текст</string>
+    <string name="colour_mode">Цвет</string>
+    <plurals name="add_pages">
+        <item quantity="one">Добавить %1$d страницу в %2$s</item>
+        <item quantity="few">Добавить %1$d страницы в %2$s</item>
+        <item quantity="many">Добавить %1$d страниц в %2$s</item>
+        <item quantity="other">Добавить %1$d страницы в %2$s</item>
+    </plurals>
+    <string name="save_as_pdf">Сохранить как PDF</string>
+    <plurals name="scan_summary">
+        <item quantity="one">%1$d страница · %2$s · с поиском</item>
+        <item quantity="few">%1$d страницы · %2$s · с поиском</item>
+        <item quantity="many">%1$d страниц · %2$s · с поиском</item>
+        <item quantity="other">%1$d страницы · %2$s · с поиском</item>
+    </plurals>
+    <string name="scanned_page">Страница %1$d, отсканирована, %2$s</string>
+    <string name="reset">Сбросить</string>
+    <string name="looks_right">Всё верно</string>
+    <plurals name="pages_added">
+        <item quantity="one">Добавлена %1$d страница</item>
+        <item quantity="few">Добавлено %1$d страницы</item>
+        <item quantity="many">Добавлено %1$d страниц</item>
+        <item quantity="other">Добавлено %1$d страницы</item>
+    </plurals>
+    <string name="unfinished_scan">Незавершённое сканирование</string>
+    <plurals name="scan_for">
+        <item quantity="one">%1$d страница для %2$s</item>
+        <item quantity="few">%1$d страницы для %2$s</item>
+        <item quantity="many">%1$d страниц для %2$s</item>
+        <item quantity="other">%1$d страницы для %2$s</item>
+    </plurals>
+    <string name="resume_scan">Продолжить сканирование</string>
+    <string name="camera_off">Доступ к камере отключён. Включите его в настройках.</string>
+    <string name="open_settings">Открыть настройки</string>
+    <string name="camera_failed">Не удалось запустить камеру. Повторите попытку.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="one">Не удалось сохранить. Ваша %1$d страница не потеряна.</item>
+        <item quantity="few">Не удалось сохранить. Ваши %1$d страницы не потеряны.</item>
+        <item quantity="many">Не удалось сохранить. Ваши %1$d страниц не потеряны.</item>
+        <item quantity="other">Не удалось сохранить. Ваши %1$d страницы не потеряны.</item>
+    </plurals>
+    <string name="getting_ocr">Загрузка распознавания текста · %1$s %%</string>
+    <string name="scan_untitled">Скан %1$s %2$s</string>
+    <string name="page_not_kept">Не удалось сохранить эту страницу. Освободите место и снимите её снова.</string>
 </resources>

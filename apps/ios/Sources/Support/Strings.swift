@@ -104,7 +104,7 @@ enum Strings {
     static func recentMeta(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-recent-meta", comment: ""), locale: locale, page, count)
     }
-    /// iOS, a recent document's line under its name: how many pages it has.
+    /// Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack.
     static func pageCount(_ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-count", comment: ""), locale: locale, count)
     }
@@ -470,4 +470,100 @@ enum Strings {
     static var saveSignature: String { NSLocalizedString("mobile-save-signature", comment: "") }
     /// Android, under the box when the chosen file can't be read as a picture.
     static var notAPicture: String { NSLocalizedString("mobile-not-a-picture", comment: "") }
+    /// Android, Home's button (and its empty list's second action) that opens the camera to scan pages into a new PDF.
+    static var scanDocument: String { NSLocalizedString("mobile-scan-document", comment: "") }
+    /// Android, the reader's More menu: scans pages with the camera, added after the page in view.
+    static var scanPages: String { NSLocalizedString("mobile-scan-pages", comment: "") }
+    /// Android, at the top of the camera while scanning into a new document (kept in the app's Scans folder).
+    static var scanNewPdf: String { NSLocalizedString("mobile-scan-new-pdf", comment: "") }
+    /// Android, at the top of the camera while scanning into an open document; $page is the page the scans follow, $name the document.
+    static func scanAfterPage(_ page: Int, _ name: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-after-page", comment: ""), locale: locale, page, name)
+    }
+    /// Android, the camera's close button (the scan is kept, to resume).
+    static var close: String { NSLocalizedString("mobile-close", comment: "") }
+    /// Android, the camera's torch button, as a screen reader names it.
+    static var torch: String { NSLocalizedString("mobile-torch", comment: "") }
+    /// Android, the camera's shutter, as a screen reader names it.
+    static var capturePage: String { NSLocalizedString("mobile-capture-page", comment: "") }
+    /// Android, the camera's switch that takes a page by itself once it's held steady (one short word), and the colour mode that picks text or colour by itself.
+    static var auto: String { NSLocalizedString("mobile-auto", comment: "") }
+    /// Android, that switch as a screen reader names it.
+    static var autoCapture: String { NSLocalizedString("mobile-auto-capture", comment: "") }
+    /// Android, the camera's guidance when no page is in view.
+    static var lineUpPage: String { NSLocalizedString("mobile-line-up-page", comment: "") }
+    /// Android, the camera's guidance when a page is found but still moving.
+    static var holdSteady: String { NSLocalizedString("mobile-hold-steady", comment: "") }
+    /// Android, the camera's guidance when the page is held steady and can be taken.
+    static var pageFound: String { NSLocalizedString("mobile-page-found", comment: "") }
+    /// Android, the camera's guidance when the page is too small in the frame.
+    static var moveCloser: String { NSLocalizedString("mobile-move-closer", comment: "") }
+    /// Android, the camera's guidance when the picture is too dark to find the page.
+    static var tooDark: String { NSLocalizedString("mobile-too-dark", comment: "") }
+    /// Android, the camera's page stack, as a screen reader names it.
+    static func pagesCaptured(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-pages-captured", comment: ""), locale: locale, count)
+    }
+    /// Android, the review's button that goes back to the camera for more pages.
+    static var keepScanning: String { NSLocalizedString("mobile-keep-scanning", comment: "") }
+    /// Android, the review's button that opens the page's corners to move.
+    static var crop: String { NSLocalizedString("mobile-crop", comment: "") }
+    /// Android, turns a scanned page a quarter turn.
+    static var rotate: String { NSLocalizedString("mobile-rotate", comment: "") }
+    /// Android, takes the selected page again with the camera.
+    static var retake: String { NSLocalizedString("mobile-retake", comment: "") }
+    /// Android, a scanned page's colour mode for text: black and white, smallest (one short word).
+    static var textMode: String { NSLocalizedString("mobile-text-mode", comment: "") }
+    /// Android, a scanned page's colour mode that keeps every colour (one short word).
+    static var colourMode: String { NSLocalizedString("mobile-colour-mode", comment: "") }
+    /// Android, the review's main button; $name is the open document the pages go into.
+    static func addPages(_ count: Int, _ name: String) -> String {
+        String(format: NSLocalizedString("mobile-add-pages", comment: ""), locale: locale, count, name)
+    }
+    /// Android, the review's main button for a new document.
+    static var saveAsPdf: String { NSLocalizedString("mobile-save-as-pdf", comment: "") }
+    /// Android, under the review's main button: the pages, their size in the file ($size, like 44 kB), and that their text can be searched.
+    static func scanSummary(_ count: Int, _ size: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-summary", comment: ""), locale: locale, count, size)
+    }
+    /// Android, a scanned page in the review, as a screen reader names it; $size is its size in the file.
+    static func scannedPage(_ page: Int, _ size: String) -> String {
+        String(format: NSLocalizedString("mobile-scanned-page", comment: ""), locale: locale, page, size)
+    }
+    /// Android, puts a page's corners back where the camera found them.
+    static var reset: String { NSLocalizedString("mobile-reset", comment: "") }
+    /// Android, the corner editor's button that keeps the corners and goes back to the review.
+    static var looksRight: String { NSLocalizedString("mobile-looks-right", comment: "") }
+    /// Android, the pill over the reader after scanned pages were added (beside Undo).
+    static func pagesAdded(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-pages-added", comment: ""), locale: locale, count)
+    }
+    /// Android, Home's row for a scan closed before its pages were added.
+    static var unfinishedScan: String { NSLocalizedString("mobile-unfinished-scan", comment: "") }
+    /// Android, under that row's title: how many pages, and the document they're for.
+    static func scanFor(_ count: Int, _ name: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-for", comment: ""), locale: locale, count, name)
+    }
+    /// Android, that row's button: back to the camera with its pages.
+    static var resumeScan: String { NSLocalizedString("mobile-resume-scan", comment: "") }
+    /// Android, in the camera's place when the app may not use the camera.
+    static var cameraOff: String { NSLocalizedString("mobile-camera-off", comment: "") }
+    /// Android, the button beside that: the app's page in the system's settings.
+    static var openSettings: String { NSLocalizedString("mobile-open-settings", comment: "") }
+    /// Android, in the camera's place when it couldn't be started.
+    static var cameraFailed: String { NSLocalizedString("mobile-camera-failed", comment: "") }
+    /// Android, in the review when adding or saving the pages failed (they stay in the scan).
+    static func scanNotSaved(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-scan-not-saved", comment: ""), locale: locale, count)
+    }
+    /// Android, a pill while the text recognition models download (the first time a scan needs them); $percent is how much has come.
+    static func gettingOcr(_ percent: String) -> String {
+        String(format: NSLocalizedString("mobile-getting-ocr", comment: ""), locale: locale, percent)
+    }
+    /// Android, the file name of a scan saved with no document open (in the app's Scans folder); $date like 2026-11-29, $time like 14.32.
+    static func scanUntitled(_ date: String, _ time: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-untitled", comment: ""), locale: locale, date, time)
+    }
+    /// Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept.
+    static var pageNotKept: String { NSLocalizedString("mobile-page-not-kept", comment: "") }
 }

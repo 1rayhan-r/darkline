@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app's scans provider shares (with the reader, which opens content URIs only from the
+     app's own storage): the Scans folder, where scans made with no document open are kept. -->
+<paths>
+    <files-path name="scans" path="Scans/" />
+</paths>

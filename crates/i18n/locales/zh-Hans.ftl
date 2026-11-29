@@ -836,3 +836,53 @@ mobile-image-note = 纸张会被去除，仅放置墨水。
 mobile-choose-image = 选取图像…
 mobile-save-signature = 存储签名
 mobile-not-a-picture = 无法读取该图片。请换一张试试。
+mobile-scan-document = 扫描文档
+mobile-scan-pages = 扫描页面
+mobile-scan-new-pdf = “扫描”中的新 PDF
+mobile-scan-after-page = 第 { $page } 页之后 · { $name }
+mobile-close = 关闭
+mobile-torch = 手电筒
+mobile-capture-page = 拍摄页面
+mobile-auto = 自动
+mobile-auto-capture = 自动拍摄
+mobile-line-up-page = 对准页面
+mobile-hold-steady = 保持稳定
+mobile-page-found = 已找到页面
+mobile-move-closer = 再靠近一些
+mobile-too-dark = 光线太暗——请轻点手电筒
+mobile-pages-captured = { $count ->
+   *[other] 已拍摄 { $count } 页
+}
+mobile-keep-scanning = 继续扫描
+mobile-crop = 裁剪
+mobile-rotate = 旋转
+mobile-retake = 重拍
+mobile-text-mode = 文本
+mobile-colour-mode = 彩色
+mobile-add-pages = { $count ->
+   *[other] 将 { $count } 页添加到 { $name }
+}
+mobile-save-as-pdf = 存储为 PDF
+mobile-scan-summary = { $count ->
+   *[other] { $count } 页 · { $size } · 可搜索
+}
+mobile-scanned-page = 第 { $page } 页，已扫描，{ $size }
+mobile-reset = 重置
+mobile-looks-right = 看起来不错
+mobile-pages-added = { $count ->
+   *[other] 已添加 { $count } 页
+}
+mobile-unfinished-scan = 未完成的扫描
+mobile-scan-for = { $count ->
+   *[other] { $count } 页，用于 { $name }
+}
+mobile-resume-scan = 恢复扫描
+mobile-camera-off = 相机访问权限已关闭。请在“设置”中开启。
+mobile-open-settings = 打开设置
+mobile-camera-failed = 无法使用相机。请重试。
+mobile-scan-not-saved = { $count ->
+   *[other] 无法存储。已保留你的 { $count } 页。
+}
+mobile-getting-ocr = 正在下载文字识别 · { $percent }%
+mobile-scan-untitled = 扫描 { $date } { $time }
+mobile-page-not-kept = 无法保留该页面。请释放一些空间，然后重新拍摄。

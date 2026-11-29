@@ -91,6 +91,9 @@ class Edit private constructor(private var handle: Long) : Closeable {
 
     fun undo() = change(Native.editUndo(handle))
 
+    /** [scan]'s pages at index [at] (after page N: N + 1), each in its mode with its words: one step to undo. */
+    fun insertScan(scan: Scan, at: Int) = change(Native.editInsertScan(handle, scan.raw, at))
+
     fun redo() = change(Native.editRedo(handle))
 
     /** Marks [selection]'s text ([HIGHLIGHT], [UNDERLINE] or [STRIKE]): a step to undo, whatever pages it covers. */

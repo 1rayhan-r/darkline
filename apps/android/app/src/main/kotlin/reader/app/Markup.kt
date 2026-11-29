@@ -120,7 +120,7 @@ private fun Chip(colour: Color, size: Int, ringed: Boolean) {
     val t = LocalTokens.current
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(colour)
-            .border(BorderStroke(if (ringed) 2.dp else 1.dp, if (ringed) t.accent else t.borderStrong), CircleShape),
+            .border(BorderStroke(if (ringed) 2.dp else 1.dp, if (ringed) t.text else t.borderStrong), CircleShape),
     )
 }
 
@@ -157,7 +157,7 @@ internal fun MarkupBar(tool: Int, colour: Int, onTool: (Int) -> Unit, onSign: ()
                         .selectable(on, role = Role.Tab) { onTool(if (on) PageView.TOOL_NONE else id) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp), tint = if (on) t.textAccent else t.icon)
+                    Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp), tint = if (on) t.text else t.icon)
                 }
             }
             SmallIcon(R.drawable.ic_sign, stringResource(R.string.sign), onSign)
@@ -213,7 +213,7 @@ internal fun RecoveryBanner(onRestore: () -> Unit, onDiscard: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(t.layer01).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.recovery_banner), Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = t.text)
         TextButton(onClick = onDiscard, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.discard), color = t.text) }
-        TextButton(onClick = onRestore, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.restore), color = t.textAccent) }
+        TextButton(onClick = onRestore, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.restore), color = t.text) }
     }
 }
 
@@ -272,5 +272,5 @@ internal fun SaveFailed(name: String, onDismiss: () -> Unit) {
 internal fun EditedDot() {
     val t = LocalTokens.current
     val label = stringResource(R.string.edited)
-    Box(Modifier.padding(start = 2.dp, end = 4.dp).size(7.dp).clip(CircleShape).background(t.accent).semantics { contentDescription = label })
+    Box(Modifier.padding(start = 2.dp, end = 4.dp).size(7.dp).clip(CircleShape).background(t.text).semantics { contentDescription = label })
 }

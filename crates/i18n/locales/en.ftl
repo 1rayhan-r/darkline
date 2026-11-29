@@ -1371,7 +1371,7 @@ mobile-version = Version
 mobile-licences = Open-source licences
 # Android, a recent document's line under its name: the page it was left on.
 mobile-recent-meta = Page { $page } of { $count }
-# iOS, a recent document's line under its name: how many pages it has.
+# Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack.
 mobile-page-count = { $count ->
     [one] { $count } page
    *[other] { $count } pages
@@ -1706,6 +1706,100 @@ mobile-choose-image = Choose image…
 mobile-save-signature = Save signature
 # Android, under the box when the chosen file can't be read as a picture.
 mobile-not-a-picture = That picture can’t be read. Try another.
+# Android, Home's button (and its empty list's second action) that opens the camera to scan pages into a new PDF.
+mobile-scan-document = Scan a document
+# Android, the reader's More menu: scans pages with the camera, added after the page in view.
+mobile-scan-pages = Scan pages
+# Android, at the top of the camera while scanning into a new document (kept in the app's Scans folder).
+mobile-scan-new-pdf = New PDF in Scans
+# Android, at the top of the camera while scanning into an open document; $page is the page the scans follow, $name the document.
+mobile-scan-after-page = After page { $page } · { $name }
+# Android, the camera's close button (the scan is kept, to resume).
+mobile-close = Close
+# Android, the camera's torch button, as a screen reader names it.
+mobile-torch = Torch
+# Android, the camera's shutter, as a screen reader names it.
+mobile-capture-page = Capture page
+# Android, the camera's switch that takes a page by itself once it's held steady (one short word), and the colour mode that picks text or colour by itself.
+mobile-auto = Auto
+# Android, that switch as a screen reader names it.
+mobile-auto-capture = Auto capture
+# Android, the camera's guidance when no page is in view.
+mobile-line-up-page = Line up the page
+# Android, the camera's guidance when a page is found but still moving.
+mobile-hold-steady = Hold steady
+# Android, the camera's guidance when the page is held steady and can be taken.
+mobile-page-found = Page found
+# Android, the camera's guidance when the page is too small in the frame.
+mobile-move-closer = Move closer
+# Android, the camera's guidance when the picture is too dark to find the page.
+mobile-too-dark = Too dark — tap the torch
+# Android, the camera's page stack, as a screen reader names it.
+mobile-pages-captured = { $count ->
+    [one] { $count } page captured
+   *[other] { $count } pages captured
+}
+# Android, the review's button that goes back to the camera for more pages.
+mobile-keep-scanning = Keep scanning
+# Android, the review's button that opens the page's corners to move.
+mobile-crop = Crop
+# Android, turns a scanned page a quarter turn.
+mobile-rotate = Rotate
+# Android, takes the selected page again with the camera.
+mobile-retake = Retake
+# Android, a scanned page's colour mode for text: black and white, smallest (one short word).
+mobile-text-mode = Text
+# Android, a scanned page's colour mode that keeps every colour (one short word).
+mobile-colour-mode = Colour
+# Android, the review's main button; $name is the open document the pages go into.
+mobile-add-pages = { $count ->
+    [one] Add { $count } page to { $name }
+   *[other] Add { $count } pages to { $name }
+}
+# Android, the review's main button for a new document.
+mobile-save-as-pdf = Save as PDF
+# Android, under the review's main button: the pages, their size in the file ($size, like 44 kB), and that their text can be searched.
+mobile-scan-summary = { $count ->
+    [one] { $count } page · { $size } · searchable
+   *[other] { $count } pages · { $size } · searchable
+}
+# Android, a scanned page in the review, as a screen reader names it; $size is its size in the file.
+mobile-scanned-page = Page { $page }, scanned, { $size }
+# Android, puts a page's corners back where the camera found them.
+mobile-reset = Reset
+# Android, the corner editor's button that keeps the corners and goes back to the review.
+mobile-looks-right = Looks right
+# Android, the pill over the reader after scanned pages were added (beside Undo).
+mobile-pages-added = { $count ->
+    [one] { $count } page added
+   *[other] { $count } pages added
+}
+# Android, Home's row for a scan closed before its pages were added.
+mobile-unfinished-scan = Unfinished scan
+# Android, under that row's title: how many pages, and the document they're for.
+mobile-scan-for = { $count ->
+    [one] { $count } page for { $name }
+   *[other] { $count } pages for { $name }
+}
+# Android, that row's button: back to the camera with its pages.
+mobile-resume-scan = Resume scan
+# Android, in the camera's place when the app may not use the camera.
+mobile-camera-off = Camera access is off. Turn it on in Settings.
+# Android, the button beside that: the app's page in the system's settings.
+mobile-open-settings = Open settings
+# Android, in the camera's place when it couldn't be started.
+mobile-camera-failed = Couldn’t use the camera. Try again.
+# Android, in the review when adding or saving the pages failed (they stay in the scan).
+mobile-scan-not-saved = { $count ->
+    [one] Couldn’t save. Your page is kept.
+   *[other] Couldn’t save. Your { $count } pages are kept.
+}
+# Android, a pill while the text recognition models download (the first time a scan needs them); $percent is how much has come.
+mobile-getting-ocr = Getting text recognition · { $percent }%
+# Android, the file name of a scan saved with no document open (in the app's Scans folder); $date like 2026-11-29, $time like 14.32.
+mobile-scan-untitled = Scan { $date } { $time }
+# Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept.
+mobile-page-not-kept = Couldn’t keep that page. Free up some space, then take it again.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

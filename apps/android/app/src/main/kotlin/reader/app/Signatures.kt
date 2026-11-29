@@ -82,6 +82,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import reader.app.ui.LocalTokens
+import reader.app.ui.mainButtonColors
 import reader.app.ui.rememberOpenSheet
 
 /**
@@ -269,7 +270,7 @@ internal fun SignSheet(saved: List<Signature>?, onPlace: (Signature) -> Unit, on
                 }
                 Text(stringResource(R.string.kept_on_device), style = MaterialTheme.typography.bodySmall, color = t.textMuted)
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { asked = true }, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.new_signature), color = t.textAccent) }
+                TextButton(onClick = { asked = true }, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.new_signature), color = t.text) }
             }
         }
     }
@@ -414,7 +415,7 @@ private fun NewSignature(onCancel: () -> Unit, onSave: (Signature) -> Unit) {
         if (mode == Signature.IMAGE) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.image_note), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = t.textMuted)
-                TextButton(onClick = choose, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.choose_image), color = t.textAccent) }
+                TextButton(onClick = choose, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.choose_image), color = t.text) }
             }
         } else {
             val inkLabel = stringResource(R.string.ink)
@@ -423,7 +424,7 @@ private fun NewSignature(onCancel: () -> Unit, onSave: (Signature) -> Unit) {
                     val label = stringResource(Signature.INK_NAMES[i])
                     Box(Modifier.size(48.dp).selectable(ink == i, role = Role.RadioButton) { ink = i }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
                         // Outlined too, so a dark ink shows on a dark sheet.
-                        Box(Modifier.size(28.dp).border(2.dp, if (ink == i) t.accent else Color.Transparent, CircleShape).padding(4.dp).clip(CircleShape).background(Color(c)).border(1.dp, t.borderStrong, CircleShape))
+                        Box(Modifier.size(28.dp).border(2.dp, if (ink == i) t.text else Color.Transparent, CircleShape).padding(4.dp).clip(CircleShape).background(Color(c)).border(1.dp, t.borderStrong, CircleShape))
                     }
                 }
             }
@@ -439,7 +440,7 @@ private fun NewSignature(onCancel: () -> Unit, onSave: (Signature) -> Unit) {
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onCancel, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel), color = t.text) }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = {
+            Button(colors = mainButtonColors(), onClick = {
                 val id = System.currentTimeMillis().toString()
                 val c = Signature.INKS[ink]
                 when (mode) {

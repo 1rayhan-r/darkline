@@ -13,6 +13,13 @@
         </intent>
     </queries>
 
+    <!-- The scanner's own camera (asked when it opens). A phone without one reads documents all the same. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Text recognition's models, fetched over HTTPS the first time a scan needs them (each checked
+         against its SHA-256): the app's one use of the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".ReaderApp"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -38,6 +45,22 @@
 
         <!-- Frame stats and traces from a release build, without making it debuggable. -->
         <profileable android:shell="true" />
+
+        <!-- Scans made with no document open (files/Scans), opened in the reader as content URIs:
+             the reader takes no file path inside the app's own storage from anyone. Not exported. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.scans"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/scans" />
+        </provider>
+
+        <!-- The camera scanner: the app's own, started by Home and the reader only. -->
+        <activity
+            android:name=".ScanActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:exported="false" />
 
         <activity
             android:name=".HomeActivity"

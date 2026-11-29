@@ -949,3 +949,71 @@ mobile-image-note = Бумага убирается: на страницу по�
 mobile-choose-image = Выбрать изображение…
 mobile-save-signature = Сохранить подпись
 mobile-not-a-picture = Не удаётся прочитать это изображение. Выберите другое.
+mobile-scan-document = Сканировать документ
+mobile-scan-pages = Сканировать страницы
+mobile-scan-new-pdf = Новый PDF в папке «Сканы»
+mobile-scan-after-page = После страницы { $page } · { $name }
+mobile-close = Закрыть
+mobile-torch = Фонарик
+mobile-capture-page = Снять страницу
+mobile-auto = Авто
+mobile-auto-capture = Автосъёмка
+mobile-line-up-page = Наведите камеру на страницу
+mobile-hold-steady = Не двигайте камеру
+mobile-page-found = Страница найдена
+mobile-move-closer = Поднесите ближе
+mobile-too-dark = Слишком темно — включите фонарик
+mobile-pages-captured = { $count ->
+    [one] Снята { $count } страница
+    [few] Снято { $count } страницы
+    [many] Снято { $count } страниц
+   *[other] Снято { $count } страницы
+}
+mobile-keep-scanning = Сканировать ещё
+mobile-crop = Обрезать
+mobile-rotate = Повернуть
+mobile-retake = Переснять
+mobile-text-mode = Текст
+mobile-colour-mode = Цвет
+mobile-add-pages = { $count ->
+    [one] Добавить { $count } страницу в { $name }
+    [few] Добавить { $count } страницы в { $name }
+    [many] Добавить { $count } страниц в { $name }
+   *[other] Добавить { $count } страницы в { $name }
+}
+mobile-save-as-pdf = Сохранить как PDF
+mobile-scan-summary = { $count ->
+    [one] { $count } страница · { $size } · с поиском
+    [few] { $count } страницы · { $size } · с поиском
+    [many] { $count } страниц · { $size } · с поиском
+   *[other] { $count } страницы · { $size } · с поиском
+}
+mobile-scanned-page = Страница { $page }, отсканирована, { $size }
+mobile-reset = Сбросить
+mobile-looks-right = Всё верно
+mobile-pages-added = { $count ->
+    [one] Добавлена { $count } страница
+    [few] Добавлено { $count } страницы
+    [many] Добавлено { $count } страниц
+   *[other] Добавлено { $count } страницы
+}
+mobile-unfinished-scan = Незавершённое сканирование
+mobile-scan-for = { $count ->
+    [one] { $count } страница для { $name }
+    [few] { $count } страницы для { $name }
+    [many] { $count } страниц для { $name }
+   *[other] { $count } страницы для { $name }
+}
+mobile-resume-scan = Продолжить сканирование
+mobile-camera-off = Доступ к камере отключён. Включите его в настройках.
+mobile-open-settings = Открыть настройки
+mobile-camera-failed = Не удалось запустить камеру. Повторите попытку.
+mobile-scan-not-saved = { $count ->
+    [one] Не удалось сохранить. Ваша { $count } страница не потеряна.
+    [few] Не удалось сохранить. Ваши { $count } страницы не потеряны.
+    [many] Не удалось сохранить. Ваши { $count } страниц не потеряны.
+   *[other] Не удалось сохранить. Ваши { $count } страницы не потеряны.
+}
+mobile-getting-ocr = Загрузка распознавания текста · { $percent } %
+mobile-scan-untitled = Скан { $date } { $time }
+mobile-page-not-kept = Не удалось сохранить эту страницу. Освободите место и снимите её снова.

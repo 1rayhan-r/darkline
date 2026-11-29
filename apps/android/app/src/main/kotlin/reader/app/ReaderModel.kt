@@ -45,6 +45,7 @@ import reader.engine.Field
 import java.nio.ByteBuffer
 import android.graphics.Color
 import reader.engine.EditState
+import reader.engine.Scan
 import reader.engine.Style
 import reader.ffi.Native
 import reader.engine.Document
@@ -213,7 +214,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
         val d = pfd.use { Document.open(it.fd, password, startPage) }
         val persisted = app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
-        if (!persisted) viewModelScope.launch(Dispatchers.IO) { runCatching { recents.keepCopy(uri) } }
+        // The app's own file (a scan in Scans) is there to reopen; another app's is copied while its grant lives.
+        if (!persisted && uri.authority != app.packageName + SCANS_AUTHORITY) viewModelScope.launch(Dispatchers.IO) { runCatching { recents.keepCopy(uri) } }
         return d
     }
 
@@ -651,6 +653,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 if (uri != key || pages?.doc !== d) return@withContext false
                 edit = e
                 _recoverable.value = n
+                waitingScans?.let {
+                    waitingScans = null
+                    addScans(it)
+                }
                 _certified.value = cert
                 _edits.value = s
                 true
@@ -792,6 +798,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     drawSaved(saved, c)
                     _edits.value = c.state
                     _saveError.value = null
+                    savedScans()
                 } else if (!quiet) {
                     _saveError.value = error
                 }
@@ -823,6 +830,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 // The session goes on from the copy: it's the document now, writable where it is.
                 drawSaved(saved, c)
+                savedScans()
                 val p = pages ?: return@withContext
                 uri = target
                 name = newName
@@ -928,6 +936,73 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { _signatures.value = library.load() }
     }
 
+    /** Scanned pages just added: [count] of them, the first at page index [at]. */
+    class Added(val count: Int, val at: Int)
+
+    private val _added = MutableStateFlow<Added?>(null)
+    /** The pages just scanned in (the pill over the pages, a few seconds; the view goes to the first), or null. */
+    val added: StateFlow<Added?> = _added
+
+    /**
+     * Adds the pages of scan draft [id] after the page they were scanned for, each in its mode with
+     * its words, as one step to undo; the draft goes once they're in (if they can't go in, it stays,
+     * to resume from Home).
+     */
+    fun addScans(id: String) {
+        // The reader made anew (let go while the scanner was up): the pages go in once its session is.
+        if (edit == null) {
+            waitingScans = id
+            return
+        }
+        val dir = ScanDrafts(getApplication<Application>().filesDir).dir(id)
+        var scan: Scan? = null
+        var made: Added? = null
+        change({ e ->
+            Scan.open(dir.path)?.let { s ->
+                scan = s
+                val at = (ScanTarget.parse(s.target)?.after ?: page) + 1
+                made = Added(s.pageCount, at)
+                e.insertScan(s, at)
+            }
+        }) { c ->
+            val s = scan
+            val a = made
+            // The draft stays until the document is saved (reader.h): until then it's what has the pages for certain.
+            viewModelScope.launch(Dispatchers.IO) { s?.close() }
+            if (c != null && c.ok && a != null) {
+                inserted += id
+                _added.value = a
+                viewModelScope.launch {
+                    delay(ADDED_MS)
+                    if (_added.value === a) _added.value = null
+                }
+            } else {
+                Log.w(TAG, "scan " + id + ": its pages weren't added: " + Native.lastError())
+            }
+        }
+    }
+
+    /** A draft handed back before the edit session began (addScans). */
+    private var waitingScans: String? = null
+
+    /** Drafts whose pages went into the document, kept until it's saved (then they go). */
+    private val inserted = mutableListOf<String>()
+
+    /** After a save: the drafts inserted before it go (their pages are in the file now). */
+    private fun savedScans() {
+        if (inserted.isEmpty()) return
+        val ids = inserted.toList()
+        inserted.clear()
+        val drafts = ScanDrafts(getApplication<Application>().filesDir)
+        viewModelScope.launch(Dispatchers.IO) { ids.forEach { id -> Scan.open(drafts.dir(id).path)?.discard() } }
+    }
+
+    /** The pill's Undo: the pages just added go (the one step they were). */
+    fun undoScans() {
+        _added.value = null
+        undo()
+    }
+
     /** Keeps [s] for next time, then places it. */
     fun keepSignature(s: Signature, page: Int, rect: FloatArray?, at: FloatArray?) {
         _signatures.value = (_signatures.value.orEmpty()) + s
@@ -991,6 +1066,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
         /** The recent list's thumbnail width (HomeActivity's row). */
         const val THUMB_DP = 44
+
+        /** How long the pill after scanned pages were added stays. */
+        const val ADDED_MS = 6000L
         const val DIM = "dim"
         const val STATUS_IO = 2 // READER_STATUS_IO
         const val STATUS_INVALID = 3 // READER_STATUS_INVALID_PDF

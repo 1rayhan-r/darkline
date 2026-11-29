@@ -903,3 +903,65 @@ mobile-image-note = La carta viene tolta: viene inserito solo l'inchiostro.
 mobile-choose-image = Scegli immagine…
 mobile-save-signature = Salva firma
 mobile-not-a-picture = Impossibile leggere l’immagine. Provane un’altra.
+mobile-scan-document = Scansiona un documento
+mobile-scan-pages = Scansiona pagine
+mobile-scan-new-pdf = Nuovo PDF in Scansioni
+mobile-scan-after-page = Dopo la pagina { $page } · { $name }
+mobile-close = Chiudi
+mobile-torch = Torcia
+mobile-capture-page = Acquisisci pagina
+mobile-auto = Auto
+mobile-auto-capture = Acquisizione automatica
+mobile-line-up-page = Inquadra la pagina
+mobile-hold-steady = Tieni fermo
+mobile-page-found = Pagina trovata
+mobile-move-closer = Avvicinati
+mobile-too-dark = Troppo buio — tocca la torcia
+mobile-pages-captured = { $count ->
+    [one] { $count } pagina acquisita
+    [many] { $count } pagine acquisite
+   *[other] { $count } pagine acquisite
+}
+mobile-keep-scanning = Continua a scansionare
+mobile-crop = Ritaglia
+mobile-rotate = Ruota
+mobile-retake = Ripeti
+mobile-text-mode = Testo
+mobile-colour-mode = Colore
+mobile-add-pages = { $count ->
+    [one] Aggiungi { $count } pagina a { $name }
+    [many] Aggiungi { $count } pagine a { $name }
+   *[other] Aggiungi { $count } pagine a { $name }
+}
+mobile-save-as-pdf = Salva come PDF
+mobile-scan-summary = { $count ->
+    [one] { $count } pagina · { $size } · ricercabile
+    [many] { $count } pagine · { $size } · ricercabili
+   *[other] { $count } pagine · { $size } · ricercabili
+}
+mobile-scanned-page = Pagina { $page }, scansionata, { $size }
+mobile-reset = Ripristina
+mobile-looks-right = Va bene
+mobile-pages-added = { $count ->
+    [one] { $count } pagina aggiunta
+    [many] { $count } pagine aggiunte
+   *[other] { $count } pagine aggiunte
+}
+mobile-unfinished-scan = Scansione non completata
+mobile-scan-for = { $count ->
+    [one] { $count } pagina per { $name }
+    [many] { $count } pagine per { $name }
+   *[other] { $count } pagine per { $name }
+}
+mobile-resume-scan = Riprendi scansione
+mobile-camera-off = L’accesso alla fotocamera è disattivato. Attivalo nelle Impostazioni.
+mobile-open-settings = Apri impostazioni
+mobile-camera-failed = Impossibile usare la fotocamera. Riprova.
+mobile-scan-not-saved = { $count ->
+    [one] Impossibile salvare. La pagina è stata conservata.
+    [many] Impossibile salvare. Le { $count } pagine sono state conservate.
+   *[other] Impossibile salvare. Le { $count } pagine sono state conservate.
+}
+mobile-getting-ocr = Download del riconoscimento del testo · { $percent }%
+mobile-scan-untitled = Scansione { $date } { $time }
+mobile-page-not-kept = Impossibile tenere quella pagina. Libera spazio, poi scattala di nuovo.

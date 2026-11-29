@@ -836,3 +836,53 @@ mobile-image-note = 紙張背景會被去除，只會留下墨水。
 mobile-choose-image = 選擇圖片…
 mobile-save-signature = 儲存簽名
 mobile-not-a-picture = 無法讀取該圖片。請換一張試試。
+mobile-scan-document = 掃描文件
+mobile-scan-pages = 掃描頁面
+mobile-scan-new-pdf = 「掃描」資料夾中的新 PDF
+mobile-scan-after-page = 第 { $page } 頁之後 · { $name }
+mobile-close = 關閉
+mobile-torch = 手電筒
+mobile-capture-page = 拍攝頁面
+mobile-auto = 自動
+mobile-auto-capture = 自動拍攝
+mobile-line-up-page = 請對準頁面
+mobile-hold-steady = 請保持穩定
+mobile-page-found = 已偵測到頁面
+mobile-move-closer = 請靠近一點
+mobile-too-dark = 太暗了，請點按手電筒
+mobile-pages-captured = { $count ->
+   *[other] 已拍攝 { $count } 頁
+}
+mobile-keep-scanning = 繼續掃描
+mobile-crop = 裁切
+mobile-rotate = 旋轉
+mobile-retake = 重拍
+mobile-text-mode = 文字
+mobile-colour-mode = 彩色
+mobile-add-pages = { $count ->
+   *[other] 將 { $count } 頁加入「{ $name }」
+}
+mobile-save-as-pdf = 儲存為 PDF
+mobile-scan-summary = { $count ->
+   *[other] { $count } 頁 · { $size } · 可搜尋
+}
+mobile-scanned-page = 第 { $page } 頁，已掃描，{ $size }
+mobile-reset = 重設
+mobile-looks-right = 沒問題
+mobile-pages-added = { $count ->
+   *[other] 已加入 { $count } 頁
+}
+mobile-unfinished-scan = 未完成的掃描
+mobile-scan-for = { $count ->
+   *[other] { $count } 頁，要加入「{ $name }」
+}
+mobile-resume-scan = 繼續掃描
+mobile-camera-off = 相機存取權已關閉。請在「設定」中開啟。
+mobile-open-settings = 開啟設定
+mobile-camera-failed = 無法使用相機，請再試一次。
+mobile-scan-not-saved = { $count ->
+   *[other] 無法儲存。已保留 { $count } 頁。
+}
+mobile-getting-ocr = 正在下載文字辨識 · { $percent }%
+mobile-scan-untitled = 掃描 { $date } { $time }
+mobile-page-not-kept = 無法保留該頁面。請釋放一些空間，然後重新拍攝。

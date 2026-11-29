@@ -83,7 +83,7 @@ internal fun FieldBar(field: Field, value: TextFieldValue?, onValue: (TextFieldV
                 if (hasNext) {
                     IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) { Icon(painterResource(R.drawable.ic_chevron_down), stringResource(R.string.next_field), Modifier.size(20.dp), tint = t.icon) }
                 }
-                TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.done), color = t.textAccent) }
+                TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.done), color = t.text) }
             }
         }
     }
@@ -175,7 +175,7 @@ internal fun ChoiceSheet(field: Field, onChoose: (IntArray) -> Unit, onText: (St
             if (field.multiSelect) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { onChoose(chosen.sorted().toIntArray()) }, modifier = Modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.done), color = t.textAccent) }
+                    TextButton(onClick = { onChoose(chosen.sorted().toIntArray()) }, modifier = Modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.done), color = t.text) }
                 }
             }
         }

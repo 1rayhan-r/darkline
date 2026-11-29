@@ -1,0 +1,264 @@
+package reader.app
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import reader.app.ui.ReaderTheme
+
+/**
+ * The camera scanner: pages photographed into a draft, reviewed, then added after a page of an
+ * open document (the reader adds them, as one step to undo) or saved as a new document in Scans.
+ * Closing keeps the draft, to resume from Home.
+ */
+class ScanActivity : ComponentActivity() {
+    private val model: ScanModel by viewModels()
+    private lateinit var camera: ScanSource
+    private val detector = CoreDetector()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        // The preview is the screen: no status bar over it, as the system camera (a swipe shows it).
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.statusBars())
+        }
+        val target = intent.getStringExtra(EXTRA_URI)?.let { ScanTarget(it, intent.getStringExtra(EXTRA_NAME).orEmpty(), intent.getIntExtra(EXTRA_AFTER, 0)) }
+        // Recreated (the process was let go in the background, or activities aren't kept): the draft it had.
+        model.begin(target, savedInstanceState?.getString(STATE_DRAFT) ?: intent.getStringExtra(EXTRA_RESUME))
+        // A debug build reads photos pushed to its scan-feed folder instead, when there are any (ScanFeed).
+        camera = ScanFeed.source(this, detector, model::saw) ?: ScanCamera(this, this, { detector }, model::saw)
+        setContent { ReaderTheme { Scan(model, camera, ::finish) { added(it) } } }
+    }
+
+    /** The pages are in a document: back to the reader, which shows them. */
+    private fun added(result: Intent) {
+        setResult(RESULT_OK, result)
+        finish()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        model.draftId?.let { outState.putString(STATE_DRAFT, it) }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        camera.close()
+    }
+
+    companion object {
+        const val EXTRA_URI = "scan.uri"
+        const val EXTRA_NAME = "scan.name"
+        const val EXTRA_AFTER = "scan.after"
+        const val EXTRA_RESUME = "scan.resume"
+        private const val STATE_DRAFT = "scan.draft"
+
+        /** The draft whose pages the reader is to add (a result). */
+        const val RESULT_DRAFT = "scan.draft"
+
+        /** Scanning into a new document in Scans. */
+        fun intent(c: Context): Intent = Intent(c, ScanActivity::class.java)
+
+        /** Scanning pages to add after page [after] (0-based) of the document at [uri]. */
+        fun intent(c: Context, uri: Uri, name: String, after: Int): Intent =
+            intent(c).putExtra(EXTRA_URI, uri.toString()).putExtra(EXTRA_NAME, name).putExtra(EXTRA_AFTER, after)
+
+        /** Going on with a scan closed before its pages were added. */
+        fun resume(c: Context, id: String): Intent = intent(c).putExtra(EXTRA_RESUME, id)
+    }
+}
+
+@Composable
+private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added: (Intent) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = LocalView.current
+    val pages by model.pages.collectAsStateWithLifecycle()
+    val target by model.target.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var review by rememberSaveable { mutableStateOf(false) }
+    var crop by rememberSaveable { mutableStateOf<Int?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    // Asked as the scanner opens; denied, the preview says so and offers the app's settings.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    LaunchedEffect(Unit) {
+        if (!allowed && !asked) {
+            asked = true
+            ask.launch(Manifest.permission.CAMERA)
+        }
+    }
+    // Back from the settings with it turned on: the camera starts.
+    LifecycleResumeEffect(Unit) {
+        allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(allowed) {
+        if (allowed && !started) {
+            started = true
+            camera.start { failed = true }
+        }
+    }
+    // The camera stays warm under the review and the corners; it only stops looking for pages.
+    camera.looking = !review && crop == null
+
+    val notSaved = pluralStringResource(R.plurals.scan_not_saved, pages.size.coerceAtLeast(1), pages.size)
+    // A photo that couldn't be kept (a full disk): said until a page is.
+    var notKept by remember { mutableStateOf(false) }
+    LaunchedEffect(pages.size) { notKept = false }
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    val untitled = stringResource(R.string.scan_untitled, LocalDate.now().toString(), LocalTime.now().format(DateTimeFormatter.ofPattern("HH.mm")))
+    // The pages go where they're for, once the last page's words are read: into the open document
+    // (the reader adds them, one step to undo), or a new document in Scans, opened at once.
+    val save: () -> Unit = {
+        error = null
+        saving = true
+        scope.launch {
+            model.read()
+            val t = target
+            if (t != null) {
+                model.handOver()?.let { added(Intent().putExtra(ScanActivity.RESULT_DRAFT, it)) } ?: run { error = notSaved }
+            } else {
+                val file = withContext(Dispatchers.IO) { unused(File(context.filesDir, SCANS), untitled) }
+                if (model.writePdf(file)) {
+                    context.startActivity(Intent(context, ReaderActivity::class.java).setData(FileProvider.getUriForFile(context, context.packageName + SCANS_AUTHORITY, file)))
+                    close()
+                } else {
+                    error = notSaved
+                }
+            }
+            saving = false
+        }
+    }
+    val take = {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+        val quad = model.seen.value.quad
+        val reviewAfter = model.retaking != null
+        model.taking()
+        camera.take({ bytes, rotation ->
+            model.keep(bytes, rotation, quad) {
+                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+                notKept = true
+            }
+            // A retake goes back to the review, on the page taken again.
+            if (reviewAfter) review = true
+        }, model::tookNothing)
+    }
+    val ui = CameraUi(camera, allowed, failed) {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }
+    val title = target?.let { stringResource(R.string.scan_after_page, it.after + 1, it.name) } ?: stringResource(R.string.scan_new_pdf)
+
+    BackHandler(enabled = crop != null || review) {
+        if (crop != null) crop = null else review = false
+    }
+    Box(Modifier.fillMaxSize()) {
+        CameraDark { CameraScreen(model, ui, title, onClose = close, onTake = take, onReview = { if (pages.isNotEmpty()) review = true }) }
+        if (review && pages.isNotEmpty() && crop == null) {
+            val primary = target?.let { pluralStringResource(R.plurals.add_pages, pages.size, pages.size, it.name) } ?: stringResource(R.string.save_as_pdf)
+            ReviewSheet(
+                model, primary, error,
+                onKeepScanning = { review = false },
+                onCrop = { crop = it },
+                onRetake = {
+                    model.retaking = it
+                    review = false
+                },
+                saving = saving,
+                onPrimary = { if (!saving) save() },
+                onDismiss = { review = false },
+            )
+        }
+        crop?.let { i -> CameraDark { CornerEditor(model, i) { crop = null } } }
+        // Text recognition's models coming (the first scan that needs them): how much, over everything.
+        val ocr by OcrFetch.percent.collectAsStateWithLifecycle()
+        val pill = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp)
+        if (notKept && crop == null && !review) Pill(stringResource(R.string.page_not_kept), pill)
+        else ocr?.let { Pill(stringResource(R.string.getting_ocr, it), pill) }
+    }
+    // The last page deleted: back to the camera (a review of nothing doesn't exist).
+    LaunchedEffect(pages.isEmpty()) { if (pages.isEmpty()) review = false }
+}
+
+/** Over the camera: text recognition's models coming, or a page that couldn't be kept. Complete on its first frame, as every pill. */
+@Composable
+private fun Pill(text: String, modifier: Modifier) {
+    Surface(modifier.padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(50), color = Color(0xCC161616), contentColor = Color.White) {
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
+    }
+}
+
+/** [name].pdf in [dir], or with " 2", " 3"... once it's taken. */
+private fun unused(dir: File, name: String): File {
+    dir.mkdirs()
+    var f = File(dir, "$name.pdf")
+    var n = 2
+    while (f.exists()) f = File(dir, "$name ${n++}.pdf")
+    return f
+}
+
+/** The app's own folder for scans made with no document open. */
+internal const val SCANS = "Scans"
+
+/** Its provider's authority, after the package name (the manifest's). */
+internal const val SCANS_AUTHORITY = ".scans"

@@ -46,6 +46,9 @@
     <string name="version">バージョン</string>
     <string name="licences">オープンソースライセンス</string>
     <string name="recent_meta">%1$d／%2$dページ</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$dページ</item>
+    </plurals>
     <string name="just_now">たった今</string>
     <string name="remove_recent">最近使った項目から削除</string>
     <string name="removed_recent">最近使った項目から削除しました</string>
@@ -156,4 +159,54 @@
     <string name="choose_image">画像を選択…</string>
     <string name="save_signature">署名を保存</string>
     <string name="not_a_picture">その画像を読み込めません。別の画像を選んでください。</string>
+    <string name="scan_document">書類をスキャン</string>
+    <string name="scan_pages">ページをスキャン</string>
+    <string name="scan_new_pdf">「Scans」に新規PDF</string>
+    <string name="scan_after_page">ページ%1$dの後 · %2$s</string>
+    <string name="close">閉じる</string>
+    <string name="torch">ライト</string>
+    <string name="capture_page">ページを撮影</string>
+    <string name="auto">自動</string>
+    <string name="auto_capture">自動撮影</string>
+    <string name="line_up_page">ページを枠に合わせてください</string>
+    <string name="hold_steady">そのまま動かさないでください</string>
+    <string name="page_found">ページを検出しました</string>
+    <string name="move_closer">もっと近づけてください</string>
+    <string name="too_dark">暗すぎます — ライトをタップ</string>
+    <plurals name="pages_captured">
+        <item quantity="other">%1$dページ撮影済み</item>
+    </plurals>
+    <string name="keep_scanning">スキャンを続ける</string>
+    <string name="crop">切り抜き</string>
+    <string name="rotate">回転</string>
+    <string name="retake">撮り直す</string>
+    <string name="text_mode">テキスト</string>
+    <string name="colour_mode">カラー</string>
+    <plurals name="add_pages">
+        <item quantity="other">%2$sに%1$dページを追加</item>
+    </plurals>
+    <string name="save_as_pdf">PDFとして保存</string>
+    <plurals name="scan_summary">
+        <item quantity="other">%1$dページ · %2$s · 検索可能</item>
+    </plurals>
+    <string name="scanned_page">ページ%1$d、スキャン済み、%2$s</string>
+    <string name="reset">リセット</string>
+    <string name="looks_right">これでOK</string>
+    <plurals name="pages_added">
+        <item quantity="other">%1$dページを追加しました</item>
+    </plurals>
+    <string name="unfinished_scan">未完了のスキャン</string>
+    <plurals name="scan_for">
+        <item quantity="other">%2$s用の%1$dページ</item>
+    </plurals>
+    <string name="resume_scan">スキャンを再開</string>
+    <string name="camera_off">カメラへのアクセスがオフになっています。設定でオンにしてください。</string>
+    <string name="open_settings">設定を開く</string>
+    <string name="camera_failed">カメラを使用できませんでした。もう一度お試しください。</string>
+    <plurals name="scan_not_saved">
+        <item quantity="other">保存できませんでした。%1$dページは保持されています。</item>
+    </plurals>
+    <string name="getting_ocr">文字認識をダウンロード中 · %1$s%%</string>
+    <string name="scan_untitled">スキャン %1$s %2$s</string>
+    <string name="page_not_kept">そのページを保存できませんでした。空き容量を増やしてから、もう一度撮影してください。</string>
 </resources>
