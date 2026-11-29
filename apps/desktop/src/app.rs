@@ -16,10 +16,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-/// Bytes of rendered pixels the core keeps (previews and tiles together).
-pub const RENDER_BUDGET: usize = 256 << 20;
-/// Bytes of display lists (pages interpreted once per zoom), across all open documents.
-pub const DISPLAY_LIST_BUDGET: usize = 256 << 20;
+/// Bytes of rendered pixels the core keeps (previews and tiles together). Less on Windows, where
+/// most machines' GPU is integrated and draws from the same RAM.
+pub const RENDER_BUDGET: usize = if cfg!(windows) { 96 << 20 } else { 256 << 20 };
+/// Bytes of display lists (pages interpreted once per zoom), across all open documents. Less on
+/// Windows, as `RENDER_BUDGET`.
+pub const DISPLAY_LIST_BUDGET: usize = if cfg!(windows) { 96 << 20 } else { 256 << 20 };
 
 /// What the open worker reports: the document as soon as it parses, its outline after.
 pub enum Opened {

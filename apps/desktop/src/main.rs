@@ -153,6 +153,11 @@ fn main() {
     });
     // The GPU device is made on a thread while AppKit starts. Not the page pipelines: built
     // beside AppKit's launch they put the window on screen ~10 ms later (src/gpu.rs).
+    // Windows: the GPU's memory in 4 MiB blocks rather than blocks doubling up to 64 MiB, which
+    // an integrated GPU's are (it shares the system's RAM). Bigger resources get their own. Before
+    // the device is made.
+    #[cfg(windows)]
+    rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
         rune::prewarm_gpu();
     }
