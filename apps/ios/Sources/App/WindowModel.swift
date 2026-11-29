@@ -78,9 +78,12 @@ final class WindowModel {
         }
         p.trying = true
         attempt(p.attempt, password: p.password)
+        // Not kept in the prompt once it's gone to the core (the security audit's M-3).
+        p.password = ""
     }
 
     func cancel(_ p: PasswordPrompt) {
+        p.password = ""
         if p.attempt.scoped { p.attempt.url.stopAccessingSecurityScopedResource() }
         prompt = nil
     }

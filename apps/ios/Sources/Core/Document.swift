@@ -65,6 +65,33 @@ enum Destination: Sendable, Equatable {
     case url(URL)
 }
 
+/// The links this app opens, the desktop's rule (apps/desktop/src/open_url.rs; the security
+/// audit's H-3): only http, https and mailto, never tel:, sms:, file:, shortcuts:, javascript: or
+/// an app's own scheme; no control, space or format characters (bidi overrides and zero-width
+/// characters reorder or hide what's shown); at most 8 KiB; a mail link only with a subject, body
+/// and addressees (never a header that attaches a file). Checked on the URI as the PDF has it:
+/// URL(string:) would percent-encode what it shouldn't hold.
+enum LinkPolicy {
+    private static let schemes = ["http://", "https://", "mailto:"]
+
+    static func allowed(_ uri: String) -> Bool {
+        let lower = uri.lowercased()
+        guard uri.utf8.count <= 8192,
+              !uri.unicodeScalars.contains(where: { $0.properties.generalCategory == .control || $0.properties.generalCategory == .format || $0.properties.isWhitespace }),
+              let scheme = schemes.first(where: { lower.hasPrefix($0) }), lower.count > scheme.count else { return false }
+        return scheme != "mailto:" || mailHeadersOK(uri)
+    }
+
+    private static func mailHeadersOK(_ uri: String) -> Bool {
+        guard let q = uri.firstIndex(of: "?") else { return true }
+        return uri[uri.index(after: q)...].split(separator: "&", omittingEmptySubsequences: false).allSatisfy { h in
+            let name = h.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            // A name that doesn't decode is refused with the rest.
+            return ["subject", "body", "cc", "bcc", "to", ""].contains(name.removingPercentEncoding?.lowercased() ?? "\u{0}")
+        }
+    }
+}
+
 struct OutlineItem: Identifiable, Sendable {
     let id: Int
     let title: String

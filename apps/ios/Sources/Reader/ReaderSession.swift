@@ -287,7 +287,8 @@ final class ReaderSession: Hashable, Identifiable {
     func go(to d: Destination) {
         switch d {
         case let .page(p, point): surface?.show(page: p, point: point)
-        case let .url(u): UIApplication.shared.open(u)
+        // Checked again as it's opened (links are checked as they're read).
+        case let .url(u): if LinkPolicy.allowed(u.absoluteString) { UIApplication.shared.open(u) }
         }
     }
 

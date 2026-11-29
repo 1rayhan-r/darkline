@@ -144,7 +144,9 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
             let it = items[i]
             let rect = Self.rect(it.rect)
             if it.page >= 0 { return PageLink(rect: rect, destination: .page(Int(it.page), it.top.isNaN ? nil : CGPoint(x: 0, y: CGFloat(it.top)))) }
-            if it.uri_len > 0, let url = URL(string: Self.string(strings, Int(it.uri_offset), Int(it.uri_len))) { return PageLink(rect: rect, destination: .url(url)) }
+            // A link this app doesn't open isn't one: a tap on it is a tap on the page.
+            let uri = it.uri_len > 0 ? Self.string(strings, Int(it.uri_offset), Int(it.uri_len)) : ""
+            if LinkPolicy.allowed(uri), let url = URL(string: uri) { return PageLink(rect: rect, destination: .url(url)) }
             return nil
         }
     }
