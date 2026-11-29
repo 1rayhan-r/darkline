@@ -1449,7 +1449,9 @@ enum ReaderStatus reader_scan_recognize(struct ReaderScan *scan,
 
 /**
  * The scan as a new document: `path` (UTF-8), or with `path` null `fd` (open for writing,
- * emptied first); every page processed, in order, with its text layer.
+ * emptied first); every page processed, in order, with its text layer. A path's file is written
+ * beside it, synced and renamed into place, so it's whole or not there; discard the draft only
+ * once this returns READER_STATUS_OK.
  */
 enum ReaderStatus reader_scan_write_pdf(const struct ReaderScan *scan,
                                         const char *path,
@@ -1459,7 +1461,9 @@ enum ReaderStatus reader_scan_write_pdf(const struct ReaderScan *scan,
 /**
  * Put the scan's pages into the edit session's document at index `at` (0: before the first page;
  * after page N is N + 1), each processed in its mode with its text layer, as one undo step (one
- * reader_edit_undo takes them all out).
+ * reader_edit_undo takes them all out). Keep the draft until the document is saved
+ * (reader_edit_save): until then it's what has the pages for certain (the session's journal has
+ * them too when ReaderEditState.journaled is 1); discard it after.
  */
 enum ReaderStatus reader_edit_insert_scan(struct ReaderEdit *edit,
                                           const struct ReaderScan *scan,

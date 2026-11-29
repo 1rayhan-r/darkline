@@ -1,12 +1,14 @@
 //! Finding a page in a camera's frames, live (Android's scanner; Apple's has Vision): the luma
-//! plane sampled down to about 320 pixels wide and smoothed, the page told from what's around it by
-//! its light (Otsu's threshold: paper is lighter than a desk), the largest light region's outline
-//! (its hull) fitted with the four corners that hold the most of it, scored by how fully it fills
-//! them, how it stands out, and its size; then smoothed across frames, held a moment when lost, and
-//! called steady once it has stayed put and sharp for a few frames (auto-capture). A few
-//! milliseconds a 640 × 480 frame on a phone; no allocation past the first frame's.
+//! plane sampled down to about 320 pixels wide and smoothed; its edges' straight lines (a Hough
+//! transform, each edge voting near its own direction) the candidates for the page's four sides,
+//! and of their combinations the quad whose sides are most edge (lighter inside: paper on a desk),
+//! largest, and paper inside (Otsu's threshold of the frame's light says what's paper). Then
+//! smoothed across frames, held a moment when lost, and called steady once it has stayed put and
+//! sharp for a few frames (auto-capture). A few milliseconds a 640 × 480 frame on a phone.
 //!
-//! A light page on a light desk, or a page past the frame's edges, isn't found: the camera's
+//! The sides are edges, not where the light region ends: a desk lit as brightly as the page
+//! (a window behind it) runs into the page's light region, but not across its edges.
+//! A page on a desk as light as it is, or past the frame's edges, isn't found: the camera's
 //! shutter works all the same, and the corners are set by hand.
 
 /// The frame's working width.
@@ -33,8 +35,11 @@ pub struct Seen {
 pub struct Detector {
     small: Vec<u8>,
     blur: Vec<u8>,
-    label: Vec<u32>,
-    stack: Vec<u32>,
+    gx: Vec<i16>,
+    gy: Vec<i16>,
+    votes: Vec<u32>,
+    /// The frame's edge points: x, y and gradient.
+    edges: Vec<[f32; 4]>,
     last: Option<[f32; 8]>,
     lost: u32,
     still: u32,
@@ -57,7 +62,7 @@ impl Detector {
             return None;
         }
         // Sampled down (nearest, over a step's square: means of 2 x 2 for some smoothing) to WORK wide.
-        let step = (w / WORK).max(1);
+        let step = w.div_ceil(WORK).max(1);
         let (sw, sh) = (w / step, h / step);
         self.small.clear();
         self.small.reserve(sw * sh);
@@ -101,75 +106,244 @@ impl Detector {
 
     /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one.
     fn find(&mut self, w: usize, h: usize) -> Option<[f32; 8]> {
-        let t = otsu(&self.blur);
-        // The largest light region (4-connected).
-        self.label.clear();
-        self.label.resize(w * h, 0);
-        let (mut best, mut best_n, mut id) = (0u32, 0usize, 0u32);
-        for start in 0..w * h {
-            if self.blur[start] <= t || self.label[start] != 0 {
-                continue;
+        let paper = otsu(&self.blur);
+        // Gradients (Sobel), and the edges' lines voted for near each edge's own direction.
+        self.gx.clear();
+        self.gx.resize(w * h, 0);
+        self.gy.clear();
+        self.gy.resize(w * h, 0);
+        let p = |x: usize, y: usize| self.blur[y * w + x] as i32;
+        for y in 1..h - 1 {
+            for x in 1..w - 1 {
+                let gx = p(x + 1, y - 1) + 2 * p(x + 1, y) + p(x + 1, y + 1) - p(x - 1, y - 1) - 2 * p(x - 1, y) - p(x - 1, y + 1);
+                let gy = p(x - 1, y + 1) + 2 * p(x, y + 1) + p(x + 1, y + 1) - p(x - 1, y - 1) - 2 * p(x, y - 1) - p(x + 1, y - 1);
+                self.gx[y * w + x] = gx as i16;
+                self.gy[y * w + x] = gy as i16;
             }
-            id += 1;
-            let mut n = 0;
-            self.stack.clear();
-            self.stack.push(start as u32);
-            self.label[start] = id;
-            while let Some(p) = self.stack.pop() {
-                let p = p as usize;
-                n += 1;
-                let (x, y) = (p % w, p / w);
-                for (ok, q) in [(x > 0, p.wrapping_sub(1)), (x + 1 < w, p + 1), (y > 0, p.wrapping_sub(w)), (y + 1 < h, p + w)] {
-                    if ok && self.label[q] == 0 && self.blur[q] > t {
-                        self.label[q] = id;
-                        self.stack.push(q as u32);
+        }
+        let diag = ((w * w + h * h) as f32).sqrt().ceil() as usize;
+        let rhos = diag + 1;
+        self.votes.clear();
+        self.votes.resize(ANGLES * rhos, 0);
+        self.edges.clear();
+        let trig: Vec<(f32, f32)> = (0..ANGLES).map(|k| (k as f32 * PI / ANGLES as f32).sin_cos()).map(|(s, c)| (c, s)).collect();
+        for y in 1..h - 1 {
+            for x in 1..w - 1 {
+                let (gx, gy) = (self.gx[y * w + x] as f32, self.gy[y * w + x] as f32);
+                let mag = gx.abs() + gy.abs();
+                if mag < EDGE {
+                    continue;
+                }
+                self.edges.push([x as f32, y as f32, gx, gy]);
+                let a = gy.atan2(gx).rem_euclid(PI);
+                let k0 = (a / PI * ANGLES as f32).round() as isize;
+                for dk in -2..=2isize {
+                    let k = (k0 + dk).rem_euclid(ANGLES as isize) as usize;
+                    let (c, s) = trig[k];
+                    let r = ((x as f32 * c + y as f32 * s + diag as f32) / 2.0).round() as usize;
+                    if r < rhos {
+                        self.votes[k * rhos + r] += mag as u32;
                     }
                 }
             }
-            if n > best_n {
-                (best, best_n) = (id, n);
+        }
+        // The strongest lines (each the most voted of its neighbourhood), as sides: those near
+        // level split into above and below the middle, those near upright into left and right.
+        let best = *self.votes.iter().max()?;
+        if best == 0 {
+            return None;
+        }
+        let mut peaks: Vec<(u32, usize, usize)> = Vec::new();
+        for k in 0..ANGLES {
+            for r in 0..rhos {
+                let v = self.votes[k * rhos + r];
+                if v < best / 8 {
+                    continue;
+                }
+                let local = (-3..=3isize).all(|dk| {
+                    let kk = (k as isize + dk).rem_euclid(ANGLES as isize) as usize;
+                    (r.saturating_sub(3)..(r + 4).min(rhos)).all(|rr| self.votes[kk * rhos + rr] <= v || (dk == 0 && rr == r))
+                });
+                if local {
+                    peaks.push((v, k, r));
+                }
             }
         }
-        if best_n < w * h / 10 {
-            return None;
-        }
-        // Its outline: each row's ends, then their hull.
-        let mut pts = Vec::with_capacity(2 * h);
-        for y in 0..h {
-            let row = &self.label[y * w..][..w];
-            if let (Some(a), Some(b)) = (row.iter().position(|&l| l == best), row.iter().rposition(|&l| l == best)) {
-                pts.push([a as f32, y as f32]);
-                pts.push([b as f32 + 1.0, y as f32]);
-            }
-        }
-        let hull = hull(pts);
-        if hull.len() < 4 {
-            return None;
-        }
-        let q = corners(&hull)?;
-        let qa = area_px(&q);
-        // A page fills its corners (a hand or a shadow cut in doesn't: under 85%), is a fair part of
-        // the frame, and stands out from what's around it.
-        if (best_n as f32) < qa * 0.85 || qa < (w * h) as f32 * 0.08 {
-            return None;
-        }
-        let inside = best_n as f32;
-        let (mut out_sum, mut out_n, mut in_sum) = (0u64, 0u64, 0u64);
-        for (i, &v) in self.blur.iter().enumerate() {
-            if self.label[i] == best {
-                in_sum += v as u64;
+        peaks.sort_unstable_by_key(|p| std::cmp::Reverse(p.0));
+        let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+        let mut sides: [Vec<Line>; 4] = Default::default();
+        for &(_, k, r) in peaks.iter().take(60) {
+            let (c, s) = trig[k];
+            let line = Line { c, s, rho: r as f32 * 2.0 - diag as f32 };
+            let deg = k as f32 * 180.0 / ANGLES as f32;
+            let group = if (55.0..=125.0).contains(&deg) {
+                // Near level: its height at the middle.
+                if (line.rho - cx * c) / s < cy { 0 } else { 2 }
+            } else if !(35.0..145.0).contains(&deg) {
+                if (line.rho - cy * s) / c < cx { 3 } else { 1 }
             } else {
-                out_sum += v as u64;
-                out_n += 1;
+                continue;
+            };
+            if sides[group].len() < CANDIDATES {
+                sides[group].push(line);
             }
         }
-        // Something around it to stand out from (an even frame splits at nothing).
-        if out_n < (w * h / 50) as u64 || (in_sum as f32 / inside) - (out_sum as f32 / out_n as f32) < 25.0 {
+        if sides.iter().any(Vec::is_empty) {
             return None;
         }
+        // Every combination of a top, right, bottom and left: the quad most edged, largest and
+        // paper inside.
+        let frame = (w * h) as f32;
+        let mut found: Option<(f32, [Line; 4])> = None;
+        for t in &sides[0] {
+            for r in &sides[1] {
+                for b in &sides[2] {
+                    for l in &sides[3] {
+                        let (Some(tl), Some(tr), Some(br), Some(bl)) = (t.meet(l), t.meet(r), b.meet(r), b.meet(l)) else { continue };
+                        let q = [tl, tr, br, bl];
+                        let slack = 0.03 * w.max(h) as f32;
+                        if q.iter().any(|p| p[0] < -slack || p[1] < -slack || p[0] > w as f32 + slack || p[1] > h as f32 + slack) {
+                            continue;
+                        }
+                        let a = area_px(&q);
+                        if a < frame * 0.08 || !(0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0) {
+                            continue;
+                        }
+                        let edged: Vec<f32> = (0..4).map(|i| self.edged(w, h, q[i], q[(i + 1) % 4], &q)).collect();
+                        if edged.iter().any(|&e| e < 0.35) {
+                            continue;
+                        }
+                        let fill = self.paper(w, &q, paper);
+                        if fill < 0.7 {
+                            continue;
+                        }
+                        let score = edged.iter().sum::<f32>() * (a / frame).sqrt() * fill;
+                        if found.is_none_or(|f| score > f.0) {
+                            found = Some((score, [*t, *r, *b, *l]));
+                        }
+                    }
+                }
+            }
+        }
+        // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
+        // long side's end would be pixels off), then met again.
+        let [t, r, b, l] = found?.1;
+        let corners = |[t, r, b, l]: [Line; 4]| Some([t.meet(&l)?, t.meet(&r)?, b.meet(&r)?, b.meet(&l)?]);
+        let rough = corners([t, r, b, l])?;
+        // Twice: first wide (a vote's line a bin off misses a long side's far end by several
+        // pixels), then close to the line that gave.
+        let fitted = [(t, rough[0], rough[1]), (r, rough[1], rough[2]), (b, rough[2], rough[3]), (l, rough[3], rough[0])].map(|(line, a, z)| self.fit(self.fit(line, a, z, 8.0), a, z, 2.5));
+        let q = corners(fitted).filter(|q| (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).unwrap_or(rough);
         Some([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
     }
+
+    /// `line` fitted (total least squares) to the edge points within `near` pixels of it between
+    /// `a` and `z` whose gradient crosses it; itself when there are too few.
+    fn fit(&self, line: Line, a: [f32; 2], z: [f32; 2], near: f32) -> Line {
+        let (dx, dy) = (z[0] - a[0], z[1] - a[1]);
+        let len2 = (dx * dx + dy * dy).max(1.0);
+        let (mut n, mut sx, mut sy) = (0f32, 0f32, 0f32);
+        let near: Vec<(f32, f32, f32)> = self
+            .edges
+            .iter()
+            .filter(|e| {
+                let t = ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / len2;
+                let mag = (e[2] * e[2] + e[3] * e[3]).sqrt();
+                (0.03..=0.97).contains(&t) && (e[0] * line.c + e[1] * line.s - line.rho).abs() <= near && (e[2] * line.c + e[3] * line.s).abs() >= 0.9 * mag
+            })
+            .map(|e| (e[0], e[1], e[2].abs() + e[3].abs()))
+            .collect();
+        for &(x, y, m) in &near {
+            n += m;
+            sx += m * x;
+            sy += m * y;
+        }
+        if near.len() < 12 || n <= 0.0 {
+            return line;
+        }
+        let (mx, my) = (sx / n, sy / n);
+        let (mut cxx, mut cyy, mut cxy) = (0f32, 0f32, 0f32);
+        for &(x, y, m) in &near {
+            cxx += m * (x - mx) * (x - mx);
+            cyy += m * (y - my) * (y - my);
+            cxy += m * (x - mx) * (y - my);
+        }
+        // The direction of least spread is the normal.
+        let theta = 0.5 * (2.0 * cxy).atan2(cxx - cyy) + PI / 2.0;
+        let (s, c) = theta.sin_cos();
+        Line { c, s, rho: mx * c + my * s }
+    }
+
+    /// How much of side `a`-`b` of quad `q` is an edge, lighter on the quad's side (its share of
+    /// points along it, each allowed a pixel off).
+    fn edged(&self, w: usize, h: usize, a: [f32; 2], b: [f32; 2], q: &[[f32; 2]; 4]) -> f32 {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        // The normal toward the quad's middle.
+        let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+        let (mut nx, mut ny) = (-dy / len, dx / len);
+        if nx * (mx - a[0]) + ny * (my - a[1]) < 0.0 {
+            (nx, ny) = (-nx, -ny);
+        }
+        let n = 40;
+        let mut hits = 0;
+        for i in 0..n {
+            let t = (i as f32 + 0.5) / n as f32 * 0.9 + 0.05;
+            let hit = (-1..=1).any(|o| {
+                let (x, y) = (a[0] + dx * t + nx * o as f32, a[1] + dy * t + ny * o as f32);
+                if x < 1.0 || y < 1.0 || x >= (w - 1) as f32 || y >= (h - 1) as f32 {
+                    return false;
+                }
+                let k = y as usize * w + x as usize;
+                let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                let mag = gx.abs() + gy.abs();
+                mag >= EDGE && (gx * nx + gy * ny) >= 0.8 * (gx * gx + gy * gy).sqrt()
+            });
+            hits += hit as u32;
+        }
+        hits as f32 / n as f32
+    }
+
+    /// The share of quad `q`'s inside (a grid of points, in from its sides) lighter than `paper`.
+    fn paper(&self, w: usize, q: &[[f32; 2]; 4], paper: u8) -> f32 {
+        let n = 12;
+        let mut light = 0;
+        for i in 0..n {
+            for k in 0..n {
+                let (u, v) = (0.08 + 0.84 * (i as f32 + 0.5) / n as f32, 0.08 + 0.84 * (k as f32 + 0.5) / n as f32);
+                let x = (1.0 - u) * (1.0 - v) * q[0][0] + u * (1.0 - v) * q[1][0] + u * v * q[2][0] + (1.0 - u) * v * q[3][0];
+                let y = (1.0 - u) * (1.0 - v) * q[0][1] + u * (1.0 - v) * q[1][1] + u * v * q[2][1] + (1.0 - u) * v * q[3][1];
+                light += (self.blur.get(y as usize * w + x as usize).is_some_and(|&p| p > paper)) as u32;
+            }
+        }
+        light as f32 / (n * n) as f32
+    }
 }
+
+/// A line, `x cos + y sin = rho`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Line {
+    c: f32,
+    s: f32,
+    rho: f32,
+}
+
+impl Line {
+    fn meet(&self, o: &Line) -> Option<[f32; 2]> {
+        let det = self.c * o.s - self.s * o.c;
+        if det.abs() < 1e-3 {
+            return None;
+        }
+        Some([(self.rho * o.s - self.s * o.rho) / det, (self.c * o.rho - self.rho * o.c) / det])
+    }
+}
+
+/// Hough angles over half a turn (2 degrees each), the least edge's strength (a Sobel sum), and
+/// the candidate lines kept for each side.
+const ANGLES: usize = 90;
+const EDGE: f32 = 60.0;
+const CANDIDATES: usize = 5;
+const PI: f32 = std::f32::consts::PI;
 
 /// A 3 x 3 mean.
 fn box3(src: &[u8], out: &mut Vec<u8>, w: usize, h: usize) {
@@ -214,57 +388,6 @@ fn otsu(v: &[u8]) -> u8 {
 
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-}
-
-/// The convex hull (Andrew's monotone chain), clockwise on screen (y down).
-fn hull(mut p: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
-    p.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-    p.dedup();
-    if p.len() < 3 {
-        return p;
-    }
-    let mut h: Vec<[f32; 2]> = Vec::with_capacity(p.len() * 2);
-    for pass in 0..2 {
-        let start = h.len();
-        let iter: Box<dyn Iterator<Item = &[f32; 2]>> = if pass == 0 { Box::new(p.iter()) } else { Box::new(p.iter().rev()) };
-        for &q in iter {
-            while h.len() >= start + 2 && cross(h[h.len() - 2], h[h.len() - 1], q) <= 0.0 {
-                h.pop();
-            }
-            h.push(q);
-        }
-        h.pop();
-    }
-    h
-}
-
-/// Four of the hull's points holding the most area, as TL, TR, BR, BL.
-fn corners(hull: &[[f32; 2]]) -> Option<[[f32; 2]; 4]> {
-    let n = hull.len();
-    // Start from the extremes of x + y and x - y, then move each corner along the hull while the
-    // area grows.
-    let pick = |f: &dyn Fn(&[f32; 2]) -> f32| (0..n).max_by(|&a, &b| f(&hull[a]).total_cmp(&f(&hull[b])));
-    let mut idx = [pick(&|p| -(p[0] + p[1]))?, pick(&|p| p[0] - p[1])?, pick(&|p| p[0] + p[1])?, pick(&|p| p[1] - p[0])?];
-    let quad = |idx: &[usize; 4]| area_px(&idx.map(|i| hull[i]));
-    for _ in 0..4 {
-        let mut better = false;
-        for k in 0..4 {
-            let mut best = quad(&idx);
-            for cand in 0..n {
-                let mut t = idx;
-                t[k] = cand;
-                let a = quad(&t);
-                if a > best + 0.5 {
-                    (best, idx[k], better) = (a, cand, true);
-                }
-            }
-        }
-        if !better {
-            break;
-        }
-    }
-    let q = idx.map(|i| hull[i]);
-    Some(order(q))
 }
 
 /// Four points as TL, TR, BR, BL: by angle about their centre, the top-left first.

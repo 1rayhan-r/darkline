@@ -485,6 +485,20 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             scan_du_width = scan_du_width.min(min_du);
         }
 
+        // Patched: a non-interleaved scan of a component sampled more than once a row of MCUs (the
+        // luma of a 4:2:0 image, its scan alone: jpeg-encoder writes one with optimised Huffman
+        // tables) holds that many rows of blocks for each: all of them, up to the component's own.
+        let (rows, first_row, comp_rows) = if PROGRESSIVE {
+            let c = &self.components[z_scans[0]];
+            let v = c.vertical_sample.max(1);
+            (v, mcu_height * v, (self.info.height as usize * v).div_ceil(self.v_max.max(1) * 8))
+        } else {
+            (1, 0, usize::MAX)
+        };
+        'rows: for row in 0..rows {
+        if PROGRESSIVE && first_row + row >= comp_rows {
+            break;
+        }
         for j in 0..scan_du_width {
             // iterate over components
             for &k in z_scans {
@@ -507,7 +521,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                 let (shift, (block_w, block_h)) = (shifts[k], shifts[k].size());
                 let stride = component.width_stride >> shift.h;
                 let channel = if PROGRESSIVE {
-                    let offset = mcu_height * stride * block_h * component.vertical_sample;
+                    let offset = (first_row + row) * stride * block_h;
                     // Small stopgap for https://github.com/etemesi254/zune-image/issues/362
                     if offset >= progressive[k].len(){
                         return Err(DecodeErrors::FormatStatic("Would panic on slice iteration"))
@@ -621,10 +635,17 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             }
 
             if stream.marker.is_some() && stream.bits_left == 0 {
-                break;
+                break 'rows;
             }
         }
+        }
 
+        // Patched: the reader reads ahead to the marker after a scan while the scan's last rows are
+        // still in the bits it holds; a non-interleaved scan with rows left goes on with them, the
+        // marker waiting (it switched scans there, and those rows were lost).
+        if PROGRESSIVE && first_row + rows < comp_rows && stream.marker.is_some() && stream.bits_left > 0 {
+            return Ok(McuContinuation::Ok);
+        }
         self.check_stream_marker_after_mcu_width(stream)
     }
 

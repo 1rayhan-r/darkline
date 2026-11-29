@@ -234,7 +234,28 @@ diff -ruN a/src/mcu.rs b/src/mcu.rs
  
          // How much of the head of `tmp` was written by the last MCU decoding? We only check for
          // two different cases and not all possible outcomes as this is only used to optimize the
-@@ -489,9 +504,10 @@
+@@ -470,6 +485,20 @@
+             scan_du_width = scan_du_width.min(min_du);
+         }
+ 
++        // Patched: a non-interleaved scan of a component sampled more than once a row of MCUs (the
++        // luma of a 4:2:0 image, its scan alone: jpeg-encoder writes one with optimised Huffman
++        // tables) holds that many rows of blocks for each: all of them, up to the component's own.
++        let (rows, first_row, comp_rows) = if PROGRESSIVE {
++            let c = &self.components[z_scans[0]];
++            let v = c.vertical_sample.max(1);
++            (v, mcu_height * v, (self.info.height as usize * v).div_ceil(self.v_max.max(1) * 8))
++        } else {
++            (1, 0, usize::MAX)
++        };
++        'rows: for row in 0..rows {
++        if PROGRESSIVE && first_row + row >= comp_rows {
++            break;
++        }
+         for j in 0..scan_du_width {
+             // iterate over components
+             for &k in z_scans {
+@@ -489,9 +518,10 @@
                      .ok_or(DecodeErrors::FormatStatic("AC table not found"))?;
  
                  let qt_table = &component.quantization_table;
@@ -243,11 +264,11 @@ diff -ruN a/src/mcu.rs b/src/mcu.rs
                  let channel = if PROGRESSIVE {
 -                    let offset =
 -                        mcu_height * component.width_stride * 8 * component.vertical_sample;
-+                    let offset = mcu_height * stride * block_h * component.vertical_sample;
++                    let offset = (first_row + row) * stride * block_h;
                      // Small stopgap for https://github.com/etemesi254/zune-image/issues/362
                      if offset >= progressive[k].len(){
                          return Err(DecodeErrors::FormatStatic("Would panic on slice iteration"))
-@@ -571,18 +587,20 @@
+@@ -571,18 +601,20 @@
  
                              let idct_position = if PROGRESSIVE {
                                  // For non-interleaved, j indexes data units directly
@@ -273,6 +294,25 @@ diff -ruN a/src/mcu.rs b/src/mcu.rs
                                  (self.idct_1x1_func)(tmp, idct_pos, component.width_stride);
                              } else if len <= 10 {
                                  (self.idct_4x4_func)(tmp, idct_pos, component.width_stride);
+@@ -603,10 +635,17 @@
+             }
+ 
+             if stream.marker.is_some() && stream.bits_left == 0 {
+-                break;
++                break 'rows;
+             }
+         }
++        }
+ 
++        // Patched: the reader reads ahead to the marker after a scan while the scan's last rows are
++        // still in the bits it holds; a non-interleaved scan with rows left goes on with them, the
++        // marker waiting (it switched scans there, and those rows were lost).
++        if PROGRESSIVE && first_row + rows < comp_rows && stream.marker.is_some() && stream.bits_left > 0 {
++            return Ok(McuContinuation::Ok);
++        }
+         self.check_stream_marker_after_mcu_width(stream)
+     }
+ 
 diff -ruN a/src/scaled.rs b/src/scaled.rs
 --- a/src/scaled.rs
 +++ b/src/scaled.rs
