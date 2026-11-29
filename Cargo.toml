@@ -70,6 +70,8 @@ hayro-jpeg2000 = { path = "vendor/hayro-jpeg2000" }
 # hayro-jbig2: a symbol dictionary with more empty height classes than symbols refused (past its
 # data's end they repeated for 38 s).
 hayro-jbig2 = { path = "vendor/hayro-jbig2" }
+# zune-jpeg (hayro-syntax's JPEG decoder): as published, for the fix that follows.
+zune-jpeg = { path = "vendor/zune-jpeg" }
 # vello (only the optional reader-render-gpu): work buffers sized per frame by the caller, with
 # the GPU's use read back (upstream sizes them once, by hand: a USGS map overflows and draws
 # blank), and a binning room that doesn't underflow on scenes with a lot of draw-object info.

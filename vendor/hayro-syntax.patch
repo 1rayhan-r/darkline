@@ -20,8 +20,8 @@ diff -ruN a/Cargo.lock b/Cargo.lock
   "fearless_simd",
  ]
 diff -ruN a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-11-28 23:23:58
-+++ b/Cargo.toml	2026-11-28 23:23:58
+--- a/Cargo.toml
++++ b/Cargo.toml
 @@ -58,6 +58,11 @@
  name = "hayro_syntax"
  path = "src/lib.rs"
@@ -49,9 +49,17 @@ diff -ruN a/Cargo.toml b/Cargo.toml
  optional = true
  default-features = false
  
+@@ -97,6 +105,7 @@
+ 
+ [dependencies.zune-jpeg]
+ version = "0.5"
++path = "../zune-jpeg"
+ optional = true
+ default-features = false
+ 
 diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
---- a/src/crypto/mod.rs	2026-11-28 23:23:58
-+++ b/src/crypto/mod.rs	2026-11-28 23:23:58
+--- a/src/crypto/mod.rs
++++ b/src/crypto/mod.rs
 @@ -10,7 +10,8 @@
  use crate::crypto::rc4::Rc4;
  use crate::object;
@@ -97,7 +105,7 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
      } else {
 -        decryption_key_rev56(dict, revision, password, &owner_string, &user_string)?
 +        decryption_key_rev56(dict, revision, password, &owner_string, &user_string)
-     };
++    };
 +    let mut decryption_key = match authenticated {
 +        Ok(key) => key,
 +        // Only embedded files need the password: open without a key, so that what isn't
@@ -108,7 +116,7 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
 +            Vec::new()
 +        }
 +        Err(e) => return Err(e),
-+    };
+     };
  
      // See pdf.js issue 19484.
 -    if encryption_v == 4 && decryption_key.len() < 16 {
@@ -147,11 +155,10 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
          })
      }
  }
-@@ -685,4 +711,71 @@
-     // the file encryption key as the key. Verify that bytes 9-11 of the result are the characters "a", "d",
+@@ -686,3 +712,70 @@
      // "b". Bytes 0-3 of the decrypted Perms entry, treated as a little-endian integer, are the user
      // permissions. They shall match the value in the P key.
-+}
+ }
 +
 +#[cfg(test)]
 +mod tests {
@@ -218,10 +225,10 @@ diff -ruN a/src/crypto/mod.rs b/src/crypto/mod.rs
 +        let r = Pdf::new(encrypted(""));
 +        assert!(matches!(r, Err(LoadPdfError::Decryption(DecryptionError::PasswordProtected))));
 +    }
- }
++}
 diff -ruN a/src/filter/ascii_85.rs b/src/filter/ascii_85.rs
---- a/src/filter/ascii_85.rs	2026-11-28 23:23:58
-+++ b/src/filter/ascii_85.rs	2026-11-28 23:23:58
+--- a/src/filter/ascii_85.rs
++++ b/src/filter/ascii_85.rs
 @@ -57,8 +57,15 @@
  
      let mut decoded = Vec::with_capacity(data.len() * 4 / 5);
@@ -239,8 +246,8 @@ diff -ruN a/src/filter/ascii_85.rs b/src/filter/ascii_85.rs
              // Be lenient and accept what we have (see PDFBOX-5910).
              flush_group(&mut group, &mut decoded)?;
 diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
---- a/src/filter/ccitt.rs	2026-11-28 23:23:58
-+++ b/src/filter/ccitt.rs	2026-11-28 23:23:58
+--- a/src/filter/ccitt.rs
++++ b/src/filter/ccitt.rs
 @@ -24,10 +24,27 @@
          params.get::<u32>(ROWS).unwrap_or(0)
      };
@@ -371,12 +378,10 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
      Some(FilterResult {
          data: Cow::Owned(decoded),
          image_data: Some(ImageData {
-@@ -181,6 +243,149 @@
-             height: if rows == 0 { decoded_rows } else { rows },
-         }),
+@@ -183,6 +245,149 @@
      })
-+}
-+
+ }
+ 
 +/// Patched: `data` decoded `f` times smaller each way, for the smallest power of two `f` that
 +/// fits in `max` (`rows` 0 for an unknown height: decoded as far as fits, and smaller again if
 +/// that fills it). Each pixel is the share of its block that is white; an indexed image's, whose
@@ -518,12 +523,14 @@ diff -ruN a/src/filter/ccitt.rs b/src/filter/ccitt.rs
 +        }
 +        self.rows += 1;
 +    }
- }
- 
++}
++
  fn black_spans(changes: &[u32], columns: u32) -> impl Iterator<Item = (usize, usize)> + '_ {
+     changes.chunks(2).map(move |span| {
+         let end = span.get(1).copied().unwrap_or(columns);
 diff -ruN a/src/filter/dct.rs b/src/filter/dct.rs
---- a/src/filter/dct.rs	2026-11-28 23:23:58
-+++ b/src/filter/dct.rs	2026-11-28 23:23:58
+--- a/src/filter/dct.rs
++++ b/src/filter/dct.rs
 @@ -60,6 +60,16 @@
          out_colorspace = ColorSpace::RGB;
      }
@@ -542,8 +549,8 @@ diff -ruN a/src/filter/dct.rs b/src/filter/dct.rs
      let mut decoded = decoder.decode().ok()?;
  
 diff -ruN a/src/filter/jbig2.rs b/src/filter/jbig2.rs
---- a/src/filter/jbig2.rs	2026-11-28 23:23:58
-+++ b/src/filter/jbig2.rs	2026-11-28 23:23:58
+--- a/src/filter/jbig2.rs
++++ b/src/filter/jbig2.rs
 @@ -26,6 +26,22 @@
          .transpose()
          .ok()?;
@@ -586,11 +593,10 @@ diff -ruN a/src/filter/jbig2.rs b/src/filter/jbig2.rs
              pos: 0,
          };
          page.decode(&mut decoder).ok()?;
-@@ -109,4 +124,126 @@
-             height: page.height(),
+@@ -110,3 +125,125 @@
          }),
      })
-+}
+ }
 +
 +/// Patched: `page` decoded `f` times smaller each way, for the smallest power of two `f` that
 +/// fits in `max`: each pixel the share of its block that's white; an indexed image's, whose
@@ -712,10 +718,10 @@ diff -ruN a/src/filter/jbig2.rs b/src/filter/jbig2.rs
 +            self.flush(self.f);
 +        }
 +    }
- }
++}
 diff -ruN a/src/filter/jpx.rs b/src/filter/jpx.rs
---- a/src/filter/jpx.rs	2026-11-28 23:23:58
-+++ b/src/filter/jpx.rs	2026-11-28 23:23:58
+--- a/src/filter/jpx.rs
++++ b/src/filter/jpx.rs
 @@ -20,16 +20,14 @@
  pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterResult<'static>> {
      use crate::object::stream::ImageColorSpace;
@@ -773,8 +779,8 @@ diff -ruN a/src/filter/jpx.rs b/src/filter/jpx.rs
      }
  
 diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
---- a/src/filter/lzw_flate.rs	2026-11-28 23:23:58
-+++ b/src/filter/lzw_flate.rs	2026-11-28 23:23:58
+--- a/src/filter/lzw_flate.rs
++++ b/src/filter/lzw_flate.rs
 @@ -15,14 +15,15 @@
          use flate2::read::{DeflateDecoder, ZlibDecoder};
          use std::io::Read;
@@ -865,8 +871,8 @@ diff -ruN a/src/filter/lzw_flate.rs b/src/filter/lzw_flate.rs
                  (params.bits_per_component, params.colors as usize)
              };
 diff -ruN a/src/filter/run_length.rs b/src/filter/run_length.rs
---- a/src/filter/run_length.rs	2026-11-28 23:23:58
-+++ b/src/filter/run_length.rs	2026-11-28 23:23:58
+--- a/src/filter/run_length.rs
++++ b/src/filter/run_length.rs
 @@ -5,8 +5,14 @@
  pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
      let mut reader = Reader::new(data);
@@ -929,8 +935,8 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  pub use filter::*;
  pub use pdf::*;
 diff -ruN a/src/object/dict.rs b/src/object/dict.rs
---- a/src/object/dict.rs	2026-11-28 23:23:58
-+++ b/src/object/dict.rs	2026-11-28 23:23:58
+--- a/src/object/dict.rs
++++ b/src/object/dict.rs
 @@ -414,6 +414,7 @@
      key!(ASCII85_DECODE, b"ASCII85Decode");
      key!(ASCII85_DECODE_ABBREVIATION, b"A85");
@@ -949,8 +955,8 @@ diff -ruN a/src/object/dict.rs b/src/object/dict.rs
      key!(EMBEDDED_FILE, b"EmbeddedFile");
      key!(EMBEDDED_FILES, b"EmbeddedFiles");
 diff -ruN a/src/object/stream.rs b/src/object/stream.rs
---- a/src/object/stream.rs	2026-11-28 23:23:58
-+++ b/src/object/stream.rs	2026-11-28 23:23:58
+--- a/src/object/stream.rs
++++ b/src/object/stream.rs
 @@ -207,6 +207,11 @@
  
          let data = self.raw_data();
@@ -995,12 +1001,13 @@ diff -ruN a/src/page.rs b/src/page.rs
  
  /// Attributes that can be inherited.
  #[derive(Debug, Clone)]
-@@ -40,24 +40,77 @@
+@@ -40,22 +40,75 @@
  
  /// A structure holding the pages of a PDF document.
  pub struct Pages<'a> {
 -    pages: Vec<Page<'a>>,
      xref: &'a XRef,
+-}
 +    ctx: ReaderContext<'a>,
 +    /// The root of a page tree whose `/Count` is trusted: pages are resolved on demand, by
 +    /// descending the tree along the kids' counts. `None` when the tree was walked up front.
@@ -1013,8 +1020,8 @@ diff -ruN a/src/page.rs b/src/page.rs
 +    /// Page-tree nodes already read during lookups, by where their dictionary sits in the
 +    /// file's bytes (stable, and unique per object; direct and indirect alike).
 +    nodes: Mutex<FxHashMap<usize, Arc<Node<'a>>>>,
- }
- 
++}
++
 +/// A kid in a page-tree node: an indirect object, or an index into `Node::direct`.
 +#[derive(Clone, Copy)]
 +enum Kid {
@@ -1034,7 +1041,7 @@ diff -ruN a/src/page.rs b/src/page.rs
 +const MAX_LAZY_PAGES: usize = 1 << 24;
 +/// A deeper tree than this is treated as malformed.
 +const MAX_TREE_DEPTH: usize = 64;
-+
+ 
  impl<'a> Pages<'a> {
 -    /// Create a new `Pages` object.
 +    /// Create a new `Pages` object. When the root's `/Count` agrees with its kids, no page is
@@ -1065,18 +1072,16 @@ diff -ruN a/src/page.rs b/src/page.rs
  
 -        Some(Self { pages, xref })
 +        Some(Self::from_walk(pages, ctx, xref))
-     }
- 
++    }
++
 +    fn from_walk(pages: Vec<Page<'a>>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Self {
 +        let walked = OnceLock::new();
 +        let _ = walked.set(pages);
 +        Self { xref, ctx: ctx.clone(), root: None, slots: Vec::new(), walked, nodes: Mutex::new(FxHashMap::default()) }
-+    }
-+
+     }
+ 
      /// Create a new `Pages` object by bruteforce-searching.
-     ///
-     /// Of course this could result in the order of pages being messed up, but
-@@ -76,24 +129,217 @@
+@@ -76,22 +129,215 @@
          if pages.is_empty() {
              return None;
          }
@@ -1232,20 +1237,18 @@ diff -ruN a/src/page.rs b/src/page.rs
 +        }
 +        None
 +    }
++}
++
++impl<'a> core::ops::Index<usize> for Pages<'a> {
++    type Output = Page<'a>;
++
++    fn index(&self, index: usize) -> &Self::Output {
++        self.get(index).expect("page index out of range")
++    }
  }
  
 -impl<'a> Deref for Pages<'a> {
 -    type Target = [Page<'a>];
-+impl<'a> core::ops::Index<usize> for Pages<'a> {
-+    type Output = Page<'a>;
- 
--    fn deref(&self) -> &Self::Target {
--        &self.pages
-+    fn index(&self, index: usize) -> &Self::Output {
-+        self.get(index).expect("page index out of range")
-     }
- }
- 
 +/// The attributes a page-tree node passes down to its pages.
 +fn inherit<'a>(dict: &Dict<'a>, mut ctx: PagesContext<'a>) -> PagesContext<'a> {
 +    ctx.media_box = dict.get::<Rect>(MEDIA_BOX).or(ctx.media_box);
@@ -1256,7 +1259,9 @@ diff -ruN a/src/page.rs b/src/page.rs
 +    }
 +    ctx
 +}
-+
+ 
+-    fn deref(&self) -> &Self::Target {
+-        &self.pages
 +fn is_pages_node(dict: &Dict<'_>) -> bool {
 +    dict.get::<Name<'_>>(TYPE).as_deref() == Some(PAGES)
 +}
@@ -1292,13 +1297,11 @@ diff -ruN a/src/page.rs b/src/page.rs
 +            Some(_) => 1,
 +            None => 0,
 +        };
-+    }
+     }
 +    (sum == count).then_some(count)
-+}
-+
+ }
+ 
  struct PageTreeFrame<'a> {
-     kids: ArrayIter<'a>,
-     ctx: PagesContext<'a>,
 @@ -191,7 +437,10 @@
      media_box: Rect,
      crop_box: Rect,
@@ -1383,6 +1386,14 @@ diff -ruN a/src/page.rs b/src/page.rs
 -                        .raw_iter()
 -                        .filter_map(|item| item.resolve(&self.ctx)?.into_stream())
 -                        .flat_map(convert_single);
+-
+-                    let mut collected = vec![];
+-
+-                    for stream in streams {
+-                        collected.extend(stream);
+-                        // Streams must have at least one whitespace in-between.
+-                        collected.push(b' ');
+-                    }
 +        if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
 +            convert_single(stream)
 +        } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
@@ -1391,16 +1402,10 @@ diff -ruN a/src/page.rs b/src/page.rs
 +                .filter_map(|item| item.resolve(&self.ctx)?.into_stream())
 +                .filter_map(convert_single)
 +                .collect();
- 
--                    let mut collected = vec![];
++
 +            // Patched: one buffer of the final size (growing one left a copy per doubling).
 +            let mut collected = Vec::with_capacity(streams.iter().map(|s| s.len() + 1).sum());
- 
--                    for stream in streams {
--                        collected.extend(stream);
--                        // Streams must have at least one whitespace in-between.
--                        collected.push(b' ');
--                    }
++
 +            for stream in streams {
 +                collected.extend_from_slice(&stream);
 +                // Streams must have at least one whitespace in-between.
@@ -1463,8 +1468,8 @@ diff -ruN a/src/page.rs b/src/page.rs
 +            // `OnceLock`s), so shortening it needs this cast rather than plain subtyping.
 +            unsafe { core::mem::transmute::<&Pages<'static>, &Pages<'_>>(&self.pages) }
          }
-+    }
-+}
+     }
+ }
 +
 +#[cfg(test)]
 +mod tests {
@@ -1504,8 +1509,8 @@ diff -ruN a/src/page.rs b/src/page.rs
 +        assert_eq!(pdf.pages()[0].render_dimensions(), (612.0, 792.0));
 +        let pdf = Pdf::new(one_page("/MediaBox [0 0 200 300]")).unwrap();
 +        assert_eq!(pdf.pages()[0].render_dimensions(), (200.0, 300.0));
-     }
- }
++    }
++}
 diff -ruN a/src/pdf.rs b/src/pdf.rs
 --- a/src/pdf.rs
 +++ b/src/pdf.rs
@@ -1586,8 +1591,8 @@ diff -ruN a/src/reader.rs b/src/reader.rs
          &Self(ReaderContextInner::Dummy {
              in_content_stream: true,
 diff -ruN a/src/repair_tests.rs b/src/repair_tests.rs
---- a/src/repair_tests.rs	1970-01-01 01:00:00
-+++ b/src/repair_tests.rs	2026-11-28 23:23:58
+--- a/src/repair_tests.rs
++++ b/src/repair_tests.rs
 @@ -0,0 +1,95 @@
 +//! `Pdf::repairs`: what reading a damaged file needed, and nothing for a sound one.
 +
@@ -1835,6 +1840,21 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 -                            for (idx, (obj_num, offset)) in obj_stream.offsets.iter().enumerate() {
 -                                if offset.is_none() {
 -                                    continue;
+-                                }
+-
+-                                let id = ObjectIdentifier::new(*obj_num, 0);
+-                                // If we already found an entry for that object number that was not
+-                                // inside an object stream. Somewhat arbitrary and maybe
+-                                // we can do better, but that seems to work for the current
+-                                // set of tests.
+-                                if xref_map
+-                                    .get(&id)
+-                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
+-                                {
+-                                    xref_map.insert(
+-                                        id,
+-                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
+-                                    );
 +                ScanEvent::Trailer(dict) => trailer_dicts.push(dict),
 +                ScanEvent::Catalog => root_ref = last_obj_num,
 +                ScanEvent::ObjStm(entries) => {
@@ -1852,21 +1872,6 @@ diff -ruN a/src/xref.rs b/src/xref.rs
 +                                if !matches!(e, EntryType::Normal(_)) {
 +                                    *e = entry;
                                  }
--
--                                let id = ObjectIdentifier::new(*obj_num, 0);
--                                // If we already found an entry for that object number that was not
--                                // inside an object stream. Somewhat arbitrary and maybe
--                                // we can do better, but that seems to work for the current
--                                // set of tests.
--                                if xref_map
--                                    .get(&id)
--                                    .is_none_or(|e| !matches!(e, &EntryType::Normal(_)))
--                                {
--                                    xref_map.insert(
--                                        id,
--                                        EntryType::ObjStream(last_obj_num.obj_number, idx as u32),
--                                    );
--                                }
 -                            }
 -                        }
 +                            })
@@ -2289,8 +2294,8 @@ diff -ruN a/src/xref.rs b/src/xref.rs
      let [f1_len, f2_len, f3_len] = stream.dict().get::<[u8; 3]>(W)?;
  
 diff -ruN a/tests/limits.rs b/tests/limits.rs
---- a/tests/limits.rs	1970-01-01 01:00:00
-+++ b/tests/limits.rs	2026-11-28 23:23:58
+--- a/tests/limits.rs
++++ b/tests/limits.rs
 @@ -0,0 +1,755 @@
 +//! A crafted stream can't make a decoder allocate or work much beyond `max_decoded_len()`
 +//! (patched). The streams come from fuzzing and a security review. Single
