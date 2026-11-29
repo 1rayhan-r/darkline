@@ -267,11 +267,20 @@ mod tests {
     /// Undo its changes takes back only what it did, and Resume lets it go on.
     #[test]
     fn stop_refuses_the_session_and_undo_takes_back_its_edits() {
-        let dir = std::env::temp_dir().join(format!("reader-agents-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        // SAFETY: before the app reads its folders; no other test reads this variable.
-        unsafe { std::env::set_var("RUNE_DIRS_ROOT", dir.join("root")) };
-        let file = dir.join("a.pdf");
+        // The app's folders under a scratch root: set for this test run again in a process of its
+        // own, never in the suite's, where the other tests find theirs (the print spool, say) from
+        // the environment as they run, and this one's root would go from under them.
+        let Some(root) = std::env::var_os("RUNE_DIRS_ROOT").map(std::path::PathBuf::from) else {
+            let dir = std::env::temp_dir().join(format!("reader-agents-{}", std::process::id()));
+            let name = "agents::tests::stop_refuses_the_session_and_undo_takes_back_its_edits";
+            let o = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", name, "--test-threads", "1"]).env("RUNE_DIRS_ROOT", dir.join("root")).output().unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+            let out = String::from_utf8_lossy(&o.stdout);
+            assert!(o.status.success() && out.contains("1 passed"), "{out}{}", String::from_utf8_lossy(&o.stderr));
+            return;
+        };
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.pdf");
         std::fs::write(&file, pdf("Hello agents")).unwrap();
         let mut s = crate::app::init();
         s.headless = true;
@@ -291,6 +300,5 @@ mod tests {
         assert_eq!(s.tabs[i].edit.editor.as_ref().map_or(0, |e| e.doc.history().len()), 0, "its edit taken back");
         resume(&mut s);
         ask(&mut s, &a, Action::Status).unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
