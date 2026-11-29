@@ -7,6 +7,87 @@
     <string name="empty_title">No documents yet</string>
     <!-- Android, under that title. -->
     <string name="empty_body">Open a PDF to start reading. Files you open appear here.</string>
+    <!-- Both apps, Home's button that opens the system's file picker (iOS's + button too). -->
+    <string name="open_a_pdf">Open a PDF</string>
+    <!-- Both apps, Home with no documents yet: its title. -->
+    <string name="nothing_to_read">Nothing to read yet</string>
+    <!-- Both apps, under that title. -->
+    <string name="nothing_to_read_body">Open a PDF to start. What you open stays here, at the page you left.</string>
+    <!-- Both apps, under that title once the app can scan. -->
+    <string name="nothing_to_read_body_scan">Open a PDF or scan a paper document. What you open stays here, at the page you left.</string>
+    <!-- Both apps, Home with no documents yet: opens a two-page sample to try highlighting, filling and signing on. -->
+    <string name="try_sample">Try a sample</string>
+    <!-- Android, a quiet line on Home's first screen when another app (or none) opens PDFs; $app is this app's name. -->
+    <string name="default_offer">Open PDFs from other apps with %1$s</string>
+    <!-- Android, the button at the end of that line: leads to the system's setting. -->
+    <string name="set_up">Set up</string>
+    <!-- Both apps, the heading over Home's recent documents. -->
+    <string name="recent">Recent</string>
+    <!-- Both apps, the lock on a recent document that needs a password, as a screen reader names it. -->
+    <string name="password_protected">Password protected</string>
+    <!-- Both apps, Home's button that opens Settings, and the Settings screen's title. -->
+    <string name="settings">Settings</string>
+    <!-- Both apps, a Settings group: the app as a whole. -->
+    <string name="general">General</string>
+    <!-- Both apps, a Settings row: light or dark, or as the system is. -->
+    <string name="appearance">Appearance</string>
+    <!-- Both apps, that row's choice: as the system's light or dark setting. -->
+    <string name="appearance_system">System</string>
+    <!-- Both apps, that row's choice: always light. -->
+    <string name="appearance_light">Light</string>
+    <!-- Both apps, that row's choice: always dark. -->
+    <string name="appearance_dark">Dark</string>
+    <!-- Android, a Settings row: which app opens PDF files. -->
+    <string name="default_reader">Default PDF reader</string>
+    <!-- Android, under that row when this app opens PDFs; $app is its name. -->
+    <string name="default_reader_is">%1$s opens PDF files.</string>
+    <!-- Android, under that row when another app opens PDFs. -->
+    <string name="default_reader_other">Another app opens PDF files. Open its settings and clear its defaults.</string>
+    <!-- Android, under that row when no app is set: the system asks each time. -->
+    <string name="default_reader_ask">Android asks which app opens PDF files.</string>
+    <!-- Both apps, a Settings group: how documents show. -->
+    <string name="reading">Reading</string>
+    <!-- Both apps, a Settings switch: the same as the reader's Dim pages, in dark mode. -->
+    <string name="dim_pages_dark">Dim pages in dark mode</string>
+    <!-- Both apps, under that switch. -->
+    <string name="dim_pages_about">Lowers the brightness of white paper.</string>
+    <!-- Both apps, a Settings row: how documents are zoomed when they open (its choices are Width and Page). -->
+    <string name="fit">Fit</string>
+    <!-- Both apps, that row's choice: the pages fill the screen's width (one short word). -->
+    <string name="fit_width_choice">Width</string>
+    <!-- Both apps, that row's choice: each whole page fits the screen (one short word). -->
+    <string name="fit_page_choice">Page</string>
+    <!-- Both apps, a Settings switch: the screen doesn't dim or lock while a document is open. -->
+    <string name="keep_screen_on">Keep the screen on</string>
+    <!-- Both apps, a Settings row: the signatures kept on this device, to manage. -->
+    <string name="saved_signatures">Saved signatures</string>
+    <!-- Both apps, under that row. -->
+    <plurals name="signatures_kept">
+        <item quantity="one">%1$d kept on this device</item>
+        <item quantity="other">%1$d kept on this device</item>
+    </plurals>
+    <!-- Both apps, under that row with none kept. -->
+    <string name="no_signatures">None yet. Signatures you save while signing appear here.</string>
+    <!-- Android, a Settings group: space the app uses. -->
+    <string name="storage">Storage</string>
+    <!-- Android, a Settings row: drawn pages and recent documents' thumbnails kept to show them faster; its size follows. -->
+    <string name="page_images">Page images and thumbnails</string>
+    <!-- Both apps, a Settings group: help to find a problem. -->
+    <string name="troubleshooting">Troubleshooting</string>
+    <!-- Both apps, a Settings switch: writes more to the app's log. -->
+    <string name="debug_logs">Debug logs</string>
+    <!-- Both apps, under that switch. -->
+    <string name="debug_logs_about">More detail in the log, to help find a problem</string>
+    <!-- Both apps, a Settings row: sends the app's log file with another app. -->
+    <string name="share_log">Share log file</string>
+    <!-- Both apps, under that row while nothing is logged. -->
+    <string name="log_empty">Nothing logged yet. Turn on Debug logs, then try again.</string>
+    <!-- Both apps, a Settings group, and the about screen's title. -->
+    <string name="about">About</string>
+    <!-- Both apps, a Settings row: the app's version (its value follows). -->
+    <string name="version">Version</string>
+    <!-- Both apps, a Settings row and its screen: the licences of the open-source code the app is built with. -->
+    <string name="licences">Open-source licences</string>
     <!-- Android, a recent document's line under its name: the page it was left on. -->
     <string name="recent_meta">Page %1$d of %2$d</string>
     <!-- Android, when a recent document was opened less than a minute ago. -->
@@ -89,7 +170,7 @@
     <string name="password_wrong">That password didn’t open it. Try again.</string>
     <!-- Both apps, the prompt's button that opens the document with the password typed. -->
     <string name="open">Open</string>
-    <!-- Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up). -->
+    <!-- Both apps, the Settings row that opens the system's setting for the app's own language (Android 13 and up). -->
     <string name="language">Language</string>
     <!-- Both apps, the reader's More menu, a switch: darkens the pages (and what's around them) without changing their colours. -->
     <string name="dim_pages">Dim pages</string>
@@ -185,7 +266,7 @@
     <string name="sign_need_name">Type your name first.</string>
     <!-- Both apps, when Save signature is pressed with no picture chosen. -->
     <string name="sign_need_image">Choose a picture of your signature first.</string>
-    <!-- Both apps, the button that empties the signature pad (shown once something is drawn). -->
+    <!-- Both apps, the button that empties the signature pad (shown once something is drawn). On Android also Settings' Storage row's button: clears page images and thumbnails. -->
     <string name="clear">Clear</string>
     <!-- Both apps, the pill while filling a form in a certified document (signed by its author, allowing form filling). -->
     <string name="form_certified">This document is certified: filling its form may invalidate the certification</string>

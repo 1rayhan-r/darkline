@@ -1288,8 +1288,87 @@ mobile-empty-title = No documents yet
 mobile-empty-body = Open a PDF to start reading. Files you open appear here.
 # iOS, under that title.
 mobile-home-hint = PDFs you open appear here.
-# iOS, the home screen's button and its + button: opens the system's file picker.
+# Both apps, Home's button that opens the system's file picker (iOS's + button too).
 mobile-open-a-pdf = Open a PDF
+# Both apps, Home with no documents yet: its title.
+mobile-nothing-to-read = Nothing to read yet
+# Both apps, under that title.
+mobile-nothing-to-read-body = Open a PDF to start. What you open stays here, at the page you left.
+# Both apps, under that title once the app can scan.
+mobile-nothing-to-read-body-scan = Open a PDF or scan a paper document. What you open stays here, at the page you left.
+# Both apps, Home with no documents yet: opens a two-page sample to try highlighting, filling and signing on.
+mobile-try-sample = Try a sample
+# Android, a quiet line on Home's first screen when another app (or none) opens PDFs; $app is this app's name.
+mobile-default-offer = Open PDFs from other apps with { $app }
+# Android, the button at the end of that line: leads to the system's setting.
+mobile-set-up = Set up
+# Both apps, the heading over Home's recent documents.
+mobile-recent = Recent
+# Both apps, the lock on a recent document that needs a password, as a screen reader names it.
+mobile-password-protected = Password protected
+# Both apps, Home's button that opens Settings, and the Settings screen's title.
+mobile-settings = Settings
+# Both apps, a Settings group: the app as a whole.
+mobile-general = General
+# Both apps, a Settings row: light or dark, or as the system is.
+mobile-appearance = Appearance
+# Both apps, that row's choice: as the system's light or dark setting.
+mobile-appearance-system = System
+# Both apps, that row's choice: always light.
+mobile-appearance-light = Light
+# Both apps, that row's choice: always dark.
+mobile-appearance-dark = Dark
+# Android, a Settings row: which app opens PDF files.
+mobile-default-reader = Default PDF reader
+# Android, under that row when this app opens PDFs; $app is its name.
+mobile-default-reader-is = { $app } opens PDF files.
+# Android, under that row when another app opens PDFs.
+mobile-default-reader-other = Another app opens PDF files. Open its settings and clear its defaults.
+# Android, under that row when no app is set: the system asks each time.
+mobile-default-reader-ask = Android asks which app opens PDF files.
+# Both apps, a Settings group: how documents show.
+mobile-reading = Reading
+# Both apps, a Settings switch: the same as the reader's Dim pages, in dark mode.
+mobile-dim-pages-dark = Dim pages in dark mode
+# Both apps, under that switch.
+mobile-dim-pages-about = Lowers the brightness of white paper.
+# Both apps, a Settings row: how documents are zoomed when they open (its choices are Width and Page).
+mobile-fit = Fit
+# Both apps, that row's choice: the pages fill the screen's width (one short word).
+mobile-fit-width-choice = Width
+# Both apps, that row's choice: each whole page fits the screen (one short word).
+mobile-fit-page-choice = Page
+# Both apps, a Settings switch: the screen doesn't dim or lock while a document is open.
+mobile-keep-screen-on = Keep the screen on
+# Both apps, a Settings row: the signatures kept on this device, to manage.
+mobile-saved-signatures = Saved signatures
+# Both apps, under that row.
+mobile-signatures-kept = { $count ->
+    [one] { $count } kept on this device
+   *[other] { $count } kept on this device
+}
+# Both apps, under that row with none kept.
+mobile-no-signatures = None yet. Signatures you save while signing appear here.
+# Android, a Settings group: space the app uses.
+mobile-storage = Storage
+# Android, a Settings row: drawn pages and recent documents' thumbnails kept to show them faster; its size follows.
+mobile-page-images = Page images and thumbnails
+# Both apps, a Settings group: help to find a problem.
+mobile-troubleshooting = Troubleshooting
+# Both apps, a Settings switch: writes more to the app's log.
+mobile-debug-logs = Debug logs
+# Both apps, under that switch.
+mobile-debug-logs-about = More detail in the log, to help find a problem
+# Both apps, a Settings row: sends the app's log file with another app.
+mobile-share-log = Share log file
+# Both apps, under that row while nothing is logged.
+mobile-log-empty = Nothing logged yet. Turn on Debug logs, then try again.
+# Both apps, a Settings group, and the about screen's title.
+mobile-about = About
+# Both apps, a Settings row: the app's version (its value follows).
+mobile-version = Version
+# Both apps, a Settings row and its screen: the licences of the open-source code the app is built with.
+mobile-licences = Open-source licences
 # Android, a recent document's line under its name: the page it was left on.
 mobile-recent-meta = Page { $page } of { $count }
 # iOS, a recent document's line under its name: how many pages it has.
@@ -1391,7 +1470,7 @@ mobile-password-empty = Enter the password
 mobile-password-wrong = That password didn’t open it. Try again.
 # Both apps, the prompt's button that opens the document with the password typed.
 mobile-open = Open
-# Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
+# Both apps, the Settings row that opens the system's setting for the app's own language (Android 13 and up).
 mobile-language = Language
 # Both apps, the reader's More menu, a switch: darkens the pages (and what's around them) without changing their colours.
 mobile-dim-pages = Dim pages
@@ -1575,7 +1654,7 @@ mobile-sign-need-name = Type your name first.
 mobile-sign-need-image = Choose a picture of your signature first.
 # iOS, a kept signature's menu: deletes it from this device.
 mobile-sign-delete = Delete signature
-# Both apps, the button that empties the signature pad (shown once something is drawn).
+# Both apps, the button that empties the signature pad (shown once something is drawn). On Android also Settings' Storage row's button: clears page images and thumbnails.
 mobile-clear = Clear
 # iOS, under the kept signatures: where they're kept.
 mobile-sign-kept = Kept on this device only.

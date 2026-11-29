@@ -685,6 +685,48 @@ mobile-empty-title = Aún no hay documentos
 mobile-empty-body = Abre un PDF para empezar a leer. Los archivos que abras aparecerán aquí.
 mobile-home-hint = Los PDF que abras aparecerán aquí.
 mobile-open-a-pdf = Abrir un PDF
+mobile-nothing-to-read = Aún no hay nada que leer
+mobile-nothing-to-read-body = Abre un PDF para empezar. Lo que abras se queda aquí, en la página donde lo dejaste.
+mobile-nothing-to-read-body-scan = Abre un PDF o escanea un documento en papel. Lo que abras se queda aquí, en la página donde lo dejaste.
+mobile-try-sample = Probar un ejemplo
+mobile-default-offer = Abre PDF de otras apps con { $app }
+mobile-set-up = Configurar
+mobile-recent = Recientes
+mobile-password-protected = Protegido con contraseña
+mobile-settings = Ajustes
+mobile-general = General
+mobile-appearance = Apariencia
+mobile-appearance-system = Sistema
+mobile-appearance-light = Claro
+mobile-appearance-dark = Oscuro
+mobile-default-reader = Lector de PDF predeterminado
+mobile-default-reader-is = { $app } abre los archivos PDF.
+mobile-default-reader-other = Otra app abre los archivos PDF. Abre sus ajustes y borra sus valores predeterminados.
+mobile-default-reader-ask = Android pregunta qué app abre los archivos PDF.
+mobile-reading = Lectura
+mobile-dim-pages-dark = Atenuar páginas en modo oscuro
+mobile-dim-pages-about = Reduce el brillo del papel blanco.
+mobile-fit = Ajustar
+mobile-fit-width-choice = Ancho
+mobile-fit-page-choice = Página
+mobile-keep-screen-on = Mantener la pantalla encendida
+mobile-saved-signatures = Firmas guardadas
+mobile-signatures-kept = { $count ->
+    [one] { $count } guardada en este dispositivo
+    [many] { $count } guardadas en este dispositivo
+   *[other] { $count } guardadas en este dispositivo
+}
+mobile-no-signatures = Aún no hay ninguna. Las firmas que guardes al firmar aparecerán aquí.
+mobile-storage = Almacenamiento
+mobile-page-images = Imágenes de páginas y miniaturas
+mobile-troubleshooting = Solución de problemas
+mobile-debug-logs = Registros de depuración
+mobile-debug-logs-about = Más detalle en el registro para ayudar a encontrar un problema
+mobile-share-log = Compartir archivo de registro
+mobile-log-empty = Aún no hay nada registrado. Activa Registros de depuración y vuelve a intentarlo.
+mobile-about = Acerca de
+mobile-version = Versión
+mobile-licences = Licencias de código abierto
 mobile-recent-meta = Página { $page } de { $count }
 mobile-page-count = { $count ->
     [one] { $count } página

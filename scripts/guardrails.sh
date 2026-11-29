@@ -94,4 +94,7 @@ bench=$(git ls-files | grep -i -E '(^|/)bench(es)?/|(^|/)scripts/[^/]*bench')
 . scripts/mobile-sum.sh
 [ "$(mobile_sum)" = "$(cat apps/mobile-strings.sum 2>/dev/null)" ] || fail "the mobile apps' strings are out of date with crates/i18n/locales" "scripts/mobile-strings.sh"
 
+# 7. The mobile apps' colours are what scripts/mobile-theme.sh makes of Rune's theme, at Cargo.lock's rev (its stamp).
+[ "$(mobile_theme_sum)" = "$(cat apps/mobile-theme.sum 2>/dev/null)" ] || fail "the mobile apps' colours are out of date with Rune's theme" "scripts/mobile-theme.sh"
+
 [ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }

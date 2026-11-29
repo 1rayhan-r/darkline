@@ -16,8 +16,90 @@ enum Strings {
     static var emptyBody: String { NSLocalizedString("mobile-empty-body", comment: "") }
     /// iOS, under that title.
     static var homeHint: String { NSLocalizedString("mobile-home-hint", comment: "") }
-    /// iOS, the home screen's button and its + button: opens the system's file picker.
+    /// Both apps, Home's button that opens the system's file picker (iOS's + button too).
     static var openAPdf: String { NSLocalizedString("mobile-open-a-pdf", comment: "") }
+    /// Both apps, Home with no documents yet: its title.
+    static var nothingToRead: String { NSLocalizedString("mobile-nothing-to-read", comment: "") }
+    /// Both apps, under that title.
+    static var nothingToReadBody: String { NSLocalizedString("mobile-nothing-to-read-body", comment: "") }
+    /// Both apps, under that title once the app can scan.
+    static var nothingToReadBodyScan: String { NSLocalizedString("mobile-nothing-to-read-body-scan", comment: "") }
+    /// Both apps, Home with no documents yet: opens a two-page sample to try highlighting, filling and signing on.
+    static var trySample: String { NSLocalizedString("mobile-try-sample", comment: "") }
+    /// Android, a quiet line on Home's first screen when another app (or none) opens PDFs; $app is this app's name.
+    static func defaultOffer(_ app: String) -> String {
+        String(format: NSLocalizedString("mobile-default-offer", comment: ""), locale: locale, app)
+    }
+    /// Android, the button at the end of that line: leads to the system's setting.
+    static var setUp: String { NSLocalizedString("mobile-set-up", comment: "") }
+    /// Both apps, the heading over Home's recent documents.
+    static var recent: String { NSLocalizedString("mobile-recent", comment: "") }
+    /// Both apps, the lock on a recent document that needs a password, as a screen reader names it.
+    static var passwordProtected: String { NSLocalizedString("mobile-password-protected", comment: "") }
+    /// Both apps, Home's button that opens Settings, and the Settings screen's title.
+    static var settings: String { NSLocalizedString("mobile-settings", comment: "") }
+    /// Both apps, a Settings group: the app as a whole.
+    static var general: String { NSLocalizedString("mobile-general", comment: "") }
+    /// Both apps, a Settings row: light or dark, or as the system is.
+    static var appearance: String { NSLocalizedString("mobile-appearance", comment: "") }
+    /// Both apps, that row's choice: as the system's light or dark setting.
+    static var appearanceSystem: String { NSLocalizedString("mobile-appearance-system", comment: "") }
+    /// Both apps, that row's choice: always light.
+    static var appearanceLight: String { NSLocalizedString("mobile-appearance-light", comment: "") }
+    /// Both apps, that row's choice: always dark.
+    static var appearanceDark: String { NSLocalizedString("mobile-appearance-dark", comment: "") }
+    /// Android, a Settings row: which app opens PDF files.
+    static var defaultReader: String { NSLocalizedString("mobile-default-reader", comment: "") }
+    /// Android, under that row when this app opens PDFs; $app is its name.
+    static func defaultReaderIs(_ app: String) -> String {
+        String(format: NSLocalizedString("mobile-default-reader-is", comment: ""), locale: locale, app)
+    }
+    /// Android, under that row when another app opens PDFs.
+    static var defaultReaderOther: String { NSLocalizedString("mobile-default-reader-other", comment: "") }
+    /// Android, under that row when no app is set: the system asks each time.
+    static var defaultReaderAsk: String { NSLocalizedString("mobile-default-reader-ask", comment: "") }
+    /// Both apps, a Settings group: how documents show.
+    static var reading: String { NSLocalizedString("mobile-reading", comment: "") }
+    /// Both apps, a Settings switch: the same as the reader's Dim pages, in dark mode.
+    static var dimPagesDark: String { NSLocalizedString("mobile-dim-pages-dark", comment: "") }
+    /// Both apps, under that switch.
+    static var dimPagesAbout: String { NSLocalizedString("mobile-dim-pages-about", comment: "") }
+    /// Both apps, a Settings row: how documents are zoomed when they open (its choices are Width and Page).
+    static var fit: String { NSLocalizedString("mobile-fit", comment: "") }
+    /// Both apps, that row's choice: the pages fill the screen's width (one short word).
+    static var fitWidthChoice: String { NSLocalizedString("mobile-fit-width-choice", comment: "") }
+    /// Both apps, that row's choice: each whole page fits the screen (one short word).
+    static var fitPageChoice: String { NSLocalizedString("mobile-fit-page-choice", comment: "") }
+    /// Both apps, a Settings switch: the screen doesn't dim or lock while a document is open.
+    static var keepScreenOn: String { NSLocalizedString("mobile-keep-screen-on", comment: "") }
+    /// Both apps, a Settings row: the signatures kept on this device, to manage.
+    static var savedSignatures: String { NSLocalizedString("mobile-saved-signatures", comment: "") }
+    /// Both apps, under that row.
+    static func signaturesKept(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-signatures-kept", comment: ""), locale: locale, count)
+    }
+    /// Both apps, under that row with none kept.
+    static var noSignatures: String { NSLocalizedString("mobile-no-signatures", comment: "") }
+    /// Android, a Settings group: space the app uses.
+    static var storage: String { NSLocalizedString("mobile-storage", comment: "") }
+    /// Android, a Settings row: drawn pages and recent documents' thumbnails kept to show them faster; its size follows.
+    static var pageImages: String { NSLocalizedString("mobile-page-images", comment: "") }
+    /// Both apps, a Settings group: help to find a problem.
+    static var troubleshooting: String { NSLocalizedString("mobile-troubleshooting", comment: "") }
+    /// Both apps, a Settings switch: writes more to the app's log.
+    static var debugLogs: String { NSLocalizedString("mobile-debug-logs", comment: "") }
+    /// Both apps, under that switch.
+    static var debugLogsAbout: String { NSLocalizedString("mobile-debug-logs-about", comment: "") }
+    /// Both apps, a Settings row: sends the app's log file with another app.
+    static var shareLog: String { NSLocalizedString("mobile-share-log", comment: "") }
+    /// Both apps, under that row while nothing is logged.
+    static var logEmpty: String { NSLocalizedString("mobile-log-empty", comment: "") }
+    /// Both apps, a Settings group, and the about screen's title.
+    static var about: String { NSLocalizedString("mobile-about", comment: "") }
+    /// Both apps, a Settings row: the app's version (its value follows).
+    static var version: String { NSLocalizedString("mobile-version", comment: "") }
+    /// Both apps, a Settings row and its screen: the licences of the open-source code the app is built with.
+    static var licences: String { NSLocalizedString("mobile-licences", comment: "") }
     /// Android, a recent document's line under its name: the page it was left on.
     static func recentMeta(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-recent-meta", comment: ""), locale: locale, page, count)
@@ -142,7 +224,7 @@ enum Strings {
     static var passwordWrong: String { NSLocalizedString("mobile-password-wrong", comment: "") }
     /// Both apps, the prompt's button that opens the document with the password typed.
     static var open: String { NSLocalizedString("mobile-open", comment: "") }
-    /// Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
+    /// Both apps, the Settings row that opens the system's setting for the app's own language (Android 13 and up).
     static var language: String { NSLocalizedString("mobile-language", comment: "") }
     /// Both apps, the reader's More menu, a switch: darkens the pages (and what's around them) without changing their colours.
     static var dimPages: String { NSLocalizedString("mobile-dim-pages", comment: "") }
@@ -334,7 +416,7 @@ enum Strings {
     static var signNeedImage: String { NSLocalizedString("mobile-sign-need-image", comment: "") }
     /// iOS, a kept signature's menu: deletes it from this device.
     static var signDelete: String { NSLocalizedString("mobile-sign-delete", comment: "") }
-    /// Both apps, the button that empties the signature pad (shown once something is drawn).
+    /// Both apps, the button that empties the signature pad (shown once something is drawn). On Android also Settings' Storage row's button: clears page images and thumbnails.
     static var clear: String { NSLocalizedString("mobile-clear", comment: "") }
     /// iOS, under the kept signatures: where they're kept.
     static var signKept: String { NSLocalizedString("mobile-sign-kept", comment: "") }

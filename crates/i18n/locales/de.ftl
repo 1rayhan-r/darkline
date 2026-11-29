@@ -677,6 +677,47 @@ mobile-empty-title = Noch keine Dokumente
 mobile-empty-body = Zum Lesen ein PDF öffnen. Geöffnete Dateien erscheinen hier.
 mobile-home-hint = Geöffnete PDFs erscheinen hier.
 mobile-open-a-pdf = PDF öffnen
+mobile-nothing-to-read = Noch nichts zu lesen
+mobile-nothing-to-read-body = PDF öffnen, um loszulegen. Geöffnete Dateien bleiben hier, an der zuletzt gelesenen Seite.
+mobile-nothing-to-read-body-scan = PDF öffnen oder ein Papierdokument scannen. Geöffnete Dateien bleiben hier, an der zuletzt gelesenen Seite.
+mobile-try-sample = Beispiel ausprobieren
+mobile-default-offer = PDFs aus anderen Apps mit { $app } öffnen
+mobile-set-up = Einrichten
+mobile-recent = Zuletzt verwendet
+mobile-password-protected = Passwortgeschützt
+mobile-settings = Einstellungen
+mobile-general = Allgemein
+mobile-appearance = Erscheinungsbild
+mobile-appearance-system = System
+mobile-appearance-light = Hell
+mobile-appearance-dark = Dunkel
+mobile-default-reader = Standard-PDF-Reader
+mobile-default-reader-is = { $app } öffnet PDF-Dateien.
+mobile-default-reader-other = Eine andere App öffnet PDF-Dateien. In deren Einstellungen die Standardeinstellungen löschen.
+mobile-default-reader-ask = Android fragt, welche App PDF-Dateien öffnet.
+mobile-reading = Lesen
+mobile-dim-pages-dark = Seiten im dunklen Modus abdunkeln
+mobile-dim-pages-about = Verringert die Helligkeit von weißem Papier.
+mobile-fit = Anpassen
+mobile-fit-width-choice = Breite
+mobile-fit-page-choice = Seite
+mobile-keep-screen-on = Bildschirm eingeschaltet lassen
+mobile-saved-signatures = Gespeicherte Signaturen
+mobile-signatures-kept = { $count ->
+    [one] { $count } auf diesem Gerät gespeichert
+   *[other] { $count } auf diesem Gerät gespeichert
+}
+mobile-no-signatures = Noch keine. Beim Signieren gespeicherte Signaturen erscheinen hier.
+mobile-storage = Speicher
+mobile-page-images = Seitenbilder und Miniaturansichten
+mobile-troubleshooting = Fehlerbehebung
+mobile-debug-logs = Debug-Protokolle
+mobile-debug-logs-about = Mehr Details im Protokoll, um Probleme zu finden
+mobile-share-log = Protokolldatei teilen
+mobile-log-empty = Noch nichts protokolliert. Debug-Protokolle aktivieren und erneut versuchen.
+mobile-about = Über
+mobile-version = Version
+mobile-licences = Open-Source-Lizenzen
 mobile-recent-meta = Seite { $page } von { $count }
 mobile-page-count = { $count ->
     [one] { $count } Seite

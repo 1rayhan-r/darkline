@@ -677,6 +677,47 @@ mobile-empty-title = अभी तक कोई दस्तावेज़ न�
 mobile-empty-body = पढ़ना शुरू करने के लिए PDF खोलें। आपकी खोली गई फ़ाइलें यहाँ दिखेंगी।
 mobile-home-hint = आपके खोले गए PDF यहाँ दिखेंगे।
 mobile-open-a-pdf = PDF खोलें
+mobile-nothing-to-read = अभी पढ़ने के लिए कुछ नहीं
+mobile-nothing-to-read-body = शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पेज पर रहेगा जहाँ आपने छोड़ा था।
+mobile-nothing-to-read-body-scan = PDF खोलें या कोई काग़ज़ी दस्तावेज़ स्कैन करें। आप जो खोलेंगे, वह यहाँ उसी पेज पर रहेगा जहाँ आपने छोड़ा था।
+mobile-try-sample = नमूना आज़माएँ
+mobile-default-offer = दूसरे ऐप्स से PDF { $app } में खोलें
+mobile-set-up = सेट अप करें
+mobile-recent = हाल ही के
+mobile-password-protected = पासवर्ड से सुरक्षित
+mobile-settings = सेटिंग्स
+mobile-general = सामान्य
+mobile-appearance = रूप-रंग
+mobile-appearance-system = सिस्टम
+mobile-appearance-light = लाइट
+mobile-appearance-dark = डार्क
+mobile-default-reader = डिफ़ॉल्ट PDF रीडर
+mobile-default-reader-is = PDF फ़ाइलें { $app } में खुलती हैं।
+mobile-default-reader-other = PDF फ़ाइलें कोई दूसरा ऐप खोलता है। उसकी सेटिंग्स खोलें और उसके डिफ़ॉल्ट साफ़ करें।
+mobile-default-reader-ask = Android पूछता है कि PDF फ़ाइलें किस ऐप में खोलनी हैं।
+mobile-reading = पढ़ना
+mobile-dim-pages-dark = डार्क मोड में पेज मंद करें
+mobile-dim-pages-about = सफ़ेद काग़ज़ की चमक कम करता है।
+mobile-fit = फ़िट
+mobile-fit-width-choice = चौड़ाई
+mobile-fit-page-choice = पेज
+mobile-keep-screen-on = स्क्रीन चालू रखें
+mobile-saved-signatures = सहेजे गए हस्ताक्षर
+mobile-signatures-kept = { $count ->
+    [one] इस डिवाइस पर { $count } सहेजा गया
+   *[other] इस डिवाइस पर { $count } सहेजे गए
+}
+mobile-no-signatures = अभी कोई नहीं। हस्ताक्षर करते समय आप जो हस्ताक्षर सहेजेंगे, वे यहाँ दिखेंगे।
+mobile-storage = स्टोरेज
+mobile-page-images = पेज इमेज और थंबनेल
+mobile-troubleshooting = समस्या निवारण
+mobile-debug-logs = डीबग लॉग
+mobile-debug-logs-about = किसी समस्या को ढूंढने में मदद के लिए लॉग में अधिक विवरण
+mobile-share-log = लॉग फ़ाइल शेयर करें
+mobile-log-empty = अभी तक कुछ लॉग नहीं हुआ। डीबग लॉग चालू करें, फिर दोबारा कोशिश करें।
+mobile-about = इसके बारे में
+mobile-version = वर्शन
+mobile-licences = ओपन-सोर्स लाइसेंस
 mobile-recent-meta = { $count } में से पृष्ठ { $page }
 mobile-page-count = { $count ->
     [one] { $count } पृष्ठ

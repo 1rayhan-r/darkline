@@ -23,9 +23,9 @@ import androidx.compose.ui.unit.sp
 import reader.app.R
 
 /**
- * The desktop's look (rune-theme-opencode's v2 tokens) over Material 3: flat surfaces with hairline
- * borders, small radii, Inter. Material components keep their structure and behaviour; only colour,
- * type and shape change.
+ * The desktop's look (rune-theme-opencode's v2 tokens, RuneColors.kt as scripts/mobile-theme.sh
+ * makes it) over Material 3: flat surfaces with hairline borders, small radii, Inter. Material
+ * components keep their structure and behaviour; only colour, type and shape change.
  */
 @Immutable
 data class Tokens(
@@ -45,6 +45,16 @@ data class Tokens(
     val textAccent: Color,
     val danger: Color,
     val dangerBg: Color,
+    /** The one main action's fill, and its text. */
+    val contrast: Color,
+    val onContrast: Color,
+    /** Every other button: a raised neutral fill, its ring, its top edge and its shadow. */
+    val buttonNeutral: Color,
+    val buttonNeutralRing: Color,
+    val buttonNeutralTop: Color,
+    val buttonNeutralShadow: Color,
+    /** Keyboard focus (with the selection, the only blue). */
+    val focus: Color,
     /** Around the pages. */
     val surround: Color,
     val hit: Color,
@@ -52,21 +62,31 @@ data class Tokens(
     val selection: Color,
 )
 
-val LightTokens = Tokens(
-    bgBase = Color(0xFFFFFFFF), bgDeep = Color(0xFFFAFAFA), layer01 = Color(0xFFFAFAFA), layer02 = Color(0xFFF2F2F2), layer03 = Color(0xFFEEEEEE),
-    text = Color(0xFF161616), textMuted = Color(0xFF5C5C5C), textFaint = Color(0xFF808080), icon = Color(0xFF3A3A3A),
-    border = Color(0x1A000000), borderMuted = Color(0x14000000), borderStrong = Color(0x33000000),
-    accent = Color(0xFF3B5CF6), textAccent = Color(0xFF3B5CF6), danger = Color(0xFFB82D35), dangerBg = Color(0xFFFCECEB),
-    surround = Color(0xFFF2F2F2), hit = Color(0x66FFB224), currentHit = Color(0xCCFF8B3D), selection = Color(0x403B5CF6),
-)
+// Highlights sit on paper, white in both appearances: search hits the light amber 9 at 40%, the
+// current hit an ember of our own at 80%, the selection the accent at 25%.
+private val hit = RuneLight.amber9.copy(alpha = 0.4f)
+private val currentHit = Color(0xCCFF8B3D)
+private val selection = RuneLight.accent.copy(alpha = 0.25f)
 
-val DarkTokens = Tokens(
-    bgBase = Color(0xFF161616), bgDeep = Color(0xFF080808), layer01 = Color(0xFF242424), layer02 = Color(0xFF2E2E2E), layer03 = Color(0xFF3A3A3A),
-    text = Color(0xFFFAFAFA), textMuted = Color(0xFFAEAEAE), textFaint = Color(0xFF808080), icon = Color(0xFFDBDBDB),
-    border = Color(0x1AFFFFFF), borderMuted = Color(0x14FFFFFF), borderStrong = Color(0x33FFFFFF),
-    accent = Color(0xFF3B5CF6), textAccent = Color(0xFFA2BCFF), danger = Color(0xFFF17471), dangerBg = Color(0xFF461516),
-    surround = Color(0xFF080808), hit = Color(0x66FFB224), currentHit = Color(0xCCFF8B3D), selection = Color(0x403B5CF6),
-)
+val LightTokens = RuneLight.run {
+    Tokens(
+        bgBase = bgBase, bgDeep = bgDeep, layer01 = layer01, layer02 = layer02, layer03 = layer03,
+        text = text, textMuted = textMuted, textFaint = textFaint, icon = icon, border = border, borderMuted = borderMuted, borderStrong = borderStrong,
+        accent = accent, textAccent = textAccent, danger = danger, dangerBg = dangerBg, contrast = contrast, onContrast = onContrast,
+        buttonNeutral = buttonNeutral, buttonNeutralRing = buttonNeutralRing, buttonNeutralTop = buttonNeutralTop, buttonNeutralShadow = buttonNeutralShadow, focus = focus,
+        surround = layer02, hit = hit, currentHit = currentHit, selection = selection,
+    )
+}
+
+val DarkTokens = RuneDark.run {
+    Tokens(
+        bgBase = bgBase, bgDeep = bgDeep, layer01 = layer01, layer02 = layer02, layer03 = layer03,
+        text = text, textMuted = textMuted, textFaint = textFaint, icon = icon, border = border, borderMuted = borderMuted, borderStrong = borderStrong,
+        accent = accent, textAccent = textAccent, danger = danger, dangerBg = dangerBg, contrast = contrast, onContrast = onContrast,
+        buttonNeutral = buttonNeutral, buttonNeutralRing = buttonNeutralRing, buttonNeutralTop = buttonNeutralTop, buttonNeutralShadow = buttonNeutralShadow, focus = focus,
+        surround = bgDeep, hit = hit, currentHit = currentHit, selection = selection,
+    )
+}
 
 val LocalTokens = staticCompositionLocalOf { LightTokens }
 

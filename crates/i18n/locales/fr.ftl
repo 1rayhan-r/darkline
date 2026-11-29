@@ -677,6 +677,48 @@ mobile-empty-title = Aucun document
 mobile-empty-body = Ouvrez un PDF pour commencer la lecture. Les fichiers ouverts apparaissent ici.
 mobile-home-hint = Les PDF ouverts apparaissent ici.
 mobile-open-a-pdf = Ouvrir un PDF
+mobile-nothing-to-read = Rien à lire pour l’instant
+mobile-nothing-to-read-body = Ouvrez un PDF pour commencer. Ce que vous ouvrez reste ici, à la page où vous l’avez laissé.
+mobile-nothing-to-read-body-scan = Ouvrez un PDF ou numérisez un document papier. Ce que vous ouvrez reste ici, à la page où vous l’avez laissé.
+mobile-try-sample = Essayer un exemple
+mobile-default-offer = Ouvrir les PDF d’autres applications avec { $app }
+mobile-set-up = Configurer
+mobile-recent = Récents
+mobile-password-protected = Protégé par mot de passe
+mobile-settings = Réglages
+mobile-general = Général
+mobile-appearance = Apparence
+mobile-appearance-system = Système
+mobile-appearance-light = Clair
+mobile-appearance-dark = Sombre
+mobile-default-reader = Lecteur PDF par défaut
+mobile-default-reader-is = { $app } ouvre les fichiers PDF.
+mobile-default-reader-other = Une autre application ouvre les fichiers PDF. Ouvrez ses réglages et effacez ses valeurs par défaut.
+mobile-default-reader-ask = Android demande quelle application ouvre les fichiers PDF.
+mobile-reading = Lecture
+mobile-dim-pages-dark = Assombrir les pages en mode sombre
+mobile-dim-pages-about = Réduit la luminosité du papier blanc.
+mobile-fit = Ajustement
+mobile-fit-width-choice = Largeur
+mobile-fit-page-choice = Page
+mobile-keep-screen-on = Garder l’écran allumé
+mobile-saved-signatures = Signatures enregistrées
+mobile-signatures-kept = { $count ->
+    [one] { $count } enregistrée sur cet appareil
+    [many] { $count } enregistrées sur cet appareil
+   *[other] { $count } enregistrées sur cet appareil
+}
+mobile-no-signatures = Aucune pour l’instant. Les signatures que vous enregistrez en signant apparaissent ici.
+mobile-storage = Stockage
+mobile-page-images = Images des pages et miniatures
+mobile-troubleshooting = Dépannage
+mobile-debug-logs = Journaux de débogage
+mobile-debug-logs-about = Plus de détails dans le journal, pour aider à trouver un problème
+mobile-share-log = Partager le fichier journal
+mobile-log-empty = Le journal est vide pour l’instant. Activez Journaux de débogage, puis réessayez.
+mobile-about = À propos
+mobile-version = Version
+mobile-licences = Licences open source
 mobile-recent-meta = Page { $page } sur { $count }
 mobile-page-count = { $count ->
     [one] { $count } page

@@ -677,6 +677,47 @@ mobile-empty-title = Henüz belge yok
 mobile-empty-body = Okumaya başlamak için bir PDF açın. Açtığınız dosyalar burada görünür.
 mobile-home-hint = Açtığınız PDF’ler burada görünür.
 mobile-open-a-pdf = PDF Aç
+mobile-nothing-to-read = Henüz okunacak bir şey yok
+mobile-nothing-to-read-body = Başlamak için bir PDF açın. Açtığınız belgeler, bıraktığınız sayfada burada kalır.
+mobile-nothing-to-read-body-scan = Bir PDF açın veya kâğıt bir belgeyi tarayın. Açtığınız belgeler, bıraktığınız sayfada burada kalır.
+mobile-try-sample = Örnek belgeyi dene
+mobile-default-offer = Diğer uygulamalardaki PDF dosyalarını { $app } ile açın
+mobile-set-up = Ayarla
+mobile-recent = Son kullanılanlar
+mobile-password-protected = Parola korumalı
+mobile-settings = Ayarlar
+mobile-general = Genel
+mobile-appearance = Görünüm
+mobile-appearance-system = Sistem
+mobile-appearance-light = Açık
+mobile-appearance-dark = Koyu
+mobile-default-reader = Varsayılan PDF okuyucu
+mobile-default-reader-is = PDF dosyaları { $app } ile açılır.
+mobile-default-reader-other = PDF dosyalarını başka bir uygulama açıyor. O uygulamanın ayarlarını açıp varsayılanlarını temizleyin.
+mobile-default-reader-ask = Android, PDF dosyalarını hangi uygulamanın açacağını sorar.
+mobile-reading = Okuma
+mobile-dim-pages-dark = Koyu modda sayfaları karart
+mobile-dim-pages-about = Beyaz kâğıdın parlaklığını azaltır.
+mobile-fit = Sığdır
+mobile-fit-width-choice = Genişlik
+mobile-fit-page-choice = Sayfa
+mobile-keep-screen-on = Ekranı açık tut
+mobile-saved-signatures = Kayıtlı imzalar
+mobile-signatures-kept = { $count ->
+    [one] Bu cihazda { $count } imza kayıtlı
+   *[other] Bu cihazda { $count } imza kayıtlı
+}
+mobile-no-signatures = Henüz yok. İmzalarken kaydettiğiniz imzalar burada görünür.
+mobile-storage = Depolama
+mobile-page-images = Sayfa görüntüleri ve küçük resimler
+mobile-troubleshooting = Sorun giderme
+mobile-debug-logs = Hata ayıklama günlükleri
+mobile-debug-logs-about = Sorun bulmayı kolaylaştırmak için günlüğe daha fazla ayrıntı yazılır
+mobile-share-log = Günlük dosyasını paylaş
+mobile-log-empty = Henüz günlüğe bir şey yazılmadı. Hata ayıklama günlüklerini açın ve tekrar deneyin.
+mobile-about = Hakkında
+mobile-version = Sürüm
+mobile-licences = Açık kaynak lisansları
 mobile-recent-meta = Sayfa { $page } / { $count }
 mobile-page-count = { $count ->
     [one] { $count } sayfa
