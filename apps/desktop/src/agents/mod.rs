@@ -214,3 +214,78 @@ static UNDO_TITLE: Mutex<Option<String>> = Mutex::new(None);
 pub fn undo_title_now() -> Option<String> {
     UNDO_TITLE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::live::{Action, Request, run};
+    use super::{Host, Session, resume, stop, undo_stopped};
+    use crate::app::App;
+    use reader_ops::edit::annots::Shape;
+
+    /// One page with a line of text.
+    fn pdf(text: &str) -> Vec<u8> {
+        let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut at = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            at.push(out.len());
+            out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for o in at {
+            out.extend(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out
+    }
+
+    fn ask(s: &mut App, who: &Session, action: Action) -> Result<(), String> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        run(s, Request { session: who.clone(), action, reply: tx });
+        rx.try_recv().expect("answered on the spot").map(|_| ())
+    }
+
+    fn highlight(doc: u64, rev: u64) -> Action {
+        Action::Edit { doc, rev, label: "Mark".into(), ops: vec![(0, crate::edit::markup::mark(Shape::Highlight(vec![[72.0, 80.0, 220.0, 100.0]]), 0))] }
+    }
+
+    /// The person stays in control of an agent: its edits are refused once the document moved on
+    /// under it, another session can't take a document it works in, Stop refuses its next calls,
+    /// Undo its changes takes back only what it did, and Resume lets it go on.
+    #[test]
+    fn stop_refuses_the_session_and_undo_takes_back_its_edits() {
+        let dir = std::env::temp_dir().join(format!("reader-agents-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // SAFETY: before the app reads its folders; no other test reads this variable.
+        unsafe { std::env::set_var("RUNE_DIRS_ROOT", dir.join("root")) };
+        let file = dir.join("a.pdf");
+        std::fs::write(&file, pdf("Hello agents")).unwrap();
+        let mut s = crate::app::init();
+        s.headless = true;
+        s.open_path(file);
+        // The test runner's own arguments may have opened tabs of their own.
+        let i = s.tabs.iter().position(|t| t.path.ends_with("a.pdf")).unwrap();
+        assert!(s.tabs[i].doc.is_some(), "not opened: {:?}", s.tabs[i].error);
+        let doc = s.tabs[i].id;
+        let a = Session { host: Host::OpenCode, id: "a".into() };
+        let b = Session { host: Host::OpenCode, id: "b".into() };
+        ask(&mut s, &a, highlight(doc, 0)).unwrap();
+        assert!(ask(&mut s, &a, highlight(doc, 0)).unwrap_err().contains("changed"), "an edit made against an older rev");
+        assert!(ask(&mut s, &b, highlight(doc, 1)).is_err(), "a second session in the same document");
+        stop(&mut s);
+        assert!(ask(&mut s, &a, Action::Status).unwrap_err().contains("stopped"));
+        undo_stopped(&mut s);
+        assert_eq!(s.tabs[i].edit.editor.as_ref().map_or(0, |e| e.doc.history().len()), 0, "its edit taken back");
+        resume(&mut s);
+        ask(&mut s, &a, Action::Status).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
