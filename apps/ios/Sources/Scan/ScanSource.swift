@@ -25,24 +25,20 @@ protocol ScanSource: AnyObject {
     func capture(_ done: @escaping @MainActor (Data?) -> Void)
 }
 
-/// Finding the page in a picture: Vision's document segmentation (in the simulator, where its model
-/// doesn't run right, giving the whole frame or a strip of it, Vision's rectangle detection in its
-/// place), then the core's detector where Vision finds none; the corners from the top left of the
-/// picture turned upright.
+/// Finding the page in a picture: Vision's document segmentation, then the core's detector where it
+/// finds none (and in the simulator, where segmentation's model doesn't run right: it gives the
+/// whole frame or a strip of it); the corners from the top left of the picture turned upright.
 enum ScanDetect {
     nonisolated static func vision(_ handler: VNImageRequestHandler) -> Quad? {
         #if targetEnvironment(simulator)
-        let seg = VNDetectRectanglesRequest()
-        seg.minimumAspectRatio = 0.3
-        seg.minimumSize = 0.1
-        seg.maximumObservations = 1
+        return nil
         #else
         let seg = VNDetectDocumentSegmentationRequest()
-        #endif
         try? handler.perform([seg])
         guard let o = seg.results?.first, o.confidence > 0.6 else { return nil }
         let f = { (p: CGPoint) in CGPoint(x: p.x, y: 1 - p.y) }
         return Quad(points: [f(o.topLeft), f(o.topRight), f(o.bottomRight), f(o.bottomLeft)])
+        #endif
     }
 
     /// The page in a photo (or a still), upright, found at a size detection needs.
