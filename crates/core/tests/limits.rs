@@ -364,6 +364,21 @@ fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
     assert!(row.as_chunks::<4>().0.iter().filter(|p| p[0] < 128).count() > 90, "the mask's row isn't painted");
 }
 
+// A page past the drawing budget in images is drawn whole: 130 images, each declaring 30000 x 30000
+// (900 M pixels, 3.5 M of the budget's 8 M units at 256 a unit; its data an 8 x 8 JPEG), drawn
+// 10 pt apart. The last must show.
+#[test]
+#[ignore = "fails on main: the last image isn't drawn (2 of 130 are; the third stops the page)"]
+fn images_past_the_drawing_budget_are_drawn() {
+    let content: String = (0..130).map(|i| format!("q 10 0 0 10 {} {} cm /Im Do Q ", i % 13 * 10, i / 13 * 10)).collect();
+    let dict = "/Type /XObject /Subtype /Image /Width 30000 /Height 30000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode";
+    let doc = open(pdf("[0 0 130 100]", content.as_bytes(), Some((dict, &fixture("jpeg-8-black.jpg")))));
+    let bm = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).unwrap();
+    let grey = |x: u32, y: u32| bm.data[((y * bm.width + x) * 4) as usize];
+    assert!(grey(5, 95) < 64, "the first image isn't drawn");
+    assert!(grey(125, 5) < 64, "the last image isn't drawn");
+}
+
 // An A0 page at 600 dpi (19867 x 28084, 558 M pixels) is past what one render draws; printing
 // it at the largest scale that fits draws it, a little less sharp, instead of nothing.
 fn a_page_too_large_for_one_render_draws_at_the_scale_that_fits() {
