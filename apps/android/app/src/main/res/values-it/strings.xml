@@ -48,6 +48,11 @@
     <string name="version">Versione</string>
     <string name="licences">Licenze open source</string>
     <string name="recent_meta">Pagina %1$d di %2$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d pagina</item>
+        <item quantity="many">%1$d pagine</item>
+        <item quantity="other">%1$d pagine</item>
+    </plurals>
     <string name="just_now">Proprio ora</string>
     <string name="remove_recent">Rimuovi dai recenti</string>
     <string name="removed_recent">Rimosso dai recenti</string>
@@ -158,4 +163,64 @@
     <string name="choose_image">Scegli immagine…</string>
     <string name="save_signature">Salva firma</string>
     <string name="not_a_picture">Impossibile leggere l’immagine. Provane un’altra.</string>
+    <string name="scan_document">Scansiona un documento</string>
+    <string name="scan_pages">Scansiona pagine</string>
+    <string name="scan_new_pdf">Nuovo PDF in Scansioni</string>
+    <string name="scan_after_page">Dopo la pagina %1$d · %2$s</string>
+    <string name="close">Chiudi</string>
+    <string name="torch">Torcia</string>
+    <string name="capture_page">Acquisisci pagina</string>
+    <string name="auto">Auto</string>
+    <string name="auto_capture">Acquisizione automatica</string>
+    <string name="line_up_page">Inquadra la pagina</string>
+    <string name="hold_steady">Tieni fermo</string>
+    <string name="page_found">Pagina trovata</string>
+    <string name="move_closer">Avvicinati</string>
+    <string name="too_dark">Troppo buio — tocca la torcia</string>
+    <plurals name="pages_captured">
+        <item quantity="one">%1$d pagina acquisita</item>
+        <item quantity="many">%1$d pagine acquisite</item>
+        <item quantity="other">%1$d pagine acquisite</item>
+    </plurals>
+    <string name="keep_scanning">Continua a scansionare</string>
+    <string name="crop">Ritaglia</string>
+    <string name="rotate">Ruota</string>
+    <string name="retake">Ripeti</string>
+    <string name="text_mode">Testo</string>
+    <string name="colour_mode">Colore</string>
+    <plurals name="add_pages">
+        <item quantity="one">Aggiungi %1$d pagina a %2$s</item>
+        <item quantity="many">Aggiungi %1$d pagine a %2$s</item>
+        <item quantity="other">Aggiungi %1$d pagine a %2$s</item>
+    </plurals>
+    <string name="save_as_pdf">Salva come PDF</string>
+    <plurals name="scan_summary">
+        <item quantity="one">%1$d pagina · %2$s · ricercabile</item>
+        <item quantity="many">%1$d pagine · %2$s · ricercabili</item>
+        <item quantity="other">%1$d pagine · %2$s · ricercabili</item>
+    </plurals>
+    <string name="scanned_page">Pagina %1$d, scansionata, %2$s</string>
+    <string name="reset">Ripristina</string>
+    <string name="looks_right">Va bene</string>
+    <plurals name="pages_added">
+        <item quantity="one">%1$d pagina aggiunta</item>
+        <item quantity="many">%1$d pagine aggiunte</item>
+        <item quantity="other">%1$d pagine aggiunte</item>
+    </plurals>
+    <string name="unfinished_scan">Scansione non completata</string>
+    <plurals name="scan_for">
+        <item quantity="one">%1$d pagina per %2$s</item>
+        <item quantity="many">%1$d pagine per %2$s</item>
+        <item quantity="other">%1$d pagine per %2$s</item>
+    </plurals>
+    <string name="resume_scan">Riprendi scansione</string>
+    <string name="camera_off">L’accesso alla fotocamera è disattivato. Attivalo nelle Impostazioni.</string>
+    <string name="open_settings">Apri impostazioni</string>
+    <string name="camera_failed">Impossibile usare la fotocamera. Riprova.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="one">Impossibile salvare. La pagina è stata conservata.</item>
+        <item quantity="many">Impossibile salvare. Le %1$d pagine sono state conservate.</item>
+        <item quantity="other">Impossibile salvare. Le %1$d pagine sono state conservate.</item>
+    </plurals>
+    <string name="getting_ocr">Download del riconoscimento del testo · %1$s%%</string>
 </resources>

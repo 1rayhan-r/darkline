@@ -3,8 +3,12 @@ package reader.app
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
+import android.util.Log
+import androidx.camera.camera2.Camera2Config
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraXConfig
 
-class ReaderApp : Application() {
+class ReaderApp : Application(), CameraXConfig.Provider {
     override fun onCreate() {
         super.onCreate()
         // Debug builds stop at disk or network work on the main thread (JNI calls into the core
@@ -14,4 +18,9 @@ class ReaderApp : Application() {
             StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().detectLeakedClosableObjects().detectActivityLeaks().penaltyLog().build())
         }
     }
+
+    // The scanner uses the back camera alone: only it is opened and checked when the camera starts
+    // (no wait on a front camera a device may not have).
+    override fun getCameraXConfig(): CameraXConfig =
+        CameraXConfig.Builder.fromConfig(Camera2Config.defaultConfig()).setAvailableCamerasLimiter(CameraSelector.DEFAULT_BACK_CAMERA).setMinimumLoggingLevel(Log.WARN).build()
 }

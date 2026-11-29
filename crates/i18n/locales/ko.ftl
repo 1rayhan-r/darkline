@@ -836,3 +836,51 @@ mobile-image-note = 종이는 제거되고 잉크만 배치됩니다.
 mobile-choose-image = 이미지 선택…
 mobile-save-signature = 서명 저장
 mobile-not-a-picture = 이 이미지를 읽을 수 없습니다. 다른 이미지를 선택하십시오.
+mobile-scan-document = 문서 스캔
+mobile-scan-pages = 페이지 스캔
+mobile-scan-new-pdf = 스캔 폴더에 새 PDF
+mobile-scan-after-page = { $page }페이지 뒤 · { $name }
+mobile-close = 닫기
+mobile-torch = 손전등
+mobile-capture-page = 페이지 촬영
+mobile-auto = 자동
+mobile-auto-capture = 자동 촬영
+mobile-line-up-page = 페이지를 화면에 맞추세요
+mobile-hold-steady = 움직이지 마세요
+mobile-page-found = 페이지 인식됨
+mobile-move-closer = 더 가까이 대세요
+mobile-too-dark = 너무 어둡습니다 — 손전등을 탭하세요
+mobile-pages-captured = { $count ->
+   *[other] { $count }페이지 촬영됨
+}
+mobile-keep-scanning = 계속 스캔
+mobile-crop = 자르기
+mobile-rotate = 회전
+mobile-retake = 다시 촬영
+mobile-text-mode = 텍스트
+mobile-colour-mode = 컬러
+mobile-add-pages = { $count ->
+   *[other] { $name }에 { $count }페이지 추가
+}
+mobile-save-as-pdf = PDF로 저장
+mobile-scan-summary = { $count ->
+   *[other] { $count }페이지 · { $size } · 검색 가능
+}
+mobile-scanned-page = 페이지 { $page }, 스캔됨, { $size }
+mobile-reset = 초기화
+mobile-looks-right = 이대로 사용
+mobile-pages-added = { $count ->
+   *[other] { $count }페이지 추가됨
+}
+mobile-unfinished-scan = 완료되지 않은 스캔
+mobile-scan-for = { $count ->
+   *[other] { $name }에 추가할 { $count }페이지
+}
+mobile-resume-scan = 스캔 계속하기
+mobile-camera-off = 카메라 접근이 꺼져 있습니다. 설정에서 켜세요.
+mobile-open-settings = 설정 열기
+mobile-camera-failed = 카메라를 사용할 수 없습니다. 다시 시도하세요.
+mobile-scan-not-saved = { $count ->
+   *[other] 저장할 수 없습니다. { $count }페이지는 그대로 보관됩니다.
+}
+mobile-getting-ocr = 텍스트 인식 다운로드 중 · { $percent }%

@@ -836,3 +836,51 @@ mobile-image-note = 紙は取り除かれ、インクだけが配置されます
 mobile-choose-image = 画像を選択…
 mobile-save-signature = 署名を保存
 mobile-not-a-picture = その画像を読み込めません。別の画像を選んでください。
+mobile-scan-document = 書類をスキャン
+mobile-scan-pages = ページをスキャン
+mobile-scan-new-pdf = 「Scans」に新規PDF
+mobile-scan-after-page = ページ{ $page }の後 · { $name }
+mobile-close = 閉じる
+mobile-torch = ライト
+mobile-capture-page = ページを撮影
+mobile-auto = 自動
+mobile-auto-capture = 自動撮影
+mobile-line-up-page = ページを枠に合わせてください
+mobile-hold-steady = そのまま動かさないでください
+mobile-page-found = ページを検出しました
+mobile-move-closer = もっと近づけてください
+mobile-too-dark = 暗すぎます — ライトをタップ
+mobile-pages-captured = { $count ->
+   *[other] { $count }ページ撮影済み
+}
+mobile-keep-scanning = スキャンを続ける
+mobile-crop = 切り抜き
+mobile-rotate = 回転
+mobile-retake = 撮り直す
+mobile-text-mode = テキスト
+mobile-colour-mode = カラー
+mobile-add-pages = { $count ->
+   *[other] { $name }に{ $count }ページを追加
+}
+mobile-save-as-pdf = PDFとして保存
+mobile-scan-summary = { $count ->
+   *[other] { $count }ページ · { $size } · 検索可能
+}
+mobile-scanned-page = ページ{ $page }、スキャン済み、{ $size }
+mobile-reset = リセット
+mobile-looks-right = これでOK
+mobile-pages-added = { $count ->
+   *[other] { $count }ページを追加しました
+}
+mobile-unfinished-scan = 未完了のスキャン
+mobile-scan-for = { $count ->
+   *[other] { $name }用の{ $count }ページ
+}
+mobile-resume-scan = スキャンを再開
+mobile-camera-off = カメラへのアクセスがオフになっています。設定でオンにしてください。
+mobile-open-settings = 設定を開く
+mobile-camera-failed = カメラを使用できませんでした。もう一度お試しください。
+mobile-scan-not-saved = { $count ->
+   *[other] 保存できませんでした。{ $count }ページは保持されています。
+}
+mobile-getting-ocr = 文字認識をダウンロード中 · { $percent }%

@@ -74,6 +74,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.customActions
@@ -109,11 +112,17 @@ private fun Home() {
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<Recent>?>(null) }
     var thumbs by remember { mutableStateOf<Map<Uri, ImageBitmap>>(emptyMap()) }
+    val scans = remember { ScanDrafts(context.filesDir) }
+    // Scans closed before their pages went anywhere, newest first, each with its first page's look.
+    var drafts by remember { mutableStateOf<List<Pair<ScanDraft, ImageBitmap?>>>(emptyList()) }
 
     // Read again whenever the list shows: reading a document moves it to the top.
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
             val l = withContext(Dispatchers.IO) { recents.list() }
+            drafts = withContext(Dispatchers.IO) {
+                scans.list().filter { it.pages.isNotEmpty() }.map { d -> d to runCatching { scanPreview(d.pages.first(), DRAFT_THUMB)?.asImageBitmap() }.getOrNull() }
+            }
             list = l
             thumbs = withContext(Dispatchers.IO) {
                 l.mapNotNull { r -> recents.thumbnail(r.uri).takeIf { it.exists() }?.let { f -> BitmapFactory.decodeFile(f.path)?.let { r.uri to it.asImageBitmap() } } }.toMap()
@@ -139,6 +148,7 @@ private fun Home() {
         }
     }
     val open = { pick.launch(arrayOf("application/pdf")) }
+    val scan = { context.startActivity(ScanActivity.intent(context)) }
 
     // The recent just removed and where it was, while its pill can put it back.
     var removed by remember { mutableStateOf<Pair<Recent, Int>?>(null) }
@@ -172,6 +182,7 @@ private fun Home() {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 20.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = t.text)
+                IconButton(onClick = scan, modifier = Modifier.padding(top = 8.dp)) { Icon(painterResource(R.drawable.ic_scan), stringResource(R.string.scan_document), tint = t.icon) }
                 // The app's own language is the system's setting (Android 13 and up, from locales_config).
                 if (Build.VERSION.SDK_INT >= 33) {
                     var menu by remember { mutableStateOf(false) }
@@ -189,8 +200,14 @@ private fun Home() {
             val l = list
             when {
                 l == null -> Unit
-                l.isEmpty() -> Empty(open)
+                l.isEmpty() && drafts.isEmpty() -> Empty(open, scan)
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
+                    items(drafts, key = { "scan:" + it.first.id }) { (d, thumb) ->
+                        DraftRow(d, thumb, onResume = { context.startActivity(ScanActivity.resume(context, d.id)) }, onDiscard = {
+                            drafts = drafts.filterNot { it.first.id == d.id }
+                            scope.launch(Dispatchers.IO) { scans.delete(d) }
+                        })
+                    }
                     items(l, key = { it.uri.toString() }) { r ->
                         Row(r, thumbs[r.uri], onOpen = { read(r.uri) }, onShare = shareable(r.uri)?.let { u -> { share(u) } }, onRemove = {
                             // Out of the list at once; its thumbnail and copy stay while the pill's Undo can bring it back.
@@ -205,7 +222,7 @@ private fun Home() {
         }
         // Over the list, above the open button.
         removed?.let { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 88.dp), undo) }
-        if (!list.isNullOrEmpty()) {
+        if (!list.isNullOrEmpty() || drafts.isNotEmpty()) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp), contentAlignment = Alignment.BottomEnd) {
                 ExtendedFloatingActionButton(
                     onClick = open,
@@ -224,7 +241,7 @@ private fun Home() {
 
 /** An empty list says what goes there and offers the one action that fills it. */
 @Composable
-private fun Empty(open: () -> Unit) {
+private fun Empty(open: () -> Unit, scan: () -> Unit) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start) {
         Text(stringResource(R.string.empty_title), style = MaterialTheme.typography.titleMedium, color = t.text)
@@ -236,8 +253,47 @@ private fun Empty(open: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.open_file))
         }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = scan, shape = MaterialTheme.shapes.small) {
+            Icon(painterResource(R.drawable.ic_scan), null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.scan_document))
+        }
     }
 }
+
+/** A scan closed before its pages went anywhere: its first page, what it's for, Resume scan, and Discard in its menu. */
+@Composable
+private fun DraftRow(d: ScanDraft, thumb: ImageBitmap?, onResume: () -> Unit, onDiscard: () -> Unit) {
+    val t = LocalTokens.current
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onResume).padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 44.dp, height = 58.dp).background(Color.White).border(1.dp, t.border), contentAlignment = Alignment.Center) {
+            if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(stringResource(R.string.unfinished_scan), style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 1)
+            val n = d.pages.size
+            val what = d.target?.let { pluralStringResource(R.plurals.scan_for, n, n, it.name) } ?: pluralStringResource(R.plurals.page_count, n, n)
+            val now = System.currentTimeMillis()
+            val ago = if (now - d.created < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(d.created, now, DateUtils.MINUTE_IN_MILLIS).toString()
+            Text("$what · $ago", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+        }
+        OutlinedButton(onClick = onResume, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.resume_scan)) }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), Modifier.size(22.dp), tint = t.icon) }
+            Menu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.discard)) }, onClick = {
+                    menu = false
+                    onDiscard()
+                })
+            }
+        }
+    }
+}
+
+/** A draft's first page on Home, at the row's size. */
+private const val DRAFT_THUMB = 160
 
 /**
  * A recent document: a tap reads it. Swiped toward the start (following the finger) it shows

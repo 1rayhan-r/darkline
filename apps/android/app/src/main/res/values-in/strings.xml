@@ -46,6 +46,9 @@
     <string name="version">Versi</string>
     <string name="licences">Lisensi open source</string>
     <string name="recent_meta">Halaman %1$d dari %2$d</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$d halaman</item>
+    </plurals>
     <string name="just_now">Baru saja</string>
     <string name="remove_recent">Hapus dari daftar terbaru</string>
     <string name="removed_recent">Dihapus dari daftar terbaru</string>
@@ -156,4 +159,52 @@
     <string name="choose_image">Pilih gambar…</string>
     <string name="save_signature">Simpan tanda tangan</string>
     <string name="not_a_picture">Gambar itu tidak dapat dibaca. Coba yang lain.</string>
+    <string name="scan_document">Pindai dokumen</string>
+    <string name="scan_pages">Pindai halaman</string>
+    <string name="scan_new_pdf">PDF baru di Pindaian</string>
+    <string name="scan_after_page">Setelah halaman %1$d · %2$s</string>
+    <string name="close">Tutup</string>
+    <string name="torch">Senter</string>
+    <string name="capture_page">Ambil halaman</string>
+    <string name="auto">Otomatis</string>
+    <string name="auto_capture">Ambil otomatis</string>
+    <string name="line_up_page">Posisikan halaman</string>
+    <string name="hold_steady">Tahan agar stabil</string>
+    <string name="page_found">Halaman ditemukan</string>
+    <string name="move_closer">Dekatkan</string>
+    <string name="too_dark">Terlalu gelap — ketuk senter</string>
+    <plurals name="pages_captured">
+        <item quantity="other">%1$d halaman diambil</item>
+    </plurals>
+    <string name="keep_scanning">Lanjut memindai</string>
+    <string name="crop">Pangkas</string>
+    <string name="rotate">Putar</string>
+    <string name="retake">Ambil ulang</string>
+    <string name="text_mode">Teks</string>
+    <string name="colour_mode">Warna</string>
+    <plurals name="add_pages">
+        <item quantity="other">Tambahkan %1$d halaman ke %2$s</item>
+    </plurals>
+    <string name="save_as_pdf">Simpan sebagai PDF</string>
+    <plurals name="scan_summary">
+        <item quantity="other">%1$d halaman · %2$s · dapat dicari</item>
+    </plurals>
+    <string name="scanned_page">Halaman %1$d, dipindai, %2$s</string>
+    <string name="reset">Atur ulang</string>
+    <string name="looks_right">Sudah pas</string>
+    <plurals name="pages_added">
+        <item quantity="other">%1$d halaman ditambahkan</item>
+    </plurals>
+    <string name="unfinished_scan">Pindaian belum selesai</string>
+    <plurals name="scan_for">
+        <item quantity="other">%1$d halaman untuk %2$s</item>
+    </plurals>
+    <string name="resume_scan">Lanjutkan pindaian</string>
+    <string name="camera_off">Akses kamera nonaktif. Aktifkan di Setelan.</string>
+    <string name="open_settings">Buka setelan</string>
+    <string name="camera_failed">Tidak dapat menggunakan kamera. Coba lagi.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="other">Gagal menyimpan. %1$d halaman Anda tetap ada.</item>
+    </plurals>
+    <string name="getting_ocr">Mengunduh pengenalan teks · %1$s%%</string>
 </resources>

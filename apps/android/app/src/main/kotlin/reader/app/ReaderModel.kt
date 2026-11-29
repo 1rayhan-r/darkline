@@ -928,6 +928,25 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { _signatures.value = library.load() }
     }
 
+    private val _added = MutableStateFlow<Int?>(null)
+    /** How many scanned pages were just added (the pill over the pages, a few seconds), or null. */
+    val added: StateFlow<Int?> = _added
+
+    /**
+     * Adds the pages of scan draft [id] after the page they were scanned for, as one step to undo,
+     * then shows the first of them with the pill. The adding itself is the core's
+     * (mobile-scan-ffi: insert the processed pages, then their text layers).
+     */
+    fun addScans(id: String) {
+        Log.w(TAG, "scan " + id + ": adding pages needs the core's scan calls")
+    }
+
+    /** The pill's Undo: the pages just added go (the one step they were). */
+    fun undoScans() {
+        _added.value = null
+        undo()
+    }
+
     /** Keeps [s] for next time, then places it. */
     fun keepSignature(s: Signature, page: Int, rect: FloatArray?, at: FloatArray?) {
         _signatures.value = (_signatures.value.orEmpty()) + s

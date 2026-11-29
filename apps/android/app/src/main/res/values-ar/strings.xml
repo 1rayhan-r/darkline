@@ -51,6 +51,14 @@
     <string name="version">الإصدار</string>
     <string name="licences">تراخيص البرامج المفتوحة المصدر</string>
     <string name="recent_meta">الصفحة ⁨%1$d⁩ من ⁨%2$d⁩</string>
+    <plurals name="page_count">
+        <item quantity="zero">لا صفحات</item>
+        <item quantity="one">صفحة واحدة</item>
+        <item quantity="two">صفحتان</item>
+        <item quantity="few">⁨%1$d⁩ صفحات</item>
+        <item quantity="many">⁨%1$d⁩ صفحة</item>
+        <item quantity="other">⁨%1$d⁩ صفحة</item>
+    </plurals>
     <string name="just_now">الآن</string>
     <string name="remove_recent">إزالة من الحديثة</string>
     <string name="removed_recent">أُزيل من الحديثة</string>
@@ -161,4 +169,82 @@
     <string name="choose_image">اختيار صورة…</string>
     <string name="save_signature">حفظ التوقيع</string>
     <string name="not_a_picture">تعذّرت قراءة هذه الصورة. جرّب صورة أخرى.</string>
+    <string name="scan_document">مسح مستند ضوئيًا</string>
+    <string name="scan_pages">مسح صفحات ضوئيًا</string>
+    <string name="scan_new_pdf">ملف PDF جديد في «الممسوحات»</string>
+    <string name="scan_after_page">بعد الصفحة ⁨%1$d⁩ · ⁨%2$s⁩</string>
+    <string name="close">إغلاق</string>
+    <string name="torch">الكشاف</string>
+    <string name="capture_page">التقاط الصفحة</string>
+    <string name="auto">تلقائي</string>
+    <string name="auto_capture">التقاط تلقائي</string>
+    <string name="line_up_page">ضع الصفحة داخل الإطار</string>
+    <string name="hold_steady">ثبّت الهاتف</string>
+    <string name="page_found">تم العثور على الصفحة</string>
+    <string name="move_closer">اقترب أكثر</string>
+    <string name="too_dark">الإضاءة خافتة جدًا — اضغط على الكشاف</string>
+    <plurals name="pages_captured">
+        <item quantity="zero">لم تُلتقط أي صفحة</item>
+        <item quantity="one">تم التقاط صفحة واحدة</item>
+        <item quantity="two">تم التقاط صفحتين</item>
+        <item quantity="few">تم التقاط ⁨%1$d⁩ صفحات</item>
+        <item quantity="many">تم التقاط ⁨%1$d⁩ صفحة</item>
+        <item quantity="other">تم التقاط ⁨%1$d⁩ صفحة</item>
+    </plurals>
+    <string name="keep_scanning">متابعة المسح</string>
+    <string name="crop">اقتصاص</string>
+    <string name="rotate">تدوير</string>
+    <string name="retake">إعادة الالتقاط</string>
+    <string name="text_mode">نص</string>
+    <string name="colour_mode">ملوّن</string>
+    <plurals name="add_pages">
+        <item quantity="zero">إضافة ⁨%1$d⁩ صفحة إلى ⁨%2$s⁩</item>
+        <item quantity="one">إضافة صفحة واحدة إلى ⁨%2$s⁩</item>
+        <item quantity="two">إضافة صفحتين إلى ⁨%2$s⁩</item>
+        <item quantity="few">إضافة ⁨%1$d⁩ صفحات إلى ⁨%2$s⁩</item>
+        <item quantity="many">إضافة ⁨%1$d⁩ صفحة إلى ⁨%2$s⁩</item>
+        <item quantity="other">إضافة ⁨%1$d⁩ صفحة إلى ⁨%2$s⁩</item>
+    </plurals>
+    <string name="save_as_pdf">حفظ بتنسيق PDF</string>
+    <plurals name="scan_summary">
+        <item quantity="zero">لا صفحات · ⁨%2$s⁩ · قابلة للبحث</item>
+        <item quantity="one">صفحة واحدة · ⁨%2$s⁩ · قابلة للبحث</item>
+        <item quantity="two">صفحتان · ⁨%2$s⁩ · قابلتان للبحث</item>
+        <item quantity="few">⁨%1$d⁩ صفحات · ⁨%2$s⁩ · قابلة للبحث</item>
+        <item quantity="many">⁨%1$d⁩ صفحة · ⁨%2$s⁩ · قابلة للبحث</item>
+        <item quantity="other">⁨%1$d⁩ صفحة · ⁨%2$s⁩ · قابلة للبحث</item>
+    </plurals>
+    <string name="scanned_page">الصفحة ⁨%1$d⁩، ممسوحة ضوئيًا، ⁨%2$s⁩</string>
+    <string name="reset">إعادة تعيين</string>
+    <string name="looks_right">يبدو جيدًا</string>
+    <plurals name="pages_added">
+        <item quantity="zero">لم تُضف أي صفحة</item>
+        <item quantity="one">تمت إضافة صفحة واحدة</item>
+        <item quantity="two">تمت إضافة صفحتين</item>
+        <item quantity="few">تمت إضافة ⁨%1$d⁩ صفحات</item>
+        <item quantity="many">تمت إضافة ⁨%1$d⁩ صفحة</item>
+        <item quantity="other">تمت إضافة ⁨%1$d⁩ صفحة</item>
+    </plurals>
+    <string name="unfinished_scan">مسح غير مكتمل</string>
+    <plurals name="scan_for">
+        <item quantity="zero">لا صفحات لـ ⁨%2$s⁩</item>
+        <item quantity="one">صفحة واحدة لـ ⁨%2$s⁩</item>
+        <item quantity="two">صفحتان لـ ⁨%2$s⁩</item>
+        <item quantity="few">⁨%1$d⁩ صفحات لـ ⁨%2$s⁩</item>
+        <item quantity="many">⁨%1$d⁩ صفحة لـ ⁨%2$s⁩</item>
+        <item quantity="other">⁨%1$d⁩ صفحة لـ ⁨%2$s⁩</item>
+    </plurals>
+    <string name="resume_scan">استئناف المسح</string>
+    <string name="camera_off">الوصول إلى الكاميرا متوقف. فعّله من الإعدادات.</string>
+    <string name="open_settings">فتح الإعدادات</string>
+    <string name="camera_failed">تعذّر استخدام الكاميرا. حاول مرة أخرى.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="zero">تعذّر الحفظ.</item>
+        <item quantity="one">تعذّر الحفظ. تم الاحتفاظ بصفحتك.</item>
+        <item quantity="two">تعذّر الحفظ. تم الاحتفاظ بصفحتيك.</item>
+        <item quantity="few">تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ ⁨%1$d⁩.</item>
+        <item quantity="many">تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ ⁨%1$d⁩.</item>
+        <item quantity="other">تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ ⁨%1$d⁩.</item>
+    </plurals>
+    <string name="getting_ocr">جارٍ تنزيل التعرّف على النص · ⁨%1$s⁩٪</string>
 </resources>

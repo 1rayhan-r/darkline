@@ -891,3 +891,57 @@ mobile-form-certified-locked = यह दस्तावेज़ किसी �
 mobile-previous-field = पिछला फ़ील्ड
 mobile-next-field = अगला फ़ील्ड
 mobile-choice-other = अन्य
+mobile-scan-document = दस्तावेज़ स्कैन करें
+mobile-scan-pages = पृष्ठ स्कैन करें
+mobile-scan-new-pdf = स्कैन में नया PDF
+mobile-scan-after-page = पृष्ठ { $page } के बाद · { $name }
+mobile-close = बंद करें
+mobile-torch = टॉर्च
+mobile-capture-page = पृष्ठ कैप्चर करें
+mobile-auto = ऑटो
+mobile-auto-capture = ऑटो कैप्चर
+mobile-line-up-page = पृष्ठ को फ़्रेम में लाएँ
+mobile-hold-steady = स्थिर रखें
+mobile-page-found = पृष्ठ मिल गया
+mobile-move-closer = और पास लाएँ
+mobile-too-dark = बहुत अँधेरा है — टॉर्च टैप करें
+mobile-pages-captured = { $count ->
+    [one] { $count } पृष्ठ कैप्चर किया गया
+   *[other] { $count } पृष्ठ कैप्चर किए गए
+}
+mobile-keep-scanning = स्कैन जारी रखें
+mobile-crop = क्रॉप करें
+mobile-rotate = घुमाएँ
+mobile-retake = फिर से लें
+mobile-text-mode = टेक्स्ट
+mobile-colour-mode = रंगीन
+mobile-add-pages = { $count ->
+    [one] { $name } में { $count } पृष्ठ जोड़ें
+   *[other] { $name } में { $count } पृष्ठ जोड़ें
+}
+mobile-save-as-pdf = PDF के रूप में सहेजें
+mobile-scan-summary = { $count ->
+    [one] { $count } पृष्ठ · { $size } · खोजने योग्य
+   *[other] { $count } पृष्ठ · { $size } · खोजने योग्य
+}
+mobile-scanned-page = पृष्ठ { $page }, स्कैन किया गया, { $size }
+mobile-reset = रीसेट करें
+mobile-looks-right = ठीक है
+mobile-pages-added = { $count ->
+    [one] { $count } पृष्ठ जोड़ा गया
+   *[other] { $count } पृष्ठ जोड़े गए
+}
+mobile-unfinished-scan = अधूरा स्कैन
+mobile-scan-for = { $count ->
+    [one] { $name } के लिए { $count } पृष्ठ
+   *[other] { $name } के लिए { $count } पृष्ठ
+}
+mobile-resume-scan = स्कैन फिर से शुरू करें
+mobile-camera-off = कैमरा ऐक्सेस बंद है। इसे सेटिंग में चालू करें।
+mobile-open-settings = सेटिंग खोलें
+mobile-camera-failed = कैमरा का उपयोग नहीं किया जा सका। फिर से कोशिश करें।
+mobile-scan-not-saved = { $count ->
+    [one] सहेजा नहीं जा सका। आपका { $count } पृष्ठ रखा गया है।
+   *[other] सहेजा नहीं जा सका। आपके { $count } पृष्ठ रखे गए हैं।
+}
+mobile-getting-ocr = टेक्स्ट पहचान डाउनलोड हो रही है · { $percent }%

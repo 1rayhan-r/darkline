@@ -347,6 +347,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (annot != null) model.deselect() else markup = false
     }
 
+    // The scanner's pages, back from it: added after the page they were scanned for.
+    val scanPages = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringExtra(ScanActivity.RESULT_DRAFT)?.takeIf { r.resultCode == android.app.Activity.RESULT_OK }?.let(model::addScans)
+    }
+    val added by model.added.collectAsStateWithLifecycle()
+
     // Saving where the file can't be written: the system asks where the copy goes.
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u -> if (u != null) model.saveCopyTo(u) else model.dismissSaveCopy() }
     LaunchedEffect(saveCopy) {
@@ -568,6 +574,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         model.save()
                                     })
                                 }
+                                // Pages from the camera, after the page in view (an edit session adds them, one step to undo).
+                                if (edits != null) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.scan_pages)) }, onClick = {
+                                        close()
+                                        model.uri?.let { scanPages.launch(ScanActivity.intent(context, it, name, pageState.intValue)) }
+                                    })
+                                }
                                 if (edits != null) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.save_copy)) }, onClick = {
                                         close()
@@ -639,6 +652,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     }
                     chrome -> PagePill(pageState, count, above) { goTo = true }
                 }
+                // After scanned pages were added: how many, and the way back (one step).
+                added?.let { n -> AddedPill(n, above.padding(bottom = 56.dp), onUndo = model::undoScans) }
             }
             if (tabletop) {
                 Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))

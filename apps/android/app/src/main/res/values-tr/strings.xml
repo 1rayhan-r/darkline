@@ -47,6 +47,10 @@
     <string name="version">Sürüm</string>
     <string name="licences">Açık kaynak lisansları</string>
     <string name="recent_meta">Sayfa %1$d / %2$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d sayfa</item>
+        <item quantity="other">%1$d sayfa</item>
+    </plurals>
     <string name="just_now">Az önce</string>
     <string name="remove_recent">Son kullanılanlardan kaldır</string>
     <string name="removed_recent">Son kullanılanlardan kaldırıldı</string>
@@ -157,4 +161,58 @@
     <string name="choose_image">Resim Seç…</string>
     <string name="save_signature">İmzayı Kaydet</string>
     <string name="not_a_picture">Bu resim okunamıyor. Başka bir tane deneyin.</string>
+    <string name="scan_document">Belge tara</string>
+    <string name="scan_pages">Sayfa tara</string>
+    <string name="scan_new_pdf">Taramalar klasöründe yeni PDF</string>
+    <string name="scan_after_page">%1$d. sayfadan sonra · %2$s</string>
+    <string name="close">Kapat</string>
+    <string name="torch">Fener</string>
+    <string name="capture_page">Sayfayı çek</string>
+    <string name="auto">Otomatik</string>
+    <string name="auto_capture">Otomatik çekim</string>
+    <string name="line_up_page">Sayfayı hizala</string>
+    <string name="hold_steady">Sabit tut</string>
+    <string name="page_found">Sayfa bulundu</string>
+    <string name="move_closer">Daha yaklaş</string>
+    <string name="too_dark">Çok karanlık — fenere dokun</string>
+    <plurals name="pages_captured">
+        <item quantity="one">%1$d sayfa çekildi</item>
+        <item quantity="other">%1$d sayfa çekildi</item>
+    </plurals>
+    <string name="keep_scanning">Taramaya devam et</string>
+    <string name="crop">Kırp</string>
+    <string name="rotate">Döndür</string>
+    <string name="retake">Yeniden çek</string>
+    <string name="text_mode">Metin</string>
+    <string name="colour_mode">Renkli</string>
+    <plurals name="add_pages">
+        <item quantity="one">%2$s belgesine %1$d sayfa ekle</item>
+        <item quantity="other">%2$s belgesine %1$d sayfa ekle</item>
+    </plurals>
+    <string name="save_as_pdf">PDF olarak kaydet</string>
+    <plurals name="scan_summary">
+        <item quantity="one">%1$d sayfa · %2$s · aranabilir</item>
+        <item quantity="other">%1$d sayfa · %2$s · aranabilir</item>
+    </plurals>
+    <string name="scanned_page">Sayfa %1$d, tarandı, %2$s</string>
+    <string name="reset">Sıfırla</string>
+    <string name="looks_right">Doğru görünüyor</string>
+    <plurals name="pages_added">
+        <item quantity="one">%1$d sayfa eklendi</item>
+        <item quantity="other">%1$d sayfa eklendi</item>
+    </plurals>
+    <string name="unfinished_scan">Tamamlanmamış tarama</string>
+    <plurals name="scan_for">
+        <item quantity="one">%2$s için %1$d sayfa</item>
+        <item quantity="other">%2$s için %1$d sayfa</item>
+    </plurals>
+    <string name="resume_scan">Taramayı sürdür</string>
+    <string name="camera_off">Kamera erişimi kapalı. Ayarlar’dan aç.</string>
+    <string name="open_settings">Ayarları aç</string>
+    <string name="camera_failed">Kamera kullanılamadı. Tekrar dene.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="one">Kaydedilemedi. Sayfan korunuyor.</item>
+        <item quantity="other">Kaydedilemedi. %1$d sayfan korunuyor.</item>
+    </plurals>
+    <string name="getting_ocr">Metin tanıma indiriliyor · %%%1$s</string>
 </resources>

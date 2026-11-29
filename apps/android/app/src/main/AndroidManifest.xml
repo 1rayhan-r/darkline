@@ -13,6 +13,10 @@
         </intent>
     </queries>
 
+    <!-- The scanner's own camera (asked when it opens). A phone without one reads documents all the same. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <application
         android:name=".ReaderApp"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -38,6 +42,12 @@
 
         <!-- Frame stats and traces from a release build, without making it debuggable. -->
         <profileable android:shell="true" />
+
+        <!-- The camera scanner: the app's own, started by Home and the reader only. -->
+        <activity
+            android:name=".ScanActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:exported="false" />
 
         <activity
             android:name=".HomeActivity"
