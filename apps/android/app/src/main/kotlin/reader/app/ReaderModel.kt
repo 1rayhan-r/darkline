@@ -653,6 +653,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 if (uri != key || pages?.doc !== d) return@withContext false
                 edit = e
                 _recoverable.value = n
+                waitingScans?.let {
+                    waitingScans = null
+                    addScans(it)
+                }
                 _certified.value = cert
                 _edits.value = s
                 true
@@ -943,6 +947,11 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
      * to resume from Home).
      */
     fun addScans(id: String) {
+        // The reader made anew (let go while the scanner was up): the pages go in once its session is.
+        if (edit == null) {
+            waitingScans = id
+            return
+        }
         val dir = ScanDrafts(getApplication<Application>().filesDir).dir(id)
         var scan: Scan? = null
         var made: Added? = null
@@ -968,6 +977,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** A draft handed back before the edit session began (addScans). */
+    private var waitingScans: String? = null
 
     /** The pill's Undo: the pages just added go (the one step they were). */
     fun undoScans() {

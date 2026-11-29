@@ -216,4 +216,5 @@
     </plurals>
     <string name="getting_ocr">Texterkennung wird geladen · %1$s %%</string>
     <string name="scan_untitled">Scan %1$s %2$s</string>
+    <string name="page_not_kept">Diese Seite konnte nicht gespeichert werden. Schaffe Speicherplatz und nimm sie erneut auf.</string>
 </resources>

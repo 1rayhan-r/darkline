@@ -208,4 +208,5 @@
     </plurals>
     <string name="getting_ocr">文字認識をダウンロード中 · %1$s%%</string>
     <string name="scan_untitled">スキャン %1$s %2$s</string>
+    <string name="page_not_kept">そのページを保存できませんでした。空き容量を増やしてから、もう一度撮影してください。</string>
 </resources>

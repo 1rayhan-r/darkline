@@ -885,3 +885,4 @@ mobile-scan-not-saved = { $count ->
 }
 mobile-getting-ocr = 正在下載文字辨識 · { $percent }%
 mobile-scan-untitled = 掃描 { $date } { $time }
+mobile-page-not-kept = 無法保留該頁面。請釋放一些空間，然後重新拍攝。

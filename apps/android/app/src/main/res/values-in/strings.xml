@@ -208,4 +208,5 @@
     </plurals>
     <string name="getting_ocr">Mengunduh pengenalan teks · %1$s%%</string>
     <string name="scan_untitled">Pindaian %1$s %2$s</string>
+    <string name="page_not_kept">Halaman itu tidak dapat disimpan. Kosongkan sebagian ruang, lalu ambil lagi.</string>
 </resources>

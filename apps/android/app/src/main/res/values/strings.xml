@@ -407,4 +407,6 @@
     <string name="getting_ocr">Getting text recognition · %1$s%%</string>
     <!-- Android, the file name of a scan saved with no document open (in the app's Scans folder); $date like 2026-11-29, $time like 14.32. -->
     <string name="scan_untitled">Scan %1$s %2$s</string>
+    <!-- Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept. -->
+    <string name="page_not_kept">Couldn’t keep that page. Free up some space, then take it again.</string>
 </resources>

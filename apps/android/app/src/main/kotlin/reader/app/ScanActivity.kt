@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -79,7 +80,8 @@ class ScanActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.statusBars())
         }
         val target = intent.getStringExtra(EXTRA_URI)?.let { ScanTarget(it, intent.getStringExtra(EXTRA_NAME).orEmpty(), intent.getIntExtra(EXTRA_AFTER, 0)) }
-        model.begin(target, intent.getStringExtra(EXTRA_RESUME))
+        // Recreated (the process was let go in the background, or activities aren't kept): the draft it had.
+        model.begin(target, savedInstanceState?.getString(STATE_DRAFT) ?: intent.getStringExtra(EXTRA_RESUME))
         // A debug build reads photos pushed to its scan-feed folder instead, when there are any (ScanFeed).
         camera = ScanFeed.source(this, detector, model::saw) ?: ScanCamera(this, this, { detector }, model::saw)
         setContent { ReaderTheme { Scan(model, camera, ::finish) { added(it) } } }
@@ -89,6 +91,11 @@ class ScanActivity : ComponentActivity() {
     private fun added(result: Intent) {
         setResult(RESULT_OK, result)
         finish()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        model.draftId?.let { outState.putString(STATE_DRAFT, it) }
     }
 
     override fun onDestroy() {
@@ -101,6 +108,7 @@ class ScanActivity : ComponentActivity() {
         const val EXTRA_NAME = "scan.name"
         const val EXTRA_AFTER = "scan.after"
         const val EXTRA_RESUME = "scan.resume"
+        private const val STATE_DRAFT = "scan.draft"
 
         /** The draft whose pages the reader is to add (a result). */
         const val RESULT_DRAFT = "scan.draft"
@@ -154,6 +162,9 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
     camera.looking = !review && crop == null
 
     val notSaved = pluralStringResource(R.plurals.scan_not_saved, pages.size.coerceAtLeast(1), pages.size)
+    // A photo that couldn't be kept (a full disk): said until a page is.
+    var notKept by remember { mutableStateOf(false) }
+    LaunchedEffect(pages.size) { notKept = false }
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     val untitled = stringResource(R.string.scan_untitled, LocalDate.now().toString(), LocalTime.now().format(DateTimeFormatter.ofPattern("HH.mm")))
@@ -185,7 +196,10 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         val reviewAfter = model.retaking != null
         model.taking()
         camera.take({ bytes, rotation ->
-            model.keep(bytes, rotation, quad) { view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS) }
+            model.keep(bytes, rotation, quad) {
+                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+                notKept = true
+            }
             // A retake goes back to the review, on the page taken again.
             if (reviewAfter) review = true
         }, model::tookNothing)
@@ -218,17 +232,19 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         crop?.let { i -> CameraDark { CornerEditor(model, i) { crop = null } } }
         // Text recognition's models coming (the first scan that needs them): how much, over everything.
         val ocr by OcrFetch.percent.collectAsStateWithLifecycle()
-        ocr?.let { OcrPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp)) }
+        val pill = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp)
+        if (notKept && crop == null && !review) Pill(stringResource(R.string.page_not_kept), pill)
+        else ocr?.let { Pill(stringResource(R.string.getting_ocr, it), pill) }
     }
     // The last page deleted: back to the camera (a review of nothing doesn't exist).
     LaunchedEffect(pages.isEmpty()) { if (pages.isEmpty()) review = false }
 }
 
-/** Text recognition's models coming: complete on its first frame, as every pill; its percent moves on. */
+/** Over the camera: text recognition's models coming, or a page that couldn't be kept. Complete on its first frame, as every pill. */
 @Composable
-private fun OcrPill(percent: Int, modifier: Modifier) {
-    Surface(modifier.semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(50), color = Color(0xCC161616), contentColor = Color.White) {
-        Text(stringResource(R.string.getting_ocr, percent), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+private fun Pill(text: String, modifier: Modifier) {
+    Surface(modifier.padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(50), color = Color(0xCC161616), contentColor = Color.White) {
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
     }
 }
 

@@ -14041,6 +14041,102 @@
         }
       }
     },
+    "mobile-page-not-kept" : {
+      "comment" : "Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الاحتفاظ بتلك الصفحة. أفرغ بعض المساحة، ثم التقطها مجددًا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Seite konnte nicht gespeichert werden. Schaffe Speicherplatz und nimm sie erneut auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t keep that page. Free up some space, then take it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar esa página. Libera espacio y vuelve a tomarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de garder cette page. Libérez de l’espace, puis reprenez-la."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वह पृष्ठ रखा नहीं जा सका। कुछ जगह खाली करें, फिर उसे दोबारा लें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halaman itu tidak dapat disimpan. Kosongkan sebagian ruang, lalu ambil lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile tenere quella pagina. Libera spazio, poi scattala di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのページを保存できませんでした。空き容量を増やしてから、もう一度撮影してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그 페이지를 보관할 수 없습니다. 저장 공간을 확보한 다음 다시 촬영하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível manter essa página. Libere espaço e tire de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить эту страницу. Освободите место и снимите её снова."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sayfa saklanamadı. Biraz yer açın, sonra yeniden çekin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保留该页面。请释放一些空间，然后重新拍摄。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法保留該頁面。請釋放一些空間，然後重新拍攝。"
+          }
+        }
+      }
+    },
     "mobile-page-number" : {
       "comment" : "Both apps, the Go to page field's hint.",
       "extractionState" : "manual",

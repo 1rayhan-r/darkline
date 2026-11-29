@@ -1016,3 +1016,4 @@ mobile-scan-not-saved = { $count ->
 }
 mobile-getting-ocr = Загрузка распознавания текста · { $percent } %
 mobile-scan-untitled = Скан { $date } { $time }
+mobile-page-not-kept = Не удалось сохранить эту страницу. Освободите место и снимите её снова.

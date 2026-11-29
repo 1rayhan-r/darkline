@@ -885,3 +885,4 @@ mobile-scan-not-saved = { $count ->
 }
 mobile-getting-ocr = 텍스트 인식 다운로드 중 · { $percent }%
 mobile-scan-untitled = 스캔 { $date } { $time }
+mobile-page-not-kept = 그 페이지를 보관할 수 없습니다. 저장 공간을 확보한 다음 다시 촬영하세요.

@@ -216,4 +216,5 @@
     </plurals>
     <string name="getting_ocr">Metin tanıma indiriliyor · %%%1$s</string>
     <string name="scan_untitled">Tarama %1$s %2$s</string>
+    <string name="page_not_kept">Bu sayfa saklanamadı. Biraz yer açın, sonra yeniden çekin.</string>
 </resources>

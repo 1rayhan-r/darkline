@@ -125,17 +125,16 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, onClose
     val view = LocalView.current
 
     // Auto capture: once the page is found and held steady, the ring closes round the shutter, then
-    // it takes the page; then not again until the page has left the frame (the next one comes in).
+    // it takes the page; then not again until that page has left the frame or moved clearly (the
+    // model's armed: after any capture, and after a resume).
     val locked = ui.allowed && seen.quad != null && seen.steady && !seen.small
-    var armed by remember { mutableStateOf(true) }
+    val armed by model.armed.collectAsStateWithLifecycle()
     val ring = remember { Animatable(0f) }
-    LaunchedEffect(seen.quad == null) { if (seen.quad == null) armed = true }
     LaunchedEffect(locked) { if (locked) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     LaunchedEffect(locked && auto && armed) {
         ring.snapTo(0f)
         if (!(locked && auto && armed)) return@LaunchedEffect
         ring.animateTo(1f, tween(AUTO_MS, easing = LinearEasing))
-        armed = false
         onTake()
         ring.snapTo(0f)
     }

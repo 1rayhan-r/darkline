@@ -208,4 +208,5 @@
     </plurals>
     <string name="getting_ocr">正在下載文字辨識 · %1$s%%</string>
     <string name="scan_untitled">掃描 %1$s %2$s</string>
+    <string name="page_not_kept">無法保留該頁面。請釋放一些空間，然後重新拍攝。</string>
 </resources>

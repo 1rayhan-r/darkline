@@ -224,4 +224,5 @@
     </plurals>
     <string name="getting_ocr">Download del riconoscimento del testo · %1$s%%</string>
     <string name="scan_untitled">Scansione %1$s %2$s</string>
+    <string name="page_not_kept">Impossibile tenere quella pagina. Libera spazio, poi scattala di nuovo.</string>
 </resources>

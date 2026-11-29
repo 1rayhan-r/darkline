@@ -248,4 +248,5 @@
     </plurals>
     <string name="getting_ocr">جارٍ تنزيل التعرّف على النص · ⁨%1$s⁩٪</string>
     <string name="scan_untitled">مسح ⁨%1$s⁩ ⁨%2$s⁩</string>
+    <string name="page_not_kept">تعذّر الاحتفاظ بتلك الصفحة. أفرغ بعض المساحة، ثم التقطها مجددًا.</string>
 </resources>

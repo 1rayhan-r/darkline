@@ -946,3 +946,4 @@ mobile-scan-not-saved = { $count ->
 }
 mobile-getting-ocr = Metin tanıma indiriliyor · %{ $percent }
 mobile-scan-untitled = Tarama { $date } { $time }
+mobile-page-not-kept = Bu sayfa saklanamadı. Biraz yer açın, sonra yeniden çekin.

@@ -946,3 +946,4 @@ mobile-scan-not-saved = { $count ->
 }
 mobile-getting-ocr = टेक्स्ट पहचान डाउनलोड हो रही है · { $percent }%
 mobile-scan-untitled = स्कैन { $date } { $time }
+mobile-page-not-kept = वह पृष्ठ रखा नहीं जा सका। कुछ जगह खाली करें, फिर उसे दोबारा लें।

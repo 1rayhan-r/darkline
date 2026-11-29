@@ -216,4 +216,5 @@
     </plurals>
     <string name="getting_ocr">टेक्स्ट पहचान डाउनलोड हो रही है · %1$s%%</string>
     <string name="scan_untitled">स्कैन %1$s %2$s</string>
+    <string name="page_not_kept">वह पृष्ठ रखा नहीं जा सका। कुछ जगह खाली करें, फिर उसे दोबारा लें।</string>
 </resources>

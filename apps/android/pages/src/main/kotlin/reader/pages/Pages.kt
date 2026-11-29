@@ -382,7 +382,8 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
             try {
                 // The document this render reads: a change may swap in another meanwhile.
                 val d = doc
-                val size = d.pageSizes[key.page]
+                // A tile wanted before a change took pages out (an undone insert): its page is gone.
+                val size = d.pageSizes.getOrNull(key.page) ?: continue
                 val scale = if (key.preview) previewWidth / size.width else key.scaleQ / 1000f
                 val pw = ceil(size.width * scale).toInt()
                 val ph = ceil(size.height * scale).toInt()

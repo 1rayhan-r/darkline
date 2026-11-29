@@ -232,4 +232,5 @@
     </plurals>
     <string name="getting_ocr">Загрузка распознавания текста · %1$s %%</string>
     <string name="scan_untitled">Скан %1$s %2$s</string>
+    <string name="page_not_kept">Не удалось сохранить эту страницу. Освободите место и снимите её снова.</string>
 </resources>

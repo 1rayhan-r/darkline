@@ -956,3 +956,4 @@ mobile-scan-not-saved = { $count ->
 }
 mobile-getting-ocr = Téléchargement de la reconnaissance de texte · { $percent } %
 mobile-scan-untitled = Numérisation { $date } { $time }
+mobile-page-not-kept = Impossible de garder cette page. Libérez de l’espace, puis reprenez-la.

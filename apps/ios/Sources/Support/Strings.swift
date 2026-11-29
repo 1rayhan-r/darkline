@@ -564,4 +564,6 @@ enum Strings {
     static func scanUntitled(_ date: String, _ time: String) -> String {
         String(format: NSLocalizedString("mobile-scan-untitled", comment: ""), locale: locale, date, time)
     }
+    /// Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept.
+    static var pageNotKept: String { NSLocalizedString("mobile-page-not-kept", comment: "") }
 }

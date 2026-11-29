@@ -224,4 +224,5 @@
     </plurals>
     <string name="getting_ocr">Baixando o reconhecimento de texto · %1$s%%</string>
     <string name="scan_untitled">Digitalização %1$s %2$s</string>
+    <string name="page_not_kept">Não foi possível manter essa página. Libere espaço e tire de novo.</string>
 </resources>

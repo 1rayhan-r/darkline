@@ -946,3 +946,4 @@ mobile-scan-not-saved = { $count ->
 }
 mobile-getting-ocr = Texterkennung wird geladen · { $percent } %
 mobile-scan-untitled = Scan { $date } { $time }
+mobile-page-not-kept = Diese Seite konnte nicht gespeichert werden. Schaffe Speicherplatz und nimm sie erneut auf.

@@ -1798,6 +1798,8 @@ mobile-scan-not-saved = { $count ->
 mobile-getting-ocr = Getting text recognition · { $percent }%
 # Android, the file name of a scan saved with no document open (in the app's Scans folder); $date like 2026-11-29, $time like 14.32.
 mobile-scan-untitled = Scan { $date } { $time }
+# Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept.
+mobile-page-not-kept = Couldn’t keep that page. Free up some space, then take it again.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

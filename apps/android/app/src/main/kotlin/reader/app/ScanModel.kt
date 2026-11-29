@@ -5,9 +5,11 @@ import android.os.LocaleList
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
+import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +55,18 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     private val _seen = MutableStateFlow(Seen(null, false, false, false))
     val seen: StateFlow<Seen> = _seen
 
+    private val _armed = MutableStateFlow(true)
+    /**
+     * Whether Auto may take the page in view. Not after a capture (Auto's or the shutter's) or a
+     * resume, until that page has left the frame or moved clearly: a page is never taken twice by
+     * itself, and a resumed draft adds nothing on its own.
+     */
+    val armed: StateFlow<Boolean> = _armed
+
+    /** The page Auto waits to see go (where it was when Auto stopped), on the analysis thread. */
+    @Volatile
+    private var stayed: FloatArray? = null
+
     private val _busy = MutableStateFlow(false)
     /** A still is being taken: the shutter answers again when it's kept. */
     val busy: StateFlow<Boolean> = _busy
@@ -72,6 +86,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         begun = true
         _target.value = target
         if (resume == null) return
+        disarm()
         viewModelScope.launch(disk) {
             val s = Scan.open(drafts.dir(resume).path) ?: return@launch
             scan = s
@@ -88,10 +103,25 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     /** From the camera's analysis thread. */
     fun saw(s: Seen) {
         _seen.value = s
+        if (_armed.value) return
+        val q = s.quad
+        val at = stayed
+        when {
+            q == null -> _armed.value = true
+            at == null -> stayed = q.copyOf()
+            moved(q, at) > MOVED -> _armed.value = true
+        }
+    }
+
+    /** Auto waits for the page in view to go (its place taken from the next frame). */
+    private fun disarm() {
+        stayed = null
+        _armed.value = false
     }
 
     fun taking() {
         _busy.value = true
+        disarm()
     }
 
     fun tookNothing() {
@@ -117,17 +147,15 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 }
                 return@launch
             }
+            // On the disk: the page counts from here (its look follows, from the photo, then the core's).
             val p = ScanPage(ScanPage.newPhoto(), corners, corners, Scan.AUTO, 0, rotation)
-            // Its look at once, from the photo (the core's comes when it's made).
-            val look = runCatching { scanPreview(jpeg, p, THUMB) }.getOrNull()
             withContext(Dispatchers.Main) {
                 _busy.value = false
                 val list = _pages.value.toMutableList()
                 if (replace != null && replace in list.indices) list[replace] = p else list += p
                 _pages.value = list
-                look?.let { _thumbs.value = live(_thumbs.value) + (p to it.asImageBitmap()) }
             }
-            made(p)
+            made(p, jpeg)
         }
     }
 
@@ -171,14 +199,23 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     /** The pages as a new document at [file] (in Scans); the draft goes once it's written. */
     suspend fun writePdf(file: File): Boolean = withContext(disk) {
         val s = scan ?: return@withContext false
-        file.parentFile?.mkdirs()
-        val ok = s.writePdf(file.path) == 0
+        val dir = file.parentFile ?: return@withContext false
+        dir.mkdirs()
+        // Written beside its name and renamed whole: a kill part way leaves no broken file in Scans
+        // (what one left is swept now), and the draft goes only once the file is there.
+        dir.listFiles { f -> f.name.endsWith(PART) }?.forEach { it.delete() }
+        val part = File(file.path + PART)
+        val ok = s.writePdf(part.path) == 0 && part.renameTo(file)
         if (ok) {
+            // On Home before the draft goes (the reader lists it too once it opens): a kill in between leaves it findable.
+            val app = getApplication<Application>()
+            val uri = FileProvider.getUriForFile(app, app.packageName + SCANS_AUTHORITY, file)
+            runCatching { Recents(app).put(Recent(uri, file.name, 0, s.pageCount, System.currentTimeMillis())) }
             s.discard()
             scan = null
         } else {
             Log.w(TAG, "the scan wasn't written: " + Native.lastError())
-            file.delete()
+            part.delete()
         }
         ok
     }
@@ -209,11 +246,15 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
      * The core makes page [p] (if it's still in the scan): its sizes per mode and its look; then its
      * words are read. Counted in [reading] until they are (or it's gone), so saving waits for it.
      */
-    private fun made(p: ScanPage) {
+    private fun made(p: ScanPage, jpeg: ByteArray? = null) {
         _reading.update { it + 1 }
         viewModelScope.launch(make) {
             var reads = false
             try {
+                // A photo just taken: its look straightened from it at once, while the core makes the page.
+                jpeg?.let { runCatching { scanPreview(it, p, THUMB) }.getOrNull() }?.let { look ->
+                    withContext(Dispatchers.Main) { if (p in _pages.value) _thumbs.value = live(_thumbs.value) + (p to look.asImageBitmap()) }
+                }
                 val s = scan ?: return@launch
                 val i = _pages.value.indexOf(p).takeIf { it >= 0 } ?: return@launch
                 val info = s.process(i) ?: return@launch
@@ -250,6 +291,15 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "scan"
+
+        /** A new document being written, beside its name. */
+        const val PART = ".part"
+
+        /** How far a corner moves (of the frame) for the page to count as another. */
+        const val MOVED = 0.15f
+
+        /** The most any corner of [a] moved from [b]. */
+        fun moved(a: FloatArray, b: FloatArray) = (0 until 4).maxOf { hypot(a[it * 2] - b[it * 2], a[it * 2 + 1] - b[it * 2 + 1]) }
 
         /** A page's look: enough for the review's large page on a tablet. */
         const val THUMB = 1200
