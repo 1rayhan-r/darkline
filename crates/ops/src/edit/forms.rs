@@ -4,6 +4,7 @@
 //! every reader (and printing) shows the values without regenerating anything. `ensure_appearances`
 //! draws the fields that have a value but no appearance (they print blank otherwise).
 
+use super::scripts::{Line, Setter};
 use super::{EditDoc, PageGeom, rect_of, real};
 use crate::pdf::{Data, Dict, Obj, Ref, StreamObj};
 use crate::util::{decode_text, encode_text, invalid};
@@ -245,11 +246,13 @@ fn parse_da(s: &str) -> Da {
     da
 }
 
-/// The font a field's appearance uses, and its widths (1/1000 em) by WinAnsi code.
+/// The font a field's appearance uses, and its widths (1/1000 em) by WinAnsi code; `simple`
+/// unless it's a Type0 font (which WinAnsi codes don't address).
 struct Font {
     name: Vec<u8>,
     obj: Obj,
     widths: Vec<f64>,
+    simple: bool,
 }
 
 fn font_for(d: &EditDoc, af: &Dict, field: Ref, da: &Da) -> Font {
@@ -269,6 +272,7 @@ fn font_for(d: &EditDoc, af: &Dict, field: Ref, da: &Da) -> Font {
     };
     let fd = d.resolve(&obj).as_dict().cloned().unwrap_or_default();
     let base = fd.name(b"BaseFont").unwrap_or(b"Helvetica").to_vec();
+    let simple = fd.name(b"Subtype") != Some(b"Type0");
     let first = d.dget(&fd, b"FirstChar").and_then(|x| x.as_f64()).unwrap_or(0.0) as usize;
     let given: Vec<f64> = d.dget(&fd, b"Widths").and_then(|w| w.as_array().cloned()).unwrap_or_default().iter().filter_map(|x| d.resolve(x).as_f64()).collect();
     let widths = (0..256usize)
@@ -276,41 +280,59 @@ fn font_for(d: &EditDoc, af: &Dict, field: Ref, da: &Da) -> Font {
             given.get(c.wrapping_sub(first)).copied().filter(|_| c >= first).or_else(|| super::stamp::standard_width(&base, c as u8)).unwrap_or(556.0)
         })
         .collect();
-    Font { name, obj, widths }
+    Font { name, obj, widths, simple }
 }
 
-/// Text as WinAnsi codes; characters the standard encoding lacks become '?' (the value itself
-/// keeps them).
-fn codes(s: &str) -> Vec<u8> {
-    s.chars().map(|c| super::stamp::win_ansi(&c.to_string()).ok().and_then(|b| b.first().copied()).unwrap_or(b'?')).collect()
+/// A character's WinAnsi code in a field's font (none for a Type0 font, or one WinAnsi lacks:
+/// those are set in a fallback font, `scripts`).
+fn code(f: &Font, c: char) -> Option<u8> {
+    if !f.simple {
+        return None;
+    }
+    super::stamp::win_ansi(&c.to_string()).ok().and_then(|b| b.first().copied())
 }
 
-fn width(f: &Font, b: &[u8], size: f64) -> f64 {
-    b.iter().map(|&c| f.widths[c as usize]).sum::<f64>() / 1000.0 * size
+fn width(l: &Line, size: f64) -> f64 {
+    l.width / 1000.0 * size
 }
 
-/// Lines of at most `max` points: by words, breaking a word only when it doesn't fit alone.
-fn wrap(f: &Font, text: &str, size: f64, max: f64) -> Vec<Vec<u8>> {
+/// Lines of at most `max` points: by words, a word alone on its line when it doesn't fit.
+fn wrap(f: &Font, set: &mut Setter, text: &str, size: f64, max: f64) -> Vec<String> {
     let mut lines = Vec::new();
     for para in text.split('\n') {
-        let mut line: Vec<u8> = Vec::new();
+        let mut line = String::new();
+        // The line's width (thousandths of an em), summed code by code where the field's font
+        // sets it (as it was, so Latin lines break where they did).
+        let mut lw = 0.0;
         for word in para.split(' ') {
-            let w = codes(word);
-            let mut cand = line.clone();
-            if !cand.is_empty() {
-                cand.push(b' ');
+            let mut cw = if line.is_empty() { 0.0 } else { lw + f.widths[b' ' as usize] };
+            if word.chars().all(|c| code(f, c).is_some()) {
+                for c in word.chars() {
+                    cw += f.widths[code(f, c).unwrap_or(b'?') as usize];
+                }
+            } else {
+                cw += set.measure(word).unwrap_or(0.0);
             }
-            cand.extend_from_slice(&w);
-            if width(f, &cand, size) <= max || line.is_empty() {
-                line = cand;
+            if cw / 1000.0 * size <= max || line.is_empty() {
+                if !line.is_empty() {
+                    line.push(' ');
+                }
+                line.push_str(word);
+                lw = cw;
             } else {
                 lines.push(std::mem::take(&mut line));
-                line = w;
+                line = word.to_string();
+                lw = if word.chars().all(|c| code(f, c).is_some()) { word.chars().map(|c| f.widths[code(f, c).unwrap_or(b'?') as usize]).sum() } else { set.measure(word).unwrap_or(0.0) };
             }
         }
         lines.push(line);
     }
     lines
+}
+
+/// `text` as a line of a field's appearance ('?' for what no font has).
+fn line(set: &mut Setter, text: &str) -> Line {
+    set.line(text).unwrap_or_else(|_| unreachable!("a missing character is drawn as ?"))
 }
 
 const PAD: f64 = 2.0;
@@ -321,7 +343,7 @@ fn clip(w: f64, h: f64) -> String {
 }
 
 /// A list box's normal appearance: its options from the top, the chosen ones marked.
-fn list_content(f: &Font, da: &Da, opts: &[(String, String)], chosen: &[String], w: f64, h: f64) -> String {
+fn list_content(f: &Font, set: &mut Setter, da: &Da, opts: &[(String, String)], chosen: &[String], w: f64, h: f64) -> String {
     let mut s = clip(w, h);
     let fname = String::from_utf8_lossy(&f.name).into_owned();
     let size = if da.size > 0.0 { da.size } else { 12f64.min((h - 2.0 * PAD).max(4.0)) };
@@ -334,7 +356,8 @@ fn list_content(f: &Font, da: &Da, opts: &[(String, String)], chosen: &[String],
         if chosen.contains(export) {
             let _ = writeln!(s, "0.6 0.75 0.95 rg {:.2} {:.2} {:.2} {:.2} re f", 1.0, y - lead, w - 2.0, lead);
         }
-        let _ = writeln!(s, "BT /{fname} {size:.2} Tf {} {:.2} {:.2} Td {} Tj ET", da.color, PAD, y - size * 0.95, super::stamp::pdf_string(&codes(label)));
+        let l = line(set, label);
+        let _ = writeln!(s, "BT /{fname} {size:.2} Tf {} {:.2} {:.2} Td {} ET", da.color, PAD, y - size * 0.95, set.show(&l, &fname, size));
         y -= lead;
     }
     s.push_str("Q EMC\n");
@@ -342,10 +365,9 @@ fn list_content(f: &Font, da: &Da, opts: &[(String, String)], chosen: &[String],
 }
 
 /// The normal appearance of a text field or combo box showing `shown`, in a `w` x `h` box.
-fn text_content(f: &Font, da: &Da, kind: &Kind, q: i64, shown: &str, w: f64, h: f64) -> String {
+fn text_content(f: &Font, set: &mut Setter, da: &Da, kind: &Kind, q: i64, shown: &str, (w, h): (f64, f64)) -> String {
     let mut s = clip(w, h);
     let fname = String::from_utf8_lossy(&f.name).into_owned();
-    let str_op = |b: &[u8]| super::stamp::pdf_string(b);
     let (multiline, comb, max_len, password) = match kind {
         Kind::Text { multiline, comb, max_len, password } => (*multiline, *comb, *max_len, *password),
         _ => (false, false, None, false),
@@ -355,31 +377,32 @@ fn text_content(f: &Font, da: &Da, kind: &Kind, q: i64, shown: &str, w: f64, h: 
     if multiline {
         // Fit: the given size, else the largest up to 12 pt whose wrapped lines fit the height.
         let mut size = if da.size > 0.0 { da.size } else { 12.0 };
-        let mut lines = wrap(f, &text, size, avail);
+        let mut lines = wrap(f, set, &text, size, avail);
         while da.size <= 0.0 && size > 4.0 && lines.len() as f64 * size * 1.15 > h - 2.0 * PAD {
             size -= 0.5;
-            lines = wrap(f, &text, size, avail);
+            lines = wrap(f, set, &text, size, avail);
         }
         let _ = writeln!(s, "BT /{fname} {size:.2} Tf {}", da.color);
         // Each Td moves from the previous line's start: across to this line's x, down a line.
         let (mut lx, mut ly) = (0.0, 0.0);
-        for (i, line) in lines.iter().enumerate() {
+        for (i, text) in lines.iter().enumerate() {
+            let l = line(set, text);
             let x = match q {
-                1 => (w - width(f, line, size)) / 2.0,
-                2 => w - PAD - width(f, line, size),
+                1 => (w - width(&l, size)) / 2.0,
+                2 => w - PAD - width(&l, size),
                 _ => PAD,
             };
             let y = if i == 0 { h - PAD - size * 0.95 } else { ly - size * 1.15 };
-            let _ = writeln!(s, "{:.2} {:.2} Td {} Tj", x - lx, y - ly, str_op(line));
+            let _ = writeln!(s, "{:.2} {:.2} Td {}", x - lx, y - ly, set.show(&l, &fname, size));
             (lx, ly) = (x, y);
         }
         s.push_str("ET Q EMC\n");
         return s;
     }
-    let b = codes(&text);
+    let b = line(set, &text);
     let mut size = if da.size > 0.0 { da.size } else { ((h - 2.0 * PAD) * 0.85).clamp(4.0, 12.0) };
     if da.size <= 0.0 && !comb {
-        let tw = width(f, &b, size);
+        let tw = width(&b, size);
         if tw > avail {
             size = (size * avail / tw).max(4.0);
         }
@@ -391,27 +414,28 @@ fn text_content(f: &Font, da: &Da, kind: &Kind, q: i64, shown: &str, w: f64, h: 
             let cell = w / n as f64;
             let _ = writeln!(s, "BT /{fname} {size:.2} Tf {}", da.color);
             let mut last = 0.0;
-            for (i, c) in b.iter().take(n).enumerate() {
-                let x = cell * i as f64 + (cell - width(f, &[*c], size)) / 2.0;
-                let _ = writeln!(s, "{:.2} {:.2} Td {} Tj", x - last, if i == 0 { y } else { 0.0 }, str_op(&[*c]));
+            for (i, c) in text.chars().take(n).enumerate() {
+                let c = line(set, &c.to_string());
+                let x = cell * i as f64 + (cell - width(&c, size)) / 2.0;
+                let _ = writeln!(s, "{:.2} {:.2} Td {}", x - last, if i == 0 { y } else { 0.0 }, set.show(&c, &fname, size));
                 last = x;
             }
             s.push_str("ET Q EMC\n");
         }
         _ => {
-            let tw = width(f, &b, size);
+            let tw = width(&b, size);
             let x = match q {
                 1 => (w - tw) / 2.0,
                 2 => w - PAD - tw,
                 _ => PAD,
             };
-            let _ = writeln!(s, "BT /{fname} {size:.2} Tf {} {x:.2} {y:.2} Td {} Tj ET Q EMC", da.color, str_op(&b));
+            let _ = writeln!(s, "BT /{fname} {size:.2} Tf {} {x:.2} {y:.2} Td {} ET Q EMC", da.color, set.show(&b, &fname, size));
         }
     }
     s
 }
 
-fn form_xobject(w: f64, h: f64, content: String, font: Option<&Font>) -> Obj {
+fn form_xobject(w: f64, h: f64, content: String, font: Option<&Font>, fallbacks: &[(Vec<u8>, Ref)]) -> Obj {
     let mut f = Dict::new();
     f.set("Type", Obj::name(b"XObject"));
     f.set("Subtype", Obj::name(b"Form"));
@@ -420,6 +444,9 @@ fn form_xobject(w: f64, h: f64, content: String, font: Option<&Font>) -> Obj {
     if let Some(font) = font {
         let mut fonts = Dict::new();
         fonts.set(font.name.clone(), font.obj.clone());
+        for (name, r) in fallbacks {
+            fonts.set(name.clone(), Obj::Ref(*r));
+        }
         res.set("Font", Obj::Dict(fonts));
     }
     f.set("Resources", Obj::Dict(res));
@@ -438,8 +465,8 @@ fn check_states(d: &mut EditDoc, on: &str, radio: bool, w: f64, h: f64) -> Obj {
     } else {
         format!("0 g {:.2} w 1 J 1 j {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l S\n", (s * 0.12).max(0.8), w * 0.2, h * 0.5, w * 0.42, h * 0.25, w * 0.8, h * 0.78)
     };
-    let on_ref = d.add(form_xobject(w, h, mark, None));
-    let off_ref = d.add(form_xobject(w, h, String::new(), None));
+    let on_ref = d.add(form_xobject(w, h, mark, None, &[]));
+    let off_ref = d.add(form_xobject(w, h, String::new(), None, &[]));
     let mut n = Dict::new();
     n.set(on.as_bytes(), on_ref);
     n.set("Off", off_ref);
@@ -604,16 +631,22 @@ fn appear(d: &mut EditDoc, af: &Dict, f: &FormField, w: &Widget, v: &Value) -> R
             let da = parse_da(&inherited(d, f.field, b"DA").or_else(|| inherited(d, w.annot, b"DA")).or_else(|| d.dget(af, b"DA")).and_then(|x| text_of(d, &x)).unwrap_or_default());
             let q = inherited(d, f.field, b"Q").and_then(|x| x.as_f64()).or_else(|| d.dget(af, b"Q").and_then(|x| x.as_f64())).unwrap_or(0.0) as i64;
             let font = font_for(d, af, f.field, &da);
-            let content = match v {
-                Value::Text(t) => text_content(&font, &da, &f.kind, q, t, bw, bh),
-                Value::Choice(c) if matches!(f.kind, Kind::List { .. }) => list_content(&font, &da, &f.options, c, bw, bh),
-                Value::Choice(c) => {
-                    let shown = c.first().map(|e| f.options.iter().find(|(x, _)| x == e).map_or(e.clone(), |(_, s)| s.clone())).unwrap_or_default();
-                    text_content(&font, &da, &f.kind, q, &shown, bw, bh)
-                }
+            let shown = match v {
+                Value::Text(t) => t.clone(),
+                Value::Choice(_) if matches!(f.kind, Kind::List { .. }) => f.options.iter().map(|(_, l)| l.as_str()).collect::<Vec<_>>().join("\n"),
+                Value::Choice(c) => c.first().map(|e| f.options.iter().find(|(x, _)| x == e).map_or(e.clone(), |(_, s)| s.clone())).unwrap_or_default(),
                 Value::On(_) => String::new(),
             };
-            let mut xo = form_xobject(bw, bh, content, Some(&font));
+            // What the field's font lacks is set in a font of the system's that has it, embedded.
+            let (encode, widths) = (|c: char| code(&font, c), |c: u8| font.widths[c as usize]);
+            let mut set = Setter::new(&shown, &encode, &widths, Some(b'?'));
+            let content = match v {
+                Value::Choice(c) if matches!(f.kind, Kind::List { .. }) => list_content(&font, &mut set, &da, &f.options, c, bw, bh),
+                Value::Text(_) | Value::Choice(_) => text_content(&font, &mut set, &da, &f.kind, q, &shown, (bw, bh)),
+                Value::On(_) => String::new(),
+            };
+            let fallbacks = set.fonts(d);
+            let mut xo = form_xobject(bw, bh, content, Some(&font), &fallbacks);
             if turn != 0
                 && let Obj::Stream(s) = &mut xo
             {

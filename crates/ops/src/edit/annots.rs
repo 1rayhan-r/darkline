@@ -3,6 +3,7 @@
 //! so every reader draws them as they look here, and read back, changed and removed. Page space
 //! throughout (points from the displayed page's top-left, y down), as everywhere in the editor.
 
+use super::scripts::Setter;
 use super::{EditDoc, PageGeom, rect_of, rect_obj, real};
 use crate::pdf::{Data, Dict, Obj, Ref, StreamObj};
 use crate::util::{decode_text, encode_text, invalid};
@@ -29,7 +30,7 @@ pub enum Shape {
     /// beside the standard `/InkList` so they read back.
     PressureInk(Vec<Vec<[f64; 3]>>),
     /// A text box: the markup's `contents` set in `rect`, wrapped at its width, `size` points
-    /// high, in the markup's colour (Helvetica, Windows-1252's letters).
+    /// high, in the markup's colour (Helvetica; letters it lacks in a font of the system's).
     FreeText { rect: [f64; 4], size: f64 },
 }
 
@@ -130,21 +131,16 @@ fn pressed(p: f64) -> f64 {
 /// Space between a text box's edge and its text, in points.
 const TEXT_PAD: f64 = 2.0;
 
-/// `text` broken into lines of Helvetica at `size` points no wider than `width` (a word wider
-/// than the line is broken where it must be); each line's Windows-1252 bytes.
-fn wrap(text: &str, size: f64, width: f64) -> Result<Vec<Vec<u8>>> {
-    let w = |b: &[u8]| b.iter().map(|c| super::stamp::standard_width(b"Helvetica", *c).unwrap_or(556.0)).sum::<f64>() * size / 1000.0;
+/// `text` broken into lines at `size` points no wider than `width` (a word wider than the line is
+/// broken where it must be): in Helvetica, what it lacks in a font of the system's (`set`).
+fn wrap(set: &mut Setter, text: &str, size: f64, width: f64) -> Result<Vec<String>> {
+    let mut w = |s: &str| set.line(s).map(|l| l.width * size / 1000.0).map_err(no_font);
     let mut lines = Vec::new();
     for para in text.split('\n') {
-        let mut line: Vec<u8> = Vec::new();
+        let mut line = String::new();
         for word in para.split(' ') {
-            let word = super::stamp::win_ansi(word).map_err(|_| unsupported("a text box takes Latin text (Windows-1252's letters) for now"))?;
-            let mut cand = line.clone();
-            if !cand.is_empty() {
-                cand.push(b' ');
-            }
-            cand.extend_from_slice(&word);
-            if w(&cand) <= width || line.is_empty() && w(&word) <= width {
+            let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if w(&cand)? <= width || line.is_empty() && w(word)? <= width {
                 line = cand;
                 continue;
             }
@@ -152,8 +148,8 @@ fn wrap(text: &str, size: f64, width: f64) -> Result<Vec<Vec<u8>>> {
                 lines.push(std::mem::take(&mut line));
             }
             // A word longer than the line, broken by characters.
-            for c in word {
-                if !line.is_empty() && w(&[line.as_slice(), &[c]].concat()) > width {
+            for c in word.chars() {
+                if !line.is_empty() && w(&format!("{line}{c}"))? > width {
                     lines.push(std::mem::take(&mut line));
                 }
                 line.push(c);
@@ -162,6 +158,19 @@ fn wrap(text: &str, size: f64, width: f64) -> Result<Vec<Vec<u8>>> {
         lines.push(line);
     }
     Ok(lines)
+}
+
+/// A text box's letters in Helvetica (Windows-1252's), and their widths.
+fn helvetica(c: char) -> Option<u8> {
+    super::stamp::win_ansi(&c.to_string()).ok().and_then(|b| b.first().copied())
+}
+
+fn helvetica_width(c: u8) -> f64 {
+    super::stamp::standard_width(b"Helvetica", c).unwrap_or(556.0)
+}
+
+fn no_font(c: char) -> reader_core::Error {
+    unsupported(&format!("no font on this system has {c:?} (U+{:04X}) for a text box", c as u32))
 }
 
 fn unsupported(why: &str) -> reader_core::Error {
@@ -237,7 +246,7 @@ fn corners(r: &[f64; 4]) -> [[f64; 2]; 4] {
 
 /// What draws the markup, in user space (`u` maps page space to it), with `/G0` its opacity (and
 /// `/Helv` Helvetica for a text box, whose text reads upright as the page is shown).
-fn appearance(m: &Markup, u: &dyn Fn([f64; 2]) -> [f64; 2]) -> Result<String> {
+fn appearance(m: &Markup, u: &dyn Fn([f64; 2]) -> [f64; 2], set: &mut Setter) -> Result<String> {
     let mut s = String::from("/G0 gs\n");
     let [r, g, b] = m.color;
     let p = |s: &mut String, q: [f64; 2], op: &str| {
@@ -331,7 +340,7 @@ fn appearance(m: &Markup, u: &dyn Fn([f64; 2]) -> [f64; 2]) -> Result<String> {
             }
         }
         Shape::FreeText { rect, size } => {
-            let lines = wrap(m.contents.as_deref().unwrap_or(""), *size, rect[2] - rect[0] - 2.0 * TEXT_PAD)?;
+            let lines = wrap(set, m.contents.as_deref().unwrap_or(""), *size, rect[2] - rect[0] - 2.0 * TEXT_PAD)?;
             // The text's origin and directions in user space, from the page-space top-left.
             let o = u([rect[0] + TEXT_PAD, rect[1] + TEXT_PAD + size * 0.8]);
             let x1 = u([rect[0] + TEXT_PAD + 1.0, rect[1] + TEXT_PAD + size * 0.8]);
@@ -343,7 +352,8 @@ fn appearance(m: &Markup, u: &dyn Fn([f64; 2]) -> [f64; 2]) -> Result<String> {
                 if i > 0 {
                     s.push_str("T* ");
                 }
-                let _ = writeln!(s, "{} Tj", super::stamp::pdf_string(l));
+                let l = set.line(l).map_err(no_font)?;
+                let _ = writeln!(s, "{}", set.show(&l, "Helv", *size));
             }
             s.push_str("ET\n");
         }
@@ -526,7 +536,7 @@ pub fn pick(d: &EditDoc, page: usize, pt: [f64; 2]) -> Option<Ref> {
 
 /// The annotation dictionary for `m` on page `page` (starting from `base`, so an edit keeps the
 /// author, name, popup and the rest), and its appearance stream.
-fn build(d: &EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Result<(Dict, Obj)> {
+fn build(d: &mut EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Result<(Dict, Obj)> {
     if empty(&m.shape) {
         return Err(invalid("nothing to mark"));
     }
@@ -586,7 +596,9 @@ fn build(d: &EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Resu
             base.set("BS", Obj::Dict(bs));
         }
     }
-    let content = appearance(m, &u)?.into_bytes();
+    let mut set = Setter::new(m.contents.as_deref().unwrap_or(""), &helvetica, &helvetica_width, None);
+    let content = appearance(m, &u, &mut set)?.into_bytes();
+    let fallbacks = set.fonts(d);
     let mut gs = Dict::new();
     gs.set("CA", real(m.opacity.clamp(0.0, 1.0)));
     gs.set("ca", real(m.opacity.clamp(0.0, 1.0)));
@@ -605,6 +617,9 @@ fn build(d: &EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Resu
         helv.set("Encoding", Obj::name(b"WinAnsiEncoding"));
         let mut fonts = Dict::new();
         fonts.set("Helv", Obj::Dict(helv));
+        for (name, r) in fallbacks {
+            fonts.set(name, Obj::Ref(r));
+        }
         res.set("Font", Obj::Dict(fonts));
     }
     let mut f = Dict::new();

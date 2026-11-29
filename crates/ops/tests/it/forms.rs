@@ -3,6 +3,7 @@
 
 use reader_core::{CancelToken, Document, RenderRequest};
 use reader_ops::Bytes;
+use reader_ops::edit::annots::{Markup, Shape};
 use reader_ops::edit::forms::{self, Value};
 use reader_ops::edit::{self, EditDoc, Op, SaveOptions};
 use reader_ops::inspect::Inspector;
@@ -199,4 +200,107 @@ fn forms_fill_and_read_back() {
         eprintln!("case: {name}");
         case();
     }
+}
+
+/// Pixels of page 0's page-space box `r` (top-left origin) at scale 2, after `change`.
+fn drawn(change: impl Fn(&mut EditDoc), r: [f64; 4]) -> Vec<u8> {
+    let mut d = open(&doc());
+    change(&mut d);
+    let saved = Document::from_bytes(d.to_bytes(&SaveOptions::default()).unwrap(), None).unwrap();
+    let b = saved.render(&RenderRequest::page(0, 2.0), &CancelToken::new()).unwrap();
+    let mut out = Vec::new();
+    for y in (r[1] * 2.0) as u32..(r[3] * 2.0) as u32 {
+        let row = ((y * b.width + (r[0] * 2.0) as u32) * 4) as usize;
+        out.extend_from_slice(&b.data[row..row + ((r[2] - r[0]) * 2.0) as usize * 4]);
+    }
+    out
+}
+
+fn set_name(d: &mut EditDoc, v: &str) {
+    let f = forms::fields(d).into_iter().find(|f| f.name == "name").unwrap().field;
+    d.apply(Op::SetFields { values: vec![(f, Value::Text(v.into()))] }).unwrap();
+}
+
+/// Japanese, Greek and Arabic values are drawn, not as `?` (they were: the appearance was set in
+/// Helvetica, WinAnsi), in an embedded subset of a font that has them (Type0; Type 3 outlines for
+/// a CFF2 face, Android's CJK font).
+fn other_scripts_are_drawn_in_fields() {
+    let field = [20.0, 30.0, 200.0, 50.0];
+    for v in ["山田 太郎", "Ελένη", "محمد"] {
+        let qs: String = v.chars().map(|c| if c == ' ' { ' ' } else { '?' }).collect();
+        let (shown, unknown) = (drawn(|d| set_name(d, v), field), drawn(|d| set_name(d, &qs), field));
+        assert!(shown != unknown, "{v} is drawn as {qs}");
+        let mut d = open(&doc());
+        set_name(&mut d, v);
+        let saved = d.to_bytes(&SaveOptions::default()).unwrap();
+        let s = String::from_utf8_lossy(&saved);
+        assert!(s.contains("/ToUnicode") && (s.contains("/Identity-H") && (s.contains("/FontFile2") || s.contains("/FontFile3")) || s.contains("/Type3")), "{v}: no embedded font");
+        assert!(saved.len() < doc().len() + 64 * 1024, "{v}: {} bytes, not a subset", saved.len());
+        assert_eq!(values(&open(&saved))[0].1, Value::Text(v.into()));
+    }
+}
+
+/// FNV-1a, for comparing appearances with what they were.
+fn fnv(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf29ce484222325u64, |h, &c| (h ^ c as u64).wrapping_mul(0x100000001b3))
+}
+
+/// Latin values' appearances are byte for byte what they were before other scripts were drawn.
+fn latin_appearances_are_unchanged() {
+    let mut d = open(&doc());
+    fill(&mut d);
+    let mut all = Vec::new();
+    for f in forms::fields(&d) {
+        for w in f.widgets {
+            let wd = d.get_dict(w.annot).unwrap();
+            let Some(reader_ops::pdf::Obj::Dict(ap)) = wd.get(b"AP").map(|a| d.resolve(a)) else { continue };
+            let Some(reader_ops::pdf::Obj::Stream(s)) = ap.get(b"N").map(|n| d.resolve(n)) else { continue };
+            all.extend(d.stream_decoded(&s).unwrap());
+            all.extend(format!("{:?}", s.dict.get(b"Resources")).into_bytes());
+        }
+    }
+    assert_eq!(fnv(&all), LATIN_APPEARANCES, "{}", String::from_utf8_lossy(&all));
+}
+const LATIN_APPEARANCES: u64 = 3818098098477186983;
+
+/// Text boxes take any script (they refused all but Windows-1252's letters).
+fn text_boxes_take_other_scripts() {
+    let r = [20.0, 100.0, 200.0, 130.0];
+    let add = |text: &str| {
+        let text = text.to_string();
+        move |d: &mut EditDoc| {
+            let m = Markup { shape: Shape::FreeText { rect: r, size: 12.0 }, color: [0.0; 3], opacity: 1.0, width: 1.0, contents: Some(text.clone()) };
+            d.apply(Op::AddMarkup { page: 0, markup: m, id: "reader-0".into(), date: "D:20261129".into() }).unwrap();
+        }
+    };
+    assert!(drawn(add("山田 太郎"), r) != drawn(add("?? ??"), r));
+}
+
+/// Typed signatures draw letters their font lacks in a font that has them (two missing glyphs
+/// drew alike: 山田 and 田山 were the same).
+fn typed_signatures_take_other_scripts() {
+    let font = include_bytes!("../../../../apps/desktop/assets/DancingScript.ttf");
+    let outlines = |t: &str| format!("{:?}", edit::sign::typed(t, font, [0.0; 3]).unwrap().ink);
+    assert!(outlines("山田") != outlines("田山"));
+    assert_eq!(outlines("Ada"), outlines("Ada"));
+}
+
+/// Form values, text boxes and typed signatures in scripts the standard fonts lack (Japanese,
+/// Greek, Arabic) are drawn in a font of the system's that has them; Latin ones as before.
+#[test]
+fn other_scripts_are_drawn() {
+    let cases: &[(&str, fn())] = &[
+        ("other_scripts_are_drawn_in_fields", other_scripts_are_drawn_in_fields),
+        ("latin_appearances_are_unchanged", latin_appearances_are_unchanged),
+        ("text_boxes_take_other_scripts", text_boxes_take_other_scripts),
+        ("typed_signatures_take_other_scripts", typed_signatures_take_other_scripts),
+    ];
+    let mut failed = Vec::new();
+    for (name, case) in cases {
+        eprintln!("case: {name}");
+        if std::panic::catch_unwind(case).is_err() {
+            failed.push(*name);
+        }
+    }
+    assert!(failed.is_empty(), "failed: {failed:?}");
 }

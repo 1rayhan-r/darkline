@@ -4,10 +4,13 @@
 //! flags (serif, bold, italic) as Poppler and PDFium do. hayro maps the CIDs to the substitute's
 //! glyphs through Unicode (the collection's UCS2 CMap). The system's font list is read on the
 //! first such font and never otherwise; everything else goes to hayro's own resolver.
+//!
+//! The editor sets text a document's fonts lack (a form value in Japanese) in the system's font
+//! for it too (`covering`).
 
 use fontique::{
     Attributes, Collection, CollectionOptions, FallbackKey, FontStyle, FontWeight, FontWidth,
-    Language, QueryFamily, QueryStatus, Script, SourceCache,
+    GenericFamily, Language, QueryFamily, QueryStatus, Script, SourceCache,
 };
 use hayro_interpret::FontResolverFn;
 use hayro_interpret::font::{FallbackFontQuery, FontData, FontQuery};
@@ -56,15 +59,51 @@ fn serif_name(name: &str) -> bool {
     ["serif", "mincho", "minpr", "heiseimin", "ryumin", "song", "ming", "sung", "myeong", "myungjo", "batang", "明朝"].iter().any(|n| f.contains(n)) && !f.contains("sans")
 }
 
+fn system() -> &'static Mutex<System> {
+    SYSTEM.get_or_init(|| {
+        Mutex::new(System { collection: Collection::new(CollectionOptions { shared: false, system_fonts: true }), sources: SourceCache::default(), chosen: HashMap::new() })
+    })
+}
+
+/// A regular face of the system's fonts that has `c`: of the fallback families for its script
+/// (`script`, ISO 15924: `Arab`, `Hani`), with `lang` (BCP 47) choosing among Han's, else of the
+/// sans-serif ones, else of any family (Android's CJK family is listed by a PostScript name
+/// fontique doesn't match, so it's no script's fallback there). Never Apple's LastResort, whose
+/// placeholder glyphs "have" every character.
+pub(crate) fn covering(c: char, script: [u8; 4], lang: Option<&str>) -> Option<(FontData, u32)> {
+    let mut s = system().lock().unwrap_or_else(|e| e.into_inner());
+    let System { collection, sources, .. } = &mut *s;
+    let lang = lang.and_then(|l| Language::parse(l).ok());
+    let mut families: Vec<_> = collection.fallback_families(FallbackKey::new(Script::from_bytes(script), lang.as_ref())).collect();
+    families.extend(collection.generic_families(GenericFamily::SansSerif));
+    let all: Vec<_> = collection.family_ids().collect();
+    for mut families in [families, all] {
+        families.retain(|id| !collection.family_name(*id).is_some_and(|n| n.contains("LastResort")));
+        let mut query = collection.query(sources);
+        query.set_families(families.into_iter().map(QueryFamily::Id));
+        query.set_attributes(Attributes::new(FontWidth::NORMAL, FontStyle::Normal, FontWeight::NORMAL));
+        let mut found = None;
+        query.matches_with(|font| {
+            if font.charmap().is_some_and(|m| m.map(c).is_some()) {
+                found = Some((Arc::new(font.blob.clone()) as FontData, font.index));
+                QueryStatus::Stop
+            } else {
+                QueryStatus::Continue
+            }
+        });
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
 fn cjk(f: &FallbackFontQuery) -> Option<(FontData, u32)> {
     let (lang, probe) = language(f)?;
     let bold = f.is_bold || f.font_weight >= 600;
     let serif = f.is_serif || [&f.post_script_name, &f.font_name, &f.font_family].iter().any(|n| n.as_deref().is_some_and(serif_name));
     let key = (lang, serif, bold, f.is_italic);
-    let system = SYSTEM.get_or_init(|| {
-        Mutex::new(System { collection: Collection::new(CollectionOptions { shared: false, system_fonts: true }), sources: SourceCache::default(), chosen: HashMap::new() })
-    });
-    let mut s = system.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = system().lock().unwrap_or_else(|e| e.into_inner());
     if let Some(found) = s.chosen.get(&key) {
         return found.clone();
     }
