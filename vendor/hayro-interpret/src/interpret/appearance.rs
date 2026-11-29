@@ -199,6 +199,10 @@ fn text_marks(d: &Dict<'_>, kind: &[u8], s: &mut String) {
     if !color(d, b"C", kind == b"Highlight", s) {
         if kind == b"Highlight" { s.push_str("1 1 0 rg\n") } else { s.push_str("0 G\n") }
     }
+    // Patched: a squiggly underline's zigzags share 100000 points (2 MB of content; a page of
+    // squiggled lines takes a fifth of that), then the rest are straight: they were up to 2001
+    // points a quadrilateral, written out before any is drawn (20000 of them were 1.2 GB).
+    let mut points = 100_000_usize;
     for p in q.chunks_exact(8) {
         // Upper left, upper right, lower left, lower right, as written in practice.
         let (ul, ur, ll, lr) = ((p[0], p[1]), (p[2], p[3]), (p[4], p[5]), (p[6], p[7]));
@@ -212,7 +216,8 @@ fn text_marks(d: &Dict<'_>, kind: &[u8], s: &mut String) {
                 let _ = writeln!(s, "{} w", (h / 18.0).max(0.5));
                 let (a, b) = (lerp(ll, ul, 0.05), lerp(lr, ur, 0.05));
                 let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-                let n = ((len / (h / 4.0).max(1.0)) as usize).clamp(1, 2000);
+                let n = ((len / (h / 4.0).max(1.0)) as usize).clamp(1, 2000).min(points.max(1));
+                points = points.saturating_sub(n);
                 let up = lerp((0.0, 0.0), (ul.0 - ll.0, ul.1 - ll.1), 0.12);
                 for i in 0..=n {
                     let p = lerp(a, b, i as f32 / n as f32);

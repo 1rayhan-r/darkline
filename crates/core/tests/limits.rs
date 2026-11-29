@@ -295,8 +295,6 @@ fn annotated(annot: &str) -> Document {
 // of up to 2001 points a quadrilateral, all of it written out before any of it is drawn (where
 // the drawing budget is counted): 20 bytes of /QuadPoints were 40 KB of content, 20000 of them
 // 1.2 GB. 1000 here; the render's allocations are held to 16 MiB at once.
-#[test]
-#[ignore = "fails on main: 33 MiB at once (debug and release)"]
 fn a_squiggly_underlines_appearance_is_bounded() {
     let quads = "0 1 3000 1 0 0 3000 0 ".repeat(1000);
     let doc = annotated(&format!("<</Type /Annot /Subtype /Squiggly /Rect [0 0 200 200] /QuadPoints [{quads}]>>"));
@@ -539,6 +537,7 @@ fn hostile_files_fail_cleanly() {
         ("fuzz_11_jbig2_height_classes_without_symbols", fuzz_11_jbig2_height_classes_without_symbols),
         ("fuzz_13_cid_widths_over_45_million_cids", fuzz_13_cid_widths_over_45_million_cids),
         ("fuzz_14_jbig2_patterns_wider_than_128", fuzz_14_jbig2_patterns_wider_than_128),
+        ("a_squiggly_underlines_appearance_is_bounded", a_squiggly_underlines_appearance_is_bounded),
         ("opening_a_file_with_a_broken_xref_stream", opening_a_file_with_a_broken_xref_stream),
         ("text_of_a_page_with_a_broken_content_stream", text_of_a_page_with_a_broken_content_stream),
         ("cyclic_page_tree", cyclic_page_tree),
