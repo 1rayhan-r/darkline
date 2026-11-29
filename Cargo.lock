@@ -3500,6 +3500,7 @@ dependencies = [
  "fontique",
  "getrandom 0.3.4",
  "hayro-interpret",
+ "jpeg-encoder",
  "kurbo 0.13.1",
  "libc",
  "memchr",

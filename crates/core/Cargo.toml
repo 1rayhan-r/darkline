@@ -54,5 +54,7 @@ fontique = { version = "0.12", optional = true, default-features = false, featur
 libc = "0.2"
 
 [dev-dependencies]
+# A JPEG with a scan per component, as the scanner's colour pages are (tests/it/jpeg.rs).
+jpeg-encoder = "0.6"
 # The OCR cache's guard encrypts a document with our own writer (tests/it/ocr_cache.rs).
 reader-ops = { path = "../ops" }
