@@ -314,8 +314,9 @@ pub(crate) fn class(rgb: Option<&[u8]>, grey: &[u8], norm: &Normal, w: u32, h: u
     let (dark, light) = (super::encode::otsu(&hist).clamp(96, 200) as u32, 217u32);
     let r = ((dpi / 60.0).round() as usize).max(1);
     let (mut mid, mut total) = (0usize, 0usize);
-    for y in (my.max(r)..(hu - my).min(hu - r)).step_by(4) {
-        for x in (mx.max(r)..(wu - mx).min(wu - r)).step_by(2) {
+    // A page smaller than the ink radius has no inside to look at (a scanner's 4 x 4 page).
+    for y in (my.max(r)..(hu - my).min(hu.saturating_sub(r))).step_by(4) {
+        for x in (mx.max(r)..(wu - mx).min(wu.saturating_sub(r))).step_by(2) {
             total += 1;
             let v = grey[y * wu + x] as u32;
             if v < dark || v >= light {

@@ -35,18 +35,40 @@ pub(crate) fn discover(timeout: Duration, cancel: &Cancel, found: &mut dyn FnMut
     Ok(())
 }
 
+/// An address a scanner on the network may announce: not this machine's own (loopback: a
+/// network announcement naming it would make a call to a local service look like a scanner),
+/// nor link-local (`169.254.169.254`, a cloud's metadata service), unspecified or multicast.
+/// ipp-usb's USB scanners at `localhost` are found by asking it directly (`ipp_usb`).
+fn announceable(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(a) => !(a.is_loopback() || a.is_link_local() || a.is_unspecified() || a.is_multicast() || a.is_broadcast()),
+        std::net::IpAddr::V6(a) => !(a.is_loopback() || a.is_unspecified() || a.is_multicast() || (a.segments()[0] & 0xffc0) == 0xfe80),
+    }
+}
+
 fn info(s: &mdns_sd::ResolvedService) -> Option<DeviceInfo> {
-    let mut v4: Vec<_> = s.get_addresses_v4().into_iter().collect();
+    let mut v4: Vec<_> = s.get_addresses_v4().into_iter().filter(|a| announceable(std::net::IpAddr::V4(*a))).collect();
     v4.sort();
-    let host = v4.first().map(|a| a.to_string()).unwrap_or_else(|| s.host.trim_end_matches('.').to_string());
+    let host = match v4.first() {
+        Some(a) => a.to_string(),
+        // No address of its own: only a name that isn't this machine.
+        None if s.get_addresses_v4().is_empty() => s.host.trim_end_matches('.').to_string(),
+        None => return None,
+    };
+    if host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| !announceable(ip)) {
+        return None;
+    }
     let rs = s.get_property_val_str("rs").unwrap_or("eSCL").trim_matches('/');
     let url = Url { host: host.clone(), port: s.port, path: if rs.is_empty() { String::new() } else { format!("/{rs}") } };
+    // Its path (TXT `rs`) goes into every request: only a path, nothing that breaks one apart.
+    if !super::http::path_ok(&url.path) {
+        return None;
+    }
     let instance = mdns_sd::instance_name_unescaped(&s.fullname);
     let instance = instance.strip_suffix("._uscan._tcp.local.").unwrap_or(&instance);
     let name = s.get_property_val_str("ty").filter(|t| !t.is_empty()).unwrap_or(instance).to_string();
     let uuid = s.get_property_val_str("uuid").filter(|u| !u.is_empty()).map(str::to_string);
-    let connection = if host == "127.0.0.1" || host == "localhost" { Connection::Usb } else { Connection::Network };
-    Some(DeviceInfo { id: DeviceId::new("escl", &url.to_url()), name, connection, uuid, address: Some(host) })
+    Some(DeviceInfo { id: DeviceId::new("escl", &url.to_url()), name, connection: Connection::Network, uuid, address: Some(host) })
 }
 
 /// ipp-usb's first device, when it runs (a refused connection says no at once).

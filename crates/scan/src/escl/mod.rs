@@ -20,9 +20,11 @@ use http::{Timeouts, Url};
 use std::time::Duration;
 use xml::El;
 
-const CONTROL: Timeouts = Timeouts { connect: Duration::from_secs(5), answer: Duration::from_secs(20) };
-/// A page at 600 dpi on a slow scanner, its body streamed as it scans.
-const PAGE: Timeouts = Timeouts { connect: Duration::from_secs(5), answer: Duration::from_secs(300) };
+/// Control endpoints' XML: kilobytes; 1 MiB is far past any real one.
+const CONTROL: Timeouts = Timeouts { connect: Duration::from_secs(5), answer: Duration::from_secs(20), max_body: 1 << 20 };
+/// A page at 600 dpi on a slow scanner, its body streamed as it scans: a JPEG of an A3 colour
+/// page at 600 dpi is tens of megabytes; 128 MiB is past any.
+const PAGE: Timeouts = Timeouts { connect: Duration::from_secs(5), answer: Duration::from_secs(300), max_body: 128 << 20 };
 const RETRIES: u32 = 30;
 
 /// eSCL scanners on the network (and, on Linux, USB ones that ipp-usb exposes).
@@ -230,7 +232,7 @@ impl Device for Escl {
         let body = xml::scan_settings(&version, settings, dpi, area, colour);
         let r = http::request(&self.url, "POST", &format!("{}/ScanJobs", self.url.path), Some(("text/xml", body.as_bytes())), CONTROL, cancel, &mut |_| {})?;
         let job = match r.status {
-            200 | 201 => r.header("Location").map(|l| job_path(l, &self.url.path)).ok_or_else(|| Error::new(ErrorKind::Failed, format!("{name} started a job without saying where")))?,
+            200 | 201 => r.header("Location").map(|l| job_path(l, &self.url.path)).filter(|p| http::path_ok(p)).ok_or_else(|| Error::new(ErrorKind::Failed, format!("{name} started a job without saying where (or where it said isn't a path)")))?,
             409 | 503 => {
                 let (_, f, _) = self.status_of(None, cancel)?;
                 return Err(match f {

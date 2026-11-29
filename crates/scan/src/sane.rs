@@ -315,7 +315,9 @@ impl Sane {
     }
 
     fn set_string(&self, api: &Api, o: &Opt, v: &str) -> Result<()> {
-        let mut buf = vec![0u8; (o.size.max(v.len() as i32 + 1)) as usize];
+        // The option's size is the backend's word: a string option is short, so a size past 64 KiB
+        // isn't taken (its buffer would be).
+        let mut buf = vec![0u8; (o.size.clamp(0, 1 << 16) as usize).max(v.len() + 1)];
         buf[..v.len()].copy_from_slice(v.as_bytes());
         // SAFETY: a buffer of the option's size, NUL-terminated.
         let s = unsafe { (api.control_option)(self.h.0, o.index, SET, buf.as_mut_ptr().cast(), std::ptr::null_mut()) };
@@ -352,7 +354,10 @@ impl Sane {
         if s != GOOD {
             return Err(error(s, &self.info.name));
         }
-        let mut data = Vec::with_capacity((p.bytes_per_line.max(0) as usize) * (p.lines.max(0) as usize));
+        // The frame's size as the backend says (lines may be -1, unknown), within MAX_FRAME; what it
+        // then sends is held to that too.
+        let expected = (p.bytes_per_line.max(0) as usize).saturating_mul(p.lines.max(0) as usize);
+        let mut data = Vec::with_capacity(expected.min(MAX_FRAME));
         let mut buf = vec![0u8; 256 * 1024];
         loop {
             if cancel.is_cancelled() {
@@ -364,7 +369,16 @@ impl Sane {
             // SAFETY: buf has room for buf.len() bytes; n receives how many came.
             let s = unsafe { (api.read)(self.h.0, buf.as_mut_ptr(), buf.len() as i32, &mut n) };
             match s {
-                GOOD => data.extend_from_slice(&buf[..n.max(0) as usize]),
+                GOOD => {
+                    // No more than the buffer it was given, whatever it says it wrote.
+                    let n = (n.max(0) as usize).min(buf.len());
+                    if data.len() + n > MAX_FRAME {
+                        // SAFETY: ends the scan in progress.
+                        unsafe { (api.cancel)(self.h.0) };
+                        return Err(Error::new(ErrorKind::Failed, format!("{} sent a page larger than {} MiB", self.info.name, MAX_FRAME >> 20)));
+                    }
+                    data.extend_from_slice(&buf[..n]);
+                }
                 EOF => break,
                 s => return Err(error(s, &self.info.name)),
             }
@@ -372,6 +386,9 @@ impl Sane {
         Ok((p, data))
     }
 }
+
+/// The most a frame may hold: 256 MiB (A3 in colour at 600 dpi is 210).
+const MAX_FRAME: usize = 256 << 20;
 
 /// A `source` value's place (feeder or glass) and whether it scans both sides.
 fn classify(s: &str) -> Option<(Source, bool)> {
@@ -535,7 +552,8 @@ impl Sane {
         let (p, _) = &planes[0];
         let (w, bpl, depth) = (p.pixels_per_line.max(1) as u32, p.bytes_per_line.max(1) as usize, p.depth);
         let rows = |d: &[u8]| d.len() / bpl;
-        let h = rows(&planes[0].1) as u32;
+        // Every plane as many rows as the shortest has (a backend's planes may differ).
+        let h = planes.iter().map(|(_, d)| rows(d)).min().unwrap_or(0) as u32;
         let pixels = match (planes.len(), p.format, depth) {
             (1, FRAME_GRAY, 1) => Pixels::Bilevel,
             (1, FRAME_GRAY, _) => Pixels::Grey8,
@@ -543,6 +561,17 @@ impl Sane {
             _ => return Err(Error::new(ErrorKind::Unsupported, format!("{} sent a page in a form we don't read", self.info.name))),
         };
         let stride = pixels.row_bytes(w);
+        // A row the backend says holds the pixels it says: enough bytes for its samples, or it's
+        // refused (indexing past it panicked).
+        let sample_bytes = if depth == 16 { 2 } else { 1 };
+        let need = match (planes.len(), pixels) {
+            (_, Pixels::Bilevel) => stride,
+            (1, Pixels::Rgb8) => 3 * w as usize * sample_bytes,
+            _ => w as usize * sample_bytes,
+        };
+        if bpl < need || (w as usize).saturating_mul(h as usize) > MAX_FRAME {
+            return Err(Error::new(ErrorKind::Failed, format!("{} sent a page whose rows don't hold its pixels", self.info.name)));
+        }
         let mut out = vec![0u8; stride * h as usize];
         // 16-bit samples are in the machine's byte order; their high byte is kept.
         let sample = |d: &[u8], i: usize| if depth == 16 { (u16::from_ne_bytes([d[2 * i], d[2 * i + 1]]) >> 8) as u8 } else { d[i] };

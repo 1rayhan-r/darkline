@@ -11,14 +11,27 @@ pub(crate) struct El {
     pub children: Vec<El>,
 }
 
+/// eSCL's documents are a few levels deep and a few hundred elements: past these a scanner's
+/// XML is refused (the tree is walked and dropped recursively; 50,000 levels overflowed the stack).
+const MAX_DEPTH: usize = 64;
+const MAX_ELEMENTS: usize = 10_000;
+
 impl El {
     pub fn parse(xml: &[u8]) -> Option<El> {
         let mut r = quick_xml::Reader::from_reader(xml);
         r.config_mut().trim_text(true);
         let mut stack: Vec<El> = vec![El::default()];
         let mut buf = Vec::new();
+        let mut elements = 0usize;
         loop {
-            match r.read_event_into(&mut buf).ok()? {
+            let ev = r.read_event_into(&mut buf).ok()?;
+            if matches!(ev, Event::Start(_) | Event::Empty(_)) {
+                elements += 1;
+                if elements > MAX_ELEMENTS || stack.len() > MAX_DEPTH {
+                    return None;
+                }
+            }
+            match ev {
                 Event::Start(e) => stack.push(El { name: local(e.name().as_ref()), ..El::default() }),
                 Event::Empty(e) => {
                     let el = El { name: local(e.name().as_ref()), ..El::default() };
@@ -147,6 +160,8 @@ pub(crate) fn status(st: &El) -> (State, Option<Feeder>) {
 /// `ScanSettings` for a job: `dpi` already one the device has, the area in 1/300 inch.
 pub(crate) fn scan_settings(version: &str, s: &Settings, dpi: u32, area: Size, colour: &str) -> String {
     let t = |v: f32| (v * 300.0 / 72.0).round() as u32;
+    // The version is the scanner's own text: only a version's characters go back into the XML.
+    let version: String = version.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').take(16).collect();
     let source = if s.source == Source::Feeder { "Feeder" } else { "Platen" };
     let duplex = if s.source == Source::Feeder { format!("<scan:Duplex>{}</scan:Duplex>", s.duplex) } else { String::new() };
     format!(

@@ -2,6 +2,9 @@
 
 use crate::{Error, ErrorKind, Format, Image, Pixels, Result};
 
+/// The most pixels a page may have: 64 megapixels (8000 x 8000; A4 at 600 dpi is 35).
+const MAX_PIXELS: usize = 64 << 20;
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Raster {
     pub w: u32,
@@ -14,11 +17,22 @@ pub(crate) struct Raster {
 impl Raster {
     pub fn decode(im: &Image) -> Result<Raster> {
         let bad = |what: &str| Error::new(ErrorKind::Failed, format!("a page's image can't be read ({what})"));
+        // A page's size, checked before its pixels are made: A3 at 600 dpi is 70 megapixels' worth
+        // of a scanner's largest; past `MAX_PIXELS` (one grey and several working copies made of
+        // it) a page is refused, not decoded into gigabytes.
+        let fits = |w: usize, h: usize| -> Result<()> {
+            if w == 0 || h == 0 || w.saturating_mul(h) > MAX_PIXELS {
+                return Err(Error::new(ErrorKind::Failed, format!("a page's image is too large ({w} x {h} pixels)")));
+            }
+            Ok(())
+        };
         let r = match im.format {
             Format::Jpeg => {
                 use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
                 let mut d = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(&im.data[..]), DecoderOptions::default());
                 d.decode_headers().map_err(|e| bad(&e.to_string()))?;
+                let (w, h) = d.dimensions().ok_or_else(|| bad("no header"))?;
+                fits(w, h)?;
                 let grey = d.input_colorspace().is_some_and(|c| matches!(c, ColorSpace::Luma | ColorSpace::LumaA));
                 let opts = DecoderOptions::default().jpeg_set_out_colorspace(if grey { ColorSpace::Luma } else { ColorSpace::RGB });
                 let mut d = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(&im.data[..]), opts);
@@ -27,9 +41,10 @@ impl Raster {
                 Raster { w: info.width as u32, h: info.height as u32, ch: if grey { 1 } else { 3 }, data }
             }
             Format::Png => {
-                let mut dec = png::Decoder::new(std::io::Cursor::new(&im.data[..]));
+                let mut dec = png::Decoder::new_with_limits(std::io::Cursor::new(&im.data[..]), png::Limits { bytes: MAX_PIXELS * 4 });
                 dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
                 let mut rd = dec.read_info().map_err(|e| bad(&e.to_string()))?;
+                fits(rd.info().width as usize, rd.info().height as usize)?;
                 let mut buf = vec![0; rd.output_buffer_size().ok_or_else(|| bad("too large"))?];
                 let info = rd.next_frame(&mut buf).map_err(|e| bad(&e.to_string()))?;
                 buf.truncate(info.buffer_size());
@@ -43,6 +58,7 @@ impl Raster {
                 Raster { w: info.width, h: info.height, ch, data }
             }
             Format::Raw(p) => {
+                fits(im.width as usize, im.height as usize)?;
                 let stride = p.row_bytes(im.width);
                 if im.data.len() < stride * im.height as usize {
                     return Err(bad("short data"));

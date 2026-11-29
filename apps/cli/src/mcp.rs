@@ -27,6 +27,11 @@ pub struct McpArgs {
     /// Let calls read and write anywhere the user can (still never stdin).
     #[arg(long, conflicts_with = "roots")]
     pub allow_any_path: bool,
+    /// Let the scan tools reach a scanner at any address a call names, not only those scan_devices
+    /// found on the network (a call could otherwise reach other services on this machine or its
+    /// network on a prompt's say-so).
+    #[arg(long)]
+    pub allow_any_scanner: bool,
 }
 
 const SKIP: &[&str] = &["batch", "mcp", "help"];
@@ -232,6 +237,7 @@ fn client_roots(result: &Value) -> Vec<PathBuf> {
 
 pub fn run(a: &McpArgs, _g: &Global) -> Result<(), Fail> {
     crate::input::enable_cache();
+    crate::cmd::scan::ALLOW_ANY_SCANNER.store(a.allow_any_scanner, std::sync::atomic::Ordering::Relaxed);
     let here = [std::env::current_dir().map_err(|e| Fail::io(format!("the current directory: {e}")))?];
     match (a.allow_any_path, a.roots.is_empty()) {
         (true, _) => crate::confine::set(None),

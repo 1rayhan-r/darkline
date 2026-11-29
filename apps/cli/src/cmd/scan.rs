@@ -900,9 +900,43 @@ struct LiveState {
     events: Vec<serde_json::Value>,
     seen: usize,
     running: bool,
+    /// When it last stopped or was waited on (for forgetting it, SESSION_IDLE).
+    touched: Option<std::time::Instant>,
 }
 
 static LIVE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Live>>>> = std::sync::LazyLock::new(Default::default);
+
+/// Sessions scanning at once (each runs on a thread of its own while it scans); one more is
+/// refused until one stops.
+const MAX_RUNNING: usize = 4;
+/// A session that stopped is forgotten after this long without a call (its events and its
+/// entry), so sessions never finished don't pile up.
+const SESSION_IDLE: Duration = Duration::from_secs(30 * 60);
+
+/// `mcp --allow-any-scanner`: the scan tools may reach any address a call names.
+pub static ALLOW_ANY_SCANNER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The scanners `scan_devices` found in this server (their ids and addresses): what a call may
+/// name without `--allow-any-scanner`.
+static DISCOVERED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+
+/// Whether an MCP call may scan with `device`: never one that reads as a flag; an eSCL device
+/// id or an address (where any network service could be named: this machine's own, a cloud's
+/// metadata service, on a prompt's say-so) only when this server found it, or the server allows
+/// any. Names (matched against what discovery finds) and local backends' ids are fine.
+fn mcp_device(d: &str) -> Result<(), Fail> {
+    if d.starts_with('-') {
+        return Err(Fail::usage(format!("not a scanner: {d}")));
+    }
+    let explicit = match DeviceId::parse(d) {
+        Some(id) => id.backend() == "escl",
+        None => d.contains(['.', ':', '/']),
+    };
+    if explicit && !ALLOW_ANY_SCANNER.load(std::sync::atomic::Ordering::Relaxed) && !DISCOVERED.lock().unwrap_or_else(|e| e.into_inner()).contains(d) {
+        return Err(Fail::new("not_discovered", 2, format!("{d} isn't a scanner scan_devices found")).hint("call scan_devices and name a device it lists (or start the server with --allow-any-scanner)"));
+    }
+    Ok(())
+}
 
 fn tool(name: &str, desc: &str, schema: serde_json::Value, read_only: bool) -> serde_json::Value {
     // They talk to scanners on the network (an open world); a step that scans or writes a file
@@ -966,16 +1000,28 @@ pub fn mcp_call(name: &str, args: &serde_json::Map<String, serde_json::Value>) -
     let arg_str = |k: &str| args.get(k).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
     Some(match name {
         "scan_devices" | "scan_status" => {
-            let mut argv = vec!["scan".to_string(), name.trim_start_matches("scan_").to_string()];
+            let mut argv = vec!["scan".to_string(), name.trim_start_matches("scan_").to_string(), "--json".into()];
             if let Some(t) = arg_str("timeout") {
                 argv.extend(["--timeout".into(), t]);
             }
             if let Some(d) = arg_str("device") {
-                argv.push(d);
+                if let Err(f) = mcp_device(&d) {
+                    return Some(tool_error(&f));
+                }
+                argv.extend(["--".into(), d]);
             }
-            argv.push("--json".into());
             let (code, cap) = crate::run_captured(&argv, &Global::default());
             let text = String::from_utf8_lossy(if code == 0 { &cap.stdout } else { &cap.stderr }).trim().to_string();
+            // What discovery found, for the calls that name a device after.
+            if name == "scan_devices"
+                && code == 0
+                && let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
+            {
+                let mut found = DISCOVERED.lock().unwrap_or_else(|e| e.into_inner());
+                for d in v["devices"].as_array().into_iter().flatten() {
+                    found.extend(["id", "address"].iter().filter_map(|k| d[*k].as_str().map(str::to_string)));
+                }
+            }
             untrusted(match serde_json::from_str::<serde_json::Value>(&text) {
                 Ok(v) => tool_result(v, code != 0),
                 Err(_) => tool_result(serde_json::json!({"output": text}), code != 0),
@@ -1024,6 +1070,9 @@ fn parse_run(argv: &[String]) -> Result<RunArgs, Fail> {
 }
 
 fn start(args: &serde_json::Map<String, serde_json::Value>) -> Result<String, Fail> {
+    if let Some(d) = args.get("device") {
+        mcp_device(d.as_str().unwrap_or_default())?;
+    }
     let mut argv = crate::mcp::argv("scan", args).map_err(Fail::usage)?;
     argv.retain(|a| a != "--json");
     let mut run = parse_run(&argv)?;
@@ -1048,6 +1097,12 @@ fn start(args: &serde_json::Map<String, serde_json::Value>) -> Result<String, Fa
 fn spawn(id: &str, run: RunArgs) -> Result<(), Fail> {
     let live = {
         let mut all = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+        // Stopped sessions idle past SESSION_IDLE go; a new one waits for a running one to stop.
+        all.retain(|_, l| l.state.lock().unwrap_or_else(|e| e.into_inner()).touched.is_none_or(|t| t.elapsed() < SESSION_IDLE));
+        let running = all.values().filter(|l| l.state.lock().unwrap_or_else(|e| e.into_inner()).running).count();
+        if running >= MAX_RUNNING && !all.contains_key(id) {
+            return Err(Fail::new("scanner_busy", 7, format!("{running} scan sessions are running")).hint("wait for one (scan_wait until running is false) or finish it"));
+        }
         let live = all.entry(id.to_string()).or_default().clone();
         let mut st = live.state.lock().unwrap_or_else(|e| e.into_inner());
         if st.running {
@@ -1077,6 +1132,7 @@ fn spawn(id: &str, run: RunArgs) -> Result<(), Fail> {
         }
         let mut st = live.state.lock().unwrap_or_else(|e| e.into_inner());
         st.running = false;
+        st.touched = Some(std::time::Instant::now());
         live.changed.notify_all();
     });
     Ok(())
@@ -1099,6 +1155,9 @@ fn wait(id: &str, timeout: Duration) -> Result<serde_json::Value, Fail> {
     }
     let new = st.events[st.seen..].to_vec();
     st.seen = st.events.len();
+    if !st.running {
+        st.touched = Some(std::time::Instant::now());
+    }
     Ok(serde_json::json!({"session": id, "running": st.running, "events": new}))
 }
 
