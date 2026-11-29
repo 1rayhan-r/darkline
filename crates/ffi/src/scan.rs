@@ -271,8 +271,10 @@ impl Draft {
 /// `bytes` written whole to `path` and on the disk before this returns: a temporary file, synced,
 /// renamed over it, and the folder synced.
 fn durable(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
-    let tmp = path.with_extension("tmp");
     let what = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // Named after the whole name (`contract.pdf.reader-tmp`): `contract.tmp` could be a file of
+    // the person's.
+    let tmp = path.with_file_name(format!("{what}.reader-tmp"));
     let mut f = std::fs::File::create(&tmp).map_err(|e| io(&what, e))?;
     f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| io(&what, e))?;
     drop(f);
@@ -744,7 +746,9 @@ fn recognize(_: &ReaderScan, _: u32, _: Vec<String>, _: &reader_core::CancelToke
 }
 
 /// The scan as a new document: `path` (UTF-8), or with `path` null `fd` (open for writing,
-/// emptied first); every page processed, in order, with its text layer.
+/// emptied first); every page processed, in order, with its text layer. A path's file is written
+/// beside it, synced and renamed into place, so it's whole or not there; discard the draft only
+/// once this returns READER_STATUS_OK.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_scan_write_pdf(scan: *const ReaderScan, path: *const c_char, fd: i32, cancel: *const ReaderCancel) -> ReaderStatus {
     call(|| {
@@ -790,7 +794,9 @@ fn write_fd(_: i32, _: &[u8]) -> Result<(), Fail> {
 
 /// Put the scan's pages into the edit session's document at index `at` (0: before the first page;
 /// after page N is N + 1), each processed in its mode with its text layer, as one undo step (one
-/// reader_edit_undo takes them all out).
+/// reader_edit_undo takes them all out). Keep the draft until the document is saved
+/// (reader_edit_save): until then it's what has the pages for certain (the session's journal has
+/// them too when ReaderEditState.journaled is 1); discard it after.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_insert_scan(edit: *mut ReaderEdit, scan: *const ReaderScan, at: u32, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| {
