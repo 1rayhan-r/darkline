@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 /// Dancing Script (SIL Open Font License 1.1, assets/DancingScript-OFL.txt): typed signatures'
 /// outlines. Only the outlines go into a document, never the font.
-static FONT: &[u8] = include_bytes!("../../assets/DancingScript.ttf");
+pub(crate) static FONT: &[u8] = include_bytes!("../../assets/DancingScript.ttf");
 pub static SIGN: Icon = Icon { name: "markup-sign", view: 16.0, body: r#"<path d="M2.5 10C3.5 6.5 5 4 6 5C7 6 4.8 10.5 6.2 10.5C7.5 10.5 8 7.5 9 8C10 8.5 9.6 10 10.6 10C11.5 10 12.3 8.8 13.5 8.8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 13H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
 
 /// The inks: the theme's light scales (signatures sit on paper), step 12, the darkest, as a pen's.
@@ -107,6 +107,11 @@ fn fit(t: &Thumb, max: [f32; 2]) -> [f32; 2] {
 
 fn dir(s: &App) -> Option<PathBuf> {
     s.dirs.as_ref().map(|d| d.data().join("signatures"))
+}
+
+/// The person's saved signatures, by id (an agent's `sign` with one of them).
+pub(crate) fn saved(s: &App) -> Vec<(String, Signature)> {
+    dir(s).map(|d| load(&d)).unwrap_or_default()
 }
 
 fn load(dir: &Path) -> Vec<(String, Signature)> {

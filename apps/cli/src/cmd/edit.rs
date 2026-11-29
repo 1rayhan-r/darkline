@@ -101,7 +101,7 @@ pub fn save_doc_report(doc: &EditDoc, out: &str, in_place: bool, w: &WriteOpts, 
 }
 
 /// Where one input's result goes, and whether that is the input itself.
-fn target(w: &WriteOpts, name: &str, all: &[String], many: bool) -> Result<(String, bool), Fail> {
+pub(crate) fn target(w: &WriteOpts, name: &str, all: &[String], many: bool) -> Result<(String, bool), Fail> {
     if w.in_place {
         return w.target(name, all).map(|t| (t, true));
     }

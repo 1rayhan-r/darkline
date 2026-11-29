@@ -14,6 +14,8 @@ use std::sync::Mutex;
 use std::sync::mpsc::{TrySendError, sync_channel};
 
 pub mod stdio;
+#[cfg(feature = "pdf")]
+pub mod pdf;
 #[cfg(feature = "ws")]
 pub mod http;
 #[cfg(feature = "ws")]
