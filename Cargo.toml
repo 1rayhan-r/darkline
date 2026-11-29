@@ -25,6 +25,13 @@ codegen-units = 1
 lto = "fat"
 incremental = false
 
+# The mobile apps' library (crates/ffi; scripts/build-ios-xcframework.sh,
+# scripts/build-android-libs.sh): as dist, stripped. No panic crosses the C interface
+# (catch_unwind at every call), so panics unwind here too.
+[profile.mobile]
+inherits = "dist"
+strip = true
+
 # Rune vendors patched crates; an app that builds Rune applies the same patches, from the same
 # rev as the `rune` dependency in apps/desktop/Cargo.toml.
 [patch.crates-io]
