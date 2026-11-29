@@ -330,11 +330,11 @@ struct ReviewSheet: View {
                         .font(.body.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        // On the accent (near-black, near-white in dark): the background's colour.
-                        .foregroundStyle(Color(.systemBackground))
+                        .foregroundStyle(Color(Palette.onContrast))
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.glassProminent)
+                .tint(Color(Palette.contrast))
                 .controlSize(.large)
                     footer
                 }
