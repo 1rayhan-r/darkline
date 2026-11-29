@@ -15,7 +15,7 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
 
     init(url: URL) throws {
         var d: OpaquePointer?
-        let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, &d) }
+        let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, 0, &d) }
         guard status == READER_STATUS_OK, let d else { throw FfiError(status) }
         doc = d
         pageCount = Int(reader_page_count(d))

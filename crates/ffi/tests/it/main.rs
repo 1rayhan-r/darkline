@@ -24,7 +24,7 @@ fn pdf(objs: &[String]) -> Vec<u8> {
 
 fn open(bytes: &[u8]) -> (ReaderStatus, *mut ReaderDocument) {
     let mut d = ptr::null_mut();
-    let s = unsafe { reader_open_bytes(bytes.as_ptr(), bytes.len(), ptr::null(), &mut d) };
+    let s = unsafe { reader_open_bytes(bytes.as_ptr(), bytes.len(), ptr::null(), 0, &mut d) };
     (s, d)
 }
 
@@ -58,14 +58,14 @@ fn open_render_text_search_outline_links() {
         f.write_all(&doc).unwrap();
         f.seek(std::io::SeekFrom::End(0)).unwrap();
         let mut fd_doc = ptr::null_mut();
-        assert_eq!(unsafe { reader_open_fd(f.as_raw_fd(), ptr::null(), &mut fd_doc) }, ReaderStatus::Ok);
+        assert_eq!(unsafe { reader_open_fd(f.as_raw_fd(), ptr::null(), 0, &mut fd_doc) }, ReaderStatus::Ok);
         drop(f);
         let _ = std::fs::remove_file(&path);
         let mut size = ReaderSize::default();
         assert_eq!(unsafe { reader_page_size(fd_doc, 0, &mut size) }, ReaderStatus::Ok);
         assert_eq!(size.width, 612.0);
         unsafe { reader_close(fd_doc) };
-        assert_eq!(unsafe { reader_open_fd(-1, ptr::null(), &mut ptr::null_mut()) }, ReaderStatus::InvalidArgument);
+        assert_eq!(unsafe { reader_open_fd(-1, ptr::null(), 0, &mut ptr::null_mut()) }, ReaderStatus::InvalidArgument);
     }
     unsafe {
         assert_eq!(reader_page_count(d), 1);
@@ -129,8 +129,8 @@ fn hostile_input_fails_with_a_status_and_never_panics() {
         let (s, d) = open(b"%PDF-1.7\n\x00\xff garbage");
         assert!(s == ReaderStatus::InvalidPdf && d.is_null(), "{s:?}");
         assert!(!std::ffi::CStr::from_ptr(reader_last_error()).to_bytes().is_empty());
-        assert_eq!(reader_open_bytes(ptr::null(), 10, ptr::null(), &mut ptr::null_mut()), ReaderStatus::InvalidArgument);
-        assert_eq!(reader_open_path(ptr::null(), ptr::null(), &mut ptr::null_mut()), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_open_bytes(ptr::null(), 10, ptr::null(), 0, &mut ptr::null_mut()), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_open_path(ptr::null(), ptr::null(), 0, &mut ptr::null_mut()), ReaderStatus::InvalidArgument);
         // A page tree that points back at itself, and a page drawing 100,000 nested saves.
         let deep = "q ".repeat(100_000);
         let looped = pdf(&[

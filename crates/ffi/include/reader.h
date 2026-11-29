@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 1
+#define READER_ABI_VERSION 2
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -64,6 +64,33 @@
 #define READER_SEARCH_REGEX 8
 
 /**
+ * Selection granularities: a caret between characters, a word, a line.
+ */
+#define READER_SELECT_CHAR 0
+
+#define READER_SELECT_WORD 1
+
+#define READER_SELECT_LINE 2
+
+/**
+ * The ends of a selection, for reader_selection_move: the start (a handle before the text) and
+ * the end.
+ */
+#define READER_SELECTION_START 0
+
+#define READER_SELECTION_END 1
+
+/**
+ * Trim levels (reader_trim). MODERATE: memory is getting low (Android's TRIM_MEMORY_RUNNING_LOW):
+ * let go of what isn't for the pages drawn last. ALL: memory is short or the app is out of
+ * sight (a memory warning on iOS; TRIM_MEMORY_RUNNING_CRITICAL, UI_HIDDEN and above): let go of
+ * every cache, rebuilt as pages are drawn again.
+ */
+#define READER_TRIM_MODERATE 1
+
+#define READER_TRIM_ALL 2
+
+/**
  * What a call did.
  */
 typedef enum ReaderStatus {
@@ -82,7 +109,8 @@ typedef enum ReaderStatus {
    */
   READER_STATUS_INVALID_PDF = 3,
   /**
-   * The password is missing or wrong.
+   * Encrypted in a way the engine can't decrypt (for a password to ask for, see
+   * PASSWORD_NEEDED and PASSWORD_WRONG).
    */
   READER_STATUS_ENCRYPTED = 4,
   READER_STATUS_PAGE_OUT_OF_RANGE = 5,
@@ -93,6 +121,14 @@ typedef enum ReaderStatus {
    * A bug: a panic caught at the boundary (the message says where).
    */
   READER_STATUS_INTERNAL = 9,
+  /**
+   * The document opens only with a password, and none was given: ask for one and open again.
+   */
+  READER_STATUS_PASSWORD_NEEDED = 10,
+  /**
+   * The password given doesn't open the document.
+   */
+  READER_STATUS_PASSWORD_WRONG = 11,
 } ReaderStatus;
 
 /**
@@ -119,6 +155,18 @@ typedef struct ReaderOutline ReaderOutline;
  * Search results. Opaque.
  */
 typedef struct ReaderSearch ReaderSearch;
+
+/**
+ * A selection of a document's text, from a caret on one page to one on another: core's model
+ * (`reader_core::Selection`), as the desktop's. Opaque; calls on it may come from any thread
+ * (one at a time is what a gesture makes; they're serialised anyway).
+ */
+typedef struct ReaderSelection ReaderSelection;
+
+/**
+ * A string a call made (a selection's text). Opaque.
+ */
+typedef struct ReaderString ReaderString;
 
 /**
  * A page's text. Opaque.
@@ -211,6 +259,17 @@ typedef struct ReaderLink {
   uint32_t uri_len;
 } ReaderLink;
 
+/**
+ * Where a selection runs: from character `start_index` of page `start_page` to before
+ * `end_index` of `end_page` (carets, as the text's character indices).
+ */
+typedef struct ReaderSelectionRange {
+  uint32_t start_page;
+  uint32_t start_index;
+  uint32_t end_page;
+  uint32_t end_index;
+} ReaderSelectionRange;
+
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
@@ -226,30 +285,37 @@ uint32_t reader_abi_version(void);
 const char *reader_last_error(void);
 
 /**
- * Open the PDF at `path` (UTF-8), with `password` (null: none). The file is mapped and read as
- * pages are asked for.
+ * Open the PDF at `path` (UTF-8), with `password_len` bytes of UTF-8 `password` (null: none;
+ * read during the call only, never copied, so the caller wipes its own). Files up to 4 MiB are
+ * read, bigger ones mapped. A protected document fails with READER_STATUS_PASSWORD_NEEDED (no
+ * password, or an empty one) or READER_STATUS_PASSWORD_WRONG: ask, and open again.
  */
 enum ReaderStatus reader_open_path(const char *path,
-                                   const char *password,
+                                   const uint8_t *password,
+                                   size_t password_len,
                                    struct ReaderDocument **document);
 
 /**
- * Open a PDF from `len` bytes (copied), with `password` (null: none).
+ * Open a PDF from `len` bytes (copied), with a password as reader_open_path's.
  */
 enum ReaderStatus reader_open_bytes(const uint8_t *data,
                                     size_t len,
-                                    const char *password,
+                                    const uint8_t *password,
+                                    size_t password_len,
                                     struct ReaderDocument **document);
 
 /**
  * Open the PDF an open file descriptor reads (Android's content:// documents, through
- * `ParcelFileDescriptor`), with `password` (null: none), as reader_open_path opens a path:
+ * `ParcelFileDescriptor`), with a password as reader_open_path's, as it opens a path:
  * files up to 4 MiB are read, bigger ones mapped, so a large document isn't copied. The
  * descriptor is duplicated, so the caller may close its own once this returns; the file is read
  * from its start (the duplicate shares the descriptor's offset, which may move).
  * READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
  */
-enum ReaderStatus reader_open_fd(int fd, const char *password, struct ReaderDocument **document);
+enum ReaderStatus reader_open_fd(int fd,
+                                 const uint8_t *password,
+                                 size_t password_len,
+                                 struct ReaderDocument **document);
 
 /**
  * Close a document (null does nothing), after every other call on it has returned.
@@ -402,6 +468,99 @@ const struct ReaderLink *reader_links_items(const struct ReaderLinks *links, siz
 const uint8_t *reader_links_strings(const struct ReaderLinks *links, size_t *len);
 
 void reader_links_free(struct ReaderLinks *links);
+
+/**
+ * Bound what the core keeps between calls to about `bytes`, for every document together:
+ * recorded pages (display lists, replayed for each tile) up to half of it, and each document's
+ * search text up to a quarter (documents opened before included). The desktop keeps 256 MB of
+ * recorded pages; a phone wants far less (64 MB is plenty for a reading view). Cheap, any thread.
+ */
+void reader_set_memory_budget(size_t bytes);
+
+/**
+ * Let go of cached memory (READER_TRIM_*): call it from Android's `onTrimMemory` and on iOS's
+ * memory warning. What goes is made again as pages are drawn, at some cost to the next frames.
+ * Any thread; it doesn't wait for renders running meanwhile (they let go of theirs as they end).
+ */
+void reader_trim(uint32_t level);
+
+/**
+ * An empty selection of `document`'s text (free it with reader_selection_free; it may outlive
+ * the document's handle).
+ */
+enum ReaderStatus reader_selection_new(const struct ReaderDocument *document,
+                                       struct ReaderSelection **selection);
+
+void reader_selection_free(struct ReaderSelection *selection);
+
+/**
+ * Start the selection at the point `x, y` (page space) of page `page`: with READER_SELECT_CHAR
+ * an empty selection at the caret nearest it, which reader_selection_extend grows (a press and
+ * drag); with WORD or LINE the word or line under it (a long press, a double or triple tap), or
+ * nothing when no text is there.
+ */
+enum ReaderStatus reader_selection_start(struct ReaderSelection *selection,
+                                         uint32_t page,
+                                         float x,
+                                         float y,
+                                         uint32_t granularity);
+
+/**
+ * Move the selection's moving end (where the gesture is now) to the caret nearest `x, y` of page
+ * `page`, any page, snapped to words or lines as it started. No selection: nothing.
+ */
+enum ReaderStatus reader_selection_extend(struct ReaderSelection *selection,
+                                          uint32_t page,
+                                          float x,
+                                          float y);
+
+/**
+ * Move one end of the selection (READER_SELECTION_START or END: a handle dragged) to the caret
+ * nearest `x, y` of page `page`, the other end staying; dragged past it, the ends swap.
+ */
+enum ReaderStatus reader_selection_move(struct ReaderSelection *selection,
+                                        uint32_t end,
+                                        uint32_t page,
+                                        float x,
+                                        float y);
+
+/**
+ * Select the whole document.
+ */
+enum ReaderStatus reader_selection_all(struct ReaderSelection *selection);
+
+void reader_selection_clear(struct ReaderSelection *selection);
+
+/**
+ * Where the selection runs, in `range`: 1 when it covers any text, else 0.
+ */
+uint32_t reader_selection_range(const struct ReaderSelection *selection,
+                                struct ReaderSelectionRange *range);
+
+/**
+ * The selection's highlight on pages `first_page` to `first_page + page_count` (those in view),
+ * read as search results: one hit per page with any of it, characters `start..end` there, and a
+ * rectangle per line (free it with reader_search_free).
+ */
+enum ReaderStatus reader_selection_rects(const struct ReaderSelection *selection,
+                                         uint32_t first_page,
+                                         uint32_t page_count,
+                                         struct ReaderSearch **rects);
+
+/**
+ * The selected text as copying gives it (lines joined by newlines, a word split by a hyphen at a
+ * line's end joined up, pages joined by a newline), in `text` (free it with reader_string_free).
+ * A whole book's selection reads every page: off the main thread.
+ */
+enum ReaderStatus reader_selection_text(const struct ReaderSelection *selection,
+                                        struct ReaderString **text);
+
+/**
+ * A string's UTF-8 bytes (not NUL-terminated), valid until it's freed.
+ */
+const uint8_t *reader_string_utf8(const struct ReaderString *string, size_t *len);
+
+void reader_string_free(struct ReaderString *string);
 
 #ifdef __cplusplus
 }  // extern "C"

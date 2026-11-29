@@ -1,6 +1,6 @@
 //! One small C interface over reader-core for the mobile apps: open, page sizes, tiles rendered
 //! into the caller's buffer, thumbnails, a page's text with its glyph boxes, search, outline,
-//! links. Coarse calls (a whole page's text, all the hits in a range of pages), so the crossing
+//! links, a selection across pages, memory budget and trim. Coarse calls (a whole page's text, all the hits in a range of pages), so the crossing
 //! costs nothing next to the work; opaque handles, plain `#[repr(C)]` records, explicit frees,
 //! a status code and a message per failure, and no panic across the boundary. The header
 //! (`include/reader.h`, cbindgen) carries the thread and memory rules.
@@ -12,16 +12,17 @@
 
 #[cfg(feature = "jni")]
 mod jni;
+mod memory;
 
-use reader_core::{CancelToken, Document, ErrorKind, OutlineItem, PixelRect, Query, RenderRequest, SearchOptions};
+use reader_core::{CancelToken, Document, ErrorKind, OutlineItem, PixelRect, Query, RenderRequest, SearchOptions, Selection};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 1;
+pub const READER_ABI_VERSION: u32 = 2;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -49,7 +50,8 @@ pub enum ReaderStatus {
     Io = 2,
     /// Not a PDF the engine can read.
     InvalidPdf = 3,
-    /// The password is missing or wrong.
+    /// Encrypted in a way the engine can't decrypt (for a password to ask for, see
+    /// PASSWORD_NEEDED and PASSWORD_WRONG).
     Encrypted = 4,
     PageOutOfRange = 5,
     Cancelled = 6,
@@ -57,7 +59,28 @@ pub enum ReaderStatus {
     Unsupported = 8,
     /// A bug: a panic caught at the boundary (the message says where).
     Internal = 9,
+    /// The document opens only with a password, and none was given: ask for one and open again.
+    PasswordNeeded = 10,
+    /// The password given doesn't open the document.
+    PasswordWrong = 11,
 }
+
+/// Selection granularities: a caret between characters, a word, a line.
+pub const READER_SELECT_CHAR: u32 = 0;
+pub const READER_SELECT_WORD: u32 = 1;
+pub const READER_SELECT_LINE: u32 = 2;
+
+/// The ends of a selection, for reader_selection_move: the start (a handle before the text) and
+/// the end.
+pub const READER_SELECTION_START: u32 = 0;
+pub const READER_SELECTION_END: u32 = 1;
+
+/// Trim levels (reader_trim). MODERATE: memory is getting low (Android's TRIM_MEMORY_RUNNING_LOW):
+/// let go of what isn't for the pages drawn last. ALL: memory is short or the app is out of
+/// sight (a memory warning on iOS; TRIM_MEMORY_RUNNING_CRITICAL, UI_HIDDEN and above): let go of
+/// every cache, rebuilt as pages are drawn again.
+pub const READER_TRIM_MODERATE: u32 = 1;
+pub const READER_TRIM_ALL: u32 = 2;
 
 /// An open document. Opaque.
 pub struct ReaderDocument {
@@ -176,6 +199,30 @@ pub struct ReaderLinks {
     strings: Vec<u8>,
 }
 
+/// A selection of a document's text, from a caret on one page to one on another: core's model
+/// (`reader_core::Selection`), as the desktop's. Opaque; calls on it may come from any thread
+/// (one at a time is what a gesture makes; they're serialised anyway).
+pub struct ReaderSelection {
+    doc: Document,
+    sel: Mutex<Option<Selection>>,
+}
+
+/// Where a selection runs: from character `start_index` of page `start_page` to before
+/// `end_index` of `end_page` (carets, as the text's character indices).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReaderSelectionRange {
+    pub start_page: u32,
+    pub start_index: u32,
+    pub end_page: u32,
+    pub end_index: u32,
+}
+
+/// A string a call made (a selection's text). Opaque.
+pub struct ReaderString {
+    utf8: Vec<u8>,
+}
+
 // A document is shared across render threads: what the header promises.
 const _: fn() = || {
     fn shared<T: Send + Sync>() {}
@@ -245,6 +292,32 @@ unsafe fn text_arg<'a>(s: *const c_char, what: &str) -> Result<Option<&'a str>, 
     unsafe { CStr::from_ptr(s) }.to_str().map(Some).map_err(|_| bad(&format!("{what} isn't UTF-8")))
 }
 
+/// A password as `len` UTF-8 bytes at `p` (null: none), borrowed for the call: not copied, so
+/// nothing of it is left behind here for the caller's own wiping to miss.
+unsafe fn password_arg<'a>(p: *const u8, len: usize) -> Result<Option<&'a str>, Fail> {
+    if p.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: `len` readable bytes at `p`, the caller's.
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(p, len) }).map(Some).map_err(|_| bad("the password isn't UTF-8"))
+}
+
+/// An opened document as the caller's handle, or why not: a password-protected document says
+/// whether a password was missing or wrong, so an app can ask and try again.
+unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
+    let doc = r.map_err(|e| {
+        // Core's message for a document that wants a password (`HayroBackend::open`): the
+        // desktop asks for one on the same words (`needs_password`).
+        if e.kind == ErrorKind::Encrypted && e.message.contains("password-protected") {
+            let given = password.is_some_and(|p| !p.is_empty());
+            Fail(if given { ReaderStatus::PasswordWrong } else { ReaderStatus::PasswordNeeded }, e.message)
+        } else {
+            Fail::from(e)
+        }
+    })?;
+    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+}
+
 unsafe fn out<T>(o: *mut T, v: T) -> Result<(), Fail> {
     // SAFETY: a caller's out pointer, written once.
     unsafe { o.as_mut() }.map(|o| *o = v).ok_or_else(|| bad("no out pointer"))
@@ -277,43 +350,43 @@ pub extern "C" fn reader_last_error() -> *const c_char {
     LAST_ERROR.with(|l| l.borrow().as_ptr())
 }
 
-/// Open the PDF at `path` (UTF-8), with `password` (null: none). The file is mapped and read as
-/// pages are asked for.
+/// Open the PDF at `path` (UTF-8), with `password_len` bytes of UTF-8 `password` (null: none;
+/// read during the call only, never copied, so the caller wipes its own). Files up to 4 MiB are
+/// read, bigger ones mapped. A protected document fails with READER_STATUS_PASSWORD_NEEDED (no
+/// password, or an empty one) or READER_STATUS_PASSWORD_WRONG: ask, and open again.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_open_path(path: *const c_char, password: *const c_char, document: *mut *mut ReaderDocument) -> ReaderStatus {
+pub unsafe extern "C" fn reader_open_path(path: *const c_char, password: *const u8, password_len: usize, document: *mut *mut ReaderDocument) -> ReaderStatus {
     call(|| {
         let path = unsafe { text_arg(path, "the path") }?.ok_or_else(|| bad("no path"))?;
-        let password = unsafe { text_arg(password, "the password") }?;
-        let doc = Document::open_with_password(path, password)?;
-        unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+        let password = unsafe { password_arg(password, password_len) }?;
+        unsafe { opened(Document::open_with_password(path, password), password, document) }
     })
 }
 
-/// Open a PDF from `len` bytes (copied), with `password` (null: none).
+/// Open a PDF from `len` bytes (copied), with a password as reader_open_path's.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password: *const c_char, document: *mut *mut ReaderDocument) -> ReaderStatus {
+pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password: *const u8, password_len: usize, document: *mut *mut ReaderDocument) -> ReaderStatus {
     call(|| {
         if data.is_null() {
             return Err(bad("no data"));
         }
         // SAFETY: `len` readable bytes at `data`, the caller's.
         let bytes = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
-        let password = unsafe { text_arg(password, "the password") }?;
-        let doc = Document::from_bytes(bytes, password)?;
-        unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+        let password = unsafe { password_arg(password, password_len) }?;
+        unsafe { opened(Document::from_bytes(bytes, password), password, document) }
     })
 }
 
 /// Open the PDF an open file descriptor reads (Android's content:// documents, through
-/// `ParcelFileDescriptor`), with `password` (null: none), as reader_open_path opens a path:
+/// `ParcelFileDescriptor`), with a password as reader_open_path's, as it opens a path:
 /// files up to 4 MiB are read, bigger ones mapped, so a large document isn't copied. The
 /// descriptor is duplicated, so the caller may close its own once this returns; the file is read
 /// from its start (the duplicate shares the descriptor's offset, which may move).
 /// READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const c_char, document: *mut *mut ReaderDocument) -> ReaderStatus {
+pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const u8, password_len: usize, document: *mut *mut ReaderDocument) -> ReaderStatus {
     call(|| {
-        let password = unsafe { text_arg(password, "the password") }?;
+        let password = unsafe { password_arg(password, password_len) }?;
         #[cfg(unix)]
         {
             use std::os::fd::BorrowedFd;
@@ -322,8 +395,7 @@ pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const c_char, docu
             }
             // SAFETY: the caller's open descriptor, borrowed for this call only (duplicated here).
             let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
-            let doc = Document::open_file(std::fs::File::from(own), &format!("file descriptor {fd}"), password)?;
-            unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+            unsafe { opened(Document::open_file(std::fs::File::from(own), &format!("file descriptor {fd}"), password), password, document) }
         }
         #[cfg(not(unix))]
         {
@@ -711,5 +783,131 @@ pub unsafe extern "C" fn reader_links_free(links: *mut ReaderLinks) {
     if !links.is_null() {
         // SAFETY: from reader_links_open, freed once.
         drop(unsafe { Box::from_raw(links) });
+    }
+}
+
+/// Bound what the core keeps between calls to about `bytes`, for every document together:
+/// recorded pages (display lists, replayed for each tile) up to half of it, and each document's
+/// search text up to a quarter (documents opened before included). The desktop keeps 256 MB of
+/// recorded pages; a phone wants far less (64 MB is plenty for a reading view). Cheap, any thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn reader_set_memory_budget(bytes: usize) {
+    get((), || memory::set_budget(bytes))
+}
+
+/// Let go of cached memory (READER_TRIM_*): call it from Android's `onTrimMemory` and on iOS's
+/// memory warning. What goes is made again as pages are drawn, at some cost to the next frames.
+/// Any thread; it doesn't wait for renders running meanwhile (they let go of theirs as they end).
+#[unsafe(no_mangle)]
+pub extern "C" fn reader_trim(level: u32) {
+    get((), || memory::trim(level))
+}
+
+/// An empty selection of `document`'s text (free it with reader_selection_free; it may outlive
+/// the document's handle).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_new(document: *const ReaderDocument, selection: *mut *mut ReaderSelection) -> ReaderStatus {
+    call(|| {
+        let d = unsafe { doc(document) }?;
+        unsafe { out(selection, Box::into_raw(Box::new(ReaderSelection { doc: d.clone(), sel: Mutex::new(None) }))) }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_free(selection: *mut ReaderSelection) {
+    if !selection.is_null() {
+        // SAFETY: from reader_selection_new, freed once.
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(selection) })));
+    }
+}
+
+/// Run `f` on a selection's document and state.
+unsafe fn with_selection(selection: *const ReaderSelection, f: impl FnOnce(&Document, &mut Option<Selection>) -> Result<(), Fail>) -> Result<(), Fail> {
+    // SAFETY: a selection from reader_selection_new, not yet freed.
+    let s = unsafe { selection.as_ref() }.ok_or_else(|| bad("no selection"))?;
+    let mut sel = s.sel.lock().unwrap_or_else(|e| e.into_inner());
+    f(&s.doc, &mut sel)
+}
+
+/// Start the selection at the point `x, y` (page space) of page `page`: with READER_SELECT_CHAR
+/// an empty selection at the caret nearest it, which reader_selection_extend grows (a press and
+/// drag); with WORD or LINE the word or line under it (a long press, a double or triple tap), or
+/// nothing when no text is there.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_start(selection: *mut ReaderSelection, page: u32, x: f32, y: f32, granularity: u32) -> ReaderStatus {
+    let _ = (page, x, y, granularity);
+    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+}
+
+/// Move the selection's moving end (where the gesture is now) to the caret nearest `x, y` of page
+/// `page`, any page, snapped to words or lines as it started. No selection: nothing.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_extend(selection: *mut ReaderSelection, page: u32, x: f32, y: f32) -> ReaderStatus {
+    let _ = (page, x, y);
+    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+}
+
+/// Move one end of the selection (READER_SELECTION_START or END: a handle dragged) to the caret
+/// nearest `x, y` of page `page`, the other end staying; dragged past it, the ends swap.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_move(selection: *mut ReaderSelection, end: u32, page: u32, x: f32, y: f32) -> ReaderStatus {
+    let _ = (end, page, x, y);
+    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+}
+
+/// Select the whole document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_all(selection: *mut ReaderSelection) -> ReaderStatus {
+    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_clear(selection: *mut ReaderSelection) {
+    let _ = call(|| {
+        unsafe {
+            with_selection(selection, |_, s| {
+                *s = None;
+                Ok(())
+            })
+        }
+    });
+}
+
+/// Where the selection runs, in `range`: 1 when it covers any text, else 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_range(selection: *const ReaderSelection, range: *mut ReaderSelectionRange) -> u32 {
+    let _ = (selection, range);
+    0
+}
+
+/// The selection's highlight on pages `first_page` to `first_page + page_count` (those in view),
+/// read as search results: one hit per page with any of it, characters `start..end` there, and a
+/// rectangle per line (free it with reader_search_free).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_rects(selection: *const ReaderSelection, first_page: u32, page_count: u32, rects: *mut *mut ReaderSearch) -> ReaderStatus {
+    let _ = (first_page, page_count, rects);
+    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+}
+
+/// The selected text as copying gives it (lines joined by newlines, a word split by a hyphen at a
+/// line's end joined up, pages joined by a newline), in `text` (free it with reader_string_free).
+/// A whole book's selection reads every page: off the main thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_text(selection: *const ReaderSelection, text: *mut *mut ReaderString) -> ReaderStatus {
+    let _ = text;
+    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+}
+
+/// A string's UTF-8 bytes (not NUL-terminated), valid until it's freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_string_utf8(string: *const ReaderString, len: *mut usize) -> *const u8 {
+    get(std::ptr::null(), || unsafe { string.as_ref() }.map_or(std::ptr::null(), |s| unsafe { slice_out(&s.utf8, len) }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_string_free(string: *mut ReaderString) {
+    if !string.is_null() {
+        // SAFETY: from a call that made it, freed once.
+        drop(unsafe { Box::from_raw(string) });
     }
 }

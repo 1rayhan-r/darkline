@@ -8,6 +8,8 @@
 //!   the same premultiplied RGBA), and a result's records come back as direct `ByteBuffer`s over
 //!   the result's own memory, valid until it's freed: read them in native byte order, with the
 //!   header's record layouts;
+//! - passwords cross as `ByteArray`s of UTF-8, copied here only into memory wiped when the call
+//!   ends; the app wipes its own array (`fill(0)`) once the call returns;
 //! - strings cross as UTF-16 (`GetStringChars`, `NewString`): Java's "modified UTF-8" isn't UTF-8
 //!   for characters past the Basic Multilingual Plane.
 //!
@@ -20,9 +22,10 @@
 //!     external fun abiVersion(): Int
 //!     external fun lastStatus(): Int
 //!     external fun lastError(): String
-//!     external fun openPath(path: String, password: String?): Long
-//!     external fun openBytes(data: ByteBuffer, password: String?): Long   // direct
-//!     external fun openFd(fd: Int, password: String?): Long   // ParcelFileDescriptor.fd
+//!     // 0 with lastStatus() PASSWORD_NEEDED (10) or PASSWORD_WRONG (11): ask, and open again
+//!     external fun openPath(path: String, password: ByteArray?): Long
+//!     external fun openBytes(data: ByteBuffer, password: ByteArray?): Long   // direct
+//!     external fun openFd(fd: Int, password: ByteArray?): Long   // ParcelFileDescriptor.fd
 //!     external fun close(doc: Long)
 //!     external fun pageCount(doc: Long): Int
 //!     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int  // [width, height]
@@ -54,6 +57,21 @@
 //!     external fun linksItems(links: Long): ByteBuffer        // ReaderLink
 //!     external fun linksStrings(links: Long): ByteBuffer
 //!     external fun linksFree(links: Long)
+//!     external fun setMemoryBudget(bytes: Long)
+//!     external fun trim(level: Int)   // READER_TRIM_MODERATE 1, READER_TRIM_ALL 2
+//!     external fun selectionNew(doc: Long): Long
+//!     external fun selectionFree(selection: Long)
+//!     // granularity: READER_SELECT_CHAR 0, WORD 1, LINE 2; x, y in page space
+//!     external fun selectionStart(selection: Long, page: Int, x: Float, y: Float, granularity: Int): Int
+//!     external fun selectionExtend(selection: Long, page: Int, x: Float, y: Float): Int
+//!     external fun selectionMove(selection: Long, end: Int, page: Int, x: Float, y: Float): Int  // end: START 0, END 1
+//!     external fun selectionAll(selection: Long): Int
+//!     external fun selectionClear(selection: Long)
+//!     // 1 when it covers text; range: [startPage, startIndex, endPage, endIndex]
+//!     external fun selectionRange(selection: Long, range: IntArray): Int
+//!     // a search handle (searchHits, searchRects, searchFree): one hit per page
+//!     external fun selectionRects(selection: Long, firstPage: Int, pageCount: Int): Long
+//!     external fun selectionText(selection: Long): String?   // null on failure (lastStatus)
 //! }
 //! ```
 //!
@@ -61,10 +79,11 @@
 //! nanoseconds are nothing next to its work.
 
 use crate::*;
-use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jobject, jstring};
+use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jbyteArray, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jobject, jstring};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
+use zeroize::Zeroizing;
 
 const CLASS: &CStr = c"reader/ffi/Native";
 
@@ -104,6 +123,26 @@ unsafe fn string(env: *mut JNIEnv, s: jstring) -> Option<String> {
 /// A NUL-terminated copy for the C calls (a string holding NUL is cut there).
 fn c_string(s: &str) -> CString {
     CString::new(s.split('\0').next().unwrap_or("")).unwrap_or_default()
+}
+
+/// A password's bytes (null: none), in memory wiped when they're dropped.
+unsafe fn password(env: *mut JNIEnv, a: jbyteArray) -> Option<Zeroizing<Vec<u8>>> {
+    if a.is_null() {
+        return None;
+    }
+    // SAFETY: `env` is this thread's, `a` a live local reference; the region is copied straight
+    // into the wiped buffer.
+    unsafe {
+        let n = (**env).GetArrayLength.unwrap()(env, a).max(0) as usize;
+        let mut v = Zeroizing::new(vec![0u8; n]);
+        (**env).GetByteArrayRegion.unwrap()(env, a, 0, n as jint, v.as_mut_ptr().cast());
+        Some(v)
+    }
+}
+
+/// A password for the C calls: its pointer and length (null: none).
+fn pw(p: &Option<Zeroizing<Vec<u8>>>) -> (*const u8, usize) {
+    p.as_ref().map_or((ptr::null(), 0), |v| (v.as_ptr(), v.len()))
 }
 
 unsafe fn new_string(env: *mut JNIEnv, s: &str) -> jstring {
@@ -151,31 +190,34 @@ extern "system" fn last_error(env: *mut JNIEnv, _: jclass) -> jstring {
     guard(ptr::null_mut(), || unsafe { new_string(env, &CStr::from_ptr(reader_last_error()).to_string_lossy()) })
 }
 
-extern "system" fn open_path(env: *mut JNIEnv, _: jclass, path: jstring, password: jstring) -> jlong {
+extern "system" fn open_path(env: *mut JNIEnv, _: jclass, path: jstring, pass: jbyteArray) -> jlong {
     guard(0, || unsafe {
         let Some(p) = string(env, path) else { return handle(ReaderStatus::InvalidArgument, ptr::null_mut::<u8>()) };
-        let pw = string(env, password).map(|s| c_string(&s));
+        let pass = password(env, pass);
+        let (pp, pn) = pw(&pass);
         let mut d = ptr::null_mut();
-        let s = reader_open_path(c_string(&p).as_ptr(), pw.as_ref().map_or(ptr::null(), |c| c.as_ptr()), &mut d);
+        let s = reader_open_path(c_string(&p).as_ptr(), pp, pn, &mut d);
         handle(s, d)
     })
 }
 
-extern "system" fn open_bytes(env: *mut JNIEnv, _: jclass, data: jobject, password: jstring) -> jlong {
+extern "system" fn open_bytes(env: *mut JNIEnv, _: jclass, data: jobject, pass: jbyteArray) -> jlong {
     guard(0, || unsafe {
         let Some((p, n)) = direct(env, data) else { return handle(ReaderStatus::InvalidArgument, ptr::null_mut::<u8>()) };
-        let pw = string(env, password).map(|s| c_string(&s));
+        let pass = password(env, pass);
+        let (pp, pn) = pw(&pass);
         let mut d = ptr::null_mut();
-        let s = reader_open_bytes(p, n, pw.as_ref().map_or(ptr::null(), |c| c.as_ptr()), &mut d);
+        let s = reader_open_bytes(p, n, pp, pn, &mut d);
         handle(s, d)
     })
 }
 
-extern "system" fn open_fd(env: *mut JNIEnv, _: jclass, fd: jint, password: jstring) -> jlong {
+extern "system" fn open_fd(env: *mut JNIEnv, _: jclass, fd: jint, pass: jbyteArray) -> jlong {
     guard(0, || unsafe {
-        let pw = string(env, password).map(|s| c_string(&s));
+        let pass = password(env, pass);
+        let (pp, pn) = pw(&pass);
         let mut d = ptr::null_mut();
-        let s = reader_open_fd(fd, pw.as_ref().map_or(ptr::null(), |c| c.as_ptr()), &mut d);
+        let s = reader_open_fd(fd, pp, pn, &mut d);
         handle(s, d)
     })
 }
@@ -329,6 +371,81 @@ extern "system" fn links_free(_: *mut JNIEnv, _: jclass, l: jlong) {
     unsafe { reader_links_free(l as *mut ReaderLinks) }
 }
 
+extern "system" fn set_memory_budget(_: *mut JNIEnv, _: jclass, bytes: jlong) {
+    reader_set_memory_budget(bytes.max(0) as usize)
+}
+
+extern "system" fn trim(_: *mut JNIEnv, _: jclass, level: jint) {
+    reader_trim(level.max(0) as u32)
+}
+
+extern "system" fn selection_new(_: *mut JNIEnv, _: jclass, doc: jlong) -> jlong {
+    guard(0, || unsafe {
+        let mut sel = ptr::null_mut();
+        let s = reader_selection_new(doc as *const ReaderDocument, &mut sel);
+        handle(s, sel)
+    })
+}
+
+extern "system" fn selection_free(_: *mut JNIEnv, _: jclass, sel: jlong) {
+    unsafe { reader_selection_free(sel as *mut ReaderSelection) }
+}
+
+extern "system" fn selection_start(_: *mut JNIEnv, _: jclass, sel: jlong, page: jint, x: jfloat, y: jfloat, granularity: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_selection_start(sel as *mut ReaderSelection, page as u32, x, y, granularity as u32)) })
+}
+
+extern "system" fn selection_extend(_: *mut JNIEnv, _: jclass, sel: jlong, page: jint, x: jfloat, y: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_selection_extend(sel as *mut ReaderSelection, page as u32, x, y)) })
+}
+
+extern "system" fn selection_move(_: *mut JNIEnv, _: jclass, sel: jlong, end: jint, page: jint, x: jfloat, y: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_selection_move(sel as *mut ReaderSelection, end as u32, page as u32, x, y)) })
+}
+
+extern "system" fn selection_all(_: *mut JNIEnv, _: jclass, sel: jlong) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_selection_all(sel as *mut ReaderSelection)) })
+}
+
+extern "system" fn selection_clear(_: *mut JNIEnv, _: jclass, sel: jlong) {
+    unsafe { reader_selection_clear(sel as *mut ReaderSelection) }
+}
+
+extern "system" fn selection_range(env: *mut JNIEnv, _: jclass, sel: jlong, range: jintArray) -> jint {
+    guard(0, || unsafe {
+        let mut r = ReaderSelectionRange::default();
+        let some = reader_selection_range(sel as *const ReaderSelection, &mut r);
+        if !range.is_null() {
+            let v: [jint; 4] = [r.start_page, r.start_index, r.end_page, r.end_index].map(|x| x.min(i32::MAX as u32) as jint);
+            (**env).SetIntArrayRegion.unwrap()(env, range, 0, 4, v.as_ptr());
+        }
+        some as jint
+    })
+}
+
+extern "system" fn selection_rects(_: *mut JNIEnv, _: jclass, sel: jlong, first: jint, count: jint) -> jlong {
+    guard(0, || unsafe {
+        let mut r = ptr::null_mut();
+        let s = reader_selection_rects(sel as *const ReaderSelection, first.max(0) as u32, count.max(0) as u32, &mut r);
+        handle(s, r)
+    })
+}
+
+extern "system" fn selection_text(env: *mut JNIEnv, _: jclass, sel: jlong) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let mut t = ptr::null_mut();
+        let s = reader_selection_text(sel as *const ReaderSelection, &mut t);
+        if handle(s, t) == 0 {
+            return ptr::null_mut();
+        }
+        let mut n = 0;
+        let p = reader_string_utf8(t, &mut n);
+        let out = new_string(env, &String::from_utf8_lossy(std::slice::from_raw_parts(p, n)));
+        reader_string_free(t);
+        out
+    })
+}
+
 fn method(name: &'static CStr, sig: &'static CStr, f: *mut c_void) -> JNINativeMethod {
     JNINativeMethod { name: name.as_ptr().cast_mut(), signature: sig.as_ptr().cast_mut(), fnPtr: f }
 }
@@ -348,9 +465,9 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"abiVersion", c"()I", abi_version as *mut c_void),
             method(c"lastStatus", c"()I", last_status as *mut c_void),
             method(c"lastError", c"()Ljava/lang/String;", last_error as *mut c_void),
-            method(c"openPath", c"(Ljava/lang/String;Ljava/lang/String;)J", open_path as *mut c_void),
-            method(c"openBytes", c"(Ljava/nio/ByteBuffer;Ljava/lang/String;)J", open_bytes as *mut c_void),
-            method(c"openFd", c"(ILjava/lang/String;)J", open_fd as *mut c_void),
+            method(c"openPath", c"(Ljava/lang/String;[B)J", open_path as *mut c_void),
+            method(c"openBytes", c"(Ljava/nio/ByteBuffer;[B)J", open_bytes as *mut c_void),
+            method(c"openFd", c"(I[B)J", open_fd as *mut c_void),
             method(c"close", c"(J)V", close as *mut c_void),
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
             method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),
@@ -378,6 +495,18 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"linksItems", c"(J)Ljava/nio/ByteBuffer;", links_items as *mut c_void),
             method(c"linksStrings", c"(J)Ljava/nio/ByteBuffer;", links_strings as *mut c_void),
             method(c"linksFree", c"(J)V", links_free as *mut c_void),
+            method(c"setMemoryBudget", c"(J)V", set_memory_budget as *mut c_void),
+            method(c"trim", c"(I)V", trim as *mut c_void),
+            method(c"selectionNew", c"(J)J", selection_new as *mut c_void),
+            method(c"selectionFree", c"(J)V", selection_free as *mut c_void),
+            method(c"selectionStart", c"(JIFFI)I", selection_start as *mut c_void),
+            method(c"selectionExtend", c"(JIFF)I", selection_extend as *mut c_void),
+            method(c"selectionMove", c"(JIIFF)I", selection_move as *mut c_void),
+            method(c"selectionAll", c"(J)I", selection_all as *mut c_void),
+            method(c"selectionClear", c"(J)V", selection_clear as *mut c_void),
+            method(c"selectionRange", c"(J[I)I", selection_range as *mut c_void),
+            method(c"selectionRects", c"(JII)J", selection_rects as *mut c_void),
+            method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
         ];
         if (**env).RegisterNatives.unwrap()(env, class, methods.as_ptr(), methods.len() as jint) != JNI_OK {
             return JNI_ERR;
