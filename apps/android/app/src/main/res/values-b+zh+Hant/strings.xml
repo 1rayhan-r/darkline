@@ -46,6 +46,9 @@
     <string name="version">版本</string>
     <string name="licences">開放原始碼授權</string>
     <string name="recent_meta">第 %1$d 頁，共 %2$d 頁</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$d 頁</item>
+    </plurals>
     <string name="just_now">剛剛</string>
     <string name="remove_recent">從最近使用中移除</string>
     <string name="removed_recent">已從最近使用中移除</string>
@@ -156,4 +159,52 @@
     <string name="choose_image">選擇圖片…</string>
     <string name="save_signature">儲存簽名</string>
     <string name="not_a_picture">無法讀取該圖片。請換一張試試。</string>
+    <string name="scan_document">掃描文件</string>
+    <string name="scan_pages">掃描頁面</string>
+    <string name="scan_new_pdf">「掃描」資料夾中的新 PDF</string>
+    <string name="scan_after_page">第 %1$d 頁之後 · %2$s</string>
+    <string name="close">關閉</string>
+    <string name="torch">手電筒</string>
+    <string name="capture_page">拍攝頁面</string>
+    <string name="auto">自動</string>
+    <string name="auto_capture">自動拍攝</string>
+    <string name="line_up_page">請對準頁面</string>
+    <string name="hold_steady">請保持穩定</string>
+    <string name="page_found">已偵測到頁面</string>
+    <string name="move_closer">請靠近一點</string>
+    <string name="too_dark">太暗了，請點按手電筒</string>
+    <plurals name="pages_captured">
+        <item quantity="other">已拍攝 %1$d 頁</item>
+    </plurals>
+    <string name="keep_scanning">繼續掃描</string>
+    <string name="crop">裁切</string>
+    <string name="rotate">旋轉</string>
+    <string name="retake">重拍</string>
+    <string name="text_mode">文字</string>
+    <string name="colour_mode">彩色</string>
+    <plurals name="add_pages">
+        <item quantity="other">將 %1$d 頁加入「%2$s」</item>
+    </plurals>
+    <string name="save_as_pdf">儲存為 PDF</string>
+    <plurals name="scan_summary">
+        <item quantity="other">%1$d 頁 · %2$s · 可搜尋</item>
+    </plurals>
+    <string name="scanned_page">第 %1$d 頁，已掃描，%2$s</string>
+    <string name="reset">重設</string>
+    <string name="looks_right">沒問題</string>
+    <plurals name="pages_added">
+        <item quantity="other">已加入 %1$d 頁</item>
+    </plurals>
+    <string name="unfinished_scan">未完成的掃描</string>
+    <plurals name="scan_for">
+        <item quantity="other">%1$d 頁，要加入「%2$s」</item>
+    </plurals>
+    <string name="resume_scan">繼續掃描</string>
+    <string name="camera_off">相機存取權已關閉。請在「設定」中開啟。</string>
+    <string name="open_settings">開啟設定</string>
+    <string name="camera_failed">無法使用相機，請再試一次。</string>
+    <plurals name="scan_not_saved">
+        <item quantity="other">無法儲存。已保留 %1$d 頁。</item>
+    </plurals>
+    <string name="getting_ocr">正在下載文字辨識 · %1$s%%</string>
 </resources>

@@ -46,6 +46,9 @@
     <string name="version">버전</string>
     <string name="licences">오픈소스 라이선스</string>
     <string name="recent_meta">%2$d페이지 중 %1$d페이지</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$d페이지</item>
+    </plurals>
     <string name="just_now">방금</string>
     <string name="remove_recent">최근 항목에서 제거</string>
     <string name="removed_recent">최근 항목에서 제거됨</string>
@@ -156,4 +159,52 @@
     <string name="choose_image">이미지 선택…</string>
     <string name="save_signature">서명 저장</string>
     <string name="not_a_picture">이 이미지를 읽을 수 없습니다. 다른 이미지를 선택하십시오.</string>
+    <string name="scan_document">문서 스캔</string>
+    <string name="scan_pages">페이지 스캔</string>
+    <string name="scan_new_pdf">스캔 폴더에 새 PDF</string>
+    <string name="scan_after_page">%1$d페이지 뒤 · %2$s</string>
+    <string name="close">닫기</string>
+    <string name="torch">손전등</string>
+    <string name="capture_page">페이지 촬영</string>
+    <string name="auto">자동</string>
+    <string name="auto_capture">자동 촬영</string>
+    <string name="line_up_page">페이지를 화면에 맞추세요</string>
+    <string name="hold_steady">움직이지 마세요</string>
+    <string name="page_found">페이지 인식됨</string>
+    <string name="move_closer">더 가까이 대세요</string>
+    <string name="too_dark">너무 어둡습니다 — 손전등을 탭하세요</string>
+    <plurals name="pages_captured">
+        <item quantity="other">%1$d페이지 촬영됨</item>
+    </plurals>
+    <string name="keep_scanning">계속 스캔</string>
+    <string name="crop">자르기</string>
+    <string name="rotate">회전</string>
+    <string name="retake">다시 촬영</string>
+    <string name="text_mode">텍스트</string>
+    <string name="colour_mode">컬러</string>
+    <plurals name="add_pages">
+        <item quantity="other">%2$s에 %1$d페이지 추가</item>
+    </plurals>
+    <string name="save_as_pdf">PDF로 저장</string>
+    <plurals name="scan_summary">
+        <item quantity="other">%1$d페이지 · %2$s · 검색 가능</item>
+    </plurals>
+    <string name="scanned_page">페이지 %1$d, 스캔됨, %2$s</string>
+    <string name="reset">초기화</string>
+    <string name="looks_right">이대로 사용</string>
+    <plurals name="pages_added">
+        <item quantity="other">%1$d페이지 추가됨</item>
+    </plurals>
+    <string name="unfinished_scan">완료되지 않은 스캔</string>
+    <plurals name="scan_for">
+        <item quantity="other">%2$s에 추가할 %1$d페이지</item>
+    </plurals>
+    <string name="resume_scan">스캔 계속하기</string>
+    <string name="camera_off">카메라 접근이 꺼져 있습니다. 설정에서 켜세요.</string>
+    <string name="open_settings">설정 열기</string>
+    <string name="camera_failed">카메라를 사용할 수 없습니다. 다시 시도하세요.</string>
+    <plurals name="scan_not_saved">
+        <item quantity="other">저장할 수 없습니다. %1$d페이지는 그대로 보관됩니다.</item>
+    </plurals>
+    <string name="getting_ocr">텍스트 인식 다운로드 중 · %1$s%%</string>
 </resources>

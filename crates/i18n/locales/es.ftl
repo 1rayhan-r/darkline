@@ -903,3 +903,63 @@ mobile-form-certified-locked = Este documento está certificado contra cualquier
 mobile-previous-field = Campo anterior
 mobile-next-field = Campo siguiente
 mobile-choice-other = Otro
+mobile-scan-document = Escanear un documento
+mobile-scan-pages = Escanear páginas
+mobile-scan-new-pdf = PDF nuevo en Escaneos
+mobile-scan-after-page = Tras la página { $page } · { $name }
+mobile-close = Cerrar
+mobile-torch = Linterna
+mobile-capture-page = Capturar página
+mobile-auto = Auto
+mobile-auto-capture = Captura automática
+mobile-line-up-page = Encuadra la página
+mobile-hold-steady = Mantenlo quieto
+mobile-page-found = Página detectada
+mobile-move-closer = Acércate
+mobile-too-dark = Demasiado oscuro — toca la linterna
+mobile-pages-captured = { $count ->
+    [one] { $count } página capturada
+    [many] { $count } páginas capturadas
+   *[other] { $count } páginas capturadas
+}
+mobile-keep-scanning = Seguir escaneando
+mobile-crop = Recortar
+mobile-rotate = Girar
+mobile-retake = Repetir
+mobile-text-mode = Texto
+mobile-colour-mode = Color
+mobile-add-pages = { $count ->
+    [one] Añadir { $count } página a { $name }
+    [many] Añadir { $count } páginas a { $name }
+   *[other] Añadir { $count } páginas a { $name }
+}
+mobile-save-as-pdf = Guardar como PDF
+mobile-scan-summary = { $count ->
+    [one] { $count } página · { $size } · con búsqueda
+    [many] { $count } páginas · { $size } · con búsqueda
+   *[other] { $count } páginas · { $size } · con búsqueda
+}
+mobile-scanned-page = Página { $page }, escaneada, { $size }
+mobile-reset = Restablecer
+mobile-looks-right = Está bien
+mobile-pages-added = { $count ->
+    [one] { $count } página añadida
+    [many] { $count } páginas añadidas
+   *[other] { $count } páginas añadidas
+}
+mobile-unfinished-scan = Escaneo sin terminar
+mobile-scan-for = { $count ->
+    [one] { $count } página para { $name }
+    [many] { $count } páginas para { $name }
+   *[other] { $count } páginas para { $name }
+}
+mobile-resume-scan = Reanudar escaneo
+mobile-camera-off = El acceso a la cámara está desactivado. Actívalo en Ajustes.
+mobile-open-settings = Abrir ajustes
+mobile-camera-failed = No se pudo usar la cámara. Inténtalo de nuevo.
+mobile-scan-not-saved = { $count ->
+    [one] No se pudo guardar. Se conserva tu página.
+    [many] No se pudo guardar. Se conservan tus { $count } páginas.
+   *[other] No se pudo guardar. Se conservan tus { $count } páginas.
+}
+mobile-getting-ocr = Descargando el reconocimiento de texto · { $percent } %

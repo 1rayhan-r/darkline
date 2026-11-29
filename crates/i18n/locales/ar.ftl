@@ -1007,3 +1007,83 @@ mobile-image-note = تُزال الورقة؛ ويوضع الحبر فقط.
 mobile-choose-image = اختيار صورة…
 mobile-save-signature = حفظ التوقيع
 mobile-not-a-picture = تعذّرت قراءة هذه الصورة. جرّب صورة أخرى.
+mobile-scan-document = مسح مستند ضوئيًا
+mobile-scan-pages = مسح صفحات ضوئيًا
+mobile-scan-new-pdf = ملف PDF جديد في «الممسوحات»
+mobile-scan-after-page = بعد الصفحة { $page } · { $name }
+mobile-close = إغلاق
+mobile-torch = الكشاف
+mobile-capture-page = التقاط الصفحة
+mobile-auto = تلقائي
+mobile-auto-capture = التقاط تلقائي
+mobile-line-up-page = ضع الصفحة داخل الإطار
+mobile-hold-steady = ثبّت الهاتف
+mobile-page-found = تم العثور على الصفحة
+mobile-move-closer = اقترب أكثر
+mobile-too-dark = الإضاءة خافتة جدًا — اضغط على الكشاف
+mobile-pages-captured = { $count ->
+    [zero] لم تُلتقط أي صفحة
+    [one] تم التقاط صفحة واحدة
+    [two] تم التقاط صفحتين
+    [few] تم التقاط { $count } صفحات
+    [many] تم التقاط { $count } صفحة
+   *[other] تم التقاط { $count } صفحة
+}
+mobile-keep-scanning = متابعة المسح
+mobile-crop = اقتصاص
+mobile-rotate = تدوير
+mobile-retake = إعادة الالتقاط
+mobile-text-mode = نص
+mobile-colour-mode = ملوّن
+mobile-add-pages = { $count ->
+    [zero] إضافة { $count } صفحة إلى { $name }
+    [one] إضافة صفحة واحدة إلى { $name }
+    [two] إضافة صفحتين إلى { $name }
+    [few] إضافة { $count } صفحات إلى { $name }
+    [many] إضافة { $count } صفحة إلى { $name }
+   *[other] إضافة { $count } صفحة إلى { $name }
+}
+mobile-save-as-pdf = حفظ بتنسيق PDF
+mobile-scan-summary = { $count ->
+    [zero] لا صفحات · { $size } · قابلة للبحث
+    [one] صفحة واحدة · { $size } · قابلة للبحث
+    [two] صفحتان · { $size } · قابلتان للبحث
+    [few] { $count } صفحات · { $size } · قابلة للبحث
+    [many] { $count } صفحة · { $size } · قابلة للبحث
+   *[other] { $count } صفحة · { $size } · قابلة للبحث
+}
+mobile-scanned-page = الصفحة { $page }، ممسوحة ضوئيًا، { $size }
+mobile-reset = إعادة تعيين
+mobile-looks-right = يبدو جيدًا
+mobile-pages-added = { $count ->
+    [zero] لم تُضف أي صفحة
+    [one] تمت إضافة صفحة واحدة
+    [two] تمت إضافة صفحتين
+    [few] تمت إضافة { $count } صفحات
+    [many] تمت إضافة { $count } صفحة
+   *[other] تمت إضافة { $count } صفحة
+}
+mobile-unfinished-scan = مسح غير مكتمل
+mobile-scan-for = { $count ->
+    [zero] لا صفحات لـ { $name }
+    [one] صفحة واحدة لـ { $name }
+    [two] صفحتان لـ { $name }
+    [few] { $count } صفحات لـ { $name }
+    [many] { $count } صفحة لـ { $name }
+   *[other] { $count } صفحة لـ { $name }
+}
+mobile-resume-scan = استئناف المسح
+mobile-camera-off = الوصول إلى الكاميرا متوقف. فعّله من الإعدادات.
+mobile-open-settings = فتح الإعدادات
+mobile-camera-failed = تعذّر استخدام الكاميرا. حاول مرة أخرى.
+mobile-scan-not-saved = { $count ->
+    [zero] تعذّر الحفظ.
+    [one] تعذّر الحفظ. تم الاحتفاظ بصفحتك.
+    [two] تعذّر الحفظ. تم الاحتفاظ بصفحتيك.
+    [few] تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ { $count }.
+    [many] تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ { $count }.
+   *[other] تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ { $count }.
+}
+
+Note: the last comment (text recognition models download, `$percent`) had no English message after it, so it isn't translated. Send that message and I'll add it.
+mobile-getting-ocr = جارٍ تنزيل التعرّف على النص · { $percent }٪

@@ -903,3 +903,63 @@ mobile-form-certified-locked = Este documento é certificado contra qualquer alt
 mobile-previous-field = Campo anterior
 mobile-next-field = Próximo campo
 mobile-choice-other = Outro
+mobile-scan-document = Digitalizar um documento
+mobile-scan-pages = Digitalizar páginas
+mobile-scan-new-pdf = Novo PDF em Digitalizações
+mobile-scan-after-page = Após a página { $page } · { $name }
+mobile-close = Fechar
+mobile-torch = Lanterna
+mobile-capture-page = Capturar página
+mobile-auto = Auto
+mobile-auto-capture = Captura automática
+mobile-line-up-page = Enquadre a página
+mobile-hold-steady = Mantenha firme
+mobile-page-found = Página encontrada
+mobile-move-closer = Aproxime-se
+mobile-too-dark = Muito escuro — toque na lanterna
+mobile-pages-captured = { $count ->
+    [one] { $count } página capturada
+    [many] { $count } páginas capturadas
+   *[other] { $count } páginas capturadas
+}
+mobile-keep-scanning = Continuar digitalizando
+mobile-crop = Recortar
+mobile-rotate = Girar
+mobile-retake = Recapturar
+mobile-text-mode = Texto
+mobile-colour-mode = Cor
+mobile-add-pages = { $count ->
+    [one] Adicionar { $count } página a { $name }
+    [many] Adicionar { $count } páginas a { $name }
+   *[other] Adicionar { $count } páginas a { $name }
+}
+mobile-save-as-pdf = Salvar como PDF
+mobile-scan-summary = { $count ->
+    [one] { $count } página · { $size } · pesquisável
+    [many] { $count } páginas · { $size } · pesquisáveis
+   *[other] { $count } páginas · { $size } · pesquisáveis
+}
+mobile-scanned-page = Página { $page }, digitalizada, { $size }
+mobile-reset = Redefinir
+mobile-looks-right = Ficou bom
+mobile-pages-added = { $count ->
+    [one] { $count } página adicionada
+    [many] { $count } páginas adicionadas
+   *[other] { $count } páginas adicionadas
+}
+mobile-unfinished-scan = Digitalização inacabada
+mobile-scan-for = { $count ->
+    [one] { $count } página para { $name }
+    [many] { $count } páginas para { $name }
+   *[other] { $count } páginas para { $name }
+}
+mobile-resume-scan = Retomar digitalização
+mobile-camera-off = O acesso à câmera está desativado. Ative-o nas Configurações.
+mobile-open-settings = Abrir configurações
+mobile-camera-failed = Não foi possível usar a câmera. Tente novamente.
+mobile-scan-not-saved = { $count ->
+    [one] Não foi possível salvar. { $count } página mantida.
+    [many] Não foi possível salvar. Suas { $count } páginas foram mantidas.
+   *[other] Não foi possível salvar. Suas { $count } páginas foram mantidas.
+}
+mobile-getting-ocr = Baixando o reconhecimento de texto · { $percent }%

@@ -891,3 +891,57 @@ mobile-form-certified-locked = Dieses Dokument ist gegen jede Änderung zertifiz
 mobile-previous-field = Vorheriges Feld
 mobile-next-field = Nächstes Feld
 mobile-choice-other = Andere
+mobile-scan-document = Dokument scannen
+mobile-scan-pages = Seiten scannen
+mobile-scan-new-pdf = Neues PDF in Scans
+mobile-scan-after-page = Nach Seite { $page } · { $name }
+mobile-close = Schließen
+mobile-torch = Taschenlampe
+mobile-capture-page = Seite aufnehmen
+mobile-auto = Auto
+mobile-auto-capture = Automatische Aufnahme
+mobile-line-up-page = Seite ausrichten
+mobile-hold-steady = Ruhig halten
+mobile-page-found = Seite erkannt
+mobile-move-closer = Näher herangehen
+mobile-too-dark = Zu dunkel – Taschenlampe antippen
+mobile-pages-captured = { $count ->
+    [one] { $count } Seite aufgenommen
+   *[other] { $count } Seiten aufgenommen
+}
+mobile-keep-scanning = Weiter scannen
+mobile-crop = Zuschneiden
+mobile-rotate = Drehen
+mobile-retake = Neu aufnehmen
+mobile-text-mode = Text
+mobile-colour-mode = Farbe
+mobile-add-pages = { $count ->
+    [one] { $count } Seite zu { $name } hinzufügen
+   *[other] { $count } Seiten zu { $name } hinzufügen
+}
+mobile-save-as-pdf = Als PDF sichern
+mobile-scan-summary = { $count ->
+    [one] { $count } Seite · { $size } · durchsuchbar
+   *[other] { $count } Seiten · { $size } · durchsuchbar
+}
+mobile-scanned-page = Seite { $page }, gescannt, { $size }
+mobile-reset = Zurücksetzen
+mobile-looks-right = Passt so
+mobile-pages-added = { $count ->
+    [one] { $count } Seite hinzugefügt
+   *[other] { $count } Seiten hinzugefügt
+}
+mobile-unfinished-scan = Unfertiger Scan
+mobile-scan-for = { $count ->
+    [one] { $count } Seite für { $name }
+   *[other] { $count } Seiten für { $name }
+}
+mobile-resume-scan = Scan fortsetzen
+mobile-camera-off = Kamerazugriff ist deaktiviert. In den Einstellungen aktivieren.
+mobile-open-settings = Einstellungen öffnen
+mobile-camera-failed = Kamera konnte nicht verwendet werden. Erneut versuchen.
+mobile-scan-not-saved = { $count ->
+    [one] Speichern fehlgeschlagen. Die Seite bleibt erhalten.
+   *[other] Speichern fehlgeschlagen. Die { $count } Seiten bleiben erhalten.
+}
+mobile-getting-ocr = Texterkennung wird geladen · { $percent } %

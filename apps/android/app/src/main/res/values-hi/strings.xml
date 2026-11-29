@@ -47,6 +47,10 @@
     <string name="version">वर्शन</string>
     <string name="licences">ओपन-सोर्स लाइसेंस</string>
     <string name="recent_meta">%2$d में से पृष्ठ %1$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d पृष्ठ</item>
+        <item quantity="other">%1$d पृष्ठ</item>
+    </plurals>
     <string name="just_now">अभी-अभी</string>
     <string name="remove_recent">हाल ही के से हटाएँ</string>
     <string name="removed_recent">हाल ही के से हटाया गया</string>
@@ -157,4 +161,58 @@
     <string name="choose_image">छवि चुनें…</string>
     <string name="save_signature">हस्ताक्षर सहेजें</string>
     <string name="not_a_picture">वह चित्र पढ़ा नहीं जा सकता। कोई दूसरा आज़माएँ।</string>
+    <string name="scan_document">दस्तावेज़ स्कैन करें</string>
+    <string name="scan_pages">पृष्ठ स्कैन करें</string>
+    <string name="scan_new_pdf">स्कैन में नया PDF</string>
+    <string name="scan_after_page">पृष्ठ %1$d के बाद · %2$s</string>
+    <string name="close">बंद करें</string>
+    <string name="torch">टॉर्च</string>
+    <string name="capture_page">पृष्ठ कैप्चर करें</string>
+    <string name="auto">ऑटो</string>
+    <string name="auto_capture">ऑटो कैप्चर</string>
+    <string name="line_up_page">पृष्ठ को फ़्रेम में लाएँ</string>
+    <string name="hold_steady">स्थिर रखें</string>
+    <string name="page_found">पृष्ठ मिल गया</string>
+    <string name="move_closer">और पास लाएँ</string>
+    <string name="too_dark">बहुत अँधेरा है — टॉर्च टैप करें</string>
+    <plurals name="pages_captured">
+        <item quantity="one">%1$d पृष्ठ कैप्चर किया गया</item>
+        <item quantity="other">%1$d पृष्ठ कैप्चर किए गए</item>
+    </plurals>
+    <string name="keep_scanning">स्कैन जारी रखें</string>
+    <string name="crop">क्रॉप करें</string>
+    <string name="rotate">घुमाएँ</string>
+    <string name="retake">फिर से लें</string>
+    <string name="text_mode">टेक्स्ट</string>
+    <string name="colour_mode">रंगीन</string>
+    <plurals name="add_pages">
+        <item quantity="one">%2$s में %1$d पृष्ठ जोड़ें</item>
+        <item quantity="other">%2$s में %1$d पृष्ठ जोड़ें</item>
+    </plurals>
+    <string name="save_as_pdf">PDF के रूप में सहेजें</string>
+    <plurals name="scan_summary">
+        <item quantity="one">%1$d पृष्ठ · %2$s · खोजने योग्य</item>
+        <item quantity="other">%1$d पृष्ठ · %2$s · खोजने योग्य</item>
+    </plurals>
+    <string name="scanned_page">पृष्ठ %1$d, स्कैन किया गया, %2$s</string>
+    <string name="reset">रीसेट करें</string>
+    <string name="looks_right">ठीक है</string>
+    <plurals name="pages_added">
+        <item quantity="one">%1$d पृष्ठ जोड़ा गया</item>
+        <item quantity="other">%1$d पृष्ठ जोड़े गए</item>
+    </plurals>
+    <string name="unfinished_scan">अधूरा स्कैन</string>
+    <plurals name="scan_for">
+        <item quantity="one">%2$s के लिए %1$d पृष्ठ</item>
+        <item quantity="other">%2$s के लिए %1$d पृष्ठ</item>
+    </plurals>
+    <string name="resume_scan">स्कैन फिर से शुरू करें</string>
+    <string name="camera_off">कैमरा ऐक्सेस बंद है। इसे सेटिंग में चालू करें।</string>
+    <string name="open_settings">सेटिंग खोलें</string>
+    <string name="camera_failed">कैमरा का उपयोग नहीं किया जा सका। फिर से कोशिश करें।</string>
+    <plurals name="scan_not_saved">
+        <item quantity="one">सहेजा नहीं जा सका। आपका %1$d पृष्ठ रखा गया है।</item>
+        <item quantity="other">सहेजा नहीं जा सका। आपके %1$d पृष्ठ रखे गए हैं।</item>
+    </plurals>
+    <string name="getting_ocr">टेक्स्ट पहचान डाउनलोड हो रही है · %1$s%%</string>
 </resources>

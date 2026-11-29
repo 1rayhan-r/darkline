@@ -895,3 +895,63 @@ mobile-form-certified-locked = Ce document est certifié contre toute modificati
 mobile-previous-field = Champ précédent
 mobile-next-field = Champ suivant
 mobile-choice-other = Autre
+mobile-scan-document = Numériser un document
+mobile-scan-pages = Numériser des pages
+mobile-scan-new-pdf = Nouveau PDF dans Scans
+mobile-scan-after-page = Après la page { $page } · { $name }
+mobile-close = Fermer
+mobile-torch = Lampe torche
+mobile-capture-page = Capturer la page
+mobile-auto = Auto
+mobile-auto-capture = Capture automatique
+mobile-line-up-page = Cadrez la page
+mobile-hold-steady = Ne bougez plus
+mobile-page-found = Page détectée
+mobile-move-closer = Rapprochez-vous
+mobile-too-dark = Trop sombre — activez la lampe
+mobile-pages-captured = { $count ->
+    [one] { $count } page capturée
+    [many] { $count } de pages capturées
+   *[other] { $count } pages capturées
+}
+mobile-keep-scanning = Continuer à numériser
+mobile-crop = Recadrer
+mobile-rotate = Pivoter
+mobile-retake = Reprendre
+mobile-text-mode = Texte
+mobile-colour-mode = Couleur
+mobile-add-pages = { $count ->
+    [one] Ajouter { $count } page à { $name }
+    [many] Ajouter { $count } de pages à { $name }
+   *[other] Ajouter { $count } pages à { $name }
+}
+mobile-save-as-pdf = Enregistrer en PDF
+mobile-scan-summary = { $count ->
+    [one] { $count } page · { $size } · recherchable
+    [many] { $count } de pages · { $size } · recherchables
+   *[other] { $count } pages · { $size } · recherchables
+}
+mobile-scanned-page = Page { $page }, numérisée, { $size }
+mobile-reset = Réinitialiser
+mobile-looks-right = C’est bon
+mobile-pages-added = { $count ->
+    [one] { $count } page ajoutée
+    [many] { $count } de pages ajoutées
+   *[other] { $count } pages ajoutées
+}
+mobile-unfinished-scan = Numérisation inachevée
+mobile-scan-for = { $count ->
+    [one] { $count } page pour { $name }
+    [many] { $count } de pages pour { $name }
+   *[other] { $count } pages pour { $name }
+}
+mobile-resume-scan = Reprendre la numérisation
+mobile-camera-off = L’accès à l’appareil photo est désactivé. Activez-le dans les paramètres.
+mobile-open-settings = Ouvrir les paramètres
+mobile-camera-failed = Impossible d’utiliser l’appareil photo. Réessayez.
+mobile-scan-not-saved = { $count ->
+    [one] Échec de l’enregistrement. { $count } page conservée.
+    [many] Échec de l’enregistrement. Vos { $count } de pages sont conservées.
+   *[other] Échec de l’enregistrement. Vos { $count } pages sont conservées.
+}
+mobile-getting-ocr = Téléchargement de la reconnaissance de texte · { $percent } %

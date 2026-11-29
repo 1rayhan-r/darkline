@@ -46,6 +46,9 @@
     <string name="version">版本</string>
     <string name="licences">开源许可</string>
     <string name="recent_meta">第 %1$d 页，共 %2$d 页</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$d 页</item>
+    </plurals>
     <string name="just_now">刚刚</string>
     <string name="remove_recent">从最近使用中移除</string>
     <string name="removed_recent">已从最近使用中移除</string>
@@ -156,4 +159,52 @@
     <string name="choose_image">选取图像…</string>
     <string name="save_signature">存储签名</string>
     <string name="not_a_picture">无法读取该图片。请换一张试试。</string>
+    <string name="scan_document">扫描文档</string>
+    <string name="scan_pages">扫描页面</string>
+    <string name="scan_new_pdf">“扫描”中的新 PDF</string>
+    <string name="scan_after_page">第 %1$d 页之后 · %2$s</string>
+    <string name="close">关闭</string>
+    <string name="torch">手电筒</string>
+    <string name="capture_page">拍摄页面</string>
+    <string name="auto">自动</string>
+    <string name="auto_capture">自动拍摄</string>
+    <string name="line_up_page">对准页面</string>
+    <string name="hold_steady">保持稳定</string>
+    <string name="page_found">已找到页面</string>
+    <string name="move_closer">再靠近一些</string>
+    <string name="too_dark">光线太暗——请轻点手电筒</string>
+    <plurals name="pages_captured">
+        <item quantity="other">已拍摄 %1$d 页</item>
+    </plurals>
+    <string name="keep_scanning">继续扫描</string>
+    <string name="crop">裁剪</string>
+    <string name="rotate">旋转</string>
+    <string name="retake">重拍</string>
+    <string name="text_mode">文本</string>
+    <string name="colour_mode">彩色</string>
+    <plurals name="add_pages">
+        <item quantity="other">将 %1$d 页添加到 %2$s</item>
+    </plurals>
+    <string name="save_as_pdf">存储为 PDF</string>
+    <plurals name="scan_summary">
+        <item quantity="other">%1$d 页 · %2$s · 可搜索</item>
+    </plurals>
+    <string name="scanned_page">第 %1$d 页，已扫描，%2$s</string>
+    <string name="reset">重置</string>
+    <string name="looks_right">看起来不错</string>
+    <plurals name="pages_added">
+        <item quantity="other">已添加 %1$d 页</item>
+    </plurals>
+    <string name="unfinished_scan">未完成的扫描</string>
+    <plurals name="scan_for">
+        <item quantity="other">%1$d 页，用于 %2$s</item>
+    </plurals>
+    <string name="resume_scan">恢复扫描</string>
+    <string name="camera_off">相机访问权限已关闭。请在“设置”中开启。</string>
+    <string name="open_settings">打开设置</string>
+    <string name="camera_failed">无法使用相机。请重试。</string>
+    <plurals name="scan_not_saved">
+        <item quantity="other">无法存储。已保留你的 %1$d 页。</item>
+    </plurals>
+    <string name="getting_ocr">正在下载文字识别 · %1$s%%</string>
 </resources>

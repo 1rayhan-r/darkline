@@ -891,3 +891,57 @@ mobile-image-note = Kâğıt çıkarılır; yalnızca mürekkep yerleştirilir.
 mobile-choose-image = Resim Seç…
 mobile-save-signature = İmzayı Kaydet
 mobile-not-a-picture = Bu resim okunamıyor. Başka bir tane deneyin.
+mobile-scan-document = Belge tara
+mobile-scan-pages = Sayfa tara
+mobile-scan-new-pdf = Taramalar klasöründe yeni PDF
+mobile-scan-after-page = { $page }. sayfadan sonra · { $name }
+mobile-close = Kapat
+mobile-torch = Fener
+mobile-capture-page = Sayfayı çek
+mobile-auto = Otomatik
+mobile-auto-capture = Otomatik çekim
+mobile-line-up-page = Sayfayı hizala
+mobile-hold-steady = Sabit tut
+mobile-page-found = Sayfa bulundu
+mobile-move-closer = Daha yaklaş
+mobile-too-dark = Çok karanlık — fenere dokun
+mobile-pages-captured = { $count ->
+    [one] { $count } sayfa çekildi
+   *[other] { $count } sayfa çekildi
+}
+mobile-keep-scanning = Taramaya devam et
+mobile-crop = Kırp
+mobile-rotate = Döndür
+mobile-retake = Yeniden çek
+mobile-text-mode = Metin
+mobile-colour-mode = Renkli
+mobile-add-pages = { $count ->
+    [one] { $name } belgesine { $count } sayfa ekle
+   *[other] { $name } belgesine { $count } sayfa ekle
+}
+mobile-save-as-pdf = PDF olarak kaydet
+mobile-scan-summary = { $count ->
+    [one] { $count } sayfa · { $size } · aranabilir
+   *[other] { $count } sayfa · { $size } · aranabilir
+}
+mobile-scanned-page = Sayfa { $page }, tarandı, { $size }
+mobile-reset = Sıfırla
+mobile-looks-right = Doğru görünüyor
+mobile-pages-added = { $count ->
+    [one] { $count } sayfa eklendi
+   *[other] { $count } sayfa eklendi
+}
+mobile-unfinished-scan = Tamamlanmamış tarama
+mobile-scan-for = { $count ->
+    [one] { $name } için { $count } sayfa
+   *[other] { $name } için { $count } sayfa
+}
+mobile-resume-scan = Taramayı sürdür
+mobile-camera-off = Kamera erişimi kapalı. Ayarlar’dan aç.
+mobile-open-settings = Ayarları aç
+mobile-camera-failed = Kamera kullanılamadı. Tekrar dene.
+mobile-scan-not-saved = { $count ->
+    [one] Kaydedilemedi. Sayfan korunuyor.
+   *[other] Kaydedilemedi. { $count } sayfan korunuyor.
+}
+mobile-getting-ocr = Metin tanıma indiriliyor · %{ $percent }

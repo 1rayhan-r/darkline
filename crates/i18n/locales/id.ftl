@@ -836,3 +836,51 @@ mobile-image-note = Kertas dihilangkan; hanya tinta yang ditempatkan.
 mobile-choose-image = Pilih gambar…
 mobile-save-signature = Simpan tanda tangan
 mobile-not-a-picture = Gambar itu tidak dapat dibaca. Coba yang lain.
+mobile-scan-document = Pindai dokumen
+mobile-scan-pages = Pindai halaman
+mobile-scan-new-pdf = PDF baru di Pindaian
+mobile-scan-after-page = Setelah halaman { $page } · { $name }
+mobile-close = Tutup
+mobile-torch = Senter
+mobile-capture-page = Ambil halaman
+mobile-auto = Otomatis
+mobile-auto-capture = Ambil otomatis
+mobile-line-up-page = Posisikan halaman
+mobile-hold-steady = Tahan agar stabil
+mobile-page-found = Halaman ditemukan
+mobile-move-closer = Dekatkan
+mobile-too-dark = Terlalu gelap — ketuk senter
+mobile-pages-captured = { $count ->
+   *[other] { $count } halaman diambil
+}
+mobile-keep-scanning = Lanjut memindai
+mobile-crop = Pangkas
+mobile-rotate = Putar
+mobile-retake = Ambil ulang
+mobile-text-mode = Teks
+mobile-colour-mode = Warna
+mobile-add-pages = { $count ->
+   *[other] Tambahkan { $count } halaman ke { $name }
+}
+mobile-save-as-pdf = Simpan sebagai PDF
+mobile-scan-summary = { $count ->
+   *[other] { $count } halaman · { $size } · dapat dicari
+}
+mobile-scanned-page = Halaman { $page }, dipindai, { $size }
+mobile-reset = Atur ulang
+mobile-looks-right = Sudah pas
+mobile-pages-added = { $count ->
+   *[other] { $count } halaman ditambahkan
+}
+mobile-unfinished-scan = Pindaian belum selesai
+mobile-scan-for = { $count ->
+   *[other] { $count } halaman untuk { $name }
+}
+mobile-resume-scan = Lanjutkan pindaian
+mobile-camera-off = Akses kamera nonaktif. Aktifkan di Setelan.
+mobile-open-settings = Buka setelan
+mobile-camera-failed = Tidak dapat menggunakan kamera. Coba lagi.
+mobile-scan-not-saved = { $count ->
+   *[other] Gagal menyimpan. { $count } halaman Anda tetap ada.
+}
+mobile-getting-ocr = Mengunduh pengenalan teks · { $percent }%
