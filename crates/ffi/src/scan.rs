@@ -270,7 +270,7 @@ impl Draft {
 
 /// `bytes` written whole to `path` and on the disk before this returns: a temporary file, synced,
 /// renamed over it, and the folder synced.
-fn durable(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
+pub(crate) fn durable(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
     let what = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     // Named after the whole name (`contract.pdf.reader-tmp`): `contract.tmp` could be a file of
     // the person's.
@@ -776,7 +776,7 @@ pub unsafe extern "C" fn reader_scan_write_pdf(scan: *const ReaderScan, path: *c
 }
 
 #[cfg(unix)]
-fn write_fd(fd: i32, bytes: &[u8]) -> Result<(), Fail> {
+pub(crate) fn write_fd(fd: i32, bytes: &[u8]) -> Result<(), Fail> {
     use std::os::fd::BorrowedFd;
     if fd < 0 {
         return Err(bad("no path and no file descriptor"));

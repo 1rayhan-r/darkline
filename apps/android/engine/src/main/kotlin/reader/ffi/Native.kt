@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 5
+    const val ABI = 6
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -201,4 +201,30 @@ object Native {
     /** 0 when the file at path is model file index (its SHA-256). */
     external fun ocrCheckModel(index: Int, path: String): Int
     external fun ocrSetModels(dir: String): Int
+
+    // A document's own content (crates/ffi/src/edit/content.rs), through the edit session: each
+    // change one undo step, journaled. Records: ReaderTextRun, ReaderTextSetting, ReaderPageImage.
+    /** The text runs touching the area (a point: x0 == x1, y0 == y1), topmost first: runsItems, runsStrings, runsFree. */
+    external fun editTextRuns(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float): Long
+    external fun runsItems(runs: Long): ByteBuffer
+    external fun runsStrings(runs: Long): ByteBuffer
+    external fun runsFree(runs: Long)
+    /** What setting run index to text would do (a ReaderTextSetting copy: the standard font standing in, how many characters it sets, how many no font has); nothing changes. */
+    external fun editCheckText(edit: Long, page: Int, index: Int, text: String): ByteArray?
+    /** Sets run index to text, one undo step: its ReaderTextSetting, or null ([lastStatus] UNSUPPORTED: a character no font has; nothing changed). */
+    external fun editSetText(edit: Long, page: Int, index: Int, text: String): ByteArray?
+    /** The images the page draws, ReaderPageImage records (topmost last), a copy. */
+    external fun editPageImages(edit: Long, page: Int): ByteArray?
+    /** The topmost image's index under the point, or -1. */
+    external fun editImageAt(edit: Long, page: Int, x: Float, y: Float): Int
+    external fun editMoveImage(edit: Long, page: Int, index: Int, x0: Float, y0: Float, x1: Float, y1: Float): Int
+    external fun editDeleteImage(edit: Long, page: Int, index: Int): Int
+    /** data: a direct buffer of a PNG or JPEG file, filling the rectangle. */
+    external fun editAddImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer): Int
+    /** By a multiple of 90 degrees, clockwise. */
+    external fun editRotatePages(edit: Long, pages: IntArray, degrees: Int): Int
+    /** The pages as they'll be: today's indices in the new order (left out: removed; twice: duplicated). editPageMap then maps them. */
+    external fun editSetPages(edit: Long, order: IntArray): Int
+    /** A new document of these pages as edited: path, or with path null fd (open for writing). */
+    external fun editExtractPages(edit: Long, pages: IntArray, path: String?, fd: Int): Int
 }

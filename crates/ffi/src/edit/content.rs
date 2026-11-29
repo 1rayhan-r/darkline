@@ -1,0 +1,364 @@
+//! Editing a document's own content through the edit session (the desktop's operations, each one
+//! undo step, journaled): a page's text runs edited in place, the images it draws moved, resized,
+//! removed or added, and its pages turned, removed, reordered or extracted to a new file.
+//!
+//! Text is edited within PDF's limits (reader-ops' edit/text.rs): one run (a text showing
+//! operator) at a time, no reflow; what the run's font lacks is set in the standard font matching
+//! it (Times, Helvetica, Courier), which a check and the edit report; a character in neither (most
+//! scripts but Latin, unless the run's own embedded font has it) is refused, nothing changed.
+
+use super::*;
+use reader_ops::edit::page_images::{self, PageImage};
+use reader_ops::edit::picture::ImageData;
+use reader_ops::edit::text;
+use std::ptr;
+
+/// A run of a page's text: one text showing operator.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReaderTextRun {
+    /// What reader_edit_set_text takes.
+    pub index: u32,
+    /// Page space.
+    pub rect: ReaderRect,
+    /// Its font size, in points.
+    pub size: f32,
+    /// 1 when it can be edited; else `blocked` says why.
+    pub editable: u32,
+    /// Its text, its font's name (without a subset's tag), and why it can't be edited: offsets and
+    /// lengths into reader_runs_strings.
+    pub text_offset: u32,
+    pub text_len: u32,
+    pub font_offset: u32,
+    pub font_len: u32,
+    pub blocked_offset: u32,
+    pub blocked_len: u32,
+}
+
+/// Text runs (reader_edit_text_runs). Opaque.
+pub struct ReaderRuns {
+    items: Vec<ReaderTextRun>,
+    strings: Vec<u8>,
+}
+
+/// How a run would be (or was) set to a text.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReaderTextSetting {
+    /// The standard font that sets the characters the run's font lacks (`Helvetica-Bold`),
+    /// NUL-terminated; empty when it has them all.
+    pub substitute: [c_char; 32],
+    /// The distinct characters set in it: say so, as the desktop does.
+    pub substituted: u32,
+    /// The distinct characters no font has (in neither the run's font nor the standard fonts):
+    /// reader_edit_set_text refuses such a text (READER_STATUS_UNSUPPORTED).
+    pub refused: u32,
+}
+
+/// An image a page draws.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReaderPageImage {
+    /// Its place among the images the page draws, in drawing order (what the calls take).
+    pub index: u32,
+    /// Page space: its bounding box.
+    pub rect: ReaderRect,
+    /// Page space: where it can go without a clip around it cutting it off.
+    pub room: ReaderRect,
+    /// 1 when it can be moved and resized; 0: only removed (drawn by a pattern, a form, skewed).
+    pub movable: u32,
+    /// 1 when it was added by an editor (this one or the desktop).
+    pub added: u32,
+}
+
+fn rect(r: [f64; 4]) -> ReaderRect {
+    ReaderRect { x0: r[0] as f32, y0: r[1] as f32, x1: r[2] as f32, y1: r[3] as f32 }
+}
+
+fn rect_arg(r: ReaderRect) -> Result<[f64; 4], Fail> {
+    finite(&[r.x0, r.y0, r.x1, r.y1])?;
+    Ok([r.x0.min(r.x1) as f64, r.y0.min(r.y1) as f64, r.x0.max(r.x1) as f64, r.y0.max(r.y1) as f64])
+}
+
+/// Page indices the caller passes (at most MAX_PAGES), each a page of the session's document.
+unsafe fn pages_arg(s: &Session, pages: *const u32, count: usize) -> Result<Vec<usize>, Fail> {
+    if pages.is_null() || count == 0 || count > MAX_PAGE_LIST {
+        return Err(bad("no pages (or too many)"));
+    }
+    // SAFETY: `count` indices at `pages`, the caller's.
+    unsafe { std::slice::from_raw_parts(pages, count) }.iter().map(|&p| s.page(p)).collect()
+}
+
+/// A page list's most entries (a document's pages, duplicated a few times over).
+const MAX_PAGE_LIST: usize = 1 << 20;
+
+/// The page's text runs that touch `area` (page space; a point is an area of no size), topmost
+/// (drawn last) first, blank ones left out (free them with reader_runs_free).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_text_runs(edit: *const ReaderEdit, page: u32, area: ReaderRect, runs: *mut *mut ReaderRuns) -> ReaderStatus {
+    call(|| unsafe {
+        let a = rect_arg(area)?;
+        let list = session(edit, ptr::null_mut(), |s| {
+            let p = s.page(page)?;
+            Ok(text::runs(&s.doc, p)?)
+        })?;
+        let mut r = ReaderRuns { items: Vec::new(), strings: Vec::new() };
+        let put = |t: &str, strings: &mut Vec<u8>| {
+            let at = strings.len() as u32;
+            strings.extend_from_slice(t.as_bytes());
+            (at, t.len() as u32)
+        };
+        // Within a point of it: a tap's slack.
+        for run in list.iter().rev().filter(|x| !x.text.trim().is_empty() && x.rect[0] - 1.0 <= a[2] && a[0] <= x.rect[2] + 1.0 && x.rect[1] - 1.0 <= a[3] && a[1] <= x.rect[3] + 1.0) {
+            let (text_offset, text_len) = put(&run.text, &mut r.strings);
+            let (font_offset, font_len) = put(&run.font, &mut r.strings);
+            let (blocked_offset, blocked_len) = put(run.blocked.as_deref().unwrap_or(""), &mut r.strings);
+            r.items.push(ReaderTextRun { index: run.index as u32, rect: rect(run.rect), size: run.size as f32, editable: run.blocked.is_none() as u32, text_offset, text_len, font_offset, font_len, blocked_offset, blocked_len });
+        }
+        out(runs, Box::into_raw(Box::new(r)))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_runs_items(runs: *const ReaderRuns, count: *mut usize) -> *const ReaderTextRun {
+    // SAFETY: from reader_edit_text_runs, not yet freed.
+    get(ptr::null(), || unsafe { runs.as_ref() }.map_or(ptr::null(), |r| unsafe { slice_out(&r.items, count) }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_runs_strings(runs: *const ReaderRuns, len: *mut usize) -> *const u8 {
+    // SAFETY: from reader_edit_text_runs, not yet freed.
+    get(ptr::null(), || unsafe { runs.as_ref() }.map_or(ptr::null(), |r| unsafe { slice_out(&r.strings, len) }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_runs_free(runs: *mut ReaderRuns) {
+    if !runs.is_null() {
+        // SAFETY: from reader_edit_text_runs, freed once.
+        drop(unsafe { Box::from_raw(runs) });
+    }
+}
+
+/// How run `index` of page `p` would be set to `t`.
+fn check(s: &Session, p: usize, index: u32, t: &str) -> Result<ReaderTextSetting, Fail> {
+    let cov = text::coverage(&s.doc, p, index as usize)?;
+    let (mut sub, mut none) = (Vec::new(), Vec::new());
+    for c in t.chars() {
+        if cov.chars.contains(&c) || sub.contains(&c) || none.contains(&c) {
+            continue;
+        }
+        if reader_ops::edit::stamp_encodes(c) { sub.push(c) } else { none.push(c) }
+    }
+    let mut out = ReaderTextSetting { substituted: sub.len() as u32, refused: none.len() as u32, ..Default::default() };
+    if !sub.is_empty() {
+        for (o, b) in out.substitute.iter_mut().zip(cov.substitute.bytes().take(31)) {
+            *o = b as c_char;
+        }
+    }
+    Ok(out)
+}
+
+/// What setting run `index` of page `page` to `text` (UTF-8) would do, changing nothing: as the
+/// person types, to say a standard font stands in, or that a character can't be set.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_check_text(edit: *const ReaderEdit, page: u32, index: u32, text: *const c_char, setting: *mut ReaderTextSetting) -> ReaderStatus {
+    call(|| unsafe {
+        let t = self::text_of(text)?;
+        let r = session(edit, ptr::null_mut(), |s| check(s, s.page(page)?, index, &t))?;
+        out(setting, r)
+    })
+}
+
+unsafe fn text_of(t: *const c_char) -> Result<String, Fail> {
+    let t = unsafe { super::text(t) }?.ok_or_else(|| bad("no text"))?;
+    if t.len() > 64 << 10 {
+        return Err(bad("the text is too long"));
+    }
+    Ok(t)
+}
+
+/// Set run `index` of page `page` to `text` (UTF-8), one undo step: the glyphs kept as they were,
+/// the changed part in the run's font, what it lacks in a standard font (`setting`, may be null,
+/// says which). READER_STATUS_UNSUPPORTED, nothing changed, when a character is in neither.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_set_text(edit: *mut ReaderEdit, page: u32, index: u32, text: *const c_char, setting: *mut ReaderTextSetting, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        let t = self::text_of(text)?;
+        let r = session(edit, state, |s| {
+            let p = s.page(page)?;
+            let c = check(s, p, index, &t)?;
+            if c.refused > 0 {
+                return Err(Fail(ReaderStatus::Unsupported, "the text has characters in neither its font nor the standard fonts".into()));
+            }
+            s.apply(vec![Op::EditText { page: p, index: index as usize, text: t }])?;
+            Ok(c)
+        })?;
+        if !setting.is_null() {
+            out(setting, r)?;
+        }
+        Ok(())
+    })
+}
+
+fn image_of(i: &PageImage) -> ReaderPageImage {
+    ReaderPageImage { index: i.index as u32, rect: rect(i.rect), room: rect(i.room), movable: i.fixed.is_none() as u32, added: i.added.is_some() as u32 }
+}
+
+/// The images page `page` draws, in drawing order (the topmost last): up to `capacity` copied into
+/// `out` (may be null to ask how many); returns how many there are (0 on a failure).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_page_images(edit: *const ReaderEdit, page: u32, out: *mut ReaderPageImage, capacity: usize) -> usize {
+    let mut n = 0;
+    let _ = call(|| unsafe {
+        session(edit, ptr::null_mut(), |s| {
+            let list: Vec<ReaderPageImage> = page_images::list(&s.doc, s.page(page)?)?.iter().map(image_of).collect();
+            n = list.len();
+            copy_out(&list, out, capacity);
+            Ok(())
+        })
+    });
+    n
+}
+
+/// The topmost image page `page` draws under `x`, `y` (page space) in `index`, or -1.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_image_at(edit: *const ReaderEdit, page: u32, x: f32, y: f32, index: *mut i32) -> ReaderStatus {
+    call(|| unsafe {
+        finite(&[x, y])?;
+        let (x, y) = (x as f64, y as f64);
+        let i = session(edit, ptr::null_mut(), |s| {
+            let list = page_images::list(&s.doc, s.page(page)?)?;
+            Ok(list.iter().rev().find(|i| x >= i.rect[0] && x <= i.rect[2] && y >= i.rect[1] && y <= i.rect[3]).map_or(-1, |i| i.index as i32))
+        })?;
+        out(index, i)
+    })
+}
+
+/// Image `index` of page `page` (and its op's target: the added image's id, or its index).
+fn image(s: &Session, page: u32, index: u32) -> Result<(usize, PageImage), Fail> {
+    let p = s.page(page)?;
+    let i = page_images::list(&s.doc, p)?.into_iter().find(|i| i.index == index as usize).ok_or_else(|| bad("there's no such image on the page"))?;
+    Ok((p, i))
+}
+
+/// Move or resize image `index` of page `page` to fill `rect` (page space), one undo step.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_move_image(edit: *mut ReaderEdit, page: u32, index: u32, rect: ReaderRect, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        let r = rect_arg(rect)?;
+        if r[2] - r[0] < 1.0 || r[3] - r[1] < 1.0 {
+            return Err(bad("an image needs a size"));
+        }
+        session(edit, state, |s| {
+            let (p, i) = image(s, page, index)?;
+            if let Some(why) = &i.fixed {
+                return Err(Fail(ReaderStatus::Unsupported, why.clone()));
+            }
+            let op = match i.added {
+                Some(id) => Op::MoveImage { page: p, id, rect: r },
+                None => Op::MovePageImage { page: p, index: i.index, rect: r },
+            };
+            s.apply(vec![op])
+        })
+    })
+}
+
+/// Remove image `index` of page `page`, one undo step.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_delete_image(edit: *mut ReaderEdit, page: u32, index: u32, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        session(edit, state, |s| {
+            let (p, i) = image(s, page, index)?;
+            let op = match i.added {
+                Some(id) => Op::RemoveImage { page: p, id },
+                None => Op::RemovePageImage { page: p, index: i.index },
+            };
+            s.apply(vec![op])
+        })
+    })
+}
+
+/// The most an added image's file may be.
+const MAX_IMAGE: usize = 64 << 20;
+
+/// Add an image (`len` bytes of a PNG or JPEG file at `data`) to page `page`, filling `rect`
+/// (page space; keep the image's aspect, the caller's), one undo step.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_add_image(edit: *mut ReaderEdit, page: u32, rect: ReaderRect, data: *const u8, len: usize, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        let r = rect_arg(rect)?;
+        if data.is_null() || len == 0 || len > MAX_IMAGE {
+            return Err(bad("the image is missing or too large"));
+        }
+        // SAFETY: `len` bytes at `data`, the caller's.
+        let bytes = std::slice::from_raw_parts(data, len).to_vec();
+        let name = if bytes.starts_with(&[0xff, 0xd8]) {
+            "image.jpg"
+        } else if bytes.starts_with(b"\x89PNG") {
+            "image.png"
+        } else {
+            return Err(bad("the image isn't a PNG or a JPEG"));
+        };
+        if r[2] - r[0] < 1.0 || r[3] - r[1] < 1.0 {
+            return Err(bad("an image needs a size"));
+        }
+        let image = ImageData { name: name.into(), bytes: std::sync::Arc::new(bytes) };
+        session(edit, state, |s| {
+            let p = s.page(page)?;
+            let (id, _) = annots::stamp();
+            s.apply(vec![Op::AddImage { page: p, rect: r, image, id }])
+        })
+    })
+}
+
+/// Turn pages `pages` (`count` indices) by `degrees` clockwise (a multiple of 90), one undo step.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_rotate_pages(edit: *mut ReaderEdit, pages: *const u32, count: usize, degrees: i32, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        if degrees % 90 != 0 {
+            return Err(bad("pages turn by a multiple of 90 degrees"));
+        }
+        session(edit, state, |s| {
+            let mut ps = pages_arg(s, pages, count)?;
+            ps.sort_unstable();
+            ps.dedup();
+            s.apply(vec![Op::Rotate { pages: ps, degrees: degrees.rem_euclid(360), absolute: false }])
+        })
+    })
+}
+
+/// The document's pages as they'll be: `count` indices of its pages now, in their new order (a
+/// page left out is removed; one given twice is duplicated), one undo step. reader_edit_page_map
+/// then says where each page came from.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_set_pages(edit: *mut ReaderEdit, order: *const u32, count: usize, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        session(edit, state, |s| {
+            let ps = pages_arg(s, order, count)?;
+            let all = s.doc.picks();
+            let picks = ps.iter().map(|&p| all[p]).collect();
+            s.apply(vec![Op::SetPages { picks, options: Default::default() }])
+        })
+    })
+}
+
+/// A new document of pages `pages` (`count` indices, in this order) as edited now: `path`
+/// (UTF-8), or with `path` null `fd` (open for writing, emptied first). The session's own document
+/// doesn't change.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_extract_pages(edit: *const ReaderEdit, pages: *const u32, count: usize, path: *const c_char, fd: c_int) -> ReaderStatus {
+    call(|| unsafe {
+        let path = text_arg(path, "the path")?.map(std::path::PathBuf::from);
+        let bytes = session(edit, ptr::null_mut(), |s| {
+            let ps = pages_arg(s, pages, count)?;
+            let all = s.doc.picks();
+            let mut doc = s.doc.clone();
+            doc.apply(Op::SetPages { picks: ps.iter().map(|&p| all[p]).collect(), options: Default::default() })?;
+            Ok(doc.to_bytes(&SaveOptions::default())?)
+        })?;
+        match path {
+            Some(p) => crate::scan::durable(&p, &bytes),
+            None => crate::scan::write_fd(fd, &bytes),
+        }
+    })
+}

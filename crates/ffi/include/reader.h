@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 5
+#define READER_ABI_VERSION 6
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -322,6 +322,11 @@ typedef struct ReaderLinks ReaderLinks;
 typedef struct ReaderOutline ReaderOutline;
 
 /**
+ * Text runs (reader_edit_text_runs). Opaque.
+ */
+typedef struct ReaderRuns ReaderRuns;
+
+/**
  * A scan in progress, over its draft folder.
  */
 typedef struct ReaderScan ReaderScan;
@@ -525,6 +530,84 @@ typedef struct ReaderSaveReport {
   uint32_t incremental;
   uint64_t bytes;
 } ReaderSaveReport;
+
+/**
+ * A run of a page's text: one text showing operator.
+ */
+typedef struct ReaderTextRun {
+  /**
+   * What reader_edit_set_text takes.
+   */
+  uint32_t index;
+  /**
+   * Page space.
+   */
+  struct ReaderRect rect;
+  /**
+   * Its font size, in points.
+   */
+  float size;
+  /**
+   * 1 when it can be edited; else `blocked` says why.
+   */
+  uint32_t editable;
+  /**
+   * Its text, its font's name (without a subset's tag), and why it can't be edited: offsets and
+   * lengths into reader_runs_strings.
+   */
+  uint32_t text_offset;
+  uint32_t text_len;
+  uint32_t font_offset;
+  uint32_t font_len;
+  uint32_t blocked_offset;
+  uint32_t blocked_len;
+} ReaderTextRun;
+
+/**
+ * How a run would be (or was) set to a text.
+ */
+typedef struct ReaderTextSetting {
+  /**
+   * The standard font that sets the characters the run's font lacks (`Helvetica-Bold`),
+   * NUL-terminated; empty when it has them all.
+   */
+  char substitute[32];
+  /**
+   * The distinct characters set in it: say so, as the desktop does.
+   */
+  uint32_t substituted;
+  /**
+   * The distinct characters no font has (in neither the run's font nor the standard fonts):
+   * reader_edit_set_text refuses such a text (READER_STATUS_UNSUPPORTED).
+   */
+  uint32_t refused;
+} ReaderTextSetting;
+
+/**
+ * An image a page draws.
+ */
+typedef struct ReaderPageImage {
+  /**
+   * Its place among the images the page draws, in drawing order (what the calls take).
+   */
+  uint32_t index;
+  /**
+   * Page space: its bounding box.
+   */
+  struct ReaderRect rect;
+  /**
+   * Page space: where it can go without a clip around it cutting it off.
+   */
+  struct ReaderRect room;
+  /**
+   * 1 when it can be moved and resized; 0: only removed (drawn by a pattern, a form, skewed).
+   */
+  uint32_t movable;
+  /**
+   * 1 when it was added by an editor (this one or the desktop).
+   */
+  uint32_t added;
+} ReaderPageImage;
 
 /**
  * A form field's widget on a page: the field's id (reader_edit_set_field_text and _choice take
@@ -1217,6 +1300,119 @@ enum ReaderStatus reader_edit_save_as(struct ReaderEdit *edit,
                                       const char *key,
                                       struct ReaderSaveReport *report,
                                       struct ReaderEditState *state);
+
+/**
+ * The page's text runs that touch `area` (page space; a point is an area of no size), topmost
+ * (drawn last) first, blank ones left out (free them with reader_runs_free).
+ */
+enum ReaderStatus reader_edit_text_runs(const struct ReaderEdit *edit,
+                                        uint32_t page,
+                                        struct ReaderRect area,
+                                        struct ReaderRuns **runs);
+
+const struct ReaderTextRun *reader_runs_items(const struct ReaderRuns *runs, size_t *count);
+
+const uint8_t *reader_runs_strings(const struct ReaderRuns *runs, size_t *len);
+
+void reader_runs_free(struct ReaderRuns *runs);
+
+/**
+ * What setting run `index` of page `page` to `text` (UTF-8) would do, changing nothing: as the
+ * person types, to say a standard font stands in, or that a character can't be set.
+ */
+enum ReaderStatus reader_edit_check_text(const struct ReaderEdit *edit,
+                                         uint32_t page,
+                                         uint32_t index,
+                                         const char *text,
+                                         struct ReaderTextSetting *setting);
+
+/**
+ * Set run `index` of page `page` to `text` (UTF-8), one undo step: the glyphs kept as they were,
+ * the changed part in the run's font, what it lacks in a standard font (`setting`, may be null,
+ * says which). READER_STATUS_UNSUPPORTED, nothing changed, when a character is in neither.
+ */
+enum ReaderStatus reader_edit_set_text(struct ReaderEdit *edit,
+                                       uint32_t page,
+                                       uint32_t index,
+                                       const char *text,
+                                       struct ReaderTextSetting *setting,
+                                       struct ReaderEditState *state);
+
+/**
+ * The images page `page` draws, in drawing order (the topmost last): up to `capacity` copied into
+ * `out` (may be null to ask how many); returns how many there are (0 on a failure).
+ */
+size_t reader_edit_page_images(const struct ReaderEdit *edit,
+                               uint32_t page,
+                               struct ReaderPageImage *out,
+                               size_t capacity);
+
+/**
+ * The topmost image page `page` draws under `x`, `y` (page space) in `index`, or -1.
+ */
+enum ReaderStatus reader_edit_image_at(const struct ReaderEdit *edit,
+                                       uint32_t page,
+                                       float x,
+                                       float y,
+                                       int32_t *index);
+
+/**
+ * Move or resize image `index` of page `page` to fill `rect` (page space), one undo step.
+ */
+enum ReaderStatus reader_edit_move_image(struct ReaderEdit *edit,
+                                         uint32_t page,
+                                         uint32_t index,
+                                         struct ReaderRect rect,
+                                         struct ReaderEditState *state);
+
+/**
+ * Remove image `index` of page `page`, one undo step.
+ */
+enum ReaderStatus reader_edit_delete_image(struct ReaderEdit *edit,
+                                           uint32_t page,
+                                           uint32_t index,
+                                           struct ReaderEditState *state);
+
+/**
+ * Add an image (`len` bytes of a PNG or JPEG file at `data`) to page `page`, filling `rect`
+ * (page space; keep the image's aspect, the caller's), one undo step.
+ */
+enum ReaderStatus reader_edit_add_image(struct ReaderEdit *edit,
+                                        uint32_t page,
+                                        struct ReaderRect rect,
+                                        const uint8_t *data,
+                                        size_t len,
+                                        struct ReaderEditState *state);
+
+/**
+ * Turn pages `pages` (`count` indices) by `degrees` clockwise (a multiple of 90), one undo step.
+ */
+enum ReaderStatus reader_edit_rotate_pages(struct ReaderEdit *edit,
+                                           const uint32_t *pages,
+                                           size_t count,
+                                           int32_t degrees,
+                                           struct ReaderEditState *state);
+
+/**
+ * The document's pages as they'll be: `count` indices of its pages now, in their new order (a
+ * page left out is removed; one given twice is duplicated), one undo step. reader_edit_page_map
+ * then says where each page came from.
+ */
+enum ReaderStatus reader_edit_set_pages(struct ReaderEdit *edit,
+                                        const uint32_t *order,
+                                        size_t count,
+                                        struct ReaderEditState *state);
+
+/**
+ * A new document of pages `pages` (`count` indices, in this order) as edited now: `path`
+ * (UTF-8), or with `path` null `fd` (open for writing, emptied first). The session's own document
+ * doesn't change.
+ */
+enum ReaderStatus reader_edit_extract_pages(const struct ReaderEdit *edit,
+                                            const uint32_t *pages,
+                                            size_t count,
+                                            const char *path,
+                                            int fd);
 
 /**
  * Page `page`'s form fields as filled now, a record per widget (free them with
