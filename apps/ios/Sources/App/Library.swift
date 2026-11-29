@@ -35,6 +35,9 @@ final class Library {
 
     func entry(_ id: Entry.ID) -> Entry? { entries.first { $0.id == id } }
 
+    /// The entry of a document by its name, when it's been opened before.
+    func entryID(_ name: String) -> Entry.ID? { entries.first { $0.name == name }?.id }
+
     /// Where the entry's file is now, if it's still there.
     func url(of e: Entry) -> URL? {
         var stale = false

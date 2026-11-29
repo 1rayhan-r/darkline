@@ -62,10 +62,18 @@ struct HomeView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
             if case let .success(url) = result { window.open(url: url) }
         }
-        .alert(Strings.cantOpenDocument, isPresented: Binding(get: { window.failure != nil }, set: { if !$0 { window.failure = nil } })) {
-            Button(Strings.ok) { window.failure = nil }
-        } message: {
-            Text(window.failure.map { Strings.couldntOpen($0.name, $0.reason) } ?? "")
+        .alert(Strings.cantOpenDocument, isPresented: Binding(get: { window.failure != nil }, set: { if !$0 { window.failure = nil } }), presenting: window.failure) { f in
+            if f.reopens {
+                Button(Strings.openFromFiles) { importing = true }
+                if let id = f.entry {
+                    Button(Strings.removeRecent, role: .destructive) { library.remove([id]) }
+                }
+                Button(Strings.cancel, role: .cancel) {}
+            } else {
+                Button(Strings.ok) {}
+            }
+        } message: { f in
+            Text(Strings.couldntOpen(f.name, f.reason))
         }
     }
 }

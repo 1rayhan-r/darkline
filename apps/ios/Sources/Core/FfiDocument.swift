@@ -203,7 +203,7 @@ struct FfiError: LocalizedError {
     var errorDescription: String? {
         switch status {
         case READER_STATUS_IO: Strings.errorIo
-        case READER_STATUS_INVALID_PDF: Strings.errorInvalid
+        case READER_STATUS_INVALID_PDF: Strings.damaged
         case READER_STATUS_ENCRYPTED: Strings.errorEncrypted
         default: Strings.errorOther(detail)
         }

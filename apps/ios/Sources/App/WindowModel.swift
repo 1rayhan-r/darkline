@@ -1,4 +1,5 @@
 import Foundation
+import ReaderFFI
 import Observation
 import SwiftUI
 import UIKit
@@ -8,10 +9,27 @@ import UIKit
 @MainActor
 @Observable
 final class WindowModel {
+    /// A document that didn't open: why, in a sentence, and what kind of why (it says what can be done).
     struct Failure: Identifiable {
+        enum Kind {
+            /// The file isn't where it was: pick it again.
+            case moved
+            /// It's there, but this app may no longer read it there: pick it again.
+            case noAccess
+            /// It's damaged, or not a PDF.
+            case damaged
+            case other
+        }
+
         let id = UUID()
         let name: String
         let reason: String
+        var kind: Kind = .other
+        /// Its recent-documents entry, which can go if the file has.
+        var entry: Library.Entry.ID?
+
+        /// Picking the file again can fix it.
+        var reopens: Bool { kind == .moved || kind == .noAccess }
     }
 
     let library: Library
@@ -37,7 +55,7 @@ final class WindowModel {
     func open(entry id: Library.Entry.ID, animated: Bool = true) {
         guard let e = library.entry(id) else { return }
         guard let url = library.url(of: e) else {
-            failure = Failure(name: e.name, reason: Strings.moved)
+            failure = Failure(name: e.name, reason: Strings.moved, kind: .moved, entry: e.id)
             return
         }
         open(url: url, page: e.page, offset: e.offset, animated: animated)
@@ -122,7 +140,24 @@ final class WindowModel {
         case let .failure(error):
             if a.scoped { a.url.stopAccessingSecurityScopedResource() }
             prompt = nil
-            failure = Failure(name: a.name, reason: error.localizedDescription)
+            failure = Self.failure(error, a, entry: library.entryID(a.name))
+        }
+    }
+}
+
+extension WindowModel {
+    /// What went wrong opening `a`, said so the alert can offer what fixes it.
+    static func failure(_ error: Error, _ a: Attempt, entry: Library.Entry.ID?) -> Failure {
+        guard let e = error as? FfiError else { return Failure(name: a.name, reason: error.localizedDescription, entry: entry) }
+        switch e.status {
+        case READER_STATUS_IO where (try? a.url.checkResourceIsReachable()) != true:
+            return Failure(name: a.name, reason: Strings.moved, kind: .moved, entry: entry)
+        case READER_STATUS_IO:
+            return Failure(name: a.name, reason: Strings.noAccess, kind: .noAccess, entry: entry)
+        case READER_STATUS_INVALID_PDF:
+            return Failure(name: a.name, reason: Strings.damaged, kind: .damaged, entry: entry)
+        default:
+            return Failure(name: a.name, reason: e.localizedDescription, entry: entry)
         }
     }
 }
