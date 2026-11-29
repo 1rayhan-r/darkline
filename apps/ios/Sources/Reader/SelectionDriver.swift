@@ -3,7 +3,9 @@ import UIKit
 /// The selection of the document's text on the page surface: the core's, across pages
 /// (`TextSelection`). A long press selects a word and dragging extends it, a pointer's click and
 /// drag selects from a caret, the handles at its ends move them, and dragging near the top or
-/// bottom scrolls the pages along. The edit menu over it copies, looks up and shares it. Its calls
+/// bottom scrolls the pages along. While Highlight is on, a one-finger drag selects from a caret
+/// and highlights what it went over. The edit menu over it marks it, adds a note beside it, copies,
+/// looks up and shares it. Its calls
 /// read the pages' text, so they run on one queue off the main thread, only the latest of a drag
 /// waiting: the highlight follows the finger without the main thread waiting on the core.
 @MainActor
@@ -18,6 +20,9 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
     private(set) var span: TextSelection.Span?
     var isActive: Bool { span != nil }
     private var menuWhenSettled = false
+    /// Highlight's drag ended: what it selected is highlighted once the selection has caught up.
+    private var markWhenSettled = false
+    private let highlightDrag = UIPanGestureRecognizer()
     private var menu: UIEditMenuInteraction!
     private let handles = [SelectionHandle(end: .start), SelectionHandle(end: .end)]
 
@@ -55,7 +60,13 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
         let pointer = UIPanGestureRecognizer(target: self, action: #selector(pointerDrag(_:)))
         pointer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
         scroll.addGestureRecognizer(pointer)
-        scroll.panGestureRecognizer.allowedTouchTypes = [UITouch.TouchType.direct, .pencil].map { NSNumber(value: $0.rawValue) }
+        // Fingers scroll; the Pencil draws (MarkupDriver).
+        scroll.panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        highlightDrag.addTarget(self, action: #selector(highlightDragged(_:)))
+        highlightDrag.maximumNumberOfTouches = 1
+        highlightDrag.allowedTouchTypes = [UITouch.TouchType.direct, .pencil].map { NSNumber(value: $0.rawValue) }
+        highlightDrag.isEnabled = false
+        scroll.addGestureRecognizer(highlightDrag)
         for h in handles {
             h.isHidden = true
             h.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:))))
@@ -89,6 +100,11 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
                     self.rects = rects
                     self.host.selectionChanged()
                     self.placeHandles()
+                    if self.pending == nil, self.markWhenSettled {
+                        self.markWhenSettled = false
+                        self.menuWhenSettled = false
+                        if self.isActive { self.mark(.highlight) }
+                    }
                     if self.pending == nil, self.menuWhenSettled {
                         self.menuWhenSettled = false
                         if self.isActive { self.showMenu() }
@@ -150,15 +166,40 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
         track(g, starting: .character)
     }
 
+    /// Highlight on or off: its drag takes one finger (two scroll).
+    func setHighlighting(_ on: Bool) {
+        highlightDrag.isEnabled = on
+        if on { clear() }
+    }
+
+    @objc private func highlightDragged(_ g: UIPanGestureRecognizer) {
+        track(g, starting: .character)
+        if g.state == .ended { markWhenSettled = true }
+    }
+
+    /// Marks the selection now, if there is one.
+    func markNow(_ kind: DocumentEdit.Kind) -> Bool {
+        guard isActive else { return false }
+        mark(kind)
+        return true
+    }
+
     private func track(_ g: UIGestureRecognizer, starting: TextSelection.Granularity) {
         finger = g.location(in: host.view)
         grab = .zero
         switch g.state {
         case .began:
             hideMenu()
-            guard let (page, point) = host.pagePoint(nearest: finger) else { return }
+            // A drag starts where the finger went down, not where it's moved to by now.
+            var from = finger
+            if let pan = g as? UIPanGestureRecognizer {
+                let t = pan.translation(in: host.view)
+                from = CGPoint(x: finger.x - t.x, y: finger.y - t.y)
+            }
+            guard let (page, point) = host.pagePoint(nearest: from) else { return }
             drag = .extend
             perform { $0.start(page: page, at: point, by: starting) }
+            if g is UIPanGestureRecognizer { follow() }
         case .changed:
             follow()
         default:
@@ -194,6 +235,7 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
     private func endDrag() {
         drag = nil
         stopAutoScroll()
+        if host.session.highlighting { return }
         if running || pending != nil { menuWhenSettled = true } else if isActive { showMenu() }
     }
 
@@ -260,6 +302,16 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
 
     func hideMenu() { menu?.dismissMenu() }
 
+    /// A note beside the selection's first line, its text typed next.
+    private func note() {
+        guard let s = span, let r = rects[s.startPage]?.first else { return }
+        hideMenu()
+        let page = s.startPage, width = host.session.sizes.indices.contains(page) ? host.session.sizes[page].width : r.maxX
+        let at = CGPoint(x: min(r.maxX + 4, width - 24), y: r.minY)
+        clear()
+        host.session.textEntry = TextEntry(.note(page: page, at: at))
+    }
+
     /// Marks the selected text (highlight, underline, strike-through), then lets the selection go.
     private func mark(_ kind: DocumentEdit.Kind) {
         guard let selection, isActive else { return }
@@ -280,13 +332,14 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
             UIAction(title: Strings.highlight, image: UIImage(systemName: "highlighter")) { [weak self] _ in self?.mark(.highlight) },
             UIAction(title: Strings.underline, image: UIImage(systemName: "underline")) { [weak self] _ in self?.mark(.underline) },
             UIAction(title: Strings.strike, image: UIImage(systemName: "strikethrough")) { [weak self] _ in self?.mark(.strike) },
+            UIAction(title: Strings.note, image: UIImage(systemName: "note.text")) { [weak self] _ in self?.note() },
+            UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyText() },
             UIMenu(title: Strings.colour, image: UIImage(systemName: "paintpalette"), children: Palette.Markup.allCases.map { c in
                 UIAction(title: c.name, image: Self.swatch(c.color), state: host.session.marksColour == c ? .on : .off) { [weak self] _ in
                     self?.host.session.marksColour = c
                     self?.showMenu()
                 }
             }),
-            UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyText() },
             UIAction(title: Strings.lookUp, image: UIImage(systemName: "character.book.closed")) { [weak self] _ in self?.lookUp() },
             UIAction(title: Strings.share, image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },
             UIAction(title: Strings.selectAll, image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in self?.selectAll() },

@@ -387,8 +387,17 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// Settles page `page` if its tiles for the current revision cover the view already.
     func settleNow(_ page: Int) { settle(page) }
 
-    /// The markup tools shown or hidden, or another picked up.
-    func markupChanged() { markup.changed(scroll: scroll) }
+    /// Draw on or off, another tool picked up, or Highlight on or off.
+    func markupChanged() {
+        markup.changed(scroll: scroll)
+        selection.setHighlighting(session.highlighting)
+    }
+
+    /// Marks the text selected, if there is any (Highlight with a selection).
+    func markSelection(_ kind: DocumentEdit.Kind) -> Bool { selection.markNow(kind) }
+
+    /// Text is selected (the selection's commands are offered).
+    var hasSelection: Bool { selection.isActive }
 
     /// A note's or text box's text changed: the picked one's frame follows.
     func annotationChanged() { markup.refresh() }
@@ -511,7 +520,15 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     @objc private func zoomInKey() { zoom(.zoomIn) }
 
     @objc private func escape() {
-        if selection.isActive { selection.clear() } else if session.searchShown { session.searchShown = false }
+        if session.tool != nil || session.highlighting {
+            session.endTools()
+        } else if markup.picked != nil {
+            markup.unpick()
+        } else if selection.isActive {
+            selection.clear()
+        } else if session.searchShown {
+            session.searchShown = false
+        }
     }
 
     // MARK: VoiceOver
@@ -770,22 +787,29 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     @objc private func singleTap(_ g: UITapGestureRecognizer) {
-        // With the markup tools out, a tap is theirs: an annotation picked, or a note placed.
-        if session.markupShown { return markup.tap(g.location(in: view)) }
+        // Add's note or text box goes where the tap is.
+        if let t = session.tool, !t.isDrawing { return markup.place(t, at: g.location(in: view)) }
         // A picked annotation (a signature just placed) lets go first.
         if markup.picked != nil { return markup.unpick() }
         // A read-only field ignores the tap (a fillable one's is fieldTap's).
         if let (page, point) = pagePoint(g.location(in: scroll)), session.field(at: point, page: page) != nil { return }
         if session.typing != nil { return session.endTyping() }
-        guard let (page, point) = pagePoint(g.location(in: scroll)) else { return tapped(nil) }
-        withLinks(page) { [weak self] links in
-            self?.tapped(links.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) })
+        if selection.isActive { return selection.clear() }
+        // The annotation under the tap is picked, with no mode; else a link is followed, else the
+        // bars hide or show (not while drawing: the pill stays).
+        let at = g.location(in: scroll)
+        markup.tap(g.location(in: view)) { [weak self] in
+            guard let self, !self.session.drawing else { return }
+            guard let (page, point) = self.pagePoint(at) else { return self.tapped(nil) }
+            self.withLinks(page) { [weak self] links in
+                self?.tapped(links.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) })
+            }
         }
     }
 
     /// The fillable field under `p` (in the scroll view), outside markup mode.
     private func fillable(at p: CGPoint) -> (page: Int, point: CGPoint, field: DocumentEdit.Field)? {
-        guard !session.markupShown, let (page, point) = pagePoint(p), let f = session.field(at: point, page: page), f.fillable else { return nil }
+        guard session.tool == nil, let (page, point) = pagePoint(p), let f = session.field(at: point, page: page), f.fillable else { return nil }
         return (page, point, f)
     }
 
@@ -811,10 +835,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     private func tapped(_ link: PageLink?) {
         if let link {
-            selection.clear()
             session.go(to: link.destination)
-        } else if selection.isActive {
-            selection.clear()
         } else {
             session.chromeHidden.toggle()
         }

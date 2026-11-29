@@ -2,17 +2,37 @@ import SwiftUI
 import UIKit
 
 /// Every page as a thumbnail, the current one ringed, as a sheet (compact width); a tap goes there.
+/// With an outline, the outline is a tab beside them, as in the iPad's sidebar.
 struct PagesSheet: View {
     let session: ReaderSession
     @Environment(\.dismiss) private var dismiss
+    @SceneStorage("sheet-outline") private var outlineShown = false
 
     var body: some View {
         NavigationStack {
-            ThumbnailGrid(session: session, current: session.currentPage) { page in
-                session.go(to: .page(page, nil))
-                dismiss()
+            VStack(spacing: 0) {
+                if !session.outline.isEmpty {
+                    Picker(selection: $outlineShown) {
+                        Text(Strings.pages).tag(false)
+                        Text(Strings.outline).tag(true)
+                    } label: { EmptyView() }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                }
+                if outlineShown, !session.outline.isEmpty {
+                    OutlineList(session: session) {
+                        session.go(to: $0)
+                        dismiss()
+                    }
+                } else {
+                    ThumbnailGrid(session: session, current: session.currentPage) { page in
+                        session.go(to: .page(page, nil))
+                        dismiss()
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                }
             }
-            .ignoresSafeArea(edges: .bottom)
             .navigationTitle(Strings.pages)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(Strings.done) { dismiss() } } }

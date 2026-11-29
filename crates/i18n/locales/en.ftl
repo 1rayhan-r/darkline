@@ -1395,8 +1395,6 @@ mobile-back = Back
 mobile-search = Search
 # Android, the search field's hint.
 mobile-search-hint = Search in document
-# iOS, the search field's hint.
-mobile-find-in-document = Find in document
 # Android, the button that closes the search bar (screen reader).
 mobile-close-search = Close search
 # Both apps, the button that goes to the previous search hit (screen reader).
@@ -1588,6 +1586,16 @@ mobile-redo = Redo
 mobile-edit-text = Edit text
 # Both apps, a selected annotation's menu: deletes it.
 mobile-delete = Delete
+# Both apps, the reader's search field's hint: it finds the document's text and the app's commands.
+mobile-search-text-and-commands = Search text and commands
+# Both apps, the heading over the commands that match what's typed in the reader's search.
+mobile-commands = Commands
+# Both apps, a command in the reader's search: adds a note to the page (the desktop's Add note).
+mobile-add-note = Add note
+# Both apps, a command in the reader's search: adds a box of typed text to the page (the desktop's Add text box).
+mobile-add-text-box = Add text box
+# Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
+mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.
 mobile-save = Save
 # Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
@@ -1608,7 +1616,7 @@ mobile-discard = Discard
 mobile-strike = Strike-through
 # iOS, the text box's text field's placeholder.
 mobile-text = Text
-# Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page.
+# Both apps, the reader's Add (iOS's bar, Android's dock), its menu of what can be put on a page; on iOS also the button that puts a note or text box on the page once its text is typed.
 mobile-add = Add
 # iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
 mobile-recovery-title = Restore unsaved changes?

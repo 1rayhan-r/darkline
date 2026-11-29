@@ -243,6 +243,16 @@
     <string name="edit_text">Edit text</string>
     <!-- Both apps, a selected annotation's menu: deletes it. -->
     <string name="delete">Delete</string>
+    <!-- Both apps, the reader's search field's hint: it finds the document's text and the app's commands. -->
+    <string name="search_text_and_commands">Search text and commands</string>
+    <!-- Both apps, the heading over the commands that match what's typed in the reader's search. -->
+    <string name="commands">Commands</string>
+    <!-- Both apps, a command in the reader's search: adds a note to the page (the desktop's Add note). -->
+    <string name="add_note">Add note</string>
+    <!-- Both apps, a command in the reader's search: adds a box of typed text to the page (the desktop's Add text box). -->
+    <string name="add_text_box">Add text box</string>
+    <!-- Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number. -->
+    <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->
     <string name="save">Save</string>
     <!-- Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files. -->
@@ -259,7 +269,7 @@
     <string name="restore">Restore</string>
     <!-- Android, the recovery banner's button: throws those changes away. -->
     <string name="discard">Discard</string>
-    <!-- Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page. -->
+    <!-- Both apps, the reader's Add (iOS's bar, Android's dock), its menu of what can be put on a page; on iOS also the button that puts a note or text box on the page once its text is typed. -->
     <string name="add">Add</string>
     <!-- Both apps, the markup bar's button that opens the signatures. -->
     <string name="sign">Sign</string>

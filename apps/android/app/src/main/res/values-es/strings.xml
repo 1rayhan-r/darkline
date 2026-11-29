@@ -127,6 +127,11 @@
     <string name="redo">Rehacer</string>
     <string name="edit_text">Editar texto</string>
     <string name="delete">Eliminar</string>
+    <string name="search_text_and_commands">Buscar texto y comandos</string>
+    <string name="commands">Comandos</string>
+    <string name="add_note">Añadir nota</string>
+    <string name="add_text_box">Añadir cuadro de texto</string>
+    <string name="go_to_page_number">Ir a la página %1$d</string>
     <string name="save">Guardar</string>
     <string name="save_copy">Guardar una copia…</string>
     <string name="edited">Editado</string>

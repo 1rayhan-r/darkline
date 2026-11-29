@@ -1,8 +1,12 @@
 import SwiftUI
 
-/// A document's screen: the pages, with the system's own bars and sheets around them. At regular
-/// width (iPad) the thumbnails and outline sit in a sidebar beside the pages and the bars stay in
-/// the top one; at compact width (iPhone, a narrow Split View) they're sheets from the bottom bar.
+/// A document's screen: the pages, with the bars and sheets around them. The top bar has Share,
+/// Undo, Search (one field for the document's text and the app's commands) and ⋯. At compact width
+/// (iPhone, a narrow Split View) the tools are a bar under the pages (Pages, Highlight, Draw, Sign,
+/// Add) and the thumbnails and outline a sheet; at regular width (iPad) the tools are a group in
+/// the top bar, customisable (their words dropped where they don't fit), and the thumbnails and
+/// outline a sidebar beside the pages. Drawing, the pill with its tools takes the bar's place
+/// (under the pages on the iPad).
 struct ReaderScreen: View {
     @Bindable var session: ReaderSession
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -11,11 +15,11 @@ struct ReaderScreen: View {
     @AppStorage("dim-pages") private var dimmed = false
     /// Fit page (a whole page in view) rather than fit width, for every document.
     @AppStorage("fit-page") private var fitPage = false
-    @State private var goToShown = false
     @Environment(\.scenePhase) private var phase
     @State private var goToText = ""
     @State private var pagesShown = false
-    @State private var outlineShown = false
+    /// The screen's width, for whether the iPad's tools fit with their words.
+    @State private var width: CGFloat = 0
 
     private var regular: Bool { sizeClass == .regular }
 
@@ -32,26 +36,14 @@ struct ReaderScreen: View {
                 .ignoresSafeArea()
         }
         .background(Color(Palette.canvas).ignoresSafeArea())
-        // The page number is read only by these two small views, so a page change while
-        // scrolling re-evaluates them and not this whole screen.
-        .background { if regular { PageSubtitle(session: session) } }
+        // The page number is read only by this small view, so a page change while scrolling
+        // re-evaluates it and not this whole screen.
+        .background { PageSubtitle(session: session) }
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
-        .toolbar(session.chromeHidden || regular || session.markupShown ? .hidden : .visible, for: .bottomBar)
         .statusBarHidden(session.chromeHidden)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(Strings.markup, systemImage: "pencil.tip.crop.circle") {
-                    // At once: the bar takes the bottom bar's place.
-                    var t = Transaction()
-                    t.disablesAnimations = true
-                    withTransaction(t) { session.markupShown.toggle() }
-                }
-                .symbolVariant(session.markupShown ? .fill : .none)
-                .accessibilityAddTraits(session.markupShown ? .isSelected : [])
-            }
-            ToolbarItem(placement: .topBarTrailing) { moreMenu }
             if regular {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(sidebarShown ? Strings.hideSidebar : Strings.showSidebar, systemImage: "sidebar.leading") {
@@ -61,32 +53,40 @@ struct ReaderScreen: View {
                         withTransaction(t) { sidebarShown.toggle() }
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
-                }
-            } else {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button(Strings.pages, systemImage: "square.grid.2x2") { pagesShown = true }
-                    if !session.outline.isEmpty {
-                        Button(Strings.outline, systemImage: "list.bullet.indent") { outlineShown = true }
-                    }
-                    Spacer()
-                    PageIndicator(session: session) { goToShown = true }
-                    Spacer()
-                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+            }
+            // Undo beside Search wherever the document can be edited: always there (it says so
+            // when there's nothing to undo), never greyed. Redo is in ⋯.
+            if session.editing != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(Strings.undo, systemImage: "arrow.uturn.backward") { session.undoOrSay() }
+                        .accessibilityIdentifier("undo")
                 }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(Strings.search, systemImage: "magnifyingglass") { session.searchShown = true }
+                    .accessibilityIdentifier("search")
+            }
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
         }
-        .searchable(text: $session.query, isPresented: $session.searchShown, placement: .toolbar, prompt: Strings.findInDocument)
-        .searchToolbarBehavior(.minimize)
-        .onSubmit(of: .search) { session.runSearch() }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .modifier(ToolGroup(session: session, regular: regular, labels: labelsFit))
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 if session.typing != nil {
                     FieldBar(session: session)
                 } else {
                     if session.searchShown, session.searched { SearchBar(session: session) }
-                    if session.markupShown, !session.chromeHidden { MarkupBar(session: session) }
+                    if !session.chromeHidden {
+                        if session.drawing {
+                            DrawPill(session: session).frame(maxWidth: regular ? 480 : .infinity)
+                        } else if !regular, !session.searchShown {
+                            // Search's own bar takes its place (not riding up on the keyboard).
+                            ToolBar(session: session) { pagesShown = true }
+                        }
+                    }
                 }
             }
             .padding(.bottom, 8)
@@ -97,7 +97,7 @@ struct ReaderScreen: View {
         .sheet(item: $session.textEntry) { TextEntrySheet(entry: $0, session: session) }
         .sheet(item: $session.choosing) { ChoiceSheet(entry: $0, session: session) }
         .sheet(item: $session.signing) { _ in SignSheet(session: session) }
-        .alert(Strings.goToPage, isPresented: $goToShown) {
+        .alert(Strings.goToPage, isPresented: $session.goToShown) {
             TextField(Strings.pageNumber(session.document.pageCount), text: $goToText)
                 .keyboardType(.numberPad)
             Button(Strings.go) { goToTyped() }
@@ -106,8 +106,10 @@ struct ReaderScreen: View {
         .overlay(alignment: .top) {
             // Over the pages, under the bar: it moves nothing as it comes and goes.
             VStack(spacing: 8) {
+                if session.searchShown, !session.chromeHidden { SearchPanel(session: session).frame(maxWidth: 560) }
                 if session.recoverable > 0 { RecoveryBanner(session: session) }
                 if session.certifiedNotice, session.certification > 0, !session.chromeHidden { CertifiedPill(level: session.certification) }
+                if let h = session.hint, !session.chromeHidden { HintPill(text: h) }
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
@@ -125,9 +127,17 @@ struct ReaderScreen: View {
         .onChange(of: phase) { _, p in if p == .background { session.saveNow() } }
         .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
-        .sheet(isPresented: $outlineShown) { OutlineSheet(session: session) }
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
+    }
+
+    /// The iPad's tools fit the top bar with their words: what's left between its ends (about 380
+    /// points with the sidebar's button, Share, Search and ⋯) and the sidebar, as the desktop
+    /// drops its tools' words when they don't fit.
+    private var labelsFit: Bool {
+        let room = width - 380 - (sidebarShown ? DocumentSidebar.width : 0)
+        let words = [Strings.highlight, Strings.note, Strings.draw, Strings.textBox, Strings.sign]
+        return room >= words.reduce(0) { $0 + 44 + CGFloat($1.count) * 8.5 }
     }
 
     /// The page typed (in the app's language's digits too), within the document.
@@ -149,6 +159,10 @@ struct ReaderScreen: View {
 
     private var moreMenuReady: some View {
         Menu {
+            // Redo first, when there's something to redo (Undo is in the bar).
+            if session.editState.canRedo {
+                Button(Strings.redo, systemImage: "arrow.uturn.forward") { session.redo() }
+            }
             if let folder = session.folderName {
                 Section(Strings.inFolder(folder)) {
                     if session.revealable {
@@ -156,9 +170,10 @@ struct ReaderScreen: View {
                     }
                 }
             }
-            Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
+            Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { session.goToShown = true }
             Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
-            Button(Strings.scanPages, systemImage: "doc.viewfinder") { session.onScan?() }
+            // The iPad's tool group has no Add: what it holds is here.
+            if regular { Section(Strings.add) { AddItems(session: session) } }
             Picker(selection: $fitPage) {
                 Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)
                 Label(Strings.fitPage, systemImage: "doc").tag(true)
@@ -169,32 +184,137 @@ struct ReaderScreen: View {
         } label: {
             Label(Strings.more, systemImage: "ellipsis")
         }
+        .menuOrder(.fixed)
     }
 }
 
-/// "12 / 340" in the bottom bar; a tap asks which page to go to.
-private struct PageIndicator: View {
+/// The iPad's tools in the top bar, labelled, the desktop's group by default (Highlight, Note,
+/// Draw, Text box, Sign), and Scan pages to add with the system's toolbar customisation. Not at
+/// compact width, where the bar under the pages has them.
+private struct ToolGroup: ViewModifier {
     let session: ReaderSession
-    let goTo: () -> Void
+    let regular: Bool
+    let labels: Bool
+
+    func body(content: Content) -> some View {
+        if regular {
+            content
+                .toolbar(id: "tools") {
+                    ToolbarItem(id: "highlight", placement: .secondaryAction) {
+                        tool(Strings.highlight, "highlighter", on: session.highlighting) { session.toggleHighlight() }
+                    }
+                    ToolbarItem(id: "note", placement: .secondaryAction) {
+                        tool(Strings.note, "note.text", on: session.tool == .note) { session.place(.note) }
+                    }
+                    ToolbarItem(id: "draw", placement: .secondaryAction) {
+                        tool(Strings.draw, "pencil.tip.crop.circle", on: session.drawing) { session.draw(!session.drawing) }
+                    }
+                    ToolbarItem(id: "text-box", placement: .secondaryAction) {
+                        tool(Strings.textBox, "textformat", on: session.tool == .textBox) { session.place(.textBox) }
+                    }
+                    ToolbarItem(id: "sign", placement: .secondaryAction) {
+                        tool(Strings.sign, "signature") { session.sign() }
+                    }
+                    ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
+                        tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }
+                    }
+                }
+                .toolbarRole(.editor)
+        } else {
+            content
+        }
+    }
+
+    /// A tool, its word beside its icon where they fit (a Label's title the bar would drop).
+    private func tool(_ title: String, _ symbol: String, on: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).symbolVariant(on ? .fill : .none)
+                if labels { Text(title).lineLimit(1) }
+            }
+            .padding(.horizontal, labels ? 4 : 0)
+        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Search: one field for the document's text and the app's commands, over the pages under the top
+/// bar (the system's own field would sit under the pages on a phone). What's typed lists the
+/// commands it matches, the desktop's (ReaderCommand); Return finds the text, and the bar under the
+/// pages steps through what it found.
+private struct SearchPanel: View {
+    @Bindable var session: ReaderSession
+    @FocusState private var focused: Bool
 
     var body: some View {
-        Button(action: goTo) {
-            Text(verbatim: Strings.pageOf(session.currentPage + 1, session.document.pageCount))
-                .monospacedDigit()
-                .font(.subheadline)
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
+        VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField(Strings.searchTextAndCommands, text: $session.query)
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .onSubmit { session.runSearch() }
+                    .accessibilityIdentifier("search-field")
+                Button { session.searchShown = false } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .foregroundStyle(.primary)
+                .accessibilityLabel(Strings.closeSearch)
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 2)
+            .barGlass(in: .capsule)
+            let found = focused ? session.commands(matching: session.query) : []
+            if !found.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Strings.commands)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(found) { c in
+                        Button {
+                            session.searchShown = false
+                            c.run()
+                        } label: {
+                            Label(c.title, systemImage: c.symbol)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .padding(.horizontal, 12)
+                                .contentShape(.rect)
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                }
+                .padding(.vertical, 6)
+                .barGlass(in: .rect(cornerRadius: 22))
+            }
         }
-        .accessibilityLabel(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
-        .accessibilityHint(Strings.goToPage)
-        .accessibilityIdentifier("page-indicator")
+        .onAppear { focused = true }
     }
 }
 
-/// "Page 12 of 340" under the title (regular width), set from below the screen's body.
+/// What the tool just turned on does, over the pages for a moment; it goes with a short fade.
+private struct HintPill: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 36)
+            .barGlass(in: .capsule)
+            .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            .accessibilityAddTraits(.isStaticText)
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+    }
+}
+
+/// "Page 12 of 340" under the title, set from below the screen's body.
 private struct PageSubtitle: View {
     let session: ReaderSession
 

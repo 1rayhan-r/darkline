@@ -1,10 +1,12 @@
 import UIKit
 
-/// The markup tools on the page surface. A drawing tool's drag (one finger, or the Pencil; two
+/// The markup tools on the page surface. While drawing, a drag (one finger, or the Pencil; two
 /// fingers scroll) draws live in the page as the input comes, every coalesced touch, the predicted
 /// ones at its tip, and is committed on lift; the live drawing stays until the page's new tiles
-/// cover it, so nothing blinks. A tap places a note, or picks the annotation under it: a frame
-/// with handles to move and resize it, and a menu to recolour it, change its text, or delete it.
+/// cover it, so nothing blinks. While reading the Pencil draws with Draw's tool, fingers scroll.
+/// A tap picks the annotation under it, with no mode: a frame with handles to move and resize
+/// it, and a menu to recolour it, change its text, or delete it; Add's note or text box goes
+/// where the next tap is.
 @MainActor
 final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegate {
     private unowned let host: ReaderController
@@ -13,9 +15,9 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     private let frame = AnnotationFrame()
     private var menu: UIEditMenuInteraction!
 
-    /// The stroke or shape being drawn: its page, its points (page points) and pressures, and its
-    /// live drawing in the page.
-    private var drawing: (page: Int, points: [(CGPoint, CGFloat)], layer: CAShapeLayer)?
+    /// The stroke or shape being drawn: its page, its tool, its points (page points) and
+    /// pressures, and its live drawing in the page.
+    private var drawing: (page: Int, tool: MarkupTool, points: [(CGPoint, CGFloat)], layer: CAShapeLayer)?
     private var predicted: [(CGPoint, CGFloat)] = []
 
     /// The annotation picked, and the rectangle it's being dragged to (page points).
@@ -38,12 +40,14 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         frame.addInteraction(menu)
     }
 
-    /// The tools shown or hidden, or another picked up.
+    /// Draw on or off, another tool picked up, or Highlight on or off.
     func changed(scroll: UIScrollView) {
-        let drawing = session.markupShown && session.tool.draws
-        draw.isEnabled = drawing
-        scroll.panGestureRecognizer.minimumNumberOfTouches = drawing ? 2 : 1
-        if !session.markupShown { unpick() }
+        let finger = session.tool?.draws ?? false
+        // While reading the Pencil draws (Highlight's drag takes it while that's on).
+        draw.isEnabled = finger || !session.highlighting
+        draw.allowedTouchTypes = (finger ? [UITouch.TouchType.direct, .pencil] : [.pencil]).map { NSNumber(value: $0.rawValue) }
+        scroll.panGestureRecognizer.minimumNumberOfTouches = finger || session.highlighting ? 2 : 1
+        if session.tool != nil || session.highlighting { unpick() }
     }
 
     // MARK: Drawing
@@ -53,11 +57,12 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         case .began:
             unpick()
             guard let (page, p) = host.pagePoint(nearest: g.location(in: host.view)), let v = host.pageView(page) else { return g.cancel() }
+            let tool = session.tool.flatMap { $0.draws ? $0 : nil } ?? session.drawTool
             let l = CAShapeLayer()
-            let c = session.toolColour
+            let c = session.colours[tool] ?? .red
             l.zPosition = 13
             l.actions = ["path": NSNull()]
-            switch session.tool {
+            switch tool {
             case .ink: l.fillColor = c.color.cgColor
             case .textBox:
                 l.fillColor = nil
@@ -72,7 +77,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
                 l.lineJoin = .round
             }
             v.addOverlay(l)
-            drawing = (page, [(p, g.pressure)], l)
+            drawing = (page, tool, [(p, g.pressure)], l)
         case .changed:
             guard drawing != nil else { return }
             for (pt, pressure) in g.take() { add(pt, pressure) }
@@ -111,7 +116,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         let pts = (d.points + predicted).map { (CGPoint(x: $0.0.x * k, y: $0.0.y * k), $0.1) }
         let last = pts.last!.0, a = CGPoint(x: first.0.x * k, y: first.0.y * k)
         let path: CGPath
-        switch session.tool {
+        switch d.tool {
         case .ink: path = Ink.outline(pts, width: CGFloat(Self.inkWidth) * k)
         case .rectangle, .textBox: path = CGPath(rect: CGRect(x: min(a.x, last.x), y: min(a.y, last.y), width: abs(last.x - a.x), height: abs(last.y - a.y)), transform: nil)
         case .arrow: path = Ink.arrow(from: a, to: last, head: 10 * k)
@@ -128,10 +133,10 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     private func commit() {
         guard let d = drawing, d.points.count > 0 else { return }
         drawing = nil
-        let page = d.page, layer = d.layer, colour = session.toolColour
+        let page = d.page, layer = d.layer, colour = session.colours[d.tool] ?? .red
         let a = d.points.first!.0, b = d.points.last!.0
         let change: @Sendable (DocumentEdit) throws -> DocumentEdit.Change
-        switch session.tool {
+        switch d.tool {
         case .ink:
             let stroke = d.points
             change = { try $0.addInk(page: page, strokes: [stroke], style: colour.style(.ink, width: Self.inkWidth)) }
@@ -142,6 +147,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             var r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
             if r.width < 40 || r.height < 16 { r = CGRect(x: a.x, y: a.y, width: 200, height: 40) }
             r = r.intersection(pageBounds(page))
+            session.tool = nil
             session.textEntry = TextEntry(.textBox(page: page, rect: r))
             return
         case .note: return
@@ -160,21 +166,28 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
 
     // MARK: Tapping
 
-    /// A tap in markup mode: the annotation under it picked, else (the Note tool) a note placed.
-    func tap(_ inView: CGPoint) {
-        guard let (page, p) = host.pagePoint(nearest: inView), let editing = session.editing else { return }
+    /// A tap on the pages: the annotation under it picked; else `otherwise` (a link, the bars).
+    func tap(_ inView: CGPoint, otherwise: @escaping @MainActor () -> Void) {
+        guard let (page, p) = host.pagePoint(nearest: inView), let editing = session.editing else { return otherwise() }
         editing.run({ e -> DocumentEdit.Annotation? in
             guard let id = e.hit(page: page, at: p) else { return nil }
             return e.annotations(page: page).first { $0.id == id }
         }) { [weak self] r in
             guard let self else { return }
-            if case let .success(a?) = r {
-                self.pick(page, a)
-            } else if self.picked != nil {
-                self.unpick()
-            } else if self.session.tool == .note {
-                self.session.textEntry = TextEntry(.note(page: page, at: p))
-            }
+            if case let .success(a?) = r { self.pick(page, a) } else { otherwise() }
+        }
+    }
+
+    /// Add's note or text box where the tap is (a text box of a usual size, its top left there),
+    /// its text typed next; the pages go back to reading.
+    func place(_ tool: MarkupTool, at inView: CGPoint) {
+        session.tool = nil
+        guard let (page, p) = host.pagePoint(nearest: inView) else { return }
+        if tool == .note {
+            session.textEntry = TextEntry(.note(page: page, at: p))
+        } else {
+            let r = CGRect(x: p.x, y: p.y, width: 200, height: 40).intersection(pageBounds(page))
+            session.textEntry = TextEntry(.textBox(page: page, rect: r))
         }
     }
 

@@ -43,3 +43,58 @@ struct ReaderCommands: Commands {
         }
     }
 }
+
+/// A command, as the desktop's table has it (apps/desktop/src/menu.rs): its id, the same on every
+/// platform and in every language, its name and symbol, and what it does. Search lists the ones
+/// that can run now (none greyed).
+struct ReaderCommand: Identifiable {
+    let id: String
+    let title: String
+    let symbol: String
+    let run: @MainActor () -> Void
+}
+
+extension ReaderSession {
+    /// The commands that can run now, the desktop's order.
+    func commands() -> [ReaderCommand] {
+        let selected = surface?.hasSelection ?? false
+        var all: [ReaderCommand] = []
+        func add(_ id: String, _ title: String, _ symbol: String, _ run: @escaping @MainActor () -> Void) {
+            all.append(ReaderCommand(id: id, title: title, symbol: symbol, run: run))
+        }
+        if editState.canUndo { add("undo", Strings.undo, "arrow.uturn.backward") { self.undo() } }
+        if editState.canRedo { add("redo", Strings.redo, "arrow.uturn.forward") { self.redo() } }
+        add("highlight", Strings.highlight, "highlighter") { self.toggleHighlight() }
+        if selected {
+            add("underline", Strings.underline, "underline") { _ = self.surface?.markSelection(.underline) }
+            add("strike-through", Strings.strike, "strikethrough") { _ = self.surface?.markSelection(.strike) }
+        }
+        add("note", Strings.addNote, "note.text") { self.place(.note) }
+        add("draw", Strings.draw, "pencil.tip.crop.circle") { self.draw(true) }
+        add("text-box", Strings.addTextBox, "textformat") { self.place(.textBox) }
+        add("sign", Strings.sign, "signature") { self.sign() }
+        add("scan", Strings.scanPages, "doc.viewfinder") { self.onScan?() }
+        add("go-to-page", Strings.goToPage, "arrow.turn.down.right") { self.goToShown = true }
+        add("copy-page-text", Strings.copyPageText, "doc.on.doc") { self.copyPageText() }
+        add("print", Strings.printDialog, "printer") { self.print() }
+        return all
+    }
+
+    /// The commands whose names have words starting with what's typed (each word typed, in any
+    /// order), those starting with it first; a page number typed offers going there.
+    func commands(matching query: String) -> [ReaderCommand] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return [] }
+        var found: [ReaderCommand] = []
+        if let n = Int(q), (1...document.pageCount).contains(n) {
+            found.append(ReaderCommand(id: "go-to-page", title: Strings.goToPageNumber(n), symbol: "arrow.turn.down.right") { self.go(to: .page(n - 1, nil)) })
+        }
+        let typed = q.split(separator: " ")
+        let matches = commands().filter { c in
+            let words = c.title.lowercased().split { !$0.isLetter && !$0.isNumber }
+            return typed.allSatisfy { t in words.contains { $0.hasPrefix(t) } }
+        }
+        found += matches.filter { $0.title.lowercased().hasPrefix(q) } + matches.filter { !$0.title.lowercased().hasPrefix(q) }
+        return Array(found.prefix(6))
+    }
+}

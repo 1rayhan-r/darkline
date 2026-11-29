@@ -28,17 +28,80 @@ final class ReaderSession: Hashable, Identifiable {
     var colours: [MarkupTool: Palette.Markup] = [.ink: .red, .rectangle: .red, .arrow: .red, .note: .yellow, .textBox: .black]
     var marksColour = Palette.Markup.yellow
 
-    /// The colour of the tool in hand.
+    /// The colour of the tool in hand (Draw's while reading: the Pencil draws with it).
     var toolColour: Palette.Markup {
-        get { colours[tool] ?? .red }
-        set { colours[tool] = newValue }
+        get { colours[tool ?? drawTool] ?? .red }
+        set { colours[tool ?? drawTool] = newValue }
     }
-    /// The markup tools show, and the one in hand.
-    var markupShown = false {
-        didSet { if markupShown != oldValue { surface?.markupChanged() } }
-    }
-    var tool = MarkupTool.ink {
+    /// What a drag or a tap on the pages makes: Draw's tool while drawing (the pill shows, the only
+    /// mode), or Add's note or text box until the next tap places it; none while reading.
+    var tool: MarkupTool? {
         didSet { if tool != oldValue { surface?.markupChanged() } }
+    }
+    /// Draw's tool, the one last picked in the pill (the Pencil draws with it while reading).
+    var drawTool = MarkupTool.ink
+    /// Drawing: the pill shows in the bar's place.
+    var drawing: Bool { tool?.isDrawing ?? false }
+    /// Highlight is on: a drag across text highlights it (two fingers scroll).
+    var highlighting = false {
+        didSet { if highlighting != oldValue { surface?.markupChanged() } }
+    }
+    /// The help shown for a moment over the pages as a tool comes on.
+    private(set) var hint: String?
+    @ObservationIgnored private var hintShown = 0
+
+    /// Draw on (the pill), or off.
+    func draw(_ on: Bool) {
+        highlighting = false
+        tool = on ? drawTool : nil
+    }
+
+    /// Draw's tool picked in the pill.
+    func drawWith(_ t: MarkupTool) {
+        drawTool = t
+        tool = t
+    }
+
+    /// Highlight on or off; with text selected, it's highlighted instead.
+    func toggleHighlight() {
+        if surface?.markSelection(.highlight) == true { return }
+        tool = nil
+        highlighting.toggle()
+        if highlighting { show(hint: Strings.highlightHint) }
+    }
+
+    /// Add's note or text box: the next tap places it.
+    func place(_ t: MarkupTool) {
+        highlighting = false
+        tool = t
+        show(hint: t == .note ? Strings.noteHint : Strings.textBoxHint)
+    }
+
+    /// Shows `hint` at once, for a couple of seconds.
+    func show(hint h: String) {
+        hint = h
+        hintShown += 1
+        let shown = hintShown
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in
+            guard let self, self.hintShown == shown else { return }
+            withAnimation(.easeOut(duration: 0.2)) { self.hint = nil }
+        }
+    }
+
+    /// The signatures, for the page in view.
+    func sign() {
+        endTools()
+        signing = SignTarget(page: currentPage, rect: nil)
+    }
+
+    /// Asks which page to go to.
+    var goToShown = false
+
+    /// Back to reading: Draw, a placing and Highlight off.
+    func endTools() {
+        tool = nil
+        highlighting = false
+        hint = nil
     }
     /// A note's or text box's text being typed (a new one, or one being changed).
     var textEntry: TextEntry?
@@ -445,6 +508,11 @@ final class ReaderSession: Hashable, Identifiable {
     }
     func redo() { edit { try $0.redo() } }
 
+    /// The bar's Undo: undoes, or says there's nothing to undo.
+    func undoOrSay() {
+        if editState.canUndo { undo() } else { show(hint: Strings.nothingToUndo) }
+    }
+
     private func checkRecovery() {
         editing?.run({ ($0.recoverable, $0.certification) }) { [weak self] r in
             guard let self, case let .success((n, c)) = r else { return }
@@ -650,16 +718,19 @@ struct PageSurface: UIViewControllerRepresentable {
     }
 }
 
-/// The markup bar's tools: what a drag or a tap on the pages makes.
+/// What a drag or a tap on the pages makes: Draw's pen, rectangle and arrow, and Add's note and
+/// text box.
 enum MarkupTool: CaseIterable, Sendable {
     case ink, note, rectangle, arrow, textBox
 
-    /// A drag draws (one finger or the Pencil; two fingers scroll).
+    /// A drag draws (one finger or the Pencil; two fingers scroll): a text box's drag sizes it.
     var draws: Bool { self != .note }
+    /// One of Draw's tools (the pill's).
+    var isDrawing: Bool { self == .ink || self == .rectangle || self == .arrow }
 
     var name: String {
         switch self {
-        case .ink: Strings.ink
+        case .ink: Strings.pen
         case .note: Strings.note
         case .rectangle: Strings.rectangle
         case .arrow: Strings.arrow
