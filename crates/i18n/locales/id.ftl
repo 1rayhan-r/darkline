@@ -1077,6 +1077,7 @@ setup-remove-failed = Tidak dapat menghapus: { $reason }
 default-app = Pembaca PDF Default
 default-app-is = { $name } membuka file PDF.
 default-app-other = Aplikasi lain membuka file PDF.
+default-app-other-windows = Aplikasi lain membuka file PDF. Windows hanya mengizinkan Anda mengubahnya, di pengaturannya.
 default-app-set = Jadikan Default
 default-app-choose = Di Aplikasi default, pilih { $name } untuk file .pdf.
 default-app-failed = Tidak dapat menjadikan { $name } sebagai pembaca PDF: { $reason }

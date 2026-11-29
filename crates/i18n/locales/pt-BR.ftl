@@ -1168,6 +1168,7 @@ setup-remove-failed = Não foi possível removê-lo: { $reason }
 default-app = Leitor de PDF padrão
 default-app-is = O { $name } abre arquivos PDF.
 default-app-other = Outro app abre arquivos PDF.
+default-app-other-windows = Outro app abre arquivos PDF. Só você pode mudar isso, nas configurações do Windows.
 default-app-set = Definir como padrão
 default-app-choose = Em Aplicativos padrão, escolha o { $name } para arquivos .pdf.
 default-app-failed = Não foi possível tornar o { $name } o leitor de PDF: { $reason }

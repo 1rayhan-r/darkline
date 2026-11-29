@@ -1818,6 +1818,8 @@ setup-remove-failed = Couldn’t remove it: { $reason }
 default-app = Default PDF reader
 default-app-is = { $name } opens PDF files.
 default-app-other = Another app opens PDF files.
+# Windows: apps can't make themselves the default there; Set as default opens its Default apps.
+default-app-other-windows = Another app opens PDF files. Windows lets only you change that, in its settings.
 default-app-set = Set as default
 # Windows lets only the person choose: Default apps opened on the app.
 default-app-choose = In Default apps, choose { $name } for .pdf files.

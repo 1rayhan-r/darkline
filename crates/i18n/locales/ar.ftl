@@ -1309,6 +1309,7 @@ setup-remove-failed = تعذرت الإزالة: { $reason }
 default-app = قارئ PDF الافتراضي
 default-app-is = يفتح { $name } ملفات PDF.
 default-app-other = يفتح تطبيق آخر ملفات PDF.
+default-app-other-windows = يفتح تطبيق آخر ملفات PDF. لا يسمح Windows بتغيير ذلك إلا لك، من إعداداته.
 default-app-set = تعيين كافتراضي
 default-app-choose = في «التطبيقات الافتراضية»، اختر { $name } لملفات .pdf.
 default-app-failed = تعذر جعل { $name } قارئ PDF: { $reason }

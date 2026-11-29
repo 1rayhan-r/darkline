@@ -1144,6 +1144,7 @@ setup-remove-failed = Kaldırılamadı: { $reason }
 default-app = Varsayılan PDF okuyucu
 default-app-is = PDF dosyalarını { $name } açıyor.
 default-app-other = PDF dosyalarını başka bir uygulama açıyor.
+default-app-other-windows = PDF dosyalarını başka bir uygulama açıyor. Windows bunu yalnızca sizin, kendi ayarlarından değiştirmenize izin veriyor.
 default-app-set = Varsayılan Yap
 default-app-choose = Varsayılan uygulamalar bölümünde .pdf dosyaları için { $name } uygulamasını seçin.
 default-app-failed = { $name } PDF okuyucu yapılamadı: { $reason }

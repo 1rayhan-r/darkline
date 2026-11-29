@@ -1168,6 +1168,7 @@ setup-remove-failed = No se pudo eliminar: { $reason }
 default-app = Lector de PDF predeterminado
 default-app-is = { $name } abre los archivos PDF.
 default-app-other = Otra app abre los archivos PDF.
+default-app-other-windows = Otra app abre los archivos PDF. Windows no deja que las apps lo cambien: solo desde su configuración.
 default-app-set = Establecer como predeterminado
 default-app-choose = En Aplicaciones predeterminadas, elige { $name } para los archivos .pdf.
 default-app-failed = No se pudo establecer { $name } como lector de PDF: { $reason }
