@@ -1,0 +1,62 @@
+# Design
+
+Exceptions are allowed only with the owner's explicit approval; each one is noted at the code where it applies.
+
+How Derringer moves, looks and reads. One rule a line; the note after it says where it comes from.
+
+## General
+
+### Motion
+
+- Things appear complete on the next frame: windows, dialogs, popovers, menus, tooltips, rows, pills and pages never fade, scale or slide in. *(owner; abattoir Motion)*
+- Leaving may fade: a menu or popover fades and shrinks to .96 toward its trigger in about .2–.25 s, a dialog in about .15 s. *(abattoir Motion)*
+- What a shortcut opens also closes at once. *(abattoir Motion)*
+- What's there at launch starts at rest, and the first second stays still: slow work starts after the first frame. *(abattoir Motion; Rune)*
+- Direct input lands 1:1 on the next frame: scrolling, pinching, dragging, typing. *(abattoir Motion)*
+- What people do all day has no motion: turning pages, go to page, switching tabs, picking thumbnails, find next. *(abattoir Motion)*
+- Only something that stays on screen and changes place may move (pages re-laid out, a dragged tab or thumbnail, a selection highlight); no crossfades, blur or bounce. *(abattoir Motion; Kit)*
+- Springs have no bounce, take .2–.45 s, retarget mid-flight, exit about a fifth faster, and come from named tokens, never raw numbers. *(abattoir Motion)*
+- Animate transform and opacity only, never layout. *(abattoir Motion; opencode.ai)*
+- Under Reduce Motion: no travel or scale; a close is a short fade (.15–.2 s) or nothing; loops stop. *(abattoir Motion)*
+- Progress moves linearly and stops when done or off screen; nothing pulses that isn't loading. *(abattoir Motion)*
+
+### Speed and stability
+
+- Nothing moves as it loads: a page's box comes from its size before its pixels, and text never escapes its box. *(abattoir UI; Kit)*
+- Keep the current view up to 150 ms while the next gets ready; only then show progress, never a flash of placeholders. *(abattoir UI)*
+- Act on the press; if it fails, undo it and say so until dismissed. *(abattoir UI)*
+
+### Controls
+
+- Numbers that change (page, zoom, sizes) use tabular figures. *(abattoir UI)*
+- Cut file names and paths in the middle; fade content at a scroll edge rather than cutting it hard. *(abattoir UI)*
+- No greyed-out buttons: show the step that unblocks the action; a running action keeps its button's width, with a spinner. *(abattoir UI)*
+- A switch applies at once; a choice that waits for Apply is a checkbox. *(abattoir UI)*
+- Destructive items go last in a menu, after a separator, in the danger colour. *(abattoir UI)*
+
+### Words
+
+- Sentence case on buttons, menus and titles, starting with a verb; "Cancel", "Done" and "Close" are the exceptions. *(owner; abattoir UI)*
+- Real punctuation: "…" only when input follows, curly quotes, "–" in ranges, "×" in sizes. *(abattoir UI)*
+- A confirmation asks the real question with the thing's name; its button repeats the verb and the thing; no × beside Cancel. *(abattoir UI)*
+- An error says what happened and what to do, beside what failed, until it's fixed; a toast is never the only place it shows. *(abattoir UI)*
+- An empty view says what goes there and offers the one action that fills it. *(abattoir UI)*
+
+## Desktop
+
+- Hover lands the frame the pointer arrives; it may ease out over about 100 ms. *(abattoir Motion; Kit)*
+- A change that resizes the pages (the sidebar, a row over the pages) lands at once: animating it would lay the pages out on every frame. *(Derringer)*
+- Overlay scroll bars follow the system, fading in and out as its own do. Approved exception. *(owner)*
+- Icon-only buttons have a tooltip naming the action, and the same accessible label. *(abattoir UI)*
+- Focus rings only for the keyboard; a selection turns grey when its window isn't active. *(abattoir UI)*
+- Every command works from the keyboard, its shortcut kept in the one table that also draws the shortcut list. *(abattoir UI)*
+- Read ahead on hover and keyboard highlight, in a queue that never delays a click. *(abattoir UI)*
+
+## Mobile
+
+- Every control has a 44 pt target, however small its icon, and an accessible label. *(abattoir UI)*
+- Navigation uses the platform's own transition. *(abattoir Motion)*
+- A sheet follows a drag 1:1 and, on release, dismisses on a flick or past its threshold. *(abattoir Motion)*
+
+---
+Sources: Anomaly's abattoir guides (Motion, UI); Kit's design notes; Rune's agent rules; the opencode.ai site's design rules.
