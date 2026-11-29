@@ -44,13 +44,21 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
         let w = Int(rect.width.rounded(.up)), h = Int(rect.height.rounded(.up))
         guard w > 0, h > 0, !cancel.isCancelled else { return nil }
         let stride = (w * 4 + 63) & ~63, size = stride * h
+        var rendered: UInt32 = 0
         let pixels = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 64)
         let status = reader_render(doc, UInt32(page), Float(scale), UInt32(rect.minX), UInt32(rect.minY), UInt32(w), UInt32(h),
-                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, UInt32(READER_RENDER_BGRX), nil)
+                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, UInt32(READER_RENDER_BGRX), &rendered)
         guard status == READER_STATUS_OK else {
             pixels.deallocate()
             if status != READER_STATUS_CANCELLED { Self.log.error("render page \(page): \(Self.lastError, privacy: .public)") }
             return nil
+        }
+        // All one colour: the colour, the pixels let go at once (B, G, R, X).
+        if rendered & UInt32(READER_RENDERED_SOLID) != 0 {
+            let p = pixels.assumingMemoryBound(to: UInt8.self)
+            let colour = CGColor(srgbRed: CGFloat(p[2]) / 255, green: CGFloat(p[1]) / 255, blue: CGFloat(p[0]) / 255, alpha: 1)
+            pixels.deallocate()
+            return RenderedImage(image: nil, solid: colour)
         }
         // The image reads the core's pixels where they are, and frees them with itself.
         guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: size, releaseData: { _, data, _ in UnsafeMutableRawPointer(mutating: data).deallocate() }),
@@ -59,7 +67,7 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
-        return RenderedImage(image: image)
+        return RenderedImage(image: image, solid: nil)
     }
 
     func outline() -> [OutlineItem] {

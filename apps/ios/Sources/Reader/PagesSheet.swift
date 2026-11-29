@@ -61,7 +61,7 @@ final class ThumbnailController: UICollectionViewController {
         store.onReady = { [weak self] batch in
             guard let self else { return }
             for (key, image) in batch {
-                (self.collectionView.cellForItem(at: IndexPath(item: key.page, section: 0)) as? ThumbnailCell)?.set(image.image, page: key.page)
+                (self.collectionView.cellForItem(at: IndexPath(item: key.page, section: 0)) as? ThumbnailCell)?.set(image, page: key.page)
             }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(trim), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
@@ -152,6 +152,7 @@ private final class ThumbnailCell: UICollectionViewCell {
         paper.layer.borderColor = UIColor.tintColor.cgColor
         image.frame = paper.bounds
         image.contents = nil
+        image.backgroundColor = nil
         CATransaction.commit()
         setCurrent(current)
         number.frame = CGRect(x: 0, y: contentView.bounds.height - 20, width: w, height: 20)
@@ -167,11 +168,12 @@ private final class ThumbnailCell: UICollectionViewCell {
         accessibilityTraits = current ? [.button, .selected] : .button
     }
 
-    func set(_ cg: CGImage, page: Int) {
+    func set(_ r: RenderedImage, page: Int) {
         guard page == self.page else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        image.contents = cg
+        image.contents = r.image
+        image.backgroundColor = r.solid
         CATransaction.commit()
     }
 }

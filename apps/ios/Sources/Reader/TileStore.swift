@@ -73,25 +73,25 @@ final class TileStore: @unchecked Sendable {
     }
 
     /// The image for `key` if it's kept (and marks it used).
-    func cached(_ key: Key) -> CGImage? {
+    func cached(_ key: Key) -> RenderedImage? {
         cond.lock()
         defer { cond.unlock() }
-        return touch(key)?.image.image
+        return touch(key)?.image
     }
 
     /// The frame's wants, in one go: returns those kept (to show now), asks for the rest (`make`
     /// gives the work for a key not asked for yet), re-ranks what's waiting, and drops or stops
     /// what's no longer wanted.
-    func sync(_ wants: [Want], make: (Key) -> Work) -> [(Key, CGImage)] {
+    func sync(_ wants: [Want], make: (Key) -> Work) -> [(Key, RenderedImage)] {
         cond.lock()
         defer { cond.unlock() }
-        var hits: [(Key, CGImage)] = []
+        var hits: [(Key, RenderedImage)] = []
         var wanted = Set<Key>(minimumCapacity: wants.count)
         var added = 0
         for w in wants {
             wanted.insert(w.key)
             if let e = touch(w.key) {
-                hits.append((w.key, e.image.image))
+                hits.append((w.key, e.image))
             } else if running[w.key] != nil {
                 continue
             } else if pending[w.key] != nil {

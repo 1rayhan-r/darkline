@@ -8,6 +8,8 @@ import UIKit
 final class PageView: UIView {
     private(set) var page = -1
     let previewLayer = CALayer()
+    /// The preview is in (pixels, or a blank page's colour).
+    private(set) var hasPreview = false
     /// Tiles shown, by key; those of an earlier zoom stay below until the new ones cover the view.
     var tiles: [TileStore.Key: CALayer] = [:]
     private let hitsLayer = CAShapeLayer()
@@ -50,6 +52,8 @@ final class PageView: UIView {
             previewLayer.frame = bounds
             if changed {
                 previewLayer.contents = nil
+                previewLayer.backgroundColor = nil
+                hasPreview = false
                 for l in tiles.values { l.removeFromSuperlayer() }
                 tiles = [:]
                 hitsLayer.path = nil
@@ -110,15 +114,20 @@ final class PageView: UIView {
         set {}
     }
 
-    func setPreview(_ image: CGImage) {
-        without { previewLayer.contents = image }
+    func setPreview(_ r: RenderedImage) {
+        without {
+            previewLayer.contents = r.image
+            previewLayer.backgroundColor = r.solid
+        }
+        hasPreview = true
     }
 
-    func addTile(_ key: TileStore.Key, image: CGImage, frame: CGRect, z: CGFloat) {
+    func addTile(_ key: TileStore.Key, image: RenderedImage, frame: CGRect, z: CGFloat) {
         guard tiles[key] == nil else { return }
         let l = CALayer()
         without {
-            l.contents = image
+            l.contents = image.image
+            l.backgroundColor = image.solid
             l.frame = frame
             l.zPosition = z
             l.contentsGravity = .resize

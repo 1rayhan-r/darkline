@@ -197,7 +197,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
                 added = true
             }
             // Previews come before sharp tiles: by distance alone, at a tenth of it.
-            if v.previewLayer.contents == nil {
+            if !v.hasPreview {
                 wants.append(.init(key: .init(page: i, level: TileStore.preview, x: 0, y: 0), priority: distance(frames[i], vis) / 10))
             }
         }
@@ -245,18 +245,18 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// Finished renders, a batch at a time.
     private func deliver(_ batch: [(TileStore.Key, RenderedImage)]) {
-        Perf.measure { show(batch.map { ($0.0, $0.1.image) }) }
+        Perf.measure { show(batch) }
     }
 
     /// Puts images on their pages in one transaction; each page touched settles once.
-    private func show(_ images: [(TileStore.Key, CGImage)]) {
+    private func show(_ images: [(TileStore.Key, RenderedImage)]) {
         var touched = Set<Int>()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (key, image) in images {
             guard let v = views[key.page], v.page == key.page else { continue }
             if key.level == TileStore.preview {
-                guard v.previewLayer.contents == nil else { continue }
+                guard !v.hasPreview else { continue }
                 v.setPreview(image)
                 if !firstPixels, frames[key.page].intersects(visibleRect) {
                     firstPixels = true

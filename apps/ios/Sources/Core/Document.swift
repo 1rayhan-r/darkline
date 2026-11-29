@@ -21,10 +21,12 @@ protocol PdfDocument: AnyObject, Sendable {
     func search(_ query: String, cancel: Cancel, found: (SearchPage) -> Void)
 }
 
-/// A rendered bitmap (immutable once made).
+/// A render: its pixels, or the one colour of a tile that's all one colour (blank paper, a
+/// margin), which shows as a layer's background with no pixels kept. Immutable once made.
 struct RenderedImage: @unchecked Sendable {
-    let image: CGImage
-    var bytes: Int { image.bytesPerRow * image.height }
+    let image: CGImage?
+    let solid: CGColor?
+    var bytes: Int { image.map { $0.bytesPerRow * $0.height } ?? 64 }
 }
 
 /// Stops a render or a search: set from any thread, read by the work (and by the core, which stops
