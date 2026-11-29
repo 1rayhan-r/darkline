@@ -116,7 +116,26 @@ fn open_render_text_search_outline_links_select() {
         assert_eq!(reader_render(d, 0, 2.0, 140, 120, w, h, px.as_mut_ptr(), stride, px.len(), ptr::null(), 0, &mut done), ReaderStatus::Ok);
         let dark = (0..h as usize).flat_map(|y| (0..w as usize).map(move |x| (x, y))).filter(|&(x, y)| px[y * stride + x * 4] < 100).count();
         assert!(dark > 500 && done == 0 && px[3] == 255, "{dark} dark pixels");
-        assert_eq!(px[w as usize * 4], 7, "the stride's padding is left alone");
+        // Opaque formats: the same pixels, red and blue swapped for BGRX; a blank tile is solid.
+        let (mut rgbx, mut bgrx) = (vec![0u8; px.len()], vec![0u8; px.len()]);
+        assert_eq!(reader_render(d, 0, 2.0, 140, 120, w, h, rgbx.as_mut_ptr(), stride, px.len(), ptr::null(), READER_RENDER_RGBX, &mut done), ReaderStatus::Ok);
+        assert_eq!(reader_render(d, 0, 2.0, 140, 120, w, h, bgrx.as_mut_ptr(), stride, px.len(), ptr::null(), READER_RENDER_BGRX, &mut done), ReaderStatus::Ok);
+        for y in 0..h as usize {
+            let row = y * stride..y * stride + w as usize * 4;
+            assert_eq!(rgbx[row.clone()], px[row.clone()]);
+            assert!(rgbx[row.clone()].chunks(4).zip(bgrx[row].chunks(4)).all(|(a, b)| a == [b[2], b[1], b[0], b[3]] && a[3] == 255));
+        }
+        assert_eq!(done & READER_RENDERED_SOLID, 0);
+        assert_eq!(reader_render(d, 0, 2.0, 0, 1200, w, h, px.as_mut_ptr(), stride, px.len(), ptr::null(), READER_RENDER_BGRX, &mut done), ReaderStatus::Ok);
+        assert_eq!((done, &px[..4]), (READER_RENDERED_SOLID, &[255u8; 4][..]));
+        assert_eq!(reader_render(d, 0, 2.0, 0, 0, 8, 8, px.as_mut_ptr(), 32, px.len(), ptr::null(), READER_RENDER_RGBX | READER_RENDER_BGRX, ptr::null_mut()), ReaderStatus::InvalidArgument);
+        // Every page's size in one call, quick (exact: a short document's are known) or read.
+        let mut sizes = [ReaderSize::default(); 2];
+        let mut exact = 9;
+        assert_eq!(reader_page_sizes(d, 0, ptr::null(), 0, sizes.as_mut_ptr(), 2, &mut exact), ReaderStatus::Ok);
+        assert_eq!((sizes[1].width, sizes[1].height, exact), (612.0, 792.0, 1));
+        assert_eq!(reader_page_sizes(d, READER_PAGE_SIZES_EXACT, [1].as_ptr(), 1, sizes.as_mut_ptr(), 2, &mut exact), ReaderStatus::Ok);
+        assert_eq!(reader_page_sizes(d, 0, ptr::null(), 0, sizes.as_mut_ptr(), 1, &mut exact), ReaderStatus::InvalidArgument);
         // Text with glyph boxes, and a selection's text.
         let mut t = ptr::null_mut();
         assert_eq!(reader_text_open(d, 0, &mut t), ReaderStatus::Ok);

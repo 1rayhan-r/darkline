@@ -41,10 +41,36 @@
 #define READER_RENDER_NO_ANNOTATIONS 1
 
 /**
+ * Opaque RGBX instead of premultiplied RGBA: the same bytes over a page (drawn on white, every
+ * pixel's alpha is 255), and white, not transparent, past the page's edge. Android's
+ * `ARGB_8888` `Bitmap` with `setHasAlpha(false)`. A render flag.
+ */
+#define READER_RENDER_RGBX 2
+
+/**
+ * Opaque BGRX: blue, green, red, 255 in memory (32-bit little-endian, the alpha skipped: iOS's
+ * `noneSkipFirst | byteOrder32Little`, Core Animation's native format), white past the page's
+ * edge. A render flag; not with READER_RENDER_RGBX.
+ */
+#define READER_RENDER_BGRX 4
+
+/**
  * The render stopped at its budget (a hostile or absurdly heavy page) and shows what was drawn
  * until then: a flag a render reports.
  */
 #define READER_RENDERED_TRUNCATED 1
+
+/**
+ * Every pixel of the tile is the same (blank paper, a margin): its colour is the first pixel's,
+ * so an app can show that colour and let go of the pixels. A flag a render reports.
+ */
+#define READER_RENDERED_SOLID 2
+
+/**
+ * reader_page_sizes: read every page's size (a long document: from a worker), not the quick
+ * layout.
+ */
+#define READER_PAGE_SIZES_EXACT 1
 
 /**
  * Search flags.
@@ -89,6 +115,11 @@
 #define READER_TRIM_MODERATE 1
 
 #define READER_TRIM_ALL 2
+
+/**
+ * ANDROID_BITMAP_FORMAT_RGBA_8888: `Bitmap.Config.ARGB_8888`, R, G, B, A in memory.
+ */
+#define RGBA_8888 1
 
 /**
  * What a call did.
@@ -270,6 +301,14 @@ typedef struct ReaderSelectionRange {
   uint32_t end_index;
 } ReaderSelectionRange;
 
+typedef struct Info {
+  uint32_t width;
+  uint32_t height;
+  uint32_t stride;
+  int32_t format;
+  uint32_t flags;
+} Info;
+
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
@@ -335,6 +374,22 @@ enum ReaderStatus reader_page_size(const struct ReaderDocument *document,
                                    struct ReaderSize *size);
 
 /**
+ * Every page's size, in points as displayed, into `sizes` (room for `capacity`, at least the
+ * page count) in one call. Quick by default: a long document (over 500 pages) whose sizes
+ * aren't known yet gives every page the first page's size except `exact_pages` (`exact_count`
+ * of them, may be null: the pages shown first), read one by one, in a millisecond, with
+ * `exact` 0; lay out with them, then call again from a worker with READER_PAGE_SIZES_EXACT,
+ * which reads every page (30-40 ms for 10,000) and gives `exact` 1.
+ */
+enum ReaderStatus reader_page_sizes(const struct ReaderDocument *document,
+                                    uint32_t flags,
+                                    const uint32_t *exact_pages,
+                                    size_t exact_count,
+                                    struct ReaderSize *sizes,
+                                    size_t capacity,
+                                    uint32_t *exact);
+
+/**
  * A new cancel flag (free it with reader_cancel_free).
  */
 struct ReaderCancel *reader_cancel_new(void);
@@ -349,11 +404,13 @@ void reader_cancel_free(struct ReaderCancel *cancel);
 
 /**
  * Render the `width` × `height` tile at `x, y` of page `page`'s pixel grid at `scale` (pixels
- * per point) into `pixels`: RGBA, 8 bits a channel, premultiplied alpha, rows `stride` bytes
- * apart, `capacity` bytes in all. The page is drawn on opaque white; what of the tile lies past
- * the page's edge is cleared to transparent. `cancel` may be null; `flags` are READER_RENDER_*;
- * `rendered` (may be null) gets READER_RENDERED_* flags. Tiles of one document render in
- * parallel from several threads.
+ * per point) into `pixels`: RGBA, 8 bits a channel, premultiplied alpha (or READER_RENDER_RGBX
+ * or BGRX, opaque), rows `stride` bytes apart (any; a multiple of 64 suits the platforms'
+ * graphics best), `capacity` bytes in all. The page is drawn on opaque white; what of the tile
+ * lies past the page's edge is cleared to transparent (white, opaque formats). The padding at
+ * the end of each row may be written. `cancel` may be null; `flags` are READER_RENDER_*;
+ * `rendered` (may be null) gets READER_RENDERED_* flags (SOLID: show the first pixel's colour).
+ * Tiles of one document render in parallel from several threads.
  */
 enum ReaderStatus reader_render(const struct ReaderDocument *document,
                                 uint32_t page,
@@ -471,9 +528,11 @@ void reader_links_free(struct ReaderLinks *links);
 
 /**
  * Bound what the core keeps between calls to about `bytes`, for every document together:
- * recorded pages (display lists, replayed for each tile) up to half of it, and each document's
- * search text up to a quarter (documents opened before included). The desktop keeps 256 MB of
- * recorded pages; a phone wants far less (64 MB is plenty for a reading view). Cheap, any thread.
+ * recorded pages (display lists, replayed for each tile) up to half of it, each document's
+ * search text up to a quarter (documents opened before included), and each rendering thread's
+ * glyph bitmaps a sixteenth. Size it from what the system leaves the app
+ * (`os_proc_available_memory()` on iOS, the memory class on Android): the desktop keeps 256 MB of
+ * recorded pages, a reading view on a phone needs far less. Cheap, any thread.
  */
 void reader_set_memory_budget(size_t bytes);
 
@@ -561,6 +620,12 @@ enum ReaderStatus reader_selection_text(const struct ReaderSelection *selection,
 const uint8_t *reader_string_utf8(const struct ReaderString *string, size_t *len);
 
 void reader_string_free(struct ReaderString *string);
+
+extern int AndroidBitmap_getInfo(JNIEnv *env, jobject bitmap, struct Info *info);
+
+extern int AndroidBitmap_lockPixels(JNIEnv *env, jobject bitmap, void **pixels);
+
+extern int AndroidBitmap_unlockPixels(JNIEnv *env, jobject bitmap);
 
 #ifdef __cplusplus
 }  // extern "C"

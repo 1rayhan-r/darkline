@@ -29,12 +29,21 @@
 //!     external fun close(doc: Long)
 //!     external fun pageCount(doc: Long): Int
 //!     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int  // [width, height]
+//!     // every page's [width, height] pairs; status, | 0x10000 when they're exact
+//!     // (flags: READER_PAGE_SIZES_EXACT 1 reads every page; quick otherwise)
+//!     external fun pageSizes(doc: Long, flags: Int, exactPages: IntArray?, sizes: FloatArray): Int
 //!     external fun cancelNew(): Long
 //!     external fun cancel(cancel: Long)
 //!     external fun cancelFree(cancel: Long)
-//!     // status, | 0x10000 when the render was cut short (READER_RENDERED_TRUNCATED)
+//!     // status, | 0x10000 when the render was cut short (READER_RENDERED_TRUNCATED), | 0x20000
+//!     // when every pixel is the first one's (READER_RENDERED_SOLID); flags: READER_RENDER_*
+//!     // (READER_RENDER_RGBX 2: opaque, for a Bitmap with setHasAlpha(false))
 //!     external fun render(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int,
 //!                         pixels: ByteBuffer, stride: Int, cancel: Long, flags: Int): Int
+//!     // the same, straight into an ARGB_8888 Bitmap's pixels (locked for the call; its stride),
+//!     // at its top-left: no copy (Android only)
+//!     external fun renderBitmap(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int,
+//!                               bitmap: Bitmap, cancel: Long, flags: Int): Int
 //!     external fun thumbnail(doc: Long, page: Int, maxWidth: Int, maxHeight: Int, pixels: ByteBuffer,
 //!                            stride: Int, cancel: Long, size: IntArray): Int   // size: [width, height]
 //!     external fun textOpen(doc: Long, page: Int): Long
@@ -242,6 +251,31 @@ extern "system" fn page_size(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint
     })
 }
 
+extern "system" fn page_sizes(env: *mut JNIEnv, _: jclass, doc: jlong, flags: jint, exact_pages: jintArray, sizes: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let n = reader_page_count(doc as *const ReaderDocument) as usize;
+        if sizes.is_null() || ((**env).GetArrayLength.unwrap()(env, sizes).max(0) as usize) < n * 2 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        let first: Vec<u32> = if exact_pages.is_null() {
+            Vec::new()
+        } else {
+            let k = (**env).GetArrayLength.unwrap()(env, exact_pages).max(0) as usize;
+            let mut v = vec![0 as jint; k];
+            (**env).GetIntArrayRegion.unwrap()(env, exact_pages, 0, k as jint, v.as_mut_ptr());
+            v.into_iter().map(|p| p.max(0) as u32).collect()
+        };
+        let mut out = vec![ReaderSize::default(); n];
+        let mut exact = 0u32;
+        let st = reader_page_sizes(doc as *const ReaderDocument, flags as u32, first.as_ptr(), first.len(), out.as_mut_ptr(), n, &mut exact);
+        if st == ReaderStatus::Ok {
+            let flat: Vec<jfloat> = out.iter().flat_map(|s| [s.width, s.height]).collect();
+            (**env).SetFloatArrayRegion.unwrap()(env, sizes, 0, flat.len() as jint, flat.as_ptr());
+        }
+        status(st) | if exact != 0 { 0x10000 } else { 0 }
+    })
+}
+
 extern "system" fn cancel_new(_: *mut JNIEnv, _: jclass) -> jlong {
     reader_cancel_new() as jlong
 }
@@ -263,7 +297,61 @@ extern "system" fn render(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint, s
         }
         let mut done = 0u32;
         let st = reader_render(doc as *const ReaderDocument, page as u32, scale, x as u32, y as u32, w as u32, h as u32, p, stride as usize, n, c as *const ReaderCancel, flags as u32, &mut done);
-        status(st) | if done & READER_RENDERED_TRUNCATED != 0 { 0x10000 } else { 0 }
+        status(st) | rendered_bits(done)
+    })
+}
+
+/// A render's READER_RENDERED_* flags as the bits above its status.
+fn rendered_bits(done: u32) -> jint {
+    (if done & READER_RENDERED_TRUNCATED != 0 { 0x10000 } else { 0 }) | if done & READER_RENDERED_SOLID != 0 { 0x20000 } else { 0 }
+}
+
+#[cfg(target_os = "android")]
+mod bitmap {
+    use jni_sys::{JNIEnv, jobject};
+    use std::ffi::{c_int, c_void};
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct Info {
+        pub width: u32,
+        pub height: u32,
+        pub stride: u32,
+        pub format: i32,
+        pub flags: u32,
+    }
+
+    /// ANDROID_BITMAP_FORMAT_RGBA_8888: `Bitmap.Config.ARGB_8888`, R, G, B, A in memory.
+    pub const RGBA_8888: i32 = 1;
+
+    #[link(name = "jnigraphics")]
+    unsafe extern "C" {
+        pub fn AndroidBitmap_getInfo(env: *mut JNIEnv, bitmap: jobject, info: *mut Info) -> c_int;
+        pub fn AndroidBitmap_lockPixels(env: *mut JNIEnv, bitmap: jobject, pixels: *mut *mut c_void) -> c_int;
+        pub fn AndroidBitmap_unlockPixels(env: *mut JNIEnv, bitmap: jobject) -> c_int;
+    }
+}
+
+#[cfg(target_os = "android")]
+#[allow(clippy::too_many_arguments)]
+extern "system" fn render_bitmap(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint, scale: jfloat, x: jint, y: jint, w: jint, h: jint, bmp: jobject, c: jlong, flags: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        if bmp.is_null() || x < 0 || y < 0 || w < 0 || h < 0 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        let mut info = bitmap::Info::default();
+        if bitmap::AndroidBitmap_getInfo(env, bmp, &mut info) != 0 || info.format != bitmap::RGBA_8888 || (w as u32) > info.width || (h as u32) > info.height {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        let mut p: *mut c_void = ptr::null_mut();
+        if bitmap::AndroidBitmap_lockPixels(env, bmp, &mut p) != 0 || p.is_null() {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        let mut done = 0u32;
+        let cap = info.stride as usize * info.height as usize;
+        let st = reader_render(doc as *const ReaderDocument, page as u32, scale, x as u32, y as u32, w as u32, h as u32, p.cast(), info.stride as usize, cap, c as *const ReaderCancel, flags as u32, &mut done);
+        bitmap::AndroidBitmap_unlockPixels(env, bmp);
+        status(st) | rendered_bits(done)
     })
 }
 
@@ -471,6 +559,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"close", c"(J)V", close as *mut c_void),
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
             method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),
+            method(c"pageSizes", c"(JI[I[F)I", page_sizes as *mut c_void),
             method(c"cancelNew", c"()J", cancel_new as *mut c_void),
             method(c"cancel", c"(J)V", cancel as *mut c_void),
             method(c"cancelFree", c"(J)V", cancel_free as *mut c_void),
@@ -508,6 +597,12 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"selectionRects", c"(JII)J", selection_rects as *mut c_void),
             method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
         ];
+        #[cfg(target_os = "android")]
+        let methods = {
+            let mut m = methods.to_vec();
+            m.push(method(c"renderBitmap", c"(JIFIIIILandroid/graphics/Bitmap;JI)I", render_bitmap as *mut c_void));
+            m
+        };
         if (**env).RegisterNatives.unwrap()(env, class, methods.as_ptr(), methods.len() as jint) != JNI_OK {
             return JNI_ERR;
         }

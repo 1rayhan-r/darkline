@@ -26,9 +26,24 @@ pub const READER_ABI_VERSION: u32 = 2;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
+/// Opaque RGBX instead of premultiplied RGBA: the same bytes over a page (drawn on white, every
+/// pixel's alpha is 255), and white, not transparent, past the page's edge. Android's
+/// `ARGB_8888` `Bitmap` with `setHasAlpha(false)`. A render flag.
+pub const READER_RENDER_RGBX: u32 = 2;
+/// Opaque BGRX: blue, green, red, 255 in memory (32-bit little-endian, the alpha skipped: iOS's
+/// `noneSkipFirst | byteOrder32Little`, Core Animation's native format), white past the page's
+/// edge. A render flag; not with READER_RENDER_RGBX.
+pub const READER_RENDER_BGRX: u32 = 4;
 /// The render stopped at its budget (a hostile or absurdly heavy page) and shows what was drawn
 /// until then: a flag a render reports.
 pub const READER_RENDERED_TRUNCATED: u32 = 1;
+/// Every pixel of the tile is the same (blank paper, a margin): its colour is the first pixel's,
+/// so an app can show that colour and let go of the pixels. A flag a render reports.
+pub const READER_RENDERED_SOLID: u32 = 2;
+
+/// reader_page_sizes: read every page's size (a long document: from a worker), not the quick
+/// layout.
+pub const READER_PAGE_SIZES_EXACT: u32 = 1;
 
 /// Search flags.
 pub const READER_SEARCH_CASE_SENSITIVE: u32 = 1;
@@ -315,6 +330,7 @@ unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, docum
             Fail::from(e)
         }
     })?;
+    memory::opened(&doc);
     unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
 }
 
@@ -410,7 +426,10 @@ pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const u8, password
 pub unsafe extern "C" fn reader_close(document: *mut ReaderDocument) {
     if !document.is_null() {
         // SAFETY: a document from reader_open_*, closed once.
-        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(document) })));
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let d = unsafe { Box::from_raw(document) };
+            memory::closed(&d.doc);
+        }));
     }
 }
 
@@ -427,6 +446,47 @@ pub unsafe extern "C" fn reader_page_size(document: *const ReaderDocument, page:
         let d = unsafe { doc(document) }?;
         let s = d.page_size(page_of(d, page)?)?;
         unsafe { out(size, ReaderSize { width: s.w, height: s.h }) }
+    })
+}
+
+/// Every page's size, in points as displayed, into `sizes` (room for `capacity`, at least the
+/// page count) in one call. Quick by default: a long document (over 500 pages) whose sizes
+/// aren't known yet gives every page the first page's size except `exact_pages` (`exact_count`
+/// of them, may be null: the pages shown first), read one by one, in a millisecond, with
+/// `exact` 0; lay out with them, then call again from a worker with READER_PAGE_SIZES_EXACT,
+/// which reads every page (30-40 ms for 10,000) and gives `exact` 1.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_page_sizes(
+    document: *const ReaderDocument,
+    flags: u32,
+    exact_pages: *const u32,
+    exact_count: usize,
+    sizes: *mut ReaderSize,
+    capacity: usize,
+    exact: *mut u32,
+) -> ReaderStatus {
+    call(|| {
+        let d = unsafe { doc(document) }?;
+        let n = d.page_count();
+        if sizes.is_null() || capacity < n {
+            return Err(bad(&format!("room for {capacity} sizes, the document has {n} pages")));
+        }
+        let (all, known) = if flags & READER_PAGE_SIZES_EXACT != 0 {
+            (d.page_sizes(), true)
+        } else {
+            // SAFETY: `exact_count` page numbers at `exact_pages`, the caller's.
+            let first: Vec<usize> = if exact_pages.is_null() { Vec::new() } else { unsafe { std::slice::from_raw_parts(exact_pages, exact_count) }.iter().map(|&p| p as usize).collect() };
+            d.page_sizes_quick(&first)
+        };
+        // SAFETY: room for `capacity` (≥ n) sizes at `sizes`, the caller's.
+        let out_sizes = unsafe { std::slice::from_raw_parts_mut(sizes, n) };
+        for (o, s) in out_sizes.iter_mut().zip(&all) {
+            *o = ReaderSize { width: s.w, height: s.h };
+        }
+        if let Some(e) = unsafe { exact.as_mut() } {
+            *e = known as u32;
+        }
+        Ok(())
     })
 }
 
@@ -459,28 +519,61 @@ fn token(cancel: *const ReaderCancel) -> CancelToken {
     unsafe { cancel.as_ref() }.map_or_else(CancelToken::new, |c| c.token.clone())
 }
 
-/// Copy `bm` into the caller's buffer at its top-left, premultiplying any pixel not opaque, and
-/// clear what it doesn't cover of `w` × `h`.
-fn blit(bm: &reader_core::Bitmap, w: u32, h: u32, px: &mut [u8], stride: usize) {
+/// The pixel format a render writes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    /// Premultiplied RGBA, transparent past the page.
+    Rgba,
+    /// Opaque, white past the page.
+    Rgbx,
+    Bgrx,
+}
+
+fn format(flags: u32) -> Result<Format, Fail> {
+    match (flags & READER_RENDER_RGBX != 0, flags & READER_RENDER_BGRX != 0) {
+        (false, false) => Ok(Format::Rgba),
+        (true, false) => Ok(Format::Rgbx),
+        (false, true) => Ok(Format::Bgrx),
+        (true, true) => Err(bad("RGBX and BGRX both asked for")),
+    }
+}
+
+/// Copy `bm` into the caller's buffer at its top-left in `format` (premultiplying any pixel not
+/// opaque; swapping red and blue for BGRX), and fill what it doesn't cover of `w` × `h`:
+/// transparent, or white for the opaque formats.
+fn blit(bm: &reader_core::Bitmap, w: u32, h: u32, px: &mut [u8], stride: usize, format: Format) {
     let row = w as usize * 4;
+    let past = if format == Format::Rgba { 0 } else { 255 };
     for y in 0..h as usize {
         let dst = &mut px[y * stride..y * stride + row];
         if y >= bm.height as usize {
-            dst.fill(0);
+            dst.fill(past);
             continue;
         }
         let n = (bm.width.min(w) as usize) * 4;
         dst[..n].copy_from_slice(&bm.data[y * bm.width as usize * 4..][..n]);
-        dst[n..].fill(0);
+        dst[n..].fill(past);
         for p in dst[..n].as_chunks_mut::<4>().0 {
             let a = p[3] as u32;
             if a != 255 {
                 for c in &mut p[..3] {
                     *c = ((*c as u32 * a + 127) / 255) as u8;
                 }
+                if format != Format::Rgba {
+                    p[3] = 255;
+                }
+            }
+            if format == Format::Bgrx {
+                p.swap(0, 2);
             }
         }
     }
+}
+
+/// Whether the `w` × `h` pixels at `px` (rows `stride` bytes apart) are all the first one's.
+fn solid(px: &[u8], w: u32, h: u32, stride: usize) -> bool {
+    let first: [u8; 4] = [px[0], px[1], px[2], px[3]];
+    (0..h as usize).all(|y| px[y * stride..][..w as usize * 4].as_chunks::<4>().0.iter().all(|p| *p == first))
 }
 
 /// The caller's buffer as a slice, checked to hold `h` rows of `w` pixels at `stride` bytes.
@@ -498,11 +591,13 @@ unsafe fn buffer<'a>(pixels: *mut u8, stride: usize, capacity: usize, w: u32, h:
 }
 
 /// Render the `width` × `height` tile at `x, y` of page `page`'s pixel grid at `scale` (pixels
-/// per point) into `pixels`: RGBA, 8 bits a channel, premultiplied alpha, rows `stride` bytes
-/// apart, `capacity` bytes in all. The page is drawn on opaque white; what of the tile lies past
-/// the page's edge is cleared to transparent. `cancel` may be null; `flags` are READER_RENDER_*;
-/// `rendered` (may be null) gets READER_RENDERED_* flags. Tiles of one document render in
-/// parallel from several threads.
+/// per point) into `pixels`: RGBA, 8 bits a channel, premultiplied alpha (or READER_RENDER_RGBX
+/// or BGRX, opaque), rows `stride` bytes apart (any; a multiple of 64 suits the platforms'
+/// graphics best), `capacity` bytes in all. The page is drawn on opaque white; what of the tile
+/// lies past the page's edge is cleared to transparent (white, opaque formats). The padding at
+/// the end of each row may be written. `cancel` may be null; `flags` are READER_RENDER_*;
+/// `rendered` (may be null) gets READER_RENDERED_* flags (SOLID: show the first pixel's colour).
+/// Tiles of one document render in parallel from several threads.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_render(
     document: *const ReaderDocument,
@@ -525,12 +620,13 @@ pub unsafe extern "C" fn reader_render(
         if !(scale > 0.0 && scale.is_finite()) || !RenderRequest::fits(width, height) {
             return Err(bad("the scale or the tile's size is out of range"));
         }
+        let fmt = format(flags)?;
         let px = unsafe { buffer(pixels, stride, capacity, width, height) }?;
         let req = RenderRequest { region: Some(PixelRect::new(x, y, width, height)), annotations: flags & READER_RENDER_NO_ANNOTATIONS == 0, ..RenderRequest::page(p, scale) };
         let bm = d.render(&req, &token(cancel))?;
-        blit(&bm, width, height, px, stride);
+        blit(&bm, width, height, px, stride, fmt);
         if let Some(r) = unsafe { rendered.as_mut() } {
-            *r = if bm.truncated { READER_RENDERED_TRUNCATED } else { 0 };
+            *r = if bm.truncated { READER_RENDERED_TRUNCATED } else { 0 } | if solid(px, width, height, stride) { READER_RENDERED_SOLID } else { 0 };
         }
         Ok(())
     })
@@ -562,7 +658,7 @@ pub unsafe extern "C" fn reader_thumbnail(
         let (w, h) = (((s.w * scale).floor() as u32).clamp(1, max_width), ((s.h * scale).floor() as u32).clamp(1, max_height));
         let px = unsafe { buffer(pixels, stride, capacity, w, h) }?;
         let bm = d.render(&RenderRequest::page(p, scale).region(PixelRect::new(0, 0, w, h)), &token(cancel))?;
-        blit(&bm, w, h, px, stride);
+        blit(&bm, w, h, px, stride, Format::Rgba);
         unsafe { out(width, w) }?;
         unsafe { out(height, h) }
     })
@@ -787,9 +883,11 @@ pub unsafe extern "C" fn reader_links_free(links: *mut ReaderLinks) {
 }
 
 /// Bound what the core keeps between calls to about `bytes`, for every document together:
-/// recorded pages (display lists, replayed for each tile) up to half of it, and each document's
-/// search text up to a quarter (documents opened before included). The desktop keeps 256 MB of
-/// recorded pages; a phone wants far less (64 MB is plenty for a reading view). Cheap, any thread.
+/// recorded pages (display lists, replayed for each tile) up to half of it, each document's
+/// search text up to a quarter (documents opened before included), and each rendering thread's
+/// glyph bitmaps a sixteenth. Size it from what the system leaves the app
+/// (`os_proc_available_memory()` on iOS, the memory class on Android): the desktop keeps 256 MB of
+/// recorded pages, a reading view on a phone needs far less. Cheap, any thread.
 #[unsafe(no_mangle)]
 pub extern "C" fn reader_set_memory_budget(bytes: usize) {
     get((), || memory::set_budget(bytes))

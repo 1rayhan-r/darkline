@@ -1,5 +1,6 @@
 package reader.ffi
 
+import android.graphics.Bitmap
 import java.nio.ByteBuffer
 import reader.engine.BuildConfig
 
@@ -33,11 +34,23 @@ object Native {
     external fun close(doc: Long)
     external fun pageCount(doc: Long): Int
     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int
+    /**
+     * Every page's width and height pairs into [sizes]: the status, | 0x10000 when exact. Quick unless
+     * [flags] has READER_PAGE_SIZES_EXACT (1): a long document gives the first page's size to all but
+     * [exactPages]; ask again with the flag from a worker.
+     */
+    external fun pageSizes(doc: Long, flags: Int, exactPages: IntArray?, sizes: FloatArray): Int
     external fun cancelNew(): Long
     external fun cancel(cancel: Long)
     external fun cancelFree(cancel: Long)
-    /** The status, | 0x10000 when the render was cut short at its budget. */
+    /**
+     * The status, | 0x10000 when the render was cut short at its budget, | 0x20000 when every pixel is
+     * the first one's (show that colour). [flags]: READER_RENDER_RGBX (2) for opaque pixels, white past
+     * the page's edge (a Bitmap with setHasAlpha(false)).
+     */
     external fun render(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int, pixels: ByteBuffer, stride: Int, cancel: Long, flags: Int): Int
+    /** As [render], straight into an ARGB_8888 [bitmap]'s pixels at its top-left (locked for the call): no copy. */
+    external fun renderBitmap(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int, bitmap: Bitmap, cancel: Long, flags: Int): Int
     external fun thumbnail(doc: Long, page: Int, maxWidth: Int, maxHeight: Int, pixels: ByteBuffer, stride: Int, cancel: Long, size: IntArray): Int
     external fun textOpen(doc: Long, page: Int): Long
     external fun textChars(text: Long): ByteBuffer
