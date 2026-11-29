@@ -947,7 +947,7 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  pub mod metadata;
  pub mod object;
  pub mod page;
-@@ -106,5 +108,22 @@
+@@ -106,5 +108,47 @@
  pub mod reader;
  
  pub use data::PdfData;
@@ -964,9 +964,34 @@ diff -ruN a/src/lib.rs b/src/lib.rs
 +    MAX_DECODED_LEN.store(bytes.max(1), core::sync::atomic::Ordering::Relaxed);
 +}
 +
-+/// The current limit (see [`set_max_decoded_len`]).
++#[cfg(feature = "std")]
++std::thread_local! {
++    /// Patched (ours): this thread's limit within the global one ([`with_max_decoded_len`]).
++    static THREAD_MAX_DECODED_LEN: core::cell::Cell<usize> = const { core::cell::Cell::new(usize::MAX) };
++}
++
++/// The current limit (see [`set_max_decoded_len`], and [`with_max_decoded_len`] for this thread).
 +pub fn max_decoded_len() -> usize {
-+    MAX_DECODED_LEN.load(core::sync::atomic::Ordering::Relaxed)
++    let limit = MAX_DECODED_LEN.load(core::sync::atomic::Ordering::Relaxed);
++    #[cfg(feature = "std")]
++    let limit = limit.min(THREAD_MAX_DECODED_LEN.with(|l| l.get()));
++    limit
++}
++
++/// Patched (ours): runs `f` with this thread's decodes limited to `bytes` as well (never past
++/// the limit already in force), as a renderer giving one image what's left of its budget does:
++/// an image past it decodes smaller, as one past the global limit does, or is refused. The
++/// limit before is restored after, `f` unwinding too.
++#[cfg(feature = "std")]
++pub fn with_max_decoded_len<R>(bytes: usize, f: impl FnOnce() -> R) -> R {
++    struct Restore(usize);
++    impl Drop for Restore {
++        fn drop(&mut self) {
++            THREAD_MAX_DECODED_LEN.with(|l| l.set(self.0));
++        }
++    }
++    let _restore = Restore(THREAD_MAX_DECODED_LEN.with(|l| l.replace(bytes.max(1).min(l.get()))));
++    f()
 +}
  pub use filter::*;
  pub use pdf::*;
