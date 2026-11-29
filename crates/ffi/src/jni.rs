@@ -91,8 +91,9 @@
 //!     external fun editDiscard(edit: Long): Int
 //!     external fun editState(edit: Long, state: LongArray): Int
 //!     external fun editDocument(edit: Long): Long   // a document handle: close it
-//!     external fun editDirty(edit: Long): ByteBuffer    // ReaderDirty records, until the next call
-//!     external fun editPageMap(edit: Long): ByteBuffer  // int32 per page, until the next call
+//!     external fun editDirty(edit: Long): ByteArray?    // ReaderDirty records, a copy
+//!     external fun editPageMap(edit: Long): IntArray?   // a page's page before, a copy
+//!     external fun setTempDir(dir: String?): Int  // reader_set_temp_dir: the app's cache folder
 //!     external fun editUndo(edit: Long): Int
 //!     external fun editRedo(edit: Long): Int
 //!     // style: [r, g, b, opacity, width]
@@ -206,6 +207,16 @@ unsafe fn new_string(env: *mut JNIEnv, s: &str) -> jstring {
     unsafe { (**env).NewString.unwrap()(env, units.as_ptr(), units.len() as i32) }
 }
 
+/// A Java array's length (0 for null): checked before a region is written into it, which past its
+/// end throws from inside the native call.
+unsafe fn len(env: *mut JNIEnv, a: jobject) -> usize {
+    if a.is_null() {
+        return 0;
+    }
+    // SAFETY: `env` is this thread's, `a` a live array reference.
+    unsafe { (**env).GetArrayLength.unwrap()(env, a).max(0) as usize }
+}
+
 /// A direct buffer's address and capacity (null when it isn't one).
 unsafe fn direct(env: *mut JNIEnv, b: jobject) -> Option<(*mut u8, usize)> {
     if b.is_null() {
@@ -290,6 +301,9 @@ extern "system" fn page_size(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint
         let mut s = ReaderSize::default();
         let st = reader_page_size(doc as *const ReaderDocument, page as u32, &mut s);
         if st == ReaderStatus::Ok && !size.is_null() {
+            if len(env, size) < 2 {
+                return status(ReaderStatus::InvalidArgument);
+            }
             let v: [jfloat; 2] = [s.width, s.height];
             (**env).SetFloatArrayRegion.unwrap()(env, size, 0, 2, v.as_ptr());
         }
@@ -398,7 +412,7 @@ extern "system" fn render_bitmap(env: *mut JNIEnv, _: jclass, doc: jlong, page: 
             return status(ReaderStatus::InvalidArgument);
         }
         let mut done = 0u32;
-        let cap = info.stride as usize * info.height as usize;
+        let Some(cap) = (info.stride as usize).checked_mul(info.height as usize) else { return status(ReaderStatus::InvalidArgument) };
         let st = reader_render(doc as *const ReaderDocument, page as u32, scale, x as u32, y as u32, w as u32, h as u32, p.cast(), info.stride as usize, cap, c as *const ReaderCancel, flags as u32, &mut done);
         bitmap::AndroidBitmap_unlockPixels(env, bmp);
         status(st) | rendered_bits(done)
@@ -415,6 +429,9 @@ extern "system" fn thumbnail(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint
         let (mut w, mut h) = (0u32, 0u32);
         let st = reader_thumbnail(doc as *const ReaderDocument, page as u32, max_w as u32, max_h as u32, p, stride as usize, n, c as *const ReaderCancel, &mut w, &mut h);
         if st == ReaderStatus::Ok && !size.is_null() {
+            if len(env, size) < 2 {
+                return status(ReaderStatus::InvalidArgument);
+            }
             let v: [jint; 2] = [w as jint, h as jint];
             (**env).SetIntArrayRegion.unwrap()(env, size, 0, 2, v.as_ptr());
         }
@@ -559,6 +576,10 @@ extern "system" fn selection_range(env: *mut JNIEnv, _: jclass, sel: jlong, rang
         let mut r = ReaderSelectionRange::default();
         let some = reader_selection_range(sel as *const ReaderSelection, &mut r);
         if !range.is_null() {
+            if len(env, range) < 4 {
+                status(ReaderStatus::InvalidArgument);
+                return 0;
+            }
             let v: [jint; 4] = [r.start_page, r.start_index, r.end_page, r.end_index].map(|x| x.min(i32::MAX as u32) as jint);
             (**env).SetIntArrayRegion.unwrap()(env, range, 0, 4, v.as_ptr());
         }
@@ -716,19 +737,38 @@ extern "system" fn edit_document(_: *mut JNIEnv, _: jclass, e: jlong) -> jlong {
     })
 }
 
+/// What the last change redrew, copied into a Java array the caller owns (ReaderDirty records).
 extern "system" fn edit_dirty(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject {
     guard(ptr::null_mut(), || unsafe {
-        let mut n = 0usize;
-        let p = reader_edit_dirty(ed(e), &mut n);
-        view(env, p, n)
+        let n = reader_edit_dirty(ed(e), ptr::null_mut(), 0);
+        let mut v = vec![ReaderDirty::default(); n];
+        let n = reader_edit_dirty(ed(e), v.as_mut_ptr(), v.len()).min(v.len());
+        let bytes = std::slice::from_raw_parts(v.as_ptr().cast::<i8>(), n * size_of::<ReaderDirty>());
+        let a = (**env).NewByteArray.unwrap()(env, bytes.len() as jint);
+        if !a.is_null() {
+            (**env).SetByteArrayRegion.unwrap()(env, a, 0, bytes.len() as jint, bytes.as_ptr());
+        }
+        a
     })
 }
 
 extern "system" fn edit_page_map(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject {
     guard(ptr::null_mut(), || unsafe {
-        let mut n = 0usize;
-        let p = reader_edit_page_map(ed(e), &mut n);
-        view(env, p, n)
+        let n = reader_edit_page_map(ed(e), ptr::null_mut(), 0);
+        let mut v = vec![0i32; n];
+        let n = reader_edit_page_map(ed(e), v.as_mut_ptr(), v.len()).min(v.len());
+        let a = (**env).NewIntArray.unwrap()(env, n as jint);
+        if !a.is_null() {
+            (**env).SetIntArrayRegion.unwrap()(env, a, 0, n as jint, v.as_ptr());
+        }
+        a
+    })
+}
+
+extern "system" fn set_temp_dir(env: *mut JNIEnv, _: jclass, dir: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let d = opt_c(env, dir);
+        status(reader_set_temp_dir(opt_ptr(&d)))
     })
 }
 
@@ -969,8 +1009,9 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editDiscard", c"(J)I", edit_discard as *mut c_void),
             method(c"editState", c"(J[J)I", edit_state as *mut c_void),
             method(c"editDocument", c"(J)J", edit_document as *mut c_void),
-            method(c"editDirty", c"(J)Ljava/nio/ByteBuffer;", edit_dirty as *mut c_void),
-            method(c"editPageMap", c"(J)Ljava/nio/ByteBuffer;", edit_page_map as *mut c_void),
+            method(c"editDirty", c"(J)[B", edit_dirty as *mut c_void),
+            method(c"editPageMap", c"(J)[I", edit_page_map as *mut c_void),
+            method(c"setTempDir", c"(Ljava/lang/String;)I", set_temp_dir as *mut c_void),
             method(c"editUndo", c"(J)I", edit_undo as *mut c_void),
             method(c"editRedo", c"(J)I", edit_redo as *mut c_void),
             method(c"editMarkSelection", c"(JJI[F)I", edit_mark_selection as *mut c_void),

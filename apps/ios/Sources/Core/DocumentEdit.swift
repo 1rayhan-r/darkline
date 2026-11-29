@@ -311,13 +311,12 @@ final class DocumentEdit: @unchecked Sendable {
         var s = ReaderEditState()
         let status = call(&s)
         guard status == READER_STATUS_OK else { throw Failure(status: status, detail: FfiDocument.lastError) }
-        var n = 0
-        var dirty: [Dirty] = []
-        if let d = reader_edit_dirty(handle, &n) {
-            dirty = (0..<n).map { i in
-                Dirty(page: Int(d[i].page), whole: d[i].whole != 0,
-                      rect: CGRect(x: CGFloat(d[i].rect.x0), y: CGFloat(d[i].rect.y0), width: CGFloat(d[i].rect.x1 - d[i].rect.x0), height: CGFloat(d[i].rect.y1 - d[i].rect.y0)))
-            }
+        // What it redrew, copied out under the session's lock.
+        var records = [ReaderDirty](repeating: ReaderDirty(), count: reader_edit_dirty(handle, nil, 0))
+        let n = min(reader_edit_dirty(handle, &records, records.count), records.count)
+        let dirty: [Dirty] = records.prefix(n).map { d in
+            Dirty(page: Int(d.page), whole: d.whole != 0,
+                  rect: CGRect(x: CGFloat(d.rect.x0), y: CGFloat(d.rect.y0), width: CGFloat(d.rect.x1 - d.rect.x0), height: CGFloat(d.rect.y1 - d.rect.y0)))
         }
         var doc: OpaquePointer?
         guard reader_edit_document(handle, &doc) == READER_STATUS_OK, let doc else { throw Failure(status: READER_STATUS_INTERNAL, detail: FfiDocument.lastError) }

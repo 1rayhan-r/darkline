@@ -141,6 +141,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     _dim.value = settings.getBoolean(DIM, false)
                     _fitPage.value = settings.getBoolean(FIT_PAGE, false)
                     Document.setMemoryBudget(coreBudget(app))
+                    // A save into the document's descriptor never changes bytes a page being drawn reads.
+                    Document.setTempDir(app.cacheDir.path)
                     val last = recents.find(uri)
                     val d = openDocument(uri, password, last?.page ?: 0)
                     val metrics = app.resources.displayMetrics
