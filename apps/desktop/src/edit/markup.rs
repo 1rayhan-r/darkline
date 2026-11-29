@@ -237,9 +237,17 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
 // ---- Acting ----
 
 fn markup(s: &App, shape: Shape) -> Markup {
+    mark(shape, s.edit.mk.color)
+}
+
+/// The colours' English names, as agents give them (`agents::live`), in [`COLORS`]' order.
+pub(crate) const COLOR_NAMES: [&str; 6] = ["yellow", "green", "blue", "purple", "red", "black"];
+
+/// A mark in colour `i`, as the markup tools make it (an agent's look the same as the person's).
+pub(crate) fn mark(shape: Shape, i: usize) -> Markup {
     let highlight = matches!(shape, Shape::Highlight(_));
     // A note is a filled icon: the lighter step, like a highlight but opaque.
-    let c = rgb(color(s.edit.mk.color, highlight || matches!(shape, Shape::Note(_))));
+    let c = rgb(color(i, highlight || matches!(shape, Shape::Note(_))));
     let opacity = if highlight { HIGHLIGHT_OPACITY } else { 1.0 };
     Markup { shape, color: c, opacity, width: WIDTH, contents: None }
 }
@@ -547,6 +555,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     e = super::forms::overlay(s, i, z, k, e);
     e = super::picture::page(s, i, z, k, e);
     e = super::text_edit::linger(s, i, z, e);
+    e = crate::agents::view::pointers(s, i, z, k, e);
     let mk = &s.edit.mk;
     if !mk.on {
         return e;

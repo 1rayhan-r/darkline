@@ -238,6 +238,9 @@ fn table() -> Vec<Entry> {
         // Destructive items last, after a separator (DESIGN.md).
         separator("Edit").after_standard(),
         plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard(),
+        separator("Edit").after_standard(),
+        item("Edit", msg::AGENTS_STOP_MENU, all("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
+        plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),
         item("View", msg::ZOOM_IN, all("mod+plus"), |s, _| s.zoom_step(true)),
         item("View", msg::ZOOM_OUT, all("mod+minus"), |s, _| s.zoom_step(false)),
         separator("View"),
@@ -389,7 +392,10 @@ pub fn popup(s: &App) -> PopupMenu {
     let all = entries();
     MENUS.iter().fold(PopupMenu::new(), |menu, name| {
         let item_of = |i: usize, e: &Entry| {
-            let item = PopupItem::new(i.to_string(), e.title()).enabled(e.is_enabled(s));
+            // Undo names an agent's edit while one is next (agents.rs). macOS's Edit ▸ Undo is
+            // AppKit's own item, which the table can't retitle: there the strip's Undo its changes does.
+            let title = (e.id == "undo").then(crate::agents::undo_title_now).flatten().unwrap_or_else(|| e.title().to_string());
+            let item = PopupItem::new(i.to_string(), title).enabled(e.is_enabled(s));
             match crate::shortcuts::of(e.id) {
                 Some(sc) => item.key_equivalent(sc),
                 None => item,

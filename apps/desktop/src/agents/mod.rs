@@ -1,0 +1,294 @@
+//! Agents working in the window: OpenCode's agent, and other apps' (Claude, Cursor, Codex) through
+//! a local MCP server. They get the same tools (`live`), whose effects run on the UI thread
+//! between frames, and reach the app over a transport for `reader-mcp`'s core: `opencode`
+//! connects out to a local OpenCode (its client MCP, one socket a project), `local` listens on a
+//! private same-user socket that the app's own binary relays to as a stdio server (`--mcp`).
+//!
+//! Nothing here runs before the first frame, or at all unless the person connected OpenCode or
+//! switched the local server on. Idle while connected: threads blocked on reads.
+
+pub mod live;
+pub mod local;
+pub mod opencode;
+mod peer;
+pub mod view;
+
+use crate::app::App;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/// Settings' Agents page.
+pub const SETTINGS: crate::settings::Page = crate::settings::Page { id: "agents", title: reader_i18n::t::agents_section, icon: &rune_theme_opencode::icons::MCP, shown: |_| true, view: view::page };
+
+/// Who's calling: one session of an agent host. Stop, and one session per document, go by it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Session {
+    pub host: Host,
+    /// OpenCode's session id, or the local connection's number.
+    pub id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Host {
+    OpenCode,
+    /// A local client, by the name it gave (`clientInfo.name`).
+    Local(String),
+}
+
+impl Session {
+    /// The agent's name as the person knows it.
+    pub fn name(&self) -> String {
+        match &self.host {
+            Host::OpenCode => "OpenCode".into(),
+            Host::Local(n) => {
+                let l = n.to_ascii_lowercase();
+                // The names the well-known clients send, as their apps call themselves.
+                let known = [("claude", "Claude"), ("cursor", "Cursor"), ("codex", "Codex"), ("opencode", "OpenCode"), ("windsurf", "Windsurf"), ("zed", "Zed")];
+                known.iter().find(|(k, _)| l.contains(k)).map_or_else(|| if n.is_empty() { "An agent".into() } else { n.clone() }, |(_, v)| (*v).into())
+            }
+        }
+    }
+}
+
+/// The app's agent state, on the UI thread.
+#[derive(Default)]
+pub struct Agents {
+    /// Sessions the person stopped: their calls are refused until Resume.
+    pub stopped: Vec<Session>,
+    /// Which session works in which tab (by tab id): one at a time, until it goes quiet.
+    pub owners: HashMap<u64, Session>,
+    /// What the strip says: the session, its tab, and the agent's own words.
+    pub working: Option<Working>,
+    /// Rectangles an agent points at (`show`): its tab, page and rectangles (page points). Not saved.
+    pub pointers: Option<(u64, usize, Vec<[f32; 4]>)>,
+    /// Each tab's edits made by agents, as history ranges: Undo names them, an agent undoes its own.
+    pub steps: HashMap<u64, Vec<Step>>,
+    /// Opens waiting for their document, answered once it's in (`poll`).
+    pub(crate) opening: Vec<(u64, live::Reply)>,
+    /// Undo's title in the menus, while the top of the history is an agent's.
+    undo_title: Option<String>,
+}
+
+pub struct Working {
+    pub session: Session,
+    pub tab: u64,
+    pub message: Option<String>,
+    pub at: Instant,
+}
+
+pub struct Step {
+    pub start: usize,
+    pub end: usize,
+    pub label: String,
+    pub session: Session,
+}
+
+/// How long after an agent's last call the strip stays, and its document stays its own.
+const QUIET: Duration = Duration::from_secs(12);
+
+/// Calls' work for the UI thread, from the transports' workers.
+static QUEUE: Mutex<Vec<live::Request>> = Mutex::new(Vec::new());
+
+pub(crate) fn submit(r: live::Request) {
+    QUEUE.lock().unwrap_or_else(|e| e.into_inner()).push(r);
+    crate::ocr::wake();
+}
+
+/// Kept in Rune's prefs: OpenCode connected, the local server on.
+pub(crate) const PREF_OPENCODE: &str = "agents-opencode";
+pub(crate) const PREF_LOCAL: &str = "agents-local";
+
+pub fn pref(key: &str) -> bool {
+    rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(key).unwrap_or(false)
+}
+
+pub fn set_pref(key: &str, on: bool) {
+    if let Err(e) = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).set(key, &on) {
+        tracing::warn!("couldn't keep {key}: {e:?}");
+    }
+}
+
+/// After the first frame: what the person switched on last time, on its own thread (reading
+/// OpenCode's registration and the prefs touch the disk).
+pub fn start() {
+    let _ = std::thread::Builder::new().name("agents-start".into()).spawn(|| {
+        if pref(PREF_OPENCODE) {
+            opencode::start();
+        }
+        if pref(PREF_LOCAL) {
+            local::start();
+        }
+    });
+}
+
+/// Connect OpenCode (remembered), or disconnect it.
+pub fn set_opencode(on: bool) {
+    set_pref(PREF_OPENCODE, on);
+    if on { opencode::start() } else { opencode::stop() }
+}
+
+/// Switch the local server on (remembered) or off.
+pub fn set_local(on: bool) {
+    set_pref(PREF_LOCAL, on);
+    if on { local::start() } else { local::stop() }
+}
+
+/// Requests waiting for the UI thread, and the strip going quiet; true when the view changed.
+pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
+    let mut changed = opencode::news() | local::news();
+    let requests = std::mem::take(&mut *QUEUE.lock().unwrap_or_else(|e| e.into_inner()));
+    for r in requests {
+        live::run(s, r);
+        changed = true;
+    }
+    changed |= live::opened(s);
+    if let Some(w) = &s.agents.working {
+        let quiet = w.at.elapsed();
+        if quiet >= QUIET && !s.agents.stopped.contains(&w.session) {
+            let session = w.session.clone();
+            s.agents.working = None;
+            s.agents.pointers = None;
+            s.agents.owners.retain(|_, o| *o != session);
+            changed = true;
+        } else if quiet < QUIET {
+            tx.wake_after(QUIET - quiet);
+        }
+    }
+    changed | undo_title(s)
+}
+
+/// An agent is working now (Edit ▸ Stop the agent).
+pub fn working(s: &App) -> bool {
+    s.agents.working.as_ref().is_some_and(|w| !s.agents.stopped.contains(&w.session))
+}
+
+/// The strip's agent is stopped (Edit ▸ Resume the agent).
+pub fn stopped_now(s: &App) -> bool {
+    s.agents.working.as_ref().is_some_and(|w| s.agents.stopped.contains(&w.session))
+}
+
+/// Stop a session: its later calls are refused until [`resume`]; the strip says so.
+pub fn stop(s: &mut App) {
+    let Some(w) = &mut s.agents.working else { return };
+    if !s.agents.stopped.contains(&w.session) {
+        s.agents.stopped.push(w.session.clone());
+    }
+    w.at = Instant::now();
+    s.agents.pointers = None;
+    s.mark_dirty();
+}
+
+pub fn resume(s: &mut App) {
+    let Some(w) = &s.agents.working else { return };
+    let session = w.session.clone();
+    s.agents.stopped.retain(|x| *x != session);
+    s.agents.working = None;
+    s.mark_dirty();
+}
+
+/// Undo the stopped session's edits in its document, all of them that are still on top.
+pub fn undo_stopped(s: &mut App) {
+    let Some(w) = &s.agents.working else { return };
+    let (session, tab) = (w.session.clone(), w.tab);
+    while live::undo_own(s, tab, &session).is_ok() {}
+    s.mark_dirty();
+}
+
+/// The menus' Undo names an agent's edit while one is on top of the shown document's history.
+fn undo_title(s: &mut App) -> bool {
+    let title = s.tab().and_then(|t| {
+        let len = t.edit.editor.as_ref()?.doc.history().len();
+        let step = s.agents.steps.get(&t.id)?.last().filter(|st| st.end == len)?;
+        Some(reader_i18n::t::agents_undo_title(step.session.name(), &step.label))
+    });
+    if title == s.agents.undo_title {
+        return false;
+    }
+    s.agents.undo_title = title.clone();
+    *UNDO_TITLE.lock().unwrap_or_else(|e| e.into_inner()) = title;
+    crate::menu::refresh();
+    true
+}
+
+static UNDO_TITLE: Mutex<Option<String>> = Mutex::new(None);
+
+/// Undo's title when an agent's edit is next (`menu.rs`).
+pub fn undo_title_now() -> Option<String> {
+    UNDO_TITLE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::live::{Action, Request, run};
+    use super::{Host, Session, resume, stop, undo_stopped};
+    use crate::app::App;
+    use reader_ops::edit::annots::Shape;
+
+    /// One page with a line of text.
+    fn pdf(text: &str) -> Vec<u8> {
+        let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut at = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            at.push(out.len());
+            out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for o in at {
+            out.extend(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out
+    }
+
+    fn ask(s: &mut App, who: &Session, action: Action) -> Result<(), String> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        run(s, Request { session: who.clone(), action, reply: tx });
+        rx.try_recv().expect("answered on the spot").map(|_| ())
+    }
+
+    fn highlight(doc: u64, rev: u64) -> Action {
+        Action::Edit { doc, rev, label: "Mark".into(), ops: vec![(0, crate::edit::markup::mark(Shape::Highlight(vec![[72.0, 80.0, 220.0, 100.0]]), 0))] }
+    }
+
+    /// The person stays in control of an agent: its edits are refused once the document moved on
+    /// under it, another session can't take a document it works in, Stop refuses its next calls,
+    /// Undo its changes takes back only what it did, and Resume lets it go on.
+    #[test]
+    fn stop_refuses_the_session_and_undo_takes_back_its_edits() {
+        let dir = std::env::temp_dir().join(format!("reader-agents-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // SAFETY: before the app reads its folders; no other test reads this variable.
+        unsafe { std::env::set_var("RUNE_DIRS_ROOT", dir.join("root")) };
+        let file = dir.join("a.pdf");
+        std::fs::write(&file, pdf("Hello agents")).unwrap();
+        let mut s = crate::app::init();
+        s.headless = true;
+        s.open_path(file);
+        // The test runner's own arguments may have opened tabs of their own.
+        let i = s.tabs.iter().position(|t| t.path.ends_with("a.pdf")).unwrap();
+        assert!(s.tabs[i].doc.is_some(), "not opened: {:?}", s.tabs[i].error);
+        let doc = s.tabs[i].id;
+        let a = Session { host: Host::OpenCode, id: "a".into() };
+        let b = Session { host: Host::OpenCode, id: "b".into() };
+        ask(&mut s, &a, highlight(doc, 0)).unwrap();
+        assert!(ask(&mut s, &a, highlight(doc, 0)).unwrap_err().contains("changed"), "an edit made against an older rev");
+        assert!(ask(&mut s, &b, highlight(doc, 1)).is_err(), "a second session in the same document");
+        stop(&mut s);
+        assert!(ask(&mut s, &a, Action::Status).unwrap_err().contains("stopped"));
+        undo_stopped(&mut s);
+        assert_eq!(s.tabs[i].edit.editor.as_ref().map_or(0, |e| e.doc.history().len()), 0, "its edit taken back");
+        resume(&mut s);
+        ask(&mut s, &a, Action::Status).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

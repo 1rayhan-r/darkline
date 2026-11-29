@@ -1,0 +1,343 @@
+//! OpenCode's client MCP: the app connects out to a local OpenCode server and serves its tools over
+//! a WebSocket, one a project in use (OpenCode's MCP registrations are per project, by design, its
+//! author says). The server is found where OpenCode's own clients look (`service.json`), checked
+//! to be the registered process running as this user before its password goes to it, and followed
+//! through `/api/event` to learn which projects are in use. Nothing is written to OpenCode's
+//! config, and nothing here listens.
+
+use super::live::Live;
+use reader_mcp::http::Server;
+use std::collections::HashMap;
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+/// The first release with the client MCP route (`/api/experimental/client-mcp`, PRs #57504-5).
+const SINCE: (u32, u32, u32) = (2, 3, 1);
+/// Projects served at once; the least recently active goes first.
+const MAX_PROJECTS: usize = 8;
+/// A project with no session activity for this long is let go.
+const IDLE: Duration = Duration::from_secs(30 * 60);
+/// Recent sessions read when connecting, for the projects already in use.
+const SEED: usize = 20;
+const ROUTE: &str = "/api/experimental/client-mcp";
+
+/// Where OpenCode is, from its registration.
+#[derive(Clone)]
+pub struct Service {
+    pub url: String,
+    pub password: Option<String>,
+    pub pid: Option<u32>,
+}
+
+/// What Settings shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Status {
+    /// Not looked yet.
+    Unknown,
+    NotInstalled,
+    /// Installed and not connected.
+    Off,
+    /// Connected, its server not running: it connects when the server starts.
+    NotRunning,
+    /// Below the release with client MCP.
+    TooOld(String),
+    Connected { projects: usize },
+    /// The registered port isn't OpenCode's process running as this user.
+    NotOurs,
+}
+
+struct State {
+    status: Status,
+    /// Projects served: when each was last active, and how to close its socket.
+    projects: HashMap<PathBuf, Project>,
+    /// The event stream's connection, to end it on stop.
+    events: Option<TcpStream>,
+}
+
+struct Project {
+    active: Instant,
+    closer: Option<reader_mcp::ws::Closer>,
+}
+
+static STATE: std::sync::LazyLock<Mutex<State>> = std::sync::LazyLock::new(|| Mutex::new(State { status: Status::Unknown, projects: HashMap::new(), events: None }));
+/// Bumped by start and stop: a thread from an older start stops at its next turn.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+static NEWS: AtomicBool = AtomicBool::new(false);
+
+fn state() -> std::sync::MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn set_status(s: Status) {
+    let mut st = state();
+    if st.status != s {
+        tracing::info!("opencode: {:?}", s);
+        st.status = s;
+        NEWS.store(true, Ordering::Relaxed);
+        crate::ocr::wake();
+    }
+}
+
+/// Whether what Settings shows changed since the last poll.
+pub fn news() -> bool {
+    NEWS.swap(false, Ordering::Relaxed)
+}
+
+pub fn status() -> Status {
+    state().status.clone()
+}
+
+/// Look again, off the UI thread (Settings opening): installed, and the server's version while off.
+pub fn refresh() {
+    let _ = std::thread::Builder::new().name("opencode-look".into()).spawn(|| {
+        if super::pref(super::PREF_OPENCODE) {
+            return;
+        }
+        set_status(if !installed() {
+            Status::NotInstalled
+        } else {
+            match discover().and_then(|svc| verified(&svc).ok()).and_then(|(server, _)| version(&server).ok()) {
+                // Off, so this only tells Settings whether Connect would work.
+                Some(v) if !new_enough(&v) => Status::TooOld(v),
+                _ => Status::Off,
+            }
+        });
+    });
+}
+
+/// Connect: follow OpenCode while it runs, and serve its projects.
+pub fn start() {
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = std::thread::Builder::new().name("opencode".into()).spawn(move || run(generation));
+}
+
+/// Disconnect: close every socket; OpenCode drops the tools at once.
+pub fn stop() {
+    GENERATION.fetch_add(1, Ordering::SeqCst);
+    let mut st = state();
+    for (_, p) in st.projects.drain() {
+        if let Some(c) = p.closer {
+            c.close();
+        }
+    }
+    if let Some(e) = st.events.take() {
+        let _ = e.shutdown(std::net::Shutdown::Both);
+    }
+    drop(st);
+    set_status(if installed() { Status::Off } else { Status::NotInstalled });
+}
+
+fn current(generation: u64) -> bool {
+    GENERATION.load(Ordering::SeqCst) == generation
+}
+
+/// The follower: find the server, check it, seed the projects, follow the events; again with
+/// backoff when it goes (OpenCode quit, restarted, updated).
+fn run(generation: u64) {
+    let mut wait = Duration::from_secs(1);
+    while current(generation) {
+        match follow(generation) {
+            Ok(()) => wait = Duration::from_secs(1),
+            Err((status, why)) => {
+                tracing::debug!("opencode: {status:?}: {why}");
+                set_status(status);
+            }
+        }
+        if !current(generation) {
+            return;
+        }
+        // The server went (or isn't there yet): look again, less often the longer it's away.
+        std::thread::sleep(wait);
+        wait = (wait * 2).min(Duration::from_secs(30));
+    }
+}
+
+/// Follow OpenCode until it goes; why not, with what Settings says.
+fn follow(generation: u64) -> Result<(), (Status, String)> {
+    let svc = discover().ok_or_else(|| (if installed() { Status::NotRunning } else { Status::NotInstalled }, "no registration".to_string()))?;
+    let (server, _) = verified(&svc).map_err(|s| (s, format!("the listener at {} isn't the registered process", svc.url)))?;
+    let v = version(&server).map_err(|e| (Status::NotRunning, format!("/api/info: {e}")))?;
+    if !new_enough(&v) {
+        return Err((Status::TooOld(v.clone()), format!("version {v}")));
+    }
+    // The projects in use now: the latest sessions' folders.
+    if let Ok(body) = server.get(&format!("/api/session?limit={SEED}"), 4 << 20, Duration::from_secs(5))
+        && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body)
+    {
+        let mut seen = Vec::new();
+        for s in v["data"].as_array().into_iter().flatten() {
+            if let Some(d) = s["location"]["directory"].as_str()
+                && !seen.contains(&d)
+                && seen.len() < 4
+            {
+                seen.push(d);
+                active(&server, Path::new(d), generation);
+            }
+        }
+    }
+    // Counted first: the state's lock must be let go before set_status takes it.
+    let projects = state().projects.len();
+    set_status(Status::Connected { projects });
+    let stream = server.connect(None).map_err(|e| (Status::NotRunning, format!("/api/event: {e}")))?;
+    state().events = stream.try_clone().ok();
+    let r = server.events_on(stream, "/api/event", |data| {
+        if !current(generation) {
+            return false;
+        }
+        let Ok(e) = serde_json::from_str::<serde_json::Value>(data) else { return true };
+        // Sessions starting, running or speaking in a project: it's in use.
+        let kind = e["type"].as_str().unwrap_or("");
+        if kind.starts_with("session.")
+            && let Some(d) = e["location"]["directory"].as_str()
+        {
+            active(&server, Path::new(d), generation);
+        }
+        true
+    });
+    state().events = None;
+    for (_, p) in state().projects.drain() {
+        if let Some(c) = p.closer {
+            c.close();
+        }
+    }
+    if current(generation) {
+        set_status(Status::NotRunning);
+    }
+    r.map_err(|e| (Status::NotRunning, format!("/api/event: {e}")))
+}
+
+/// A project in use: served if it isn't yet (the least active one let go past the limit), and
+/// idle ones let go.
+fn active(server: &Server, dir: &Path, generation: u64) {
+    let mut st = state();
+    let now = Instant::now();
+    if let Some(p) = st.projects.get_mut(dir) {
+        p.active = now;
+        return;
+    }
+    let idle: Vec<PathBuf> = st.projects.iter().filter(|(_, p)| now.duration_since(p.active) > IDLE).map(|(k, _)| k.clone()).collect();
+    for k in idle {
+        if let Some(c) = st.projects.remove(&k).and_then(|p| p.closer) {
+            c.close();
+        }
+    }
+    if st.projects.len() >= MAX_PROJECTS
+        && let Some(oldest) = st.projects.iter().min_by_key(|(_, p)| p.active).map(|(k, _)| k.clone())
+        && let Some(c) = st.projects.remove(&oldest).and_then(|p| p.closer)
+    {
+        c.close();
+    }
+    st.projects.insert(dir.to_path_buf(), Project { active: now, closer: None });
+    let n = st.projects.len();
+    drop(st);
+    set_status(Status::Connected { projects: n });
+    let (server, dir) = (server.clone(), dir.to_path_buf());
+    let _ = std::thread::Builder::new().name("opencode-project".into()).spawn(move || serve_project(&server, &dir, generation));
+}
+
+/// One project's socket: serve until it closes; again with backoff while the project is wanted.
+fn serve_project(server: &Server, dir: &Path, generation: u64) {
+    let path = format!("{ROUTE}?name={}&location%5Bdirectory%5D={}", client_name(), encode(&dir.to_string_lossy()));
+    let mut wait = Duration::from_millis(500);
+    while current(generation) && state().projects.contains_key(dir) {
+        match reader_mcp::ws::Socket::connect(server, &path) {
+            Ok(socket) => {
+                if let Some(p) = state().projects.get_mut(dir) {
+                    p.closer = Some(socket.closer());
+                }
+                wait = Duration::from_millis(500);
+                let live = Live::opencode(dir.to_path_buf());
+                reader_mcp::serve(&live, socket, &reader_mcp::Limits::default());
+            }
+            Err(e) => tracing::debug!("opencode: {} for {}: {e}", ROUTE, dir.display()),
+        }
+        if !current(generation) {
+            return;
+        }
+        std::thread::sleep(wait);
+        wait = (wait * 2).min(Duration::from_secs(10));
+    }
+}
+
+/// The name OpenCode shows our tools under (`<name>_<tool>`, `tools.<name>.*` in Code Mode).
+pub fn client_name() -> String {
+    crate::brand::NAME.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect()
+}
+
+fn encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// The server, once its port is checked to be the registered process running as this user.
+fn verified(svc: &Service) -> Result<(Server, String), Status> {
+    let auth = svc.password.as_ref().map(|p| {
+        use base64::Engine;
+        format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("opencode:{p}")))
+    });
+    let server = Server::loopback(&svc.url, auth).ok_or(Status::NotOurs)?;
+    if !super::peer::listener_is_ours(server.port, svc.pid) {
+        // Nothing there (OpenCode quit and its file stayed) reads as not running; a listener
+        // that isn't its process isn't sent anything.
+        return Err(if std::net::TcpStream::connect(("127.0.0.1", server.port)).is_ok() { Status::NotOurs } else { Status::NotRunning });
+    }
+    Ok((server, svc.url.clone()))
+}
+
+fn version(server: &Server) -> Result<String, String> {
+    let body = server.get("/api/info", 1 << 20, Duration::from_secs(5))?;
+    let v: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+    Ok(v["version"].as_str().unwrap_or("").to_string())
+}
+
+/// At least [`SINCE`]; a version that doesn't read as one (a local build) is taken as new.
+fn new_enough(v: &str) -> bool {
+    let mut n = v.trim_start_matches('v').split(['.', '-', '+']).map(|p| p.parse::<u32>());
+    match (n.next(), n.next(), n.next()) {
+        (Some(Ok(a)), Some(Ok(b)), Some(Ok(c))) => (a, b, c) >= SINCE,
+        _ => true,
+    }
+}
+
+/// OpenCode on this machine: its command on the PATH or where its installer puts it, its config
+/// folder, or a registration.
+pub fn installed() -> bool {
+    let exe = if cfg!(windows) { "opencode.exe" } else { "opencode" };
+    let on_path = std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()));
+    on_path || home().is_some_and(|h| h.join(".opencode/bin").join(exe).is_file() || h.join(".config/opencode").is_dir()) || discover().is_some()
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).filter(|h| !h.is_empty()).map(PathBuf::from)
+}
+
+/// The registration, where OpenCode's clients look (OpenCode desktop's `local_service.rs`):
+/// `<state>/opencode/service.json` (`<state>` is `XDG_STATE_HOME`, else `~/.local/state` on
+/// every platform), `service-local.json` there for its desktop's local channel, then the CLI's
+/// own config (`OPENCODE_CONFIG_DIR`, else `<config>/opencode/service.json`).
+pub fn discover() -> Option<Service> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let home = home();
+    let state = var("XDG_STATE_HOME").or_else(|| home.as_ref().map(|h| h.join(".local").join("state")));
+    let config = var("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|h| h.join(".config")));
+    let local = std::env::var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_ok_and(|c| c == "local");
+    let candidates = [
+        state.map(|d| d.join("opencode").join(if local { "service-local.json" } else { "service.json" })),
+        var("OPENCODE_CONFIG_DIR").map(|d| d.join("service.json")),
+        config.map(|d| d.join("opencode").join("service.json")),
+    ];
+    candidates.into_iter().flatten().find_map(|p| parse(&std::fs::read_to_string(p).ok()?))
+}
+
+/// A registration (`url`, `password`, `pid`) or the CLI's config (`hostname`, `port`).
+fn parse(text: &str) -> Option<Service> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let url = match v["url"].as_str() {
+        Some(u) => u.to_string(),
+        None => format!("http://{}:{}", v["hostname"].as_str().unwrap_or("127.0.0.1"), v["port"].as_u64()?),
+    };
+    let password = v["password"].as_str().map(str::trim).filter(|p| !p.is_empty()).map(str::to_string);
+    Some(Service { url, password, pid: v["pid"].as_u64().map(|p| p as u32) })
+}
