@@ -129,6 +129,7 @@ private final class ThumbnailCell: UICollectionViewCell {
         paper.layer.shadowOpacity = 0.12
         paper.layer.shadowRadius = 2
         paper.layer.shadowOffset = CGSize(width: 0, height: 1)
+        image.isOpaque = true
         paper.layer.addSublayer(image)
         number.font = .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
         number.textColor = .secondaryLabel

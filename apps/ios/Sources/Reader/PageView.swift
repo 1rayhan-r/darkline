@@ -24,6 +24,8 @@ final class PageView: UIView {
         layer.shadowRadius = 3
         layer.shadowOffset = CGSize(width: 0, height: 1)
         previewLayer.contentsGravity = .resize
+        // Paper and pixels are opaque: nothing under them is blended.
+        previewLayer.isOpaque = true
         previewLayer.zPosition = 0
         hitsLayer.fillColor = Palette.hit.cgColor
         currentHitLayer.fillColor = Palette.currentHit.cgColor
@@ -120,6 +122,7 @@ final class PageView: UIView {
             l.frame = frame
             l.zPosition = z
             l.contentsGravity = .resize
+            l.isOpaque = true
             l.magnificationFilter = .linear
             layer.addSublayer(l)
         }

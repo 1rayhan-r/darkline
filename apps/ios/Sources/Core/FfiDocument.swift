@@ -36,13 +36,17 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
 
     deinit { reader_close(doc) }
 
+    private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    /// Renders in Core Animation's own format (opaque BGRX, rows on 64-byte boundaries), so the
+    /// image goes to the screen as it is, without a conversion or a copy when it's committed.
     func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage? {
         let w = Int(rect.width.rounded(.up)), h = Int(rect.height.rounded(.up))
         guard w > 0, h > 0, !cancel.isCancelled else { return nil }
-        let stride = w * 4, size = stride * h
+        let stride = (w * 4 + 63) & ~63, size = stride * h
         let pixels = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 64)
         let status = reader_render(doc, UInt32(page), Float(scale), UInt32(rect.minX), UInt32(rect.minY), UInt32(w), UInt32(h),
-                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, 0, nil)
+                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, UInt32(READER_RENDER_BGRX), nil)
         guard status == READER_STATUS_OK else {
             pixels.deallocate()
             if status != READER_STATUS_CANCELLED { Self.log.error("render page \(page): \(Self.lastError, privacy: .public)") }
@@ -51,8 +55,8 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
         // The image reads the core's pixels where they are, and frees them with itself.
         guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: size, releaseData: { _, data, _ in UnsafeMutableRawPointer(mutating: data).deallocate() }),
               let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: stride,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+                                  space: Self.sRGB,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
         return RenderedImage(image: image)
