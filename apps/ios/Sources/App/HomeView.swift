@@ -32,7 +32,11 @@ struct HomeView: View {
                 } description: {
                     Text(Strings.homeHint)
                 } actions: {
-                    Button(Strings.openAPdf) { importing = true }.buttonStyle(.glassProminent)
+                    Button { importing = true } label: {
+                        // On the accent (near-black, near-white in dark): the background's colour.
+                        Text(Strings.openAPdf).foregroundStyle(Color(.systemBackground))
+                    }
+                    .buttonStyle(.glassProminent)
                 }
             }
         }
