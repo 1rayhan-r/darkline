@@ -37,6 +37,10 @@ final class WindowModel {
     /// The camera scanner, when it's open, and the scans left unfinished (Home's Resume).
     var scan: ScanModel?
     private(set) var drafts: [ScanDraftInfo] = []
+    /// Drafts whose pages went into a document not saved yet: kept on disk till it is, not listed.
+    @ObservationIgnored private var held: Set<URL> = []
+    /// A scan couldn't start: its draft couldn't be made on the device.
+    var scanFailed = false
     /// A scan's pages waiting for their document to open: the entry, what puts them in, and the
     /// answer if it doesn't open.
     @ObservationIgnored private var pendingInsert: (entry: UUID, insert: (ReaderSession) -> Void, failed: @MainActor (Bool) -> Void)?
@@ -170,13 +174,13 @@ final class WindowModel {
 extension WindowModel {
     /// Opens the camera scanner for pages that go into `target`.
     func scan(_ target: ScanTarget) {
-        guard let d = ScanDraft(target: target) else { return }
+        guard let d = ScanDraft(target: target) else { return scanFailed = true }
         scan = scanner(d)
     }
 
     /// Back to a scan left unfinished, at its review.
     func resume(_ info: ScanDraftInfo) {
-        guard let d = ScanDraft(resuming: info.dir) else { return }
+        guard let d = ScanDraft(resuming: info.dir) else { return scanFailed = true }
         drafts.removeAll { $0.id == info.id }
         scan = scanner(d)
     }
@@ -190,7 +194,7 @@ extension WindowModel {
     func loadDrafts() {
         DispatchQueue.global(qos: .utility).async {
             let all = ScanDraft.all()
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.drafts = all } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.drafts = all.filter { !self.held.contains($0.dir) } } }
         }
     }
 
@@ -207,6 +211,8 @@ extension WindowModel {
             return m.draft.writePDF(to: url) { [weak self] ok in
                 done(ok)
                 guard ok, let self else { return }
+                // Written whole: the draft can go (reader.h).
+                m.draft.discard()
                 self.scan = nil
                 self.open(url: url, page: 0)
             }
@@ -214,7 +220,16 @@ extension WindowModel {
         let insert: (ReaderSession) -> Void = { s in
             s.insertScan(m.draft, at: (target.after ?? s.document.pageCount - 1) + 1) { [weak self] ok in
                 done(ok)
-                if ok { self?.scan = nil }
+                guard ok, let self else { return }
+                // The draft stays till the document is saved (reader.h): then let go of.
+                let dir = m.draft.dir
+                m.draft.close()
+                self.held.insert(dir)
+                s.whenSaved { [weak self] in
+                    self?.held.remove(dir)
+                    ScanDraft.discard(dir)
+                }
+                self.scan = nil
             }
         }
         if let s = session, s.entry == entry { return insert(s) }
@@ -222,9 +237,11 @@ extension WindowModel {
         open(entry: entry)
     }
 
+    nonisolated static var scansFolder: URL { URL.documentsDirectory.appending(path: "Scans", directoryHint: .isDirectory) }
+
     /// Where a scan made with no document open goes: Documents/Scans, named for when it was made.
     private static func newScanURL() -> URL {
-        let dir = URL.documentsDirectory.appending(path: "Scans", directoryHint: .isDirectory)
+        let dir = scansFolder
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")

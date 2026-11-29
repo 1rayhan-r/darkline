@@ -340,12 +340,16 @@ final class DocumentEdit: @unchecked Sendable {
         }
         var doc: OpaquePointer?
         guard reader_edit_document(handle, &doc) == READER_STATUS_OK, let doc else { throw Failure(status: READER_STATUS_INTERNAL, detail: FfiDocument.lastError) }
-        let moved = s.pages_moved != 0
+        // Pages moved, or (a journal restored) the page count changed without saying so.
+        let count = Int(reader_page_count(doc))
+        let moved = s.pages_moved != 0 || count != latest.pageCount
         var map: [Int?]?
         if moved {
             var m = [Int32](repeating: -1, count: reader_edit_page_map(handle, nil, 0))
             let n = min(reader_edit_page_map(handle, &m, m.count), m.count)
             map = m.prefix(n).map { $0 >= 0 ? Int($0) : nil }
+            // No map that fits: the first pages stay, the rest are new.
+            if map?.count != count { map = (0..<count).map { $0 < latest.pageCount ? $0 : nil } }
         }
         latest = FfiDocument(edited: doc, like: latest, pagesMoved: moved)
         return Change(state: Self.state(s), dirty: dirty, document: latest, pageMap: map)

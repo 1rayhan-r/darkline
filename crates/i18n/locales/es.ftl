@@ -968,3 +968,4 @@ mobile-corner-top-right = Esquina superior derecha
 mobile-corner-bottom-right = Esquina inferior derecha
 mobile-corner-bottom-left = Esquina inferior izquierda
 mobile-making-searchable = Haciendo que se pueda buscar en la página { $page } de { $count }
+mobile-scan-write-failed = No se pudo guardar. Comprueba el espacio en este dispositivo e inténtalo de nuevo.

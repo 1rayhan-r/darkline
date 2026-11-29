@@ -1020,3 +1020,4 @@ mobile-corner-top-right = Верхний правый угол
 mobile-corner-bottom-right = Нижний правый угол
 mobile-corner-bottom-left = Нижний левый угол
 mobile-making-searchable = Распознавание текста: страница { $page } из { $count }
+mobile-scan-write-failed = Не удалось сохранить. Проверьте свободное место на устройстве и повторите попытку.

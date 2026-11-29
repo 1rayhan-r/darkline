@@ -889,3 +889,4 @@ mobile-corner-top-right = 右上角
 mobile-corner-bottom-right = 右下角
 mobile-corner-bottom-left = 左下角
 mobile-making-searchable = 正在讓第 { $page } 頁（共 { $count } 頁）可供搜尋
+mobile-scan-write-failed = 無法保留。請檢查此裝置的儲存空間，然後再試一次。

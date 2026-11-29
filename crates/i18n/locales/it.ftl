@@ -968,3 +968,4 @@ mobile-corner-top-right = Angolo in alto a destra
 mobile-corner-bottom-right = Angolo in basso a destra
 mobile-corner-bottom-left = Angolo in basso a sinistra
 mobile-making-searchable = Pagina { $page } di { $count } resa ricercabile
+mobile-scan-write-failed = Impossibile salvare. Controlla lo spazio disponibile sul dispositivo e riprova.

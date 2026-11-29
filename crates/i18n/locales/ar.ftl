@@ -1092,3 +1092,4 @@ mobile-corner-top-right = الزاوية العلوية اليمنى
 mobile-corner-bottom-right = الزاوية السفلية اليمنى
 mobile-corner-bottom-left = الزاوية السفلية اليسرى
 mobile-making-searchable = جارٍ جعل الصفحة { $page } من { $count } قابلة للبحث
+mobile-scan-write-failed = تعذّر الحفظ. تحقق من المساحة المتوفرة على هذا الجهاز وحاول مرة أخرى.

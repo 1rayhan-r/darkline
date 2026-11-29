@@ -572,4 +572,6 @@ enum Strings {
     static func makingSearchable(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-making-searchable", comment: ""), locale: locale, page, count)
     }
+    /// iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
+    static var scanWriteFailed: String { NSLocalizedString("mobile-scan-write-failed", comment: "") }
 }

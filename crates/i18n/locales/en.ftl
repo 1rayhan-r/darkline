@@ -1806,6 +1806,8 @@ mobile-corner-bottom-right = Bottom right corner
 mobile-corner-bottom-left = Bottom left corner
 # iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.
 mobile-making-searchable = Making page { $page } of { $count } searchable
+# iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
+mobile-scan-write-failed = Couldn’t keep that. Check the space on this device and try again.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

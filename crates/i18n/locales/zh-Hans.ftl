@@ -889,3 +889,4 @@ mobile-corner-top-right = 右上角
 mobile-corner-bottom-right = 右下角
 mobile-corner-bottom-left = 左下角
 mobile-making-searchable = 正在使第 { $page } 页（共 { $count } 页）可搜索
+mobile-scan-write-failed = 无法存储。请检查此设备的存储空间后重试。

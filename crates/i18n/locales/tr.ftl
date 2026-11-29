@@ -950,3 +950,4 @@ mobile-corner-top-right = Sağ üst köşe
 mobile-corner-bottom-right = Sağ alt köşe
 mobile-corner-bottom-left = Sol alt köşe
 mobile-making-searchable = Sayfa { $page }/{ $count } aranabilir hâle getiriliyor
+mobile-scan-write-failed = Kaydedilemedi. Bu cihazdaki boş alanı kontrol edip tekrar dene.

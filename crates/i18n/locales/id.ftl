@@ -889,3 +889,4 @@ mobile-corner-top-right = Sudut kanan atas
 mobile-corner-bottom-right = Sudut kanan bawah
 mobile-corner-bottom-left = Sudut kiri bawah
 mobile-making-searchable = Membuat halaman { $page } dari { $count } dapat dicari
+mobile-scan-write-failed = Gagal menyimpan. Periksa ruang penyimpanan di perangkat ini, lalu coba lagi.

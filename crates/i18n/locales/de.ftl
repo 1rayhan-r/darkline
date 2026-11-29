@@ -950,3 +950,4 @@ mobile-corner-top-right = Ecke oben rechts
 mobile-corner-bottom-right = Ecke unten rechts
 mobile-corner-bottom-left = Ecke unten links
 mobile-making-searchable = Seite { $page } von { $count } wird durchsuchbar gemacht
+mobile-scan-write-failed = Speichern fehlgeschlagen. Speicherplatz auf dem Gerät prüfen und erneut versuchen.

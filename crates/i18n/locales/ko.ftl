@@ -889,3 +889,4 @@ mobile-corner-top-right = 오른쪽 위 모서리
 mobile-corner-bottom-right = 오른쪽 아래 모서리
 mobile-corner-bottom-left = 왼쪽 아래 모서리
 mobile-making-searchable = { $count }페이지 중 { $page }페이지를 검색 가능하게 만드는 중
+mobile-scan-write-failed = 저장할 수 없습니다. 이 기기의 저장 공간을 확인한 후 다시 시도하세요.

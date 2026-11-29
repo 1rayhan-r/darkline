@@ -92,6 +92,10 @@ final class ScanModel: Identifiable {
     private(set) var saving = false
     /// Saving failed: the pages are kept.
     var saveFailed = false
+    /// A page or a change couldn't be written to the device (said where the guidance is, and in the
+    /// review, for a few seconds).
+    private(set) var problem = false
+    @ObservationIgnored private var problemAt: CFTimeInterval = 0
     @ObservationIgnored private var afterWords: (() -> Void)?
     @ObservationIgnored private let reading = DispatchQueue(label: "scan-words", qos: .utility)
     @ObservationIgnored private(set) var source: ScanSource?
@@ -110,6 +114,7 @@ final class ScanModel: Identifiable {
         self.draft = draft
         self.onClose = onClose
         self.onSave = onSave
+        draft.onFailure = { [weak self] in self?.report() }
         for p in draft.pages { process(p, recognise: p.words == 0) }
         // Resumed with pages: the review first.
         reviewing = !draft.pages.isEmpty
@@ -238,7 +243,17 @@ final class ScanModel: Identifiable {
 
     private func failed() {
         capturing = false
+        report()
+    }
+
+    /// Something wasn't kept: said, with the warning haptic, for four seconds.
+    private func report() {
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        UIAccessibility.post(notification: .announcement, argument: Strings.scanWriteFailed)
+        problem = true
+        let at = CACurrentMediaTime()
+        problemAt = at
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if self.problemAt == at { self.problem = false } }
     }
 
     // MARK: Saving
@@ -253,7 +268,8 @@ final class ScanModel: Identifiable {
             guard let self else { return }
             self.onSave(self) { ok in
                 self.saving = false
-                if ok { self.draft.discard() } else {
+                // Let go of by the window once the pages are kept for certain (reader.h).
+                if !ok {
                     self.saveFailed = true
                     UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 }

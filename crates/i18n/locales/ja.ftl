@@ -889,3 +889,4 @@ mobile-corner-top-right = 右上隅
 mobile-corner-bottom-right = 右下隅
 mobile-corner-bottom-left = 左下隅
 mobile-making-searchable = ページ{ $page }/{ $count }を検索可能にしています
+mobile-scan-write-failed = 保存できませんでした。このデバイスの空き容量を確認して、もう一度お試しください。

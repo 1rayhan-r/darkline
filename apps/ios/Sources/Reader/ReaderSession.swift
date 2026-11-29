@@ -67,6 +67,16 @@ final class ReaderSession: Hashable, Identifiable {
     /// Opens the camera scanner for pages after the one in view.
     /// Scanned pages just put in: how many (the pill, with Undo), till it goes.
     var added: Int?
+    /// What waits for the document's next successful save (a scan's draft let go of).
+    @ObservationIgnored private var afterSave: [@MainActor () -> Void] = []
+
+    func whenSaved(_ f: @escaping @MainActor () -> Void) { afterSave.append(f) }
+
+    private func saved() {
+        let fs = afterSave
+        afterSave = []
+        fs.forEach { $0() }
+    }
     @ObservationIgnored var onScan: (() -> Void)?
 
     struct SaveFailure: Identifiable {
@@ -216,8 +226,12 @@ final class ReaderSession: Hashable, Identifiable {
         // What isn't saved is saved as it closes (kept in the journal if that fails), then the
         // file's access ends.
         if let editing {
-            let onClose = self.onClose
-            editing.finish { _ in onClose() }
+            let onClose = self.onClose, after = afterSave
+            afterSave = []
+            editing.finish { failure in
+                if failure == nil { after.forEach { $0() } }
+                onClose()
+            }
         } else {
             onClose()
         }
@@ -462,7 +476,9 @@ final class ReaderSession: Hashable, Identifiable {
         let task = BackgroundTask()
         editing.run({ try editing.save($0) }) { [weak self] r in
             switch r {
-            case let .success(s): self?.editState = s
+            case let .success(s):
+                self?.editState = s
+                self?.saved()
             case .failure: self?.saveFailure = SaveFailure(readOnly: editing.readOnly)
             }
             task.end()

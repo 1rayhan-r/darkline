@@ -91,7 +91,7 @@ struct ScanScreen: View {
             .overlay { OutlineView(quad: model.quad, locked: model.locked, small: model.guidance == .closer) }
             .overlay(alignment: .bottom) {
                 if model.access == .allowed {
-                    Text(model.guidance.text)
+                    Text(model.problem ? Strings.scanWriteFailed : model.guidance.text)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
@@ -360,6 +360,8 @@ struct ReviewSheet: View {
                 ProgressView(value: Double(model.readingPage - 1), total: Double(pages.count))
                 Text(Strings.makingSearchable(model.readingPage, pages.count)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
             }
+        } else if model.problem {
+            Text(Strings.scanWriteFailed).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
         } else if model.saveFailed {
             Text(Strings.scanNotSaved(pages.count)).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
         } else if pages.allSatisfy({ $0.size > 0 }) {

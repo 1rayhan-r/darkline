@@ -960,3 +960,4 @@ mobile-corner-top-right = Coin supérieur droit
 mobile-corner-bottom-right = Coin inférieur droit
 mobile-corner-bottom-left = Coin inférieur gauche
 mobile-making-searchable = Indexation de la page { $page } sur { $count } pour la recherche
+mobile-scan-write-failed = Échec de l’enregistrement. Vérifiez l’espace disponible sur cet appareil, puis réessayez.

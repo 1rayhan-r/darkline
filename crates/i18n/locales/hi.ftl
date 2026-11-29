@@ -950,3 +950,4 @@ mobile-corner-top-right = ऊपर दायाँ कोना
 mobile-corner-bottom-right = नीचे दायाँ कोना
 mobile-corner-bottom-left = नीचे बायाँ कोना
 mobile-making-searchable = पृष्ठ { $page }/{ $count } को खोजने योग्य बनाया जा रहा है
+mobile-scan-write-failed = इसे सहेजा नहीं जा सका। इस डिवाइस पर उपलब्ध स्थान जाँचें और फिर से कोशिश करें।

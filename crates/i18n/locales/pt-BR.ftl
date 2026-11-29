@@ -968,3 +968,4 @@ mobile-corner-top-right = Canto superior direito
 mobile-corner-bottom-right = Canto inferior direito
 mobile-corner-bottom-left = Canto inferior esquerdo
 mobile-making-searchable = Tornando a página { $page } de { $count } pesquisável
+mobile-scan-write-failed = Não foi possível salvar. Verifique o espaço neste dispositivo e tente novamente.
