@@ -138,7 +138,8 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         let tab_id = tab.id;
         let grouped = paired == Some(tab_id);
         TabItem::new(id.as_str(), tab.title.as_str())
-            .icon(&ic::FILE_DOCUMENT)
+            // An agent working in it, seen from the other tabs too.
+            .icon(if crate::agents::view::works_in(s, tab_id) { crate::agents::view::MARK } else { &ic::FILE_DOCUMENT })
             .status(status)
             .decorate(move |e: El, _: TabDensity| {
                 let e = e.on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| tab_menu(s, tab_id, p, tx));
@@ -559,10 +560,10 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
 }
 
 /// Quiet notes over the bottom of the pages, stacked: the first lowest, each later one above it
-/// (none overlaps another). They take no input and don't animate; `below`, a notice that does
-/// (repair.rs), goes under them all.
-pub fn pills(notes: &[String], below: Option<El>, k: &Kit) -> Option<El> {
-    if notes.is_empty() && below.is_none() {
+/// (none overlaps another), `foot` points off the bottom. They take no input and don't animate;
+/// `below`, notices that do (repair.rs, an agent's pill), go under them all.
+pub fn pills(notes: &[String], below: Vec<El>, foot: f32, k: &Kit) -> Option<El> {
+    if notes.is_empty() && below.is_empty() {
         return None;
     }
     let c = &k.c;
@@ -570,7 +571,7 @@ pub fn pills(notes: &[String], below: Option<El>, k: &Kit) -> Option<El> {
         let p = row().key(if i == 0 { "pill".to_string() } else { format!("pill-{i}") }).h(24.0).px(10.0).radius(12.0).center().fill(c.bg_base).child(text(words.to_string()).font(k.ty.small_medium).color(c.text_muted));
         row().justify_center().child(k.elevate(p, &k.elevation.floating))
     };
-    Some(col().key("pill-row").pin(Some(0.0), None, Some(0.0), Some(12.0)).gap(6.0).children(notes.iter().enumerate().rev().map(|(i, w)| pill(i, w))).children(below))
+    Some(col().key("pill-row").pin(Some(0.0), None, Some(0.0), Some(foot)).gap(6.0).children(notes.iter().enumerate().rev().map(|(i, w)| pill(i, w))).children(below))
 }
 
 /// The sidebar beside the frame: the pages (the editor's), or the outline, rune-kit's sidebar
