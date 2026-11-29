@@ -58,6 +58,8 @@ final class ReaderSession: Hashable, Identifiable {
         searchCancel?.cancel()
         onPage(currentPage)
         onClose()
+        // What closing gave back, once the document's views and workers have gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Perf.memory("closed") }
     }
 
     /// The page stopped moving: remembered for the next opening.

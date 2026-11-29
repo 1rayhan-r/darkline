@@ -36,7 +36,17 @@ enum Perf {
     }
 
     static func memory(_ label: String) {
-        report("memory \(label) footprint-mb=\(String(format: "%.1f", Double(footprint()) / 1_048_576))")
+        report("memory \(label) footprint-mb=\(String(format: "%.1f", Double(footprint()) / 1_048_576)) threads=\(threads())")
+    }
+
+    /// The process's threads (render workers that outlive their document show here).
+    static func threads() -> Int {
+        var list: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &list, &count) == KERN_SUCCESS, let list else { return 0 }
+        for i in 0..<Int(count) { mach_port_deallocate(mach_task_self_, list[i]) }
+        vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: list)), vm_size_t(Int(count) * MemoryLayout<thread_t>.stride))
+        return Int(count)
     }
 
     static func report(_ line: String) {

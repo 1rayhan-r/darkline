@@ -48,10 +48,11 @@ struct WindowRoot: View {
         .onAppear {
             guard !started else { return }
             started = true
-            if let ref {
-                window.open(entry: ref.entry, animated: false)
-            } else if let url = library.takeLaunchDocument() {
+            // A document asked for at launch wins over the one the window had.
+            if let url = library.takeLaunchDocument() {
                 window.open(url: url, page: 0, animated: false)
+            } else if let ref {
+                window.open(entry: ref.entry, animated: false)
             }
         }
         .onChange(of: window.session?.entry) { _, entry in ref = entry.map { DocumentRef(entry: $0) } }
