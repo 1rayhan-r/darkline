@@ -32,6 +32,7 @@
 //!     // every page's [width, height] pairs; status, | 0x10000 when they're exact
 //!     // (flags: READER_PAGE_SIZES_EXACT 1 reads every page; quick otherwise)
 //!     external fun pageSizes(doc: Long, flags: Int, exactPages: IntArray?, sizes: FloatArray): Int
+//!     external fun pageHints(doc: Long): Int   // READER_HINT_* flags
 //!     external fun cancelNew(): Long
 //!     external fun cancel(cancel: Long)
 //!     external fun cancelFree(cancel: Long)
@@ -274,6 +275,10 @@ extern "system" fn page_sizes(env: *mut JNIEnv, _: jclass, doc: jlong, flags: ji
         }
         status(st) | if exact != 0 { 0x10000 } else { 0 }
     })
+}
+
+extern "system" fn page_hints(_: *mut JNIEnv, _: jclass, doc: jlong) -> jint {
+    unsafe { reader_page_hints(doc as *const ReaderDocument) as jint }
 }
 
 extern "system" fn cancel_new(_: *mut JNIEnv, _: jclass) -> jlong {
@@ -560,6 +565,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
             method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),
             method(c"pageSizes", c"(JI[I[F)I", page_sizes as *mut c_void),
+            method(c"pageHints", c"(J)I", page_hints as *mut c_void),
             method(c"cancelNew", c"()J", cancel_new as *mut c_void),
             method(c"cancel", c"(J)V", cancel as *mut c_void),
             method(c"cancelFree", c"(J)V", cancel_free as *mut c_void),

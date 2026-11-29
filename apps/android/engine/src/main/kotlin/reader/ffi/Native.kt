@@ -40,6 +40,8 @@ object Native {
      * [exactPages]; ask again with the flag from a worker.
      */
     external fun pageSizes(doc: Long, flags: Int, exactPages: IntArray?, sizes: FloatArray): Int
+    /** How the file asks to be laid out: READER_HINT_TWO_PAGES 1, COVER_ALONE 2, RIGHT_TO_LEFT 4. */
+    external fun pageHints(doc: Long): Int
     external fun cancelNew(): Long
     external fun cancel(cancel: Long)
     external fun cancelFree(cancel: Long)

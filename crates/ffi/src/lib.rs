@@ -41,6 +41,16 @@ pub const READER_RENDERED_TRUNCATED: u32 = 1;
 /// so an app can show that colour and let go of the pixels. A flag a render reports.
 pub const READER_RENDERED_SOLID: u32 = 2;
 
+/// The file asks to be shown two pages side by side (`/PageLayout` `TwoPageLeft`, `TwoPageRight`,
+/// `TwoColumnLeft` or `TwoColumnRight`): reader_page_hints.
+pub const READER_HINT_TWO_PAGES: u32 = 1;
+/// Side by side, the first page alone (a cover: `TwoPageRight`, `TwoColumnRight`), as the desktop
+/// pairs spreads.
+pub const READER_HINT_COVER_ALONE: u32 = 2;
+/// Its pages are read right to left (`/ViewerPreferences /Direction /R2L`): a spread's first page
+/// on the right.
+pub const READER_HINT_RIGHT_TO_LEFT: u32 = 4;
+
 /// reader_page_sizes: read every page's size (a long document: from a worker), not the quick
 /// layout.
 pub const READER_PAGE_SIZES_EXACT: u32 = 1;
@@ -446,6 +456,18 @@ pub unsafe extern "C" fn reader_page_size(document: *const ReaderDocument, page:
         let d = unsafe { doc(document) }?;
         let s = d.page_size(page_of(d, page)?)?;
         unsafe { out(size, ReaderSize { width: s.w, height: s.h }) }
+    })
+}
+
+/// How the file asks to be laid out (READER_HINT_* flags; 0 for none, or a null document): the
+/// desktop's defaults for spreads, which the reader may change.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_page_hints(document: *const ReaderDocument) -> u32 {
+    get(0, || {
+        let Ok(d) = (unsafe { doc(document) }) else { return 0 };
+        let info = d.info();
+        let two = matches!(info.page_layout.as_deref(), Some("TwoPageLeft" | "TwoPageRight" | "TwoColumnLeft" | "TwoColumnRight"));
+        (if two { READER_HINT_TWO_PAGES } else { 0 }) | if info.cover_alone() { READER_HINT_COVER_ALONE } else { 0 } | if info.right_to_left() { READER_HINT_RIGHT_TO_LEFT } else { 0 }
     })
 }
 

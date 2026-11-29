@@ -67,6 +67,24 @@
 #define READER_RENDERED_SOLID 2
 
 /**
+ * The file asks to be shown two pages side by side (`/PageLayout` `TwoPageLeft`, `TwoPageRight`,
+ * `TwoColumnLeft` or `TwoColumnRight`): reader_page_hints.
+ */
+#define READER_HINT_TWO_PAGES 1
+
+/**
+ * Side by side, the first page alone (a cover: `TwoPageRight`, `TwoColumnRight`), as the desktop
+ * pairs spreads.
+ */
+#define READER_HINT_COVER_ALONE 2
+
+/**
+ * Its pages are read right to left (`/ViewerPreferences /Direction /R2L`): a spread's first page
+ * on the right.
+ */
+#define READER_HINT_RIGHT_TO_LEFT 4
+
+/**
  * reader_page_sizes: read every page's size (a long document: from a worker), not the quick
  * layout.
  */
@@ -364,6 +382,12 @@ uint32_t reader_page_count(const struct ReaderDocument *document);
 enum ReaderStatus reader_page_size(const struct ReaderDocument *document,
                                    uint32_t page,
                                    struct ReaderSize *size);
+
+/**
+ * How the file asks to be laid out (READER_HINT_* flags; 0 for none, or a null document): the
+ * desktop's defaults for spreads, which the reader may change.
+ */
+uint32_t reader_page_hints(const struct ReaderDocument *document);
 
 /**
  * Every page's size, in points as displayed, into `sizes` (room for `capacity`, at least the

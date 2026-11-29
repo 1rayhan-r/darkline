@@ -7,22 +7,13 @@
     <string name="empty_title">No documents yet</string>
     <!-- Android, under that title. -->
     <string name="empty_body">Open a PDF to start reading. Files you open appear here.</string>
-    <!-- iOS, under that title. -->
-    <string name="home_hint">PDFs you open appear here.</string>
-    <!-- iOS, the home screen's button and its + button: opens the system's file picker. -->
-    <string name="open_a_pdf">Open a PDF</string>
     <!-- Android, a recent document's line under its name: the page it was left on. -->
     <string name="recent_meta">Page %1$d of %2$d</string>
-    <!-- iOS, a recent document's line under its name: how many pages it has. -->
-    <plurals name="page_count">
-        <item quantity="one">%1$d page</item>
-        <item quantity="other">%1$d pages</item>
-    </plurals>
     <!-- Android, when a recent document was opened less than a minute ago. -->
     <string name="just_now">Just now</string>
-    <!-- Android, a recent document's menu item. -->
+    <!-- Both apps, a recent document's menu item. -->
     <string name="remove_recent">Remove from recents</string>
-    <!-- Android, the button that opens a menu of more actions (screen reader). -->
+    <!-- Both apps, the button that opens a menu of more actions (screen reader). -->
     <string name="more">More</string>
     <!-- Android, the button that goes back (screen reader). -->
     <string name="back">Back</string>
@@ -30,52 +21,40 @@
     <string name="search">Search</string>
     <!-- Android, the search field's hint. -->
     <string name="search_hint">Search in document</string>
-    <!-- iOS, the search field's hint. -->
-    <string name="find_in_document">Find in document</string>
     <!-- Android, the button that closes the search bar (screen reader). -->
     <string name="close_search">Close search</string>
     <!-- Both apps, the button that goes to the previous search hit (screen reader). -->
     <string name="previous_match">Previous match</string>
     <!-- Both apps, the button that goes to the next search hit (screen reader). -->
     <string name="next_match">Next match</string>
-    <!-- Android, which search hit is shown, of how many ("3 of 12"). -->
+    <!-- Both apps, which search hit is shown, of how many ("3 of 12"). -->
     <string name="match_count">%1$d of %2$d</string>
     <!-- Both apps, when a search found nothing. -->
     <string name="no_matches">No matches</string>
     <!-- Android, while a search runs. -->
     <string name="searching">Searching…</string>
-    <!-- iOS, while a search runs. -->
-    <string name="finding">Finding…</string>
     <!-- Both apps, the sheet with the document's outline and page thumbnails, and its button. -->
     <string name="contents">Contents</string>
     <!-- Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS). -->
     <string name="pages">Pages</string>
-    <!-- Android, the tab of the contents sheet with the document's outline. -->
+    <!-- Both apps, the tab of the contents sheet with the document's outline. -->
     <string name="outline">Outline</string>
-    <!-- Android, the page indicator over the pages ("12 / 340"). -->
+    <!-- Both apps, the page indicator over the pages ("12 / 340"). -->
     <string name="page_of">%1$d / %2$d</string>
     <!-- Both apps, a page's name for a screen reader; iOS's page indicator ("Page 12 of 340"). -->
     <string name="page_of_count">Page %1$d of %2$d</string>
-    <!-- iOS, a page thumbnail's name for a screen reader. -->
+    <!-- Both apps, a page thumbnail's name for a screen reader. -->
     <string name="page">Page %1$d</string>
-    <!-- Android, the menu item and dialog title that jump to a page by its number. -->
+    <!-- Both apps, the menu item and dialog title that jump to a page by its number. -->
     <string name="go_to_page">Go to page</string>
-    <!-- Android, that dialog's button. -->
+    <!-- Both apps, that dialog's button. -->
     <string name="go">Go</string>
-    <!-- Android, a dialog's button that closes it doing nothing. -->
+    <!-- Both apps, a dialog's button that closes it doing nothing. -->
     <string name="cancel">Cancel</string>
-    <!-- iOS, a sheet's button that closes it. -->
-    <string name="done">Done</string>
-    <!-- iOS, the button that dismisses an alert. -->
-    <string name="ok">OK</string>
-    <!-- Android, the Go to page field's hint. -->
+    <!-- Both apps, the Go to page field's hint. -->
     <string name="page_number">Page number, 1 to %1$d</string>
     <!-- Both apps, the button that shares the document with another app. -->
     <string name="share">Share</string>
-    <!-- iOS, the menu over selected text: copies it. -->
-    <string name="copy">Copy</string>
-    <!-- iOS, the home screen while a document opens; $name is its file name. -->
-    <string name="opening">Opening “%1$s”…</string>
     <!-- Android, the title of the screen shown when a document can't be opened; $name is its file name. -->
     <string name="cant_open">Can’t open “%1$s”</string>
     <!-- Android, under that title; $reason is one sentence saying why (without its full stop). -->
@@ -86,12 +65,6 @@
     <string name="gone">It may have been moved or deleted, or the app it came from no longer lets us read it</string>
     <!-- Android, the name shown for a document whose file name isn't known. -->
     <string name="document">Document</string>
-    <!-- iOS, the title of the alert when a document can't be opened. -->
-    <string name="cant_open_document">Couldn’t open the document</string>
-    <!-- iOS, that alert's text; $name is the file name and $reason one sentence saying why. -->
-    <string name="couldnt_open">Couldn’t open “%1$s”. %2$s</string>
-    <!-- iOS, why a document can't be opened: it's protected by a password. -->
-    <string name="error_encrypted">It’s encrypted in a way this app can’t open.</string>
     <!-- Both apps, why a document can't be opened: reading the file failed. -->
     <string name="error_io">The file couldn’t be read.</string>
     <!-- Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading. -->
@@ -136,49 +109,4 @@
     <string name="choose_again">Choose the file again</string>
     <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
     <string name="try_again">Try again</string>
-    <!-- iOS, why a document can't be opened: its file isn't where it was any more. -->
-    <string name="moved">It’s no longer where it was. Open it again from Files.</string>
-    <!-- iOS (iPad), the menu bar's Edit menu: shows the search field. -->
-    <string name="find">Find…</string>
-    <!-- iOS (iPad), the menu bar's Edit menu: goes to the next match. -->
-    <string name="find_next">Find next</string>
-    <!-- iOS (iPad), the menu bar's Edit menu: goes to the previous match. -->
-    <string name="find_previous">Find previous</string>
-    <!-- iOS (iPad), the menu bar's View menu. -->
-    <string name="zoom_in">Zoom in</string>
-    <!-- iOS (iPad), the menu bar's View menu. -->
-    <string name="zoom_out">Zoom out</string>
-    <!-- iOS (iPad), the button that shows the sidebar of thumbnails and outline. -->
-    <string name="show_sidebar">Show sidebar</string>
-    <!-- iOS (iPad), the same button while the sidebar shows: hides it. -->
-    <string name="hide_sidebar">Hide sidebar</string>
-    <!-- iOS (iPad), a recent document's menu item: opens it in a window of its own. -->
-    <string name="open_in_new_window">Open in new window</string>
-    <!-- iOS, the menu over selected text: shows the dictionary's entry for it (Apple's “Look Up”). -->
-    <string name="look_up">Look up</string>
-    <!-- iOS, the menu over selected text: selects the whole document's text. -->
-    <string name="select_all">Select all</string>
-    <!-- iOS, a link on a page, as a screen reader names it when no text is under it. -->
-    <string name="link_to_page">Link to page %1$d</string>
-    <!-- iOS, a link to a website, as a screen reader names it when no text is under it; $site is the site's name. -->
-    <string name="link_to_site">Link to %1$s</string>
-    <!-- iOS, the reader's More menu: prints the document as it is. -->
-    <string name="print_dialog">Print…</string>
-    <!-- iOS, the reader's More menu: copies all the text of the page in view. -->
-    <string name="copy_page_text">Copy page text</string>
-    <!-- iOS, the reader's More menu: opens the Files app where the document is (Apple's Files app). -->
-    <string name="show_in_files">Show in Files</string>
-    <!-- iOS, the reader's More menu, a line saying where the document is; $folder is its folder's name. -->
-    <string name="in_folder">In “%1$s”</string>
-    <!-- iOS, what a screen reader says when a search ends: how many matches it found. -->
-    <plurals name="match_total">
-        <item quantity="one">%1$d match</item>
-        <item quantity="other">%1$d matches</item>
-    </plurals>
-    <!-- iOS, the button of the alert when a document can't be found or read any more: opens the file picker to choose it again. -->
-    <string name="open_from_files">Open from Files…</string>
-    <!-- iOS, why a document can't be opened: the app or place it came from no longer lets this app read it. -->
-    <string name="no_access">This app may no longer read it there. Open it again from Files.</string>
-    <!-- iOS, why a document can't be opened: it's damaged or isn't a PDF. -->
-    <string name="damaged">It’s damaged, or it isn’t a PDF.</string>
 </resources>

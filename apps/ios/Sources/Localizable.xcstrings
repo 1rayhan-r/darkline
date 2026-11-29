@@ -98,7 +98,7 @@
       }
     },
     "mobile-cancel" : {
-      "comment" : "Android, a dialog's button that closes it doing nothing.",
+      "comment" : "Both apps, a dialog's button that closes it doing nothing.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -2786,7 +2786,7 @@
       }
     },
     "mobile-go" : {
-      "comment" : "Android, that dialog's button.",
+      "comment" : "Both apps, that dialog's button.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -2882,7 +2882,7 @@
       }
     },
     "mobile-go-to-page" : {
-      "comment" : "Android, the menu item and dialog title that jump to a page by its number.",
+      "comment" : "Both apps, the menu item and dialog title that jump to a page by its number.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -3842,7 +3842,7 @@
       }
     },
     "mobile-match-count" : {
-      "comment" : "Android, which search hit is shown, of how many (\"3 of 12\").",
+      "comment" : "Both apps, which search hit is shown, of how many (\"3 of 12\").",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -4490,7 +4490,7 @@
       }
     },
     "mobile-more" : {
-      "comment" : "Android, the button that opens a menu of more actions (screen reader).",
+      "comment" : "Both apps, the button that opens a menu of more actions (screen reader).",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -5930,7 +5930,7 @@
       }
     },
     "mobile-outline" : {
-      "comment" : "Android, the tab of the contents sheet with the document's outline.",
+      "comment" : "Both apps, the tab of the contents sheet with the document's outline.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6026,7 +6026,7 @@
       }
     },
     "mobile-page" : {
-      "comment" : "iOS, a page thumbnail's name for a screen reader.",
+      "comment" : "Both apps, a page thumbnail's name for a screen reader.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6578,7 +6578,7 @@
       }
     },
     "mobile-page-number" : {
-      "comment" : "Android, the Go to page field's hint.",
+      "comment" : "Both apps, the Go to page field's hint.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6674,7 +6674,7 @@
       }
     },
     "mobile-page-of" : {
-      "comment" : "Android, the page indicator over the pages (\"12 / 340\").",
+      "comment" : "Both apps, the page indicator over the pages (\"12 / 340\").",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -7922,7 +7922,7 @@
       }
     },
     "mobile-remove-recent" : {
-      "comment" : "Android, a recent document's menu item.",
+      "comment" : "Both apps, a recent document's menu item.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
