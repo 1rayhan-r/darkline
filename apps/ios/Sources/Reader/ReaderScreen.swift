@@ -96,12 +96,21 @@ struct ReaderScreen: View {
         session.go(to: .page(min(max(n, 1), session.document.pageCount) - 1, nil))
     }
 
-    /// What's done less often than reading: one menu, so the bars stay small.
+    /// What's done less often than reading: one menu, so the bars stay small. Its contents are
+    /// made once the first page is in (building a menu costs the first page time): until then the
+    /// same button, looking the same.
+    @ViewBuilder
     private var moreMenu: some View {
+        if session.firstPageIn { moreMenuReady } else { Button(Strings.more, systemImage: "ellipsis") {} }
+    }
+
+    private var moreMenuReady: some View {
         Menu {
-            Section(Strings.inFolder(session.folderName)) {
-                if session.revealable {
-                    Button(Strings.showInFiles, systemImage: "folder") { session.revealInFiles() }
+            if let folder = session.folderName {
+                Section(Strings.inFolder(folder)) {
+                    if session.revealable {
+                        Button(Strings.showInFiles, systemImage: "folder") { session.revealInFiles() }
+                    }
                 }
             }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }

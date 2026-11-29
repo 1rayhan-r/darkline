@@ -62,12 +62,16 @@ final class ReaderSession: Hashable, Identifiable {
     }
 
     @ObservationIgnored private var restStarted = false
+    /// The first page is in: what isn't for it can be made now (the More menu's contents).
+    private(set) var firstPageIn = false
 
     /// The first page is sharp: the work that would have competed with it starts (the outline,
     /// and a long document's exact page sizes, which re-lay the pages out if any differ).
     func firstPageShown() {
         guard !restStarted else { return }
         restStarted = true
+        firstPageIn = true
+        findFolderName()
         let doc = document
         DispatchQueue.global(qos: .utility).async {
             let o = doc.outline()
@@ -86,14 +90,20 @@ final class ReaderSession: Hashable, Identifiable {
 
     var title: String { document.title ?? name }
 
-    /// The folder the document is in, by the name Files gives it (the app's own folder by the app's).
-    @ObservationIgnored private(set) lazy var folderName: String = {
-        let parent = url.deletingLastPathComponent()
-        if parent.standardizedFileURL == URL.documentsDirectory.standardizedFileURL {
-            return Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? parent.lastPathComponent
+    /// The folder the document is in, by the name Files gives it (the app's own folder by the app's):
+    /// asking the file system for it waits for the first page.
+    private(set) var folderName: String?
+
+    private func findFolderName() {
+        let url = self.url
+        DispatchQueue.global(qos: .utility).async {
+            let parent = url.deletingLastPathComponent()
+            let name = parent.standardizedFileURL == URL.documentsDirectory.standardizedFileURL
+                ? Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? parent.lastPathComponent
+                : (try? parent.resourceValues(forKeys: [.localizedNameKey]))?.localizedName ?? parent.lastPathComponent
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.folderName = name } }
         }
-        return (try? parent.resourceValues(forKeys: [.localizedNameKey]))?.localizedName ?? parent.lastPathComponent
-    }()
+    }
 
     /// Files can show where it is: not a copy another app handed over (in this app's inbox or
     /// temporary folder, which Files doesn't list).
