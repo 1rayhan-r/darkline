@@ -201,6 +201,10 @@ pub trait Backend: Send + Sync {
     fn links(&self, _page: usize) -> Vec<crate::outline::PageLink> {
         Vec::new()
     }
+    /// Whether the page has annotations other than links, form fields and popups.
+    fn has_markup(&self, _page: usize) -> bool {
+        false
+    }
     /// Interpret the page and collect its glyphs and images (no pixels).
     fn content(&self, page: usize) -> Result<PageContent>;
     /// [`Backend::content`] with each glyph's font, weight and ink (`RawGlyph::font`), for

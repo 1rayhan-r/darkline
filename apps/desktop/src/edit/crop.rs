@@ -1,4 +1,4 @@
-//! Crop and page size. Crop is a mode, as markup is: its row under the
+//! Crop and page size. Crop is a mode: its row under the
 //! toolbar, a box on the page with handles and its size, first fitted to what the page draws
 //! (`reader_ops::edit::crop::content_bounds`); Return crops, Esc leaves. The box goes to this page,
 //! every page, the odd or even ones, or a range. Cropping hides what's outside the box (the crop
@@ -21,7 +21,7 @@ const GRAB: f64 = 7.0;
 /// The smallest box, in page points.
 const MIN: f64 = 4.0;
 
-/// The tools row's and the menu's icon: two crop marks.
+/// The toolbar's, ⋯'s and the menu's icon: two crop marks.
 pub static ICON: Icon = Icon { name: "crop", view: 16.0, body: r#"<path d="M4.5 1.5V11.5H14.5M1.5 4.5H11.5V14.5" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round" fill="none"/>"# };
 
 /// Which pages an edit goes to.
@@ -95,14 +95,12 @@ impl Default for State {
 
 // ---- The mode ----
 
-/// Edit ▸ Crop… (⌘K), and the tools row's Crop.
+/// Edit ▸ Crop…, and ⋯ ▸ Crop pages….
 pub fn open(s: &mut App, _tx: &mut Tx) {
     if s.tab().is_none_or(|t| t.doc.is_none()) {
         return;
     }
-    if s.edit.mk.on {
-        super::markup::toggle(s);
-    }
+    super::markup::set_tool(s, super::markup::Tool::Select);
     // Cropping is an edit: the editor opens (it changes nothing by itself).
     if super::editor(s).is_none() {
         return;

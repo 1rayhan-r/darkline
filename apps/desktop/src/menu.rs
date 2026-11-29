@@ -2,8 +2,9 @@
 //! none) the pop-up behind the titlebar's menu button (`chrome::tab_bar`), as OpenCode does. Both
 //! are built from one table (`entries`). Menu-bar items are `keys_first`, so text fields and
 //! `keys::on_key` keep their keys and an item runs only when it's picked. On macOS Rune adds the
-//! standard Edit and Window items; the pop-up carries its own Edit basics and Quit. An entry with
-//! a tool id and icon can also stand in the tools row (`tools.rs`).
+//! standard Edit and Window items; the pop-up carries its own Edit basics and Quit. The same table
+//! makes the command palette (`palette.rs`) and the shortcuts (`shortcuts.rs`), and an entry with
+//! a tool id and icon can stand in the toolbar's tool group (`tools.rs`) and ⋯.
 
 use crate::app::App;
 use crate::edit::bookmarks;
@@ -38,7 +39,7 @@ pub struct Entry {
     app_menu: bool,
     /// About: the app menu's first item on macOS (`MenuItem::about`), titled with the app's name.
     about: bool,
-    /// Its id and icon in the tools row (`tools::DEFAULT`, and later the user's own list).
+    /// Its id and icon in the toolbar's tool group (`tools::DEFAULT`, or the user's own list).
     pub tool: Option<(&'static str, &'static Icon)>,
     /// Whether it can run now; always when unset.
     enabled: Option<fn(&App) -> bool>,
@@ -77,7 +78,7 @@ fn has_document(s: &App) -> bool {
 }
 
 impl Entry {
-    /// A tool for the tools row: it acts on the open document, so it waits for one.
+    /// A tool for the toolbar: it acts on the open document, so it waits for one.
     fn tool(self, id: &'static str, icon: &'static Icon) -> Self {
         Self { tool: Some((id, icon)), enabled: Some(has_document), ..self }
     }
@@ -107,6 +108,13 @@ impl Entry {
     }
     pub fn menu(&self) -> &'static str {
         self.menu
+    }
+    /// Where it lives, as the palette says it: its submenu, else its menu.
+    pub fn place(&self) -> &'static str {
+        match self.sub {
+            Some(sub) => sub.text(),
+            None => menu_name(self.menu),
+        }
     }
     pub fn is_popup_only(&self) -> bool {
         self.popup_only
@@ -194,7 +202,7 @@ fn table() -> Vec<Entry> {
         item("File", msg::SAVE_AS, all("mod+shift+s"), crate::edit::save_as_dialog),
         plain("File", msg::SAVE_REPAIRED_COPY, crate::repair::save_copy_dialog).when(crate::repair::is_repaired),
         separator("File"),
-        plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &ic::COLLAPSE),
+        plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &crate::tools::REDUCE),
         plain("File", msg::ENCRYPT, |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
         separator("File"),
         plain("File", msg::PROPERTIES, |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
@@ -221,15 +229,26 @@ fn table() -> Vec<Entry> {
         item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
         plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard(),
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard(),
-        plain("Edit", msg::INSERT_FROM_FILE, crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
+        plain("Edit", msg::INSERT_FROM_FILE, crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
         plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
-        plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &ic::OUTLINE_SQUARE_ARROW),
-        item("Edit", msg::CROP, all("mod+k"), crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
+        plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT),
+        // Not ⌘K: that opens the palette too, as in OpenCode.
+        plain("Edit", msg::CROP, crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
         plain("Edit", msg::PAGE_SIZE, crate::edit::crop::open_size).after_standard(),
         separator("Edit").after_standard(),
-        plain("Edit", msg::SIGN, |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
-        plain("Edit", msg::STAMP, |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &ic::OUTLINE_TEXT),
-        plain("Edit", msg::NUMBER_PAGES, |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &ic::BULLET_LIST),
+        // Edit ▸ Mark up: every markup tool a command, with a shortcut (off macOS no Ctrl+Alt, see
+        // shortcuts.rs; Linux keeps Ctrl+Shift+U for typing a character by its code).
+        item("Edit", msg::MARKUP_HIGHLIGHT, per("ctrl+cmd+h", "ctrl+shift+h", "ctrl+shift+h"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Highlight)).after_standard().tool("highlight", &crate::edit::markup::HIGHLIGHT).sub(msg::MARK_UP, msg::MARKUP_HIGHLIGHT),
+        item("Edit", msg::MARKUP_UNDERLINE, per("ctrl+cmd+u", "ctrl+shift+u", "ctrl+shift+l"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Underline)).after_standard().tool("underline", &crate::edit::markup::UNDERLINE).sub(msg::MARK_UP, msg::MARKUP_UNDERLINE),
+        item("Edit", msg::MARKUP_STRIKE_THROUGH, per("ctrl+cmd+s", "ctrl+shift+x", "ctrl+shift+x"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::StrikeOut)).after_standard().tool("strike-through", &crate::edit::markup::STRIKE).sub(msg::MARK_UP, msg::MARKUP_STRIKE_THROUGH),
+        item("Edit", msg::MARKUP_NOTE, per("ctrl+cmd+n", "ctrl+shift+m", "ctrl+shift+m"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Note)).after_standard().tool("note", &ic::COMMENT).sub(msg::MARK_UP, msg::ADD_NOTE),
+        item("Edit", msg::DRAW, per("ctrl+cmd+d", "ctrl+shift+d", "ctrl+shift+d"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Ink)).after_standard().tool("draw", &ic::PENCIL_LINE).sub(msg::MARK_UP, msg::DRAW),
+        item("Edit", msg::TEXT_BOX, per("ctrl+cmd+t", "ctrl+shift+t", "ctrl+shift+t"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::TextBox)).after_standard().tool("text-box", &ic::OUTLINE_TEXT).sub(msg::MARK_UP, msg::ADD_TEXT_BOX),
+        item("Edit", msg::MARKUP_REDACT, per("shift+cmd+r", "ctrl+shift+r", "ctrl+shift+r"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Redact)).after_standard().tool("redact", &crate::edit::markup::REDACT).sub(msg::MARK_UP, msg::MARKUP_REDACT),
+        item("Edit", msg::MARKUP_EDIT_TEXT, per("ctrl+cmd+e", "ctrl+shift+e", "ctrl+shift+e"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Text)).after_standard().tool("edit-text", &crate::edit::text_edit::ICON).sub(msg::MARK_UP, msg::MARKUP_EDIT_TEXT),
+        item("Edit", msg::SIGN, per("ctrl+cmd+k", "ctrl+shift+k", "ctrl+shift+k"), |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
+        plain("Edit", msg::STAMP, |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &crate::tools::STAMP),
+        plain("Edit", msg::NUMBER_PAGES, |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &crate::tools::NUMBER),
         plain("Edit", msg::ADD_IMAGE, crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
         separator("Edit").after_standard(),
         item("Edit", msg::FIND_MENU, all("mod+f"), crate::keys::open_search).after_standard(),
@@ -259,9 +278,8 @@ fn table() -> Vec<Entry> {
         item("View", msg::TOGGLE_SIDEBAR, per("mod+alt+1", "f4", "f9"), |s, _| crate::edit::toggle_sidebar(s)),
         item("View", msg::PAGES, per("mod+alt+2", "", "ctrl+alt+2"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)),
         item("View", msg::OUTLINE, per("mod+alt+3", "f12", "ctrl+alt+3"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)),
-        item("View", msg::MARKUP, per("mod+shift+a", "ctrl+shift+a", "f6"), |s, _| crate::edit::markup::toggle(s)),
-        item("View", msg::TOOLS, per("mod+alt+t", "f8", "f8"), |s, _| crate::tools::toggle(s)),
         plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)),
+        item("View", msg::ALL_COMMANDS, all("mod+shift+p"), crate::palette::open),
         separator("View"),
         item("View", msg::TOGGLE_SPLIT_VIEW, per("mod+alt+n", "shift+alt+n", "shift+alt+n"), |s, _| crate::split::toggle(s)).tool("split-view", &ic::SPLIT).sub(msg::SPLIT_VIEW, msg::SPLIT_VIEW),
         plain("View", msg::SYNC_SCROLLING, |s, _| crate::split::toggle_sync(s)).sub(msg::SPLIT_VIEW, msg::SYNC_SCROLLING).when(crate::split::two),
@@ -349,10 +367,15 @@ pub fn items() -> Vec<MenuItem<App>> {
         m
     };
     let mut out: Vec<MenuItem<App>> = Vec::new();
-    let mut open: Option<(Msg, &'static str, Vec<MenuItem<App>>)> = None;
-    let close = |open: &mut Option<(Msg, &'static str, Vec<MenuItem<App>>)>, out: &mut Vec<MenuItem<App>>| {
-        if let Some((sub, menu, items)) = open.take() {
-            out.push(MenuItem::submenu(sub.text(), items).id(sub.english()).menu(menu));
+    type Open = Option<(Msg, &'static str, Option<&'static str>, Vec<MenuItem<App>>)>;
+    let mut open: Open = None;
+    let close = |open: &mut Open, out: &mut Vec<MenuItem<App>>| {
+        if let Some((sub, menu, after, items)) = open.take() {
+            let m = MenuItem::submenu(sub.text(), items).id(sub.english()).menu(menu);
+            out.push(match after {
+                Some(a) => m.after(a),
+                None => m,
+            });
         }
     };
     for e in entries().iter().filter(|e| !e.popup_only) {
@@ -360,14 +383,14 @@ pub fn items() -> Vec<MenuItem<App>> {
             Some(sub) => {
                 if open.as_ref().is_none_or(|(s, ..)| *s != sub) {
                     close(&mut open, &mut out);
-                    open = Some((sub, e.menu, Vec::new()));
+                    open = Some((sub, e.menu, e.after, Vec::new()));
                 }
                 // Inside a submenu an item has no menu of its own.
                 let mut m = MenuItem::new(e.title(), e.action.unwrap_or(|_, _| {})).id(e.id).keys_first();
                 if let Some(sc) = crate::shortcuts::of(e.id) {
                     m = m.key_equivalent(sc);
                 }
-                open.as_mut().unwrap().2.push(m);
+                open.as_mut().unwrap().3.push(m);
             }
             None => {
                 close(&mut open, &mut out);
@@ -426,6 +449,11 @@ pub fn pick(s: &mut App, id: &str, tx: &mut Tx) {
     if let Some(e) = id.parse::<usize>().ok().and_then(|i| entries().get(i)) {
         e.run(s, tx);
     }
+}
+
+/// The command with id `id`.
+pub fn by_id(id: &str) -> Option<&'static Entry> {
+    entries().iter().find(|e| e.action.is_some() && e.id == id)
 }
 
 /// The entry standing for a tool id.

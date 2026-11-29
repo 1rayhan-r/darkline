@@ -54,7 +54,7 @@ pub fn viewport_in(window: (f32, f32), sidebar: bool, row: bool) -> [f32; 2] {
 /// Below this frame width the toolbar drops zoom − and +.
 const NARROW: f32 = 380.0;
 
-/// The second row under the toolbar (the tools row, or markup mode's), its hairline included.
+/// The row a mode puts under the toolbar (Crop's, scanning's), its hairline included.
 pub const ROW_H: f32 = 40.0;
 
 /// How every `El::help` tooltip looks: rune-kit's compact tooltip, drawn and timed as OpenCode's
@@ -308,15 +308,18 @@ pub fn goto_field(s: &App, k: &Kit) -> El {
         .child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(k.c.text_muted).ml(6.0))
 }
 
-/// The frame's first row: the outline toggle and the page at its leading end; zoom and Find at
-/// its trailing end. Empty space moves the window, as the band above does.
+/// The frame's one toolbar: the sidebar toggle and the page at its leading end; the tool group
+/// in the middle (`tools.rs`); layout, zoom, Find and ⋯ at its trailing end. Empty space moves
+/// the window, as the band above does; a right-click customises the group.
 pub fn toolbar(s: &App, k: &Kit) -> El {
     let c = &k.c;
     // A narrow frame (a small window with the sidebar open) drops zoom − and + (the zoom's menu
-    // and ⌘− ⌘+ stay), and the page number gives way before Markup, Tools and Find do.
+    // and ⌘− ⌘+ stay), and the page number gives way before Find and ⋯ do.
     let narrow = s.canvas[0] > 0.0 && s.canvas[0] < NARROW;
-    let mut lead = row().gap(2.0).center_y().shrink().min_w(0.0).clip_soft(0.0);
-    let mut trail = row().gap(2.0).center_y();
+    // The ends share what the group leaves, so the group sits in the middle.
+    let mut lead = row().gap(2.0).center_y().w(0.0).grow(1.0).shrink().min_w(0.0).clip_soft(0.0);
+    let mut trail = row().gap(2.0).center_y().w(0.0).grow(1.0).justify_end();
+    let mut group = None;
     if let Some(tab) = s.tab()
         && tab.doc.is_some()
     {
@@ -350,6 +353,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         }
         // "Saved 14:32" after a save, until the next edit (recovery.rs).
         lead = lead.children(crate::recovery::receipt(s, k));
+        group = Some(crate::tools::group(s, k));
         let pct = t::zoom_percent(format_args!("{:.0}", tab.view.zoom() * 100.0));
         trail = trail.child(crate::arrange::button(s, k));
         if !narrow {
@@ -368,9 +372,6 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .min_w(56.0),
             )
             .children((!narrow).then(|| tool(&ic::PLUS, t::zoom_in_help(), crate::shortcuts::label("zoom-in")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)))
-            .child(el().w(6.0))
-            .child(crate::edit::markup::button(s, k))
-            .child(crate::tools::button(s, k))
             .child(
                 tool(&ic::MAGNIFYING_GLASS, t::find(), crate::shortcuts::label("find"))
                     .expanded(s.search_open)
@@ -385,11 +386,32 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .key("find").preserve_focus_on_press(true),
             );
     }
+    let (group, rest) = group.unzip();
+    if let Some(rest) = &rest {
+        trail = trail.child(crate::tools::more(s, k, rest).build(k, &mut Vec::new()));
+    }
     col()
         .key("toolbar")
         .w_full()
         .h(TOOLBAR_H)
-        .child(row().key("toolbar-row").window_drag().w_full().grow(1.0).px(6.0).center_y().justify_between().child(lead).child(trail))
+        .child(
+            row()
+                .key("toolbar-row")
+                .window_drag()
+                .w_full()
+                .grow(1.0)
+                .px(6.0)
+                .gap(8.0)
+                .center_y()
+                .child(lead)
+                .children(group)
+                .child(trail)
+                .on_secondary_press(|s: &mut App, p: PointerPress, tx: &mut Tx| {
+                    if s.tab().is_some_and(|t| t.doc.is_some()) {
+                        crate::tools::context(s, p, tx)
+                    }
+                }),
+        )
         .child(el().key("toolbar-rule").w_full().h(1.0).fill(c.border_muted))
 }
 
@@ -781,10 +803,8 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .clip_rounded(FRAME_RADIUS)
         // With no tab there's nothing for the toolbar to say.
         .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
-        .children((!s.tabs.is_empty()).then(|| crate::edit::markup::row_el(s, k)).flatten())
         .children(crate::edit::crop::row_el(s, k))
         .children(crate::scan::row_el(s, k))
-        .children(crate::tools::row_el(s, k))
         .child(content);
     let f = col()
         .key("frame")

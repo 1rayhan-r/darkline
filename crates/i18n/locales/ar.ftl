@@ -264,8 +264,6 @@ back = رجوع
 forward = تقدم
 toggle-sidebar = تبديل الشريط الجانبي
 pages = الصفحات
-markup = تعليم
-tools = الأدوات
 customize-toolbar = تخصيص شريط الأدوات…
 split-view = عرض منقسم
 toggle-split-view = تبديل العرض المنقسم
@@ -288,12 +286,7 @@ show-next-tab = إظهار علامة التبويب التالية
 show-previous-tab = إظهار علامة التبويب السابقة
 exit = خروج
 quit = إنهاء
-more-tools = المزيد من الأدوات
-customize-toolbar-help = تخصيص شريط الأدوات
-divider = فاصل
 tools-add = إضافة { $name }
-tools-add-help = اسحب إلى الصف، أو انقر لإضافة { $name }
-tools-customize-note = اسحب الأدوات إلى الصف، وأخرجها منه لإزالتها.
 reset-to-default = إعادة تعيين إلى الافتراضي
 page-layout = تخطيط الصفحة
 pages-per-row = عدد الصفحات في الصف
@@ -304,12 +297,10 @@ colour-blue = أزرق
 colour-purple = بنفسجي
 colour-red = أحمر
 colour-black = أسود
-markup-select = تحديد
 markup-highlight = تظليل
 markup-underline = تسطير
 markup-strike-through = شطب
 markup-note = ملاحظة
-markup-ink = حبر
 markup-rectangle = مستطيل
 markup-arrow = سهم
 markup-redact = حجب
@@ -1316,3 +1307,28 @@ default-app-toast = فتح ملفات PDF باستخدام { $name }
 default-app-toast-about = تُفتح ملفات PDF الآن في تطبيق آخر.
 ocr-models = التعرف على النص
 ocr-models-about = يحسّن قراءة الصفحات الممسوحة ضوئيًا. 31 ميغابايت، يُنزَّل عند الحاجة إليه أول مرة.
+all-commands = جميع الأوامر…
+mark-up = تعليم
+draw = رسم
+text-box = نص
+add-text-box = إضافة مربع نص
+add-note = إضافة ملاحظة
+more = المزيد
+more-add = إضافة
+more-document = المستند
+tool-options = خيارات { $name }
+pen = قلم
+show-tool-labels = إظهار أسماء الأدوات
+search-commands = البحث في الأوامر
+no-commands = لا يوجد أمر مطابق
+rotate = تدوير
+tools-add-help = اسحب إلى شريط الأدوات، أو انقر لإضافة { $name }
+tools-customize-note = اسحب الأدوات إلى شريط الأدوات أو خارجه.
+pages-selected = { $count ->
+    [zero] لا صفحات
+    [one] صفحة واحدة
+    [two] صفحتان
+    [few] { $count } صفحات
+    [many] { $count } صفحة
+   *[other] { $count } صفحة
+}

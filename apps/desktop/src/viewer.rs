@@ -173,9 +173,17 @@ fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
         return;
     }
     let (p, pt) = hit(tab, d.x, d.y);
+    let grid = tab.view.layout.arrange.grid();
+    // A press on the pages lets go of the pages selected in the sidebar (and their strip).
+    if !grid
+        && d.phase == Phase::Down
+        && let Some(t) = s.tab_mut()
+    {
+        t.edit.selected.clear();
+    }
     // In the grid a press picks the page, as in the thumbnails, and a double click opens it;
     // a drag still selects text.
-    if tab.view.layout.arrange.grid() && d.phase == Phase::Down {
+    if grid && d.phase == Phase::Down {
         if d.clicks == 2 {
             crate::arrange::open(s, p);
             return;
@@ -210,8 +218,10 @@ fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
             if tab.view.selection.is_some_and(|sel| sel.is_empty()) {
                 tab.view.selection = None;
             }
-            // A click on a link follows it.
-            if click && d.clicks <= 1 && crate::nav::follow(s, d.x, d.y) {
+            // A click picks the annotation there (a highlight is pressed through to the text, so
+            // dragging on it selects), else follows a link.
+            if click && d.clicks <= 1 && (crate::edit::markup::click(s, p, [pt.x as f64, pt.y as f64]) || crate::nav::follow(s, d.x, d.y)) {
+                s.edit.mk.selecting = false;
                 return;
             }
         }
@@ -285,6 +295,10 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
         None => over.extend(app.tab().and_then(|t| scroll_bars(t, &t.view, k))),
     }
     over.extend(crate::tools::grid_el(app, k));
+    // Where the action happens: the pages selected in the sidebar get their strip; Drawing and
+    // redaction their pill.
+    over.extend(crate::edit::pages::strip(app, k));
+    over.extend(crate::edit::markup::pill(app, k));
     over.extend(crate::chrome::find_bar(app, k));
     if let Some(tab) = app.tab()
         && let Some(doc) = &tab.doc
@@ -310,6 +324,8 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     // Stacked, the link under the pointer on top.
     notes.extend(crate::print::pill(app));
     notes.extend(crate::edit::picture::pill(app));
+    notes.extend(crate::edit::sign::hint(app));
+    notes.extend(crate::edit::text_edit::hint(app));
     notes.extend(crate::nav::pill(app));
     notes.extend(crate::compare::pill(app));
     notes.extend(crate::edit::forms::pill(app));
