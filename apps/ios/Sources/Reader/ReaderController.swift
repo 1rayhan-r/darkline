@@ -39,6 +39,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private lazy var selection = SelectionDriver(host: self, document: doc)
     private lazy var markup = MarkupDriver(host: self)
     private let fieldTap = UITapGestureRecognizer()
+    private lazy var fieldEditor = FieldEditor(host: self)
     private var firstPixels = false
     private var firstSharp = false
     private var initialPage: Int?
@@ -320,8 +321,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
                 touched.insert(key.page)
             }
         }
-        CATransaction.commit()
+        // Settled in the same transaction: what the tiles replace (a field's text view) goes with them.
         for p in touched { settle(p) }
+        CATransaction.commit()
         checkLanded()
     }
 
@@ -386,6 +388,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let level = self.level, rev = session.revision(of: i)
         v.removeTiles { $0.level != level || $0.rev != rev }
         v.dropOverlays(through: rev)
+        fieldEditor.settled(page: i, revision: rev)
         if !firstSharp, !needed.isEmpty {
             firstSharp = true
             Perf.firstPage(sharp: true, opened: session.opened, pages: frames.count)
@@ -625,6 +628,30 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         if let v = views[page] { applyHighlights(v) }
     }
 
+    /// Typing in a field on the page (FieldEditor), ended, and a field's text sent.
+    func beginTyping(_ entry: FieldEntry) { fieldEditor.begin(entry) }
+    func endTyping() { fieldEditor.end() }
+    func fieldSent(_ entry: FieldEntry, revision: Int?) { fieldEditor.sent(entry, revision: revision) }
+
+    /// A view over the pages, in the scroll view: right above them (the scroll view keeps views of
+    /// its own above).
+    func addOverPages(_ v: UIView) { scroll.insertSubview(v, aboveSubview: content) }
+
+    /// `r` (page points) of `page`, in the scroll view.
+    func rectInScroll(_ r: CGRect, page: Int) -> CGRect { viewRect(r, page) }
+
+    /// Zooms to `scale` (the zoom's own motion) with `rect` (page points) of `page` in the middle
+    /// of what shows above the keyboard and the bar over it.
+    func zoom(to scale: CGFloat, showing rect: CGRect, page: Int) {
+        guard frames.indices.contains(page) else { return }
+        let top = scroll.adjustedContentInset.top
+        let bottom = (keyboardTop ?? view.bounds.maxY - scroll.adjustedContentInset.bottom) - 72
+        let mid = view.convert(CGPoint(x: view.bounds.midX, y: (top + bottom) / 2), to: scroll)
+        let at = CGPoint(x: mid.x - scroll.bounds.minX, y: mid.y - scroll.bounds.minY)
+        let c = CGPoint(x: frames[page].minX + rect.midX * fit, y: frames[page].minY + rect.midY * fit)
+        scroll.zoom(to: CGRect(x: c.x - at.x / scale, y: c.y - at.y / scale, width: scroll.bounds.width / scale, height: scroll.bounds.height / scale), animated: true)
+    }
+
     /// The pages on screen have their fields read (the session's begun).
     func loadVisibleFields() {
         for i in views.keys { session.loadFields(i) }
@@ -637,7 +664,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = view.window else { return }
         let f = view.convert(end, from: window.screen.coordinateSpace)
         keyboardTop = f.minY < view.bounds.maxY ? f.minY : nil
-        if let t = session.typing { reveal(t.field.rect, page: t.page) }
+        if session.typing != nil { fieldEditor.bringIntoView() }
     }
 
     /// Scrolls so `rect` (page points) of `page` is in view above the keyboard and the input bar.
@@ -660,11 +687,13 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         Perf.measure { update() }
         selection.placeHandles()
         markup.place()
+        fieldEditor.place()
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         selection.placeHandles()
         markup.place()
+        fieldEditor.place()
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
@@ -676,6 +705,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         zooming = false
         level = levelFor(zoom: scale)
         update()
+        fieldEditor.zoomEnded()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -756,6 +786,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard g is UITapGestureRecognizer, g.view === scroll else { return true }
+        // A touch in the field typed in is its own (the cursor, a selection).
+        if let t = touch.view, fieldEditor.owns(t) { return false }
         let onField = fillable(at: touch.location(in: scroll)) != nil
         return g === fieldTap ? onField : !onField
     }

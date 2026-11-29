@@ -17,9 +17,10 @@ protocol PdfDocument: AnyObject, Sendable {
     var title: String? { get }
     /// How the file asks to be laid out side by side (its `/PageLayout` and `/Direction`).
     var layoutHints: LayoutHints { get }
-    /// The part `rect` (pixels) of page `page` drawn at `scale` pixels a point, on white; nil when
+    /// The part `rect` (pixels) of page `page` drawn at `scale` pixels a point, on white, with its
+    /// annotations or (a form field's box under its text typed in place) without; nil when
     /// cancelled or failed.
-    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage?
+    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel, annotations: Bool) -> RenderedImage?
     func outline() -> [OutlineItem]
     func links(page: Int) -> [PageLink]
     func text(page: Int) -> PageText
@@ -57,6 +58,12 @@ final class Cancel: @unchecked Sendable {
         reader_cancel_cancel(handle)
     }
     var isCancelled: Bool { flag.load(ordering: .relaxed) }
+}
+
+extension PdfDocument {
+    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage? {
+        render(page: page, scale: scale, rect: rect, cancel: cancel, annotations: true)
+    }
 }
 
 enum Destination: Sendable, Equatable {

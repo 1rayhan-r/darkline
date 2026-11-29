@@ -71,14 +71,15 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
 
     /// Renders in Core Animation's own format (opaque BGRX, rows on 64-byte boundaries), so the
     /// image goes to the screen as it is, without a conversion or a copy when it's committed.
-    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage? {
+    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel, annotations: Bool) -> RenderedImage? {
         let w = Int(rect.width.rounded(.up)), h = Int(rect.height.rounded(.up))
         guard w > 0, h > 0, !cancel.isCancelled else { return nil }
         let stride = (w * 4 + 63) & ~63, size = stride * h
         var rendered: UInt32 = 0
         let pixels = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 64)
         let status = reader_render(doc, UInt32(page), Float(scale), UInt32(rect.minX), UInt32(rect.minY), UInt32(w), UInt32(h),
-                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, UInt32(READER_RENDER_BGRX), &rendered)
+                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle,
+                                   UInt32(READER_RENDER_BGRX) | (annotations ? 0 : UInt32(READER_RENDER_NO_ANNOTATIONS)), &rendered)
         guard status == READER_STATUS_OK else {
             pixels.deallocate()
             if status != READER_STATUS_CANCELLED { Self.log.error("render page \(page): \(Self.lastError, privacy: .public)") }

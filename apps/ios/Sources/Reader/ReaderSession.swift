@@ -50,6 +50,8 @@ final class ReaderSession: Hashable, Identifiable {
     private(set) var certification = 0
     /// A field was touched in a certified document: the pill says what filling does to it.
     private(set) var certifiedNotice = false
+    /// Fields read so far (the bar's previous and next follow as more are).
+    private(set) var fieldsRead = 0
     /// The text field being typed in, and the choice field whose options show.
     var typing: FieldEntry?
     var choosing: FieldEntry?
@@ -202,6 +204,7 @@ final class ReaderSession: Hashable, Identifiable {
     }
 
     func close() {
+        endTyping()
         searchCancel?.cancel()
         store.shutdown()
         settle()
@@ -261,6 +264,7 @@ final class ReaderSession: Hashable, Identifiable {
             self.fieldsLoading.remove(page)
             if case let .success(f) = r {
                 self.fieldsByPage[page] = f
+                self.fieldsRead += 1
                 if let t = self.typing, t.page == page, let n = f.first(where: { $0.widget == t.field.widget }) { t.field = n }
                 self.surface?.fieldsChanged(page)
             }
@@ -289,49 +293,71 @@ final class ReaderSession: Hashable, Identifiable {
         case .text:
             focus(f, page: page)
         case .choice:
-            commitTyping()
+            endTyping()
             choosing = FieldEntry(page: page, field: f)
         case .signature:
-            commitTyping()
+            endTyping()
             signing = SignTarget(page: page, rect: f.rect)
         case .other:
             break
         }
     }
 
-    /// Types in text field `f`: the bar over the keyboard, the field kept in view.
+    /// Types in text field `f` where it is on the page (its text view over it, kept in view); the
+    /// field typed in before is sent. The fields of the pages around are read, for previous and next.
     func focus(_ f: DocumentEdit.Field, page: Int) {
-        commitTyping()
-        typing = FieldEntry(page: page, field: f)
+        if let t = typing, t.page == page, t.field.widget == f.widget { return }
+        let old = typing, entry = FieldEntry(page: page, field: f)
+        typing = entry
+        surface?.beginTyping(entry)
+        if let old {
+            send(old)
+            if old.page != page { surface?.fieldsChanged(old.page) }
+        }
         surface?.fieldsChanged(page)
-        surface?.reveal(f.rect, page: page)
+        let n = document.pageCount
+        for p in n <= 64 ? 0..<n : max(page - 2, 0)..<min(page + 3, n) { loadFields(p) }
     }
 
-    /// The text typed goes into its field (if it changed); the bar stays for the next field.
-    func commitTyping() {
-        guard let t = typing, t.text != t.field.value else { return }
-        let field = t.field.field, text = t.text
-        t.field = t.field.with(value: text)
-        edit { try $0.setText(field: field, text) }
-    }
-
+    /// Typing ends: the field's text is sent, the keyboard goes.
     func endTyping() {
-        commitTyping()
-        let page = typing?.page
+        guard let t = typing else { return }
         typing = nil
-        if let page { surface?.fieldsChanged(page) }
+        surface?.endTyping()
+        send(t)
+        surface?.fieldsChanged(t.page)
     }
 
-    /// The text field before or after the one typed in, in reading order (page, then top to
-    /// bottom, then left to right), among the pages read.
+    /// The text typed into `entry`'s field goes in, if it changed (a step to undo); its text view
+    /// stays until the page shows it.
+    private func send(_ entry: FieldEntry) {
+        guard entry.text != entry.field.value else { return surface?.fieldSent(entry, revision: nil) ?? () }
+        let field = entry.field.field, text = entry.text, page = entry.page
+        entry.field.value = text
+        edit({ try $0.setText(field: field, text) }) { [weak self] r in
+            guard let self else { return }
+            if case .success = r { self.surface?.fieldSent(entry, revision: self.revision(of: page)) } else { self.surface?.fieldSent(entry, revision: nil) }
+        }
+    }
+
+    /// The text field before or after the one typed in, in reading order (page, then rows top to
+    /// bottom, each left to right), among the pages read.
     func neighbour(_ by: Int) -> (page: Int, field: DocumentEdit.Field)? {
         guard let t = typing else { return nil }
         let all = fieldsByPage.keys.sorted().flatMap { p in
-            (fieldsByPage[p] ?? []).filter { $0.kind == .text && $0.fillable }
-                .sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }.map { (p, $0) }
+            Self.readingOrder((fieldsByPage[p] ?? []).filter { $0.kind == .text && $0.fillable }).map { (p, $0) }
         }
         guard let i = all.firstIndex(where: { $0.0 == t.page && $0.1.widget == t.field.widget }), all.indices.contains(i + by) else { return nil }
         return (all[i + by].0, all[i + by].1)
+    }
+
+    /// Fields in reading order: rows top to bottom (tops within 4 points are a row), each left to right.
+    private static func readingOrder(_ fields: [DocumentEdit.Field]) -> [DocumentEdit.Field] {
+        var rows: [[DocumentEdit.Field]] = []
+        for f in fields.sorted(by: { $0.rect.minY < $1.rect.minY }) {
+            if let top = rows.last?.first?.rect.minY, f.rect.minY - top <= 4 { rows[rows.count - 1].append(f) } else { rows.append([f]) }
+        }
+        return rows.flatMap { $0.sorted { $0.rect.minX < $1.rect.minX } }
     }
 
     /// Options `indices` of the choice field shown, or (an editable combo box) text of its own.
@@ -373,7 +399,10 @@ final class ReaderSession: Hashable, Identifiable {
     /// Saves the edits into the file where it is (the app going to the background): given the time
     /// the system allows it.
     func saveNow() {
-        guard let editing, editState.unsaved else { return }
+        // A field being typed in is sent first (its edit queued before the save).
+        let typed = typing.map { $0.text != $0.field.value } ?? false
+        endTyping()
+        guard let editing, editState.unsaved || typed else { return }
         let task = BackgroundTask()
         editing.run({ try editing.save($0) }) { [weak self] r in
             switch r {
