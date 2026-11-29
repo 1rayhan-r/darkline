@@ -21,7 +21,14 @@
 //! `reader_edit_*` calls of the same shape: a change, its state and what it redrew.
 
 use crate::*;
+use reader_ops::Bytes;
+use reader_ops::edit::annots::{self, Markup, PageAnnot, Shape};
+use reader_ops::edit::journal::{self, Identity, Journal};
+use reader_ops::edit::{self as ops, EditDoc, Op, Pick, SaveOptions};
+use reader_ops::pdf::Ref;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use zeroize::Zeroizing;
 
 /// Annotation kinds (`ReaderAnnot::kind`, and what reader_edit_mark_selection and
 /// reader_edit_add_shape make). OTHER: one this interface doesn't edit (a link, a form widget, a
@@ -46,11 +53,8 @@ pub const READER_ANNOT_RESTYLABLE: u32 = 4;
 /// An edit session. Opaque; its calls are serialised (one at a time, from any thread), each may
 /// block (it writes the journal): off the main thread.
 pub struct ReaderEdit {
-    #[allow(dead_code)]
     session: Mutex<Session>,
 }
-
-pub(crate) struct Session {}
 
 /// A session's state after a change.
 #[repr(C)]
@@ -131,20 +135,328 @@ pub struct ReaderSaveReport {
     pub bytes: u64,
 }
 
-fn todo() -> Result<(), Fail> {
-    Err(Fail(ReaderStatus::Unsupported, "not yet".into()))
+/// Where the session's document lives, to read it again after a save.
+enum Home {
+    Path(PathBuf),
+    File(std::fs::File),
+}
+
+/// One step to undo: operations applied together, what they redrew, whether pages moved.
+struct Step {
+    ops: usize,
+    dirty: Vec<ReaderDirty>,
+}
+
+pub(crate) struct Session {
+    /// The document as saved (what previews are drawn over).
+    base: Document,
+    home: Home,
+    /// Kept for reading the file again after a save; wiped with the session.
+    password: Option<Zeroizing<String>>,
+    doc: EditDoc,
+    steps: Vec<Step>,
+    undone: Vec<Step>,
+    /// The journal folder and the document's name in it.
+    journal: Option<(PathBuf, String)>,
+    /// The last journal write worked (or there was nothing to write).
+    journal_ok: bool,
+    /// A journal of a session that ended without saving, for this file as it is.
+    found: Option<Journal>,
+    rev: u64,
+    dirty: Vec<ReaderDirty>,
+    map: Vec<i32>,
+    moved: bool,
+    picks: Vec<Pick>,
+    preview: Option<(u64, Document)>,
+}
+
+/// Slack around a redrawn rectangle, for antialiasing.
+const PAD: f32 = 2.0;
+
+fn dirty(page: usize, r: [f64; 4]) -> ReaderDirty {
+    ReaderDirty { page: page as u32, whole: 0, rect: ReaderRect { x0: r[0] as f32 - PAD, y0: r[1] as f32 - PAD, x1: r[2] as f32 + PAD, y1: r[3] as f32 + PAD } }
+}
+
+fn whole(page: usize) -> ReaderDirty {
+    ReaderDirty { page: page as u32, whole: 1, rect: ReaderRect::default() }
+}
+
+/// An annotation's id: its object (source, number, generation) in 64 bits.
+fn id_of(r: Ref) -> u64 {
+    ((r.src as u64) << 48) | ((r.num as u64) << 16) | r.gn as u64
+}
+
+fn kind_of(m: &Option<Markup>) -> (u32, u32) {
+    const ALL: u32 = READER_ANNOT_MOVABLE | READER_ANNOT_RESIZABLE | READER_ANNOT_RESTYLABLE;
+    match m.as_ref().map(|m| &m.shape) {
+        Some(Shape::Highlight(_)) => (READER_MARKUP_HIGHLIGHT, READER_ANNOT_RESTYLABLE),
+        Some(Shape::Underline(_)) => (READER_MARKUP_UNDERLINE, READER_ANNOT_RESTYLABLE),
+        Some(Shape::StrikeOut(_)) => (READER_MARKUP_STRIKE, READER_ANNOT_RESTYLABLE),
+        Some(Shape::Note(_)) => (READER_MARKUP_NOTE, READER_ANNOT_MOVABLE | READER_ANNOT_RESTYLABLE),
+        Some(Shape::Ink(_) | Shape::PressureInk(_)) => (READER_MARKUP_INK, ALL),
+        Some(Shape::Square(_)) => (READER_MARKUP_SQUARE, ALL),
+        Some(Shape::Arrow(..)) => (READER_MARKUP_ARROW, ALL),
+        Some(Shape::FreeText { .. }) => (READER_MARKUP_TEXT_BOX, ALL),
+        None => (READER_MARKUP_OTHER, 0),
+    }
+}
+
+/// A caller's style as a markup's colour, opacity and width (a width that isn't one: 1).
+fn styled(style: *const ReaderMarkupStyle) -> Result<ReaderMarkupStyle, Fail> {
+    // SAFETY: the caller's record, read once.
+    let s = unsafe { style.as_ref() }.copied().ok_or_else(|| bad("no style"))?;
+    let ok = |v: f32| v.is_finite();
+    if !(s.color.iter().all(|c| ok(*c)) && ok(s.opacity) && ok(s.width)) {
+        return Err(bad("the style isn't numbers"));
+    }
+    Ok(ReaderMarkupStyle { color: s.color.map(|c| c.clamp(0.0, 1.0)), opacity: s.opacity.clamp(0.0, 1.0), width: if s.width > 0.0 { s.width.min(200.0) } else { 1.0 } })
+}
+
+fn markup(shape: Shape, s: &ReaderMarkupStyle, contents: Option<String>) -> Markup {
+    Markup { shape, color: s.color.map(f64::from), opacity: s.opacity as f64, width: s.width as f64, contents }
+}
+
+fn finite(v: &[f32]) -> Result<(), Fail> {
+    if v.iter().all(|x| x.is_finite()) { Ok(()) } else { Err(bad("a point isn't a number")) }
+}
+
+/// The file name of a document's journal: the desktop's (`journal::file_name`) for its key as an
+/// absolute path, so a URI names the same file wherever the app runs from.
+fn journal_file(dir: &Path, key: &str) -> PathBuf {
+    let key = if key.starts_with('/') { key.to_string() } else { format!("/{key}") };
+    dir.join(journal::file_name(Path::new(&key)))
+}
+
+fn open_edit(home: &Home, password: Option<&str>) -> Result<EditDoc, Fail> {
+    let (bytes, path) = match home {
+        Home::Path(p) => (Bytes::open(p)?, Some(p.as_path())),
+        Home::File(f) => (Bytes::from_file(f.try_clone().map_err(|e| Fail(ReaderStatus::Io, e.to_string()))?, "the document")?, None),
+    };
+    ops::open(Arc::new(bytes), password, path).map_err(|e| open_error(e, password))
+}
+
+fn open_base(home: &Home, password: Option<&str>) -> Result<Document, Fail> {
+    match home {
+        Home::Path(p) => Document::open_with_password(p, password),
+        Home::File(f) => Document::open_file(f.try_clone().map_err(|e| Fail(ReaderStatus::Io, e.to_string()))?, "the document", password),
+    }
+    .map_err(|e| open_error(e, password))
+}
+
+fn dup(fd: c_int) -> Result<std::fs::File, Fail> {
+    #[cfg(unix)]
+    {
+        use std::os::fd::BorrowedFd;
+        if fd < 0 {
+            return Err(bad("no file descriptor"));
+        }
+        // SAFETY: the caller's open descriptor, borrowed for this call (duplicated here).
+        let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
+        Ok(std::fs::File::from(own))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = fd;
+        Err(Fail(ReaderStatus::Unsupported, "no file descriptors here".into()))
+    }
+}
+
+impl Session {
+    fn password(&self) -> Option<&str> {
+        self.password.as_deref().map(String::as_str)
+    }
+
+    fn page(&self, page: u32) -> Result<usize, Fail> {
+        let n = self.doc.page_count();
+        if page as usize >= n {
+            return Err(Fail(ReaderStatus::PageOutOfRange, format!("page {page} is out of range (the document has {n} pages)")));
+        }
+        Ok(page as usize)
+    }
+
+    fn annot(&self, page: usize, id: u64) -> Result<PageAnnot, Fail> {
+        annots::list(&self.doc, page)?.into_iter().find(|a| id_of(a.annot) == id).ok_or_else(|| bad(&format!("no annotation {id} on page {page}")))
+    }
+
+    /// What applying `op` will redraw: the areas of the annotations it adds, changes or removes,
+    /// else (an operation this interface doesn't make: a journal's from elsewhere) every page.
+    fn damage(&self, op: &Op) -> Vec<ReaderDirty> {
+        let old = |page: usize, annot: Ref| annots::list(&self.doc, page).ok().and_then(|l| l.into_iter().find(|a| a.annot == annot)).map(|a| dirty(page, a.rect));
+        match op {
+            Op::AddMarkup { page, markup, .. } => vec![dirty(*page, annots::bounds(markup))],
+            Op::EditMarkup { page, annot, markup, .. } => old(*page, *annot).into_iter().chain([dirty(*page, annots::bounds(markup))]).collect(),
+            Op::DeleteAnnots { items } => items.iter().filter_map(|&(p, a)| old(p, a)).collect(),
+            _ => (0..self.doc.page_count()).map(whole).collect(),
+        }
+    }
+
+    /// Apply operations as one step.
+    fn apply(&mut self, ops: Vec<Op>) -> Result<(), Fail> {
+        let mut damage = Vec::new();
+        for (i, op) in ops.iter().enumerate() {
+            damage.extend(self.damage(op));
+            if let Err(e) = self.doc.apply(op.clone()) {
+                if i > 0 {
+                    let _ = self.doc.undo_many(i);
+                }
+                return Err(e.into());
+            }
+        }
+        self.steps.push(Step { ops: ops.len(), dirty: damage.clone() });
+        self.undone.clear();
+        self.changed(damage);
+        Ok(())
+    }
+
+    /// After a change: what moved, the journal, the revision.
+    fn changed(&mut self, damage: Vec<ReaderDirty>) {
+        let picks = self.doc.picks();
+        self.map = picks.iter().map(|p| self.picks.iter().position(|o| o.source == p.source && o.page == p.page).map_or(-1, |i| i as i32)).collect();
+        self.moved = picks != self.picks;
+        self.dirty = if self.moved { (0..picks.len()).map(whole).collect() } else { damage };
+        self.picks = picks;
+        self.rev += 1;
+        self.write_journal();
+    }
+
+    /// Write the unsaved operations to the journal (none: remove it), when there is one and the
+    /// document allows it (`journal::allowed`: not an encrypted one's, in the clear).
+    fn write_journal(&mut self) {
+        let Some((dir, key)) = &self.journal else { return };
+        if !journal::allowed(&self.doc) {
+            return;
+        }
+        let file = journal_file(dir, key);
+        let history = self.doc.history();
+        self.journal_ok = if history.is_empty() {
+            !matches!(std::fs::remove_file(&file), Err(e) if e.kind() != std::io::ErrorKind::NotFound)
+        } else {
+            let written = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let j = Journal { file: Identity::from_bytes(Path::new(key), self.doc.source(0).data(), 0), sources: Vec::new(), ops: history.to_vec(), written, pid: std::process::id() };
+            let mut b = std::fs::DirBuilder::new();
+            b.recursive(true);
+            #[cfg(unix)]
+            std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+            b.create(dir).is_ok() && reader_ops::pdf::durable::write(&file, &j.encode()).is_ok()
+        };
+    }
+
+    fn remove_journal(&mut self) {
+        if let Some((dir, key)) = &self.journal {
+            let _ = std::fs::remove_file(journal_file(dir, key));
+        }
+        self.found = None;
+    }
+
+    fn state(&self) -> ReaderEditState {
+        let unsaved = !self.doc.history().is_empty();
+        let journaled = unsaved && self.journal.is_some() && self.journal_ok && journal::allowed(&self.doc);
+        ReaderEditState {
+            revision: self.rev,
+            page_count: self.doc.page_count() as u32,
+            pages_moved: self.moved as u32,
+            can_undo: !self.steps.is_empty() as u32,
+            can_redo: !self.undone.is_empty() as u32,
+            unsaved: unsaved as u32,
+            journaled: journaled as u32,
+        }
+    }
+
+    fn preview(&mut self) -> Result<Document, Fail> {
+        if let Some((rev, d)) = &self.preview
+            && *rev == self.rev
+        {
+            return Ok(d.clone());
+        }
+        let d = if self.doc.history().is_empty() { self.base.clone() } else { self.base.with_overlay(self.doc.overlay()?)? };
+        self.preview = Some((self.rev, d.clone()));
+        Ok(d)
+    }
+
+    /// Go on from the file just saved, at `home`: its document the base, no history, no journal.
+    fn rebase(&mut self, home: Home, key: Option<String>) -> Result<(), Fail> {
+        self.remove_journal();
+        let base = open_base(&home, self.password())?;
+        let doc = open_edit(&home, self.password())?;
+        let n = doc.page_count();
+        (self.base, self.doc, self.home) = (base, doc, home);
+        if let (Some(k), Some((_, old))) = (key, &mut self.journal) {
+            *old = k;
+        }
+        self.steps.clear();
+        self.undone.clear();
+        self.picks = self.doc.picks();
+        self.map = (0..n as i32).collect();
+        self.moved = false;
+        self.dirty.clear();
+        self.rev += 1;
+        self.journal_ok = true;
+        Ok(())
+    }
+
+    /// The save options the desktop uses: an encrypted file stays encrypted (`crypt::kept`).
+    fn options(&self, new_file: bool) -> SaveOptions {
+        SaveOptions { new_file, encrypt: reader_ops::pdf::crypt::kept(self.doc.source(0)), ..Default::default() }
+    }
+}
+
+fn report_out(r: &reader_ops::edit::SaveReport, report: *mut ReaderSaveReport) {
+    // SAFETY: the caller's record (may be null).
+    if let Some(o) = unsafe { report.as_mut() } {
+        *o = ReaderSaveReport { incremental: (r.mode == "incremental") as u32, bytes: r.bytes };
+    }
+}
+
+/// Run a call on a session, and give its state after.
+unsafe fn session<T>(edit: *const ReaderEdit, state: *mut ReaderEditState, f: impl FnOnce(&mut Session) -> Result<T, Fail>) -> Result<T, Fail> {
+    // SAFETY: a session from reader_edit_begin, not yet ended.
+    let e = unsafe { edit.as_ref() }.ok_or_else(|| bad("no edit session"))?;
+    let mut s = e.session.lock().unwrap_or_else(|p| p.into_inner());
+    let r = f(&mut s);
+    if let Some(o) = unsafe { state.as_mut() } {
+        *o = s.state();
+    }
+    r
+}
+
+unsafe fn text(t: *const c_char) -> Result<Option<String>, Fail> {
+    Ok(unsafe { text_arg(t, "the text") }?.map(str::to_string))
 }
 
 /// Begin editing `document` (opened from a path or a file descriptor; READER_STATUS_UNSUPPORTED
 /// for one opened from bytes): its file is read again for the edits, with the password as
-/// reader_open_path takes it (not kept). `journal_dir` (UTF-8, may be null: no journal) is a
-/// folder of the app's own for recovery journals; `key` (may be null: the path it was opened
-/// from) names the document across launches there, as its URI does on Android. Free the session
-/// with reader_edit_end; the document handle may be closed before it.
+/// reader_open_path takes it (kept by the session, wiped when it ends, to read the file again
+/// after a save). `journal_dir` (UTF-8, may be null: no journal) is a folder of the app's own for
+/// recovery journals; `key` (may be null: the path it was opened from) names the document across
+/// launches there, as its URI does on Android. Free the session with reader_edit_end; the
+/// document handle may be closed before it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_begin(document: *const ReaderDocument, password: *const u8, password_len: usize, journal_dir: *const c_char, key: *const c_char, edit: *mut *mut ReaderEdit) -> ReaderStatus {
-    let _ = (document, password, password_len, journal_dir, key, edit);
-    call(todo)
+    call(|| {
+        // SAFETY: a document from reader_open_*, not yet closed.
+        let rd = unsafe { document.as_ref() }.ok_or_else(|| bad("no document"))?;
+        let home = match &rd.origin {
+            Origin::Path(p) => Home::Path(p.clone()),
+            Origin::File(f) => Home::File(f.try_clone().map_err(|e| Fail(ReaderStatus::Io, e.to_string()))?),
+            Origin::Memory => return Err(Fail(ReaderStatus::Unsupported, "a document opened from bytes has no file to edit: open it from a path or a file descriptor".into())),
+        };
+        let pw = unsafe { password_arg(password, password_len) }?.map(|p| Zeroizing::new(p.to_string()));
+        let doc = open_edit(&home, pw.as_deref().map(String::as_str))?;
+        let key = unsafe { text(key) }?.or_else(|| match &home {
+            Home::Path(p) => Some(p.display().to_string()),
+            Home::File(_) => None,
+        });
+        let journal = unsafe { text(journal_dir) }?.zip(key).map(|(d, k)| (PathBuf::from(d), k));
+        // A journal of a session that ended unsaved, for this very file.
+        let found = journal.as_ref().and_then(|(dir, key)| Journal::read(&journal_file(dir, key)).ok()).filter(|j| {
+            let now = Identity::from_bytes(Path::new(""), doc.source(0).data(), 0);
+            j.sources.is_empty() && !j.ops.is_empty() && j.file.size == now.size && j.file.hash == now.hash
+        });
+        let picks = doc.picks();
+        let n = doc.page_count();
+        let s = Session { base: rd.doc.clone(), home, password: pw, doc, steps: Vec::new(), undone: Vec::new(), journal, journal_ok: true, found, rev: 0, dirty: Vec::new(), map: (0..n as i32).collect(), moved: false, picks, preview: None };
+        unsafe { out(edit, Box::into_raw(Box::new(ReaderEdit { session: Mutex::new(s) }))) }
+    })
 }
 
 /// End a session (null does nothing). Unsaved edits stay journaled for the next session on the
@@ -162,65 +474,131 @@ pub unsafe extern "C" fn reader_edit_end(edit: *mut ReaderEdit) {
 /// them (reader_edit_discard). 0 when none, or when the file changed since.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_recoverable(edit: *const ReaderEdit) -> u32 {
-    let _ = edit;
-    0
+    let mut n = 0;
+    let _ = call(|| unsafe {
+        session(edit, std::ptr::null_mut(), |s| {
+            n = s.found.as_ref().map_or(0, |j| j.ops.len() as u32);
+            Ok(())
+        })
+    });
+    n
 }
 
-/// Apply the journaled edits (reader_edit_recoverable), as unsaved edits that can be undone.
+/// Apply the journaled edits (reader_edit_recoverable), each a step to undo. One that no longer
+/// applies stops it there, with its error; those before it stay.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_recover(edit: *mut ReaderEdit, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, state);
-    call(todo)
+    call(|| unsafe {
+        session(edit, state, |s| {
+            let Some(j) = s.found.take() else { return Ok(()) };
+            for op in j.ops {
+                s.apply(vec![op])?;
+            }
+            Ok(())
+        })
+    })
 }
 
 /// Drop every unsaved edit, and the journal (recovered or not).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_discard(edit: *mut ReaderEdit, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, state);
-    call(todo)
+    call(|| unsafe {
+        session(edit, state, |s| {
+            let n = s.doc.history().len();
+            if n > 0 {
+                s.doc.undo_many(n)?;
+            }
+            let damage: Vec<ReaderDirty> = s.steps.drain(..).flat_map(|st| st.dirty).collect();
+            s.undone.clear();
+            s.remove_journal();
+            s.changed(damage);
+            Ok(())
+        })
+    })
 }
 
 /// The session's state now.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_state(edit: *const ReaderEdit, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, state);
-    call(todo)
+    call(|| {
+        if state.is_null() {
+            return Err(bad("no state to fill"));
+        }
+        unsafe { session(edit, state, |_| Ok(())) }
+    })
 }
 
 /// The document as edited now: a new handle (close it), to render and read as any other. Text,
-/// search and selections work on it; editing it starts no second session.
+/// search and selections work on it; it can't begin a session of its own.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_document(edit: *const ReaderEdit, document: *mut *mut ReaderDocument) -> ReaderStatus {
-    let _ = (edit, document);
-    call(todo)
+    call(|| unsafe {
+        let d = session(edit, std::ptr::null_mut(), |s| s.preview())?;
+        memory::opened(&d);
+        out(document, Box::into_raw(Box::new(ReaderDocument { doc: d, origin: Origin::Memory })))
+    })
 }
 
 /// What the last change redrew, valid until the session's next call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_dirty(edit: *const ReaderEdit, count: *mut usize) -> *const ReaderDirty {
-    let _ = (edit, count);
-    std::ptr::null()
+    let mut p = std::ptr::null();
+    let _ = call(|| unsafe {
+        session(edit, std::ptr::null_mut(), |s| {
+            p = slice_out(&s.dirty, count);
+            Ok(())
+        })
+    });
+    p
 }
 
 /// For each page now, the page it was before the last change (-1: new), valid until the
 /// session's next call: what to carry over when pages moved (ReaderEditState::pages_moved).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_page_map(edit: *const ReaderEdit, count: *mut usize) -> *const i32 {
-    let _ = (edit, count);
-    std::ptr::null()
+    let mut p = std::ptr::null();
+    let _ = call(|| unsafe {
+        session(edit, std::ptr::null_mut(), |s| {
+            p = slice_out(&s.map, count);
+            Ok(())
+        })
+    });
+    p
 }
 
 /// Undo the last step (a selection marked over several pages is one).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_undo(edit: *mut ReaderEdit, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, state);
-    call(todo)
+    call(|| unsafe {
+        session(edit, state, |s| {
+            let Some(step) = s.steps.pop() else { return Ok(()) };
+            let r = if step.ops > 1 { s.doc.undo_many(step.ops) } else { s.doc.undo() };
+            if let Err(e) = r {
+                s.steps.push(step);
+                return Err(e.into());
+            }
+            let damage = step.dirty.clone();
+            s.undone.push(step);
+            s.changed(damage);
+            Ok(())
+        })
+    })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_redo(edit: *mut ReaderEdit, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, state);
-    call(todo)
+    call(|| unsafe {
+        session(edit, state, |s| {
+            let Some(step) = s.undone.pop() else { return Ok(()) };
+            for _ in 0..step.ops {
+                s.doc.redo()?;
+            }
+            let damage = step.dirty.clone();
+            s.steps.push(step);
+            s.changed(damage);
+            Ok(())
+        })
+    })
 }
 
 /// Mark `selection`'s text (READER_MARKUP_HIGHLIGHT, UNDERLINE or STRIKE): one annotation per
@@ -228,30 +606,107 @@ pub unsafe extern "C" fn reader_edit_redo(edit: *mut ReaderEdit, state: *mut Rea
 /// document or of the one it began from (same pages).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_mark_selection(edit: *mut ReaderEdit, selection: *const ReaderSelection, kind: u32, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, selection, kind, style, state);
-    call(todo)
+    call(|| unsafe {
+        let st = styled(style)?;
+        let shape: fn(Vec<[f64; 4]>) -> Shape = match kind {
+            READER_MARKUP_HIGHLIGHT => Shape::Highlight,
+            READER_MARKUP_UNDERLINE => Shape::Underline,
+            READER_MARKUP_STRIKE => Shape::StrikeOut,
+            _ => return Err(bad("a selection is marked by a highlight, an underline or a strike-through")),
+        };
+        // SAFETY: a selection from reader_selection_new, not yet freed.
+        let sel = selection.as_ref().ok_or_else(|| bad("no selection"))?;
+        let (sdoc, range) = (sel.doc.clone(), *sel.sel.lock().unwrap_or_else(|e| e.into_inner()));
+        let Some(range) = range.filter(|r| !r.is_empty()) else { return Err(bad("nothing is selected")) };
+        session(edit, state, |s| {
+            let (a, b) = range.range();
+            let mut ops = Vec::new();
+            for p in a.page..=b.page.min(s.doc.page_count().saturating_sub(1)) {
+                let tp = sdoc.text_page(p)?;
+                let Some(r) = range.page_range(p, tp.chars.len()) else { continue };
+                let rects: Vec<[f64; 4]> = tp.range_rects(r).iter().map(|r| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64]).collect();
+                if rects.is_empty() {
+                    continue;
+                }
+                let (id, date) = annots::stamp();
+                ops.push(Op::AddMarkup { page: p, markup: markup(shape(rects), &st, None), id, date });
+            }
+            if ops.is_empty() {
+                return Err(bad("the selection covers no text"));
+            }
+            s.apply(ops)
+        })
+    })
 }
 
 /// Add ink to page `page`: `strokes` strokes, stroke i the next `stroke_lengths[i]` of `points`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_add_ink(edit: *mut ReaderEdit, page: u32, points: *const ReaderInkPoint, stroke_lengths: *const u32, strokes: usize, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, page, points, stroke_lengths, strokes, style, state);
-    call(todo)
+    call(|| unsafe {
+        let st = styled(style)?;
+        if strokes == 0 || strokes > 1 << 16 || stroke_lengths.is_null() || points.is_null() {
+            return Err(bad("no strokes"));
+        }
+        // SAFETY: `strokes` lengths at `stroke_lengths`, the caller's.
+        let lens = std::slice::from_raw_parts(stroke_lengths, strokes);
+        let total = lens.iter().try_fold(0usize, |a, &n| a.checked_add(n as usize)).filter(|&t| t > 0 && t <= 1 << 22).ok_or_else(|| bad("the strokes' lengths are out of range"))?;
+        // SAFETY: as many points as the lengths add up to, the caller's.
+        let pts = std::slice::from_raw_parts(points, total);
+        finite(&pts.iter().flat_map(|p| [p.x, p.y, p.pressure]).collect::<Vec<_>>())?;
+        let mut at = 0;
+        let mut strokes_out: Vec<Vec<[f64; 3]>> = Vec::new();
+        for &n in lens {
+            strokes_out.push(pts[at..at + n as usize].iter().map(|p| [p.x as f64, p.y as f64, p.pressure.clamp(0.0, 1.0) as f64]).collect());
+            at += n as usize;
+        }
+        // Full pressure everywhere (a finger, a mouse) is plain ink, as other readers draw it.
+        let shape = if strokes_out.iter().flatten().all(|p| p[2] >= 0.999) {
+            Shape::Ink(strokes_out.iter().map(|s| s.iter().map(|p| [p[0], p[1]]).collect()).collect())
+        } else {
+            Shape::PressureInk(strokes_out)
+        };
+        session(edit, state, |s| {
+            let page = s.page(page)?;
+            let (id, date) = annots::stamp();
+            s.apply(vec![Op::AddMarkup { page, markup: markup(shape, &st, None), id, date }])
+        })
+    })
 }
 
 /// Add a note to page `page`, its icon's top-left at `x, y`, saying `text` (UTF-8, may be null).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_add_note(edit: *mut ReaderEdit, page: u32, x: f32, y: f32, text: *const c_char, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, page, x, y, text, style, state);
-    call(todo)
+    call(|| unsafe {
+        let st = styled(style)?;
+        finite(&[x, y])?;
+        let t = self::text(text)?;
+        session(edit, state, |s| {
+            let page = s.page(page)?;
+            let (id, date) = annots::stamp();
+            s.apply(vec![Op::AddMarkup { page, markup: markup(Shape::Note([x as f64, y as f64]), &st, t), id, date }])
+        })
+    })
 }
 
 /// Add a shape to page `page`: READER_MARKUP_SQUARE, the rectangle `x0, y0`-`x1, y1`; or
 /// READER_MARKUP_ARROW, from its tail `x0, y0` to its head `x1, y1`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_add_shape(edit: *mut ReaderEdit, page: u32, kind: u32, x0: f32, y0: f32, x1: f32, y1: f32, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, page, kind, x0, y0, x1, y1, style, state);
-    call(todo)
+    call(|| unsafe {
+        let st = styled(style)?;
+        finite(&[x0, y0, x1, y1])?;
+        let (a, b) = ([x0 as f64, y0 as f64], [x1 as f64, y1 as f64]);
+        let shape = match kind {
+            READER_MARKUP_SQUARE => Shape::Square([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]),
+            READER_MARKUP_ARROW => Shape::Arrow(a, b),
+            _ => return Err(bad("a shape is a rectangle or an arrow")),
+        };
+        session(edit, state, |s| {
+            let page = s.page(page)?;
+            let (id, date) = annots::stamp();
+            s.apply(vec![Op::AddMarkup { page, markup: markup(shape, &st, None), id, date }])
+        })
+    })
 }
 
 /// Add a text box to page `page`: `text` (UTF-8) set in `rect`, wrapped at its width, at the
@@ -259,16 +714,49 @@ pub unsafe extern "C" fn reader_edit_add_shape(edit: *mut ReaderEdit, page: u32,
 /// Latin letters Windows-1252 has (READER_STATUS_UNSUPPORTED for others).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_add_text_box(edit: *mut ReaderEdit, page: u32, rect: ReaderRect, text: *const c_char, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, page, rect, text, style, state);
-    call(todo)
+    call(|| unsafe {
+        let st = styled(style)?;
+        finite(&[rect.x0, rect.y0, rect.x1, rect.y1])?;
+        let t = self::text(text)?.filter(|t| !t.is_empty()).ok_or_else(|| bad("a text box needs its text"))?;
+        let r = [rect.x0.min(rect.x1) as f64, rect.y0.min(rect.y1) as f64, rect.x0.max(rect.x1) as f64, rect.y0.max(rect.y1) as f64];
+        session(edit, state, |s| {
+            let page = s.page(page)?;
+            let (id, date) = annots::stamp();
+            s.apply(vec![Op::AddMarkup { page, markup: markup(Shape::FreeText { rect: r, size: st.width as f64 }, &st, Some(t)), id, date }])
+        })
+    })
 }
 
 /// Page `page`'s annotations as edited now, bottom to top (free them with reader_annots_free).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_annots(edit: *const ReaderEdit, page: u32, annots: *mut *mut ReaderAnnots) -> ReaderStatus {
-    let _ = (edit, page, annots);
-    call(todo)
+    call(|| unsafe {
+        let list = session(edit, std::ptr::null_mut(), |s| {
+            let page = s.page(page)?;
+            Ok(annots::list(&s.doc, page)?)
+        })?;
+        let mut strings = Vec::new();
+        let items = list
+            .iter()
+            .map(|a| {
+                let (kind, abilities) = kind_of(&a.markup);
+                let r = a.rect;
+                let mut item = ReaderAnnot { id: id_of(a.annot), kind, abilities, rect: ReaderRect { x0: r[0] as f32, y0: r[1] as f32, x1: r[2] as f32, y1: r[3] as f32 }, ..Default::default() };
+                if let Some(m) = &a.markup {
+                    let width = if let Shape::FreeText { size, .. } = m.shape { size } else { m.width };
+                    item.style = ReaderMarkupStyle { color: m.color.map(|c| c as f32), opacity: m.opacity as f32, width: width as f32 };
+                    if let Some(t) = &m.contents {
+                        (item.text_offset, item.text_len) = (strings.len() as u32, t.len() as u32);
+                        strings.extend_from_slice(t.as_bytes());
+                    }
+                }
+                item
+            })
+            .collect();
+        out(annots, Box::into_raw(Box::new(ReaderAnnots { items, strings })))
+    })
 }
+
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_annots_items(annots: *const ReaderAnnots, count: *mut usize) -> *const ReaderAnnot {
@@ -290,55 +778,136 @@ pub unsafe extern "C" fn reader_annots_free(annots: *mut ReaderAnnots) {
 }
 
 /// The topmost annotation under `x, y` of page `page` (a text mark by its lines, the rest by
-/// their rectangles, a little slack around), its id in `id`: 0 when there's none.
+/// their rectangles, a little slack around: the desktop's pick), its id in `id`: 0 when there's
+/// none.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_hit(edit: *const ReaderEdit, page: u32, x: f32, y: f32, id: *mut u64) -> ReaderStatus {
-    let _ = (edit, page, x, y, id);
-    call(todo)
+    call(|| unsafe {
+        finite(&[x, y])?;
+        let found = session(edit, std::ptr::null_mut(), |s| {
+            let page = s.page(page)?;
+            Ok(annots::pick(&s.doc, page, [x as f64, y as f64]).map_or(0, id_of))
+        })?;
+        out(id, found)
+    })
 }
 
 /// Move annotation `id` of page `page` so its rectangle is `rect`: moved when it's the same size
 /// (READER_ANNOT_MOVABLE), stretched to it when not (READER_ANNOT_RESIZABLE).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_move_annot(edit: *mut ReaderEdit, page: u32, id: u64, rect: ReaderRect, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, page, id, rect, state);
-    call(todo)
+    call(|| unsafe {
+        finite(&[rect.x0, rect.y0, rect.x1, rect.y1])?;
+        session(edit, state, |s| {
+            let page = s.page(page)?;
+            let a = s.annot(page, id)?;
+            let m = a.markup.clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "this annotation can't be moved here".into()))?;
+            let (from, to) = (a.rect, [rect.x0 as f64, rect.y0 as f64, rect.x1 as f64, rect.y1 as f64]);
+            let same = ((to[2] - to[0]) - (from[2] - from[0])).abs() < 0.5 && ((to[3] - to[1]) - (from[3] - from[1])).abs() < 0.5;
+            let shape = if same { m.shape.shifted([to[0] - from[0], to[1] - from[1]]) } else { m.shape.fitted(from, to) };
+            let shape = shape.ok_or_else(|| Fail(ReaderStatus::Unsupported, if same { "a text mark belongs to its text" } else { "this annotation can't be resized" }.into()))?;
+            s.apply(vec![Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 }])
+        })
+    })
 }
 
 /// Restyle annotation `id` of page `page` (READER_ANNOT_RESTYLABLE): its colour, opacity and
 /// width, and, for a note or a text box, its `text` (UTF-8; null keeps it).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_restyle_annot(edit: *mut ReaderEdit, page: u32, id: u64, style: *const ReaderMarkupStyle, text: *const c_char, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, page, id, style, text, state);
-    call(todo)
+    call(|| unsafe {
+        let st = styled(style)?;
+        let t = self::text(text)?;
+        session(edit, state, |s| {
+            let page = s.page(page)?;
+            let a = s.annot(page, id)?;
+            let m = a.markup.clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "this annotation can't be restyled here".into()))?;
+            let texty = matches!(m.shape, Shape::Note(_) | Shape::FreeText { .. });
+            let keeps_width = matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_) | Shape::FreeText { .. });
+            let shape = match m.shape {
+                Shape::FreeText { rect, .. } => Shape::FreeText { rect, size: st.width as f64 },
+                other => other,
+            };
+            let contents = if texty { t.or(m.contents) } else { m.contents };
+            let mut new = markup(shape, &st, contents);
+            if keeps_width {
+                new.width = m.width;
+            }
+            s.apply(vec![Op::EditMarkup { page, annot: a.annot, markup: new, date: annots::stamp().1 }])
+        })
+    })
 }
 
 /// Delete `count` annotations (`ids`) of page `page`, one step to undo.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_delete_annots(edit: *mut ReaderEdit, page: u32, ids: *const u64, count: usize, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, page, ids, count, state);
-    call(todo)
+    call(|| unsafe {
+        if ids.is_null() || count == 0 || count > 1 << 16 {
+            return Err(bad("no annotations to delete"));
+        }
+        // SAFETY: `count` ids at `ids`, the caller's.
+        let ids = std::slice::from_raw_parts(ids, count).to_vec();
+        session(edit, state, |s| {
+            let page = s.page(page)?;
+            let items = ids.iter().map(|&id| s.annot(page, id).map(|a| (page, a.annot))).collect::<Result<Vec<_>, _>>()?;
+            s.apply(vec![Op::DeleteAnnots { items }])
+        })
+    })
 }
 
-/// Save the edits into the document's own file: with `fd` -1, the path it was opened from
-/// (written beside it, checked, renamed over it); else `fd`, a descriptor open for reading and
-/// writing on that file (Android's ParcelFileDescriptor in "rw" mode, iOS's security-scoped file
-/// opened read-write), written in place: an incremental update appended after the bytes as they
-/// were, else the whole file rewritten from a checked copy. The policy is the desktop's: appended
-/// where the file allows it, written whole when it was damaged, signed changes are appended, an
-/// encrypted file stays encrypted with the password it opened with. Then the session goes on
-/// from the saved file: no undo past it, the journal gone.
+/// Save the edits into the document's own file. `fd` -1: the path it was opened from, written
+/// beside it, checked and renamed over it, so a crash leaves the old file or the new one: what iOS
+/// passes for a file in place (its security-scoped URL's path, inside its access). Else `fd`, a
+/// descriptor open for reading and writing on that file (Android's ParcelFileDescriptor in "rw"
+/// mode, from the storage access framework), written in place: an incremental update appended
+/// after the bytes as they were (taken off again if it doesn't read back), else the whole file
+/// rewritten from a copy checked in memory; that isn't atomic, so the journal stays until the
+/// descriptor is synced. The policy is the desktop's: appended where the file allows it, written
+/// whole when it was damaged, signed files appended, an encrypted file stays encrypted with the
+/// password it opened with. Then the session goes on from the saved file: no undo past it, the
+/// journal gone.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_save(edit: *mut ReaderEdit, fd: c_int, report: *mut ReaderSaveReport, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, fd, report, state);
-    call(todo)
+    call(|| unsafe {
+        session(edit, state, |s| {
+            let o = s.options(false);
+            let (r, home) = if fd == -1 {
+                let Home::Path(p) = &s.home else { return Err(bad("it was opened from a file descriptor: save into one (open it read-write)")) };
+                (s.doc.save(p, true, &o)?, Home::Path(p.clone()))
+            } else {
+                let f = dup(fd)?;
+                (s.doc.save_into(&f, true, &o)?, Home::File(f))
+            };
+            report_out(&r, report);
+            s.rebase(home, None)
+        })
+    })
 }
 
 /// Save the document as edited to a new file: `path` (UTF-8), or with `path` null `fd` (a
-/// descriptor open for writing, emptied first), written whole and compact. Then the session goes
-/// on from that file, named `key` for its journal (may be null: `path`).
+/// descriptor open for reading and writing, emptied first), written whole and compact (appended
+/// to a copy for a signed file, which keeps its signatures). Then the session goes on from that
+/// file, named `key` for its journal (may be null: `path`); the old file's journal goes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_save_as(edit: *mut ReaderEdit, path: *const c_char, fd: c_int, key: *const c_char, report: *mut ReaderSaveReport, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, path, fd, key, report, state);
-    call(todo)
+    call(|| unsafe {
+        let path = text_arg(path, "the path")?.map(PathBuf::from);
+        let key = self::text(key)?;
+        session(edit, state, |s| {
+            let o = s.options(true);
+            let (r, home, key) = match path {
+                Some(p) => {
+                    let r = s.doc.save(&p, false, &o)?;
+                    let k = key.unwrap_or_else(|| p.display().to_string());
+                    (r, Home::Path(p), Some(k))
+                }
+                None => {
+                    let f = dup(fd)?;
+                    (s.doc.save_into(&f, false, &o)?, Home::File(f), key)
+                }
+            };
+            report_out(&r, report);
+            s.rebase(home, key)
+        })
+    })
 }

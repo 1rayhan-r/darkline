@@ -3,6 +3,7 @@
 //! links and a selection across its pages read; and hostile input (garbage, a looping page tree, deep nesting,
 //! null pointers, buffers too small, absurd sizes) failing cleanly with a status, never a panic.
 
+mod edit;
 mod header;
 
 use reader::*;

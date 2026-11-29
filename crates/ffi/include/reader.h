@@ -766,10 +766,11 @@ void reader_string_free(struct ReaderString *string);
 /**
  * Begin editing `document` (opened from a path or a file descriptor; READER_STATUS_UNSUPPORTED
  * for one opened from bytes): its file is read again for the edits, with the password as
- * reader_open_path takes it (not kept). `journal_dir` (UTF-8, may be null: no journal) is a
- * folder of the app's own for recovery journals; `key` (may be null: the path it was opened
- * from) names the document across launches there, as its URI does on Android. Free the session
- * with reader_edit_end; the document handle may be closed before it.
+ * reader_open_path takes it (kept by the session, wiped when it ends, to read the file again
+ * after a save). `journal_dir` (UTF-8, may be null: no journal) is a folder of the app's own for
+ * recovery journals; `key` (may be null: the path it was opened from) names the document across
+ * launches there, as its URI does on Android. Free the session with reader_edit_end; the
+ * document handle may be closed before it.
  */
 enum ReaderStatus reader_edit_begin(const struct ReaderDocument *document,
                                     const uint8_t *password,
@@ -792,7 +793,8 @@ void reader_edit_end(struct ReaderEdit *edit);
 uint32_t reader_edit_recoverable(const struct ReaderEdit *edit);
 
 /**
- * Apply the journaled edits (reader_edit_recoverable), as unsaved edits that can be undone.
+ * Apply the journaled edits (reader_edit_recoverable), each a step to undo. One that no longer
+ * applies stops it there, with its error; those before it stay.
  */
 enum ReaderStatus reader_edit_recover(struct ReaderEdit *edit, struct ReaderEditState *state);
 
@@ -808,7 +810,7 @@ enum ReaderStatus reader_edit_state(const struct ReaderEdit *edit, struct Reader
 
 /**
  * The document as edited now: a new handle (close it), to render and read as any other. Text,
- * search and selections work on it; editing it starts no second session.
+ * search and selections work on it; it can't begin a session of its own.
  */
 enum ReaderStatus reader_edit_document(const struct ReaderEdit *edit,
                                        struct ReaderDocument **document);
@@ -908,7 +910,8 @@ void reader_annots_free(struct ReaderAnnots *annots);
 
 /**
  * The topmost annotation under `x, y` of page `page` (a text mark by its lines, the rest by
- * their rectangles, a little slack around), its id in `id`: 0 when there's none.
+ * their rectangles, a little slack around: the desktop's pick), its id in `id`: 0 when there's
+ * none.
  */
 enum ReaderStatus reader_edit_hit(const struct ReaderEdit *edit,
                                   uint32_t page,
@@ -947,14 +950,17 @@ enum ReaderStatus reader_edit_delete_annots(struct ReaderEdit *edit,
                                             struct ReaderEditState *state);
 
 /**
- * Save the edits into the document's own file: with `fd` -1, the path it was opened from
- * (written beside it, checked, renamed over it); else `fd`, a descriptor open for reading and
- * writing on that file (Android's ParcelFileDescriptor in "rw" mode, iOS's security-scoped file
- * opened read-write), written in place: an incremental update appended after the bytes as they
- * were, else the whole file rewritten from a checked copy. The policy is the desktop's: appended
- * where the file allows it, written whole when it was damaged, signed changes are appended, an
- * encrypted file stays encrypted with the password it opened with. Then the session goes on
- * from the saved file: no undo past it, the journal gone.
+ * Save the edits into the document's own file. `fd` -1: the path it was opened from, written
+ * beside it, checked and renamed over it, so a crash leaves the old file or the new one: what iOS
+ * passes for a file in place (its security-scoped URL's path, inside its access). Else `fd`, a
+ * descriptor open for reading and writing on that file (Android's ParcelFileDescriptor in "rw"
+ * mode, from the storage access framework), written in place: an incremental update appended
+ * after the bytes as they were (taken off again if it doesn't read back), else the whole file
+ * rewritten from a copy checked in memory; that isn't atomic, so the journal stays until the
+ * descriptor is synced. The policy is the desktop's: appended where the file allows it, written
+ * whole when it was damaged, signed files appended, an encrypted file stays encrypted with the
+ * password it opened with. Then the session goes on from the saved file: no undo past it, the
+ * journal gone.
  */
 enum ReaderStatus reader_edit_save(struct ReaderEdit *edit,
                                    int fd,
@@ -963,8 +969,9 @@ enum ReaderStatus reader_edit_save(struct ReaderEdit *edit,
 
 /**
  * Save the document as edited to a new file: `path` (UTF-8), or with `path` null `fd` (a
- * descriptor open for writing, emptied first), written whole and compact. Then the session goes
- * on from that file, named `key` for its journal (may be null: `path`).
+ * descriptor open for reading and writing, emptied first), written whole and compact (appended
+ * to a copy for a signed file, which keeps its signatures). Then the session goes on from that
+ * file, named `key` for its journal (may be null: `path`); the old file's journal goes.
  */
 enum ReaderStatus reader_edit_save_as(struct ReaderEdit *edit,
                                       const char *path,

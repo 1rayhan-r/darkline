@@ -12,13 +12,21 @@ pub enum Bytes {
 impl Bytes {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
-        let mut file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        Self::from_file(file, &path.display().to_string())
+    }
+
+    /// A file already open (a descriptor another process handed over), from its start; `name` is
+    /// for messages.
+    pub fn from_file(mut file: std::fs::File, name: &str) -> Result<Self> {
+        let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{name}: {e}"));
+        std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(0)).map_err(io)?;
         // Small files are read, as reader-core reads them (`MAP_ABOVE`): a file cut short
         // underneath a mapping faults.
         let len = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
         if len <= reader_core::document::MAP_ABOVE {
             let mut v = Vec::with_capacity(len as usize);
-            std::io::Read::read_to_end(&mut file, &mut v).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+            std::io::Read::read_to_end(&mut file, &mut v).map_err(io)?;
             return Ok(Bytes::Owned(v));
         }
         // SAFETY: read-only map; a big file truncated underneath can fault, as with every
@@ -33,7 +41,11 @@ impl Bytes {
                 let _ = m.advise(memmap2::Advice::Random);
                 Ok(Bytes::Mapped(m))
             }
-            Err(_) => Ok(Bytes::Owned(std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?)),
+            Err(_) => {
+                let mut v = Vec::new();
+                std::io::Read::read_to_end(&mut file, &mut v).map_err(io)?;
+                Ok(Bytes::Owned(v))
+            }
         }
     }
 }

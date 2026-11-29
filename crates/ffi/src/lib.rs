@@ -113,12 +113,10 @@ pub const READER_TRIM_ALL: u32 = 2;
 pub struct ReaderDocument {
     doc: Document,
     /// Where it was read from, for an edit session to read it too (`edit.rs`).
-    #[allow(dead_code)]
     origin: Origin,
 }
 
 /// Where a document was read from.
-#[allow(dead_code)] // read by the edit session, implemented next
 pub(crate) enum Origin {
     Path(std::path::PathBuf),
     /// A duplicate of the caller's descriptor, kept open.
@@ -342,19 +340,22 @@ unsafe fn password_arg<'a>(p: *const u8, len: usize) -> Result<Option<&'a str>, 
     std::str::from_utf8(unsafe { std::slice::from_raw_parts(p, len) }).map(Some).map_err(|_| bad("the password isn't UTF-8"))
 }
 
+/// Why a document didn't open: one that wants a password says whether it was missing or wrong.
+pub(crate) fn open_error(e: reader_core::Error, password: Option<&str>) -> Fail {
+    // Core's message for a document that wants a password (`HayroBackend::open`): the desktop
+    // asks for one on the same words (`needs_password`).
+    if e.kind == ErrorKind::Encrypted && e.message.contains("password-protected") {
+        let given = password.is_some_and(|p| !p.is_empty());
+        Fail(if given { ReaderStatus::PasswordWrong } else { ReaderStatus::PasswordNeeded }, e.message)
+    } else {
+        Fail::from(e)
+    }
+}
+
 /// An opened document as the caller's handle, or why not: a password-protected document says
 /// whether a password was missing or wrong, so an app can ask and try again.
 unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, origin: Origin, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
-    let doc = r.map_err(|e| {
-        // Core's message for a document that wants a password (`HayroBackend::open`): the
-        // desktop asks for one on the same words (`needs_password`).
-        if e.kind == ErrorKind::Encrypted && e.message.contains("password-protected") {
-            let given = password.is_some_and(|p| !p.is_empty());
-            Fail(if given { ReaderStatus::PasswordWrong } else { ReaderStatus::PasswordNeeded }, e.message)
-        } else {
-            Fail::from(e)
-        }
-    })?;
+    let doc = r.map_err(|e| open_error(e, password))?;
     memory::opened(&doc);
     unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc, origin }))) }
 }
