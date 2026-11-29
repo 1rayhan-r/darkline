@@ -130,6 +130,10 @@ import kotlinx.coroutines.flow.drop
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.app.ui.rememberOpenSheet
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import reader.engine.Annot
+import reader.engine.Edit
 import reader.engine.OutlineItem
 import reader.pages.PageView
 import reader.pages.Pages
@@ -231,7 +235,21 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val dim by model.dim.collectAsStateWithLifecycle()
     val fitPage by model.fitPage.collectAsStateWithLifecycle()
     val source by model.source.collectAsStateWithLifecycle()
+    val edits by model.edits.collectAsStateWithLifecycle()
+    val annot by model.annot.collectAsStateWithLifecycle()
+    val recoverable by model.recoverable.collectAsStateWithLifecycle()
+    val saveCopy by model.saveCopy.collectAsStateWithLifecycle()
+    val saveError by model.saveError.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
+    // The markup bar, its tool (PageView.TOOL_*) and colour (SWATCHES).
+    var markup by rememberSaveable { mutableStateOf(false) }
+    var tool by rememberSaveable { mutableIntStateOf(PageView.TOOL_INK) }
+    var colour by rememberSaveable { mutableIntStateOf(RED) }
+    // A note's spot (page, x, y), a text box's area (page, x0, y0, x1, y1), an annotation's words: their dialogs.
+    var noteAt by remember { mutableStateOf<FloatArray?>(null) }
+    var boxAt by remember { mutableStateOf<FloatArray?>(null) }
+    var boxUnsupported by remember { mutableStateOf(false) }
+    var wording by remember { mutableStateOf<Annot?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
     var goTo by rememberSaveable { mutableStateOf(false) }
@@ -274,10 +292,27 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         searching = false
         model.closeSearch()
     }
+    BackHandler(enabled = !searching && (annot != null || markup)) {
+        if (annot != null) model.deselect() else markup = false
+    }
+
+    // Saving where the file can't be written: the system asks where the copy goes.
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u -> if (u != null) model.saveCopyTo(u) else model.dismissSaveCopy() }
+    LaunchedEffect(saveCopy) {
+        val n = saveCopy ?: return@LaunchedEffect
+        model.pickCopy()
+        create.launch(if (n.endsWith(".pdf", ignoreCase = true)) n else "$n.pdf")
+    }
 
     // A keyboard: the activity hands every key here first.
     // The model asks the page view where reading is when it saves it; not past the view's life.
-    DisposableEffect(Unit) { onDispose { model.where = null } }
+    DisposableEffect(Unit) {
+        onDispose {
+            model.where = null
+            model.onEditFailed = null
+            model.onChanged = null
+        }
+    }
 
     DisposableEffect(keys) {
         keys.handler = handler@{ e ->
@@ -293,8 +328,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     searching = false
                     model.closeSearch()
                 }
-                // The search field types; everything else reads.
+                // The search field types (and undoes its own typing); everything else reads.
                 searching -> return@handler false
+                ctrl && e.keyCode == KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) model.redo() else model.undo()
+                ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
+                annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || markup) -> if (annot != null) model.deselect() else markup = false
                 else -> return@handler view?.key(e.keyCode, e.isShiftPressed) ?: false
             }
             true
@@ -346,6 +385,26 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     context.startActivity(Intent.createChooser(send, null))
                                 }
 
+                                override fun onInk(page: Int, points: FloatArray) = model.addInk(page, points, style(SWATCHES[colour].color, LINE))
+
+                                override fun onShape(page: Int, tool: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+                                    when (tool) {
+                                        PageView.TOOL_NOTE -> noteAt = floatArrayOf(page.toFloat(), x0, y0)
+                                        PageView.TOOL_TEXT -> {
+                                            boxUnsupported = false
+                                            boxAt = floatArrayOf(page.toFloat(), x0, y0, x1, y1)
+                                        }
+                                        else -> model.addShape(page, if (tool == PageView.TOOL_ARROW) Edit.ARROW else Edit.SQUARE, x0, y0, x1, y1, style(SWATCHES[colour].color, LINE))
+                                    }
+                                }
+
+                                override fun onPageTap(page: Int, x: Float, y: Float, miss: () -> Unit) = model.tapAnnot(page, x, y, miss)
+
+                                override fun onAnnotMoved(annot: Annot, rect: FloatArray) = model.moveAnnot(annot, rect)
+
+                                // Highlights yellow, underlines and strikes red: the bar that comes up recolours it.
+                                override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f))
+
                                 override fun onSearchText(text: String) {
                                     if (text.isEmpty()) return
                                     model.search(text, pageState.intValue)
@@ -358,6 +417,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             shareLabel = resources.getString(R.string.share)
                             searchLabel = resources.getString(R.string.search)
                             pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
+                            markLabels = arrayOf(resources.getString(R.string.highlight), resources.getString(R.string.underline), resources.getString(R.string.strike_through))
+                            model.onEditFailed = ::dropPending
+                            model.onChanged = ::clearSelection
                             setPages(pages)
                             goTo(model.page, model.offset)
                             view = this
@@ -372,9 +434,15 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.setHits(search.hits, search.current)
                         v.dim = if (dim) DIM_AMOUNT else 0f
                         v.fitPage = fitPage
+                        v.markable = edits != null
+                        v.tool = if (markup && edits != null) tool else PageView.TOOL_NONE
+                        v.toolColor = SWATCHES[colour].color.toArgb()
+                        v.toolWidth = if (tool == PageView.TOOL_TEXT) 1f else LINE
+                        v.frameColor = t.accent.toArgb()
+                        v.selectedAnnot = annot
                     },
                 )
-                if (chrome || searching) {
+                if (chrome || searching || recoverable > 0) {
                     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
                         if (searching) {
@@ -384,8 +452,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     model.closeSearch()
                                 }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step, onList = { matches = true })
                             }
-                        } else {
-                            TopBar(name, onBack, onSearch = { searching = true }, onContents = {
+                        } else if (chrome) {
+                            TopBar(name, edited = edits?.unsaved == true, markup = if (edits == null) null else markup, onMarkup = {
+                                markup = !markup
+                                if (!markup) model.deselect()
+                            }, onBack, onSearch = { searching = true }, onContents = {
                                 model.loadOutline()
                                 if (wide || book) pane = !pane else contents = true
                             }) { close ->
@@ -411,6 +482,18 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     close()
                                     goTo = true
                                 })
+                                if (edits?.unsaved == true) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.save)) }, onClick = {
+                                        close()
+                                        model.save()
+                                    })
+                                }
+                                if (edits != null) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.save_copy)) }, onClick = {
+                                        close()
+                                        model.askSaveCopy()
+                                    })
+                                }
                                 DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = {
                                     close()
                                     onShare()
@@ -437,10 +520,24 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 )
                             }
                         }
-                        HorizontalDivider(color = t.border, thickness = 1.dp)
+                        if (chrome || searching) HorizontalDivider(color = t.border, thickness = 1.dp)
+                        if (recoverable > 0) {
+                            RecoveryBanner(onRestore = model::recover, onDiscard = model::discard)
+                            HorizontalDivider(color = t.border, thickness = 1.dp)
+                        }
                     }
                 }
-                if (chrome) PagePill(pageState, count, if (tabletop) Modifier.padding(bottom = 16.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)) { goTo = true }
+                val above = if (tabletop) Modifier.padding(bottom = 16.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)
+                val a = annot
+                when {
+                    a != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                        AnnotBar(a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier)
+                    }
+                    markup && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                        MarkupBar(tool, colour, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onRedo = model::redo, modifier = Modifier)
+                    }
+                    chrome -> PagePill(pageState, count, above) { goTo = true }
+                }
             }
             if (tabletop) {
                 Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))
@@ -481,6 +578,37 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             }
         }
     }
+
+    noteAt?.let { at ->
+        TextDialog(stringResource(R.string.note), "", null, onDismiss = { noteAt = null }) { text ->
+            noteAt = null
+            if (text.isNotBlank()) model.addNote(at[0].toInt(), at[1], at[2], text, style(SWATCHES[colour].color, LINE))
+        }
+    }
+    boxAt?.let { at ->
+        val unsupported = stringResource(R.string.text_unsupported)
+        TextDialog(stringResource(R.string.text_box), "", if (boxUnsupported) unsupported else null, onDismiss = {
+            boxAt = null
+            view?.dropPending()
+        }) { text ->
+            if (text.isBlank()) {
+                boxAt = null
+                view?.dropPending()
+            } else {
+                model.addTextBox(at[0].toInt(), floatArrayOf(at[1], at[2], at[3], at[4]), text, style(SWATCHES[colour].color, TEXT_SIZE)) { status ->
+                    // Letters its font lacks: said in the dialog, which stays for other words.
+                    if (status == Edit.UNSUPPORTED) boxUnsupported = true else boxAt = null
+                }
+            }
+        }
+    }
+    wording?.let { a ->
+        TextDialog(stringResource(if (a.kind == Edit.NOTE) R.string.note else R.string.text_box), a.text.orEmpty(), null, onDismiss = { wording = null }) { text ->
+            wording = null
+            model.restyleAnnot(a, style(Color(a.color[0], a.color[1], a.color[2]), a.width, a.opacity), text)
+        }
+    }
+    if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
 
     if (goTo) {
         GoToPage(count, onDismiss = { goTo = false }) { p ->
@@ -532,12 +660,23 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, markup: Boolean?, onMarkup: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
-        Text(name, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            // Unsaved edits: a dot after the name until they're saved.
+            if (edited) EditedDot()
+        }
+        // While an edit session is on: the markup bar's switch, lit while it shows.
+        if (markup != null) {
+            val label = stringResource(R.string.markup)
+            Box(Modifier.size(48.dp).padding(4.dp).clip(RoundedCornerShape(8.dp)).background(if (markup) t.layer03 else Color.Transparent).selectable(markup, role = Role.Switch, onClick = onMarkup), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_edit), label, Modifier.size(22.dp), tint = if (markup) t.textAccent else t.icon)
+            }
+        }
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
         BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
         Box {

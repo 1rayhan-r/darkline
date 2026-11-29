@@ -40,6 +40,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import reader.engine.Annot
+import reader.engine.Document
 import reader.engine.TextSelection
 import reader.engine.SearchHit
 
@@ -66,6 +68,16 @@ class PageView(context: Context) : View(context) {
         /** Share or Search on a selection: its text. */
         fun onShareText(text: String) {}
         fun onSearchText(text: String) {}
+        /** A pen stroke lifted: x, y, pressure per point, page space. */
+        fun onInk(page: Int, points: FloatArray) {}
+        /** A rectangle, an arrow (tail to head) or a text box's area dragged out, or a note's spot (x0, y0). */
+        fun onShape(page: Int, tool: Int, x0: Float, y0: Float, x1: Float, y1: Float) {}
+        /** A tap on a page, on no link: the annotation there, if any, is the app's to find; [miss] when there's none. */
+        fun onPageTap(page: Int, x: Float, y: Float, miss: () -> Unit) = miss()
+        /** The selected annotation moved or resized to [rect] (page space). */
+        fun onAnnotMoved(annot: Annot, rect: FloatArray) {}
+        /** Highlight, Underline or Strike through chosen on the selection (Edit.HIGHLIGHT...). */
+        fun onMark(kind: Int) {}
     }
 
     var listener: Listener? = null
@@ -93,6 +105,8 @@ class PageView(context: Context) : View(context) {
     private var rowTops = FloatArray(0) // the top and bottom of each page's row, in points
     private var rowBottoms = FloatArray(0)
     private var rowWidth = 1f
+    private var rowFirst = IntArray(0) // the first and last page of each page's row
+    private var rowLast = IntArray(0)
 
     /** Pages per row: 1, a column; 2, a spread (landscape with room for two readable pages). */
     var perRow = 1
@@ -239,23 +253,37 @@ class PageView(context: Context) : View(context) {
         lefts = FloatArray(sizes.size)
         rowTops = FloatArray(sizes.size)
         rowBottoms = FloatArray(sizes.size)
+        rowFirst = IntArray(sizes.size)
+        rowLast = IntArray(sizes.size)
+        // As the file asks (its hints): a spread's cover alone in the second cell, then 2-3, 4-5...;
+        // right to left, the cells reversed.
+        val hints = pages?.hints ?: 0
+        val cover = perRow == 2 && hints and Document.HINT_COVER_ALONE != 0
+        val r2l = hints and Document.HINT_RIGHT_TO_LEFT != 0
         var y = 0f
-        for (start in sizes.indices step perRow) {
-            val end = min(start + perRow, sizes.size)
+        var start = 0
+        while (start < sizes.size) {
+            val first = cover && start == 0
+            val end = if (first) 1 else min(start + perRow, sizes.size)
             var rowH = 0f
             for (i in start until end) rowH = max(rowH, sizes[i].height)
             for (i in start until end) {
                 val w = sizes[i].width
+                val slot = i - start + if (first) 1 else 0
+                val col = if (r2l && perRow == 2) 1 - slot else slot
                 lefts[i] = when {
                     perRow == 1 -> -w / 2
-                    i == start -> -gapPts / 2 - w
+                    col == 0 -> -gapPts / 2 - w
                     else -> gapPts / 2
                 }
                 tops[i] = y + (rowH - sizes[i].height) / 2
                 rowTops[i] = y
                 rowBottoms[i] = y + rowH
+                rowFirst[i] = start
+                rowLast[i] = end - 1
             }
             y += rowH + gapPts
+            start = end
         }
         total = y - gapPts
         targetQ = levelQ()
@@ -314,7 +342,7 @@ class PageView(context: Context) : View(context) {
         return i
     }
 
-    private fun firstInRow(i: Int) = i - i % perRow
+    private fun firstInRow(i: Int) = rowFirst[i]
 
     // The pages on screen this frame (visFirst > visLast: none), kept in fields: a range a frame allocates.
     private var visFirst = 0
@@ -529,6 +557,7 @@ class PageView(context: Context) : View(context) {
         val p = pages ?: return
         if (sizes.isEmpty()) return
         want.clear()
+        staleShown.clear()
         var complete = true
         updateVisible()
         // The surround everywhere but the pages, which are opaque: every pixel is drawn once. A
@@ -556,8 +585,10 @@ class PageView(context: Context) : View(context) {
             canvas.drawRect(pageRect(i), edge)
             drawOverlays(canvas, i, left, top)
         }
+        drawMarks(canvas)
         // Over the pages and their highlights, under the handles: dimmed, not recoloured.
         if (dim > 0f) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
+        drawAnnotFrame(canvas)
         drawHandles(canvas)
         if (complete && !pinching) {
             fallbackQ = targetQ
@@ -682,6 +713,11 @@ class PageView(context: Context) : View(context) {
                     want?.add(probe.copy())
                 } else {
                     into.add(bmp, col, row)
+                    // Drawn before an edit touched it: shown until its new pixels replace it.
+                    if (p.isStale(probe)) {
+                        want?.add(probe.copy())
+                        staleShown.set(page)
+                    }
                 }
             }
         }
@@ -915,7 +951,7 @@ class PageView(context: Context) : View(context) {
         // In a spread, the page of the row nearest across (Layout::page_at_point).
         var i = first
         var best = Float.MAX_VALUE
-        for (j in first until min(first + perRow, sizes.size)) {
+        for (j in first..rowLast[first]) {
             val l = pageLeft(j)
             val off = max(0f, max(l - x, x - (l + sizes[j].width * scale)))
             if (off < best) {
@@ -1001,6 +1037,7 @@ class PageView(context: Context) : View(context) {
                 menu.add(Menu.NONE, android.R.id.shareText, 1, shareLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 menu.add(Menu.NONE, SEARCH, 2, searchLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 menu.add(Menu.NONE, android.R.id.selectAll, 3, android.R.string.selectAll).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                if (markable) for (k in 0 until 3) menu.add(Menu.NONE, MARK + k, 4 + k, markLabels[k]).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 return true
             }
 
@@ -1016,6 +1053,11 @@ class PageView(context: Context) : View(context) {
                     android.R.id.shareText -> {
                         p.selectedText(clipLimit) { text -> listener?.onShareText(text) }
                         clearSelection()
+                    }
+                    MARK, MARK + 1, MARK + 2 -> {
+                        // The app marks it, then lets the selection go (marking reads it).
+                        listener?.onMark(item.itemId - MARK + 1)
+                        mode?.hide(Long.MAX_VALUE)
                     }
                     SEARCH -> {
                         p.selectedText(200) { text -> listener?.onSearchText(text.replace(Regex("\\s+"), " ").trim().take(100)) }
@@ -1101,6 +1143,328 @@ class PageView(context: Context) : View(context) {
 
     private fun grow(b: Rect, by: Float) = Rect(b).apply { inset(-by.toInt(), -by.toInt()) }
 
+    // ---- Markup ----
+    //
+    // With a tool on, one finger marks the page (a pen stroke, a rectangle, an arrow, a text box's
+    // area, a note's spot); two still pan and zoom. What's drawn live is drawn again, on top of the
+    // tiles, until the change has swapped in its document and the page's new tiles have landed:
+    // nothing blinks out between the stroke and its rendering.
+
+    /** The tool a single finger marks with ([TOOL_NONE]: it reads, as without). */
+    var tool = TOOL_NONE
+        set(v) {
+            if (field == v) return
+            field = v
+            cancelMark()
+        }
+
+    /** The tool's colour (ARGB, its alpha the mark's opacity) and line width in points. */
+    var toolColor = Color.BLACK
+    var toolWidth = 2f
+
+    /** The annotation selected (a frame; handles when it can be resized), or null. */
+    var selectedAnnot: Annot? = null
+        set(v) {
+            if (field === v) return
+            field = v
+            movedTo = null
+            invalidate()
+        }
+
+    /** Whether the selection menu offers Highlight, Underline and Strike through (an edit session is on), and their names. */
+    var markable = false
+    var markLabels = arrayOf("Highlight", "Underline", "Strike through")
+
+    private var marking = false
+    private var markPage = 0
+    private var markTool = TOOL_NONE
+    private var ink = FloatArray(3 * 256) // x, y, pressure: page space
+    private var inkN = 0
+    private val shape = FloatArray(4) // x0, y0, x1, y1: page space
+    private var downX = 0f
+    private var downY = 0f
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    /**
+     * A mark committed and drawn on until its rendering lands: the change's own swap done ([Pages.generation]
+     * at [generation]: each committed mark swaps once, in order) and no tile drawn of its page from before.
+     */
+    private class Pending(val page: Int, val tool: Int, val points: FloatArray, val n: Int, val color: Int, val width: Float, val generation: Long)
+    private val waiting = ArrayList<Pending>()
+
+    // Pages a tile drawn before the last change was shown on this frame (its new one not landed yet).
+    private val staleShown = java.util.BitSet()
+
+    /** The generation a mark committed now waits for: one past the last swap asked for. */
+    private fun nextGeneration(): Long {
+        val now = pages?.generation ?: 0
+        return max(now, waiting.lastOrNull()?.generation ?: 0) + 1
+    }
+
+    /** Drops what's drawn for marks not yet rendered (a change that didn't go through, a dialog cancelled). */
+    fun dropPending() {
+        waiting.clear()
+        invalidate()
+    }
+
+    private fun cancelMark() {
+        marking = false
+        inkN = 0
+        invalidate()
+    }
+
+    private fun toPageX(x: Float) = (x - pageLeft(markPage)) / scale
+    private fun toPageY(y: Float) = (y - pageTop(markPage)) / scale
+
+    private fun addInk(x: Float, y: Float, pressure: Float) {
+        if (ink.size < (inkN + 1) * 3) ink = ink.copyOf(ink.size * 2)
+        ink[inkN * 3] = toPageX(x)
+        ink[inkN * 3 + 1] = toPageY(y)
+        ink[inkN * 3 + 2] = pressure
+        inkN++
+    }
+
+    /** A stylus's pressure (0..1); a finger or a mouse draws at full width. */
+    private fun pressure(e: MotionEvent, i: Int) = if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) i.let { if (it < 0) e.pressure else e.getHistoricalPressure(it) }.coerceIn(0.1f, 1f) else 1f
+
+    /** The tool's gesture: true while one finger marks. */
+    private fun markGesture(e: MotionEvent): Boolean {
+        if (tool == TOOL_NONE) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val hit = pageAt(e.x, e.y) ?: return false
+                marking = true
+                markPage = hit.first
+                markTool = tool
+                downX = e.x
+                downY = e.y
+                inkN = 0
+                if (markTool == TOOL_INK) addInk(e.x, e.y, pressure(e, -1))
+                shape[0] = hit.second
+                shape[1] = hit.third
+                shape[2] = hit.second
+                shape[3] = hit.third
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // A second finger: it's a pinch or a pan, not a mark.
+                if (marking) cancelMark()
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!marking) return false
+                if (markTool == TOOL_INK) {
+                    for (h in 0 until e.historySize) addInk(e.getHistoricalX(h), e.getHistoricalY(h), pressure(e, h))
+                    addInk(e.x, e.y, pressure(e, -1))
+                } else {
+                    shape[2] = toPageX(e.x)
+                    shape[3] = toPageY(e.y)
+                }
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!marking) return false
+                marking = false
+                val tap = hypot(e.x - downX, e.y - downY) < 8 * density
+                when (markTool) {
+                    TOOL_INK -> if (inkN > 0) {
+                        val pts = ink.copyOf(inkN * 3)
+                        waiting += Pending(markPage, TOOL_INK, pts, inkN, toolColor, toolWidth, nextGeneration())
+                        listener?.onInk(markPage, pts)
+                    }
+                    TOOL_NOTE -> listener?.onShape(markPage, TOOL_NOTE, shape[0], shape[1], shape[0], shape[1])
+                    else -> {
+                        if (tap && markTool == TOOL_TEXT) {
+                            // A tap: a box of a usual size from there.
+                            shape[2] = shape[0] + 180
+                            shape[3] = shape[1] + 36
+                        }
+                        if (!tap || markTool == TOOL_TEXT) {
+                            waiting += Pending(markPage, markTool, shape.copyOf(), 2, toolColor, toolWidth, nextGeneration())
+                            listener?.onShape(markPage, markTool, shape[0], shape[1], shape[2], shape[3])
+                        } else {
+                            // A tap with a rectangle or an arrow: the annotation there, to change it.
+                            listener?.onPageTap(markPage, shape[0], shape[1]) {}
+                        }
+                    }
+                }
+                inkN = 0
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                val was = marking
+                cancelMark()
+                return was
+            }
+        }
+        return marking
+    }
+
+    /** Draws the live mark and the committed ones still waiting for their rendering. */
+    private fun drawMarks(canvas: Canvas) {
+        val p = pages
+        if (p != null && waiting.isNotEmpty()) {
+            var i = waiting.size - 1
+            while (i >= 0) {
+                val m = waiting[i]
+                if (p.generation >= m.generation && !staleShown.get(m.page)) waiting.removeAt(i) else drawMark(canvas, m.page, m.tool, m.points, m.n, m.color, m.width)
+                i--
+            }
+        }
+        if (marking) {
+            if (markTool == TOOL_INK) drawMark(canvas, markPage, TOOL_INK, ink, inkN, toolColor, toolWidth)
+            else if (markTool != TOOL_NOTE) drawMark(canvas, markPage, markTool, shape, 2, toolColor, toolWidth)
+        }
+    }
+
+    private fun drawMark(canvas: Canvas, page: Int, kind: Int, pts: FloatArray, n: Int, color: Int, width: Float) {
+        if (page !in sizes.indices) return
+        val left = pageLeft(page)
+        val top = pageTop(page)
+        markPaint.color = color
+        markPaint.strokeWidth = max(1f, width * scale)
+        when (kind) {
+            TOOL_INK -> {
+                if (n == 1) {
+                    markPaint.style = Paint.Style.FILL
+                    canvas.drawCircle(left + pts[0] * scale, top + pts[1] * scale, markPaint.strokeWidth / 2, markPaint)
+                    markPaint.style = Paint.Style.STROKE
+                }
+                for (j in 1 until n) {
+                    markPaint.strokeWidth = max(1f, width * scale * (pts[j * 3 - 1] + pts[j * 3 + 2]) / 2)
+                    canvas.drawLine(left + pts[j * 3 - 3] * scale, top + pts[j * 3 - 2] * scale, left + pts[j * 3] * scale, top + pts[j * 3 + 1] * scale, markPaint)
+                }
+            }
+            TOOL_ARROW -> {
+                val x0 = left + pts[0] * scale
+                val y0 = top + pts[1] * scale
+                val x1 = left + pts[2] * scale
+                val y1 = top + pts[3] * scale
+                canvas.drawLine(x0, y0, x1, y1, markPaint)
+                val len = hypot(x1 - x0, y1 - y0)
+                if (len > 1f) {
+                    val head = max(markPaint.strokeWidth * 4, 10 * scale)
+                    val ux = (x1 - x0) / len
+                    val uy = (y1 - y0) / len
+                    canvas.drawLine(x1, y1, x1 - head * (ux * 0.87f - uy * 0.5f), y1 - head * (uy * 0.87f + ux * 0.5f), markPaint)
+                    canvas.drawLine(x1, y1, x1 - head * (ux * 0.87f + uy * 0.5f), y1 - head * (uy * 0.87f - ux * 0.5f), markPaint)
+                }
+            }
+            else -> canvas.drawRect(left + min(pts[0], pts[2]) * scale, top + min(pts[1], pts[3]) * scale, left + max(pts[0], pts[2]) * scale, top + max(pts[1], pts[3]) * scale, markPaint)
+        }
+    }
+
+    // A selected annotation: dragged inside to move it, by a corner to resize it.
+    private var annotDrag = 0 // 1: moving; 2-5: the corner held (top left, top right, bottom left, bottom right)
+    private var movedTo: FloatArray? = null // where it was dropped, drawn there until its new state comes back
+    private val dragRect = FloatArray(4)
+    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** The frame's colour (the accent), set with the others. */
+    var frameColor = Color.BLUE
+        set(v) {
+            field = v
+            framePaint.color = v
+        }
+
+    private fun annotGesture(e: MotionEvent): Boolean {
+        val a = selectedAnnot ?: return false
+        if (a.page !in sizes.indices) return false
+        val left = pageLeft(a.page)
+        val top = pageTop(a.page)
+        val r = movedTo ?: a.rect
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val slop = 24 * density
+                val x0 = left + r[0] * scale
+                val y0 = top + r[1] * scale
+                val x1 = left + r[2] * scale
+                val y1 = top + r[3] * scale
+                annotDrag = when {
+                    a.resizable && hypot(e.x - x0, e.y - y0) < slop -> 2
+                    a.resizable && hypot(e.x - x1, e.y - y0) < slop -> 3
+                    a.resizable && hypot(e.x - x0, e.y - y1) < slop -> 4
+                    a.resizable && hypot(e.x - x1, e.y - y1) < slop -> 5
+                    a.movable && e.x in x0 - slop / 3..x1 + slop / 3 && e.y in y0 - slop / 3..y1 + slop / 3 -> 1
+                    else -> 0
+                }
+                if (annotDrag == 0) return false
+                downX = e.x
+                downY = e.y
+                r.copyInto(dragRect)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (annotDrag == 0) return false
+                val dx = (e.x - downX) / scale
+                val dy = (e.y - downY) / scale
+                when (annotDrag) {
+                    1 -> {
+                        dragRect[0] = r[0] + dx
+                        dragRect[1] = r[1] + dy
+                        dragRect[2] = r[2] + dx
+                        dragRect[3] = r[3] + dy
+                    }
+                    2 -> { dragRect[0] = r[0] + dx; dragRect[1] = r[1] + dy }
+                    3 -> { dragRect[2] = r[2] + dx; dragRect[1] = r[1] + dy }
+                    4 -> { dragRect[0] = r[0] + dx; dragRect[3] = r[3] + dy }
+                    5 -> { dragRect[2] = r[2] + dx; dragRect[3] = r[3] + dy }
+                }
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (annotDrag == 0) return false
+                annotDrag = 0
+                val moved = hypot(e.x - downX, e.y - downY) > 4 * density && e.actionMasked == MotionEvent.ACTION_UP
+                if (moved) {
+                    val to = floatArrayOf(min(dragRect[0], dragRect[2]), min(dragRect[1], dragRect[3]), max(dragRect[0], dragRect[2]), max(dragRect[1], dragRect[3]))
+                    movedTo = to
+                    listener?.onAnnotMoved(a, to)
+                }
+                invalidate()
+                return true
+            }
+        }
+        return annotDrag != 0
+    }
+
+    private fun drawKnob(canvas: Canvas, x: Float, y: Float, r: Float) {
+        canvas.drawCircle(x, y, r, knobPaint)
+        canvas.drawCircle(x, y, r, framePaint)
+    }
+
+    private fun drawAnnotFrame(canvas: Canvas) {
+        val a = selectedAnnot ?: return
+        if (a.page !in sizes.indices) return
+        val r = if (annotDrag != 0) dragRect else movedTo ?: a.rect
+        val left = pageLeft(a.page)
+        val top = pageTop(a.page)
+        val pad = 3 * density
+        val x0 = left + min(r[0], r[2]) * scale - pad
+        val y0 = top + min(r[1], r[3]) * scale - pad
+        val x1 = left + max(r[0], r[2]) * scale + pad
+        val y1 = top + max(r[1], r[3]) * scale + pad
+        framePaint.strokeWidth = 1.5f * density
+        canvas.drawRect(x0, y0, x1, y1, framePaint)
+        if (a.resizable) {
+            val k = 5 * density
+            knobPaint.color = Color.WHITE
+            drawKnob(canvas, x0, y0, k)
+            drawKnob(canvas, x1, y0, k)
+            drawKnob(canvas, x0, y1, k)
+            drawKnob(canvas, x1, y1, k)
+        }
+    }
+
     // ---- Input ----
 
     private var lastFx = 0f
@@ -1164,6 +1528,9 @@ class PageView(context: Context) : View(context) {
                     if (uri != null) listener?.onUri(uri) else if (link.page >= 0) goTo(link.page, max(0f, link.y - 24 / fit))
                     return true
                 }
+                // An annotation there selects it; else the tap shows or hides the chrome.
+                listener?.onPageTap(page, px, py) { performClick() } ?: performClick()
+                return true
             }
             performClick()
             return true
@@ -1191,6 +1558,7 @@ class PageView(context: Context) : View(context) {
     // performClick runs from the gesture detector's single tap (onSingleTapConfirmed), which lint can't follow.
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (annotGesture(e) || markGesture(e)) return true
         if (dragHandle(e)) {
             // A drag after a long press began as the detector's; it hears the gesture end.
             if (e.actionMasked == MotionEvent.ACTION_UP) gestures.onTouchEvent(MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL })
@@ -1211,14 +1579,23 @@ class PageView(context: Context) : View(context) {
         }
     }
 
-    private companion object {
-        const val SEARCH = 1
+    companion object {
+        private const val SEARCH = 1
+        private const val MARK = 10 // the selection menu's Highlight, Underline and Strike through
+
+        /** Markup tools. */
+        const val TOOL_NONE = 0
+        const val TOOL_INK = 1
+        const val TOOL_NOTE = 2
+        const val TOOL_SQUARE = 3
+        const val TOOL_ARROW = 4
+        const val TOOL_TEXT = 5
 
         /** How long the view stays still before it counts as settled on a page. */
-        const val SETTLE_MS = 300L
+        private const val SETTLE_MS = 300L
 
         /** The smallest fit, in dp per point, at which a spread replaces the column. */
-        const val READABLE = 0.75f
+        private const val READABLE = 0.75f
     }
 
     /** Bytes of the tiles on screen now, for trimming to them under memory pressure. */

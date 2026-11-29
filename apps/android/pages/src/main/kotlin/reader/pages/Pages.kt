@@ -19,6 +19,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import reader.engine.Cancel
+import reader.engine.Dirty
 import reader.engine.Document
 import reader.engine.Link
 import reader.engine.PageSize
@@ -74,8 +75,65 @@ class TileKey(bits: Long = 0) {
  * Memory: tiles are bounded by [tileBytes] (most recently drawn kept), previews by a quarter of it;
  * [trim] drops what isn't on screen when the system asks.
  */
-class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
+class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
+    /** The document drawn: the opened one, then the document as edited after each change ([swap]). */
+    @Volatile
+    var doc: Document = doc
+        private set
+
+    // Tiles drawn before a change that touched them: still drawn (nothing goes blank), and drawn
+    // again from the document as edited, each replaced in place when it lands.
+    private val stale: MutableSet<TileKey> = ConcurrentHashMap.newKeySet()
+
+    /** Bumped by each [swap]: what the view showed before it (a stroke just drawn) waits for the next. */
+    @Volatile
+    var generation = 0L
+        private set
+
+    fun isStale(key: TileKey) = stale.isNotEmpty() && stale.contains(key)
+
+    /**
+     * Draws from [edited] (the document as a change left it) from now on, on the main thread:
+     * the tiles and previews [dirty] touches are drawn again, the old ones shown until then; the
+     * document before is closed once its renders end.
+     */
+    fun swap(edited: Document, dirty: List<Dirty>) {
+        val old = doc
+        lock.withLock {
+            doc = edited
+            generation++
+            for (k in tiles.snapshot().keys) if (touches(k, dirty)) stale += k
+            for (k in previews.snapshot().keys) if (dirty.any { it.page == k.page }) stale += k
+            for (k in inFlight) if (k != null && touches(k, dirty)) stale += k
+            changed.signalAll()
+        }
+        // The text selection is the old document's: it goes first (the view lets its own go), then
+        // the document, once its renders end (its lock waits for them).
+        data.execute {
+            selection?.close()
+            selection = null
+            old.close()
+        }
+        landed()
+    }
+
+    /** Whether a change's [dirty] areas reach tile [k] (two points' slack for antialiasing). */
+    private fun touches(k: TileKey, dirty: List<Dirty>): Boolean {
+        for (d in dirty) {
+            if (d.page != k.page) continue
+            if (d.whole || k.preview) return true
+            val s = k.scaleQ / 1000f
+            val x0 = k.col * TILE / s
+            val y0 = k.row * TILE / s
+            if (d.rect[2] + 2 >= x0 && d.rect[0] - 2 <= x0 + TILE / s && d.rect[3] + 2 >= y0 && d.rect[1] - 2 <= y0 + TILE / s) return true
+        }
+        return false
+    }
+
     private val main = Handler(Looper.getMainLooper())
+
+    /** How the file asks to be laid out (Document.HINT_*: spreads, the cover alone, right to left), read once. */
+    val hints = doc.pageHints()
     private val tiles = object : LruCache<TileKey, Bitmap>(tileBytes) {
         override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
@@ -187,6 +245,9 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
 
     private var selection: TextSelection? = null // the data thread's
 
+    /** Runs [f] with the text selection on the data thread, which owns it, and waits for it (an edit marks its text). */
+    fun <T> withSelection(f: (TextSelection?) -> T): T = data.submit<T> { f(selection) }.get()
+
     /** Runs [op] on the document's selection off the main thread, then gives [done], on the main thread, where it runs and its highlight on pages [first] to [last]. */
     fun select(first: Int, last: Int, op: (TextSelection) -> Unit, done: (Selected) -> Unit) {
         data.execute {
@@ -268,7 +329,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     }
 
     private fun first(keys: List<TileKey>): TileKey? {
-        for (k in keys) if (!inFlight.contains(k) && !has(k)) return k
+        for (k in keys) if (!inFlight.contains(k) && (!has(k) || isStale(k))) return k
         return null
     }
 
@@ -306,7 +367,9 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 return
             }
             try {
-                val size = doc.pageSizes[key.page]
+                // The document this render reads: a change may swap in another meanwhile.
+                val d = doc
+                val size = d.pageSizes[key.page]
                 val scale = if (key.preview) previewWidth / size.width else key.scaleQ / 1000f
                 val pw = ceil(size.width * scale).toInt()
                 val ph = ceil(size.height * scale).toInt()
@@ -319,7 +382,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 spare = null
                 Trace.beginSection("render tile")
                 val result = try {
-                    doc.renderInto(key.page, scale, x, y, w, h, bmp, cancel)
+                    d.renderInto(key.page, scale, x, y, w, h, bmp, cancel)
                 } finally {
                     Trace.endSection()
                 }
@@ -332,6 +395,8 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 // cold start 300 -> 470 ms, frames 16 -> 20 ms; to be tried on a device.)
                 bmp.prepareToDraw()
                 if (key.preview) previews.put(key, bmp) else tiles.put(key, bmp)
+                // Drawn from the document as it is now: no longer stale (one from before a swap stays so).
+                if (d === doc) stale.remove(key)
                 landed()
                 if (key.preview) previewLanded()
             } finally {

@@ -1341,9 +1341,9 @@ mobile-go-to-page = Go to page
 mobile-go = Go
 # Both apps, a dialog's button that closes it doing nothing.
 mobile-cancel = Cancel
-# iOS, a sheet's button that closes it.
+# Both apps, a sheet's button that closes it; on Android also a note's or text box's dialog's button that keeps its words, and the selected annotation's bar's close button.
 mobile-done = Done
-# iOS, the button that dismisses an alert.
+# Both apps, the button that dismisses an alert.
 mobile-ok = OK
 # Both apps, the Go to page field's hint.
 mobile-page-number = Page number, 1 to { $count }
@@ -1458,6 +1458,64 @@ mobile-open-from-files = Open from Files…
 mobile-no-access = This app may no longer read it there. Open it again from Files.
 # iOS, why a document can't be opened: it's damaged or isn't a PDF.
 mobile-damaged = It’s damaged, or it isn’t a PDF.
+# Android, the reader's top bar button: shows or hides the markup bar (highlight, ink, notes, shapes).
+mobile-markup = Markup
+# Android, the text selection's menu and the markup bar: highlights the selected text.
+mobile-highlight = Highlight
+# Android, the text selection's menu: underlines the selected text.
+mobile-underline = Underline
+# Android, the text selection's menu: strikes the selected text through.
+mobile-strike-through = Strike-through
+# Android, a markup bar tool: freehand drawing with a pen or a finger.
+mobile-ink = Ink
+# Android, a markup bar tool: a note on the page; also the note's dialog title.
+mobile-note = Note
+# Android, a markup bar tool: draws a rectangle.
+mobile-rectangle = Rectangle
+# Android, a markup bar tool: draws an arrow.
+mobile-arrow = Arrow
+# Android, a markup bar tool: text typed onto the page in a box; also its dialog's title.
+mobile-text-box = Text box
+# Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts).
+mobile-text-unsupported = This font can’t show some of these letters. Use Latin letters, or add a note instead.
+# Android, the markup bar's and a selected annotation's colour button (screen reader), and its menu's name.
+mobile-colour = Colour
+# Android, an annotation colour (screen reader, the colour menu).
+mobile-colour-yellow = Yellow
+# Android, an annotation colour.
+mobile-colour-green = Green
+# Android, an annotation colour.
+mobile-colour-blue = Blue
+# Android, an annotation colour.
+mobile-colour-purple = Purple
+# Android, an annotation colour.
+mobile-colour-red = Red
+# Android, an annotation colour.
+mobile-colour-black = Black
+# Android, the markup bar: undoes the last change.
+mobile-undo = Undo
+# Android, the markup bar: does the undone change again.
+mobile-redo = Redo
+# Android, a selected note's or text box's button: changes its words.
+mobile-edit-text = Edit text
+# Android, a selected annotation's button: removes it.
+mobile-delete = Delete
+# Android, the reader's More menu: saves the changes into the file.
+mobile-save = Save
+# Android, the reader's More menu: saves the document with its changes as a new file (the system asks where).
+mobile-save-copy = Save a copy…
+# Android, the dot after a document's name while it has unsaved changes (screen reader; one word).
+mobile-edited = Edited
+# Android, a dialog after a save failed; $name is the document's name.
+mobile-save-failed = Couldn’t save “{ $name }”
+# Android, that dialog's text.
+mobile-save-failed-about = The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.
+# Android, the banner over the pages when the app closed before the last changes to this document were saved.
+mobile-recovery-banner = Changes from last time weren’t saved
+# Android, the recovery banner's button: brings those changes back, unsaved.
+mobile-restore = Restore
+# Android, the recovery banner's button: throws those changes away.
+mobile-discard = Discard
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 
