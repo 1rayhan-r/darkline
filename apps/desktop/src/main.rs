@@ -90,6 +90,9 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .accepts_drag(|s: &App, paths: &[std::path::PathBuf]| paths.iter().any(|p| edit::image_pages::is_pdf(p)) || (s.tabs.is_empty() && paths.iter().any(|p| edit::image_pages::is_image(p))))
         .accepts_files(|p| edit::image_pages::is_pdf(p) || edit::image_pages::is_image(p))
         .on_key_up(keys::on_key_up)
+        .on_any_press(|s: &mut App, _, _, _| s.keyed = false)
+        // Nothing fades, scales or slides in (DESIGN.md); leaving keeps its motion.
+        .instant_entrances()
         .on_button(nav::on_button)
         .child(chrome::tab_bar(s, k, insets, strip_w))
         .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
@@ -118,6 +121,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         })
         .build(k, &mut layer);
     }
+    let layer: Vec<El> = layer.into_iter().map(|e| chrome::overlay(e, s.keyed)).collect();
     launch::mark("app.view.built");
     // The window lays out in the interface's language's direction (the pages keep the PDF's).
     rune_kit::root(root, layer).dir(i18n::direction())

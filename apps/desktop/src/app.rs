@@ -92,6 +92,9 @@ pub struct App {
     pub drop_hover: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
     pub popup: Option<rune::PopupMenuRequest>,
+    /// The last command came from a shortcut (cleared by any press): what it opened closes at
+    /// once (`chrome::overlay`).
+    pub keyed: bool,
     /// Space is held: Some, and true once a drag used it to pan (its release then doesn't page).
     pub space: Option<bool>,
     /// A hand pan (Space or the middle button) in progress: where the pointer was last.
@@ -232,6 +235,7 @@ pub fn init() -> App {
         custom: Default::default(),
         drop_hover: false,
         popup: None,
+        keyed: false,
         space: None,
         panning: None,
         split: None,

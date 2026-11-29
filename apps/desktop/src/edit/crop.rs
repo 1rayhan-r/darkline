@@ -156,7 +156,11 @@ fn pages(s: &App) -> Result<Vec<usize>, String> {
 
 /// Return: the box goes to the chosen pages (clipped to each), and the mode closes.
 pub fn apply(s: &mut App) {
-    let Some(r) = s.edit.cr.rect else { return };
+    // No box yet: say so where the row's note is, rather than grey the button.
+    let Some(r) = s.edit.cr.rect else {
+        s.edit.cr.error = Some(t::crop_needs_box().into());
+        return;
+    };
     let list = match pages(s) {
         Ok(p) => p,
         Err(e) => {
@@ -284,7 +288,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .gap(4.0)
         .center_y()
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).control_size(ControlSize::Large).help("Esc").on_press(close).build(k).key("crop-cancel").preserve_focus_on_press(true))
-        .child(Button::new(t::crop_button()).control_size(ControlSize::Large).help(t::crop_button_help()).disabled(cr.rect.is_none()).on_press(apply).build(k).key("crop-apply").preserve_focus_on_press(true));
+        .child(Button::new(t::crop_button()).control_size(ControlSize::Large).help(t::crop_button_help()).on_press(apply).build(k).key("crop-apply").preserve_focus_on_press(true));
     Some(
         col()
             .key("crop-row")
@@ -575,8 +579,8 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .center_y()
         .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap().grow(1.0).min_w(0.0).key("size-note"))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
-        .child(Button::new(t::page_size_change()).disabled(paper(s).is_err() || pages(s).is_err()).on_press(resize).build(k).key("size-ok"));
-    Dialog::new("page-size", t::page_size_title()).close_label(t::close())
+        .child(Button::new(t::page_size_change()).on_press(resize).build(k).key("size-ok"));
+    Dialog::new("page-size", t::page_size_title()).close_button(false)
         .description(t::page_size_about())
         .width(500.0)
         .fit()

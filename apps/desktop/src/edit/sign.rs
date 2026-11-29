@@ -144,6 +144,18 @@ fn library(s: &mut App) -> &mut Vec<Saved> {
 /// Keep the dialog's signature: its description and (for an image) its pixels, in a folder
 /// only this user can read.
 fn save(s: &mut App) {
+    // Nothing to save yet: say what's missing, under the pad, rather than grey the button.
+    if let Some(c) = s.edit.sg.create.as_ref()
+        && !ready(c, &s.edit.sg.text)
+    {
+        let why = match c.mode {
+            1 => t::sign_need_name(),
+            2 => t::sign_need_image(),
+            _ => t::sign_need_drawing(),
+        };
+        set_error(s, why.into());
+        return;
+    }
     let Some(sig) = s.edit.sg.create.as_ref().and_then(|c| current(c, &s.edit.sg.text)) else { return };
     let Some(dir) = dir(s) else {
         set_error(s, t::sign_no_folder().into());
@@ -586,7 +598,7 @@ fn create_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let mut tools = row().w_full().center_y().justify_between();
     tools = if c.mode == 2 { tools.child(text(t::sign_image_note()).font(k.ty.small).color(k.c.text_muted)) } else { tools.child(inks(c, k)) };
     tools = match c.mode {
-        0 => tools.child(Button::new(t::clear()).variant(ButtonVariant::Ghost).disabled(c.strokes.is_empty()).on_press(|s: &mut App| {
+        0 if !c.strokes.is_empty() => tools.child(Button::new(t::clear()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| {
             if let Some(c) = s.edit.sg.create.as_mut() {
                 c.strokes.clear();
             }
@@ -605,8 +617,8 @@ fn create_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .center_y()
         .child(text(t::sign_kept_here()).font(k.ty.small).color(k.c.text_muted).wrap().grow(1.0).min_w(0.0))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.sg.create = None).build(k).key("sign-cancel"))
-        .child(Button::new(t::sign_save()).disabled(!ready(c, &s.edit.sg.text)).on_press(save).build(k).key("sign-save"));
-    Dialog::new("signature", t::sign_new_title()).close_label(t::close())
+        .child(Button::new(t::sign_save()).on_press(save).build(k).key("sign-save"));
+    Dialog::new("signature", t::sign_new_title()).close_button(false)
         .description(t::sign_new_about())
         .width(PAD[0] + 32.0)
         .fit()

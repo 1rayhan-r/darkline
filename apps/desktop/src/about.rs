@@ -6,7 +6,7 @@
 use crate::app::App;
 use crate::brand;
 use reader_i18n::t;
-use rune::{Beat, Color, Cursor, Easing, El, Icon, ScrollSpec, Sequence, TextStyle, Transition, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Icon, ScrollSpec, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use rune_theme_opencode::icons as ic;
 use std::sync::{Mutex, OnceLock};
@@ -90,24 +90,14 @@ fn pixels() -> &'static [[u8; 2]] {
     })
 }
 
-/// A pixel arriving: from nothing, a little past its size, then settling.
-const POP: &[Beat] = &[
-    Beat::new(0.0).opacity(0.0).scale(0.3),
-    Beat::new(0.16).opacity(1.0).scale(1.18).easing(Easing::EASE_OUT),
-    Beat::new(0.28).opacity(1.0).scale(1.0).easing(Easing::EASE_IN_OUT),
-];
-
-/// The app icon at `size` points, drawn from its pixels, which pop in left to right a little out
-/// of step. Under Reduce Motion the sequences land at once: the icon, still.
+/// The app icon at `size` points, drawn from its pixels.
 fn derringer(size: f32) -> El {
     // The tile spans 3..29 of the icon's 32: the drawing's own margin is the card's.
     let u = size / 26.0;
     let mut tile = el().key("icon").size(size, size).radius(size * 0.2237).continuous_corners().fill(hex(TILE)).role("img").label(t::about_icon(brand::NAME));
     for &[x, y] in pixels() {
         let (px, py) = ((x as f32 - 3.0) * u, (y as f32 - 3.0) * u);
-        // A pixel's own small offset, so the wave doesn't read as a wipe.
-        let jitter = ((x as u32 * 7 + y as u32 * 13) % 5) as f64 * 0.014;
-        tile = tile.child(el().key(format!("px-{x}-{y}")).absolute(px, py).size(u + 0.25, u + 0.25).fill(hex(RED)).sequence(Sequence::new(POP).delay(0.12 + (x as f64 - 9.0) * 0.024 + jitter)));
+        tile = tile.child(el().key(format!("px-{x}-{y}")).absolute(px, py).size(u + 0.25, u + 0.25).fill(hex(RED)));
     }
     tile
 }
@@ -274,7 +264,8 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if !s.about.open {
         return;
     }
-    let body = if s.about.credits { credits(k) } else { front(s, k) };
+    // The front and the credits swap at once, as wholes: no crossfade (DESIGN.md).
+    let body = if s.about.credits { credits(k).key("about-credits-face") } else { front(s, k).key("about-front-face") }.transition(rune::Transition::none());
     let close_button = IconButton::new(k.glyph.close).variant(IconButtonVariant::Ghost).control_size(ControlSize::Regular).label(t::close()).on_press(close).build(k).key("about-close").preserve_focus_on_press(true);
     let card = el()
         .key(format!("about-{}", s.about.shown))
@@ -287,8 +278,6 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .border(1.0, k.c.border_muted)
         .child(body)
         .child(el().absolute(SIZE.0 - 36.0, 10.0).child(close_button))
-        .transition(Transition::scale(0.96).combined(Transition::opacity()))
-        .enter_in_instant()
         .modal(true, close);
     layer.push(el().key("about-scrim").absolute(0.0, 0.0).w_full().h_full().fill(k.c.scrim).a11y_hidden());
     layer.push(col().key("about-layer").absolute(0.0, 0.0).w_full().h_full().center().child(k.elevate(card, &k.elevation.overlay)));

@@ -229,7 +229,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .child(Button::new(t::cli_install_system(SYSTEM)).variant(ButtonVariant::Outline).on_press(pick(PathBuf::from(SYSTEM))).build(k).key("cli-system"))
             .child(Button::new(t::cli_install_local(shown.display())).shortcut("↩").on_press(pick(local.clone())).build(k).key("cli-local"));
         Dialog::new("cli-tool", t::cli_install_title())
-            .close_label(t::close())
+            .close_button(false)
             .description(t::cli_install_where(CLI))
             .width(520.0)
             .fit()

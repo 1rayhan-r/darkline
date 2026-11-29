@@ -89,6 +89,7 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // A command's chord (`shortcuts.rs`: the user's, else the platform's default), then a tab by
     // its place.
     if let Some(cmd) = crate::shortcuts::command_for(e) {
+        s.keyed = true;
         cmd.run(s, tx);
         return true;
     }
