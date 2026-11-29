@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 6
+#define READER_ABI_VERSION 7
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -238,6 +238,36 @@
  * Colour (JPEG), as photographed.
  */
 #define READER_SCAN_COLOUR 2
+
+/**
+ * A page is found: no tip (a ReaderSeen's `tip`).
+ */
+#define READER_TIP_FOUND 0
+
+/**
+ * Too dark: more light, or the torch.
+ */
+#define READER_TIP_DARK 1
+
+/**
+ * Something's there but blurred: hold still.
+ */
+#define READER_TIP_BLURRY 2
+
+/**
+ * The page is hardly lighter than what's around it: a darker background, or more light.
+ */
+#define READER_TIP_LOW_CONTRAST 3
+
+/**
+ * Paper runs past the frame's edge: move back, or fit the whole page in.
+ */
+#define READER_TIP_PARTLY_OUT 4
+
+/**
+ * Nothing like a page in view.
+ */
+#define READER_TIP_NO_PAGE 5
 
 /**
  * What a call did.
@@ -734,6 +764,11 @@ typedef struct ReaderSeen {
    * How long the look took, microseconds.
    */
   uint32_t micros;
+  /**
+   * What would help when there's no page (READER_TIP_*): held a moment before it changes,
+   * so it can be shown as it is. READER_TIP_FOUND while there's a page.
+   */
+  uint32_t tip;
 } ReaderSeen;
 
 /**

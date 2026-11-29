@@ -1176,7 +1176,7 @@ extern "system" fn detector_look(env: *mut JNIEnv, _: jclass, d: jlong, luma: jo
             return -1;
         }
         (**env).SetFloatArrayRegion.unwrap()(env, q, 0, 8, seen.quad.as_ptr());
-        (seen.found | seen.steady << 1 | seen.small << 2 | seen.dark << 3) as jint
+        (seen.found | seen.steady << 1 | seen.small << 2 | seen.dark << 3 | seen.tip << 8) as jint
     })
 }
 

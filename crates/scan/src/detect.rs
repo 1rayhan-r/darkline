@@ -5,6 +5,7 @@
 //! largest, and paper inside (Otsu's threshold of the frame's light says what's paper). Then
 //! smoothed across frames, held a moment when lost, and called steady once it has stayed put and
 //! sharp for a few frames (auto-capture). A few milliseconds a 640 × 480 frame on a phone.
+//! When there's no page, a tip says what would help ([`Tip`]), held a moment before it changes.
 //!
 //! The sides are edges, not where the light region ends: a desk lit as brightly as the page
 //! (a window behind it) runs into the page's light region, but not across its edges.
@@ -17,6 +18,8 @@ const WORK: usize = 320;
 const HOLD: u32 = 15;
 /// Frames it must stay put to be steady (about a quarter of a second).
 const STEADY: u32 = 8;
+/// Frames a new tip must last before it's shown (about a quarter of a second): tips don't flicker.
+const SETTLE: u32 = 8;
 
 /// What a frame showed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -28,6 +31,34 @@ pub struct Seen {
     pub small: bool,
     /// Too dark to see a page.
     pub dark: bool,
+    /// What would help find the page; [`Tip::Found`] while there is one.
+    pub tip: Tip,
+}
+
+/// Why there's no page, as a tip: worked out from what the frame showed, and held until a new
+/// one has lasted [`SETTLE`] frames (a page found shows at once).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tip {
+    /// A page is found: nothing to say.
+    Found,
+    /// Too dark: more light, or the torch.
+    Dark,
+    /// Something's there but blurred: hold still.
+    Blurry,
+    /// The page is hardly lighter than what's around it: a darker background, or more light.
+    LowContrast,
+    /// Paper runs past the frame's edge: move back, or fit the page in.
+    PartlyOut,
+    /// Nothing like a page.
+    #[default]
+    NoPage,
+}
+
+/// Why [`Detector::find`] found nothing: a few sides' lines but no quad, or hardly any lines.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Miss {
+    Weak,
+    Nothing,
 }
 
 /// One camera's detector: its smoothing and holding across frames, and its buffers.
@@ -43,6 +74,10 @@ pub struct Detector {
     last: Option<[f32; 8]>,
     lost: u32,
     still: u32,
+    /// The tip shown, and the one that would replace it and for how many frames it has lasted.
+    tip: Tip,
+    next: Tip,
+    lasted: u32,
 }
 
 impl Detector {
@@ -53,6 +88,7 @@ impl Detector {
     /// Forget what it saw.
     pub fn reset(&mut self) {
         (self.last, self.lost, self.still) = (None, 0, 0);
+        (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0);
     }
 
     /// Look at a frame: `luma`'s `w` × `h` bytes, rows `stride` apart, turned `rotation` degrees
@@ -77,7 +113,9 @@ impl Detector {
         box3(&self.small, &mut self.blur, sw, sh);
         let mean = self.blur.iter().map(|&v| v as u64).sum::<u64>() / self.blur.len() as u64;
         let dark = mean < 40;
-        let raw = if dark { None } else { self.find(sw, sh) };
+        let (paper, split) = otsu(&self.blur);
+        let found = if dark { Err(Miss::Nothing) } else { self.find(sw, sh, paper) };
+        let raw = found.ok();
         // Sharpness where the page is: blur from a moving hand or a focus hunt.
         let sharp = raw.is_some_and(|q| sharpness(&self.small, sw, sh, &q) >= 40.0);
         let raw = raw.map(|q| upright(q, sw as f32, sh as f32, rotation));
@@ -94,19 +132,72 @@ impl Detector {
             (None, Some(l)) if self.lost < HOLD => {
                 self.lost += 1;
                 self.still = 0;
-                return Some(Seen { quad: Some(l), steady: false, small: false, dark });
+                let tip = self.settle(Tip::Found);
+                return Some(Seen { quad: Some(l), steady: false, small: false, dark, tip });
             }
             (None, _) => None,
         };
         self.lost = 0;
         self.last = quad;
         let small = quad.is_some_and(|q| area(&q) < 0.35);
-        Some(Seen { quad, steady: quad.is_some() && self.still >= STEADY && !small, small, dark })
+        let tip = match found {
+            Ok(_) => Tip::Found,
+            Err(_) if dark => Tip::Dark,
+            Err(miss) => self.why(miss, sw, sh, paper, split),
+        };
+        let tip = self.settle(tip);
+        Some(Seen { quad, steady: quad.is_some() && self.still >= STEADY && !small, small, dark, tip })
     }
 
-    /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one.
-    fn find(&mut self, w: usize, h: usize) -> Option<[f32; 8]> {
-        let paper = otsu(&self.blur);
+    /// The tip to show for this frame's: a page found at once, any other once it has lasted.
+    fn settle(&mut self, now: Tip) -> Tip {
+        if now == Tip::Found || now == self.tip {
+            (self.tip, self.lasted) = (now, 0);
+        } else if now == self.next {
+            self.lasted += 1;
+            if self.lasted >= SETTLE {
+                (self.tip, self.lasted) = (now, 0);
+            }
+        } else {
+            (self.next, self.lasted) = (now, 1);
+        }
+        self.tip
+    }
+
+    /// Why a frame that isn't dark has no page: blurred (detail low in the middle though the frame
+    /// has light and dark: a smeared page is even grey, the desk around it still dark), hardly any
+    /// contrast (Otsu's two levels close, or light all round the border; an even frame, a wall,
+    /// whose levels are hardly apart at all, is no page), paper past an edge (a good part of one
+    /// side of the border light), else the lines that were there were too weak, or there were none.
+    fn why(&self, miss: Miss, w: usize, h: usize, paper: u8, split: f32) -> Tip {
+        if split >= 40.0 && detail(&self.small, w, h) < 60.0 {
+            return Tip::Blurry;
+        }
+        if split < 10.0 {
+            return Tip::NoPage;
+        }
+        let light = |x: usize, y: usize| (self.blur[y * w + x] > paper) as u32;
+        let share = |n: u32, of: usize| n as f32 / of as f32;
+        let top = share((0..w).map(|x| light(x, 0)).sum(), w);
+        let bottom = share((0..w).map(|x| light(x, h - 1)).sum(), w);
+        let left = share((0..h).map(|y| light(0, y)).sum(), h);
+        let right = share((0..h).map(|y| light(w - 1, y)).sum(), h);
+        let all = (top + bottom) * w as f32 / (2 * (w + h)) as f32 + (left + right) * h as f32 / (2 * (w + h)) as f32;
+        if split < 40.0 || all > 0.8 {
+            return Tip::LowContrast;
+        }
+        if [top, bottom, left, right].iter().any(|&s| s > 0.25) {
+            return Tip::PartlyOut;
+        }
+        match miss {
+            Miss::Weak => Tip::LowContrast,
+            Miss::Nothing => Tip::NoPage,
+        }
+    }
+
+    /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one; `paper` the light
+    /// that's paper.
+    fn find(&mut self, w: usize, h: usize, paper: u8) -> Result<[f32; 8], Miss> {
         // Gradients (Sobel), and the edges' lines voted for near each edge's own direction.
         self.gx.clear();
         self.gx.resize(w * h, 0);
@@ -149,9 +240,9 @@ impl Detector {
         }
         // The strongest lines (each the most voted of its neighbourhood), as sides: those near
         // level split into above and below the middle, those near upright into left and right.
-        let best = *self.votes.iter().max()?;
+        let best = self.votes.iter().copied().max().unwrap_or(0);
         if best == 0 {
-            return None;
+            return Err(Miss::Nothing);
         }
         let mut peaks: Vec<(u32, usize, usize)> = Vec::new();
         for k in 0..ANGLES {
@@ -188,8 +279,10 @@ impl Detector {
                 sides[group].push(line);
             }
         }
-        if sides.iter().any(Vec::is_empty) {
-            return None;
+        match sides.iter().filter(|s| s.is_empty()).count() {
+            0 => {}
+            1 => return Err(Miss::Weak),
+            _ => return Err(Miss::Nothing),
         }
         // Every combination of a top, right, bottom and left: the quad most edged, largest and
         // paper inside.
@@ -227,14 +320,14 @@ impl Detector {
         }
         // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
         // long side's end would be pixels off), then met again.
-        let [t, r, b, l] = found?.1;
+        let [t, r, b, l] = found.ok_or(Miss::Weak)?.1;
         let corners = |[t, r, b, l]: [Line; 4]| Some([t.meet(&l)?, t.meet(&r)?, b.meet(&r)?, b.meet(&l)?]);
-        let rough = corners([t, r, b, l])?;
+        let rough = corners([t, r, b, l]).ok_or(Miss::Weak)?;
         // Twice: first wide (a vote's line a bin off misses a long side's far end by several
         // pixels), then close to the line that gave.
         let fitted = [(t, rough[0], rough[1]), (r, rough[1], rough[2]), (b, rough[2], rough[3]), (l, rough[3], rough[0])].map(|(line, a, z)| self.fit(self.fit(line, a, z, 8.0), a, z, 2.5));
         let q = corners(fitted).filter(|q| (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).unwrap_or(rough);
-        Some([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
+        Ok([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
     }
 
     /// `line` fitted (total least squares) to the edge points within `near` pixels of it between
@@ -362,15 +455,15 @@ fn box3(src: &[u8], out: &mut Vec<u8>, w: usize, h: usize) {
     }
 }
 
-/// Otsu's threshold of `v`.
-fn otsu(v: &[u8]) -> u8 {
+/// Otsu's threshold of `v`, and how far apart the means of the levels it splits are.
+fn otsu(v: &[u8]) -> (u8, f32) {
     let mut hist = [0u64; 256];
     for &p in v {
         hist[p as usize] += 1;
     }
     let total = v.len() as f64;
     let sum: f64 = hist.iter().enumerate().map(|(i, &n)| i as f64 * n as f64).sum();
-    let (mut wb, mut sb, mut best, mut t) = (0f64, 0f64, 0f64, 0u8);
+    let (mut wb, mut sb, mut best, mut t, mut apart) = (0f64, 0f64, 0f64, 0u8, 0f64);
     for (i, &n) in hist.iter().enumerate() {
         wb += n as f64;
         if wb == 0.0 || wb == total {
@@ -380,10 +473,10 @@ fn otsu(v: &[u8]) -> u8 {
         let (mb, mf) = (sb / wb, (sum - sb) / (total - wb));
         let between = wb * (total - wb) * (mb - mf) * (mb - mf);
         if between > best {
-            (best, t) = (between, i as u8);
+            (best, t, apart) = (between, i as u8, mf - mb);
         }
     }
-    t
+    (t, apart as f32)
 }
 
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -429,6 +522,12 @@ fn upright(q: [f32; 8], w: f32, h: f32, rotation: u32) -> [f32; 8] {
     std::array::from_fn(|i| o[i / 2][i % 2].clamp(0.0, 1.0))
 }
 
+/// The detail in the middle of the frame (its central 60%): low when the frame is blurred (sharp
+/// text is several hundred, a smear tens).
+fn detail(v: &[u8], w: usize, h: usize) -> f32 {
+    laplacian(v, w, (w / 5).max(1), w * 4 / 5, (h / 5).max(1), h * 4 / 5)
+}
+
 /// The variance of a Laplacian over the quad's inner box: low when the frame is blurred.
 fn sharpness(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> f32 {
     let xs = [q[0], q[2], q[4], q[6]];
@@ -438,6 +537,11 @@ fn sharpness(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> f32 {
     let (mx, my) = ((x1 - x0) * 0.15, (y1 - y0) * 0.15);
     let (ax, bx) = (((x0 + mx) as usize).max(1), ((x1 - mx) as usize).min(w - 1));
     let (ay, by) = (((y0 + my) as usize).max(1), ((y1 - my) as usize).min(h - 1));
+    laplacian(v, w, ax, bx, ay, by)
+}
+
+/// The variance of a Laplacian over `ax..bx` × `ay..by` (every other pixel; in from the frame's edge).
+fn laplacian(v: &[u8], w: usize, ax: usize, bx: usize, ay: usize, by: usize) -> f32 {
     let (mut s, mut s2, mut n) = (0f64, 0f64, 0f64);
     for y in (ay..by).step_by(2) {
         for x in (ax..bx).step_by(2) {
