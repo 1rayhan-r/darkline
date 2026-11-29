@@ -255,8 +255,6 @@ fn decode_image(dict: &str, data: &[u8], width: u32, height: u32, components: Op
 // the band's black pixels, while only its output was held to the limit: one row of 2 billion
 // columns was 1 GB of output and 8 GB of sums. Its decode is held to three times the limit, all
 // it allocates at once.
-#[test]
-#[ignore = "fails on main: 128 MiB at once (debug and release)"]
 fn a_reduced_fax_images_sums_are_within_the_limit() {
     let dict = "/Filter /CCITTFaxDecode /DecodeParms <</K -1 /Columns 33554432 /Rows 1>>";
     let most = peak(|| drop(decode_image(dict, &[0; 16], 1 << 25, 1, None)));
@@ -579,6 +577,7 @@ fn decode_limits_hold_and_still_draw() {
         ("a_mask_too_wide_for_the_row_buffers_is_drawn", a_mask_too_wide_for_the_row_buffers_is_drawn),
         ("a_jpx_past_the_limit_is_drawn_less_sharp", a_jpx_past_the_limit_is_drawn_less_sharp),
         ("a_fax_image_past_the_limit_is_drawn_less_sharp", a_fax_image_past_the_limit_is_drawn_less_sharp),
+        ("a_reduced_fax_images_sums_are_within_the_limit", a_reduced_fax_images_sums_are_within_the_limit),
         ("a_jpeg_past_the_limit_is_drawn_less_sharp", a_jpeg_past_the_limit_is_drawn_less_sharp),
     ];
     for (name, case) in cases {
