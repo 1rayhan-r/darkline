@@ -367,8 +367,6 @@ fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
 // A page past the drawing budget in images is drawn whole: 130 images, each declaring 30000 x 30000
 // (900 M pixels, 3.5 M of the budget's 8 M units at 256 a unit; its data an 8 x 8 JPEG), drawn
 // 10 pt apart. The last must show.
-#[test]
-#[ignore = "fails on main: the last image isn't drawn (2 of 130 are; the third stops the page)"]
 fn images_past_the_drawing_budget_are_drawn() {
     let content: String = (0..130).map(|i| format!("q 10 0 0 10 {} {} cm /Im Do Q ", i % 13 * 10, i / 13 * 10)).collect();
     let dict = "/Type /XObject /Subtype /Image /Width 30000 /Height 30000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode";
@@ -414,12 +412,13 @@ fn hostile_files_fail_cleanly() {
     }
 }
 
-/// H-3 (security review): a whole-page render is capped (2^28 pixels, sides to 65532); a page past it draws at the largest scale that fits.
+/// H-3 (security review): a whole-page render is capped (2^28 pixels, sides to 65532); a page past it draws at the largest scale that fits, and one past the drawing budget in images draws them less sharp.
 #[test]
 fn renders_are_capped() {
     let cases: &[(&str, fn())] = &[
         ("full_page_renders_are_capped", full_page_renders_are_capped),
         ("a_page_too_large_for_one_render_draws_at_the_scale_that_fits", a_page_too_large_for_one_render_draws_at_the_scale_that_fits),
+        ("images_past_the_drawing_budget_are_drawn", images_past_the_drawing_budget_are_drawn),
     ];
     for (name, case) in cases {
         eprintln!("case: {name}");
