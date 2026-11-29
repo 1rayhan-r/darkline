@@ -51,4 +51,23 @@
     <string name="error_io">फ़ाइल पढ़ी नहीं जा सकी।</string>
     <string name="error_invalid">यह ऐसा PDF नहीं है जिसे यह ऐप पढ़ सके।</string>
     <string name="error_other">इसे पढ़ते समय कुछ गलत हो गया (%1$s)।</string>
+    <string name="password_title">“%1$s” सुरक्षित है</string>
+    <string name="password_body">इसे खोलने के लिए इसका पासवर्ड डालें।</string>
+    <string name="password">पासवर्ड</string>
+    <string name="password_empty">पासवर्ड डालें</string>
+    <string name="password_wrong">इस पासवर्ड से यह नहीं खुला। फिर से कोशिश करें।</string>
+    <string name="open">खोलें</string>
+    <string name="language">भाषा</string>
+    <string name="dim_pages">पेज मंद करें</string>
+    <string name="matches">मिलान</string>
+    <string name="show_matches">सभी मिलान दिखाएँ</string>
+    <string name="from">%1$s से</string>
+    <string name="open_location">स्थान खोलें</string>
+    <string name="print">प्रिंट करें</string>
+    <string name="next_page">अगला पेज</string>
+    <string name="previous_page">पिछला पेज</string>
+    <string name="fit_page">पूरा पेज</string>
+    <string name="fit_width">चौड़ाई में फ़िट</string>
+    <string name="choose_again">फ़ाइल फिर से चुनें</string>
+    <string name="try_again">फिर से कोशिश करें</string>
 </resources>

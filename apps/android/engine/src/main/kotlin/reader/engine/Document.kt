@@ -1,5 +1,6 @@
 package reader.engine
 
+import android.graphics.Bitmap
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -15,16 +16,48 @@ import reader.ffi.Native
  * [close] waits for calls in flight, so a render never meets a freed handle. Nothing here may run
  * on the main thread.
  */
-class Document private constructor(private var handle: Long, val pageSizes: List<PageSize>) : Closeable {
+class Document private constructor(private var handle: Long, sizes: List<PageSize>, exact: Boolean) : Closeable {
     private val lock = ReentrantReadWriteLock()
+
+    /**
+     * Every page's size. A long document opens with quick ones (pages the core hasn't walked to are
+     * given the first page's size; the page reading starts on is exact) until [exactSizes]' are
+     * swapped in on the main thread.
+     */
+    @Volatile var pageSizes: List<PageSize> = sizes
+
+    /** Whether [pageSizes] are all exact. */
+    @Volatile var sizesExact = exact
+        private set
+
+    /** Every page's exact size (it walks the page tree: off the main thread), or null when the quick ones were right. */
+    fun exactSizes(): List<PageSize>? = use(null) { h ->
+        if (sizesExact) return@use null
+        val n = pageCount
+        val buf = FloatArray(2 * n)
+        if ((Native.pageSizes(h, PAGE_SIZES_EXACT, null, buf) and 0xFFFF) != OK) return@use null
+        sizesExact = true
+        List(n) { PageSize(buf[2 * it], buf[2 * it + 1]) }.takeIf { it != pageSizes }
+    }
 
     val pageCount: Int get() = pageSizes.size
 
     private inline fun <T> use(fallback: T, f: (Long) -> T): T = lock.read { if (handle == 0L) fallback else f(handle) }
 
-    /** Draws the [w]×[h] pixels at ([x], [y]) of [page] at [scale] pixels a point into [dst] (premultiplied RGBA, rows packed). */
-    fun renderTile(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, dst: ByteBuffer, cancel: Cancel): Boolean =
-        use(false) { (Native.render(it, page, scale, x, y, w, h, dst, w * 4, cancel.handle, 0) and 0xFFFF) == OK }
+    /**
+     * Draws the [w]×[h] pixels at ([x], [y]) of [page] at [scale] pixels a point straight into
+     * [bitmap]'s pixels (ARGB_8888, at least [w]×[h]; opaque, white past the page's edge), with no
+     * copy: [RENDERED], [SOLID] when every pixel is the first one's, or [FAILED] (cancelled, or the
+     * core couldn't).
+     */
+    fun renderInto(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, bitmap: Bitmap, cancel: Cancel): Int = use(FAILED) {
+        val s = Native.renderBitmap(it, page, scale, x, y, w, h, bitmap, cancel.handle, RENDER_RGBX)
+        when {
+            (s and 0xFFFF) != OK -> FAILED
+            (s and RENDERED_SOLID_BIT) != 0 -> SOLID
+            else -> RENDERED
+        }
+    }
 
     fun outline(): List<OutlineItem> = use(emptyList()) { h ->
         val o = Native.outlineOpen(h)
@@ -111,6 +144,17 @@ class Document private constructor(private var handle: Long, val pageSizes: List
         }
     }
 
+    /** [page]'s whole text, lines joined by newlines (for reading aloud; it doesn't index like the characters). */
+    fun pageString(page: Int): String = use("") { h ->
+        val t = Native.textOpen(h, page)
+        if (t == 0L) return@use ""
+        try {
+            String(bytes(Native.textUtf8(t)), Charsets.UTF_8)
+        } finally {
+            Native.textFree(t)
+        }
+    }
+
     /** Characters [start] to [end] of [page]'s text, as the core joins them (spaces and line breaks where they read). */
     fun textRange(page: Int, start: Int, end: Int): String = use("") { h ->
         val t = Native.textOpen(h, page)
@@ -124,21 +168,31 @@ class Document private constructor(private var handle: Long, val pageSizes: List
 
     /** Matches of [query] on pages [first] to [first] + [count], case- and accent-insensitive. */
     fun search(query: String, first: Int, count: Int, cancel: Cancel): List<SearchHit> = use(emptyList()) { h ->
-        val s = Native.search(h, query, SEARCH_IGNORE_DIACRITICS, first, count, 0, cancel.handle)
-        if (s == 0L) return@use emptyList()
+        readHits(Native.search(h, query, SEARCH_IGNORE_DIACRITICS, first, count, 0, cancel.handle))
+    }
+
+    /** [hit]'s text with up to [around] characters of its page's text each side (one text read). */
+    fun snippet(hit: SearchHit, around: Int): Snippet? = use(null) { h ->
+        val t = Native.textOpen(h, hit.page)
+        if (t == 0L) return@use null
         try {
-            val hits = Native.searchHits(s).order(ByteOrder.nativeOrder())
-            val rects = Native.searchRects(s).order(ByteOrder.nativeOrder())
-            List(hits.capacity() / HIT) { i ->
-                val b = i * HIT
-                val firstRect = hits.getInt(b + 12)
-                val n = hits.getInt(b + 16)
-                SearchHit(hits.getInt(b), FloatArray(n * 4) { rects.getFloat((firstRect + it / 4) * 16 + (it % 4) * 4) })
-            }
+            val n = Native.textChars(t).capacity() / CHAR
+            val s = hit.start.coerceIn(0, n)
+            val e = hit.end.coerceIn(s, n)
+            // One range read whole: the core puts the space or line break between lines only inside
+            // a range, so the match is found in it rather than read on its own.
+            val before = Native.textRange(t, max(0, s - around), s)
+            val match = Native.textRange(t, s, e)
+            val whole = Native.textRange(t, max(0, s - around), min(n, e + around))
+            val at = whole.indexOf(match, max(0, before.length - 2)).takeIf { it >= 0 } ?: before.length.coerceAtMost(whole.length)
+            Snippet(whole.substring(0, at), match, whole.substring(min(whole.length, at + match.length)))
         } finally {
-            Native.searchFree(s)
+            Native.textFree(t)
         }
     }
+
+    /** A new, empty selection of the text (the core's), or null if the core couldn't make one. */
+    fun selection(): TextSelection? = use(null) { h -> Native.selectionNew(h).takeIf { it != 0L }?.let { TextSelection(it) } }
 
     override fun close() = lock.write {
         if (handle != 0L) Native.close(handle)
@@ -147,6 +201,17 @@ class Document private constructor(private var handle: Long, val pageSizes: List
 
     companion object {
         private const val OK = 0
+        private const val RENDER_RGBX = 2 // READER_RENDER_RGBX
+        private const val RENDERED_SOLID_BIT = 0x20000 // READER_RENDERED_SOLID in a render's result
+
+        /** [renderInto]'s results. */
+        const val FAILED = -1
+        const val RENDERED = 0
+        const val SOLID = 1
+        private const val PAGE_SIZES_EXACT = 1 // READER_PAGE_SIZES_EXACT
+        private const val SIZES_EXACT = 0x10000 // reader_page_sizes' result when every size is exact
+        private const val STATUS_PASSWORD_NEEDED = 10 // READER_STATUS_PASSWORD_NEEDED
+        private const val STATUS_PASSWORD_WRONG = 11 // READER_STATUS_PASSWORD_WRONG
         private const val SEARCH_IGNORE_DIACRITICS = 4
 
         // Record sizes in bytes (crates/ffi/include/reader.h).
@@ -156,17 +221,22 @@ class Document private constructor(private var handle: Long, val pageSizes: List
         private const val OUTLINE_ITEM = 24 // title_offset, title_len, page, top, depth, open
         private const val LINK = 32 // rect, page, top, uri_offset, uri_len
 
-        /** Opens the file at [path]. */
+        /** Loads the core's library (its JNI_OnLoad registers the natives): off the main thread, early, so the first open doesn't wait for it. */
+        fun preload() {
+            Native.abiVersion()
+        }
+
         /** Bound the core's caches to about [bytes] (reader_set_memory_budget); before the first open. */
         fun setMemoryBudget(bytes: Long) = Native.setMemoryBudget(bytes)
 
         /** Let go of the core's caches (reader_trim): [all] when memory is critical or the app is out of sight. */
         fun trim(all: Boolean) = Native.trim(if (all) 2 else 1)
 
-        fun open(path: String, password: String? = null): Document = withPassword(password) { opened(Native.openPath(path, it)) }
+        /** Opens the file at [path]; [startPage]'s size is exact from the start (the others may be quick: [pageSizes]). */
+        fun open(path: String, password: String? = null, startPage: Int = 0): Document = withPassword(password) { opened(Native.openPath(path, it), startPage) }
 
         /** Opens the file behind [fd] (a ParcelFileDescriptor's, from any content provider); the core keeps its own copy of the descriptor. */
-        fun open(fd: Int, password: String? = null): Document = withPassword(password) { opened(Native.openFd(fd, it)) }
+        fun open(fd: Int, password: String? = null, startPage: Int = 0): Document = withPassword(password) { opened(Native.openFd(fd, it), startPage) }
 
         /** [password] as the UTF-8 bytes the core takes, wiped once [f] returns. */
         private inline fun <T> withPassword(password: String?, f: (ByteArray?) -> T): T {
@@ -178,17 +248,41 @@ class Document private constructor(private var handle: Long, val pageSizes: List
             }
         }
 
-        private fun opened(handle: Long): Document {
+        private fun opened(handle: Long, startPage: Int): Document {
             if (Native.abiVersion() != Native.ABI) throw EngineException("the native library is interface ${Native.abiVersion()}, this app reads ${Native.ABI}")
             val h = handle
-            if (h == 0L) throw EngineException(Native.lastError().ifEmpty { "the file can't be opened" })
-            val n = Native.pageCount(h)
-            val size = FloatArray(2)
-            val sizes = List(n) {
-                Native.pageSize(h, it, size)
-                PageSize(size[0], size[1])
+            if (h == 0L) when (Native.lastStatus()) {
+                STATUS_PASSWORD_NEEDED -> throw NeedsPassword(wrong = false)
+                STATUS_PASSWORD_WRONG -> throw NeedsPassword(wrong = true)
             }
-            return Document(h, sizes)
+            if (h == 0L) throw EngineException(Native.lastError().ifEmpty { "the file can't be opened" }, Native.lastStatus())
+            // Every page's size in one call, quick: a long document's page tree isn't walked before
+            // its first page shows.
+            val n = Native.pageCount(h)
+            val buf = FloatArray(2 * n)
+            val status = Native.pageSizes(h, 0, intArrayOf(startPage.coerceIn(0, max(0, n - 1))), buf)
+            if ((status and 0xFFFF) != OK) {
+                Native.close(h)
+                throw EngineException(Native.lastError().ifEmpty { "the pages' sizes can't be read" })
+            }
+            return Document(h, List(n) { PageSize(buf[2 * it], buf[2 * it + 1]) }, status and SIZES_EXACT != 0)
+        }
+
+        /** A search handle's hits (a search's, or a selection's highlight), read and freed; none for 0. */
+        internal fun readHits(s: Long): List<SearchHit> {
+            if (s == 0L) return emptyList()
+            try {
+                val hits = Native.searchHits(s).order(ByteOrder.nativeOrder())
+                val rects = Native.searchRects(s).order(ByteOrder.nativeOrder())
+                return List(hits.capacity() / HIT) { i ->
+                    val b = i * HIT
+                    val firstRect = hits.getInt(b + 12)
+                    val n = hits.getInt(b + 16)
+                    SearchHit(hits.getInt(b), FloatArray(n * 4) { rects.getFloat((firstRect + it / 4) * 16 + (it % 4) * 4) }, hits.getInt(b + 4), hits.getInt(b + 8))
+                }
+            } finally {
+                Native.searchFree(s)
+            }
         }
 
         // A relative read from a duplicate: the absolute bulk get(index, array) is API 35.

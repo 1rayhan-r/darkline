@@ -50,4 +50,23 @@
     <string name="error_io">File tidak dapat dibaca.</string>
     <string name="error_invalid">File ini bukan PDF yang dapat dibaca aplikasi ini.</string>
     <string name="error_other">Terjadi kesalahan saat membacanya (%1$s).</string>
+    <string name="password_title">“%1$s” dilindungi</string>
+    <string name="password_body">Masukkan kata sandinya untuk membukanya.</string>
+    <string name="password">Kata sandi</string>
+    <string name="password_empty">Masukkan kata sandi</string>
+    <string name="password_wrong">Kata sandi itu tidak dapat membukanya. Coba lagi.</string>
+    <string name="open">Buka</string>
+    <string name="language">Bahasa</string>
+    <string name="dim_pages">Redupkan halaman</string>
+    <string name="matches">Hasil</string>
+    <string name="show_matches">Tampilkan semua hasil</string>
+    <string name="from">Dari %1$s</string>
+    <string name="open_location">Buka lokasi</string>
+    <string name="print">Cetak</string>
+    <string name="next_page">Halaman berikutnya</string>
+    <string name="previous_page">Halaman sebelumnya</string>
+    <string name="fit_page">Pas halaman</string>
+    <string name="fit_width">Pas lebar</string>
+    <string name="choose_again">Pilih file lagi</string>
+    <string name="try_again">Coba lagi</string>
 </resources>

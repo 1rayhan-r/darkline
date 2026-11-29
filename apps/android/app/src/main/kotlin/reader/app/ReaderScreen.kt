@@ -2,6 +2,40 @@ package reader.app
 
 import android.net.Uri
 import android.view.Window
+import android.content.Intent
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import android.print.PrintManager
+import androidx.compose.foundation.layout.widthIn
+import reader.engine.Snippet
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
+import android.view.KeyEvent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.window.core.layout.WindowSizeClass
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,7 +76,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -94,24 +128,45 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import reader.app.ui.LocalTokens
+import reader.app.ui.Menu
+import reader.app.ui.rememberOpenSheet
 import reader.engine.OutlineItem
 import reader.pages.PageView
 import reader.pages.Pages
 import reader.pages.TileKey
 
 /** The top bar's row, under the status bar. */
-private val BAR = 56.dp
+/**
+ * The bars' height: 56 dp on a phone held upright, 48 dp where the pages need the room (a window
+ * at expanded width, or a short one: a phone on its side, a split screen).
+ */
+private val LocalBar = staticCompositionLocalOf { 56.dp }
 
 @Composable
-fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, onUri: (String) -> Unit, onOpen: (Uri) -> Unit, onShare: () -> Unit, window: Window) {
+private fun barHeight(): Dp {
+    val size = currentWindowAdaptiveInfo().windowSizeClass
+    val roomy = size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) || !size.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    return if (roomy) 48.dp else 56.dp
+}
+
+@Composable
+fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, onUri: (String) -> Unit, onOpen: (Uri) -> Unit, onShare: () -> Unit, window: Window, keys: Keys) {
     val state by model.state.collectAsStateWithLifecycle()
     val t = LocalTokens.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onOpen) }
-    Box(Modifier.fillMaxSize().background(t.surround)) {
-        when (val s = state) {
-            ReaderModel.State.Opening -> Opening()
-            is ReaderModel.State.Failed -> Failed(s.name, s.reason, onBack) { pick.launch(arrayOf("application/pdf")) }
-            is ReaderModel.State.Ready -> Reading(model, s.name, s.pages, onBack, onSharp, onUri, onShare, window)
+    CompositionLocalProvider(LocalBar provides barHeight()) {
+        // The pages draw their own surround (each pixel once); the other states sit on it.
+        Box(if (state is ReaderModel.State.Ready) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(t.surround)) {
+            when (val s = state) {
+                ReaderModel.State.Opening -> Opening()
+                is ReaderModel.State.Password -> PasswordPrompt(s, onCancel = onBack, onOpen = model::unlock)
+                is ReaderModel.State.Failed -> Failed(s, onBack, onOpenAnother = { pick.launch(arrayOf("application/pdf")) }, onChooseAgain = {
+                    model.forget()
+                    pick.launch(arrayOf("application/pdf"))
+                }, onRetry = model::retry)
+                // A new document (a share into the open reader) is a new reading: its own page view and state.
+                is ReaderModel.State.Ready -> key(s.pages) { Reading(model, s.name, s.pages, onBack, onSharp, onUri, onShare, window, keys) }
+            }
         }
     }
 }
@@ -132,39 +187,81 @@ private fun Opening() {
 }
 
 @Composable
-private fun Failed(name: String, reason: String, onBack: () -> Unit, onOpenAnother: () -> Unit) {
+private fun Failed(s: ReaderModel.State.Failed, onBack: () -> Unit, onOpenAnother: () -> Unit, onChooseAgain: () -> Unit, onRetry: () -> Unit) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxSize().background(t.bgBase).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
-        Row(Modifier.height(BAR).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center) {
-            Text(stringResource(R.string.cant_open, name), style = MaterialTheme.typography.titleLarge, color = t.text)
+            Text(stringResource(R.string.cant_open, s.name), style = MaterialTheme.typography.titleLarge, color = t.text)
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.cant_open_body, reason.trimEnd('.')), style = MaterialTheme.typography.bodyLarge, color = t.textMuted)
+            // What happened, in words, and the one thing to do about it first.
+            val body = when (s.failure) {
+                ReaderModel.Failure.Gone -> stringResource(R.string.cant_open_body, stringResource(R.string.gone).trimEnd('.'))
+                ReaderModel.Failure.Damaged -> stringResource(R.string.error_invalid)
+                ReaderModel.Failure.Unreadable -> stringResource(R.string.error_io)
+                ReaderModel.Failure.Other -> stringResource(R.string.error_other, s.detail.trimEnd('.'))
+            }
+            Text(body, style = MaterialTheme.typography.bodyLarge, color = t.textMuted)
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (s.failure) {
+                    ReaderModel.Failure.Gone -> Button(onClick = onChooseAgain, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.choose_again)) }
+                    ReaderModel.Failure.Unreadable -> {
+                        Button(onClick = onRetry, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.try_again)) }
+                        TextButton(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
+                    }
+                    else -> Button(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
+                }
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -> Unit, onSharp: () -> Unit, onUri: (String) -> Unit, onShare: () -> Unit, window: Window) {
+private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -> Unit, onSharp: () -> Unit, onUri: (String) -> Unit, onShare: () -> Unit, window: Window, keys: Keys) {
     val t = LocalTokens.current
     val density = LocalDensity.current
+    val context = LocalContext.current
+    // Resources that follow a configuration change (the app's language among them).
+    val resources = LocalResources.current
     val search by model.search.collectAsStateWithLifecycle()
+    val dim by model.dim.collectAsStateWithLifecycle()
+    val fitPage by model.fitPage.collectAsStateWithLifecycle()
+    val source by model.source.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
     var goTo by rememberSaveable { mutableStateOf(false) }
-    var page by remember { mutableIntStateOf(model.page) }
+    var matches by rememberSaveable { mutableStateOf(false) }
+    // The page the view last came to rest on: a polite live region says it to a screen reader.
+    var settledPage by remember { mutableIntStateOf(model.page) }
+    var pane by rememberSaveable { mutableStateOf(true) }
+    // A new search from a selection starts the bar again with its text.
+    var searchKey by remember { mutableIntStateOf(0) }
+    // Read only by what shows it (the pill, the contents' cells): a page change during a fling
+    // recomposes them, not the reader or its page view.
+    val pageState = remember { mutableIntStateOf(model.page) }
     var view by remember { mutableStateOf<PageView?>(null) }
     val count = pages.doc.pageCount
 
+    // Where the window is: a phone, a wide window (840 dp and up: the contents beside the pages), a
+    // book posture (a vertical fold: the contents on one screen, the pages on the other) or tabletop
+    // (half open flat: the pages above the fold, the contents below).
+    val info = currentWindowAdaptiveInfo()
+    val wide = info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val hinge = info.windowPosture.hingeList.firstOrNull { it.isSeparating }
+    val book = hinge != null && hinge.isVertical
+    val tabletop = info.windowPosture.isTabletop && hinge != null && !hinge.isVertical
+    val showPane = (wide || book) && pane && !tabletop
+
     // The bars' sizes whether they're showing or not: hiding the chrome must not move the pages.
-    val top = WindowInsets.statusBarsIgnoringVisibility.getTop(density) + with(density) { BAR.roundToPx() }
-    val bottom = WindowInsets.navigationBarsIgnoringVisibility.getBottom(density)
+    val statusTop = WindowInsets.statusBarsIgnoringVisibility.getTop(density)
+    val bar = LocalBar.current
+    val top = statusTop + with(density) { bar.roundToPx() }
+    val bottom = if (tabletop) 0 else WindowInsets.navigationBarsIgnoringVisibility.getBottom(density)
 
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
     DisposableEffect(chrome) {
@@ -178,81 +275,209 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         model.closeSearch()
     }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-            PageView(ctx).apply {
-                listener = object : PageView.Listener {
-                    override fun onPage(page: Int) {
-                        model.page = page
-                        setPage(page)
-                    }
+    // A keyboard: the activity hands every key here first.
+    // The model asks the page view where reading is when it saves it; not past the view's life.
+    DisposableEffect(Unit) { onDispose { model.where = null } }
 
-                    private fun setPage(p: Int) {
-                        page = p
-                    }
-
-                    override fun onTap() {
-                        chrome = !chrome
-                    }
-
-                    override fun onUri(uri: String) = onUri(uri)
-
-                    override fun onSharp() = onSharp()
+    DisposableEffect(keys) {
+        keys.handler = handler@{ e ->
+            if (e.action != KeyEvent.ACTION_DOWN) return@handler false
+            val ctrl = e.isCtrlPressed
+            when {
+                ctrl && e.keyCode == KeyEvent.KEYCODE_F -> searching = true
+                ctrl && e.keyCode == KeyEvent.KEYCODE_G -> model.step(if (e.isShiftPressed) -1 else 1)
+                ctrl && e.keyCode in ZOOM_IN -> view?.zoomBy(1.25f)
+                ctrl && e.keyCode in ZOOM_OUT -> view?.zoomBy(0.8f)
+                ctrl && e.keyCode == KeyEvent.KEYCODE_0 -> view?.zoomReset()
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && searching -> {
+                    searching = false
+                    model.closeSearch()
                 }
-                setPages(pages)
-                goTo(model.page)
-                view = this
+                // The search field types; everything else reads.
+                searching -> return@handler false
+                else -> return@handler view?.key(e.keyCode, e.isShiftPressed) ?: false
             }
-        },
-        update = { v ->
-            v.padTop = top
-            v.padBottom = bottom
-            v.setColors(t.surround.toArgb(), t.border.toArgb(), t.hit.toArgb(), t.currentHit.toArgb(), t.selection.toArgb())
-            v.setHits(search.hits, search.current)
-        },
-    )
+            true
+        }
+        onDispose { keys.handler = null }
+    }
+
+    val onGo: (Int, Float) -> Unit = { p, y -> view?.goTo(p, y) }
+
+    Row(Modifier.fillMaxSize()) {
+        if (showPane) {
+            Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(t.bgBase)) {
+                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
+                Contents(model, pages, pageState, Modifier.weight(1f), onGo)
+            }
+            VerticalDivider(color = t.border, thickness = 1.dp)
+            if (book) Spacer(Modifier.width(with(density) { hinge!!.bounds.width.toDp() }))
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Box(if (tabletop) Modifier.fillMaxWidth().height(with(density) { hinge!!.bounds.top.toDp() }) else Modifier.fillMaxWidth().weight(1f)) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        PageView(ctx).apply {
+                            listener = object : PageView.Listener {
+                                override fun onPage(page: Int) {
+                                    model.page = page
+                                    setPage(page)
+                                }
+
+                                private fun setPage(p: Int) {
+                                    pageState.intValue = p
+                                }
+
+                                override fun onTap() {
+                                    chrome = !chrome
+                                }
+
+                                override fun onUri(uri: String) = onUri(uri)
+
+                                override fun onSharp() = onSharp()
+
+                                override fun onSettled(page: Int) {
+                                    settledPage = page
+                                }
+
+                                override fun onShareText(text: String) {
+                                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                                    context.startActivity(Intent.createChooser(send, null))
+                                }
+
+                                override fun onSearchText(text: String) {
+                                    if (text.isEmpty()) return
+                                    model.search(text, pageState.intValue)
+                                    searchKey++
+                                    searching = true
+                                }
+                            }
+                            nextPageLabel = resources.getString(R.string.next_page)
+                            previousPageLabel = resources.getString(R.string.previous_page)
+                            shareLabel = resources.getString(R.string.share)
+                            searchLabel = resources.getString(R.string.search)
+                            pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
+                            setPages(pages)
+                            goTo(model.page, model.offset)
+                            view = this
+                            model.where = ::position
+                        }
+                    },
+                    update = { v ->
+                        v.padTop = top
+                        v.padBottom = bottom
+                        v.edgeTop = if (chrome || searching) top else 0
+                        v.setColors(t.surround.toArgb(), t.border.toArgb(), t.hit.toArgb(), t.currentHit.toArgb(), t.selection.toArgb())
+                        v.setHits(search.hits, search.current)
+                        v.dim = if (dim) DIM_AMOUNT else 0f
+                        v.fitPage = fitPage
+                    },
+                )
+                if (chrome || searching) {
+                    Column(Modifier.fillMaxWidth().background(t.bgBase)) {
+                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
+                        if (searching) {
+                            key(searchKey) {
+                                SearchBar(search, focusField = searchKey == 0, onClose = {
+                                    searching = false
+                                    model.closeSearch()
+                                }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step, onList = { matches = true })
+                            }
+                        } else {
+                            TopBar(name, onBack, onSearch = { searching = true }, onContents = {
+                                model.loadOutline()
+                                if (wide || book) pane = !pane else contents = true
+                            }) { close ->
+                                // Where the file is, and (when something can) a way to show it there.
+                                source?.let { src ->
+                                    Text(
+                                        stringResource(R.string.from, src.place),
+                                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 260.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = t.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    src.open?.let { open ->
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.open_location)) }, onClick = {
+                                            close()
+                                            runCatching { context.startActivity(open) }
+                                        })
+                                    }
+                                    HorizontalDivider(color = t.border, thickness = 1.dp)
+                                }
+                                DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
+                                    close()
+                                    goTo = true
+                                })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = {
+                                    close()
+                                    onShare()
+                                })
+                                // The original file goes to the printer; a password-protected one can't be previewed there.
+                                if (!model.encrypted) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = {
+                                        close()
+                                        context.getSystemService(PrintManager::class.java).print(name, PdfPrint(name, count, model::original), null)
+                                    })
+                                }
+                                // Names what it switches to.
+                                DropdownMenuItem(text = { Text(stringResource(if (fitPage) R.string.fit_width else R.string.fit_page)) }, onClick = {
+                                    close()
+                                    model.setFitPage(!fitPage)
+                                })
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.dim_pages)) },
+                                    trailingIcon = { Checkbox(checked = dim, onCheckedChange = null) },
+                                    onClick = {
+                                        close()
+                                        model.setDim(!dim)
+                                    },
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = t.border, thickness = 1.dp)
+                    }
+                }
+                if (chrome) PagePill(pageState, count, if (tabletop) Modifier.padding(bottom = 16.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)) { goTo = true }
+            }
+            if (tabletop) {
+                Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))
+                Box(Modifier.fillMaxWidth().weight(1f).background(t.bgBase)) {
+                    Contents(model, pages, pageState, Modifier.fillMaxSize(), onGo)
+                }
+            }
+        }
+    }
+
+    val settledLabel = stringResource(R.string.page_of_count, settledPage + 1, count)
+    Box(Modifier.size(0.dp).semantics {
+        liveRegion = LiveRegionMode.Polite
+        contentDescription = settledLabel
+    })
 
     LaunchedEffect(search.current, search.hits.size) {
         if (search.current >= 0) view?.showHit(search.current)
     }
-
-    if (chrome || searching) {
-        Column(Modifier.fillMaxWidth().background(t.bgBase)) {
-            Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
-            if (searching) {
-                SearchBar(search, onClose = {
-                    searching = false
-                    model.closeSearch()
-                }, onQuery = { model.search(it, page) }, onStep = model::step)
-            } else {
-                TopBar(name, onBack, onSearch = { searching = true }, onContents = {
-                    model.loadOutline()
-                    contents = true
-                }, onGoTo = { goTo = true }, onShare = onShare)
-            }
-            HorizontalDivider(color = t.border, thickness = 1.dp)
-        }
+    LaunchedEffect(showPane, tabletop) {
+        if (showPane || tabletop) model.loadOutline()
     }
 
-    if (chrome) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp), contentAlignment = Alignment.BottomCenter) {
-            Surface(onClick = { goTo = true }, shape = RoundedCornerShape(6.dp), color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
-                Text(
-                    stringResource(R.string.page_of, page + 1, count),
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = t.text,
-                )
-            }
-        }
-    }
-
-    if (contents) {
-        ModalBottomSheet(onDismissRequest = { contents = false }, containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
-            Contents(model, pages, page) { p, y ->
+    if (contents && !showPane) {
+        ModalBottomSheet(onDismissRequest = { contents = false }, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
+            Contents(model, pages, pageState, Modifier.height(520.dp)) { p, y ->
                 contents = false
                 view?.goTo(p, y)
+            }
+        }
+    }
+
+    if (matches && search.hits.isNotEmpty()) {
+        ModalBottomSheet(onDismissRequest = { matches = false }, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
+            Matches(model, search) { i ->
+                matches = false
+                model.jump(i)
             }
         }
     }
@@ -265,47 +490,77 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
 }
 
+/** The page being read, over the pages; a tap opens Go to page. TalkBack hears "Page 3 of 15". */
+@Composable
+private fun PagePill(pageState: IntState, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    val t = LocalTokens.current
+    val page = pageState.intValue
+    val spoken = stringResource(R.string.page_of_count, page + 1, count)
+    val action = stringResource(R.string.go_to_page)
+    Box(Modifier.fillMaxSize().then(modifier), contentAlignment = Alignment.BottomCenter) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription = spoken
+                onClick(label = action) { onClick(); true }
+            },
+            shape = RoundedCornerShape(6.dp),
+            color = t.bgBase,
+            border = BorderStroke(1.dp, t.border),
+        ) {
+            Text(
+                stringResource(R.string.page_of, page + 1, count),
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).clearAndSetSemantics {},
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = t.text,
+            )
+        }
+    }
+}
+
+/** How much black dims the pages when Dim pages is on. */
+private const val DIM_AMOUNT = 0.4f
+
+/** The contents pane's width beside the pages in a wide window. */
+private val PANE = 320.dp
+private val ZOOM_IN = setOf(KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD)
+private val ZOOM_OUT = setOf(KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT)
+
 @Composable
 private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(painterResource(icon), label, Modifier.size(22.dp), tint = LocalTokens.current.icon) }
 }
 
 @Composable
-private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, onGoTo: () -> Unit, onShare: () -> Unit) {
+private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().height(BAR).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
         Text(name, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
         BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
         Box {
             BarIcon(R.drawable.ic_more, stringResource(R.string.more)) { more = true }
-            DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = t.bgBase, border = BorderStroke(1.dp, t.border), shape = MaterialTheme.shapes.medium) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
-                    more = false
-                    onGoTo()
-                })
-                DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = {
-                    more = false
-                    onShare()
-                })
+            Menu(more, onDismissRequest = { more = false }) {
+                menu { more = false }
             }
         }
     }
 }
 
 @Composable
-private fun SearchBar(search: ReaderModel.Search, onClose: () -> Unit, onQuery: (String) -> Unit, onStep: (Int) -> Unit) {
+private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: () -> Unit, onQuery: (String) -> Unit, onStep: (Int) -> Unit, onList: () -> Unit) {
     val t = LocalTokens.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val text = rememberTextFieldState(search.query)
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Opened to type, the field takes the keyboard; opened from a selection's Search, the query is there already.
+    LaunchedEffect(Unit) { if (focusField) focus.requestFocus() }
     LaunchedEffect(text) {
         snapshotFlow { text.text.toString() }.drop(1).collect(onQuery)
     }
-    Row(Modifier.fillMaxWidth().height(BAR).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.close_search), onClose)
         val hint = stringResource(R.string.search_hint)
         BasicTextField(
@@ -332,7 +587,13 @@ private fun SearchBar(search: ReaderModel.Search, onClose: () -> Unit, onQuery: 
             search.done -> stringResource(R.string.no_matches)
             else -> stringResource(R.string.searching)
         }
-        status?.let { Text(it, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted) }
+        // With matches, the count opens the list of them with their context.
+        val listLabel = stringResource(R.string.show_matches)
+        status?.let {
+            val open = if (search.hits.isNotEmpty()) Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = listLabel, onClick = onList) else Modifier
+            // A live region: a screen reader hears the count change ("3 of 12", "No matches").
+            Text(it, open.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 6.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
+        }
         // No greyed-out arrows: they show once there's something to step through.
         if (search.hits.isNotEmpty()) {
             BarIcon(R.drawable.ic_chevron_up, stringResource(R.string.previous_match)) { onStep(-1) }
@@ -342,11 +603,11 @@ private fun SearchBar(search: ReaderModel.Search, onClose: () -> Unit, onQuery: 
 }
 
 @Composable
-private fun Contents(model: ReaderModel, pages: Pages, current: Int, onGo: (Int, Float) -> Unit) {
+private fun Contents(model: ReaderModel, pages: Pages, current: IntState, modifier: Modifier, onGo: (Int, Float) -> Unit) {
     val t = LocalTokens.current
     val outline by model.outline.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+    Column(Modifier.fillMaxWidth().then(modifier).windowInsetsPadding(WindowInsets.navigationBars)) {
         val items = outline
         if (!items.isNullOrEmpty()) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -366,17 +627,26 @@ private fun Contents(model: ReaderModel, pages: Pages, current: Int, onGo: (Int,
 }
 
 @Composable
-private fun Thumbnails(pages: Pages, current: Int, onGo: (Int) -> Unit) {
+private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
     val t = LocalTokens.current
-    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current - 3))
-    // Redraws when a preview lands.
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current.intValue - 3))
+    // Bumped when a preview lands (not a tile): read only by cells still waiting for theirs.
     var landed by remember { mutableIntStateOf(0) }
     DisposableEffect(pages) {
         val l: () -> Unit = { landed++ }
-        pages.addListener(l)
+        pages.addPreviewListener(l)
         onDispose {
-            pages.removeListener(l)
+            pages.removePreviewListener(l)
             pages.wantExtra(emptyList())
+        }
+    }
+    // The page being read stays in view (beside the pages, the pane follows the reading): moved to
+    // at once, only when it's out of sight, and checked again when the pane's size changes (a
+    // posture or a resize changes its columns).
+    LaunchedEffect(grid) {
+        snapshotFlow { current.intValue to grid.layoutInfo.viewportSize }.collect { (c, _) ->
+            val shown = grid.layoutInfo.visibleItemsInfo
+            if (shown.isNotEmpty() && (c < shown.first().index || c > shown.last().index)) grid.scrollToItem(c)
         }
     }
     LaunchedEffect(grid) {
@@ -388,7 +658,7 @@ private fun Thumbnails(pages: Pages, current: Int, onGo: (Int) -> Unit) {
     }
     LazyVerticalGrid(
         GridCells.Adaptive(104.dp),
-        Modifier.fillMaxWidth().height(520.dp),
+        Modifier.fillMaxSize(),
         state = grid,
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -396,16 +666,53 @@ private fun Thumbnails(pages: Pages, current: Int, onGo: (Int) -> Unit) {
     ) {
         items(pages.doc.pageCount) { i ->
             val size = pages.doc.pageSizes[i]
+            // Only the cells whose highlight changes recompose when the page does.
+            val here by remember(i) { derivedStateOf { current.intValue == i } }
             Column(Modifier.clickable { onGo(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
-                        .border(if (i == current) 2.dp else 1.dp, if (i == current) t.accent else t.border),
+                        .border(if (here) 2.dp else 1.dp, if (here) t.accent else t.border),
                 ) {
-                    val bmp = landed.let { pages.preview(i) }
-                    bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                    val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
+                    bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (i == current) t.textAccent else t.textMuted)
+                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.textAccent else t.textMuted)
+            }
+        }
+    }
+}
+
+/** A search's matches, a row each: its page and the words around it, the match in bold; the current one marked. */
+@Composable
+private fun Matches(model: ReaderModel, search: ReaderModel.Search, onGo: (Int) -> Unit) {
+    val t = LocalTokens.current
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, search.current - 2))
+    Column(Modifier.fillMaxWidth().height(520.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
+        Text(stringResource(R.string.matches), Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = t.text)
+        LazyColumn(Modifier.fillMaxSize(), state = list) {
+            items(search.hits.size) { i ->
+                val hit = search.hits[i]
+                val snippet by produceState<Snippet?>(null, hit) { value = model.snippet(hit) }
+                val here = i == search.current
+                Column(
+                    Modifier.fillMaxWidth().background(if (here) t.layer02 else Color.Transparent).clickable { onGo(i) }.padding(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Text(stringResource(R.string.page, hit.page + 1), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.textAccent else t.textMuted)
+                    val s = snippet
+                    // Its line is there from the first frame, filled when the words land: rows never move.
+                    Text(
+                        if (s == null) AnnotatedString(" ") else buildAnnotatedString {
+                            append(s.before)
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = t.text)) { append(s.match) }
+                            append(s.after)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -425,7 +732,7 @@ private fun Outline(items: List<OutlineItem>, onGo: (Int, Float) -> Unit) {
         walk(items, 0)
         out
     }
-    LazyColumn(Modifier.fillMaxWidth().height(520.dp)) {
+    LazyColumn(Modifier.fillMaxSize()) {
         items(rows) { (depth, item) ->
             Row(
                 Modifier.fillMaxWidth().clickable { if (item.page >= 0) onGo(item.page, 0f) }.padding(start = (16 + depth * 16).dp, end = 16.dp).height(48.dp),
@@ -438,6 +745,68 @@ private fun Outline(items: List<OutlineItem>, onGo: (Int, Float) -> Unit) {
             }
         }
     }
+}
+
+/**
+ * An encrypted document's password. Open always works: with nothing typed or the wrong password it
+ * says so under the field, and the wrong one stays selected to type over.
+ */
+@Composable
+private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, onOpen: (String) -> Unit) {
+    val t = LocalTokens.current
+    var text by remember { mutableStateOf(TextFieldValue()) }
+    var empty by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(s.tries) {
+        checking = false
+        if (s.wrong) text = text.copy(selection = TextRange(0, text.text.length))
+    }
+    val open = {
+        when {
+            text.text.isEmpty() -> empty = true
+            !checking -> {
+                checking = true
+                onOpen(text.text)
+            }
+        }
+    }
+    val error = when {
+        empty -> stringResource(R.string.password_empty)
+        s.wrong && !checking -> stringResource(R.string.password_wrong)
+        else -> null
+    }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = t.bgBase,
+        shape = MaterialTheme.shapes.large,
+        title = { Text(stringResource(R.string.password_title, s.name), style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column {
+                Text(stringResource(R.string.password_body), style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        empty = false
+                    },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    singleLine = true,
+                    isError = error != null,
+                    label = { Text(stringResource(R.string.password)) },
+                    supportingText = error?.let { { Text(it) } },
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                    keyboardActions = KeyboardActions(onGo = { open() }),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = open) { Text(stringResource(R.string.open)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

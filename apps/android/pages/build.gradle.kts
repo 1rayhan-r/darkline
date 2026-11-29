@@ -5,4 +5,5 @@ plugins {
 dependencies {
     api(project(":engine"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.customview)
 }

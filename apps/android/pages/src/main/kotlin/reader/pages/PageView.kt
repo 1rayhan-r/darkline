@@ -4,14 +4,26 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.util.SparseArray
 import android.util.TypedValue
+import android.os.Bundle
 import android.view.ActionMode
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.withSave
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
 import android.view.GestureDetector
 import android.view.Menu
 import android.view.MenuItem
@@ -19,6 +31,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -27,7 +40,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import reader.engine.PageText
+import reader.engine.TextSelection
 import reader.engine.SearchHit
 
 /**
@@ -37,8 +50,9 @@ import reader.engine.SearchHit
  * scaled until sharper tiles replace it. Direct input lands 1:1 on the next frame; nothing animates
  * but a fling's own deceleration.
  *
- * Geometry: page sizes are in points; at zoom 1 the widest page fits the width less [margin] each
- * side ([fit] pixels per point); scroll offsets are in content pixels at the current scale.
+ * Geometry: page sizes are in points; at zoom 1 a row (one page, or a spread of two) of the widest
+ * pages fits the width less [margin] each side ([fit] pixels per point); scroll offsets are in
+ * content pixels at the current scale.
  */
 class PageView(context: Context) : View(context) {
     interface Listener {
@@ -47,9 +61,27 @@ class PageView(context: Context) : View(context) {
         fun onUri(uri: String) {}
         /** The first time every page on screen is sharp (the reader's "fully drawn"). */
         fun onSharp() {}
+        /** The view came to rest on [page] (a screen reader says it then, not every page a fling passes). */
+        fun onSettled(page: Int) {}
+        /** Share or Search on a selection: its text. */
+        fun onShareText(text: String) {}
+        fun onSearchText(text: String) {}
     }
 
     var listener: Listener? = null
+
+    /** How much black dims the pages (0: none), for reading in the dark; their colours stay as they are. */
+    var dim = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            dimPaint.color = Color.argb((v * 255).roundToInt(), 0, 0, 0)
+            invalidate()
+        }
+    private val dimPaint = Paint()
+
+    /** "Page 3 of 15" in the app's language: TalkBack's name for a page, and the view's state. */
+    var pageLabel: (page: Int, count: Int) -> String = { p, n -> "${p + 1} / $n" }
     private var pages: Pages? = null
     private var sizes = emptyList<reader.engine.PageSize>()
 
@@ -57,6 +89,14 @@ class PageView(context: Context) : View(context) {
     private val margin = 8 * density
     private val gap = 8 * density
     private var tops = FloatArray(0) // each page's top in points
+    private var lefts = FloatArray(0) // each page's left in points, from the middle of its row
+    private var rowTops = FloatArray(0) // the top and bottom of each page's row, in points
+    private var rowBottoms = FloatArray(0)
+    private var rowWidth = 1f
+
+    /** Pages per row: 1, a column; 2, a spread (landscape with room for two readable pages). */
+    var perRow = 1
+        private set
     private var total = 0f
     private var widest = 1f
     private var fit = 1f
@@ -67,9 +107,36 @@ class PageView(context: Context) : View(context) {
 
     /** Space the chrome covers (status bar and toolbar above, navigation bar below), in pixels. */
     var padTop = 0
-        set(v) { field = v; clamp(); invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            if (fitPage) refit() else clamp()
+            invalidate()
+        }
     var padBottom = 0
-        set(v) { field = v; clamp(); invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            if (fitPage) refit() else clamp()
+            invalidate()
+        }
+
+    /** Whole pages fit the space between the bars (true), or the pages fill the width (false). */
+    var fitPage = false
+        set(v) {
+            if (field == v) return
+            field = v
+            zoom = 1f
+            refit()
+        }
+
+    /** Lays the pages out again at the same reading position (a new fit). */
+    private fun refit() {
+        if (sizes.isEmpty() || width == 0) return
+        val keep = position()
+        relayout()
+        goTo(keep.first, keep.second)
+    }
 
     /** The tile level shown when complete, and the one being completed. */
     private var targetQ = 0
@@ -81,7 +148,10 @@ class PageView(context: Context) : View(context) {
 
     private val paper = Paint().apply { color = Color.WHITE }
     private val edge = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1f }
-    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val nearest = Paint()
+    private var surround = Color.TRANSPARENT
+    private val surroundPaint = Paint()
     private val hitPaint = Paint()
     private val currentHitPaint = Paint()
     private val selectionPaint = Paint()
@@ -92,7 +162,10 @@ class PageView(context: Context) : View(context) {
     private val onLanded: () -> Unit = { invalidate() }
 
     fun setColors(surround: Int, border: Int, hit: Int, currentHit: Int, selection: Int) {
-        setBackgroundColor(surround)
+        // Set from Compose's update on every recomposition: only a change redraws.
+        if (surround == this.surround && border == edge.color && hit == hitPaint.color && currentHit == currentHitPaint.color && selection == selectionPaint.color) return
+        this.surround = surround
+        surroundPaint.color = surround
         edge.color = border
         hitPaint.color = hit
         currentHitPaint.color = currentHit
@@ -100,13 +173,27 @@ class PageView(context: Context) : View(context) {
         invalidate()
     }
 
+    /** The document's exact page sizes replaced its quick ones: the same spot, laid out again. */
+    private val onSizes: () -> Unit = {
+        val keep = position()
+        sizes = pages?.doc?.pageSizes ?: emptyList()
+        indexHits()
+        relayout()
+        goTo(keep.first, keep.second)
+    }
+
     fun setPages(p: Pages?) {
         pages?.removeListener(onLanded)
+        pages?.removeSizeListener(onSizes)
         pages = p
         p?.addListener(onLanded)
+        p?.addSizeListener(onSizes)
         sizes = p?.doc?.pageSizes ?: emptyList()
         sharpOnce = false
         clearSelection()
+        previewKeys.clear()
+        hits = emptyList()
+        indexHits()
         relayout()
         invalidate()
     }
@@ -114,6 +201,7 @@ class PageView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         pages?.removeListener(onLanded)
+        pages?.removeSizeListener(onSizes)
         mode?.finish()
     }
 
@@ -122,6 +210,8 @@ class PageView(context: Context) : View(context) {
         pages?.let {
             it.removeListener(onLanded)
             it.addListener(onLanded)
+            it.removeSizeListener(onSizes)
+            it.addSizeListener(onSizes)
         }
     }
 
@@ -132,15 +222,40 @@ class PageView(context: Context) : View(context) {
     }
 
     private fun relayout() {
-        if (sizes.isEmpty() || width == 0) return
+        if (sizes.isEmpty() || width == 0 || height == 0) return
         widest = sizes.maxOf { it.width }
-        fit = (width - 2 * margin) / widest
+        // Two pages side by side when the view is landscape and each still gets a readable size at
+        // the width (no smaller than 3/4 of a dp a point: 10 pt text at about 7.5 dp); else a column.
+        val spreadFit = (width - 2 * margin - gap) / (2 * widest)
+        perRow = if (width > height && sizes.size > 1 && spreadFit >= READABLE * density) 2 else 1
+        fit = (width - 2 * margin - (perRow - 1) * gap) / (perRow * widest)
+        // Fit page: the tallest page fits between the bars too (the width's fit if that's smaller).
+        if (fitPage) fit = min(fit, (height - padTop - padBottom - 2 * margin) / max(1f, sizes.maxOf { it.height }))
         val gapPts = gap / fit
+        rowWidth = perRow * widest + (perRow - 1) * gapPts
+        // The desktop's rows (apps/desktop/src/layout.rs, Layout::arranged): each page centred in
+        // its row's height, a spread's two meeting at the spine; lefts from the middle of the row.
         tops = FloatArray(sizes.size)
+        lefts = FloatArray(sizes.size)
+        rowTops = FloatArray(sizes.size)
+        rowBottoms = FloatArray(sizes.size)
         var y = 0f
-        for (i in sizes.indices) {
-            tops[i] = y
-            y += sizes[i].height + gapPts
+        for (start in sizes.indices step perRow) {
+            val end = min(start + perRow, sizes.size)
+            var rowH = 0f
+            for (i in start until end) rowH = max(rowH, sizes[i].height)
+            for (i in start until end) {
+                val w = sizes[i].width
+                lefts[i] = when {
+                    perRow == 1 -> -w / 2
+                    i == start -> -gapPts / 2 - w
+                    else -> gapPts / 2
+                }
+                tops[i] = y + (rowH - sizes[i].height) / 2
+                rowTops[i] = y
+                rowBottoms[i] = y + rowH
+            }
+            y += rowH + gapPts
         }
         total = y - gapPts
         targetQ = levelQ()
@@ -151,11 +266,11 @@ class PageView(context: Context) : View(context) {
 
     // ---- Geometry ----
 
-    private fun contentWidth() = max(width.toFloat(), (widest + 2 * margin / fit) * scale)
+    private fun contentWidth() = max(width.toFloat(), (rowWidth + 2 * margin / fit) * scale)
 
     private fun contentHeight() = padTop + total * scale + padBottom
 
-    private fun pageLeft(i: Int) = (contentWidth() - sizes[i].width * scale) / 2 - sx
+    private fun pageLeft(i: Int) = contentWidth() / 2 + lefts[i] * scale - sx
 
     private fun pageTop(i: Int) = padTop + tops[i] * scale - sy
 
@@ -180,40 +295,66 @@ class PageView(context: Context) : View(context) {
         return null
     }
 
-    private fun visible(): IntRange {
-        if (sizes.isEmpty()) return IntRange.EMPTY
-        // The first page whose bottom is below the view's top, by binary search on the tops.
-        val topPts = (sy - padTop) / scale
+    /** The first page whose row ends after [y] points (rows never go back up, so a binary search finds it). */
+    private fun firstBelow(y: Float): Int {
         var lo = 0
-        var hi = sizes.size - 1
+        var hi = sizes.size
         while (lo < hi) {
             val mid = (lo + hi) / 2
-            if (tops[mid] + sizes[mid].height < topPts) lo = mid + 1 else hi = mid
+            if (rowBottoms[mid] <= y) lo = mid + 1 else hi = mid
         }
-        var last = lo
+        return lo
+    }
+
+    /** The first page of the row at [y] points, the nearer row in a gap. */
+    private fun rowAt(y: Float): Int {
+        val i = firstInRow(firstBelow(y).coerceAtMost(sizes.size - 1))
+        val prev = i - 1
+        if (prev >= 0 && y < rowTops[i] && rowTops[i] - y > y - rowBottoms[prev]) return firstInRow(prev)
+        return i
+    }
+
+    private fun firstInRow(i: Int) = i - i % perRow
+
+    // The pages on screen this frame (visFirst > visLast: none), kept in fields: a range a frame allocates.
+    private var visFirst = 0
+    private var visLast = -1
+
+    private fun updateVisible() {
+        visLast = -1
+        if (sizes.isEmpty()) return
+        visFirst = firstBelow((sy - padTop) / scale)
+        visLast = visFirst - 1
         val bottomPts = (sy + height - padTop) / scale
-        while (last + 1 < sizes.size && tops[last + 1] < bottomPts) last++
-        return lo..last
+        while (visLast + 1 < sizes.size && rowTops[visLast + 1] < bottomPts) visLast++
+    }
+
+    private fun visible(): IntRange {
+        if (sizes.isEmpty()) return IntRange.EMPTY
+        val first = firstBelow((sy - padTop) / scale)
+        var last = first - 1
+        val bottomPts = (sy + height - padTop) / scale
+        while (last + 1 < sizes.size && rowTops[last + 1] < bottomPts) last++
+        return first..last
     }
 
     /** Where the view is: the page at its top edge, and how far down that page, in points ([goTo] returns here). */
     fun position(): Pair<Int, Float> {
         if (sizes.isEmpty()) return 0 to 0f
         val y = sy / scale
-        val i = tops.indexOfLast { it <= y }.coerceAtLeast(0)
-        return i to max(0f, y - tops[i])
+        val i = rowAt(y)
+        return i to y - tops[i]
     }
 
-    /** The page being read: the one a third of the way down the space under the chrome. */
+    /** The page being read: the first of the row a third of the way down the space under the chrome. */
     fun currentPage(): Int {
         if (sizes.isEmpty()) return 0
-        val y = (sy + (height - padTop - padBottom) / 3f) / scale
-        return tops.indexOfLast { it <= y }.coerceAtLeast(0)
+        return rowAt((sy + (height - padTop - padBottom) / 3f) / scale)
     }
 
     /** Scrolls so [page]'s point [offset] (from its top, in points) is just under the chrome. */
     fun goTo(page: Int, offset: Float = 0f) {
-        if (width == 0 || sizes.isEmpty()) {
+        if (width == 0 || height == 0 || sizes.isEmpty()) {
             pending = page to offset
             return
         }
@@ -228,11 +369,135 @@ class PageView(context: Context) : View(context) {
         if (p != page) {
             page = p
             listener?.onPage(p)
+            // TalkBack says the new page when the view's state changes (it reads stateDescription).
+            if (a11yOn()) {
+                ViewCompat.setStateDescription(this, pageLabel(p, sizes.size))
+                a11y.invalidateRoot()
+            }
+            // Links load as pages come into view, for the tap that follows.
+            pages?.let { ps -> for (i in visible()) ps.linksNow(i) }
+        }
+        mode?.invalidateContentRect()
+        // A screen reader hears the page once the view comes to rest, not every page a fling passes.
+        if (a11yOn()) {
+            removeCallbacks(settled)
+            postDelayed(settled, SETTLE_MS)
         }
         invalidate()
     }
 
+    private val settled = Runnable {
+        if (scroller.isFinished && !fingerDown) listener?.onSettled(currentPage()) else postDelayed(settledAgain, SETTLE_MS)
+    }
+    private val settledAgain = Runnable { changed() }
+
+    /** The screen reader's names for the view's page actions, in the app's language. */
+    var nextPageLabel = "Next page"
+    var previousPageLabel = "Previous page"
+
+    // ---- Keyboard and mouse ----
+
+    /** Zooms by [factor] about the middle of the space under the chrome (Ctrl+= and Ctrl+−); lands at once. */
+    fun zoomBy(factor: Float) = zoomTo(zoom * factor, width / 2f, (padTop + height - padBottom) / 2f)
+
+    /** Back to the page width (Ctrl+0). */
+    fun zoomReset() = zoomBy(1f / zoom)
+
+    /** The reading keys: arrows a line, Page Up/Down and Space a screen (Shift+Space back), Home and End the ends. True when used. */
+    fun key(code: Int, shift: Boolean): Boolean {
+        val line = 48 * density
+        val screen = (height - padTop - padBottom) * 0.9f
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> scrollByPx(0f, line)
+            KeyEvent.KEYCODE_DPAD_UP -> scrollByPx(0f, -line)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> scrollByPx(line, 0f)
+            KeyEvent.KEYCODE_DPAD_LEFT -> scrollByPx(-line, 0f)
+            KeyEvent.KEYCODE_PAGE_DOWN -> scrollByPx(0f, screen)
+            KeyEvent.KEYCODE_PAGE_UP -> scrollByPx(0f, -screen)
+            KeyEvent.KEYCODE_SPACE -> scrollByPx(0f, if (shift) -screen else screen)
+            KeyEvent.KEYCODE_MOVE_HOME -> goTo(0)
+            KeyEvent.KEYCODE_MOVE_END -> goTo(sizes.size - 1)
+            else -> return false
+        }
+        scroller.forceFinished(true)
+        return true
+    }
+
+    /** A mouse wheel or touchpad scrolls by the platform's step; with Ctrl it zooms at the pointer. */
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.isFromSource(InputDevice.SOURCE_CLASS_POINTER) && e.actionMasked == MotionEvent.ACTION_SCROLL) {
+            val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            val h = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            if (e.metaState and KeyEvent.META_CTRL_ON != 0) {
+                zoomTo(zoom * 1.1f.pow(v), e.x, e.y)
+            } else {
+                val c = ViewConfiguration.get(context)
+                scroller.forceFinished(true)
+                scrollByPx(-h * c.scaledHorizontalScrollFactor, -v * c.scaledVerticalScrollFactor)
+            }
+            return true
+        }
+        return super.onGenericMotionEvent(e)
+    }
+
+    // ---- TalkBack ----
+
+    private val accessibility = context.getSystemService(AccessibilityManager::class.java)
+
+    private fun a11yOn() = accessibility.isEnabled
+
+    /**
+     * Each page on screen is a TalkBack node: its number, then its text as the core reads it (loaded
+     * off the main thread, the node updated when it lands). The view itself scrolls a page at a time.
+     */
+    private val a11y = object : ExploreByTouchHelper(this) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int = pageAt(x, y)?.first ?: INVALID_ID
+
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            for (i in visible()) ids += i
+        }
+
+        @Suppress("DEPRECATION") // ExploreByTouchHelper still requires bounds in the parent.
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            val label = pageLabel(id, sizes.size)
+            val text = pages?.pageString(id) { _ -> invalidateVirtualView(id) }
+            node.text = if (text.isNullOrBlank()) label else label + "\n" + text
+            val left = pageLeft(id)
+            val top = pageTop(id)
+            r.set(max(0, left.toInt()), max(0, top.toInt()), min(width, (left + sizes[id].width * scale).toInt()), min(height, (top + sizes[id].height * scale).toInt()))
+            if (r.isEmpty) r.set(0, 0, 1, 1)
+            node.setBoundsInParent(r)
+        }
+
+        override fun onPerformActionForVirtualView(id: Int, action: Int, args: Bundle?) = false
+    }
+
+    init {
+        ViewCompat.setAccessibilityDelegate(this, a11y)
+        isFocusable = true
+    }
+
+    override fun dispatchHoverEvent(e: MotionEvent) = a11y.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (sizes.isNotEmpty()) AccessibilityNodeInfoCompat.wrap(info).stateDescription = pageLabel(max(0, page), sizes.size)
+        info.isScrollable = true
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        // Named actions in the screen reader's menu, beside scrolling.
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_next_page, nextPageLabel))
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_previous_page, previousPageLabel))
+    }
+
+    override fun performAccessibilityAction(action: Int, args: Bundle?): Boolean = when (action) {
+        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, R.id.action_next_page -> { goTo(min(sizes.size - 1, currentPage() + 1)); true }
+        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, R.id.action_previous_page -> { goTo(max(0, currentPage() - 1)); true }
+        else -> super.performAccessibilityAction(action, args)
+    }
+
     private fun scrollByPx(dx: Float, dy: Float) {
+        if (dy != 0f) scrollDir = if (dy > 0) 1 else -1
         sx += dx
         sy += dy
         clamp()
@@ -241,7 +506,12 @@ class PageView(context: Context) : View(context) {
 
     private fun zoomTo(z: Float, fx: Float, fy: Float) {
         val nz = z.coerceIn(1f, 8f)
-        if (nz == zoom) return
+        if (nz == zoom) {
+            // A pinch at a zoom limit still pans.
+            clamp()
+            changed()
+            return
+        }
         // Keep the document point under the focus where it is.
         val docX = (sx + fx - contentWidth() / 2) / scale
         val docY = (sy + fy - padTop) / scale
@@ -260,20 +530,35 @@ class PageView(context: Context) : View(context) {
         if (sizes.isEmpty()) return
         want.clear()
         var complete = true
-        val vis = visible()
-        for (i in vis) {
+        updateVisible()
+        // The surround everywhere but the pages, which are opaque: every pixel is drawn once. A
+        // rectangle, not drawColor: Compose doesn't clip the view, and a pane may be beside it.
+        canvas.withSave {
+            for (i in visFirst..visLast) clipOutRect(pageRect(i))
+            drawRect(0f, 0f, width.toFloat(), height.toFloat(), surroundPaint)
+        }
+        for (i in visFirst..visLast) {
             val left = pageLeft(i)
             val top = pageTop(i)
-            val w = sizes[i].width * scale
-            val h = sizes[i].height * scale
-            rf.set(left, top, left + w, top + h)
-            canvas.drawRect(rf, paper)
-            canvas.drawRect(rf, edge)
-            p.preview(i)?.let { canvas.drawBitmap(it, null, rf, bitmapPaint) }
-            if (fallbackQ != targetQ) drawTiles(canvas, p, i, fallbackQ, left, top, null)
-            if (!drawTiles(canvas, p, i, targetQ, left, top, if (pinching) null else want)) complete = false
+            // Only a page still missing some of the current level's tiles draws what goes under
+            // them (paper, its preview, the last complete level); a sharp page is its tiles alone.
+            if (!gather(p, i, targetQ, left, top, if (pinching) null else want, current)) {
+                complete = false
+                val page = pageRect(i)
+                canvas.drawRect(page, paper)
+                p.preview(previewKey(i))?.let { canvas.drawBitmap(it, null, page, filtered) }
+                if (fallbackQ != targetQ) {
+                    gather(p, i, fallbackQ, left, top, null, under)
+                    drawFound(canvas, under)
+                }
+            }
+            drawFound(canvas, current)
+            canvas.drawRect(pageRect(i), edge)
             drawOverlays(canvas, i, left, top)
         }
+        // Over the pages and their highlights, under the handles: dimmed, not recoloured.
+        if (dim > 0f) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
+        drawHandles(canvas)
         if (complete && !pinching) {
             fallbackQ = targetQ
             if (!sharpOnce) {
@@ -281,26 +566,67 @@ class PageView(context: Context) : View(context) {
                 listener?.onSharp()
             }
         }
-        if (!pinching) request(p, vis)
+        if (!pinching) request(p)
+        // A selection's highlight follows the pages into view.
+        if (selRange != null && !selBusy && (visFirst != selFirst || visLast != selLast)) select {}
+    }
+
+    private val pageR = RectF()
+
+    private fun pageRect(i: Int): RectF {
+        val left = pageLeft(i)
+        val top = pageTop(i)
+        pageR.set(left, top, left + sizes[i].width * scale, top + sizes[i].height * scale)
+        return pageR
     }
 
     /** The tiles this frame missed and the previews around it, for the workers ([want] holds what onDraw found). */
     private val want = ArrayList<TileKey>()
-    private var asked: List<TileKey> = emptyList()
+    private var asked: List<TileKey> = ArrayList()
 
-    private fun request(p: Pages, vis: IntRange) {
-        // Visible tiles first, nearest the middle first; then the previews of the pages on screen
-        // and of the three below and two above (the fallback a fling shows first).
-        want.sortBy { k -> distance(k) }
-        for (i in vis) want += TileKey(i, 0, -1, -1)
-        for (i in vis.last + 1..min(sizes.size - 1, vis.last + 3)) want += TileKey(i, 0, -1, -1)
-        for (i in max(0, vis.first - 2) until vis.first) want += TileKey(i, 0, -1, -1)
+    private val byDistance = Comparator<TileKey> { a, b -> distance(a).compareTo(distance(b)) }
+    private val previewKeys = SparseArray<TileKey>()
+
+    private fun previewKey(i: Int): TileKey = previewKeys.get(i) ?: TileKey(i, 0, -1, -1).also { previewKeys.put(i, it) }
+
+    private fun request(p: Pages) {
+        // Visible tiles first, nearest the middle first; then a tile's height ahead in the
+        // direction of travel (reading on finds them sharp); then the previews of the pages on
+        // screen and of the three below and two above (the fallback a fling shows first).
+        want.sortWith(byDistance)
+        wantAt(p, sy + scrollDir * TILE.toFloat())
+        for (i in visFirst..visLast) want += previewKey(i)
+        for (i in visLast + 1..min(sizes.size - 1, visLast + 3)) want += previewKey(i)
+        for (i in max(0, visFirst - 2) until visFirst) want += previewKey(i)
         // Most frames want what the last one did: the workers' list changes only when this does.
-        if (want != asked) {
+        if (!same(want, asked)) {
             asked = ArrayList(want)
             p.want(asked)
         }
-        for (i in vis) p.linksNow(i)
+    }
+
+    /** Adds the current level's tiles missing from the view as it would be scrolled to [at] (not already wanted). */
+    private fun wantAt(p: Pages, at: Float) {
+        val n = want.size
+        var i = firstBelow((at - padTop) / scale)
+        val bottom = (at + height - padTop) / scale
+        while (i < sizes.size && rowTops[i] < bottom) {
+            gather(p, i, targetQ, pageLeft(i), padTop + tops[i] * scale - at, ahead, under)
+            i++
+        }
+        for (k in ahead.indices) if (!want.subList(0, n).contains(ahead[k])) want += ahead[k]
+        ahead.clear()
+    }
+
+    private val ahead = ArrayList<TileKey>()
+
+    /** The last scroll's direction: 1 down the document, -1 up. */
+    private var scrollDir = 1
+
+    private fun same(a: List<TileKey>, b: List<TileKey>): Boolean {
+        if (a.size != b.size) return false
+        for (i in a.indices) if (a[i] != b[i]) return false
+        return true
     }
 
     private fun distance(k: TileKey): Float {
@@ -311,10 +637,35 @@ class PageView(context: Context) : View(context) {
         return hypot(cx - width / 2f, cy - height / 2f)
     }
 
-    /** Draws [page]'s tiles at [q] that are in view; adds the missing ones to [want]. True when none was missing. */
-    private fun drawTiles(canvas: Canvas, p: Pages, page: Int, q: Int, left: Float, top: Float, want: MutableList<TileKey>?): Boolean {
+    /** One level's tiles found for a page this frame, drawn once what goes under them is. */
+    private class Found {
+        val bitmaps = ArrayList<Bitmap>()
+        var cells = IntArray(64) // column, row
+        var k = 1f
+        var left = 0f
+        var top = 0f
+
+        fun add(b: Bitmap, col: Int, row: Int) {
+            val n = bitmaps.size
+            if (cells.size < 2 * n + 2) cells = cells.copyOf(cells.size * 2)
+            cells[2 * n] = col
+            cells[2 * n + 1] = row
+            bitmaps += b
+        }
+    }
+
+    private val current = Found()
+    private val probe = TileKey()
+    private val under = Found()
+
+    /** Finds level [q]'s tiles of [page] on screen into [into]; true when none is missing (those go in [want]). */
+    private fun gather(p: Pages, page: Int, q: Int, left: Float, top: Float, want: MutableList<TileKey>?, into: Found): Boolean {
+        into.bitmaps.clear()
         val rs = q / 1000f
         val k = scale / rs
+        into.k = k
+        into.left = left
+        into.top = top
         val pw = ceil(sizes[page].width * rs)
         val ph = ceil(sizes[page].height * rs)
         val x0 = max(0f, -left / k)
@@ -325,22 +676,33 @@ class PageView(context: Context) : View(context) {
         var all = true
         for (row in floor(y0 / TILE).toInt()..floor((y1 - 1) / TILE).toInt()) {
             for (col in floor(x0 / TILE).toInt()..floor((x1 - 1) / TILE).toInt()) {
-                val key = TileKey(page, q, col, row)
-                val bmp = p.tile(key)
+                val bmp = p.tile(probe.set(page, q, col, row))
                 if (bmp == null) {
                     all = false
-                    want?.add(key)
-                    continue
+                    want?.add(probe.copy())
+                } else {
+                    into.add(bmp, col, row)
                 }
-                // Rounded edges shared by neighbours: no hairline seams at fractional scales.
-                r.set(
-                    (left + col * TILE * k).roundToInt(), (top + row * TILE * k).roundToInt(),
-                    (left + (col * TILE + bmp.width) * k).roundToInt(), (top + (row * TILE + bmp.height) * k).roundToInt(),
-                )
-                canvas.drawBitmap(bmp, null, r, bitmapPaint)
             }
         }
         return all
+    }
+
+    private fun drawFound(canvas: Canvas, f: Found) {
+        val k = f.k
+        // Tiles shown one pixel for one need no filtering: sharper, and cheaper to sample.
+        val paint = if (abs(k - 1f) < 1e-3f) nearest else filtered
+        for (n in f.bitmaps.indices) {
+            val bmp = f.bitmaps[n]
+            val col = f.cells[2 * n]
+            val row = f.cells[2 * n + 1]
+            // Rounded edges shared by neighbours: no hairline seams at fractional scales.
+            r.set(
+                (f.left + col * TILE * k).roundToInt(), (f.top + row * TILE * k).roundToInt(),
+                (f.left + (col * TILE + bmp.width) * k).roundToInt(), (f.top + (row * TILE + bmp.height) * k).roundToInt(),
+            )
+            canvas.drawBitmap(bmp, null, r, paint)
+        }
     }
 
     // ---- Search hits and selection ----
@@ -349,9 +711,33 @@ class PageView(context: Context) : View(context) {
     private var currentHit = -1
 
     fun setHits(list: List<SearchHit>, current: Int) {
-        hits = list
+        if (list === hits && current == currentHit) return
+        if (list !== hits) {
+            hits = list
+            indexHits()
+        }
         currentHit = current
         invalidate()
+    }
+
+    // Page i's hits are hitOrder[hitStart[i] until hitStart[i + 1]]: a frame draws its pages' hits
+    // without going through the document's.
+    private var hitStart = IntArray(1)
+    private var hitOrder = IntArray(0)
+
+    private fun indexHits() {
+        val n = sizes.size
+        val start = IntArray(n + 1)
+        for (h in hits) if (h.page in 0 until n) start[h.page + 1]++
+        for (i in 0 until n) start[i + 1] += start[i]
+        val fill = start.copyOf()
+        val order = IntArray(start[n])
+        for (k in hits.indices) {
+            val pg = hits[k].page
+            if (pg in 0 until n) order[fill[pg]++] = k
+        }
+        hitStart = start
+        hitOrder = order
     }
 
     /** Shows match [index] of the hits: scrolled to just under the chrome if it's out of view. */
@@ -367,44 +753,101 @@ class PageView(context: Context) : View(context) {
     }
 
     private fun drawOverlays(canvas: Canvas, page: Int, left: Float, top: Float) {
-        for ((n, h) in hits.withIndex()) {
-            if (h.page != page) continue
+        if (page + 1 < hitStart.size) for (o in hitStart[page] until hitStart[page + 1]) {
+            val n = hitOrder[o]
+            val h = hits[n]
             val paint = if (n == currentHit) currentHitPaint else hitPaint
             for (j in 0 until h.rects.size / 4) {
                 rf.set(left + h.rects[j * 4] * scale, top + h.rects[j * 4 + 1] * scale, left + h.rects[j * 4 + 2] * scale, top + h.rects[j * 4 + 3] * scale)
                 canvas.drawRect(rf, paint)
             }
         }
-        val s = selection ?: return
-        if (s.page != page) return
-        for (b in s.rects()) {
-            rf.set(left + b.left * scale, top + b.top * scale, left + b.right * scale, top + b.bottom * scale)
-            canvas.drawRect(rf, selectionPaint)
-        }
-        handles(s, left, top)
-        startHandle?.draw(canvas)
-        endHandle?.draw(canvas)
-    }
-
-    private class Selection(val page: Int, val text: PageText, var start: Int, var end: Int) {
-        fun box(i: Int) = RectF(text.boxes[i * 4], text.boxes[i * 4 + 1], text.boxes[i * 4 + 2], text.boxes[i * 4 + 3])
-
-        /** The selected characters' boxes, one per line (the core's line numbers). */
-        fun rects(): List<RectF> {
-            val out = ArrayList<RectF>()
-            var line = -1
-            for (i in start until end) {
-                val b = box(i)
-                if (b.width() <= 0 && b.height() <= 0) continue
-                if (text.lines[i] == line) out.last().union(b) else out += b
-                line = text.lines[i]
+        // The selection's highlight on this page: the core's rectangles, one a line.
+        for (i in selHits.indices) {
+            val h = selHits[i]
+            if (h.page != page) continue
+            for (j in 0 until h.rects.size / 4) {
+                rf.set(left + h.rects[j * 4] * scale, top + h.rects[j * 4 + 1] * scale, left + h.rects[j * 4 + 2] * scale, top + h.rects[j * 4 + 3] * scale)
+                canvas.drawRect(rf, selectionPaint)
             }
-            return out
         }
     }
 
-    private var selection: Selection? = null
+    // ---- Selection ----
+    //
+    // The core keeps the selection (reader_core::Selection, as the desktop's): a long press selects
+    // a word, a drag after it extends by words across pages, a handle moves its end. Each call runs
+    // on Pages' data thread; while one is out, only the newest waits (a drag's latest point).
+
+    /** Where the selection runs (start page, character, end page, character); null: none. */
+    private var selRange: IntArray? = null
+    /** Its highlight on pages [selFirst] to [selLast], those in view when it was asked for. */
+    private var selHits: List<SearchHit> = emptyList()
+    private var selFirst = 0
+    private var selLast = -1
+    private var selBusy = false
+    private var selNext: ((TextSelection) -> Unit)? = null
+    // Bumped when the selection is dropped: answers to calls made before then are ignored.
+    private var selGen = 0
     private var mode: ActionMode? = null
+    private var pressed = false // a long press waiting to hear whether it found a word
+
+    /** The selection menu's own items, in the app's language (Copy and Select all are the platform's). */
+    var shareLabel = "Share"
+    var searchLabel = "Search"
+
+    private fun select(op: (TextSelection) -> Unit) {
+        val p = pages ?: return
+        if (selBusy) {
+            selNext = op
+            return
+        }
+        selBusy = true
+        val gen = selGen
+        p.select(visFirst, visLast, op) { s ->
+            if (gen != selGen) return@select
+            selBusy = false
+            selRange = s.range
+            selHits = s.hits
+            selFirst = s.first
+            selLast = s.last
+            swapped()
+            invalidate()
+            val next = selNext
+            selNext = null
+            if (next != null) select(next) else settle()
+        }
+    }
+
+    /** After the last call's answer: the menu once nothing's moving, a tick when a long press found a word. */
+    private fun settle() {
+        if (selRange == null) {
+            pressed = false
+            mode?.finish()
+            return
+        }
+        if (pressed) {
+            pressed = false
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+        if (dragging == 0 && !fingerDown) showActions() else mode?.invalidateContentRect()
+    }
+
+    fun clearSelection() {
+        selGen++
+        selBusy = false
+        selNext = null
+        if (selRange != null) pages?.select(0, -1, { it.clear() }) {}
+        selRange = null
+        selHits = emptyList()
+        dragging = 0
+        pressed = false
+        val m = mode
+        mode = null
+        m?.finish()
+        invalidate()
+    }
+
     /** The platform's own selection handles, from the theme. */
     private val handleDrawables: Pair<Drawable?, Drawable?> by lazy {
         fun handle(attr: Int): Drawable? {
@@ -415,107 +858,170 @@ class PageView(context: Context) : View(context) {
     }
     private var startHandle: Drawable? = null
     private var endHandle: Drawable? = null
-    private var dragging = 0 // 1: the start handle, 2: the end handle
 
-    private fun handles(s: Selection, left: Float, top: Float) {
+    /** 1: the start handle, 2: the end handle, 3: the finger still down after a long press (extends by words). */
+    private var dragging = 0
+    private var fixedPage = 0 // the end not being dragged, to see when a handle crosses it
+    private var fixedIndex = 0
+    private var pressPage = 0 // where the long press was, in its page's points
+    private var pressX = 0f
+    private var pressY = 0f
+    private var dragX = 0f
+    private var dragY = 0f
+    private var autoScrolling = false
+
+    /** Where the pages the reader can see begin: under the bars while they show. A handle above it scrolls up. */
+    var edgeTop = 0
+
+    /** The handles go over every page, so they're drawn last; an end off screen has none to grab. */
+    private fun drawHandles(canvas: Canvas) {
+        startHandle = null
+        endHandle = null
+        val range = selRange ?: return
         val (l, rr) = handleDrawables
-        val a = s.box(s.start)
-        val b = s.box(max(s.start, s.end - 1))
         // The platform's hotspots (TextView's Editor): the left handle's at 3/4 of its width, the right's at 1/4.
-        l?.let {
-            val x = (left + a.left * scale).roundToInt()
-            val y = (top + a.bottom * scale).roundToInt()
-            it.setBounds(x - it.intrinsicWidth * 3 / 4, y, x + it.intrinsicWidth / 4, y + it.intrinsicHeight)
-        }
-        rr?.let {
-            val x = (left + b.right * scale).roundToInt()
-            val y = (top + b.bottom * scale).roundToInt()
-            it.setBounds(x - it.intrinsicWidth / 4, y, x + it.intrinsicWidth * 3 / 4, y + it.intrinsicHeight)
-        }
-        startHandle = l
-        endHandle = rr
-    }
-
-    fun clearSelection() {
-        selection = null
-        mode?.finish()
-        mode = null
-        invalidate()
-    }
-
-    private fun nearestChar(t: PageText, x: Float, y: Float): Int {
-        var best = -1
-        var bestD = Float.MAX_VALUE
-        for (i in 0 until t.boxes.size / 4) {
-            val l = t.boxes[i * 4]
-            val tp = t.boxes[i * 4 + 1]
-            val rt = t.boxes[i * 4 + 2]
-            val b = t.boxes[i * 4 + 3]
-            if (rt <= l && b <= tp) continue
-            val dx = if (x < l) l - x else if (x > rt) x - rt else 0f
-            val dy = if (y < tp) tp - y else if (y > b) y - b else 0f
-            val d = dx * dx + dy * dy * 4 // nearer lines count more than nearer columns
-            if (d < bestD) {
-                bestD = d
-                best = i
+        for (i in selHits.indices) {
+            val h = selHits[i]
+            if (h.rects.size < 4) continue
+            if (h.page == range[0] && l != null) {
+                val x = (pageLeft(h.page) + h.rects[0] * scale).roundToInt()
+                val y = (pageTop(h.page) + h.rects[3] * scale).roundToInt()
+                l.setBounds(x - l.intrinsicWidth * 3 / 4, y, x + l.intrinsicWidth / 4, y + l.intrinsicHeight)
+                l.draw(canvas)
+                startHandle = l
+            }
+            if (h.page == range[2] && rr != null) {
+                val n = h.rects.size - 4
+                val x = (pageLeft(h.page) + h.rects[n + 2] * scale).roundToInt()
+                val y = (pageTop(h.page) + h.rects[n + 3] * scale).roundToInt()
+                rr.setBounds(x - rr.intrinsicWidth / 4, y, x + rr.intrinsicWidth * 3 / 4, y + rr.intrinsicHeight)
+                rr.draw(canvas)
+                endHandle = rr
             }
         }
-        return best
+    }
+
+    /** A handle dragged past the other end: the core swapped them, so the finger now holds the other. */
+    private fun swapped() {
+        val r = selRange ?: return
+        if (dragging == 1 && r[0] == fixedPage && r[1] == fixedIndex && (r[2] != fixedPage || r[3] != fixedIndex)) dragging = 2
+        else if (dragging == 2 && r[2] == fixedPage && r[3] == fixedIndex && (r[0] != fixedPage || r[1] != fixedIndex)) dragging = 1
+    }
+
+    /** The page under a point, or the nearest one when it's in a gap (a handle dragged between pages). */
+    private fun pageNear(x: Float, y: Float): Triple<Int, Float, Float>? {
+        if (sizes.isEmpty()) return null
+        val first = rowAt((y + sy - padTop) / scale)
+        // In a spread, the page of the row nearest across (Layout::page_at_point).
+        var i = first
+        var best = Float.MAX_VALUE
+        for (j in first until min(first + perRow, sizes.size)) {
+            val l = pageLeft(j)
+            val off = max(0f, max(l - x, x - (l + sizes[j].width * scale)))
+            if (off < best) {
+                best = off
+                i = j
+            }
+        }
+        return Triple(i, (x - pageLeft(i)) / scale, (y - pageTop(i)) / scale)
     }
 
     private fun selectWord(x: Float, y: Float) {
-        val p = pages ?: return
         val (page, px, py) = pageAt(x, y) ?: return
-        p.text(page) { t ->
-            val i = nearestChar(t, px, py)
-            if (i < 0) return@text
-            // The core's word around the character, else the character alone.
-            var start = i
-            var end = i + 1
-            for (w in 0 until t.words.size / 2) {
-                val first = t.words[w * 2]
-                if (i >= first && i < first + t.words[w * 2 + 1]) {
-                    start = first
-                    end = first + t.words[w * 2 + 1]
-                    break
+        clearSelection()
+        pressPage = page
+        pressX = px
+        pressY = py
+        pressed = true
+        // Still pressing: moving on extends the selection a word at a time, as in a text field.
+        if (fingerDown) {
+            dragging = 3
+            dragX = x
+            dragY = y
+        }
+        select { it.start(page, px, py, TextSelection.WORD) }
+    }
+
+    /** Moves the dragged end to the text under ([x], [y]), on whatever page that is. */
+    private fun dragTo(x: Float, y: Float) {
+        // A handle's text is just above the finger; a long press's is under it.
+        val (page, px, py) = pageNear(x, if (dragging == 3) y else y - 24 * density) ?: return
+        when (dragging) {
+            1, 2 -> {
+                val end = if (dragging == 1) TextSelection.START else TextSelection.END
+                select { it.move(end, page, px, py) }
+            }
+            3 -> {
+                val p0 = pressPage
+                val x0 = pressX
+                val y0 = pressY
+                // Whole, so the newest point alone can stand for the ones it replaced.
+                select {
+                    it.start(p0, x0, y0, TextSelection.WORD)
+                    it.extend(page, px, py)
                 }
             }
-            selection = Selection(page, t, start, end)
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            showActions()
-            invalidate()
         }
     }
 
+    /** A handle held near the top or bottom scrolls the pages under it, faster the nearer the edge, and keeps selecting. */
+    private val autoScroll = object : Runnable {
+        override fun run() {
+            val zone = 48 * density
+            val bottomEdge = height - padBottom - zone
+            val v = when {
+                dragging == 0 -> 0f
+                dragY < edgeTop + zone -> -(edgeTop + zone - dragY) / zone
+                dragY > bottomEdge -> (dragY - bottomEdge) / zone
+                else -> 0f
+            }.coerceIn(-1f, 1f)
+            if (v == 0f) {
+                autoScrolling = false
+                return
+            }
+            scrollByPx(0f, v * 16 * density)
+            dragTo(dragX, dragY)
+            postOnAnimation(this)
+        }
+    }
+
+    // Copy and Share go through the clipboard and an intent, both over Binder, which refuses about
+    // a megabyte; a whole long document's text is cut to what fits.
+    private val clipLimit = 200_000
+
     private fun showActions() {
         if (mode != null) {
+            mode?.hide(0)
             mode?.invalidateContentRect()
             return
         }
         mode = startActionMode(object : ActionMode.Callback2() {
             override fun onCreateActionMode(m: ActionMode, menu: Menu): Boolean {
                 menu.add(Menu.NONE, android.R.id.copy, 0, android.R.string.copy).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                menu.add(Menu.NONE, android.R.id.selectAll, 1, android.R.string.selectAll).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(Menu.NONE, android.R.id.shareText, 1, shareLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(Menu.NONE, SEARCH, 2, searchLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(Menu.NONE, android.R.id.selectAll, 3, android.R.string.selectAll).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 return true
             }
 
             override fun onPrepareActionMode(m: ActionMode, menu: Menu) = false
 
             override fun onActionItemClicked(m: ActionMode, item: MenuItem): Boolean {
-                val s = selection ?: return false
+                val p = pages ?: return false
                 when (item.itemId) {
                     android.R.id.copy -> {
-                        pages?.textRange(s.page, s.start, s.end) { text ->
-                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
-                        }
+                        p.selectedText(clipLimit) { text -> context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text)) }
                         clearSelection()
                     }
-                    android.R.id.selectAll -> {
-                        s.start = 0
-                        s.end = s.text.count
-                        m.invalidateContentRect()
-                        invalidate()
+                    android.R.id.shareText -> {
+                        p.selectedText(clipLimit) { text -> listener?.onShareText(text) }
+                        clearSelection()
                     }
+                    SEARCH -> {
+                        p.selectedText(200) { text -> listener?.onSearchText(text.replace(Regex("\\s+"), " ").trim().take(100)) }
+                        clearSelection()
+                    }
+                    android.R.id.selectAll -> select { it.all() }
                 }
                 return true
             }
@@ -523,54 +1029,70 @@ class PageView(context: Context) : View(context) {
             override fun onDestroyActionMode(m: ActionMode) {
                 if (mode === m) {
                     mode = null
-                    selection = null
-                    invalidate()
+                    clearSelection()
                 }
             }
 
             override fun onGetContentRect(m: ActionMode, view: View, out: Rect) {
-                val s = selection ?: return
-                val rs = s.rects()
-                if (rs.isEmpty()) return
-                val u = RectF(rs[0]).apply { rs.forEach { union(it) } }
-                val left = pageLeft(s.page)
-                val top = pageTop(s.page)
-                out.set((left + u.left * scale).toInt(), (top + u.top * scale).toInt(), (left + u.right * scale).toInt(), (top + u.bottom * scale).toInt())
+                val u = RectF()
+                var any = false
+                for (i in selHits.indices) {
+                    val h = selHits[i]
+                    val l = pageLeft(h.page)
+                    val t = pageTop(h.page)
+                    for (j in 0 until h.rects.size / 4) {
+                        val v = RectF(l + h.rects[j * 4] * scale, t + h.rects[j * 4 + 1] * scale, l + h.rects[j * 4 + 2] * scale, t + h.rects[j * 4 + 3] * scale)
+                        if (any) u.union(v) else u.set(v)
+                        any = true
+                    }
+                }
+                // Both ends off screen (a long selection mid-way): the menu over the middle of the pages.
+                if (!any) u.set(0f, edgeTop.toFloat(), width.toFloat(), (height - padBottom).toFloat())
+                if (!u.intersect(0f, edgeTop.toFloat(), width.toFloat(), (height - padBottom).toFloat())) u.set(0f, edgeTop.toFloat(), width.toFloat(), edgeTop + 1f)
+                out.set(u.left.toInt(), u.top.toInt(), u.right.toInt(), u.bottom.toInt())
             }
         }, ActionMode.TYPE_FLOATING)
     }
 
-    /** A drag that starts on a selection handle moves that end of the selection. */
+    private var fingerDown = false
+
+    /** A drag that starts on a selection handle (or follows a long press) moves that end of the selection. */
     private fun dragHandle(e: MotionEvent): Boolean {
-        val s = selection ?: return false
-        val slop = 24 * density
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                fingerDown = true
+                val range = selRange ?: return false
+                val slop = 24 * density
                 dragging = when {
                     startHandle?.bounds?.let { grow(it, slop).contains(e.x.toInt(), e.y.toInt()) } == true -> 1
                     endHandle?.bounds?.let { grow(it, slop).contains(e.x.toInt(), e.y.toInt()) } == true -> 2
                     else -> 0
                 }
-                if (dragging != 0) mode?.hide(Long.MAX_VALUE)
+                if (dragging != 0) {
+                    fixedPage = if (dragging == 1) range[2] else range[0]
+                    fixedIndex = if (dragging == 1) range[3] else range[1]
+                    dragX = e.x
+                    dragY = e.y
+                    mode?.hide(Long.MAX_VALUE)
+                }
                 return dragging != 0
             }
             MotionEvent.ACTION_MOVE -> {
                 if (dragging == 0) return false
-                // The point just above the finger, where the handle's text is.
-                val px = (e.x - pageLeft(s.page)) / scale
-                val py = (e.y - 24 * density - pageTop(s.page)) / scale
-                val i = nearestChar(s.text, px, py)
-                if (i >= 0) {
-                    if (dragging == 1) s.start = min(i, s.end - 1) else s.end = max(i + 1, s.start + 1)
-                    invalidate()
+                dragX = e.x
+                dragY = e.y
+                dragTo(e.x, e.y)
+                if (!autoScrolling) {
+                    autoScrolling = true
+                    postOnAnimation(autoScroll)
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                fingerDown = false
                 if (dragging == 0) return false
                 dragging = 0
-                mode?.hide(0)
-                mode?.invalidateContentRect()
+                if (!selBusy) settle()
                 return true
             }
         }
@@ -581,27 +1103,30 @@ class PageView(context: Context) : View(context) {
 
     // ---- Input ----
 
-    private var lastFocus: Pair<Float, Float>? = null
+    private var lastFx = 0f
+    private var lastFy = 0f
 
     private val scaler = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
             pinching = true
             scroller.forceFinished(true)
-            lastFocus = d.focusX to d.focusY
+            lastFx = d.focusX
+            lastFy = d.focusY
             return true
         }
 
         override fun onScale(d: ScaleGestureDetector): Boolean {
             // Two fingers that move together also pan.
-            lastFocus?.let { (fx, fy) -> scrollByPx(fx - d.focusX, fy - d.focusY) }
-            lastFocus = d.focusX to d.focusY
+            sx += lastFx - d.focusX
+            sy += lastFy - d.focusY
+            lastFx = d.focusX
+            lastFy = d.focusY
             zoomTo(zoom * d.scaleFactor, d.focusX, d.focusY)
             return true
         }
 
         override fun onScaleEnd(d: ScaleGestureDetector) {
             pinching = false
-            lastFocus = null
             targetQ = levelQ()
             invalidate()
         }
@@ -626,7 +1151,7 @@ class PageView(context: Context) : View(context) {
         }
 
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            if (selection != null) {
+            if (selRange != null) {
                 clearSelection()
                 return true
             }
@@ -666,7 +1191,11 @@ class PageView(context: Context) : View(context) {
     // performClick runs from the gesture detector's single tap (onSingleTapConfirmed), which lint can't follow.
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (dragHandle(e)) return true
+        if (dragHandle(e)) {
+            // A drag after a long press began as the detector's; it hears the gesture end.
+            if (e.actionMasked == MotionEvent.ACTION_UP) gestures.onTouchEvent(MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL })
+            return true
+        }
         scaler.onTouchEvent(e)
         if (!scaler.isInProgress) gestures.onTouchEvent(e)
         return true
@@ -674,12 +1203,22 @@ class PageView(context: Context) : View(context) {
 
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {
+            if (scroller.currY.toFloat() != sy) scrollDir = if (scroller.currY > sy) 1 else -1
             sx = scroller.currX.toFloat()
             sy = scroller.currY.toFloat()
             clamp()
             changed()
-            postInvalidateOnAnimation()
         }
+    }
+
+    private companion object {
+        const val SEARCH = 1
+
+        /** How long the view stays still before it counts as settled on a page. */
+        const val SETTLE_MS = 300L
+
+        /** The smallest fit, in dp per point, at which a spread replaces the column. */
+        const val READABLE = 0.75f
     }
 
     /** Bytes of the tiles on screen now, for trimming to them under memory pressure. */
@@ -690,3 +1229,4 @@ class PageView(context: Context) : View(context) {
         return min(area, Int.MAX_VALUE.toLong()).toInt()
     }
 }
+

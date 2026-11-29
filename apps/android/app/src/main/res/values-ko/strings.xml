@@ -50,4 +50,23 @@
     <string name="error_io">파일을 읽을 수 없습니다.</string>
     <string name="error_invalid">이 앱에서 읽을 수 있는 PDF가 아닙니다.</string>
     <string name="error_other">파일을 읽는 중 문제가 발생했습니다(%1$s).</string>
+    <string name="password_title">“%1$s” 파일은 보호되어 있습니다</string>
+    <string name="password_body">열려면 암호를 입력하세요.</string>
+    <string name="password">암호</string>
+    <string name="password_empty">암호를 입력하세요</string>
+    <string name="password_wrong">이 암호로는 열 수 없습니다. 다시 시도하세요.</string>
+    <string name="open">열기</string>
+    <string name="language">언어</string>
+    <string name="dim_pages">페이지 어둡게</string>
+    <string name="matches">일치 항목</string>
+    <string name="show_matches">모든 일치 항목 보기</string>
+    <string name="from">%1$s에서</string>
+    <string name="open_location">위치 열기</string>
+    <string name="print">인쇄</string>
+    <string name="next_page">다음 페이지</string>
+    <string name="previous_page">이전 페이지</string>
+    <string name="fit_page">페이지에 맞춤</string>
+    <string name="fit_width">너비에 맞춤</string>
+    <string name="choose_again">파일 다시 선택</string>
+    <string name="try_again">다시 시도</string>
 </resources>

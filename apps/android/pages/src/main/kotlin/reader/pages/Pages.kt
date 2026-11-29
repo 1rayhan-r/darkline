@@ -4,27 +4,65 @@ import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.Trace
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
-import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import reader.engine.Cancel
 import reader.engine.Document
 import reader.engine.Link
-import reader.engine.PageText
+import reader.engine.PageSize
+import reader.engine.SearchHit
+import reader.engine.TextSelection
 
 /** Pixels on a tile's side: 512 keeps a phone screen to about 20 draws and a tile to 1 MB. */
 const val TILE = 512
 
-/** A tile of [page] at [scaleQ] (render scale × 1000, so a rotation's new scale gets new keys), or the page's preview when [col] is -1. */
-data class TileKey(val page: Int, val scaleQ: Int, val col: Int, val row: Int) {
+/**
+ * A tile of [page] at [scaleQ] (render scale × 1000, so a rotation's new scale gets new keys), or
+ * the page's preview when [col] is -1. Packed in one long, so a frame looks its tiles up through
+ * one reused key ([set]) and allocates only for a tile it's missing ([copy]).
+ */
+class TileKey(bits: Long = 0) {
+    constructor(page: Int, scaleQ: Int, col: Int, row: Int) : this(pack(page, scaleQ, col, row))
+
+    var bits = bits
+        private set
+    val page get() = (bits ushr 40).toInt()
+    val scaleQ get() = ((bits ushr 22) and 0x3FFFF).toInt()
+    val col get() = ((bits ushr 11) and 0x7FF).toInt() - 1
+    val row get() = (bits and 0x7FF).toInt() - 1
     val preview get() = col < 0
+
+    /** Makes this key another tile's: only for a lookup key, never one a cache or a list holds. */
+    fun set(page: Int, scaleQ: Int, col: Int, row: Int): TileKey {
+        bits = pack(page, scaleQ, col, row)
+        return this
+    }
+
+    fun copy() = TileKey(bits)
+
+    override fun equals(other: Any?) = other is TileKey && other.bits == bits
+
+    override fun hashCode() = (bits xor (bits ushr 32)).toInt()
+
+    override fun toString() = "TileKey(page=$page, scaleQ=$scaleQ, col=$col, row=$row)"
+
+    private companion object {
+        // Page 24 bits, scale 18, column and row 11 each (stored + 1, so a preview's -1 is 0).
+        fun pack(page: Int, scaleQ: Int, col: Int, row: Int): Long =
+            (page.toLong() shl 40) or ((scaleQ.toLong() and 0x3FFFF) shl 22) or (((col + 1).toLong() and 0x7FF) shl 11) or ((row + 1).toLong() and 0x7FF)
+    }
 }
 
 /**
@@ -41,43 +79,101 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     private val tiles = object : LruCache<TileKey, Bitmap>(tileBytes) {
         override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
-    private val previews = object : LruCache<Int, Bitmap>(tileBytes / 4) {
-        override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
+    private val previews = object : LruCache<TileKey, Bitmap>(tileBytes / 4) {
+        override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
-    private val texts = LruCache<Int, PageText>(8)
     private val links = LruCache<Int, List<Link>>(64)
+    private val strings = LruCache<Int, String>(16)
+    // Pages whose links or strings are loading: each is asked for once however often it's wanted.
+    private val loadingLinks: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    private val loadingStrings: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val data = Executors.newSingleThreadExecutor { Thread(it, "pages-data") }
 
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private var wanted: List<TileKey> = emptyList()
     private var extra: List<TileKey> = emptyList()
-    private val inFlight = HashMap<TileKey, Cancel>()
+    // What each worker is drawing, and its cancel flag.
+    private val inFlight = arrayOfNulls<TileKey>(WORKERS)
+    private val cancels = arrayOfNulls<Cancel>(WORKERS)
     private var running = true
     // Copy-on-write: a listener may remove itself while they're being called (the recent list's
     // thumbnail does, once page 1's preview lands).
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
-    private val workers = List(WORKERS) { n -> Thread({ work() }, "pages-render-$n").apply { start() } }
+    private val previewListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val sizeListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val workers = List(WORKERS) { n ->
+        Thread({
+            // Below the UI and render threads, so a tile never takes a frame's time; not
+            // background, which some phones keep to their small cores.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 2)
+            work(n)
+        }, "pages-render-$n").apply { start() }
+    }
 
     fun tile(key: TileKey): Bitmap? = tiles.get(key)
 
-    fun preview(page: Int): Bitmap? = previews.get(page)
+    fun preview(key: TileKey): Bitmap? = previews.get(key)
 
-    fun has(key: TileKey) = if (key.preview) previews.get(key.page) != null else tiles.get(key) != null
+    fun preview(page: Int): Bitmap? = previews.get(TileKey(page, 0, -1, -1))
+
+    fun has(key: TileKey) = if (key.preview) previews.get(key) != null else tiles.get(key) != null
 
     /** Called on the main thread when a tile or preview lands. */
     fun addListener(l: () -> Unit) = listeners.add(l)
 
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
+    /** Called on the main thread when the pages' sizes change ([useSizes]). */
+    fun addSizeListener(l: () -> Unit) = sizeListeners.add(l)
+
+    fun removeSizeListener(l: () -> Unit) = sizeListeners.remove(l)
+
+    /**
+     * Swaps in the document's exact page sizes, on the main thread (the view lays out again where it
+     * was). Tiles already drawn at the quick sizes are left to the cache: the new layout's scale
+     * keys new ones.
+     */
+    fun useSizes(sizes: List<PageSize>) {
+        doc.pageSizes = sizes
+        previews.evictAll()
+        sizeListeners.forEach { it() }
+    }
+
+    /** Called on the main thread when a preview lands (the thumbnails' redraw; tiles don't call it). */
+    fun addPreviewListener(l: () -> Unit) = previewListeners.add(l)
+
+    fun removePreviewListener(l: () -> Unit) = previewListeners.remove(l)
+
     /** What to draw, most wanted first; replaces the last list. Cancels renders no longer in it. */
     fun want(keys: List<TileKey>) = lock.withLock {
         wanted = keys
-        if (inFlight.isNotEmpty()) {
-            val set = keys.toHashSet()
-            for ((k, c) in inFlight) if (k !in set) c.cancel()
+        // Under the lock, as the worker frees its flag under it when done (setting it is one store).
+        for (n in 0 until WORKERS) {
+            val k = inFlight[n] ?: continue
+            if (!keys.contains(k)) cancels[n]?.cancel()
         }
         changed.signalAll()
+    }
+
+    /**
+     * The tiles a page view [width] pixels wide (one page a row at zoom 1, [margin] each side) shows
+     * first of [page] from [offset] points down it to [height] pixels further, and its preview: asked
+     * for before the view exists. The view's first request names the same ones.
+     */
+    fun wantFirstScreen(page: Int, offset: Float, width: Int, height: Int, margin: Float) {
+        val sizes = doc.pageSizes
+        if (page !in sizes.indices) return
+        val fit = (width - 2 * margin) / sizes.maxOf { it.width }
+        val q = (fit * 1000).roundToInt()
+        val pw = ceil(sizes[page].width * q / 1000f).toInt()
+        val full = ceil(sizes[page].height * q / 1000f).toInt()
+        val y0 = (offset * q / 1000f).toInt().coerceIn(0, max(0, full - 1))
+        val y1 = min(full, y0 + height)
+        val keys = ArrayList<TileKey>()
+        for (row in y0 / TILE..(y1 - 1) / TILE) for (col in 0..(pw - 1) / TILE) keys += TileKey(page, q, col, row)
+        keys += TileKey(page, 0, -1, -1)
+        want(keys)
     }
 
     /** What else to draw after the view's own list, which [want] doesn't replace (the thumbnails' previews). */
@@ -86,29 +182,49 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
         changed.signalAll()
     }
 
-    /** The page's text, from the cache or loaded off the main thread; [done] runs on the main thread. */
-    fun text(page: Int, done: (PageText) -> Unit) {
-        texts.get(page)?.let { return done(it) }
+    /** The selection's range (start page, character, end page, character) and its highlight on pages [first] to [last]. */
+    class Selected(val range: IntArray?, val hits: List<SearchHit>, val first: Int, val last: Int)
+
+    private var selection: TextSelection? = null // the data thread's
+
+    /** Runs [op] on the document's selection off the main thread, then gives [done], on the main thread, where it runs and its highlight on pages [first] to [last]. */
+    fun select(first: Int, last: Int, op: (TextSelection) -> Unit, done: (Selected) -> Unit) {
         data.execute {
-            val t = runCatching { doc.text(page) }.getOrNull() ?: return@execute
-            texts.put(page, t)
-            main.post { done(t) }
+            val s = selection ?: doc.selection()?.also { selection = it } ?: return@execute
+            op(s)
+            val range = s.range()
+            val hits = if (range == null || last < first) emptyList() else s.rects(first, last - first + 1)
+            main.post { done(Selected(range, hits, first, last)) }
         }
     }
 
-    /** Characters [start] to [end] of [page] as text, for Copy; [done] runs on the main thread. */
-    fun textRange(page: Int, start: Int, end: Int, done: (String) -> Unit) {
+    /** The selected text, cut at [limit] characters, to [done] on the main thread. */
+    fun selectedText(limit: Int, done: (String) -> Unit) {
         data.execute {
-            val s = runCatching { doc.textRange(page, start, end) }.getOrDefault("")
-            main.post { done(s) }
+            val t = selection?.text().orEmpty()
+            main.post { done(if (t.length > limit) t.substring(0, limit) else t) }
         }
+    }
+
+    /** The page's text as one string (TalkBack reads it), if loaded; else it loads, [landed] runs on the main thread, and null comes back. */
+    fun pageString(page: Int, landed: (String) -> Unit): String? {
+        strings.get(page)?.let { return it }
+        if (!loadingStrings.add(page)) return null
+        data.execute {
+            val s = strings.get(page) ?: runCatching { doc.pageString(page) }.getOrDefault("").also { strings.put(page, it) }
+            loadingStrings.remove(page)
+            main.post { landed(s) }
+        }
+        return null
     }
 
     /** The page's links if they're loaded; else they load and null comes back. */
     fun linksNow(page: Int): List<Link>? {
         links.get(page)?.let { return it }
+        if (!loadingLinks.add(page)) return null
         data.execute {
             if (links.get(page) == null) links.put(page, runCatching { doc.links(page) }.getOrDefault(emptyList()))
+            loadingLinks.remove(page)
         }
         return null
     }
@@ -121,39 +237,74 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
         } else {
             tiles.trimToSize(onScreenBytes)
         }
-        texts.evictAll()
+        strings.evictAll()
     }
 
     fun close() {
         lock.withLock {
             running = false
-            inFlight.values.forEach { it.cancel() }
+            cancels.forEach { it?.cancel() }
             changed.signalAll()
         }
         workers.forEach { it.join() }
-        data.shutdownNow()
+        // The selection is freed by the data thread's last task, after any still using it.
+        data.execute { selection?.close() }
+        data.shutdown()
         tiles.evictAll()
         previews.evictAll()
     }
 
-    private fun next(): Pair<TileKey, Cancel>? = lock.withLock {
+    private fun next(n: Int, cancel: Cancel): TileKey? = lock.withLock {
         while (running) {
-            val k = wanted.firstOrNull { it !in inFlight && !has(it) } ?: extra.firstOrNull { it !in inFlight && !has(it) }
+            val k = first(wanted) ?: first(extra)
             if (k != null) {
-                val c = Cancel()
-                inFlight[k] = c
-                return k to c
+                inFlight[n] = k
+                cancels[n] = cancel
+                return k
             }
             changed.await()
         }
         null
     }
 
-    private fun work() {
-        // The pixels' way from the core: written into this direct buffer, copied into the bitmap.
-        var buf = ByteBuffer.allocateDirect(TILE * TILE * 4)
+    private fun first(keys: List<TileKey>): TileKey? {
+        for (k in keys) if (!inFlight.contains(k) && !has(k)) return k
+        return null
+    }
+
+    private val landedPosted = AtomicBoolean()
+    private val notifyLanded = Runnable {
+        landedPosted.set(false)
+        listeners.forEach { it() }
+    }
+
+    private val previewPosted = AtomicBoolean()
+    private val notifyPreviews = Runnable {
+        previewPosted.set(false)
+        previewListeners.forEach { it() }
+    }
+
+    private fun previewLanded() {
+        if (previewPosted.compareAndSet(false, true)) main.post(notifyPreviews)
+    }
+
+    /** Tiles landing within a frame tell the main thread once. */
+    private fun landed() {
+        if (landedPosted.compareAndSet(false, true)) main.post(notifyLanded)
+    }
+
+    private fun work(n: Int) {
+        // The core draws straight into the tile's bitmap; one whose render was cancelled is kept for
+        // the next.
+        var spare: Bitmap? = null
         while (true) {
-            val (key, cancel) = next() ?: return
+            // The flag is made here, not under the lock (it's two calls into the core).
+            val cancel = Cancel()
+            val key = next(n, cancel)
+            if (key == null) {
+                cancel.close()
+                return
+            }
             try {
                 val size = doc.pageSizes[key.page]
                 val scale = if (key.preview) previewWidth / size.width else key.scaleQ / 1000f
@@ -164,29 +315,45 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 val w = if (key.preview) pw else min(TILE, pw - x)
                 val h = if (key.preview) ph else min(TILE, ph - y)
                 if (w <= 0 || h <= 0) continue
-                if (buf.capacity() < w * h * 4) buf = ByteBuffer.allocateDirect(w * h * 4)
-                buf.clear()
+                val bmp = bitmap(spare, w, h)
+                spare = null
                 Trace.beginSection("render tile")
-                val ok = try {
-                    doc.renderTile(key.page, scale, x, y, w, h, buf, cancel)
+                val result = try {
+                    doc.renderInto(key.page, scale, x, y, w, h, bmp, cancel)
                 } finally {
                     Trace.endSection()
                 }
-                if (!ok) continue
-                buf.position(0).limit(w * h * 4)
-                val bmp = createBitmap(w, h)
-                bmp.copyPixelsFromBuffer(buf)
+                if (result == Document.FAILED) {
+                    spare = bmp
+                    continue
+                }
                 // Uploads the texture on the render thread now, not in the frame that first draws it.
                 // (Hardware bitmaps, which skip the heap copy, measured slower on the emulator:
                 // cold start 300 -> 470 ms, frames 16 -> 20 ms; to be tried on a device.)
                 bmp.prepareToDraw()
-                if (key.preview) previews.put(key.page, bmp) else tiles.put(key, bmp)
-                main.post { listeners.forEach { it() } }
+                if (key.preview) previews.put(key, bmp) else tiles.put(key, bmp)
+                landed()
+                if (key.preview) previewLanded()
             } finally {
-                lock.withLock { inFlight.remove(key) }
+                lock.withLock {
+                    inFlight[n] = null
+                    cancels[n] = null
+                }
                 cancel.close()
             }
         }
+    }
+
+    /** A [w]×[h] opaque bitmap: [spare] made that size if it's big enough, else a new one. */
+    private fun bitmap(spare: Bitmap?, w: Int, h: Int): Bitmap {
+        val b = if (spare != null && spare.allocationByteCount >= w * h * 4) {
+            spare.apply { reconfigure(w, h, Bitmap.Config.ARGB_8888) }
+        } else {
+            createBitmap(w, h)
+        }
+        // Every pixel is opaque (white past the page's edge): drawn without blending.
+        b.setHasAlpha(false)
+        return b
     }
 
     companion object {

@@ -50,4 +50,23 @@
     <string name="error_io">无法读取该文件。</string>
     <string name="error_invalid">这不是此应用可读取的 PDF。</string>
     <string name="error_other">读取时出错（%1$s）。</string>
+    <string name="password_title">“%1$s”受密码保护</string>
+    <string name="password_body">输入密码以打开。</string>
+    <string name="password">密码</string>
+    <string name="password_empty">请输入密码</string>
+    <string name="password_wrong">密码不正确，请重试。</string>
+    <string name="open">打开</string>
+    <string name="language">语言</string>
+    <string name="dim_pages">调暗页面</string>
+    <string name="matches">匹配项</string>
+    <string name="show_matches">显示所有匹配项</string>
+    <string name="from">来自 %1$s</string>
+    <string name="open_location">打开所在位置</string>
+    <string name="print">打印</string>
+    <string name="next_page">下一页</string>
+    <string name="previous_page">上一页</string>
+    <string name="fit_page">适合页面</string>
+    <string name="fit_width">适合宽度</string>
+    <string name="choose_again">重新选择文件</string>
+    <string name="try_again">重试</string>
 </resources>

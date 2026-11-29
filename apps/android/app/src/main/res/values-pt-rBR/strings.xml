@@ -52,4 +52,23 @@
     <string name="error_io">Não foi possível ler o arquivo.</string>
     <string name="error_invalid">Não é um PDF que este app consiga ler.</string>
     <string name="error_other">Ocorreu um erro ao ler o arquivo (%1$s).</string>
+    <string name="password_title">“%1$s” está protegido</string>
+    <string name="password_body">Digite a senha para abri-lo.</string>
+    <string name="password">Senha</string>
+    <string name="password_empty">Digite a senha</string>
+    <string name="password_wrong">Essa senha não o abriu. Tente novamente.</string>
+    <string name="open">Abrir</string>
+    <string name="language">Idioma</string>
+    <string name="dim_pages">Escurecer páginas</string>
+    <string name="matches">Resultados</string>
+    <string name="show_matches">Mostrar todos os resultados</string>
+    <string name="from">De %1$s</string>
+    <string name="open_location">Abrir local</string>
+    <string name="print">Imprimir</string>
+    <string name="next_page">Próxima página</string>
+    <string name="previous_page">Página anterior</string>
+    <string name="fit_page">Ajustar página</string>
+    <string name="fit_width">Ajustar à largura</string>
+    <string name="choose_again">Escolher o arquivo novamente</string>
+    <string name="try_again">Tentar novamente</string>
 </resources>

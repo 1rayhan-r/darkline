@@ -53,4 +53,23 @@
     <string name="error_io">Не удалось прочитать файл.</string>
     <string name="error_invalid">Это не PDF или приложение не может его прочитать.</string>
     <string name="error_other">При чтении файла произошла ошибка (%1$s).</string>
+    <string name="password_title">«%1$s» защищён паролем</string>
+    <string name="password_body">Введите пароль, чтобы открыть его.</string>
+    <string name="password">Пароль</string>
+    <string name="password_empty">Введите пароль</string>
+    <string name="password_wrong">Этот пароль не подошёл. Попробуйте ещё раз.</string>
+    <string name="open">Открыть</string>
+    <string name="language">Язык</string>
+    <string name="dim_pages">Затемнить страницы</string>
+    <string name="matches">Совпадения</string>
+    <string name="show_matches">Показать все совпадения</string>
+    <string name="from">Из %1$s</string>
+    <string name="open_location">Открыть расположение</string>
+    <string name="print">Печать</string>
+    <string name="next_page">Следующая страница</string>
+    <string name="previous_page">Предыдущая страница</string>
+    <string name="fit_page">По размеру страницы</string>
+    <string name="fit_width">По ширине</string>
+    <string name="choose_again">Выбрать файл снова</string>
+    <string name="try_again">Повторить</string>
 </resources>

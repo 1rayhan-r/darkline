@@ -66,7 +66,7 @@ enum Strings {
     static func pageOf(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-of", comment: ""), locale: locale, page, count)
     }
-    /// iOS, a page's name for a screen reader, and the page indicator's ("Page 12 of 340").
+    /// Both apps, a page's name for a screen reader; iOS's page indicator ("Page 12 of 340").
     static func pageOfCount(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-of-count", comment: ""), locale: locale, page, count)
     }
@@ -118,12 +118,54 @@ enum Strings {
     }
     /// iOS, why a document can't be opened: it's protected by a password.
     static var errorEncrypted: String { NSLocalizedString("mobile-error-encrypted", comment: "") }
-    /// iOS, why a document can't be opened: reading the file failed.
+    /// Both apps, why a document can't be opened: reading the file failed.
     static var errorIo: String { NSLocalizedString("mobile-error-io", comment: "") }
-    /// iOS, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
+    /// Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
     static var errorInvalid: String { NSLocalizedString("mobile-error-invalid", comment: "") }
-    /// iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
+    /// Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
     static func errorOther(_ error: String) -> String {
         String(format: NSLocalizedString("mobile-error-other", comment: ""), locale: locale, error)
     }
+    /// Android, the title of the prompt for an encrypted document's password; $name is its file name.
+    static func passwordTitle(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-password-title", comment: ""), locale: locale, name)
+    }
+    /// Android, under that title.
+    static var passwordBody: String { NSLocalizedString("mobile-password-body", comment: "") }
+    /// Android, the prompt's password field.
+    static var password: String { NSLocalizedString("mobile-password", comment: "") }
+    /// Android, under the field when Open is pressed with nothing typed.
+    static var passwordEmpty: String { NSLocalizedString("mobile-password-empty", comment: "") }
+    /// Android, under the field when the password typed didn't open the document.
+    static var passwordWrong: String { NSLocalizedString("mobile-password-wrong", comment: "") }
+    /// Android, the prompt's button that opens the document with the password typed.
+    static var open: String { NSLocalizedString("mobile-open", comment: "") }
+    /// Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
+    static var language: String { NSLocalizedString("mobile-language", comment: "") }
+    /// Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
+    static var dimPages: String { NSLocalizedString("mobile-dim-pages", comment: "") }
+    /// Android, the title of the sheet listing a search's matches, each with the words around it.
+    static var matches: String { NSLocalizedString("mobile-matches", comment: "") }
+    /// Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
+    static var showMatches: String { NSLocalizedString("mobile-show-matches", comment: "") }
+    /// Android, the reader's More menu, its first line: where the open file is, a folder's name or the app it came from ("From Download", "From Chrome").
+    static func from(_ place: String) -> String {
+        String(format: NSLocalizedString("mobile-from", comment: ""), locale: locale, place)
+    }
+    /// Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list).
+    static var openLocation: String { NSLocalizedString("mobile-open-location", comment: "") }
+    /// Android, the reader's More menu: prints the document as it is, through the system's print panel.
+    static var print: String { NSLocalizedString("mobile-print", comment: "") }
+    /// Android, an action the screen reader offers on the pages: goes to the next page.
+    static var nextPage: String { NSLocalizedString("mobile-next-page", comment: "") }
+    /// Android, an action the screen reader offers on the pages: goes to the previous page.
+    static var previousPage: String { NSLocalizedString("mobile-previous-page", comment: "") }
+    /// Android, the reader's More menu: zooms so each whole page fits the screen.
+    static var fitPage: String { NSLocalizedString("mobile-fit-page", comment: "") }
+    /// Android, the reader's More menu: zooms so the pages fill the screen's width.
+    static var fitWidth: String { NSLocalizedString("mobile-fit-width", comment: "") }
+    /// Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
+    static var chooseAgain: String { NSLocalizedString("mobile-choose-again", comment: "") }
+    /// Android, the button on the screen shown when reading a document's file failed: tries to open it again.
+    static var tryAgain: String { NSLocalizedString("mobile-try-again", comment: "") }
 }

@@ -24,8 +24,16 @@ class PageText(val boxes: FloatArray, val lines: IntArray, val words: IntArray) 
     val count get() = lines.size
 }
 
-/** One match: its page and rectangles (four floats each, points from the top-left, one per line). */
+/** One match: its page, characters [start] to [end] there, and rectangles (four floats each, points from the top-left, one per line). */
 @Immutable
-class SearchHit(val page: Int, val rects: FloatArray)
+class SearchHit(val page: Int, val rects: FloatArray, val start: Int = 0, val end: Int = 0)
 
-class EngineException(message: String) : Exception(message)
+/** A match with the words around it: [before] it, the match, [after] it, cut at word edges. */
+@Immutable
+class Snippet(val before: String, val match: String, val after: String)
+
+/** The core couldn't: [status] is its ReaderStatus (2: the file couldn't be read, 3: not a PDF it can read). */
+open class EngineException(message: String, val status: Int = 0) : Exception(message)
+
+/** The document is encrypted: no password was given, or [wrong] (the one given didn't open it). */
+class NeedsPassword(val wrong: Boolean) : EngineException(if (wrong) "wrong password" else "password needed")

@@ -51,4 +51,23 @@
     <string name="error_io">Dosya okunamadı.</string>
     <string name="error_invalid">Bu uygulamanın okuyabileceği bir PDF değil.</string>
     <string name="error_other">Okunurken bir sorun oluştu (%1$s).</string>
+    <string name="password_title">“%1$s” korumalı</string>
+    <string name="password_body">Açmak için parolasını girin.</string>
+    <string name="password">Parola</string>
+    <string name="password_empty">Parolayı girin</string>
+    <string name="password_wrong">Bu parola açmadı. Yeniden deneyin.</string>
+    <string name="open">Aç</string>
+    <string name="language">Dil</string>
+    <string name="dim_pages">Sayfaları karart</string>
+    <string name="matches">Eşleşmeler</string>
+    <string name="show_matches">Tüm eşleşmeleri göster</string>
+    <string name="from">Kaynak: %1$s</string>
+    <string name="open_location">Konumu aç</string>
+    <string name="print">Yazdır</string>
+    <string name="next_page">Sonraki sayfa</string>
+    <string name="previous_page">Önceki sayfa</string>
+    <string name="fit_page">Sayfaya sığdır</string>
+    <string name="fit_width">Genişliğe sığdır</string>
+    <string name="choose_again">Dosyayı yeniden seç</string>
+    <string name="try_again">Yeniden dene</string>
 </resources>

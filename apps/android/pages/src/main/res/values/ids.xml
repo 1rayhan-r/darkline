@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page view's own actions for screen readers. -->
+    <item name="action_next_page" type="id" />
+    <item name="action_previous_page" type="id" />
+</resources>

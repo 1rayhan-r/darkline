@@ -54,7 +54,7 @@
     <string name="outline">Outline</string>
     <!-- Android, the page indicator over the pages ("12 / 340"). -->
     <string name="page_of">%1$d / %2$d</string>
-    <!-- iOS, a page's name for a screen reader, and the page indicator's ("Page 12 of 340"). -->
+    <!-- Both apps, a page's name for a screen reader; iOS's page indicator ("Page 12 of 340"). -->
     <string name="page_of_count">Page %1$d of %2$d</string>
     <!-- iOS, a page thumbnail's name for a screen reader. -->
     <string name="page">Page %1$d</string>
@@ -92,10 +92,48 @@
     <string name="couldnt_open">Couldn’t open “%1$s”. %2$s</string>
     <!-- iOS, why a document can't be opened: it's protected by a password. -->
     <string name="error_encrypted">It’s protected by a password, which this version can’t open yet.</string>
-    <!-- iOS, why a document can't be opened: reading the file failed. -->
+    <!-- Both apps, why a document can't be opened: reading the file failed. -->
     <string name="error_io">The file couldn’t be read.</string>
-    <!-- iOS, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading. -->
+    <!-- Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading. -->
     <string name="error_invalid">It isn’t a PDF this app can read.</string>
-    <!-- iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is. -->
+    <!-- Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is. -->
     <string name="error_other">Something went wrong reading it (%1$s).</string>
+    <!-- Android, the title of the prompt for an encrypted document's password; $name is its file name. -->
+    <string name="password_title">“%1$s” is protected</string>
+    <!-- Android, under that title. -->
+    <string name="password_body">Enter its password to open it.</string>
+    <!-- Android, the prompt's password field. -->
+    <string name="password">Password</string>
+    <!-- Android, under the field when Open is pressed with nothing typed. -->
+    <string name="password_empty">Enter the password</string>
+    <!-- Android, under the field when the password typed didn't open the document. -->
+    <string name="password_wrong">That password didn’t open it. Try again.</string>
+    <!-- Android, the prompt's button that opens the document with the password typed. -->
+    <string name="open">Open</string>
+    <!-- Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up). -->
+    <string name="language">Language</string>
+    <!-- Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours. -->
+    <string name="dim_pages">Dim pages</string>
+    <!-- Android, the title of the sheet listing a search's matches, each with the words around it. -->
+    <string name="matches">Matches</string>
+    <!-- Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet. -->
+    <string name="show_matches">Show all matches</string>
+    <!-- Android, the reader's More menu, its first line: where the open file is, a folder's name or the app it came from ("From Download", "From Chrome"). -->
+    <string name="from">From %1$s</string>
+    <!-- Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list). -->
+    <string name="open_location">Open location</string>
+    <!-- Android, the reader's More menu: prints the document as it is, through the system's print panel. -->
+    <string name="print">Print</string>
+    <!-- Android, an action the screen reader offers on the pages: goes to the next page. -->
+    <string name="next_page">Next page</string>
+    <!-- Android, an action the screen reader offers on the pages: goes to the previous page. -->
+    <string name="previous_page">Previous page</string>
+    <!-- Android, the reader's More menu: zooms so each whole page fits the screen. -->
+    <string name="fit_page">Fit page</string>
+    <!-- Android, the reader's More menu: zooms so the pages fill the screen's width. -->
+    <string name="fit_width">Fit width</string>
+    <!-- Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again. -->
+    <string name="choose_again">Choose the file again</string>
+    <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
+    <string name="try_again">Try again</string>
 </resources>

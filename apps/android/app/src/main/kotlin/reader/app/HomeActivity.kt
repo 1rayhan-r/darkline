@@ -1,8 +1,11 @@
 package reader.app
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
@@ -33,7 +36,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -64,6 +66,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import reader.app.ui.LocalTokens
+import reader.app.ui.Menu
 import reader.app.ui.ReaderTheme
 
 /** The documents read lately, and the system's picker for another. */
@@ -97,7 +100,12 @@ private fun Home() {
     }
 
     fun read(uri: Uri) {
-        context.startActivity(Intent(context, ReaderActivity::class.java).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        val intent = Intent(context, ReaderActivity::class.java).setData(uri)
+        // Passing on a grant we no longer hold (another app's, gone with its activity) throws; the
+        // reader then opens the copy it kept.
+        val held = context.checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        if (held) intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(intent)
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -111,7 +119,22 @@ private fun Home() {
 
     Box(Modifier.fillMaxSize().background(t.bgBase)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-            Text(stringResource(R.string.app_name), Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = t.text)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 20.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = t.text)
+                // The app's own language is the system's setting (Android 13 and up, from locales_config).
+                if (Build.VERSION.SDK_INT >= 33) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box(Modifier.padding(top = 8.dp, end = 8.dp)) {
+                        IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), tint = t.icon) }
+                        Menu(menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.language)) }, onClick = {
+                                menu = false
+                                context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                            })
+                        }
+                    }
+                }
+            }
             val l = list
             when {
                 l == null -> Unit
@@ -176,11 +199,12 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onRemove: ()
             Text(r.name, style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             val now = System.currentTimeMillis()
             val ago = if (now - r.opened < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(r.opened, now, DateUtils.MINUTE_IN_MILLIS)
-            Text(stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 1)
+            // No page count yet (an encrypted file shared with others, not opened): when, alone.
+            Text(if (r.pages > 0) stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago else ago.toString(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 1)
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), Modifier.size(22.dp), tint = t.icon) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = t.bgBase, border = BorderStroke(1.dp, t.border), shape = MaterialTheme.shapes.medium) {
+            Menu(menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.remove_recent)) }, onClick = {
                     menu = false
                     onRemove()

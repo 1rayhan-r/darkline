@@ -1331,7 +1331,7 @@ mobile-pages = Pages
 mobile-outline = Outline
 # Android, the page indicator over the pages ("12 / 340").
 mobile-page-of = { $page } / { $count }
-# iOS, a page's name for a screen reader, and the page indicator's ("Page 12 of 340").
+# Both apps, a page's name for a screen reader; iOS's page indicator ("Page 12 of 340").
 mobile-page-of-count = Page { $page } of { $count }
 # iOS, a page thumbnail's name for a screen reader.
 mobile-page = Page { $page }
@@ -1369,12 +1369,50 @@ mobile-cant-open-document = Couldn’t open the document
 mobile-couldnt-open = Couldn’t open “{ $name }”. { $reason }
 # iOS, why a document can't be opened: it's protected by a password.
 mobile-error-encrypted = It’s protected by a password, which this version can’t open yet.
-# iOS, why a document can't be opened: reading the file failed.
+# Both apps, why a document can't be opened: reading the file failed.
 mobile-error-io = The file couldn’t be read.
-# iOS, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
+# Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
 mobile-error-invalid = It isn’t a PDF this app can read.
-# iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
+# Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
 mobile-error-other = Something went wrong reading it ({ $error }).
+# Android, the title of the prompt for an encrypted document's password; $name is its file name.
+mobile-password-title = “{ $name }” is protected
+# Android, under that title.
+mobile-password-body = Enter its password to open it.
+# Android, the prompt's password field.
+mobile-password = Password
+# Android, under the field when Open is pressed with nothing typed.
+mobile-password-empty = Enter the password
+# Android, under the field when the password typed didn't open the document.
+mobile-password-wrong = That password didn’t open it. Try again.
+# Android, the prompt's button that opens the document with the password typed.
+mobile-open = Open
+# Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
+mobile-language = Language
+# Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
+mobile-dim-pages = Dim pages
+# Android, the title of the sheet listing a search's matches, each with the words around it.
+mobile-matches = Matches
+# Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
+mobile-show-matches = Show all matches
+# Android, the reader's More menu, its first line: where the open file is, a folder's name or the app it came from ("From Download", "From Chrome").
+mobile-from = From { $place }
+# Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list).
+mobile-open-location = Open location
+# Android, the reader's More menu: prints the document as it is, through the system's print panel.
+mobile-print = Print
+# Android, an action the screen reader offers on the pages: goes to the next page.
+mobile-next-page = Next page
+# Android, an action the screen reader offers on the pages: goes to the previous page.
+mobile-previous-page = Previous page
+# Android, the reader's More menu: zooms so each whole page fits the screen.
+mobile-fit-page = Fit page
+# Android, the reader's More menu: zooms so the pages fill the screen's width.
+mobile-fit-width = Fit width
+# Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
+mobile-choose-again = Choose the file again
+# Android, the button on the screen shown when reading a document's file failed: tries to open it again.
+mobile-try-again = Try again
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 
