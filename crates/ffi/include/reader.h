@@ -301,14 +301,6 @@ typedef struct ReaderSelectionRange {
   uint32_t end_index;
 } ReaderSelectionRange;
 
-typedef struct Info {
-  uint32_t width;
-  uint32_t height;
-  uint32_t stride;
-  int32_t format;
-  uint32_t flags;
-} Info;
-
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
@@ -620,12 +612,6 @@ enum ReaderStatus reader_selection_text(const struct ReaderSelection *selection,
 const uint8_t *reader_string_utf8(const struct ReaderString *string, size_t *len);
 
 void reader_string_free(struct ReaderString *string);
-
-extern int AndroidBitmap_getInfo(JNIEnv *env, jobject bitmap, struct Info *info);
-
-extern int AndroidBitmap_lockPixels(JNIEnv *env, jobject bitmap, void **pixels);
-
-extern int AndroidBitmap_unlockPixels(JNIEnv *env, jobject bitmap);
 
 #ifdef __cplusplus
 }  // extern "C"

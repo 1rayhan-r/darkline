@@ -27,7 +27,8 @@ header = """
 """
 
 [export]
-exclude = ["JNI_OnLoad"]
+# The JNI shim's own (src/jni.rs): Android's, not the C interface.
+exclude = ["JNI_OnLoad", "AndroidBitmap_getInfo", "AndroidBitmap_lockPixels", "AndroidBitmap_unlockPixels", "Info"]
 
 [enum]
 prefix_with_name = true
