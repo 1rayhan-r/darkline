@@ -82,14 +82,19 @@ pub fn scale_guess() -> f32 {
     2.0
 }
 
+/// The files the command line names. Rune's own flags and their values (`--window-script FILE`)
+/// and other options aren't, but after `--` every argument is a file: Windows' open command
+/// passes it so (`"…exe" -- "%1"`), and a file may be named like an option.
+pub fn file_args(extra: &[String]) -> Vec<&str> {
+    match extra.iter().position(|a| a == "--") {
+        Some(end) => extra[..end].iter().filter(|a| !a.starts_with("--")).chain(&extra[end + 1..]).map(String::as_str).collect(),
+        None => extra.iter().filter(|a| !a.starts_with("--")).map(String::as_str).collect(),
+    }
+}
+
 /// Called first thing in `main` (not for headless runs, which open synchronously).
 pub fn start(session_on: bool) {
-    // Rune's own flags and their values (`--window-script FILE`) aren't files to open.
-    let args: Vec<PathBuf> = rune::extra_args()
-        .iter()
-        .filter(|a| !a.starts_with("--"))
-        .map(|a| std::fs::canonicalize(a).unwrap_or_else(|_| PathBuf::from(a)))
-        .collect();
+    let args: Vec<PathBuf> = file_args(rune::extra_args()).into_iter().map(|a| std::fs::canonicalize(a).unwrap_or_else(|_| PathBuf::from(a))).collect();
     let sess: Option<Session> = if session_on {
         crate::app::app_dirs().and_then(|d| session::load(d.state()))
     } else {
@@ -211,5 +216,16 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
             let _ = tx.send(Opened::Form { tab: id, fields });
             wake();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Security (H-2): Windows' open command passes the file after `--`; from there every
+    /// argument is a file, even one named like an option.
+    #[test]
+    fn after_a_double_dash_every_argument_is_a_file() {
+        let args = ["--flag", "a.pdf", "--", "--window-script", "-b.pdf"].map(String::from);
+        assert_eq!(super::file_args(&args), ["a.pdf", "--window-script", "-b.pdf"]);
     }
 }

@@ -127,6 +127,16 @@ fn target() -> PathBuf {
     own_folder()
 }
 
+/// curl's arguments to fetch `url` into `part`: over HTTPS only, redirects included; at most
+/// 64 MiB (the largest file is under 16) and 5 minutes, connecting within 15 s.
+fn curl_args(part: &Path, url: &str) -> Vec<std::ffi::OsString> {
+    let flags = ["-fsSL", "--retry", "2", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "67108864", "--connect-timeout", "15", "--max-time", "300", "-o"];
+    let mut a: Vec<std::ffi::OsString> = flags.map(Into::into).into();
+    a.push(part.into());
+    a.push(url.into());
+    a
+}
+
 fn fetch() -> Result<PathBuf, String> {
     let dir = target();
     let curl = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join(r"System32\curl.exe");
@@ -139,9 +149,7 @@ fn fetch() -> Result<PathBuf, String> {
         let part = to.with_file_name(format!("{file}.part"));
         let url = format!("{BASE}/{model}_onnx/resolve/main/{file}");
         let mut child = std::process::Command::new(&curl)
-            .args(["-fsSL", "--retry", "2", "-o"])
-            .arg(&part)
-            .arg(&url)
+            .args(curl_args(&part, &url))
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -184,5 +192,20 @@ pub fn pill() -> Option<String> {
         Some(Status::Downloading(n)) => Some(t::ocr_models_downloading(Status::percent(n))),
         Some(Status::Failed(why)) => Some(t::ocr_models_failed(why)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Security (L-1): the models come over HTTPS only, redirects included, and a hostile or
+    /// stalled server can't fill the disk or hold the download forever (the SHA-256 is checked
+    /// before a file is used).
+    #[test]
+    fn curl_is_held_to_https_and_bounded() {
+        let a: Vec<String> = super::curl_args(std::path::Path::new("m.part"), "https://h/m").iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        let has = |flag: &str, value: Option<&str>| a.windows(2).any(|w| w[0] == flag && value.is_none_or(|v| w[1] == v));
+        for (flag, value) in [("--proto", Some("=https")), ("--proto-redir", Some("=https")), ("--max-filesize", None), ("--max-time", None), ("--connect-timeout", None)] {
+            assert!(has(flag, value), "{flag} {value:?} in {a:?}");
+        }
     }
 }

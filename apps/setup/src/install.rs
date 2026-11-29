@@ -258,16 +258,17 @@ pub fn remove_later(root: &Path) {
     if !me.starts_with(root) {
         return;
     }
-    let script = format!("ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", root.display());
-    let _ = Command::new("cmd.exe")
-        .args(["/d", "/c"])
-        .raw_arg(script)
-        .current_dir(std::env::temp_dir())
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    let _ = removal(root).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+}
+
+/// The folder reaches cmd.exe only through the environment, read with delayed expansion
+/// (`!R!`), whose result cmd doesn't parse again: `%VAR%`, `&` or `!` in a folder's name stay
+/// its name. And cmd.exe is System32's, not one beside this program.
+fn removal(root: &Path) -> Command {
+    let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join("System32");
+    let mut c = Command::new(system.join("cmd.exe"));
+    c.args(["/d", "/v:on", "/c"]).raw_arg(r#"ping -n 3 127.0.0.1 >nul & rmdir /s /q "!READER_SETUP_REMOVE!""#).env("READER_SETUP_REMOVE", root);
+    c
 }
 
 /// The Inno Setup installer's per-user install, if there is one: its uninstaller and folder.
@@ -378,5 +379,21 @@ pub fn launch(root: &Path) {
     match Command::new(&exe).current_dir(home).env_remove("__COMPAT_LAYER").creation_flags(DETACHED_PROCESS).spawn() {
         Ok(child) => log(&format!("started {} (pid {})", exe.display(), child.id())),
         Err(e) => log(&format!("couldn't start {}: {e}", exe.display())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Security (H-2): the folder to remove reaches cmd.exe only as data. Formatted into its
+    /// command line, cmd expanded `%VAR%` in it: uninstalling from a folder named
+    /// `a%USERNAME%b` removed the folder `arootkb` beside it instead.
+    #[test]
+    fn the_folder_to_remove_is_never_part_of_the_shell_command() {
+        let root = Path::new(r"C:\Users\a%USERNAME%b&x\Programs\App");
+        let c = removal(root);
+        assert!(c.get_args().all(|a| !a.to_string_lossy().contains("%USERNAME%")), "{:?}", c.get_args().collect::<Vec<_>>());
+        assert!(c.get_envs().any(|(_, v)| v == Some(root.as_os_str())));
     }
 }

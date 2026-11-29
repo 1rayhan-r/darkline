@@ -76,7 +76,7 @@ pub fn register(root: &Path) -> Result<(), String> {
     let classes = format!(r"Software\Classes\{}", progid());
     CURRENT_USER.create(&classes).and_then(|k| k.set_string("", "PDF document")).map_err(r)?;
     CURRENT_USER.create(format!(r"{classes}\DefaultIcon")).and_then(|k| k.set_string("", format!("\"{}\",0", exe.display()))).map_err(r)?;
-    CURRENT_USER.create(format!(r"{classes}\shell\open\command")).and_then(|k| k.set_string("", format!("\"{}\" \"%1\"", exe.display()))).map_err(r)?;
+    CURRENT_USER.create(format!(r"{classes}\shell\open\command")).and_then(|k| k.set_string("", open_command(&exe))).map_err(r)?;
     CURRENT_USER.create(r"Software\Classes\.pdf\OpenWithProgids").and_then(|k| k.set_string(progid(), "")).map_err(r)?;
     let caps = format!(r"Software\{ID}\Capabilities");
     let k = CURRENT_USER.create(&caps).map_err(r)?;
@@ -179,4 +179,19 @@ fn make_shortcut(path: &Path, target: &Path, workdir: &Path) -> Result<(), Strin
         file.Save(&HSTRING::from(path.as_os_str()), true).map_err(err("save"))?;
     }
     Ok(())
+}
+
+/// PDF files' open command: the file after `--`, so a name starting with `-` isn't an option.
+fn open_command(exe: &Path) -> String {
+    format!("\"{}\" -- \"%1\"", exe.display())
+}
+
+#[cfg(test)]
+mod tests {
+    /// Security (H-2): the file Explorer opens comes after `--`, so a name starting with `-` is
+    /// a file to the app, never an option.
+    #[test]
+    fn the_opened_file_comes_after_a_double_dash() {
+        assert_eq!(super::open_command(std::path::Path::new(r"C:\D\app.exe")), r#""C:\D\app.exe" -- "%1""#);
+    }
 }

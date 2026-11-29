@@ -120,4 +120,9 @@ END
     let rc = out.join("setup.rc");
     std::fs::write(&rc, script).unwrap();
     embed_resource::compile(&rc, embed_resource::NONE).manifest_required().unwrap();
+    // Run from the Downloads folder: the DLLs it imports come from System32 only, never one
+    // planted beside it (tests/load_flags.rs).
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
 }
