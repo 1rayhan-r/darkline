@@ -683,3 +683,5 @@ mobile-show-matches = 显示所有匹配项
 mobile-from = 来自 { $place }
 mobile-open-location = 打开所在位置
 mobile-print = 打印
+mobile-next-page = 下一页
+mobile-previous-page = 上一页

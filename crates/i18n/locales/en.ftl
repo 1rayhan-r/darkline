@@ -1401,6 +1401,10 @@ mobile-from = From { $place }
 mobile-open-location = Open location
 # Android, the reader's More menu: prints the document as it is, through the system's print panel.
 mobile-print = Print
+# Android, an action the screen reader offers on the pages: goes to the next page.
+mobile-next-page = Next page
+# Android, an action the screen reader offers on the pages: goes to the previous page.
+mobile-previous-page = Previous page
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

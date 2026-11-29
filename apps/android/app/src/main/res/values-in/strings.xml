@@ -63,4 +63,6 @@
     <string name="from">Dari %1$s</string>
     <string name="open_location">Buka lokasi</string>
     <string name="print">Cetak</string>
+    <string name="next_page">Halaman berikutnya</string>
+    <string name="previous_page">Halaman sebelumnya</string>
 </resources>

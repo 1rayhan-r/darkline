@@ -64,4 +64,6 @@
     <string name="from">%1$s से</string>
     <string name="open_location">स्थान खोलें</string>
     <string name="print">प्रिंट करें</string>
+    <string name="next_page">अगला पेज</string>
+    <string name="previous_page">पिछला पेज</string>
 </resources>

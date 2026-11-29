@@ -683,3 +683,5 @@ mobile-show-matches = Tampilkan semua hasil
 mobile-from = Dari { $place }
 mobile-open-location = Buka lokasi
 mobile-print = Cetak
+mobile-next-page = Halaman berikutnya
+mobile-previous-page = Halaman sebelumnya

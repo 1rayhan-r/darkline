@@ -63,4 +63,6 @@
     <string name="from">来自 %1$s</string>
     <string name="open_location">打开所在位置</string>
     <string name="print">打印</string>
+    <string name="next_page">下一页</string>
+    <string name="previous_page">上一页</string>
 </resources>

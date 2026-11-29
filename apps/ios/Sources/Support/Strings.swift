@@ -156,4 +156,8 @@ enum Strings {
     static var openLocation: String { NSLocalizedString("mobile-open-location", comment: "") }
     /// Android, the reader's More menu: prints the document as it is, through the system's print panel.
     static var print: String { NSLocalizedString("mobile-print", comment: "") }
+    /// Android, an action the screen reader offers on the pages: goes to the next page.
+    static var nextPage: String { NSLocalizedString("mobile-next-page", comment: "") }
+    /// Android, an action the screen reader offers on the pages: goes to the previous page.
+    static var previousPage: String { NSLocalizedString("mobile-previous-page", comment: "") }
 }

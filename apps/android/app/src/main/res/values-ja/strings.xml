@@ -63,4 +63,6 @@
     <string name="from">%1$s から</string>
     <string name="open_location">保存場所を開く</string>
     <string name="print">印刷</string>
+    <string name="next_page">次のページ</string>
+    <string name="previous_page">前のページ</string>
 </resources>

@@ -64,4 +64,6 @@
     <string name="from">Kaynak: %1$s</string>
     <string name="open_location">Konumu aç</string>
     <string name="print">Yazdır</string>
+    <string name="next_page">Sonraki sayfa</string>
+    <string name="previous_page">Önceki sayfa</string>
 </resources>

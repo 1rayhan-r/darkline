@@ -61,6 +61,8 @@ class PageView(context: Context) : View(context) {
         fun onUri(uri: String) {}
         /** The first time every page on screen is sharp (the reader's "fully drawn"). */
         fun onSharp() {}
+        /** The view came to rest on [page] (a screen reader says it then, not every page a fling passes). */
+        fun onSettled(page: Int) {}
         /** Share or Search on a selection: its text. */
         fun onShareText(text: String) {}
         fun onSearchText(text: String) {}
@@ -357,8 +359,22 @@ class PageView(context: Context) : View(context) {
             pages?.let { ps -> for (i in visible()) ps.linksNow(i) }
         }
         mode?.invalidateContentRect()
+        // A screen reader hears the page once the view comes to rest, not every page a fling passes.
+        if (a11yOn()) {
+            removeCallbacks(settled)
+            postDelayed(settled, SETTLE_MS)
+        }
         invalidate()
     }
+
+    private val settled = Runnable {
+        if (scroller.isFinished && !fingerDown) listener?.onSettled(currentPage()) else postDelayed(settledAgain, SETTLE_MS)
+    }
+    private val settledAgain = Runnable { changed() }
+
+    /** The screen reader's names for the view's page actions, in the app's language. */
+    var nextPageLabel = "Next page"
+    var previousPageLabel = "Previous page"
 
     // ---- Keyboard and mouse ----
 
@@ -450,11 +466,14 @@ class PageView(context: Context) : View(context) {
         info.isScrollable = true
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        // Named actions in the screen reader's menu, beside scrolling.
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_next_page, nextPageLabel))
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_previous_page, previousPageLabel))
     }
 
     override fun performAccessibilityAction(action: Int, args: Bundle?): Boolean = when (action) {
-        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> { goTo(min(sizes.size - 1, currentPage() + 1)); true }
-        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> { goTo(max(0, currentPage() - 1)); true }
+        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, R.id.action_next_page -> { goTo(min(sizes.size - 1, currentPage() + 1)); true }
+        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, R.id.action_previous_page -> { goTo(max(0, currentPage() - 1)); true }
         else -> super.performAccessibilityAction(action, args)
     }
 
@@ -1175,6 +1194,9 @@ class PageView(context: Context) : View(context) {
 
     private companion object {
         const val SEARCH = 1
+
+        /** How long the view stays still before it counts as settled on a page. */
+        const val SETTLE_MS = 300L
 
         /** The smallest fit, in dp per point, at which a spread replaces the column. */
         const val READABLE = 0.75f

@@ -124,4 +124,8 @@
     <string name="open_location">Open location</string>
     <!-- Android, the reader's More menu: prints the document as it is, through the system's print panel. -->
     <string name="print">Print</string>
+    <!-- Android, an action the screen reader offers on the pages: goes to the next page. -->
+    <string name="next_page">Next page</string>
+    <!-- Android, an action the screen reader offers on the pages: goes to the previous page. -->
+    <string name="previous_page">Previous page</string>
 </resources>

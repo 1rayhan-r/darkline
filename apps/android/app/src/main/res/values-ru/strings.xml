@@ -66,4 +66,6 @@
     <string name="from">Из %1$s</string>
     <string name="open_location">Открыть расположение</string>
     <string name="print">Печать</string>
+    <string name="next_page">Следующая страница</string>
+    <string name="previous_page">Предыдущая страница</string>
 </resources>

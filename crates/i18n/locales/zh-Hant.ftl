@@ -683,3 +683,5 @@ mobile-show-matches = 顯示所有符合項目
 mobile-from = 來自 { $place }
 mobile-open-location = 開啟所在位置
 mobile-print = 列印
+mobile-next-page = 下一頁
+mobile-previous-page = 上一頁

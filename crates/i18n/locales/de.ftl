@@ -735,3 +735,5 @@ mobile-show-matches = Alle Treffer zeigen
 mobile-from = Aus { $place }
 mobile-open-location = Speicherort öffnen
 mobile-print = Drucken
+mobile-next-page = Nächste Seite
+mobile-previous-page = Vorherige Seite

@@ -683,3 +683,5 @@ mobile-show-matches = 一致した箇所をすべて表示
 mobile-from = { $place } から
 mobile-open-location = 保存場所を開く
 mobile-print = 印刷
+mobile-next-page = 次のページ
+mobile-previous-page = 前のページ

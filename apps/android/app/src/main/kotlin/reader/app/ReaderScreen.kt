@@ -3,6 +3,8 @@ package reader.app
 import android.net.Uri
 import android.view.Window
 import android.content.Intent
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import android.print.PrintManager
 import androidx.compose.foundation.layout.widthIn
 import reader.engine.Snippet
@@ -212,6 +214,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var contents by rememberSaveable { mutableStateOf(false) }
     var goTo by rememberSaveable { mutableStateOf(false) }
     var matches by rememberSaveable { mutableStateOf(false) }
+    // The page the view last came to rest on: a polite live region says it to a screen reader.
+    var settledPage by remember { mutableIntStateOf(model.page) }
     var pane by rememberSaveable { mutableStateOf(true) }
     // A new search from a selection starts the bar again with its text.
     var searchKey by remember { mutableIntStateOf(0) }
@@ -311,6 +315,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
                                 override fun onSharp() = onSharp()
 
+                                override fun onSettled(page: Int) {
+                                    settledPage = page
+                                }
+
                                 override fun onShareText(text: String) {
                                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                                     context.startActivity(Intent.createChooser(send, null))
@@ -323,6 +331,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     searching = true
                                 }
                             }
+                            nextPageLabel = resources.getString(R.string.next_page)
+                            previousPageLabel = resources.getString(R.string.previous_page)
                             shareLabel = resources.getString(R.string.share)
                             searchLabel = resources.getString(R.string.search)
                             pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
@@ -412,6 +422,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             }
         }
     }
+
+    val settledLabel = stringResource(R.string.page_of_count, settledPage + 1, count)
+    Box(Modifier.size(0.dp).semantics {
+        liveRegion = LiveRegionMode.Polite
+        contentDescription = settledLabel
+    })
 
     LaunchedEffect(search.current, search.hits.size) {
         if (search.current >= 0) view?.showHit(search.current)
@@ -547,7 +563,8 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
         val listLabel = stringResource(R.string.show_matches)
         status?.let {
             val open = if (search.hits.isNotEmpty()) Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = listLabel, onClick = onList) else Modifier
-            Text(it, open.padding(horizontal = 6.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
+            // A live region: a screen reader hears the count change ("3 of 12", "No matches").
+            Text(it, open.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 6.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
         }
         // No greyed-out arrows: they show once there's something to step through.
         if (search.hits.isNotEmpty()) {

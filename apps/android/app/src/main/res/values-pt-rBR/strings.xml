@@ -65,4 +65,6 @@
     <string name="from">De %1$s</string>
     <string name="open_location">Abrir local</string>
     <string name="print">Imprimir</string>
+    <string name="next_page">Próxima página</string>
+    <string name="previous_page">Página anterior</string>
 </resources>
