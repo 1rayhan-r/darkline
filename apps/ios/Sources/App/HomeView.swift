@@ -19,17 +19,17 @@ struct HomeView: View {
         .overlay {
             if library.entries.isEmpty {
                 ContentUnavailableView {
-                    Label("No documents yet", systemImage: "doc")
+                    Label(Strings.emptyTitle, systemImage: "doc")
                 } description: {
-                    Text("PDFs you open appear here.")
+                    Text(Strings.homeHint)
                 } actions: {
-                    Button("Open a PDF") { importing = true }.buttonStyle(.glassProminent)
+                    Button(Strings.openAPdf) { importing = true }.buttonStyle(.glassProminent)
                 }
             }
         }
         .overlay(alignment: .bottom) {
             if let name = library.opening {
-                Label("Opening “\(name)”…", systemImage: "doc")
+                Label(Strings.opening(name), systemImage: "doc")
                     .font(.subheadline)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
@@ -40,14 +40,14 @@ struct HomeView: View {
         .navigationTitle(Self.appName)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Open a PDF", systemImage: "plus") { importing = true }
+                Button(Strings.openAPdf, systemImage: "plus") { importing = true }
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
             if case let .success(url) = result { library.open(url: url) }
         }
-        .alert("Couldn’t open the document", isPresented: Binding(get: { library.failure != nil }, set: { if !$0 { library.failure = nil } })) {
-            Button("OK") { library.failure = nil }
+        .alert(Strings.cantOpenDocument, isPresented: Binding(get: { library.failure != nil }, set: { if !$0 { library.failure = nil } })) {
+            Button(Strings.ok) { library.failure = nil }
         } message: {
             Text(library.failure ?? "")
         }
@@ -68,7 +68,7 @@ private struct RecentRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(.primary)
-                Text("\(entry.pages) \(entry.pages == 1 ? "page" : "pages") · \(entry.opened, format: .relative(presentation: .named))")
+                Text("\(Strings.pageCount(entry.pages)) · \(entry.opened, format: .relative(presentation: .named))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

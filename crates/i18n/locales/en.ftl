@@ -1274,3 +1274,104 @@ key-left = Left
 key-right = Right
 key-up = Up
 key-down = Down
+
+## The mobile apps (iOS and Android): their own words, made into each app's string resources
+## (cargo run -p reader-i18n --example mobile_strings). Short, as a phone's screen fits them.
+
+# Android, the home screen's button that opens the system's file picker.
+mobile-open-file = Open file
+# Both apps, the home screen with no recent documents: its title.
+mobile-empty-title = No documents yet
+# Android, under that title.
+mobile-empty-body = Open a PDF to start reading. Files you open appear here.
+# iOS, under that title.
+mobile-home-hint = PDFs you open appear here.
+# iOS, the home screen's button and its + button: opens the system's file picker.
+mobile-open-a-pdf = Open a PDF
+# Android, a recent document's line under its name: the page it was left on.
+mobile-recent-meta = Page { $page } of { $count }
+# iOS, a recent document's line under its name: how many pages it has.
+mobile-page-count = { $count ->
+    [one] { $count } page
+   *[other] { $count } pages
+}
+# Android, when a recent document was opened less than a minute ago.
+mobile-just-now = Just now
+# Android, a recent document's menu item.
+mobile-remove-recent = Remove from recents
+# Android, the button that opens a menu of more actions (screen reader).
+mobile-more = More
+# Android, the button that goes back (screen reader).
+mobile-back = Back
+# Android, the reader's search button.
+mobile-search = Search
+# Android, the search field's hint.
+mobile-search-hint = Search in document
+# iOS, the search field's hint.
+mobile-find-in-document = Find in document
+# Android, the button that closes the search bar (screen reader).
+mobile-close-search = Close search
+# Both apps, the button that goes to the previous search hit (screen reader).
+mobile-previous-match = Previous match
+# Both apps, the button that goes to the next search hit (screen reader).
+mobile-next-match = Next match
+# Android, which search hit is shown, of how many ("3 of 12").
+mobile-match-count = { $current } of { $count }
+# Both apps, when a search found nothing.
+mobile-no-matches = No matches
+# Android, while a search runs.
+mobile-searching = Searching…
+# iOS, while a search runs.
+mobile-finding = Finding…
+# Both apps, the sheet with the document's outline and page thumbnails, and its button.
+mobile-contents = Contents
+# Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS).
+mobile-pages = Pages
+# Android, the tab of the contents sheet with the document's outline.
+mobile-outline = Outline
+# Android, the page indicator over the pages ("12 / 340").
+mobile-page-of = { $page } / { $count }
+# iOS, a page's name for a screen reader, and the page indicator's ("Page 12 of 340").
+mobile-page-of-count = Page { $page } of { $count }
+# iOS, a page thumbnail's name for a screen reader.
+mobile-page = Page { $page }
+# Android, the menu item and dialog title that jump to a page by its number.
+mobile-go-to-page = Go to page
+# Android, that dialog's button.
+mobile-go = Go
+# Android, a dialog's button that closes it doing nothing.
+mobile-cancel = Cancel
+# iOS, a sheet's button that closes it.
+mobile-done = Done
+# iOS, the button that dismisses an alert.
+mobile-ok = OK
+# Android, the Go to page field's hint.
+mobile-page-number = Page number, 1 to { $count }
+# Both apps, the button that shares the document with another app.
+mobile-share = Share
+# iOS, the menu over selected text: copies it.
+mobile-copy = Copy
+# iOS, the home screen while a document opens; $name is its file name.
+mobile-opening = Opening “{ $name }”…
+# Android, the title of the screen shown when a document can't be opened; $name is its file name.
+mobile-cant-open = Can’t open “{ $name }”
+# Android, under that title; $reason is one sentence saying why (without its full stop).
+mobile-cant-open-body = { $reason }. Open it again from where it’s stored, or open another file.
+# Android, that screen's button.
+mobile-open-another = Open another file
+# Android, why a document can't be opened: the file it came from isn't there any more.
+mobile-gone = It may have been moved or deleted, or the app it came from no longer lets us read it
+# Android, the name shown for a document whose file name isn't known.
+mobile-document = Document
+# iOS, the title of the alert when a document can't be opened.
+mobile-cant-open-document = Couldn’t open the document
+# iOS, that alert's text; $name is the file name and $reason one sentence saying why.
+mobile-couldnt-open = Couldn’t open “{ $name }”. { $reason }
+# iOS, why a document can't be opened: it's protected by a password.
+mobile-error-encrypted = It’s protected by a password, which this version can’t open yet.
+# iOS, why a document can't be opened: reading the file failed.
+mobile-error-io = The file couldn’t be read.
+# iOS, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
+mobile-error-invalid = It isn’t a PDF this app can read.
+# iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
+mobile-error-other = Something went wrong reading it ({ $error }).

@@ -2,7 +2,7 @@
 # Cheap checks to run before pushing (a second or two; nothing is built): the core crates stay
 # UI-free, the product's name lives in brand.rs, every UI string goes through en.ftl and the
 # locales know only its messages and placeables, one Rune pin, no build output or benchmarks
-# tracked. Exits non-zero on any failure. Clippy, cargo test (which also checks the mobile apps'
+# tracked, the mobile apps' strings made from the locales. Exits non-zero on any failure. Clippy, cargo test (which also checks the mobile apps'
 # C header against its Rust, crates/ffi/tests/it/header.rs) and the iOS/Android check run
 # separately.
 #   scripts/guardrails.sh
@@ -89,5 +89,9 @@ built=$(git ls-files | grep -E '(^|/)(target|dist)/|\.(o|a|rlib|dylib|so|dll|exe
 [ -z "$built" ] || fail "build output tracked" "$built"
 bench=$(git ls-files | grep -i -E '(^|/)bench(es)?/|(^|/)scripts/[^/]*bench')
 [ -z "$bench" ] || fail "benchmarks tracked" "$bench"
+
+# 6. The mobile apps' words are what scripts/mobile-strings.sh makes of the locales (its stamp).
+. scripts/mobile-sum.sh
+[ "$(mobile_sum)" = "$(cat apps/mobile-strings.sum 2>/dev/null)" ] || fail "the mobile apps' strings are out of date with crates/i18n/locales" "scripts/mobile-strings.sh"
 
 [ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }

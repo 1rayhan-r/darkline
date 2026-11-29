@@ -1,0 +1,17 @@
+# The stamp of the mobile apps' words (scripts/mobile-strings.sh writes it to apps/mobile-strings.sum,
+# scripts/guardrails.sh checks it): one hash of the mobile-* messages in every locale (en.ftl's with
+# their comments), the generator, and what it made. Cheap: awk and a hash, nothing built. Sourced.
+mobile_sum() {
+  (
+    LC_ALL=C
+    for f in crates/i18n/locales/*.ftl; do
+      echo "== $f"
+      # A message from its id to the next entry; the comment lines just above it go with it.
+      awk '/^#/ { buf = buf $0 "\n"; next } /^$/ { buf = ""; next }
+        /^[a-zA-Z]/ { on = ($0 ~ /^mobile-/); if (on) printf "%s%s\n", buf, $0; buf = ""; next }
+        on { print }' "$f"
+    done
+    cat crates/i18n/examples/mobile_strings.rs apps/android/app/src/main/res/values*/strings.xml \
+      apps/android/app/src/main/res/xml/locales_config.xml apps/ios/Sources/Localizable.xcstrings apps/ios/Sources/Support/Strings.swift
+  ) | { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d' ' -f1
+}

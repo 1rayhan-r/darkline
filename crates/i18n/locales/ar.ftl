@@ -772,3 +772,57 @@ key-left = السهم لليسار
 key-right = السهم لليمين
 key-up = السهم لأعلى
 key-down = السهم لأسفل
+mobile-open-file = فتح ملف
+mobile-empty-title = لا توجد مستندات بعد
+mobile-empty-body = يمكن فتح ملف PDF لبدء القراءة. تظهر هنا الملفات التي تُفتح.
+mobile-home-hint = تظهر هنا ملفات PDF التي تُفتح.
+mobile-open-a-pdf = فتح ملف PDF
+mobile-recent-meta = الصفحة { $page } من { $count }
+mobile-page-count = { $count ->
+    [zero] لا صفحات
+    [one] صفحة واحدة
+    [two] صفحتان
+    [few] { $count } صفحات
+    [many] { $count } صفحة
+   *[other] { $count } صفحة
+}
+mobile-just-now = الآن
+mobile-remove-recent = إزالة من الحديثة
+mobile-more = المزيد
+mobile-back = رجوع
+mobile-search = بحث
+mobile-search-hint = البحث في المستند
+mobile-find-in-document = بحث في المستند
+mobile-close-search = إغلاق البحث
+mobile-previous-match = المطابقة السابقة
+mobile-next-match = المطابقة التالية
+mobile-match-count = { $current } من { $count }
+mobile-no-matches = لا توجد مطابقات
+mobile-searching = جارٍ البحث…
+mobile-finding = جارٍ البحث…
+mobile-contents = المحتويات
+mobile-pages = الصفحات
+mobile-outline = المخطط
+mobile-page-of = { $page } / { $count }
+mobile-page-of-count = الصفحة { $page } من { $count }
+mobile-page = الصفحة { $page }
+mobile-go-to-page = الانتقال إلى الصفحة
+mobile-go = انتقال
+mobile-cancel = إلغاء
+mobile-done = تم
+mobile-ok = موافق
+mobile-page-number = رقم الصفحة، من 1 إلى { $count }
+mobile-share = مشاركة
+mobile-copy = نسخ
+mobile-opening = جارٍ فتح «{ $name }»…
+mobile-cant-open = تعذر فتح «{ $name }»
+mobile-cant-open-body = { $reason }. يمكن فتحه مرة أخرى من مكان تخزينه، أو فتح ملف آخر.
+mobile-open-another = فتح ملف آخر
+mobile-gone = ربما نُقل أو حُذف، أو لم يعد التطبيق الذي جاء منه يسمح بقراءته
+mobile-document = مستند
+mobile-cant-open-document = تعذر فتح المستند
+mobile-couldnt-open = تعذر فتح «{ $name }». { $reason }
+mobile-error-encrypted = الملف محمي بكلمة سر، ولا يستطيع هذا الإصدار فتحه بعد.
+mobile-error-io = تعذرت قراءة الملف.
+mobile-error-invalid = الملف ليس PDF يمكن لهذا التطبيق قراءته.
+mobile-error-other = حدث خطأ أثناء قراءته ({ $error }).

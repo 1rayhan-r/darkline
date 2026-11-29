@@ -16,9 +16,9 @@ struct ReaderScreen: View {
             .statusBarHidden(session.chromeHidden)
             .toolbar {
                 ToolbarItemGroup(placement: .bottomBar) {
-                    Button("Pages", systemImage: "square.grid.2x2") { pagesShown = true }
+                    Button(Strings.pages, systemImage: "square.grid.2x2") { pagesShown = true }
                     if !session.outline.isEmpty {
-                        Button("Contents", systemImage: "list.bullet.indent") { outlineShown = true }
+                        Button(Strings.contents, systemImage: "list.bullet.indent") { outlineShown = true }
                     }
                     Spacer()
                     Text(verbatim: "\(session.currentPage + 1) / \(session.document.pageCount)")
@@ -27,13 +27,13 @@ struct ReaderScreen: View {
                         .lineLimit(1)
                         .fixedSize()
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Page \(session.currentPage + 1) of \(session.document.pageCount)")
+                        .accessibilityLabel(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
                         .accessibilityIdentifier("page-indicator")
                     Spacer()
-                    ShareLink(item: session.url) { Label("Share", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
                 }
             }
-            .searchable(text: $session.query, isPresented: $searchShown, placement: .toolbar, prompt: "Find in document")
+            .searchable(text: $session.query, isPresented: $searchShown, placement: .toolbar, prompt: Strings.findInDocument)
             .searchToolbarBehavior(.minimize)
             .onSubmit(of: .search) { session.runSearch() }
             .onChange(of: searchShown) { _, shown in if !shown { session.clearSearch() } }
@@ -58,9 +58,9 @@ private struct SearchBar: View {
                 if let n = session.currentNumber {
                     Text(verbatim: "\(n) of \(session.hitCount)")
                 } else if session.searching {
-                    Text("Finding…")
+                    Text(Strings.finding)
                 } else {
-                    Text("No matches")
+                    Text(Strings.noMatches)
                 }
             }
             .monospacedDigit()
@@ -68,8 +68,8 @@ private struct SearchBar: View {
             .padding(.leading, 16)
             .accessibilityIdentifier("search-count")
             if session.hitCount > 0 {
-                StepButton(label: "Previous match", symbol: "chevron.up") { session.step(-1) }
-                StepButton(label: "Next match", symbol: "chevron.down") { session.step(1) }
+                StepButton(label: Strings.previousMatch, symbol: "chevron.up") { session.step(-1) }
+                StepButton(label: Strings.nextMatch, symbol: "chevron.down") { session.step(1) }
             }
         }
         .frame(minHeight: 44)

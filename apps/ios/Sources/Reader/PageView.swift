@@ -55,7 +55,7 @@ final class PageView: UIView {
                 selectionLayer.path = nil
             }
         }
-        accessibilityLabel = "Page \(page + 1) of \(count)"
+        accessibilityLabel = Strings.pageOfCount(page + 1, count)
         accessibilityIdentifier = "page-\(page)"
     }
 

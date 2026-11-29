@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
+<resources>
+    <string name="open_file">Ouvrir un fichier</string>
+    <string name="empty_title">Aucun document</string>
+    <string name="empty_body">Ouvrez un PDF pour commencer la lecture. Les fichiers ouverts apparaissent ici.</string>
+    <string name="home_hint">Les PDF ouverts apparaissent ici.</string>
+    <string name="open_a_pdf">Ouvrir un PDF</string>
+    <string name="recent_meta">Page %1$d sur %2$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d page</item>
+        <item quantity="many">%1$d de pages</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="just_now">À l’instant</string>
+    <string name="remove_recent">Retirer des récents</string>
+    <string name="more">Plus</string>
+    <string name="back">Retour</string>
+    <string name="search">Rechercher</string>
+    <string name="search_hint">Rechercher dans le document</string>
+    <string name="find_in_document">Rechercher dans le document</string>
+    <string name="close_search">Fermer la recherche</string>
+    <string name="previous_match">Résultat précédent</string>
+    <string name="next_match">Résultat suivant</string>
+    <string name="match_count">%1$d sur %2$d</string>
+    <string name="no_matches">Aucun résultat</string>
+    <string name="searching">Recherche…</string>
+    <string name="finding">Recherche…</string>
+    <string name="contents">Sommaire</string>
+    <string name="pages">Pages</string>
+    <string name="outline">Plan</string>
+    <string name="page_of">%1$d / %2$d</string>
+    <string name="page_of_count">Page %1$d sur %2$d</string>
+    <string name="page">Page %1$d</string>
+    <string name="go_to_page">Aller à la page</string>
+    <string name="go">Aller</string>
+    <string name="cancel">Annuler</string>
+    <string name="done">Terminé</string>
+    <string name="ok">OK</string>
+    <string name="page_number">Numéro de page, de 1 à %1$d</string>
+    <string name="share">Partager</string>
+    <string name="copy">Copier</string>
+    <string name="opening">Ouverture de « %1$s »…</string>
+    <string name="cant_open">Impossible d’ouvrir « %1$s »</string>
+    <string name="cant_open_body">%1$s. Rouvrez-le depuis son emplacement, ou ouvrez un autre fichier.</string>
+    <string name="open_another">Ouvrir un autre fichier</string>
+    <string name="gone">Il a peut-être été déplacé ou supprimé, ou l’app d’où il provient ne nous permet plus de le lire</string>
+    <string name="document">Document</string>
+    <string name="cant_open_document">Impossible d’ouvrir le document</string>
+    <string name="couldnt_open">Impossible d’ouvrir « %1$s ». %2$s</string>
+    <string name="error_encrypted">Il est protégé par un mot de passe, que cette version ne peut pas encore ouvrir.</string>
+    <string name="error_io">Le fichier n’a pas pu être lu.</string>
+    <string name="error_invalid">Ce n’est pas un PDF que cette app peut lire.</string>
+    <string name="error_other">Une erreur s’est produite lors de la lecture (%1$s).</string>
+</resources>

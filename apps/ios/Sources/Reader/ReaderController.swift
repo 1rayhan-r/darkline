@@ -477,7 +477,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private func hideMenu() { editMenu?.dismissMenu() }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        UIMenu(children: [UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        UIMenu(children: [UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             guard let self, let text = self.selectedText() else { return }
             UIPasteboard.general.string = text
             self.clearSelection()

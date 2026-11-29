@@ -170,10 +170,10 @@ struct FfiError: LocalizedError {
     init(_ status: ReaderStatus) { self.status = status }
     var errorDescription: String? {
         switch status {
-        case READER_STATUS_ENCRYPTED: "It’s protected by a password, which this version can’t open yet."
-        case READER_STATUS_IO: "The file couldn’t be read."
-        case READER_STATUS_INVALID_PDF: "It isn’t a PDF this app can read."
-        default: "Something went wrong reading it (\(FfiDocument.lastError))."
+        case READER_STATUS_ENCRYPTED: Strings.errorEncrypted
+        case READER_STATUS_IO: Strings.errorIo
+        case READER_STATUS_INVALID_PDF: Strings.errorInvalid
+        default: Strings.errorOther(FfiDocument.lastError)
         }
     }
 }

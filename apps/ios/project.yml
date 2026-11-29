@@ -2,6 +2,7 @@
 # with the product's name and bundle id from apps/desktop/src/brand.rs (AGENTS.md, "Naming").
 name: Reader
 options:
+  developmentLanguage: en
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
