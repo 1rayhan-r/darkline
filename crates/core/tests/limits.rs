@@ -284,6 +284,41 @@ fn a_progressive_jpegs_coefficients_are_within_the_limit() {
     assert!(most <= 3 * LIMIT, "{} MiB at once", most >> 20);
 }
 
+/// A 200 x 200 page with `annot`, an annotation dictionary without an appearance stream.
+fn annotated(annot: &str) -> Document {
+    let objs = vec![
+        b"<</Type /Catalog /Pages 2 0 R>>".to_vec(),
+        b"<</Type /Pages /Kids [3 0 R] /Count 1>>".to_vec(),
+        b"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R]>>".to_vec(),
+        annot.as_bytes().to_vec(),
+    ];
+    open(with_xref(objs))
+}
+
+// M-1 (security review): a squiggly underline's appearance, made when it has none, is a zigzag
+// of up to 2001 points a quadrilateral, all of it written out before any of it is drawn (where
+// the drawing budget is counted): 20 bytes of /QuadPoints were 40 KB of content, 20000 of them
+// 1.2 GB. 1000 here; the render's allocations are held to 16 MiB at once.
+#[test]
+#[ignore = "fails on main: 33 MiB at once (debug and release)"]
+fn a_squiggly_underlines_appearance_is_bounded() {
+    let quads = "0 1 3000 1 0 0 3000 0 ".repeat(1000);
+    let doc = annotated(&format!("<</Type /Annot /Subtype /Squiggly /Rect [0 0 200 200] /QuadPoints [{quads}]>>"));
+    let most = peak(|| drop(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new())));
+    assert!(most <= 16 << 20, "{} MiB at once", most >> 20);
+}
+
+// M-1: free text's appearance, made when it has none, broke its lines by measuring each line
+// again with each word added, quadratic in a line's length, before any drawing (so the budget and
+// cancelling couldn't stop it): one line of 40000 words, in a rectangle a million points wide.
+#[test]
+#[ignore = "fails on main: still running after 10 s (debug and release)"]
+fn free_texts_lines_are_broken_in_linear_time() {
+    let text = "a ".repeat(40_000);
+    let doc = annotated(&format!("<</Type /Annot /Subtype /FreeText /Rect [0 0 1000000 100] /DA (/Helv 1 Tf) /Contents ({text})>>"));
+    within(10, move || drop(doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new())));
+}
+
 // Tiny hostile files (tests/fixtures): a page tree listing itself, an image claiming huge
 // dimensions, a huge media box, an XObject drawing itself.
 fn cyclic_page_tree() {
