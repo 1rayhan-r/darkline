@@ -784,3 +784,5 @@ mobile-language = Язык
 mobile-dim-pages = Затемнить страницы
 mobile-matches = Совпадения
 mobile-show-matches = Показать все совпадения
+mobile-from = Из { $place }
+mobile-open-location = Открыть расположение

@@ -680,3 +680,5 @@ mobile-language = Bahasa
 mobile-dim-pages = Redupkan halaman
 mobile-matches = Hasil
 mobile-show-matches = Tampilkan semua hasil
+mobile-from = Dari { $place }
+mobile-open-location = Buka lokasi

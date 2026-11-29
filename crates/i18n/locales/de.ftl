@@ -732,3 +732,5 @@ mobile-language = Sprache
 mobile-dim-pages = Seiten abdunkeln
 mobile-matches = Treffer
 mobile-show-matches = Alle Treffer zeigen
+mobile-from = Aus { $place }
+mobile-open-location = Speicherort öffnen

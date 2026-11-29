@@ -3,6 +3,7 @@ package reader.app
 import android.net.Uri
 import android.view.Window
 import android.content.Intent
+import androidx.compose.foundation.layout.widthIn
 import reader.engine.Snippet
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -204,6 +205,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val resources = LocalResources.current
     val search by model.search.collectAsStateWithLifecycle()
     val dim by model.dim.collectAsStateWithLifecycle()
+    val source by model.source.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
@@ -353,6 +355,24 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 model.loadOutline()
                                 if (wide || book) pane = !pane else contents = true
                             }) { close ->
+                                // Where the file is, and (when something can) a way to show it there.
+                                source?.let { src ->
+                                    Text(
+                                        stringResource(R.string.from, src.place),
+                                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 260.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = t.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    src.open?.let { open ->
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.open_location)) }, onClick = {
+                                            close()
+                                            runCatching { context.startActivity(open) }
+                                        })
+                                    }
+                                    HorizontalDivider(color = t.border, thickness = 1.dp)
+                                }
                                 DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
                                     close()
                                     goTo = true

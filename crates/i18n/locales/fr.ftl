@@ -733,3 +733,5 @@ mobile-language = Langue
 mobile-dim-pages = Assombrir les pages
 mobile-matches = Résultats
 mobile-show-matches = Afficher tous les résultats
+mobile-from = Depuis { $place }
+mobile-open-location = Ouvrir l’emplacement

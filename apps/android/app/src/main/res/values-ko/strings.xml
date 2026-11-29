@@ -60,4 +60,6 @@
     <string name="dim_pages">페이지 어둡게</string>
     <string name="matches">일치 항목</string>
     <string name="show_matches">모든 일치 항목 보기</string>
+    <string name="from">%1$s에서</string>
+    <string name="open_location">위치 열기</string>
 </resources>

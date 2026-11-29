@@ -148,4 +148,10 @@ enum Strings {
     static var matches: String { NSLocalizedString("mobile-matches", comment: "") }
     /// Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
     static var showMatches: String { NSLocalizedString("mobile-show-matches", comment: "") }
+    /// Android, the reader's More menu, its first line: where the open file is, a folder's name or the app it came from ("From Download", "From Chrome").
+    static func from(_ place: String) -> String {
+        String(format: NSLocalizedString("mobile-from", comment: ""), locale: locale, place)
+    }
+    /// Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list).
+    static var openLocation: String { NSLocalizedString("mobile-open-location", comment: "") }
 }

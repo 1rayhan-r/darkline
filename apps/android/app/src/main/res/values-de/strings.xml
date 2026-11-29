@@ -61,4 +61,6 @@
     <string name="dim_pages">Seiten abdunkeln</string>
     <string name="matches">Treffer</string>
     <string name="show_matches">Alle Treffer zeigen</string>
+    <string name="from">Aus %1$s</string>
+    <string name="open_location">Speicherort öffnen</string>
 </resources>

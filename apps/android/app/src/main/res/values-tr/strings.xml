@@ -61,4 +61,6 @@
     <string name="dim_pages">Sayfaları karart</string>
     <string name="matches">Eşleşmeler</string>
     <string name="show_matches">Tüm eşleşmeleri göster</string>
+    <string name="from">Kaynak: %1$s</string>
+    <string name="open_location">Konumu aç</string>
 </resources>

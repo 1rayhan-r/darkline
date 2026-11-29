@@ -732,3 +732,5 @@ mobile-language = भाषा
 mobile-dim-pages = पेज मंद करें
 mobile-matches = मिलान
 mobile-show-matches = सभी मिलान दिखाएँ
+mobile-from = { $place } से
+mobile-open-location = स्थान खोलें

@@ -836,3 +836,5 @@ mobile-language = اللغة
 mobile-dim-pages = تعتيم الصفحات
 mobile-matches = النتائج
 mobile-show-matches = عرض كل النتائج
+mobile-from = من { $place }
+mobile-open-location = فتح الموقع

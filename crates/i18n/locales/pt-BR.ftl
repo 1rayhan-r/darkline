@@ -741,3 +741,5 @@ mobile-language = Idioma
 mobile-dim-pages = Escurecer páginas
 mobile-matches = Resultados
 mobile-show-matches = Mostrar todos os resultados
+mobile-from = De { $place }
+mobile-open-location = Abrir local

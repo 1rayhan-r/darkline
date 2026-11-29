@@ -65,4 +65,6 @@
     <string name="dim_pages">تعتيم الصفحات</string>
     <string name="matches">النتائج</string>
     <string name="show_matches">عرض كل النتائج</string>
+    <string name="from">من ⁨%1$s⁩</string>
+    <string name="open_location">فتح الموقع</string>
 </resources>

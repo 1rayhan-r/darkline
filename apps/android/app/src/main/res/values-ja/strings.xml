@@ -60,4 +60,6 @@
     <string name="dim_pages">ページを暗くする</string>
     <string name="matches">一致した箇所</string>
     <string name="show_matches">一致した箇所をすべて表示</string>
+    <string name="from">%1$s から</string>
+    <string name="open_location">保存場所を開く</string>
 </resources>

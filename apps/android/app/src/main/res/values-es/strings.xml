@@ -62,4 +62,6 @@
     <string name="dim_pages">Atenuar páginas</string>
     <string name="matches">Coincidencias</string>
     <string name="show_matches">Mostrar todas las coincidencias</string>
+    <string name="from">De %1$s</string>
+    <string name="open_location">Abrir ubicación</string>
 </resources>

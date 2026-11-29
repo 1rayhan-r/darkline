@@ -680,3 +680,5 @@ mobile-language = 언어
 mobile-dim-pages = 페이지 어둡게
 mobile-matches = 일치 항목
 mobile-show-matches = 모든 일치 항목 보기
+mobile-from = { $place }에서
+mobile-open-location = 위치 열기

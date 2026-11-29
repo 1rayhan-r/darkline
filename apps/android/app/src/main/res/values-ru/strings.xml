@@ -63,4 +63,6 @@
     <string name="dim_pages">Затемнить страницы</string>
     <string name="matches">Совпадения</string>
     <string name="show_matches">Показать все совпадения</string>
+    <string name="from">Из %1$s</string>
+    <string name="open_location">Открыть расположение</string>
 </resources>

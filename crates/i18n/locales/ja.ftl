@@ -680,3 +680,5 @@ mobile-language = 言語
 mobile-dim-pages = ページを暗くする
 mobile-matches = 一致した箇所
 mobile-show-matches = 一致した箇所をすべて表示
+mobile-from = { $place } から
+mobile-open-location = 保存場所を開く

@@ -62,4 +62,6 @@
     <string name="dim_pages">Escurecer páginas</string>
     <string name="matches">Resultados</string>
     <string name="show_matches">Mostrar todos os resultados</string>
+    <string name="from">De %1$s</string>
+    <string name="open_location">Abrir local</string>
 </resources>

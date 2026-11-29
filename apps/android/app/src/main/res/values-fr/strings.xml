@@ -62,4 +62,6 @@
     <string name="dim_pages">Assombrir les pages</string>
     <string name="matches">Résultats</string>
     <string name="show_matches">Afficher tous les résultats</string>
+    <string name="from">Depuis %1$s</string>
+    <string name="open_location">Ouvrir l’emplacement</string>
 </resources>

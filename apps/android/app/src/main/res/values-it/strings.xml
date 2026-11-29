@@ -62,4 +62,6 @@
     <string name="dim_pages">Oscura pagine</string>
     <string name="matches">Risultati</string>
     <string name="show_matches">Mostra tutti i risultati</string>
+    <string name="from">Da %1$s</string>
+    <string name="open_location">Apri posizione</string>
 </resources>

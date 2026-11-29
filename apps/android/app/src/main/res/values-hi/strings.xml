@@ -61,4 +61,6 @@
     <string name="dim_pages">पेज मंद करें</string>
     <string name="matches">मिलान</string>
     <string name="show_matches">सभी मिलान दिखाएँ</string>
+    <string name="from">%1$s से</string>
+    <string name="open_location">स्थान खोलें</string>
 </resources>

@@ -118,4 +118,8 @@
     <string name="matches">Matches</string>
     <!-- Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet. -->
     <string name="show_matches">Show all matches</string>
+    <!-- Android, the reader's More menu, its first line: where the open file is, a folder's name or the app it came from ("From Download", "From Chrome"). -->
+    <string name="from">From %1$s</string>
+    <!-- Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list). -->
+    <string name="open_location">Open location</string>
 </resources>

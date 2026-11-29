@@ -60,4 +60,6 @@
     <string name="dim_pages">Redupkan halaman</string>
     <string name="matches">Hasil</string>
     <string name="show_matches">Tampilkan semua hasil</string>
+    <string name="from">Dari %1$s</string>
+    <string name="open_location">Buka lokasi</string>
 </resources>

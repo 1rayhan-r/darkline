@@ -2,6 +2,12 @@ package reader.app
 
 import android.app.ActivityManager
 import android.app.Application
+import android.app.DownloadManager
+import android.content.Intent
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import java.io.File
 import android.content.Context
 import androidx.core.content.edit
 import android.content.ComponentCallbacks2
@@ -56,6 +62,13 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<State> = _state
     private val _search = MutableStateFlow(Search())
     val search: StateFlow<Search> = _search
+    /** Where the open file is: a folder's name or the app it came from, and what shows it there (null: nothing can). */
+    @Immutable
+    data class Source(val place: String, val open: Intent?)
+
+    private val _source = MutableStateFlow<Source?>(null)
+    val source: StateFlow<Source?> = _source
+
     private val _dim = MutableStateFlow(false)
     /** Whether the pages are dimmed (remembered for every document). */
     val dim: StateFlow<Boolean> = _dim
@@ -124,8 +137,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val d = p.doc
                 val name = named.await()
                 _state.value = State.Ready(name, p)
+                // Asked while the file is readable (its grant may not last); the recent list keeps the place.
+                val known = recents.find(uri)?.from
+                val source = runCatching { source(uri) }.getOrNull() ?: known?.let { Source(it, null) }
+                _source.value = source
                 // Written once the document shows: nothing on screen waits for it.
-                recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis()))
+                recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis(), offset, source?.place))
                 keepThumbnail(p)
                 // A long document opened with quick page sizes: the exact ones, once it shows.
                 if (!d.sizesExact) launch { d.exactSizes()?.let { s -> withMain { p.useSizes(s) } } }
@@ -211,6 +228,44 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun withMain(f: () -> Unit) = viewModelScope.launch(Dispatchers.Main) { f() }
+
+    /**
+     * Where [uri]'s file is: its folder (MediaStore's relative path, or a document's parent), shown in
+     * Files or the downloads list; else the app that handed it over, which nothing here can open at
+     * the file. Null when neither is known.
+     */
+    private fun source(uri: Uri): Source? {
+        val app = getApplication<Application>()
+        val pm = app.packageManager
+        fun usable(i: Intent) = i.takeIf { it.resolveActivity(pm) != null }
+        fun folder(relative: String): Source {
+            val path = relative.trim('/')
+            val open = if (path.equals(Environment.DIRECTORY_DOWNLOADS, ignoreCase = true)) {
+                Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
+            } else {
+                Intent(Intent.ACTION_VIEW).setDataAndType(DocumentsContract.buildDocumentUri(STORAGE, "primary:" + path), DocumentsContract.Document.MIME_TYPE_DIR)
+            }
+            return Source(path.substringAfterLast('/'), usable(open))
+        }
+        when {
+            uri.scheme == "file" -> return uri.path?.let { File(it).parentFile?.name }?.let { Source(it, null) }
+            uri.authority == MediaStore.AUTHORITY -> {
+                val relative = app.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                if (!relative.isNullOrBlank()) return folder(relative)
+            }
+            uri.authority == STORAGE && DocumentsContract.isDocumentUri(app, uri) -> {
+                val id = DocumentsContract.getDocumentId(uri)
+                val parent = id.substringBeforeLast('/', "")
+                if (parent.isNotEmpty()) {
+                    val open = Intent(Intent.ACTION_VIEW).setDataAndType(DocumentsContract.buildDocumentUri(STORAGE, parent), DocumentsContract.Document.MIME_TYPE_DIR)
+                    return Source(parent.substringAfterLast('/').substringAfterLast(':'), usable(open))
+                }
+            }
+        }
+        // Another app's file (a download in Chrome, a mail's attachment): that app's name.
+        val provider = uri.authority?.let { pm.resolveContentProvider(it, 0) } ?: return null
+        return Source(provider.applicationInfo.loadLabel(pm).toString(), null)
+    }
 
     /** The provider's name for the file; once its grant has gone, the name the recent list kept. */
     private fun displayName(uri: Uri): String {
@@ -359,6 +414,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         /** The recent list's thumbnail width (HomeActivity's row). */
         const val THUMB_DP = 44
         const val DIM = "dim"
+        const val STORAGE = "com.android.externalstorage.documents"
         const val TAG = "reader"
         /** Pages a search call covers: enough to keep the core busy, few enough to show hits as they come. */
         const val CHUNK = 8

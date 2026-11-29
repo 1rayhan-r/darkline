@@ -680,3 +680,5 @@ mobile-language = 语言
 mobile-dim-pages = 调暗页面
 mobile-matches = 匹配项
 mobile-show-matches = 显示所有匹配项
+mobile-from = 来自 { $place }
+mobile-open-location = 打开所在位置

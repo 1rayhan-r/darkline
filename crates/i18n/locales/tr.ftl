@@ -732,3 +732,5 @@ mobile-language = Dil
 mobile-dim-pages = Sayfaları karart
 mobile-matches = Eşleşmeler
 mobile-show-matches = Tüm eşleşmeleri göster
+mobile-from = Kaynak: { $place }
+mobile-open-location = Konumu aç
