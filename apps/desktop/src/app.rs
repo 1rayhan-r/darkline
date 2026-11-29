@@ -298,7 +298,7 @@ pub fn init() -> App {
         return app;
     }
     crate::launch::release();
-    let args: Vec<PathBuf> = rune::extra_args().iter().filter(|a| !a.starts_with("--")).map(PathBuf::from).collect();
+    let args: Vec<PathBuf> = crate::boot::file_args(rune::extra_args()).into_iter().map(PathBuf::from).collect();
     // Restore the last session (headless runs only open what they are given).
     let restored = if app.use_session() { app.dirs.as_ref().and_then(|d| session::load(d.state())) } else { None };
     if let Some(sess) = restored {
