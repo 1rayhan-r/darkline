@@ -12,17 +12,17 @@ crate-type = ["cdylib", "staticlib", "lib"]
 
 [features]
 # The Android shim: JNI_OnLoad registers natives on reader.ffi.Native (src/jni.rs).
-jni = ["dep:jni-sys", "dep:zeroize"]
+jni = ["dep:jni-sys"]
 
 [dependencies]
 reader-core = { path = "../core" }
+# Editing (src/edit.rs): the desktop's operations, journal and saves.
+reader-ops = { path = "../ops" }
 # 0.3.1 re-exports 0.4, which pulls in proc macros.
 jni-sys = { version = "=0.3.0", optional = true }
-# The JNI shim's copies of passwords, wiped (as reader-ops wipes its own).
-zeroize = { version = "1", optional = true }
+# Copies of passwords (the JNI shim's, an edit session's), wiped (as reader-ops wipes its own).
+zeroize = "1"
 
 [dev-dependencies]
 # include/reader.h, written by examples/header.rs and checked by tests/it/header.rs.
 cbindgen = { version = "0.29", default-features = false }
-# The end-to-end test's encrypted document.
-reader-ops = { path = "../ops" }

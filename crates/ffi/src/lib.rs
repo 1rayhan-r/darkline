@@ -10,9 +10,11 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+mod edit;
 #[cfg(feature = "jni")]
 mod jni;
 mod memory;
+pub use edit::*;
 
 use reader_core::{CancelToken, Document, ErrorKind, Granularity, OutlineItem, PixelRect, Point, Query, RenderRequest, SearchOptions, Selection, TextPos};
 use std::cell::RefCell;
@@ -40,6 +42,16 @@ pub const READER_RENDERED_TRUNCATED: u32 = 1;
 /// Every pixel of the tile is the same (blank paper, a margin): its colour is the first pixel's,
 /// so an app can show that colour and let go of the pixels. A flag a render reports.
 pub const READER_RENDERED_SOLID: u32 = 2;
+
+/// The file asks to be shown two pages side by side (`/PageLayout` `TwoPageLeft`, `TwoPageRight`,
+/// `TwoColumnLeft` or `TwoColumnRight`): reader_page_hints.
+pub const READER_HINT_TWO_PAGES: u32 = 1;
+/// Side by side, the first page alone (a cover: `TwoPageRight`, `TwoColumnRight`), as the desktop
+/// pairs spreads.
+pub const READER_HINT_COVER_ALONE: u32 = 2;
+/// Its pages are read right to left (`/ViewerPreferences /Direction /R2L`): a spread's first page
+/// on the right.
+pub const READER_HINT_RIGHT_TO_LEFT: u32 = 4;
 
 /// reader_page_sizes: read every page's size (a long document: from a worker), not the quick
 /// layout.
@@ -100,6 +112,17 @@ pub const READER_TRIM_ALL: u32 = 2;
 /// An open document. Opaque.
 pub struct ReaderDocument {
     doc: Document,
+    /// Where it was read from, for an edit session to read it too (`edit.rs`).
+    origin: Origin,
+}
+
+/// Where a document was read from.
+pub(crate) enum Origin {
+    Path(std::path::PathBuf),
+    /// A duplicate of the caller's descriptor, kept open.
+    File(std::fs::File),
+    /// Bytes the caller passed, or an edit session's document: nothing to edit from.
+    Memory,
 }
 
 /// A flag to stop renders and searches the caller no longer needs. Opaque.
@@ -317,21 +340,24 @@ unsafe fn password_arg<'a>(p: *const u8, len: usize) -> Result<Option<&'a str>, 
     std::str::from_utf8(unsafe { std::slice::from_raw_parts(p, len) }).map(Some).map_err(|_| bad("the password isn't UTF-8"))
 }
 
+/// Why a document didn't open: one that wants a password says whether it was missing or wrong.
+pub(crate) fn open_error(e: reader_core::Error, password: Option<&str>) -> Fail {
+    // Core's message for a document that wants a password (`HayroBackend::open`): the desktop
+    // asks for one on the same words (`needs_password`).
+    if e.kind == ErrorKind::Encrypted && e.message.contains("password-protected") {
+        let given = password.is_some_and(|p| !p.is_empty());
+        Fail(if given { ReaderStatus::PasswordWrong } else { ReaderStatus::PasswordNeeded }, e.message)
+    } else {
+        Fail::from(e)
+    }
+}
+
 /// An opened document as the caller's handle, or why not: a password-protected document says
 /// whether a password was missing or wrong, so an app can ask and try again.
-unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
-    let doc = r.map_err(|e| {
-        // Core's message for a document that wants a password (`HayroBackend::open`): the
-        // desktop asks for one on the same words (`needs_password`).
-        if e.kind == ErrorKind::Encrypted && e.message.contains("password-protected") {
-            let given = password.is_some_and(|p| !p.is_empty());
-            Fail(if given { ReaderStatus::PasswordWrong } else { ReaderStatus::PasswordNeeded }, e.message)
-        } else {
-            Fail::from(e)
-        }
-    })?;
+unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, origin: Origin, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
+    let doc = r.map_err(|e| open_error(e, password))?;
     memory::opened(&doc);
-    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc, origin }))) }
 }
 
 unsafe fn out<T>(o: *mut T, v: T) -> Result<(), Fail> {
@@ -375,7 +401,7 @@ pub unsafe extern "C" fn reader_open_path(path: *const c_char, password: *const 
     call(|| {
         let path = unsafe { text_arg(path, "the path") }?.ok_or_else(|| bad("no path"))?;
         let password = unsafe { password_arg(password, password_len) }?;
-        unsafe { opened(Document::open_with_password(path, password), password, document) }
+        unsafe { opened(Document::open_with_password(path, password), password, Origin::Path(path.into()), document) }
     })
 }
 
@@ -389,7 +415,7 @@ pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password
         // SAFETY: `len` readable bytes at `data`, the caller's.
         let bytes = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
         let password = unsafe { password_arg(password, password_len) }?;
-        unsafe { opened(Document::from_bytes(bytes, password), password, document) }
+        unsafe { opened(Document::from_bytes(bytes, password), password, Origin::Memory, document) }
     })
 }
 
@@ -411,7 +437,9 @@ pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const u8, password
             }
             // SAFETY: the caller's open descriptor, borrowed for this call only (duplicated here).
             let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
-            unsafe { opened(Document::open_file(std::fs::File::from(own), &format!("file descriptor {fd}"), password), password, document) }
+            let file = std::fs::File::from(own);
+            let keep = file.try_clone().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
+            unsafe { opened(Document::open_file(file, &format!("file descriptor {fd}"), password), password, Origin::File(keep), document) }
         }
         #[cfg(not(unix))]
         {
@@ -446,6 +474,18 @@ pub unsafe extern "C" fn reader_page_size(document: *const ReaderDocument, page:
         let d = unsafe { doc(document) }?;
         let s = d.page_size(page_of(d, page)?)?;
         unsafe { out(size, ReaderSize { width: s.w, height: s.h }) }
+    })
+}
+
+/// How the file asks to be laid out (READER_HINT_* flags; 0 for none, or a null document): the
+/// desktop's defaults for spreads, which the reader may change.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_page_hints(document: *const ReaderDocument) -> u32 {
+    get(0, || {
+        let Ok(d) = (unsafe { doc(document) }) else { return 0 };
+        let info = d.info();
+        let two = matches!(info.page_layout.as_deref(), Some("TwoPageLeft" | "TwoPageRight" | "TwoColumnLeft" | "TwoColumnRight"));
+        (if two { READER_HINT_TWO_PAGES } else { 0 }) | if info.cover_alone() { READER_HINT_COVER_ALONE } else { 0 } | if info.right_to_left() { READER_HINT_RIGHT_TO_LEFT } else { 0 }
     })
 }
 

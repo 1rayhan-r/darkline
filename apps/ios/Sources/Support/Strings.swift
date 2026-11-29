@@ -28,9 +28,9 @@ enum Strings {
     }
     /// Android, when a recent document was opened less than a minute ago.
     static var justNow: String { NSLocalizedString("mobile-just-now", comment: "") }
-    /// Android, a recent document's menu item.
+    /// Both apps, a recent document's menu item.
     static var removeRecent: String { NSLocalizedString("mobile-remove-recent", comment: "") }
-    /// Android, the button that opens a menu of more actions (screen reader).
+    /// Both apps, the button that opens a menu of more actions (screen reader).
     static var more: String { NSLocalizedString("mobile-more", comment: "") }
     /// Android, the button that goes back (screen reader).
     static var back: String { NSLocalizedString("mobile-back", comment: "") }
@@ -46,7 +46,7 @@ enum Strings {
     static var previousMatch: String { NSLocalizedString("mobile-previous-match", comment: "") }
     /// Both apps, the button that goes to the next search hit (screen reader).
     static var nextMatch: String { NSLocalizedString("mobile-next-match", comment: "") }
-    /// Android, which search hit is shown, of how many ("3 of 12").
+    /// Both apps, which search hit is shown, of how many ("3 of 12").
     static func matchCount(_ current: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-match-count", comment: ""), locale: locale, current, count)
     }
@@ -60,9 +60,9 @@ enum Strings {
     static var contents: String { NSLocalizedString("mobile-contents", comment: "") }
     /// Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS).
     static var pages: String { NSLocalizedString("mobile-pages", comment: "") }
-    /// Android, the tab of the contents sheet with the document's outline.
+    /// Both apps, the tab of the contents sheet with the document's outline.
     static var outline: String { NSLocalizedString("mobile-outline", comment: "") }
-    /// Android, the page indicator over the pages ("12 / 340").
+    /// Both apps, the page indicator over the pages ("12 / 340").
     static func pageOf(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-of", comment: ""), locale: locale, page, count)
     }
@@ -70,21 +70,21 @@ enum Strings {
     static func pageOfCount(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-of-count", comment: ""), locale: locale, page, count)
     }
-    /// iOS, a page thumbnail's name for a screen reader.
+    /// Both apps, a page thumbnail's name for a screen reader.
     static func page(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-page", comment: ""), locale: locale, page)
     }
-    /// Android, the menu item and dialog title that jump to a page by its number.
+    /// Both apps, the menu item and dialog title that jump to a page by its number.
     static var goToPage: String { NSLocalizedString("mobile-go-to-page", comment: "") }
-    /// Android, that dialog's button.
+    /// Both apps, that dialog's button.
     static var go: String { NSLocalizedString("mobile-go", comment: "") }
-    /// Android, a dialog's button that closes it doing nothing.
+    /// Both apps, a dialog's button that closes it doing nothing.
     static var cancel: String { NSLocalizedString("mobile-cancel", comment: "") }
     /// iOS, a sheet's button that closes it.
     static var done: String { NSLocalizedString("mobile-done", comment: "") }
     /// iOS, the button that dismisses an alert.
     static var ok: String { NSLocalizedString("mobile-ok", comment: "") }
-    /// Android, the Go to page field's hint.
+    /// Both apps, the Go to page field's hint.
     static func pageNumber(_ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-number", comment: ""), locale: locale, count)
     }

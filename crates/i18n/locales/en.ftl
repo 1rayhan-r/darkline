@@ -1297,9 +1297,9 @@ mobile-page-count = { $count ->
 }
 # Android, when a recent document was opened less than a minute ago.
 mobile-just-now = Just now
-# Android, a recent document's menu item.
+# Both apps, a recent document's menu item.
 mobile-remove-recent = Remove from recents
-# Android, the button that opens a menu of more actions (screen reader).
+# Both apps, the button that opens a menu of more actions (screen reader).
 mobile-more = More
 # Android, the button that goes back (screen reader).
 mobile-back = Back
@@ -1315,7 +1315,7 @@ mobile-close-search = Close search
 mobile-previous-match = Previous match
 # Both apps, the button that goes to the next search hit (screen reader).
 mobile-next-match = Next match
-# Android, which search hit is shown, of how many ("3 of 12").
+# Both apps, which search hit is shown, of how many ("3 of 12").
 mobile-match-count = { $current } of { $count }
 # Both apps, when a search found nothing.
 mobile-no-matches = No matches
@@ -1327,25 +1327,25 @@ mobile-finding = Finding…
 mobile-contents = Contents
 # Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS).
 mobile-pages = Pages
-# Android, the tab of the contents sheet with the document's outline.
+# Both apps, the tab of the contents sheet with the document's outline.
 mobile-outline = Outline
-# Android, the page indicator over the pages ("12 / 340").
+# Both apps, the page indicator over the pages ("12 / 340").
 mobile-page-of = { $page } / { $count }
 # Both apps, a page's name for a screen reader; iOS's page indicator ("Page 12 of 340").
 mobile-page-of-count = Page { $page } of { $count }
-# iOS, a page thumbnail's name for a screen reader.
+# Both apps, a page thumbnail's name for a screen reader.
 mobile-page = Page { $page }
-# Android, the menu item and dialog title that jump to a page by its number.
+# Both apps, the menu item and dialog title that jump to a page by its number.
 mobile-go-to-page = Go to page
-# Android, that dialog's button.
+# Both apps, that dialog's button.
 mobile-go = Go
-# Android, a dialog's button that closes it doing nothing.
+# Both apps, a dialog's button that closes it doing nothing.
 mobile-cancel = Cancel
 # iOS, a sheet's button that closes it.
 mobile-done = Done
 # iOS, the button that dismisses an alert.
 mobile-ok = OK
-# Android, the Go to page field's hint.
+# Both apps, the Go to page field's hint.
 mobile-page-number = Page number, 1 to { $count }
 # Both apps, the button that shares the document with another app.
 mobile-share = Share

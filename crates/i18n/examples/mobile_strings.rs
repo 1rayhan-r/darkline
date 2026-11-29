@@ -51,7 +51,16 @@ enum Piece {
 /// A language's tag, Android qualifier, right-to-left, plural categories and texts.
 type Lang = (&'static str, &'static str, bool, &'static [&'static str], BTreeMap<String, Text>);
 
+/// Which app shows a message: its comment says (`Android, …`, `iOS, …` or `Both apps, …`).
+#[derive(Clone, Copy, PartialEq)]
+enum Platform {
+    Android,
+    Ios,
+    Both,
+}
+
 struct Message {
+    platform: Platform,
     id: String,
     comment: String,
     vars: Vec<String>,
@@ -74,8 +83,17 @@ fn main() {
             let (mut vars, mut selector) = (Vec::new(), None);
             walk(p, &mut vars, &mut selector);
             let comment = m.comment.as_ref().map(|c| c.content.join(" ")).unwrap_or_default();
+            let platform = if comment.starts_with("Both apps") {
+                Platform::Both
+            } else if comment.starts_with("Android") {
+                Platform::Android
+            } else if comment.starts_with("iOS") {
+                Platform::Ios
+            } else {
+                panic!("en.ftl: {}: its comment must start with the app that shows it (Android, iOS or Both apps)", m.id.name)
+            };
             english.insert(m.id.name.to_string(), text(p, &selector));
-            messages.push(Message { id: m.id.name.to_string(), comment, vars, selector });
+            messages.push(Message { platform, id: m.id.name.to_string(), comment, vars, selector });
         }
     }
     for f in std::fs::read_dir(&locales).unwrap().flatten() {
@@ -128,7 +146,8 @@ fn main() {
     let res = root.join("apps/android/app/src/main/res");
     for (tag, qualifier, rtl, cats, texts) in &all {
         let mut x = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->\n<resources>\n");
-        for m in &messages {
+        // Android's own and both apps' (iOS's would be unused resources).
+        for m in messages.iter().filter(|m| m.platform != Platform::Ios) {
             let name = m.id.trim_start_matches("mobile-").replace('-', "_");
             let t = texts.get(&m.id).unwrap_or(&english[&m.id]);
             let rtl = *rtl && has_words(t);
@@ -156,7 +175,11 @@ fn main() {
         write(&dir.join("strings.xml"), &x);
     }
     let mut lc = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Made by scripts/mobile-strings.sh: the languages the app is in, for the system's per-app language setting; don't edit. -->\n<locale-config xmlns:android=\"http://schemas.android.com/apk/res/android\">\n");
+    // Android's own codes, as the resource folders name them: Indonesian is `in` there, and a
+    // locale config saying `id` leaves its folder out (lint's UnusedTranslation); the system
+    // takes either for the other.
     for (tag, ..) in &all {
+        let tag = if *tag == "id" { "in" } else { tag };
         let _ = writeln!(lc, "    <locale android:name=\"{tag}\" />");
     }
     lc.push_str("</locale-config>\n");

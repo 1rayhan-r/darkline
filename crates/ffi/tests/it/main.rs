@@ -3,6 +3,7 @@
 //! links and a selection across its pages read; and hostile input (garbage, a looping page tree, deep nesting,
 //! null pointers, buffers too small, absurd sizes) failing cleanly with a status, never a panic.
 
+mod edit;
 mod header;
 
 use reader::*;
@@ -53,7 +54,7 @@ fn open_render_text_search_outline_links_select() {
     let content = "BT /F1 24 Tf 72 700 Td (Hello mobile reader) Tj ET";
     let second = "BT /F1 24 Tf 72 700 Td (Second page) Tj ET";
     let doc = pdf(&[
-        "<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>".into(),
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R /PageLayout /TwoPageRight /ViewerPreferences << /Direction /R2L >> >>".into(),
         "<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>".into(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [8 0 R] >>".into(),
         format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
@@ -106,6 +107,8 @@ fn open_render_text_search_outline_links_select() {
     }
     unsafe {
         assert_eq!(reader_page_count(d), 2);
+        assert_eq!(reader_page_hints(d), READER_HINT_TWO_PAGES | READER_HINT_COVER_ALONE | READER_HINT_RIGHT_TO_LEFT);
+        assert_eq!(reader_page_hints(ptr::null()), 0);
         let mut size = ReaderSize::default();
         assert_eq!(reader_page_size(d, 0, &mut size), ReaderStatus::Ok);
         assert_eq!((size.width, size.height), (612.0, 792.0));

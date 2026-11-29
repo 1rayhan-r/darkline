@@ -339,27 +339,10 @@ fn open_note(s: &mut App) {
     s.edit.mk.note_open = true;
 }
 
-fn shifted(shape: &Shape, d: [f64; 2]) -> Option<Shape> {
-    let p = |q: &[f64; 2]| [q[0] + d[0], q[1] + d[1]];
-    let r = |q: &[f64; 4]| [q[0] + d[0], q[1] + d[1], q[2] + d[0], q[3] + d[1]];
-    Some(match shape {
-        // Text marks belong to their text.
-        Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_) => return None,
-        Shape::Note(at) => Shape::Note(p(at)),
-        Shape::Ink(st) => Shape::Ink(st.iter().map(|s| s.iter().map(p).collect()).collect()),
-        Shape::Square(q) => Shape::Square(r(q)),
-        Shape::Arrow(a, b) => Shape::Arrow(p(a), p(b)),
-    })
-}
-
-/// The annotation under a page point, topmost first.
+/// The annotation under a page point, topmost first (reader-ops' pick, the mobile apps' too).
 pub(super) fn pick(s: &App, page: usize, pt: [f64; 2]) -> Option<Ref> {
     let ed = s.tab()?.edit.editor.as_ref()?;
-    let inside = |r: &[f64; 4], pad: f64| pt[0] >= r[0] - pad && pt[0] <= r[2] + pad && pt[1] >= r[1] - pad && pt[1] <= r[3] + pad;
-    annots::list(&ed.doc, page).ok()?.into_iter().rev().find(|a| match &a.markup {
-        Some(Markup { shape: Shape::Highlight(rs) | Shape::Underline(rs) | Shape::StrikeOut(rs), .. }) => rs.iter().any(|r| inside(r, 1.0)),
-        _ => inside(&a.rect, 2.0),
-    }).map(|a| a.annot)
+    annots::pick(&ed.doc, page, pt)
 }
 
 fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
@@ -436,7 +419,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                         && let Some(m) = a.markup
                     {
                         if moved {
-                            if let Some(shape) = shifted(&m.shape, off) {
+                            if let Some(shape) = m.shape.shifted(off) {
                                 super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
                             }
                         } else if matches!(m.shape, Shape::Note(_)) {

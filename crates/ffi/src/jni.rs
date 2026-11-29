@@ -32,6 +32,7 @@
 //!     // every page's [width, height] pairs; status, | 0x10000 when they're exact
 //!     // (flags: READER_PAGE_SIZES_EXACT 1 reads every page; quick otherwise)
 //!     external fun pageSizes(doc: Long, flags: Int, exactPages: IntArray?, sizes: FloatArray): Int
+//!     external fun pageHints(doc: Long): Int   // READER_HINT_* flags
 //!     external fun cancelNew(): Long
 //!     external fun cancel(cancel: Long)
 //!     external fun cancelFree(cancel: Long)
@@ -81,6 +82,37 @@
 //!     // a search handle (searchHits, searchRects, searchFree): one hit per page
 //!     external fun selectionRects(selection: Long, firstPage: Int, pageCount: Int): Long
 //!     external fun selectionText(selection: Long): String?   // null on failure (lastStatus)
+//!     // Editing (edit.rs): a session handle; changes return their status, then editState says
+//!     // the rest: [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled]
+//!     external fun editBegin(doc: Long, password: ByteArray?, journalDir: String?, key: String?): Long
+//!     external fun editEnd(edit: Long)
+//!     external fun editRecoverable(edit: Long): Int
+//!     external fun editRecover(edit: Long): Int
+//!     external fun editDiscard(edit: Long): Int
+//!     external fun editState(edit: Long, state: LongArray): Int
+//!     external fun editDocument(edit: Long): Long   // a document handle: close it
+//!     external fun editDirty(edit: Long): ByteBuffer    // ReaderDirty records, until the next call
+//!     external fun editPageMap(edit: Long): ByteBuffer  // int32 per page, until the next call
+//!     external fun editUndo(edit: Long): Int
+//!     external fun editRedo(edit: Long): Int
+//!     // style: [r, g, b, opacity, width]
+//!     external fun editMarkSelection(edit: Long, selection: Long, kind: Int, style: FloatArray): Int
+//!     // points: x, y, pressure per point; strokeLengths: points per stroke
+//!     external fun editAddInk(edit: Long, page: Int, points: FloatArray, strokeLengths: IntArray, style: FloatArray): Int
+//!     external fun editAddNote(edit: Long, page: Int, x: Float, y: Float, text: String?, style: FloatArray): Int
+//!     external fun editAddShape(edit: Long, page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float, style: FloatArray): Int
+//!     external fun editAddTextBox(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+//!     external fun editAnnots(edit: Long, page: Int): Long   // annotsItems, annotsStrings, annotsFree
+//!     external fun annotsItems(annots: Long): ByteBuffer     // ReaderAnnot records
+//!     external fun annotsStrings(annots: Long): ByteBuffer
+//!     external fun annotsFree(annots: Long)
+//!     external fun editHit(edit: Long, page: Int, x: Float, y: Float): Long   // an id, 0: none
+//!     external fun editMoveAnnot(edit: Long, page: Int, id: Long, x0: Float, y0: Float, x1: Float, y1: Float): Int
+//!     external fun editRestyleAnnot(edit: Long, page: Int, id: Long, style: FloatArray, text: String?): Int
+//!     external fun editDeleteAnnots(edit: Long, page: Int, ids: LongArray): Int
+//!     // report: [incremental, bytes]
+//!     external fun editSave(edit: Long, fd: Int, report: LongArray?): Int
+//!     external fun editSaveAs(edit: Long, path: String?, fd: Int, key: String?, report: LongArray?): Int
 //! }
 //! ```
 //!
@@ -88,7 +120,7 @@
 //! nanoseconds are nothing next to its work.
 
 use crate::*;
-use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jbyteArray, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jobject, jstring};
+use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jbyteArray, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jobject, jstring};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
@@ -276,6 +308,10 @@ extern "system" fn page_sizes(env: *mut JNIEnv, _: jclass, doc: jlong, flags: ji
     })
 }
 
+extern "system" fn page_hints(_: *mut JNIEnv, _: jclass, doc: jlong) -> jint {
+    unsafe { reader_page_hints(doc as *const ReaderDocument) as jint }
+}
+
 extern "system" fn cancel_new(_: *mut JNIEnv, _: jclass) -> jlong {
     reader_cancel_new() as jlong
 }
@@ -394,6 +430,8 @@ macro_rules! views {
 }
 
 views! {
+    annots_items(ReaderAnnots) => reader_annots_items;
+    annots_strings(ReaderAnnots) => reader_annots_strings;
     text_chars(ReaderText) => reader_text_chars;
     text_lines(ReaderText) => reader_text_lines;
     text_words(ReaderText) => reader_text_words;
@@ -534,6 +572,247 @@ extern "system" fn selection_text(env: *mut JNIEnv, _: jclass, sel: jlong) -> js
     })
 }
 
+/// An optional Java string as a C string for the calls (null: none).
+unsafe fn opt_c(env: *mut JNIEnv, s: jstring) -> Option<CString> {
+    unsafe { string(env, s) }.map(|s| c_string(&s))
+}
+
+fn opt_ptr(c: &Option<CString>) -> *const c_char {
+    c.as_ref().map_or(ptr::null(), |c| c.as_ptr())
+}
+
+/// A style from `[r, g, b, opacity, width]` (missing values: black, opaque, 1).
+unsafe fn style(env: *mut JNIEnv, a: jfloatArray) -> ReaderMarkupStyle {
+    let mut v = [0.0f32, 0.0, 0.0, 1.0, 1.0];
+    if !a.is_null() {
+        // SAFETY: `env` is this thread's, `a` a live reference.
+        unsafe {
+            let n = ((**env).GetArrayLength.unwrap()(env, a).max(0) as usize).min(5);
+            (**env).GetFloatArrayRegion.unwrap()(env, a, 0, n as jint, v.as_mut_ptr());
+        }
+    }
+    ReaderMarkupStyle { color: [v[0], v[1], v[2]], opacity: v[3], width: v[4] }
+}
+
+unsafe fn floats(env: *mut JNIEnv, a: jfloatArray) -> Vec<f32> {
+    if a.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: as `style`.
+    unsafe {
+        let n = (**env).GetArrayLength.unwrap()(env, a).max(0) as usize;
+        let mut v = vec![0.0f32; n];
+        (**env).GetFloatArrayRegion.unwrap()(env, a, 0, n as jint, v.as_mut_ptr());
+        v
+    }
+}
+
+unsafe fn ints(env: *mut JNIEnv, a: jintArray) -> Vec<jint> {
+    if a.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: as `style`.
+    unsafe {
+        let n = (**env).GetArrayLength.unwrap()(env, a).max(0) as usize;
+        let mut v = vec![0 as jint; n];
+        (**env).GetIntArrayRegion.unwrap()(env, a, 0, n as jint, v.as_mut_ptr());
+        v
+    }
+}
+
+unsafe fn longs(env: *mut JNIEnv, a: jlongArray) -> Vec<jlong> {
+    if a.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: as `style`.
+    unsafe {
+        let n = (**env).GetArrayLength.unwrap()(env, a).max(0) as usize;
+        let mut v = vec![0 as jlong; n];
+        (**env).GetLongArrayRegion.unwrap()(env, a, 0, n as jint, v.as_mut_ptr());
+        v
+    }
+}
+
+unsafe fn set_longs(env: *mut JNIEnv, a: jlongArray, v: &[jlong]) {
+    if !a.is_null() {
+        // SAFETY: as `style`; at most the array's length.
+        unsafe {
+            let n = ((**env).GetArrayLength.unwrap()(env, a).max(0) as usize).min(v.len());
+            (**env).SetLongArrayRegion.unwrap()(env, a, 0, n as jint, v.as_ptr());
+        }
+    }
+}
+
+fn ed(e: jlong) -> *mut ReaderEdit {
+    e as *mut ReaderEdit
+}
+
+extern "system" fn edit_begin(env: *mut JNIEnv, _: jclass, doc: jlong, pass: jbyteArray, dir: jstring, key: jstring) -> jlong {
+    guard(0, || unsafe {
+        let pass = password(env, pass);
+        let (pp, pn) = pw(&pass);
+        let (dir, key) = (opt_c(env, dir), opt_c(env, key));
+        let mut e = ptr::null_mut();
+        let s = reader_edit_begin(doc as *const ReaderDocument, pp, pn, opt_ptr(&dir), opt_ptr(&key), &mut e);
+        handle(s, e)
+    })
+}
+
+extern "system" fn edit_end(_: *mut JNIEnv, _: jclass, e: jlong) {
+    unsafe { reader_edit_end(ed(e)) }
+}
+
+extern "system" fn edit_recoverable(_: *mut JNIEnv, _: jclass, e: jlong) -> jint {
+    unsafe { reader_edit_recoverable(ed(e)) as jint }
+}
+
+/// A change's status (its state is read with editState).
+macro_rules! change {
+    ($($name:ident => $c:ident;)*) => {$(
+        extern "system" fn $name(_: *mut JNIEnv, _: jclass, e: jlong) -> jint {
+            guard(ReaderStatus::Internal as jint, || unsafe { status($c(ed(e), ptr::null_mut())) })
+        }
+    )*};
+}
+
+change! {
+    edit_recover => reader_edit_recover;
+    edit_discard => reader_edit_discard;
+    edit_undo => reader_edit_undo;
+    edit_redo => reader_edit_redo;
+}
+
+extern "system" fn edit_state(env: *mut JNIEnv, _: jclass, e: jlong, out: jlongArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let mut s = ReaderEditState::default();
+        let st = reader_edit_state(ed(e), &mut s);
+        set_longs(env, out, &[s.revision as jlong, s.page_count as jlong, s.pages_moved as jlong, s.can_undo as jlong, s.can_redo as jlong, s.unsaved as jlong, s.journaled as jlong]);
+        status(st)
+    })
+}
+
+extern "system" fn edit_document(_: *mut JNIEnv, _: jclass, e: jlong) -> jlong {
+    guard(0, || unsafe {
+        let mut d = ptr::null_mut();
+        let s = reader_edit_document(ed(e), &mut d);
+        handle(s, d)
+    })
+}
+
+extern "system" fn edit_dirty(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0usize;
+        let p = reader_edit_dirty(ed(e), &mut n);
+        view(env, p, n)
+    })
+}
+
+extern "system" fn edit_page_map(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0usize;
+        let p = reader_edit_page_map(ed(e), &mut n);
+        view(env, p, n)
+    })
+}
+
+extern "system" fn edit_mark_selection(env: *mut JNIEnv, _: jclass, e: jlong, sel: jlong, kind: jint, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let s = style(env, st);
+        status(reader_edit_mark_selection(ed(e), sel as *const ReaderSelection, kind as u32, &s, ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_add_ink(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, points: jfloatArray, lengths: jintArray, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let s = style(env, st);
+        let pts: Vec<ReaderInkPoint> = floats(env, points).as_chunks::<3>().0.iter().map(|c| ReaderInkPoint { x: c[0], y: c[1], pressure: c[2] }).collect();
+        let lens: Vec<u32> = ints(env, lengths).into_iter().map(|n| n.max(0) as u32).collect();
+        // The strokes the points hold, no more (a length past them is refused below as too few points).
+        status(reader_edit_add_ink(ed(e), page as u32, pts.as_ptr(), lens.as_ptr(), lens.len(), &s, ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_add_note(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, x: jfloat, y: jfloat, text: jstring, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (s, t) = (style(env, st), opt_c(env, text));
+        status(reader_edit_add_note(ed(e), page as u32, x, y, opt_ptr(&t), &s, ptr::null_mut()))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_add_shape(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, kind: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let s = style(env, st);
+        status(reader_edit_add_shape(ed(e), page as u32, kind as u32, x0, y0, x1, y1, &s, ptr::null_mut()))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_add_text_box(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, text: jstring, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (s, t) = (style(env, st), opt_c(env, text));
+        status(reader_edit_add_text_box(ed(e), page as u32, ReaderRect { x0, y0, x1, y1 }, opt_ptr(&t), &s, ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_annots(_: *mut JNIEnv, _: jclass, e: jlong, page: jint) -> jlong {
+    guard(0, || unsafe {
+        let mut a = ptr::null_mut();
+        let s = reader_edit_annots(ed(e), page as u32, &mut a);
+        handle(s, a)
+    })
+}
+
+extern "system" fn annots_free(_: *mut JNIEnv, _: jclass, a: jlong) {
+    unsafe { reader_annots_free(a as *mut ReaderAnnots) }
+}
+
+extern "system" fn edit_hit(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, x: jfloat, y: jfloat) -> jlong {
+    guard(0, || unsafe {
+        let mut id = 0u64;
+        status(reader_edit_hit(ed(e), page as u32, x, y, &mut id));
+        id as jlong
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_move_annot(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_move_annot(ed(e), page as u32, id as u64, ReaderRect { x0, y0, x1, y1 }, ptr::null_mut())) })
+}
+
+extern "system" fn edit_restyle_annot(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong, st: jfloatArray, text: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (s, t) = (style(env, st), opt_c(env, text));
+        status(reader_edit_restyle_annot(ed(e), page as u32, id as u64, &s, opt_ptr(&t), ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_delete_annots(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, ids: jlongArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let v: Vec<u64> = longs(env, ids).into_iter().map(|x| x as u64).collect();
+        status(reader_edit_delete_annots(ed(e), page as u32, v.as_ptr(), v.len(), ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_save(env: *mut JNIEnv, _: jclass, e: jlong, fd: jint, report: jlongArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let mut r = ReaderSaveReport::default();
+        let st = reader_edit_save(ed(e), fd, &mut r, ptr::null_mut());
+        set_longs(env, report, &[r.incremental as jlong, r.bytes as jlong]);
+        status(st)
+    })
+}
+
+extern "system" fn edit_save_as(env: *mut JNIEnv, _: jclass, e: jlong, path: jstring, fd: jint, key: jstring, report: jlongArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (p, k) = (opt_c(env, path), opt_c(env, key));
+        let mut r = ReaderSaveReport::default();
+        let st = reader_edit_save_as(ed(e), opt_ptr(&p), fd, opt_ptr(&k), &mut r, ptr::null_mut());
+        set_longs(env, report, &[r.incremental as jlong, r.bytes as jlong]);
+        status(st)
+    })
+}
+
 fn method(name: &'static CStr, sig: &'static CStr, f: *mut c_void) -> JNINativeMethod {
     JNINativeMethod { name: name.as_ptr().cast_mut(), signature: sig.as_ptr().cast_mut(), fnPtr: f }
 }
@@ -560,6 +839,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
             method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),
             method(c"pageSizes", c"(JI[I[F)I", page_sizes as *mut c_void),
+            method(c"pageHints", c"(J)I", page_hints as *mut c_void),
             method(c"cancelNew", c"()J", cancel_new as *mut c_void),
             method(c"cancel", c"(J)V", cancel as *mut c_void),
             method(c"cancelFree", c"(J)V", cancel_free as *mut c_void),
@@ -596,6 +876,32 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"selectionRange", c"(J[I)I", selection_range as *mut c_void),
             method(c"selectionRects", c"(JII)J", selection_rects as *mut c_void),
             method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
+            method(c"editBegin", c"(J[BLjava/lang/String;Ljava/lang/String;)J", edit_begin as *mut c_void),
+            method(c"editEnd", c"(J)V", edit_end as *mut c_void),
+            method(c"editRecoverable", c"(J)I", edit_recoverable as *mut c_void),
+            method(c"editRecover", c"(J)I", edit_recover as *mut c_void),
+            method(c"editDiscard", c"(J)I", edit_discard as *mut c_void),
+            method(c"editState", c"(J[J)I", edit_state as *mut c_void),
+            method(c"editDocument", c"(J)J", edit_document as *mut c_void),
+            method(c"editDirty", c"(J)Ljava/nio/ByteBuffer;", edit_dirty as *mut c_void),
+            method(c"editPageMap", c"(J)Ljava/nio/ByteBuffer;", edit_page_map as *mut c_void),
+            method(c"editUndo", c"(J)I", edit_undo as *mut c_void),
+            method(c"editRedo", c"(J)I", edit_redo as *mut c_void),
+            method(c"editMarkSelection", c"(JJI[F)I", edit_mark_selection as *mut c_void),
+            method(c"editAddInk", c"(JI[F[I[F)I", edit_add_ink as *mut c_void),
+            method(c"editAddNote", c"(JIFFLjava/lang/String;[F)I", edit_add_note as *mut c_void),
+            method(c"editAddShape", c"(JIIFFFF[F)I", edit_add_shape as *mut c_void),
+            method(c"editAddTextBox", c"(JIFFFFLjava/lang/String;[F)I", edit_add_text_box as *mut c_void),
+            method(c"editAnnots", c"(JI)J", edit_annots as *mut c_void),
+            method(c"annotsItems", c"(J)Ljava/nio/ByteBuffer;", annots_items as *mut c_void),
+            method(c"annotsStrings", c"(J)Ljava/nio/ByteBuffer;", annots_strings as *mut c_void),
+            method(c"annotsFree", c"(J)V", annots_free as *mut c_void),
+            method(c"editHit", c"(JIFF)J", edit_hit as *mut c_void),
+            method(c"editMoveAnnot", c"(JIJFFFF)I", edit_move_annot as *mut c_void),
+            method(c"editRestyleAnnot", c"(JIJ[FLjava/lang/String;)I", edit_restyle_annot as *mut c_void),
+            method(c"editDeleteAnnots", c"(JI[J)I", edit_delete_annots as *mut c_void),
+            method(c"editSave", c"(JI[J)I", edit_save as *mut c_void),
+            method(c"editSaveAs", c"(JLjava/lang/String;ILjava/lang/String;[J)I", edit_save_as as *mut c_void),
         ];
         #[cfg(target_os = "android")]
         let methods = {

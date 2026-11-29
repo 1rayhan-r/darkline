@@ -24,6 +24,53 @@ pub enum Shape {
     Square([f64; 4]),
     /// An arrow from its tail to its head.
     Arrow([f64; 2], [f64; 2]),
+    /// Freehand strokes with a pen's pressure: x, y and pressure 0..1 per point, the line's width
+    /// there the markup's times it (a pencil's or stylus's). Written as ink, its pressures kept
+    /// beside the standard `/InkList` so they read back.
+    PressureInk(Vec<Vec<[f64; 3]>>),
+    /// A text box: the markup's `contents` set in `rect`, wrapped at its width, `size` points
+    /// high, in the markup's colour (Helvetica, Windows-1252's letters).
+    FreeText { rect: [f64; 4], size: f64 },
+}
+
+impl Shape {
+    /// The shape moved by `d` (page space); none for text marks, which belong to their text.
+    pub fn shifted(&self, d: [f64; 2]) -> Option<Shape> {
+        let p = |q: &[f64; 2]| [q[0] + d[0], q[1] + d[1]];
+        let r = |q: &[f64; 4]| [q[0] + d[0], q[1] + d[1], q[2] + d[0], q[3] + d[1]];
+        Some(match self {
+            Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_) => return None,
+            Shape::Note(at) => Shape::Note(p(at)),
+            Shape::Ink(st) => Shape::Ink(st.iter().map(|s| s.iter().map(p).collect()).collect()),
+            Shape::Square(q) => Shape::Square(r(q)),
+            Shape::Arrow(a, b) => Shape::Arrow(p(a), p(b)),
+            Shape::PressureInk(st) => Shape::PressureInk(st.iter().map(|s| s.iter().map(|q| [q[0] + d[0], q[1] + d[1], q[2]]).collect()).collect()),
+            Shape::FreeText { rect, size } => Shape::FreeText { rect: r(rect), size: *size },
+        })
+    }
+
+    /// The shape stretched from rectangle `from` to `to` (page space): its points mapped across;
+    /// none for text marks and notes (a note's icon keeps its size: it moves to `to`'s corner).
+    pub fn fitted(&self, from: [f64; 4], to: [f64; 4]) -> Option<Shape> {
+        let (fw, fh) = ((from[2] - from[0]).max(1e-6), (from[3] - from[1]).max(1e-6));
+        let (sx, sy) = ((to[2] - to[0]) / fw, (to[3] - to[1]) / fh);
+        let m = |q: &[f64; 2]| [to[0] + (q[0] - from[0]) * sx, to[1] + (q[1] - from[1]) * sy];
+        let r = |q: &[f64; 4]| {
+            let (a, b) = (m(&[q[0], q[1]]), m(&[q[2], q[3]]));
+            [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]
+        };
+        Some(match self {
+            Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_) | Shape::Note(_) => return None,
+            Shape::Ink(st) => Shape::Ink(st.iter().map(|s| s.iter().map(m).collect()).collect()),
+            Shape::Square(q) => Shape::Square(r(q)),
+            Shape::Arrow(a, b) => Shape::Arrow(m(a), m(b)),
+            Shape::PressureInk(st) => Shape::PressureInk(st.iter().map(|s| s.iter().map(|q| {
+                let p = m(&[q[0], q[1]]);
+                [p[0], p[1], q[2]]
+            }).collect()).collect()),
+            Shape::FreeText { rect, size } => Shape::FreeText { rect: r(rect), size: *size },
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -70,7 +117,55 @@ fn subtype(s: &Shape) -> &'static [u8] {
         Shape::Ink(_) => b"Ink",
         Shape::Square(_) => b"Square",
         Shape::Arrow(..) => b"Line",
+        Shape::PressureInk(_) => b"Ink",
+        Shape::FreeText { .. } => b"FreeText",
     }
+}
+
+/// A pressure's share of the line's width: a light touch still draws.
+fn pressed(p: f64) -> f64 {
+    if p.is_finite() { p.clamp(0.1, 1.0) } else { 1.0 }
+}
+
+/// Space between a text box's edge and its text, in points.
+const TEXT_PAD: f64 = 2.0;
+
+/// `text` broken into lines of Helvetica at `size` points no wider than `width` (a word wider
+/// than the line is broken where it must be); each line's Windows-1252 bytes.
+fn wrap(text: &str, size: f64, width: f64) -> Result<Vec<Vec<u8>>> {
+    let w = |b: &[u8]| b.iter().map(|c| super::stamp::standard_width(b"Helvetica", *c).unwrap_or(556.0)).sum::<f64>() * size / 1000.0;
+    let mut lines = Vec::new();
+    for para in text.split('\n') {
+        let mut line: Vec<u8> = Vec::new();
+        for word in para.split(' ') {
+            let word = super::stamp::win_ansi(word).map_err(|_| unsupported("a text box takes Latin text (Windows-1252's letters) for now"))?;
+            let mut cand = line.clone();
+            if !cand.is_empty() {
+                cand.push(b' ');
+            }
+            cand.extend_from_slice(&word);
+            if w(&cand) <= width || line.is_empty() && w(&word) <= width {
+                line = cand;
+                continue;
+            }
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            // A word longer than the line, broken by characters.
+            for c in word {
+                if !line.is_empty() && w(&[line.as_slice(), &[c]].concat()) > width {
+                    lines.push(std::mem::take(&mut line));
+                }
+                line.push(c);
+            }
+        }
+        lines.push(line);
+    }
+    Ok(lines)
+}
+
+fn unsupported(why: &str) -> reader_core::Error {
+    reader_core::Error::new(reader_core::ErrorKind::Unsupported, why)
 }
 
 fn head_len(w: f64) -> f64 {
@@ -111,6 +206,15 @@ pub fn bounds(m: &Markup) -> [f64; 4] {
             add(*h);
             head_len(m.width) + m.width
         }
+        Shape::PressureInk(strokes) => {
+            strokes.iter().flatten().for_each(|p| add([p[0], p[1]]));
+            m.width / 2.0 + 1.0
+        }
+        Shape::FreeText { rect, .. } => {
+            add([rect[0], rect[1]]);
+            add([rect[2], rect[3]]);
+            0.0
+        }
     };
     [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]
 }
@@ -119,6 +223,8 @@ fn empty(s: &Shape) -> bool {
     match s {
         Shape::Highlight(r) | Shape::Underline(r) | Shape::StrikeOut(r) => r.is_empty(),
         Shape::Ink(s) => s.iter().all(|s| s.is_empty()),
+        Shape::PressureInk(s) => s.iter().all(|s| s.is_empty()),
+        Shape::FreeText { rect, size } => !(rect[2] > rect[0] && rect[3] > rect[1] && *size > 0.0),
         _ => false,
     }
 }
@@ -129,8 +235,9 @@ fn corners(r: &[f64; 4]) -> [[f64; 2]; 4] {
     [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]
 }
 
-/// What draws the markup, in user space (`u` maps page space to it), with `/G0` its opacity.
-fn appearance(m: &Markup, u: &dyn Fn([f64; 2]) -> [f64; 2]) -> String {
+/// What draws the markup, in user space (`u` maps page space to it), with `/G0` its opacity (and
+/// `/Helv` Helvetica for a text box, whose text reads upright as the page is shown).
+fn appearance(m: &Markup, u: &dyn Fn([f64; 2]) -> [f64; 2]) -> Result<String> {
     let mut s = String::from("/G0 gs\n");
     let [r, g, b] = m.color;
     let p = |s: &mut String, q: [f64; 2], op: &str| {
@@ -205,8 +312,43 @@ fn appearance(m: &Markup, u: &dyn Fn([f64; 2]) -> [f64; 2]) -> String {
             path(&mut s, &[w1, *h, w2], false);
             s.push_str("S\n");
         }
+        Shape::PressureInk(strokes) => {
+            // Each segment its own width, round-capped so they join smoothly.
+            let _ = writeln!(s, "{r:.3} {g:.3} {b:.3} RG 1 J 1 j");
+            for st in strokes.iter().filter(|st| !st.is_empty()) {
+                if st.len() == 1 {
+                    let q = st[0];
+                    let _ = writeln!(s, "{:.2} w", m.width * pressed(q[2]));
+                    path(&mut s, &[[q[0], q[1]], [q[0], q[1]]], false);
+                    s.push_str("S\n");
+                }
+                for seg in st.windows(2) {
+                    let (a, c) = (seg[0], seg[1]);
+                    let _ = writeln!(s, "{:.2} w", m.width * (pressed(a[2]) + pressed(c[2])) / 2.0);
+                    path(&mut s, &[[a[0], a[1]], [c[0], c[1]]], false);
+                    s.push_str("S\n");
+                }
+            }
+        }
+        Shape::FreeText { rect, size } => {
+            let lines = wrap(m.contents.as_deref().unwrap_or(""), *size, rect[2] - rect[0] - 2.0 * TEXT_PAD)?;
+            // The text's origin and directions in user space, from the page-space top-left.
+            let o = u([rect[0] + TEXT_PAD, rect[1] + TEXT_PAD + size * 0.8]);
+            let x1 = u([rect[0] + TEXT_PAD + 1.0, rect[1] + TEXT_PAD + size * 0.8]);
+            let y1 = u([rect[0] + TEXT_PAD, rect[1] + TEXT_PAD + size * 0.8 - 1.0]);
+            let (a, bb) = (x1[0] - o[0], x1[1] - o[1]);
+            let (c, d) = (y1[0] - o[0], y1[1] - o[1]);
+            let _ = writeln!(s, "BT {r:.3} {g:.3} {b:.3} rg /Helv {size:.2} Tf {:.2} TL {a:.4} {bb:.4} {c:.4} {d:.4} {:.2} {:.2} Tm", size * 1.2, o[0], o[1]);
+            for (i, l) in lines.iter().enumerate() {
+                if i > 0 {
+                    s.push_str("T* ");
+                }
+                let _ = writeln!(s, "{} Tj", super::stamp::pdf_string(l));
+            }
+            s.push_str("ET\n");
+        }
     }
-    s
+    Ok(s)
 }
 
 fn color_of(d: &EditDoc, a: &Dict) -> Option<[f64; 3]> {
@@ -250,9 +392,30 @@ fn markup_of(d: &EditDoc, g: &PageGeom, a: &Dict) -> Option<Markup> {
         b"Underline" => Shape::Underline(quads()),
         b"StrikeOut" => Shape::StrikeOut(quads()),
         b"Text" => Shape::Note([rect[0], rect[1]]),
-        b"Ink" => Shape::Ink(
-            d.dget(a, b"InkList")?.as_array()?.iter().map(|st| numbers(d, st).as_chunks::<2>().0.iter().map(|c| pg(c[0], c[1])).collect()).collect(),
-        ),
+        b"Ink" => {
+            let strokes: Vec<Vec<[f64; 2]>> = d.dget(a, b"InkList")?.as_array()?.iter().map(|st| numbers(d, st).as_chunks::<2>().0.iter().map(|c| pg(c[0], c[1])).collect()).collect();
+            // Pressures written beside the strokes (`PRESSURE`), when they still match them.
+            let pressures: Vec<Vec<f64>> = d.dget(a, PRESSURE).and_then(|p| p.as_array().cloned()).map(|p| p.iter().map(|st| numbers(d, st)).collect()).unwrap_or_default();
+            if pressures.len() == strokes.len() && strokes.iter().zip(&pressures).all(|(s, p)| s.len() == p.len()) {
+                Shape::PressureInk(strokes.iter().zip(&pressures).map(|(s, p)| s.iter().zip(p).map(|(q, w)| [q[0], q[1], *w]).collect()).collect())
+            } else {
+                Shape::Ink(strokes)
+            }
+        }
+        b"FreeText" => {
+            let da = match d.dget(a, b"DA") {
+                Some(Obj::Str(s)) => String::from_utf8_lossy(&s).into_owned(),
+                _ => String::new(),
+            };
+            // Only text boxes made here (named by `stamp`, plain text in Helvetica): another
+            // writer's (rich text, its own fonts) would lose what it has if drawn again.
+            let ours = matches!(d.dget(a, b"NM"), Some(Obj::Str(n)) if decode_text(&n).starts_with("reader-"));
+            if !ours || a.get(b"RC").is_some() || !da.contains("/Helv ") {
+                return None;
+            }
+            let size = da.split_whitespace().collect::<Vec<_>>().windows(2).find(|w| w[1] == "Tf").and_then(|w| w[0].parse::<f64>().ok()).filter(|s| *s > 0.0).unwrap_or(12.0);
+            Shape::FreeText { rect, size }
+        }
         b"Square" => {
             let h = width / 2.0;
             Shape::Square([rect[0] + h, rect[1] + h, rect[2] - h, rect[3] - h])
@@ -277,7 +440,21 @@ fn markup_of(d: &EditDoc, g: &PageGeom, a: &Dict) -> Option<Markup> {
         _ => None,
     };
     let default = if text_mark { [1.0, 0.85, 0.0] } else { [0.0; 3] };
-    Some(Markup { shape, color: color_of(d, a).unwrap_or(default), opacity, width, contents })
+    // A text box's colour is its text's (`/DA`'s `rg`); `/C` would be its background.
+    let color = if matches!(shape, Shape::FreeText { .. }) { da_color(d, a) } else { color_of(d, a) };
+    Some(Markup { shape, color: color.unwrap_or(default), opacity, width, contents })
+}
+
+/// The key ink's pressures are kept under, beside its `/InkList` (stroke by stroke, 0..1 a point).
+const PRESSURE: &[u8] = b"ReaderPressure";
+
+/// The text colour of a text box's default appearance (`r g b rg` in `/DA`).
+fn da_color(d: &EditDoc, a: &Dict) -> Option<[f64; 3]> {
+    let Some(Obj::Str(s)) = d.dget(a, b"DA") else { return None };
+    let s = String::from_utf8_lossy(&s).into_owned();
+    let w: Vec<&str> = s.split_whitespace().collect();
+    let i = w.iter().position(|x| *x == "rg")?;
+    (i >= 3).then(|| [w[i - 3], w[i - 2], w[i - 1]].map(|x| x.parse::<f64>().unwrap_or(0.0)))
 }
 
 /// A user-space rectangle in page space.
@@ -337,6 +514,16 @@ pub fn list(d: &EditDoc, page: usize) -> Result<Vec<PageAnnot>> {
     Ok(out)
 }
 
+/// The annotation under page point `pt` of page `page`, topmost first: a text mark by its lines,
+/// anything else by its rectangle, with a little slack (the desktop's and the mobile apps' pick).
+pub fn pick(d: &EditDoc, page: usize, pt: [f64; 2]) -> Option<Ref> {
+    let inside = |r: &[f64; 4], pad: f64| pt[0] >= r[0] - pad && pt[0] <= r[2] + pad && pt[1] >= r[1] - pad && pt[1] <= r[3] + pad;
+    list(d, page).ok()?.into_iter().rev().find(|a| match &a.markup {
+        Some(Markup { shape: Shape::Highlight(rs) | Shape::Underline(rs) | Shape::StrikeOut(rs), .. }) => rs.iter().any(|r| inside(r, 1.0)),
+        _ => inside(&a.rect, 2.0),
+    }).map(|a| a.annot)
+}
+
 /// The annotation dictionary for `m` on page `page` (starting from `base`, so an edit keeps the
 /// author, name, popup and the rest), and its appearance stream.
 fn build(d: &EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Result<(Dict, Obj)> {
@@ -350,7 +537,7 @@ fn build(d: &EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Resu
         [q.x, q.y]
     };
     let rect = g.user_rect(bounds(m));
-    for k in [b"QuadPoints".as_slice(), b"InkList", b"L", b"LE", b"AP", b"Name", b"BS", b"RD", b"IC", b"AS", b"Border"] {
+    for k in [b"QuadPoints".as_slice(), b"InkList", b"L", b"LE", b"AP", b"Name", b"BS", b"RD", b"IC", b"AS", b"Border", b"DA", PRESSURE] {
         base.remove(k);
     }
     base.set("Type", Obj::name(b"Annot"));
@@ -385,8 +572,21 @@ fn build(d: &EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Resu
             base.set("LE", Obj::Array(vec![Obj::name(b"None"), Obj::name(b"OpenArrow")]));
             base.set("BS", Obj::Dict(bs));
         }
+        Shape::PressureInk(strokes) => {
+            base.set("InkList", Obj::Array(strokes.iter().map(|st| Obj::Array(st.iter().flat_map(|p| u([p[0], p[1]])).map(real).collect())).collect()));
+            base.set(PRESSURE, Obj::Array(strokes.iter().map(|st| Obj::Array(st.iter().map(|p| real(pressed(p[2]))).collect())).collect()));
+            base.set("BS", Obj::Dict(bs));
+        }
+        Shape::FreeText { size, .. } => {
+            let [r, g, b] = m.color.map(|c| c.clamp(0.0, 1.0));
+            base.set("DA", Obj::Str(format!("/Helv {size:.2} Tf {r:.3} {g:.3} {b:.3} rg").into_bytes()));
+            base.remove(b"C");
+            let mut bs = Dict::new();
+            bs.set("W", Obj::Int(0));
+            base.set("BS", Obj::Dict(bs));
+        }
     }
-    let content = appearance(m, &u).into_bytes();
+    let content = appearance(m, &u)?.into_bytes();
     let mut gs = Dict::new();
     gs.set("CA", real(m.opacity.clamp(0.0, 1.0)));
     gs.set("ca", real(m.opacity.clamp(0.0, 1.0)));
@@ -397,6 +597,16 @@ fn build(d: &EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> Resu
     ext.set("G0", Obj::Dict(gs));
     let mut res = Dict::new();
     res.set("ExtGState", Obj::Dict(ext));
+    if matches!(m.shape, Shape::FreeText { .. }) {
+        let mut helv = Dict::new();
+        helv.set("Type", Obj::name(b"Font"));
+        helv.set("Subtype", Obj::name(b"Type1"));
+        helv.set("BaseFont", Obj::name(b"Helvetica"));
+        helv.set("Encoding", Obj::name(b"WinAnsiEncoding"));
+        let mut fonts = Dict::new();
+        fonts.set("Helv", Obj::Dict(helv));
+        res.set("Font", Obj::Dict(fonts));
+    }
     let mut f = Dict::new();
     f.set("Type", Obj::name(b"XObject"));
     f.set("Subtype", Obj::name(b"Form"));

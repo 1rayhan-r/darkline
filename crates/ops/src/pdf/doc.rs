@@ -114,8 +114,15 @@ pub const COMPACT_SECTIONS: usize = 10;
 /// Whether `file` on disk is still `data` (the source as it was opened), by length and its first
 /// and last 64 KiB: a file another program saved over since must not be replaced by this one.
 fn same_start(file: &Path, data: &[u8]) -> bool {
+    std::fs::File::open(file).is_ok_and(|f| starts_with(&f, data))
+}
+
+/// The same for a file already open (read from its start).
+fn starts_with(mut f: &std::fs::File, data: &[u8]) -> bool {
     use std::io::{Seek, SeekFrom};
-    let Ok(mut f) = std::fs::File::open(file) else { return false };
+    if f.seek(SeekFrom::Start(0)).is_err() {
+        return false;
+    }
     if f.metadata().map(|m| m.len()).ok() != Some(data.len() as u64) {
         return false;
     }
@@ -634,18 +641,91 @@ impl EditDoc {
     /// Read back what a save wrote, before it replaces anything: the cross-reference data parses
     /// (an update's is the one at the end), and it gives the pages this document has.
     fn check_written(&self, file: &Path, appended_to: Option<u64>, password: Option<&str>) -> Result<()> {
+        self.check_bytes(Arc::new(crate::util::Bytes::open(file)?), appended_to, password)
+    }
+
+    fn check_bytes(&self, bytes: Arc<crate::util::Bytes>, appended_to: Option<u64>, password: Option<&str>) -> Result<()> {
         let bad = |why: String| Error::new(ErrorKind::Io, format!("not saved: the written file {why}"));
-        let bytes = crate::util::Bytes::open(file)?;
         // With the page list unchanged, the pages the engine reads too: one that isn't an object of
         // its own, or is listed twice, isn't in `page_count`, and a save that would drop it is
         // refused.
         let unlisted = if self.st.pages.is_none() && self.sources.len() == 1 { self.sources[0].engine_pages().saturating_sub(self.source_pages(0).len()) } else { 0 };
         let pages = (self.st.root.is_none() && !self.sources.is_empty()).then(|| self.page_count() + unlisted);
-        let last = Source::check(Arc::new(bytes), password, pages).map_err(bad)?;
+        let last = Source::check(bytes, password, pages).map_err(bad)?;
         if appended_to.is_some_and(|len| last < len) {
             return Err(bad("ends without the update's cross-reference data".into()));
         }
         Ok(())
+    }
+
+    /// Save into a file already open for reading and writing, in place: one another process
+    /// handed over (Android's storage access framework gives a descriptor, not a path). With
+    /// `holds_base` the file is the base document's: an incremental update is appended after its
+    /// bytes, which stay as they were, read back, and cut off again if it doesn't read. Otherwise
+    /// (a rewrite, or a new file) the whole result is made and read back in memory first, then
+    /// written over the file from its start and the file cut to its length: not atomic as a rename
+    /// is, so a caller keeps its recovery journal until this returns. Synced before it returns.
+    pub fn save_into(&self, file: &std::fs::File, holds_base: bool, o: &SaveOptions) -> Result<SaveReport> {
+        use std::io::{Seek, SeekFrom};
+        let (incremental, reason) = self.decide(o);
+        if matches!(o.mode, SaveMode::Incremental) && !incremental {
+            return Err(Error::new(ErrorKind::Unsupported, format!("can't append an update: {reason}")));
+        }
+        let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("the file: {e}"));
+        let password = o.encrypt.as_ref().map(|e| e.user_password.as_str());
+        let mut report = SaveReport { reason, signatures: self.signatures(), ..Default::default() };
+        let mut f = file;
+        if incremental && holds_base {
+            let base = self.sources[0].data();
+            let len = base.len() as u64;
+            if !starts_with(f, base) {
+                return Err(Error::new(ErrorKind::Io, "the file changed since it was opened"));
+            }
+            f.seek(SeekFrom::Start(len)).map_err(io)?;
+            let mut w = std::io::BufWriter::with_capacity(1 << 20, f);
+            self.write_incremental(&mut w, len, &mut report)?;
+            w.flush().map_err(io)?;
+            drop(w);
+            let end = f.stream_position().map_err(io)?;
+            f.set_len(end).map_err(io)?;
+            f.sync_all().map_err(io)?;
+            report.mode = "incremental".into();
+            report.bytes = end;
+            if end == len {
+                return Ok(report);
+            }
+            // Read back as written: an update that doesn't read is taken off again.
+            // SAFETY: read-only map of the file just written, not changed while it's read.
+            #[allow(unsafe_code)]
+            let back = unsafe { memmap2::Mmap::map(file) }.map(crate::util::Bytes::Mapped).map_err(io)?;
+            if let Err(e) = self.check_bytes(Arc::new(back), Some(len), password) {
+                f.set_len(len).map_err(io)?;
+                f.sync_all().map_err(io)?;
+                return Err(e);
+            }
+            return Ok(report);
+        }
+        let mut buf = Vec::new();
+        let base_len = if incremental {
+            let base = self.sources[0].data();
+            buf.extend_from_slice(base);
+            self.write_incremental(&mut buf, base.len() as u64, &mut report)?;
+            report.mode = "incremental".into();
+            Some(base.len() as u64)
+        } else {
+            self.write_full(&mut buf, o, &mut report)?;
+            report.mode = "rewrite".into();
+            None
+        };
+        let checked = Arc::new(crate::util::Bytes::Owned(buf));
+        self.check_bytes(checked.clone(), base_len, password)?;
+        let buf: &[u8] = checked.as_ref().as_ref();
+        f.seek(SeekFrom::Start(0)).map_err(io)?;
+        f.write_all(buf).map_err(io)?;
+        f.set_len(buf.len() as u64).map_err(io)?;
+        f.sync_all().map_err(io)?;
+        report.bytes = buf.len() as u64;
+        Ok(report)
     }
 
     /// Write to any sink (stdout, memory, a counting sink for --dry-run).
