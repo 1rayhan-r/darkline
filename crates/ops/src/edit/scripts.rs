@@ -2,8 +2,10 @@
 //! system's that has it (`reader_core::fonts`), shaped (HarfRust: Arabic's joined forms, marks
 //! placed), in reading order (unicode-bidi: right to left where it reads so), and embedded as a
 //! subset (subsetter) in a Type0 font: Identity-H, the subset's glyph ids as CIDs, and a
-//! ToUnicode map so it reads back as typed. What the standard fonts can set stays theirs, drawn as
-//! it always was.
+//! ToUnicode map so it reads back as typed. A face subsetter can't subset (CFF2 outlines only:
+//! Android's CJK font is a variable CFF2 font) is embedded as Type 3 fonts of its glyphs' outlines
+//! instead, 255 glyphs a font. What the standard fonts can set stays theirs, drawn as it always
+//! was.
 
 use super::stamp::pdf_string;
 use crate::pdf::{Data, Dict, EditDoc, Obj, Ref, StreamObj};
@@ -19,21 +21,24 @@ pub(crate) struct Face {
     index: u32,
     pub upem: f64,
     shaping: harfrust::ShaperData,
+    /// Embedded as Type 3 fonts of its outlines (it has neither TrueType nor CFF outlines).
+    type3: bool,
 }
 
 impl Face {
-    /// A face with outlines (TrueType or CFF), embeddable when `embed` (its licence allows it, and
-    /// not as bitmaps only).
+    /// A face with outlines (TrueType, CFF or CFF2), embeddable when `embed` (its licence allows
+    /// it, and not as bitmaps only).
     pub fn new(data: Arc<dyn AsRef<[u8]> + Send + Sync>, index: u32, embed: bool) -> Option<Face> {
         let f = skrifa::FontRef::from_index((*data).as_ref(), index).ok()?;
-        let outlined = f.table_data(skrifa::Tag::new(b"glyf")).is_some() || f.table_data(skrifa::Tag::new(b"CFF ")).is_some();
+        let has = |t: &[u8; 4]| f.table_data(skrifa::Tag::new(t)).is_some();
+        let type3 = !has(b"glyf") && !has(b"CFF ");
         let fs_type = f.os2().map(|o| o.fs_type()).unwrap_or(0);
-        if !outlined || embed && (fs_type & 0x000f == 0x0002 || fs_type & 0x0200 != 0) {
+        if type3 && !has(b"CFF2") || embed && (fs_type & 0x000f == 0x0002 || fs_type & 0x0200 != 0) {
             return None;
         }
         let upem = f.head().ok()?.units_per_em().max(16) as f64;
         let shaping = harfrust::ShaperData::new(&harfrust::FontRef::from_index((*data).as_ref(), index).ok()?);
-        Some(Face { data, index, upem, shaping })
+        Some(Face { data, index, upem, shaping, type3 })
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -312,10 +317,21 @@ impl<'a> Setter<'a> {
                     }
                     let _ = write!(s, "{} Tj", pdf_string(codes));
                 }
+                Run::Set(f, glyphs) if self.faces.list[*f].type3 => {
+                    // A Type 3 font a 255 glyphs: a run switches font where its glyphs do.
+                    in_base = false;
+                    for (k, part) in glyphs.chunk_by(|a, b| chunk(a.gid) == chunk(b.gid)).enumerate() {
+                        if k > 0 {
+                            s.push(' ');
+                        }
+                        let _ = write!(s, "/{}c{} {size:.2} Tf ", name(*f), chunk(part[0].gid));
+                        s.push_str(&glyph_ops(part, &self.used[*f].widths, size, true));
+                    }
+                }
                 Run::Set(f, glyphs) => {
                     let _ = write!(s, "/{} {size:.2} Tf ", name(*f));
                     in_base = false;
-                    s.push_str(&glyph_ops(glyphs, &self.used[*f].widths, size));
+                    s.push_str(&glyph_ops(glyphs, &self.used[*f].widths, size, false));
                 }
             }
         }
@@ -332,7 +348,11 @@ impl<'a> Setter<'a> {
             if used.widths.is_empty() {
                 continue;
             }
-            if let Some(r) = type0(d, face, used) {
+            if face.type3 {
+                for (k, r) in type3(d, face, used) {
+                    out.push((format!("{}c{k}", name(i)).into_bytes(), r));
+                }
+            } else if let Some(r) = type0(d, face, used) {
                 out.push((name(i).into_bytes(), r));
             }
         }
@@ -345,9 +365,19 @@ fn name(i: usize) -> String {
     format!("RdrU{i}")
 }
 
+/// The Type 3 font (of a face's) a subset glyph id is in, and its code there (`0` for .notdef).
+fn chunk(gid: u16) -> u16 {
+    gid.saturating_sub(1) / 255
+}
+
+fn code3(gid: u16) -> u16 {
+    if gid == 0 { 0 } else { (gid - 1) % 255 + 1 }
+}
+
 /// `TJ` (and `Ts` for raised marks) showing `glyphs` (thousandths of an em) at `size`: each
-/// glyph where its shaping put it, though the font advances by its own width.
-fn glyph_ops(glyphs: &[Glyph], widths: &BTreeMap<u16, f64>, size: f64) -> String {
+/// glyph where its shaping put it, though the font advances by its own width. Codes are the
+/// glyphs' two-byte ids, or a Type 3 font's one-byte codes (`one_byte`).
+fn glyph_ops(glyphs: &[Glyph], widths: &BTreeMap<u16, f64>, size: f64, one_byte: bool) -> String {
     let mut out = String::new();
     let mut arr = String::new();
     let mut hex = false;
@@ -376,7 +406,11 @@ fn glyph_ops(glyphs: &[Glyph], widths: &BTreeMap<u16, f64>, size: f64) -> String
             arr.push('<');
             hex = true;
         }
-        let _ = write!(arr, "{:04X}", g.gid);
+        if one_byte {
+            let _ = write!(arr, "{:02X}", code3(g.gid));
+        } else {
+            let _ = write!(arr, "{:04X}", g.gid);
+        }
         if g.dy != 0.0 {
             arr.push('>');
             hex = false;
@@ -467,7 +501,7 @@ fn type0(d: &mut EditDoc, face: &Face, used: &Used) -> Option<Ref> {
     }
     cid.set("W", Obj::Array(w));
     let cid = d.add(Obj::Dict(cid));
-    let cmap = to_unicode(&used.text);
+    let cmap = to_unicode(&used.text, 2);
     let cmap = stream(d, Dict::new(), cmap.into_bytes());
     let mut t0 = Dict::new();
     t0.set("Type", Obj::name(b"Font"));
@@ -477,6 +511,107 @@ fn type0(d: &mut EditDoc, face: &Face, used: &Used) -> Option<Ref> {
     t0.set("DescendantFonts", Obj::Array(vec![Obj::Ref(cid)]));
     t0.set("ToUnicode", Obj::Ref(cmap));
     Some(d.add(Obj::Dict(t0)))
+}
+
+/// `face`'s glyphs `used` as Type 3 fonts of their outlines, 255 glyphs a font (by `chunk`),
+/// each with its ToUnicode map: (chunk, font).
+fn type3(d: &mut EditDoc, face: &Face, used: &Used) -> Vec<(u16, Ref)> {
+    use skrifa::instance::{LocationRef, Size};
+    let Some(font) = face.font() else { return Vec::new() };
+    let outlines = font.outline_glyphs();
+    let k = 1000.0 / face.upem as f32;
+    // The face's glyph id for each subset id.
+    let old: Vec<u16> = used.remap.remapped_gids().collect();
+    let mut out = Vec::new();
+    for c in 0..=chunk(old.len().saturating_sub(1) as u16) {
+        let gids: Vec<u16> = (0..old.len() as u16).filter(|g| chunk(*g) == c && (*g > 0 || c == 0)).collect();
+        let (mut procs, mut diffs, mut widths, mut text) = (Dict::new(), Vec::new(), vec![Obj::Int(0); 256], BTreeMap::new());
+        let mut last = 0;
+        for g in gids {
+            let code = code3(g);
+            let mut pen = Pen { ops: String::new(), k, bounds: [f32::MAX, f32::MAX, f32::MIN, f32::MIN], last: [0.0; 2] };
+            if let Some(o) = outlines.get(skrifa::GlyphId::new(old[g as usize] as u32)) {
+                let _ = o.draw(skrifa::outline::DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut pen);
+            }
+            let w = used.widths.get(&g).copied().unwrap_or(0.0);
+            let b = if pen.bounds[0] <= pen.bounds[2] { pen.bounds } else { [0.0; 4] };
+            let proc_ops = format!("{w:.1} 0 {:.1} {:.1} {:.1} {:.1} d1\n{}{}", b[0], b[1], b[2], b[3], pen.ops, if pen.ops.is_empty() { "" } else { "f\n" });
+            let gname = format!("g{code}");
+            procs.set(gname.as_bytes(), Obj::Ref(stream(d, Dict::new(), proc_ops.into_bytes())));
+            diffs.push(Obj::Int(code as i64));
+            diffs.push(Obj::name(gname.as_bytes()));
+            widths[code as usize] = super::real(w);
+            if let Some(t) = used.text.get(&g) {
+                text.insert(code, t.clone());
+            }
+            last = last.max(code);
+        }
+        let mut enc = Dict::new();
+        enc.set("Type", Obj::name(b"Encoding"));
+        enc.set("Differences", Obj::Array(diffs));
+        let m = font.metrics(Size::unscaled(), LocationRef::default());
+        let bbox = m.bounds.map(|b| [b.x_min, b.y_min, b.x_max, b.y_max]).unwrap_or([0.0, m.descent, face.upem as f32, m.ascent]);
+        let mut f = Dict::new();
+        f.set("Type", Obj::name(b"Font"));
+        f.set("Subtype", Obj::name(b"Type3"));
+        f.set("FontBBox", Obj::Array(bbox.iter().map(|v| Obj::Int((v * k).round() as i64)).collect()));
+        f.set("FontMatrix", Obj::Array([0.001, 0.0, 0.0, 0.001, 0.0, 0.0].iter().map(|v| super::real(*v)).collect()));
+        f.set("CharProcs", Obj::Dict(procs));
+        f.set("Encoding", Obj::Dict(enc));
+        f.set("FirstChar", Obj::Int(0));
+        f.set("LastChar", Obj::Int(last as i64));
+        widths.truncate(last as usize + 1);
+        f.set("Widths", Obj::Array(widths));
+        f.set("Resources", Obj::Dict(Dict::new()));
+        let cmap = to_unicode(&text, 1);
+        f.set("ToUnicode", Obj::Ref(stream(d, Dict::new(), cmap.into_bytes())));
+        out.push((c, d.add(Obj::Dict(f))));
+    }
+    out
+}
+
+/// A glyph's outline as path operators, in thousandths of an em, and its bounds.
+struct Pen {
+    ops: String,
+    k: f32,
+    bounds: [f32; 4],
+    last: [f32; 2],
+}
+
+impl Pen {
+    fn pt(&mut self, x: f32, y: f32) -> [f32; 2] {
+        let p = [x * self.k, y * self.k];
+        self.bounds = [self.bounds[0].min(p[0]), self.bounds[1].min(p[1]), self.bounds[2].max(p[0]), self.bounds[3].max(p[1])];
+        p
+    }
+}
+
+impl skrifa::outline::OutlinePen for Pen {
+    fn move_to(&mut self, x: f32, y: f32) {
+        let p = self.pt(x, y);
+        let _ = writeln!(self.ops, "{:.1} {:.1} m", p[0], p[1]);
+        self.last = p;
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        let p = self.pt(x, y);
+        let _ = writeln!(self.ops, "{:.1} {:.1} l", p[0], p[1]);
+        self.last = p;
+    }
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+        let (c, e, s) = (self.pt(cx, cy), self.pt(x, y), self.last);
+        let c1 = [s[0] + (c[0] - s[0]) * 2.0 / 3.0, s[1] + (c[1] - s[1]) * 2.0 / 3.0];
+        let c2 = [e[0] + (c[0] - e[0]) * 2.0 / 3.0, e[1] + (c[1] - e[1]) * 2.0 / 3.0];
+        let _ = writeln!(self.ops, "{:.1} {:.1} {:.1} {:.1} {:.1} {:.1} c", c1[0], c1[1], c2[0], c2[1], e[0], e[1]);
+        self.last = e;
+    }
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        let (a, b, e) = (self.pt(cx0, cy0), self.pt(cx1, cy1), self.pt(x, y));
+        let _ = writeln!(self.ops, "{:.1} {:.1} {:.1} {:.1} {:.1} {:.1} c", a[0], a[1], b[0], b[1], e[0], e[1]);
+        self.last = e;
+    }
+    fn close(&mut self) {
+        self.ops.push_str("h\n");
+    }
 }
 
 /// An OpenType font's table `tag`.
@@ -493,15 +628,16 @@ fn table<'a>(font: &'a [u8], tag: &[u8; 4]) -> Option<&'a [u8]> {
     })
 }
 
-/// A ToUnicode CMap: each glyph's text, as UTF-16.
-fn to_unicode(text: &BTreeMap<u16, String>) -> String {
-    let mut s = String::from("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+/// A ToUnicode CMap: each code's text (codes of `bytes` bytes), as UTF-16.
+fn to_unicode(text: &BTreeMap<u16, String>, bytes: usize) -> String {
+    let range = if bytes == 1 { "<00> <FF>" } else { "<0000> <FFFF>" };
+    let mut s = format!("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n{range}\nendcodespacerange\n");
     let all: Vec<_> = text.iter().collect();
     for chunk in all.chunks(100) {
         let _ = writeln!(s, "{} beginbfchar", chunk.len());
         for (g, t) in chunk {
             let u: String = t.encode_utf16().map(|x| format!("{x:04X}")).collect();
-            let _ = writeln!(s, "<{g:04X}> <{u}>");
+            let _ = writeln!(s, "<{:0w$X}> <{u}>", g, w = bytes * 2);
         }
         s.push_str("endbfchar\n");
     }

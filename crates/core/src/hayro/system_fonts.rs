@@ -67,26 +67,33 @@ fn system() -> &'static Mutex<System> {
 
 /// A regular face of the system's fonts that has `c`: of the fallback families for its script
 /// (`script`, ISO 15924: `Arab`, `Hani`), with `lang` (BCP 47) choosing among Han's, else of the
-/// sans-serif ones.
+/// sans-serif ones, else of any family (Android's CJK family is listed by a PostScript name
+/// fontique doesn't match, so it's no script's fallback there).
 pub(crate) fn covering(c: char, script: [u8; 4], lang: Option<&str>) -> Option<(FontData, u32)> {
     let mut s = system().lock().unwrap_or_else(|e| e.into_inner());
     let System { collection, sources, .. } = &mut *s;
     let lang = lang.and_then(|l| Language::parse(l).ok());
     let mut families: Vec<_> = collection.fallback_families(FallbackKey::new(Script::from_bytes(script), lang.as_ref())).collect();
     families.extend(collection.generic_families(GenericFamily::SansSerif));
-    let mut query = collection.query(sources);
-    query.set_families(families.into_iter().map(QueryFamily::Id));
-    query.set_attributes(Attributes::new(FontWidth::NORMAL, FontStyle::Normal, FontWeight::NORMAL));
-    let mut found = None;
-    query.matches_with(|font| {
-        if font.charmap().is_some_and(|m| m.map(c).is_some()) {
-            found = Some((Arc::new(font.blob.clone()) as FontData, font.index));
-            QueryStatus::Stop
-        } else {
-            QueryStatus::Continue
+    let all: Vec<_> = collection.family_ids().collect();
+    for families in [families, all] {
+        let mut query = collection.query(sources);
+        query.set_families(families.into_iter().map(QueryFamily::Id));
+        query.set_attributes(Attributes::new(FontWidth::NORMAL, FontStyle::Normal, FontWeight::NORMAL));
+        let mut found = None;
+        query.matches_with(|font| {
+            if font.charmap().is_some_and(|m| m.map(c).is_some()) {
+                found = Some((Arc::new(font.blob.clone()) as FontData, font.index));
+                QueryStatus::Stop
+            } else {
+                QueryStatus::Continue
+            }
+        });
+        if found.is_some() {
+            return found;
         }
-    });
-    found
+    }
+    None
 }
 
 fn cjk(f: &FallbackFontQuery) -> Option<(FontData, u32)> {

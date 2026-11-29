@@ -222,7 +222,8 @@ fn set_name(d: &mut EditDoc, v: &str) {
 }
 
 /// Japanese, Greek and Arabic values are drawn, not as `?` (they were: the appearance was set in
-/// Helvetica, WinAnsi), in an embedded subset of a font that has them.
+/// Helvetica, WinAnsi), in an embedded subset of a font that has them (Type0; Type 3 outlines for
+/// a CFF2 face, Android's CJK font).
 fn other_scripts_are_drawn_in_fields() {
     let field = [20.0, 30.0, 200.0, 50.0];
     for v in ["山田 太郎", "Ελένη", "محمد"] {
@@ -233,7 +234,7 @@ fn other_scripts_are_drawn_in_fields() {
         set_name(&mut d, v);
         let saved = d.to_bytes(&SaveOptions::default()).unwrap();
         let s = String::from_utf8_lossy(&saved);
-        assert!(s.contains("/Identity-H") && s.contains("/ToUnicode") && (s.contains("/FontFile2") || s.contains("/FontFile3")), "{v}: no embedded font");
+        assert!(s.contains("/ToUnicode") && (s.contains("/Identity-H") && (s.contains("/FontFile2") || s.contains("/FontFile3")) || s.contains("/Type3")), "{v}: no embedded font");
         assert!(saved.len() < doc().len() + 64 * 1024, "{v}: {} bytes, not a subset", saved.len());
         assert_eq!(values(&open(&saved))[0].1, Value::Text(v.into()));
     }
