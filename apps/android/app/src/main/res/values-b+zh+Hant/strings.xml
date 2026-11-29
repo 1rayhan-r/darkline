@@ -50,4 +50,10 @@
     <string name="error_io">無法讀取檔案。</string>
     <string name="error_invalid">這不是此 App 可讀取的 PDF。</string>
     <string name="error_other">讀取時發生錯誤（%1$s）。</string>
+    <string name="password_title">「%1$s」受密碼保護</string>
+    <string name="password_body">輸入密碼以開啟。</string>
+    <string name="password">密碼</string>
+    <string name="password_empty">請輸入密碼</string>
+    <string name="password_wrong">密碼不正確，請再試一次。</string>
+    <string name="open">開啟</string>
 </resources>

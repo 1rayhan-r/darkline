@@ -31,6 +31,8 @@ for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
   env "CARGO_TARGET_${var}_LINKER=$BIN/$triple$API-clang" \
       "CARGO_TARGET_${var}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
       cargo build -q --profile "$PROFILE" --locked -p "$FFI" --features jni --target "$triple"
+  # Only this library: one built under an older name would otherwise ship beside it.
+  rm -rf "${OUT:?}/$abi"
   mkdir -p "$OUT/$abi"
   cp "target/$triple/$PROFILE/lib$LIB.so" "$OUT/$abi/"
   align=$("$BIN/llvm-readelf" -lW "$OUT/$abi/lib$LIB.so" | awk '$1 == "LOAD" { print $NF; exit }')

@@ -54,7 +54,7 @@
     <string name="outline">Outline</string>
     <!-- Android, the page indicator over the pages ("12 / 340"). -->
     <string name="page_of">%1$d / %2$d</string>
-    <!-- iOS, a page's name for a screen reader, and the page indicator's ("Page 12 of 340"). -->
+    <!-- Both apps, a page's name for a screen reader; iOS's page indicator ("Page 12 of 340"). -->
     <string name="page_of_count">Page %1$d of %2$d</string>
     <!-- iOS, a page thumbnail's name for a screen reader. -->
     <string name="page">Page %1$d</string>
@@ -98,4 +98,16 @@
     <string name="error_invalid">It isn’t a PDF this app can read.</string>
     <!-- iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is. -->
     <string name="error_other">Something went wrong reading it (%1$s).</string>
+    <!-- Android, the title of the prompt for an encrypted document's password; $name is its file name. -->
+    <string name="password_title">“%1$s” is protected</string>
+    <!-- Android, under that title. -->
+    <string name="password_body">Enter its password to open it.</string>
+    <!-- Android, the prompt's password field. -->
+    <string name="password">Password</string>
+    <!-- Android, under the field when Open is pressed with nothing typed. -->
+    <string name="password_empty">Enter the password</string>
+    <!-- Android, under the field when the password typed didn't open the document. -->
+    <string name="password_wrong">That password didn’t open it. Try again.</string>
+    <!-- Android, the prompt's button that opens the document with the password typed. -->
+    <string name="open">Open</string>
 </resources>

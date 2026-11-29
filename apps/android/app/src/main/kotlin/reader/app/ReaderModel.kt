@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import reader.engine.Cancel
 import reader.engine.Document
+import reader.engine.NeedsPassword
 import reader.engine.OutlineItem
 import reader.engine.SearchHit
 import reader.pages.Pages
@@ -36,6 +37,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         data object Opening : State
         data class Ready(val name: String, val pages: Pages) : State
         data class Failed(val name: String, val reason: String) : State
+        /** Encrypted: asking for the password; [wrong] once one didn't open it ([tries] counts them, so each is news). */
+        data class Password(val name: String, val wrong: Boolean, val tries: Int) : State
     }
 
     @Immutable
@@ -61,17 +64,29 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private var pages: Pages? = null
     private var searchJob: Job? = null
 
+    private var name: String? = null
+    private var tries = 0
+
     fun open(uri: Uri) {
         if (this.uri != null) return
         this.uri = uri
+        load(uri, null)
+    }
+
+    /** Tries [password] on the encrypted document; the prompt stays up, saying so, while it's wrong. */
+    fun unlock(password: String) {
+        val u = uri ?: return
+        if (_state.value is State.Password) load(u, password)
+    }
+
+    private fun load(uri: Uri, password: String?) {
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()
-            val name = displayName(uri)
+            val name = name ?: displayName(uri).also { name = it }
             try {
                 Trace.beginSection("open document")
                 Document.setMemoryBudget(coreBudget(app))
-                val pfd = app.contentResolver.openFileDescriptor(uri, "r") ?: throw IllegalStateException(app.getString(R.string.gone))
-                val d = pfd.use { Document.open(it.fd) }
+                val d = openDocument(uri, password)
                 doc = d
                 val metrics = app.resources.displayMetrics
                 val previewWidth = min(480, min(metrics.widthPixels, metrics.heightPixels) / 3)
@@ -83,6 +98,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis()))
                 keepThumbnail(p)
                 _state.value = State.Ready(name, p)
+            } catch (e: NeedsPassword) {
+                if (e.wrong) tries++
+                _state.value = State.Password(name, e.wrong, tries)
             } catch (e: Exception) {
                 Log.w(TAG, "can't open the document: ${e.message}")
                 // The provider's own wording ("… has no access to content://…") says nothing to a reader.
@@ -92,6 +110,31 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 Trace.endSection()
             }
         }
+    }
+
+    /**
+     * The file behind [uri] while its grant lasts, else the copy kept of it. A grant from another
+     * app (VIEW or SEND) ends with the activity it was given to, so the recent list can't reopen
+     * the URI later; the copy is taken now, while the grant lives, unless the grant was persisted.
+     */
+    private fun openDocument(uri: Uri, password: String?): Document {
+        val app = getApplication<Application>()
+        val pfd = try {
+            app.contentResolver.openFileDescriptor(uri, "r")
+        } catch (e: SecurityException) {
+            null
+        } catch (e: java.io.FileNotFoundException) {
+            null
+        }
+        if (pfd == null) {
+            val copy = recents.copy(uri)
+            if (!copy.exists()) throw java.io.FileNotFoundException(app.getString(R.string.gone))
+            return Document.open(copy.path, password)
+        }
+        val d = pfd.use { Document.open(it.fd, password) }
+        val persisted = app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+        if (!persisted) viewModelScope.launch(Dispatchers.IO) { runCatching { recents.keepCopy(uri) } }
+        return d
     }
 
     /**
@@ -124,13 +167,14 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private fun withMain(f: () -> Unit) = viewModelScope.launch(Dispatchers.Main) { f() }
 
+    /** The provider's name for the file; once its grant has gone, the name the recent list kept. */
     private fun displayName(uri: Uri): String {
         val app = getApplication<Application>()
         return runCatching {
             app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
-        }.getOrNull() ?: uri.lastPathSegment ?: app.getString(R.string.document)
+        }.getOrNull() ?: recents.find(uri)?.name ?: uri.lastPathSegment ?: app.getString(R.string.document)
     }
 
     fun loadOutline() {

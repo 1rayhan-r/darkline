@@ -66,7 +66,7 @@ enum Strings {
     static func pageOf(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-of", comment: ""), locale: locale, page, count)
     }
-    /// iOS, a page's name for a screen reader, and the page indicator's ("Page 12 of 340").
+    /// Both apps, a page's name for a screen reader; iOS's page indicator ("Page 12 of 340").
     static func pageOfCount(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-of-count", comment: ""), locale: locale, page, count)
     }
@@ -126,4 +126,18 @@ enum Strings {
     static func errorOther(_ error: String) -> String {
         String(format: NSLocalizedString("mobile-error-other", comment: ""), locale: locale, error)
     }
+    /// Android, the title of the prompt for an encrypted document's password; $name is its file name.
+    static func passwordTitle(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-password-title", comment: ""), locale: locale, name)
+    }
+    /// Android, under that title.
+    static var passwordBody: String { NSLocalizedString("mobile-password-body", comment: "") }
+    /// Android, the prompt's password field.
+    static var password: String { NSLocalizedString("mobile-password", comment: "") }
+    /// Android, under the field when Open is pressed with nothing typed.
+    static var passwordEmpty: String { NSLocalizedString("mobile-password-empty", comment: "") }
+    /// Android, under the field when the password typed didn't open the document.
+    static var passwordWrong: String { NSLocalizedString("mobile-password-wrong", comment: "") }
+    /// Android, the prompt's button that opens the document with the password typed.
+    static var open: String { NSLocalizedString("mobile-open", comment: "") }
 }

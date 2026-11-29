@@ -55,4 +55,10 @@
     <string name="error_io">تعذرت قراءة الملف.</string>
     <string name="error_invalid">الملف ليس PDF يمكن لهذا التطبيق قراءته.</string>
     <string name="error_other">حدث خطأ أثناء قراءته (⁨%1$s⁩).</string>
+    <string name="password_title">«⁨%1$s⁩» محمي بكلمة سر</string>
+    <string name="password_body">أدخل كلمة السر لفتحه.</string>
+    <string name="password">كلمة السر</string>
+    <string name="password_empty">أدخل كلمة السر</string>
+    <string name="password_wrong">لم تفتحه كلمة السر هذه. حاول مرة أخرى.</string>
+    <string name="open">فتح</string>
 </resources>

@@ -1,6 +1,7 @@
 package reader.app
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -97,7 +98,12 @@ private fun Home() {
     }
 
     fun read(uri: Uri) {
-        context.startActivity(Intent(context, ReaderActivity::class.java).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        val intent = Intent(context, ReaderActivity::class.java).setData(uri)
+        // Passing on a grant we no longer hold (another app's, gone with its activity) throws; the
+        // reader then opens the copy it kept.
+        val held = context.checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        if (held) intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(intent)
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

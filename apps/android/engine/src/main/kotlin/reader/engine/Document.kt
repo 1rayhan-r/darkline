@@ -111,6 +111,17 @@ class Document private constructor(private var handle: Long, val pageSizes: List
         }
     }
 
+    /** [page]'s whole text, lines joined by newlines (for reading aloud; it doesn't index like the characters). */
+    fun pageString(page: Int): String = use("") { h ->
+        val t = Native.textOpen(h, page)
+        if (t == 0L) return@use ""
+        try {
+            String(bytes(Native.textUtf8(t)), Charsets.UTF_8)
+        } finally {
+            Native.textFree(t)
+        }
+    }
+
     /** Characters [start] to [end] of [page]'s text, as the core joins them (spaces and line breaks where they read). */
     fun textRange(page: Int, start: Int, end: Int): String = use("") { h ->
         val t = Native.textOpen(h, page)
@@ -147,6 +158,8 @@ class Document private constructor(private var handle: Long, val pageSizes: List
 
     companion object {
         private const val OK = 0
+        private const val STATUS_PASSWORD_NEEDED = 10 // READER_STATUS_PASSWORD_NEEDED
+        private const val STATUS_PASSWORD_WRONG = 11 // READER_STATUS_PASSWORD_WRONG
         private const val SEARCH_IGNORE_DIACRITICS = 4
 
         // Record sizes in bytes (crates/ffi/include/reader.h).
@@ -181,6 +194,10 @@ class Document private constructor(private var handle: Long, val pageSizes: List
         private fun opened(handle: Long): Document {
             if (Native.abiVersion() != Native.ABI) throw EngineException("the native library is interface ${Native.abiVersion()}, this app reads ${Native.ABI}")
             val h = handle
+            if (h == 0L) when (Native.lastStatus()) {
+                STATUS_PASSWORD_NEEDED -> throw NeedsPassword(wrong = false)
+                STATUS_PASSWORD_WRONG -> throw NeedsPassword(wrong = true)
+            }
             if (h == 0L) throw EngineException(Native.lastError().ifEmpty { "the file can't be opened" })
             val n = Native.pageCount(h)
             val size = FloatArray(2)

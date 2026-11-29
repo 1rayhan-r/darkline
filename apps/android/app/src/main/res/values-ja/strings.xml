@@ -50,4 +50,10 @@
     <string name="error_io">ファイルを読み込めませんでした。</string>
     <string name="error_invalid">このアプリで読み込めるPDFではありません。</string>
     <string name="error_other">読み込み中に問題が発生しました（%1$s）。</string>
+    <string name="password_title">「%1$s」は保護されています</string>
+    <string name="password_body">開くにはパスワードを入力してください。</string>
+    <string name="password">パスワード</string>
+    <string name="password_empty">パスワードを入力してください</string>
+    <string name="password_wrong">このパスワードでは開けませんでした。もう一度お試しください。</string>
+    <string name="open">開く</string>
 </resources>

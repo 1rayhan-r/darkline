@@ -52,4 +52,10 @@
     <string name="error_io">Impossibile leggere il file.</string>
     <string name="error_invalid">Non è un PDF che questa app può leggere.</string>
     <string name="error_other">Si è verificato un errore durante la lettura (%1$s).</string>
+    <string name="password_title">“%1$s” è protetto</string>
+    <string name="password_body">Inserisci la password per aprirlo.</string>
+    <string name="password">Password</string>
+    <string name="password_empty">Inserisci la password</string>
+    <string name="password_wrong">Quella password non lo ha aperto. Riprova.</string>
+    <string name="open">Apri</string>
 </resources>

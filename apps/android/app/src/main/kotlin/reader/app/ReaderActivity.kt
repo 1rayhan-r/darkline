@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import reader.app.ui.ReaderTheme
 class ReaderActivity : ComponentActivity() {
     private val model: ReaderModel by viewModels()
     private var drawn = false
+    private val keys = Keys()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -39,6 +41,7 @@ class ReaderActivity : ComponentActivity() {
                     onOpen = { open(it) },
                     onShare = ::share,
                     window = window,
+                    keys = keys,
                 )
             }
         }
@@ -69,6 +72,9 @@ class ReaderActivity : ComponentActivity() {
         val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         startActivity(Intent.createChooser(send, null))
     }
+
+    // The screen sees keys before the focused view, so Ctrl+F works wherever focus is.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = keys.handler?.invoke(event) == true || super.dispatchKeyEvent(event)
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

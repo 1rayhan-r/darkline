@@ -46,6 +46,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     }
     private val texts = LruCache<Int, PageText>(8)
     private val links = LruCache<Int, List<Link>>(64)
+    private val strings = LruCache<Int, String>(16)
     private val data = Executors.newSingleThreadExecutor { Thread(it, "pages-data") }
 
     private val lock = ReentrantLock()
@@ -96,6 +97,49 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
         }
     }
 
+    /** The page's text if it's loaded; else it loads (the view redraws when it lands) and null comes back. */
+    fun textNow(page: Int): PageText? {
+        texts.get(page)?.let { return it }
+        data.execute {
+            if (texts.get(page) != null) return@execute
+            texts.put(page, runCatching { doc.text(page) }.getOrNull() ?: return@execute)
+            main.post { listeners.forEach { it() } }
+        }
+        return null
+    }
+
+    /**
+     * The text from character [aIndex] of [aPage] to before [bIndex] of [bPage], pages joined by line
+     * breaks, cut at [limit] characters; [done] runs on the main thread.
+     */
+    fun selectionText(aPage: Int, aIndex: Int, bPage: Int, bIndex: Int, limit: Int, done: (String) -> Unit) {
+        data.execute {
+            val out = StringBuilder()
+            for (page in aPage..bPage) {
+                if (out.length >= limit) break
+                if (page > aPage) out.append('\n')
+                val from = if (page == aPage) aIndex else 0
+                val count = if (page == bPage) (texts.get(page) ?: runCatching { doc.text(page) }.getOrNull())?.count ?: 0 else Int.MAX_VALUE
+                val to = if (page == bPage) min(bIndex, count) else Int.MAX_VALUE
+                out.append(runCatching { if (from == 0 && to == Int.MAX_VALUE) doc.pageString(page) else doc.textRange(page, from, to) }.getOrDefault(""))
+            }
+            val s = if (out.length > limit) out.substring(0, limit) else out.toString()
+            main.post { done(s) }
+        }
+    }
+
+    /** The page's text as one string (TalkBack reads it), if loaded; else it loads, [landed] runs on the main thread, and null comes back. */
+    fun pageString(page: Int, landed: (String) -> Unit): String? {
+        strings.get(page)?.let { return it }
+        data.execute {
+            if (strings.get(page) != null) return@execute
+            val s = runCatching { doc.pageString(page) }.getOrDefault("")
+            strings.put(page, s)
+            main.post { landed(s) }
+        }
+        return null
+    }
+
     /** Characters [start] to [end] of [page] as text, for Copy; [done] runs on the main thread. */
     fun textRange(page: Int, start: Int, end: Int, done: (String) -> Unit) {
         data.execute {
@@ -122,6 +166,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
             tiles.trimToSize(onScreenBytes)
         }
         texts.evictAll()
+        strings.evictAll()
     }
 
     fun close() {

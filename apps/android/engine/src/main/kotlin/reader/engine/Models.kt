@@ -28,4 +28,7 @@ class PageText(val boxes: FloatArray, val lines: IntArray, val words: IntArray) 
 @Immutable
 class SearchHit(val page: Int, val rects: FloatArray)
 
-class EngineException(message: String) : Exception(message)
+open class EngineException(message: String) : Exception(message)
+
+/** The document is encrypted: no password was given, or [wrong] (the one given didn't open it). */
+class NeedsPassword(val wrong: Boolean) : EngineException(if (wrong) "wrong password" else "password needed")
