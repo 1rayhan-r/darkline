@@ -3,7 +3,8 @@ import Observation
 
 /// The documents opened before, most recent first, shared by every window. A recent document is a
 /// security-scoped bookmark, so it opens again from wherever it lives (Files, iCloud Drive, another
-/// app's folder) without asking.
+/// app's folder) without asking. Making a bookmark asks the file system (and a file provider) and
+/// saving encodes the list, so both happen on `io`, never on the main thread.
 @MainActor
 @Observable
 final class Library {
@@ -18,6 +19,8 @@ final class Library {
 
     private(set) var entries: [Entry] = []
     @ObservationIgnored private var launchDocument: URL?
+    @ObservationIgnored private let io = DispatchQueue(label: "recents", qos: .utility)
+    @ObservationIgnored private var saveQueued = false
 
     private static let key = "recents"
     private static let keep = 30
@@ -43,16 +46,26 @@ final class Library {
         save()
     }
 
+    /// Puts the document first in the list now; its bookmark follows from `io`.
     func remember(url: URL, name: String, pages: Int, page: Int) -> Entry.ID {
-        let bookmark = (try? url.bookmarkData()) ?? Data()
-        var e = entries.first(where: { $0.name == name && $0.pages == pages }) ?? Entry(name: name, bookmark: bookmark, page: page, pages: pages, opened: .now)
-        e.bookmark = bookmark.isEmpty ? e.bookmark : bookmark
+        var e = entries.first(where: { $0.name == name && $0.pages == pages }) ?? Entry(name: name, bookmark: Data(), page: page, pages: pages, opened: .now)
         e.opened = .now
         entries.removeAll { $0.id == e.id }
         entries.insert(e, at: 0)
         entries = Array(entries.prefix(Self.keep))
+        let id = e.id
+        io.async {
+            guard let bookmark = try? url.bookmarkData() else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let i = self.entries.firstIndex(where: { $0.id == id }) else { return }
+                    self.entries[i].bookmark = bookmark
+                    self.save()
+                }
+            }
+        }
         save()
-        return e.id
+        return id
     }
 
     func pageRecorder(_ id: Entry.ID) -> (Int) -> Void {
@@ -65,8 +78,19 @@ final class Library {
         save()
     }
 
+    /// Writes the list from `io`, at most twice a second: changes meanwhile go in the same write.
     private func save() {
-        if let data = try? JSONEncoder().encode(entries) { UserDefaults.standard.set(data, forKey: Self.key) }
+        guard !saveQueued else { return }
+        saveQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            MainActor.assumeIsolated {
+                self.saveQueued = false
+                let list = self.entries, key = Self.key
+                self.io.async {
+                    if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key) }
+                }
+            }
+        }
     }
 
     /// The document asked for at launch, for the first window to open (once).

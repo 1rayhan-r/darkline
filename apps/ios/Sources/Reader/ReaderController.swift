@@ -26,8 +26,13 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var level = 0
     private var zooming = false
     private let hitches = HitchMeter()
+    /// Pages' text and links read from the core, the most recently read kept (`remember`).
     private var texts: [Int: PageText] = [:]
     private var links: [Int: [PageLink]] = [:]
+    private var textOrder: [Int] = []
+    private var linkOrder: [Int] = []
+    private static let textsKept = 16
+    private static let linksKept = 32
     private var selection: (page: Int, range: ClosedRange<Int>)?
     private var selectionAnchor: Int?
     private var editMenu: UIEditMenuInteraction!
@@ -351,7 +356,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let shown = Set(views.flatMap { $0.value.tiles.keys })
         store.purge { shown.contains($0) }
         texts = texts.filter { $0.key == selection?.page }
+        textOrder = Array(texts.keys)
         links = [:]
+        linkOrder = []
         Core.trim()
     }
 
@@ -603,6 +610,15 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         }
     }
 
+    /// Notes `page` as the latest read; past `max`, the oldest go (not `keeping`).
+    private static func remember<V>(_ page: Int, _ order: inout [Int], _ table: inout [Int: V], _ max: Int, keeping: Int?) {
+        order.removeAll { $0 == page }
+        order.append(page)
+        while order.count > max, let i = order.firstIndex(where: { $0 != keeping }) {
+            table[order.remove(at: i)] = nil
+        }
+    }
+
     /// A page's links, read off the main thread the first time.
     private func withLinks(_ page: Int, _ then: @escaping @MainActor ([PageLink]) -> Void) {
         if let l = links[page] { return then(l) }
@@ -612,6 +628,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.links[page] = l
+                    Self.remember(page, &self.linkOrder, &self.links, Self.linksKept, keeping: nil)
                     then(l)
                 }
             }
@@ -647,6 +664,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.texts[page] = t
+                    Self.remember(page, &self.textOrder, &self.texts, Self.textsKept, keeping: self.selection?.page)
                     then(t)
                 }
             }
