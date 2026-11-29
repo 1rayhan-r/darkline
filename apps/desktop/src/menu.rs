@@ -170,7 +170,7 @@ pub fn entries() -> &'static [Entry] {
     })
 }
 
-/// "Go to Page…" as "go-to-page".
+/// "Go to page…" as "go-to-page".
 fn slug(title: &str) -> String {
     let words: Vec<String> = title.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
     words.join("-")
