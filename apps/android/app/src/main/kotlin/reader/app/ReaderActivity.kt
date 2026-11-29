@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import java.io.File
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
@@ -66,8 +67,10 @@ class ReaderActivity : ComponentActivity() {
         model.queue(uris.drop(1))
     }
 
-    /** The PDFs an intent hands over: VIEW's data, SEND's stream, SEND_MULTIPLE's streams (or its clip data). */
-    private fun documents(intent: Intent): List<Uri> {
+    /** The PDFs an intent hands over (VIEW's data, SEND's stream, SEND_MULTIPLE's streams or clip data) that may be opened. */
+    private fun documents(intent: Intent): List<Uri> = handed(intent).filter(::openable)
+
+    private fun handed(intent: Intent): List<Uri> {
         intent.data?.let { return listOf(it) }
         if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val list = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
@@ -77,6 +80,23 @@ class ReaderActivity : ComponentActivity() {
         // Some senders put their files only in the clip data.
         val clip = intent.clipData ?: return emptyList()
         return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    }
+
+    /**
+     * A document this activity (exported: any app can start it, by name past the intent filters)
+     * opens, and may write: a content URI, or a file path outside the app's own storage. Never one
+     * of its private files (the copies, journals and signatures it keeps: a confused deputy), nor
+     * /proc; the path as it resolves (links followed).
+     */
+    private fun openable(uri: Uri): Boolean = when (uri.scheme?.lowercase()) {
+        "content" -> true
+        "file" -> {
+            val path = uri.path?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+            val own = listOfNotNull(dataDir, createDeviceProtectedStorageContext().dataDir, filesDir, cacheDir, codeCacheDir, noBackupFilesDir)
+                .mapNotNull { runCatching { it.canonicalPath }.getOrNull() }
+            path != null && !path.startsWith("/proc/") && own.none { path == it || path.startsWith("$it/") }
+        }
+        else -> false
     }
 
     /** The first time every page on screen is sharp: "Fully drawn" in the log, timed from the process's start. */
