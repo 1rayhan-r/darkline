@@ -108,8 +108,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     // Under every dialog: the offer to be the PDF reader (default_app.rs).
     layer.extend(default_app::toast(s, k, cx.layout_with("root", |r| r[2])));
     layer.extend(agents::view::offer(s, k, cx.layout_with("root", |r| r[2])));
-    layer.extend(agents::view::strip(s, k));
-    // The toolbar's menus over the agents' strip (and the palette, later, over both).
+    // The toolbar's menus (and the palette, later, over them).
     tools::layers(s, k, &mut layer);
     edit::markup::layers(s, k, &mut layer);
     arrange::layers(s, k, &mut layer);

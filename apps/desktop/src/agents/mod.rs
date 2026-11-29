@@ -58,8 +58,10 @@ pub struct Agents {
     pub stopped: Vec<Session>,
     /// Which session works in which tab (by tab id): one at a time, until it goes quiet.
     pub owners: HashMap<u64, Session>,
-    /// What the strip says: the session, its tab, and the agent's own words.
+    /// What the pill says: the session, its tab, and the agent's own words.
     pub working: Option<Working>,
+    /// The working agent has made no call for `IDLE`: its pill shows just its name and Stop.
+    pub idle: bool,
     /// Rectangles an agent points at (`show`): its tab, page and rectangles (page points). Not saved.
     pub pointers: Option<(u64, usize, Vec<[f32; 4]>)>,
     /// Each tab's edits made by agents, as history ranges: Undo names them, an agent undoes its own.
@@ -84,8 +86,10 @@ pub struct Step {
     pub session: Session,
 }
 
-/// How long after an agent's last call the strip stays, and its document stays its own.
+/// How long after an agent's last call the pill stays, and its document stays its own.
 const QUIET: Duration = Duration::from_secs(12);
+/// How long after its last call the pill keeps the agent's latest action.
+const IDLE: Duration = Duration::from_secs(5);
 
 /// Calls' work for the UI thread, from the transports' workers.
 static QUEUE: Mutex<Vec<live::Request>> = Mutex::new(Vec::new());
@@ -134,7 +138,7 @@ pub fn set_local(on: bool) {
     if on { local::start() } else { local::stop() }
 }
 
-/// Requests waiting for the UI thread, and the strip going quiet; true when the view changed.
+/// Requests waiting for the UI thread, and the pill going quiet; true when the view changed.
 pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
     let mut changed = opencode::news() | local::news();
     let requests = std::mem::take(&mut *QUEUE.lock().unwrap_or_else(|e| e.into_inner()));
@@ -152,9 +156,11 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             s.agents.owners.retain(|_, o| *o != session);
             changed = true;
         } else if quiet < QUIET {
-            tx.wake_after(QUIET - quiet);
+            tx.wake_after(if quiet < IDLE { IDLE - quiet } else { QUIET - quiet });
         }
     }
+    let idle = s.agents.working.as_ref().is_some_and(|w| w.at.elapsed() >= IDLE);
+    changed |= std::mem::replace(&mut s.agents.idle, idle) != idle;
     changed | undo_title(s)
 }
 

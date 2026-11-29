@@ -1,37 +1,54 @@
-//! What the person sees of agents: the strip over the pages while one works (Stop, then Resume or
-//! Undo its changes), the outlines it points at, the Agents section of Settings (OpenCode, other
-//! apps), and the offer to connect OpenCode.
+//! What the person sees of agents: the pill at the foot of the pages while one works (Stop, then
+//! Resume or Undo its changes) and the mark on its document's tab (`chrome::tab_bar`), the outlines
+//! it points at, the Agents section of Settings (OpenCode, other apps), and the offer to connect
+//! OpenCode.
 
 use super::opencode::Status;
 use crate::app::App;
 use reader_i18n::t;
 use rune::{El, Transition, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Switch, Toast};
+use rune_theme_opencode::icons as ic;
 
-/// The strip: floating over the top of the pages (a row would lay the pages out again each time
-/// an agent starts and stops), whole on its first frame.
-pub fn strip(s: &App, k: &Kit) -> Option<El> {
+/// The agents' mark: their Settings page's icon, on the pill and on the tab it works in.
+pub static MARK: &rune::Icon = &ic::MCP;
+
+/// The pill while an agent works: at the foot of the pages with the status pills
+/// (`chrome::pills`), so it covers no control and moves nothing. Neutral as they are: an agent at
+/// work is nothing to be alarmed by (its edits are undo steps, Stop is always there). Its name, its
+/// latest action (or where it works), Stop; quiet a while, the name and Stop; stopped, Undo its
+/// changes and Resume. Whole on its first frame (DESIGN.md).
+pub fn pill(s: &App, k: &Kit) -> Option<El> {
     let w = s.agents.working.as_ref()?;
-    let stopped = s.agents.stopped.contains(&w.session);
-    let doc = s.tabs.iter().find(|t| t.id == w.tab).map_or_else(String::new, |t| t.title.clone());
     let agent = w.session.name();
     let c = &k.c;
-    let mut bar = row().key("agent-strip").h(36.0).pl(12.0).pr(4.0).gap(8.0).center_y().radius(8.0).fill(c.bg_base).max_w(640.0);
-    if stopped {
-        bar = bar
-            .child(text(t::agents_stopped(&agent)).font(k.ty.ui).color(c.text_muted).shrink().truncate())
-            .child(Button::new(t::agents_undo_changes()).variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(super::undo_stopped).build(k).key("agent-undo"))
-            .child(Button::new(t::agents_resume()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(super::resume).build(k).key("agent-resume"));
+    let button = |words: &str, variant: ButtonVariant, key: &str, f: fn(&mut App)| Button::new(words.to_string()).variant(variant).control_size(ControlSize::Small).on_press(f).build(k).key(key.to_string());
+    let words = |w: String, ink: rune::Color| text(w).font(k.ty.small_medium).color(ink).truncate().shrink().min_w(0.0);
+    let mut p = row().key("agent-pill").h(28.0).pl(10.0).pr(4.0).gap(6.0).radius(14.0).center_y().fill(c.bg_base).shrink().min_w(0.0).child(rune::icon(MARK, 14.0).color(c.icon_muted));
+    if s.agents.stopped.contains(&w.session) {
+        p = p.child(words(t::agents_stopped(&agent), c.text_muted)).child(button(t::agents_undo_changes(), ButtonVariant::Ghost, "agent-undo", super::undo_stopped)).child(button(t::agents_resume(), ButtonVariant::Neutral, "agent-resume", super::resume));
     } else {
-        bar = bar
-            .child(el().size(8.0, 8.0).radius(4.0).fill(c.text_base))
-            .child(text(t::agents_working(&agent, &doc)).font(k.ty.ui_medium).color(c.text_base).shrink().truncate())
-            .children(w.message.as_ref().map(|m| row().gap(8.0).center_y().shrink().min_w(0.0).child(el().size(3.0, 3.0).radius(1.5).fill(c.text_faint)).child(text(m.clone()).font(k.ty.ui).color(c.text_muted).shrink().truncate())))
-            .child(Button::new(t::agents_stop()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(super::stop).build(k).key("agent-stop"));
+        let message = w.message.clone().filter(|_| !s.agents.idle);
+        // Its name, or where it works when that isn't the document in front (or there's nothing
+        // more to say).
+        let here = s.tab().is_some_and(|t| t.id == w.tab);
+        let who = if here && (message.is_some() || s.agents.idle) {
+            agent
+        } else {
+            t::agents_working(&agent, s.tabs.iter().find(|t| t.id == w.tab).map_or("", |t| t.title.as_str()))
+        };
+        p = p.child(words(who, c.text_base));
+        if let Some(m) = message {
+            p = p.child(text("·").font(k.ty.small).color(c.text_faint)).child(words(m, c.text_muted));
+        }
+        p = p.child(button(t::agents_stop(), ButtonVariant::Neutral, "agent-stop", super::stop));
     }
-    let bar = k.elevate(bar, &k.elevation.floating);
-    let top = crate::chrome::TITLEBAR_H + crate::chrome::TOOLBAR_H + 10.0;
-    Some(row().key("agent-strip-place").w_full().justify_center().pin(Some(0.0), Some(top), Some(0.0), None).child(bar).transition(Transition::asymmetric(Transition::none(), Transition::opacity())))
+    Some(row().key("agent-pill-place").justify_center().px(12.0).child(k.elevate(p, &k.elevation.floating)))
+}
+
+/// Tab `tab` has an agent working in it: its tab shows the mark.
+pub fn works_in(s: &App, tab: u64) -> bool {
+    s.agents.working.as_ref().is_some_and(|w| w.tab == tab && !s.agents.stopped.contains(&w.session))
 }
 
 /// The outlines an agent points at on page `i` (at zoom `z`), in the text colour: not saved.
