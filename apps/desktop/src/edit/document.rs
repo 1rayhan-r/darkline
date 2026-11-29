@@ -8,8 +8,9 @@ use reader_i18n::{Msg, msg, t};
 use crate::app::App;
 use reader_core::Document;
 use reader_ops::edit::{self, EditDoc, EncryptOptions, Method, Metadata, Op, SaveMode, SaveOptions};
-use rune::{El, FileDialogOptions, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Field, Kit, SegmentedControl, TextInput};
+use rune::{El, FileDialogOptions, TextEdit, TextStyle, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Field, IconButton, IconButtonVariant, Kit, SegmentedControl, TextInput};
+use rune_theme_opencode::icons as ic;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -52,8 +53,10 @@ pub struct State {
     before: [String; 4],
     meta: Option<Metadata>,
     pub error: Option<String>,
-    /// Password asked for a tab: typed, and the tabs whose last try failed.
+    /// Password asked for a tab: typed, shown as typed (the field's eye), and the tabs whose last
+    /// try failed.
     pub ask: TextEdit,
+    reveal: bool,
     tried: HashSet<u64>,
     /// The tab whose password prompt has had its field focused.
     asked: Option<u64>,
@@ -486,8 +489,8 @@ fn properties_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
 fn try_password(s: &mut App) {
     let Some(tab) = s.tab_mut() else { return };
     let (id, path) = (tab.id, tab.path.clone());
+    // The typing stays, selected again if it was wrong (`focus_password`).
     let pw = s.edit.dc.ask.text.clone();
-    s.edit.dc.ask = TextEdit::new("");
     s.edit.dc.asked = None;
     set_password(&path, Some(pw));
     s.edit.dc.tried.insert(id);
@@ -497,20 +500,36 @@ fn try_password(s: &mut App) {
     s.start_open(id, path);
 }
 
-/// Put the typing in the password field as the prompt comes up (and again after a wrong
-/// password), so the password can be typed without clicking the field first.
+/// Put the typing in the password field as the prompt comes up, so the password can be typed
+/// without clicking the field first; after a wrong password, with what was typed selected, to
+/// type again over it. With no prompt up, what was typed goes.
 pub fn focus_password(s: &mut App, tx: &mut Tx) {
+    let select = |s: &mut App, tx: &mut Tx| {
+        let n = s.edit.dc.ask.text.len();
+        s.edit.dc.ask.set_selection(0, n);
+        tx.focus_when_shown("open-pw", false);
+    };
     if let Some(ask) = &mut s.agents.password {
         if !ask.focused {
             ask.focused = true;
-            tx.focus_when_shown("open-pw", false);
+            select(s, tx);
         }
         return;
     }
     let Some(tab) = s.tab() else { return };
-    if tab.error.as_deref().is_some_and(needs_password) && s.edit.dc.asked != Some(tab.id) {
-        s.edit.dc.asked = Some(tab.id);
-        tx.focus_when_shown("open-pw", false);
+    let (id, opened) = (tab.id, tab.doc.is_some());
+    if !tab.error.as_deref().is_some_and(needs_password) {
+        if (!s.edit.dc.ask.text.is_empty() || s.edit.dc.reveal) && opened {
+            (s.edit.dc.ask, s.edit.dc.reveal) = (TextEdit::new(""), false);
+        }
+        return;
+    }
+    if s.edit.dc.asked != Some(id) {
+        s.edit.dc.asked = Some(id);
+        if !s.edit.dc.tried.contains(&id) {
+            (s.edit.dc.ask, s.edit.dc.reveal) = (TextEdit::new(""), false);
+        }
+        select(s, tx);
     }
 }
 
@@ -519,27 +538,91 @@ pub fn focus_password(s: &mut App, tx: &mut Tx) {
 fn password_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if let Some(ask) = &s.agents.password {
         let name = ask.path.file_name().map_or_else(|| ask.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        let agent = ask.session.name();
-        return prompt(s, k, layer, t::agents_password_title(agent.clone(), name), t::agents_password_about(agent), ask.wrong, crate::agents::live::give_password, crate::agents::live::decline_password);
+        let asking = Asking { name, agent: Some(ask.session.name()), wrong: ask.wrong, submit: crate::agents::live::give_password, cancel: crate::agents::live::decline_password };
+        return prompt(s, k, layer, asking);
     }
     let Some(tab) = s.tab() else { return };
     if !tab.error.as_deref().is_some_and(needs_password) {
         return;
     }
-    prompt(s, k, layer, t::password_protected(&tab.title), t::password_protected_about().to_string(), s.edit.dc.tried.contains(&tab.id), try_password, |s: &mut App| s.close_tab(s.active));
+    let asking = Asking { name: tab.title.clone(), agent: None, wrong: s.edit.dc.tried.contains(&tab.id), submit: try_password, cancel: |s: &mut App| s.close_tab(s.active) };
+    prompt(s, k, layer, asking);
 }
 
-#[allow(clippy::too_many_arguments)]
-fn prompt(s: &App, k: &Kit, layer: &mut Vec<El>, title: String, about: String, wrong: bool, submit: fn(&mut App), cancel: fn(&mut App)) {
-    let input = TextInput::new(&s.edit.dc.ask).secure().label(t::password()).width(None).on_edit(|s: &mut App| &mut s.edit.dc.ask).on_submit(move |s: &mut App, _tx: &mut Tx| submit(s)).build(k).key("open-pw");
-    let mut body = col().w_full().px(16.0).gap(8.0).child(Field::new().label(t::password()).control(input).build(k));
-    if wrong {
-        body = body.child(text(t::password_wrong()).font(k.ty.small).color(k.c.text_base).key("open-pw-wrong"));
-    }
-    let actions = actions(k)
-        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(cancel).build(k).key("open-pw-cancel"))
-        .child(Button::new(t::password_open()).on_press(submit).build(k).key("open-pw-ok"));
-    Dialog::new("open-password", title).close_button(false).description(about).width(400.0).fit().open(true).on_close(cancel).child(body).child(actions).build(k, layer);
+/// Who the password dialog asks for: the file, the agent waiting on it (none when the person opened
+/// it), whether the last password was wrong, and what Unlock and Cancel do.
+struct Asking {
+    name: String,
+    agent: Option<String>,
+    wrong: bool,
+    submit: fn(&mut App),
+    cancel: fn(&mut App),
+}
+
+/// The password dialog, one for both cases, and calm: a locked file is ordinary. A lock (or the
+/// agents' mark when one asks), the file's name as its title, one line under it (an agent's name
+/// and that it waits; the password stays here), the field with its eye, then Cancel and Unlock.
+/// A wrong password is said quietly under the field, which keeps the typing, selected. Its own
+/// card, as About's: whole on its first frame (DESIGN.md), Esc or a click outside cancels.
+fn prompt(s: &App, k: &Kit, layer: &mut Vec<El>, a: Asking) {
+    let c = &k.c;
+    let (submit, cancel) = (a.submit, a.cancel);
+    let title = t::password_locked(&a.name);
+    let about = match &a.agent {
+        Some(agent) => t::password_agent_waiting(agent, crate::brand::NAME),
+        None => t::password_protected_about().to_string(),
+    };
+    // The agents' mark (Settings' Agents icon) when one asks.
+    let glyph = if a.agent.is_some() { &ic::MCP } else { &ic::LOCK };
+    let reveal = s.edit.dc.reveal;
+    let eye = IconButton::new(if reveal { &ic::OUTLINE_EYE_SLASH } else { &ic::OUTLINE_EYE })
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
+        .help(if reveal { t::password_hide() } else { t::password_show() })
+        .on_press(|s: &mut App| s.edit.dc.reveal = !s.edit.dc.reveal)
+        .build(k)
+        .key("open-pw-eye")
+        .preserve_focus_on_press(true);
+    let field = TextInput::new(&s.edit.dc.ask)
+        .secure()
+        .revealed(reveal)
+        .large()
+        .placeholder(t::password())
+        .label(t::password())
+        .width(None)
+        .trailing(eye)
+        .on_edit(|s: &mut App| &mut s.edit.dc.ask)
+        .on_submit(move |s: &mut App, _tx: &mut Tx| submit(s))
+        .build(k)
+        .key("open-pw");
+    let buttons = row()
+        .w_full()
+        .gap(8.0)
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Neutral).on_press(cancel).build(k).key("open-pw-cancel").grow(1.0))
+        .child(Button::new(t::password_unlock()).variant(ButtonVariant::Contrast).on_press(submit).build(k).key("open-pw-ok").grow(1.0));
+    let card = col()
+        .key("open-password-dialog")
+        .role("dialog")
+        .label(title.clone())
+        .description(about.clone())
+        .w(340.0)
+        .px(24.0)
+        .pt(28.0)
+        .pb(20.0)
+        .items_center()
+        .radius(14.0)
+        .fill(c.layer_01)
+        .border(1.0, c.border_muted)
+        .child(el().size(44.0, 44.0).radius(12.0).fill(c.layer_02).center().child(rune::icon(glyph, 22.0).color(c.icon_base)))
+        .child(text(title).font(TextStyle { size: 17.0, weight: 650.0, ..k.ty.ui_medium }.lh(22.0)).color(c.text_strong).wrap().align(rune::Align::Center).w_full().mt(14.0))
+        .child(text(about).font(k.ty.ui.lh(20.0)).color(c.text_muted).wrap().align(rune::Align::Center).w_full().mt(6.0))
+        .child(field.mt(20.0))
+        // Its line is kept free, so saying a password didn't work moves nothing.
+        .child(row().w_full().h(16.0).mt(6.0).children(a.wrong.then(|| text(t::password_didnt_work()).font(k.ty.small).color(c.text_base).key("open-pw-wrong"))))
+        .child(buttons.mt(14.0))
+        .modal(true, cancel);
+    layer.push(el().key("open-password-scrim").absolute(0.0, 0.0).w_full().h_full().fill(c.scrim).a11y_hidden());
+    layer.push(col().key("open-password-layer").absolute(0.0, 0.0).w_full().h_full().padding(16.0).center().child(k.elevate(card, &k.elevation.overlay)));
 }
 
 // ---- The dialogs ----
