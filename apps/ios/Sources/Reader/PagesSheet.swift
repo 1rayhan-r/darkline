@@ -52,6 +52,8 @@ final class ThumbnailController: UICollectionViewController {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    deinit { store.shutdown() }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         collectionView.backgroundColor = .clear

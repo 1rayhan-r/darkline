@@ -3,7 +3,8 @@ import Foundation
 import os
 
 /// Renders page images on a few worker threads, the most urgent first, and keeps them under a byte
-/// budget (least recently used out first). Results reach their callbacks on the main thread.
+/// budget (least recently used out first). Results reach their callbacks on the main thread. Its
+/// owner calls `shutdown()` when done with it: the workers hold the store until then.
 final class TileStore: @unchecked Sendable {
     struct Key: Hashable, Sendable {
         let page: Int
@@ -32,6 +33,7 @@ final class TileStore: @unchecked Sendable {
     private var bytes = 0
     private var tick: UInt64 = 0
     private let budget: Int
+    private var stopped = false
     private let signposter = OSSignposter(subsystem: Perf.subsystem, category: "render")
 
     init(budget: Int, workers: Int, name: String) {
@@ -96,6 +98,19 @@ final class TileStore: @unchecked Sendable {
         bytes = cache.values.reduce(0) { $0 + $1.image.bytes }
     }
 
+    /// Stops the workers (each ends after its current render), drops the work asked for (which holds
+    /// the document) and the kept images. The threads end and let go of the store.
+    func shutdown() {
+        cond.lock()
+        defer { cond.unlock() }
+        stopped = true
+        pending = [:]
+        for r in running.values { r.cancel.cancel() }
+        cache = [:]
+        bytes = 0
+        cond.broadcast()
+    }
+
     var keptBytes: Int {
         cond.lock()
         defer { cond.unlock() }
@@ -105,7 +120,11 @@ final class TileStore: @unchecked Sendable {
     private func loop() {
         while true {
             cond.lock()
-            while pending.isEmpty { cond.wait() }
+            while pending.isEmpty, !stopped { cond.wait() }
+            if stopped {
+                cond.unlock()
+                return
+            }
             let job = pending.values.min { ($0.priority, $0.seq) < ($1.priority, $1.seq) }!
             pending[job.key] = nil
             let cancel = Cancel()
@@ -118,7 +137,7 @@ final class TileStore: @unchecked Sendable {
 
             cond.lock()
             let done = running.removeValue(forKey: job.key)?.done ?? []
-            if let image, !cancel.isCancelled {
+            if let image, !cancel.isCancelled, !stopped {
                 tick += 1
                 cache[job.key] = (image, tick)
                 bytes += image.bytes

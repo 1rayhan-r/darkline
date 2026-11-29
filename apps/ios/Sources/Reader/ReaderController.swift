@@ -48,6 +48,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     required init?(coder: NSCoder) { fatalError() }
 
+    deinit { store.shutdown() }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Palette.canvas
