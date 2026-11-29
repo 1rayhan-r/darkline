@@ -102,6 +102,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
     let mut layer = Vec::new();
+    // Settings' screen, over the document below the titlebar and under every dialog.
+    settings::screen(s, k, cx.layout_with("root", |r| (r[2], r[3])).unwrap_or_default(), &mut layer);
     // Under every dialog: the offer to be the PDF reader (default_app.rs).
     layer.extend(default_app::toast(s, k, cx.layout_with("root", |r| r[2])));
     layer.extend(tools::drag_el(s, k));
@@ -112,7 +114,6 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     edit::dialogs(s, k, &mut layer);
     export::dialog(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
-    settings::dialog(s, k, &mut layer);
     about::dialog(s, k, &mut layer);
     #[cfg(target_os = "macos")]
     cli_tool::dialog(s, k, &mut layer);

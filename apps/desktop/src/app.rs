@@ -285,6 +285,7 @@ pub fn init() -> App {
         }
         app.active = b.active.min(app.tabs.len().saturating_sub(1));
         app.sync_two = b.sync_two;
+        app.settings.restore(&b.settings_page);
         if let Some(sp) = &b.split {
             let ids = sp.tabs.map(|i| app.tabs.get(i).map(|t| t.id));
             if let [Some(a), Some(b)] = ids {
@@ -324,6 +325,7 @@ pub fn init() -> App {
         }
         app.active = sess.active.min(app.tabs.len().saturating_sub(1));
         app.sync_two = sess.sync_two;
+        app.settings.restore(&sess.settings_page);
         // Only when every tab came back, so the indices still name the split's.
         if let Some(sp) = sess.split.as_ref().filter(|_| app.tabs.len() == sess.tabs.len()) {
             let ids = sp.tabs.map(|i| app.tabs.get(i).map(|t| t.id));
@@ -910,6 +912,7 @@ impl App {
                 .collect(),
             split: crate::split::saved(self, |id| kept().position(|t| t.id == id)),
             sync_two: self.sync_two,
+            settings_page: self.settings.page_id(),
         }
     }
 

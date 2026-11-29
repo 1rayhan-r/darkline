@@ -1130,7 +1130,7 @@ about-crates = { $count ->
     [one] Built with one open-source crate, under its own licence:
    *[other] Built with { $count } open-source crates, each under its own licence:
 }
-# The way back from Acknowledgements.
+# The way back from Acknowledgements; also Settings' About page, in its list of pages and over it.
 about-back = About
 ## Scanning: the scan row under the toolbar, its popovers, and the thumbnails' menu.
 

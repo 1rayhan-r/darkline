@@ -151,8 +151,15 @@ fn link(k: &Kit, key: &str, label: &str, out: bool, press: impl Fn(&mut App, &mu
 
 /// Website · Source · Licence · Acknowledgements, wrapping in a long language, each after the
 /// first keeping its dot.
-fn links(k: &Kit) -> El {
-    let credits = |s: &mut App, _: &mut Tx| s.about.credits = true;
+pub(crate) fn links(k: &Kit) -> El {
+    // From Settings' About too: the card opens on its credits.
+    let credits = |s: &mut App, _: &mut Tx| {
+        if !s.about.open {
+            s.about.open = true;
+            s.about.shown += 1;
+        }
+        s.about.credits = true;
+    };
     let all = [
         link(k, "website", t::about_website(), true, |_, tx| {
             let _ = tx.open_url(brand::WEBSITE);
@@ -167,7 +174,7 @@ fn links(k: &Kit) -> El {
     row().max_w(SIZE.0 - 32.0).flex_wrap().justify_center().gap(8.0).children(all.into_iter().enumerate().map(|(i, l)| if i == 0 { l } else { row().gap(8.0).center_y().child(dot()).child(l) }))
 }
 
-fn copy_button(s: &App, k: &Kit) -> El {
+pub(crate) fn copy_button(s: &App, k: &Kit) -> El {
     Button::new(if s.about.copied { t::about_copied() } else { t::about_copy_version() })
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Regular)
@@ -187,6 +194,20 @@ fn version(k: &Kit) -> El {
         line = format!("{line} · {}", reader_log::COMMIT_DATE);
     }
     text(line).font(k.ty.mono).color(k.c.text_faint).selectable(true).key("version")
+}
+
+/// "Version 0.1.0": Settings' About row.
+pub(crate) fn version_title() -> String {
+    t::about_version(VERSION)
+}
+
+/// The commit and its date, selectable: under Settings' version row.
+pub(crate) fn build_line(k: &Kit) -> El {
+    let mut line = reader_log::COMMIT.to_string();
+    if !reader_log::COMMIT_DATE.is_empty() {
+        line = format!("{line} · {}", reader_log::COMMIT_DATE);
+    }
+    text(line).font(k.ty.mono).color(k.c.text_muted).selectable(true).key("build")
 }
 
 /// "Built on hayro, vello, Rune and 521 other open-source crates.", opening Acknowledgements.

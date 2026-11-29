@@ -74,7 +74,10 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
-    // Settings' keys are its own (Esc closes it).
+    // Settings' keys are its own (Esc goes back to the document).
+    if s.settings.open && crate::settings::on_key(s, e) {
+        return true;
+    }
     if s.settings.open || s.recovery.offer || s.recovery.failed.is_some() || s.recovery.result.is_some() {
         if (s.recovery.failed.is_some() || s.recovery.result.is_some()) && e.key == Key::Enter {
             s.recovery.failed = None;
