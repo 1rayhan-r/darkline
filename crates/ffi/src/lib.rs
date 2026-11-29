@@ -14,7 +14,7 @@
 mod jni;
 mod memory;
 
-use reader_core::{CancelToken, Document, ErrorKind, OutlineItem, PixelRect, Query, RenderRequest, SearchOptions, Selection};
+use reader_core::{CancelToken, Document, ErrorKind, Granularity, OutlineItem, PixelRect, Point, Query, RenderRequest, SearchOptions, Selection, TextPos};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -821,6 +821,20 @@ pub unsafe extern "C" fn reader_selection_free(selection: *mut ReaderSelection) 
     }
 }
 
+/// Page `page`'s text and the caret nearest `x, y` on it.
+fn caret(d: &Document, page: u32, x: f32, y: f32) -> Result<(Arc<reader_core::TextPage>, usize), Fail> {
+    if !(x.is_finite() && y.is_finite()) {
+        return Err(bad("the point isn't a number"));
+    }
+    let tp = d.text_page(page_of(d, page)?)?;
+    let c = tp.caret_at(Point::new(x, y));
+    Ok((tp, c))
+}
+
+fn hit_rect(r: &reader_core::Rect) -> ReaderRect {
+    ReaderRect { x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }
+}
+
 /// Run `f` on a selection's document and state.
 unsafe fn with_selection(selection: *const ReaderSelection, f: impl FnOnce(&Document, &mut Option<Selection>) -> Result<(), Fail>) -> Result<(), Fail> {
     // SAFETY: a selection from reader_selection_new, not yet freed.
@@ -835,30 +849,72 @@ unsafe fn with_selection(selection: *const ReaderSelection, f: impl FnOnce(&Docu
 /// nothing when no text is there.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_selection_start(selection: *mut ReaderSelection, page: u32, x: f32, y: f32, granularity: u32) -> ReaderStatus {
-    let _ = (page, x, y, granularity);
-    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let g = match granularity {
+                READER_SELECT_CHAR => Granularity::Char,
+                READER_SELECT_WORD => Granularity::Word,
+                READER_SELECT_LINE => Granularity::Line,
+                _ => return Err(bad("no such granularity")),
+            };
+            let (tp, c) = caret(d, page, x, y)?;
+            // As the desktop's press: a caret, or the character under the point for its word or line.
+            let at = if g == Granularity::Char { Some(c) } else { tp.char_near(Point::new(x, y)) };
+            *s = at.map(|i| Selection::start(&tp, i, g));
+            Ok(())
+        })
+    })
 }
 
 /// Move the selection's moving end (where the gesture is now) to the caret nearest `x, y` of page
 /// `page`, any page, snapped to words or lines as it started. No selection: nothing.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_selection_extend(selection: *mut ReaderSelection, page: u32, x: f32, y: f32) -> ReaderStatus {
-    let _ = (page, x, y);
-    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            if let Some(sel) = s {
+                let (tp, c) = caret(d, page, x, y)?;
+                sel.extend(&tp, c);
+            }
+            Ok(())
+        })
+    })
 }
 
 /// Move one end of the selection (READER_SELECTION_START or END: a handle dragged) to the caret
 /// nearest `x, y` of page `page`, the other end staying; dragged past it, the ends swap.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_selection_move(selection: *mut ReaderSelection, end: u32, page: u32, x: f32, y: f32) -> ReaderStatus {
-    let _ = (end, page, x, y);
-    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let Some(sel) = s else { return Ok(()) };
+            let (a, b) = sel.range();
+            let fixed = match end {
+                READER_SELECTION_START => b,
+                READER_SELECTION_END => a,
+                _ => return Err(bad("no such end")),
+            };
+            // Anchored at the end that stays, by characters: a handle moves caret by caret.
+            let (tp, c) = caret(d, page, x, y)?;
+            let mut moved = Selection { anchor_start: fixed, anchor_end: fixed, focus: fixed, granularity: Granularity::Char };
+            moved.extend(&tp, c);
+            *sel = moved;
+            Ok(())
+        })
+    })
 }
 
 /// Select the whole document.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_selection_all(selection: *mut ReaderSelection) -> ReaderStatus {
-    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            // As the desktop's: to the last page's end, however long it turns out to be.
+            let end = TextPos::new(d.page_count().saturating_sub(1), usize::MAX);
+            *s = Some(Selection { anchor_start: TextPos::new(0, 0), anchor_end: end, focus: end, granularity: Granularity::Char });
+            Ok(())
+        })
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -876,8 +932,23 @@ pub unsafe extern "C" fn reader_selection_clear(selection: *mut ReaderSelection)
 /// Where the selection runs, in `range`: 1 when it covers any text, else 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_selection_range(selection: *const ReaderSelection, range: *mut ReaderSelectionRange) -> u32 {
-    let _ = (selection, range);
-    0
+    let mut found = ReaderSelectionRange::default();
+    let mut some = 0;
+    let _ = call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let Some(sel) = s.filter(|s| !s.is_empty()) else { return Ok(()) };
+            let (a, b) = sel.range();
+            // A selection to a page's end (select all) says where that is.
+            let end = if b.index == usize::MAX { d.text_page(b.page).map_or(u32::MAX, |t| t.chars.len() as u32) } else { b.index as u32 };
+            found = ReaderSelectionRange { start_page: a.page as u32, start_index: a.index as u32, end_page: b.page as u32, end_index: end };
+            some = 1;
+            Ok(())
+        })
+    });
+    if let Some(r) = unsafe { range.as_mut() } {
+        *r = found;
+    }
+    some
 }
 
 /// The selection's highlight on pages `first_page` to `first_page + page_count` (those in view),
@@ -885,8 +956,27 @@ pub unsafe extern "C" fn reader_selection_range(selection: *const ReaderSelectio
 /// rectangle per line (free it with reader_search_free).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_selection_rects(selection: *const ReaderSelection, first_page: u32, page_count: u32, rects: *mut *mut ReaderSearch) -> ReaderStatus {
-    let _ = (first_page, page_count, rects);
-    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let (mut hits, mut out_rects) = (Vec::new(), Vec::new());
+            if let Some(sel) = s {
+                let (a, b) = sel.range();
+                let n = d.page_count();
+                let from = (first_page as usize).max(a.page);
+                let to = (first_page as usize).saturating_add(page_count as usize).min(b.page + 1).min(n);
+                for p in from..to {
+                    // As the desktop draws it: the page's part of the range, a rectangle per line.
+                    let tp = d.text_page(p)?;
+                    if let Some(r) = sel.page_range(p, tp.chars.len()) {
+                        let rs = tp.range_rects(r.clone());
+                        hits.push(ReaderHit { page: p as u32, start: r.start as u32, end: r.end as u32, first_rect: out_rects.len() as u32, rect_count: rs.len() as u32 });
+                        out_rects.extend(rs.iter().map(hit_rect));
+                    }
+                }
+            }
+            out(rects, Box::into_raw(Box::new(ReaderSearch { hits, rects: out_rects })))
+        })
+    })
 }
 
 /// The selected text as copying gives it (lines joined by newlines, a word split by a hyphen at a
@@ -894,8 +984,15 @@ pub unsafe extern "C" fn reader_selection_rects(selection: *const ReaderSelectio
 /// A whole book's selection reads every page: off the main thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_selection_text(selection: *const ReaderSelection, text: *mut *mut ReaderString) -> ReaderStatus {
-    let _ = text;
-    call(|| unsafe { with_selection(selection, |_, _| Err(Fail(ReaderStatus::Unsupported, "not yet".into()))) })
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let t = match s {
+                Some(sel) => d.selection_text(sel)?,
+                None => String::new(),
+            };
+            out(text, Box::into_raw(Box::new(ReaderString { utf8: t.into_bytes() })))
+        })
+    })
 }
 
 /// A string's UTF-8 bytes (not NUL-terminated), valid until it's freed.

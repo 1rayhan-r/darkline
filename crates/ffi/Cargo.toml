@@ -24,3 +24,5 @@ zeroize = { version = "1", optional = true }
 [dev-dependencies]
 # include/reader.h, written and checked by examples/header.rs (scripts/guardrails.sh).
 cbindgen = { version = "0.29", default-features = false }
+# The end-to-end test's encrypted document.
+reader-ops = { path = "../ops" }
