@@ -697,6 +697,8 @@ pub fn give_password(s: &mut App) {
     s.edit.dc.ask = rune::TextEdit::new("");
     if Document::open_with_password(&ask.path, Some(&typed)).is_err_and(|e| e.kind == reader_core::ErrorKind::Encrypted) {
         tracing::debug!("agents: a wrong password for {}", ask.path.display());
+        // Kept, to be selected and typed over (`document::focus_password`).
+        s.edit.dc.ask = rune::TextEdit::new(typed.as_str());
         ask.wrong = true;
         ask.focused = false;
     } else if let Some(ask) = s.agents.password.take() {

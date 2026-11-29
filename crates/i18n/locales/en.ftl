@@ -710,11 +710,19 @@ password-remove = Remove password
 password-needed = Type a password.
 passwords-differ = The passwords don’t match.
 # The dialog asking for a password to open a document.
-password-protected = “{ $name }” is password-protected
+# The password dialog, for a locked (encrypted) file the person or an agent opens: its title; $name the file’s.
+password-locked = { $name } is locked
+# Under it when an agent asked to open the file; $agent its name (OpenCode, Claude), $app this app’s.
+password-agent-waiting = { $agent } is waiting to open it. Your password stays in { $app }.
+# Under the field, quietly, after a wrong password.
+password-didnt-work = That password didn’t work
+# The eye in the field: what’s typed shown, or hidden again.
+password-show = Show password
+password-hide = Hide password
+# The button that opens the file with the password.
+password-unlock = Unlock
+# Under the title when the person opened the file.
 password-protected-about = Type its password to open it.
-password-wrong = That password isn’t right.
-# Its button: opens the document.
-password-open = Open
 # The Properties dialog's title.
 properties-title = Properties
 # The document's own information, as fields and facts.
@@ -1916,7 +1924,3 @@ agents-offer-about = OpenCode is on this computer. Connect it, and its agent can
 # Edit menu: stop the agent working in the window (its later calls are refused until Resume).
 agents-stop-menu = Stop the agent
 agents-resume-menu = Resume the agent
-# The password dialog for an agent's request; $agent is its name (OpenCode, Claude), $name the file's.
-agents-password-title = { $agent } needs the password for “{ $name }”
-# Under that title.
-agents-password-about = Type it here to let { $agent } work with the file. { $agent } doesn’t see the password.

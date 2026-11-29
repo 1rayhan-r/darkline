@@ -359,10 +359,13 @@ password-change = 암호 변경
 password-remove = 암호 제거
 password-needed = 암호를 입력해야 합니다.
 passwords-differ = 암호가 일치하지 않습니다.
-password-protected = “{ $name }” 문서는 암호로 보호되어 있습니다
+password-locked = { $name } 문서가 잠겨 있습니다
+password-agent-waiting = { $agent }에서 이 문서를 열려고 기다리고 있습니다. 암호는 { $app } 밖으로 나가지 않습니다.
+password-didnt-work = 이 암호로는 열 수 없습니다
+password-show = 암호 보기
+password-hide = 암호 숨기기
+password-unlock = 잠금 해제
 password-protected-about = 이 문서를 열려면 암호를 입력해야 합니다.
-password-wrong = 암호가 올바르지 않습니다.
-password-open = 열기
 properties-title = 속성
 meta-title = 제목
 meta-author = 저자
@@ -1095,5 +1098,3 @@ tools-customize-note = 도구를 도구 막대 안이나 밖으로 끌어 놓으
 pages-selected = { $count ->
    *[other] { $count }페이지
 }
-agents-password-title = { $agent }에서 “{ $name }” 문서의 암호가 필요합니다
-agents-password-about = { $agent }에서 파일 작업을 할 수 있도록 여기에 암호를 입력하세요. { $agent }에서는 암호를 볼 수 없습니다.

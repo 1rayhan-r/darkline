@@ -359,10 +359,13 @@ password-change = パスワードを変更
 password-remove = パスワードを削除
 password-needed = パスワードを入力してください。
 passwords-differ = パスワードが一致しません。
-password-protected = 「{ $name }」はパスワードで保護されています
+password-locked = { $name } はロックされています
+password-agent-waiting = { $agent }がこのファイルを開くのを待っています。パスワードは{ $app }の外に出ません。
+password-didnt-work = このパスワードでは開けませんでした
+password-show = パスワードを表示
+password-hide = パスワードを隠す
+password-unlock = ロック解除
 password-protected-about = 開くにはパスワードを入力してください。
-password-wrong = パスワードが正しくありません。
-password-open = 開く
 properties-title = プロパティ
 meta-title = タイトル
 meta-author = 作成者
@@ -1095,5 +1098,3 @@ tools-customize-note = ツールをツールバーの中へ、または外へド
 pages-selected = { $count ->
    *[other] { $count } ページ
 }
-agents-password-title = { $agent }が「{ $name }」のパスワードを必要としています
-agents-password-about = ここに入力すると、{ $agent }がこのファイルを操作できるようになります。パスワードは{ $agent }には見えません。

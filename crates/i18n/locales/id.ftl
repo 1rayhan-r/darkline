@@ -359,10 +359,13 @@ password-change = Ubah Kata Sandi
 password-remove = Hapus Kata Sandi
 password-needed = Ketik kata sandi.
 passwords-differ = Kata sandi tidak cocok.
-password-protected = “{ $name }” dilindungi kata sandi
+password-locked = { $name } terkunci
+password-agent-waiting = { $agent } menunggu untuk membukanya. Kata sandi Anda tetap di { $app }.
+password-didnt-work = Kata sandi itu tidak berhasil
+password-show = Tampilkan kata sandi
+password-hide = Sembunyikan kata sandi
+password-unlock = Buka kunci
 password-protected-about = Ketik kata sandinya untuk membukanya.
-password-wrong = Kata sandi itu salah.
-password-open = Buka
 properties-title = Properti
 meta-title = Judul
 meta-author = Penulis
@@ -1095,5 +1098,3 @@ tools-customize-note = Seret alat ke bilah alat, atau keluar darinya.
 pages-selected = { $count ->
    *[other] { $count } halaman
 }
-agents-password-title = { $agent } memerlukan kata sandi untuk “{ $name }”
-agents-password-about = Ketik di sini agar { $agent } dapat bekerja dengan file ini. { $agent } tidak melihat kata sandinya.

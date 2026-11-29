@@ -456,10 +456,13 @@ password-change = تغيير كلمة السر
 password-remove = إزالة كلمة السر
 password-needed = أدخل كلمة سر.
 passwords-differ = لا تتطابق كلمتا السر.
-password-protected = «{ $name }» محمي بكلمة سر
+password-locked = { $name } مقفل
+password-agent-waiting = { $agent } ينتظر فتحه. تبقى كلمة السر في { $app }.
+password-didnt-work = لم تنجح كلمة السر هذه
+password-show = إظهار كلمة السر
+password-hide = إخفاء كلمة السر
+password-unlock = فتح القفل
 password-protected-about = أدخل كلمة السر الخاصة به لفتحه.
-password-wrong = كلمة السر غير صحيحة.
-password-open = فتح
 properties-title = الخصائص
 meta-title = العنوان
 meta-author = المؤلف
@@ -1332,5 +1335,3 @@ pages-selected = { $count ->
     [many] { $count } صفحة
    *[other] { $count } صفحة
 }
-agents-password-title = { $agent } يحتاج إلى كلمة السر الخاصة بـ«{ $name }»
-agents-password-about = أدخلها هنا ليتمكن { $agent } من العمل على الملف. لا يرى { $agent } كلمة السر.

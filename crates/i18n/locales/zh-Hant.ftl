@@ -359,10 +359,13 @@ password-change = 變更密碼
 password-remove = 移除密碼
 password-needed = 請輸入密碼。
 passwords-differ = 密碼不一致。
-password-protected = 「{ $name }」受密碼保護
+password-locked = { $name } 已鎖定
+password-agent-waiting = { $agent } 正在等待開啟它。你的密碼只會留在 { $app } 中。
+password-didnt-work = 這個密碼不對
+password-show = 顯示密碼
+password-hide = 隱藏密碼
+password-unlock = 解鎖
 password-protected-about = 請輸入密碼即可打開。
-password-wrong = 密碼不正確。
-password-open = 打開
 properties-title = 屬性
 meta-title = 標題
 meta-author = 作者
@@ -1095,5 +1098,3 @@ tools-customize-note = 將工具拖入或拖出工具列。
 pages-selected = { $count ->
    *[other] { $count } 頁
 }
-agents-password-title = { $agent } 需要「{ $name }」的密碼
-agents-password-about = 請在此輸入密碼，讓 { $agent } 處理此檔案。{ $agent } 不會看到密碼。

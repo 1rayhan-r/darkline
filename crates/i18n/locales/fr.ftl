@@ -388,10 +388,13 @@ password-change = Modifier le mot de passe
 password-remove = Supprimer le mot de passe
 password-needed = Saisissez un mot de passe.
 passwords-differ = Les mots de passe ne correspondent pas.
-password-protected = « { $name } » est protégé par un mot de passe
+password-locked = { $name } est verrouillé
+password-agent-waiting = { $agent } attend pour l’ouvrir. Votre mot de passe reste dans { $app }.
+password-didnt-work = Ce mot de passe n’a pas fonctionné
+password-show = Afficher le mot de passe
+password-hide = Masquer le mot de passe
+password-unlock = Déverrouiller
 password-protected-about = Saisissez son mot de passe pour l’ouvrir.
-password-wrong = Ce mot de passe n’est pas correct.
-password-open = Ouvrir
 properties-title = Propriétés
 meta-title = Titre
 meta-author = Auteur
@@ -1180,5 +1183,3 @@ pages-selected = { $count ->
     [many] { $count } de pages
    *[other] { $count } pages
 }
-agents-password-title = { $agent } a besoin du mot de passe de « { $name } »
-agents-password-about = Saisissez-le ici pour permettre à { $agent } de travailler avec le fichier. { $agent } ne voit pas le mot de passe.
