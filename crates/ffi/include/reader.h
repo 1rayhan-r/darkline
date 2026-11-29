@@ -1726,7 +1726,9 @@ void reader_detector_reset(struct ReaderDetector *detector);
 /**
  * Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart
  * (`len` bytes in all, CameraX's plane 0), `rotation` the degrees the frame is turned from
- * upright. About 640 × 480 is what it's made for (bigger frames are sampled down).
+ * upright. About 640 × 480 is what it's made for (bigger frames are sampled down). Timed as it's
+ * called: holding a page, steady and tips go by time, so frames may come at any rate (fewer to
+ * save power); a pause longer than half a second starts afresh.
  */
 enum ReaderStatus reader_detector_look(struct ReaderDetector *detector,
                                        const uint8_t *luma,

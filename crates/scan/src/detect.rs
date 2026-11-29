@@ -17,13 +17,17 @@
 
 /// The frame's working width.
 const WORK: usize = 320;
-/// Frames a page is held after it's lost (half a second at 30 fps).
-const HOLD: u32 = 15;
-/// Frames it must stay put to be steady (about a quarter of a second; a single missed frame
-/// between them doesn't count, nor start it again).
-const STEADY: u32 = 8;
-/// Frames a new tip must last before it's shown (about a quarter of a second): tips don't flicker.
-const SETTLE: u32 = 8;
+/// Times, in seconds, the same at any frame rate (they were frame counts at 30 fps: the frame,
+/// and the counts below in frames of it). How long a page is held after it's lost.
+const HOLD: f32 = 15.0 * FRAME;
+/// How long it must stay put to be steady (a single missed frame between doesn't count, nor
+/// start it again).
+const STEADY: f32 = 8.0 * FRAME;
+/// How long a new tip must last before it's shown: tips don't flicker.
+const SETTLE: f32 = 8.0 * FRAME;
+const FRAME: f32 = 1.0 / 30.0;
+/// The most one frame counts for: after a stall, a frame alone doesn't make a page steady.
+const LONGEST: f32 = 0.1;
 
 /// What a frame showed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -40,7 +44,7 @@ pub struct Seen {
 }
 
 /// Why there's no page, as a tip: worked out from what the frame showed, and held until a new
-/// one has lasted [`SETTLE`] frames (a page found shows at once).
+/// one has lasted [`SETTLE`] (a page found shows at once).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tip {
     /// A page is found: nothing to say.
@@ -76,12 +80,16 @@ pub struct Detector {
     /// The frame's edge points: x, y and gradient.
     edges: Vec<[f32; 4]>,
     last: Option<[f32; 8]>,
+    /// When the last frame was (seconds, the caller's clock).
+    at: Option<f64>,
+    /// Frames missed in a row, and for how long; how long the page has stayed put.
     lost: u32,
-    still: u32,
-    /// The tip shown, and the one that would replace it and for how many frames it has lasted.
+    lost_for: f32,
+    still_for: f32,
+    /// The tip shown, and the one that would replace it and for how long it has lasted.
     tip: Tip,
     next: Tip,
-    lasted: u32,
+    lasted: f32,
 }
 
 impl Detector {
@@ -91,16 +99,28 @@ impl Detector {
 
     /// Forget what it saw.
     pub fn reset(&mut self) {
-        (self.last, self.lost, self.still) = (None, 0, 0);
-        (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0);
+        (self.last, self.at, self.lost, self.lost_for, self.still_for) = (None, None, 0, 0.0, 0.0);
+        (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0.0);
     }
 
     /// Look at a frame: `luma`'s `w` × `h` bytes, rows `stride` apart, turned `rotation` degrees
-    /// from upright. None when the plane is shorter than its size says.
-    pub fn look(&mut self, luma: &[u8], w: usize, h: usize, stride: usize, rotation: u32) -> Option<Seen> {
+    /// from upright, taken `at` seconds on a steady clock (any start): holding, steady and tips
+    /// go by it, so they're the same at any frame rate. None when the plane is shorter than its
+    /// size says.
+    pub fn look(&mut self, luma: &[u8], w: usize, h: usize, stride: usize, rotation: u32, at: f64) -> Option<Seen> {
         if w < 16 || h < 16 || stride < w || luma.len() < stride.checked_mul(h - 1)?.checked_add(w)? || w > 1 << 14 || h > 1 << 14 {
             return None;
         }
+        // The time since the last frame; after a gap longer than a page is held (looking paused),
+        // a fresh start.
+        let gap = self.at.map_or(FRAME as f64, |t| at - t);
+        if gap > HOLD as f64 {
+            self.reset();
+        }
+        self.at = Some(at);
+        let dt = (gap as f32).clamp(0.0, LONGEST);
+        // Moves allowed scale with it: as far in a fifteenth of a second as at 30 fps in a thirtieth.
+        let pace = dt / FRAME;
         // Sampled down (nearest, over a step's square: means of 2 x 2 for some smoothing) to WORK wide.
         let step = w.div_ceil(WORK).max(1);
         let (sw, sh) = (w / step, h / step);
@@ -124,29 +144,30 @@ impl Detector {
         let sharp = raw.is_some_and(|q| sharpness(&self.small, sw, sh, &q) >= 40.0);
         let raw = raw.map(|q| upright(q, sw as f32, sh as f32, rotation));
         let quad = match (raw, self.last) {
-            (Some(q), Some(l)) if moved(&q, &l) < 0.05 => {
+            (Some(q), Some(l)) if moved(&q, &l) < 0.05 * pace => {
                 let m = moved(&q, &l);
-                self.still = if m < 0.012 && sharp { self.still + 1 } else { 0 };
+                self.still_for = if m < 0.012 * pace && sharp { self.still_for + dt } else { 0.0 };
                 Some(std::array::from_fn(|i| l[i] * 0.5 + q[i] * 0.5))
             }
             (Some(q), _) => {
-                self.still = 0;
+                self.still_for = 0.0;
                 Some(q)
             }
-            (None, Some(l)) if self.lost < HOLD => {
+            (None, Some(l)) if self.lost_for + dt <= HOLD + 1e-3 => {
                 self.lost += 1;
+                self.lost_for += dt;
                 // A frame missed (held) neither counts towards steady nor resets it: a page found
                 // most frames, not all (an open book's faint spine), still gets taken. Two in a
                 // row reset it; steady is only ever a frame's own page, never a held one.
                 if self.lost > 1 {
-                    self.still = 0;
+                    self.still_for = 0.0;
                 }
-                let tip = self.settle(Tip::Found);
+                let tip = self.settle(Tip::Found, dt);
                 return Some(Seen { quad: Some(l), steady: false, small: false, dark, tip });
             }
             (None, _) => None,
         };
-        self.lost = 0;
+        (self.lost, self.lost_for) = (0, 0.0);
         self.last = quad;
         let small = quad.is_some_and(|q| area(&q) < 0.35);
         let tip = match found {
@@ -154,21 +175,22 @@ impl Detector {
             Err(_) if dark => Tip::Dark,
             Err(miss) => self.why(miss, sw, sh, paper, split),
         };
-        let tip = self.settle(tip);
-        Some(Seen { quad, steady: quad.is_some() && self.still >= STEADY && !small, small, dark, tip })
+        let tip = self.settle(tip, dt);
+        Some(Seen { quad, steady: quad.is_some() && self.still_for >= STEADY - 1e-3 && !small, small, dark, tip })
     }
 
-    /// The tip to show for this frame's: a page found at once, any other once it has lasted.
-    fn settle(&mut self, now: Tip) -> Tip {
+    /// The tip to show for this frame's (`dt` after the last): a page found at once, any other
+    /// once it has lasted.
+    fn settle(&mut self, now: Tip, dt: f32) -> Tip {
         if now == Tip::Found || now == self.tip {
-            (self.tip, self.lasted) = (now, 0);
+            (self.tip, self.lasted) = (now, 0.0);
         } else if now == self.next {
-            self.lasted += 1;
-            if self.lasted >= SETTLE {
-                (self.tip, self.lasted) = (now, 0);
+            self.lasted += dt;
+            if self.lasted >= SETTLE - 1e-3 {
+                (self.tip, self.lasted) = (now, 0.0);
             }
         } else {
-            (self.next, self.lasted) = (now, 1);
+            (self.next, self.lasted) = (now, dt);
         }
         self.tip
     }

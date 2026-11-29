@@ -37,6 +37,8 @@ pub struct ReaderScan {
 /// Android's live page detector: one per camera, its smoothing across frames.
 pub struct ReaderDetector {
     d: Mutex<reader_scan::detect::Detector>,
+    /// The clock its frames are timed by (holding, steady and tips go by time, not frames).
+    start: std::time::Instant,
 }
 
 /// A page of a scan.
@@ -867,7 +869,7 @@ pub unsafe extern "C" fn reader_edit_add_text_layer(edit: *mut ReaderEdit, page:
 /// A page detector for one camera (free it with reader_detector_free).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_detector_new(detector: *mut *mut ReaderDetector) -> ReaderStatus {
-    call(|| unsafe { out(detector, Box::into_raw(Box::new(ReaderDetector { d: Mutex::new(reader_scan::detect::Detector::new()) }))) })
+    call(|| unsafe { out(detector, Box::into_raw(Box::new(ReaderDetector { d: Mutex::new(reader_scan::detect::Detector::new()), start: std::time::Instant::now() }))) })
 }
 
 #[unsafe(no_mangle)]
@@ -889,7 +891,9 @@ pub unsafe extern "C" fn reader_detector_reset(detector: *mut ReaderDetector) {
 
 /// Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart
 /// (`len` bytes in all, CameraX's plane 0), `rotation` the degrees the frame is turned from
-/// upright. About 640 × 480 is what it's made for (bigger frames are sampled down).
+/// upright. About 640 × 480 is what it's made for (bigger frames are sampled down). Timed as it's
+/// called: holding a page, steady and tips go by time, so frames may come at any rate (fewer to
+/// save power); a pause longer than half a second starts afresh.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_detector_look(detector: *mut ReaderDetector, luma: *const u8, len: usize, width: u32, height: u32, row_stride: u32, rotation: u32, seen: *mut ReaderSeen) -> ReaderStatus {
     call(|| {
@@ -901,7 +905,7 @@ pub unsafe extern "C" fn reader_detector_look(detector: *mut ReaderDetector, lum
         // SAFETY: `len` bytes at `luma`, the caller's.
         let plane = unsafe { std::slice::from_raw_parts(luma, len) };
         let t = std::time::Instant::now();
-        let s = d.d.lock().unwrap_or_else(|e| e.into_inner()).look(plane, width as usize, height as usize, row_stride as usize, rotation).ok_or_else(|| bad("the frame is shorter than its size"))?;
+        let s = d.d.lock().unwrap_or_else(|e| e.into_inner()).look(plane, width as usize, height as usize, row_stride as usize, rotation, d.start.elapsed().as_secs_f64()).ok_or_else(|| bad("the frame is shorter than its size"))?;
         use reader_scan::detect::Tip;
         let tip = match s.tip {
             Tip::Found => READER_TIP_FOUND,
