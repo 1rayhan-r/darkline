@@ -945,3 +945,9 @@ mobile-scan-not-saved = { $count ->
    *[other] Kaydedilemedi. { $count } sayfan korunuyor.
 }
 mobile-getting-ocr = Metin tanıma indiriliyor · %{ $percent }
+mobile-camera-usage = Sayfaları tarayıp PDF’ye dönüştürmek için. Fotoğraflar uygulamada kalır.
+mobile-corner-top-left = Sol üst köşe
+mobile-corner-top-right = Sağ üst köşe
+mobile-corner-bottom-right = Sağ alt köşe
+mobile-corner-bottom-left = Sol alt köşe
+mobile-making-searchable = Sayfa { $page }/{ $count } aranabilir hâle getiriliyor

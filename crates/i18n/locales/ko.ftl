@@ -884,3 +884,9 @@ mobile-scan-not-saved = { $count ->
    *[other] 저장할 수 없습니다. { $count }페이지는 그대로 보관됩니다.
 }
 mobile-getting-ocr = 텍스트 인식 다운로드 중 · { $percent }%
+mobile-camera-usage = 페이지를 스캔하여 PDF로 만드는 데 사용됩니다. 사진은 앱 안에만 보관됩니다.
+mobile-corner-top-left = 왼쪽 위 모서리
+mobile-corner-top-right = 오른쪽 위 모서리
+mobile-corner-bottom-right = 오른쪽 아래 모서리
+mobile-corner-bottom-left = 왼쪽 아래 모서리
+mobile-making-searchable = { $count }페이지 중 { $page }페이지를 검색 가능하게 만드는 중

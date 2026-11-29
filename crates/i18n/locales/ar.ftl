@@ -1087,3 +1087,9 @@ mobile-scan-not-saved = { $count ->
 
 Note: the last comment (text recognition models download, `$percent`) had no English message after it, so it isn't translated. Send that message and I'll add it.
 mobile-getting-ocr = جارٍ تنزيل التعرّف على النص · { $percent }٪
+mobile-camera-usage = لمسح الصفحات ضوئيًا إلى ملفات PDF. تبقى الصور داخل التطبيق.
+mobile-corner-top-left = الزاوية العلوية اليسرى
+mobile-corner-top-right = الزاوية العلوية اليمنى
+mobile-corner-bottom-right = الزاوية السفلية اليمنى
+mobile-corner-bottom-left = الزاوية السفلية اليسرى
+mobile-making-searchable = جارٍ جعل الصفحة { $page } من { $count } قابلة للبحث

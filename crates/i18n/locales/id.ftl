@@ -884,3 +884,9 @@ mobile-scan-not-saved = { $count ->
    *[other] Gagal menyimpan. { $count } halaman Anda tetap ada.
 }
 mobile-getting-ocr = Mengunduh pengenalan teks · { $percent }%
+mobile-camera-usage = Untuk memindai halaman menjadi PDF. Foto tetap berada di app.
+mobile-corner-top-left = Sudut kiri atas
+mobile-corner-top-right = Sudut kanan atas
+mobile-corner-bottom-right = Sudut kanan bawah
+mobile-corner-bottom-left = Sudut kiri bawah
+mobile-making-searchable = Membuat halaman { $page } dari { $count } dapat dicari

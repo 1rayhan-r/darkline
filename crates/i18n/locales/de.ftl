@@ -945,3 +945,9 @@ mobile-scan-not-saved = { $count ->
    *[other] Speichern fehlgeschlagen. Die { $count } Seiten bleiben erhalten.
 }
 mobile-getting-ocr = Texterkennung wird geladen · { $percent } %
+mobile-camera-usage = Zum Scannen von Seiten in PDFs. Die Fotos bleiben in der App.
+mobile-corner-top-left = Ecke oben links
+mobile-corner-top-right = Ecke oben rechts
+mobile-corner-bottom-right = Ecke unten rechts
+mobile-corner-bottom-left = Ecke unten links
+mobile-making-searchable = Seite { $page } von { $count } wird durchsuchbar gemacht

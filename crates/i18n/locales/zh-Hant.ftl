@@ -884,3 +884,9 @@ mobile-scan-not-saved = { $count ->
    *[other] 無法儲存。已保留 { $count } 頁。
 }
 mobile-getting-ocr = 正在下載文字辨識 · { $percent }%
+mobile-camera-usage = 用於將頁面掃描成 PDF。照片會保留在 App 內。
+mobile-corner-top-left = 左上角
+mobile-corner-top-right = 右上角
+mobile-corner-bottom-right = 右下角
+mobile-corner-bottom-left = 左下角
+mobile-making-searchable = 正在讓第 { $page } 頁（共 { $count } 頁）可供搜尋

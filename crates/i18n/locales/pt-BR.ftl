@@ -963,3 +963,9 @@ mobile-scan-not-saved = { $count ->
    *[other] Não foi possível salvar. Suas { $count } páginas foram mantidas.
 }
 mobile-getting-ocr = Baixando o reconhecimento de texto · { $percent }%
+mobile-camera-usage = Para digitalizar páginas em PDFs. As fotos ficam no app.
+mobile-corner-top-left = Canto superior esquerdo
+mobile-corner-top-right = Canto superior direito
+mobile-corner-bottom-right = Canto inferior direito
+mobile-corner-bottom-left = Canto inferior esquerdo
+mobile-making-searchable = Tornando a página { $page } de { $count } pesquisável

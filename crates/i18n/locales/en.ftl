@@ -1796,6 +1796,18 @@ mobile-scan-not-saved = { $count ->
 }
 # Android, a pill while the text recognition models download (the first time a scan needs them); $percent is how much has come.
 mobile-getting-ocr = Getting text recognition · { $percent }%
+# iOS, the system's question about the camera (Info.plist's NSCameraUsageDescription): why the app wants it.
+mobile-camera-usage = To scan pages into PDFs. The photos stay in the app.
+# iOS, a scanned page's corner in the corner editor, as a screen reader names it (moved with swipes up and down).
+mobile-corner-top-left = Top left corner
+# iOS, the same, another corner.
+mobile-corner-top-right = Top right corner
+# iOS, the same, another corner.
+mobile-corner-bottom-right = Bottom right corner
+# iOS, the same, another corner.
+mobile-corner-bottom-left = Bottom left corner
+# iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.
+mobile-making-searchable = Making page { $page } of { $count } searchable
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

@@ -560,4 +560,18 @@ enum Strings {
     static func gettingOcr(_ percent: String) -> String {
         String(format: NSLocalizedString("mobile-getting-ocr", comment: ""), locale: locale, percent)
     }
+    /// iOS, the system's question about the camera (Info.plist's NSCameraUsageDescription): why the app wants it.
+    static var cameraUsage: String { NSLocalizedString("mobile-camera-usage", comment: "") }
+    /// iOS, a scanned page's corner in the corner editor, as a screen reader names it (moved with swipes up and down).
+    static var cornerTopLeft: String { NSLocalizedString("mobile-corner-top-left", comment: "") }
+    /// iOS, the same, another corner.
+    static var cornerTopRight: String { NSLocalizedString("mobile-corner-top-right", comment: "") }
+    /// iOS, the same, another corner.
+    static var cornerBottomRight: String { NSLocalizedString("mobile-corner-bottom-right", comment: "") }
+    /// iOS, the same, another corner.
+    static var cornerBottomLeft: String { NSLocalizedString("mobile-corner-bottom-left", comment: "") }
+    /// iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.
+    static func makingSearchable(_ page: Int, _ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-making-searchable", comment: ""), locale: locale, page, count)
+    }
 }

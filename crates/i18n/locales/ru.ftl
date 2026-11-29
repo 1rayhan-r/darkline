@@ -1015,3 +1015,9 @@ mobile-scan-not-saved = { $count ->
    *[other] Не удалось сохранить. Ваши { $count } страницы не потеряны.
 }
 mobile-getting-ocr = Загрузка распознавания текста · { $percent } %
+mobile-camera-usage = Для сканирования страниц в PDF. Фото остаются в приложении.
+mobile-corner-top-left = Верхний левый угол
+mobile-corner-top-right = Верхний правый угол
+mobile-corner-bottom-right = Нижний правый угол
+mobile-corner-bottom-left = Нижний левый угол
+mobile-making-searchable = Распознавание текста: страница { $page } из { $count }

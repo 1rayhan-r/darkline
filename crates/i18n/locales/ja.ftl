@@ -884,3 +884,9 @@ mobile-scan-not-saved = { $count ->
    *[other] 保存できませんでした。{ $count }ページは保持されています。
 }
 mobile-getting-ocr = 文字認識をダウンロード中 · { $percent }%
+mobile-camera-usage = ページをスキャンしてPDFにするために使用します。写真はApp内に保持されます。
+mobile-corner-top-left = 左上隅
+mobile-corner-top-right = 右上隅
+mobile-corner-bottom-right = 右下隅
+mobile-corner-bottom-left = 左下隅
+mobile-making-searchable = ページ{ $page }/{ $count }を検索可能にしています

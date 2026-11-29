@@ -67,6 +67,9 @@ struct Message {
     selector: Option<String>,
 }
 
+/// Messages that are Info.plist values on iOS: (message id, Info.plist key).
+const PLIST: [(&str, &str); 1] = [("mobile-camera-usage", "NSCameraUsageDescription")];
+
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let locales = root.join("crates/i18n/locales");
@@ -187,6 +190,7 @@ fn main() {
 
     // iOS: the catalog, in Xcode's own layout (sorted keys, "key" : value), so Xcode leaves it be.
     let mut strings = Json::Obj(BTreeMap::new());
+    let mut plist = Json::Obj(BTreeMap::new());
     for m in &messages {
         let mut locs = BTreeMap::new();
         for (tag, _, rtl, cats, texts) in &all {
@@ -215,6 +219,11 @@ fn main() {
             locs.insert(tag.to_string(), loc);
         }
         let entry = obj([("comment", Json::Str(m.comment.clone())), ("extractionState", Json::Str("manual".into())), ("localizations", Json::Obj(locs))]);
+        if let Some((_, key)) = PLIST.iter().find(|(id, _)| *id == m.id)
+            && let Json::Obj(s) = &mut plist
+        {
+            s.insert(key.to_string(), entry.clone());
+        }
         if let Json::Obj(s) = &mut strings {
             s.insert(m.id.clone(), entry);
         }
@@ -225,6 +234,11 @@ fn main() {
     out.push('\n');
     let ios_dir = root.join("apps/ios/Sources");
     write(&ios_dir.join("Localizable.xcstrings"), &out);
+    // Info.plist's words (the camera's question), keyed by their Info.plist keys.
+    let mut out = String::new();
+    obj([("sourceLanguage", Json::Str("en".into())), ("strings", plist), ("version", Json::Str("1.0".into()))]).write(&mut out, 0);
+    out.push('\n');
+    write(&ios_dir.join("InfoPlist.xcstrings"), &out);
 
     let mut sw = String::from("// The mobile apps' words, from crates/i18n/locales (en.ftl's mobile-* messages and their\n// translations), made by scripts/mobile-strings.sh with Localizable.xcstrings; don't edit.\n\nimport Foundation\n\nenum Strings {\n    /// The language the app shows (its per-app setting, else the system's): plurals and numbers\n    /// follow it, not the region's locale.\n    private static let locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? \"en\")\n\n");
     for m in &messages {
@@ -384,6 +398,7 @@ fn camel(s: &str) -> String {
     out
 }
 
+#[derive(Clone)]
 enum Json {
     Str(String),
     Num(usize),

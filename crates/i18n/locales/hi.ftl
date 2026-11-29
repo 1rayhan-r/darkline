@@ -945,3 +945,9 @@ mobile-scan-not-saved = { $count ->
    *[other] सहेजा नहीं जा सका। आपके { $count } पृष्ठ रखे गए हैं।
 }
 mobile-getting-ocr = टेक्स्ट पहचान डाउनलोड हो रही है · { $percent }%
+mobile-camera-usage = पृष्ठों को PDF में स्कैन करने के लिए। तस्वीरें ऐप में ही रहती हैं।
+mobile-corner-top-left = ऊपर बायाँ कोना
+mobile-corner-top-right = ऊपर दायाँ कोना
+mobile-corner-bottom-right = नीचे दायाँ कोना
+mobile-corner-bottom-left = नीचे बायाँ कोना
+mobile-making-searchable = पृष्ठ { $page }/{ $count } को खोजने योग्य बनाया जा रहा है

@@ -963,3 +963,9 @@ mobile-scan-not-saved = { $count ->
    *[other] Impossibile salvare. Le { $count } pagine sono state conservate.
 }
 mobile-getting-ocr = Download del riconoscimento del testo · { $percent }%
+mobile-camera-usage = Per scansionare pagine in PDF. Le foto restano nell’app.
+mobile-corner-top-left = Angolo in alto a sinistra
+mobile-corner-top-right = Angolo in alto a destra
+mobile-corner-bottom-right = Angolo in basso a destra
+mobile-corner-bottom-left = Angolo in basso a sinistra
+mobile-making-searchable = Pagina { $page } di { $count } resa ricercabile
