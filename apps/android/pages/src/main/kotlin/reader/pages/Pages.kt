@@ -19,7 +19,8 @@ import reader.engine.Cancel
 import reader.engine.Document
 import reader.engine.Link
 import reader.engine.PageSize
-import reader.engine.PageText
+import reader.engine.SearchHit
+import reader.engine.TextSelection
 
 /** Pixels on a tile's side: 512 keeps a phone screen to about 20 draws and a tile to 1 MB. */
 const val TILE = 512
@@ -78,12 +79,10 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     private val previews = object : LruCache<TileKey, Bitmap>(tileBytes / 4) {
         override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
-    private val texts = LruCache<Int, PageText>(8)
     private val links = LruCache<Int, List<Link>>(64)
     private val strings = LruCache<Int, String>(16)
-    // Pages whose links, text or string are loading: each is asked for once however often it's wanted.
+    // Pages whose links or strings are loading: each is asked for once however often it's wanted.
     private val loadingLinks: MutableSet<Int> = ConcurrentHashMap.newKeySet()
-    private val loadingTexts: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val loadingStrings: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val data = Executors.newSingleThreadExecutor { Thread(it, "pages-data") }
 
@@ -153,45 +152,27 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
         changed.signalAll()
     }
 
-    /** The page's text, from the cache or loaded off the main thread; [done] runs on the main thread. */
-    fun text(page: Int, done: (PageText) -> Unit) {
-        texts.get(page)?.let { return done(it) }
+    /** The selection's range (start page, character, end page, character) and its highlight on pages [first] to [last]. */
+    class Selected(val range: IntArray?, val hits: List<SearchHit>, val first: Int, val last: Int)
+
+    private var selection: TextSelection? = null // the data thread's
+
+    /** Runs [op] on the document's selection off the main thread, then gives [done], on the main thread, where it runs and its highlight on pages [first] to [last]. */
+    fun select(first: Int, last: Int, op: (TextSelection) -> Unit, done: (Selected) -> Unit) {
         data.execute {
-            val t = runCatching { doc.text(page) }.getOrNull() ?: return@execute
-            texts.put(page, t)
-            main.post { done(t) }
+            val s = selection ?: doc.selection()?.also { selection = it } ?: return@execute
+            op(s)
+            val range = s.range()
+            val hits = if (range == null || last < first) emptyList() else s.rects(first, last - first + 1)
+            main.post { done(Selected(range, hits, first, last)) }
         }
     }
 
-    /** The page's text if it's loaded; else it loads (the view redraws when it lands) and null comes back. */
-    fun textNow(page: Int): PageText? {
-        texts.get(page)?.let { return it }
-        if (!loadingTexts.add(page)) return null
+    /** The selected text, cut at [limit] characters, to [done] on the main thread. */
+    fun selectedText(limit: Int, done: (String) -> Unit) {
         data.execute {
-            if (texts.get(page) == null) runCatching { doc.text(page) }.getOrNull()?.let { texts.put(page, it) }
-            loadingTexts.remove(page)
-            landed()
-        }
-        return null
-    }
-
-    /**
-     * The text from character [aIndex] of [aPage] to before [bIndex] of [bPage], pages joined by line
-     * breaks, cut at [limit] characters; [done] runs on the main thread.
-     */
-    fun selectionText(aPage: Int, aIndex: Int, bPage: Int, bIndex: Int, limit: Int, done: (String) -> Unit) {
-        data.execute {
-            val out = StringBuilder()
-            for (page in aPage..bPage) {
-                if (out.length >= limit) break
-                if (page > aPage) out.append('\n')
-                val from = if (page == aPage) aIndex else 0
-                val count = if (page == bPage) (texts.get(page) ?: runCatching { doc.text(page) }.getOrNull())?.count ?: 0 else Int.MAX_VALUE
-                val to = if (page == bPage) min(bIndex, count) else Int.MAX_VALUE
-                out.append(runCatching { if (from == 0 && to == Int.MAX_VALUE) doc.pageString(page) else doc.textRange(page, from, to) }.getOrDefault(""))
-            }
-            val s = if (out.length > limit) out.substring(0, limit) else out.toString()
-            main.post { done(s) }
+            val t = selection?.text().orEmpty()
+            main.post { done(if (t.length > limit) t.substring(0, limit) else t) }
         }
     }
 
@@ -205,14 +186,6 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
             main.post { landed(s) }
         }
         return null
-    }
-
-    /** Characters [start] to [end] of [page] as text, for Copy; [done] runs on the main thread. */
-    fun textRange(page: Int, start: Int, end: Int, done: (String) -> Unit) {
-        data.execute {
-            val s = runCatching { doc.textRange(page, start, end) }.getOrDefault("")
-            main.post { done(s) }
-        }
     }
 
     /** The page's links if they're loaded; else they load and null comes back. */
@@ -234,7 +207,6 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
         } else {
             tiles.trimToSize(onScreenBytes)
         }
-        texts.evictAll()
         strings.evictAll()
     }
 
@@ -245,7 +217,9 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
             changed.signalAll()
         }
         workers.forEach { it.join() }
-        data.shutdownNow()
+        // The selection is freed by the data thread's last task, after any still using it.
+        data.execute { selection?.close() }
+        data.shutdown()
         tiles.evictAll()
         previews.evictAll()
     }

@@ -57,4 +57,5 @@
     <string name="password_empty">Passwort eingeben</string>
     <string name="password_wrong">Dieses Passwort passt nicht. Bitte erneut versuchen.</string>
     <string name="open">Öffnen</string>
+    <string name="language">Sprache</string>
 </resources>

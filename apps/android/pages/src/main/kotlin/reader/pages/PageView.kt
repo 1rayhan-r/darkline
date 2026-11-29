@@ -39,7 +39,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import reader.engine.PageText
+import reader.engine.TextSelection
 import reader.engine.SearchHit
 
 /**
@@ -512,6 +512,8 @@ class PageView(context: Context) : View(context) {
             }
         }
         if (!pinching) request(p)
+        // A selection's highlight follows the pages into view.
+        if (selRange != null && !selBusy && (visFirst != selFirst || visLast != selLast)) select {}
     }
 
     private val pageR = RectF()
@@ -685,65 +687,91 @@ class PageView(context: Context) : View(context) {
                 canvas.drawRect(rf, paint)
             }
         }
-        val s = selection ?: return
-        if (page < s.a.page || page > s.b.page) return
-        val t = pages?.textNow(page) ?: return
-        val rs = s.rects(page, t)
-        for (j in rs.indices) {
-            val b = rs[j]
-            rf.set(left + b.left * scale, top + b.top * scale, left + b.right * scale, top + b.bottom * scale)
-            canvas.drawRect(rf, selectionPaint)
+        // The selection's highlight on this page: the core's rectangles, one a line.
+        for (i in selHits.indices) {
+            val h = selHits[i]
+            if (h.page != page) continue
+            for (j in 0 until h.rects.size / 4) {
+                rf.set(left + h.rects[j * 4] * scale, top + h.rects[j * 4 + 1] * scale, left + h.rects[j * 4 + 2] * scale, top + h.rects[j * 4 + 3] * scale)
+                canvas.drawRect(rf, selectionPaint)
+            }
         }
     }
 
     // ---- Selection ----
+    //
+    // The core keeps the selection (reader_core::Selection, as the desktop's): a long press selects
+    // a word, a drag after it extends by words across pages, a handle moves its end. Each call runs
+    // on Pages' data thread; while one is out, only the newest waits (a drag's latest point).
 
-    /** A place in the text: before character [index] of [page]. */
-    private data class Caret(val page: Int, val index: Int) : Comparable<Caret> {
-        override fun compareTo(other: Caret) = if (page != other.page) page.compareTo(other.page) else index.compareTo(other.index)
-    }
-
-    /**
-     * What's selected, from [a] to [b] (b after a), across any number of pages. Each page's part
-     * comes from that page's own text, so the pages between the ends needn't be loaded.
-     */
-    private class Selection(a: Caret, b: Caret) {
-        var a = a
-            set(v) {
-                field = v
-                cache.clear()
-            }
-        var b = b
-            set(v) {
-                field = v
-                cache.clear()
-            }
-        private val cache = SparseArray<List<RectF>>()
-
-        fun on(page: Int, t: PageText): IntRange = (if (page == a.page) a.index else 0) until (if (page == b.page) min(b.index, t.count) else t.count)
-
-        /** The selected characters' boxes on [page], one per line (the core's line numbers). */
-        fun rects(page: Int, t: PageText): List<RectF> {
-            cache.get(page)?.let { return it }
-            val out = ArrayList<RectF>()
-            var line = -1
-            for (i in on(page, t)) {
-                val bx = box(t, i)
-                if (bx.width() <= 0 && bx.height() <= 0) continue
-                if (t.lines[i] == line) out.last().union(bx) else out += bx
-                line = t.lines[i]
-            }
-            cache.put(page, out)
-            return out
-        }
-    }
-
-    private var selection: Selection? = null
+    /** Where the selection runs (start page, character, end page, character); null: none. */
+    private var selRange: IntArray? = null
+    /** Its highlight on pages [selFirst] to [selLast], those in view when it was asked for. */
+    private var selHits: List<SearchHit> = emptyList()
+    private var selFirst = 0
+    private var selLast = -1
+    private var selBusy = false
+    private var selNext: ((TextSelection) -> Unit)? = null
+    // Bumped when the selection is dropped: answers to calls made before then are ignored.
+    private var selGen = 0
     private var mode: ActionMode? = null
+    private var pressed = false // a long press waiting to hear whether it found a word
 
     /** The selection menu's own items, in the app's language (Copy and Select all are the platform's). */
     var shareLabel = "Share"
     var searchLabel = "Search"
+
+    private fun select(op: (TextSelection) -> Unit) {
+        val p = pages ?: return
+        if (selBusy) {
+            selNext = op
+            return
+        }
+        selBusy = true
+        val gen = selGen
+        p.select(visFirst, visLast, op) { s ->
+            if (gen != selGen) return@select
+            selBusy = false
+            selRange = s.range
+            selHits = s.hits
+            selFirst = s.first
+            selLast = s.last
+            swapped()
+            invalidate()
+            val next = selNext
+            selNext = null
+            if (next != null) select(next) else settle()
+        }
+    }
+
+    /** After the last call's answer: the menu once nothing's moving, a tick when a long press found a word. */
+    private fun settle() {
+        if (selRange == null) {
+            pressed = false
+            mode?.finish()
+            return
+        }
+        if (pressed) {
+            pressed = false
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+        if (dragging == 0 && !fingerDown) showActions() else mode?.invalidateContentRect()
+    }
+
+    fun clearSelection() {
+        selGen++
+        selBusy = false
+        selNext = null
+        if (selRange != null) pages?.select(0, -1, { it.clear() }) {}
+        selRange = null
+        selHits = emptyList()
+        dragging = 0
+        pressed = false
+        val m = mode
+        mode = null
+        m?.finish()
+        invalidate()
+    }
 
     /** The platform's own selection handles, from the theme. */
     private val handleDrawables: Pair<Drawable?, Drawable?> by lazy {
@@ -753,13 +781,16 @@ class PageView(context: Context) : View(context) {
         }
         handle(android.R.attr.textSelectHandleLeft) to handle(android.R.attr.textSelectHandleRight)
     }
-    private val hb = RectF()
     private var startHandle: Drawable? = null
     private var endHandle: Drawable? = null
 
     /** 1: the start handle, 2: the end handle, 3: the finger still down after a long press (extends by words). */
     private var dragging = 0
-    private var word: Selection? = null // the long-pressed word, which a drag after it keeps
+    private var fixedPage = 0 // the end not being dragged, to see when a handle crosses it
+    private var fixedIndex = 0
+    private var pressPage = 0 // where the long press was, in its page's points
+    private var pressX = 0f
+    private var pressY = 0f
     private var dragX = 0f
     private var dragY = 0f
     private var autoScrolling = false
@@ -767,70 +798,39 @@ class PageView(context: Context) : View(context) {
     /** Where the pages the reader can see begin: under the bars while they show. A handle above it scrolls up. */
     var edgeTop = 0
 
-    /** The handles go over every page, so they're drawn last; off-screen ends have none to grab. */
+    /** The handles go over every page, so they're drawn last; an end off screen has none to grab. */
     private fun drawHandles(canvas: Canvas) {
         startHandle = null
         endHandle = null
-        val s = selection ?: return
-        val p = pages ?: return
+        val range = selRange ?: return
         val (l, rr) = handleDrawables
         // The platform's hotspots (TextView's Editor): the left handle's at 3/4 of its width, the right's at 1/4.
-        val ta = p.textNow(s.a.page)
-        if (l != null && ta != null && s.a.index < ta.count) {
-            val bx = box(ta, s.a.index, hb)
-            val x = (pageLeft(s.a.page) + bx.left * scale).roundToInt()
-            val y = (pageTop(s.a.page) + bx.bottom * scale).roundToInt()
-            l.setBounds(x - l.intrinsicWidth * 3 / 4, y, x + l.intrinsicWidth / 4, y + l.intrinsicHeight)
-            l.draw(canvas)
-            startHandle = l
-        }
-        val tb = p.textNow(s.b.page)
-        if (rr != null && tb != null && tb.count > 0) {
-            val bx = box(tb, (min(s.b.index, tb.count) - 1).coerceAtLeast(0), hb)
-            val x = (pageLeft(s.b.page) + bx.right * scale).roundToInt()
-            val y = (pageTop(s.b.page) + bx.bottom * scale).roundToInt()
-            rr.setBounds(x - rr.intrinsicWidth / 4, y, x + rr.intrinsicWidth * 3 / 4, y + rr.intrinsicHeight)
-            rr.draw(canvas)
-            endHandle = rr
-        }
-    }
-
-    fun clearSelection() {
-        selection = null
-        word = null
-        dragging = 0
-        mode?.finish()
-        mode = null
-        invalidate()
-    }
-
-    private fun nearestChar(t: PageText, x: Float, y: Float): Int {
-        var best = -1
-        var bestD = Float.MAX_VALUE
-        for (i in 0 until t.boxes.size / 4) {
-            val l = t.boxes[i * 4]
-            val tp = t.boxes[i * 4 + 1]
-            val rt = t.boxes[i * 4 + 2]
-            val b = t.boxes[i * 4 + 3]
-            if (rt <= l && b <= tp) continue
-            val dx = if (x < l) l - x else if (x > rt) x - rt else 0f
-            val dy = if (y < tp) tp - y else if (y > b) y - b else 0f
-            val d = dx * dx + dy * dy * 4 // nearer lines count more than nearer columns
-            if (d < bestD) {
-                bestD = d
-                best = i
+        for (i in selHits.indices) {
+            val h = selHits[i]
+            if (h.rects.size < 4) continue
+            if (h.page == range[0] && l != null) {
+                val x = (pageLeft(h.page) + h.rects[0] * scale).roundToInt()
+                val y = (pageTop(h.page) + h.rects[3] * scale).roundToInt()
+                l.setBounds(x - l.intrinsicWidth * 3 / 4, y, x + l.intrinsicWidth / 4, y + l.intrinsicHeight)
+                l.draw(canvas)
+                startHandle = l
+            }
+            if (h.page == range[2] && rr != null) {
+                val n = h.rects.size - 4
+                val x = (pageLeft(h.page) + h.rects[n + 2] * scale).roundToInt()
+                val y = (pageTop(h.page) + h.rects[n + 3] * scale).roundToInt()
+                rr.setBounds(x - rr.intrinsicWidth / 4, y, x + rr.intrinsicWidth * 3 / 4, y + rr.intrinsicHeight)
+                rr.draw(canvas)
+                endHandle = rr
             }
         }
-        return best
     }
 
-    /** The core's word around character [i], else the character alone. */
-    private fun wordAt(t: PageText, i: Int): IntRange {
-        for (w in 0 until t.words.size / 2) {
-            val first = t.words[w * 2]
-            if (i >= first && i < first + t.words[w * 2 + 1]) return first until first + t.words[w * 2 + 1]
-        }
-        return i..i
+    /** A handle dragged past the other end: the core swapped them, so the finger now holds the other. */
+    private fun swapped() {
+        val r = selRange ?: return
+        if (dragging == 1 && r[0] == fixedPage && r[1] == fixedIndex && (r[2] != fixedPage || r[3] != fixedIndex)) dragging = 2
+        else if (dragging == 2 && r[2] == fixedPage && r[3] == fixedIndex && (r[0] != fixedPage || r[1] != fixedIndex)) dragging = 1
     }
 
     /** The page under a point, or the nearest one when it's in a gap (a handle dragged between pages). */
@@ -852,52 +852,41 @@ class PageView(context: Context) : View(context) {
     }
 
     private fun selectWord(x: Float, y: Float) {
-        val p = pages ?: return
         val (page, px, py) = pageAt(x, y) ?: return
-        p.text(page) { t ->
-            val i = nearestChar(t, px, py)
-            if (i < 0) return@text
-            val w = wordAt(t, i)
-            selection = Selection(Caret(page, w.first), Caret(page, w.last + 1))
-            word = Selection(Caret(page, w.first), Caret(page, w.last + 1))
-            // Still pressing: moving on extends the selection a word at a time, as in a text field.
-            if (fingerDown) {
-                dragging = 3
-                dragX = x
-                dragY = y
-            }
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            if (dragging == 0) showActions()
-            invalidate()
+        clearSelection()
+        pressPage = page
+        pressX = px
+        pressY = py
+        pressed = true
+        // Still pressing: moving on extends the selection a word at a time, as in a text field.
+        if (fingerDown) {
+            dragging = 3
+            dragX = x
+            dragY = y
         }
+        select { it.start(page, px, py, TextSelection.WORD) }
     }
 
-    /** Moves the dragged end to the text under ([x], [y]); a page whose text isn't loaded yet loads and the next move uses it. */
+    /** Moves the dragged end to the text under ([x], [y]), on whatever page that is. */
     private fun dragTo(x: Float, y: Float) {
-        val s = selection ?: return
-        val p = pages ?: return
-        // The point just above the finger, where the handle's text is.
+        // A handle's text is just above the finger; a long press's is under it.
         val (page, px, py) = pageNear(x, if (dragging == 3) y else y - 24 * density) ?: return
-        val t = p.textNow(page) ?: return
-        val i = nearestChar(t, px, py)
-        if (i < 0) return
         when (dragging) {
-            1 -> Caret(page, i).let { if (it < s.b) s.a = it }
-            2 -> Caret(page, i + 1).let { if (it > s.a) s.b = it }
+            1, 2 -> {
+                val end = if (dragging == 1) TextSelection.START else TextSelection.END
+                select { it.move(end, page, px, py) }
+            }
             3 -> {
-                val w0 = word ?: return
-                val w = wordAt(t, i)
-                val here = Caret(page, w.first)
-                if (here < w0.a) {
-                    s.a = here
-                    s.b = w0.b
-                } else {
-                    s.a = w0.a
-                    s.b = maxOf(w0.b, Caret(page, w.last + 1))
+                val p0 = pressPage
+                val x0 = pressX
+                val y0 = pressY
+                // Whole, so the newest point alone can stand for the ones it replaced.
+                select {
+                    it.start(p0, x0, y0, TextSelection.WORD)
+                    it.extend(page, px, py)
                 }
             }
         }
-        invalidate()
     }
 
     /** A handle held near the top or bottom scrolls the pages under it, faster the nearer the edge, and keeps selecting. */
@@ -925,13 +914,9 @@ class PageView(context: Context) : View(context) {
     // a megabyte; a whole long document's text is cut to what fits.
     private val clipLimit = 200_000
 
-    private fun withText(limit: Int, done: (String) -> Unit) {
-        val s = selection ?: return
-        pages?.selectionText(s.a.page, s.a.index, s.b.page, s.b.index, limit, done)
-    }
-
     private fun showActions() {
         if (mode != null) {
+            mode?.hide(0)
             mode?.invalidateContentRect()
             return
         }
@@ -947,26 +932,21 @@ class PageView(context: Context) : View(context) {
             override fun onPrepareActionMode(m: ActionMode, menu: Menu) = false
 
             override fun onActionItemClicked(m: ActionMode, item: MenuItem): Boolean {
-                val s = selection ?: return false
+                val p = pages ?: return false
                 when (item.itemId) {
                     android.R.id.copy -> {
-                        withText(clipLimit) { text -> context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text)) }
+                        p.selectedText(clipLimit) { text -> context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text)) }
                         clearSelection()
                     }
                     android.R.id.shareText -> {
-                        withText(clipLimit) { text -> listener?.onShareText(text) }
+                        p.selectedText(clipLimit) { text -> listener?.onShareText(text) }
                         clearSelection()
                     }
                     SEARCH -> {
-                        withText(200) { text -> listener?.onSearchText(text.replace(Regex("\\s+"), " ").trim().take(100)) }
+                        p.selectedText(200) { text -> listener?.onSearchText(text.replace(Regex("\\s+"), " ").trim().take(100)) }
                         clearSelection()
                     }
-                    android.R.id.selectAll -> {
-                        s.a = Caret(0, 0)
-                        s.b = Caret(sizes.size - 1, Int.MAX_VALUE)
-                        m.invalidateContentRect()
-                        invalidate()
-                    }
+                    android.R.id.selectAll -> select { it.all() }
                 }
                 return true
             }
@@ -974,23 +954,19 @@ class PageView(context: Context) : View(context) {
             override fun onDestroyActionMode(m: ActionMode) {
                 if (mode === m) {
                     mode = null
-                    selection = null
-                    invalidate()
+                    clearSelection()
                 }
             }
 
             override fun onGetContentRect(m: ActionMode, view: View, out: Rect) {
-                val s = selection ?: return
-                val p = pages ?: return
                 val u = RectF()
                 var any = false
-                for (i in visible()) {
-                    if (i < s.a.page || i > s.b.page) continue
-                    val t = p.textNow(i) ?: continue
-                    val l = pageLeft(i)
-                    val tp = pageTop(i)
-                    for (b in s.rects(i, t)) {
-                        val v = RectF(l + b.left * scale, tp + b.top * scale, l + b.right * scale, tp + b.bottom * scale)
+                for (i in selHits.indices) {
+                    val h = selHits[i]
+                    val l = pageLeft(h.page)
+                    val t = pageTop(h.page)
+                    for (j in 0 until h.rects.size / 4) {
+                        val v = RectF(l + h.rects[j * 4] * scale, t + h.rects[j * 4 + 1] * scale, l + h.rects[j * 4 + 2] * scale, t + h.rects[j * 4 + 3] * scale)
                         if (any) u.union(v) else u.set(v)
                         any = true
                     }
@@ -1010,7 +986,7 @@ class PageView(context: Context) : View(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 fingerDown = true
-                if (selection == null) return false
+                val range = selRange ?: return false
                 val slop = 24 * density
                 dragging = when {
                     startHandle?.bounds?.let { grow(it, slop).contains(e.x.toInt(), e.y.toInt()) } == true -> 1
@@ -1018,6 +994,8 @@ class PageView(context: Context) : View(context) {
                     else -> 0
                 }
                 if (dragging != 0) {
+                    fixedPage = if (dragging == 1) range[2] else range[0]
+                    fixedIndex = if (dragging == 1) range[3] else range[1]
                     dragX = e.x
                     dragY = e.y
                     mode?.hide(Long.MAX_VALUE)
@@ -1039,10 +1017,7 @@ class PageView(context: Context) : View(context) {
                 fingerDown = false
                 if (dragging == 0) return false
                 dragging = 0
-                if (mode == null) showActions() else {
-                    mode?.hide(0)
-                    mode?.invalidateContentRect()
-                }
+                if (!selBusy) settle()
                 return true
             }
         }
@@ -1101,7 +1076,7 @@ class PageView(context: Context) : View(context) {
         }
 
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            if (selection != null) {
+            if (selRange != null) {
                 clearSelection()
                 return true
             }
@@ -1176,4 +1151,3 @@ class PageView(context: Context) : View(context) {
     }
 }
 
-private fun box(t: PageText, i: Int, out: RectF = RectF()) = out.apply { set(t.boxes[i * 4], t.boxes[i * 4 + 1], t.boxes[i * 4 + 2], t.boxes[i * 4 + 3]) }

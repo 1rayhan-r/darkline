@@ -61,4 +61,5 @@
     <string name="password_empty">أدخل كلمة السر</string>
     <string name="password_wrong">لم تفتحه كلمة السر هذه. حاول مرة أخرى.</string>
     <string name="open">فتح</string>
+    <string name="language">اللغة</string>
 </resources>

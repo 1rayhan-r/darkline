@@ -780,3 +780,4 @@ mobile-password = Пароль
 mobile-password-empty = Введите пароль
 mobile-password-wrong = Этот пароль не подошёл. Попробуйте ещё раз.
 mobile-open = Открыть
+mobile-language = Язык

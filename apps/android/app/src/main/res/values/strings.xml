@@ -110,4 +110,6 @@
     <string name="password_wrong">That password didn’t open it. Try again.</string>
     <!-- Android, the prompt's button that opens the document with the password typed. -->
     <string name="open">Open</string>
+    <!-- Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up). -->
+    <string name="language">Language</string>
 </resources>

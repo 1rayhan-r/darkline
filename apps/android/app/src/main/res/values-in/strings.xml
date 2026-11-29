@@ -56,4 +56,5 @@
     <string name="password_empty">Masukkan kata sandi</string>
     <string name="password_wrong">Kata sandi itu tidak dapat membukanya. Coba lagi.</string>
     <string name="open">Buka</string>
+    <string name="language">Bahasa</string>
 </resources>

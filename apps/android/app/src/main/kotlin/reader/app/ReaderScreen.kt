@@ -323,7 +323,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
                         if (searching) {
                             key(searchKey) {
-                                SearchBar(search, onClose = {
+                                SearchBar(search, focusField = searchKey == 0, onClose = {
                                     searching = false
                                     model.closeSearch()
                                 }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step)
@@ -436,12 +436,13 @@ private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onCon
 }
 
 @Composable
-private fun SearchBar(search: ReaderModel.Search, onClose: () -> Unit, onQuery: (String) -> Unit, onStep: (Int) -> Unit) {
+private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: () -> Unit, onQuery: (String) -> Unit, onStep: (Int) -> Unit) {
     val t = LocalTokens.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val text = rememberTextFieldState(search.query)
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Opened to type, the field takes the keyboard; opened from a selection's Search, the query is there already.
+    LaunchedEffect(Unit) { if (focusField) focus.requestFocus() }
     LaunchedEffect(text) {
         snapshotFlow { text.text.toString() }.drop(1).collect(onQuery)
     }

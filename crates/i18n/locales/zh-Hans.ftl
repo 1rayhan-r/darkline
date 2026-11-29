@@ -676,3 +676,4 @@ mobile-password = 密码
 mobile-password-empty = 请输入密码
 mobile-password-wrong = 密码不正确，请重试。
 mobile-open = 打开
+mobile-language = 语言

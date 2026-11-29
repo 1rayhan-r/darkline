@@ -1387,6 +1387,8 @@ mobile-password-empty = Enter the password
 mobile-password-wrong = That password didn’t open it. Try again.
 # Android, the prompt's button that opens the document with the password typed.
 mobile-open = Open
+# Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
+mobile-language = Language
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

@@ -56,4 +56,5 @@
     <string name="password_empty">請輸入密碼</string>
     <string name="password_wrong">密碼不正確，請再試一次。</string>
     <string name="open">開啟</string>
+    <string name="language">語言</string>
 </resources>

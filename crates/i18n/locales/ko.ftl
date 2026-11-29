@@ -676,3 +676,4 @@ mobile-password = 암호
 mobile-password-empty = 암호를 입력하세요
 mobile-password-wrong = 이 암호로는 열 수 없습니다. 다시 시도하세요.
 mobile-open = 열기
+mobile-language = 언어

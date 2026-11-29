@@ -57,4 +57,5 @@
     <string name="password_empty">Parolayı girin</string>
     <string name="password_wrong">Bu parola açmadı. Yeniden deneyin.</string>
     <string name="open">Aç</string>
+    <string name="language">Dil</string>
 </resources>

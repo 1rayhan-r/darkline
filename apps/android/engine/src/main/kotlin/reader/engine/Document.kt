@@ -168,21 +168,11 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
 
     /** Matches of [query] on pages [first] to [first] + [count], case- and accent-insensitive. */
     fun search(query: String, first: Int, count: Int, cancel: Cancel): List<SearchHit> = use(emptyList()) { h ->
-        val s = Native.search(h, query, SEARCH_IGNORE_DIACRITICS, first, count, 0, cancel.handle)
-        if (s == 0L) return@use emptyList()
-        try {
-            val hits = Native.searchHits(s).order(ByteOrder.nativeOrder())
-            val rects = Native.searchRects(s).order(ByteOrder.nativeOrder())
-            List(hits.capacity() / HIT) { i ->
-                val b = i * HIT
-                val firstRect = hits.getInt(b + 12)
-                val n = hits.getInt(b + 16)
-                SearchHit(hits.getInt(b), FloatArray(n * 4) { rects.getFloat((firstRect + it / 4) * 16 + (it % 4) * 4) })
-            }
-        } finally {
-            Native.searchFree(s)
-        }
+        readHits(Native.search(h, query, SEARCH_IGNORE_DIACRITICS, first, count, 0, cancel.handle))
     }
+
+    /** A new, empty selection of the text (the core's), or null if the core couldn't make one. */
+    fun selection(): TextSelection? = use(null) { h -> Native.selectionNew(h).takeIf { it != 0L }?.let { TextSelection(it) } }
 
     override fun close() = lock.write {
         if (handle != 0L) Native.close(handle)
@@ -251,6 +241,23 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
                 throw EngineException(Native.lastError().ifEmpty { "the pages' sizes can't be read" })
             }
             return Document(h, List(n) { PageSize(buf[2 * it], buf[2 * it + 1]) }, status and SIZES_EXACT != 0)
+        }
+
+        /** A search handle's hits (a search's, or a selection's highlight), read and freed; none for 0. */
+        internal fun readHits(s: Long): List<SearchHit> {
+            if (s == 0L) return emptyList()
+            try {
+                val hits = Native.searchHits(s).order(ByteOrder.nativeOrder())
+                val rects = Native.searchRects(s).order(ByteOrder.nativeOrder())
+                return List(hits.capacity() / HIT) { i ->
+                    val b = i * HIT
+                    val firstRect = hits.getInt(b + 12)
+                    val n = hits.getInt(b + 16)
+                    SearchHit(hits.getInt(b), FloatArray(n * 4) { rects.getFloat((firstRect + it / 4) * 16 + (it % 4) * 4) })
+                }
+            } finally {
+                Native.searchFree(s)
+            }
         }
 
         // A relative read from a duplicate: the absolute bulk get(index, array) is API 35.

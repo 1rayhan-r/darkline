@@ -56,4 +56,5 @@
     <string name="password_empty">パスワードを入力してください</string>
     <string name="password_wrong">このパスワードでは開けませんでした。もう一度お試しください。</string>
     <string name="open">開く</string>
+    <string name="language">言語</string>
 </resources>

@@ -4,6 +4,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
@@ -117,7 +119,22 @@ private fun Home() {
 
     Box(Modifier.fillMaxSize().background(t.bgBase)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-            Text(stringResource(R.string.app_name), Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = t.text)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 20.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = t.text)
+                // The app's own language is the system's setting (Android 13 and up, from locales_config).
+                if (Build.VERSION.SDK_INT >= 33) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box(Modifier.padding(top = 8.dp, end = 8.dp)) {
+                        IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), tint = t.icon) }
+                        DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = t.bgBase) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.language)) }, onClick = {
+                                menu = false
+                                context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                            })
+                        }
+                    }
+                }
+            }
             val l = list
             when {
                 l == null -> Unit

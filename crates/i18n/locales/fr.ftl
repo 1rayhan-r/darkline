@@ -729,3 +729,4 @@ mobile-password = Mot de passe
 mobile-password-empty = Saisissez le mot de passe
 mobile-password-wrong = Ce mot de passe ne l’a pas ouvert. Réessayez.
 mobile-open = Ouvrir
+mobile-language = Langue

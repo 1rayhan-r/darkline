@@ -59,4 +59,5 @@
     <string name="password_empty">Введите пароль</string>
     <string name="password_wrong">Этот пароль не подошёл. Попробуйте ещё раз.</string>
     <string name="open">Открыть</string>
+    <string name="language">Язык</string>
 </resources>

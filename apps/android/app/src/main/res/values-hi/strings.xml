@@ -57,4 +57,5 @@
     <string name="password_empty">पासवर्ड डालें</string>
     <string name="password_wrong">इस पासवर्ड से यह नहीं खुला। फिर से कोशिश करें।</string>
     <string name="open">खोलें</string>
+    <string name="language">भाषा</string>
 </resources>
