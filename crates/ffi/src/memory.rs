@@ -10,6 +10,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// The open documents (reader_open_* to reader_close), for their text budgets and trims.
 static OPEN: Mutex<Vec<Document>> = Mutex::new(Vec::new());
 
+/// The open scans' text recognition engines (not kept here: a scan's goes with it), for trims.
+#[cfg(not(target_os = "ios"))]
+static ENGINES: Mutex<Vec<std::sync::Weak<crate::scan::Engine>>> = Mutex::new(Vec::new());
+
+#[cfg(not(target_os = "ios"))]
+pub(crate) fn scan_opened(e: &std::sync::Arc<crate::scan::Engine>) {
+    let mut v = ENGINES.lock().unwrap_or_else(|e| e.into_inner());
+    v.retain(|w| w.strong_count() > 0);
+    v.push(std::sync::Arc::downgrade(e));
+}
+
 /// The budget set (0: none, the core's defaults).
 static BUDGET: AtomicUsize = AtomicUsize::new(0);
 
@@ -46,6 +57,11 @@ pub(crate) fn trim(level: u32) {
             // The text first, so the release to the system at the end takes it too.
             for d in open().iter() {
                 d.trim_text();
+            }
+            // An open scan's engine too: loaded again for its next page read.
+            #[cfg(not(target_os = "ios"))]
+            for e in ENGINES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter_map(std::sync::Weak::upgrade) {
+                *e.lock().unwrap_or_else(|e| e.into_inner()) = None;
             }
             reader_core::trim_caches(true);
         }
