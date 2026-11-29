@@ -224,6 +224,16 @@ fn mcp_reads_and_writes_stay_inside_the_root() {
     let up = root.join("new/../../escaped2.png");
     let r = m.call("render", json!({"files": [s(&inside)], "pages": "1", "output": s(&up)})).expect("a reply");
     assert!(!dir.join("escaped2.png").exists() && r["isError"] == true, "{r}");
+    // The document tools: the files they take pages from and write to, too.
+    let escaped = dir.join("escaped.pdf");
+    let r = m.call("pages", json!({"op": "insert_file", "file": s(&inside), "path": s(&outside), "output": s(&root.join("b.pdf"))})).expect("a reply");
+    assert!(r["isError"] == true && !root.join("b.pdf").exists(), "took pages from a file outside the root: {r}");
+    let r = m.call("pages", json!({"op": "rotate", "file": s(&inside), "pages": "1", "degrees": 90, "output": s(&escaped)})).expect("a reply");
+    assert!(r["isError"] == true && !escaped.exists(), "wrote outside the root: {r}");
+    let r = m.call("pages", json!({"op": "rotate", "file": s(&inside), "pages": "1", "degrees": 90, "output": "-"})).expect("a reply");
+    assert_eq!(r["isError"], true, "wrote a PDF into its own transport: {r}");
+    let r = m.call("pages", json!({"op": "rotate", "file": s(&inside), "pages": "1", "degrees": 90, "output": s(&root.join("c.pdf"))})).expect("a reply");
+    assert!(r["isError"] == false && root.join("c.pdf").exists(), "{r}");
     drop(m);
     // --root names the roots instead; the client's roots stand in when it has some.
     let mut m = Mcp::start(&["--root", s(&dir)], &root);

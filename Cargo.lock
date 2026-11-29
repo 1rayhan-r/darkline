@@ -3612,6 +3612,9 @@ name = "reader-mcp"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "reader-core",
+ "reader-export",
+ "reader-ops",
  "serde_json",
 ]
 

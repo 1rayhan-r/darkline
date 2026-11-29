@@ -25,7 +25,7 @@ sha2 = "0.11"
 reader-scan = { path = "../../crates/scan", features = ["serde", "pdf"] }
 reader-export = { path = "../../crates/export", features = ["files", "serde"] }
 # `mcp`: the protocol, its limits and the framing of document content.
-reader-mcp = { path = "../../crates/mcp" }
+reader-mcp = { path = "../../crates/mcp", features = ["pdf"] }
 # The log file and the panic hook.
 reader-log = { path = "../../crates/log" }
 tracing = "0.1.44"

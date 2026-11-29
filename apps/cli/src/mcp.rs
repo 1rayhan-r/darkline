@@ -9,11 +9,14 @@
 //! of document content are `reader-mcp`'s.
 
 use crate::out::{Fail, base64};
+use crate::write::WriteOpts;
 use crate::{Cli, Global, run_captured};
 use clap::{Args, CommandFactory};
+use reader_mcp::pdf::{self, Kind};
 use reader_mcp::{Backend, Call, Failure, Info, Limits, Reply, Tool};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[derive(Args, Debug)]
 pub struct McpArgs {
@@ -32,6 +35,9 @@ pub struct McpArgs {
 }
 
 const SKIP: &[&str] = &["batch", "mcp", "help"];
+/// Commands the document tools (`reader_mcp::pdf`) do as operations, with the app's: served
+/// as those tools here, not as commands of their own.
+const AS_DOCUMENT_TOOLS: &[&str] = &["pages", "rotate", "crop", "resize", "metadata", "stamp", "number", "edit-image", "redact"];
 const SKIP_ARGS: &[&str] = &["help", "version", "json", "quiet"];
 /// The most a call may print (16 MiB); over it the call fails and says so.
 const MAX_RESULT: usize = 16 << 20;
@@ -74,7 +80,7 @@ fn tool_list() -> Vec<Tool> {
     let mut tools: Vec<Tool> = root
         .get_subcommands()
         // `scan` is its subcommands and session steps (below): a scan outlasts a tool call.
-        .filter(|c| !SKIP.contains(&c.get_name()) && c.get_name() != "scan")
+        .filter(|c| !SKIP.contains(&c.get_name()) && c.get_name() != "scan" && !AS_DOCUMENT_TOOLS.contains(&c.get_name()))
         .map(|c| {
             let meta = crate::meta::meta(c.get_name());
             let about = c.get_about().map(|s| s.to_string()).unwrap_or_default();
@@ -92,6 +98,7 @@ fn tool_list() -> Vec<Tool> {
         })
         .collect();
     tools.extend(crate::cmd::scan::mcp_tools());
+    tools.extend(pdf::tools(Kind::File));
     tools
 }
 
@@ -158,6 +165,12 @@ fn call(name: &str, args: &serde_json::Map<String, Value>) -> Reply {
     if let Some(r) = crate::cmd::scan::mcp_call(name, args) {
         return r;
     }
+    if pdf::TOOLS.contains(&name) {
+        return match document_tool(name, args) {
+            Ok(v) => Reply::json(v).untrusted(),
+            Err(f) => error_result(f),
+        };
+    }
     let argv = match argv(name, args) {
         Ok(a) => a,
         Err(m) => return error_result(Fail::usage(m)),
@@ -192,6 +205,56 @@ fn call(name: &str, args: &serde_json::Map<String, Value>) -> Reply {
         r.content.push(json!({"type": "text", "text": err}));
     }
     r
+}
+
+/// A document tool on a file: the operations applied to it, then written to `output` (or the
+/// file itself with `in_place`) as the writing commands write, unless `dry_run`.
+fn document_tool(name: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
+    let s = |k: &str| a.get(k).and_then(Value::as_str);
+    let file = s("file").ok_or_else(|| Fail::usage(format!("{name} needs file")))?;
+    crate::confine::read(file)?;
+    let pw = s("password");
+    let path = PathBuf::from(file);
+    let bytes = Arc::new(reader_ops::Bytes::open(&path).map_err(Fail::from)?);
+    let mut doc = reader_ops::edit::open(bytes, pw, Some(&path)).map_err(Fail::from)?;
+    let base = reader_core::Document::open_with_password(&path, pw).map_err(Fail::from)?;
+    let done = pdf::call(Kind::File, name, a, &mut doc, &base, &Files).map_err(|e| Fail::new("invalid", 2, e))?;
+    let mut v = done.answer;
+    if !done.ops.is_empty() {
+        let w = WriteOpts { output: s("output").map(str::to_string), in_place: a.get("in_place").and_then(Value::as_bool).unwrap_or(false), dry_run: a.get("dry_run").and_then(Value::as_bool).unwrap_or(false), ..WriteOpts::default() };
+        if w.output.as_deref() == Some("-") {
+            return Err(Fail::usage("output is a file here: standard output is this server's own transport"));
+        }
+        if w.in_place && w.output.is_some() {
+            return Err(Fail::usage("give output or in_place, not both"));
+        }
+        let all = [file.to_string()];
+        let (out, in_place) = match (&w.output, w.in_place, w.dry_run) {
+            // Nothing is written: the report is of the file as it would be.
+            (None, false, true) => (file.to_string(), true),
+            (None, false, false) => return Err(Fail::usage(format!("{name} {} changes the document: give output (a new file), or in_place", s("op").unwrap_or_default()))),
+            _ => crate::cmd::edit::target(&w, file, &all, false)?,
+        };
+        crate::confine::write(&out)?;
+        let written = crate::cmd::edit::save_doc(&doc, &out, in_place, &w, Default::default(), doc.page_count())?;
+        v["written"] = json!(written);
+        v["dry_run"] = json!(w.dry_run);
+    }
+    Ok(v)
+}
+
+/// What a document tool's paths may reach: the roots, as the commands'.
+struct Files;
+
+impl pdf::Host for Files {
+    fn path(&self, p: &str, write: bool) -> Result<PathBuf, String> {
+        if p == "-" {
+            return Err("give a file path: standard input and output are this server's own transport".into());
+        }
+        let checked = if write { crate::confine::write(p) } else { crate::confine::read(p) };
+        checked.map_err(|f| f.json()["error"]["message"].as_str().unwrap_or("not allowed").to_string())?;
+        std::path::absolute(p).map_err(|e| format!("{p}: {e}"))
+    }
 }
 
 /// The CLI's commands, confined to the roots.

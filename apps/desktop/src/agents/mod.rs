@@ -257,7 +257,9 @@ mod tests {
     }
 
     fn highlight(doc: u64, rev: u64) -> Action {
-        Action::Edit { doc, rev, label: "Mark".into(), ops: vec![(0, crate::edit::markup::mark(Shape::Highlight(vec![[72.0, 80.0, 220.0, 100.0]]), 0))] }
+        let (id, date) = reader_ops::edit::annots::stamp();
+        let markup = crate::edit::markup::mark(Shape::Highlight(vec![[72.0, 80.0, 220.0, 100.0]]), 0);
+        Action::Apply { doc, rev, label: "Mark".into(), ops: vec![reader_ops::edit::Op::AddMarkup { page: 0, markup, id, date }], sources: Vec::new(), first_source: 1 }
     }
 
     /// The person stays in control of an agent: its edits are refused once the document moved on
