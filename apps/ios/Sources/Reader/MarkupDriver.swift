@@ -89,10 +89,13 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         }
     }
 
+    /// A point of the drawing, in its page's points: within the page (a stroke belongs to the page it
+    /// started on, however far the finger goes).
     private func pagePoint(_ inView: CGPoint) -> CGPoint? {
         guard let d = drawing, let v = host.pageView(d.page) else { return nil }
         let p = host.view.convert(inView, to: v)
-        return CGPoint(x: p.x / v.scale, y: p.y / v.scale)
+        let w = v.bounds.width / v.scale, h = v.bounds.height / v.scale
+        return CGPoint(x: min(max(p.x / v.scale, 0), w), y: min(max(p.y / v.scale, 0), h))
     }
 
     private func add(_ inView: CGPoint, _ pressure: CGFloat) {
