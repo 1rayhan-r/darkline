@@ -5,10 +5,11 @@
 use crate::app::App;
 use crate::tab::{View, VisKey};
 use crate::layout::Layout;
-use reader_core::{Document, PageRenderer, Rect, TILE, TileJob, TileKey, TileKind};
+use reader_core::{Document, PageRenderer, Rect, TILE, Tile, TileJob, TileKey, TileKind};
 use std::ops::Range;
 use rune::{Color, Pixels};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// A bitmap the view shows, and where it sits on its page (pixels at its own scale).
 pub struct Shown {
@@ -21,6 +22,9 @@ pub struct Shown {
     pub y: u32,
     pub w: u32,
     pub h: u32,
+    /// The tile taken out of the renderer's cache for these pixels (its `data` moved into
+    /// `px`), to give them back when the view lets go (`give_back`); none for a copy.
+    pub lent: Option<Arc<Tile>>,
 }
 
 /// Preview scale for a page: about 640 pixels on its long side, whatever the zoom, so one
@@ -195,44 +199,85 @@ fn meets(k: &TileKey, r: Rect, view: &Rect, scale: f32) -> bool {
 /// rest set `more`). True when something new shows.
 fn show_landed(tiles: &mut HashMap<TileKey, Shown>, renderer: &PageRenderer, show: &HashSet<TileKey>, wanted: &dyn Fn(&TileKey) -> bool, budget: &mut usize, more: &mut bool, trace: bool) -> bool {
     let mut changed = false;
+    let pad = std::env::var_os("PAD_TILES").is_some();
     for k in show {
         let stale = tiles.get(k).is_some_and(|sh| sh.provisional);
-        if wanted(k)
-            && (stale || !tiles.contains_key(k))
-            && let Some(t) = renderer.get(k)
-            && !(stale && t.provisional())
-        {
-            if *budget == 0 {
-                *more = true;
-                continue;
-            }
-            *budget -= 1;
-            let solid = t.solid.map_or(Color::WHITE, |[r, g, b, a]| Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: a as f32 / 255.0 });
-            if t.solid.is_some() {
-                tiles.insert(*k, Shown { px: None, solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
-                changed = true;
-                continue;
-            }
-            let px = Pixels::new();
-            if std::env::var_os("PAD_TILES").is_some() && matches!(k.kind, TileKind::Tile { .. }) {
-                let (w, h) = (t.bitmap.width as usize, t.bitmap.height as usize);
-                let mut buf = vec![255u8; TILE as usize * TILE as usize * 4];
-                for y in 0..h {
-                    buf[y * TILE as usize * 4..y * TILE as usize * 4 + w * 4].copy_from_slice(&t.bitmap.data[y * w * 4..(y + 1) * w * 4]);
-                }
-                px.set(TILE, TILE, buf);
-                tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: TILE, h: TILE });
-                continue;
-            }
-            px.set(t.bitmap.width, t.bitmap.height, t.bitmap.data.clone());
-            if trace {
-                eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms){}", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms, if t.provisional() { " provisional" } else { "" });
-            }
-            tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height });
-            changed = true;
+        if !wanted(k) || !(stale || !tiles.contains_key(k)) {
+            continue;
         }
+        let Some(t) = renderer.get(k) else { continue };
+        if stale && t.provisional() {
+            continue;
+        }
+        if *budget == 0 {
+            *more = true;
+            continue;
+        }
+        *budget -= 1;
+        let pad = pad && matches!(k.kind, TileKind::Tile { .. });
+        // An exact tile moves out of the renderer's cache into the view, no copy (`give_back`
+        // returns it); a placeholder stays cached for the exact one to replace, and is copied.
+        let (t, moved) = if t.provisional() || pad {
+            (t, None)
+        } else {
+            drop(t);
+            let Some(mut own) = renderer.take(k) else { continue };
+            let data = std::mem::take(&mut own.bitmap.data);
+            (Arc::new(own), Some(data))
+        };
+        let lent = moved.is_some().then(|| t.clone());
+        let solid = t.solid.map_or(Color::WHITE, |[r, g, b, a]| Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: a as f32 / 255.0 });
+        if t.solid.is_some() {
+            tiles.insert(*k, Shown { px: None, solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height, lent });
+            changed = true;
+            continue;
+        }
+        let px = Pixels::new();
+        if pad {
+            let (w, h) = (t.bitmap.width as usize, t.bitmap.height as usize);
+            let mut buf = vec![255u8; TILE as usize * TILE as usize * 4];
+            for y in 0..h {
+                buf[y * TILE as usize * 4..y * TILE as usize * 4 + w * 4].copy_from_slice(&t.bitmap.data[y * w * 4..(y + 1) * w * 4]);
+            }
+            px.set(TILE, TILE, buf);
+            tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: TILE, h: TILE, lent: None });
+            continue;
+        }
+        px.set(t.bitmap.width, t.bitmap.height, moved.unwrap_or_else(|| t.bitmap.data.clone()));
+        if trace {
+            eprintln!("trace: {:>7.1} ms show {:?} at {},{} {}x{} ({:.1} ms){}", crate::app::process_ms(), k, t.x, t.y, t.bitmap.width, t.bitmap.height, t.ms, if t.provisional() { " provisional" } else { "" });
+        }
+        tiles.insert(*k, Shown { px: Some(px), solid, provisional: t.provisional(), x: t.x, y: t.y, w: t.bitmap.width, h: t.bitmap.height, lent });
+        changed = true;
     }
     changed
+}
+
+/// Lets go of every shown tile (a relayout, another tab or pane), giving back what can be.
+pub fn let_go(s: &mut App) {
+    for (k, sh) in std::mem::take(&mut s.tiles) {
+        give_back(s, k, sh);
+    }
+}
+
+/// A tile the view let go of: the pixels `show_landed` took go back to the renderer's cache, no
+/// copy, so scrolling back (or to its tab) shows them without a render. Not a placeholder, a
+/// closed document's, a zoom no view of its document is at (the renderer let go of those:
+/// `forget_other_scales`), nor a page the GPU draws now.
+fn give_back(s: &App, k: TileKey, sh: Shown) {
+    let Some(lent) = sh.lent.filter(|_| !sh.provisional) else { return };
+    let mut views = s.tabs.iter().filter(|t| t.doc.as_ref().is_some_and(|d| d.id() == k.doc)).flat_map(|t| std::iter::once(&t.view).chain(t.second.as_ref())).peekable();
+    if views.peek().is_none() {
+        return;
+    }
+    if let TileKind::Tile { .. } = k.kind
+        && (!views.any(|v| TileKey::quantize(v.layout.zoom * s.scale) == k.scale_q) || s.gpu.as_ref().is_some_and(|g| g.draws(k.doc, k.page as usize)))
+    {
+        return;
+    }
+    // Empty when Rune still reads the buffer this moment: the tile renders again if it's wanted.
+    let data = sh.px.map_or_else(Vec::new, |px| px.replace(0, 0, Vec::new()));
+    s.renderer.put(k, &lent, data);
 }
 
 /// Bring requests and shown pixels in line with the active tab's camera (and, split, the
@@ -331,6 +376,8 @@ pub fn sync(s: &mut App) -> bool {
     }
     jobs.extend(likely.iter().map(|&i| TileJob { doc: doc.clone(), key: preview_key(&tab.view.layout, id, i) }));
     jobs.extend(thumbs);
+    // What the view holds, taken from the renderer's cache, isn't rendered again.
+    jobs.retain(|j| !s.tiles.get(&j.key).is_some_and(|sh| sh.lent.is_some()));
     s.renderer.want(jobs);
     if s.headless && !s.bench {
         // A snapshot shows finished pages: wait for this view's work.
@@ -423,18 +470,23 @@ pub fn sync(s: &mut App) -> bool {
     // A page whose preview for this layout hasn't landed keeps the one it had (stretched), so
     // changing layouts doesn't flash white.
     let previewed: HashSet<u32> = vis.clone().filter(|&i| s.tiles.contains_key(&preview_key(&tab.view.layout, id, i))).map(|i| i as u32).collect();
-    let before = s.tiles.len();
-    s.tiles.retain(|k, _| {
-        show.contains(k)
-            || keep_other.contains(k)
-            || (k.doc == id && k.kind == TileKind::Preview && vis.contains(&(k.page as usize)) && !previewed.contains(&k.page))
-            || (k.doc == id
-                && matches!(k.kind, TileKind::Tile { .. })
-                && k.scale_q != current_q
-                && vis.contains(&(k.page as usize))
-                && incomplete.contains(&k.page))
-    });
-    changed |= s.tiles.len() != before;
+    let gone: Vec<(TileKey, Shown)> = s
+        .tiles
+        .extract_if(|k, _| {
+            !(show.contains(k)
+                || keep_other.contains(k)
+                || (k.doc == id && k.kind == TileKind::Preview && vis.contains(&(k.page as usize)) && !previewed.contains(&k.page))
+                || (k.doc == id
+                    && matches!(k.kind, TileKind::Tile { .. })
+                    && k.scale_q != current_q
+                    && vis.contains(&(k.page as usize))
+                    && incomplete.contains(&k.page)))
+        })
+        .collect();
+    changed |= !gone.is_empty();
+    for (k, sh) in gone {
+        give_back(s, k, sh);
+    }
 
     // Text for what's on screen, so a click selects at once; OCR for scans. Both wait for the
     // first page to be on screen, and are for reading: not for the grid's hundreds of pages.

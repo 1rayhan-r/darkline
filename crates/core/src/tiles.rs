@@ -209,6 +209,38 @@ impl PageRenderer {
         self.shared.state.lock().unwrap().cache.contains_key(key)
     }
 
+    /// Takes a cached tile out of the cache for a view that shows it: its pixels move to the
+    /// view instead of being copied, and `put` gives them back when the view lets go. (Copied
+    /// only when someone holds the tile from `get` right now.)
+    pub fn take(&self, key: &TileKey) -> Option<Tile> {
+        let tile = {
+            let mut s = self.shared.state.lock().unwrap();
+            let e = s.cache.remove(key)?;
+            s.bytes -= e.tile.bitmap.byte_len();
+            e.tile
+        };
+        Some(Arc::try_unwrap(tile).unwrap_or_else(|t| Tile { key: t.key, bitmap: t.bitmap.clone(), x: t.x, y: t.y, ms: t.ms, solid: t.solid }))
+    }
+
+    /// Gives back a tile `take` lent a view: `lent` with its pixels `data`, under `key` (the
+    /// view's: an edit may have renumbered its document since). Dropped when the cache has the
+    /// tile again (rendered meanwhile), or its pixels didn't come back whole.
+    pub fn put(&self, key: TileKey, lent: &Tile, data: Vec<u8>) {
+        if lent.solid.is_none() && data.len() != lent.bitmap.width as usize * lent.bitmap.height as usize * 4 {
+            return;
+        }
+        let mut s = self.shared.state.lock().unwrap();
+        if s.cache.contains_key(&key) {
+            return;
+        }
+        s.tick += 1;
+        s.bytes += data.len();
+        let tick = s.tick;
+        let tile = Tile { key, bitmap: Bitmap { data, ..lent.bitmap.clone() }, x: lent.x, y: lent.y, ms: lent.ms, solid: lent.solid };
+        s.cache.insert(key, Entry { tile: Arc::new(tile), tick });
+        s.evict(&[key].into_iter().collect());
+    }
+
     /// Replace the queue with `jobs` (highest priority first). Jobs already cached or in
     /// flight are skipped; in-flight jobs no longer wanted are told to cancel. Cached entries
     /// for these jobs are kept out of eviction.

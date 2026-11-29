@@ -326,7 +326,7 @@ pub fn activated(s: &mut App, i: usize) -> bool {
         s.reveal_tab = true;
         s.search_open = false;
         s.goto_open = false;
-        s.tiles.clear();
+        crate::tiles::let_go(s);
         arrange(s);
         s.mark_dirty();
         return true;

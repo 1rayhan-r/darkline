@@ -489,10 +489,11 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
             let r = s.renderer.stats();
             let (lists, n) = reader_core::display_list_usage();
             let mb = |b: usize| b as f64 / 1048576.0;
-            let px = |m: &HashMap<TileKey, tiles::Shown>| m.values().filter(|t| t.px.is_some()).map(|t| t.w as usize * t.h as usize * 4).sum::<usize>();
+            let px = |m: &HashMap<TileKey, tiles::Shown>, lent: bool| m.values().filter(|t| t.px.is_some() && (!lent || t.lent.is_some())).map(|t| t.w as usize * t.h as usize * 4).sum::<usize>();
+            // Shown tiles taken from the renderer's cache aren't in `rendered` (no second copy).
             eprintln!(
-                "trace: {:>7.1} ms memory: rendered {:.1} MB ({} bitmaps), display lists {:.1} MB ({n}), shown {:.1} MB ({}), thumbnails {:.1} MB",
-                process_ms(), mb(r.bytes), r.entries, mb(lists), mb(px(&s.tiles)), s.tiles.len(), mb(px(&s.edit.thumbs))
+                "trace: {:>7.1} ms memory: rendered {:.1} MB ({} bitmaps, {} renders so far), display lists {:.1} MB ({n}), shown {:.1} MB ({}; {:.1} MB moved out of rendered), thumbnails {:.1} MB",
+                process_ms(), mb(r.bytes), r.entries, r.rendered, mb(lists), mb(px(&s.tiles, false)), s.tiles.len(), mb(px(&s.tiles, true)), mb(px(&s.edit.thumbs, false))
             );
             if reader_core::memtag::installed() {
                 eprintln!("trace: {:>7.1} ms {}", process_ms(), reader_core::memtag::report());
@@ -707,7 +708,7 @@ impl App {
             return;
         }
         self.refit_views();
-        self.tiles.clear();
+        tiles::let_go(self);
         tiles::sync(self);
     }
 
@@ -759,7 +760,7 @@ impl App {
                 crate::split::left(self);
             }
             self.reveal_tab = true;
-            self.tiles.clear();
+            tiles::let_go(self);
             self.search_open = false;
             self.goto_open = false;
             tiles::sync(self);
@@ -811,7 +812,7 @@ impl App {
         if in_split {
             crate::split::arrange(self);
         }
-        self.tiles.clear();
+        tiles::let_go(self);
         tiles::sync(self);
         self.mark_dirty();
         if self.trace {

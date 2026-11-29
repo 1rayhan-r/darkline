@@ -452,7 +452,7 @@ pub(crate) fn show(s: &mut App, i: usize) {
             for (k, sh) in moved {
                 // Pixels are shared handles: a duplicated page shows the same ones twice.
                 for &p in to.get(&(k.page as usize)).into_iter().flatten() {
-                    map.insert(TileKey { doc: n, page: p as u32, ..k }, Shown { px: sh.px.clone(), ..sh });
+                    map.insert(TileKey { doc: n, page: p as u32, ..k }, Shown { px: sh.px.clone(), lent: sh.lent.clone(), ..sh });
                 }
                 if redrawn.contains(&(k.page as usize)) && !map.contains_key(&TileKey { doc: n, ..k }) {
                     map.insert(TileKey { doc: n, ..k }, Shown { provisional: true, ..sh });
