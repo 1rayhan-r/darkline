@@ -348,7 +348,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// In the background only what's on screen stays (the system's snapshot shows it).
     @objc private func backgrounded() {
         trim()
-        Perf.memory("background")
+        // Once the trim (off the main thread) has let go.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Perf.memory("background") }
     }
 
     /// Lets go of every tile not on screen, the text and links read, and the core's caches.
