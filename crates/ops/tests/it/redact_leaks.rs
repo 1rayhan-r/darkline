@@ -448,7 +448,7 @@ fn a_redacted_encrypted_document_stays_encrypted() {
     let areas = vec![(0, vec![[0.0, 0.0, 100.0, 200.0]])];
     let images = redact::images_under(&d, &areas).unwrap();
     d.apply(Op::Redact { areas, images, fill: None, terms: vec![], remove_hidden: false }).unwrap();
-    let o = SaveOptions { encrypt: reader_ops::pdf::crypt::kept(d.source(0)), ..Default::default() };
+    let o = SaveOptions { encrypt: reader_ops::pdf::crypt::kept(d.source(0)).unwrap(), ..Default::default() };
     let out = d.to_bytes(&o).unwrap();
     assert!(Document::from_bytes(out.clone(), None).is_err(), "it opens without the password");
     assert_eq!(pixel(&out, Some("pw"), 10, 100), [0, 0, 0]);

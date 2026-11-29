@@ -414,8 +414,8 @@ impl Session {
     }
 
     /// The save options the desktop uses: an encrypted file stays encrypted (`crypt::kept`).
-    fn options(&self, new_file: bool) -> SaveOptions {
-        SaveOptions { new_file, encrypt: reader_ops::pdf::crypt::kept(self.doc.source(0)), ..Default::default() }
+    fn options(&self, new_file: bool) -> reader_ops::Result<SaveOptions> {
+        Ok(SaveOptions { new_file, encrypt: reader_ops::pdf::crypt::kept(self.doc.source(0))?, ..Default::default() })
     }
 }
 
@@ -896,7 +896,7 @@ pub unsafe extern "C" fn reader_edit_delete_annots(edit: *mut ReaderEdit, page: 
 pub unsafe extern "C" fn reader_edit_save(edit: *mut ReaderEdit, fd: c_int, report: *mut ReaderSaveReport, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| unsafe {
         session(edit, state, |s| {
-            let o = s.options(false);
+            let o = s.options(false)?;
             let (r, home) = if fd == -1 {
                 let Home::Path(p) = &s.home else { return Err(bad("it was opened from a file descriptor: save into one (open it read-write)")) };
                 (s.doc.save(p, true, &o)?, Home::Path(p.clone()))
@@ -920,7 +920,7 @@ pub unsafe extern "C" fn reader_edit_save_as(edit: *mut ReaderEdit, path: *const
         let path = text_arg(path, "the path")?.map(PathBuf::from);
         let key = self::text(key)?;
         session(edit, state, |s| {
-            let o = s.options(true);
+            let o = s.options(true)?;
             let (r, home, key) = match path {
                 Some(p) => {
                     let r = s.doc.save(&p, false, &o)?;

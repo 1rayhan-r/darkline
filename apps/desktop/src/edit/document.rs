@@ -101,11 +101,13 @@ pub fn encryption(pw: &str) -> EncryptOptions {
 }
 
 /// How a save of `doc` keeps it encrypted as it was: the password it was opened with (or none, when
-/// it opens without one) and its permissions (reader-ops' `crypt::kept`).
-pub fn keep_encrypted(doc: &EditDoc, _path: &Path, o: &mut SaveOptions) {
-    if let Some(e) = reader_ops::pdf::crypt::kept(doc.source(0)) {
+/// it opens without one) and its permissions (reader-ops' `crypt::kept`); an error, which fails
+/// the save, when it can't be.
+pub fn keep_encrypted(doc: &EditDoc, _path: &Path, o: &mut SaveOptions) -> reader_ops::Result<()> {
+    if let Some(e) = reader_ops::pdf::crypt::kept(doc.source(0))? {
         o.encrypt = Some(e);
     }
+    Ok(())
 }
 
 pub fn needs_password(error: &str) -> bool {
@@ -209,7 +211,7 @@ fn compress(mut doc: EditDoc, path: &Path, pw: Option<&str>, level: usize, job: 
         images = edit::compress::recompress_images(&insp, &bytes, &mut doc, dpi, quality, 0).map_err(|e| e.to_string())?.0;
     }
     let mut o = edit::compress::options();
-    keep_encrypted(&doc, path, &mut o);
+    keep_encrypted(&doc, path, &mut o).map_err(|e| e.to_string())?;
     // A random name beside the file (the save renames over it): nothing can be planted there ahead.
     let temp = reader_ops::pdf::durable::temp_beside(path, &format!("compress{job}"));
     let report = doc.save(&temp, false, &o).map_err(|e| e.to_string())?;
