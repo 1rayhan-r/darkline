@@ -141,7 +141,7 @@ impl Backend for Live {
                     Some(p) => {
                         let (path, inside) = self.place(p);
                         if !inside {
-                            return Err(format!("{} is outside the folders this session may write in", path.display()));
+                            return Err(format!("{} is outside the folders this session may write in", shown(&path)));
                         }
                         Some(path)
                     }
@@ -171,6 +171,34 @@ impl Backend for Live {
             *self.client.lock().unwrap_or_else(|e| e.into_inner()) = n.chars().take(60).collect();
         }
     }
+}
+
+/// A path as the agent reads it: on Windows without the verbatim prefix (`\\\\?\\`) that
+/// `canonicalize` adds, where the plain form names the same file.
+pub(crate) fn shown(p: &std::path::Path) -> String {
+    let s = p.display().to_string();
+    #[cfg(windows)]
+    if let Some(plain) = plain_windows(&s) {
+        return plain;
+    }
+    s
+}
+
+/// `\\\\?\\C:\\…` as `C:\\…`, `\\\\?\\UNC\\server\\share\\…` as `\\\\server\\share\\…`: only when Win32 would read
+/// the plain form as the same path (under MAX_PATH; no `/`, `.` or `..`, no name ending in a dot
+/// or space, no device name such as CON or COM1, which a verbatim path alone can name as a file).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn plain_windows(s: &str) -> Option<String> {
+    let rest = s.strip_prefix(r"\\?\")?;
+    let b = rest.as_bytes();
+    let plain = match rest.strip_prefix(r"UNC\") {
+        Some(unc) => format!(r"\\{unc}"),
+        None if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\' => rest.to_string(),
+        None => return None,
+    };
+    const DEVICES: [&str; 22] = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
+    let name_ok = |c: &str| c != "." && c != ".." && !c.ends_with(['.', ' ']) && !DEVICES.iter().any(|d| c.split('.').next().is_some_and(|stem| stem.trim_end().eq_ignore_ascii_case(d)));
+    (plain.len() < 260 && !plain.contains('/') && plain.split('\\').filter(|c| !c.is_empty()).skip(1).all(name_ok)).then_some(plain)
 }
 
 /// A `file:` URI's path.
@@ -410,7 +438,7 @@ pub(crate) fn info(s: &App, i: usize) -> Value {
     json!({
         "doc": t.id,
         "name": t.title,
-        "path": t.path.display().to_string(),
+        "path": shown(&t.path),
         "pages": pages,
         "page": if pages > 0 { t.view.current_page(s.viewport) + 1 } else { 0 },
         "unsaved": t.edit.dirty(),
@@ -451,9 +479,9 @@ pub(crate) fn run(s: &mut App, r: Request) {
         Action::Open { path, inside, page } => {
             let open = s.tabs.iter().position(|t| t.path == path);
             if !inside && open.is_none() {
-                Err(format!("{} is outside the folders this session may open; ask the person to open it in the app", path.display()))
+                Err(format!("{} is outside the folders this session may open; ask the person to open it in the app", shown(&path)))
             } else if open.is_none() && !path.is_file() {
-                Err(format!("no file at {}", path.display()))
+                Err(format!("no file at {}", shown(&path)))
             } else {
                 s.open_path(path.clone());
                 match s.tabs.iter().position(|t| t.path == path) {
@@ -512,7 +540,7 @@ pub(crate) fn run(s: &mut App, r: Request) {
             busy(s, doc, None);
             if crate::edit::save(s, i, to.clone()) {
                 let i = tab_index(s, doc)?;
-                Ok(Answer::Json(json!({"doc": doc, "saved": to.unwrap_or_else(|| s.tabs[i].path.clone()).display().to_string()})))
+                Ok(Answer::Json(json!({"doc": doc, "saved": shown(&to.unwrap_or_else(|| s.tabs[i].path.clone()))})))
             } else {
                 Err(s.edit.error.clone().unwrap_or_else(|| "it wasn't saved".into()))
             }
