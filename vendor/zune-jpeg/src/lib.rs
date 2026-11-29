@@ -163,7 +163,8 @@
 #![cfg_attr(not(any(feature = "x86", feature = "neon")), forbid(unsafe_code))]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(feature = "portable_simd", feature(portable_simd))]
-#![macro_use]
+// Patched: no crate-level `#![macro_use]`, which does nothing there (the macros are imported
+// where used) and which rustc warns will become an error.
 extern crate alloc;
 extern crate core;
 
