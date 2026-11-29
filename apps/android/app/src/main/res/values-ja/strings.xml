@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
+<resources>
+    <string name="open_file">ファイルを開く</string>
+    <string name="empty_title">書類はまだありません</string>
+    <string name="empty_body">PDFを開いて読み始めましょう。開いたファイルはここに表示されます。</string>
+    <string name="home_hint">開いたPDFはここに表示されます。</string>
+    <string name="open_a_pdf">PDFを開く</string>
+    <string name="recent_meta">%1$d／%2$dページ</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$dページ</item>
+    </plurals>
+    <string name="just_now">たった今</string>
+    <string name="remove_recent">最近使った項目から削除</string>
+    <string name="more">その他</string>
+    <string name="back">戻る</string>
+    <string name="search">検索</string>
+    <string name="search_hint">書類内を検索</string>
+    <string name="find_in_document">書類内を検索</string>
+    <string name="close_search">検索を閉じる</string>
+    <string name="previous_match">前を検索</string>
+    <string name="next_match">次を検索</string>
+    <string name="match_count">%1$d／%2$d</string>
+    <string name="no_matches">該当なし</string>
+    <string name="searching">検索中…</string>
+    <string name="finding">検索中…</string>
+    <string name="contents">目次</string>
+    <string name="pages">ページ</string>
+    <string name="outline">アウトライン</string>
+    <string name="page_of">%1$d / %2$d</string>
+    <string name="page_of_count">%1$d／%2$dページ</string>
+    <string name="page">ページ%1$d</string>
+    <string name="go_to_page">ページへ移動</string>
+    <string name="go">移動</string>
+    <string name="cancel">キャンセル</string>
+    <string name="done">完了</string>
+    <string name="ok">OK</string>
+    <string name="page_number">ページ番号（1〜%1$d）</string>
+    <string name="share">共有</string>
+    <string name="copy">コピー</string>
+    <string name="opening">「%1$s」を開いています…</string>
+    <string name="cant_open">「%1$s」を開けません</string>
+    <string name="cant_open_body">%1$s。保存場所からもう一度開くか、別のファイルを開いてください。</string>
+    <string name="open_another">別のファイルを開く</string>
+    <string name="gone">移動または削除されたか、提供元のアプリで読み込みが許可されなくなった可能性があります</string>
+    <string name="document">書類</string>
+    <string name="cant_open_document">書類を開けませんでした</string>
+    <string name="couldnt_open">「%1$s」を開けませんでした。%2$s</string>
+    <string name="error_encrypted">パスワードで保護されているため、このバージョンではまだ開けません。</string>
+    <string name="error_io">ファイルを読み込めませんでした。</string>
+    <string name="error_invalid">このアプリで読み込めるPDFではありません。</string>
+    <string name="error_other">読み込み中に問題が発生しました（%1$s）。</string>
+</resources>

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
+<resources>
+    <string name="open_file">Dosya aç</string>
+    <string name="empty_title">Henüz belge yok</string>
+    <string name="empty_body">Okumaya başlamak için bir PDF açın. Açtığınız dosyalar burada görünür.</string>
+    <string name="home_hint">Açtığınız PDF’ler burada görünür.</string>
+    <string name="open_a_pdf">PDF Aç</string>
+    <string name="recent_meta">Sayfa %1$d / %2$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d sayfa</item>
+        <item quantity="other">%1$d sayfa</item>
+    </plurals>
+    <string name="just_now">Az önce</string>
+    <string name="remove_recent">Son kullanılanlardan kaldır</string>
+    <string name="more">Diğer seçenekler</string>
+    <string name="back">Geri</string>
+    <string name="search">Ara</string>
+    <string name="search_hint">Belgede ara</string>
+    <string name="find_in_document">Belgede bul</string>
+    <string name="close_search">Aramayı kapat</string>
+    <string name="previous_match">Önceki eşleşme</string>
+    <string name="next_match">Sonraki eşleşme</string>
+    <string name="match_count">%1$d / %2$d</string>
+    <string name="no_matches">Eşleşme yok</string>
+    <string name="searching">Aranıyor…</string>
+    <string name="finding">Aranıyor…</string>
+    <string name="contents">İçindekiler</string>
+    <string name="pages">Sayfalar</string>
+    <string name="outline">Ana hat</string>
+    <string name="page_of">%1$d / %2$d</string>
+    <string name="page_of_count">Sayfa %1$d / %2$d</string>
+    <string name="page">Sayfa %1$d</string>
+    <string name="go_to_page">Sayfaya git</string>
+    <string name="go">Git</string>
+    <string name="cancel">İptal</string>
+    <string name="done">Bitti</string>
+    <string name="ok">Tamam</string>
+    <string name="page_number">Sayfa numarası, 1 ile %1$d arası</string>
+    <string name="share">Paylaş</string>
+    <string name="copy">Kopyala</string>
+    <string name="opening">“%1$s” açılıyor…</string>
+    <string name="cant_open">“%1$s” açılamıyor</string>
+    <string name="cant_open_body">%1$s. Dosyayı kayıtlı olduğu yerden yeniden açın veya başka bir dosya açın.</string>
+    <string name="open_another">Başka bir dosya aç</string>
+    <string name="gone">Taşınmış ya da silinmiş olabilir veya geldiği uygulama artık okumamıza izin vermiyor olabilir</string>
+    <string name="document">Belge</string>
+    <string name="cant_open_document">Belge açılamadı</string>
+    <string name="couldnt_open">“%1$s” açılamadı. %2$s</string>
+    <string name="error_encrypted">Parolayla korunuyor; bu sürüm bu tür dosyaları henüz açamıyor.</string>
+    <string name="error_io">Dosya okunamadı.</string>
+    <string name="error_invalid">Bu uygulamanın okuyabileceği bir PDF değil.</string>
+    <string name="error_other">Okunurken bir sorun oluştu (%1$s).</string>
+</resources>

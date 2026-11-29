@@ -41,6 +41,7 @@ use vello_cpu::{Mask, Pixmap, RenderContext, peniko};
 mod clip;
 mod glyph;
 mod glyph_cache;
+pub use glyph_cache::set_glyph_budget;
 mod image;
 mod mask;
 mod paint;
@@ -119,6 +120,11 @@ impl Guard {
 /// Drop the glyphs placed for lists replayed at other scales (an idle thread's).
 pub(crate) fn trim_replayed_glyphs() {
     glyph_cache::trim_replayed();
+}
+
+/// Drop every thread's glyphs placed for lists replayed at other scales (memory pressure).
+pub(crate) fn trim_all_replayed_glyphs() {
+    glyph_cache::trim_all_replayed();
 }
 
 /// The unwind payload that ends an interpretation early.

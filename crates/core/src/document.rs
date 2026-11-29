@@ -309,6 +309,13 @@ impl Document {
         crate::error::contained(ErrorKind::Render, "drawing the page", || self.inner.backend.rasterizer().render(req, cancel))
     }
 
+    /// Rasterise a page region straight into the caller's `pixels` (premultiplied RGBA8, rows
+    /// `stride` pixels apart, room for the region's rows; see `Rasterizer::render_into`): no
+    /// bitmap of its own, no copy. The bitmap returned describes the region drawn, without data.
+    pub fn render_into(&self, req: &RenderRequest, pixels: &mut [u8], stride: u32, cancel: &CancelToken) -> Result<Bitmap> {
+        crate::error::contained(ErrorKind::Render, "drawing the page", || self.inner.backend.rasterizer().render_into(req, pixels, stride, cancel))
+    }
+
     /// The page's display list at `scale`, interpreted once and cached with the CPU tiles'
     /// lists, for a rasteriser outside the core (`reader-render-gpu`). `None` when the page
     /// can't be recorded (soft masks, pattern stencils, past the size or drawing budget): draw
@@ -648,6 +655,16 @@ impl Document {
     /// The text index's byte budget for this document (default `text_index::DEFAULT_BUDGET`).
     pub fn set_text_index_budget(&self, bytes: usize) {
         self.inner.index.set_budget(bytes);
+    }
+
+    /// Let go of the pages' text kept for selection and search (memory pressure, with
+    /// `trim_caches`): extracted again when asked for; searches extract the pages no longer
+    /// indexed, and the index isn't built up again.
+    pub fn trim_text(&self) {
+        self.inner.text.lock().unwrap().pages.clear();
+        let budget = self.inner.index.stats().budget;
+        self.inner.index.set_budget(0);
+        self.inner.index.set_budget(budget);
     }
 
     /// Search `pages` in order, calling `on_hit` (on this thread, in page order) for each page

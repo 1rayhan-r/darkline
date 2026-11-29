@@ -13,9 +13,21 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
     let title: String? = nil
     private static let log = Logger(subsystem: Perf.subsystem, category: "core")
 
+    /// The core's caches bounded once, before the first document: a thirty-second of what the
+    /// system leaves the app, 48 to 96 MB (os_proc_available_memory is 0 in the simulator).
+    private static let budget: Void = {
+        reader_set_memory_budget(min(max(os_proc_available_memory() / 32, 48 << 20), 96 << 20))
+    }()
+
+    /// Let go of the core's caches (a memory warning): off the main thread.
+    static func trim() {
+        DispatchQueue.global(qos: .utility).async { reader_trim(UInt32(READER_TRIM_ALL)) }
+    }
+
     init(url: URL) throws {
+        _ = Self.budget
         var d: OpaquePointer?
-        let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, &d) }
+        let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, 0, &d) }
         guard status == READER_STATUS_OK, let d else { throw FfiError(status) }
         doc = d
         pageCount = Int(reader_page_count(d))
@@ -158,10 +170,10 @@ struct FfiError: LocalizedError {
     init(_ status: ReaderStatus) { self.status = status }
     var errorDescription: String? {
         switch status {
-        case READER_STATUS_ENCRYPTED: "It’s protected by a password, which this version can’t open yet."
-        case READER_STATUS_IO: "The file couldn’t be read."
-        case READER_STATUS_INVALID_PDF: "It isn’t a PDF this app can read."
-        default: "Something went wrong reading it (\(FfiDocument.lastError))."
+        case READER_STATUS_ENCRYPTED: Strings.errorEncrypted
+        case READER_STATUS_IO: Strings.errorIo
+        case READER_STATUS_INVALID_PDF: Strings.errorInvalid
+        default: Strings.errorOther(FfiDocument.lastError)
         }
     }
 }

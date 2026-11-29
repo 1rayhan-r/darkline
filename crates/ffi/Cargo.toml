@@ -1,5 +1,5 @@
 [package]
-name = "derringer-ffi"
+name = "reader-ffi"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -7,18 +7,22 @@ license.workspace = true
 description = "One small C interface over reader-core for the mobile apps (Swift calls it directly; Android through the JNI shim)"
 
 [lib]
-name = "derringer"
+name = "reader"
 crate-type = ["cdylib", "staticlib", "lib"]
 
 [features]
 # The Android shim: JNI_OnLoad registers natives on reader.ffi.Native (src/jni.rs).
-jni = ["dep:jni-sys"]
+jni = ["dep:jni-sys", "dep:zeroize"]
 
 [dependencies]
 reader-core = { path = "../core" }
 # 0.3.1 re-exports 0.4, which pulls in proc macros.
 jni-sys = { version = "=0.3.0", optional = true }
+# The JNI shim's copies of passwords, wiped (as reader-ops wipes its own).
+zeroize = { version = "1", optional = true }
 
 [dev-dependencies]
 # include/reader.h, written by examples/header.rs and checked by tests/it/header.rs.
 cbindgen = { version = "0.29", default-features = false }
+# The end-to-end test's encrypted document.
+reader-ops = { path = "../ops" }

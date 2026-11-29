@@ -1,6 +1,6 @@
 //! One small C interface over reader-core for the mobile apps: open, page sizes, tiles rendered
 //! into the caller's buffer, thumbnails, a page's text with its glyph boxes, search, outline,
-//! links. Coarse calls (a whole page's text, all the hits in a range of pages), so the crossing
+//! links, a selection across pages, memory budget and trim. Coarse calls (a whole page's text, all the hits in a range of pages), so the crossing
 //! costs nothing next to the work; opaque handles, plain `#[repr(C)]` records, explicit frees,
 //! a status code and a message per failure, and no panic across the boundary. The header
 //! (`include/reader.h`, cbindgen) carries the thread and memory rules.
@@ -12,22 +12,38 @@
 
 #[cfg(feature = "jni")]
 mod jni;
+mod memory;
 
-use reader_core::{CancelToken, Document, ErrorKind, OutlineItem, PixelRect, Query, RenderRequest, SearchOptions};
+use reader_core::{CancelToken, Document, ErrorKind, Granularity, OutlineItem, PixelRect, Point, Query, RenderRequest, SearchOptions, Selection, TextPos};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 1;
+pub const READER_ABI_VERSION: u32 = 2;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
+/// Opaque RGBX instead of premultiplied RGBA: the same bytes over a page (drawn on white, every
+/// pixel's alpha is 255), and white, not transparent, past the page's edge. Android's
+/// `ARGB_8888` `Bitmap` with `setHasAlpha(false)`. A render flag.
+pub const READER_RENDER_RGBX: u32 = 2;
+/// Opaque BGRX: blue, green, red, 255 in memory (32-bit little-endian, the alpha skipped: iOS's
+/// `noneSkipFirst | byteOrder32Little`, Core Animation's native format), white past the page's
+/// edge. A render flag; not with READER_RENDER_RGBX.
+pub const READER_RENDER_BGRX: u32 = 4;
 /// The render stopped at its budget (a hostile or absurdly heavy page) and shows what was drawn
 /// until then: a flag a render reports.
 pub const READER_RENDERED_TRUNCATED: u32 = 1;
+/// Every pixel of the tile is the same (blank paper, a margin): its colour is the first pixel's,
+/// so an app can show that colour and let go of the pixels. A flag a render reports.
+pub const READER_RENDERED_SOLID: u32 = 2;
+
+/// reader_page_sizes: read every page's size (a long document: from a worker), not the quick
+/// layout.
+pub const READER_PAGE_SIZES_EXACT: u32 = 1;
 
 /// Search flags.
 pub const READER_SEARCH_CASE_SENSITIVE: u32 = 1;
@@ -49,7 +65,8 @@ pub enum ReaderStatus {
     Io = 2,
     /// Not a PDF the engine can read.
     InvalidPdf = 3,
-    /// The password is missing or wrong.
+    /// Encrypted in a way the engine can't decrypt (for a password to ask for, see
+    /// PASSWORD_NEEDED and PASSWORD_WRONG).
     Encrypted = 4,
     PageOutOfRange = 5,
     Cancelled = 6,
@@ -57,7 +74,28 @@ pub enum ReaderStatus {
     Unsupported = 8,
     /// A bug: a panic caught at the boundary (the message says where).
     Internal = 9,
+    /// The document opens only with a password, and none was given: ask for one and open again.
+    PasswordNeeded = 10,
+    /// The password given doesn't open the document.
+    PasswordWrong = 11,
 }
+
+/// Selection granularities: a caret between characters, a word, a line.
+pub const READER_SELECT_CHAR: u32 = 0;
+pub const READER_SELECT_WORD: u32 = 1;
+pub const READER_SELECT_LINE: u32 = 2;
+
+/// The ends of a selection, for reader_selection_move: the start (a handle before the text) and
+/// the end.
+pub const READER_SELECTION_START: u32 = 0;
+pub const READER_SELECTION_END: u32 = 1;
+
+/// Trim levels (reader_trim). MODERATE: memory is getting low (Android's TRIM_MEMORY_RUNNING_LOW):
+/// let go of what isn't for the pages drawn last. ALL: memory is short or the app is out of
+/// sight (a memory warning on iOS; TRIM_MEMORY_RUNNING_CRITICAL, UI_HIDDEN and above): let go of
+/// every cache, rebuilt as pages are drawn again.
+pub const READER_TRIM_MODERATE: u32 = 1;
+pub const READER_TRIM_ALL: u32 = 2;
 
 /// An open document. Opaque.
 pub struct ReaderDocument {
@@ -176,6 +214,30 @@ pub struct ReaderLinks {
     strings: Vec<u8>,
 }
 
+/// A selection of a document's text, from a caret on one page to one on another: core's model
+/// (`reader_core::Selection`), as the desktop's. Opaque; calls on it may come from any thread
+/// (one at a time is what a gesture makes; they're serialised anyway).
+pub struct ReaderSelection {
+    doc: Document,
+    sel: Mutex<Option<Selection>>,
+}
+
+/// Where a selection runs: from character `start_index` of page `start_page` to before
+/// `end_index` of `end_page` (carets, as the text's character indices).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReaderSelectionRange {
+    pub start_page: u32,
+    pub start_index: u32,
+    pub end_page: u32,
+    pub end_index: u32,
+}
+
+/// A string a call made (a selection's text). Opaque.
+pub struct ReaderString {
+    utf8: Vec<u8>,
+}
+
 // A document is shared across render threads: what the header promises.
 const _: fn() = || {
     fn shared<T: Send + Sync>() {}
@@ -245,6 +307,33 @@ unsafe fn text_arg<'a>(s: *const c_char, what: &str) -> Result<Option<&'a str>, 
     unsafe { CStr::from_ptr(s) }.to_str().map(Some).map_err(|_| bad(&format!("{what} isn't UTF-8")))
 }
 
+/// A password as `len` UTF-8 bytes at `p` (null: none), borrowed for the call: not copied, so
+/// nothing of it is left behind here for the caller's own wiping to miss.
+unsafe fn password_arg<'a>(p: *const u8, len: usize) -> Result<Option<&'a str>, Fail> {
+    if p.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: `len` readable bytes at `p`, the caller's.
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(p, len) }).map(Some).map_err(|_| bad("the password isn't UTF-8"))
+}
+
+/// An opened document as the caller's handle, or why not: a password-protected document says
+/// whether a password was missing or wrong, so an app can ask and try again.
+unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
+    let doc = r.map_err(|e| {
+        // Core's message for a document that wants a password (`HayroBackend::open`): the
+        // desktop asks for one on the same words (`needs_password`).
+        if e.kind == ErrorKind::Encrypted && e.message.contains("password-protected") {
+            let given = password.is_some_and(|p| !p.is_empty());
+            Fail(if given { ReaderStatus::PasswordWrong } else { ReaderStatus::PasswordNeeded }, e.message)
+        } else {
+            Fail::from(e)
+        }
+    })?;
+    memory::opened(&doc);
+    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+}
+
 unsafe fn out<T>(o: *mut T, v: T) -> Result<(), Fail> {
     // SAFETY: a caller's out pointer, written once.
     unsafe { o.as_mut() }.map(|o| *o = v).ok_or_else(|| bad("no out pointer"))
@@ -277,43 +366,43 @@ pub extern "C" fn reader_last_error() -> *const c_char {
     LAST_ERROR.with(|l| l.borrow().as_ptr())
 }
 
-/// Open the PDF at `path` (UTF-8), with `password` (null: none). The file is mapped and read as
-/// pages are asked for.
+/// Open the PDF at `path` (UTF-8), with `password_len` bytes of UTF-8 `password` (null: none;
+/// read during the call only, never copied, so the caller wipes its own). Files up to 4 MiB are
+/// read, bigger ones mapped. A protected document fails with READER_STATUS_PASSWORD_NEEDED (no
+/// password, or an empty one) or READER_STATUS_PASSWORD_WRONG: ask, and open again.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_open_path(path: *const c_char, password: *const c_char, document: *mut *mut ReaderDocument) -> ReaderStatus {
+pub unsafe extern "C" fn reader_open_path(path: *const c_char, password: *const u8, password_len: usize, document: *mut *mut ReaderDocument) -> ReaderStatus {
     call(|| {
         let path = unsafe { text_arg(path, "the path") }?.ok_or_else(|| bad("no path"))?;
-        let password = unsafe { text_arg(password, "the password") }?;
-        let doc = Document::open_with_password(path, password)?;
-        unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+        let password = unsafe { password_arg(password, password_len) }?;
+        unsafe { opened(Document::open_with_password(path, password), password, document) }
     })
 }
 
-/// Open a PDF from `len` bytes (copied), with `password` (null: none).
+/// Open a PDF from `len` bytes (copied), with a password as reader_open_path's.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password: *const c_char, document: *mut *mut ReaderDocument) -> ReaderStatus {
+pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password: *const u8, password_len: usize, document: *mut *mut ReaderDocument) -> ReaderStatus {
     call(|| {
         if data.is_null() {
             return Err(bad("no data"));
         }
         // SAFETY: `len` readable bytes at `data`, the caller's.
         let bytes = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
-        let password = unsafe { text_arg(password, "the password") }?;
-        let doc = Document::from_bytes(bytes, password)?;
-        unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+        let password = unsafe { password_arg(password, password_len) }?;
+        unsafe { opened(Document::from_bytes(bytes, password), password, document) }
     })
 }
 
 /// Open the PDF an open file descriptor reads (Android's content:// documents, through
-/// `ParcelFileDescriptor`), with `password` (null: none), as reader_open_path opens a path:
+/// `ParcelFileDescriptor`), with a password as reader_open_path's, as it opens a path:
 /// files up to 4 MiB are read, bigger ones mapped, so a large document isn't copied. The
 /// descriptor is duplicated, so the caller may close its own once this returns; the file is read
 /// from its start (the duplicate shares the descriptor's offset, which may move).
 /// READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const c_char, document: *mut *mut ReaderDocument) -> ReaderStatus {
+pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const u8, password_len: usize, document: *mut *mut ReaderDocument) -> ReaderStatus {
     call(|| {
-        let password = unsafe { text_arg(password, "the password") }?;
+        let password = unsafe { password_arg(password, password_len) }?;
         #[cfg(unix)]
         {
             use std::os::fd::BorrowedFd;
@@ -322,8 +411,7 @@ pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const c_char, docu
             }
             // SAFETY: the caller's open descriptor, borrowed for this call only (duplicated here).
             let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
-            let doc = Document::open_file(std::fs::File::from(own), &format!("file descriptor {fd}"), password)?;
-            unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+            unsafe { opened(Document::open_file(std::fs::File::from(own), &format!("file descriptor {fd}"), password), password, document) }
         }
         #[cfg(not(unix))]
         {
@@ -338,7 +426,10 @@ pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const c_char, docu
 pub unsafe extern "C" fn reader_close(document: *mut ReaderDocument) {
     if !document.is_null() {
         // SAFETY: a document from reader_open_*, closed once.
-        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(document) })));
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let d = unsafe { Box::from_raw(document) };
+            memory::closed(&d.doc);
+        }));
     }
 }
 
@@ -355,6 +446,47 @@ pub unsafe extern "C" fn reader_page_size(document: *const ReaderDocument, page:
         let d = unsafe { doc(document) }?;
         let s = d.page_size(page_of(d, page)?)?;
         unsafe { out(size, ReaderSize { width: s.w, height: s.h }) }
+    })
+}
+
+/// Every page's size, in points as displayed, into `sizes` (room for `capacity`, at least the
+/// page count) in one call. Quick by default: a long document (over 500 pages) whose sizes
+/// aren't known yet gives every page the first page's size except `exact_pages` (`exact_count`
+/// of them, may be null: the pages shown first), read one by one, in a millisecond, with
+/// `exact` 0; lay out with them, then call again from a worker with READER_PAGE_SIZES_EXACT,
+/// which reads every page (30-40 ms for 10,000) and gives `exact` 1.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_page_sizes(
+    document: *const ReaderDocument,
+    flags: u32,
+    exact_pages: *const u32,
+    exact_count: usize,
+    sizes: *mut ReaderSize,
+    capacity: usize,
+    exact: *mut u32,
+) -> ReaderStatus {
+    call(|| {
+        let d = unsafe { doc(document) }?;
+        let n = d.page_count();
+        if sizes.is_null() || capacity < n {
+            return Err(bad(&format!("room for {capacity} sizes, the document has {n} pages")));
+        }
+        let (all, known) = if flags & READER_PAGE_SIZES_EXACT != 0 {
+            (d.page_sizes(), true)
+        } else {
+            // SAFETY: `exact_count` page numbers at `exact_pages`, the caller's.
+            let first: Vec<usize> = if exact_pages.is_null() { Vec::new() } else { unsafe { std::slice::from_raw_parts(exact_pages, exact_count) }.iter().map(|&p| p as usize).collect() };
+            d.page_sizes_quick(&first)
+        };
+        // SAFETY: room for `capacity` (≥ n) sizes at `sizes`, the caller's.
+        let out_sizes = unsafe { std::slice::from_raw_parts_mut(sizes, n) };
+        for (o, s) in out_sizes.iter_mut().zip(&all) {
+            *o = ReaderSize { width: s.w, height: s.h };
+        }
+        if let Some(e) = unsafe { exact.as_mut() } {
+            *e = known as u32;
+        }
+        Ok(())
     })
 }
 
@@ -387,28 +519,86 @@ fn token(cancel: *const ReaderCancel) -> CancelToken {
     unsafe { cancel.as_ref() }.map_or_else(CancelToken::new, |c| c.token.clone())
 }
 
-/// Copy `bm` into the caller's buffer at its top-left, premultiplying any pixel not opaque, and
-/// clear what it doesn't cover of `w` × `h`.
-fn blit(bm: &reader_core::Bitmap, w: u32, h: u32, px: &mut [u8], stride: usize) {
+/// The pixel format a render writes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    /// Premultiplied RGBA, transparent past the page.
+    Rgba,
+    /// Opaque, white past the page.
+    Rgbx,
+    Bgrx,
+}
+
+fn format(flags: u32) -> Result<Format, Fail> {
+    match (flags & READER_RENDER_RGBX != 0, flags & READER_RENDER_BGRX != 0) {
+        (false, false) => Ok(Format::Rgba),
+        (true, false) => Ok(Format::Rgbx),
+        (false, true) => Ok(Format::Bgrx),
+        (true, true) => Err(bad("RGBX and BGRX both asked for")),
+    }
+}
+
+/// Copy `bm` into the caller's buffer at its top-left in `format` (premultiplying any pixel not
+/// opaque; swapping red and blue for BGRX), and fill what it doesn't cover of `w` × `h`:
+/// transparent, or white for the opaque formats.
+fn blit(bm: &reader_core::Bitmap, w: u32, h: u32, px: &mut [u8], stride: usize, format: Format) {
     let row = w as usize * 4;
+    let past = if format == Format::Rgba { 0 } else { 255 };
     for y in 0..h as usize {
         let dst = &mut px[y * stride..y * stride + row];
         if y >= bm.height as usize {
-            dst.fill(0);
+            dst.fill(past);
             continue;
         }
         let n = (bm.width.min(w) as usize) * 4;
         dst[..n].copy_from_slice(&bm.data[y * bm.width as usize * 4..][..n]);
-        dst[n..].fill(0);
+        dst[n..].fill(past);
         for p in dst[..n].as_chunks_mut::<4>().0 {
             let a = p[3] as u32;
             if a != 255 {
                 for c in &mut p[..3] {
                     *c = ((*c as u32 * a + 127) / 255) as u8;
                 }
+                if format != Format::Rgba {
+                    p[3] = 255;
+                }
+            }
+            if format == Format::Bgrx {
+                p.swap(0, 2);
             }
         }
     }
+}
+
+/// Finish a tile core drew straight into the caller's buffer (premultiplied RGBA over white,
+/// `drawn_w` × `drawn_h` of it, the rows' padding white): what lies past the page's edge in
+/// `format`, and red and blue swapped for BGRX.
+fn finish_direct(px: &mut [u8], w: u32, h: u32, stride: usize, drawn_w: u32, drawn_h: u32, format: Format) {
+    let past = if format == Format::Rgba { 0 } else { 255 };
+    for y in 0..h as usize {
+        let row = &mut px[y * stride..y * stride + w as usize * 4];
+        if y >= drawn_h as usize {
+            row.fill(past);
+            continue;
+        }
+        let (drawn, beyond) = row.split_at_mut(drawn_w as usize * 4);
+        if format == Format::Rgba {
+            beyond.fill(0);
+        }
+        if format == Format::Bgrx {
+            // One pass over 32-bit pixels: the compiler vectorises it.
+            for p in drawn.as_chunks_mut::<4>().0 {
+                let v = u32::from_le_bytes(*p);
+                *p = ((v & 0xFF00_FF00) | ((v & 0xFF) << 16) | ((v >> 16) & 0xFF)).to_le_bytes();
+            }
+        }
+    }
+}
+
+/// Whether the `w` × `h` pixels at `px` (rows `stride` bytes apart) are all the first one's.
+fn solid(px: &[u8], w: u32, h: u32, stride: usize) -> bool {
+    let first: [u8; 4] = [px[0], px[1], px[2], px[3]];
+    (0..h as usize).all(|y| px[y * stride..][..w as usize * 4].as_chunks::<4>().0.iter().all(|p| *p == first))
 }
 
 /// The caller's buffer as a slice, checked to hold `h` rows of `w` pixels at `stride` bytes.
@@ -426,11 +616,13 @@ unsafe fn buffer<'a>(pixels: *mut u8, stride: usize, capacity: usize, w: u32, h:
 }
 
 /// Render the `width` × `height` tile at `x, y` of page `page`'s pixel grid at `scale` (pixels
-/// per point) into `pixels`: RGBA, 8 bits a channel, premultiplied alpha, rows `stride` bytes
-/// apart, `capacity` bytes in all. The page is drawn on opaque white; what of the tile lies past
-/// the page's edge is cleared to transparent. `cancel` may be null; `flags` are READER_RENDER_*;
-/// `rendered` (may be null) gets READER_RENDERED_* flags. Tiles of one document render in
-/// parallel from several threads.
+/// per point) into `pixels`: RGBA, 8 bits a channel, premultiplied alpha (or READER_RENDER_RGBX
+/// or BGRX, opaque), rows `stride` bytes apart (any; a multiple of 64 suits the platforms'
+/// graphics best), `capacity` bytes in all. The page is drawn on opaque white; what of the tile
+/// lies past the page's edge is cleared to transparent (white, opaque formats). The padding at
+/// the end of each row may be written. `cancel` may be null; `flags` are READER_RENDER_*;
+/// `rendered` (may be null) gets READER_RENDERED_* flags (SOLID: show the first pixel's colour).
+/// Tiles of one document render in parallel from several threads.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_render(
     document: *const ReaderDocument,
@@ -453,12 +645,27 @@ pub unsafe extern "C" fn reader_render(
         if !(scale > 0.0 && scale.is_finite()) || !RenderRequest::fits(width, height) {
             return Err(bad("the scale or the tile's size is out of range"));
         }
+        let fmt = format(flags)?;
         let px = unsafe { buffer(pixels, stride, capacity, width, height) }?;
         let req = RenderRequest { region: Some(PixelRect::new(x, y, width, height)), annotations: flags & READER_RENDER_NO_ANNOTATIONS == 0, ..RenderRequest::page(p, scale) };
-        let bm = d.render(&req, &token(cancel))?;
-        blit(&bm, width, height, px, stride);
+        // Straight into the caller's pixels when its rows are whole pixels and its last row has
+        // its padding too: no bitmap of the core's, no copy, no premultiplying (vello's own
+        // pixels are). Otherwise a render and a copy.
+        let direct = stride.is_multiple_of(4) && stride / 4 <= u16::MAX as usize && capacity >= stride * height as usize;
+        let bm = if direct {
+            // SAFETY: `capacity` writable bytes at `pixels` (`buffer` checked the rest).
+            let all = unsafe { std::slice::from_raw_parts_mut(pixels, stride * height as usize) };
+            let bm = d.render_into(&req, all, (stride / 4) as u32, &token(cancel))?;
+            finish_direct(all, width, height, stride, bm.width, bm.height, fmt);
+            bm
+        } else {
+            let bm = d.render(&req, &token(cancel))?;
+            blit(&bm, width, height, px, stride, fmt);
+            bm
+        };
+        let px = unsafe { buffer(pixels, stride, capacity, width, height) }?;
         if let Some(r) = unsafe { rendered.as_mut() } {
-            *r = if bm.truncated { READER_RENDERED_TRUNCATED } else { 0 };
+            *r = if bm.truncated { READER_RENDERED_TRUNCATED } else { 0 } | if solid(px, width, height, stride) { READER_RENDERED_SOLID } else { 0 };
         }
         Ok(())
     })
@@ -490,7 +697,7 @@ pub unsafe extern "C" fn reader_thumbnail(
         let (w, h) = (((s.w * scale).floor() as u32).clamp(1, max_width), ((s.h * scale).floor() as u32).clamp(1, max_height));
         let px = unsafe { buffer(pixels, stride, capacity, w, h) }?;
         let bm = d.render(&RenderRequest::page(p, scale).region(PixelRect::new(0, 0, w, h)), &token(cancel))?;
-        blit(&bm, w, h, px, stride);
+        blit(&bm, w, h, px, stride, Format::Rgba);
         unsafe { out(width, w) }?;
         unsafe { out(height, h) }
     })
@@ -711,5 +918,230 @@ pub unsafe extern "C" fn reader_links_free(links: *mut ReaderLinks) {
     if !links.is_null() {
         // SAFETY: from reader_links_open, freed once.
         drop(unsafe { Box::from_raw(links) });
+    }
+}
+
+/// Bound what the core keeps between calls to about `bytes`, for every document together:
+/// recorded pages (display lists, replayed for each tile) up to half of it, each document's
+/// search text up to a quarter (documents opened before included), and each rendering thread's
+/// glyph bitmaps a sixteenth. Size it from what the system leaves the app
+/// (`os_proc_available_memory()` on iOS, the memory class on Android): the desktop keeps 256 MB of
+/// recorded pages, a reading view on a phone needs far less. Cheap, any thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn reader_set_memory_budget(bytes: usize) {
+    get((), || memory::set_budget(bytes))
+}
+
+/// Let go of cached memory (READER_TRIM_*): call it from Android's `onTrimMemory` and on iOS's
+/// memory warning. What goes is made again as pages are drawn, at some cost to the next frames.
+/// Any thread; it doesn't wait for renders running meanwhile (they let go of theirs as they end).
+#[unsafe(no_mangle)]
+pub extern "C" fn reader_trim(level: u32) {
+    get((), || memory::trim(level))
+}
+
+/// An empty selection of `document`'s text (free it with reader_selection_free; it may outlive
+/// the document's handle).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_new(document: *const ReaderDocument, selection: *mut *mut ReaderSelection) -> ReaderStatus {
+    call(|| {
+        let d = unsafe { doc(document) }?;
+        unsafe { out(selection, Box::into_raw(Box::new(ReaderSelection { doc: d.clone(), sel: Mutex::new(None) }))) }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_free(selection: *mut ReaderSelection) {
+    if !selection.is_null() {
+        // SAFETY: from reader_selection_new, freed once.
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(selection) })));
+    }
+}
+
+/// Page `page`'s text and the caret nearest `x, y` on it.
+fn caret(d: &Document, page: u32, x: f32, y: f32) -> Result<(Arc<reader_core::TextPage>, usize), Fail> {
+    if !(x.is_finite() && y.is_finite()) {
+        return Err(bad("the point isn't a number"));
+    }
+    let tp = d.text_page(page_of(d, page)?)?;
+    let c = tp.caret_at(Point::new(x, y));
+    Ok((tp, c))
+}
+
+fn hit_rect(r: &reader_core::Rect) -> ReaderRect {
+    ReaderRect { x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }
+}
+
+/// Run `f` on a selection's document and state.
+unsafe fn with_selection(selection: *const ReaderSelection, f: impl FnOnce(&Document, &mut Option<Selection>) -> Result<(), Fail>) -> Result<(), Fail> {
+    // SAFETY: a selection from reader_selection_new, not yet freed.
+    let s = unsafe { selection.as_ref() }.ok_or_else(|| bad("no selection"))?;
+    let mut sel = s.sel.lock().unwrap_or_else(|e| e.into_inner());
+    f(&s.doc, &mut sel)
+}
+
+/// Start the selection at the point `x, y` (page space) of page `page`: with READER_SELECT_CHAR
+/// an empty selection at the caret nearest it, which reader_selection_extend grows (a press and
+/// drag); with WORD or LINE the word or line under it (a long press, a double or triple tap), or
+/// nothing when no text is there.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_start(selection: *mut ReaderSelection, page: u32, x: f32, y: f32, granularity: u32) -> ReaderStatus {
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let g = match granularity {
+                READER_SELECT_CHAR => Granularity::Char,
+                READER_SELECT_WORD => Granularity::Word,
+                READER_SELECT_LINE => Granularity::Line,
+                _ => return Err(bad("no such granularity")),
+            };
+            let (tp, c) = caret(d, page, x, y)?;
+            // As the desktop's press: a caret, or the character under the point for its word or line.
+            let at = if g == Granularity::Char { Some(c) } else { tp.char_near(Point::new(x, y)) };
+            *s = at.map(|i| Selection::start(&tp, i, g));
+            Ok(())
+        })
+    })
+}
+
+/// Move the selection's moving end (where the gesture is now) to the caret nearest `x, y` of page
+/// `page`, any page, snapped to words or lines as it started. No selection: nothing.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_extend(selection: *mut ReaderSelection, page: u32, x: f32, y: f32) -> ReaderStatus {
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            if let Some(sel) = s {
+                let (tp, c) = caret(d, page, x, y)?;
+                sel.extend(&tp, c);
+            }
+            Ok(())
+        })
+    })
+}
+
+/// Move one end of the selection (READER_SELECTION_START or END: a handle dragged) to the caret
+/// nearest `x, y` of page `page`, the other end staying; dragged past it, the ends swap.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_move(selection: *mut ReaderSelection, end: u32, page: u32, x: f32, y: f32) -> ReaderStatus {
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let Some(sel) = s else { return Ok(()) };
+            let (a, b) = sel.range();
+            let fixed = match end {
+                READER_SELECTION_START => b,
+                READER_SELECTION_END => a,
+                _ => return Err(bad("no such end")),
+            };
+            // Anchored at the end that stays, by characters: a handle moves caret by caret.
+            let (tp, c) = caret(d, page, x, y)?;
+            let mut moved = Selection { anchor_start: fixed, anchor_end: fixed, focus: fixed, granularity: Granularity::Char };
+            moved.extend(&tp, c);
+            *sel = moved;
+            Ok(())
+        })
+    })
+}
+
+/// Select the whole document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_all(selection: *mut ReaderSelection) -> ReaderStatus {
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            // As the desktop's: to the last page's end, however long it turns out to be.
+            let end = TextPos::new(d.page_count().saturating_sub(1), usize::MAX);
+            *s = Some(Selection { anchor_start: TextPos::new(0, 0), anchor_end: end, focus: end, granularity: Granularity::Char });
+            Ok(())
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_clear(selection: *mut ReaderSelection) {
+    let _ = call(|| {
+        unsafe {
+            with_selection(selection, |_, s| {
+                *s = None;
+                Ok(())
+            })
+        }
+    });
+}
+
+/// Where the selection runs, in `range`: 1 when it covers any text, else 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_range(selection: *const ReaderSelection, range: *mut ReaderSelectionRange) -> u32 {
+    let mut found = ReaderSelectionRange::default();
+    let mut some = 0;
+    let _ = call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let Some(sel) = s.filter(|s| !s.is_empty()) else { return Ok(()) };
+            let (a, b) = sel.range();
+            // A selection to a page's end (select all) says where that is.
+            let end = if b.index == usize::MAX { d.text_page(b.page).map_or(u32::MAX, |t| t.chars.len() as u32) } else { b.index as u32 };
+            found = ReaderSelectionRange { start_page: a.page as u32, start_index: a.index as u32, end_page: b.page as u32, end_index: end };
+            some = 1;
+            Ok(())
+        })
+    });
+    if let Some(r) = unsafe { range.as_mut() } {
+        *r = found;
+    }
+    some
+}
+
+/// The selection's highlight on pages `first_page` to `first_page + page_count` (those in view),
+/// read as search results: one hit per page with any of it, characters `start..end` there, and a
+/// rectangle per line (free it with reader_search_free).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_rects(selection: *const ReaderSelection, first_page: u32, page_count: u32, rects: *mut *mut ReaderSearch) -> ReaderStatus {
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let (mut hits, mut out_rects) = (Vec::new(), Vec::new());
+            if let Some(sel) = s {
+                let (a, b) = sel.range();
+                let n = d.page_count();
+                let from = (first_page as usize).max(a.page);
+                let to = (first_page as usize).saturating_add(page_count as usize).min(b.page + 1).min(n);
+                for p in from..to {
+                    // As the desktop draws it: the page's part of the range, a rectangle per line.
+                    let tp = d.text_page(p)?;
+                    if let Some(r) = sel.page_range(p, tp.chars.len()) {
+                        let rs = tp.range_rects(r.clone());
+                        hits.push(ReaderHit { page: p as u32, start: r.start as u32, end: r.end as u32, first_rect: out_rects.len() as u32, rect_count: rs.len() as u32 });
+                        out_rects.extend(rs.iter().map(hit_rect));
+                    }
+                }
+            }
+            out(rects, Box::into_raw(Box::new(ReaderSearch { hits, rects: out_rects })))
+        })
+    })
+}
+
+/// The selected text as copying gives it (lines joined by newlines, a word split by a hyphen at a
+/// line's end joined up, pages joined by a newline), in `text` (free it with reader_string_free).
+/// A whole book's selection reads every page: off the main thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_selection_text(selection: *const ReaderSelection, text: *mut *mut ReaderString) -> ReaderStatus {
+    call(|| unsafe {
+        with_selection(selection, |d, s| {
+            let t = match s {
+                Some(sel) => d.selection_text(sel)?,
+                None => String::new(),
+            };
+            out(text, Box::into_raw(Box::new(ReaderString { utf8: t.into_bytes() })))
+        })
+    })
+}
+
+/// A string's UTF-8 bytes (not NUL-terminated), valid until it's freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_string_utf8(string: *const ReaderString, len: *mut usize) -> *const u8 {
+    get(std::ptr::null(), || unsafe { string.as_ref() }.map_or(std::ptr::null(), |s| unsafe { slice_out(&s.utf8, len) }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_string_free(string: *mut ReaderString) {
+    if !string.is_null() {
+        // SAFETY: from a call that made it, freed once.
+        drop(unsafe { Box::from_raw(string) });
     }
 }

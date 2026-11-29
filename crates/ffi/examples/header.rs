@@ -1,6 +1,6 @@
 //! Write `include/reader.h` from the crate's source with cbindgen (`tests/it/header.rs` checks it).
 //!
-//! `cargo run -p derringer-ffi --example header`
+//! `cargo run -p reader-ffi --example header`
 
 fn main() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

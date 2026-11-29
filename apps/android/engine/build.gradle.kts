@@ -16,16 +16,22 @@ android {
     }
 }
 
-val rustLibs = tasks.register<RustLibs>("rustLibs") {
+// Release builds take the mobile profile (fat LTO); debug builds the script's --dev (thin LTO), which
+// relinks a changed core far faster.
+fun rustLibs(dev: Boolean) = tasks.register<RustLibs>(if (dev) "rustLibsDev" else "rustLibs") {
     workspace.set(rootProject.layout.projectDirectory.dir("../.."))
     sdk.set(androidComponents.sdkComponents.sdkDirectory)
     ndk.set(androidComponents.sdkComponents.ndkDirectory)
-    outDir.set(rootProject.layout.projectDirectory.dir("../../target/android/jniLibs"))
+    this.dev.set(dev)
+    outDir.set(rootProject.layout.projectDirectory.dir(if (dev) "../../target/android/jniLibs-dev" else "../../target/android/jniLibs"))
 }
+val rustLibsRelease = rustLibs(dev = false)
+val rustLibsDev = rustLibs(dev = true)
 
 androidComponents {
     onVariants { variant ->
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(rustLibs, RustLibs::outDir)
+        val libs = if (variant.buildType == "debug") rustLibsDev else rustLibsRelease
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(libs, RustLibs::outDir)
     }
 }
 

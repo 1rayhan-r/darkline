@@ -76,7 +76,7 @@ final class Library {
                         withTransaction(t) { self.current = session }
                     case let .failure(error):
                         if scoped { url.stopAccessingSecurityScopedResource() }
-                        self.failure = "Couldn’t open “\(name)”. \(error.localizedDescription)"
+                        self.failure = Strings.couldntOpen(name, error.localizedDescription)
                     }
                 }
             }

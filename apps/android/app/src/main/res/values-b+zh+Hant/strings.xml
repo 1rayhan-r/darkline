@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
+<resources>
+    <string name="open_file">開啟檔案</string>
+    <string name="empty_title">尚無文件</string>
+    <string name="empty_body">開啟 PDF 即可開始閱讀。開啟過的檔案會顯示在這裡。</string>
+    <string name="home_hint">打開過的 PDF 會顯示在這裡。</string>
+    <string name="open_a_pdf">打開 PDF</string>
+    <string name="recent_meta">第 %1$d 頁，共 %2$d 頁</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$d 頁</item>
+    </plurals>
+    <string name="just_now">剛剛</string>
+    <string name="remove_recent">從最近使用中移除</string>
+    <string name="more">更多</string>
+    <string name="back">返回</string>
+    <string name="search">搜尋</string>
+    <string name="search_hint">在文件中搜尋</string>
+    <string name="find_in_document">在文件中尋找</string>
+    <string name="close_search">關閉搜尋</string>
+    <string name="previous_match">上一個符合項目</string>
+    <string name="next_match">下一個符合項目</string>
+    <string name="match_count">第 %1$d 個，共 %2$d 個</string>
+    <string name="no_matches">沒有符合項目</string>
+    <string name="searching">正在搜尋…</string>
+    <string name="finding">正在尋找…</string>
+    <string name="contents">目錄</string>
+    <string name="pages">頁面</string>
+    <string name="outline">大綱</string>
+    <string name="page_of">%1$d／%2$d</string>
+    <string name="page_of_count">第 %1$d 頁，共 %2$d 頁</string>
+    <string name="page">第 %1$d 頁</string>
+    <string name="go_to_page">前往頁面</string>
+    <string name="go">前往</string>
+    <string name="cancel">取消</string>
+    <string name="done">完成</string>
+    <string name="ok">好</string>
+    <string name="page_number">頁碼（1 至 %1$d）</string>
+    <string name="share">分享</string>
+    <string name="copy">拷貝</string>
+    <string name="opening">正在打開「%1$s」…</string>
+    <string name="cant_open">無法開啟「%1$s」</string>
+    <string name="cant_open_body">%1$s。請從原儲存位置重新開啟，或開啟其他檔案。</string>
+    <string name="open_another">開啟其他檔案</string>
+    <string name="gone">檔案可能已被移動或刪除，或來源 App 已不再允許讀取</string>
+    <string name="document">文件</string>
+    <string name="cant_open_document">無法打開文件</string>
+    <string name="couldnt_open">無法打開「%1$s」。%2$s</string>
+    <string name="error_encrypted">此檔案受密碼保護，此版本尚無法打開。</string>
+    <string name="error_io">無法讀取檔案。</string>
+    <string name="error_invalid">這不是此 App 可讀取的 PDF。</string>
+    <string name="error_other">讀取時發生錯誤（%1$s）。</string>
+</resources>

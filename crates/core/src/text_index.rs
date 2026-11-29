@@ -582,13 +582,32 @@ impl TextIndex {
 
 /// Hand memory freed by a pass over many pages back to the system. glibc keeps it in per-thread
 /// arenas otherwise: after interpreting the 17,150-page Arm manual on 16 threads the process
-/// held ~150 MB more than it used; trimming takes ~5 ms. Other allocators return it themselves.
-fn release_memory() {
+/// held ~150 MB more than it used; trimming takes ~5 ms. Android's allocator (Scudo) and Apple's
+/// return it on their own in time; a trim for memory pressure (`trim_caches`) asks them now.
+pub(crate) fn release_memory() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     #[allow(unsafe_code)]
     // SAFETY: glibc call without pointers.
     unsafe {
         libc::malloc_trim(0);
+    }
+    #[cfg(target_os = "android")]
+    #[allow(unsafe_code)]
+    // SAFETY: bionic's mallopt takes no pointers; M_PURGE (-101, API 28+) returns freed pages.
+    unsafe {
+        unsafe extern "C" {
+            fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
+        }
+        mallopt(-101, 0);
+    }
+    #[cfg(target_vendor = "apple")]
+    #[allow(unsafe_code)]
+    // SAFETY: a null zone asks every zone to give back what it can; no other pointers.
+    unsafe {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+        }
+        malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
     }
 }
 

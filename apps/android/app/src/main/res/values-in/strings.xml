@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
+<resources>
+    <string name="open_file">Buka file</string>
+    <string name="empty_title">Belum ada dokumen</string>
+    <string name="empty_body">Buka PDF untuk mulai membaca. File yang dibuka akan muncul di sini.</string>
+    <string name="home_hint">PDF yang dibuka akan muncul di sini.</string>
+    <string name="open_a_pdf">Buka PDF</string>
+    <string name="recent_meta">Halaman %1$d dari %2$d</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$d halaman</item>
+    </plurals>
+    <string name="just_now">Baru saja</string>
+    <string name="remove_recent">Hapus dari daftar terbaru</string>
+    <string name="more">Lainnya</string>
+    <string name="back">Kembali</string>
+    <string name="search">Cari</string>
+    <string name="search_hint">Cari di dokumen</string>
+    <string name="find_in_document">Cari di dokumen</string>
+    <string name="close_search">Tutup pencarian</string>
+    <string name="previous_match">Hasil sebelumnya</string>
+    <string name="next_match">Hasil berikutnya</string>
+    <string name="match_count">%1$d dari %2$d</string>
+    <string name="no_matches">Tidak ada hasil</string>
+    <string name="searching">Mencari…</string>
+    <string name="finding">Mencari…</string>
+    <string name="contents">Daftar isi</string>
+    <string name="pages">Halaman</string>
+    <string name="outline">Kerangka</string>
+    <string name="page_of">%1$d / %2$d</string>
+    <string name="page_of_count">Halaman %1$d dari %2$d</string>
+    <string name="page">Halaman %1$d</string>
+    <string name="go_to_page">Pergi ke halaman</string>
+    <string name="go">Pergi</string>
+    <string name="cancel">Batal</string>
+    <string name="done">Selesai</string>
+    <string name="ok">OK</string>
+    <string name="page_number">Nomor halaman, 1 sampai %1$d</string>
+    <string name="share">Bagikan</string>
+    <string name="copy">Salin</string>
+    <string name="opening">Membuka “%1$s”…</string>
+    <string name="cant_open">Tidak dapat membuka “%1$s”</string>
+    <string name="cant_open_body">%1$s. Buka lagi dari lokasi penyimpanannya, atau buka file lain.</string>
+    <string name="open_another">Buka file lain</string>
+    <string name="gone">File mungkin telah dipindahkan atau dihapus, atau aplikasi asalnya tidak lagi mengizinkannya dibaca</string>
+    <string name="document">Dokumen</string>
+    <string name="cant_open_document">Tidak dapat membuka dokumen</string>
+    <string name="couldnt_open">Tidak dapat membuka “%1$s”. %2$s</string>
+    <string name="error_encrypted">Dokumen ini dilindungi kata sandi, yang belum dapat dibuka oleh versi ini.</string>
+    <string name="error_io">File tidak dapat dibaca.</string>
+    <string name="error_invalid">File ini bukan PDF yang dapat dibaca aplikasi ini.</string>
+    <string name="error_other">Terjadi kesalahan saat membacanya (%1$s).</string>
+</resources>

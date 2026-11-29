@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
+<resources>
+    <string name="open_file">打开文件</string>
+    <string name="empty_title">尚无文稿</string>
+    <string name="empty_body">打开 PDF 即可开始阅读。你打开的文件会显示在这里。</string>
+    <string name="home_hint">您打开的 PDF 会显示在这里。</string>
+    <string name="open_a_pdf">打开 PDF</string>
+    <string name="recent_meta">第 %1$d 页，共 %2$d 页</string>
+    <plurals name="page_count">
+        <item quantity="other">%1$d 页</item>
+    </plurals>
+    <string name="just_now">刚刚</string>
+    <string name="remove_recent">从最近使用中移除</string>
+    <string name="more">更多</string>
+    <string name="back">返回</string>
+    <string name="search">搜索</string>
+    <string name="search_hint">在文档中搜索</string>
+    <string name="find_in_document">在文稿中查找</string>
+    <string name="close_search">关闭搜索</string>
+    <string name="previous_match">上一个匹配项</string>
+    <string name="next_match">下一个匹配项</string>
+    <string name="match_count">%1$d/%2$d</string>
+    <string name="no_matches">无匹配项</string>
+    <string name="searching">正在搜索…</string>
+    <string name="finding">正在查找…</string>
+    <string name="contents">目录</string>
+    <string name="pages">页面</string>
+    <string name="outline">大纲</string>
+    <string name="page_of">%1$d / %2$d</string>
+    <string name="page_of_count">第 %1$d 页，共 %2$d 页</string>
+    <string name="page">第 %1$d 页</string>
+    <string name="go_to_page">转到页面</string>
+    <string name="go">转到</string>
+    <string name="cancel">取消</string>
+    <string name="done">完成</string>
+    <string name="ok">好</string>
+    <string name="page_number">页码（1 至 %1$d）</string>
+    <string name="share">分享</string>
+    <string name="copy">拷贝</string>
+    <string name="opening">正在打开“%1$s”…</string>
+    <string name="cant_open">无法打开“%1$s”</string>
+    <string name="cant_open_body">%1$s。请从其存储位置重新打开，或打开其他文件。</string>
+    <string name="open_another">打开其他文件</string>
+    <string name="gone">文件可能已被移动或删除，或其来源应用已不再允许读取</string>
+    <string name="document">文档</string>
+    <string name="cant_open_document">无法打开文稿</string>
+    <string name="couldnt_open">无法打开“%1$s”。%2$s</string>
+    <string name="error_encrypted">此文稿受密码保护，当前版本尚无法打开。</string>
+    <string name="error_io">无法读取该文件。</string>
+    <string name="error_invalid">这不是此应用可读取的 PDF。</string>
+    <string name="error_other">读取时出错（%1$s）。</string>
+</resources>

@@ -722,3 +722,55 @@ key-left = Стрелка влево
 key-right = Стрелка вправо
 key-up = Стрелка вверх
 key-down = Стрелка вниз
+mobile-open-file = Открыть файл
+mobile-empty-title = Документов пока нет
+mobile-empty-body = Откройте PDF, чтобы начать чтение. Открытые файлы появятся здесь.
+mobile-home-hint = Открытые PDF появятся здесь.
+mobile-open-a-pdf = Открыть PDF
+mobile-recent-meta = Страница { $page } из { $count }
+mobile-page-count = { $count ->
+    [one] { $count } страница
+    [few] { $count } страницы
+    [many] { $count } страниц
+   *[other] { $count } страницы
+}
+mobile-just-now = Только что
+mobile-remove-recent = Удалить из недавних
+mobile-more = Ещё
+mobile-back = Назад
+mobile-search = Поиск
+mobile-search-hint = Поиск в документе
+mobile-find-in-document = Найти в документе
+mobile-close-search = Закрыть поиск
+mobile-previous-match = Предыдущее совпадение
+mobile-next-match = Следующее совпадение
+mobile-match-count = { $current } из { $count }
+mobile-no-matches = Нет совпадений
+mobile-searching = Поиск…
+mobile-finding = Поиск…
+mobile-contents = Содержание
+mobile-pages = Страницы
+mobile-outline = Структура
+mobile-page-of = { $page } / { $count }
+mobile-page-of-count = Страница { $page } из { $count }
+mobile-page = Страница { $page }
+mobile-go-to-page = Перейти к странице
+mobile-go = Перейти
+mobile-cancel = Отмена
+mobile-done = Готово
+mobile-ok = OK
+mobile-page-number = Номер страницы, от 1 до { $count }
+mobile-share = Поделиться
+mobile-copy = Копировать
+mobile-opening = Открытие «{ $name }»…
+mobile-cant-open = Не удалось открыть «{ $name }»
+mobile-cant-open-body = { $reason }. Откройте файл снова оттуда, где он хранится, или откройте другой файл.
+mobile-open-another = Открыть другой файл
+mobile-gone = Возможно, файл перемещён или удалён либо приложение, из которого он открыт, больше не даёт к нему доступа
+mobile-document = Документ
+mobile-cant-open-document = Не удалось открыть документ
+mobile-couldnt-open = Не удалось открыть «{ $name }». { $reason }
+mobile-error-encrypted = Файл защищён паролем, а эта версия пока не умеет открывать такие файлы.
+mobile-error-io = Не удалось прочитать файл.
+mobile-error-invalid = Это не PDF или приложение не может его прочитать.
+mobile-error-other = При чтении файла произошла ошибка ({ $error }).

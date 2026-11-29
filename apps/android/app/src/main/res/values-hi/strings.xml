@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
+<resources>
+    <string name="open_file">फ़ाइल खोलें</string>
+    <string name="empty_title">अभी तक कोई दस्तावेज़ नहीं</string>
+    <string name="empty_body">पढ़ना शुरू करने के लिए PDF खोलें। आपकी खोली गई फ़ाइलें यहाँ दिखेंगी।</string>
+    <string name="home_hint">आपके खोले गए PDF यहाँ दिखेंगे।</string>
+    <string name="open_a_pdf">PDF खोलें</string>
+    <string name="recent_meta">%2$d में से पृष्ठ %1$d</string>
+    <plurals name="page_count">
+        <item quantity="one">%1$d पृष्ठ</item>
+        <item quantity="other">%1$d पृष्ठ</item>
+    </plurals>
+    <string name="just_now">अभी-अभी</string>
+    <string name="remove_recent">हाल ही के से हटाएँ</string>
+    <string name="more">और</string>
+    <string name="back">वापस जाएँ</string>
+    <string name="search">खोजें</string>
+    <string name="search_hint">दस्तावेज़ में खोजें</string>
+    <string name="find_in_document">दस्तावेज़ में ढूंढें</string>
+    <string name="close_search">खोज बंद करें</string>
+    <string name="previous_match">पिछला मिलान</string>
+    <string name="next_match">अगला मिलान</string>
+    <string name="match_count">%2$d में से %1$d</string>
+    <string name="no_matches">कोई मिलान नहीं</string>
+    <string name="searching">खोजा जा रहा है…</string>
+    <string name="finding">ढूंढा जा रहा है…</string>
+    <string name="contents">सामग्री</string>
+    <string name="pages">पृष्ठ</string>
+    <string name="outline">रूपरेखा</string>
+    <string name="page_of">%1$d / %2$d</string>
+    <string name="page_of_count">%2$d में से पृष्ठ %1$d</string>
+    <string name="page">पृष्ठ %1$d</string>
+    <string name="go_to_page">पृष्ठ पर जाएँ</string>
+    <string name="go">जाएँ</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="done">हो गया</string>
+    <string name="ok">ठीक है</string>
+    <string name="page_number">पृष्ठ संख्या, 1 से %1$d</string>
+    <string name="share">शेयर करें</string>
+    <string name="copy">कॉपी करें</string>
+    <string name="opening">“%1$s” खोला जा रहा है…</string>
+    <string name="cant_open">“%1$s” खोला नहीं जा सकता</string>
+    <string name="cant_open_body">%1$s। इसे वहीं से फिर खोलें जहाँ यह संग्रहीत है, या कोई दूसरी फ़ाइल खोलें।</string>
+    <string name="open_another">दूसरी फ़ाइल खोलें</string>
+    <string name="gone">हो सकता है इसे कहीं और ले जाया गया हो या हटा दिया गया हो, या जिस ऐप से यह आई थी वह अब हमें इसे पढ़ने नहीं देता</string>
+    <string name="document">दस्तावेज़</string>
+    <string name="cant_open_document">दस्तावेज़ खोला नहीं जा सका</string>
+    <string name="couldnt_open">“%1$s” खोला नहीं जा सका। %2$s</string>
+    <string name="error_encrypted">यह पासवर्ड से सुरक्षित है, जिसे यह संस्करण अभी नहीं खोल सकता।</string>
+    <string name="error_io">फ़ाइल पढ़ी नहीं जा सकी।</string>
+    <string name="error_invalid">यह ऐसा PDF नहीं है जिसे यह ऐप पढ़ सके।</string>
+    <string name="error_other">इसे पढ़ते समय कुछ गलत हो गया (%1$s)।</string>
+</resources>
