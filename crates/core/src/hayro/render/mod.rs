@@ -121,6 +121,11 @@ pub(crate) fn trim_replayed_glyphs() {
     glyph_cache::trim_replayed();
 }
 
+/// Drop every thread's glyphs placed for lists replayed at other scales (memory pressure).
+pub(crate) fn trim_all_replayed_glyphs() {
+    glyph_cache::trim_all_replayed();
+}
+
 /// The unwind payload that ends an interpretation early.
 pub(crate) struct StopRender;
 

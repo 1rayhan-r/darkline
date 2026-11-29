@@ -4,7 +4,7 @@ use ab_glyph_rasterizer::{Rasterizer, point};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Weak};
 use vello_cpu::color::palette::css::BLACK;
 use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::peniko::{self, ImageAlphaType, ImageQuality, ImageSampler};
@@ -150,14 +150,26 @@ struct Replayed {
 }
 
 thread_local! {
-    static REPLAYED: RefCell<Replayed> = RefCell::default();
+    static REPLAYED: Arc<Mutex<Replayed>> = {
+        let r = Arc::default();
+        let mut all = replayed().lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|t| t.strong_count() > 0);
+        all.push(Arc::downgrade(&r));
+        r
+    };
+}
+
+/// Every thread's replayed glyphs, for `trim_all_replayed`.
+fn replayed() -> &'static Mutex<Vec<Weak<Mutex<Replayed>>>> {
+    static ALL: Mutex<Vec<Weak<Mutex<Replayed>>>> = Mutex::new(Vec::new());
+    &ALL
 }
 
 /// A list's glyph drawn at another scale than it was recorded at: from its unhinted `outline`
 /// under `transform`, after `base` (a tile's offset).
 pub(crate) fn draw_rescaled(ctx: &mut dyn Canvas, glyph: u128, outline: &BezPath, transform: Affine, color: AlphaColor<Srgb>, base: Affine) {
     REPLAYED.with(|r| {
-        let mut r = r.borrow_mut();
+        let mut r = r.lock().unwrap_or_else(|e| e.into_inner());
         if r.bytes > REPLAYED_BYTES {
             *r = Replayed::default();
         }
@@ -177,10 +189,20 @@ pub(crate) fn draw_rescaled(ctx: &mut dyn Canvas, glyph: u128, outline: &BezPath
 /// Drop the glyphs placed for lists replayed at other scales (an idle thread's).
 pub(crate) fn trim_replayed() {
     let _ = REPLAYED.try_with(|r| {
-        if let Ok(mut r) = r.try_borrow_mut() {
+        if let Ok(mut r) = r.try_lock() {
             *r = Replayed::default();
         }
     });
+}
+
+/// Drop every thread's replayed glyphs (memory pressure); a thread drawing them now keeps its own.
+pub(crate) fn trim_all_replayed() {
+    let all: Vec<_> = replayed().lock().unwrap_or_else(|e| e.into_inner()).iter().filter_map(Weak::upgrade).collect();
+    for r in all {
+        if let Ok(mut r) = r.try_lock() {
+            *r = Replayed::default();
+        }
+    }
 }
 
 fn rasterize(outline: &BezPath, transform: Affine) -> Option<Option<CachedGlyph>> {

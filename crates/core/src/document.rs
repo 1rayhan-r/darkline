@@ -650,6 +650,16 @@ impl Document {
         self.inner.index.set_budget(bytes);
     }
 
+    /// Let go of the pages' text kept for selection and search (memory pressure, with
+    /// `trim_caches`): extracted again when asked for; searches extract the pages no longer
+    /// indexed, and the index isn't built up again.
+    pub fn trim_text(&self) {
+        self.inner.text.lock().unwrap().pages.clear();
+        let budget = self.inner.index.stats().budget;
+        self.inner.index.set_budget(0);
+        self.inner.index.set_budget(budget);
+    }
+
     /// Search `pages` in order, calling `on_hit` (on this thread, in page order) for each page
     /// with hits, rectangles included; stops early when `cancel` is set or `on_hit` returns
     /// false. Runs on `find` (parallel, indexed); `find` with `resolve_matches` for the pages

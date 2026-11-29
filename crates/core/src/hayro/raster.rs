@@ -10,9 +10,8 @@ use crate::render::{Bitmap, CancelToken, RenderRequest};
 use hayro_interpret::hayro_syntax::Pdf;
 use hayro_interpret::util::TransformExt;
 use kurbo::{Affine, Rect};
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use vello_cpu::color::AlphaColor;
 use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
@@ -55,7 +54,7 @@ pub(super) fn guarded(b: &HayroBackend, f: impl FnOnce()) -> bool {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(()) => true,
         Err(payload) => {
-            CACHES.with(|c| c.borrow_mut().retain(|s| s.id != b.id));
+            CACHES.with(|c| c.slots().retain(|s| s.id != b.id));
             if !payload.is::<StopRender>() {
                 std::panic::resume_unwind(payload);
             }
@@ -90,8 +89,49 @@ fn page<'a>(pdf: &'a Pdf, cache: &RenderCache<'a>, i: usize) -> Option<std::rc::
 /// Largest display list kept for one page at one scale.
 const LIST_MAX_BYTES: usize = 192 << 20;
 
+/// A thread's render caches, behind a lock so `trim_caches` can drop an idle thread's from another.
+struct ThreadCaches {
+    slots: Mutex<Vec<Slot>>,
+    /// The `TRIMS` these were last trimmed at: a thread rendering through a trim drops its own as
+    /// its next render starts.
+    trimmed: AtomicU64,
+}
+
+// SAFETY: a render cache holds `Rc`s (fonts, glyph and outline caches, pages), which is why it's
+// not `Send`: their counts aren't atomic. Every clone of them is made and dropped inside one
+// `with_cache` call (whose callbacks return nothing of the cache: their result can't name its
+// lifetime, and they all return `()`), and every use, drop included, is under `slots`'s lock, so
+// no two threads ever touch one cache's counts at once, which is all `Rc` needs. Nothing in one
+// is tied to the thread that made it.
+#[allow(unsafe_code)]
+unsafe impl Send for ThreadCaches {}
+#[allow(unsafe_code)]
+unsafe impl Sync for ThreadCaches {}
+
+impl ThreadCaches {
+    fn slots(&self) -> std::sync::MutexGuard<'_, Vec<Slot>> {
+        // A render that panicked has had its slot dropped (`guarded`); the rest are sound.
+        self.slots.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Trims so far (`trim_caches`).
+static TRIMS: AtomicU64 = AtomicU64::new(0);
+
+/// Every thread's render caches, for `trim_caches` (a thread's go when it ends).
+fn threads() -> &'static Mutex<Vec<Weak<ThreadCaches>>> {
+    static THREADS: Mutex<Vec<Weak<ThreadCaches>>> = Mutex::new(Vec::new());
+    &THREADS
+}
+
 thread_local! {
-    static CACHES: RefCell<Vec<Slot>> = const { RefCell::new(Vec::new()) };
+    static CACHES: Arc<ThreadCaches> = {
+        let c = Arc::new(ThreadCaches { slots: Mutex::new(Vec::new()), trimmed: AtomicU64::new(TRIMS.load(Ordering::Relaxed)) });
+        let mut all = threads().lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|t| t.strong_count() > 0);
+        all.push(Arc::downgrade(&c));
+        c
+    };
 }
 
 /// Drop this thread's render caches of documents that have been closed: each holds the whole
@@ -101,15 +141,48 @@ thread_local! {
 pub fn trim_thread_caches() {
     super::render::trim_replayed_glyphs();
     let _ = CACHES.try_with(|c| {
-        if let Ok(mut slots) = c.try_borrow_mut() {
+        if let Ok(mut slots) = c.slots.try_lock() {
             slots.retain(|s| s.alive.strong_count() > 0);
         }
     });
 }
 
+/// Let go of what rendering keeps between renders, for memory pressure (the mobile apps' trim),
+/// on every thread, not only this one: glyphs drawn for lists replayed at other scales, closed
+/// documents' caches, and display lists past the quarter of their budget used last. With `all`,
+/// every display list and every thread's render caches too (parsed fonts, glyph and image caches,
+/// the pages each drew last): an idle thread's go now, a busy one's as its next render starts.
+/// All are made again as pages are drawn. Then the freed memory goes back to the system.
+pub fn trim_caches(all: bool) {
+    if all {
+        TRIMS.fetch_add(1, Ordering::Relaxed);
+    }
+    let trims = TRIMS.load(Ordering::Relaxed);
+    let threads: Vec<Arc<ThreadCaches>> = threads().lock().unwrap_or_else(|e| e.into_inner()).iter().filter_map(Weak::upgrade).collect();
+    for t in threads {
+        // A thread rendering now holds its lock; it catches up as its next render starts.
+        if let Ok(mut slots) = t.slots.try_lock() {
+            if all {
+                slots.clear();
+                t.trimmed.store(trims, Ordering::Relaxed);
+            } else {
+                slots.retain(|s| s.alive.strong_count() > 0);
+            }
+        }
+    }
+    super::render::trim_all_replayed_glyphs();
+    evict(None, if all { 0 } else { LIST_BUDGET.load(Ordering::Relaxed) / 4 });
+    crate::text_index::release_memory();
+}
+
 pub(super) fn with_cache<R>(b: &HayroBackend, f: impl for<'q> FnOnce(&'q Pdf, &RenderCache<'q>) -> R) -> R {
     CACHES.with(|c| {
-        let mut slots = c.borrow_mut();
+        let mut slots = c.slots();
+        // Trimmed while this thread was busy: start afresh.
+        let trims = TRIMS.load(Ordering::Relaxed);
+        if c.trimmed.swap(trims, Ordering::Relaxed) != trims {
+            slots.clear();
+        }
         // Forget closed documents and stale caches.
         slots.retain(|s| s.alive.strong_count() > 0 && s.renders < RENDERS_PER_CACHE);
         let i = match slots.iter().position(|s| s.id == b.id) {
@@ -180,7 +253,7 @@ fn lists() -> &'static Mutex<Lists> {
 /// Bytes of display lists kept across all documents (default 320 MB).
 pub fn set_display_list_budget(bytes: usize) {
     LIST_BUDGET.store(bytes, Ordering::Relaxed);
-    evict(None);
+    evict(None, bytes);
 }
 
 /// Bytes of display lists held now, and how many.
@@ -189,8 +262,8 @@ pub fn display_list_usage() -> (usize, usize) {
     (l.bytes, l.map.len())
 }
 
-fn evict(keep: Option<ListKey>) {
-    let budget = LIST_BUDGET.load(Ordering::Relaxed);
+/// Drop the least recently used lists (not `keep`) until they hold `budget` bytes or fewer.
+fn evict(keep: Option<ListKey>, budget: usize) {
     let mut l = lists().lock().unwrap();
     while l.bytes > budget {
         let Some(k) = l.map.iter().filter(|(k, _)| Some(**k) != keep).min_by_key(|(_, e)| e.tick).map(|(k, _)| *k) else { break };
@@ -321,7 +394,7 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
                 l.bytes += bytes;
             }
         }
-        evict(Some(key));
+        evict(Some(key), LIST_BUDGET.load(Ordering::Relaxed));
     } else if list.is_none() {
         heavy = lists().lock().unwrap().map.get(&key).is_some_and(|e| e.heavy);
     }
