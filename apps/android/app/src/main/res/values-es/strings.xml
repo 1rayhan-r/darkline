@@ -60,4 +60,6 @@
     <string name="open">Abrir</string>
     <string name="language">Idioma</string>
     <string name="dim_pages">Atenuar páginas</string>
+    <string name="matches">Coincidencias</string>
+    <string name="show_matches">Mostrar todas las coincidencias</string>
 </resources>

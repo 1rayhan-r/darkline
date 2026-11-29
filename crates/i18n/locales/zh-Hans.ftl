@@ -678,3 +678,5 @@ mobile-password-wrong = 密码不正确，请重试。
 mobile-open = 打开
 mobile-language = 语言
 mobile-dim-pages = 调暗页面
+mobile-matches = 匹配项
+mobile-show-matches = 显示所有匹配项

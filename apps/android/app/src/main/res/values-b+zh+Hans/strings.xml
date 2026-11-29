@@ -58,4 +58,6 @@
     <string name="open">打开</string>
     <string name="language">语言</string>
     <string name="dim_pages">调暗页面</string>
+    <string name="matches">匹配项</string>
+    <string name="show_matches">显示所有匹配项</string>
 </resources>

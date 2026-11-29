@@ -739,3 +739,5 @@ mobile-password-wrong = Essa senha não o abriu. Tente novamente.
 mobile-open = Abrir
 mobile-language = Idioma
 mobile-dim-pages = Escurecer páginas
+mobile-matches = Resultados
+mobile-show-matches = Mostrar todos os resultados

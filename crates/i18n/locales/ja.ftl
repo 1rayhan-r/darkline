@@ -678,3 +678,5 @@ mobile-password-wrong = このパスワードでは開けませんでした。�
 mobile-open = 開く
 mobile-language = 言語
 mobile-dim-pages = ページを暗くする
+mobile-matches = 一致した箇所
+mobile-show-matches = 一致した箇所をすべて表示

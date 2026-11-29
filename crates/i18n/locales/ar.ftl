@@ -834,3 +834,5 @@ mobile-password-wrong = لم تفتحه كلمة السر هذه. حاول مر�
 mobile-open = فتح
 mobile-language = اللغة
 mobile-dim-pages = تعتيم الصفحات
+mobile-matches = النتائج
+mobile-show-matches = عرض كل النتائج

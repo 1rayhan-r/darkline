@@ -3,6 +3,15 @@ package reader.app
 import android.net.Uri
 import android.view.Window
 import android.content.Intent
+import reader.engine.Snippet
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
@@ -199,6 +208,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
     var goTo by rememberSaveable { mutableStateOf(false) }
+    var matches by rememberSaveable { mutableStateOf(false) }
     var pane by rememberSaveable { mutableStateOf(true) }
     // A new search from a selection starts the bar again with its text.
     var searchKey by remember { mutableIntStateOf(0) }
@@ -336,7 +346,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 SearchBar(search, focusField = searchKey == 0, onClose = {
                                     searching = false
                                     model.closeSearch()
-                                }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step)
+                                }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step, onList = { matches = true })
                             }
                         } else {
                             TopBar(name, onBack, onSearch = { searching = true }, onContents = {
@@ -387,6 +397,15 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             Contents(model, pages, pageState, Modifier.height(520.dp)) { p, y ->
                 contents = false
                 view?.goTo(p, y)
+            }
+        }
+    }
+
+    if (matches && search.hits.isNotEmpty()) {
+        ModalBottomSheet(onDismissRequest = { matches = false }, containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
+            Matches(model, search) { i ->
+                matches = false
+                model.jump(i)
             }
         }
     }
@@ -459,7 +478,7 @@ private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onCon
 }
 
 @Composable
-private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: () -> Unit, onQuery: (String) -> Unit, onStep: (Int) -> Unit) {
+private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: () -> Unit, onQuery: (String) -> Unit, onStep: (Int) -> Unit, onList: () -> Unit) {
     val t = LocalTokens.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -496,7 +515,12 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
             search.done -> stringResource(R.string.no_matches)
             else -> stringResource(R.string.searching)
         }
-        status?.let { Text(it, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted) }
+        // With matches, the count opens the list of them with their context.
+        val listLabel = stringResource(R.string.show_matches)
+        status?.let {
+            val open = if (search.hits.isNotEmpty()) Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = listLabel, onClick = onList) else Modifier
+            Text(it, open.padding(horizontal = 6.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
+        }
         // No greyed-out arrows: they show once there's something to step through.
         if (search.hits.isNotEmpty()) {
             BarIcon(R.drawable.ic_chevron_up, stringResource(R.string.previous_match)) { onStep(-1) }
@@ -581,6 +605,41 @@ private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.textAccent else t.textMuted)
+            }
+        }
+    }
+}
+
+/** A search's matches, a row each: its page and the words around it, the match in bold; the current one marked. */
+@Composable
+private fun Matches(model: ReaderModel, search: ReaderModel.Search, onGo: (Int) -> Unit) {
+    val t = LocalTokens.current
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, search.current - 2))
+    Column(Modifier.fillMaxWidth().height(520.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
+        Text(stringResource(R.string.matches), Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = t.text)
+        LazyColumn(Modifier.fillMaxSize(), state = list) {
+            items(search.hits.size) { i ->
+                val hit = search.hits[i]
+                val snippet by produceState<Snippet?>(null, hit) { value = model.snippet(hit) }
+                val here = i == search.current
+                Column(
+                    Modifier.fillMaxWidth().background(if (here) t.layer02 else Color.Transparent).clickable { onGo(i) }.padding(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Text(stringResource(R.string.page, hit.page + 1), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.textAccent else t.textMuted)
+                    val s = snippet
+                    // Its line is there from the first frame, filled when the words land: rows never move.
+                    Text(
+                        if (s == null) AnnotatedString(" ") else buildAnnotatedString {
+                            append(s.before)
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = t.text)) { append(s.match) }
+                            append(s.after)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

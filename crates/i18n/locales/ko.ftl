@@ -678,3 +678,5 @@ mobile-password-wrong = 이 암호로는 열 수 없습니다. 다시 시도하�
 mobile-open = 열기
 mobile-language = 언어
 mobile-dim-pages = 페이지 어둡게
+mobile-matches = 일치 항목
+mobile-show-matches = 모든 일치 항목 보기

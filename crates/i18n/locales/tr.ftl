@@ -730,3 +730,5 @@ mobile-password-wrong = Bu parola açmadı. Yeniden deneyin.
 mobile-open = Aç
 mobile-language = Dil
 mobile-dim-pages = Sayfaları karart
+mobile-matches = Eşleşmeler
+mobile-show-matches = Tüm eşleşmeleri göster

@@ -731,3 +731,5 @@ mobile-password-wrong = Ce mot de passe ne l’a pas ouvert. Réessayez.
 mobile-open = Ouvrir
 mobile-language = Langue
 mobile-dim-pages = Assombrir les pages
+mobile-matches = Résultats
+mobile-show-matches = Afficher tous les résultats

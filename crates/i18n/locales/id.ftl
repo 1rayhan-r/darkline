@@ -678,3 +678,5 @@ mobile-password-wrong = Kata sandi itu tidak dapat membukanya. Coba lagi.
 mobile-open = Buka
 mobile-language = Bahasa
 mobile-dim-pages = Redupkan halaman
+mobile-matches = Hasil
+mobile-show-matches = Tampilkan semua hasil

@@ -59,4 +59,6 @@
     <string name="open">Aç</string>
     <string name="language">Dil</string>
     <string name="dim_pages">Sayfaları karart</string>
+    <string name="matches">Eşleşmeler</string>
+    <string name="show_matches">Tüm eşleşmeleri göster</string>
 </resources>

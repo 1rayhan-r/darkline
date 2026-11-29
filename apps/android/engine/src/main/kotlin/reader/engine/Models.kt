@@ -24,9 +24,13 @@ class PageText(val boxes: FloatArray, val lines: IntArray, val words: IntArray) 
     val count get() = lines.size
 }
 
-/** One match: its page and rectangles (four floats each, points from the top-left, one per line). */
+/** One match: its page, characters [start] to [end] there, and rectangles (four floats each, points from the top-left, one per line). */
 @Immutable
-class SearchHit(val page: Int, val rects: FloatArray)
+class SearchHit(val page: Int, val rects: FloatArray, val start: Int = 0, val end: Int = 0)
+
+/** A match with the words around it: [before] it, the match, [after] it, cut at word edges. */
+@Immutable
+class Snippet(val before: String, val match: String, val after: String)
 
 open class EngineException(message: String) : Exception(message)
 

@@ -58,4 +58,6 @@
     <string name="open">Buka</string>
     <string name="language">Bahasa</string>
     <string name="dim_pages">Redupkan halaman</string>
+    <string name="matches">Hasil</string>
+    <string name="show_matches">Tampilkan semua hasil</string>
 </resources>

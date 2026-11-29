@@ -24,6 +24,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import reader.engine.Cancel
@@ -31,6 +32,7 @@ import reader.engine.Document
 import reader.engine.NeedsPassword
 import reader.engine.OutlineItem
 import reader.engine.SearchHit
+import reader.engine.Snippet
 import reader.pages.Pages
 
 /**
@@ -278,6 +280,30 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Moves to the next (+1) or previous (-1) match, round the document. */
+    /** Makes match [index] the current one. */
+    fun jump(index: Int) {
+        val s = _search.value
+        if (index in s.hits.indices) _search.value = s.copy(current = index)
+    }
+
+    /**
+     * The words around [hit], one line, cut at word edges (an ellipsis where it was cut); read off the
+     * main thread and kept for the rows that ask again.
+     */
+    suspend fun snippet(hit: SearchHit): Snippet? {
+        snippets[hit]?.let { return it }
+        val d = doc ?: return null
+        return withContext(Dispatchers.IO) {
+            val raw = d.snippet(hit, 80) ?: return@withContext null
+            fun flat(s: String) = s.replace(Regex("\\s+"), " ")
+            val before = flat(raw.before).let { b -> if (b.length >= 80) "…" + b.substring(b.indexOf(' ').coerceAtLeast(0)).trimStart() else b.trimStart() }
+            val after = flat(raw.after).let { a -> if (a.length >= 80) a.substring(0, a.lastIndexOf(' ').coerceAtLeast(0)).trimEnd() + "…" else a.trimEnd() }
+            Snippet(before, flat(raw.match), after).also { snippets[hit] = it }
+        }
+    }
+
+    private val snippets = java.util.concurrent.ConcurrentHashMap<SearchHit, Snippet>()
+
     fun step(by: Int) {
         val s = _search.value
         if (s.hits.isEmpty()) return

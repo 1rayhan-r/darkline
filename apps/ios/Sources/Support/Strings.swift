@@ -144,4 +144,8 @@ enum Strings {
     static var language: String { NSLocalizedString("mobile-language", comment: "") }
     /// Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
     static var dimPages: String { NSLocalizedString("mobile-dim-pages", comment: "") }
+    /// Android, the title of the sheet listing a search's matches, each with the words around it.
+    static var matches: String { NSLocalizedString("mobile-matches", comment: "") }
+    /// Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
+    static var showMatches: String { NSLocalizedString("mobile-show-matches", comment: "") }
 }

@@ -59,4 +59,6 @@
     <string name="open">खोलें</string>
     <string name="language">भाषा</string>
     <string name="dim_pages">पेज मंद करें</string>
+    <string name="matches">मिलान</string>
+    <string name="show_matches">सभी मिलान दिखाएँ</string>
 </resources>

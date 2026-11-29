@@ -63,4 +63,6 @@
     <string name="open">فتح</string>
     <string name="language">اللغة</string>
     <string name="dim_pages">تعتيم الصفحات</string>
+    <string name="matches">النتائج</string>
+    <string name="show_matches">عرض كل النتائج</string>
 </resources>

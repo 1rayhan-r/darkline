@@ -782,3 +782,5 @@ mobile-password-wrong = Этот пароль не подошёл. Попроб�
 mobile-open = Открыть
 mobile-language = Язык
 mobile-dim-pages = Затемнить страницы
+mobile-matches = Совпадения
+mobile-show-matches = Показать все совпадения

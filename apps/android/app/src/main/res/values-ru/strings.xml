@@ -61,4 +61,6 @@
     <string name="open">Открыть</string>
     <string name="language">Язык</string>
     <string name="dim_pages">Затемнить страницы</string>
+    <string name="matches">Совпадения</string>
+    <string name="show_matches">Показать все совпадения</string>
 </resources>

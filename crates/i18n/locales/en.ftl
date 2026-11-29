@@ -1391,6 +1391,10 @@ mobile-open = Open
 mobile-language = Language
 # Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
 mobile-dim-pages = Dim pages
+# Android, the title of the sheet listing a search's matches, each with the words around it.
+mobile-matches = Matches
+# Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
+mobile-show-matches = Show all matches
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

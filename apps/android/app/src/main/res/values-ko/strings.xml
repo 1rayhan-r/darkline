@@ -58,4 +58,6 @@
     <string name="open">열기</string>
     <string name="language">언어</string>
     <string name="dim_pages">페이지 어둡게</string>
+    <string name="matches">일치 항목</string>
+    <string name="show_matches">모든 일치 항목 보기</string>
 </resources>

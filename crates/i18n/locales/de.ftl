@@ -730,3 +730,5 @@ mobile-password-wrong = Dieses Passwort passt nicht. Bitte erneut versuchen.
 mobile-open = Öffnen
 mobile-language = Sprache
 mobile-dim-pages = Seiten abdunkeln
+mobile-matches = Treffer
+mobile-show-matches = Alle Treffer zeigen

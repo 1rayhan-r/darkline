@@ -730,3 +730,5 @@ mobile-password-wrong = इस पासवर्ड से यह नहीं 
 mobile-open = खोलें
 mobile-language = भाषा
 mobile-dim-pages = पेज मंद करें
+mobile-matches = मिलान
+mobile-show-matches = सभी मिलान दिखाएँ

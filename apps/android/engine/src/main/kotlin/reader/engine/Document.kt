@@ -171,6 +171,26 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
         readHits(Native.search(h, query, SEARCH_IGNORE_DIACRITICS, first, count, 0, cancel.handle))
     }
 
+    /** [hit]'s text with up to [around] characters of its page's text each side (one text read). */
+    fun snippet(hit: SearchHit, around: Int): Snippet? = use(null) { h ->
+        val t = Native.textOpen(h, hit.page)
+        if (t == 0L) return@use null
+        try {
+            val n = Native.textChars(t).capacity() / CHAR
+            val s = hit.start.coerceIn(0, n)
+            val e = hit.end.coerceIn(s, n)
+            // One range read whole: the core puts the space or line break between lines only inside
+            // a range, so the match is found in it rather than read on its own.
+            val before = Native.textRange(t, max(0, s - around), s)
+            val match = Native.textRange(t, s, e)
+            val whole = Native.textRange(t, max(0, s - around), min(n, e + around))
+            val at = whole.indexOf(match, max(0, before.length - 2)).takeIf { it >= 0 } ?: before.length.coerceAtMost(whole.length)
+            Snippet(whole.substring(0, at), match, whole.substring(min(whole.length, at + match.length)))
+        } finally {
+            Native.textFree(t)
+        }
+    }
+
     /** A new, empty selection of the text (the core's), or null if the core couldn't make one. */
     fun selection(): TextSelection? = use(null) { h -> Native.selectionNew(h).takeIf { it != 0L }?.let { TextSelection(it) } }
 
@@ -258,7 +278,7 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
                     val b = i * HIT
                     val firstRect = hits.getInt(b + 12)
                     val n = hits.getInt(b + 16)
-                    SearchHit(hits.getInt(b), FloatArray(n * 4) { rects.getFloat((firstRect + it / 4) * 16 + (it % 4) * 4) })
+                    SearchHit(hits.getInt(b), FloatArray(n * 4) { rects.getFloat((firstRect + it / 4) * 16 + (it % 4) * 4) }, hits.getInt(b + 4), hits.getInt(b + 8))
                 }
             } finally {
                 Native.searchFree(s)

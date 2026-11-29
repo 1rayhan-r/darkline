@@ -60,4 +60,6 @@
     <string name="open">Apri</string>
     <string name="language">Lingua</string>
     <string name="dim_pages">Oscura pagine</string>
+    <string name="matches">Risultati</string>
+    <string name="show_matches">Mostra tutti i risultati</string>
 </resources>
