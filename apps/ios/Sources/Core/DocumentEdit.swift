@@ -74,6 +74,8 @@ final class DocumentEdit: @unchecked Sendable {
         /// A combo box that takes text of its own.
         let editable: Bool
         let multiSelect: Bool
+        /// Text in `maxLength` evenly spaced cells.
+        let comb: Bool
         /// Characters at most (0: no limit).
         let maxLength: Int
         let checked: Bool
@@ -81,16 +83,18 @@ final class DocumentEdit: @unchecked Sendable {
         let name: String
         /// Its name for people (`/TU`), else its own.
         let label: String
-        let value: String
+        var value: String
         let options: [Option]
+        /// Its text as its appearance draws it: the /DA size in points (0: fitted to the box), the
+        /// colour (RGB), the alignment (0 left, 1 centred, 2 right), and how far it's turned
+        /// clockwise on the page as shown (degrees).
+        let fontSize: CGFloat
+        let colour: [Float]
+        let align: Int
+        let rotation: Int
 
         var id: UInt64 { widget }
 
-        /// The same field with another value (what was just typed into it).
-        func with(value v: String) -> Field {
-            Field(field: field, widget: widget, kind: kind, readOnly: readOnly, multiline: multiline, password: password, combo: combo, editable: editable,
-                  multiSelect: multiSelect, maxLength: maxLength, checked: checked, rect: rect, name: name, label: label, value: v, options: options)
-        }
         /// Something a tap does something with.
         var fillable: Bool { !readOnly && kind != .other }
     }
@@ -233,10 +237,11 @@ final class DocumentEdit: @unchecked Sendable {
             return Field(field: it.id, widget: it.widget, kind: Field.Kind(rawValue: it.kind) ?? .other,
                          readOnly: has(it.flags, READER_FIELD_READ_ONLY), multiline: has(it.flags, READER_FIELD_MULTILINE),
                          password: has(it.flags, READER_FIELD_PASSWORD), combo: has(it.flags, READER_FIELD_COMBO),
-                         editable: has(it.flags, READER_FIELD_EDITABLE), multiSelect: has(it.flags, READER_FIELD_MULTI_SELECT),
+                         editable: has(it.flags, READER_FIELD_EDITABLE), multiSelect: has(it.flags, READER_FIELD_MULTI_SELECT), comb: has(it.flags, READER_FIELD_COMB),
                          maxLength: Int(it.max_len), checked: it.checked != 0,
                          rect: CGRect(x: CGFloat(it.rect.x0), y: CGFloat(it.rect.y0), width: CGFloat(it.rect.x1 - it.rect.x0), height: CGFloat(it.rect.y1 - it.rect.y0)),
-                         name: name, label: label.isEmpty ? name : label, value: str(it.value_offset, it.value_len), options: options)
+                         name: name, label: label.isEmpty ? name : label, value: str(it.value_offset, it.value_len), options: options,
+                         fontSize: CGFloat(it.font_size), colour: [it.color.0, it.color.1, it.color.2], align: Int(it.align), rotation: Int(it.turn))
         }
     }
 

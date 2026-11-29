@@ -1,48 +1,29 @@
 import SwiftUI
 
-/// The bar over the keyboard while a text field is filled: the field's own input (a password
-/// hidden, several lines where the field takes them, cut at its length), the previous and next
-/// fields, and Done. Each field's text goes in as the bar moves on or closes.
+/// The bar over the keyboard while a field is typed in on the page: the previous and next fields,
+/// and Done (the text is typed in the field itself, FieldEditor).
 struct FieldBar: View {
-    @Bindable var entry: FieldEntry
     let session: ReaderSession
-    @FocusState private var focused: Bool
 
     var body: some View {
+        // More fields read: previous and next may show.
+        let _ = session.fieldsRead
         let previous = session.neighbour(-1), next = session.neighbour(1)
         HStack(spacing: 2) {
             step(Strings.previousField, "chevron.up", previous)
             step(Strings.nextField, "chevron.down", next)
-            Group {
-                if entry.field.password {
-                    SecureField(entry.field.label, text: $entry.text)
-                } else {
-                    TextField(entry.field.label, text: $entry.text, axis: entry.field.multiline ? .vertical : .horizontal)
-                        .lineLimit(1...4)
-                }
-            }
-            .focused($focused)
-            .submitLabel(next != nil && !entry.field.multiline ? .next : .done)
-            .onSubmit {
-                if let next { session.focus(next.field, page: next.page) } else { session.endTyping() }
-            }
-            .onChange(of: entry.text) { _, t in
-                if entry.field.maxLength > 0, t.count > entry.field.maxLength { entry.text = String(t.prefix(entry.field.maxLength)) }
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(.fill.tertiary, in: .rect(cornerRadius: 18))
+            Spacer(minLength: 0)
             Button(Strings.done) { session.endTyping() }
                 .fontWeight(.semibold)
+                // Legible on the glass over white paper in dark mode too (the accent is near-white there).
+                .foregroundStyle(.primary)
                 .accessibilityIdentifier("field-done")
                 .frame(minWidth: 44, minHeight: 44)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 10)
         }
-        .padding(6)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+        .padding(4)
+        .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, 8)
-        // Focus with every field the bar moves to (a field of another kind is a new input).
-        .task(id: ObjectIdentifier(entry)) { focused = true }
     }
 
     /// The previous or next field; hidden (not greyed) when there's none, keeping its place.
@@ -56,6 +37,349 @@ struct FieldBar: View {
         .accessibilityHidden(to == nil)
         .accessibilityLabel(label)
     }
+}
+
+/// Typing in a text field where it is on the page: a native text view over the field (a text
+/// field; a text view for several lines), in the scroll view, following scroll and zoom, its text
+/// as the field's appearance draws it (crates/ops forms.rs, text_content): the size its /DA gives,
+/// else fitted as the core fits it; its colour and alignment; turned with the page; a comb's
+/// characters one a cell. The phone's own cursor, selection, autocorrection, dictation and
+/// composition work in it. Under it, the field's box as the page is without annotations (no old
+/// value showing through), with the fields' tint; till that's drawn, paper with the tint covers a
+/// value. A field left keeps its text view, as typed, until the page's tiles show
+/// what was sent, and it goes with them, in the same transaction: no blank, no double text.
+@MainActor
+final class FieldEditor: NSObject, UITextFieldDelegate, UITextViewDelegate {
+    /// One field's text view, over the field, on the field's box without annotations (bare; paper
+    /// till that's drawn).
+    @MainActor
+    final class Editor {
+        let entry: FieldEntry
+        let box = UIView()
+        let paper = UIView()
+        let bare = UIView()
+        /// The scale (pixels a page point) bare was drawn at.
+        var bareScale: CGFloat = 0
+        let input: UIView & UITextInput
+        /// The size its text is shown at, in screen points.
+        var shown: CGFloat = 0
+        /// The page's revision that shows what was sent (a field left).
+        var until: Int?
+
+        init(entry: FieldEntry, input: UIView & UITextInput) {
+            self.entry = entry
+            self.input = input
+        }
+    }
+
+    /// The core's margin inside a field's box (forms.rs's PAD), in page points.
+    private static let pad: CGFloat = 2
+
+    private unowned let host: ReaderController
+    private var session: ReaderSession { host.session }
+    private var live: Editor?
+    private var leaving: [Editor] = []
+    /// Zoomed in for this field already (once a field), and the zoom under way.
+    private weak var zoomedFor: FieldEntry?
+    private var zooming = false
+
+    init(host: ReaderController) {
+        self.host = host
+    }
+
+    /// Types in `entry`'s field: its text view takes the keyboard from the one before (which
+    /// stays, as typed, until it's sent and shown).
+    func begin(_ entry: FieldEntry) {
+        let old = live
+        let e = make(entry)
+        live = e
+        zooming = false
+        host.addOverPages(e.box)
+        place(e)
+        drawBare(e)
+        old?.input.unmarkText()
+        e.input.becomeFirstResponder()
+        if let old { retire(old) }
+        bringIntoView()
+    }
+
+    /// Typing ends: the keyboard goes; the text view stays until what's sent shows.
+    func end() {
+        guard let e = live else { return }
+        live = nil
+        e.input.unmarkText()
+        e.input.resignFirstResponder()
+        retire(e)
+    }
+
+    /// `entry`'s text was sent, the page's revision `revision` showing it (nil: nothing was, or
+    /// it failed: the page shows what it did).
+    func sent(_ entry: FieldEntry, revision: Int?) {
+        guard let i = leaving.firstIndex(where: { $0.entry === entry }) else { return }
+        guard let revision else { return leaving.remove(at: i).box.removeFromSuperview() }
+        leaving[i].until = revision
+        host.settleNow(entry.page)
+    }
+
+    /// Page `page`'s tiles of `revision` are in: the text views of what they show go.
+    func settled(page: Int, revision: Int) {
+        leaving.removeAll { e in
+            guard e.entry.page == page, let u = e.until, u <= revision else { return false }
+            e.box.removeFromSuperview()
+            return true
+        }
+    }
+
+    /// A touch in a text view of ours (its own: the cursor, a selection).
+    func owns(_ v: UIView) -> Bool {
+        live.map { v.isDescendant(of: $0.box) } ?? false
+    }
+
+    /// Over their fields, as the pages scroll and zoom.
+    func place() {
+        if let live { place(live) }
+        for e in leaving { place(e) }
+    }
+
+    /// The field typed in, in view above the keyboard and the bar: zoomed in first (the zoom's own
+    /// motion), once a field, where its text would be under 14 points on screen, to 16.
+    func bringIntoView() {
+        guard let e = live, !zooming else { return }
+        let f = e.entry.field, scroll = host.scrollView
+        let onScreen = textSize(e.entry, e.entry.text) * scale(e)
+        if onScreen < 14, zoomedFor !== e.entry, scroll.zoomScale < scroll.maximumZoomScale - 0.01 {
+            zoomedFor = e.entry
+            zooming = true
+            host.zoom(to: min(scroll.zoomScale * 16 / onScreen, scroll.maximumZoomScale), showing: f.rect, page: e.entry.page)
+            return
+        }
+        host.reveal(f.rect, page: e.entry.page)
+    }
+
+    func zoomEnded() {
+        if let live { drawBare(live) }
+        guard zooming else { return }
+        zooming = false
+        bringIntoView()
+    }
+
+    /// The field's box as the page is without annotations, at the scale now (again where it's grown
+    /// since), drawn off the main thread from the document as edited; it takes the paper's place.
+    private func drawBare(_ e: Editor) {
+        let f = e.entry.field, page = e.entry.page
+        let px = min(scale(e) * host.traitCollection.displayScale, 2048 / max(f.rect.width, f.rect.height, 1))
+        guard px > e.bareScale * 1.25 else { return }
+        e.bareScale = px
+        let x0 = (f.rect.minX * px).rounded(.down), y0 = (f.rect.minY * px).rounded(.down)
+        let rect = CGRect(x: x0, y: y0, width: (f.rect.maxX * px).rounded(.up) - x0, height: (f.rect.maxY * px).rounded(.up) - y0)
+        let doc = session.pagesDocument, cancel = Cancel()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = doc.render(page: page, scale: px, rect: rect, cancel: cancel, annotations: false)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let image, e.box.superview != nil else { return }
+                    e.bare.layer.contents = image.image
+                    e.bare.backgroundColor = image.solid.map { UIColor(cgColor: $0) }
+                    e.bare.isHidden = false
+                    e.paper.isHidden = true
+                }
+            }
+        }
+    }
+
+    // MARK: The text view
+
+    private func make(_ entry: FieldEntry) -> Editor {
+        let f = entry.field
+        let input: UIView & UITextInput
+        if f.multiline, !f.password {
+            let v = UITextView()
+            v.backgroundColor = .clear
+            v.isScrollEnabled = false
+            v.textContainer.lineFragmentPadding = 0
+            v.text = entry.text
+            v.delegate = self
+            input = v
+        } else {
+            let t = PageTextField()
+            t.borderStyle = .none
+            t.backgroundColor = .clear
+            t.isSecureTextEntry = f.password
+            t.text = entry.text
+            t.returnKeyType = session.neighbour(1) == nil ? .done : .next
+            t.delegate = self
+            t.addTarget(self, action: #selector(changed), for: .editingChanged)
+            input = t
+        }
+        if f.comb {
+            (input as? UITextField)?.autocorrectionType = .no
+            (input as? UITextField)?.spellCheckingType = .no
+        }
+        // The selection's blue: the accent is white in dark mode, on white paper.
+        input.tintColor = Palette.handle
+        input.accessibilityLabel = f.label
+        input.accessibilityIdentifier = "field-input"
+        let e = Editor(entry: entry, input: input)
+        e.box.clipsToBounds = true
+        e.paper.backgroundColor = Palette.fieldPaper
+        e.paper.isHidden = f.value.isEmpty
+        // The field's box without annotations, with the fields' tint over it.
+        e.bare.isHidden = true
+        e.bare.layer.contentsGravity = .resize
+        let wash = UIView()
+        wash.backgroundColor = Palette.field
+        e.bare.addSubview(wash)
+        e.box.addSubview(e.bare)
+        e.box.addSubview(e.paper)
+        e.box.addSubview(input)
+        return e
+    }
+
+    /// The field's box, as its appearance has it (turned with its text), in page points.
+    private func box(_ f: DocumentEdit.Field) -> CGSize {
+        f.rotation % 180 == 90 ? CGSize(width: f.rect.height, height: f.rect.width) : f.rect.size
+    }
+
+    /// Screen points a page point, as the page is zoomed now.
+    private func scale(_ e: Editor) -> CGFloat {
+        host.rectInScroll(e.entry.field.rect, page: e.entry.page).width / max(e.entry.field.rect.width, 0.01)
+    }
+
+    private static func font(_ size: CGFloat, comb: Bool) -> UIFont {
+        UIFont(name: comb ? "Courier" : "Helvetica", size: size) ?? .systemFont(ofSize: size)
+    }
+
+    /// The text's size in page points: the field's /DA size, else as the core fits it (one line:
+    /// 85% of the box inside, 4 to 12 points, smaller to fit the width; several lines: the
+    /// largest to 12 points whose wrapped lines fit).
+    private func textSize(_ entry: FieldEntry, _ text: String) -> CGFloat {
+        let f = entry.field, b = box(f)
+        if f.fontSize > 0 { return f.fontSize }
+        let avail = max(b.width - 2 * Self.pad, 1)
+        if f.multiline {
+            var s: CGFloat = 12
+            while s > 4 {
+                let font = Self.font(s, comb: false)
+                let h = (text as NSString).boundingRect(with: CGSize(width: avail, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil).height
+                if max(1, (h / font.lineHeight).rounded()) * s * 1.15 <= b.height - 2 * Self.pad { break }
+                s -= 0.5
+            }
+            return s
+        }
+        var s = min(max((b.height - 2 * Self.pad) * 0.85, 4), 12)
+        if !f.comb {
+            let w = (text as NSString).size(withAttributes: [.font: Self.font(s, comb: false)]).width
+            if w > avail { s = max(s * avail / w, 4) }
+        }
+        return s
+    }
+
+    private func place(_ e: Editor) {
+        let f = e.entry.field, b = box(f), r = host.rectInScroll(f.rect, page: e.entry.page)
+        let k = r.width / max(f.rect.width, 0.01)
+        e.box.transform = .identity
+        e.box.bounds = CGRect(x: 0, y: 0, width: b.width * k, height: b.height * k)
+        e.box.center = CGPoint(x: r.midX, y: r.midY)
+        e.box.transform = CGAffineTransform(rotationAngle: CGFloat(f.rotation) * .pi / 180)
+        e.paper.frame = e.box.bounds.insetBy(dx: k, dy: k)
+        // The page as it is under the field: turned back from the box's turn.
+        e.bare.transform = .identity
+        e.bare.bounds = CGRect(x: 0, y: 0, width: f.rect.width * k, height: f.rect.height * k)
+        e.bare.center = CGPoint(x: e.box.bounds.midX, y: e.box.bounds.midY)
+        e.bare.transform = CGAffineTransform(rotationAngle: -CGFloat(f.rotation) * .pi / 180)
+        e.bare.subviews.first?.frame = e.bare.bounds
+        e.input.frame = e.box.bounds
+        // The text's look; not while something's being composed (it would end the composition).
+        let s = textSize(e.entry, text(e)) * k
+        let font = Self.font(s, comb: f.comb)
+        let para = NSMutableParagraphStyle()
+        para.alignment = f.comb ? .left : [.left, .center, .right][min(max(f.align, 0), 2)]
+        let colour = UIColor(red: CGFloat(f.colour[0]), green: CGFloat(f.colour[1]), blue: CGFloat(f.colour[2]), alpha: 1)
+        if let t = e.input as? PageTextField {
+            var left = Self.pad * k, right = Self.pad * k, kern: CGFloat = 0
+            if f.comb, f.maxLength > 0 {
+                // Courier's characters are 0.6 em: each kerned to its cell, centred in it.
+                let cell = b.width * k / CGFloat(f.maxLength)
+                left = (cell - 0.6 * s) / 2
+                kern = cell - 0.6 * s
+                // To the box's edge and past it: the last cell's kerning, and the caret after it.
+                right = -left - 2
+            }
+            // Its baseline where the core puts it, (h + 0.7 size) / 2 from the top: the line centred
+            // in an area the box's height (a line's height only, the text view scrolls it away).
+            let baseline = (b.height * k + 0.7 * s) / 2, h = max(b.height * k, font.lineHeight)
+            let top = baseline - font.ascender - (h - font.lineHeight) / 2
+            t.insets = UIEdgeInsets(top: top, left: left, bottom: b.height * k - top - h, right: right)
+            if t.markedTextRange == nil, e.shown != s {
+                t.font = font
+                t.textColor = colour
+                t.textAlignment = para.alignment
+                if kern != 0 { t.defaultTextAttributes[.kern] = kern }
+                e.shown = s
+            }
+            t.setNeedsLayout()
+        } else if let v = e.input as? UITextView {
+            // Lines 1.15 sizes apart, the first's baseline at the margin and 0.95 size down.
+            let line = 1.15 * s
+            para.minimumLineHeight = line
+            para.maximumLineHeight = line
+            v.textContainerInset = UIEdgeInsets(top: max(0, Self.pad * k + 0.95 * s - (line + font.descender)), left: Self.pad * k, bottom: 0, right: Self.pad * k)
+            if v.markedTextRange == nil, e.shown != s {
+                let a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colour, .paragraphStyle: para]
+                v.typingAttributes = a
+                v.textStorage.setAttributes(a, range: NSRange(location: 0, length: v.textStorage.length))
+                e.shown = s
+            }
+        }
+    }
+
+    private func text(_ e: Editor) -> String {
+        (e.input as? UITextField)?.text ?? (e.input as? UITextView)?.text ?? ""
+    }
+
+    /// What's typed, cut at the field's length once nothing's being composed.
+    private func take(_ e: Editor) {
+        guard e.input.markedTextRange == nil else { return }
+        var t = text(e)
+        let max = e.entry.field.maxLength
+        if max > 0, t.count > max {
+            t = String(t.prefix(max))
+            if let f = e.input as? UITextField { f.text = t } else { (e.input as? UITextView)?.text = t }
+        }
+        e.entry.text = t
+    }
+
+    /// A text view let go of: what it holds is the field's text (its autocorrection and
+    /// composition settled as it lost the keyboard); it waits to be sent.
+    private func retire(_ e: Editor) {
+        take(e)
+        e.box.isUserInteractionEnabled = false
+        leaving.append(e)
+    }
+
+    @objc private func changed() {
+        guard let e = live else { return }
+        take(e)
+        place(e)
+    }
+
+    func textViewDidChange(_ textView: UITextView) { changed() }
+
+    /// Return: the next field, or (the last) done.
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if let n = session.neighbour(1) { session.focus(n.field, page: n.page) } else { session.endTyping() }
+        return false
+    }
+}
+
+/// A text field laid out as a field's appearance lays out its line: inset by `insets` (its
+/// baseline where the core puts it).
+private final class PageTextField: UITextField {
+    var insets = UIEdgeInsets.zero
+
+    override func textRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: insets) }
+    override func editingRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: insets) }
+    override func placeholderRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: insets) }
 }
 
 /// A choice field's options: one chosen (the sheet closes) or several (Done); an editable combo

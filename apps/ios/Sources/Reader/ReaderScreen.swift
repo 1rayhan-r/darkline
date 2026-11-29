@@ -82,8 +82,8 @@ struct ReaderScreen: View {
         .onSubmit(of: .search) { session.runSearch() }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if let t = session.typing {
-                    FieldBar(entry: t, session: session)
+                if session.typing != nil {
+                    FieldBar(session: session)
                 } else {
                     if session.searchShown, session.searched { SearchBar(session: session) }
                     if session.markupShown, !session.chromeHidden { MarkupBar(session: session) }
