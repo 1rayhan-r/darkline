@@ -5,7 +5,7 @@ use crate::Options;
 use reader_core::TextPage;
 
 /// A page's lines in order, one per line, a word broken by a hyphen at a line's end joined
-/// on the first line (as \`pdftotext\` does): the hyphen goes when the next line starts in
+/// on the first line (as `pdftotext` does): the hyphen goes when the next line starts in
 /// lower case, unless the page spells the word with it and never without.
 pub fn lines_text(tp: &TextPage) -> String {
     let chars = |l: &reader_core::TextLine| tp.chars[l.chars.clone()].iter().map(|c| c.c);

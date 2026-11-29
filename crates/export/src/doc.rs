@@ -105,7 +105,7 @@ fn tidy(inline: Inline) -> Inline {
     out
 }
 
-/// Append \`next\` to \`acc\` as the following line: a space, nothing between CJK characters, or
+/// Append `next` to `acc` as the following line: a space, nothing between CJK characters, or
 /// a broken word joined (keeping its hyphen when the document writes the word with one).
 pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
     let next_text: String = next.iter().map(|s| s.text.as_str()).collect();
@@ -157,7 +157,7 @@ pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
     acc.extend(next);
 }
 
-/// A list marker at the start of \`text\`: (numbered, its number, characters it takes with the
+/// A list marker at the start of `text`: (numbered, its number, characters it takes with the
 /// space after it). Letters and roman numerals stay in the text of a bullet item.
 fn marker(text: &str) -> Option<(bool, Option<u32>, usize)> {
     let t = text;
@@ -180,7 +180,7 @@ fn marker(text: &str) -> Option<(bool, Option<u32>, usize)> {
     None
 }
 
-/// \`n\` characters off the front of \`inline\`, and the spaces after them.
+/// `n` characters off the front of `inline`, and the spaces after them.
 fn strip_front(inline: &mut Inline, n: usize) {
     let mut left = n;
     while left > 0 && !inline.is_empty() {
@@ -199,7 +199,7 @@ fn strip_front(inline: &mut Inline, n: usize) {
     }
 }
 
-/// GitHub's heading anchors: lower case, punctuation dropped, spaces as \`-\`, \`-1\`... for
+/// GitHub's heading anchors: lower case, punctuation dropped, spaces as `-`, `-1`... for
 /// repeats.
 fn slugs(titles: &[String]) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -225,7 +225,7 @@ struct H {
     folded: String,
 }
 
-/// Internal before \`Block\`: list items keep their position for nesting.
+/// Internal before `Block`: list items keep their position for nesting.
 enum Pre {
     Block(Block),
     List(Vec<ListItem>),

@@ -69,7 +69,7 @@ fn cell_text(ws: &mut [&Word]) -> String {
     s
 }
 
-/// A horizontal (\`y\`, \`a\`..\`b\` along x) or vertical (\`x\`, \`a\`..\`b\` along y) rule.
+/// A horizontal (`y`, `a`..`b` along x) or vertical (`x`, `a`..`b` along y) rule.
 #[derive(Clone, Copy, Debug)]
 struct Seg {
     at: f32,
@@ -92,7 +92,7 @@ fn merge(mut segs: Vec<Seg>) -> Vec<Seg> {
     out
 }
 
-/// Values within \`tol\` of each other as one, sorted.
+/// Values within `tol` of each other as one, sorted.
 fn cluster(mut v: Vec<f32>, tol: f32) -> Vec<f32> {
     v.sort_by(f32::total_cmp);
     let mut out: Vec<(f32, usize)> = Vec::new();
@@ -151,7 +151,7 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         }
         let bbox = Rect::new(xs[0], ys[0], *xs.last().unwrap(), *ys.last().unwrap());
         let (nr, nc) = (ys.len() - 1, xs.len() - 1);
-        // Is the boundary at column \`c\` (rows) / row \`r\` (columns) drawn for this cell?
+        // Is the boundary at column `c` (rows) / row `r` (columns) drawn for this cell?
         let v_drawn = |c: usize, r: usize| {
             let (y0, y1) = (ys[r], ys[r + 1]);
             vi.iter().any(|&i| (vs[i].at - xs[c]).abs() <= 3.0 && vs[i].b.min(y1) - vs[i].a.max(y0) >= 0.5 * (y1 - y0))
@@ -205,7 +205,7 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
     h_used
 }
 
-/// Columns of the words in \`rows\` (each a row's words): the gutters no row's words cover
+/// Columns of the words in `rows` (each a row's words): the gutters no row's words cover
 /// (but for a few spanning cells, as in a header).
 fn columns(rows: &[Vec<&Word>], size: f32) -> Vec<(f32, f32)> {
     let x0 = rows.iter().flatten().map(|w| w.bbox.x0).fold(f32::MAX, f32::min);
@@ -404,7 +404,7 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
     let size = median(free.iter().map(|w| w.bbox.height()).collect()).max(4.0);
     let gap = size * 1.2;
     let rows = rows_of(free);
-    // Cells of a row: words closer than \`gap\` together.
+    // Cells of a row: words closer than `gap` together.
     let cells_of = |row: &Vec<&Word>| -> Vec<(f32, f32, String)> {
         let mut ws = row.clone();
         ws.sort_by(|a, b| a.bbox.x0.total_cmp(&b.bbox.x0));

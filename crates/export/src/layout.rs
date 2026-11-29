@@ -1,5 +1,5 @@
 //! Plain text keeping the page's layout: words at columns from their position, blank lines for
-//! gaps (\`pdftotext -layout\`).
+//! gaps (`pdftotext -layout`).
 
 use reader_core::{Rect, TextPage};
 

@@ -1,4 +1,4 @@
-//! Export: a PDF as Markdown or plain text (\`reader-export\`), with a report.
+//! Export: a PDF as Markdown or plain text (`reader-export`), with a report.
 
 use crate::Global;
 use crate::input::{Common, Input};
@@ -24,7 +24,7 @@ pub enum To {
 pub enum ImagesMode {
     /// Leave figures' images out (their captions stay).
     None,
-    /// Save them in a folder beside the output (\`NAME_images/\`) and link them.
+    /// Save them in a folder beside the output (`NAME_images/`) and link them.
     Dir,
 }
 
@@ -63,16 +63,16 @@ pub struct ExportArgs {
     /// What to write.
     #[arg(long, value_enum)]
     pub to: To,
-    /// Output file (stdout without it); with several inputs, a folder for \`NAME.md\` or \`NAME.txt\`.
+    /// Output file (stdout without it); with several inputs, a folder for `NAME.md` or `NAME.txt`.
     #[arg(short, long, value_name = "PATH")]
     pub output: Option<String>,
-    /// Figures' images (Markdown): \`dir\` by default when writing a file, \`none\` to stdout.
+    /// Figures' images (Markdown): `dir` by default when writing a file, `none` to stdout.
     #[arg(long, value_enum)]
     pub images: Option<ImagesMode>,
-    /// The folder for images, instead of \`NAME_images\` beside the output.
+    /// The folder for images, instead of `NAME_images` beside the output.
     #[arg(long, value_name = "DIR")]
     pub images_dir: Option<String>,
-    /// \`<!-- page N -->\` before each page (Markdown).
+    /// `<!-- page N -->` before each page (Markdown).
     #[arg(long)]
     pub page_markers: bool,
     /// YAML front matter from the document's metadata (Markdown).
@@ -90,23 +90,23 @@ pub struct ExportArgs {
     /// Which tables to look for.
     #[arg(long, value_enum, default_value_t = TablesArg::Auto)]
     pub tables: TablesArg,
-    /// Recognise text in scanned pages and images first: \`off\`, \`auto\` or \`force\`.
+    /// Recognise text in scanned pages and images first: `off`, `auto` or `force`.
     #[arg(long, value_enum, default_value_t = crate::cmd::ocr::OcrMode::Off)]
     pub ocr: crate::cmd::ocr::OcrMode,
     #[command(flatten)]
     pub ocr_opts: crate::cmd::ocr::OcrOpts,
 }
 
-/// \`reader.export/1\`, one per input.
+/// `reader.export/1`, one per input.
 #[derive(Serialize, JsonSchema)]
 pub struct ExportDoc {
     schema: String,
     file: String,
     to: To,
-    /// The file written; absent when the output went to stdout or is in \`content\`.
+    /// The file written; absent when the output went to stdout or is in `content`.
     #[serde(skip_serializing_if = "Option::is_none")]
     output: Option<String>,
-    /// The exported text, when \`--json\` is given without \`-o\`.
+    /// The exported text, when `--json` is given without `-o`.
     #[serde(skip_serializing_if = "Option::is_none")]
     content: Option<String>,
     #[serde(flatten)]
@@ -211,7 +211,7 @@ pub fn run(a: &ExportArgs, g: &Global) -> Result<(), Fail> {
     })
 }
 
-/// \`text --format markdown\`: the export pipeline, with page markers, no images.
+/// `text --format markdown`: the export pipeline, with page markers, no images.
 pub fn markdown_pages(input: &Input, pages: &[usize], threads: usize) -> Result<(), Fail> {
     let doc = input.doc()?;
     let opts = Options { page_markers: true, threads, ..Options::default() };

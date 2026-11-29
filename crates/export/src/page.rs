@@ -82,7 +82,7 @@ struct Flags {
     mono: bool,
 }
 
-/// Bold, italic and monospace for each of the page's styles (\`TextChar::style\` - 1).
+/// Bold, italic and monospace for each of the page's styles (`TextChar::style` - 1).
 fn style_flags(tp: &TextPage) -> Vec<Flags> {
     let n = tp.styles.len();
     let mut count = vec![0usize; n];
@@ -125,7 +125,7 @@ fn style_flags(tp: &TextPage) -> Vec<Flags> {
         .collect()
 }
 
-/// A line's characters (within \`range\`, the page's caret positions) as spans.
+/// A line's characters (within `range`, the page's caret positions) as spans.
 fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], range: Option<&Range<usize>>) -> Option<Line> {
     let l = &tp.lines[li];
     let mut idx: Vec<usize> = l.chars.clone().collect();
@@ -317,7 +317,7 @@ fn xy_cut(rects: &[(Rect, usize)], idx: &mut [usize], line_h: f32, out: &mut Vec
     }
 }
 
-/// Read page \`page\`: \`range\` limits it to those caret positions (a selection).
+/// Read page `page`: `range` limits it to those caret positions (a selection).
 pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how: &Read<'_>) -> reader_core::Result<PageDraft> {
     let (tp, content) = doc.styled_page(page)?;
     let size = tp.size;

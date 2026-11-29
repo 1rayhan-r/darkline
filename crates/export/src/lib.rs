@@ -1,18 +1,18 @@
-//! \`reader-export\`: PDF to Markdown and plain text, deterministically and fast.
+//! `reader-export`: PDF to Markdown and plain text, deterministically and fast.
 //!
 //! One pipeline, then thin writers:
 //!
-//! 1. **Pages** (in parallel, \`page.rs\`): each page read with styles (\`Document::styled_page\`):
+//! 1. **Pages** (in parallel, `page.rs`): each page read with styles (`Document::styled_page`):
 //!    lines as styled spans (bold, italic, code, links, raised marks), CJK justification spaces
 //!    dropped; tables from ruling lines (lattice), horizontal rules (hybrid) or alignment
-//!    (stream, \`tables.rs\`); figures; lines into blocks; reading order (the page's own when it
+//!    (stream, `tables.rs`); figures; lines into blocks; reading order (the page's own when it
 //!    reads top to bottom within columns, else a recursive XY-cut).
-//! 2. **Document** (in order, \`doc.rs\`): body size, vocabulary, running heads and feet,
+//! 2. **Document** (in order, `doc.rs`): body size, vocabulary, running heads and feet,
 //!    headings (the tags, or the outline generator's heuristic), footnotes, then each block as
 //!    headings, paragraphs, lists, code, captions; paragraphs joined across blocks and pages;
 //!    a word broken at a line's end joined, keeping its hyphen when the document spells it so.
-//! 3. **Writers**: Markdown (CommonMark plus GFM tables and footnotes, \`markdown.rs\`) and plain
-//!    text (\`text.rs\`; paragraphs, lines as on the page, or the page's layout).
+//! 3. **Writers**: Markdown (CommonMark plus GFM tables and footnotes, `markdown.rs`) and plain
+//!    text (`text.rs`; paragraphs, lines as on the page, or the page's layout).
 //!
 //! No models: everything is geometry and the fonts' own information.
 
@@ -73,7 +73,7 @@ pub struct Options {
     pub text_mode: TextMode,
     /// A form feed between pages (plain text).
     pub page_breaks: bool,
-    /// \`<!-- page N -->\` before each page (Markdown).
+    /// `<!-- page N -->` before each page (Markdown).
     pub page_markers: bool,
     /// YAML front matter from the document's metadata (Markdown).
     pub front_matter: bool,
@@ -90,9 +90,9 @@ impl Default for Options {
     }
 }
 
-/// Saves figures' images (\`files::ImageFiles\` writes them beside the output).
+/// Saves figures' images (`files::ImageFiles` writes them beside the output).
 pub trait ImageWriter: Sync {
-    /// Save the images page \`page\` (0-based) draws; each one's box in page space and its path
+    /// Save the images page `page` (0-based) draws; each one's box in page space and its path
     /// as the output should refer to it.
     fn page_images(&self, page: usize) -> Vec<(Rect, String)>;
 }
@@ -133,7 +133,7 @@ pub struct Report {
     pub tables: Vec<TableInfo>,
     /// Images saved (as the output refers to them).
     pub images: Vec<String>,
-    /// \`tagged\` (the structure tree's headings), \`text\` (the heuristic), \`none\`; absent for
+    /// `tagged` (the structure tree's headings), `text` (the heuristic), `none`; absent for
     /// plain text by lines or layout.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub heading_source: Option<String>,
@@ -152,7 +152,7 @@ pub struct Report {
     pub ms: f64,
 }
 
-/// Every page of \`pages\` read with styles, in parallel, in order.
+/// Every page of `pages` read with styles, in parallel, in order.
 fn read_pages(doc: &Document, pages: &[usize], ranges: Option<&[Option<std::ops::Range<usize>>]>, how: &page::Read<'_>, threads: usize, cancel: &CancelToken) -> Result<(Vec<page::PageDraft>, Vec<usize>)> {
     let threads = if threads == 0 { std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16) } else { threads }.min(pages.len().max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -196,8 +196,8 @@ fn read_pages(doc: &Document, pages: &[usize], ranges: Option<&[Option<std::ops:
     Ok((drafts, failed))
 }
 
-/// The document model of \`pages\` (0-based, in order) and its report (images saved through
-/// \`images\` when given).
+/// The document model of `pages` (0-based, in order) and its report (images saved through
+/// `images` when given).
 pub fn convert(doc: &Document, pages: &[usize], opts: &Options, images: Option<&dyn ImageWriter>, cancel: &CancelToken) -> Result<(Vec<Block>, Report)> {
     let t0 = Instant::now();
     // Tagged headings (two or more in the pages), read with each page's glyphs.
@@ -261,7 +261,7 @@ fn count(blocks: &[Block], c: &mut BlockCounts) {
     }
 }
 
-/// Export \`pages\` (0-based, in order) of \`doc\` as \`opts\` says, into \`out\`.
+/// Export `pages` (0-based, in order) of `doc` as `opts` says, into `out`.
 pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&dyn ImageWriter>, cancel: &CancelToken, out: &mut dyn std::io::Write) -> Result<Report> {
     let t0 = Instant::now();
     let (s, mut report) = match (opts.format, opts.text_mode) {

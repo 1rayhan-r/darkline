@@ -1,5 +1,5 @@
 //! File ▸ Export ▸ Text… and Markdown…: a small sheet (pages and a few options), the save
-//! panel, then \`reader-export\` on a worker; and Edit ▸ Copy as Markdown for the selection. The
+//! panel, then `reader-export` on a worker; and Edit ▸ Copy as Markdown for the selection. The
 //! options are kept for the session, per format.
 
 use crate::app::App;

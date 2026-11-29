@@ -1,5 +1,5 @@
-//! Figures' images saved as files beside the output (\`<name>_images/p003-1.png\`), through
-//! \`reader-ops\`' image extraction: JPEG and JPEG 2000 as stored, anything else as PNG.
+//! Figures' images saved as files beside the output (`<name>_images/p003-1.png`), through
+//! `reader-ops`' image extraction: JPEG and JPEG 2000 as stored, anything else as PNG.
 
 use crate::ImageWriter;
 use reader_core::Rect;
@@ -15,7 +15,7 @@ pub struct ImageFiles<'a> {
     insp: &'a Inspector,
     /// Where the files go.
     dir: PathBuf,
-    /// How the output refers to \`dir\` (relative to the output's folder).
+    /// How the output refers to `dir` (relative to the output's folder).
     href: String,
     already: Mutex<HashSet<String>>,
     /// Each image saved once, by id, even when drawn on many pages.
@@ -24,7 +24,7 @@ pub struct ImageFiles<'a> {
 }
 
 impl<'a> ImageFiles<'a> {
-    /// Save into \`dir\` (made when the first image is saved); the output refers to it as \`href\`.
+    /// Save into `dir` (made when the first image is saved); the output refers to it as `href`.
     pub fn new(insp: &'a Inspector, dir: impl Into<PathBuf>, href: impl Into<String>) -> Self {
         Self { insp, dir: dir.into(), href: href.into(), already: Mutex::new(HashSet::new()), saved: Mutex::new(HashMap::new()), errors: Mutex::new(Vec::new()) }
     }

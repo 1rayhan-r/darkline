@@ -40,7 +40,7 @@ const NAMES: [&str; TAGS] = ["other", "ui", "open", "render", "record", "scene",
 
 thread_local! {
     static TAG: Cell<u8> = const { Cell::new(0) };
-    /// Net bytes this thread allocated since \`watch\`, and the most it reached.
+    /// Net bytes this thread allocated since `watch`, and the most it reached.
     static NET: Cell<(isize, isize)> = const { Cell::new((0, 0)) };
 }
 
@@ -49,7 +49,7 @@ pub fn watch() {
     let _ = NET.try_with(|n| n.set((0, 0)));
 }
 
-/// The most this thread had allocated net since \`watch\`, in bytes.
+/// The most this thread had allocated net since `watch`, in bytes.
 pub fn watched_high() -> isize {
     NET.try_with(|n| n.get().1).unwrap_or(0)
 }
