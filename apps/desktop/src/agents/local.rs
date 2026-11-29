@@ -13,6 +13,7 @@ use reader_mcp::stdio::Lines;
 use reader_mcp::{Backend, Call, Info, Reply, Tool};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(unix)]
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -162,7 +163,7 @@ fn listen() -> std::io::Result<()> {
             tracing::warn!("refused a local MCP connection from another user");
             continue;
         }
-        let (reader, writer, closer) = pipe.into_files()?;
+        let (reader, writer, closer) = pipe.into_ends();
         let _ = std::thread::Builder::new().name("mcp-local-conn".into()).spawn(move || serve_one(reader, writer, closer));
     }
     Ok(())
@@ -315,11 +316,13 @@ fn try_connect() -> Option<Ends> {
 
 #[cfg(windows)]
 fn try_connect() -> Option<Ends> {
-    let f = std::fs::OpenOptions::new().read(true).write(true).open(pipe_name()).ok()?;
+    use std::os::windows::fs::OpenOptionsExt;
+    let f = std::fs::OpenOptions::new().read(true).write(true).custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OVERLAPPED).open(pipe_name()).ok()?;
     if !windows::server_is_us(&f) {
         return None;
     }
-    Some((Box::new(f.try_clone().ok()?), Box::new(f)))
+    let (reader, writer) = windows::ends(f);
+    Some((Box::new(reader), Box::new(writer)))
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -363,13 +366,71 @@ fn launch() -> Result<(), String> {
 #[cfg(windows)]
 mod windows {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use windows_sys::Win32::Foundation::{GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree};
+    use std::sync::Arc;
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_OPERATION_ABORTED, ERROR_PIPE_CONNECTED, ERROR_PIPE_NOT_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree};
     use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
     use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-    use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
-    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
+    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT};
+    use windows_sys::Win32::System::Threading::CreateEventW;
 
-    pub struct Pipe(OwnedHandle);
+    pub struct Pipe(Arc<OwnedHandle>);
+
+    /// Reads or writes on a pipe opened for overlapped I/O, each waiting for its own completion.
+    /// Windows serializes synchronous I/O on a handle: a read blocked waiting for the client held
+    /// up every reply the workers wrote, so no call was ever answered.
+    pub struct Io(Arc<OwnedHandle>);
+
+    impl Io {
+        fn run(&self, start: impl FnOnce(HANDLE, *mut OVERLAPPED) -> i32) -> std::io::Result<usize> {
+            // SAFETY: a manual-reset event, closed below; the OVERLAPPED lives until the I/O is done
+            // (GetOverlappedResult waits for it).
+            unsafe {
+                let event = CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
+                if event.is_null() {
+                    return Err(std::io::Error::last_os_error());
+                }
+                let mut ov: OVERLAPPED = std::mem::zeroed();
+                ov.hEvent = event;
+                let h = self.0.as_raw_handle() as HANDLE;
+                let mut n = 0u32;
+                let started = start(h, &mut ov) != 0 || GetLastError() == ERROR_IO_PENDING;
+                let r = if started && GetOverlappedResult(h, &ov, &mut n, 1) != 0 { Ok(n as usize) } else { Err(std::io::Error::last_os_error()) };
+                CloseHandle(event);
+                r
+            }
+        }
+    }
+
+    impl std::io::Read for Io {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let len = buf.len().min(u32::MAX as usize) as u32;
+            // SAFETY: buf outlives the read (run waits for it).
+            match self.run(|h, ov| unsafe { ReadFile(h, buf.as_mut_ptr(), len, std::ptr::null_mut(), ov) }) {
+                // The other end closed, or this one was switched off.
+                Err(e) if [ERROR_BROKEN_PIPE, ERROR_PIPE_NOT_CONNECTED, ERROR_OPERATION_ABORTED].map(|c| c as i32).contains(&e.raw_os_error().unwrap_or(0)) => Ok(0),
+                r => r,
+            }
+        }
+    }
+
+    impl std::io::Write for Io {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let len = buf.len().min(u32::MAX as usize) as u32;
+            // SAFETY: buf outlives the write (run waits for it).
+            self.run(|h, ov| unsafe { WriteFile(h, buf.as_ptr(), len, std::ptr::null_mut(), ov) })
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The bridge's ends of a pipe it opened with FILE_FLAG_OVERLAPPED.
+    pub fn ends(f: std::fs::File) -> (Io, Io) {
+        let h = Arc::new(OwnedHandle::from(f));
+        (Io(h.clone()), Io(h))
+    }
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -388,18 +449,20 @@ mod windows {
             let sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 };
             let name = wide(name);
             // SAFETY: the name and attributes outlive the call.
-            let h = unsafe { CreateNamedPipeW(name.as_ptr(), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, 64 << 10, 64 << 10, 0, &sa) };
+            let h = unsafe { CreateNamedPipeW(name.as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, 64 << 10, 64 << 10, 0, &sa) };
             unsafe { LocalFree(sd) };
             if h == INVALID_HANDLE_VALUE {
                 return Err(std::io::Error::last_os_error());
             }
             // SAFETY: a pipe handle we own.
-            let pipe = Pipe(unsafe { OwnedHandle::from_raw_handle(h) });
-            // 535: the client connected between the create and this call.
-            if unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) } == 0 && unsafe { GetLastError() } != 535 {
-                return Err(std::io::Error::last_os_error());
+            let pipe = Pipe(Arc::new(unsafe { OwnedHandle::from_raw_handle(h) }));
+            // SAFETY: the pipe's handle, alive while the wait lasts.
+            match Io(pipe.0.clone()).run(|h, ov| unsafe { ConnectNamedPipe(h, ov) }) {
+                // The client connected between the create and the connect.
+                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) => Ok(pipe),
+                Err(e) => Err(e),
+                Ok(_) => Ok(pipe),
             }
-            Ok(pipe)
         }
 
         pub fn client_pid(&self) -> Option<u32> {
@@ -407,10 +470,19 @@ mod windows {
             (unsafe { GetNamedPipeClientProcessId(self.0.as_raw_handle() as HANDLE, &mut pid) } != 0).then_some(pid)
         }
 
-        pub fn into_files(self) -> std::io::Result<(std::fs::File, std::fs::File, Box<dyn Fn() + Send>)> {
-            let f = std::fs::File::from(self.0);
-            let (r, c) = (f.try_clone()?, f.try_clone()?);
-            Ok((r, f, Box::new(move || drop(c.try_clone()))))
+        /// Its reader, its writer, and what ends the connection when switched off: the read waiting
+        /// is cancelled (the session ends) and the client disconnected.
+        pub fn into_ends(self) -> (Io, Io, super::Close) {
+            let closer = self.0.clone();
+            let close: super::Close = Box::new(move || {
+                let h = closer.as_raw_handle() as HANDLE;
+                // SAFETY: the pipe's handle, kept alive by this closure.
+                unsafe {
+                    CancelIoEx(h, std::ptr::null());
+                    DisconnectNamedPipe(h);
+                }
+            });
+            (Io(self.0.clone()), Io(self.0), close)
         }
     }
 
