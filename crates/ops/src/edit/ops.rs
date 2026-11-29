@@ -39,9 +39,7 @@ pub enum Op {
         fill: Option<[f64; 3]>,
         /// The text removed: form values, alternate texts (and, when `remove_hidden`, outline titles
         /// and metadata) holding it go too.
-        #[serde(default)]
         terms: Vec<String>,
-        #[serde(default)]
         remove_hidden: bool,
     },
     /// Replace the page list: pages of any source, in any order, repeated or rotated.

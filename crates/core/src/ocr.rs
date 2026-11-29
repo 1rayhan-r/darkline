@@ -26,13 +26,10 @@ pub struct OcrWord {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct OcrLine {
     pub words: Vec<OcrWord>,
-    #[cfg_attr(feature = "serde", serde(default))]
     pub rtl: bool,
     /// Ends in a hyphen that splits a word continued on the next line.
-    #[cfg_attr(feature = "serde", serde(default))]
     pub hyphenated: bool,
     /// Lines of one block (a paragraph or label) share a number.
-    #[cfg_attr(feature = "serde", serde(default))]
     pub block: u32,
 }
 
@@ -61,12 +58,9 @@ pub struct OcrRegion {
 pub struct OcrPage {
     pub lines: Vec<OcrLine>,
     /// The engine that produced it (`"vision"`, `"paddle:…"`).
-    #[cfg_attr(feature = "serde", serde(default))]
     pub engine: String,
-    #[cfg_attr(feature = "serde", serde(default))]
     pub regions: Vec<OcrRegion>,
     /// Milliseconds spent rendering and recognising.
-    #[cfg_attr(feature = "serde", serde(default))]
     pub ms: f32,
 }
 

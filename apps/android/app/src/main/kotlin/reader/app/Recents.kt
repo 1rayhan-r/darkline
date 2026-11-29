@@ -98,7 +98,7 @@ class Recents(private val context: Context) {
 
     /**
      * Keeps the copies of the newest [COPIES] recents; a copy whose recent has gone goes too, and
-     * so does a thumbnail (one named as before keys were hashes of the whole address, too).
+     * so does a thumbnail.
      */
     private fun prune() {
         val recents = list()

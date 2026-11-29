@@ -78,7 +78,6 @@ enum Tone {
 
 /// A scanner's settings, remembered for it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
 struct Remembered {
     duplex: bool,
     colour: Tone,
@@ -100,7 +99,6 @@ impl Default for Remembered {
 /// What the scan row keeps between launches (prefs, under `scan`): the last scanner, scanners
 /// added by address, and each scanner's settings.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
 struct Memory {
     last: Option<(String, String)>,
     addresses: Vec<String>,

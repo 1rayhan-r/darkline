@@ -142,7 +142,6 @@ impl Default for Offer {
 
 /// Kept in Rune's prefs.
 #[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
 struct History {
     /// Epoch milliseconds the app was first seen (`queue.rs` `first_seen`).
     first_seen: i64,
