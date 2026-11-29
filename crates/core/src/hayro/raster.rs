@@ -136,14 +136,18 @@ thread_local! {
 }
 
 /// Drop this thread's render caches of documents that have been closed: each holds the whole
-/// parsed document (page tree, decoded content streams, fonts, glyph bitmaps). Threads that
-/// render call it when they go idle; a closed document is otherwise kept until the thread
-/// renders again.
+/// parsed document (page tree, decoded content streams, fonts, glyph bitmaps). And the open
+/// ones' pages decoded last (`page`, ~20 MB of content streams on a map, on every thread): tiles
+/// replay display lists, so a page is decoded again only for a new one. Threads that render call
+/// it when they go idle; a closed document is otherwise kept until the thread renders again.
 pub fn trim_thread_caches() {
     super::render::trim_replayed_glyphs();
     let _ = CACHES.try_with(|c| {
         if let Ok(mut slots) = c.slots.try_lock() {
             slots.retain(|s| s.alive.strong_count() > 0);
+            for s in slots.iter() {
+                s.cached.with_dependent(|_, cache| cache.pages.borrow_mut().clear());
+            }
         }
     });
 }

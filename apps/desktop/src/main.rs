@@ -33,6 +33,7 @@ mod outline;
 mod print;
 mod recovery;
 mod repair;
+mod rest;
 mod session;
 mod settings;
 mod shortcuts;
@@ -206,6 +207,7 @@ fn main() {
         })
         .on_window(print::on_window)
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
+        .on_rest(rest::on_rest)
         .on_close_request(edit::on_close_request)
         .on_quit_request(edit::on_quit_request)
         .on_frame_encoded(|f| {
