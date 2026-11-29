@@ -1,6 +1,40 @@
+diff -ruN a/build.rs b/build.rs
+--- a/build.rs
++++ b/build.rs
+@@ -13,7 +13,7 @@
+ 
+ use std::env;
+ use std::fmt::{self, Write as _};
+-use std::path::Path;
++use std::path::{Path, PathBuf};
+ 
+ use compile::ShaderInfo;
+ 
+@@ -23,9 +23,19 @@
+     let out_dir = env::var_os("OUT_DIR").unwrap();
+     let dest_path = Path::new(&out_dir).join("shaders.rs");
+ 
+-    println!("cargo:rerun-if-changed={}", compile::shader_dir().display());
++    // The shaders of the crate being built, found from the environment this script runs in.
++    // `compile::shader_dir` fixes CARGO_MANIFEST_DIR when the script is compiled, and cargo reuses
++    // a compiled script across checkouts of the same workspace sharing a target directory: it
++    // would read the first checkout's shaders, and fail once that checkout is gone. Bazel names
++    // the crate's directory itself (see `compile::manifest_dir`).
++    let manifest_dir = env::var_os("UNSTABLE_BAZEL_VELLO_SHADERS_CRATE_MANIFEST_PATH")
++        .or_else(|| env::var_os("CARGO_MANIFEST_DIR"))
++        .map(PathBuf::from)
++        .expect("CARGO_MANIFEST_DIR is set for build scripts");
++    // Relative to the package root: no checkout's absolute path in the build output.
++    println!("cargo:rerun-if-changed=shader");
+ 
+-    let mut shaders = match ShaderInfo::from_default() {
++    let mut shaders = match ShaderInfo::from_dir(manifest_dir.join("shader")) {
+         Ok(s) => s,
+         Err(err) => {
+             let mut target = String::new();
 diff -ruN a/Cargo.toml.orig b/Cargo.toml.orig
---- a/Cargo.toml.orig	2026-11-28 18:11:52
-+++ b/Cargo.toml.orig	1970-01-01 01:00:00
+--- a/Cargo.toml.orig
++++ b/Cargo.toml.orig
 @@ -1,42 +0,0 @@
 -[package]
 -name = "vello_shaders"
@@ -95,8 +129,8 @@ diff -ruN a/shader/fine.wgsl b/shader/fine.wgsl
              case CMD_BLUR_RECT: {
                  /// Approximation for the convolution of a gaussian filter with a rounded rectangle.
 diff -ruN a/shader/tile_alloc.wgsl b/shader/tile_alloc.wgsl
---- a/shader/tile_alloc.wgsl	2026-11-28 18:11:52
-+++ b/shader/tile_alloc.wgsl	2026-11-28 18:11:52
+--- a/shader/tile_alloc.wgsl
++++ b/shader/tile_alloc.wgsl
 @@ -96,13 +96,13 @@
              offset = 0u;
              atomicOr(&bump.failed, STAGE_TILE_ALLOC);
