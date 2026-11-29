@@ -30,6 +30,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use zeroize::Zeroizing;
 
+mod forms;
+pub use forms::*;
+
 /// Annotation kinds (`ReaderAnnot::kind`, and what reader_edit_mark_selection and
 /// reader_edit_add_shape make). OTHER: one this interface doesn't edit (a link, a form widget, a
 /// stamp): it can be deleted, not changed.
@@ -42,6 +45,9 @@ pub const READER_MARKUP_INK: u32 = 5;
 pub const READER_MARKUP_SQUARE: u32 = 6;
 pub const READER_MARKUP_ARROW: u32 = 7;
 pub const READER_MARKUP_TEXT_BOX: u32 = 8;
+/// A signature placed here (reader_edit_add_signature_*): moved, resized and deleted, not
+/// restyled.
+pub const READER_MARKUP_SIGNATURE: u32 = 9;
 
 /// What can be done to an annotation (`ReaderAnnot::abilities`): move it, resize it (its
 /// rectangle stretched to another), restyle it (colour, opacity, width, a note's or text box's
@@ -186,6 +192,12 @@ fn id_of(r: Ref) -> u64 {
     ((r.src as u64) << 48) | ((r.num as u64) << 16) | r.gn as u64
 }
 
+/// Whether annotation `a` is a signature placed here: a stamp named by `annots::stamp`.
+fn our_signature(d: &EditDoc, a: &PageAnnot) -> bool {
+    a.subtype == "Stamp"
+        && d.get_dict(a.annot).and_then(|x| x.get(b"NM").cloned()).is_some_and(|n| matches!(n, reader_ops::pdf::Obj::Str(s) if s.starts_with(b"reader-")))
+}
+
 fn kind_of(m: &Option<Markup>) -> (u32, u32) {
     const ALL: u32 = READER_ANNOT_MOVABLE | READER_ANNOT_RESIZABLE | READER_ANNOT_RESTYLABLE;
     match m.as_ref().map(|m| &m.shape) {
@@ -286,6 +298,13 @@ impl Session {
             Op::AddMarkup { page, markup, .. } => vec![dirty(*page, annots::bounds(markup))],
             Op::EditMarkup { page, annot, markup, .. } => old(*page, *annot).into_iter().chain([dirty(*page, annots::bounds(markup))]).collect(),
             Op::DeleteAnnots { items } => items.iter().filter_map(|&(p, a)| old(p, a)).collect(),
+            Op::AddSignature { page, rect, .. } => vec![dirty(*page, *rect)],
+            Op::SetAnnotRect { page, annot, rect, .. } => old(*page, *annot).into_iter().chain([dirty(*page, *rect)]).collect(),
+            // The fields' widgets, wherever they are.
+            Op::SetFields { values } => {
+                let all = reader_ops::edit::forms::fields(&self.doc);
+                values.iter().filter_map(|(f, _)| all.iter().find(|x| x.field == *f)).flat_map(|f| f.widgets.iter().filter_map(|w| w.page.map(|p| dirty(p, w.rect)))).collect()
+            }
             _ => (0..self.doc.page_count()).map(whole).collect(),
         }
     }
@@ -731,15 +750,17 @@ pub unsafe extern "C" fn reader_edit_add_text_box(edit: *mut ReaderEdit, page: u
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_annots(edit: *const ReaderEdit, page: u32, annots: *mut *mut ReaderAnnots) -> ReaderStatus {
     call(|| unsafe {
-        let list = session(edit, std::ptr::null_mut(), |s| {
+        let (list, sigs) = session(edit, std::ptr::null_mut(), |s| {
             let page = s.page(page)?;
-            Ok(annots::list(&s.doc, page)?)
+            let list = annots::list(&s.doc, page)?;
+            let sigs: Vec<Ref> = list.iter().filter(|a| our_signature(&s.doc, a)).map(|a| a.annot).collect();
+            Ok((list, sigs))
         })?;
         let mut strings = Vec::new();
         let items = list
             .iter()
             .map(|a| {
-                let (kind, abilities) = kind_of(&a.markup);
+                let (kind, abilities) = if sigs.contains(&a.annot) { (READER_MARKUP_SIGNATURE, READER_ANNOT_MOVABLE | READER_ANNOT_RESIZABLE) } else { kind_of(&a.markup) };
                 let r = a.rect;
                 let mut item = ReaderAnnot { id: id_of(a.annot), kind, abilities, rect: ReaderRect { x0: r[0] as f32, y0: r[1] as f32, x1: r[2] as f32, y1: r[3] as f32 }, ..Default::default() };
                 if let Some(m) = &a.markup {
@@ -801,8 +822,13 @@ pub unsafe extern "C" fn reader_edit_move_annot(edit: *mut ReaderEdit, page: u32
         session(edit, state, |s| {
             let page = s.page(page)?;
             let a = s.annot(page, id)?;
+            let to = [rect.x0 as f64, rect.y0 as f64, rect.x1 as f64, rect.y1 as f64];
+            if our_signature(&s.doc, &a) {
+                // A signature is its rectangle: readers fit its appearance to it.
+                return s.apply(vec![Op::SetAnnotRect { page, annot: a.annot, rect: to, date: annots::stamp().1 }]);
+            }
             let m = a.markup.clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "this annotation can't be moved here".into()))?;
-            let (from, to) = (a.rect, [rect.x0 as f64, rect.y0 as f64, rect.x1 as f64, rect.y1 as f64]);
+            let from = a.rect;
             let same = ((to[2] - to[0]) - (from[2] - from[0])).abs() < 0.5 && ((to[3] - to[1]) - (from[3] - from[1])).abs() < 0.5;
             let shape = if same { m.shape.shifted([to[0] - from[0], to[1] - from[1]]) } else { m.shape.fitted(from, to) };
             let shape = shape.ok_or_else(|| Fail(ReaderStatus::Unsupported, if same { "a text mark belongs to its text" } else { "this annotation can't be resized" }.into()))?;

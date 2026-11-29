@@ -262,3 +262,151 @@ fn edit_recovers_a_crash_and_refuses_hostile_input() {
     }
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
+
+/// A certified form (DocMDP, level 2): a text field, a read-only one, a check box, a radio group,
+/// a combo box and a signature field, in a fresh folder.
+fn form() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("reader-edit-form-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let on = "0 g 3 3 12 12 re f";
+    let bytes = pdf(&[
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 7 0 R 10 0 R 11 0 R 16 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 12 0 R >> >> >> /Perms << /DocMDP 13 0 R >> >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [5 0 R 6 0 R 8 0 R 9 0 R 10 0 R 11 0 R 16 0 R] >>".into(),
+        "<< /Length 3 >>\nstream\nq Q\nendstream".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /TU (Your name) /Rect [72 700 300 720] /P 3 0 R /DA (/Helv 12 Tf 0 g) /F 4 >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /Rect [72 650 90 668] /P 3 0 R /V /Off /AS /Off /AP << /N << /Yes 14 0 R /Off 15 0 R >> >> /F 4 >>".into(),
+        "<< /FT /Btn /Ff 49152 /T (size) /Kids [8 0 R 9 0 R] /V /Off >>".into(),
+        "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [72 600 90 618] /P 3 0 R /AS /Off /AP << /N << /S 14 0 R /Off 15 0 R >> >> /F 4 >>".into(),
+        "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [120 600 138 618] /P 3 0 R /AS /Off /AP << /N << /L 14 0 R /Off 15 0 R >> >> /F 4 >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /T (colour) /Opt [(red) (green) [(b) (blue)]] /Rect [72 550 200 570] /P 3 0 R /DA (/Helv 12 Tf 0 g) /F 4 >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Sig /T (sig) /Rect [300 100 500 160] /P 3 0 R /F 4 >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        "<< /Type /Sig /Filter /Adobe.PPKLite /Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P 2 /V /1.2 >> >>] >>".into(),
+        format!("<< /Type /XObject /Subtype /Form /BBox [0 0 18 18] /Length {} >>\nstream\n{on}\nendstream", on.len()),
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 18 18] /Length 0 >>\nstream\n\nendstream".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 1 /T (id) /V (A-17) /Rect [320 700 500 720] /P 3 0 R /DA (/Helv 12 Tf 0 g) /F 4 >>".into(),
+    ]);
+    let file = dir.join("form.pdf");
+    std::fs::write(&file, bytes).unwrap();
+    file
+}
+
+/// A field read back: its record, name, value and options as (export, text, selected).
+type Field = (ReaderField, String, String, Vec<(String, String, u32)>);
+
+/// Page 0's fields.
+unsafe fn fields(e: *const ReaderEdit) -> Vec<Field> {
+    let mut f = ptr::null_mut();
+    assert_eq!(unsafe { reader_edit_form_fields(e, 0, &mut f) }, ReaderStatus::Ok);
+    let (mut n, mut on, mut sl) = (0, 0, 0);
+    let items = unsafe { std::slice::from_raw_parts(reader_fields_items(f, &mut n), n) }.to_vec();
+    let opts = unsafe { std::slice::from_raw_parts(reader_fields_options(f, &mut on), on) }.to_vec();
+    let s = unsafe { std::slice::from_raw_parts(reader_fields_strings(f, &mut sl), sl) }.to_vec();
+    unsafe { reader_fields_free(f) };
+    let st = |o: u32, l: u32| String::from_utf8(s[o as usize..(o + l) as usize].to_vec()).unwrap();
+    items
+        .iter()
+        .map(|i| (*i, st(i.name_offset, i.name_len), st(i.value_offset, i.value_len), opts[i.first_option as usize..(i.first_option + i.option_count) as usize].iter().map(|o| (st(o.export_offset, o.export_len), st(o.text_offset, o.text_len), o.selected)).collect()))
+        .collect()
+}
+
+#[test]
+fn forms_certification_and_signatures() {
+    let file = form();
+    unsafe {
+        let d = open(&file);
+        let e = begin(d, &file.with_file_name("journals"));
+        let mut st = ReaderEditState::default();
+        // Certified at level 2 (filling allowed): the apps warn as the desktop does.
+        assert_eq!(reader_edit_is_certified(e), 2);
+        let f = fields(e);
+        let kinds: Vec<(&str, u32, u32)> = f.iter().map(|x| (x.1.as_str(), x.0.kind, x.0.flags)).collect();
+        assert_eq!(kinds, [("name", READER_FIELD_TEXT, 0), ("agree", READER_FIELD_CHECKBOX, 0), ("size", READER_FIELD_RADIO, 0), ("size", READER_FIELD_RADIO, 0), ("colour", READER_FIELD_CHOICE, READER_FIELD_COMBO), ("sig", READER_FIELD_SIGNATURE, 0), ("id", READER_FIELD_TEXT, READER_FIELD_READ_ONLY)]);
+        assert_eq!((f[4].3[2].0.as_str(), f[4].3[2].1.as_str(), f[6].2.as_str()), ("b", "blue", "A-17"));
+        let (name, agree, small, large, colour, sig, ro) = (f[0].0, f[1].0, f[2].0, f[3].0, f[4].0, f[5].0, f[6].0);
+        // Filled through the session: a step each, its widget's area redrawn.
+        assert_eq!(reader_edit_set_field_text(e, name.id, c"Ada Lovelace".as_ptr(), &mut st), ReaderStatus::Ok);
+        assert_eq!((st.unsaved, st.can_undo), (1, 1));
+        let dd = dirty(e);
+        assert!(dd.len() == 1 && dd[0].rect.x0 < 72.0 && dd[0].rect.x1 > 300.0 && dd[0].rect.y0 < 72.0, "{dd:?}");
+        assert_eq!(reader_edit_set_field_bool(e, agree.widget, 1, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_set_field_bool(e, small.widget, 1, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_set_field_bool(e, large.widget, 1, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_set_field_choice(e, colour.id, [2u32].as_ptr(), 1, &mut st), ReaderStatus::Ok);
+        let f = fields(e);
+        assert_eq!((f[0].2.as_str(), f[1].0.checked, f[2].0.checked, f[3].0.checked, f[4].3[2].2), ("Ada Lovelace", 1, 0, 1, 1));
+        // Signatures: drawn into the signature field, and from an image; hit, moved, deleted.
+        let wave = [(0.0, 20.0), (10.0, 0.0), (20.0, 30.0), (30.0, 5.0), (40.0, 25.0)].map(|(x, y)| ReaderInkPoint { x, y, pressure: 1.0 });
+        assert_eq!(reader_edit_add_signature_ink(e, 0, sig.rect, wave.as_ptr(), [5u32].as_ptr(), 1, &ReaderMarkupStyle { color: [0.0, 0.0, 0.5], opacity: 1.0, width: 2.0 }, &mut st), ReaderStatus::Ok);
+        let (w, h) = (40u32, 20u32);
+        let mut px = vec![255u8; (w * h * 4) as usize];
+        for y in 8..12 {
+            for x in 4..36 {
+                px[((y * w + x) * 4) as usize..][..3].copy_from_slice(&[10, 10, 60]);
+            }
+        }
+        let spot = ReaderRect { x0: 100.0, y0: 300.0, x1: 200.0, y1: 350.0 };
+        assert_eq!(reader_edit_add_signature_image(e, 0, spot, px.as_ptr(), px.len(), w, h, &mut st), ReaderStatus::Ok);
+        let a = annots(e, 0);
+        let sigs: Vec<_> = a.iter().filter(|x| x.1 == READER_MARKUP_SIGNATURE).collect();
+        assert_eq!(sigs.len(), 2);
+        let s0 = sigs[0].2;
+        assert!(s0.x0 >= sig.rect.x0 - 0.5 && s0.x1 <= sig.rect.x1 + 0.5 && s0.y0 >= sig.rect.y0 - 0.5 && s0.y1 <= sig.rect.y1 + 0.5, "{s0:?} in {:?}", sig.rect);
+        let mut id = 0;
+        assert_eq!(reader_edit_hit(e, 0, (s0.x0 + s0.x1) / 2.0, (s0.y0 + s0.y1) / 2.0, &mut id), ReaderStatus::Ok);
+        assert_eq!(id, sigs[0].0);
+        let moved = ReaderRect { x0: s0.x0 - 20.0, y0: s0.y0 - 30.0, x1: s0.x1 - 20.0, y1: s0.y1 - 30.0 };
+        assert_eq!(reader_edit_move_annot(e, 0, id, moved, &mut st), ReaderStatus::Ok);
+        assert!((annots(e, 0).iter().find(|x| x.0 == id).unwrap().2.x0 - moved.x0).abs() < 0.5);
+        assert_eq!(reader_edit_restyle_annot(e, 0, id, &ReaderMarkupStyle { color: [1.0, 0.0, 0.0], opacity: 1.0, width: 1.0 }, ptr::null(), &mut st), ReaderStatus::Unsupported);
+        assert_eq!(reader_edit_delete_annots(e, 0, [sigs[1].0].as_ptr(), 1, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
+        assert_eq!(annots(e, 0).iter().filter(|x| x.1 == READER_MARKUP_SIGNATURE).count(), 2);
+        assert_eq!(reader_edit_redo(e, &mut st), ReaderStatus::Ok);
+        assert_eq!(annots(e, 0).iter().filter(|x| x.1 == READER_MARKUP_SIGNATURE).count(), 1);
+        // Undone again: a deletion would make the save a rewrite (nothing removed is appended),
+        // which a certification doesn't survive.
+        assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
+        // Hostile: unknown ids, the wrong kind of field, read-only, options past the end, no room.
+        assert_eq!(reader_edit_set_field_text(e, 42, c"x".as_ptr(), &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_set_field_text(e, agree.id, c"x".as_ptr(), &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_set_field_text(e, ro.id, c"x".as_ptr(), &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_set_field_bool(e, name.widget, 1, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_set_field_bool(e, 0, 1, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_set_field_choice(e, colour.id, [99u32].as_ptr(), 1, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_set_field_choice(e, colour.id, [0u32, 1].as_ptr(), 2, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_set_field_choice(e, colour.id, ptr::null(), 1, &mut st), ReaderStatus::InvalidArgument);
+        let bad_rect = ReaderRect { x0: f32::NAN, ..spot };
+        assert_eq!(reader_edit_add_signature_ink(e, 0, bad_rect, wave.as_ptr(), [5u32].as_ptr(), 1, &RED, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_signature_ink(e, 0, ReaderRect { x0: 5.0, y0: 5.0, x1: 5.0, y1: 5.0 }, wave.as_ptr(), [5u32].as_ptr(), 1, &RED, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_signature_ink(e, 9, spot, wave.as_ptr(), [5u32].as_ptr(), 1, &RED, &mut st), ReaderStatus::PageOutOfRange);
+        assert_eq!(reader_edit_add_signature_image(e, 0, spot, px.as_ptr(), px.len() - 1, w, h, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_signature_image(e, 0, spot, px.as_ptr(), px.len(), u32::MAX, 1, &mut st), ReaderStatus::InvalidArgument);
+        let junk = b"not an image at all";
+        let s = reader_edit_add_signature_image(e, 0, spot, junk.as_ptr(), junk.len(), 0, 0, &mut st);
+        assert!(s != ReaderStatus::Ok && s != ReaderStatus::Internal, "{s:?}");
+        let s = reader_edit_add_signature_text(e, 0, spot, c"Ada".as_ptr(), junk.as_ptr(), junk.len(), &RED, &mut st);
+        assert!(s != ReaderStatus::Ok && s != ReaderStatus::Internal, "{s:?}");
+        assert_eq!(reader_edit_add_signature_text(e, 0, spot, c"Ada".as_ptr(), ptr::null(), 0, &RED, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_fields_items(ptr::null(), &mut 0), ptr::null());
+        assert_eq!(reader_edit_is_certified(ptr::null()), 0);
+        // Saved: appended (a certified file keeps its certification), and all there when reopened.
+        let mut rep = ReaderSaveReport::default();
+        assert_eq!(reader_edit_save(e, -1, &mut rep, &mut st), ReaderStatus::Ok);
+        assert_eq!((rep.incremental, st.unsaved), (1, 0));
+        reader_edit_end(e);
+        reader_close(d);
+        let d = open(&file);
+        let e = begin(d, &file.with_file_name("journals"));
+        assert_eq!(reader_edit_is_certified(e), 2);
+        let f = fields(e);
+        assert_eq!((f[0].2.as_str(), f[1].0.checked, f[2].0.checked, f[3].0.checked, f[4].3[2].2, f[6].2.as_str()), ("Ada Lovelace", 1, 0, 1, 1, "A-17"));
+        let a = annots(e, 0);
+        assert_eq!(a.iter().filter(|x| x.1 == READER_MARKUP_SIGNATURE).count(), 2);
+        reader_edit_end(e);
+        reader_close(d);
+    }
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}

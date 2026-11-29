@@ -130,4 +130,26 @@ object Native {
     /** fd -1: the path it was opened from; else a descriptor open read-write on the same file. report: [incremental, bytes]. */
     external fun editSave(edit: Long, fd: Int, report: LongArray?): Int
     external fun editSaveAs(edit: Long, path: String?, fd: Int, key: String?, report: LongArray?): Int
+
+    // Forms and signatures (crates/ffi/src/edit/forms.rs), through the edit session.
+    /** A page's form fields, a record per widget: fieldsItems, fieldsOptions, fieldsStrings, fieldsFree. */
+    external fun editFormFields(edit: Long, page: Int): Long
+    /** ReaderField records. */
+    external fun fieldsItems(fields: Long): ByteBuffer
+    /** ReaderFieldOption records. */
+    external fun fieldsOptions(fields: Long): ByteBuffer
+    external fun fieldsStrings(fields: Long): ByteBuffer
+    external fun fieldsFree(fields: Long)
+    /** 0, or the certification's level: 1 (filling breaks it: warn first), 2, 3. */
+    external fun editIsCertified(edit: Long): Int
+    external fun editSetFieldText(edit: Long, field: Long, text: String?): Int
+    /** widget: ReaderField.widget (a radio button's own). */
+    external fun editSetFieldBool(edit: Long, widget: Long, on: Boolean): Int
+    external fun editSetFieldChoice(edit: Long, field: Long, indices: IntArray): Int
+    /** points: x, y, pressure per point (the pad's coordinates; pressure unused); placed in the rectangle at its aspect. */
+    external fun editAddSignatureInk(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, points: FloatArray, strokeLengths: IntArray, style: FloatArray): Int
+    /** font: a direct buffer of a TrueType or OpenType face. */
+    external fun editAddSignatureText(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, font: ByteBuffer, style: FloatArray): Int
+    /** data: a direct buffer; width 0: a PNG or JPEG file, else width x height RGBA pixels. */
+    external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
 }

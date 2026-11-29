@@ -3574,6 +3574,7 @@ version = "0.1.0"
 dependencies = [
  "cbindgen",
  "jni-sys 0.3.0",
+ "png 0.18.1",
  "reader-core",
  "reader-ops",
  "zeroize",

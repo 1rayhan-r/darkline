@@ -113,6 +113,20 @@
 //!     // report: [incremental, bytes]
 //!     external fun editSave(edit: Long, fd: Int, report: LongArray?): Int
 //!     external fun editSaveAs(edit: Long, path: String?, fd: Int, key: String?, report: LongArray?): Int
+//!     // Forms and signatures (edit/forms.rs)
+//!     external fun editFormFields(edit: Long, page: Int): Long   // fieldsItems, fieldsOptions, fieldsStrings, fieldsFree
+//!     external fun fieldsItems(fields: Long): ByteBuffer     // ReaderField records
+//!     external fun fieldsOptions(fields: Long): ByteBuffer   // ReaderFieldOption records
+//!     external fun fieldsStrings(fields: Long): ByteBuffer
+//!     external fun fieldsFree(fields: Long)
+//!     external fun editIsCertified(edit: Long): Int   // 0, or the certification's level 1..3
+//!     external fun editSetFieldText(edit: Long, field: Long, text: String?): Int
+//!     external fun editSetFieldBool(edit: Long, widget: Long, on: Boolean): Int
+//!     external fun editSetFieldChoice(edit: Long, field: Long, indices: IntArray): Int
+//!     external fun editAddSignatureInk(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, points: FloatArray, strokeLengths: IntArray, style: FloatArray): Int
+//!     external fun editAddSignatureText(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, font: ByteBuffer, style: FloatArray): Int   // font: direct
+//!     // data: direct; width 0: a PNG or JPEG file, else RGBA pixels
+//!     external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
 //! }
 //! ```
 //!
@@ -120,7 +134,7 @@
 //! nanoseconds are nothing next to its work.
 
 use crate::*;
-use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jbyteArray, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jobject, jstring};
+use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jboolean, jbyteArray, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jobject, jstring};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
@@ -430,6 +444,9 @@ macro_rules! views {
 }
 
 views! {
+    fields_items(ReaderFields) => reader_fields_items;
+    fields_options(ReaderFields) => reader_fields_options;
+    fields_strings(ReaderFields) => reader_fields_strings;
     annots_items(ReaderAnnots) => reader_annots_items;
     annots_strings(ReaderAnnots) => reader_annots_strings;
     text_chars(ReaderText) => reader_text_chars;
@@ -727,7 +744,11 @@ extern "system" fn edit_add_ink(env: *mut JNIEnv, _: jclass, e: jlong, page: jin
         let s = style(env, st);
         let pts: Vec<ReaderInkPoint> = floats(env, points).as_chunks::<3>().0.iter().map(|c| ReaderInkPoint { x: c[0], y: c[1], pressure: c[2] }).collect();
         let lens: Vec<u32> = ints(env, lengths).into_iter().map(|n| n.max(0) as u32).collect();
-        // The strokes the points hold, no more (a length past them is refused below as too few points).
+        // The lengths may add up to more points than were given: refused, not read past (the C
+        // call trusts the count it's given).
+        if lens.iter().map(|&n| n as usize).sum::<usize>() > pts.len() {
+            return status(ReaderStatus::InvalidArgument);
+        }
         status(reader_edit_add_ink(ed(e), page as u32, pts.as_ptr(), lens.as_ptr(), lens.len(), &s, ptr::null_mut()))
     })
 }
@@ -810,6 +831,71 @@ extern "system" fn edit_save_as(env: *mut JNIEnv, _: jclass, e: jlong, path: jst
         let st = reader_edit_save_as(ed(e), opt_ptr(&p), fd, opt_ptr(&k), &mut r, ptr::null_mut());
         set_longs(env, report, &[r.incremental as jlong, r.bytes as jlong]);
         status(st)
+    })
+}
+
+extern "system" fn edit_form_fields(_: *mut JNIEnv, _: jclass, e: jlong, page: jint) -> jlong {
+    guard(0, || unsafe {
+        let mut f = ptr::null_mut();
+        let s = reader_edit_form_fields(ed(e), page as u32, &mut f);
+        handle(s, f)
+    })
+}
+
+extern "system" fn fields_free(_: *mut JNIEnv, _: jclass, f: jlong) {
+    unsafe { reader_fields_free(f as *mut ReaderFields) }
+}
+
+extern "system" fn edit_is_certified(_: *mut JNIEnv, _: jclass, e: jlong) -> jint {
+    unsafe { reader_edit_is_certified(ed(e)) as jint }
+}
+
+extern "system" fn edit_set_field_text(env: *mut JNIEnv, _: jclass, e: jlong, field: jlong, text: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let t = opt_c(env, text);
+        status(reader_edit_set_field_text(ed(e), field as u64, opt_ptr(&t), ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_set_field_bool(_: *mut JNIEnv, _: jclass, e: jlong, widget: jlong, on: jboolean) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_set_field_bool(ed(e), widget as u64, (on != 0) as u32, ptr::null_mut())) })
+}
+
+extern "system" fn edit_set_field_choice(env: *mut JNIEnv, _: jclass, e: jlong, field: jlong, indices: jintArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let v: Vec<u32> = ints(env, indices).into_iter().map(|i| i.max(0) as u32).collect();
+        status(reader_edit_set_field_choice(ed(e), field as u64, v.as_ptr(), v.len(), ptr::null_mut()))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_add_signature_ink(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, points: jfloatArray, lengths: jintArray, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let s = style(env, st);
+        let pts: Vec<ReaderInkPoint> = floats(env, points).as_chunks::<3>().0.iter().map(|c| ReaderInkPoint { x: c[0], y: c[1], pressure: c[2] }).collect();
+        let lens: Vec<u32> = ints(env, lengths).into_iter().map(|n| n.max(0) as u32).collect();
+        // The lengths may add up to more points than were given: refused, not read past.
+        if lens.iter().map(|&n| n as usize).sum::<usize>() > pts.len() {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        status(reader_edit_add_signature_ink(ed(e), page as u32, ReaderRect { x0, y0, x1, y1 }, pts.as_ptr(), lens.as_ptr(), lens.len(), &s, ptr::null_mut()))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_add_signature_text(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, text: jstring, font: jobject, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (s, t) = (style(env, st), opt_c(env, text));
+        let Some((p, n)) = direct(env, font) else { return status(ReaderStatus::InvalidArgument) };
+        status(reader_edit_add_signature_text(ed(e), page as u32, ReaderRect { x0, y0, x1, y1 }, opt_ptr(&t), p, n, &s, ptr::null_mut()))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_add_signature_image(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, data: jobject, width: jint, height: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((p, n)) = direct(env, data) else { return status(ReaderStatus::InvalidArgument) };
+        status(reader_edit_add_signature_image(ed(e), page as u32, ReaderRect { x0, y0, x1, y1 }, p, n, width.max(0) as u32, height.max(0) as u32, ptr::null_mut()))
     })
 }
 
@@ -902,6 +988,18 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editDeleteAnnots", c"(JI[J)I", edit_delete_annots as *mut c_void),
             method(c"editSave", c"(JI[J)I", edit_save as *mut c_void),
             method(c"editSaveAs", c"(JLjava/lang/String;ILjava/lang/String;[J)I", edit_save_as as *mut c_void),
+            method(c"editFormFields", c"(JI)J", edit_form_fields as *mut c_void),
+            method(c"fieldsItems", c"(J)Ljava/nio/ByteBuffer;", fields_items as *mut c_void),
+            method(c"fieldsOptions", c"(J)Ljava/nio/ByteBuffer;", fields_options as *mut c_void),
+            method(c"fieldsStrings", c"(J)Ljava/nio/ByteBuffer;", fields_strings as *mut c_void),
+            method(c"fieldsFree", c"(J)V", fields_free as *mut c_void),
+            method(c"editIsCertified", c"(J)I", edit_is_certified as *mut c_void),
+            method(c"editSetFieldText", c"(JJLjava/lang/String;)I", edit_set_field_text as *mut c_void),
+            method(c"editSetFieldBool", c"(JJZ)I", edit_set_field_bool as *mut c_void),
+            method(c"editSetFieldChoice", c"(JJ[I)I", edit_set_field_choice as *mut c_void),
+            method(c"editAddSignatureInk", c"(JIFFFF[F[I[F)I", edit_add_signature_ink as *mut c_void),
+            method(c"editAddSignatureText", c"(JIFFFFLjava/lang/String;Ljava/nio/ByteBuffer;[F)I", edit_add_signature_text as *mut c_void),
+            method(c"editAddSignatureImage", c"(JIFFFFLjava/nio/ByteBuffer;II)I", edit_add_signature_image as *mut c_void),
         ];
         #[cfg(target_os = "android")]
         let methods = {
