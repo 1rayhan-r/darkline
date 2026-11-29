@@ -86,6 +86,29 @@ final class ReaderSession: Hashable, Identifiable {
 
     var title: String { document.title ?? name }
 
+    /// The folder the document is in, by the name Files gives it (the app's own folder by the app's).
+    @ObservationIgnored private(set) lazy var folderName: String = {
+        let parent = url.deletingLastPathComponent()
+        if parent.standardizedFileURL == URL.documentsDirectory.standardizedFileURL {
+            return Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? parent.lastPathComponent
+        }
+        return (try? parent.resourceValues(forKeys: [.localizedNameKey]))?.localizedName ?? parent.lastPathComponent
+    }()
+
+    /// Files can show where it is: not a copy another app handed over (in this app's inbox or
+    /// temporary folder, which Files doesn't list).
+    var revealable: Bool {
+        let p = url.standardizedFileURL.path
+        return !p.hasPrefix(URL.temporaryDirectory.standardizedFileURL.path) && !p.contains("/Inbox/")
+    }
+
+    /// Opens Files at the document's folder (the file's own path would open the file in Files).
+    func revealInFiles() {
+        guard let path = url.deletingLastPathComponent().standardizedFileURL.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let files = URL(string: "shareddocuments://" + path) else { return }
+        UIApplication.shared.open(files)
+    }
+
     func close() {
         searchCancel?.cancel()
         store.shutdown()

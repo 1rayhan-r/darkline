@@ -97,6 +97,11 @@ struct ReaderScreen: View {
     /// What's done less often than reading: one menu, so the bars stay small.
     private var moreMenu: some View {
         Menu {
+            Section(Strings.inFolder(session.folderName)) {
+                if session.revealable {
+                    Button(Strings.showInFiles, systemImage: "folder") { session.revealInFiles() }
+                }
+            }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
             Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
         } label: {
