@@ -20,6 +20,7 @@ import android.view.KeyEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.withSave
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
@@ -484,10 +485,10 @@ class PageView(context: Context) : View(context) {
         updateVisible()
         // The surround everywhere but the pages, which are opaque: every pixel is drawn once. A
         // rectangle, not drawColor: Compose doesn't clip the view, and a pane may be beside it.
-        canvas.save()
-        for (i in visFirst..visLast) canvas.clipOutRect(pageRect(i))
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), surroundPaint)
-        canvas.restore()
+        canvas.withSave {
+            for (i in visFirst..visLast) clipOutRect(pageRect(i))
+            drawRect(0f, 0f, width.toFloat(), height.toFloat(), surroundPaint)
+        }
         for (i in visFirst..visLast) {
             val left = pageLeft(i)
             val top = pageTop(i)

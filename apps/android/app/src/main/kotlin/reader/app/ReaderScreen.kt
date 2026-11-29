@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -189,6 +190,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val t = LocalTokens.current
     val density = LocalDensity.current
     val context = LocalContext.current
+    // Resources that follow a configuration change (the app's language among them).
+    val resources = LocalResources.current
     val search by model.search.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -302,9 +305,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     searching = true
                                 }
                             }
-                            shareLabel = context.getString(R.string.share)
-                            searchLabel = context.getString(R.string.search)
-                            pageLabel = { p, n -> context.getString(R.string.page_of_count, p + 1, n) }
+                            shareLabel = resources.getString(R.string.share)
+                            searchLabel = resources.getString(R.string.search)
+                            pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
                             setPages(pages)
                             goTo(model.page)
                             view = this
@@ -483,11 +486,11 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
 }
 
 @Composable
-private fun Contents(model: ReaderModel, pages: Pages, current: IntState, list: Modifier, onGo: (Int, Float) -> Unit) {
+private fun Contents(model: ReaderModel, pages: Pages, current: IntState, modifier: Modifier, onGo: (Int, Float) -> Unit) {
     val t = LocalTokens.current
     val outline by model.outline.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxWidth().then(list).windowInsetsPadding(WindowInsets.navigationBars)) {
+    Column(Modifier.fillMaxWidth().then(modifier).windowInsetsPadding(WindowInsets.navigationBars)) {
         val items = outline
         if (!items.isNullOrEmpty()) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {

@@ -5,7 +5,7 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Trace
+import androidx.core.os.trace
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.Immutable
@@ -89,18 +89,22 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             // The provider's name for the file (a call to another process) comes while it opens.
             val named = name?.let { CompletableDeferred(it) } ?: async { displayName(uri).also { name = it } }
             try {
-                Trace.beginSection("open document")
-                Document.setMemoryBudget(coreBudget(app))
-                val last = recents.find(uri)
-                val d = openDocument(uri, password, last?.page ?: 0)
-                doc = d
-                val metrics = app.resources.displayMetrics
-                val previewWidth = min(480, min(metrics.widthPixels, metrics.heightPixels) / 3)
-                val p = Pages(d, previewWidth, tileBudget())
-                pages = p
-                startPage = (last?.page ?: 0).coerceIn(0, d.pageCount - 1)
-                page = startPage
-                firstTiles(p, startPage)
+                // The synchronous part, traced: nothing in it suspends.
+                val p = trace("open document") {
+                    Document.setMemoryBudget(coreBudget(app))
+                    val last = recents.find(uri)
+                    val d = openDocument(uri, password, last?.page ?: 0)
+                    doc = d
+                    val metrics = app.resources.displayMetrics
+                    val previewWidth = min(480, min(metrics.widthPixels, metrics.heightPixels) / 3)
+                    val p = Pages(d, previewWidth, tileBudget())
+                    pages = p
+                    startPage = (last?.page ?: 0).coerceIn(0, d.pageCount - 1)
+                    page = startPage
+                    firstTiles(p, startPage)
+                    p
+                }
+                val d = p.doc
                 val name = named.await()
                 _state.value = State.Ready(name, p)
                 // Written once the document shows: nothing on screen waits for it.
@@ -116,8 +120,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 // The provider's own wording ("… has no access to content://…") says nothing to a reader.
                 val gone = e is SecurityException || e is java.io.FileNotFoundException
                 _state.value = State.Failed(named.await(), if (gone) app.getString(R.string.gone) else e.message ?: app.getString(R.string.gone))
-            } finally {
-                Trace.endSection()
             }
         }
     }

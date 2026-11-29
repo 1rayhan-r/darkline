@@ -1,5 +1,6 @@
 package reader.app
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -79,7 +80,10 @@ class ReaderActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    // The screen sees keys before the focused view, so Ctrl+F works wherever focus is.
+    // The screen sees keys before the focused view, so Ctrl+F works wherever focus is and the arrows
+    // read rather than move Compose's focus. This overrides the platform's public
+    // Activity.dispatchKeyEvent; androidx's own override, which super reaches, is what lint flags.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = keys.handler?.invoke(event) == true || super.dispatchKeyEvent(event)
 
     override fun onTrimMemory(level: Int) {
