@@ -343,3 +343,36 @@ fn hostile_photos_corners_drafts_and_frames_are_refused() {
         let _ = std::fs::remove_file(fake);
     }
 }
+/// A frame's luma from a fixture (8-bit grey PNG).
+fn frame(name: &str) -> (Vec<u8>, u32, u32) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+    let mut r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).unwrap())).read_info().unwrap();
+    let mut buf = vec![0; r.output_buffer_size().unwrap()];
+    let info = r.next_frame(&mut buf).unwrap();
+    buf.truncate((info.width * info.height) as usize);
+    (buf, info.width, info.height)
+}
+
+/// The detector finds the page on a desk lit from a window at the top left (camera frames from
+/// the Android scanner, 240 x 320): one brightness threshold took the lit desk for page, and the
+/// page's top-left corner came back as the frame's own, (0, 0).
+#[test]
+fn the_detector_finds_a_page_on_a_lit_desk() {
+    // The page's corners, measured where the paper starts along its sides.
+    let cases = [
+        ("frame-f1.png", [0.112, 0.093, 0.865, 0.082, 0.919, 0.925, 0.120, 0.937]),
+        ("frame-f3.png", [0.108, 0.103, 0.847, 0.085, 0.920, 0.920, 0.128, 0.939]),
+    ];
+    for (name, truth) in cases {
+        let (luma, w, h) = frame(name);
+        let (mut det, mut seen) = (ptr::null_mut(), ReaderSeen::default());
+        unsafe {
+            assert_eq!(reader_detector_new(&mut det), ReaderStatus::Ok);
+            for _ in 0..12 {
+                assert_eq!(reader_detector_look(det, luma.as_ptr(), luma.len(), w, h, w, 0, &mut seen), ReaderStatus::Ok);
+            }
+            reader_detector_free(det);
+        }
+        assert!(seen.found == 1 && seen.quad.iter().zip(truth).all(|(a, b)| (a - b).abs() < 0.02), "{name}: {:?}", seen.quad);
+    }
+}
