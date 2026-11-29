@@ -15,3 +15,14 @@ mobile_sum() {
       apps/android/app/src/main/res/xml/locales_config.xml apps/ios/Sources/Localizable.xcstrings apps/ios/Sources/Support/Strings.swift
   ) | { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d' ' -f1
 }
+
+# The stamp of the mobile apps' colours (scripts/mobile-theme.sh writes it to apps/mobile-theme.sum,
+# scripts/guardrails.sh checks it): one hash of the generator, the Rune rev it read, and what it made.
+mobile_theme_sum() {
+  (
+    LC_ALL=C
+    cat scripts/mobile-theme.sh apps/android/app/src/main/kotlin/reader/app/ui/RuneColors.kt
+    grep -A2 '^name = "rune-theme-opencode"' Cargo.lock
+    for d in Accent AccentColor ButtonNeutral ButtonNeutralRing ButtonNeutralShadow ButtonNeutralTop Contrast OnContrast; do cat apps/ios/Sources/Assets.xcassets/$d.colorset/Contents.json; done
+  ) | { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d' ' -f1
+}
