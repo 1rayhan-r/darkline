@@ -510,10 +510,19 @@ pub unsafe extern "C" fn reader_edit_recover(edit: *mut ReaderEdit, state: *mut 
     call(|| unsafe {
         session(edit, state, |s| {
             let Some(j) = s.found.take() else { return Ok(()) };
+            // Each step reports only its own areas: what all of them redrew, those before one that
+            // no longer applies included, is what the caller draws again.
+            let mut damage = Vec::new();
+            let mut done = Ok(());
             for op in j.ops {
-                s.apply(vec![op])?;
+                if let Err(e) = s.apply(vec![op]) {
+                    done = Err(e);
+                    break;
+                }
+                damage.extend_from_slice(&s.dirty);
             }
-            Ok(())
+            s.dirty = damage;
+            done
         })
     })
 }
