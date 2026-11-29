@@ -127,7 +127,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
     }
 
     private fun change(status: Int): Change {
-        val dirty = (Native.editDirty(handle) as ByteBuffer?)?.order(ByteOrder.nativeOrder())
+        val dirty = Native.editDirty(handle)?.let { ByteBuffer.wrap(it).order(ByteOrder.nativeOrder()) }
         val list = if (dirty == null) emptyList() else List(dirty.capacity() / DIRTY) { i ->
             val b = i * DIRTY
             Dirty(dirty.getInt(b), dirty.getInt(b + 4) != 0, FloatArray(4) { dirty.getFloat(b + 8 + it * 4) })

@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 2
+    const val ABI = 3
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -102,10 +102,12 @@ object Native {
     external fun editState(edit: Long, state: LongArray): Int
     /** The document as edited now: a new handle to render (close it). */
     external fun editDocument(edit: Long): Long
-    /** ReaderDirty records (page, whole, rect), valid until the session's next call. */
-    external fun editDirty(edit: Long): ByteBuffer
-    /** An int32 per page: the page it was before the last change (-1: new). */
-    external fun editPageMap(edit: Long): ByteBuffer
+    /** ReaderDirty records (page, whole, rect): a copy, in native byte order. */
+    external fun editDirty(edit: Long): ByteArray?
+    /** Per page: the page it was before the last change (-1: new); a copy. */
+    external fun editPageMap(edit: Long): IntArray?
+    /** The app's cache folder, for private copies of big documents opened from a descriptor (a save into it then never changes bytes a document maps). */
+    external fun setTempDir(dir: String?): Int
     external fun editUndo(edit: Long): Int
     external fun editRedo(edit: Long): Int
     /** kind: READER_MARKUP_HIGHLIGHT 1, UNDERLINE 2, STRIKE 3. */

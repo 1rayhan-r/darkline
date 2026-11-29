@@ -235,6 +235,9 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
         /** Bound the core's caches to about [bytes] (reader_set_memory_budget); before the first open. */
         fun setMemoryBudget(bytes: Long) = Native.setMemoryBudget(bytes)
 
+        /** The app's cache folder for private copies of big documents opened from a descriptor (reader_set_temp_dir); before the first open. */
+        fun setTempDir(dir: String) = Native.setTempDir(dir)
+
         /** Let go of the core's caches (reader_trim): [all] when memory is critical or the app is out of sight. */
         fun trim(all: Boolean) = Native.trim(if (all) 2 else 1)
 

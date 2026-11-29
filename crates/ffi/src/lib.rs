@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 2;
+pub const READER_ABI_VERSION: u32 = 3;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -114,6 +114,71 @@ pub struct ReaderDocument {
     doc: Document,
     /// Where it was read from, for an edit session to read it too (`edit.rs`).
     origin: Origin,
+}
+
+/// The folder for private copies of documents opened from a descriptor (`reader_set_temp_dir`).
+static TEMP_DIR: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+
+/// What a document opened from a descriptor reads: never the descriptor's own file through a
+/// mapping, since a save into the descriptor (`reader_edit_save`) may rewrite it in place, and a
+/// mapping of a file changed underneath is undefined behaviour (shortened: SIGBUS). A small file
+/// is read (as core reads files up to 4 MiB); a bigger one copied into an unlinked file of the
+/// temp folder, which nothing else writes, and that copy mapped; without a temp folder, read.
+pub(crate) enum Private {
+    Bytes(Vec<u8>),
+    File(std::fs::File),
+}
+
+pub(crate) fn private(file: &std::fs::File, name: &str) -> Result<Private, Fail> {
+    use std::io::{Read, Seek, SeekFrom};
+    let io = |e: std::io::Error| Fail(ReaderStatus::Io, format!("{name}: {e}"));
+    let mut src = file.try_clone().map_err(io)?;
+    src.seek(SeekFrom::Start(0)).map_err(io)?;
+    let len = src.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
+    let dir = TEMP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match dir {
+        Some(dir) if len > reader_core::document::MAP_ABOVE => {
+            static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = dir.join(format!(".reader-copy-{}-{n}", std::process::id()));
+            let mut copy = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path).map_err(io)?;
+            // Unlinked at once: the copy lives as long as what reads it, and nothing finds it.
+            let _ = std::fs::remove_file(&path);
+            std::io::copy(&mut src, &mut copy).map_err(io)?;
+            Ok(Private::File(copy))
+        }
+        _ => {
+            let mut v = Vec::with_capacity(len.min(reader_core::document::MAP_ABOVE) as usize);
+            src.read_to_end(&mut v).map_err(io)?;
+            Ok(Private::Bytes(v))
+        }
+    }
+}
+
+/// A document from its private copy.
+pub(crate) fn private_document(p: Private, name: &str, password: Option<&str>) -> reader_core::Result<Document> {
+    match p {
+        Private::Bytes(v) => Document::from_bytes(v, password),
+        Private::File(f) => Document::open_file(f, name, password),
+    }
+}
+
+/// A folder of the app's own (Android's cache directory) for private copies of documents over
+/// 4 MiB opened from a descriptor (reader_open_fd): copied there, unlinked, and mapped, so a save
+/// into the descriptor never changes bytes a document maps. Without one they're read into memory.
+/// Set it before opening (null clears it).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_set_temp_dir(dir: *const c_char) -> ReaderStatus {
+    call(|| {
+        let d = unsafe { text_arg(dir, "the folder") }?.map(std::path::PathBuf::from);
+        if let Some(p) = &d
+            && !p.is_dir()
+        {
+            return Err(bad(&format!("{} isn't a folder", p.display())));
+        }
+        *TEMP_DIR.lock().unwrap_or_else(|e| e.into_inner()) = d;
+        Ok(())
+    })
 }
 
 /// Where a document was read from.
@@ -438,8 +503,9 @@ pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const u8, password
             // SAFETY: the caller's open descriptor, borrowed for this call only (duplicated here).
             let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
             let file = std::fs::File::from(own);
-            let keep = file.try_clone().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
-            unsafe { opened(Document::open_file(file, &format!("file descriptor {fd}"), password), password, Origin::File(keep), document) }
+            let name = format!("file descriptor {fd}");
+            let copy = private(&file, &name)?;
+            unsafe { opened(private_document(copy, &name, password), password, Origin::File(file), document) }
         }
         #[cfg(not(unix))]
         {
@@ -691,10 +757,11 @@ pub unsafe extern "C" fn reader_render(
         // Straight into the caller's pixels when its rows are whole pixels and its last row has
         // its padding too: no bitmap of the core's, no copy, no premultiplying (vello's own
         // pixels are). Otherwise a render and a copy.
-        let direct = stride.is_multiple_of(4) && stride / 4 <= u16::MAX as usize && capacity >= stride * height as usize;
+        let whole = stride.checked_mul(height as usize);
+        let direct = stride.is_multiple_of(4) && stride / 4 <= u16::MAX as usize && whole.is_some_and(|n| capacity >= n);
         let bm = if direct {
             // SAFETY: `capacity` writable bytes at `pixels` (`buffer` checked the rest).
-            let all = unsafe { std::slice::from_raw_parts_mut(pixels, stride * height as usize) };
+            let all = unsafe { std::slice::from_raw_parts_mut(pixels, whole.unwrap_or(0)) };
             let bm = d.render_into(&req, all, (stride / 4) as u32, &token(cancel))?;
             finish_direct(all, width, height, stride, bm.width, bm.height, fmt);
             bm

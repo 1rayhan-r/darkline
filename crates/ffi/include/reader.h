@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 2
+#define READER_ABI_VERSION 3
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -544,6 +544,14 @@ extern "C" {
 #endif // __cplusplus
 
 /**
+ * A folder of the app's own (Android's cache directory) for private copies of documents over
+ * 4 MiB opened from a descriptor (reader_open_fd): copied there, unlinked, and mapped, so a save
+ * into the descriptor never changes bytes a document maps. Without one they're read into memory.
+ * Set it before opening (null clears it).
+ */
+enum ReaderStatus reader_set_temp_dir(const char *dir);
+
+/**
  * The interface's version ([`READER_ABI_VERSION`] the library was built with).
  */
 uint32_t reader_abi_version(void);
@@ -910,15 +918,18 @@ enum ReaderStatus reader_edit_document(const struct ReaderEdit *edit,
                                        struct ReaderDocument **document);
 
 /**
- * What the last change redrew, valid until the session's next call.
+ * What the last change redrew: up to `capacity` records copied into `out` (may be null to ask
+ * how many); returns how many there are. A copy, made under the session's lock, so another
+ * thread's change can't free what's being read.
  */
-const struct ReaderDirty *reader_edit_dirty(const struct ReaderEdit *edit, size_t *count);
+size_t reader_edit_dirty(const struct ReaderEdit *edit, struct ReaderDirty *out, size_t capacity);
 
 /**
- * For each page now, the page it was before the last change (-1: new), valid until the
- * session's next call: what to carry over when pages moved (ReaderEditState::pages_moved).
+ * For each page now, the page it was before the last change (-1: new): up to `capacity` copied
+ * into `out` (may be null); returns how many pages. What to carry over when pages moved
+ * (ReaderEditState::pages_moved).
  */
-const int32_t *reader_edit_page_map(const struct ReaderEdit *edit, size_t *count);
+size_t reader_edit_page_map(const struct ReaderEdit *edit, int32_t *out, size_t capacity);
 
 /**
  * Undo the last step (a selection marked over several pages is one).

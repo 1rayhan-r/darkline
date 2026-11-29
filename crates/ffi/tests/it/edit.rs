@@ -64,9 +64,10 @@ fn kinds(a: &[(u64, u32, ReaderRect, String)]) -> Vec<u32> {
 }
 
 unsafe fn dirty(e: *const ReaderEdit) -> Vec<ReaderDirty> {
-    let mut n = 0;
-    let p = unsafe { reader_edit_dirty(e, &mut n) };
-    unsafe { std::slice::from_raw_parts(p, n) }.to_vec()
+    let mut v = vec![ReaderDirty::default(); unsafe { reader_edit_dirty(e, ptr::null_mut(), 0) }];
+    let n = unsafe { reader_edit_dirty(e, v.as_mut_ptr(), v.len()) };
+    v.truncate(n);
+    v
 }
 
 fn journals_in(dir: &std::path::Path) -> usize {
@@ -100,6 +101,28 @@ fn edit_undo_redo_save_and_reopen() {
         assert_eq!((st.unsaved, st.can_undo, st.journaled, st.pages_moved), (1, 1, 1, 0));
         let dd = dirty(e);
         assert_eq!(dd.iter().map(|x| (x.page, x.whole)).collect::<Vec<_>>(), [(0, 0), (1, 0)]);
+        // M-2 (deep security pass): what a change redrew is copied out under the session's lock,
+        // so another thread's change can't free it while it's read (it handed out a pointer into
+        // the session before, which the next change freed). Changes on a second thread meanwhile.
+        {
+            let shared = e as usize;
+            let other = std::thread::spawn(move || {
+                let e = shared as *mut ReaderEdit;
+                for i in 0..20 {
+                    let mut s = ReaderEditState::default();
+                    assert_eq!(reader_edit_add_note(e, 1, 20.0 + i as f32, 20.0, ptr::null(), &YELLOW, &mut s), ReaderStatus::Ok);
+                    assert_eq!(reader_edit_undo(e, &mut s), ReaderStatus::Ok);
+                }
+            });
+            for _ in 0..200 {
+                for d in dirty(e) {
+                    assert!(d.page < 2 && d.whole <= 1 && d.rect.x0 < d.rect.x1, "{d:?}");
+                }
+            }
+            other.join().unwrap();
+            let mut map = [7i32; 4];
+            assert_eq!((reader_edit_page_map(e, map.as_mut_ptr(), map.len()), map), (2, [0, 1, 7, 7]));
+        }
         assert!(dd[0].rect.x0 < 135.0 && dd[0].rect.y1 > 85.0, "{:?}", dd[0].rect);
         assert_eq!(journals_in(&journals), 1);
         // Ink with a pen's pressure, a note, a rectangle, an arrow and a text box on page 0.
@@ -256,7 +279,8 @@ fn edit_recovers_a_crash_and_refuses_hostile_input() {
         assert_eq!(reader_edit_begin(m, ptr::null(), 0, ptr::null(), ptr::null(), &mut ptr::null_mut()), ReaderStatus::Unsupported);
         reader_close(m);
         assert_eq!(reader_edit_recoverable(ptr::null()), 0);
-        assert!(reader_edit_dirty(ptr::null(), &mut 0).is_null());
+        assert_eq!(reader_edit_dirty(ptr::null(), ptr::null_mut(), 0), 0);
+        assert_eq!(reader_edit_page_map(ptr::null(), ptr::null_mut(), 0), 0);
         reader_edit_end(ptr::null_mut());
         reader_close(d);
     }
@@ -409,4 +433,62 @@ fn forms_certification_and_signatures() {
         reader_close(d);
     }
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+/// H-6 (deep security pass): a save into a descriptor that rewrites the file (shorter: an
+/// unreferenced 5 MB object dropped) never changes bytes a document still maps. The document
+/// opened from that descriptor goes on rendering (SIGBUS before: its pages lay past the new end).
+#[cfg(unix)]
+#[test]
+fn a_descriptor_save_never_rewrites_under_a_mapping() {
+    use std::os::fd::AsRawFd;
+    let dir = std::env::temp_dir().join(format!("reader-edit-map-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let junk = "0".repeat(5 << 20);
+    let text = "BT /F1 24 Tf 72 700 Td (Mapped) Tj ET";
+    let bytes = pdf(&[
+        "<< /Type /Catalog /Pages 3 0 R >>".into(),
+        format!("<< /Length {} >>\nstream\n{junk}\nendstream", junk.len()),
+        "<< /Type /Pages /Kids [4 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 6 0 R >> >> /Annots [7 0 R] >>".into(),
+        format!("<< /Length {} >>\nstream\n{text}\nendstream", text.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        "<< /Type /Annot /Subtype /Square /Rect [100 100 200 200] /C [1 0 0] >>".into(),
+    ]);
+    let file = dir.join("big.pdf");
+    std::fs::write(&file, &bytes).unwrap();
+    unsafe {
+        // Its private copy in a temp folder of the app's (the fallback, read into memory, is what
+        // the other descriptor tests take).
+        assert_eq!(reader_set_temp_dir(c(&dir).as_ptr()), ReaderStatus::Ok);
+        assert_eq!(reader_set_temp_dir(c"/no/such/folder".as_ptr()), ReaderStatus::InvalidArgument);
+        let ro = std::fs::File::open(&file).unwrap();
+        let mut d = ptr::null_mut();
+        assert_eq!(reader_open_fd(ro.as_raw_fd(), ptr::null(), 0, &mut d), ReaderStatus::Ok);
+        drop(ro);
+        let mut e = ptr::null_mut();
+        assert_eq!(reader_edit_begin(d, ptr::null(), 0, ptr::null(), ptr::null(), &mut e), ReaderStatus::Ok);
+        // A deletion: the save rewrites the file whole, without the unreferenced object.
+        let id = annots(e, 0)[0].0;
+        let mut st = ReaderEditState::default();
+        assert_eq!(reader_edit_delete_annots(e, 0, [id].as_ptr(), 1, &mut st), ReaderStatus::Ok);
+        let rw = std::fs::OpenOptions::new().read(true).write(true).open(&file).unwrap();
+        let mut rep = ReaderSaveReport::default();
+        assert_eq!(reader_edit_save(e, rw.as_raw_fd(), &mut rep, &mut st), ReaderStatus::Ok);
+        drop(rw);
+        assert!(rep.incremental == 0 && std::fs::metadata(&file).unwrap().len() < 1 << 20, "{rep:?}");
+        // The document opened before draws its page, as it was.
+        assert!(inked(d) > 500);
+        let mut shown = ptr::null_mut();
+        assert_eq!(reader_edit_document(e, &mut shown), ReaderStatus::Ok);
+        assert!(inked(shown) > 500);
+        reader_close(shown);
+        reader_edit_end(e);
+        reader_close(d);
+        // The copies were unlinked: nothing left in the folder but the file.
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(reader_set_temp_dir(ptr::null()), ReaderStatus::Ok);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

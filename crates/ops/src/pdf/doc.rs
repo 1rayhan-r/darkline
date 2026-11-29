@@ -665,6 +665,11 @@ impl EditDoc {
     /// (a rewrite, or a new file) the whole result is made and read back in memory first, then
     /// written over the file from its start and the file cut to its length: not atomic as a rename
     /// is, so a caller keeps its recovery journal until this returns. Synced before it returns.
+    ///
+    /// Nothing may map `file` while this runs, this document's own sources included: a rewrite
+    /// changes and may shorten it in place, and a mapping of a file changed underneath is
+    /// undefined behaviour (shortened: SIGBUS). reader-ffi reads documents opened from a
+    /// descriptor from private copies (`private`), never the descriptor's file itself.
     pub fn save_into(&self, file: &std::fs::File, holds_base: bool, o: &SaveOptions) -> Result<SaveReport> {
         use std::io::{Seek, SeekFrom};
         let (incremental, reason) = self.decide(o);

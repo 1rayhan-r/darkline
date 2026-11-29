@@ -242,7 +242,14 @@ fn journal_file(dir: &Path, key: &str) -> PathBuf {
 fn open_edit(home: &Home, password: Option<&str>) -> Result<EditDoc, Fail> {
     let (bytes, path) = match home {
         Home::Path(p) => (Bytes::open(p)?, Some(p.as_path())),
-        Home::File(f) => (Bytes::from_file(f.try_clone().map_err(|e| Fail(ReaderStatus::Io, e.to_string()))?, "the document")?, None),
+        // Its private copy (`private`), never the descriptor's file mapped: a save rewrites that.
+        Home::File(f) => (
+            match private(f, "the document")? {
+                Private::Bytes(v) => Bytes::Owned(v),
+                Private::File(c) => Bytes::from_file(c, "the document")?,
+            },
+            None,
+        ),
     };
     ops::open(Arc::new(bytes), password, path).map_err(|e| open_error(e, password))
 }
@@ -250,7 +257,7 @@ fn open_edit(home: &Home, password: Option<&str>) -> Result<EditDoc, Fail> {
 fn open_base(home: &Home, password: Option<&str>) -> Result<Document, Fail> {
     match home {
         Home::Path(p) => Document::open_with_password(p, password),
-        Home::File(f) => Document::open_file(f.try_clone().map_err(|e| Fail(ReaderStatus::Io, e.to_string()))?, "the document", password),
+        Home::File(f) => private_document(private(f, "the document")?, "the document", password),
     }
     .map_err(|e| open_error(e, password))
 }
@@ -558,31 +565,45 @@ pub unsafe extern "C" fn reader_edit_document(edit: *const ReaderEdit, document:
     })
 }
 
-/// What the last change redrew, valid until the session's next call.
+/// What the last change redrew: up to `capacity` records copied into `out` (may be null to ask
+/// how many); returns how many there are. A copy, made under the session's lock, so another
+/// thread's change can't free what's being read.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_edit_dirty(edit: *const ReaderEdit, count: *mut usize) -> *const ReaderDirty {
-    let mut p = std::ptr::null();
+pub unsafe extern "C" fn reader_edit_dirty(edit: *const ReaderEdit, out: *mut ReaderDirty, capacity: usize) -> usize {
+    let mut n = 0;
     let _ = call(|| unsafe {
         session(edit, std::ptr::null_mut(), |s| {
-            p = slice_out(&s.dirty, count);
+            n = s.dirty.len();
+            copy_out(&s.dirty, out, capacity);
             Ok(())
         })
     });
-    p
+    n
 }
 
-/// For each page now, the page it was before the last change (-1: new), valid until the
-/// session's next call: what to carry over when pages moved (ReaderEditState::pages_moved).
+/// For each page now, the page it was before the last change (-1: new): up to `capacity` copied
+/// into `out` (may be null); returns how many pages. What to carry over when pages moved
+/// (ReaderEditState::pages_moved).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_edit_page_map(edit: *const ReaderEdit, count: *mut usize) -> *const i32 {
-    let mut p = std::ptr::null();
+pub unsafe extern "C" fn reader_edit_page_map(edit: *const ReaderEdit, out: *mut i32, capacity: usize) -> usize {
+    let mut n = 0;
     let _ = call(|| unsafe {
         session(edit, std::ptr::null_mut(), |s| {
-            p = slice_out(&s.map, count);
+            n = s.map.len();
+            copy_out(&s.map, out, capacity);
             Ok(())
         })
     });
-    p
+    n
+}
+
+/// Copy as many of `items` as fit into the caller's `out` (`capacity` of them; null: none).
+unsafe fn copy_out<T: Copy>(items: &[T], out: *mut T, capacity: usize) {
+    if !out.is_null() {
+        let k = items.len().min(capacity);
+        // SAFETY: room for `capacity` items at `out`, the caller's.
+        unsafe { std::ptr::copy_nonoverlapping(items.as_ptr(), out, k) };
+    }
 }
 
 /// Undo the last step (a selection marked over several pages is one).
