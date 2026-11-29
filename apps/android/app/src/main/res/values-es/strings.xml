@@ -67,4 +67,6 @@
     <string name="print">Imprimir</string>
     <string name="next_page">Página siguiente</string>
     <string name="previous_page">Página anterior</string>
+    <string name="fit_page">Ajustar página</string>
+    <string name="fit_width">Ajustar al ancho</string>
 </resources>

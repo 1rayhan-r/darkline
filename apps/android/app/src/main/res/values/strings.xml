@@ -128,4 +128,8 @@
     <string name="next_page">Next page</string>
     <!-- Android, an action the screen reader offers on the pages: goes to the previous page. -->
     <string name="previous_page">Previous page</string>
+    <!-- Android, the reader's More menu: zooms so each whole page fits the screen. -->
+    <string name="fit_page">Fit page</string>
+    <!-- Android, the reader's More menu: zooms so the pages fill the screen's width. -->
+    <string name="fit_width">Fit width</string>
 </resources>

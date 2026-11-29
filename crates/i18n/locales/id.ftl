@@ -685,3 +685,5 @@ mobile-open-location = Buka lokasi
 mobile-print = Cetak
 mobile-next-page = Halaman berikutnya
 mobile-previous-page = Halaman sebelumnya
+mobile-fit-page = Pas halaman
+mobile-fit-width = Pas lebar

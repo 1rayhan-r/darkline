@@ -746,3 +746,5 @@ mobile-open-location = Abrir ubicación
 mobile-print = Imprimir
 mobile-next-page = Página siguiente
 mobile-previous-page = Página anterior
+mobile-fit-page = Ajustar página
+mobile-fit-width = Ajustar al ancho

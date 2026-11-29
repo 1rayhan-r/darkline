@@ -110,16 +110,33 @@ class PageView(context: Context) : View(context) {
         set(v) {
             if (field == v) return
             field = v
-            clamp()
+            if (fitPage) refit() else clamp()
             invalidate()
         }
     var padBottom = 0
         set(v) {
             if (field == v) return
             field = v
-            clamp()
+            if (fitPage) refit() else clamp()
             invalidate()
         }
+
+    /** Whole pages fit the space between the bars (true), or the pages fill the width (false). */
+    var fitPage = false
+        set(v) {
+            if (field == v) return
+            field = v
+            zoom = 1f
+            refit()
+        }
+
+    /** Lays the pages out again at the same reading position (a new fit). */
+    private fun refit() {
+        if (sizes.isEmpty() || width == 0) return
+        val keep = position()
+        relayout()
+        goTo(keep.first, keep.second)
+    }
 
     /** The tile level shown when complete, and the one being completed. */
     private var targetQ = 0
@@ -212,6 +229,8 @@ class PageView(context: Context) : View(context) {
         val spreadFit = (width - 2 * margin - gap) / (2 * widest)
         perRow = if (width > height && sizes.size > 1 && spreadFit >= READABLE * density) 2 else 1
         fit = (width - 2 * margin - (perRow - 1) * gap) / (perRow * widest)
+        // Fit page: the tallest page fits between the bars too (the width's fit if that's smaller).
+        if (fitPage) fit = min(fit, (height - padTop - padBottom - 2 * margin) / max(1f, sizes.maxOf { it.height }))
         val gapPts = gap / fit
         rowWidth = perRow * widest + (perRow - 1) * gapPts
         // The desktop's rows (apps/desktop/src/layout.rs, Layout::arranged): each page centred in

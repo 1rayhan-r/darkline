@@ -1405,6 +1405,10 @@ mobile-print = Print
 mobile-next-page = Next page
 # Android, an action the screen reader offers on the pages: goes to the previous page.
 mobile-previous-page = Previous page
+# Android, the reader's More menu: zooms so each whole page fits the screen.
+mobile-fit-page = Fit page
+# Android, the reader's More menu: zooms so the pages fill the screen's width.
+mobile-fit-width = Fit width
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

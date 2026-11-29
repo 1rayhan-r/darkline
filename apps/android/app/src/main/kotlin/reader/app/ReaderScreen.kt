@@ -208,6 +208,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val resources = LocalResources.current
     val search by model.search.collectAsStateWithLifecycle()
     val dim by model.dim.collectAsStateWithLifecycle()
+    val fitPage by model.fitPage.collectAsStateWithLifecycle()
     val source by model.source.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -349,6 +350,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.setColors(t.surround.toArgb(), t.border.toArgb(), t.hit.toArgb(), t.currentHit.toArgb(), t.selection.toArgb())
                         v.setHits(search.hits, search.current)
                         v.dim = if (dim) DIM_AMOUNT else 0f
+                        v.fitPage = fitPage
                     },
                 )
                 if (chrome || searching) {
@@ -399,6 +401,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         context.getSystemService(PrintManager::class.java).print(name, PdfPrint(name, count, model::original), null)
                                     })
                                 }
+                                // Names what it switches to.
+                                DropdownMenuItem(text = { Text(stringResource(if (fitPage) R.string.fit_width else R.string.fit_page)) }, onClick = {
+                                    close()
+                                    model.setFitPage(!fitPage)
+                                })
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.dim_pages)) },
                                     trailingIcon = { Checkbox(checked = dim, onCheckedChange = null) },

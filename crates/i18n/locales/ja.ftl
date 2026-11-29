@@ -685,3 +685,5 @@ mobile-open-location = 保存場所を開く
 mobile-print = 印刷
 mobile-next-page = 次のページ
 mobile-previous-page = 前のページ
+mobile-fit-page = ページ全体を表示
+mobile-fit-width = 幅に合わせる

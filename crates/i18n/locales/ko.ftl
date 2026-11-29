@@ -685,3 +685,5 @@ mobile-open-location = 위치 열기
 mobile-print = 인쇄
 mobile-next-page = 다음 페이지
 mobile-previous-page = 이전 페이지
+mobile-fit-page = 페이지에 맞춤
+mobile-fit-width = 너비에 맞춤

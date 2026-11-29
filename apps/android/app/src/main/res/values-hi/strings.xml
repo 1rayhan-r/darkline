@@ -66,4 +66,6 @@
     <string name="print">प्रिंट करें</string>
     <string name="next_page">अगला पेज</string>
     <string name="previous_page">पिछला पेज</string>
+    <string name="fit_page">पूरा पेज</string>
+    <string name="fit_width">चौड़ाई में फ़िट</string>
 </resources>

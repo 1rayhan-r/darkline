@@ -69,6 +69,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val _source = MutableStateFlow<Source?>(null)
     val source: StateFlow<Source?> = _source
 
+    private val _fitPage = MutableStateFlow(false)
+    /** Whole pages fit the screen (true), or the pages fill its width (remembered for every document). */
+    val fitPage: StateFlow<Boolean> = _fitPage
+
     private val _dim = MutableStateFlow(false)
     /** Whether the pages are dimmed (remembered for every document). */
     val dim: StateFlow<Boolean> = _dim
@@ -119,6 +123,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val p = trace("open document") {
                     // Read before the document shows, so dimmed pages never show undimmed first.
                     _dim.value = settings.getBoolean(DIM, false)
+                    _fitPage.value = settings.getBoolean(FIT_PAGE, false)
                     Document.setMemoryBudget(coreBudget(app))
                     val last = recents.find(uri)
                     val d = openDocument(uri, password, last?.page ?: 0)
@@ -396,6 +401,11 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         return runCatching { app.contentResolver.openInputStream(u) }.getOrNull() ?: recents.copy(u).inputStream()
     }
 
+    fun setFitPage(on: Boolean) {
+        _fitPage.value = on
+        viewModelScope.launch(Dispatchers.IO) { settings.edit { putBoolean(FIT_PAGE, on) } }
+    }
+
     fun setDim(on: Boolean) {
         _dim.value = on
         viewModelScope.launch(Dispatchers.IO) { settings.edit { putBoolean(DIM, on) } }
@@ -426,6 +436,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         /** The recent list's thumbnail width (HomeActivity's row). */
         const val THUMB_DP = 44
         const val DIM = "dim"
+        const val FIT_PAGE = "fit_page"
         const val STORAGE = "com.android.externalstorage.documents"
         const val TAG = "reader"
         /** Pages a search call covers: enough to keep the core busy, few enough to show hits as they come. */

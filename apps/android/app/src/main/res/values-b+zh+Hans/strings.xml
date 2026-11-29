@@ -65,4 +65,6 @@
     <string name="print">打印</string>
     <string name="next_page">下一页</string>
     <string name="previous_page">上一页</string>
+    <string name="fit_page">适合页面</string>
+    <string name="fit_width">适合宽度</string>
 </resources>

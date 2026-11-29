@@ -841,3 +841,5 @@ mobile-open-location = فتح الموقع
 mobile-print = طباعة
 mobile-next-page = الصفحة التالية
 mobile-previous-page = الصفحة السابقة
+mobile-fit-page = ملاءمة الصفحة
+mobile-fit-width = ملاءمة العرض

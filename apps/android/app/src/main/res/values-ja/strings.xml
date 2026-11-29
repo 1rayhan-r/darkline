@@ -65,4 +65,6 @@
     <string name="print">印刷</string>
     <string name="next_page">次のページ</string>
     <string name="previous_page">前のページ</string>
+    <string name="fit_page">ページ全体を表示</string>
+    <string name="fit_width">幅に合わせる</string>
 </resources>

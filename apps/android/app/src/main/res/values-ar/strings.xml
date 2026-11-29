@@ -70,4 +70,6 @@
     <string name="print">طباعة</string>
     <string name="next_page">الصفحة التالية</string>
     <string name="previous_page">الصفحة السابقة</string>
+    <string name="fit_page">ملاءمة الصفحة</string>
+    <string name="fit_width">ملاءمة العرض</string>
 </resources>

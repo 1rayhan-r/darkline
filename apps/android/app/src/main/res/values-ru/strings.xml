@@ -68,4 +68,6 @@
     <string name="print">Печать</string>
     <string name="next_page">Следующая страница</string>
     <string name="previous_page">Предыдущая страница</string>
+    <string name="fit_page">По размеру страницы</string>
+    <string name="fit_width">По ширине</string>
 </resources>

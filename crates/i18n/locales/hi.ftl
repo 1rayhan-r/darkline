@@ -737,3 +737,5 @@ mobile-open-location = स्थान खोलें
 mobile-print = प्रिंट करें
 mobile-next-page = अगला पेज
 mobile-previous-page = पिछला पेज
+mobile-fit-page = पूरा पेज
+mobile-fit-width = चौड़ाई में फ़िट

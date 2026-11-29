@@ -160,4 +160,8 @@ enum Strings {
     static var nextPage: String { NSLocalizedString("mobile-next-page", comment: "") }
     /// Android, an action the screen reader offers on the pages: goes to the previous page.
     static var previousPage: String { NSLocalizedString("mobile-previous-page", comment: "") }
+    /// Android, the reader's More menu: zooms so each whole page fits the screen.
+    static var fitPage: String { NSLocalizedString("mobile-fit-page", comment: "") }
+    /// Android, the reader's More menu: zooms so the pages fill the screen's width.
+    static var fitWidth: String { NSLocalizedString("mobile-fit-width", comment: "") }
 }

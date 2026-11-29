@@ -737,3 +737,5 @@ mobile-open-location = Konumu aç
 mobile-print = Yazdır
 mobile-next-page = Sonraki sayfa
 mobile-previous-page = Önceki sayfa
+mobile-fit-page = Sayfaya sığdır
+mobile-fit-width = Genişliğe sığdır
