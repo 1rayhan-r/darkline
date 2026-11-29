@@ -7,6 +7,8 @@ import os
 /// safe to call from several threads at once, so tiles render in parallel.
 final class FfiDocument: PdfDocument, @unchecked Sendable {
     private let doc: OpaquePointer
+    /// The core's handle (an editing session begins on it).
+    var handle: OpaquePointer { doc }
     let pageCount: Int
     let pageSizes: [CGSize]
     /// The core has no title call yet: the file's name shows.
@@ -41,6 +43,16 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
         layoutHints = LayoutHints(twoPages: h & UInt32(READER_HINT_TWO_PAGES) != 0,
                                   coverAlone: h & UInt32(READER_HINT_COVER_ALONE) != 0,
                                   rightToLeft: h & UInt32(READER_HINT_RIGHT_TO_LEFT) != 0)
+    }
+
+    /// The document as an editing session has it now (`reader_edit_document`): the same pages,
+    /// sizes and hints as `like`.
+    init(edited handle: OpaquePointer, like: FfiDocument) {
+        doc = handle
+        pageCount = like.pageCount
+        pageSizes = like.pageSizes
+        sizesExact = true
+        layoutHints = like.layoutHints
     }
 
     deinit { reader_close(doc) }

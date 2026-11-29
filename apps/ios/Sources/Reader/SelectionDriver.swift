@@ -254,8 +254,18 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
 
     func hideMenu() { menu?.dismissMenu() }
 
+    /// Marks the selected text (highlight, underline, strike-through), then lets the selection go.
+    private func mark(_ kind: DocumentEdit.Kind) {
+        guard let selection, isActive else { return }
+        hideMenu()
+        host.mark(selection, kind) { [weak self] in self?.clear() }
+    }
+
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: [
+            UIAction(title: Strings.highlight, image: UIImage(systemName: "highlighter")) { [weak self] _ in self?.mark(.highlight) },
+            UIAction(title: Strings.underline, image: UIImage(systemName: "underline")) { [weak self] _ in self?.mark(.underline) },
+            UIAction(title: Strings.strike, image: UIImage(systemName: "strikethrough")) { [weak self] _ in self?.mark(.strike) },
             UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyText() },
             UIAction(title: Strings.lookUp, image: UIImage(systemName: "character.book.closed")) { [weak self] _ in self?.lookUp() },
             UIAction(title: Strings.share, image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },

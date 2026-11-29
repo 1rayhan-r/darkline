@@ -14,6 +14,8 @@ final class TileStore: @unchecked Sendable {
         let level: Int
         let x: Int
         let y: Int
+        /// The page's revision it shows (an edit redraws a page under a new one).
+        var rev = 0
     }
 
     static let preview = -1
@@ -128,6 +130,16 @@ final class TileStore: @unchecked Sendable {
         defer { cond.unlock() }
         for k in pending.keys where !keep(k) { pending[k] = nil }
         for (k, c) in running where !keep(k) { c.cancel() }
+    }
+
+    /// Page `page`'s kept images under new keys (an edit's new revision), or let go of (nil).
+    func rekey(page: Int, _ to: (Key) -> Key?) {
+        cond.lock()
+        defer { cond.unlock() }
+        for (k, e) in cache where k.page == page {
+            remove(e)
+            if let n = to(k) { keep(n, e.image) }
+        }
     }
 
     /// Lets go of every kept image `keep` doesn't want (a memory warning).

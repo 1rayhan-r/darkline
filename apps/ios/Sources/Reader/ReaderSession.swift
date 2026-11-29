@@ -10,6 +10,30 @@ final class ReaderSession: Hashable, Identifiable {
     nonisolated func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
 
     let document: PdfDocument
+    /// The document the pages render from: the one opened, then as edited.
+    @ObservationIgnored private(set) var pagesDocument: PdfDocument
+    /// Each page's revision: an edit that redraws a page moves it on (its old images go as the new
+    /// ones arrive).
+    @ObservationIgnored private var revisions: [Int: Int] = [:]
+    /// Its editing session (none for a document that isn't the core's).
+    @ObservationIgnored let editing: Editing?
+    private(set) var editState = DocumentEdit.State()
+    /// Edits a session that ended without saving left (a crash), offered back.
+    private(set) var recoverable = 0
+    /// The colour new marks take.
+    var markupColour = Palette.Markup.yellow
+    /// A save that didn't go through: the file can't be changed where it is, or writing it failed.
+    var saveFailure: SaveFailure?
+    /// A copy written with the edits, for the reader to put somewhere.
+    var copyToPlace: URL?
+    /// Opens another file in this window (a copy just placed).
+    @ObservationIgnored var onReopen: ((URL) -> Void)?
+
+    struct SaveFailure: Identifiable {
+        let id = UUID()
+        let readOnly: Bool
+    }
+
     /// Each page's size: the document's first answer, then every page read exactly.
     private(set) var sizes: [CGSize]
     /// The pages' renders and kept images; it lives as long as the session (`close` ends it).
@@ -45,8 +69,10 @@ final class ReaderSession: Hashable, Identifiable {
     @ObservationIgnored private let onPosition: (Int, Double?) -> Void
     @ObservationIgnored private let onClose: () -> Void
 
-    init(document: PdfDocument, store: TileStore, entry: UUID, url: URL, name: String, page: Int, offset: Double? = nil, opened: ContinuousClock.Instant, onPosition: @escaping (Int, Double?) -> Void, onClose: @escaping () -> Void) {
+    init(document: PdfDocument, password: [UInt8]? = nil, store: TileStore, entry: UUID, url: URL, name: String, page: Int, offset: Double? = nil, opened: ContinuousClock.Instant, onPosition: @escaping (Int, Double?) -> Void, onClose: @escaping () -> Void) {
         self.document = document
+        pagesDocument = document
+        editing = (document as? FfiDocument).map { Editing(document: $0, url: url, key: entry.uuidString, password: password) }
         self.store = store
         sizes = document.pageSizes
         self.entry = entry
@@ -72,6 +98,7 @@ final class ReaderSession: Hashable, Identifiable {
         restStarted = true
         firstPageIn = true
         findFolderName()
+        checkRecovery()
         let doc = document
         DispatchQueue.global(qos: .utility).async {
             let o = doc.outline()
@@ -145,9 +172,90 @@ final class ReaderSession: Hashable, Identifiable {
         searchCancel?.cancel()
         store.shutdown()
         settle()
-        onClose()
+        // What isn't saved is saved as it closes (kept in the journal if that fails), then the
+        // file's access ends.
+        if let editing {
+            let onClose = self.onClose
+            editing.finish { _ in onClose() }
+        } else {
+            onClose()
+        }
         // What closing gave back, once the document's views and workers have gone.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Perf.memory("closed") }
+    }
+
+    // MARK: Editing
+
+    func revision(of page: Int) -> Int { revisions[page] ?? 0 }
+
+    /// Makes an edit on the edits' queue, then shows it: the pages it redrew are drawn again, what
+    /// they showed staying until the new tiles are in.
+    func edit(_ change: @escaping @Sendable (DocumentEdit) throws -> DocumentEdit.Change, then: (@MainActor (Result<Void, Error>) -> Void)? = nil) {
+        guard let editing else { return }
+        editing.run(change) { [weak self] r in
+            guard let self else { return }
+            if case let .success(c) = r { self.show(c) }
+            then?(r.map { _ in })
+        }
+    }
+
+    private func show(_ c: DocumentEdit.Change) {
+        let pages = Set(c.dirty.map(\.page))
+        for p in pages { revisions[p, default: 0] += 1 }
+        pagesDocument = c.document
+        editState = c.state
+        surface?.redraw(c.dirty)
+        NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": pages])
+    }
+
+    func undo() { edit { try $0.undo() } }
+    func redo() { edit { try $0.redo() } }
+
+    private func checkRecovery() {
+        editing?.run({ $0.recoverable }) { [weak self] r in
+            if case let .success(n) = r { self?.recoverable = n }
+        }
+    }
+
+    /// The journaled edits back, unsaved, each a step to undo.
+    func restoreRecovered() {
+        recoverable = 0
+        edit { try $0.recover() }
+    }
+
+    func discardRecovered() {
+        recoverable = 0
+        edit { try $0.discard() }
+    }
+
+    /// Saves the edits into the file where it is (the app going to the background): given the time
+    /// the system allows it.
+    func saveNow() {
+        guard let editing, editState.unsaved else { return }
+        let task = BackgroundTask()
+        editing.run({ try editing.save($0) }) { [weak self] r in
+            switch r {
+            case let .success(s): self?.editState = s
+            case .failure: self?.saveFailure = SaveFailure(readOnly: editing.readOnly)
+            }
+            task.end()
+        }
+    }
+
+    /// Writes a copy with the edits, for the reader to put somewhere (the file's own place can't
+    /// take them); the window then opens it there.
+    func saveCopy() {
+        guard let editing else { return }
+        let copy = URL.temporaryDirectory.appending(path: "\(name).pdf")
+        try? FileManager.default.removeItem(at: copy)
+        editing.run({ try $0.save(as: copy) }) { [weak self] r in
+            switch r {
+            case let .success(s):
+                self?.editState = s
+                self?.copyToPlace = copy
+            case .failure: self?.saveFailure = SaveFailure(readOnly: false)
+            }
+        }
     }
 
     /// The pages stopped moving: where the reader is, remembered for the next opening.
@@ -296,5 +404,26 @@ struct PageSurface: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: ReaderController, context: Context) {
         controller.setDimmed(dimmed)
         controller.setFitPage(fitPage)
+    }
+}
+
+extension Notification.Name {
+    /// An edit redrew pages of a session (`object`): userInfo "pages", a Set<Int>.
+    static let pagesRedrawn = Notification.Name("pagesRedrawn")
+}
+
+/// Time the system gives the app in the background to finish a save.
+@MainActor
+final class BackgroundTask {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "save") { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

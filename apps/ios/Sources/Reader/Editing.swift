@@ -1,0 +1,73 @@
+import Foundation
+import UIKit
+
+/// A document's editing session, off the main thread: the core's (`DocumentEdit`), begun on
+/// first use (the recovery check once the first page is in, or the first edit), every call on one
+/// queue in order. Its journal is in the app's own folder (Application Support), under the
+/// document's recent-documents entry (stable across launches and updates, where the app's own
+/// folder's path isn't), so edits not saved survive a crash or the system closing the app.
+final class Editing: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "edit", qos: .userInitiated)
+    private let document: FfiDocument
+    private let url: URL
+    private let key: String
+    private var password: [UInt8]?
+    private var editor: DocumentEdit?
+    private var failedToBegin = false
+
+    static var journal: URL { URL.applicationSupportDirectory.appending(path: "Journal", directoryHint: .isDirectory) }
+
+    init(document: FfiDocument, url: URL, key: String, password: [UInt8]?) {
+        self.document = document
+        self.url = url
+        self.key = key
+        self.password = password
+    }
+
+    /// Runs `work` on the session (begun the first time), on the edits' queue; its result reaches
+    /// `done` on the main thread.
+    func run<T: Sendable>(_ work: @escaping @Sendable (DocumentEdit) throws -> T, done: @escaping @MainActor (Result<T, Error>) -> Void) {
+        queue.async {
+            let r = Result { try work(self.begin()) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(r) } }
+        }
+    }
+
+    /// Saves if there's anything to, then ends the session (its journal stays if the save failed);
+    /// `done` on the main thread, with the failure if there was one.
+    func finish(_ done: @escaping @MainActor (Error?) -> Void) {
+        queue.async {
+            var failure: Error?
+            if let e = self.editor, e.state.unsaved {
+                do { _ = try self.save(e) } catch { failure = error }
+            }
+            self.editor = nil
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(failure) } }
+        }
+    }
+
+    /// Writes the edits into the file where it is, coordinated with other readers and writers of
+    /// it (Files, a file provider): beside it, then renamed over it.
+    func save(_ e: DocumentEdit) throws -> DocumentEdit.State {
+        var coordinated: NSError?
+        var result: Result<DocumentEdit.State, Error> = .failure(CocoaError(.fileWriteUnknown))
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinated) { _ in
+            result = Result { try e.save() }
+        }
+        if let coordinated { throw coordinated }
+        return try result.get()
+    }
+
+    /// The file can't be written where it is (a read-only folder, another app's copy).
+    var readOnly: Bool {
+        !FileManager.default.isWritableFile(atPath: url.deletingLastPathComponent().path) || !FileManager.default.isWritableFile(atPath: url.path)
+    }
+
+    private func begin() throws -> DocumentEdit {
+        if let editor { return editor }
+        let e = try DocumentEdit(document: document, password: password, journal: Self.journal, key: key)
+        if var p = password { p.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }; password = nil }
+        editor = e
+        return e
+    }
+}

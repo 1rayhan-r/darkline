@@ -234,8 +234,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
                 added = true
             }
             // Previews come before sharp tiles: by distance alone, at a tenth of it.
-            if !v.hasPreview {
-                wants.append(.init(key: Tiles.previewKey(i), priority: distance(frames[i], vis) / 10))
+            let rev = session.revision(of: i)
+            if !v.hasPreview || v.previewRev != rev {
+                wants.append(.init(key: Tiles.previewKey(i, rev: rev), priority: distance(frames[i], vis) / 10))
             }
         }
         if added {
@@ -277,8 +278,10 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var wants: [TileStore.Want] = []
 
     /// The render for `key`: a page's preview, or a tile at its level.
+    /// Renders come from the document as edited (`pagesDocument`); text, links and selections
+    /// from the one opened (an annotation doesn't change the text).
     private func work(_ key: TileStore.Key) -> TileStore.Work {
-        Tiles.work(doc, key, sizes[key.page], previewScale: previewScale)
+        Tiles.work(session.pagesDocument, key, sizes[key.page], previewScale: previewScale)
     }
 
     /// Finished renders, a batch at a time.
@@ -293,9 +296,10 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         CATransaction.setDisableActions(true)
         for (key, image) in images {
             guard let v = views[key.page], v.page == key.page else { continue }
+            guard key.rev == session.revision(of: key.page) else { continue }
             if key.level == TileStore.preview {
-                guard !v.hasPreview else { continue }
-                v.setPreview(image)
+                guard !v.hasPreview || v.previewRev != key.rev else { continue }
+                v.setPreview(image, rev: key.rev)
                 if !firstPixels, frames[key.page].intersects(visibleRect) {
                     firstPixels = true
                     Perf.firstPage(sharp: false, opened: session.opened, pages: frames.count)
@@ -324,7 +328,27 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// The tiles at the current level covering `area`'s part of page `i`.
     private func neededTiles(_ i: Int, in area: CGRect) -> [TileStore.Key] {
-        Tiles.needed(i, page: frames[i], size: sizes[i], level: level, fit: fit, in: area)
+        Tiles.needed(i, page: frames[i], size: sizes[i], level: level, fit: fit, in: area, rev: session.revision(of: i))
+    }
+
+    /// An edit redrew these parts of pages (their revisions just went up): the kept tiles they
+    /// don't touch go on under the new revision; those they touch, and the pages' previews, are
+    /// rendered again from the edited document, the old ones shown until the new ones cover them.
+    func redraw(_ dirty: [DocumentEdit.Dirty]) {
+        for (page, parts) in Dictionary(grouping: dirty, by: \.page) where sizes.indices.contains(page) {
+            let rev = session.revision(of: page), size = sizes[page]
+            let whole = parts.contains { $0.whole }
+            let carry = { (k: TileStore.Key) -> TileStore.Key? in
+                guard k.rev == rev - 1, k.level != TileStore.preview, !whole else { return nil }
+                let r = Tiles.pageRect(k, size)
+                guard !parts.contains(where: { $0.rect.insetBy(dx: -2, dy: -2).intersects(r) }) else { return nil }
+                return TileStore.Key(page: k.page, level: k.level, x: k.x, y: k.y, rev: rev)
+            }
+            store.rekey(page: page, carry)
+            views[page]?.rekeyTiles(carry)
+        }
+        update()
+        for p in Set(dirty.map(\.page)) { settle(p) }
     }
 
     /// Once the current level covers the visible part of page `i`, earlier levels' tiles go.
@@ -333,8 +357,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let vis = visibleRect
         let needed = neededTiles(i, in: vis)
         guard needed.allSatisfy({ v.tiles[$0] != nil }) else { return }
-        let level = self.level
-        v.removeTiles { $0.level != level }
+        let level = self.level, rev = session.revision(of: i)
+        v.removeTiles { $0.level != level || $0.rev != rev }
         if !firstSharp, !needed.isEmpty {
             firstSharp = true
             Perf.firstPage(sharp: true, opened: session.opened, pages: frames.count)
@@ -722,6 +746,12 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let inset = scroll.adjustedContentInset
         let y = min(max(scroll.contentOffset.y + dy, -inset.top), max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom))
         scroll.contentOffset.y = y
+    }
+
+    /// Marks a selection's text in the current colour.
+    func mark(_ selection: TextSelection, _ kind: DocumentEdit.Kind, then: @escaping @MainActor () -> Void) {
+        let style = session.markupColour.style(kind)
+        session.edit({ try $0.mark(selection, kind, style) }) { _ in then() }
     }
 
     // ⌘C and ⌘A, and the Edit menu's.

@@ -8,8 +8,9 @@ import UIKit
 final class PageView: UIView {
     private(set) var page = -1
     let previewLayer = CALayer()
-    /// The preview is in (pixels, or a blank page's colour).
+    /// The preview is in (pixels, or a blank page's colour), and the page's revision it shows.
     private(set) var hasPreview = false
+    private(set) var previewRev = 0
     /// Tiles shown, by key; those of an earlier zoom stay below until the new ones cover the view.
     var tiles: [TileStore.Key: CALayer] = [:]
     private let hitsLayer = CAShapeLayer()
@@ -54,6 +55,7 @@ final class PageView: UIView {
                 previewLayer.contents = nil
                 previewLayer.backgroundColor = nil
                 hasPreview = false
+                previewRev = 0
                 for l in tiles.values { l.removeFromSuperlayer() }
                 tiles = [:]
                 hitsLayer.path = nil
@@ -117,7 +119,8 @@ final class PageView: UIView {
         set {}
     }
 
-    func setPreview(_ r: RenderedImage) {
+    func setPreview(_ r: RenderedImage, rev: Int = 0) {
+        previewRev = rev
         without {
             previewLayer.contents = r.image
             previewLayer.backgroundColor = r.solid
@@ -139,6 +142,16 @@ final class PageView: UIView {
             layer.addSublayer(l)
         }
         tiles[key] = l
+    }
+
+    /// Tiles under new keys (an edit's new revision, where it didn't redraw them); the rest keep
+    /// theirs, shown until the new revision's cover them.
+    func rekeyTiles(_ to: (TileStore.Key) -> TileStore.Key?) {
+        for (k, l) in tiles {
+            guard let n = to(k), n != k else { continue }
+            tiles[k] = nil
+            tiles[n] = l
+        }
     }
 
     func removeTiles(where drop: (TileStore.Key) -> Bool) {

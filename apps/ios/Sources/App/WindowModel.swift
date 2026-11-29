@@ -109,12 +109,12 @@ final class WindowModel {
                 return (doc, store)
             }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.finish(a, token, start, offset, result) }
+                MainActor.assumeIsolated { self.finish(a, token, start, offset, password.map { Array($0.utf8) }, result) }
             }
         }
     }
 
-    private func finish(_ a: Attempt, _ token: Int, _ start: Int, _ offset: Double?, _ result: Result<(PdfDocument, TileStore), Error>) {
+    private func finish(_ a: Attempt, _ token: Int, _ start: Int, _ offset: Double?, _ password: [UInt8]?, _ result: Result<(PdfDocument, TileStore), Error>) {
         if pendingOpen == token {
             pendingOpen = nil
             opening = nil
@@ -124,9 +124,10 @@ final class WindowModel {
             prompt = nil
             let id = library.remember(url: a.url, name: a.name, pages: doc.pageCount, page: start)
             let scoped = a.scoped, url = a.url
-            let s = ReaderSession(document: doc, store: store, entry: id, url: url, name: a.name, page: start, offset: offset, opened: a.started,
+            let s = ReaderSession(document: doc, password: password, store: store, entry: id, url: url, name: a.name, page: start, offset: offset, opened: a.started,
                                   onPosition: library.positionRecorder(id),
                                   onClose: { if scoped { url.stopAccessingSecurityScopedResource() } })
+            s.onReopen = { [weak self] url in self?.open(url: url, page: 0, animated: false) }
             var t = Transaction()
             t.disablesAnimations = !a.animated
             withTransaction(t) { session = s }
