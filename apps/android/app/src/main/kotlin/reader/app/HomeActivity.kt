@@ -199,7 +199,8 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onRemove: ()
             Text(r.name, style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             val now = System.currentTimeMillis()
             val ago = if (now - r.opened < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(r.opened, now, DateUtils.MINUTE_IN_MILLIS)
-            Text(stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 1)
+            // No page count yet (an encrypted file shared with others, not opened): when, alone.
+            Text(if (r.pages > 0) stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago else ago.toString(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 1)
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), Modifier.size(22.dp), tint = t.icon) }

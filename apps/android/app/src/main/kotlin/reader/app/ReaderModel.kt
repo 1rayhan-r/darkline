@@ -410,6 +410,59 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         return runCatching { app.contentResolver.openInputStream(u) }.getOrNull() ?: recents.copy(u).inputStream()
     }
 
+    /** Shows [uri] instead of the document showing (a share into the open reader). */
+    fun switchTo(uri: Uri) {
+        if (uri == this.uri) return
+        savePosition()
+        searchJob?.cancel()
+        val oldPages = pages
+        val oldDoc = doc
+        pages = null
+        doc = null
+        // The workers stop before the document closes, off the main thread.
+        viewModelScope.launch(Dispatchers.IO) {
+            oldPages?.close()
+            oldDoc?.close()
+        }
+        this.uri = uri
+        name = null
+        tries = 0
+        encrypted = false
+        offset = 0f
+        snippets.clear()
+        _search.value = Search()
+        _outline.value = null
+        _source.value = null
+        _state.value = State.Opening
+        load(uri, null)
+    }
+
+    /**
+     * The other files of a share (SEND_MULTIPLE): into the recent list, each read now, while its
+     * grant lasts (its name, its pages, a copy kept unless the grant was persisted).
+     */
+    fun queue(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            for (u in uris.reversed()) {
+                runCatching {
+                    // An encrypted file can't be counted without its password: it joins without a page count.
+                    val n = app.contentResolver.openFileDescriptor(u, "r")?.use { pfd ->
+                        try {
+                            Document.open(pfd.fd).use { it.pageCount }
+                        } catch (_: NeedsPassword) {
+                            0
+                        }
+                    } ?: return@runCatching
+                    val persisted = app.contentResolver.persistedUriPermissions.any { it.uri == u && it.isReadPermission }
+                    if (!persisted) recents.keepCopy(u)
+                    if (recents.find(u) == null) recents.put(Recent(u, displayName(u), 0, n, System.currentTimeMillis()))
+                }
+            }
+        }
+    }
+
     /** Opens the same file again (reading it failed: it may work now). */
     fun retry() {
         val u = uri ?: return

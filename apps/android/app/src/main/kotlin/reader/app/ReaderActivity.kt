@@ -30,12 +30,13 @@ class ReaderActivity : ComponentActivity() {
         thread(name = "load core") { Document.preload() }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val uri = intent.data ?: IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        if (uri == null) {
+        val uris = documents(intent)
+        if (uris.isEmpty()) {
             finish()
             return
         }
-        model.open(uri)
+        model.open(uris.first())
+        model.queue(uris.drop(1))
         setContent {
             ReaderTheme {
                 ReaderScreen(
@@ -50,6 +51,32 @@ class ReaderActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * Another document handed to the reader already showing (singleTop: a share into it doesn't stack
+     * a second reader): it shows that one instead, the rest of a share going to the recent list.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val uris = documents(intent)
+        if (uris.isEmpty()) return
+        setIntent(intent)
+        model.switchTo(uris.first())
+        model.queue(uris.drop(1))
+    }
+
+    /** The PDFs an intent hands over: VIEW's data, SEND's stream, SEND_MULTIPLE's streams (or its clip data). */
+    private fun documents(intent: Intent): List<Uri> {
+        intent.data?.let { return listOf(it) }
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val list = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            if (list.isNotEmpty()) return list
+        }
+        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { return listOf(it) }
+        // Some senders put their files only in the clip data.
+        val clip = intent.clipData ?: return emptyList()
+        return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
     }
 
     /** The first time every page on screen is sharp: "Fully drawn" in the log, timed from the process's start. */

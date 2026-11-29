@@ -163,7 +163,8 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, on
                     model.forget()
                     pick.launch(arrayOf("application/pdf"))
                 }, onRetry = model::retry)
-                is ReaderModel.State.Ready -> Reading(model, s.name, s.pages, onBack, onSharp, onUri, onShare, window, keys)
+                // A new document (a share into the open reader) is a new reading: its own page view and state.
+                is ReaderModel.State.Ready -> key(s.pages) { Reading(model, s.name, s.pages, onBack, onSharp, onUri, onShare, window, keys) }
             }
         }
     }
