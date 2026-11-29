@@ -727,8 +727,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             // The core's reason, read on the thread that saved.
             val error = if (c != null && c.ok) null else Native.lastError().ifEmpty { app.getString(R.string.error_io) }
             if (error != null) Log.w(TAG, "save: status ${c?.status}: $error")
+            val saved = if (c != null && c.ok) e.document() else null
             withContext(Dispatchers.Main) {
                 if (c != null && c.ok) {
+                    drawSaved(saved, c)
                     _edits.value = c.state
                     _saveError.value = null
                 } else if (!quiet) {
@@ -752,12 +754,14 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) { _saveError.value = error }
                 return@launch
             }
+            val saved = e.document()
             runCatching { app.contentResolver.takePersistableUriPermission(target, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             val newName = displayName(target)
             val src = runCatching { source(target) }.getOrNull()
             withContext(Dispatchers.Main) {
-                val p = pages ?: return@withContext
                 // The session goes on from the copy: it's the document now, writable where it is.
+                drawSaved(saved, c)
+                val p = pages ?: return@withContext
                 uri = target
                 name = newName
                 readOnly = false
@@ -777,6 +781,23 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The picker closed without a place for the copy. */
+    /**
+     * After a save the session goes on from the saved file: the pages draw from its document from
+     * now on. It looks as the one before (nothing to redraw: the tiles shown stay), which closes
+     * once its renders end. A file written whole may number its objects anew: the fields are read
+     * again and the annotation picked is let go.
+     */
+    private fun drawSaved(saved: Document?, c: Change) {
+        val p = pages
+        if (saved == null || p == null) {
+            saved?.close()
+            return
+        }
+        p.swap(saved, c.dirty)
+        _annot.value = null
+        onChanged?.invoke()
+    }
+
     fun dismissSaveCopy() {
         _saveCopy.value = null
         pickingCopy = false
