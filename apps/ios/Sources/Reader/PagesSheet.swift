@@ -60,12 +60,20 @@ final class ThumbnailController: UICollectionViewController {
         collectionView.register(ThumbnailCell.self, forCellWithReuseIdentifier: "t")
         store.onReady = { [weak self] batch in
             guard let self else { return }
-            for (key, image) in batch {
+            for (key, image) in batch where key.rev == self.session.revision(of: key.page) {
                 (self.collectionView.cellForItem(at: IndexPath(item: key.page, section: 0)) as? ThumbnailCell)?.set(image, page: key.page)
             }
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(redrawn(_:)), name: .pagesRedrawn, object: session)
         NotificationCenter.default.addObserver(self, selector: #selector(trim), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(trim), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    }
+
+    /// An edit redrew pages: those on screen are rendered again, each showing its old image until
+    /// the new one is in.
+    @objc private func redrawn(_ n: Notification) {
+        guard let pages = n.userInfo?["pages"] as? Set<Int> else { return }
+        for ip in collectionView.indexPathsForVisibleItems where pages.contains(ip.item) { request(ip.item) }
     }
 
     /// Only the thumbnails on screen stay.
@@ -101,16 +109,22 @@ final class ThumbnailController: UICollectionViewController {
         let size = session.sizes[page]
         let fit = min(Self.width / size.width, Self.width * 1.414 / size.height)
         cell.show(page: page, size: CGSize(width: size.width * fit, height: size.height * fit), current: page == current)
-        let key = TileStore.Key(page: page, level: TileStore.preview, x: 0, y: 0)
-        if let image = store.cached(key) {
+        if let image = store.cached(Tiles.previewKey(page, rev: session.revision(of: page))) {
             cell.set(image, page: page)
         } else {
-            let s = fit * (view.window?.screen.scale ?? 3)
-            let rect = CGRect(x: 0, y: 0, width: (size.width * s).rounded(.up), height: (size.height * s).rounded(.up))
-            let doc = session.document
-            store.request(key, priority: Double(abs(page - session.currentPage))) { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
+            request(page)
         }
         return cell
+    }
+
+    /// Page `page`'s thumbnail, rendered from the document as edited, under its revision.
+    private func request(_ page: Int) {
+        let size = session.sizes[page]
+        let fit = min(Self.width / size.width, Self.width * 1.414 / size.height)
+        let s = fit * (view.window?.screen.scale ?? 3)
+        let rect = CGRect(x: 0, y: 0, width: (size.width * s).rounded(.up), height: (size.height * s).rounded(.up))
+        let doc = session.pagesDocument
+        store.request(Tiles.previewKey(page, rev: session.revision(of: page)), priority: Double(abs(page - current))) { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
     }
 
     override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) { pick(ip.item) }

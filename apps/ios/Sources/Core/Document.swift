@@ -15,6 +15,8 @@ protocol PdfDocument: AnyObject, Sendable {
     /// document: off the main thread.
     func exactPageSizes() -> [CGSize]?
     var title: String? { get }
+    /// How the file asks to be laid out side by side (its `/PageLayout` and `/Direction`).
+    var layoutHints: LayoutHints { get }
     /// The part `rect` (pixels) of page `page` drawn at `scale` pixels a point, on white; nil when
     /// cancelled or failed.
     func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage?
@@ -26,6 +28,14 @@ protocol PdfDocument: AnyObject, Sendable {
     /// Calls `found` (on the calling thread) with the pages that have matches, in page order, a
     /// batch at a time (the pages searched since the last).
     func search(_ query: String, cancel: Cancel, found: ([SearchPage]) -> Void)
+}
+
+/// How a file asks its spreads to be paired: two pages side by side, the first alone (a book's
+/// cover), read right to left.
+struct LayoutHints: Equatable, Sendable {
+    var twoPages = false
+    var coverAlone = false
+    var rightToLeft = false
 }
 
 /// A render: its pixels, or the one colour of a tile that's all one colour (blank paper, a

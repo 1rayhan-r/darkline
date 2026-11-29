@@ -716,6 +716,7 @@ mobile-markup = マークアップ
 mobile-highlight = ハイライト
 mobile-underline = 下線
 mobile-strike-through = 取り消し線
+mobile-strike = 取り消し線
 mobile-ink = インク
 mobile-note = ノート
 mobile-rectangle = 四角形
@@ -741,3 +742,13 @@ mobile-save-failed-about = ファイルは元のままで、変更内容はこ�
 mobile-recovery-banner = 前回の変更は保存されていません
 mobile-restore = 復元
 mobile-discard = 破棄
+mobile-text = テキスト
+mobile-add = 追加
+mobile-text-box-latin = テキストボックスには現在ラテン文字のみ使用できます。追加するには、ほかの文字を削除してください。
+mobile-recovery-title = 未保存の変更を復元しますか？
+mobile-recovery-about = { $count ->
+   *[other] アプリが終了する前に保存されなかった変更が{ $count }件あります。復元すると未保存のまま開くので、確認、取り消し、保存ができます。
+}
+mobile-recovery-restore = 復元
+mobile-recovery-discard = 破棄
+mobile-save-read-only = 現在の場所では変更できません。変更を残すには複製を保存してください。それまで変更はここに保持されます。

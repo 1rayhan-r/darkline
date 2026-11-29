@@ -25,6 +25,9 @@ final class TextSelection: @unchecked Sendable {
 
     deinit { reader_selection_free(handle) }
 
+    /// The core's handle, for a call that takes the selection (marking its text).
+    func withHandle<R>(_ f: (OpaquePointer) -> R) -> R { f(handle) }
+
     /// Starts at `point` (page points) of `page`: an empty caret for `.character` (a pointer's
     /// press, grown by `extend`), else the word or line there.
     func start(page: Int, at point: CGPoint, by g: Granularity) {

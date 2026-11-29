@@ -769,6 +769,7 @@ mobile-markup = İşaretleme
 mobile-highlight = Vurgula
 mobile-underline = Altını Çiz
 mobile-strike-through = Üstünü Çiz
+mobile-strike = Üstünü Çiz
 mobile-ink = Mürekkep
 mobile-note = Not
 mobile-rectangle = Dikdörtgen
@@ -784,13 +785,24 @@ mobile-colour-red = Kırmızı
 mobile-colour-black = Siyah
 mobile-undo = Geri Al
 mobile-redo = Yinele
-mobile-edit-text = Metni Düzenle
+mobile-edit-text = Metni düzenle
 mobile-delete = Sil
 mobile-save = Kaydet
-mobile-save-copy = Kopya kaydet…
+mobile-save-copy = Kopyasını kaydet…
 mobile-edited = Düzenlendi
 mobile-save-failed = “{ $name }” kaydedilemedi
 mobile-save-failed-about = Dosya olduğu gibi duruyor ve değişiklikleriniz hâlâ burada (uygulama kapanırsa diye saklanıyor). Yeniden deneyin veya kopyasını başka bir yere kaydedin.
 mobile-recovery-banner = Geçen seferki değişiklikler kaydedilmedi
 mobile-restore = Geri Yükle
 mobile-discard = At
+mobile-text = Metin
+mobile-add = Ekle
+mobile-text-box-latin = Metin kutuları şimdilik yalnızca Latin harflerini alır: eklemek için diğerlerini kaldırın.
+mobile-recovery-title = Kaydedilmemiş değişiklikler geri yüklensin mi?
+mobile-recovery-about = { $count ->
+    [one] Uygulama kapanmadan önce bir değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılır; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz.
+   *[other] Uygulama kapanmadan önce { $count } değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılırlar; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz.
+}
+mobile-recovery-restore = Geri Yükle
+mobile-recovery-discard = At
+mobile-save-read-only = Bulunduğu yerde değiştirilemiyor. Değişikliklerinizi korumak için bir kopyasını kaydedin; o zamana kadar değişiklikler burada saklanır.

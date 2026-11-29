@@ -11,6 +11,14 @@ struct ReaderCommands: Commands {
     @FocusedValue(\.reader) private var session
 
     var body: some Commands {
+        CommandGroup(replacing: .undoRedo) {
+            Button(Strings.undo) { session?.undo() }
+                .keyboardShortcut("z")
+                .disabled(!(session?.editState.canUndo ?? false))
+            Button(Strings.redo) { session?.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!(session?.editState.canRedo ?? false))
+        }
         CommandGroup(after: .textEditing) {
             Section {
                 Button(Strings.find) { session?.searchShown = true }

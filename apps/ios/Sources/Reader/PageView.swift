@@ -8,8 +8,9 @@ import UIKit
 final class PageView: UIView {
     private(set) var page = -1
     let previewLayer = CALayer()
-    /// The preview is in (pixels, or a blank page's colour).
+    /// The preview is in (pixels, or a blank page's colour), and the page's revision it shows.
     private(set) var hasPreview = false
+    private(set) var previewRev = 0
     /// Tiles shown, by key; those of an earlier zoom stay below until the new ones cover the view.
     var tiles: [TileStore.Key: CALayer] = [:]
     private let hitsLayer = CAShapeLayer()
@@ -51,9 +52,12 @@ final class PageView: UIView {
             layer.shadowPath = UIBezierPath(rect: bounds).cgPath
             previewLayer.frame = bounds
             if changed {
+                for o in overlays { o.layer.removeFromSuperlayer() }
+                overlays = []
                 previewLayer.contents = nil
                 previewLayer.backgroundColor = nil
                 hasPreview = false
+                previewRev = 0
                 for l in tiles.values { l.removeFromSuperlayer() }
                 tiles = [:]
                 hitsLayer.path = nil
@@ -117,7 +121,8 @@ final class PageView: UIView {
         set {}
     }
 
-    func setPreview(_ r: RenderedImage) {
+    func setPreview(_ r: RenderedImage, rev: Int = 0) {
+        previewRev = rev
         without {
             previewLayer.contents = r.image
             previewLayer.backgroundColor = r.solid
@@ -141,11 +146,51 @@ final class PageView: UIView {
         tiles[key] = l
     }
 
+    /// Tiles under new keys (an edit's new revision, where it didn't redraw them); the rest keep
+    /// theirs, shown until the new revision's cover them.
+    func rekeyTiles(_ to: (TileStore.Key) -> TileStore.Key?) {
+        for (k, l) in tiles {
+            guard let n = to(k), n != k else { continue }
+            tiles[k] = nil
+            tiles[n] = l
+        }
+    }
+
     func removeTiles(where drop: (TileStore.Key) -> Bool) {
         without {
             for (k, l) in tiles where drop(k) {
                 l.removeFromSuperlayer()
                 tiles[k] = nil
+            }
+        }
+    }
+
+    // MARK: Live drawing
+
+    /// Drawings made before the core's own (a stroke as it's drawn), each kept until the page's
+    /// revision with it is on screen.
+    private var overlays: [(layer: CALayer, until: Int?)] = []
+
+    func addOverlay(_ l: CALayer) {
+        without {
+            l.frame = bounds
+            layer.addSublayer(l)
+        }
+        overlays.append((l, nil))
+    }
+
+    /// `l` stays until revision `rev` of the page is drawn.
+    func keepOverlay(_ l: CALayer, until rev: Int) {
+        if let i = overlays.firstIndex(where: { $0.layer === l }) { overlays[i].until = rev }
+    }
+
+    /// The page's revision `rev` is on screen: the drawings it now shows go.
+    func dropOverlays(through rev: Int) {
+        without {
+            overlays.removeAll { o in
+                guard let u = o.until, u <= rev else { return false }
+                o.layer.removeFromSuperlayer()
+                return true
             }
         }
     }

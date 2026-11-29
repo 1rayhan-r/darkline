@@ -779,6 +779,7 @@ mobile-markup = Marcado
 mobile-highlight = Resaltar
 mobile-underline = Subrayar
 mobile-strike-through = Tachar
+mobile-strike = Tachar
 mobile-ink = Tinta
 mobile-note = Nota
 mobile-rectangle = Rectángulo
@@ -804,3 +805,15 @@ mobile-save-failed-about = El archivo está como estaba y tus cambios siguen aqu
 mobile-recovery-banner = Los cambios de la última vez no se guardaron
 mobile-restore = Restaurar
 mobile-discard = Descartar
+mobile-text = Texto
+mobile-add = Añadir
+mobile-text-box-latin = Por ahora, los cuadros de texto solo admiten letras latinas: quita las demás para añadirlo.
+mobile-recovery-title = ¿Restaurar los cambios sin guardar?
+mobile-recovery-about = { $count ->
+    [one] Un cambio no se guardó antes de que se cerrara la app. Al restaurarlo, se abre sin guardar para revisarlo, deshacerlo o guardarlo.
+    [many] { $count } de cambios no se guardaron antes de que se cerrara la app. Al restaurarlos, se abren sin guardar para revisarlos, deshacerlos o guardarlos.
+   *[other] { $count } cambios no se guardaron antes de que se cerrara la app. Al restaurarlos, se abren sin guardar para revisarlos, deshacerlos o guardarlos.
+}
+mobile-recovery-restore = Restaurar
+mobile-recovery-discard = Descartar
+mobile-save-read-only = No se puede modificar donde está. Guarda una copia para conservar tus cambios; mientras tanto, se mantienen aquí.

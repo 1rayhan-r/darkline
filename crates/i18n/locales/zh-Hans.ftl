@@ -716,6 +716,7 @@ mobile-markup = 标记
 mobile-highlight = 高亮
 mobile-underline = 下划线
 mobile-strike-through = 删除线
+mobile-strike = 删除线
 mobile-ink = 墨水
 mobile-note = 备注
 mobile-rectangle = 矩形
@@ -741,3 +742,13 @@ mobile-save-failed-about = 文件保持原样，您的更改仍在此处（即�
 mobile-recovery-banner = 上次的更改未存储
 mobile-restore = 恢复
 mobile-discard = 丢弃
+mobile-text = 文本
+mobile-add = 添加
+mobile-text-box-latin = 文本框目前仅支持拉丁字母。请移除其他字符后再添加。
+mobile-recovery-title = 恢复未存储的更改？
+mobile-recovery-about = { $count ->
+   *[other] 应用关闭前有 { $count } 项更改未存储。恢复后将以未存储状态打开，供您检查、撤销或存储。
+}
+mobile-recovery-restore = 恢复
+mobile-recovery-discard = 丢弃
+mobile-save-read-only = 无法在当前位置更改此文件。存储副本即可保留您的更改；在此期间，更改会保留在这里。

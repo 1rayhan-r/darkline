@@ -1,8 +1,104 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "mobile-add" : {
+      "comment" : "iOS, the button that puts a note or text box on the page once its text is typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إضافة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जोड़ें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ekle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入"
+          }
+        }
+      }
+    },
     "mobile-arrow" : {
-      "comment" : "Android, a markup bar tool: draws an arrow.",
+      "comment" : "Both apps, markup tool: draws an arrow.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -770,7 +866,7 @@
       }
     },
     "mobile-colour" : {
-      "comment" : "Android, the markup bar's and a selected annotation's colour button (screen reader), and its menu's name.",
+      "comment" : "Both apps, the markup tools' colour button, and its list's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -866,7 +962,7 @@
       }
     },
     "mobile-colour-black" : {
-      "comment" : "Android, an annotation colour.",
+      "comment" : "Both apps, an annotation colour.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -962,7 +1058,7 @@
       }
     },
     "mobile-colour-blue" : {
-      "comment" : "Android, an annotation colour.",
+      "comment" : "Both apps, an annotation colour.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -1058,7 +1154,7 @@
       }
     },
     "mobile-colour-green" : {
-      "comment" : "Android, an annotation colour.",
+      "comment" : "Both apps, an annotation colour.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -1154,7 +1250,7 @@
       }
     },
     "mobile-colour-purple" : {
-      "comment" : "Android, an annotation colour.",
+      "comment" : "Both apps, an annotation colour.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -1250,7 +1346,7 @@
       }
     },
     "mobile-colour-red" : {
-      "comment" : "Android, an annotation colour.",
+      "comment" : "Both apps, an annotation colour.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -1346,7 +1442,7 @@
       }
     },
     "mobile-colour-yellow" : {
-      "comment" : "Android, an annotation colour (screen reader, the colour menu).",
+      "comment" : "Both apps, an annotation colour.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -1922,7 +2018,7 @@
       }
     },
     "mobile-delete" : {
-      "comment" : "Android, a selected annotation's button: removes it.",
+      "comment" : "Both apps, a selected annotation's menu: deletes it.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -2402,7 +2498,7 @@
       }
     },
     "mobile-edit-text" : {
-      "comment" : "Android, a selected note's or text box's button: changes its words.",
+      "comment" : "Both apps, a selected note's or text box's menu: changes its text.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -2444,7 +2540,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit Teks"
+            "value" : "Edit teks"
           }
         },
         "it" : {
@@ -2480,7 +2576,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Metni Düzenle"
+            "value" : "Metni düzenle"
           }
         },
         "zh-Hans" : {
@@ -4322,7 +4418,7 @@
       }
     },
     "mobile-highlight" : {
-      "comment" : "Android, the text selection's menu and the markup bar: highlights the selected text.",
+      "comment" : "Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -4610,7 +4706,7 @@
       }
     },
     "mobile-ink" : {
-      "comment" : "Android, a markup bar tool: freehand drawing with a pen or a finger.",
+      "comment" : "Both apps, markup tool: freehand drawing with a pen or a finger.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -5186,7 +5282,7 @@
       }
     },
     "mobile-markup" : {
-      "comment" : "Android, the reader's top bar button: shows or hides the markup bar (highlight, ink, notes, shapes).",
+      "comment" : "Both apps, the reader's button that shows the markup tools (and hides them again).",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -6506,7 +6602,7 @@
       }
     },
     "mobile-note" : {
-      "comment" : "Android, a markup bar tool: a note on the page; also the note's dialog title.",
+      "comment" : "Both apps, markup tool: a sticky note on the page; also the note's text field's placeholder.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -9457,6 +9553,462 @@
         }
       }
     },
+    "mobile-recovery-about" : {
+      "comment" : "iOS, under that title: how many changes weren't saved.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "لم تُحفظ ⁨%arg⁩ تغييرات قبل إغلاق التطبيق. تفتحها الاستعادة دون حفظ لمراجعتها أو التراجع عنها أو حفظها."
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "لم يُحفظ ⁨%arg⁩ تغييرًا قبل إغلاق التطبيق. تفتحها الاستعادة دون حفظ لمراجعتها أو التراجع عنها أو حفظها."
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "لم يُحفظ تغيير واحد قبل إغلاق التطبيق. تفتحه الاستعادة دون حفظ لمراجعته أو التراجع عنه أو حفظه."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "لم يُحفظ ⁨%arg⁩ تغيير قبل إغلاق التطبيق. تفتحها الاستعادة دون حفظ لمراجعتها أو التراجع عنها أو حفظها."
+                    }
+                  },
+                  "two" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "لم يُحفظ تغييران قبل إغلاق التطبيق. تفتحهما الاستعادة دون حفظ لمراجعتهما أو التراجع عنهما أو حفظهما."
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "لم يُحفظ أي تغيير قبل إغلاق التطبيق."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Eine Änderung wurde vor dem Beenden der App nicht gesichert. Beim Wiederherstellen wird sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg Änderungen wurden vor dem Beenden der App nicht gesichert. Beim Wiederherstellen werden sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "One change wasn’t saved before the app closed. Restoring opens it unsaved, to review, undo or save."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg changes weren’t saved before the app closed. Restoring opens them unsaved, to review, undo or save."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg de cambios no se guardaron antes de que se cerrara la app. Al restaurarlos, se abren sin guardar para revisarlos, deshacerlos o guardarlos."
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Un cambio no se guardó antes de que se cerrara la app. Al restaurarlo, se abre sin guardar para revisarlo, deshacerlo o guardarlo."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg cambios no se guardaron antes de que se cerrara la app. Al restaurarlos, se abren sin guardar para revisarlos, deshacerlos o guardarlos."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg de modifications n’ont pas été enregistrées avant la fermeture de l’app. Si vous les restaurez, elles s’ouvrent non enregistrées : vous pourrez les vérifier, les annuler ou les enregistrer."
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg modification n’a pas été enregistrée avant la fermeture de l’app. Si vous la restaurez, elle s’ouvre non enregistrée : vous pourrez la vérifier, l’annuler ou l’enregistrer."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg modifications n’ont pas été enregistrées avant la fermeture de l’app. Si vous les restaurez, elles s’ouvrent non enregistrées : vous pourrez les vérifier, les annuler ou les enregistrer."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "ऐप बंद होने से पहले एक बदलाव सहेजा नहीं गया था। पुनर्स्थापित करने पर यह बिना सहेजे खुलता है, ताकि आप इसे देख सकें, पूर्ववत कर सकें या सहेज सकें।"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "ऐप बंद होने से पहले %arg बदलाव सहेजे नहीं गए थे। पुनर्स्थापित करने पर ये बिना सहेजे खुलते हैं, ताकि आप इन्हें देख सकें, पूर्ववत कर सकें या सहेज सकें।"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg perubahan belum disimpan sebelum aplikasi ditutup. Pemulihan membukanya tanpa disimpan, untuk ditinjau, diurungkan, atau disimpan."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg modifiche non sono state salvate prima della chiusura dell’app. Se le ripristini, si aprono non salvate, per rivederle, annullarle o salvarle."
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Una modifica non è stata salvata prima della chiusura dell’app. Se la ripristini, si apre non salvata, per rivederla, annullarla o salvarla."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg modifiche non sono state salvate prima della chiusura dell’app. Se le ripristini, si aprono non salvate, per rivederle, annullarle o salvarle."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "アプリが終了する前に保存されなかった変更が%arg件あります。復元すると未保存のまま開くので、確認、取り消し、保存ができます。"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "앱이 종료되기 전에 저장되지 않은 변경 사항이 %arg개 있습니다. 복원하면 저장되지 않은 상태로 열리며 검토하거나 실행 취소 또는 저장할 수 있습니다."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar."
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg alteração não foi salva antes de o app fechar. Ao restaurar, ela é aberta sem salvar, para revisar, desfazer ou salvar."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg изменения не сохранены до закрытия приложения. После восстановления они откроются несохранёнными — их можно просмотреть, отменить или сохранить."
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg изменений не сохранены до закрытия приложения. После восстановления они откроются несохранёнными — их можно просмотреть, отменить или сохранить."
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg изменение не сохранено до закрытия приложения. После восстановления оно откроется несохранённым — его можно просмотреть, отменить или сохранить."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg изменения не сохранены до закрытия приложения. После восстановления они откроются несохранёнными — их можно просмотреть, отменить или сохранить."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Uygulama kapanmadan önce bir değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılır; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Uygulama kapanmadan önce %arg değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılırlar; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "应用关闭前有 %arg 项更改未存储。恢复后将以未存储状态打开，供您检查、撤销或存储。"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@count@"
+          },
+          "substitutions" : {
+            "count" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "有 %arg 項變更在 App 關閉前未儲存。回復後會以未儲存狀態打開，供檢視、還原或儲存。"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "mobile-recovery-banner" : {
       "comment" : "Android, the banner over the pages when the app closed before the last changes to this document were saved.",
       "extractionState" : "manual",
@@ -9553,8 +10105,296 @@
         }
       }
     },
+    "mobile-recovery-discard" : {
+      "comment" : "iOS, that banner's button: drops the changes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تجاهل"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorer"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खारिज करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "破棄"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "버리기"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "丢弃"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捨棄"
+          }
+        }
+      }
+    },
+    "mobile-recovery-restore" : {
+      "comment" : "iOS, that banner's button: puts the changes back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استعادة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurer"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पुनर्स्थापित करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulihkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복원"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri Yükle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回復"
+          }
+        }
+      }
+    },
+    "mobile-recovery-title" : {
+      "comment" : "iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استعادة التغييرات غير المحفوظة؟"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungesicherte Änderungen wiederherstellen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore unsaved changes?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Restaurar los cambios sin guardar?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurer les modifications non enregistrées ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बिना सहेजे गए बदलाव पुनर्स्थापित करें?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulihkan perubahan yang belum disimpan?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristinare le modifiche non salvate?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未保存の変更を復元しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장하지 않은 변경 사항을 복원하시겠습니까?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar alterações não salvas?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить несохранённые изменения?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaydedilmemiş değişiklikler geri yüklensin mi?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复未存储的更改？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要回復未儲存的變更嗎？"
+          }
+        }
+      }
+    },
     "mobile-rectangle" : {
-      "comment" : "Android, a markup bar tool: draws a rectangle.",
+      "comment" : "Both apps, markup tool: draws a rectangle.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -9650,7 +10490,7 @@
       }
     },
     "mobile-redo" : {
-      "comment" : "Android, the markup bar: does the undone change again.",
+      "comment" : "Both apps, the markup tools' button: redoes what was undone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -10034,7 +10874,7 @@
       }
     },
     "mobile-save-copy" : {
-      "comment" : "Android, the reader's More menu: saves the document with its changes as a new file (the system asks where).",
+      "comment" : "Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -10112,7 +10952,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kopya kaydet…"
+            "value" : "Kopyasını kaydet…"
           }
         },
         "zh-Hans" : {
@@ -10130,7 +10970,7 @@
       }
     },
     "mobile-save-failed" : {
-      "comment" : "Android, a dialog after a save failed; $name is the document's name.",
+      "comment" : "Both apps, the title of the alert after saving a document's changes failed; $name is its file name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -10226,7 +11066,7 @@
       }
     },
     "mobile-save-failed-about" : {
-      "comment" : "Android, that dialog's text.",
+      "comment" : "Both apps, under that title when the file couldn't be written.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -10317,6 +11157,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "檔案仍維持原樣，你的變更還在這裡（即使應用程式關閉也會保留）。請再試一次，或將副本儲存到其他位置。"
+          }
+        }
+      }
+    },
+    "mobile-save-read-only" : {
+      "comment" : "iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكن تغييره في مكانه. احفظ نسخة للاحتفاظ بالتغييرات، ويُحتفظ بها هنا إلى ذلك الحين."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei kann an ihrem Ort nicht geändert werden. Zum Behalten der Änderungen eine Kopie sichern. Bis dahin bleiben sie hier erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede modificar donde está. Guarda una copia para conservar tus cambios; mientras tanto, se mantienen aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne peut pas être modifié à cet emplacement. Enregistrez une copie pour conserver vos modifications ; elles sont conservées ici en attendant."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक कॉपी सहेजें; तब तक वे यहाँ रखे जाते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File tidak dapat diubah di lokasinya. Simpan salinan agar perubahan tidak hilang; sementara itu, perubahan tetap tersimpan di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non può essere modificato dove si trova. Salva una copia per mantenere le modifiche; nel frattempo vengono conservate qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の場所では変更できません。変更を残すには複製を保存してください。それまで変更はここに保持されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 위치에서는 변경할 수 없습니다. 변경 사항을 유지하려면 사본을 저장하세요. 그동안 변경 사항은 여기에 보관됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível alterá-lo nesse local. Salve uma cópia para manter suas alterações; enquanto isso, elas ficam guardadas aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл нельзя изменить там, где он хранится. Сохраните копию, чтобы не потерять изменения, — до тех пор они хранятся здесь."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bulunduğu yerde değiştirilemiyor. Değişikliklerinizi korumak için bir kopyasını kaydedin; o zamana kadar değişiklikler burada saklanır."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法在当前位置更改此文件。存储副本即可保留您的更改；在此期间，更改会保留在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法在原位置更改此檔案。請儲存副本以保留變更；在此之前，變更會先保留在這裡。"
           }
         }
       }
@@ -11089,6 +12025,102 @@
         }
       }
     },
+    "mobile-strike" : {
+      "comment" : "iOS, the menu over selected text: strikes it through.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "شطب"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchstreichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strike-through"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tachar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barrer"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्ट्राइक-थ्रू"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coret"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barrato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り消し線"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "취소선"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rasurado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зачёркивание"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üstünü Çiz"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除线"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除線"
+          }
+        }
+      }
+    },
     "mobile-strike-through" : {
       "comment" : "Android, the text selection's menu: strikes the selected text through.",
       "extractionState" : "manual",
@@ -11185,8 +12217,104 @@
         }
       }
     },
+    "mobile-text" : {
+      "comment" : "iOS, the text box's text field's placeholder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النص"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teks"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "텍스트"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字"
+          }
+        }
+      }
+    },
     "mobile-text-box" : {
-      "comment" : "Android, a markup bar tool: text typed onto the page in a box; also its dialog's title.",
+      "comment" : "Both apps, markup tool: a box of text typed onto the page.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -11276,7 +12404,103 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文字方塊"
+            "value" : "文字框"
+          }
+        }
+      }
+    },
+    "mobile-text-box-latin" : {
+      "comment" : "iOS, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تقبل مربعات النص حاليًا إلا الأحرف اللاتينية: أزل الأحرف الأخرى لإضافته."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textfelder unterstützen vorerst nur lateinische Buchstaben. Zum Hinzufügen die anderen Zeichen entfernen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text boxes take Latin letters for now: remove the others to add it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por ahora, los cuadros de texto solo admiten letras latinas: quita las demás para añadirlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les zones de texte n’acceptent pour l’instant que les lettres latines : supprimez les autres pour l’ajouter."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टेक्स्ट बॉक्स में अभी केवल लैटिन अक्षर लिए जाते हैं: इसे जोड़ने के लिए बाकी अक्षर हटाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk saat ini, kotak teks hanya menerima huruf Latin: hapus huruf lainnya untuk menambahkannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per ora le caselle di testo accettano solo lettere latine: rimuovi le altre per aggiungerla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストボックスには現在ラテン文字のみ使用できます。追加するには、ほかの文字を削除してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "텍스트 상자에는 현재 라틴 문자만 입력할 수 있습니다. 추가하려면 다른 문자를 제거하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por enquanto, caixas de texto só aceitam letras latinas: remova as outras para adicioná-la."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока в текстовых полях можно использовать только латиницу: удалите другие символы, чтобы добавить поле."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metin kutuları şimdilik yalnızca Latin harflerini alır: eklemek için diğerlerini kaldırın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本框目前仅支持拉丁字母。请移除其他字符后再添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字框目前僅支援拉丁字母：請移除其他字元後再加入。"
           }
         }
       }
@@ -11378,7 +12602,7 @@
       }
     },
     "mobile-try-again" : {
-      "comment" : "Android, the button on the screen shown when reading a document's file failed: tries to open it again.",
+      "comment" : "Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS).",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -11474,7 +12698,7 @@
       }
     },
     "mobile-underline" : {
-      "comment" : "Android, the text selection's menu: underlines the selected text.",
+      "comment" : "Both apps, the menu over selected text: underlines it.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -11570,7 +12794,7 @@
       }
     },
     "mobile-undo" : {
-      "comment" : "Android, the markup bar: undoes the last change.",
+      "comment" : "Both apps, the markup tools' button: undoes the last change.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

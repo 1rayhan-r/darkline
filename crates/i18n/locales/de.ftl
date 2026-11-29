@@ -769,6 +769,7 @@ mobile-markup = Markup
 mobile-highlight = Hervorheben
 mobile-underline = Unterstreichen
 mobile-strike-through = Durchstreichen
+mobile-strike = Durchstreichen
 mobile-ink = Freihand
 mobile-note = Notiz
 mobile-rectangle = Rechteck
@@ -794,3 +795,14 @@ mobile-save-failed-about = Die Datei ist unverändert, und die Änderungen sind 
 mobile-recovery-banner = Änderungen vom letzten Mal wurden nicht gesichert
 mobile-restore = Wiederherstellen
 mobile-discard = Verwerfen
+mobile-text = Text
+mobile-add = Hinzufügen
+mobile-text-box-latin = Textfelder unterstützen vorerst nur lateinische Buchstaben. Zum Hinzufügen die anderen Zeichen entfernen.
+mobile-recovery-title = Ungesicherte Änderungen wiederherstellen?
+mobile-recovery-about = { $count ->
+    [one] Eine Änderung wurde vor dem Beenden der App nicht gesichert. Beim Wiederherstellen wird sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern.
+   *[other] { $count } Änderungen wurden vor dem Beenden der App nicht gesichert. Beim Wiederherstellen werden sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern.
+}
+mobile-recovery-restore = Wiederherstellen
+mobile-recovery-discard = Verwerfen
+mobile-save-read-only = Die Datei kann an ihrem Ort nicht geändert werden. Zum Behalten der Änderungen eine Kopie sichern. Bis dahin bleiben sie hier erhalten.

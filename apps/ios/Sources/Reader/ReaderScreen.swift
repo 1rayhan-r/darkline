@@ -12,6 +12,7 @@ struct ReaderScreen: View {
     /// Fit page (a whole page in view) rather than fit width, for every document.
     @AppStorage("fit-page") private var fitPage = false
     @State private var goToShown = false
+    @Environment(\.scenePhase) private var phase
     @State private var goToText = ""
     @State private var pagesShown = false
     @State private var outlineShown = false
@@ -37,9 +38,19 @@ struct ReaderScreen: View {
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
-        .toolbar(session.chromeHidden || regular ? .hidden : .visible, for: .bottomBar)
+        .toolbar(session.chromeHidden || regular || session.markupShown ? .hidden : .visible, for: .bottomBar)
         .statusBarHidden(session.chromeHidden)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(Strings.markup, systemImage: "pencil.tip.crop.circle") {
+                    // At once: the bar takes the bottom bar's place.
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { session.markupShown.toggle() }
+                }
+                .symbolVariant(session.markupShown ? .fill : .none)
+                .accessibilityAddTraits(session.markupShown ? .isSelected : [])
+            }
             ToolbarItem(placement: .topBarTrailing) { moreMenu }
             if regular {
                 ToolbarItem(placement: .topBarLeading) {
@@ -70,16 +81,34 @@ struct ReaderScreen: View {
         .searchToolbarBehavior(.minimize)
         .onSubmit(of: .search) { session.runSearch() }
         .safeAreaInset(edge: .bottom) {
-            if session.searchShown, session.searched {
-                SearchBar(session: session).padding(.bottom, 8)
+            VStack(spacing: 8) {
+                if session.searchShown, session.searched { SearchBar(session: session) }
+                if session.markupShown, !session.chromeHidden { MarkupBar(session: session) }
             }
+            .padding(.bottom, 8)
         }
+        .sheet(item: $session.textEntry) { TextEntrySheet(entry: $0, session: session) }
         .alert(Strings.goToPage, isPresented: $goToShown) {
             TextField(Strings.pageNumber(session.document.pageCount), text: $goToText)
                 .keyboardType(.numberPad)
             Button(Strings.go) { goToTyped() }
             Button(Strings.cancel, role: .cancel) { goToText = "" }
         }
+        .overlay(alignment: .top) {
+            // Over the pages, under the bar: it moves nothing as it comes and goes.
+            if session.recoverable > 0 { RecoveryBanner(session: session).padding(.horizontal, 12).padding(.top, 8) }
+        }
+        .alert(Strings.saveFailed(session.name), isPresented: Binding(get: { session.saveFailure != nil }, set: { if !$0 { session.saveFailure = nil } }), presenting: session.saveFailure) { f in
+            Button(Strings.saveCopy) { session.saveCopy() }
+            if !f.readOnly { Button(Strings.tryAgain) { session.saveNow() } }
+            Button(Strings.cancel, role: .cancel) {}
+        } message: { f in
+            Text(f.readOnly ? Strings.saveReadOnly : Strings.saveFailedAbout)
+        }
+        .fileMover(isPresented: Binding(get: { session.copyToPlace != nil }, set: { if !$0 { session.copyToPlace = nil } }), file: session.copyToPlace) { result in
+            if case let .success(placed) = result { session.onReopen?(placed) }
+        }
+        .onChange(of: phase) { _, p in if p == .background { session.saveNow() } }
         .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
         .sheet(isPresented: $outlineShown) { OutlineSheet(session: session) }
@@ -205,6 +234,38 @@ private struct StepButton: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
+        // The count's colour, which the glass keeps legible over the page in both appearances (the
+        // accent is near-white in dark, faint on a light pill over white paper).
+        .foregroundStyle(.primary)
         .accessibilityLabel(label)
+    }
+}
+
+/// Offers back the edits a session that ended without saving them left (a crash, the system
+/// closing the app): restored unsaved, to review, undo or save; or dropped.
+private struct RecoveryBanner: View {
+    let session: ReaderSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(Strings.recoveryTitle).font(.headline)
+            Text(Strings.recoveryAbout(session.recoverable))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer()
+                Button(Strings.recoveryDiscard) { session.discardRecovered() }
+                    .buttonStyle(.glass)
+                Button { session.restoreRecovered() } label: {
+                    Text(Strings.recoveryRestore).foregroundStyle(Color(.systemBackground))
+                }
+                .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 520)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .accessibilityElement(children: .contain)
     }
 }

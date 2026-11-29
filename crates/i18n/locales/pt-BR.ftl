@@ -779,6 +779,7 @@ mobile-markup = Marcação
 mobile-highlight = Realce
 mobile-underline = Sublinhar
 mobile-strike-through = Rasurado
+mobile-strike = Rasurado
 mobile-ink = Caneta
 mobile-note = Nota
 mobile-rectangle = Retângulo
@@ -804,3 +805,15 @@ mobile-save-failed-about = O arquivo está como estava, e suas alterações aind
 mobile-recovery-banner = As alterações da última vez não foram salvas
 mobile-restore = Restaurar
 mobile-discard = Descartar
+mobile-text = Texto
+mobile-add = Adicionar
+mobile-text-box-latin = Por enquanto, caixas de texto só aceitam letras latinas: remova as outras para adicioná-la.
+mobile-recovery-title = Restaurar alterações não salvas?
+mobile-recovery-about = { $count ->
+    [one] { $count } alteração não foi salva antes de o app fechar. Ao restaurar, ela é aberta sem salvar, para revisar, desfazer ou salvar.
+    [many] { $count } alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar.
+   *[other] { $count } alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar.
+}
+mobile-recovery-restore = Restaurar
+mobile-recovery-discard = Descartar
+mobile-save-read-only = Não é possível alterá-lo nesse local. Salve uma cópia para manter suas alterações; enquanto isso, elas ficam guardadas aqui.

@@ -716,6 +716,7 @@ mobile-markup = 마크업
 mobile-highlight = 하이라이트
 mobile-underline = 밑줄
 mobile-strike-through = 취소선
+mobile-strike = 취소선
 mobile-ink = 잉크
 mobile-note = 메모
 mobile-rectangle = 사각형
@@ -741,3 +742,13 @@ mobile-save-failed-about = 파일은 원래대로이며 변경 사항은 그대�
 mobile-recovery-banner = 지난번 변경 사항이 저장되지 않았습니다
 mobile-restore = 복원
 mobile-discard = 버리기
+mobile-text = 텍스트
+mobile-add = 추가
+mobile-text-box-latin = 텍스트 상자에는 현재 라틴 문자만 입력할 수 있습니다. 추가하려면 다른 문자를 제거하세요.
+mobile-recovery-title = 저장하지 않은 변경 사항을 복원하시겠습니까?
+mobile-recovery-about = { $count ->
+   *[other] 앱이 종료되기 전에 저장되지 않은 변경 사항이 { $count }개 있습니다. 복원하면 저장되지 않은 상태로 열리며 검토하거나 실행 취소 또는 저장할 수 있습니다.
+}
+mobile-recovery-restore = 복원
+mobile-recovery-discard = 버리기
+mobile-save-read-only = 현재 위치에서는 변경할 수 없습니다. 변경 사항을 유지하려면 사본을 저장하세요. 그동안 변경 사항은 여기에 보관됩니다.

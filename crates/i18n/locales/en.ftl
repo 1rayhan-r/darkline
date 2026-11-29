@@ -1411,7 +1411,7 @@ mobile-fit-page = Fit page
 mobile-fit-width = Fit width
 # Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
 mobile-choose-again = Choose the file again
-# Android, the button on the screen shown when reading a document's file failed: tries to open it again.
+# Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS).
 mobile-try-again = Try again
 # iOS, why a document can't be opened: its file isn't where it was any more.
 mobile-moved = It’s no longer where it was. Open it again from Files.
@@ -1458,57 +1458,57 @@ mobile-open-from-files = Open from Files…
 mobile-no-access = This app may no longer read it there. Open it again from Files.
 # iOS, why a document can't be opened: it's damaged or isn't a PDF.
 mobile-damaged = It’s damaged, or it isn’t a PDF.
-# Android, the reader's top bar button: shows or hides the markup bar (highlight, ink, notes, shapes).
+# Both apps, the reader's button that shows the markup tools (and hides them again).
 mobile-markup = Markup
-# Android, the text selection's menu and the markup bar: highlights the selected text.
+# Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.
 mobile-highlight = Highlight
-# Android, the text selection's menu: underlines the selected text.
+# Both apps, the menu over selected text: underlines it.
 mobile-underline = Underline
 # Android, the text selection's menu: strikes the selected text through.
 mobile-strike-through = Strike-through
-# Android, a markup bar tool: freehand drawing with a pen or a finger.
+# Both apps, markup tool: freehand drawing with a pen or a finger.
 mobile-ink = Ink
-# Android, a markup bar tool: a note on the page; also the note's dialog title.
+# Both apps, markup tool: a sticky note on the page; also the note's text field's placeholder.
 mobile-note = Note
-# Android, a markup bar tool: draws a rectangle.
+# Both apps, markup tool: draws a rectangle.
 mobile-rectangle = Rectangle
-# Android, a markup bar tool: draws an arrow.
+# Both apps, markup tool: draws an arrow.
 mobile-arrow = Arrow
-# Android, a markup bar tool: text typed onto the page in a box; also its dialog's title.
+# Both apps, markup tool: a box of text typed onto the page.
 mobile-text-box = Text box
 # Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts).
 mobile-text-unsupported = This font can’t show some of these letters. Use Latin letters, or add a note instead.
-# Android, the markup bar's and a selected annotation's colour button (screen reader), and its menu's name.
+# Both apps, the markup tools' colour button, and its list's name.
 mobile-colour = Colour
-# Android, an annotation colour (screen reader, the colour menu).
+# Both apps, an annotation colour.
 mobile-colour-yellow = Yellow
-# Android, an annotation colour.
+# Both apps, an annotation colour.
 mobile-colour-green = Green
-# Android, an annotation colour.
+# Both apps, an annotation colour.
 mobile-colour-blue = Blue
-# Android, an annotation colour.
+# Both apps, an annotation colour.
 mobile-colour-purple = Purple
-# Android, an annotation colour.
+# Both apps, an annotation colour.
 mobile-colour-red = Red
-# Android, an annotation colour.
+# Both apps, an annotation colour.
 mobile-colour-black = Black
-# Android, the markup bar: undoes the last change.
+# Both apps, the markup tools' button: undoes the last change.
 mobile-undo = Undo
-# Android, the markup bar: does the undone change again.
+# Both apps, the markup tools' button: redoes what was undone.
 mobile-redo = Redo
-# Android, a selected note's or text box's button: changes its words.
+# Both apps, a selected note's or text box's menu: changes its text.
 mobile-edit-text = Edit text
-# Android, a selected annotation's button: removes it.
+# Both apps, a selected annotation's menu: deletes it.
 mobile-delete = Delete
 # Android, the reader's More menu: saves the changes into the file.
 mobile-save = Save
-# Android, the reader's More menu: saves the document with its changes as a new file (the system asks where).
+# Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
 mobile-save-copy = Save a copy…
 # Android, the dot after a document's name while it has unsaved changes (screen reader; one word).
 mobile-edited = Edited
-# Android, a dialog after a save failed; $name is the document's name.
+# Both apps, the title of the alert after saving a document's changes failed; $name is its file name.
 mobile-save-failed = Couldn’t save “{ $name }”
-# Android, that dialog's text.
+# Both apps, under that title when the file couldn't be written.
 mobile-save-failed-about = The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.
 # Android, the banner over the pages when the app closed before the last changes to this document were saved.
 mobile-recovery-banner = Changes from last time weren’t saved
@@ -1516,6 +1516,27 @@ mobile-recovery-banner = Changes from last time weren’t saved
 mobile-restore = Restore
 # Android, the recovery banner's button: throws those changes away.
 mobile-discard = Discard
+# iOS, the menu over selected text: strikes it through.
+mobile-strike = Strike-through
+# iOS, the text box's text field's placeholder.
+mobile-text = Text
+# iOS, the button that puts a note or text box on the page once its text is typed.
+mobile-add = Add
+# iOS, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).
+mobile-text-box-latin = Text boxes take Latin letters for now: remove the others to add it.
+# iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
+mobile-recovery-title = Restore unsaved changes?
+# iOS, under that title: how many changes weren't saved.
+mobile-recovery-about = { $count ->
+    [one] One change wasn’t saved before the app closed. Restoring opens it unsaved, to review, undo or save.
+   *[other] { $count } changes weren’t saved before the app closed. Restoring opens them unsaved, to review, undo or save.
+}
+# iOS, that banner's button: puts the changes back.
+mobile-recovery-restore = Restore
+# iOS, that banner's button: drops the changes.
+mobile-recovery-discard = Discard
+# iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
+mobile-save-read-only = It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

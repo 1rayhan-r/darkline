@@ -769,6 +769,7 @@ mobile-markup = मार्कअप
 mobile-highlight = हाइलाइट
 mobile-underline = रेखांकित करें
 mobile-strike-through = स्ट्राइक-थ्रू
+mobile-strike = स्ट्राइक-थ्रू
 mobile-ink = इंक
 mobile-note = नोट
 mobile-rectangle = आयत
@@ -794,3 +795,14 @@ mobile-save-failed-about = फ़ाइल जैसी थी वैसी ह�
 mobile-recovery-banner = पिछली बार के बदलाव सहेजे नहीं गए
 mobile-restore = पुनर्स्थापित करें
 mobile-discard = खारिज करें
+mobile-text = टेक्स्ट
+mobile-add = जोड़ें
+mobile-text-box-latin = टेक्स्ट बॉक्स में अभी केवल लैटिन अक्षर लिए जाते हैं: इसे जोड़ने के लिए बाकी अक्षर हटाएँ।
+mobile-recovery-title = बिना सहेजे गए बदलाव पुनर्स्थापित करें?
+mobile-recovery-about = { $count ->
+    [one] ऐप बंद होने से पहले एक बदलाव सहेजा नहीं गया था। पुनर्स्थापित करने पर यह बिना सहेजे खुलता है, ताकि आप इसे देख सकें, पूर्ववत कर सकें या सहेज सकें।
+   *[other] ऐप बंद होने से पहले { $count } बदलाव सहेजे नहीं गए थे। पुनर्स्थापित करने पर ये बिना सहेजे खुलते हैं, ताकि आप इन्हें देख सकें, पूर्ववत कर सकें या सहेज सकें।
+}
+mobile-recovery-restore = पुनर्स्थापित करें
+mobile-recovery-discard = खारिज करें
+mobile-save-read-only = इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक कॉपी सहेजें; तब तक वे यहाँ रखे जाते हैं।
