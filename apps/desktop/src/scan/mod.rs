@@ -38,6 +38,8 @@ pub static SCANNER: Icon = Icon {
 
 /// How often the row asks an idle scanner how it is (paper in, paper out).
 const STATUS_EVERY: Duration = Duration::from_millis(2500);
+/// How long the row says it's looking before it says no scanner was found.
+const LOOKING: Duration = Duration::from_secs(3);
 
 /// What stops a run or keeps one from starting, in the row's words.
 #[derive(Clone, Debug, PartialEq)]
@@ -215,6 +217,8 @@ pub struct Scan {
     pub address: TextEdit,
     address_failed: bool,
     adding: Option<DeviceId>,
+    /// The row has said that no scanner was found (it said it was looking until then).
+    looked: bool,
     /// Scan was pressed while the scanner connected: the run starts once it has.
     start_when_ready: bool,
 }
@@ -982,6 +986,23 @@ pub fn poll(s: &mut App, _tx: &mut Tx) -> bool {
         changed = true;
         message(s, m);
     }
+    // "Looking for scanners…" becomes "No scanner found" when the time is up, input or not.
+    if s.scan.open
+        && s.scan.device.is_none()
+        && let Some(t) = s.scan.looking_since
+    {
+        match LOOKING.checked_sub(t.elapsed()) {
+            Some(left) if !left.is_zero() => {
+                s.scan.looked = false;
+                _tx.wake_after(left);
+            }
+            _ if !s.scan.looked => {
+                s.scan.looked = true;
+                changed = true;
+            }
+            _ => {}
+        }
+    }
     // Scan pressed while connecting: now it can.
     if s.scan.start_when_ready && can_scan(s) {
         s.scan.start_when_ready = false;
@@ -1312,7 +1333,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let problem = sc.problem.clone().filter(|p| !matches!(p, Problem::NoPaper));
     if sc.device.is_none() {
         // Nothing found yet: say so after a moment, with what to try.
-        let looking = sc.looking_since.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
+        let looking = sc.looking_since.is_some_and(|t| t.elapsed() < LOOKING);
         lead = lead
             .child(icon(&SCANNER, 16.0).color(c.icon_muted).ml(6.0).mr(4.0))
             .child(text(if looking { t::scan_looking() } else { t::scan_none_found() }).font(k.ty.ui).color(c.text_muted).px(2.0).key("scan-none"))
