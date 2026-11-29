@@ -84,11 +84,12 @@ pub fn busy_icon(k: &Kit, size: ControlSize, help: &str) -> El {
 }
 
 /// An overlay (a dialog, a popover, a menu, a backdrop) as it comes and goes: whole on the next
-/// frame, its contents with it, and leaving on its own exit (a popover shrinks toward its
-/// trigger as it fades), or gone at once when a shortcut opened it (DESIGN.md: nothing fades in;
-/// what a shortcut opens also closes at once).
+/// frame, its contents with it, what changes inside it landing at once (a line it gains doesn't
+/// grow it on a spring), and leaving on its own exit (a popover shrinks toward its trigger as it
+/// fades), or gone at once when a shortcut opened it (DESIGN.md: nothing fades in; never animate
+/// layout; what a shortcut opens also closes at once).
 pub fn overlay(e: El, keyed: bool) -> El {
-    let e = e.instant_entrances();
+    let e = e.instant_entrances().instant_changes();
     if keyed { e.transition(rune::Transition::none()) } else { e }
 }
 

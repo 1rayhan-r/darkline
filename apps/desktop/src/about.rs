@@ -264,7 +264,8 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if !s.about.open {
         return;
     }
-    let body = if s.about.credits { credits(k) } else { front(s, k) };
+    // The front and the credits swap at once, as wholes: no crossfade (DESIGN.md).
+    let body = if s.about.credits { credits(k).key("about-credits-face") } else { front(s, k).key("about-front-face") }.transition(rune::Transition::none());
     let close_button = IconButton::new(k.glyph.close).variant(IconButtonVariant::Ghost).control_size(ControlSize::Regular).label(t::close()).on_press(close).build(k).key("about-close").preserve_focus_on_press(true);
     let card = el()
         .key(format!("about-{}", s.about.shown))

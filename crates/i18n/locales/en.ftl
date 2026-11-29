@@ -40,7 +40,7 @@ open-a-pdf = Open a PDF
 # A tab whose document is still opening (screen reader; one or two words).
 tab-opening = Opening
 # A tab whose document couldn't be opened (screen reader; short).
-tab-failed = Couldn't open
+tab-failed = Couldn’t open
 # A tab whose document has unsaved changes (screen reader; one word).
 tab-edited = Edited
 # A tab that needs attention (screen reader; short).
@@ -79,13 +79,13 @@ next-match = Next match
 outline = Outline
 # A generated outline under review, made from the links on the contents pages.
 outline-made-from-links = { $count ->
-    [one] { $count } entry made from the contents pages' links.
-   *[other] { $count } entries made from the contents pages' links.
+    [one] { $count } entry made from the contents pages’ links.
+   *[other] { $count } entries made from the contents pages’ links.
 }
 # A generated outline under review, made from the document's tagged headings.
 outline-made-from-tags = { $count ->
-    [one] { $count } entry made from the document's tagged headings.
-   *[other] { $count } entries made from the document's tagged headings.
+    [one] { $count } entry made from the document’s tagged headings.
+   *[other] { $count } entries made from the document’s tagged headings.
 }
 # A generated outline under review, made from lines that look like headings.
 outline-made-from-text = { $count ->
@@ -124,7 +124,7 @@ empty-hint = { $keys }, or drop files here
 # Heading of the recently closed files in the empty window.
 recent = Recent
 # In place of the pages when a document can't be opened; $name is its file name.
-cant-open = Can't open { $name }
+cant-open = Can’t open { $name }
 ## Split view: two panes in the window, each showing a document, with a divider between them.
 
 # A tab's and a link's context menu item: shows it in a second pane beside the current one. Also the heading of the new pane's list of documents, and the hint over the half of the window a dragged tab would open in.
@@ -247,7 +247,7 @@ debug-logs-about = More detail in the log, to help find a problem
 # A setting's label: where the log file is, shown under it.
 log-file = Log file
 # In place of the log file's path when there's nowhere to write it.
-log-not-written = Not written: there's no log folder
+log-not-written = Not written: there’s no log folder
 ## Menus: the macOS menu bar, the ≡ menu elsewhere. Their items also name the tools row's buttons (as tooltips, without the ellipsis).
 
 # The menu bar's menus.
@@ -304,7 +304,7 @@ export-images = Save images in a folder beside it
 # Export dialog, Markdown: an invisible marker where each page starts.
 export-page-marks = Mark where pages start
 # Export dialog, Markdown: the title, author and dates at the top of the file.
-export-front-matter = Add the document's info at the top
+export-front-matter = Add the document’s info at the top
 # Export dialog, Text: how the text is laid out.
 export-layout = Layout
 # Export dialog, Text layout: one line per paragraph.
@@ -322,7 +322,7 @@ export-button = Export…
 # Export dialog: shown while exporting.
 export-working = Exporting…
 # Export dialog: exporting failed; $error says why.
-export-failed = Couldn't export: { $error }
+export-failed = Couldn’t export: { $error }
 # File menu item: the app's settings (macOS: in the app menu).
 settings-menu = Settings…
 # macOS app menu item: puts the app's command-line tool on the PATH, so a terminal runs it.
@@ -340,13 +340,13 @@ cli-install-prompt = { $app } wants to install the { $command } command in { $fo
 # It worked: $link is the command's path; it runs the tool inside the app, and follows the app's updates.
 cli-install-done = { $link } now runs the { $command } tool inside { $app }, and keeps up with its updates. Open a new terminal window to use it.
 # It failed; $error is a technical reason in English.
-cli-install-failed = The { $command } command wasn't installed: { $error }
+cli-install-failed = The { $command } command wasn’t installed: { $error }
 # Refused: the app is running from the disk image or a temporary copy macOS made, which won't stay.
 cli-install-move = Move { $app } to the Applications folder and open it from there first.
 # Refused: other users could change the file the command would run.
-cli-install-writable = Other users can change { $path }, so { $command } won't be installed from there.
+cli-install-writable = Other users can change { $path }, so { $command } won’t be installed from there.
 # Refused: this copy of the app has no command-line tool inside it.
-cli-install-missing = This copy of { $app } doesn't carry the { $command } tool.
+cli-install-missing = This copy of { $app } doesn’t carry the { $command } tool.
 # Edit menu item: undoes the last edit.
 undo = Undo
 # Edit menu item: redoes the edit undone.
@@ -538,7 +538,7 @@ crop-misses-pages = The box misses those pages
 # What Crop says, in the row, when no box has been dragged yet.
 crop-needs-box = Drag a box on the page first
 # Crop mode's one-line note (short).
-crop-note = Hides what's outside the box. Redact removes content.
+crop-note = Hides what’s outside the box. Redact removes content.
 # Crop mode button: fits the box to what the page draws.
 crop-fit-to-content = Fit to content
 # Crop mode button: removes the page's crop.
@@ -546,11 +546,11 @@ crop-reset = Reset crop
 # Crop mode's button that applies the crop.
 crop-button = Crop
 # Its tooltip: "Return" is the key.
-crop-button-help = Return. Hides what's outside the box; Redact removes content
+crop-button-help = Return. Hides what’s outside the box; Redact removes content
 # The Page Size dialog's title.
 page-size-title = Page size
 # Under its title.
-page-size-about = Puts pages on other paper. Scaled to fit, everything stays; kept at its size, what's past the new edge is hidden.
+page-size-about = Puts pages on other paper. Scaled to fit, everything stays; kept at its size, what’s past the new edge is hidden.
 # Field label: the paper size.
 page-size-size = Size
 # Paper sizes: US Letter and US Legal paper.
@@ -580,9 +580,9 @@ page-size-change = Change size
 # The question when closing a document with unsaved changes; $name is its title.
 save-changes = Save changes to “{ $name }”?
 # Under that question.
-save-changes-about = Your changes are lost if you don't save them.
+save-changes-about = Your changes are lost if you don’t save them.
 # Button: close without saving.
-dont-save = Don't save
+dont-save = Don’t save
 # The save dialog's title.
 save-as-title = Save as
 # The save dialog's title for Save Repaired Copy….
@@ -605,13 +605,13 @@ images-filter = Images
 untitled = Untitled
 untitled-n = Untitled { $n }
 # Errors, shown in the sidebar or a dialog.
-cant-edit = Can't edit { $name }: { $error }
-cant-show-edit = Can't show the edit: { $error }
+cant-edit = Can’t edit { $name }: { $error }
+cant-show-edit = Can’t show the edit: { $error }
 needs-a-page = A document needs at least one page
-cant-insert = Can't insert { $name }: { $error }
-cant-save = Can't save { $name }: { $error }
+cant-insert = Can’t insert { $name }: { $error }
+cant-save = Can’t save { $name }: { $error }
 not-saved-appended = Not saved: { $name } would have been appended to, not rewritten
-not-saved-doesnt-open = Not saved: the result doesn't open ({ $error })
+not-saved-doesnt-open = Not saved: the result doesn’t open ({ $error })
 # $got is how many pages the saved result has, $want how many it should have.
 not-saved-page-count = { $got ->
     [one] Not saved: the result has one page instead of { $want }
@@ -622,15 +622,15 @@ not-saved-redactions = { $count ->
     [one] Not saved: { $count } character remains under the redactions (“{ $sample }”)
    *[other] Not saved: { $count } characters remain under the redactions (“{ $sample }”)
 }
-not-saved-unchecked = Not saved: the result couldn't be checked ({ $error })
-cant-read = Can't read { $name }: { $error }
-cant-add = Can't add { $name }: { $error }
-cant-add-images = Can't add the images: { $error }
-cant-make-from-images = Can't make a document from the images: { $error }
+not-saved-unchecked = Not saved: the result couldn’t be checked ({ $error })
+cant-read = Can’t read { $name }: { $error }
+cant-add = Can’t add { $name }: { $error }
+cant-add-images = Can’t add the images: { $error }
+cant-make-from-images = Can’t make a document from the images: { $error }
 outline-still-reading = The outline is still being read; try again in a moment.
 outline-no-contents = No contents pages with links found to make an outline from.
 outline-no-headings = No headings found to make an outline from.
-outline-cant-make = Can't make an outline: { $error }
+outline-cant-make = Can’t make an outline: { $error }
 ## Document dialogs: Reduce File Size, Encrypt and passwords, Properties; sizes and dates.
 
 # Button that applies a dialog's changes.
@@ -675,9 +675,9 @@ reduce-balanced-about = Also: images finer than 150 dpi are scaled down and save
 reduce-smallest-about = Also: images finer than 72 dpi are scaled down and saved as JPEG at lower quality, for the screen.
 # While the smaller copy is made.
 reduce-working = Working out the size…
-reduce-cant = Can't compress: { $error }
+reduce-cant = Can’t compress: { $error }
 # $size is the file's size (12.5 MB).
-reduce-no-smaller = { $size } now; compressing wouldn't make it smaller.
+reduce-no-smaller = { $size } now; compressing wouldn’t make it smaller.
 # $before and $after are sizes, $percent a number: "12.5 MB → 3.1 MB, 75% smaller".
 reduce-smaller = { $before } → { $after }, { $percent }% smaller
 reduce-unsaved-kept = Your unsaved changes are saved with it.
@@ -692,12 +692,12 @@ result-page-count = { $got ->
     [one] the result has one page instead of { $want }
    *[other] the result has { $got } pages instead of { $want }
 }
-result-doesnt-open = the result doesn't open ({ $error })
-cant-write = Can't write { $name }: { $error }
+result-doesnt-open = the result doesn’t open ({ $error })
+cant-write = Can’t write { $name }: { $error }
 not-saved = Not saved: { $error }
 # The Encrypt dialog's title; $name is the document's name.
 encrypt-title = Encrypt “{ $name }”
-encrypt-about = Anyone who opens it will need the password (AES-256). A forgotten password can't be recovered.
+encrypt-about = Anyone who opens it will need the password (AES-256). A forgotten password can’t be recovered.
 # The dialog's button that encrypts.
 encrypt-button = Encrypt
 # Field label, and the title of an encrypted document's dialog.
@@ -709,11 +709,11 @@ password-dialog-about = “{ $name }” needs a password to open. Type a new one
 password-change = Change password
 password-remove = Remove password
 password-needed = Type a password.
-passwords-differ = The passwords don't match.
+passwords-differ = The passwords don’t match.
 # The dialog asking for a password to open a document.
 password-protected = “{ $name }” is password-protected
 password-protected-about = Type its password to open it.
-password-wrong = That password isn't right.
+password-wrong = That password isn’t right.
 # Its button: opens the document.
 password-open = Open
 # The Properties dialog's title.
@@ -791,7 +791,7 @@ stamp-on-pages = { $count ->
 }
 stamp-start-invalid = Start at takes a whole number.
 stamp-digits-invalid = Digits takes 1 to 12.
-stamp-text-needed = Type the stamp's text.
+stamp-text-needed = Type the stamp’s text.
 ## Signing, redaction and Edit Text.
 
 # Button that empties a drawing or a set of marks.
@@ -810,7 +810,7 @@ sign-delete = Delete signature
 sign-create = Create signature…
 # The New Signature dialog.
 sign-new-title = New signature
-sign-new-about = Draw it, type it, or use a picture of it. It's placed on the page as you see it here.
+sign-new-about = Draw it, type it, or use a picture of it. It’s placed on the page as you see it here.
 # Where the signature comes from (a segmented control; one word each).
 sign-from = Signature from
 sign-draw = Draw
@@ -835,9 +835,9 @@ sign-save = Save signature
 sign-need-drawing = Draw your signature in the box first.
 sign-need-name = Type your name first.
 sign-need-image = Choose a picture of your signature first.
-sign-no-folder = There's no folder to keep signatures in on this computer.
-sign-cant-keep = Can't keep the signature: { $error }
-sign-cant-use = Can't use { $name }: { $error }
+sign-no-folder = There’s no folder to keep signatures in on this computer.
+sign-cant-keep = Can’t keep the signature: { $error }
+sign-cant-use = Can’t use { $name }: { $error }
 # The Redact tool's row.
 redact-drag = Drag to mark an area
 redact-marked = { $count ->
@@ -856,7 +856,7 @@ redact-confirm = { $count ->
     [one] Apply { $count } redaction?
    *[other] Apply { $count } redactions?
 }
-redact-about = The text, image pixels and annotations under the marked areas are removed and covered in black. Once you save, they're gone from the file; until then, Undo brings them back.
+redact-about = The text, image pixels and annotations under the marked areas are removed and covered in black. Once you save, they’re gone from the file; until then, Undo brings them back.
 # Its button.
 redact-apply = Apply redactions
 # Pill while filling a form in a certified document (signed by its author, allowing form filling).
@@ -864,7 +864,7 @@ form-certified = This document is certified: filling its form may invalidate the
 # Pill while filling a form in a certified document that allows no changes at all.
 form-certified-locked = This document is certified against any change: filling its form invalidates the certification
 # The Apply Redactions question, a short note: content that can't be removed exactly from under a mark (a pattern, a shading, deeply nested drawings) is replaced by an image of that part of the page, with the marks blank.
-redact-pictures = Where something can't be removed exactly, that part of the page becomes a picture.
+redact-pictures = Where something can’t be removed exactly, that part of the page becomes a picture.
 # The Apply Redactions question, when the marked text is also in bookmark titles or the document's properties (title, author, XMP metadata), which redaction doesn't otherwise touch.
 redact-hidden = { $count ->
     [one] A bookmark or a document property holds the marked text too.
@@ -874,15 +874,15 @@ redact-hidden = { $count ->
 redact-remove-hidden = Remove it from them too
 redact-not-applied = Not applied.
 redact-not-applied-because = Not applied: { $error }
-redact-unchecked = Not applied: the result couldn't be checked ({ $error }).
+redact-unchecked = Not applied: the result couldn’t be checked ({ $error }).
 # $sample is the text that remains.
 redact-left = { $count ->
-    [one] Not applied: { $count } character under the marks couldn't be removed (“{ $sample }”). The text may be drawn in a way the redactor can't rewrite yet.
-   *[other] Not applied: { $count } characters under the marks couldn't be removed (“{ $sample }”). The text may be drawn in a way the redactor can't rewrite yet.
+    [one] Not applied: { $count } character under the marks couldn’t be removed (“{ $sample }”). The text may be drawn in a way the redactor can’t rewrite yet.
+   *[other] Not applied: { $count } characters under the marks couldn’t be removed (“{ $sample }”). The text may be drawn in a way the redactor can’t rewrite yet.
 }
 # Edit Text's note under the line; $chars are quoted characters, $font and $other font names.
-text-cant-set = { $chars } can't be set: neither { $font } nor the standard fonts have it
-text-substituted = { $chars } isn't in the embedded { $font }: set in { $other } instead
+text-cant-set = { $chars } can’t be set: neither { $font } nor the standard fonts have it
+text-substituted = { $chars } isn’t in the embedded { $font }: set in { $other } instead
 text-embedded = { $font } (embedded)
 text-not-embedded = { $font } (not embedded: readers draw their own)
 text-click-line = Click a line to change its text
@@ -899,7 +899,7 @@ save-failed = Couldn’t save “{ $name }”
 save-failed-about = The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.
 # The dialog at launch offering back unsaved changes; $app is the app's name.
 recovery-title = Restore unsaved changes?
-recovery-about = { $app } closed before these changes were saved. Restoring opens them unsaved, to review, undo or save; the files aren't touched until you save.
+recovery-about = { $app } closed before these changes were saved. Restoring opens them unsaved, to review, undo or save; the files aren’t touched until you save.
 # Under a file's name; $time is when.
 recovery-changes-from = { $count ->
     [one] { $count } change from { $time }
@@ -909,30 +909,30 @@ recovery-restore = Restore
 recovery-restore-anyway = Restore anyway
 recovery-discard = Discard
 recovery-file-changed = The file changed on disk since. Its changes may not fit it now.
-recovery-file-missing = The file isn't there anymore.
+recovery-file-missing = The file isn’t there anymore.
 # The dialog after Restore when not every change could be put back (its text is one of the
 # messages below).
-recovery-partial-title = Some changes couldn't be restored
-recovery-failed-title = The changes couldn't be restored
+recovery-partial-title = Some changes couldn’t be restored
+recovery-failed-title = The changes couldn’t be restored
 # Why changes didn't fit the file, in place of { $error } in the messages below. $page is a page
 # number.
 recovery-reason-page = page { $page } no longer exists
 recovery-reason-gone = a note, image, text or field they change is no longer in the file
 recovery-reason-changed = the file changed since they were made
-recovery-reason-unreadable = the file can't be opened
+recovery-reason-unreadable = the file can’t be opened
 recovery-own-changes = { $name } has changes of its own: save or discard them, then restore the others
-recovery-cant = Can't restore the changes to { $name }: { $error }
+recovery-cant = Can’t restore the changes to { $name }: { $error }
 recovery-none-apply = None of the changes apply to { $name } as it is now
 recovery-none-apply-because = None of the changes apply to { $name } as it is now ({ $error })
 # $done of $all changes were restored ($all is at least 2).
 recovery-some-apply = { $all ->
-    [one] Restored { $done } of { $all } change: the rest don't apply to the file as it is now ({ $error })
-   *[other] Restored { $done } of { $all } changes: the rest don't apply to the file as it is now ({ $error })
+    [one] Restored { $done } of { $all } change: the rest don’t apply to the file as it is now ({ $error })
+   *[other] Restored { $done } of { $all } changes: the rest don’t apply to the file as it is now ({ $error })
 }
 # Pills at the foot of the pages while text recognition (OCR) runs.
 ocr-preparing = Preparing text recognition (first run)…
 ocr-running = Recognizing text…
-ocr-failed = Text in this page couldn't be recognized
+ocr-failed = Text in this page couldn’t be recognized
 # A link's address in a pill, when it won't be opened.
 link-not-opened = { $address } (not opened)
 # The open dialog's title.
@@ -944,21 +944,21 @@ key-alt = Alt
 
 # A pill while the print job is prepared.
 print-preparing = Preparing to print…
-print-refused = This document doesn't allow printing
-print-unavailable = Printing isn't available on this system yet; use Save as PDF
+print-refused = This document doesn’t allow printing
+print-unavailable = Printing isn’t available on this system yet; use Save as PDF
 print-no-dialog = No print dialog on this desktop: save as PDF and print that
 # Linux: the desktop portal that shows the print dialog is missing.
 print-no-portal = No print dialog (desktop portal)
 print-failed = Printing failed
-cant-print = Can't print { $name }
+cant-print = Can’t print { $name }
 # The name of a document that has no file name.
 print-document = Document
 # The save dialog's title for Save as PDF.
 print-save-title = Save as PDF
 # The print-ready copy's suggested name; $name is the document's name.
 print-file-name = { $name } (print).pdf
-print-same-file = Choose another name: that's the document itself
-print-cant-save = Can't save { $name } as PDF
+print-same-file = Choose another name: that’s the document itself
+print-cant-save = Can’t save { $name } as PDF
 # macOS print dialog: the app's own options (check boxes), and their state in the dialog's summary.
 print-markups = Comments and markups
 print-as-image = Print as image
@@ -972,7 +972,7 @@ general = General
 # A setting: the language of the app's menus, buttons and messages.
 language = Language
 # Under "Language".
-language-about = The app's menus, buttons and messages
+language-about = The app’s menus, buttons and messages
 # The choice that follows the computer's language.
 language-system = System default
 # The Language button while it follows the computer; $name is the language in use (Deutsch).
@@ -1052,17 +1052,17 @@ shortcuts-hint = { $esc } cancels, { $backspace } clears
 # Button: swap shortcuts with the command that has it.
 shortcuts-swap = Swap
 shortcuts-bad-key = Use a letter, a digit or a function key: this key types a character only some keyboards have.
-shortcuts-cant = That key can't be a shortcut.
+shortcuts-cant = That key can’t be a shortcut.
 # macOS: a shortcut needs a modifier key (the symbols are keys: Command, Control, Option).
 shortcuts-add-mods-mac = Add ⌘, ⌃ or ⌥.
 # Elsewhere; $ctrl and $alt are the keys' names.
 shortcuts-add-mods = Add { $ctrl } or { $alt }.
 # $keys is a shortcut (Ctrl+Alt+T), $owner what has it (Terminal, Windows, the desktop).
-shortcuts-taken-system = { $keys } is the system's ({ $owner }).
+shortcuts-taken-system = { $keys } is the system’s ({ $owner }).
 # $what is a fixed command (Show Tab 3).
-shortcuts-taken-fixed = { $keys } is { $what }, which doesn't change.
+shortcuts-taken-fixed = { $keys } is { $what }, which doesn’t change.
 # $command is the command that has the shortcut.
-shortcuts-taken-command = { $keys } is { $command }'s. Swap them?
+shortcuts-taken-command = { $keys } is { $command }’s. Swap them?
 # Fixed shortcuts: a tab by its place.
 show-tab-n = Show tab { $n }
 show-last-tab = Show last tab
@@ -1172,11 +1172,11 @@ scan-size = { $count ->
    *[other] { $count } pages · { $size }
 }
 scan-none-found = No scanner found
-scan-help = Can't find your scanner?
-scan-help-title = Can't find your scanner?
+scan-help = Can’t find your scanner?
+scan-help-title = Can’t find your scanner?
 scan-help-on = Is it on, and on this network? A USB scanner: is it plugged in?
-scan-help-driver = Most network scanners need no driver. Document scanners (ScanSnap, fi, Canon DR) need their maker's.
-scan-help-address = Or add it by the address on its panel or in your router's list.
+scan-help-driver = Most network scanners need no driver. Document scanners (ScanSnap, fi, Canon DR) need their maker’s.
+scan-help-address = Or add it by the address on its panel or in your router’s list.
 scan-help-looking = Still looking: a scanner that appears is picked by itself.
 scan-address-title = Scanner address
 scan-address-hint = Its IP address or URL, as its panel or your router shows it.
@@ -1185,13 +1185,13 @@ scan-address-failed = No scanner answers there.
 scan-jam = Paper jam. Clear it, put the rest back and press Continue.
 scan-jam-after = Paper jam after page { $page }. Clear it, put the rest back and press Continue.
 scan-double-feed = Two sheets may have fed together after page { $page }.
-scan-cover-open = The scanner's cover is open.
+scan-cover-open = The scanner’s cover is open.
 scan-no-paper = The feeder is empty.
 # $owner is the program holding the scanner (another session: the command line, an agent).
 scan-in-use = Scanner in use by another session ({ $owner }).
 scan-busy = The scanner is busy.
 # $name is the scanner's name.
-scan-offline = { $name } isn't answering.
+scan-offline = { $name } isn’t answering.
 # $reason is the scanner's own words (English).
 scan-failed = Scanning stopped: { $reason }
 scan-count = { $fronts } fronts, { $backs } back sides: check the order.
@@ -1225,7 +1225,7 @@ scan-straighten = Straighten and crop
 scan-upright = Turn pages upright
 scan-remove-blank = Remove blank pages
 scan-recognize = Recognize text
-scan-keep-images = Keep the scanner's images
+scan-keep-images = Keep the scanner’s images
 # Under the options: they're kept for this scanner ($name).
 scan-remembered = Remembered for { $name }
 pages-rescan = Rescan page
