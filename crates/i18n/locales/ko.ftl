@@ -1125,3 +1125,11 @@ mobile-pen = 펜
 mobile-highlight-hint = 텍스트 위로 드래그하여 강조 표시
 mobile-note-hint = 메모를 놓을 곳을 탭하세요
 mobile-text-box-hint = 텍스트를 놓을 곳을 탭하세요
+mobile-nothing-to-undo = 실행 취소할 항목이 없습니다
+mobile-text-not-editable = 이 텍스트는 편집할 수 없습니다
+mobile-text-substituted = { $count ->
+   *[other] { $count }개 문자가 { $font }에 없어 { $other }(으)로 설정됩니다
+}
+mobile-text-cant-set = { $count ->
+   *[other] { $count }개 문자를 설정할 수 없습니다: { $font }에도 표준 글꼴에도 없습니다
+}

@@ -244,4 +244,16 @@
     <string name="highlight_hint">Faites glisser sur le texte pour le surligner</string>
     <string name="note_hint">Touchez l’endroit où placer la note</string>
     <string name="text_box_hint">Touchez l’endroit où placer le texte</string>
+    <string name="nothing_to_undo">Rien à annuler</string>
+    <string name="text_not_editable">Ce texte ne peut pas être modifié</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d caractère ne figure pas dans %2$s : il est composé en %3$s</item>
+        <item quantity="many">%1$d caractères ne figurent pas dans %2$s : ils sont composés en %3$s</item>
+        <item quantity="other">%1$d caractères ne figurent pas dans %2$s : ils sont composés en %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d caractère ne peut pas être composé : ni %2$s ni les polices standard ne le contiennent</item>
+        <item quantity="many">%1$d caractères ne peuvent pas être composés : ni %2$s ni les polices standard ne les contiennent</item>
+        <item quantity="other">%1$d caractères ne peuvent pas être composés : ni %2$s ni les polices standard ne les contiennent</item>
+    </plurals>
 </resources>

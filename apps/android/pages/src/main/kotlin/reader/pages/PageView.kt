@@ -96,6 +96,9 @@ class PageView(context: Context) : View(context) {
         fun onAnnotMoved(annot: Annot, rect: FloatArray) {}
         /** Highlight, Underline or Strike through chosen on the selection (Edit.HIGHLIGHT...). */
         fun onMark(kind: Int) {}
+
+        /** Edit text from the selection's menu: the point (page space) of [page] where the selection starts, its line to change. */
+        fun onEditText(page: Int, x: Float, y: Float) {}
         /** [page] shows: its form fields, please ([setFields]). */
         fun onFieldsWanted(page: Int) {}
         /** A tap on a fillable field. */
@@ -1071,6 +1074,7 @@ class PageView(context: Context) : View(context) {
                 menu.add(Menu.NONE, SEARCH, 2, searchLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 menu.add(Menu.NONE, android.R.id.selectAll, 3, android.R.string.selectAll).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 if (markable) for (k in 0 until 3) menu.add(Menu.NONE, MARK + k, 4 + k, markLabels[k]).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                if (markable) menu.add(Menu.NONE, EDIT_TEXT, 7, editTextLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 return true
             }
 
@@ -1091,6 +1095,13 @@ class PageView(context: Context) : View(context) {
                         // The app marks it, then lets the selection go (marking reads it).
                         listener?.onMark(item.itemId - MARK + 1)
                         mode?.hide(Long.MAX_VALUE)
+                    }
+                    EDIT_TEXT -> {
+                        // The line where the selection starts: a point inside its first piece.
+                        val r = selRange
+                        val h = selHits.firstOrNull { r != null && it.page == r[0] && it.rects.size >= 4 }
+                        if (h != null) listener?.onEditText(h.page, h.rects[0] + min(4f, (h.rects[2] - h.rects[0]) / 2), (h.rects[1] + h.rects[3]) / 2)
+                        clearSelection()
                     }
                     SEARCH -> {
                         p.selectedText(200) { text -> listener?.onSearchText(text.replace(Regex("\\s+"), " ").trim().take(100)) }
@@ -1244,6 +1255,7 @@ class PageView(context: Context) : View(context) {
     /** Whether the selection menu offers Highlight, Underline and Strike through (an edit session is on), and their names. */
     var markable = false
     var markLabels = arrayOf("Highlight", "Underline", "Strike through")
+    var editTextLabel = "Edit text"
 
     private var marking = false
     private var markPage = 0
@@ -2128,6 +2140,7 @@ class PageView(context: Context) : View(context) {
     companion object {
         private const val SEARCH = 1
         private const val MARK = 10
+        private const val EDIT_TEXT = 20
 
         /** A field's text sits this far inside its box, in points (reader-ops' forms PAD). */
         private const val FIELD_PAD = 2f

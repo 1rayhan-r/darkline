@@ -244,4 +244,16 @@
     <string name="highlight_hint">Arrastra sobre el texto para resaltarlo</string>
     <string name="note_hint">Toca donde va la nota</string>
     <string name="text_box_hint">Toca donde va el texto</string>
+    <string name="nothing_to_undo">Nada que deshacer</string>
+    <string name="text_not_editable">Este texto no se puede editar</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d carácter no está en %2$s: se compone en %3$s</item>
+        <item quantity="many">%1$d caracteres no están en %2$s: se componen en %3$s</item>
+        <item quantity="other">%1$d caracteres no están en %2$s: se componen en %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d carácter no se puede componer: ni %2$s ni las fuentes estándar lo tienen</item>
+        <item quantity="many">%1$d caracteres no se pueden componer: ni %2$s ni las fuentes estándar los tienen</item>
+        <item quantity="other">%1$d caracteres no se pueden componer: ni %2$s ni las fuentes estándar los tienen</item>
+    </plurals>
 </resources>

@@ -1218,3 +1218,15 @@ mobile-pen = Caneta
 mobile-highlight-hint = Arraste sobre o texto para destacá-lo
 mobile-note-hint = Toque onde a nota vai ficar
 mobile-text-box-hint = Toque onde o texto vai ficar
+mobile-nothing-to-undo = Nada para desfazer
+mobile-text-not-editable = Este texto não pode ser editado
+mobile-text-substituted = { $count ->
+    [one] { $count } caractere não está em { $font }: é composto em { $other }
+    [many] { $count } caracteres não estão em { $font }: são compostos em { $other }
+   *[other] { $count } caracteres não estão em { $font }: são compostos em { $other }
+}
+mobile-text-cant-set = { $count ->
+    [one] { $count } caractere não pode ser composto: nem { $font } nem as fontes padrão o têm
+    [many] { $count } caracteres não podem ser compostos: nem { $font } nem as fontes padrão os têm
+   *[other] { $count } caracteres não podem ser compostos: nem { $font } nem as fontes padrão os têm
+}

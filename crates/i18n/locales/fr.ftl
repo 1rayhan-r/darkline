@@ -1210,3 +1210,15 @@ mobile-pen = Stylo
 mobile-highlight-hint = Faites glisser sur le texte pour le surligner
 mobile-note-hint = Touchez l’endroit où placer la note
 mobile-text-box-hint = Touchez l’endroit où placer le texte
+mobile-nothing-to-undo = Rien à annuler
+mobile-text-not-editable = Ce texte ne peut pas être modifié
+mobile-text-substituted = { $count ->
+    [one] { $count } caractère ne figure pas dans { $font } : il est composé en { $other }
+    [many] { $count } caractères ne figurent pas dans { $font } : ils sont composés en { $other }
+   *[other] { $count } caractères ne figurent pas dans { $font } : ils sont composés en { $other }
+}
+mobile-text-cant-set = { $count ->
+    [one] { $count } caractère ne peut pas être composé : ni { $font } ni les polices standard ne le contiennent
+    [many] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
+   *[other] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
+}

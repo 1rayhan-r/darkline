@@ -1125,3 +1125,11 @@ mobile-pen = ペン
 mobile-highlight-hint = テキストをなぞってハイライト
 mobile-note-hint = メモを置く場所をタップ
 mobile-text-box-hint = テキストを置く場所をタップ
+mobile-nothing-to-undo = 取り消す操作はありません
+mobile-text-not-editable = このテキストは編集できません
+mobile-text-substituted = { $count ->
+   *[other] { $count }文字が{ $font }にありません：{ $other }で設定されます
+}
+mobile-text-cant-set = { $count ->
+   *[other] { $count }文字を設定できません：{ $font }にも標準フォントにも含まれていません
+}

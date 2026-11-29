@@ -447,4 +447,18 @@
     <string name="note_hint">Tap where the note goes</string>
     <!-- Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there. -->
     <string name="text_box_hint">Tap where the text goes</string>
+    <!-- Both apps, said for a moment when the reader's Undo is tapped with nothing to undo. -->
+    <string name="nothing_to_undo">Nothing to undo</string>
+    <!-- Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor). -->
+    <string name="text_not_editable">This text can’t be edited</string>
+    <!-- Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them. -->
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d character isn’t in %2$s: it’s set in %3$s</item>
+        <item quantity="other">%1$d characters aren’t in %2$s: they’re set in %3$s</item>
+    </plurals>
+    <!-- Both apps, Edit text's note under the field: characters no font has, so the line can't be changed to it; $font the line's font. -->
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d character can’t be set: neither %2$s nor the standard fonts have it</item>
+        <item quantity="other">%1$d characters can’t be set: neither %2$s nor the standard fonts have them</item>
+    </plurals>
 </resources>

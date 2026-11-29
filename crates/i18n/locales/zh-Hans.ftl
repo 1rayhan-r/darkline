@@ -1125,3 +1125,11 @@ mobile-pen = 笔
 mobile-highlight-hint = 在文本上拖动以高亮
 mobile-note-hint = 轻点要放置备注的位置
 mobile-text-box-hint = 轻点要放置文本的位置
+mobile-nothing-to-undo = 没有可撤销的操作
+mobile-text-not-editable = 此文本无法编辑
+mobile-text-substituted = { $count ->
+   *[other] { $font } 中缺少 { $count } 个字符：将使用 { $other } 排版
+}
+mobile-text-cant-set = { $count ->
+   *[other] 无法排版 { $count } 个字符：{ $font } 和标准字体中都没有
+}

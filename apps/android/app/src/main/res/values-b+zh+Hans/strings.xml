@@ -228,4 +228,12 @@
     <string name="highlight_hint">在文本上拖动以高亮</string>
     <string name="note_hint">轻点要放置备注的位置</string>
     <string name="text_box_hint">轻点要放置文本的位置</string>
+    <string name="nothing_to_undo">没有可撤销的操作</string>
+    <string name="text_not_editable">此文本无法编辑</string>
+    <plurals name="text_substituted">
+        <item quantity="other">%2$s 中缺少 %1$d 个字符：将使用 %3$s 排版</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="other">无法排版 %1$d 个字符：%2$s 和标准字体中都没有</item>
+    </plurals>
 </resources>

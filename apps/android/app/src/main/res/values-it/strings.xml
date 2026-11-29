@@ -244,4 +244,16 @@
     <string name="highlight_hint">Trascina sul testo per evidenziarlo</string>
     <string name="note_hint">Tocca dove va la nota</string>
     <string name="text_box_hint">Tocca dove va il testo</string>
+    <string name="nothing_to_undo">Niente da annullare</string>
+    <string name="text_not_editable">Questo testo non può essere modificato</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d carattere non è in %2$s: viene composto in %3$s</item>
+        <item quantity="many">%1$d caratteri non sono in %2$s: vengono composti in %3$s</item>
+        <item quantity="other">%1$d caratteri non sono in %2$s: vengono composti in %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d carattere non può essere composto: né %2$s né i font standard lo contengono</item>
+        <item quantity="many">%1$d caratteri non possono essere composti: né %2$s né i font standard li contengono</item>
+        <item quantity="other">%1$d caratteri non possono essere composti: né %2$s né i font standard li contengono</item>
+    </plurals>
 </resources>

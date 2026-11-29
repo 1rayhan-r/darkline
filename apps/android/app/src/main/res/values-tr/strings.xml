@@ -236,4 +236,14 @@
     <string name="highlight_hint">Vurgulamak için metnin üzerinde sürükleyin</string>
     <string name="note_hint">Notun gideceği yere dokunun</string>
     <string name="text_box_hint">Metnin gideceği yere dokunun</string>
+    <string name="nothing_to_undo">Geri alınacak bir şey yok</string>
+    <string name="text_not_editable">Bu metin düzenlenemez</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d karakter %2$s yazı tipinde yok: %3$s ile diziliyor</item>
+        <item quantity="other">%1$d karakter %2$s yazı tipinde yok: %3$s ile diziliyor</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d karakter dizilemiyor: ne %2$s ne de standart yazı tiplerinde var</item>
+        <item quantity="other">%1$d karakter dizilemiyor: ne %2$s ne de standart yazı tiplerinde var</item>
+    </plurals>
 </resources>

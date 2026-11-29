@@ -3,57 +3,59 @@ package reader.app
 import android.app.ActivityManager
 import android.app.Application
 import android.app.DownloadManager
-import android.content.Intent
-import android.os.Environment
+import android.content.ComponentCallbacks2
 import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import java.io.File
-import android.content.Context
-import androidx.core.content.edit
-import android.content.ComponentCallbacks2
-import android.graphics.Bitmap
-import android.net.Uri
-import androidx.core.os.trace
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.Immutable
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.core.os.trace
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.async
-import kotlinx.coroutines.CompletableDeferred
 import reader.engine.Annot
 import reader.engine.Cancel
 import reader.engine.Change
-import reader.engine.Edit
-import reader.engine.Field
-import java.nio.ByteBuffer
-import android.graphics.Color
-import reader.engine.EditState
-import reader.engine.Scan
-import reader.engine.Style
-import reader.ffi.Native
 import reader.engine.Document
+import reader.engine.Edit
+import reader.engine.EditState
 import reader.engine.EngineException
+import reader.engine.Field
 import reader.engine.NeedsPassword
 import reader.engine.OutlineItem
+import reader.engine.Scan
 import reader.engine.SearchHit
 import reader.engine.Snippet
+import reader.engine.Style
+import reader.engine.TextRun
+import reader.engine.TextSetting
+import reader.ffi.Native
 import reader.pages.Pages
 
 /**
@@ -701,8 +703,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Marks the selected text (Edit.HIGHLIGHT, UNDERLINE or STRIKE), then selects what it made (to recolour it). */
-    /** Marks the selection; [pick] the mark made (its bar comes up), not while Highlight's tool marks one after another. */
+    /**
+     * Marks the selected text (Edit.HIGHLIGHT, UNDERLINE or STRIKE), then selects what it made (to
+     * recolour it): [pick], not while Highlight's tool marks one after another.
+     */
     fun mark(kind: Int, style: Style, pick: Boolean = true) {
         val p = pages ?: return
         var made: Annot? = null
@@ -723,6 +727,27 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** A text box; [done] hears its status (Edit.UNSUPPORTED: letters its font lacks, said in the dialog). */
     fun addTextBox(page: Int, rect: FloatArray, text: String, style: Style, done: (Int) -> Unit) =
         change({ it.addTextBox(page, rect[0], rect[1], rect[2], rect[3], text, style) }) { c -> done(c?.status ?: -1) }
+
+    /** The line of text under [x], [y] on [page] (its topmost run), for Edit text; [done] hears it (null: none), on the main thread. */
+    fun textRunAt(page: Int, x: Float, y: Float, done: (TextRun?) -> Unit) {
+        val e = edit ?: return done(null)
+        viewModelScope.launch(editor) {
+            val run = runCatching { e.textRuns(page, x, y, x, y).firstOrNull() }.getOrNull()
+            withContext(Dispatchers.Main) { done(run) }
+        }
+    }
+
+    /** What setting [run] to [text] would do (a standard font standing in, characters no font has), as it's typed. */
+    fun checkText(run: TextRun, text: String, done: (TextSetting?) -> Unit) {
+        val e = edit ?: return done(null)
+        viewModelScope.launch(editor) {
+            val s = runCatching { e.checkText(run, text) }.getOrNull()
+            withContext(Dispatchers.Main) { done(s) }
+        }
+    }
+
+    /** Sets [run]'s line to [text], one step to undo; [done] hears the status (Edit.UNSUPPORTED: nothing changed). */
+    fun setText(run: TextRun, text: String, done: (Int) -> Unit) = change({ it.setText(run, text).first }) { c -> done(c?.status ?: -1) }
 
     /** A tap on [page]: selects the annotation there; else lets the one selected go, or (none) calls [miss]. */
     fun tapAnnot(page: Int, x: Float, y: Float, miss: () -> Unit) {

@@ -620,4 +620,16 @@ enum Strings {
     static var noteHint: String { NSLocalizedString("mobile-note-hint", comment: "") }
     /// Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there.
     static var textBoxHint: String { NSLocalizedString("mobile-text-box-hint", comment: "") }
+    /// Both apps, said for a moment when the reader's Undo is tapped with nothing to undo.
+    static var nothingToUndo: String { NSLocalizedString("mobile-nothing-to-undo", comment: "") }
+    /// Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor).
+    static var textNotEditable: String { NSLocalizedString("mobile-text-not-editable", comment: "") }
+    /// Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them.
+    static func textSubstituted(_ count: Int, _ font: String, _ other: String) -> String {
+        String(format: NSLocalizedString("mobile-text-substituted", comment: ""), locale: locale, count, font, other)
+    }
+    /// Both apps, Edit text's note under the field: characters no font has, so the line can't be changed to it; $font the line's font.
+    static func textCantSet(_ count: Int, _ font: String) -> String {
+        String(format: NSLocalizedString("mobile-text-cant-set", comment: ""), locale: locale, count, font)
+    }
 }

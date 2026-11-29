@@ -228,4 +228,12 @@
     <string name="highlight_hint">テキストをなぞってハイライト</string>
     <string name="note_hint">メモを置く場所をタップ</string>
     <string name="text_box_hint">テキストを置く場所をタップ</string>
+    <string name="nothing_to_undo">取り消す操作はありません</string>
+    <string name="text_not_editable">このテキストは編集できません</string>
+    <plurals name="text_substituted">
+        <item quantity="other">%1$d文字が%2$sにありません：%3$sで設定されます</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="other">%1$d文字を設定できません：%2$sにも標準フォントにも含まれていません</item>
+    </plurals>
 </resources>

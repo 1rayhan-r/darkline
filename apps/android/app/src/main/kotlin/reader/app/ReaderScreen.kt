@@ -143,6 +143,7 @@ import reader.engine.Edit
 import reader.engine.Field
 import reader.engine.OutlineItem
 import reader.engine.Snippet
+import reader.engine.TextRun
 import reader.pages.PageView
 import reader.pages.Pages
 import reader.pages.TileKey
@@ -258,6 +259,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var boxAt by remember { mutableStateOf<FloatArray?>(null) }
     var boxUnsupported by remember { mutableStateOf(false) }
     var wording by remember { mutableStateOf<Annot?>(null) }
+    // Edit text: the line being changed, or why the text there can't be ("": no text there).
+    var editing by remember { mutableStateOf<TextRun?>(null) }
+    var cantEdit by remember { mutableStateOf<String?>(null) }
     // Filling a form: the field last tapped (ringed; the certification pill), the text field typed
     // in (in place, over the page; a field turned on the page in the bar, with [fillText]), the
     // choice field whose options show, where a signature goes.
@@ -340,19 +344,28 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         model.loadOutline()
         if (wide || book) pane = !pane else contents = true
     }
-    // A tool's help for a moment as it comes on: where Highlight marks, where a note or a text box goes.
+    // A line of help for a moment: where Highlight marks, where a note or a text box goes as the
+    // tool comes on; that there's nothing to undo. Each new one shows its full time.
     var hint by remember { mutableStateOf<Int?>(null) }
+    var hinted by remember { mutableIntStateOf(0) }
+    val showHint: (Int?) -> Unit = {
+        hint = it
+        hinted++
+    }
+    LaunchedEffect(hinted) {
+        if (hint == null) return@LaunchedEffect
+        delay(HINT_MS)
+        hint = null
+    }
     LaunchedEffect(mode) {
-        hint = when (mode) {
-            ON_HIGHLIGHT -> R.string.highlight_hint
-            ON_NOTE -> R.string.note_hint
-            ON_TEXT_BOX -> R.string.text_box_hint
-            else -> null
-        }
-        if (hint != null) {
-            delay(HINT_MS)
-            hint = null
-        }
+        showHint(
+            when (mode) {
+                ON_HIGHLIGHT -> R.string.highlight_hint
+                ON_NOTE -> R.string.note_hint
+                ON_TEXT_BOX -> R.string.text_box_hint
+                else -> null
+            },
+        )
     }
 
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
@@ -509,6 +522,14 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 // (none with Highlight's tool on, which marks one after another).
                                 override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f), pick = mode != ON_HIGHLIGHT)
 
+                                override fun onEditText(page: Int, x: Float, y: Float) = model.textRunAt(page, x, y) { run ->
+                                    when {
+                                        run == null -> cantEdit = ""
+                                        run.blocked != null -> cantEdit = run.blocked
+                                        else -> editing = run
+                                    }
+                                }
+
                                 override fun onSearchText(text: String) {
                                     if (text.isEmpty()) return
                                     model.search(text, pageState.intValue)
@@ -522,6 +543,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             searchLabel = resources.getString(R.string.search)
                             pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
                             markLabels = arrayOf(resources.getString(R.string.highlight), resources.getString(R.string.underline), resources.getString(R.string.strike_through))
+                            editTextLabel = resources.getString(R.string.edit_text)
                             model.onEditFailed = ::dropPending
                             model.onChanged = {
                                 clearSelection()
@@ -577,7 +599,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             }
                         } else if (chrome) {
                             // The contents' button where the dock's Pages isn't, or it shows the pane beside the pages.
-                            TopBar(name, edited = edits?.unsaved == true, onBack, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book }) { close ->
+                            // Undo always there while editing (never greyed: with nothing to undo it says so).
+                            val undo = {
+                                if (edits?.canUndo == true) model.undo() else showHint(R.string.nothing_to_undo)
+                            }
+                            TopBar(name, edited = edits?.unsaved == true, onBack, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book }) { close ->
                                 // Where the file is, and (when something can) a way to show it there.
                                 source?.let { src ->
                                     Text(
@@ -596,13 +622,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     }
                                     HorizontalDivider(color = t.border, thickness = 1.dp)
                                 }
-                                // Undo and Redo while there's something to undo or redo (drawing's pill has Undo too).
-                                if (edits?.canUndo == true) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.undo)) }, onClick = {
-                                        close()
-                                        model.undo()
-                                    })
-                                }
+                                // Redo while there's something to redo (Undo is in the bar).
                                 if (edits?.canRedo == true) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.redo)) }, onClick = {
                                         close()
@@ -781,6 +801,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.restyleAnnot(a, style(Color(a.color[0], a.color[1], a.color[2]), a.width, a.opacity), text)
         }
     }
+    editing?.let { run ->
+        EditTextDialog(run, check = { text, done -> model.checkText(run, text, done) }, onSet = { text, done -> model.setText(run, text, done) }, onDismiss = { editing = null })
+    }
+    cantEdit?.let { why -> CantEditText(why) { cantEdit = null } }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
 
     // Leaving the reader puts the words typed in.
@@ -865,7 +889,7 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onContents: (() -> Unit)?, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -875,6 +899,7 @@ private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onSearch: 
             // Unsaved edits: a dot after the name until they're saved.
             if (edited) EditedDot()
         }
+        if (onUndo != null) BarIcon(R.drawable.ic_undo, stringResource(R.string.undo), onUndo)
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
         if (onContents != null) BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
         Box {

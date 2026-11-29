@@ -11,6 +11,12 @@ class EditState(val revision: Long, val pageCount: Int, val pagesMoved: Boolean,
 /** What a change redrew: [rect] (x0, y0, x1, y1, page space) of [page], or the whole page. */
 class Dirty(val page: Int, val whole: Boolean, val rect: FloatArray)
 
+/** A run of [page]'s text (one text showing operator): [index] what Edit.setText takes, [rect] page space, [size] in points; [blocked] why it can't be edited (null: it can). */
+class TextRun(val page: Int, val index: Int, val rect: FloatArray, val size: Float, val text: String, val font: String, val blocked: String?)
+
+/** How a run would be (or was) set: [substitute] the standard font setting [substituted] distinct characters its font lacks (empty: none); [refused] distinct characters no font has. */
+class TextSetting(val substitute: String, val substituted: Int, val refused: Int)
+
 /** A change's outcome: the core's [status] (0: done), the state after it, what it redrew. */
 class Change(val status: Int, val state: EditState, val dirty: List<Dirty>) {
     val ok get() = status == 0
@@ -203,6 +209,43 @@ class Edit private constructor(private var handle: Long) : Closeable {
     fun addSignatureImage(page: Int, rect: FloatArray, data: ByteBuffer) =
         change(Native.editAddSignatureImage(handle, page, rect[0], rect[1], rect[2], rect[3], data, 0, 0))
 
+    /** [page]'s text runs touching the area (page space; a point: x0 == x1, y0 == y1), topmost first. */
+    fun textRuns(page: Int, x0: Float, y0: Float, x1: Float, y1: Float): List<TextRun> {
+        val r = Native.editTextRuns(handle, page, x0, y0, x1, y1)
+        if (r == 0L) return emptyList()
+        try {
+            val items = (Native.runsItems(r) as ByteBuffer?)?.order(ByteOrder.nativeOrder()) ?: return emptyList()
+            val strings = (Native.runsStrings(r) as ByteBuffer?)?.let { bytes(it) } ?: ByteArray(0)
+            fun str(off: Int, len: Int) = if (len > 0 && off >= 0 && off + len <= strings.size) String(strings, off, len, Charsets.UTF_8) else ""
+            return List(items.capacity() / RUN) { i ->
+                val b = i * RUN
+                TextRun(
+                    page, items.getInt(b), FloatArray(4) { items.getFloat(b + 4 + it * 4) }, items.getFloat(b + 20),
+                    str(items.getInt(b + 28), items.getInt(b + 32)), str(items.getInt(b + 36), items.getInt(b + 40)),
+                    if (items.getInt(b + 24) != 0) null else str(items.getInt(b + 44), items.getInt(b + 48)),
+                )
+            }
+        } finally {
+            Native.runsFree(r)
+        }
+    }
+
+    /** What setting [run] to [text] would do; nothing changes. */
+    fun checkText(run: TextRun, text: String): TextSetting? = Native.editCheckText(handle, run.page, run.index, text)?.let(::setting)
+
+    /** Sets [run] to [text], one undo step: status [UNSUPPORTED] (nothing changed) for a character no font has; how it was set. */
+    fun setText(run: TextRun, text: String): Pair<Change, TextSetting?> {
+        val s = Native.editSetText(handle, run.page, run.index, text)
+        val status = if (s == null) Native.lastStatus() else 0
+        return change(status) to s?.let(::setting)
+    }
+
+    private fun setting(a: ByteArray): TextSetting {
+        val b = ByteBuffer.wrap(a).order(ByteOrder.nativeOrder())
+        val name = a.copyOf(32).let { n -> String(n, 0, n.indexOf(0).let { if (it < 0) 32 else it }, Charsets.US_ASCII) }
+        return TextSetting(name, b.getInt(32), b.getInt(36))
+    }
+
     /** Saves into the file [fd] is open on, read and write (the caller closes it after). */
     fun save(fd: Int) = change(Native.editSave(handle, fd, null))
 
@@ -261,6 +304,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val UNSUPPORTED = 8
 
         private const val ANNOT = 64 // id, kind, abilities, rect, style, text_offset, text_len (8-aligned)
+        private const val RUN = 52 // index, rect, size, editable, text, font and blocked offsets and lengths
         private const val DIRTY = 24 // page, whole, rect
         private const val FIELD = 104 // id, widget, kind, flags, max_len, checked, rect, name, label, value, options, font_size, align, color, turn
         private const val OPTION = 20 // export, text, selected

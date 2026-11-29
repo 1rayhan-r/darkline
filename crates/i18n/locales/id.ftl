@@ -1125,3 +1125,11 @@ mobile-pen = Pena
 mobile-highlight-hint = Seret di atas teks untuk menyorotnya
 mobile-note-hint = Ketuk tempat catatan diletakkan
 mobile-text-box-hint = Ketuk tempat teks diletakkan
+mobile-nothing-to-undo = Tidak ada yang bisa diurungkan
+mobile-text-not-editable = Teks ini tidak dapat diedit
+mobile-text-substituted = { $count ->
+   *[other] { $count } karakter tidak ada di { $font }: diatur dengan { $other }
+}
+mobile-text-cant-set = { $count ->
+   *[other] { $count } karakter tidak dapat diatur: tidak ada di { $font } maupun di font standar
+}

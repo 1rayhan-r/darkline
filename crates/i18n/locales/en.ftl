@@ -1853,6 +1853,20 @@ mobile-highlight-hint = Drag across text to highlight it
 mobile-note-hint = Tap where the note goes
 # Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there.
 mobile-text-box-hint = Tap where the text goes
+# Both apps, said for a moment when the reader's Undo is tapped with nothing to undo.
+mobile-nothing-to-undo = Nothing to undo
+# Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor).
+mobile-text-not-editable = This text can’t be edited
+# Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them.
+mobile-text-substituted = { $count ->
+    [one] { $count } character isn’t in { $font }: it’s set in { $other }
+   *[other] { $count } characters aren’t in { $font }: they’re set in { $other }
+}
+# Both apps, Edit text's note under the field: characters no font has, so the line can't be changed to it; $font the line's font.
+mobile-text-cant-set = { $count ->
+    [one] { $count } character can’t be set: neither { $font } nor the standard fonts have it
+   *[other] { $count } characters can’t be set: neither { $font } nor the standard fonts have them
+}
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

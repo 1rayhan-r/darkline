@@ -228,4 +228,12 @@
     <string name="highlight_hint">텍스트 위로 드래그하여 강조 표시</string>
     <string name="note_hint">메모를 놓을 곳을 탭하세요</string>
     <string name="text_box_hint">텍스트를 놓을 곳을 탭하세요</string>
+    <string name="nothing_to_undo">실행 취소할 항목이 없습니다</string>
+    <string name="text_not_editable">이 텍스트는 편집할 수 없습니다</string>
+    <plurals name="text_substituted">
+        <item quantity="other">%1$d개 문자가 %2$s에 없어 %3$s(으)로 설정됩니다</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="other">%1$d개 문자를 설정할 수 없습니다: %2$s에도 표준 글꼴에도 없습니다</item>
+    </plurals>
 </resources>

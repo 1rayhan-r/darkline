@@ -236,4 +236,14 @@
     <string name="highlight_hint">हाइलाइट करने के लिए टेक्स्ट पर खींचें</string>
     <string name="note_hint">जहाँ नोट रखना है, वहाँ टैप करें</string>
     <string name="text_box_hint">जहाँ टेक्स्ट रखना है, वहाँ टैप करें</string>
+    <string name="nothing_to_undo">पूर्ववत करने के लिए कुछ नहीं है</string>
+    <string name="text_not_editable">यह टेक्स्ट संपादित नहीं किया जा सकता</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d वर्ण %2$s में नहीं है: इसे %3$s में सेट किया गया है</item>
+        <item quantity="other">%1$d वर्ण %2$s में नहीं हैं: इन्हें %3$s में सेट किया गया है</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d वर्ण सेट नहीं किया जा सकता: यह न %2$s में है, न मानक फ़ॉन्ट में</item>
+        <item quantity="other">%1$d वर्ण सेट नहीं किए जा सकते: ये न %2$s में हैं, न मानक फ़ॉन्ट में</item>
+    </plurals>
 </resources>

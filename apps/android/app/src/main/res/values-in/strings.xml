@@ -228,4 +228,12 @@
     <string name="highlight_hint">Seret di atas teks untuk menyorotnya</string>
     <string name="note_hint">Ketuk tempat catatan diletakkan</string>
     <string name="text_box_hint">Ketuk tempat teks diletakkan</string>
+    <string name="nothing_to_undo">Tidak ada yang bisa diurungkan</string>
+    <string name="text_not_editable">Teks ini tidak dapat diedit</string>
+    <plurals name="text_substituted">
+        <item quantity="other">%1$d karakter tidak ada di %2$s: diatur dengan %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="other">%1$d karakter tidak dapat diatur: tidak ada di %2$s maupun di font standar</item>
+    </plurals>
 </resources>
