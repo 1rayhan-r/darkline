@@ -727,6 +727,49 @@ mobile-empty-title = Документов пока нет
 mobile-empty-body = Откройте PDF, чтобы начать чтение. Открытые файлы появятся здесь.
 mobile-home-hint = Открытые PDF появятся здесь.
 mobile-open-a-pdf = Открыть PDF
+mobile-nothing-to-read = Читать пока нечего
+mobile-nothing-to-read-body = Откройте PDF, чтобы начать. Открытые файлы останутся здесь — на той странице, где вы остановились.
+mobile-nothing-to-read-body-scan = Откройте PDF или отсканируйте бумажный документ. Открытые файлы останутся здесь — на той странице, где вы остановились.
+mobile-try-sample = Попробовать пример
+mobile-default-offer = Открывайте PDF из других приложений в { $app }
+mobile-set-up = Настроить
+mobile-recent = Недавние
+mobile-password-protected = Защищено паролем
+mobile-settings = Настройки
+mobile-general = Основные
+mobile-appearance = Тема
+mobile-appearance-system = Системная
+mobile-appearance-light = Светлая
+mobile-appearance-dark = Тёмная
+mobile-default-reader = Приложение для PDF по умолчанию
+mobile-default-reader-is = PDF-файлы открываются в { $app }.
+mobile-default-reader-other = PDF-файлы открывает другое приложение. Откройте его настройки и сбросьте значения по умолчанию.
+mobile-default-reader-ask = Android спрашивает, в каком приложении открывать PDF-файлы.
+mobile-reading = Чтение
+mobile-dim-pages-dark = Затемнить страницы в тёмном режиме
+mobile-dim-pages-about = Снижает яркость белой бумаги.
+mobile-fit = Масштаб
+mobile-fit-width-choice = Ширина
+mobile-fit-page-choice = Страница
+mobile-keep-screen-on = Не выключать экран
+mobile-saved-signatures = Сохранённые подписи
+mobile-signatures-kept = { $count ->
+    [one] { $count } подпись на этом устройстве
+    [few] { $count } подписи на этом устройстве
+    [many] { $count } подписей на этом устройстве
+   *[other] { $count } подписи на этом устройстве
+}
+mobile-no-signatures = Пока нет. Здесь появятся подписи, сохранённые при подписании.
+mobile-storage = Хранилище
+mobile-page-images = Изображения страниц и миниатюры
+mobile-troubleshooting = Устранение неполадок
+mobile-debug-logs = Журналы отладки
+mobile-debug-logs-about = Подробнее в журнале — помогает найти проблему
+mobile-share-log = Поделиться файлом журнала
+mobile-log-empty = В журнале пока пусто. Включите «Журналы отладки» и повторите попытку.
+mobile-about = О приложении
+mobile-version = Версия
+mobile-licences = Лицензии открытого ПО
 mobile-recent-meta = Страница { $page } из { $count }
 mobile-page-count = { $count ->
     [one] { $count } страница

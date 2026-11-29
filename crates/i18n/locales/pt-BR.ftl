@@ -685,6 +685,48 @@ mobile-empty-title = Nenhum documento
 mobile-empty-body = Abra um PDF para começar a ler. Os arquivos abertos aparecem aqui.
 mobile-home-hint = Os PDFs abertos aparecem aqui.
 mobile-open-a-pdf = Abrir um PDF
+mobile-nothing-to-read = Nada para ler ainda
+mobile-nothing-to-read-body = Abra um PDF para começar. O que você abrir fica aqui, na página em que parou.
+mobile-nothing-to-read-body-scan = Abra um PDF ou digitalize um documento em papel. O que você abrir fica aqui, na página em que parou.
+mobile-try-sample = Experimentar um exemplo
+mobile-default-offer = Abra PDFs de outros apps com o { $app }
+mobile-set-up = Configurar
+mobile-recent = Recentes
+mobile-password-protected = Protegido por senha
+mobile-settings = Ajustes
+mobile-general = Geral
+mobile-appearance = Aparência
+mobile-appearance-system = Sistema
+mobile-appearance-light = Claro
+mobile-appearance-dark = Escuro
+mobile-default-reader = Leitor de PDF padrão
+mobile-default-reader-is = O { $app } abre arquivos PDF.
+mobile-default-reader-other = Outro app abre arquivos PDF. Abra os ajustes dele e limpe os padrões.
+mobile-default-reader-ask = O Android pergunta qual app abre arquivos PDF.
+mobile-reading = Leitura
+mobile-dim-pages-dark = Escurecer páginas no modo escuro
+mobile-dim-pages-about = Reduz o brilho do papel branco.
+mobile-fit = Ajuste
+mobile-fit-width-choice = Largura
+mobile-fit-page-choice = Página
+mobile-keep-screen-on = Manter a tela ligada
+mobile-saved-signatures = Assinaturas salvas
+mobile-signatures-kept = { $count ->
+    [one] { $count } salva neste dispositivo
+    [many] { $count } salvas neste dispositivo
+   *[other] { $count } salvas neste dispositivo
+}
+mobile-no-signatures = Nenhuma ainda. As assinaturas que você salvar ao assinar aparecem aqui.
+mobile-storage = Armazenamento
+mobile-page-images = Imagens de páginas e miniaturas
+mobile-troubleshooting = Solução de problemas
+mobile-debug-logs = Logs de depuração
+mobile-debug-logs-about = Mais detalhes no log, para ajudar a encontrar um problema
+mobile-share-log = Compartilhar arquivo de log
+mobile-log-empty = Nada registrado ainda. Ative os Logs de depuração e tente novamente.
+mobile-about = Sobre
+mobile-version = Versão
+mobile-licences = Licenças de código aberto
 mobile-recent-meta = Página { $page } de { $count }
 mobile-page-count = { $count ->
     [one] { $count } página

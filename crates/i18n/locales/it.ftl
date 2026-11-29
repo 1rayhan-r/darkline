@@ -685,6 +685,48 @@ mobile-empty-title = Nessun documento
 mobile-empty-body = Apri un PDF per iniziare a leggere. I file che apri compaiono qui.
 mobile-home-hint = I PDF che apri compaiono qui.
 mobile-open-a-pdf = Apri un PDF
+mobile-nothing-to-read = Ancora niente da leggere
+mobile-nothing-to-read-body = Apri un PDF per iniziare. Ciò che apri resta qui, alla pagina in cui l’hai lasciato.
+mobile-nothing-to-read-body-scan = Apri un PDF o scansiona un documento cartaceo. Ciò che apri resta qui, alla pagina in cui l’hai lasciato.
+mobile-try-sample = Prova un esempio
+mobile-default-offer = Apri i PDF da altre app con { $app }
+mobile-set-up = Configura
+mobile-recent = Recenti
+mobile-password-protected = Protetto da password
+mobile-settings = Impostazioni
+mobile-general = Generali
+mobile-appearance = Aspetto
+mobile-appearance-system = Sistema
+mobile-appearance-light = Chiaro
+mobile-appearance-dark = Scuro
+mobile-default-reader = Lettore PDF predefinito
+mobile-default-reader-is = { $app } apre i file PDF.
+mobile-default-reader-other = Un’altra app apre i file PDF. Apri le sue impostazioni e cancella i valori predefiniti.
+mobile-default-reader-ask = Android chiede ogni volta quale app usare per i file PDF.
+mobile-reading = Lettura
+mobile-dim-pages-dark = Oscura pagine in modalità scura
+mobile-dim-pages-about = Riduce la luminosità della carta bianca.
+mobile-fit = Adatta
+mobile-fit-width-choice = Larghezza
+mobile-fit-page-choice = Pagina
+mobile-keep-screen-on = Mantieni lo schermo acceso
+mobile-saved-signatures = Firme salvate
+mobile-signatures-kept = { $count ->
+    [one] { $count } salvata su questo dispositivo
+    [many] { $count } salvate su questo dispositivo
+   *[other] { $count } salvate su questo dispositivo
+}
+mobile-no-signatures = Ancora nessuna. Le firme che salvi durante la firma compaiono qui.
+mobile-storage = Spazio di archiviazione
+mobile-page-images = Immagini delle pagine e miniature
+mobile-troubleshooting = Risoluzione dei problemi
+mobile-debug-logs = Log di debug
+mobile-debug-logs-about = Più dettagli nel log per individuare un problema
+mobile-share-log = Condividi file di log
+mobile-log-empty = Ancora niente nel log. Attiva Log di debug e riprova.
+mobile-about = Informazioni
+mobile-version = Versione
+mobile-licences = Licenze open source
 mobile-recent-meta = Pagina { $page } di { $count }
 mobile-page-count = { $count ->
     [one] { $count } pagina

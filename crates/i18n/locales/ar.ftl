@@ -777,6 +777,51 @@ mobile-empty-title = لا توجد مستندات بعد
 mobile-empty-body = يمكن فتح ملف PDF لبدء القراءة. تظهر هنا الملفات التي تُفتح.
 mobile-home-hint = تظهر هنا ملفات PDF التي تُفتح.
 mobile-open-a-pdf = فتح ملف PDF
+mobile-nothing-to-read = لا شيء للقراءة بعد
+mobile-nothing-to-read-body = يمكن فتح ملف PDF للبدء. تبقى الملفات التي تُفتح هنا، عند آخر صفحة تم الوصول إليها.
+mobile-nothing-to-read-body-scan = يمكن فتح ملف PDF أو مسح مستند ورقي ضوئيًا. تبقى الملفات التي تُفتح هنا، عند آخر صفحة تم الوصول إليها.
+mobile-try-sample = تجربة ملف نموذجي
+mobile-default-offer = فتح ملفات PDF من التطبيقات الأخرى باستخدام { $app }
+mobile-set-up = إعداد
+mobile-recent = الحديثة
+mobile-password-protected = محمي بكلمة سر
+mobile-settings = الإعدادات
+mobile-general = عام
+mobile-appearance = المظهر
+mobile-appearance-system = النظام
+mobile-appearance-light = فاتح
+mobile-appearance-dark = داكن
+mobile-default-reader = قارئ PDF التلقائي
+mobile-default-reader-is = يفتح { $app } ملفات PDF.
+mobile-default-reader-other = يفتح تطبيق آخر ملفات PDF. يمكن فتح إعداداته ومسح إعداداته التلقائية.
+mobile-default-reader-ask = يسأل Android في كل مرة عن التطبيق الذي يفتح ملفات PDF.
+mobile-reading = القراءة
+mobile-dim-pages-dark = تعتيم الصفحات في الوضع الداكن
+mobile-dim-pages-about = يخفّض سطوع الورق الأبيض.
+mobile-fit = الملاءمة
+mobile-fit-width-choice = العرض
+mobile-fit-page-choice = الصفحة
+mobile-keep-screen-on = إبقاء الشاشة قيد التشغيل
+mobile-saved-signatures = التوقيعات المحفوظة
+mobile-signatures-kept = { $count ->
+    [zero] { $count } توقيع محفوظ على هذا الجهاز
+    [one] { $count } توقيع محفوظ على هذا الجهاز
+    [two] { $count } توقيعان محفوظان على هذا الجهاز
+    [few] { $count } توقيعات محفوظة على هذا الجهاز
+    [many] { $count } توقيعًا محفوظًا على هذا الجهاز
+   *[other] { $count } توقيع محفوظ على هذا الجهاز
+}
+mobile-no-signatures = لا توجد توقيعات بعد. تظهر هنا التوقيعات التي تُحفظ أثناء التوقيع.
+mobile-storage = مساحة التخزين
+mobile-page-images = صور الصفحات والصور المصغّرة
+mobile-troubleshooting = استكشاف الأخطاء وإصلاحها
+mobile-debug-logs = سجلات تصحيح الأخطاء
+mobile-debug-logs-about = مزيد من التفاصيل في السجل للمساعدة في تحديد مشكلة
+mobile-share-log = مشاركة ملف السجل
+mobile-log-empty = لم يُسجَّل شيء بعد. يمكن تفعيل سجلات تصحيح الأخطاء ثم إعادة المحاولة.
+mobile-about = حول
+mobile-version = الإصدار
+mobile-licences = تراخيص البرامج المفتوحة المصدر
 mobile-recent-meta = الصفحة { $page } من { $count }
 mobile-page-count = { $count ->
     [zero] لا صفحات
