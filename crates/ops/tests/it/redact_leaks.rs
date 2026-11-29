@@ -714,8 +714,6 @@ fn named_marked_content_properties_lose_their_text() {
 /// 4294967295, gave the text's codes widths the viewer doesn't use (3000, 60 pt a glyph at 20),
 /// so only "SE" was under the area and "CRET" stayed in the file. A Type 3 font's /Differences
 /// from 4294967295 counted the same way.
-#[test]
-#[ignore = "fails on main: release, /FirstChar: part of the text under the area is still in the file; debug, attempt to add with overflow (redact.rs:169; alone, /W at :138 and /Differences at :214)"]
 fn codes_counted_past_u32_max_dont_move_the_text() {
     let wide = "3000 ".repeat(256);
     let cmap = b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /U def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <00FF> <0000> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end";
@@ -766,6 +764,7 @@ fn redaction_leaves_nothing_in_any_channel() {
         ("a_mesh_shading_under_an_area_is_cut", a_mesh_shading_under_an_area_is_cut),
         ("a_picture_lands_where_it_was_drawn_from_on_a_turned_page", a_picture_lands_where_it_was_drawn_from_on_a_turned_page),
         ("named_marked_content_properties_lose_their_text", named_marked_content_properties_lose_their_text),
+        ("codes_counted_past_u32_max_dont_move_the_text", codes_counted_past_u32_max_dont_move_the_text),
     ];
     for (name, case) in cases {
         eprintln!("case: {name}");
