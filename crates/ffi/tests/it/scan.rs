@@ -376,3 +376,43 @@ fn the_detector_finds_a_page_on_a_lit_desk() {
         assert!(seen.found == 1 && seen.quad.iter().zip(truth).all(|(a, b)| (a - b).abs() < 0.02), "{name}: {:?}", seen.quad);
     }
 }
+/// A photographed page, 600 x 800: paper of a warm white balance, lines of black text, and with
+/// §signed§ a thin stroke of navy ink, as a phone's JPEG (4:2:0).
+fn warm_page(signed: bool) -> Vec<u8> {
+    let (w, h) = (600usize, 800usize);
+    let mut px = vec![0u8; w * h * 3];
+    for y in 0..h {
+        for x in 0..w {
+            let n = ((x * 7 + y * 13) % 5) as u8;
+            let text = (80..520).contains(&x) && (100..600).contains(&y) && y % 24 < 3 && (x / 9) % 6 != 0;
+            let ink = signed && (330..520).contains(&x) && ((y as f32 - 680.0 - ((x as f32) / 11.0).sin() * 14.0).abs() < 1.6);
+            let p = if ink { [40, 55, 110] } else if text { [35, 33, 30] } else { [234 + n, 229 + n, 212 + n] };
+            px[(y * w + x) * 3..][..3].copy_from_slice(&p);
+        }
+    }
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, 80).encode(&px, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).unwrap();
+    jpeg
+}
+
+/// Auto keeps a photographed page in colour for its blue signature (decision 3): navy ink on
+/// warm-lit paper is the paper's yellow tint reversed, which the colour test took for the paper's
+/// own hue, so no sample was colourful and the page went black and white. A page without it stays
+/// black and white.
+#[test]
+fn auto_keeps_a_photographed_blue_signature() {
+    let draft = dir("warm");
+    unsafe {
+        let mut s = ptr::null_mut();
+        assert_eq!(reader_scan_open(c(&draft).as_ptr(), &mut s), ReaderStatus::Ok);
+        for (page, signed) in [(0, true), (1, false)] {
+            let jpeg = warm_page(signed);
+            assert_eq!(reader_scan_add(s, jpeg.as_ptr(), jpeg.len(), ptr::null(), 0, -1, ptr::null_mut()), ReaderStatus::Ok);
+            let mut i = ReaderScanPageInfo::default();
+            assert_eq!(reader_scan_process(s, page, ptr::null(), &mut i), ReaderStatus::Ok);
+            let auto_is = if signed { i.sizes[2] } else { i.sizes[1] };
+            assert!(i.sizes[0] == auto_is && i.sizes[1] < i.sizes[2], "signed {signed}: {:?}", i.sizes);
+        }
+        assert_eq!(reader_scan_discard(s), ReaderStatus::Ok);
+    }
+}

@@ -251,7 +251,7 @@ pub(crate) fn blank(norm: &Normal, w: u32, h: u32, dpi: f32, paper: u8) -> bool 
 /// Colour, grey or black and white, for a page decoded as `ch` channels.
 ///
 /// Colour when more than 0.5% of the page (in from its edges) differs in chroma from the
-/// paper's own tint: by 20 across it, or 48 along it (a logo, a photo; yellowed paper and its
+/// paper's own tint: by 20 across it or against it, or 48 along it (a logo, a photo; yellowed paper and its
 /// foxing don't make a page colour), or when fewer such samples share a hue in a cell of the page
 /// (coloured marks: a blue signature, a stamp, a red tick, whose colour says something; a lens's
 /// colour fringes along black text don't share one). Else grey when more than 3%
@@ -305,7 +305,9 @@ pub(crate) fn class(rgb: Option<&[u8]>, grey: &[u8], norm: &Normal, w: u32, h: u
                 }
                 let along = (dcb * cb0 as f64 + dcr * cr0 as f64) / len;
                 let across = (dcb * cr0 as f64 - dcr * cb0 as f64).abs() / len;
-                across >= 20.0 || along >= 48.0
+                // Against the tint (bluer than yellowed paper: blue ink under warm light) is no
+                // stain of the paper's: a little is colour, as across it.
+                across >= 20.0 || along >= 48.0 || along <= -20.0
             };
             let colourful = samples.iter().filter(|s| is_colourful(s)).count();
             if colourful * 200 > samples.len() {
