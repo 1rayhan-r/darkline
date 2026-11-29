@@ -178,10 +178,11 @@ fn fetch() -> Result<PathBuf, String> {
 }
 
 /// The note in the pill row while they come, or why they didn't.
+/// Only what's known: a view doesn't look on disk (`status` does, the first time).
 pub fn pill() -> Option<String> {
-    match status() {
-        Status::Downloading(n) => Some(t::ocr_models_downloading(Status::percent(n))),
-        Status::Failed(why) => Some(t::ocr_models_failed(why)),
+    match STATUS.lock().unwrap().clone() {
+        Some(Status::Downloading(n)) => Some(t::ocr_models_downloading(Status::percent(n))),
+        Some(Status::Failed(why)) => Some(t::ocr_models_failed(why)),
         _ => None,
     }
 }

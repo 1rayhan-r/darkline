@@ -15,6 +15,8 @@ static BOOT: OnceLock<(rune::time::Instant, Duration)> = OnceLock::new();
 /// The sequence number of the first drawn frame after page pixels were committed.
 static PAGE_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
 static WAITING: AtomicBool = AtomicBool::new(false);
+/// A frame has been drawn: what may wait for the window to be up (`first_frame`) can go.
+static FRAME: AtomicBool = AtomicBool::new(false);
 static DONE: AtomicBool = AtomicBool::new(false);
 /// The first page is on screen (or there is none to wait for): deferred work may start.
 static SHOWN: (std::sync::Mutex<bool>, std::sync::Condvar) = (std::sync::Mutex::new(false), std::sync::Condvar::new());
@@ -79,7 +81,15 @@ pub fn page_committed() {
     }
 }
 
+/// The window's first frame has been drawn (DESIGN.md: slow work starts after it).
+pub fn first_frame() -> bool {
+    FRAME.load(Ordering::Acquire)
+}
+
 pub fn on_encoded(f: &rune::FrameEncoded) {
+    if f.outcome() == rune::FrameOutcome::Drawn {
+        FRAME.store(true, Ordering::Release);
+    }
     if WAITING.load(Ordering::Acquire) && f.outcome() == rune::FrameOutcome::Drawn && PAGE_FRAME.load(Ordering::Acquire) == u64::MAX {
         PAGE_FRAME.store(f.seq(), Ordering::Release);
         mark("page.first.encoded");
