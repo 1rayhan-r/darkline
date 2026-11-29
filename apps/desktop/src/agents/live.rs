@@ -10,6 +10,7 @@
 //! A document tool runs on a copy of the document's edits, and the operations it applied are
 //! then replayed on the document itself ([`Action::Apply`]), checked against the same `rev`.
 
+use super::grid::Figure;
 use super::{Host, Session};
 use crate::app::App;
 use base64::Engine;
@@ -133,7 +134,7 @@ impl Backend for Live {
                 let page = page_arg(a, "page");
                 let rects = rects(a.get("rects"));
                 let message = a.get("message").and_then(|m| m.as_str()).map(|m| m.chars().take(200).collect());
-                ask(&session, Action::Show { doc: d, page, rects, message }).map(json_answer)
+                ask(&session, Action::Show { doc: d, page, rects, message, figure: Figure::Scan }).map(json_answer)
             }),
             name if pdf::TOOLS.contains(&name) => doc().and_then(|d| self.document_tool(&session, call.progress.as_ref(), d, name, a)),
             "undo" => doc().and_then(|d| ask(&session, Action::Undo { doc: d }).map(json_answer)),
@@ -184,7 +185,7 @@ impl Live {
             return Err(format!("{name} {op} changes the document: pass rev, from status or your last call"));
         }
         let signatures = name == "annotations" && matches!(op, "sign" | "signatures");
-        let Answer::Edit(mut e) = ask(session, Action::Editable { doc, rev, signatures, claim: !pdf::reads(op) })? else { return Err("no document".into()) };
+        let Answer::Edit(mut e) = ask(session, Action::Editable { doc, rev, signatures, claim: !pdf::reads(op), figure: Figure::of(name, op) })? else { return Err("no document".into()) };
         let host = Here { live: self, session, progress, password: e.password.take(), saved: std::mem::take(&mut e.saved) };
         let done = pdf::call(Kind::Live, name, a, &mut e.doc, &e.base, &host)?;
         let mut answer = done.answer;
@@ -194,7 +195,7 @@ impl Live {
         {
             let page = first["page"].as_u64().and_then(|p| (p as usize).checked_sub(1));
             let rects = rects(first.get("rects"));
-            ask(session, Action::Show { doc, page, rects, message: None })?;
+            ask(session, Action::Show { doc, page, rects, message: None, figure: Figure::Fill })?;
         }
         let rev = if done.ops.is_empty() {
             e.rev
@@ -399,11 +400,13 @@ pub(crate) enum Action {
     Open { path: PathBuf, inside: bool, page: Option<usize> },
     /// The document as shown, for reading it on the worker.
     Snapshot { doc: u64 },
-    Show { doc: u64, page: Option<usize>, rects: Vec<[f32; 4]>, message: Option<String> },
+    /// `figure`: the call's, for the grid (a redaction's preview shows its areas too).
+    Show { doc: u64, page: Option<usize>, rects: Vec<[f32; 4]>, message: Option<String>, figure: Figure },
     /// A copy of the document's edits for a document tool (its editor opened), if it's at `rev`;
     /// the person's saved signatures with it when asked.
     /// `claim`: the call changes the document, so takes it for the session (as show does).
-    Editable { doc: u64, rev: Option<u64>, signatures: bool, claim: bool },
+    /// `figure`: what the call does, for the grid.
+    Editable { doc: u64, rev: Option<u64>, signatures: bool, claim: bool, figure: Figure },
     /// An agent needs `path`'s password: the dialog shows until the person answers (`AskPassword`'s
     /// reply waits), declines, or `ForgetPassword` (timed out) takes it down.
     AskPassword { id: u64, path: PathBuf },
@@ -567,9 +570,12 @@ pub(crate) fn run(s: &mut App, r: Request) {
         let _ = reply.send(Err(STOPPED.into()));
         return;
     }
-    let busy = |s: &mut App, tab: u64, message: Option<String>| {
-        let keep = s.agents.working.as_ref().filter(|w| w.session == session && w.tab == tab).and_then(|w| w.message.clone());
-        s.agents.working = Some(super::Working { session: session.clone(), tab, message: message.or(keep), at: std::time::Instant::now() });
+    // `figure`: what this call does, for the grid; none for a call's later step (its figure stays).
+    let busy = |s: &mut App, tab: u64, message: Option<String>, figure: Option<Figure>| {
+        let same = s.agents.working.as_ref().filter(|w| w.session == session && w.tab == tab);
+        let keep = same.and_then(|w| w.message.clone());
+        let figure = figure.or(same.map(|w| w.figure)).unwrap_or_default();
+        s.agents.working = Some(super::Working { session: session.clone(), tab, message: message.or(keep), at: std::time::Instant::now(), figure, finished: false });
         s.mark_dirty();
     };
     let out = match action {
@@ -591,7 +597,7 @@ pub(crate) fn run(s: &mut App, r: Request) {
                         if let Err(e) = claim(s, id, &session) {
                             Err(e)
                         } else {
-                            busy(s, id, None);
+                            busy(s, id, None, Some(Figure::Scan));
                             if let Some(p) = page {
                                 s.activate(i);
                                 if s.tabs[i].doc.is_some() {
@@ -613,12 +619,12 @@ pub(crate) fn run(s: &mut App, r: Request) {
         }
         Action::Snapshot { doc } => tab_index(s, doc).and_then(|i| {
             let d = s.tabs[i].doc.clone().ok_or("the document is still opening; try again")?;
-            busy(s, doc, None);
+            busy(s, doc, None, Some(Figure::Scan));
             Ok(Answer::Doc(d, info(s, i)))
         }),
-        Action::Show { doc, page, rects, message } => tab_index(s, doc).and_then(|i| {
+        Action::Show { doc, page, rects, message, figure } => tab_index(s, doc).and_then(|i| {
             claim(s, doc, &session)?;
-            busy(s, doc, message);
+            busy(s, doc, message, Some(figure));
             s.activate(i);
             let p = page.unwrap_or_else(|| s.tabs[i].view.current_page(s.viewport));
             let top = rects.iter().map(|r| r[1].min(r[3])).reduce(f32::min).map(|y| (y - 48.0).max(0.0));
@@ -626,11 +632,11 @@ pub(crate) fn run(s: &mut App, r: Request) {
             s.agents.pointers = (!rects.is_empty()).then_some((doc, p, rects));
             Ok(Answer::Json(json!({"doc": doc, "page": p + 1})))
         }),
-        Action::Editable { doc, rev, signatures, claim: claims } => tab_index(s, doc).and_then(|i| {
+        Action::Editable { doc, rev, signatures, claim: claims, figure } => tab_index(s, doc).and_then(|i| {
             if claims {
                 claim(s, doc, &session)?;
             }
-            busy(s, doc, None);
+            busy(s, doc, None, Some(figure));
             if s.tabs[i].doc.is_none() {
                 return Err("the document is still opening; try again".into());
             }
@@ -667,17 +673,17 @@ pub(crate) fn run(s: &mut App, r: Request) {
         }
         Action::Apply { doc, rev, label, ops, sources, first_source } => tab_index(s, doc).and_then(|i| {
             claim(s, doc, &session)?;
-            busy(s, doc, None);
+            busy(s, doc, None, None);
             apply(s, i, rev, &label, ops, sources, first_source, &session).map(Answer::Json)
         }),
         Action::Undo { doc } => tab_index(s, doc).and_then(|_| {
             claim(s, doc, &session)?;
-            busy(s, doc, None);
+            busy(s, doc, None, Some(Figure::Scan));
             undo_own(s, doc, &session).map(Answer::Json)
         }),
         Action::Save { doc, to } => tab_index(s, doc).and_then(|i| {
             claim(s, doc, &session)?;
-            busy(s, doc, None);
+            busy(s, doc, None, Some(Figure::Scan));
             if crate::edit::save(s, i, to.clone()) {
                 let i = tab_index(s, doc)?;
                 Ok(Answer::Json(json!({"doc": doc, "saved": shown(&to.unwrap_or_else(|| s.tabs[i].path.clone()))})))

@@ -3,15 +3,12 @@
 //! it points at, the Agents section of Settings (OpenCode, other apps), and the offer to connect
 //! OpenCode.
 
+use super::grid::Pose;
 use super::opencode::{Job, Status};
 use crate::app::App;
 use reader_i18n::t;
 use rune::{El, Transition, Tx, col, el, row, text};
 use rune_kit::{Badge, Button, ButtonVariant, ControlSize, Kit, Spinner, Switch, Toast};
-use rune_theme_opencode::icons as ic;
-
-/// The agents' mark: their Settings page's icon, on the pill and on the tab it works in.
-pub static MARK: &rune::Icon = &ic::MCP;
 
 /// The pill while an agent works: at the foot of the pages with the status pills
 /// (`chrome::pills`), so it covers no control and moves nothing. Neutral as they are: an agent at
@@ -24,7 +21,9 @@ pub fn pill(s: &App, k: &Kit) -> Option<El> {
     let c = &k.c;
     let button = |words: &str, variant: ButtonVariant, key: &str, f: fn(&mut App)| Button::new(words.to_string()).variant(variant).control_size(ControlSize::Small).on_press(f).build(k).key(key.to_string());
     let words = |w: String, ink: rune::Color| text(w).font(k.ty.small_medium).color(ink).truncate().shrink().min_w(0.0);
-    let mut p = row().key("agent-pill").h(28.0).pl(10.0).pr(4.0).gap(6.0).radius(14.0).center_y().fill(c.bg_base).shrink().min_w(0.0).child(rune::icon(MARK, 14.0).color(c.icon_muted));
+    // The grid at Desktop's progress size, in its busy ink (`busy_glyph`); its dots start a point in.
+    let mark = super::grid::grid(pose(s, w), 16.0, c.icon_muted);
+    let mut p = row().key("agent-pill").h(28.0).pl(9.0).pr(4.0).gap(6.0).radius(14.0).center_y().fill(c.bg_base).shrink().min_w(0.0).child(mark);
     if s.agents.stopped.contains(&w.session) {
         p = p.child(words(t::agents_stopped(&agent), c.text_muted)).child(button(t::agents_undo_changes(), ButtonVariant::Ghost, "agent-undo", super::undo_stopped)).child(button(t::agents_resume(), ButtonVariant::Neutral, "agent-resume", super::resume));
     } else {
@@ -46,9 +45,21 @@ pub fn pill(s: &App, k: &Kit) -> Option<El> {
     Some(row().key("agent-pill-place").justify_center().px(12.0).child(k.elevate(p, &k.elevation.floating)))
 }
 
-/// Tab `tab` has an agent working in it: its tab shows the mark.
-pub fn works_in(s: &App, tab: u64) -> bool {
-    s.agents.working.as_ref().is_some_and(|w| w.tab == tab && !s.agents.stopped.contains(&w.session))
+/// What the working agent's grid shows.
+fn pose(s: &App, w: &super::Working) -> Pose {
+    match () {
+        _ if s.agents.stopped.contains(&w.session) => Pose::Stopped,
+        _ if w.finished => Pose::Finished,
+        _ if s.agents.acting => Pose::Acting(w.figure),
+        _ => Pose::Waiting,
+    }
+}
+
+/// Tab `tab`'s mark while an agent works in it, so it's seen from the other tabs: the pill's
+/// grid, in phase with it, at the tab ring's size and ink (rune-kit's `busy_ring`).
+pub fn tab_mark(s: &App, tab: u64, k: &Kit) -> Option<El> {
+    let w = s.agents.working.as_ref().filter(|w| w.tab == tab && !s.agents.stopped.contains(&w.session))?;
+    Some(super::grid::grid(pose(s, w), 14.0, if k.dark { k.c.icon_base } else { k.c.icon_muted }))
 }
 
 /// The outlines an agent points at on page `i` (at zoom `z`), in the text colour: not saved.
