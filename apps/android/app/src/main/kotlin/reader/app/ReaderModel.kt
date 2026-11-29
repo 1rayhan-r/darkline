@@ -11,8 +11,10 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.graphics.scale
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -20,6 +22,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
 import reader.engine.Cancel
 import reader.engine.Document
 import reader.engine.NeedsPassword
@@ -82,7 +86,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private fun load(uri: Uri, password: String?) {
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()
-            val name = name ?: displayName(uri).also { name = it }
+            // The provider's name for the file (a call to another process) comes while it opens.
+            val named = name?.let { CompletableDeferred(it) } ?: async { displayName(uri).also { name = it } }
             try {
                 Trace.beginSection("open document")
                 Document.setMemoryBudget(coreBudget(app))
@@ -95,19 +100,22 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 pages = p
                 startPage = (last?.page ?: 0).coerceIn(0, d.pageCount - 1)
                 page = startPage
+                firstTiles(p, startPage)
+                val name = named.await()
+                _state.value = State.Ready(name, p)
+                // Written once the document shows: nothing on screen waits for it.
                 recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis()))
                 keepThumbnail(p)
-                _state.value = State.Ready(name, p)
                 // A long document opened with quick page sizes: the exact ones, once it shows.
                 if (!d.sizesExact) launch { d.exactSizes()?.let { s -> withMain { p.useSizes(s) } } }
             } catch (e: NeedsPassword) {
                 if (e.wrong) tries++
-                _state.value = State.Password(name, e.wrong, tries)
+                _state.value = State.Password(named.await(), e.wrong, tries)
             } catch (e: Exception) {
                 Log.w(TAG, "can't open the document: ${e.message}")
                 // The provider's own wording ("… has no access to content://…") says nothing to a reader.
                 val gone = e is SecurityException || e is java.io.FileNotFoundException
-                _state.value = State.Failed(name, if (gone) app.getString(R.string.gone) else e.message ?: app.getString(R.string.gone))
+                _state.value = State.Failed(named.await(), if (gone) app.getString(R.string.gone) else e.message ?: app.getString(R.string.gone))
             } finally {
                 Trace.endSection()
             }
@@ -151,6 +159,19 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The first page's preview, saved for the recent list once it's drawn. */
+    /**
+     * The first screen's tiles of [page] start rendering as the document opens, before the page view
+     * exists: on a phone held upright, where the view's first request is known (the window's width,
+     * one page a row, zoom 1), and asks for these same tiles.
+     */
+    private fun firstTiles(p: Pages, page: Int) {
+        val app = getApplication<Application>()
+        val c = app.resources.configuration
+        if (c.screenWidthDp >= 600 || c.screenWidthDp > c.screenHeightDp) return
+        val m = app.resources.displayMetrics
+        p.wantFirstScreen(page, m.widthPixels, m.heightPixels, 8 * m.density)
+    }
+
     private fun keepThumbnail(p: Pages) {
         val u = uri ?: return
         lateinit var l: () -> Unit
@@ -160,7 +181,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch(Dispatchers.IO) {
                     val f = recents.thumbnail(u)
                     f.parentFile?.mkdirs()
-                    f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    // At the size the recent list shows it (44 dp wide), not the preview's.
+                    val w = (THUMB_DP * getApplication<Application>().resources.displayMetrics.density).roundToInt()
+                    val small = bmp.scale(w, max(1, w * bmp.height / bmp.width))
+                    f.outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }
             }
         }
@@ -279,6 +303,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        /** The recent list's thumbnail width (HomeActivity's row). */
+        const val THUMB_DP = 44
         const val TAG = "reader"
         /** Pages a search call covers: enough to keep the core busy, few enough to show hits as they come. */
         const val CHUNK = 8

@@ -201,6 +201,11 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
         private const val OUTLINE_ITEM = 24 // title_offset, title_len, page, top, depth, open
         private const val LINK = 32 // rect, page, top, uri_offset, uri_len
 
+        /** Loads the core's library (its JNI_OnLoad registers the natives): off the main thread, early, so the first open doesn't wait for it. */
+        fun preload() {
+            Native.abiVersion()
+        }
+
         /** Bound the core's caches to about [bytes] (reader_set_memory_budget); before the first open. */
         fun setMemoryBudget(bytes: Long) = Native.setMemoryBudget(bytes)
 

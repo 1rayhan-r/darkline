@@ -12,6 +12,17 @@
         android:theme="@style/Theme.Reader"
         tools:targetApi="33">
 
+        <!-- App Startup runs only what's used before the first frame: the profile installer. Emoji2
+             (Compose draws emoji with the system's font) and the process lifecycle aren't. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
+            <meta-data android:name="androidx.lifecycle.ProcessLifecycleInitializer" tools:node="remove" />
+        </provider>
+
         <!-- Frame stats and traces from a release build, without making it debuggable. -->
         <profileable android:shell="true" />
 

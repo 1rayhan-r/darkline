@@ -14,7 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import kotlin.concurrent.thread
 import reader.app.ui.ReaderTheme
+import reader.engine.Document
 
 /** A document. Opened from the recent list, or by another app (VIEW or SEND of a PDF). */
 class ReaderActivity : ComponentActivity() {
@@ -23,6 +25,8 @@ class ReaderActivity : ComponentActivity() {
     private val keys = Keys()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The core's library loads beside the window's first frame and the file's opening.
+        thread(name = "load core") { Document.preload() }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val uri = intent.data ?: IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)

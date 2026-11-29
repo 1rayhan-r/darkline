@@ -15,6 +15,7 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.ceil
 import kotlin.math.min
+import kotlin.math.roundToInt
 import reader.engine.Cancel
 import reader.engine.Document
 import reader.engine.Link
@@ -144,6 +145,24 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
             if (!keys.contains(k)) cancels[n]?.cancel()
         }
         changed.signalAll()
+    }
+
+    /**
+     * The tiles a page view [width] pixels wide (one page a row at zoom 1, [margin] each side) shows
+     * first of [page] down to [height], and its preview: asked for before the view exists. The
+     * view's first request names the same ones, so nothing is drawn twice.
+     */
+    fun wantFirstScreen(page: Int, width: Int, height: Int, margin: Float) {
+        val sizes = doc.pageSizes
+        if (page !in sizes.indices) return
+        val fit = (width - 2 * margin) / sizes.maxOf { it.width }
+        val q = (fit * 1000).roundToInt()
+        val pw = ceil(sizes[page].width * q / 1000f).toInt()
+        val ph = min(ceil(sizes[page].height * q / 1000f).toInt(), height)
+        val keys = ArrayList<TileKey>()
+        for (row in 0..(ph - 1) / TILE) for (col in 0..(pw - 1) / TILE) keys += TileKey(page, q, col, row)
+        keys += TileKey(page, 0, -1, -1)
+        want(keys)
     }
 
     /** What else to draw after the view's own list, which [want] doesn't replace (the thumbnails' previews). */
