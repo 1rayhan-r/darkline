@@ -4,18 +4,22 @@
 #   NAME     display name: bundle, window, Start Menu (apps/desktop/src/brand.rs)
 #   ID       BUNDLE_ID: macOS bundle identifier, Linux app id, desktop entry and icon names
 #   CLI      the CLI's [[bin]] name (apps/cli/Cargo.toml), also the release files' prefix
+#   FFI, LIB the mobile C interface's package and its library (crates/ffi/Cargo.toml): lib<LIB>.a,
+#            lib<LIB>.so, <LIB>.xcframework
 #   LOWER    NAME in lower case; APP, the desktop binary on Linux and Windows, is <lower>-desktop
 #   VERSION  apps/desktop/Cargo.toml's version, which scripts/set-crate-version.sh stamps
 BRAND=$ROOT/apps/desktop/src/brand.rs
 NAME=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' "$BRAND")
 ID=$(sed -n 's/^pub const BUNDLE_ID: &str = "\(.*\)";/\1/p' "$BRAND")
 CLI=$(awk '/^\[\[bin\]\]/{b=1} b && /^name/{gsub(/"/,"",$3); print $3; exit}' "$ROOT/apps/cli/Cargo.toml")
+FFI=$(awk '/^\[package\]/{p=1} p && /^name/{gsub(/"/,"",$3); print $3; exit}' "$ROOT/crates/ffi/Cargo.toml")
+LIB=$(awk '/^\[lib\]/{l=1} l && /^name/{gsub(/"/,"",$3); print $3; exit}' "$ROOT/crates/ffi/Cargo.toml")
 LOWER=$(echo "$NAME" | tr '[:upper:]' '[:lower:]')
 # shellcheck disable=SC2034 # Used by the scripts that source this.
 APP="$LOWER-desktop"
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/apps/desktop/Cargo.toml" | head -1)
-[ -n "$NAME" ] && [ -n "$ID" ] && [ -n "$CLI" ] && [ -n "$VERSION" ] || {
-  echo "Could not read the names from $BRAND and apps/cli/Cargo.toml." >&2
+[ -n "$NAME" ] && [ -n "$ID" ] && [ -n "$CLI" ] && [ -n "$FFI" ] && [ -n "$LIB" ] && [ -n "$VERSION" ] || {
+  echo "Could not read the names from $BRAND, apps/cli/Cargo.toml and crates/ffi/Cargo.toml." >&2
   exit 1
 }
 

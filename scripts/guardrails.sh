@@ -7,17 +7,20 @@
 #   scripts/guardrails.sh
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
+ROOT=$PWD
+. scripts/brand.sh
 fails=0
 fail() { printf 'FAIL  %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
 
 # 1. Core stays UI-free: no Rune, winit or wgpu under the crates the apps build on.
-for p in reader-core reader-ops reader-scan reader-ocr derringer-ffi; do
+for p in reader-core reader-ops reader-scan reader-ocr "$FFI"; do
   ui=$(cargo tree -q -p "$p" -e normal,build --prefix none --target all 2>/dev/null | grep -E '^(rune|rune-[a-z-]+|winit|wgpu|wgpu-[a-z-]+) ' | sort -u)
   [ -z "$ui" ] || fail "$p depends on UI crates" "$ui"
 done
 
 # 2. The product's name and bundle id are spelled in apps/desktop/src/brand.rs only (and the CLI's
-# binary name in apps/cli/Cargo.toml): no string literal in Rust, no message in a locale.
+# and the FFI crate's names in their Cargo.toml): no string literal in Rust, no message in a
+# locale, and nothing (comments too) in the scripts or the mobile apps, which read scripts/brand.sh.
 name=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs)
 id=$(sed -n 's/^pub const BUNDLE_ID: &str = "\(.*\)";/\1/p' apps/desktop/src/brand.rs)
 if [ -z "$name" ] || [ -z "$id" ]; then
@@ -26,6 +29,11 @@ else
   id_re=$(printf '%s' "$id" | sed 's/\./\\./g')
   hits=$(git grep -n -i -E "\"[^\"]*($name|$id_re)[^\"]*\"" -- '*.rs' ':!apps/desktop/src/brand.rs' | grep -v -E '^[^:]+:[0-9]+:\s*//')
   hits+=$(git grep -n -i -E "$name|$id_re" -- 'crates/i18n/locales/*.ftl' | grep -v -E '^[^:]+:[0-9]+:\s*#')
+  mobile=()
+  for d in apps/ios apps/android; do
+    for e in swift kt kts gradle plist xml yml yaml sh; do mobile+=("$d/*.$e"); done
+  done
+  hits+=$(git grep -n -i -E "$name|$id_re" -- scripts "${mobile[@]}")
   [ -z "$hits" ] || fail "the name or bundle id outside brand.rs" "$hits"
 fi
 
@@ -79,6 +87,6 @@ bench=$(git ls-files | grep -i -E '(^|/)bench(es)?/|(^|/)scripts/[^/]*bench')
 [ -z "$bench" ] || fail "benchmarks tracked" "$bench"
 
 # 6. The mobile apps' C header (crates/ffi/include/reader.h) is what cbindgen makes of the Rust.
-header=$(cargo run -q --release -p derringer-ffi --example header -- --check 2>&1) || fail "crates/ffi/include/reader.h" "$header"
+header=$(cargo run -q --release -p "$FFI" --example header -- --check 2>&1) || fail "crates/ffi/include/reader.h" "$header"
 
 [ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }
