@@ -21,6 +21,16 @@ final class Editing: @unchecked Sendable {
     /// documents no longer in the list can be found and let go of (`Library.pruneJournals`).
     static func journal(for key: String) -> URL { journal.appending(path: key, directoryHint: .isDirectory) }
 
+    /// The journals' folder, made and kept out of iCloud and computer backups: a journal holds a
+    /// document's edits, a protected document's too (the security audit's L-3). Once a launch.
+    private static let excludedFromBackup: Void = {
+        var folder = journal
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+    }()
+
     init(document: FfiDocument, url: URL, key: String, password: [UInt8]?) {
         self.document = document
         self.url = url
@@ -69,6 +79,7 @@ final class Editing: @unchecked Sendable {
 
     private func begin() throws -> DocumentEdit {
         if let editor { return editor }
+        Self.excludedFromBackup
         let e = try DocumentEdit(document: document, password: password, journal: Self.journal(for: key), key: key)
         wipePassword()
         editor = e
