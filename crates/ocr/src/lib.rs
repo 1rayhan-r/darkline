@@ -81,6 +81,10 @@ pub struct OcrOptions {
     /// Return nothing for blank images (empty paper, a few specks) without
     /// running the recogniser ([`GrayImage::is_blank`]).
     pub skip_blank: bool,
+    /// The longest side PP-OCR looks for text at (its detector's input), in pixels; none: its
+    /// own for the quality (`PaddleConfig`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detect_max_side: Option<u32>,
 }
 
 impl Default for OcrOptions {
@@ -94,6 +98,7 @@ impl Default for OcrOptions {
             refine_boxes: true,
             detect_orientation: true,
             skip_blank: true,
+            detect_max_side: None,
         }
     }
 }
@@ -317,11 +322,9 @@ impl Ocr {
             })
             .collect();
         let blocks = layout::build_blocks(lines);
-        let input_hash = cache_key(&image_hash(&image), opts, &engine.name());
         let mut layer = TextLayer {
             schema: SCHEMA_VERSION,
             engine: engine.name(),
-            input_hash,
             width: image.width(),
             height: image.height(),
             space: Space::Image,

@@ -457,6 +457,12 @@ mod engine {
             self
         }
 
+        /// Look for text at no more than `side` pixels on the image's longest side (PP-OCR's).
+        pub fn with_detect_max_side(mut self, side: u32) -> Self {
+            self.options.detect_max_side = Some(side);
+            self
+        }
+
         /// The engine a recognition would use.
         pub fn engine_name(&self) -> String {
             self.ocr.pick(&self.options).map(|e| e.id().to_string()).unwrap_or_default()

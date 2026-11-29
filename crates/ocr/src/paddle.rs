@@ -366,6 +366,7 @@ impl Engine for PaddleEngine {
             (Quality::Fast, None) => (&self.det, &self.rec, self.config.det_max_side_fast),
             (Quality::Accurate, _) => (&self.det, &self.rec, self.config.det_max_side_accurate),
         };
+        let max_side = options.detect_max_side.unwrap_or(max_side);
         let rec = self.pick_rec(rec, &options.languages);
 
         // The classifier finds sideways pages well but confuses upright and

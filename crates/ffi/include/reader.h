@@ -1601,7 +1601,8 @@ enum ReaderStatus reader_scan_photo_path(const struct ReaderScan *scan,
 
 /**
  * Change page `page`: its `corners` (8 floats; null: the whole photo), colour `mode`
- * (READER_SCAN_*) and `turn` (quarter turns, clockwise). Saved in the draft.
+ * (READER_SCAN_*) and `turn` (quarter turns, clockwise). Saved in the draft. New corners clear
+ * its words; a turn turns them with the page (nothing is made or recognised again).
  */
 enum ReaderStatus reader_scan_set(struct ReaderScan *scan,
                                   uint32_t page,
