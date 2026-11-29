@@ -494,6 +494,7 @@ recovery-some-apply = { $all ->
 ocr-preparing = Menyiapkan pengenalan teks (pertama kali dijalankan)…
 ocr-running = Mengenali teks…
 ocr-failed = Teks di halaman ini tidak dapat dikenali
+ocr-models-row-title = Model pengenalan
 link-not-opened = { $address } (tidak dibuka)
 open-dialog-title = Buka PDF
 key-ctrl = Ctrl

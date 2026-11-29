@@ -40,6 +40,8 @@ pub struct Boot {
     /// The split the session left, and whether the next split of two documents starts synced.
     pub split: Option<crate::session::SavedSplit>,
     pub sync_two: bool,
+    /// The Settings page last open.
+    pub settings_page: String,
 }
 
 static BOOT: OnceLock<Boot> = OnceLock::new();
@@ -142,8 +144,9 @@ pub fn start(session_on: bool) {
         open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport, scale_guess())), renderer.clone(), tx.clone());
     }
     let sync_two = sess.as_ref().is_some_and(|s| s.sync_two);
+    let settings_page = sess.as_ref().map(|s| s.settings_page.clone()).unwrap_or_default();
     let (recent, tools, markup, tool_ids, folds) = sess.map(|s| (s.recent, s.tools, s.markup, s.tool_ids, s.folds)).unwrap_or_default();
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids, folds, split, sync_two });
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids, folds, split, sync_two, settings_page });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders

@@ -169,6 +169,8 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         .on_tear_out(|s: &mut App, t: rune_kit::shell::TabTearOut, _tx: &mut Tx| crate::split::tear_out(s, &t.id, t.window_point))
         .on_select(|s: &mut App, id, _| {
             if let Some(i) = s.tabs.iter().position(|t| t.id.to_string() == id) {
+                // A tab picked from Settings: back to the documents, that one.
+                crate::settings::close(s);
                 s.activate(i);
             }
         })

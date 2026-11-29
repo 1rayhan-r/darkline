@@ -84,6 +84,9 @@ pub struct Session {
     /// The last split of two documents was left synced: the next one starts so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sync_two: bool,
+    /// The Settings page last open (its id), opened first next time.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub settings_page: String,
 }
 
 /// A document's outline entries whose open state the reader changed from the file's (rows in

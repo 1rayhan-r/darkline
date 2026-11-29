@@ -590,6 +590,7 @@ recovery-some-apply = { $all ->
 ocr-preparing = Подготовка распознавания текста (первый запуск)…
 ocr-running = Распознавание текста…
 ocr-failed = Не удалось распознать текст на этой странице
+ocr-models-row-title = Модели распознавания
 link-not-opened = { $address } (не открыта)
 open-dialog-title = Открыть PDF
 key-ctrl = Ctrl
