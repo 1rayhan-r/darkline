@@ -1020,6 +1020,28 @@ diff -ruN a/src/object/dict.rs b/src/object/dict.rs
      key!(EMBEDDED_FDFS, b"EmbeddedFDFs");
      key!(EMBEDDED_FILE, b"EmbeddedFile");
      key!(EMBEDDED_FILES, b"EmbeddedFiles");
+diff -ruN a/src/object/indirect.rs b/src/object/indirect.rs
+--- a/src/object/indirect.rs
++++ b/src/object/indirect.rs
+@@ -23,6 +23,10 @@
+     T: ObjectLike<'a>,
+ {
+     fn read(r: &mut Reader<'a>, ctx: &ReaderContext<'a>) -> Option<Self> {
++        // An offset may point at white space before the object: Microsoft Print to PDF's all
++        // point at the line feed ending the line before it. qpdf and PDFium read them as sound;
++        // this read failed, and the file was rebuilt by a scan (reported as repaired).
++        r.skip_white_spaces();
+         let mut ctx = ctx.clone();
+         let id = r.read_without_context::<ObjectIdentifier>()?;
+ 
+@@ -47,6 +51,7 @@
+     T: Skippable,
+ {
+     fn skip(r: &mut Reader<'_>, _: bool) -> Option<()> {
++        r.skip_white_spaces();
+         r.skip::<ObjectIdentifier>(false)?;
+         r.skip_white_spaces_and_comments();
+         r.skip::<T>(false)?;
 diff -ruN a/src/object/stream.rs b/src/object/stream.rs
 --- a/src/object/stream.rs
 +++ b/src/object/stream.rs

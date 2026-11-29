@@ -10,6 +10,12 @@ use crate::common::Tmp;
 /// Three pages, each with its own text; `startxref` pointing at `xref_at` when given (a broken
 /// cross-reference offset), else at the real table.
 fn three_pages(xref_at: Option<usize>) -> Vec<u8> {
+    three_pages_with(xref_at, false)
+}
+
+/// `three_pages`; `lf_before`: laid out as Microsoft Print to PDF writes, each object after a
+/// line feed of its own that its offset points at.
+fn three_pages_with(xref_at: Option<usize>, lf_before: bool) -> Vec<u8> {
     let mut objs = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 300] >>".to_string(),
@@ -25,7 +31,14 @@ fn three_pages(xref_at: Option<usize>) -> Vec<u8> {
     let mut offs = Vec::new();
     for (i, o) in objs.iter().enumerate() {
         offs.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        if lf_before {
+            out.extend_from_slice(format!("\n{} 0 obj\n{o}\nendobj", i + 1).as_bytes());
+        } else {
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+    }
+    if lf_before {
+        out.push(b'\n');
     }
     let x = out.len();
     out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
@@ -82,12 +95,26 @@ fn a_repaired_copy_reads_sound_with_the_same_pages() {
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
 }
 
-/// Repair: a damaged file is rewritten, never appended to; its repaired copy reads sound with the same pages.
+/// Offsets at the white space before their objects, as Microsoft Print to PDF's all are (at the
+/// line feed ending the line before): sound, as qpdf and PDFium read them. Read as a broken table,
+/// every such file was "repaired" on opening.
+fn offsets_at_the_line_feed_before_objects_are_sound() {
+    let dir = Tmp::new("repair-lf");
+    let f = dir.join("printed.pdf");
+    std::fs::write(&f, three_pages_with(None, true)).unwrap();
+    let d = repair::check(&open(&f));
+    assert!(!d.damaged, "{d:?}");
+    assert_eq!(d.pages_found, 3);
+}
+
+/// Repair: a damaged file is rewritten, never appended to; its repaired copy reads sound with the
+/// same pages; offsets at the white space before objects are no damage.
 #[test]
 fn a_damaged_file_is_repaired() {
     let cases: &[(&str, fn())] = &[
         ("a_damaged_file_is_rewritten_never_appended_to", a_damaged_file_is_rewritten_never_appended_to),
         ("a_repaired_copy_reads_sound_with_the_same_pages", a_repaired_copy_reads_sound_with_the_same_pages),
+        ("offsets_at_the_line_feed_before_objects_are_sound", offsets_at_the_line_feed_before_objects_are_sound),
     ];
     for (name, case) in cases {
         eprintln!("case: {name}");
