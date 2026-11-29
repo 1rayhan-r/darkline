@@ -8,6 +8,8 @@
 //! Records hold no pointers: strings are offsets into one byte buffer per result, so Swift reads
 //! them in place and Kotlin reads the same bytes from a direct `ByteBuffer` (`jni.rs`).
 
+// Only the iOS and Android apps ship this interface: on Windows the crate is empty.
+#![cfg(not(windows))]
 #![allow(clippy::missing_safety_doc)]
 
 mod edit;
