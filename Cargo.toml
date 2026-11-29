@@ -46,7 +46,8 @@ strip = true
 # with scripts/vendor-patch.sh. Each fix is commented where it's made; all are worth proposing upstream.
 # hayro-syntax: decoders stop at 1 GiB a stream (a 400 KB flate bomb took 3 GB), and the image
 # decoders decode an image past it smaller (JPEG 2000 at a lower level, fax and JBIG2 reduced,
-# JPEG scaled) or refuse it (16 bytes of fax asked for 3.3 GB); a limit for one thread's decodes
+# JPEG scaled) or refuse it (16 bytes of fax asked for 3.3 GB), a fax reduction's sums and a
+# JPEG's coefficients counted too (8 GB and 3.7 GB past it); a limit for one thread's decodes
 # too, an image's share of a render's drawing budget; at most eight filters a stream; a predictor's sizes checked (/Columns 0 divided by zero); the page tree
 # read lazily (10k pages: open 8.2 -> 0.8 ms); a broken xref rebuilt by a parallel scan; pages
 # detached from their decoded content (one search kept ~700 MB of the Arm manual's); overlays (an
@@ -56,7 +57,8 @@ hayro-syntax = { path = "vendor/hayro-syntax" }
 # hayro-interpret: 1-bit masks box-filtered to the size they're drawn at (the USGS map's stencil
 # took 720 MB for a 650-pixel preview); a glyph run's font dictionary, for text extraction;
 # annotations and fields without an appearance stream drawn from their data, as PDFium and
-# pdf.js draw them; a mask over 2^26 columns not drawn, a reduced cell's share in u64.
+# pdf.js draw them, a squiggly's zigzags bounded and free text broken in linear time; a mask
+# over 2^26 columns not drawn, a reduced cell's share in u64.
 hayro-interpret = { path = "vendor/hayro-interpret" }
 # hayro-font: a code no CID is mapped to read at its codespace length (one byte, it put every
 # code after it out of step: a Japanese line lost its rest), and a Unicode CMap's codes read as
