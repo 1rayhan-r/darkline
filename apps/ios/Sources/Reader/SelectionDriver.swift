@@ -4,8 +4,8 @@ import UIKit
 /// (`TextSelection`). A long press selects a word and dragging extends it, a pointer's click and
 /// drag selects from a caret, the handles at its ends move them, and dragging near the top or
 /// bottom scrolls the pages along. While Highlight is on, a one-finger drag selects from a caret
-/// and highlights what it went over. The edit menu over it marks it, adds a note beside it, copies,
-/// looks up and shares it. Its calls
+/// and highlights what it went over. The edit menu over it marks it, changes its line's text in
+/// place (Edit text), adds a note beside it, copies, looks up and shares it. Its calls
 /// read the pages' text, so they run on one queue off the main thread, only the latest of a drag
 /// waiting: the highlight follows the finger without the main thread waiting on the core.
 @MainActor
@@ -302,6 +302,17 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
 
     func hideMenu() { menu?.dismissMenu() }
 
+    /// Edit text: the line where the selection starts, changed in place.
+    @discardableResult
+    func editText() -> Bool {
+        guard let s = span, let r = rects[s.startPage]?.first else { return false }
+        hideMenu()
+        let page = s.startPage
+        clear()
+        host.editText(page: page, area: r)
+        return true
+    }
+
     /// A note beside the selection's first line, its text typed next.
     private func note() {
         guard let s = span, let r = rects[s.startPage]?.first else { return }
@@ -332,6 +343,7 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
             UIAction(title: Strings.highlight, image: UIImage(systemName: "highlighter")) { [weak self] _ in self?.mark(.highlight) },
             UIAction(title: Strings.underline, image: UIImage(systemName: "underline")) { [weak self] _ in self?.mark(.underline) },
             UIAction(title: Strings.strike, image: UIImage(systemName: "strikethrough")) { [weak self] _ in self?.mark(.strike) },
+            UIAction(title: Strings.editText, image: UIImage(systemName: "character.cursor.ibeam")) { [weak self] _ in self?.editText() },
             UIAction(title: Strings.note, image: UIImage(systemName: "note.text")) { [weak self] _ in self?.note() },
             UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyText() },
             UIMenu(title: Strings.colour, image: UIImage(systemName: "paintpalette"), children: Palette.Markup.allCases.map { c in

@@ -68,6 +68,7 @@ extension ReaderSession {
         if selected {
             add("underline", Strings.underline, "underline") { _ = self.surface?.markSelection(.underline) }
             add("strike-through", Strings.strike, "strikethrough") { _ = self.surface?.markSelection(.strike) }
+            add("edit-text", Strings.editText, "character.cursor.ibeam") { _ = self.surface?.editSelectedText() }
         }
         add("note", Strings.addNote, "note.text") { self.place(.note) }
         add("draw", Strings.draw, "pencil.tip.crop.circle") { self.draw(true) }

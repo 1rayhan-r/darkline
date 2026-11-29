@@ -105,6 +105,8 @@ final class ReaderSession: Hashable, Identifiable {
     }
     /// A note's or text box's text being typed (a new one, or one being changed).
     var textEntry: TextEntry?
+    /// A line of the page's text being changed in place (Edit text), its bar under the pages.
+    var textEdit: TextEditEntry?
 
     // Forms: each page's fields as filled now, read off the main thread as pages show (once the
     // first page is in), again after a change redraws the page.

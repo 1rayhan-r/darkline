@@ -40,6 +40,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private lazy var markup = MarkupDriver(host: self)
     private let fieldTap = UITapGestureRecognizer()
     private lazy var fieldEditor = FieldEditor(host: self)
+    private lazy var textEditor = TextEditor(host: self)
     private var firstPixels = false
     private var firstSharp = false
     private var initialPage: Int?
@@ -180,6 +181,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// Pages were added, removed or moved (an edit, or its undo): every page drawn again from the
     /// document as edited, its text and links read again, laid out at the session's page.
     func pagesMoved() {
+        textEditor.close()
+        textEditor.placeLeaving()
         markup.unpick()
         selection.reset(document: doc)
         store.purge { _ in false }
@@ -399,6 +402,15 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// Text is selected (the selection's commands are offered).
     var hasSelection: Bool { selection.isActive }
 
+    /// Edit text: the line where the selection starts (`area`, page points, of `page`) changed in place.
+    func editText(page: Int, area: CGRect) { textEditor.begin(page: page, area: area) }
+
+    /// Edit text with the selection's line, if text is selected (the command).
+    func editSelectedText() -> Bool { selection.editText() }
+
+    /// Edit text's Done: the line set, or the bar's message dismissed.
+    func finishTextEdit() { textEditor.finish() }
+
     /// A note's or text box's text changed: the picked one's frame follows.
     func annotationChanged() { markup.refresh() }
 
@@ -415,6 +427,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         v.removeTiles { $0.level != level || $0.rev != rev }
         v.dropOverlays(through: rev)
         fieldEditor.settled(page: i, revision: rev)
+        textEditor.settled(page: i, revision: rev)
         if !firstSharp, !needed.isEmpty {
             firstSharp = true
             Perf.firstPage(sharp: true, opened: session.opened, pages: frames.count)
@@ -520,7 +533,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     @objc private func zoomInKey() { zoom(.zoomIn) }
 
     @objc private func escape() {
-        if session.tool != nil || session.highlighting {
+        if textEditor.isEditing {
+            textEditor.close()
+        } else if session.tool != nil || session.highlighting {
             session.endTools()
         } else if markup.picked != nil {
             markup.unpick()
@@ -699,6 +714,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let f = view.convert(end, from: window.screen.coordinateSpace)
         keyboardTop = f.minY < view.bounds.maxY ? f.minY : nil
         if session.typing != nil { fieldEditor.bringIntoView() }
+        if textEditor.isEditing { textEditor.bringIntoView() }
     }
 
     /// Scrolls so `rect` (page points) of `page` is in view above the keyboard and the input bar.
@@ -722,12 +738,14 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         selection.placeHandles()
         markup.place()
         fieldEditor.place()
+        textEditor.place()
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         selection.placeHandles()
         markup.place()
         fieldEditor.place()
+        textEditor.place()
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
@@ -787,6 +805,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     @objc private func singleTap(_ g: UITapGestureRecognizer) {
+        // A line being changed is set (or its message dismissed) first.
+        if textEditor.isEditing { return textEditor.finish() }
         // Add's note or text box goes where the tap is.
         if let t = session.tool, !t.isDrawing { return markup.place(t, at: g.location(in: view)) }
         // A picked annotation (a signature just placed) lets go first.
