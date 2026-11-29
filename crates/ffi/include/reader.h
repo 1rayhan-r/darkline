@@ -242,6 +242,16 @@ enum ReaderStatus reader_open_bytes(const uint8_t *data,
                                     struct ReaderDocument **document);
 
 /**
+ * Open the PDF an open file descriptor reads (Android's content:// documents, through
+ * `ParcelFileDescriptor`), with `password` (null: none), as reader_open_path opens a path:
+ * files up to 4 MiB are read, bigger ones mapped, so a large document isn't copied. The
+ * descriptor is duplicated, so the caller may close its own once this returns; the file is read
+ * from its start (the duplicate shares the descriptor's offset, which may move).
+ * READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
+ */
+enum ReaderStatus reader_open_fd(int fd, const char *password, struct ReaderDocument **document);
+
+/**
  * Close a document (null does nothing), after every other call on it has returned.
  */
 void reader_close(struct ReaderDocument *document);

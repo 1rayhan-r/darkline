@@ -22,6 +22,7 @@
 //!     external fun lastError(): String
 //!     external fun openPath(path: String, password: String?): Long
 //!     external fun openBytes(data: ByteBuffer, password: String?): Long   // direct
+//!     external fun openFd(fd: Int, password: String?): Long   // ParcelFileDescriptor.fd
 //!     external fun close(doc: Long)
 //!     external fun pageCount(doc: Long): Int
 //!     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int  // [width, height]
@@ -166,6 +167,15 @@ extern "system" fn open_bytes(env: *mut JNIEnv, _: jclass, data: jobject, passwo
         let pw = string(env, password).map(|s| c_string(&s));
         let mut d = ptr::null_mut();
         let s = reader_open_bytes(p, n, pw.as_ref().map_or(ptr::null(), |c| c.as_ptr()), &mut d);
+        handle(s, d)
+    })
+}
+
+extern "system" fn open_fd(env: *mut JNIEnv, _: jclass, fd: jint, password: jstring) -> jlong {
+    guard(0, || unsafe {
+        let pw = string(env, password).map(|s| c_string(&s));
+        let mut d = ptr::null_mut();
+        let s = reader_open_fd(fd, pw.as_ref().map_or(ptr::null(), |c| c.as_ptr()), &mut d);
         handle(s, d)
     })
 }
@@ -340,6 +350,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"lastError", c"()Ljava/lang/String;", last_error as *mut c_void),
             method(c"openPath", c"(Ljava/lang/String;Ljava/lang/String;)J", open_path as *mut c_void),
             method(c"openBytes", c"(Ljava/nio/ByteBuffer;Ljava/lang/String;)J", open_bytes as *mut c_void),
+            method(c"openFd", c"(ILjava/lang/String;)J", open_fd as *mut c_void),
             method(c"close", c"(J)V", close as *mut c_void),
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
             method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),

@@ -15,7 +15,7 @@ mod jni;
 
 use reader_core::{CancelToken, Document, ErrorKind, OutlineItem, PixelRect, Query, RenderRequest, SearchOptions};
 use std::cell::RefCell;
-use std::ffi::{CStr, CString, c_char};
+use std::ffi::{CStr, CString, c_char, c_int};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
@@ -301,6 +301,35 @@ pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password
         let password = unsafe { text_arg(password, "the password") }?;
         let doc = Document::from_bytes(bytes, password)?;
         unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+    })
+}
+
+/// Open the PDF an open file descriptor reads (Android's content:// documents, through
+/// `ParcelFileDescriptor`), with `password` (null: none), as reader_open_path opens a path:
+/// files up to 4 MiB are read, bigger ones mapped, so a large document isn't copied. The
+/// descriptor is duplicated, so the caller may close its own once this returns; the file is read
+/// from its start (the duplicate shares the descriptor's offset, which may move).
+/// READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const c_char, document: *mut *mut ReaderDocument) -> ReaderStatus {
+    call(|| {
+        let password = unsafe { text_arg(password, "the password") }?;
+        #[cfg(unix)]
+        {
+            use std::os::fd::BorrowedFd;
+            if fd < 0 {
+                return Err(bad("no file descriptor"));
+            }
+            // SAFETY: the caller's open descriptor, borrowed for this call only (duplicated here).
+            let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
+            let doc = Document::open_file(std::fs::File::from(own), &format!("file descriptor {fd}"), password)?;
+            unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (fd, password, document);
+            Err(Fail(ReaderStatus::Unsupported, "no file descriptors here".into()))
+        }
     })
 }
 

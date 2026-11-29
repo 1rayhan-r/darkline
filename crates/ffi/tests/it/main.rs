@@ -47,6 +47,26 @@ fn open_render_text_search_outline_links() {
     ]);
     let (s, d) = open(&doc);
     assert_eq!(s, ReaderStatus::Ok);
+    #[cfg(unix)]
+    {
+        // From a file descriptor (Android's content:// documents): read from the start whatever
+        // its offset, usable after the caller has closed its own.
+        use std::io::{Seek, Write};
+        use std::os::fd::AsRawFd;
+        let path = std::env::temp_dir().join(format!("reader-ffi-{}.pdf", std::process::id()));
+        let mut f = std::fs::File::options().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
+        f.write_all(&doc).unwrap();
+        f.seek(std::io::SeekFrom::End(0)).unwrap();
+        let mut fd_doc = ptr::null_mut();
+        assert_eq!(unsafe { reader_open_fd(f.as_raw_fd(), ptr::null(), &mut fd_doc) }, ReaderStatus::Ok);
+        drop(f);
+        let _ = std::fs::remove_file(&path);
+        let mut size = ReaderSize::default();
+        assert_eq!(unsafe { reader_page_size(fd_doc, 0, &mut size) }, ReaderStatus::Ok);
+        assert_eq!(size.width, 612.0);
+        unsafe { reader_close(fd_doc) };
+        assert_eq!(unsafe { reader_open_fd(-1, ptr::null(), &mut ptr::null_mut()) }, ReaderStatus::InvalidArgument);
+    }
     unsafe {
         assert_eq!(reader_page_count(d), 1);
         let mut size = ReaderSize::default();
