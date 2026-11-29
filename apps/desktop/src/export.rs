@@ -30,12 +30,14 @@ pub struct State {
     pub form_feeds: bool,
     pub ocr: bool,
     pub error: Option<String>,
+    /// Export was pressed with no usable pages: the range says why until it's fixed.
+    pub pressed: bool,
     pub running: Option<(Receiver<Result<(), String>>, CancelToken)>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { open: None, pages: 0, range: TextEdit::new(""), images: true, page_marks: false, front_matter: false, layout: 0, form_feeds: false, ocr: true, error: None, running: None }
+        Self { open: None, pages: 0, range: TextEdit::new(""), images: true, page_marks: false, front_matter: false, layout: 0, form_feeds: false, ocr: true, error: None, pressed: false, running: None }
     }
 }
 
@@ -51,6 +53,7 @@ pub fn open(s: &mut App, kind: Kind) {
     let st = &mut s.export;
     st.open = Some(kind);
     st.error = None;
+    st.pressed = false;
     s.mark_dirty();
 }
 
@@ -86,7 +89,10 @@ impl<T> OkOrDefault<T> for Option<T> {
 /// Ask where, then export.
 fn choose(s: &mut App, tx: &mut Tx) {
     let Some(kind) = s.export.open else { return };
-    let Ok(_) = pages(s) else { return };
+    if !pages(s).is_ok_and(|p| !p.is_empty()) {
+        s.export.pressed = true;
+        return;
+    }
     let Some(tab) = s.tab() else { return };
     let (ext, filter) = match kind {
         Kind::Markdown => ("md", "Markdown"),
@@ -228,7 +234,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if st.pages == 2 {
         let input = TextInput::new(&st.range).label(t::export_range()).placeholder(t::export_range_example()).width(None).on_edit(|s: &mut App| &mut s.export.range).on_submit(choose).build(k).key("export-range");
         body = body.child(input);
-        if let (Err(e), false) = (pages(s), st.range.text.trim().is_empty()) {
+        if let (Err(e), true) = (pages(s), st.pressed || !st.range.text.trim().is_empty()) {
             body = body.child(text(e).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
         }
     }
@@ -258,13 +264,12 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if let Some(e) = &st.error {
         body = body.child(text(e.clone()).font(k.ty.small).color(k.c.text_muted).wrap().w_full().key("export-error"));
     }
-    let ready = !busy && pages(s).is_ok_and(|p| !p.is_empty());
     let actions = row()
         .w_full()
         .padding(16.0)
         .gap(8.0)
         .justify_end()
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("export-cancel"))
-        .child(Button::new(t::export_button()).disabled(!ready).shortcut("↩").on_press_tx(choose).build(k).key("export-ok"));
+        .child(crate::chrome::busy_button(t::export_button(), busy, k).shortcut("↩").on_press_tx(choose).build(k).key("export-ok"));
     Dialog::new("export", title).close_label(t::close()).description(name).width(440.0).fit().open(true).on_close(close).child(body).child(actions).build(k, layer);
 }

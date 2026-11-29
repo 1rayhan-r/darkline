@@ -322,9 +322,11 @@ fn compress_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
     if s.tab().is_some_and(|t| t.edit.dirty()) {
         body = body.child(text(t::reduce_unsaved_kept()).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
     }
+    // Working out the size: busy. No smaller copy to save: no button.
+    let working = st.result.is_none();
     let actions = actions(k)
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
-        .child(Button::new(t::reduce_save_copy()).disabled(!ready).on_press_tx(save_copy).build(k).key("reduce-ok"));
+        .children((working || ready).then(|| crate::chrome::busy_button(t::reduce_save_copy(), working, k).on_press_tx(save_copy).build(k).key("reduce-ok")));
     d.child(body).child(actions)
 }
 
@@ -466,10 +468,9 @@ fn properties_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
         grid = grid.child(row().w_full().gap(12.0).child(text(label).font(k.ty.small).color(k.c.text_muted).w(96.0)).child(text(value).font(k.ty.small).color(k.c.text_base).wrap().grow(1.0).min_w(0.0)));
     }
     body = body.child(grid);
-    let changed = (0..4).any(|i| st.fields[i].text.trim() != st.before[i]);
     let actions = actions(k)
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("doc-cancel"))
-        .child(Button::new(t::apply()).disabled(!changed).on_press(apply_properties).build(k).key("properties-ok"));
+        .child(Button::new(t::apply()).on_press(apply_properties).build(k).key("properties-ok"));
     d.child(body).child(actions)
 }
 

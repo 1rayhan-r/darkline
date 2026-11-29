@@ -1117,11 +1117,14 @@ pub fn toolbar(s: &App, k: &Kit) -> Vec<El> {
         (_, _, Some(i)) => t::change_n_of(i as u64 + 1, n as u64),
         (_, _, None) => t::changes_count(n as u64),
     };
-    vec![
-        tool(&UP, t::previous_change(), crate::shortcuts::label("previous-change")).disabled(n == 0).on_press(previous).build(k).key("change-prev").preserve_focus_on_press(true),
-        tool(&DOWN, t::next_change(), crate::shortcuts::label("next-change")).disabled(n == 0).on_press(next).build(k).key("change-next").preserve_focus_on_press(true),
-        text(words).font(k.ty.ui.features(crate::chrome::TNUM)).color(k.c.text_muted).ml(4.0).single_line().key("change-count"),
-    ]
+    // The steps show once there's a change to step to (DESIGN.md: no greyed-out buttons).
+    let mut out = Vec::new();
+    if n > 0 {
+        out.push(tool(&UP, t::previous_change(), crate::shortcuts::label("previous-change")).on_press(previous).build(k).key("change-prev").preserve_focus_on_press(true));
+        out.push(tool(&DOWN, t::next_change(), crate::shortcuts::label("next-change")).on_press(next).build(k).key("change-next").preserve_focus_on_press(true));
+    }
+    out.push(text(words).font(k.ty.ui.features(crate::chrome::TNUM)).color(k.c.text_muted).ml(4.0).single_line().key("change-count"));
+    out
 }
 
 /// The pill over the pages: progress on big documents, or that they have little in common.

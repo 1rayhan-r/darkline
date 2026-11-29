@@ -64,6 +64,25 @@ pub fn help_look(k: &Kit) -> rune::HelpLook {
     rune_kit::TooltipStyle::from_kit(k, rune_kit::TooltipAppearance::Compact).help_look().fade(0.0, 0.08, 0.96)
 }
 
+/// A button that can be busy with its own action (DESIGN.md: a running action keeps its button's
+/// width, with a spinner). It's as wide as its label with a spinner's room beside it, busy or not,
+/// so nothing around it moves; busy, the spinner shows and it waits, disabled, for the action.
+pub fn busy_button(label: &str, busy: bool, k: &Kit) -> Button {
+    let label = label.to_string();
+    let spin = busy.then(|| rune_kit::Spinner::new().size(12.0).color(k.c.text_muted).build(k));
+    Button::new(label.clone()).disabled(busy).label_with(move |font, ink| {
+        let room = row().gap(6.0).child(el().size(12.0, 12.0)).child(text(label.clone()).font(font).color(Color::TRANSPARENT)).a11y_hidden();
+        let shown = row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).gap(6.0).center().children(spin).child(text(label).font(font).color(ink)).a11y_hidden();
+        el().child(room).child(shown)
+    })
+}
+
+/// An icon button busy with its own action: a spinner in its icon's place, at its size.
+pub fn busy_icon(k: &Kit, size: ControlSize, help: &str) -> El {
+    let side = k.metrics.icon_button.unwrap_or_else(|| rune_kit::IconButtonMetrics::kit(k)).get(size).size;
+    el().size(side, side).center().role("button").label(help.to_string()).child(rune_kit::Spinner::new().size(14.0).color(k.c.icon_muted).build(k))
+}
+
 /// An overlay (a dialog, a popover, a menu, a backdrop) as it comes and goes: whole on the next
 /// frame, its contents with it, and leaving on its own exit (a popover shrinks toward its
 /// trigger as it fades), or gone at once when a shortcut opened it (DESIGN.md: nothing fades in;
@@ -454,7 +473,6 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
             .variant(IconButtonVariant::GhostMuted)
             .help(help.to_string())
             .shortcut(keys)
-            .disabled(!hits)
             .on_press(move |s: &mut App| s.next_hit(forward))
             .build(k)
     };
@@ -501,8 +519,9 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .child(icon(&ic::MAGNIFYING_GLASS, 14.0).color(c.icon_muted))
         .child(input)
         .child(row().key("find-count").w(80.0).justify_end().child(text(count).font(k.ty.small.features(TNUM)).color(c.text_faint).truncate()))
-        .child(step(&CHEVRON_UP, t::previous_match(), crate::shortcuts::label("find-previous"), false).key("find-prev").preserve_focus_on_press(true))
-        .child(step(&ic::CHEVRON_DOWN, t::next_match(), crate::shortcuts::label("find-next"), true).key("find-next").preserve_focus_on_press(true))
+        // Shown once there's a hit to step to (DESIGN.md: no greyed-out buttons).
+        .children(hits.then(|| step(&CHEVRON_UP, t::previous_match(), crate::shortcuts::label("find-previous"), false).key("find-prev").preserve_focus_on_press(true)))
+        .children(hits.then(|| step(&ic::CHEVRON_DOWN, t::next_match(), crate::shortcuts::label("find-next"), true).key("find-next").preserve_focus_on_press(true)))
         .child(
             IconButton::new(&ic::XMARK_SMALL)
                 .variant(IconButtonVariant::GhostMuted)
@@ -615,7 +634,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             .child(Button::new(t::outline_use()).on_press(bookmarks::accept).build(k).key("outline-use"))
             .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel"))
             .child(el().grow(1.0))
-            .child(Button::new(other).variant(ButtonVariant::Ghost).disabled(bookmarks::generating(s)).on_press(bookmarks::generate_other).build(k).key("outline-other"));
+            .child(busy_button(other, bookmarks::generating(s), k).variant(ButtonVariant::Ghost).on_press(bookmarks::generate_other).build(k).key("outline-other"));
         let made = if tab.outline.is_empty() { made } else { t::outline_made_replaces(made) };
         list = list.header(note(made).key("outline-made")).header(actions);
     } else {
@@ -626,13 +645,11 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             .on_press(bookmarks::add)
             .build(k)
             .key("outline-add");
-        let generate = IconButton::new(&ic::OUTLINE_LIST_CHANGELOG)
-            .variant(IconButtonVariant::GhostMuted)
-            .help(t::generate_outline())
-            .disabled(bookmarks::generating(s))
-            .on_press(bookmarks::generate)
-            .build(k)
-            .key("outline-generate");
+        let generate = if bookmarks::generating(s) {
+            busy_icon(k, ControlSize::Regular, t::generate_outline()).key("outline-generate")
+        } else {
+            IconButton::new(&ic::OUTLINE_LIST_CHANGELOG).variant(IconButtonVariant::GhostMuted).help(t::generate_outline()).on_press(bookmarks::generate).build(k).key("outline-generate")
+        };
         let find = IconButton::new(&ic::MAGNIFYING_GLASS)
             .variant(IconButtonVariant::GhostMuted)
             .help(t::filter())

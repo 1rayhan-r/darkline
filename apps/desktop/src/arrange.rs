@@ -247,20 +247,11 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .child(text(t::pages_per_row()).font(k.ty.small).color(k.c.text_muted))
         .child(pick.build(k))
         .child(el().h(2.0))
-        .child(option(k, Checkbox::new(cover).label(t::cover_page_alone()), toggle_cover, single.then(t::layout_cover_needs_pairs), "layout-cover"))
-        .child(option(k, Checkbox::new(r2l).label(t::right_to_left()), toggle_r2l, single.then(t::layout_r2l_needs_row), "layout-r2l"))
-        // A press no control takes (a greyed option, a heading) stays in the popover: the scrim
+        .children((!single).then(|| Checkbox::new(cover).label(t::cover_page_alone()).on_toggle(toggle_cover).build(k).key("layout-cover")))
+        .children((!single).then(|| Checkbox::new(r2l).label(t::right_to_left()).on_toggle(toggle_r2l).build(k).key("layout-r2l")))
+        // A press no control takes (a heading) stays in the popover: the scrim
         // under it would close it. Still a group, not a button.
         .on_press(|_: &mut App| {})
         .role("group");
     let _ = popover(s, k).padding(12.0).child(row().child(body)).build(k, layer);
-}
-
-/// One of the popover's options; where it has no effect, greyed (at the kit's 50%: its
-/// checkbox alone looks no different) with why in its tooltip.
-fn option(k: &Kit, checkbox: Checkbox, toggle: fn(&mut App), why: Option<&str>, key: &str) -> El {
-    match why {
-        None => checkbox.on_toggle(toggle).build(k).key(key),
-        Some(why) => row().child(checkbox.disabled(true).build(k)).layer_opacity(0.5).help(why).key(key),
-    }
 }

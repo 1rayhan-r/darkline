@@ -87,9 +87,9 @@ fn items(s: &App) -> Vec<Option<&'static Entry>> {
     out
 }
 
-fn tool_button(s: &App, k: &Kit, e: &'static Entry) -> El {
+fn tool_button(k: &Kit, e: &'static Entry) -> El {
     let Some((id, icon)) = e.tool else { return el() };
-    let mut b = IconButton::new(icon).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(e.name()).disabled(!e.is_enabled(s));
+    let mut b = IconButton::new(icon).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(e.name());
     let keys = crate::shortcuts::label(e.id());
     if !keys.is_empty() {
         b = b.shortcut(keys);
@@ -128,7 +128,18 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     if s.custom.open {
         return Some(frame_row(edit_row(s, k), s, k));
     }
-    let items = items(s);
+    // A tool whose command can't run now isn't shown (DESIGN.md: no greyed-out buttons), nor a
+    // divider it would leave at an end or beside another.
+    let mut shown: Vec<Option<&'static Entry>> = Vec::new();
+    for i in items(s).into_iter().filter(|i| i.is_none_or(|e| e.is_enabled(s))) {
+        if i.is_some() || shown.last().is_some_and(Option::is_some) {
+            shown.push(i);
+        }
+    }
+    if shown.last().is_some_and(Option::is_none) {
+        shown.pop();
+    }
+    let items = shown;
     let width = |i: &Option<&Entry>| if i.is_some() { BUTTON + GAP } else { DIVIDER + GAP };
     // Before the first layout the width isn't known: everything, until it is.
     let room = if s.canvas[0] > 0.0 { s.canvas[0] - 2.0 * PAD } else { f32::INFINITY };
@@ -148,7 +159,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let mut tools = row().key("tools-buttons").gap(GAP).center_y().min_w(0.0);
     for i in &items[..fit] {
         tools = tools.child(match i {
-            Some(e) => tool_button(s, k, e),
+            Some(e) => tool_button(k, e),
             None => divider(),
         });
     }
@@ -543,10 +554,10 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
         .gap(8.0)
         .center_y()
         .child(text(t::tools_customize_note()).font(k.ty.ui).color(c.text_muted).grow(1.0).truncate())
-        .child(Button::new(t::reset_to_default()).variant(ButtonVariant::Ghost).disabled(s.tool_ids.is_none()).on_press(|s: &mut App| {
+        .children(s.tool_ids.is_some().then(|| Button::new(t::reset_to_default()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| {
             s.tool_ids = None;
             s.mark_dirty();
-        }).build(k).key("tools-reset").preserve_focus_on_press(true))
+        }).build(k).key("tools-reset").preserve_focus_on_press(true)))
         .child(Button::new(t::done()).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
     let panel = col()
         .key("tools-grid")

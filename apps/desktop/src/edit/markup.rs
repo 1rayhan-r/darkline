@@ -184,8 +184,9 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     let history = row()
         .gap(2.0)
         .center_y()
-        .child(IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::undo()).shortcut(crate::shortcuts::label("undo")).disabled(!can_undo).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true))
-        .child(IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::redo()).shortcut(crate::shortcuts::label("redo")).disabled(!can_redo).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true));
+        // Shown when there's something to undo or redo (DESIGN.md: no greyed-out buttons).
+        .children(can_undo.then(|| IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::undo()).shortcut(crate::shortcuts::label("undo")).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true)))
+        .children(can_redo.then(|| IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::redo()).shortcut(crate::shortcuts::label("redo")).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true)));
     Some(
         col()
             .key("markup-row")

@@ -215,6 +215,8 @@ pub struct Scan {
     pub address: TextEdit,
     address_failed: bool,
     adding: Option<DeviceId>,
+    /// Scan was pressed while the scanner connected: the run starts once it has.
+    start_when_ready: bool,
 }
 
 // ---- Opening and closing ----
@@ -288,6 +290,7 @@ pub fn close(s: &mut App) {
     }
     let sc = &mut s.scan;
     sc.open = false;
+    sc.start_when_ready = false;
     (sc.options_open, sc.help_open, sc.address_open, sc.menu_open) = (false, false, false, false);
     (sc.problem, sc.next_page, sc.offer_backs, sc.backs, sc.rescan) = (None, false, None, None, None);
 }
@@ -395,6 +398,10 @@ fn press(s: &mut App) {
         if let Some(d) = s.scan.device.clone() {
             pick(s, d);
         }
+        return;
+    }
+    if !can_scan(s) {
+        s.scan.start_when_ready = s.scan.device.is_some();
         return;
     }
     start(s, None);
@@ -975,6 +982,15 @@ pub fn poll(s: &mut App, _tx: &mut Tx) -> bool {
         changed = true;
         message(s, m);
     }
+    // Scan pressed while connecting: now it can.
+    if s.scan.start_when_ready && can_scan(s) {
+        s.scan.start_when_ready = false;
+        start(s, None);
+        changed = true;
+    } else if s.scan.start_when_ready && s.scan.problem.is_some() {
+        s.scan.start_when_ready = false;
+        changed = true;
+    }
     // A new scan's first pages wait for its document to open.
     if !s.scan.waiting.is_empty() && s.scan.tab.is_some() {
         flush(s);
@@ -1204,13 +1220,12 @@ fn help_popover(s: &App, k: &Kit) -> Popover {
 
 fn address_popover(s: &App, k: &Kit) -> Popover {
     let trigger = Button::new(t::scan_add_address())
-        .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Large)
         .on_press(|s: &mut App| s.scan.address_open = !s.scan.address_open)
         .build(k)
         .key("scan-address")
         .preserve_focus_on_press(true);
-    Popover::new("scan-address-pop").label(t::scan_address_title()).trigger(trigger).open(s.scan.address_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.scan.address_open = false)
+    Popover::new("scan-address-pop").label(t::scan_address_title()).trigger(trigger).open(s.scan.address_open).placement(Placement::BottomEnd).on_close(|s: &mut App| s.scan.address_open = false)
 }
 
 /// The address typed: a URL as given, else an eSCL scanner at that host.
@@ -1301,10 +1316,9 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         lead = lead
             .child(icon(&SCANNER, 16.0).color(c.icon_muted).ml(6.0).mr(4.0))
             .child(text(if looking { t::scan_looking() } else { t::scan_none_found() }).font(k.ty.ui).color(c.text_muted).px(2.0).key("scan-none"))
-            .child(divider(k))
-            .child(address_popover(s, k).build(k, &mut Vec::new()))
             .child(help_popover(s, k).build(k, &mut Vec::new()));
-        trail = trail.child(Button::new(t::scan_button()).control_size(ControlSize::Large).disabled(true).build(k).key("scan-go")).child(ghost(t::scan_done(), "scan-done", close));
+        // No scanner to scan with: the step that finds one stands in Scan's place.
+        trail = trail.child(address_popover(s, k).build(k, &mut Vec::new())).child(ghost(t::scan_done(), "scan-done", close));
     } else if let Some(p) = &problem {
         lead = lead.child(
             row()
@@ -1374,7 +1388,8 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
                 trail = trail.child(muted(t::scan_button(), "scan-go", press));
             } else {
                 let label = if sc.next_page { t::scan_next_page() } else { t::scan_button() };
-                let go = Button::new(label).control_size(ControlSize::Large).disabled(!can_scan(s)).on_press(press).build(k).key("scan-go").preserve_focus_on_press(true);
+                // Still connecting: busy, and a press scans once it's connected.
+                let go = crate::chrome::busy_button(label, !can_scan(s) && s.scan.start_when_ready, k).control_size(ControlSize::Large).on_press(press).build(k).key("scan-go").preserve_focus_on_press(true);
                 trail = trail.child(go);
             }
             trail = trail.child(ghost(t::scan_done(), "scan-done", close));
@@ -1514,7 +1529,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .child(text(t::scan_address_title()).font(k.ty.ui_medium).color(c.text_base))
             .child(field)
             .child(small(if s.scan.address_failed { t::scan_address_failed() } else { t::scan_address_hint() }.into()))
-            .child(row().w_full().gap(8.0).justify_end().child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.scan.address_open = false).build(k)).child(Button::new(t::scan_address_add()).disabled(s.scan.adding.is_some()).on_press(add_address).build(k).key("scan-address-add")))
+            .child(row().w_full().gap(8.0).justify_end().child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.scan.address_open = false).build(k)).child(crate::chrome::busy_button(t::scan_address_add(), s.scan.adding.is_some(), k).on_press(add_address).build(k).key("scan-address-add")))
             .on_press(|_: &mut App| {})
             .role("group");
         let target = if s.scan.device.is_none() { address_popover(s, k) } else { Popover::new("scan-address-pop").label(t::scan_address_title()).trigger(el().key("scan-scanner")).open(true).placement(Placement::BottomStart).on_close(|s: &mut App| s.scan.address_open = false) };

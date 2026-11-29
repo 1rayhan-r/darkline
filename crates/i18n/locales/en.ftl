@@ -476,10 +476,6 @@ reset-to-default = Reset to default
 page-layout = Page layout
 # Over the 1 · 2 · 4 · 8 · 16 choice in the page layout popover.
 pages-per-row = Pages per row
-# Tooltip of the greyed Cover Page Alone option at one page per row.
-layout-cover-needs-pairs = Choose 2 or more pages per row: one per row has no pairs to set the cover apart from
-# Tooltip of the greyed Right to Left option at one page per row.
-layout-r2l-needs-row = Choose 2 or more pages per row: one per row has no row to read across
 ## Markup mode: its row of annotation tools (each a tooltip; short), colours and notes.
 
 # Tooltip of the colour swatch, and its popover's name.
@@ -539,6 +535,8 @@ scope-range = Range
 crop-apply-to = Apply to
 # Crop mode's note when the box lies outside the chosen pages.
 crop-misses-pages = The box misses those pages
+# What Crop says, in the row, when no box has been dragged yet.
+crop-needs-box = Drag a box on the page first
 # Crop mode's one-line note (short).
 crop-note = Hides what's outside the box. Redact removes content.
 # Crop mode button: fits the box to what the page draws.
@@ -833,6 +831,10 @@ sign-choose-image = Choose image…
 sign-choose-image-title = Choose a signature image
 sign-kept-here = Kept on this computer only.
 sign-save = Save signature
+# What Save signature says, under the pad, when there's nothing to save yet.
+sign-need-drawing = Draw your signature in the box first.
+sign-need-name = Type your name first.
+sign-need-image = Choose a picture of your signature first.
 sign-no-folder = There's no folder to keep signatures in on this computer.
 sign-cant-keep = Can't keep the signature: { $error }
 sign-cant-use = Can't use { $name }: { $error }

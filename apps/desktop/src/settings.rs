@@ -69,7 +69,6 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let show = Button::new(reveal_words())
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Regular)
-        .disabled(file.is_none())
         .on_press_tx(|_: &mut App, tx: &mut Tx| {
             if let Some(f) = reader_log::file() {
                 tracing::debug!("showing {} in the file manager", f.display());
@@ -87,11 +86,12 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .px(16.0)
         .pb(16.0)
         .child(text(t::general()).font(k.ty.small_medium).color(k.c.text_faint).pb(4.0))
-        .child(setting(k, "language", t::language(), text(t::language_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), language))
+        .child(setting(k, "language", t::language(), text(t::language_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), Some(language)))
         .child(shortcuts_section(s, k))
         .child(text(t::troubleshooting()).font(k.ty.small_medium).color(k.c.text_faint).pb(4.0))
-        .child(setting(k, "debug-logs", t::debug_logs(), text(t::debug_logs_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), switch))
-        .child(setting(k, "logs", t::log_file(), text(where_).font(k.ty.small).color(k.c.text_faint).wrap_anywhere().selectable(true).w_full(), show));
+        .child(setting(k, "debug-logs", t::debug_logs(), text(t::debug_logs_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), Some(switch)))
+        // Show in folder once there's a file to show (DESIGN.md: no greyed-out buttons).
+        .child(setting(k, "logs", t::log_file(), text(where_).font(k.ty.small).color(k.c.text_faint).wrap_anywhere().selectable(true).w_full(), file.is_some().then_some(show)));
     Dialog::new("settings", t::settings()).close_label(t::close()).width(520.0).fit().open(true).on_close(|s: &mut App| {
         // Esc while a chord is being typed cancels it; the next one closes Settings.
         if s.settings.recording.take().is_none() {
@@ -142,7 +142,6 @@ fn shortcuts_section(s: &App, k: &Kit) -> El {
     let reset_all = Button::new(t::shortcuts_reset_all())
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Regular)
-        .disabled(!shortcuts::any_changed())
         .on_press(|s: &mut App| {
             shortcuts::reset_all();
             s.settings.notice = None;
@@ -157,7 +156,7 @@ fn shortcuts_section(s: &App, k: &Kit) -> El {
         .pb(12.0)
         .gap(8.0)
         .on_key_preview(capture)
-        .child(row().w_full().gap(8.0).center_y().child(text(t::shortcuts_title()).font(k.ty.small_medium).color(c.text_faint).grow(1.0)).child(reset_all))
+        .child(row().w_full().gap(8.0).center_y().child(text(t::shortcuts_title()).font(k.ty.small_medium).color(c.text_faint).grow(1.0)).children(shortcuts::any_changed().then_some(reset_all)))
         .child(search)
         .child(col().key("shortcuts-scroll").w_full().h(300.0).radius(8.0).border(1.0, c.border_muted).px(10.0).pb(8.0).scroll(ScrollSpec::default()).child(list))
 }
@@ -369,7 +368,7 @@ fn capture(s: &mut App, ev: &KeyEvent, _tx: &mut Tx) -> bool {
 }
 
 /// A row: its label over what it does, the control at its end.
-fn setting(k: &Kit, key: &str, label: &str, about: El, control: El) -> El {
+fn setting(k: &Kit, key: &str, label: &str, about: El, control: Option<El>) -> El {
     row()
         .key(format!("set-{key}"))
         .w_full()
@@ -378,5 +377,5 @@ fn setting(k: &Kit, key: &str, label: &str, about: El, control: El) -> El {
         .gap(16.0)
         .center_y()
         .child(col().key("words").gap(2.0).grow(1.0).shrink().min_w(0.0).child(text(label.to_owned()).font(k.ty.ui_medium).color(k.c.text_strong)).child(about))
-        .child(control)
+        .children(control)
 }

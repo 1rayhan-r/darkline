@@ -40,6 +40,8 @@ pub struct State {
     rx: Option<Receiver<(u64, Rendered)>>,
     pub preview: Option<(Pixels, f32, f32)>,
     pub error: Option<String>,
+    /// OK was pressed with something missing: the note says what, in full ink.
+    pub pressed: bool,
 }
 
 impl Default for State {
@@ -64,6 +66,7 @@ impl Default for State {
             rx: None,
             preview: None,
             error: None,
+            pressed: false,
         }
     }
 }
@@ -130,6 +133,7 @@ pub fn open(s: &mut App, kind: Kind) {
     s.popup = None;
     let st = &mut s.edit.st;
     st.error = None;
+    st.pressed = false;
     st.preview = None;
     let (jobs, rx) = worker();
     st.jobs = Some(jobs);
@@ -284,7 +288,10 @@ pub fn poll(s: &mut App) -> bool {
 }
 
 fn apply(s: &mut App) {
-    let Ok(items) = items(s) else { return };
+    let Ok(items) = items(s) else {
+        s.edit.st.pressed = true;
+        return;
+    };
     let spec = spec(s);
     close(s);
     super::apply(s, Op::Stamp { items, spec });
@@ -479,15 +486,17 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let n = targets(s).len();
     let why = items(s).err();
     let mut foot = row().w_full().padding(16.0).gap(8.0).center_y();
+    // What's missing reads in full ink once OK was pressed without it.
+    let pressed = why.is_some() && s.edit.st.pressed;
     let note = match (&s.edit.st.error, why) {
         (Some(e), _) => e.clone(),
         (None, Some(w)) => w.to_string(),
         (None, None) => t::stamp_on_pages(n as u64),
     };
     foot = foot
-        .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap().grow(1.0).min_w(0.0).key("stamp-note"))
+        .child(text(note).font(k.ty.small).color(if pressed { k.c.text_base } else { k.c.text_muted }).wrap().grow(1.0).min_w(0.0).key("stamp-note"))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("stamp-cancel"))
-        .child(Button::new(ok).disabled(why.is_some()).on_press(apply).build(k).key("stamp-ok"));
+        .child(Button::new(ok).on_press(apply).build(k).key("stamp-ok"));
     let body = row().w_full().px(16.0).gap(20.0).items_start().child(controls(s, k, layer)).child(preview(s, k));
     Dialog::new("stamps", title).close_label(t::close()).description(desc).width(600.0).fit().open(true).on_close(close).child(body).child(foot).build(k, layer);
 }
