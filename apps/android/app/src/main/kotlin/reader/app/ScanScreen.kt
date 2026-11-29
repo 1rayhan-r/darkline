@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -214,10 +215,10 @@ internal fun GlassIcon(icon: Int, label: String, on: Boolean = false, onClick: (
     }
 }
 
-/** The preview, 3:4, the page's outline over it, and the pill 18 above its bottom. */
+/** The preview, 3:4 (4:3 on its side), the page's outline over it, and the pill 18 above its bottom; nothing drawn past it. */
 @Composable
 private fun Preview(ui: CameraUi, seen: Seen, guide: Notice?, aspect: Float, modifier: Modifier) {
-    BoxWithConstraints(modifier.aspectRatio(aspect)) {
+    BoxWithConstraints(modifier.aspectRatio(aspect).clipToBounds()) {
         val room = maxWidth - 32.dp
         val cam = ui.camera
         when {

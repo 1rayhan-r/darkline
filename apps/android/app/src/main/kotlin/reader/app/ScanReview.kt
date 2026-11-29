@@ -321,11 +321,10 @@ private class Review(
             ActionButton(R.drawable.ic_r_crop, stringResource(R.string.crop), rows, m) { onCrop(selected) }
             ActionButton(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate), rows, m) { model.change(selected, page.with(turn = (page.turn + 1) % 4)) }
             ActionButton(R.drawable.ic_r_photo_camera, stringResource(R.string.retake), rows, m) { onRetake(selected) }
+            // The menu under More, from its start (its end, where there isn't room).
             Box(m) {
                 ActionButton(R.drawable.ic_r_more_horiz, stringResource(R.string.more), rows, if (rows) Modifier.fillMaxWidth() else Modifier) { more = true }
-                Box(Modifier.align(if (rows) Alignment.BottomStart else Alignment.BottomCenter)) {
-                    Menu(more, onDismissRequest = { more = false }) { PageMenu { more = false } }
-                }
+                Menu(more, onDismissRequest = { more = false }) { PageMenu { more = false } }
             }
         }
         if (rows) Column(Modifier.fillMaxWidth()) { items(Modifier.fillMaxWidth()) }
@@ -623,7 +622,8 @@ internal fun CornerEditor(model: ScanModel, index: Int, onDone: () -> Unit) {
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 40.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // A phone's width at most: on a tablet, under the photo rather than across the screen.
+        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(start = 20.dp, end = 20.dp, bottom = 40.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Modes(mode, null, withSizes = false) { mode = it }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NeutralButton(stringResource(R.string.reset), null, Modifier.weight(1f).height(50.dp)) { quad = turned(page.found ?: WHOLE, turn) }
