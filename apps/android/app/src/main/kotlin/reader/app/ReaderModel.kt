@@ -154,7 +154,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         lateinit var l: () -> Unit
         l = {
             p.preview(0)?.let { bmp ->
-                p.removeListener(l)
+                p.removePreviewListener(l)
                 viewModelScope.launch(Dispatchers.IO) {
                     val f = recents.thumbnail(u)
                     f.parentFile?.mkdirs()
@@ -162,7 +162,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        withMain { p.addListener(l) }
+        withMain { p.addPreviewListener(l) }
     }
 
     private fun withMain(f: () -> Unit) = viewModelScope.launch(Dispatchers.Main) { f() }

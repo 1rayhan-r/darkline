@@ -2,6 +2,7 @@ package reader.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -75,6 +76,8 @@ private fun inter(weight: Int) = Font(R.font.inter, FontWeight(weight), variatio
 val Inter = FontFamily(inter(400), inter(500), inter(670))
 
 /** The theme's sizes on a phone: meaning-carrying text is 14 sp or more; lines 20 sp as on the desktop. */
+private val typography = typography()
+
 private fun typography(): Typography {
     fun s(size: Int, line: Int, weight: Int, tracking: Double = 0.0) =
         TextStyle(fontFamily = Inter, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight(weight), letterSpacing = tracking.sp)
@@ -103,16 +106,21 @@ private val shapes = Shapes(
 @Composable
 fun ReaderTheme(content: @Composable () -> Unit) {
     val t = if (isSystemInDarkTheme()) DarkTokens else LightTokens
-    val base = if (t === DarkTokens) darkColorScheme() else lightColorScheme()
-    // Every tonal surface is the same flat layer: elevation shows as a border, never a tint.
-    val scheme = base.copy(
+    MaterialTheme(colorScheme = if (t === DarkTokens) darkScheme else lightScheme, typography = typography, shapes = shapes) {
+        CompositionLocalProvider(LocalTokens provides t, content = content)
+    }
+}
+
+// Made once, not on each recomposition of the theme.
+private val lightScheme = scheme(LightTokens, lightColorScheme())
+private val darkScheme = scheme(DarkTokens, darkColorScheme())
+
+/** Every tonal surface is the same flat layer: elevation shows as a border, never a tint. */
+private fun scheme(t: Tokens, base: ColorScheme) =
+    base.copy(
         primary = t.accent, onPrimary = Color.White, primaryContainer = t.layer02, onPrimaryContainer = t.text,
         secondary = t.textMuted, onSecondary = t.bgBase, secondaryContainer = t.layer03, onSecondaryContainer = t.text,
         background = t.bgBase, onBackground = t.text, surface = t.bgBase, onSurface = t.text, surfaceVariant = t.layer02, onSurfaceVariant = t.textMuted,
         surfaceContainerLowest = t.bgBase, surfaceContainerLow = t.bgBase, surfaceContainer = t.bgBase, surfaceContainerHigh = t.bgBase, surfaceContainerHighest = t.layer02,
         surfaceTint = Color.Transparent, outline = t.borderStrong, outlineVariant = t.border, error = t.danger, onError = Color.White, errorContainer = t.dangerBg,
     )
-    MaterialTheme(colorScheme = scheme, typography = typography(), shapes = shapes) {
-        CompositionLocalProvider(LocalTokens provides t, content = content)
-    }
-}

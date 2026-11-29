@@ -8,6 +8,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
@@ -195,7 +197,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var pane by rememberSaveable { mutableStateOf(true) }
     // A new search from a selection starts the bar again with its text.
     var searchKey by remember { mutableIntStateOf(0) }
-    var page by remember { mutableIntStateOf(model.page) }
+    // Read only by what shows it (the pill, the contents' cells): a page change during a fling
+    // recomposes them, not the reader or its page view.
+    val pageState = remember { mutableIntStateOf(model.page) }
     var view by remember { mutableStateOf<PageView?>(null) }
     val count = pages.doc.pageCount
 
@@ -257,7 +261,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (showPane) {
             Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(t.bgBase)) {
                 Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
-                Contents(model, pages, page, Modifier.weight(1f), onGo)
+                Contents(model, pages, pageState, Modifier.weight(1f), onGo)
             }
             VerticalDivider(color = t.border, thickness = 1.dp)
             if (book) Spacer(Modifier.width(with(density) { hinge!!.bounds.width.toDp() }))
@@ -275,7 +279,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 }
 
                                 private fun setPage(p: Int) {
-                                    page = p
+                                    pageState.intValue = p
                                 }
 
                                 override fun onTap() {
@@ -293,7 +297,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
                                 override fun onSearchText(text: String) {
                                     if (text.isEmpty()) return
-                                    model.search(text, page)
+                                    model.search(text, pageState.intValue)
                                     searchKey++
                                     searching = true
                                 }
@@ -322,7 +326,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 SearchBar(search, onClose = {
                                     searching = false
                                     model.closeSearch()
-                                }, onQuery = { model.search(it, page) }, onStep = model::step)
+                                }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step)
                             }
                         } else {
                             TopBar(name, onBack, onSearch = { searching = true }, onContents = {
@@ -333,12 +337,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         HorizontalDivider(color = t.border, thickness = 1.dp)
                     }
                 }
-                if (chrome) PagePill(page, count, if (tabletop) Modifier.padding(bottom = 16.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)) { goTo = true }
+                if (chrome) PagePill(pageState, count, if (tabletop) Modifier.padding(bottom = 16.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)) { goTo = true }
             }
             if (tabletop) {
                 Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))
                 Box(Modifier.fillMaxWidth().weight(1f).background(t.bgBase)) {
-                    Contents(model, pages, page, Modifier.fillMaxSize(), onGo)
+                    Contents(model, pages, pageState, Modifier.fillMaxSize(), onGo)
                 }
             }
         }
@@ -353,7 +357,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
     if (contents && !showPane) {
         ModalBottomSheet(onDismissRequest = { contents = false }, containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
-            Contents(model, pages, page, Modifier.height(520.dp)) { p, y ->
+            Contents(model, pages, pageState, Modifier.height(520.dp)) { p, y ->
                 contents = false
                 view?.goTo(p, y)
             }
@@ -370,8 +374,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
 /** The page being read, over the pages; a tap opens Go to page. TalkBack hears "Page 3 of 15". */
 @Composable
-private fun PagePill(page: Int, count: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun PagePill(pageState: IntState, count: Int, modifier: Modifier, onClick: () -> Unit) {
     val t = LocalTokens.current
+    val page = pageState.intValue
     val spoken = stringResource(R.string.page_of_count, page + 1, count)
     val action = stringResource(R.string.go_to_page)
     Box(Modifier.fillMaxSize().then(modifier), contentAlignment = Alignment.BottomCenter) {
@@ -477,7 +482,7 @@ private fun SearchBar(search: ReaderModel.Search, onClose: () -> Unit, onQuery: 
 }
 
 @Composable
-private fun Contents(model: ReaderModel, pages: Pages, current: Int, list: Modifier, onGo: (Int, Float) -> Unit) {
+private fun Contents(model: ReaderModel, pages: Pages, current: IntState, list: Modifier, onGo: (Int, Float) -> Unit) {
     val t = LocalTokens.current
     val outline by model.outline.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -501,16 +506,16 @@ private fun Contents(model: ReaderModel, pages: Pages, current: Int, list: Modif
 }
 
 @Composable
-private fun Thumbnails(pages: Pages, current: Int, onGo: (Int) -> Unit) {
+private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
     val t = LocalTokens.current
-    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current - 3))
-    // Redraws when a preview lands.
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current.intValue - 3))
+    // Bumped when a preview lands (not a tile): read only by cells still waiting for theirs.
     var landed by remember { mutableIntStateOf(0) }
     DisposableEffect(pages) {
         val l: () -> Unit = { landed++ }
-        pages.addListener(l)
+        pages.addPreviewListener(l)
         onDispose {
-            pages.removeListener(l)
+            pages.removePreviewListener(l)
             pages.wantExtra(emptyList())
         }
     }
@@ -531,16 +536,18 @@ private fun Thumbnails(pages: Pages, current: Int, onGo: (Int) -> Unit) {
     ) {
         items(pages.doc.pageCount) { i ->
             val size = pages.doc.pageSizes[i]
+            // Only the cells whose highlight changes recompose when the page does.
+            val here by remember(i) { derivedStateOf { current.intValue == i } }
             Column(Modifier.clickable { onGo(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
-                        .border(if (i == current) 2.dp else 1.dp, if (i == current) t.accent else t.border),
+                        .border(if (here) 2.dp else 1.dp, if (here) t.accent else t.border),
                 ) {
-                    val bmp = landed.let { pages.preview(i) }
-                    bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                    val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
+                    bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (i == current) t.textAccent else t.textMuted)
+                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.textAccent else t.textMuted)
             }
         }
     }

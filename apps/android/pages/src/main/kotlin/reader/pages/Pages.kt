@@ -98,6 +98,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     // Copy-on-write: a listener may remove itself while they're being called (the recent list's
     // thumbnail does, once page 1's preview lands).
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private val previewListeners = CopyOnWriteArrayList<() -> Unit>()
     private val workers = List(WORKERS) { n -> Thread({ work(n) }, "pages-render-$n").apply { start() } }
 
     fun tile(key: TileKey): Bitmap? = tiles.get(key)
@@ -112,6 +113,11 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     fun addListener(l: () -> Unit) = listeners.add(l)
 
     fun removeListener(l: () -> Unit) = listeners.remove(l)
+
+    /** Called on the main thread when a preview lands (the thumbnails' redraw; tiles don't call it). */
+    fun addPreviewListener(l: () -> Unit) = previewListeners.add(l)
+
+    fun removePreviewListener(l: () -> Unit) = previewListeners.remove(l)
 
     /** What to draw, most wanted first; replaces the last list. Cancels renders no longer in it. */
     fun want(keys: List<TileKey>) = lock.withLock {
@@ -251,6 +257,16 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
         listeners.forEach { it() }
     }
 
+    private val previewPosted = AtomicBoolean()
+    private val notifyPreviews = Runnable {
+        previewPosted.set(false)
+        previewListeners.forEach { it() }
+    }
+
+    private fun previewLanded() {
+        if (previewPosted.compareAndSet(false, true)) main.post(notifyPreviews)
+    }
+
     /** Tiles landing within a frame tell the main thread once. */
     private fun landed() {
         if (landedPosted.compareAndSet(false, true)) main.post(notifyLanded)
@@ -295,6 +311,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 bmp.prepareToDraw()
                 if (key.preview) previews.put(key, bmp) else tiles.put(key, bmp)
                 landed()
+                if (key.preview) previewLanded()
             } finally {
                 lock.withLock {
                     inFlight[n] = null

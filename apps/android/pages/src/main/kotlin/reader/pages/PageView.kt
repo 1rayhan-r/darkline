@@ -94,9 +94,19 @@ class PageView(context: Context) : View(context) {
 
     /** Space the chrome covers (status bar and toolbar above, navigation bar below), in pixels. */
     var padTop = 0
-        set(v) { field = v; clamp(); invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            clamp()
+            invalidate()
+        }
     var padBottom = 0
-        set(v) { field = v; clamp(); invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            clamp()
+            invalidate()
+        }
 
     /** The tile level shown when complete, and the one being completed. */
     private var targetQ = 0
@@ -121,6 +131,8 @@ class PageView(context: Context) : View(context) {
     private val onLanded: () -> Unit = { invalidate() }
 
     fun setColors(surround: Int, border: Int, hit: Int, currentHit: Int, selection: Int) {
+        // Set from Compose's update on every recomposition: only a change redraws.
+        if (surround == this.surround && border == edge.color && hit == hitPaint.color && currentHit == currentHitPaint.color && selection == selectionPaint.color) return
         this.surround = surround
         edge.color = border
         hitPaint.color = hit
