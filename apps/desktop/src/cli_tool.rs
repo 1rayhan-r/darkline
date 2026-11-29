@@ -118,10 +118,18 @@ pub(crate) fn check(target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the link in `dir` may point at `target` (what `helper` checked when the menu item opened).
-#[cfg(test)]
-pub(crate) fn may_link(target: &Path, _dir: &Path) -> Result<(), String> {
-    check(target)
+/// Whether the link in `dir` may point at `target`: `check`, and for every user's folder
+/// (/usr/local/bin) a helper root owns, it and every folder above it: in a bundle a user owns
+/// (one dragged into /Applications, or in ~/Applications), that user could swap the command every
+/// other account runs. The user's own ~/.local/bin takes their own bundle.
+pub(crate) fn may_link(target: &Path, dir: &Path) -> Result<(), String> {
+    check(target)?;
+    if dir == Path::new(SYSTEM) && target.ancestors().any(|p| std::fs::symlink_metadata(p).map_or(true, |m| m.uid() != 0)) {
+        // <bundle>/Contents/Helpers/<cli>
+        let bundle = target.ancestors().nth(3).unwrap_or(target);
+        return Err(t::cli_install_not_root(CLI, bundle.display(), "~/.local/bin"));
+    }
+    Ok(())
 }
 
 /// On a read-only volume: the disk image the app came on.
@@ -167,6 +175,10 @@ fn local_bin_on_path() -> Option<PathBuf> {
 /// (a new link renamed over the old, so the command is never missing), else for /usr/local/bin
 /// through the administrator prompt.
 fn link(target: &Path, dir: &Path) -> Step {
+    // Again now, not only when the menu item opened: the question can wait while the bundle changes.
+    if let Err(e) = may_link(target, dir) {
+        return Step::Done(Err(e));
+    }
     let at = dir.join(CLI);
     let direct = (|| {
         std::fs::create_dir_all(dir)?;

@@ -345,6 +345,8 @@ cli-install-failed = The { $command } command wasn’t installed: { $error }
 cli-install-move = Move { $app } to the Applications folder and open it from there first.
 # Refused: other users could change the file the command would run.
 cli-install-writable = Other users can change { $path }, so { $command } won’t be installed from there.
+# Refused: a command in the folder every account uses, from a copy of the app the user's account owns and could change; $app is that copy's path, $local the user's own folder.
+cli-install-not-root = Every account on this Mac would run { $command } from { $app }, which your account can change. Install it in { $local } instead, or have an administrator give the app to root first: sudo chown -R root:wheel "{ $app }"
 # Refused: this copy of the app has no command-line tool inside it.
 cli-install-missing = This copy of { $app } doesn’t carry the { $command } tool.
 # Edit menu item: undoes the last edit.
