@@ -70,7 +70,8 @@ hayro-cmap = { path = "vendor/hayro-cmap" }
 # tiles asked for 400 MB and minutes).
 hayro-jpeg2000 = { path = "vendor/hayro-jpeg2000" }
 # hayro-jbig2: a symbol dictionary with more empty height classes than symbols refused (past its
-# data's end they repeated for 38 s).
+# data's end they repeated for 38 s); a refinement region refining the page on it; a pattern's
+# adaptive pixel one pattern width to the left past 127 (an i8 wrapped: the patterns wrong).
 hayro-jbig2 = { path = "vendor/hayro-jbig2" }
 # zune-jpeg (hayro-syntax's JPEG decoder): decoding at 1/2, 1/4 or 1/8 (libjpeg's scaled IDCT, a
 # progressive image keeping only the coefficients drawn), so a JPEG past the decode limit is drawn

@@ -117,11 +117,11 @@ pub(crate) fn parse<'a>(
         let nominal = pixels
             .iter()
             .zip(EXTENDED_TEMPLATE_NOMINAL)
-            .all(|(pixel, (x, y))| pixel.x == x && pixel.y == y);
+            .all(|(pixel, (x, y))| pixel.x == i16::from(x) && pixel.y == y);
 
         if nominal {
             GenericTemplatePixels::Regular(
-                TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x, y }),
+                TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x: x.into(), y }),
             )
         } else {
             GenericTemplatePixels::Extended(pixels)
@@ -191,7 +191,7 @@ fn parse_adaptive_template_pixel(reader: &mut Reader<'_>) -> Result<AdaptiveTemp
         bail!(TemplateError::InvalidAtPixel);
     }
 
-    Ok(AdaptiveTemplatePixel { x, y })
+    Ok(AdaptiveTemplatePixel { x: x.into(), y })
 }
 
 /// The default AT pixels of template 0 (Figure 3(a)).
@@ -659,7 +659,7 @@ fn decode_bitmap_extended_template(
     tpgdon: bool,
     at_pixels: &[AdaptiveTemplatePixel; 12],
 ) {
-    let default_at_pixels = TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x, y });
+    let default_at_pixels = TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x: x.into(), y });
     let mut ctx_gatherer = ContextGatherer::new(Template::Template0, &default_at_pixels);
 
     let gather = |gatherer: &mut ContextGatherer<'_>, bitmap: &Bitmap, x: u32| {

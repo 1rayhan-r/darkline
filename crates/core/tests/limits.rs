@@ -192,8 +192,6 @@ fn fuzz_13_cid_widths_over_45_million_cids() {
 // and past 128 it was a pixel to the right, so the patterns decoded wrong. The find's dictionary
 // (its template, height and data) drawn by a halftone region at 128 and 200 wide; the page's
 // black pixels and their hash are jbig2enc-rust's decoder's, whose offset is `-(width as i16)`.
-#[test]
-#[ignore = "fails on main: release, 200 wide: (48495, 0x587cb7d4f2ed459e), not (49989, 0xcfc54a6f383cddba); debug, 128 wide: attempt to negate with overflow"]
 fn fuzz_14_jbig2_patterns_wider_than_128() {
     let find = regression("fuzz-14-jbig2-pattern-128-wide.bin");
     // After its fuzz header (8), its page information segment (30) and its dictionary's header (11).
@@ -443,6 +441,7 @@ fn hostile_files_fail_cleanly() {
         ("fuzz_07_differences_past_i64", fuzz_07_differences_past_i64),
         ("fuzz_11_jbig2_height_classes_without_symbols", fuzz_11_jbig2_height_classes_without_symbols),
         ("fuzz_13_cid_widths_over_45_million_cids", fuzz_13_cid_widths_over_45_million_cids),
+        ("fuzz_14_jbig2_patterns_wider_than_128", fuzz_14_jbig2_patterns_wider_than_128),
         ("opening_a_file_with_a_broken_xref_stream", opening_a_file_with_a_broken_xref_stream),
         ("text_of_a_page_with_a_broken_content_stream", text_of_a_page_with_a_broken_content_stream),
         ("cyclic_page_tree", cyclic_page_tree),
