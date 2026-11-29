@@ -1220,6 +1220,7 @@ setup-remove-failed = Не удалось удалить: { $reason }
 default-app = Программа для PDF по умолчанию
 default-app-is = PDF-файлы открываются в { $name }.
 default-app-other = PDF-файлы открываются в другом приложении.
+default-app-other-windows = PDF-файлы открываются в другом приложении. Изменить это можете только вы — в параметрах Windows.
 default-app-set = Использовать по умолчанию
 default-app-choose = В разделе «Приложения по умолчанию» выберите { $name } для файлов .pdf.
 default-app-failed = Не удалось сделать { $name } программой для PDF по умолчанию: { $reason }

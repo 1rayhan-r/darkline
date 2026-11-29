@@ -52,7 +52,8 @@ strip = true
 # read lazily (10k pages: open 8.2 -> 0.8 ms); a broken xref rebuilt by a parallel scan; pages
 # detached from their decoded content (one search kept ~700 MB of the Arm manual's); overlays (an
 # edit shown without writing the file); repairs noted; Letter for a missing media box;
-# attachment-only encryption.
+# attachment-only encryption; an object read at an offset that points at white space before it
+# (Microsoft Print to PDF's all do), not taken for a broken xref.
 hayro-syntax = { path = "vendor/hayro-syntax" }
 # hayro-interpret: 1-bit masks box-filtered to the size they're drawn at (the USGS map's stencil
 # took 720 MB for a 650-pixel preview); a glyph run's font dictionary, for text extraction;

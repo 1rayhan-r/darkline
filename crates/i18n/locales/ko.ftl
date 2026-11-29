@@ -1071,6 +1071,7 @@ setup-remove-failed = 제거할 수 없습니다: { $reason }
 default-app = 기본 PDF 리더
 default-app-is = { $name }에서 PDF 파일을 엽니다.
 default-app-other = 다른 앱에서 PDF 파일을 엽니다.
+default-app-other-windows = 다른 앱에서 PDF 파일을 엽니다. Windows에서는 사용자만 Windows 설정에서 이를 변경할 수 있습니다.
 default-app-set = 기본값으로 설정
 default-app-choose = 기본 앱에서 .pdf 파일에 { $name }을(를) 선택하십시오.
 default-app-failed = { $name }을(를) 기본 PDF 리더로 설정할 수 없습니다: { $reason }

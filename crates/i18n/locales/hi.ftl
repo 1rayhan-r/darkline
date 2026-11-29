@@ -1138,6 +1138,7 @@ setup-remove-failed = इसे हटाया नहीं जा सका: {
 default-app = डिफ़ॉल्ट PDF रीडर
 default-app-is = { $name } PDF फ़ाइलें खोलता है।
 default-app-other = कोई अन्य ऐप PDF फ़ाइलें खोलता है।
+default-app-other-windows = कोई अन्य ऐप PDF फ़ाइलें खोलता है। Windows में इसे केवल आप ही बदल सकते हैं, उसकी सेटिंग्स में।
 default-app-set = डिफ़ॉल्ट के रूप में सेट करें
 default-app-choose = डिफ़ॉल्ट ऐप्स में, .pdf फ़ाइलों के लिए { $name } चुनें।
 default-app-failed = { $name } को PDF रीडर नहीं बनाया जा सका: { $reason }

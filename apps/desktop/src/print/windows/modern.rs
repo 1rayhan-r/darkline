@@ -48,7 +48,8 @@ use windows_future::{AsyncStatus, IAsyncOperation};
 
 /// Our option's id among the dialog's.
 const MARKUPS: &str = "markups";
-/// `MakePage`'s "the page the app shows first".
+/// `MakePage`'s "the page the app shows first": the dialog's preview opens on it, and its
+/// "Current page" prints it.
 const JOB_PAGE_APPLICATION_DEFINED: u32 = u32::MAX;
 
 /// How the dialog went.
@@ -327,8 +328,9 @@ impl IPrintPreviewPageCollection_Impl for Collection_Impl {
     fn MakePage(&self, page: u32, width: f32, height: f32) -> windows::core::Result<()> {
         let t0 = std::time::Instant::now();
         let mut st = self.0.state.lock().unwrap();
-        let page = if page == JOB_PAGE_APPLICATION_DEFINED { 1 } else { page };
         let (plan, job) = (st.plan.as_ref().ok_or_else(|| fail("not paginated"))?, st.job()?);
+        // The sheet of the page the view is on (else the first, as the pages chosen may leave it out).
+        let page = if page == JOB_PAGE_APPLICATION_DEFINED { plan.pages.iter().position(|&p| p == job.current).map_or(1, |i| i as u32 + 1) } else { page };
         let Some(&index) = plan.pages.get(page as usize - 1) else { return Ok(()) };
         // The sheet fills the preview's box (in DIPs), in the window's pixels.
         // SAFETY: the app's window.

@@ -42,7 +42,8 @@ fn default_app(k: &Kit) -> Option<El> {
         (Status::Default, _) => (about(t::default_app_is(crate::brand::NAME), k.c.text_muted), false),
         (Status::Other, Some(Note::Failed(why))) => (about(t::default_app_failed(crate::brand::NAME, why), k.c.danger.fg), true),
         (Status::Other, Some(Note::Choose)) => (about(t::default_app_choose(crate::brand::NAME), k.c.text_muted), true),
-        (Status::Other, None) => (about(t::default_app_other().to_string(), k.c.text_muted), true),
+        // Windows: why the button opens its settings rather than setting it.
+        (Status::Other, None) => (about(if cfg!(windows) { t::default_app_other_windows() } else { t::default_app_other() }.to_string(), k.c.text_muted), true),
     };
     // A running action keeps its button, with a spinner.
     let control = button.then(|| {

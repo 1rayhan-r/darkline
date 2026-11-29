@@ -10,6 +10,7 @@ use std::ops::Range;
 use rune::{Color, Pixels};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// A bitmap the view shows, and where it sits on its page (pixels at its own scale).
 pub struct Shown {
@@ -412,11 +413,36 @@ pub fn sync(s: &mut App) -> bool {
     // ~35 ms more to upload on an integrated GPU; they show the frame after.
     let first = rune::is_headless() || crate::launch::first_frame();
     let (mut budget, mut more) = (if !first { 0 } else if grid { 12 } else { usize::MAX }, false);
+    // A page still showing another zoom's tiles keeps them until its new ones have all landed
+    // exact, up to 150 ms (DESIGN.md: keep the current view while the next gets ready), then they
+    // go up together. One by one, some first as provisional resamples over the sharp old ones,
+    // they re-sharpened the page patch by patch for ~70 ms: the flicker toggling the sidebar
+    // (the page's scale changes with the room it has) or zooming.
+    let q = TileKey::quantize(rs);
+    let since = match s.zoom_since {
+        Some((d, z, at)) if d == id && z == q => at,
+        _ => {
+            let now = Instant::now();
+            s.zoom_since = Some((id, q, now));
+            now
+        }
+    };
+    let held: HashSet<u32> = if grid || since.elapsed() >= Duration::from_millis(150) {
+        HashSet::new()
+    } else {
+        vis.clone()
+            .map(|i| i as u32)
+            .filter(|&p| {
+                let old = s.tiles.keys().any(|k| k.doc == id && k.page == p && matches!(k.kind, TileKind::Tile { .. }) && k.scale_q != q);
+                old && !tiles.iter().filter(|k| k.page == p && on_screen(k)).all(|k| s.tiles.contains_key(k) || s.renderer.get(k).is_some_and(|t| !t.provisional()))
+            })
+            .collect()
+    };
     let wanted = |k: &TileKey| {
         on_screen(k)
             && match k.kind {
                 TileKind::Preview => grid || missing_tiles.contains(&k.page),
-                TileKind::Tile { .. } => true,
+                TileKind::Tile { .. } => !held.contains(&k.page),
             }
     };
     let mut changed = show_landed(&mut s.tiles, &s.renderer, &show, &wanted, &mut budget, &mut more, s.trace);

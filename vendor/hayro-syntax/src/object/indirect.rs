@@ -23,6 +23,10 @@ where
     T: ObjectLike<'a>,
 {
     fn read(r: &mut Reader<'a>, ctx: &ReaderContext<'a>) -> Option<Self> {
+        // An offset may point at white space before the object: Microsoft Print to PDF's all
+        // point at the line feed ending the line before it. qpdf and PDFium read them as sound;
+        // this read failed, and the file was rebuilt by a scan (reported as repaired).
+        r.skip_white_spaces();
         let mut ctx = ctx.clone();
         let id = r.read_without_context::<ObjectIdentifier>()?;
 
@@ -47,6 +51,7 @@ where
     T: Skippable,
 {
     fn skip(r: &mut Reader<'_>, _: bool) -> Option<()> {
+        r.skip_white_spaces();
         r.skip::<ObjectIdentifier>(false)?;
         r.skip_white_spaces_and_comments();
         r.skip::<T>(false)?;

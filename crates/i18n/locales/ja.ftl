@@ -1071,6 +1071,7 @@ setup-remove-failed = 削除できませんでした：{ $reason }
 default-app = デフォルトのPDFリーダー
 default-app-is = PDFファイルは{ $name }で開きます。
 default-app-other = PDFファイルは別のアプリで開きます。
+default-app-other-windows = PDFファイルは別のアプリで開きます。この設定は、Windowsの設定からご自身でのみ変更できます。
 default-app-set = デフォルトに設定
 default-app-choose = 「既定のアプリ」で、.pdfファイルに{ $name }を選択してください。
 default-app-failed = { $name }をPDFリーダーに設定できませんでした：{ $reason }

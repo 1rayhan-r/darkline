@@ -1071,6 +1071,7 @@ setup-remove-failed = 無法移除：{ $reason }
 default-app = 預設 PDF 閱讀器
 default-app-is = PDF 檔案會以 { $name } 打開。
 default-app-other = PDF 檔案會以其他 App 打開。
+default-app-other-windows = PDF 檔案會以其他 App 打開。Windows 只允許你在其設定中更改此項。
 default-app-set = 設為預設
 default-app-choose = 請在「預設應用程式」中，為 .pdf 檔案選擇 { $name }。
 default-app-failed = 無法將 { $name } 設為 PDF 閱讀器：{ $reason }
