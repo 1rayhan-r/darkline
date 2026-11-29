@@ -39,6 +39,9 @@ import reader.engine.Annot
 import reader.engine.Cancel
 import reader.engine.Change
 import reader.engine.Edit
+import reader.engine.Field
+import java.nio.ByteBuffer
+import android.graphics.Color
 import reader.engine.EditState
 import reader.engine.Style
 import reader.ffi.Native
@@ -433,6 +436,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         _edits.value = null
         _annot.value = null
         _recoverable.value = 0
+        _certified.value = 0
         readOnly = false
         // The session ends after any change it's making (its own thread); unsaved edits stay journaled.
         oldEdit?.let(::endEdit)
@@ -583,11 +587,13 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             val e = runCatching { Edit.begin(d, password, dir.path, key.toString()) }.getOrNull() ?: return@launch
             val n = e.recoverable()
             val s = e.state()
+            val cert = e.certified()
             val current = withContext(Dispatchers.Main) {
                 // Another document opened meanwhile: this session ends unused.
                 if (uri != key || pages?.doc !== d) return@withContext false
                 edit = e
                 _recoverable.value = n
+                _certified.value = cert
                 _edits.value = s
                 true
             }
@@ -658,7 +664,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         val e = edit
         if (e == null) return miss()
         viewModelScope.launch(editor) {
-            val a = runCatching { e.hit(page, x, y) }.getOrNull()
+            // Annotations this app edits: not a form widget's or a link's.
+            val a = runCatching { e.hit(page, x, y) }.getOrNull()?.takeIf { it.kind != 0 }
             withContext(Dispatchers.Main) {
                 when {
                     a != null -> _annot.value = a
@@ -788,7 +795,113 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (_edits.value?.unsaved == true && !readOnly && !pickingCopy) save(quiet = true)
     }
 
+    // ---- Forms and signatures ----
+    //
+    // A page's form fields are read on the session's thread when the page shows and again after
+    // each change; filling a field is a change like any other (undone, journaled, saved). A
+    // signature is placed in a signature field's rectangle or the middle of the page, then picked.
+
+    private val _certified = MutableStateFlow(0)
+    /** 0, or the document's certification level (1: filling breaks it): the pill while a field is filled. */
+    val certified: StateFlow<Int> = _certified
+
+    /** The page view's: a page's fields as filled now. */
+    var onFields: ((Int, List<Field>) -> Unit)? = null
+
+    fun loadFields(page: Int) {
+        val e = edit ?: return
+        val p = pages ?: return
+        if (page !in 0 until p.doc.pageCount) return
+        viewModelScope.launch(editor) {
+            val list = runCatching { e.formFields(page) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) { if (edit === e) onFields?.invoke(page, list) }
+        }
+    }
+
+    /** A check box turned over, a radio button on: read as it is now (taps faster than the redraw count from there). */
+    fun toggleField(f: Field) = change({ e ->
+        val now = e.formFields(f.page).firstOrNull { it.widget == f.widget } ?: f
+        when {
+            f.kind == Edit.FIELD_RADIO && now.checked -> null
+            else -> e.setFieldBool(f.widget, f.kind == Edit.FIELD_RADIO || !now.checked)
+        }
+    })
+
+    fun setFieldText(f: Field, text: String) = change({ it.setFieldText(f.id, text) })
+
+    fun setFieldChoice(f: Field, indices: IntArray) = change({ it.setFieldChoice(f.id, indices) })
+
+    private val _signatures = MutableStateFlow<List<Signature>?>(null)
+    /** The signatures kept on this device (null until first read). */
+    val signatures: StateFlow<List<Signature>?> = _signatures
+    private val library by lazy { SignatureLibrary(File(getApplication<Application>().filesDir, "signatures")) }
+
+    fun loadSignatures() {
+        if (_signatures.value != null) return
+        viewModelScope.launch(Dispatchers.IO) { _signatures.value = library.load() }
+    }
+
+    /** Keeps [s] for next time, then places it. */
+    fun keepSignature(s: Signature, page: Int, rect: FloatArray?, at: FloatArray?) {
+        _signatures.value = (_signatures.value.orEmpty()) + s
+        viewModelScope.launch(Dispatchers.IO) { runCatching { library.add(s) }.onFailure { Log.w(TAG, "can't keep the signature: ${it.message}") } }
+        sign(s, page, rect, at)
+    }
+
+    fun forgetSignature(s: Signature) {
+        _signatures.value = _signatures.value.orEmpty().filter { it.id != s.id }
+        viewModelScope.launch(Dispatchers.IO) { library.remove(s.id) }
+    }
+
+    // The typed signatures' face (the desktop's), read once.
+    private var signatureFont: ByteBuffer? = null
+
+    private fun font(): ByteBuffer = signatureFont ?: getApplication<Application>().assets.open(SIGNATURE_FONT).use { it.readBytes() }.let { b ->
+        ByteBuffer.allocateDirect(b.size).put(b).also { it.flip(); signatureFont = it }
+    }
+
+    /**
+     * Places [s] on [page]: in [rect] (a signature field's), else as high as a line (the desktop's
+     * size: 36 points high, at most 220 wide, its aspect kept) centred on [at] (the middle of what
+     * shows of the page; else the page's), within the page; then picks it.
+     */
+    fun sign(s: Signature, page: Int, rect: FloatArray?, at: FloatArray?) {
+        val size = pages?.doc?.pageSizes?.getOrNull(page) ?: return
+        val x = ((at?.get(0) ?: (size.width / 2)) - SIGN_W / 2).coerceIn(0f, max(0f, size.width - SIGN_W))
+        val y = ((at?.get(1) ?: (size.height / 2)) - SIGN_H / 2).coerceIn(0f, max(0f, size.height - SIGN_H))
+        val box = rect ?: floatArrayOf(x, y, x + SIGN_W, y + SIGN_H)
+        var made: Annot? = null
+        change({ e ->
+            val ink = Style(Color.red(s.color) / 255f, Color.green(s.color) / 255f, Color.blue(s.color) / 255f, 1f, Signature.STROKE)
+            when (s.kind) {
+                Signature.DRAW -> {
+                    val n = s.strokes.sumOf { it.size / 2 }
+                    val points = FloatArray(n * 3)
+                    var k = 0
+                    for (st in s.strokes) for (j in 0 until st.size / 2) {
+                        points[k++] = st[j * 2]
+                        points[k++] = st[j * 2 + 1]
+                        points[k++] = 1f
+                    }
+                    e.addSignatureInk(page, box, points, IntArray(s.strokes.size) { s.strokes[it].size / 2 }, ink)
+                }
+                Signature.TYPE -> e.addSignatureText(page, box, s.text, font(), ink)
+                else -> {
+                    val b = s.image ?: return@change null
+                    e.addSignatureImage(page, box, ByteBuffer.allocateDirect(b.size).put(b).also { it.flip() })
+                }
+            }.also { c -> if (c.ok) made = e.annots(page).lastOrNull { it.kind == Edit.SIGNATURE } }
+        }) { c -> if (c != null && c.ok) _annot.value = made }
+    }
+
     private companion object {
+        /** The typed signatures' face: the desktop's (apps/desktop/assets), packed in by the build. */
+        const val SIGNATURE_FONT = "DancingScript.ttf"
+
+        /** A signature placed in the middle of a page: 36 points high, at most 220 wide (the desktop's). */
+        const val SIGN_W = 220f
+        const val SIGN_H = 36f
+
         /** The recent list's thumbnail width (HomeActivity's row). */
         const val THUMB_DP = 44
         const val DIM = "dim"

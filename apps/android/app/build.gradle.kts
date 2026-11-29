@@ -30,6 +30,27 @@ android {
     }
 }
 
+// The typed signatures' face is the desktop's (apps/desktop/assets/DancingScript.ttf, OFL, its
+// licence beside it): packed into the app's assets from there, not kept twice.
+abstract class SignatureFont : DefaultTask() {
+    @get:InputFiles
+    abstract val files: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = out.get().asFile.apply { deleteRecursively(); mkdirs() }
+        files.forEach { it.copyTo(File(dir, it.name), overwrite = true) }
+    }
+}
+
+val signatureFont = tasks.register<SignatureFont>("signatureFont") {
+    files.from(rootProject.file("../desktop/assets/DancingScript.ttf"), rootProject.file("../desktop/assets/DancingScript-OFL.txt"))
+}
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(signatureFont, SignatureFont::out) }
+
 dependencies {
     implementation(project(":pages"))
     implementation(libs.androidx.core.ktx)

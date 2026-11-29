@@ -1537,6 +1537,62 @@ mobile-recovery-restore = Restore
 mobile-recovery-discard = Discard
 # iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
 mobile-save-read-only = It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.
+# Android, the markup bar's button that opens the signatures; also that sheet's name for a screen reader.
+mobile-sign = Sign
+# Android, the signature sheet's title: the signatures kept on this device.
+mobile-signatures = Signatures
+# Android, a kept signature, as a screen reader names it (a tap places it).
+mobile-signature-n = Signature { $n }
+# Android, the button beside a kept signature that deletes it.
+mobile-delete-signature = Delete signature
+# Android, under the kept signatures: they're stored in the app's own files, on this phone or tablet only.
+mobile-kept-on-device = Kept on this device only.
+# Android, the signature sheet's button that makes a new one, and the title over it.
+mobile-new-signature = New signature
+# Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
+mobile-signature-from = Signature from
+# Android, a new signature drawn with a finger or a stylus (one word).
+mobile-draw = Draw
+# Android, a new signature typed as a name (one word).
+mobile-type = Type
+# Android, a new signature from a picture of it (one word).
+mobile-image = Image
+# Android, the label of the field a typed signature's name goes in.
+mobile-sign-name = Name
+# Android, that field's placeholder.
+mobile-your-name = Your name
+# Android, the box a signature is drawn in, as a screen reader names it.
+mobile-signature-pad = Signature pad
+# Android, on the drawing box, under the line one signs on, until something is drawn.
+mobile-sign-here = Sign here
+# Android, in the box until a name is typed.
+mobile-typed-empty = Your name, as a signature
+# Android, in the box until a picture is chosen.
+mobile-image-empty = A photo or scan of your signature on light paper
+# Android, beside Choose image: what happens to the picture.
+mobile-image-note = The paper is taken out; only the ink is placed.
+# Android, the button that opens the system's photo picker for a signature's picture.
+mobile-choose-image = Choose image…
+# Android, the button that empties the drawing box (shown once something is drawn).
+mobile-clear = Clear
+# Android, the button that keeps the new signature and places it.
+mobile-save-signature = Save signature
+# Android, what Save signature says under the box when nothing is drawn yet.
+mobile-sign-need-drawing = Draw your signature in the box first.
+# Android, what Save signature says when no name is typed yet.
+mobile-sign-need-name = Type your name first.
+# Android, what Save signature says when no picture is chosen yet.
+mobile-sign-need-image = Choose a picture of your signature first.
+# Android, under the box when the chosen file can't be read as a picture.
+mobile-not-a-picture = That picture can’t be read. Try another.
+# Android, a pill over the pages while a field of a certified document is filled (signed by its author, allowing form filling).
+mobile-form-certified = This document is certified: filling its form may invalidate the certification
+# Android, the same pill when the certified document allows no changes at all.
+mobile-form-certified-locked = This document is certified against any change: filling its form invalidates the certification
+# Android, the bar over the keyboard while a form's text field is filled: goes to the field before.
+mobile-previous-field = Previous field
+# Android, that bar: goes to the field after.
+mobile-next-field = Next field
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

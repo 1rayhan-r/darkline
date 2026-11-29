@@ -4,6 +4,17 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -101,7 +112,7 @@ private val TOOLS = listOf(
 
 @Composable
 private fun SmallIcon(icon: Int, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) { Icon(painterResource(icon), label, Modifier.size(20.dp), tint = LocalTokens.current.icon) }
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(painterResource(icon), label, Modifier.size(20.dp), tint = LocalTokens.current.icon) }
 }
 
 @Composable
@@ -113,27 +124,47 @@ private fun Chip(colour: Color, size: Int, ringed: Boolean) {
     )
 }
 
-/** The bar of tools (a tap turns one on, another tap off), the colour they mark with, Undo and Redo. */
+/**
+ * A bar's row of 48 dp buttons: wider than the window (a phone held upright), it scrolls, the
+ * edge where it's cut faded rather than cut hard (DESIGN.md).
+ */
 @Composable
-internal fun MarkupBar(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, modifier: Modifier) {
+private fun BarRow(content: @Composable RowScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Row(Modifier.fadedEdges(scroll).horizontalScroll(scroll).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+private fun Modifier.fadedEdges(s: ScrollState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val w = 24.dp.toPx()
+    if (s.value > 0) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+    if (s.value < s.maxValue) {
+        drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width), topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+    }
+}
+
+/** The bar of tools (a tap turns one on, another tap off), Sign, the colour they mark with, Undo and Redo. */
+@Composable
+internal fun MarkupBar(tool: Int, colour: Int, onTool: (Int) -> Unit, onSign: () -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     var colours by remember { mutableStateOf(false) }
     Surface(modifier, shape = RoundedCornerShape(10.dp), color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
-        Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarRow {
             for ((id, icon, label) in TOOLS) {
                 val on = tool == id
                 Box(
-                    Modifier.size(44.dp).padding(2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) t.layer03 else Color.Transparent)
+                    Modifier.size(48.dp).padding(2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) t.layer03 else Color.Transparent)
                         .selectable(on, role = Role.Tab) { onTool(if (on) PageView.TOOL_NONE else id) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp), tint = if (on) t.textAccent else t.icon)
                 }
             }
+            SmallIcon(R.drawable.ic_sign, stringResource(R.string.sign), onSign)
             VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = t.border, thickness = 1.dp)
             val name = stringResource(R.string.colour)
             Box {
-                IconButton(onClick = { colours = true }, modifier = Modifier.size(44.dp).semantics { contentDescription = name }) { Chip(SWATCHES[colour].color, 20, false) }
+                IconButton(onClick = { colours = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = name }) { Chip(SWATCHES[colour].color, 20, false) }
                 Menu(colours, onDismissRequest = { colours = false }) {
                     SWATCHES.forEachIndexed { i, s ->
                         DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == colour) }, onClick = {
@@ -154,20 +185,20 @@ internal fun MarkupBar(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: 
 internal fun AnnotBar(annot: Annot, onColour: (Int) -> Unit, onEditText: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     Surface(modifier, shape = RoundedCornerShape(10.dp), color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
-        Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarRow {
             if (annot.restylable) {
                 val current = nearest(annot)
                 SWATCHES.forEachIndexed { i, s ->
                     val name = stringResource(s.name)
                     Box(
-                        Modifier.size(36.dp).selectable(i == current, role = Role.RadioButton) { onColour(i) }.semantics { contentDescription = name },
+                        Modifier.size(48.dp).selectable(i == current, role = Role.RadioButton) { onColour(i) }.semantics { contentDescription = name },
                         contentAlignment = Alignment.Center,
                     ) { Chip(s.color, 22, i == current) }
                 }
                 VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = t.border, thickness = 1.dp)
             }
             if (annot.kind == Edit.NOTE || annot.kind == Edit.TEXT_BOX) {
-                TextButton(onClick = onEditText, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.edit_text), color = t.text) }
+                TextButton(onClick = onEditText, modifier = Modifier.height(48.dp), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.edit_text), color = t.text) }
             }
             SmallIcon(R.drawable.ic_trash, stringResource(R.string.delete), onDelete)
             SmallIcon(R.drawable.ic_close, stringResource(R.string.done), onClose)

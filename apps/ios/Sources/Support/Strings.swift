@@ -298,4 +298,62 @@ enum Strings {
     static var recoveryDiscard: String { NSLocalizedString("mobile-recovery-discard", comment: "") }
     /// iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
     static var saveReadOnly: String { NSLocalizedString("mobile-save-read-only", comment: "") }
+    /// Android, the markup bar's button that opens the signatures; also that sheet's name for a screen reader.
+    static var sign: String { NSLocalizedString("mobile-sign", comment: "") }
+    /// Android, the signature sheet's title: the signatures kept on this device.
+    static var signatures: String { NSLocalizedString("mobile-signatures", comment: "") }
+    /// Android, a kept signature, as a screen reader names it (a tap places it).
+    static func signatureN(_ n: String) -> String {
+        String(format: NSLocalizedString("mobile-signature-n", comment: ""), locale: locale, n)
+    }
+    /// Android, the button beside a kept signature that deletes it.
+    static var deleteSignature: String { NSLocalizedString("mobile-delete-signature", comment: "") }
+    /// Android, under the kept signatures: they're stored in the app's own files, on this phone or tablet only.
+    static var keptOnDevice: String { NSLocalizedString("mobile-kept-on-device", comment: "") }
+    /// Android, the signature sheet's button that makes a new one, and the title over it.
+    static var newSignature: String { NSLocalizedString("mobile-new-signature", comment: "") }
+    /// Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
+    static var signatureFrom: String { NSLocalizedString("mobile-signature-from", comment: "") }
+    /// Android, a new signature drawn with a finger or a stylus (one word).
+    static var draw: String { NSLocalizedString("mobile-draw", comment: "") }
+    /// Android, a new signature typed as a name (one word).
+    static var type: String { NSLocalizedString("mobile-type", comment: "") }
+    /// Android, a new signature from a picture of it (one word).
+    static var image: String { NSLocalizedString("mobile-image", comment: "") }
+    /// Android, the label of the field a typed signature's name goes in.
+    static var signName: String { NSLocalizedString("mobile-sign-name", comment: "") }
+    /// Android, that field's placeholder.
+    static var yourName: String { NSLocalizedString("mobile-your-name", comment: "") }
+    /// Android, the box a signature is drawn in, as a screen reader names it.
+    static var signaturePad: String { NSLocalizedString("mobile-signature-pad", comment: "") }
+    /// Android, on the drawing box, under the line one signs on, until something is drawn.
+    static var signHere: String { NSLocalizedString("mobile-sign-here", comment: "") }
+    /// Android, in the box until a name is typed.
+    static var typedEmpty: String { NSLocalizedString("mobile-typed-empty", comment: "") }
+    /// Android, in the box until a picture is chosen.
+    static var imageEmpty: String { NSLocalizedString("mobile-image-empty", comment: "") }
+    /// Android, beside Choose image: what happens to the picture.
+    static var imageNote: String { NSLocalizedString("mobile-image-note", comment: "") }
+    /// Android, the button that opens the system's photo picker for a signature's picture.
+    static var chooseImage: String { NSLocalizedString("mobile-choose-image", comment: "") }
+    /// Android, the button that empties the drawing box (shown once something is drawn).
+    static var clear: String { NSLocalizedString("mobile-clear", comment: "") }
+    /// Android, the button that keeps the new signature and places it.
+    static var saveSignature: String { NSLocalizedString("mobile-save-signature", comment: "") }
+    /// Android, what Save signature says under the box when nothing is drawn yet.
+    static var signNeedDrawing: String { NSLocalizedString("mobile-sign-need-drawing", comment: "") }
+    /// Android, what Save signature says when no name is typed yet.
+    static var signNeedName: String { NSLocalizedString("mobile-sign-need-name", comment: "") }
+    /// Android, what Save signature says when no picture is chosen yet.
+    static var signNeedImage: String { NSLocalizedString("mobile-sign-need-image", comment: "") }
+    /// Android, under the box when the chosen file can't be read as a picture.
+    static var notAPicture: String { NSLocalizedString("mobile-not-a-picture", comment: "") }
+    /// Android, a pill over the pages while a field of a certified document is filled (signed by its author, allowing form filling).
+    static var formCertified: String { NSLocalizedString("mobile-form-certified", comment: "") }
+    /// Android, the same pill when the certified document allows no changes at all.
+    static var formCertifiedLocked: String { NSLocalizedString("mobile-form-certified-locked", comment: "") }
+    /// Android, the bar over the keyboard while a form's text field is filled: goes to the field before.
+    static var previousField: String { NSLocalizedString("mobile-previous-field", comment: "") }
+    /// Android, that bar: goes to the field after.
+    static var nextField: String { NSLocalizedString("mobile-next-field", comment: "") }
 }
