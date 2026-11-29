@@ -1,6 +1,8 @@
 package reader.app
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Trace
@@ -67,6 +69,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             val name = displayName(uri)
             try {
                 Trace.beginSection("open document")
+                Document.setMemoryBudget(coreBudget(app))
                 val pfd = app.contentResolver.openFileDescriptor(uri, "r") ?: throw IllegalStateException(app.getString(R.string.gone))
                 val d = pfd.use { Document.open(it.fd) }
                 doc = d
@@ -202,6 +205,15 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun trim(level: Int) {
         val m = getApplication<Application>().resources.displayMetrics
         pages?.trim(level, m.widthPixels * m.heightPixels * 4 * 2)
+        // The core's caches too, once it's loaded (a document is open): off the main thread.
+        if (doc == null || level < ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) return
+        viewModelScope.launch(Dispatchers.IO) { Document.trim(all = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) }
+    }
+
+    /** The core's cache budget: a quarter of the app's memory class (64 MB on a 256 MB phone), 48 to 96 MB. */
+    private fun coreBudget(app: Application): Long {
+        val mb = (app.getSystemService(ActivityManager::class.java).memoryClass / 4).coerceIn(48, 96)
+        return mb * 1024L * 1024L
     }
 
     fun savePosition() {

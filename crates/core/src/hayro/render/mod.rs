@@ -41,6 +41,7 @@ use vello_cpu::{Mask, Pixmap, RenderContext, peniko};
 mod clip;
 mod glyph;
 mod glyph_cache;
+pub use glyph_cache::set_glyph_budget;
 mod image;
 mod mask;
 mod paint;

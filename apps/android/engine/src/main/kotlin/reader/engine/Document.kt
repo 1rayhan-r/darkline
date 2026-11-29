@@ -157,6 +157,12 @@ class Document private constructor(private var handle: Long, val pageSizes: List
         private const val LINK = 32 // rect, page, top, uri_offset, uri_len
 
         /** Opens the file at [path]. */
+        /** Bound the core's caches to about [bytes] (reader_set_memory_budget); before the first open. */
+        fun setMemoryBudget(bytes: Long) = Native.setMemoryBudget(bytes)
+
+        /** Let go of the core's caches (reader_trim): [all] when memory is critical or the app is out of sight. */
+        fun trim(all: Boolean) = Native.trim(if (all) 2 else 1)
+
         fun open(path: String, password: String? = null): Document = withPassword(password) { opened(Native.openPath(path, it)) }
 
         /** Opens the file behind [fd] (a ParcelFileDescriptor's, from any content provider); the core keeps its own copy of the descriptor. */

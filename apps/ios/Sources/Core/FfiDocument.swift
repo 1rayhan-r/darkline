@@ -13,7 +13,19 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
     let title: String? = nil
     private static let log = Logger(subsystem: Perf.subsystem, category: "core")
 
+    /// The core's caches bounded once, before the first document: a thirty-second of what the
+    /// system leaves the app, 48 to 96 MB (os_proc_available_memory is 0 in the simulator).
+    private static let budget: Void = {
+        reader_set_memory_budget(min(max(os_proc_available_memory() / 32, 48 << 20), 96 << 20))
+    }()
+
+    /// Let go of the core's caches (a memory warning): off the main thread.
+    static func trim() {
+        DispatchQueue.global(qos: .utility).async { reader_trim(UInt32(READER_TRIM_ALL)) }
+    }
+
     init(url: URL) throws {
+        _ = Self.budget
         var d: OpaquePointer?
         let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, 0, &d) }
         guard status == READER_STATUS_OK, let d else { throw FfiError(status) }

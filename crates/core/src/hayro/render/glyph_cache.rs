@@ -4,6 +4,7 @@ use ab_glyph_rasterizer::{Rasterizer, point};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use vello_cpu::color::palette::css::BLACK;
 use vello_cpu::color::{AlphaColor, Srgb};
@@ -13,7 +14,27 @@ use vello_cpu::{Image, ImageSource, PixelMetadata, Pixmap, Tint, TintMode};
 const SUBPIXEL_STEPS: f64 = 4.0;
 const MAX_CACHED_SIZE: f64 = 128.0;
 
-pub(crate) type GlyphCache = FxHashMap<GlyphKey, Option<Arc<CachedGlyph>>>;
+/// Glyph bitmaps by glyph, transform and subpixel offset, and the bytes they hold.
+#[derive(Default)]
+pub(crate) struct GlyphCache {
+    map: FxHashMap<GlyphKey, Option<Arc<CachedGlyph>>>,
+    bytes: usize,
+}
+
+/// Bytes of glyph bitmaps one thread's render cache keeps (`set_glyph_budget`): no bound by
+/// default, the cache being dropped every few hundred renders anyway (`RENDERS_PER_CACHE`).
+static GLYPH_BUDGET: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// Bound the glyph bitmaps each rendering thread keeps (its render cache's, and those for lists
+/// replayed at other scales, each) to `bytes`: past it they're dropped and drawn again.
+pub fn set_glyph_budget(bytes: usize) {
+    GLYPH_BUDGET.store(bytes, Ordering::Relaxed);
+}
+
+/// The render caches' glyph budget.
+pub(crate) fn glyph_budget() -> usize {
+    GLYPH_BUDGET.load(Ordering::Relaxed)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct GlyphKey {
@@ -68,7 +89,7 @@ impl Renderer<'_> {
         transform: Affine,
         color: AlphaColor<Srgb>,
     ) -> bool {
-        let placed = place(&mut self.global.glyph_cache.borrow_mut(), glyph, hinted, outline, transform);
+        let placed = place(&mut self.global.glyph_cache.borrow_mut(), glyph, hinted, outline, transform, glyph_budget());
         match placed {
             None => false,
             Some(None) => true,
@@ -82,12 +103,14 @@ impl Renderer<'_> {
 
 /// A glyph's cached bitmap for `transform` (made on first use) and the pixel it's placed at:
 /// `None` when it's too big to cache (it's filled as a path), `Some(None)` when it covers nothing.
+/// The cache is emptied first when it holds more than `limit` bytes.
 pub(crate) fn place(
     cache: &mut GlyphCache,
     glyph: u128,
     hinted: bool,
     outline: &BezPath,
     transform: Affine,
+    limit: usize,
 ) -> Option<Option<(Arc<CachedGlyph>, i32, i32)>> {
     let [a, b, c, d, e, f] = transform.as_coeffs();
     let steps = (e * SUBPIXEL_STEPS).round() as i64;
@@ -101,12 +124,16 @@ pub(crate) fn place(
         subpixel,
     };
 
-    let cached = match cache.get(&key) {
+    let cached = match cache.map.get(&key) {
         Some(cached) => cached.clone(),
         None => {
             let offset = f64::from(subpixel) / SUBPIXEL_STEPS;
             let rasterized = rasterize(outline, Affine::new([a, b, c, d, offset, 0.0]))?.map(Arc::new);
-            cache.insert(key, rasterized.clone());
+            if cache.bytes > limit {
+                *cache = GlyphCache::default();
+            }
+            cache.bytes += rasterized.as_ref().map_or(0, |g| g.bytes()) + 64;
+            cache.map.insert(key, rasterized.clone());
             rasterized
         }
     };
@@ -146,7 +173,6 @@ const REPLAYED_BYTES: usize = 16 << 20;
 #[derive(Default)]
 struct Replayed {
     glyphs: GlyphCache,
-    bytes: usize,
 }
 
 thread_local! {
@@ -170,14 +196,7 @@ fn replayed() -> &'static Mutex<Vec<Weak<Mutex<Replayed>>>> {
 pub(crate) fn draw_rescaled(ctx: &mut dyn Canvas, glyph: u128, outline: &BezPath, transform: Affine, color: AlphaColor<Srgb>, base: Affine) {
     REPLAYED.with(|r| {
         let mut r = r.lock().unwrap_or_else(|e| e.into_inner());
-        if r.bytes > REPLAYED_BYTES {
-            *r = Replayed::default();
-        }
-        let n = r.glyphs.len();
-        let placed = place(&mut r.glyphs, glyph, false, outline, transform);
-        if r.glyphs.len() > n {
-            r.bytes += placed.as_ref().and_then(Option::as_ref).map_or(0, |(g, ..)| g.bytes()) + 64;
-        }
+        let placed = place(&mut r.glyphs, glyph, false, outline, transform, REPLAYED_BYTES.min(glyph_budget()));
         match placed {
             Some(Some((g, x, y))) => draw_placed(ctx, &g, x, y, color, base),
             Some(None) => {}

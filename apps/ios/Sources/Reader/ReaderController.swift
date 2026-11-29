@@ -283,6 +283,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         store.purge { shown.contains($0) }
         texts = [:]
         links = [:]
+        FfiDocument.trim()
         Perf.memory("warning")
     }
 

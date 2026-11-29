@@ -233,7 +233,7 @@ impl Renderer<'_> {
                     if use_cache && self.ctx.recording() {
                         // Kept with its unhinted outline too, to be drawn at larger scales
                         // (`DisplayList::serves`).
-                        let placed = super::glyph_cache::place(&mut self.global.glyph_cache.borrow_mut(), id, hinted, &path, transform);
+                        let placed = super::glyph_cache::place(&mut self.global.glyph_cache.borrow_mut(), id, hinted, &path, transform, super::glyph_cache::glyph_budget());
                         let at = match placed {
                             Some(Some((g, x, y))) => GlyphAt::Bitmap(g, x, y),
                             Some(None) => continue,
