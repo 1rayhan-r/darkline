@@ -139,6 +139,9 @@ pub struct App {
     /// The document and zoom (quantized scale) the view was last sharp at, once the renderer let
     /// go of its other zooms' tiles.
     pub sharp_scale: Option<(u64, u32)>,
+    /// The document and zoom the view's tiles are planned at, and since when (`tiles::sync` holds a
+    /// page's new tiles back up to 150 ms of it).
+    pub zoom_since: Option<(u64, u32, Instant)>,
 }
 
 /// How many recent files the empty window lists.
@@ -233,6 +236,7 @@ pub fn init() -> App {
         layout_open: false,
         render_budget: RENDER_BUDGET,
         sharp_scale: None,
+        zoom_since: None,
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
         tools: false,
@@ -726,7 +730,9 @@ impl App {
             return;
         }
         self.refit_views();
-        tiles::let_go(self);
+        // The pages' shown tiles stay: the zoom left behind stays under the new one until a page's
+        // new tiles have all landed (`tiles::sync`). Letting go of them here left the pages on
+        // their previews: the flicker opening or closing the sidebar.
         tiles::sync(self);
     }
 
