@@ -8,9 +8,9 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A document opened before: where it is, what it's called, and where reading stopped. */
+/** A document opened before: where it is, what it's called, and where reading stopped ([page], [offset] points down it). */
 @Immutable
-data class Recent(val uri: Uri, val name: String, val page: Int, val pages: Int, val opened: Long)
+data class Recent(val uri: Uri, val name: String, val page: Int, val pages: Int, val opened: Long, val offset: Float = 0f)
 
 /**
  * The recent documents, newest first, in a small JSON list in shared preferences, and each one's
@@ -27,7 +27,7 @@ class Recents(private val context: Context) {
         val a = JSONArray(prefs.getString("list", "[]"))
         return List(a.length()) { i ->
             val o = a.getJSONObject(i)
-            Recent(Uri.parse(o.getString("uri")), o.getString("name"), o.optInt("page"), o.optInt("pages"), o.optLong("opened"))
+            Recent(Uri.parse(o.getString("uri")), o.getString("name"), o.optInt("page"), o.optInt("pages"), o.optLong("opened"), o.optDouble("offset", 0.0).toFloat())
         }
     }
 
@@ -79,7 +79,7 @@ class Recents(private val context: Context) {
 
     private fun save(list: List<Recent>) {
         val a = JSONArray()
-        for (r in list) a.put(JSONObject().put("uri", r.uri.toString()).put("name", r.name).put("page", r.page).put("pages", r.pages).put("opened", r.opened))
+        for (r in list) a.put(JSONObject().put("uri", r.uri.toString()).put("name", r.name).put("page", r.page).put("pages", r.pages).put("opened", r.opened).put("offset", r.offset.toDouble()))
         prefs.edit { putString("list", a.toString()) }
     }
 

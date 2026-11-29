@@ -66,6 +66,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     var startPage = 0
         private set
     var page = 0
+    /** How far down [page] reading is, in points. */
+    var offset = 0f
+    /** The page view's position (page, points down it), while one shows. */
+    var where: (() -> Pair<Int, Float>)? = null
 
     // Lazy: shared preferences read the disk, and the model is made on the main thread.
     private val recents by lazy { Recents(app) }
@@ -110,7 +114,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     pages = p
                     startPage = (last?.page ?: 0).coerceIn(0, d.pageCount - 1)
                     page = startPage
-                    firstTiles(p, startPage)
+                    // The exact spot, not just the page: points down the page where reading stopped.
+                    offset = if (last != null && last.page == startPage) last.offset else 0f
+                    firstTiles(p, startPage, offset)
                     p
                 }
                 val d = p.doc
@@ -175,12 +181,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
      * exists: on a phone held upright, where the view's first request is known (the window's width,
      * one page a row, zoom 1), and asks for these same tiles.
      */
-    private fun firstTiles(p: Pages, page: Int) {
+    private fun firstTiles(p: Pages, page: Int, offset: Float) {
         val app = getApplication<Application>()
         val c = app.resources.configuration
         if (c.screenWidthDp >= 600 || c.screenWidthDp > c.screenHeightDp) return
         val m = app.resources.displayMetrics
-        p.wantFirstScreen(page, m.widthPixels, m.heightPixels, 8 * m.density)
+        p.wantFirstScreen(page, offset, m.widthPixels, m.heightPixels, 8 * m.density)
     }
 
     private fun keepThumbnail(p: Pages) {
@@ -305,9 +311,14 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun savePosition() {
         val u = uri ?: return
         val d = doc ?: return
+        where?.invoke()?.let { (p, o) ->
+            page = p
+            offset = o
+        }
         val p = page
+        val o = offset
         viewModelScope.launch(Dispatchers.IO) {
-            recents.find(u)?.let { recents.put(it.copy(page = p, pages = d.pageCount, opened = System.currentTimeMillis())) }
+            recents.find(u)?.let { recents.put(it.copy(page = p, offset = o, pages = d.pageCount, opened = System.currentTimeMillis())) }
         }
     }
 

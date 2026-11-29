@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import reader.engine.Cancel
@@ -157,18 +158,20 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
 
     /**
      * The tiles a page view [width] pixels wide (one page a row at zoom 1, [margin] each side) shows
-     * first of [page] down to [height], and its preview: asked for before the view exists. The
-     * view's first request names the same ones, so nothing is drawn twice.
+     * first of [page] from [offset] points down it to [height] pixels further, and its preview: asked
+     * for before the view exists. The view's first request names the same ones.
      */
-    fun wantFirstScreen(page: Int, width: Int, height: Int, margin: Float) {
+    fun wantFirstScreen(page: Int, offset: Float, width: Int, height: Int, margin: Float) {
         val sizes = doc.pageSizes
         if (page !in sizes.indices) return
         val fit = (width - 2 * margin) / sizes.maxOf { it.width }
         val q = (fit * 1000).roundToInt()
         val pw = ceil(sizes[page].width * q / 1000f).toInt()
-        val ph = min(ceil(sizes[page].height * q / 1000f).toInt(), height)
+        val full = ceil(sizes[page].height * q / 1000f).toInt()
+        val y0 = (offset * q / 1000f).toInt().coerceIn(0, max(0, full - 1))
+        val y1 = min(full, y0 + height)
         val keys = ArrayList<TileKey>()
-        for (row in 0..(ph - 1) / TILE) for (col in 0..(pw - 1) / TILE) keys += TileKey(page, q, col, row)
+        for (row in y0 / TILE..(y1 - 1) / TILE) for (col in 0..(pw - 1) / TILE) keys += TileKey(page, q, col, row)
         keys += TileKey(page, 0, -1, -1)
         want(keys)
     }

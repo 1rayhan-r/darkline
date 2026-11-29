@@ -237,6 +237,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
 
     // A keyboard: the activity hands every key here first.
+    // The model asks the page view where reading is when it saves it; not past the view's life.
+    DisposableEffect(Unit) { onDispose { model.where = null } }
+
     DisposableEffect(keys) {
         keys.handler = handler@{ e ->
             if (e.action != KeyEvent.ACTION_DOWN) return@handler false
@@ -311,8 +314,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             searchLabel = resources.getString(R.string.search)
                             pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
                             setPages(pages)
-                            goTo(model.page)
+                            goTo(model.page, model.offset)
                             view = this
+                            model.where = ::position
                         }
                     },
                     update = { v ->
