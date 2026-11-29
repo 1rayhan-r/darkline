@@ -118,6 +118,20 @@ pub(crate) fn check(target: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the link in `dir` may point at `target`: `check`, and for every user's folder
+/// (/usr/local/bin) a helper root owns, it and every folder above it: in a bundle a user owns
+/// (one dragged into /Applications, or in ~/Applications), that user could swap the command every
+/// other account runs. The user's own ~/.local/bin takes their own bundle.
+pub(crate) fn may_link(target: &Path, dir: &Path) -> Result<(), String> {
+    check(target)?;
+    if dir == Path::new(SYSTEM) && target.ancestors().any(|p| std::fs::symlink_metadata(p).map_or(true, |m| m.uid() != 0)) {
+        // <bundle>/Contents/Helpers/<cli>
+        let bundle = target.ancestors().nth(3).unwrap_or(target);
+        return Err(t::cli_install_not_root(CLI, bundle.display(), "~/.local/bin"));
+    }
+    Ok(())
+}
+
 /// On a read-only volume: the disk image the app came on.
 fn read_only(p: &Path) -> bool {
     let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else { return false };
@@ -161,6 +175,10 @@ fn local_bin_on_path() -> Option<PathBuf> {
 /// (a new link renamed over the old, so the command is never missing), else for /usr/local/bin
 /// through the administrator prompt.
 fn link(target: &Path, dir: &Path) -> Step {
+    // Again now, not only when the menu item opened: the question can wait while the bundle changes.
+    if let Err(e) = may_link(target, dir) {
+        return Step::Done(Err(e));
+    }
     let at = dir.join(CLI);
     let direct = (|| {
         std::fs::create_dir_all(dir)?;
@@ -247,7 +265,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
 
 #[cfg(test)]
 mod tests {
-    use super::check;
+    use super::{CLI, SYSTEM, Step, check, link, may_link};
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
@@ -289,6 +307,27 @@ mod tests {
         assert!(check(&f).is_err(), "a link instead of the helper");
         // A copy macOS translocated (a random folder that goes away).
         assert!(check(Path::new("/private/var/folders/x/AppTranslocation/y/A.app/Contents/Helpers/cli")).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Every user's /usr/local/bin runs whatever the link points at: never a bundle a user (not
+    /// root) owns, which that user could swap for everyone else. Checked again when the link is
+    /// made: the question can wait while the bundle changes. (Audit deep pass, M-5.)
+    #[test]
+    fn every_users_path_never_points_into_a_bundle_a_user_owns() {
+        use std::os::unix::fs::MetadataExt;
+        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("cli-tool-m5-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let f = helper_in(&root);
+        assert_ne!(std::fs::metadata(&f).unwrap().uid(), 0, "run the tests as a user, not root");
+        let bin = root.join("bin");
+        assert_eq!(may_link(&f, &bin), Ok(()), "the user's own folder, for their own bundle");
+        assert!(may_link(&f, Path::new(SYSTEM)).is_err(), "every user's /usr/local/bin, to a bundle its user can change");
+        std::fs::set_permissions(root.join("A.app/Contents"), std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(matches!(link(&f, &bin), Step::Done(Err(_))), "linked a helper that turned unsafe after the check");
+        assert!(std::fs::symlink_metadata(bin.join(CLI)).is_err());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
