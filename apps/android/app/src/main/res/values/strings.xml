@@ -107,7 +107,7 @@
     <string name="fit_width">Fit width</string>
     <!-- Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again. -->
     <string name="choose_again">Choose the file again</string>
-    <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
+    <!-- Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS). -->
     <string name="try_again">Try again</string>
     <!-- Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen. -->
     <string name="highlight">Highlight</string>

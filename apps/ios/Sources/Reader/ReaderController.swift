@@ -8,7 +8,7 @@ import UIKit
 /// are pooled, so a thousand-page document costs what a screen does.
 @MainActor
 final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate, UIPointerInteractionDelegate {
-    private let session: ReaderSession
+    let session: ReaderSession
     private var doc: PdfDocument { session.document }
     private var sizes: [CGSize]
     private let scroll = PageScrollView()
@@ -37,6 +37,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private static let textsKept = 16
     private static let linksKept = 32
     private lazy var selection = SelectionDriver(host: self, document: doc)
+    private lazy var markup = MarkupDriver(host: self)
     private var firstPixels = false
     private var firstSharp = false
     private var initialPage: Int?
@@ -93,6 +94,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         dimmer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(dimmer)
         selection.install(in: view, scroll: scroll)
+        markup.install(in: view, scroll: scroll)
+        markup.changed(scroll: scroll)
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
@@ -349,7 +352,19 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         }
         update()
         for p in Set(dirty.map(\.page)) { settle(p) }
+        markup.refresh()
     }
+
+    func pageView(_ page: Int) -> PageView? { views[page] }
+
+    /// Settles page `page` if its tiles for the current revision cover the view already.
+    func settleNow(_ page: Int) { settle(page) }
+
+    /// The markup tools shown or hidden, or another picked up.
+    func markupChanged() { markup.changed(scroll: scroll) }
+
+    /// A note's or text box's text changed: the picked one's frame follows.
+    func annotationChanged() { markup.refresh() }
 
     /// Once the current level covers the visible part of page `i`, earlier levels' tiles go.
     private func settle(_ i: Int) {
@@ -359,6 +374,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         guard needed.allSatisfy({ v.tiles[$0] != nil }) else { return }
         let level = self.level, rev = session.revision(of: i)
         v.removeTiles { $0.level != level || $0.rev != rev }
+        v.dropOverlays(through: rev)
         if !firstSharp, !needed.isEmpty {
             firstSharp = true
             Perf.firstPage(sharp: true, opened: session.opened, pages: frames.count)
@@ -597,9 +613,13 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         Perf.measure { update() }
         selection.placeHandles()
+        markup.place()
     }
 
-    func scrollViewDidZoom(_ scrollView: UIScrollView) { selection.placeHandles() }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        selection.placeHandles()
+        markup.place()
+    }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
         zooming = true
@@ -657,6 +677,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     @objc private func singleTap(_ g: UITapGestureRecognizer) {
+        // With the markup tools out, a tap is theirs: an annotation picked, or a note placed.
+        if session.markupShown { return markup.tap(g.location(in: view)) }
         guard let (page, point) = pagePoint(g.location(in: scroll)) else { return tapped(nil) }
         withLinks(page) { [weak self] links in
             self?.tapped(links.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) })

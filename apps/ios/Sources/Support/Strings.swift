@@ -166,7 +166,7 @@ enum Strings {
     static var fitWidth: String { NSLocalizedString("mobile-fit-width", comment: "") }
     /// Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
     static var chooseAgain: String { NSLocalizedString("mobile-choose-again", comment: "") }
-    /// Android, the button on the screen shown when reading a document's file failed: tries to open it again.
+    /// Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS).
     static var tryAgain: String { NSLocalizedString("mobile-try-again", comment: "") }
     /// iOS, why a document can't be opened: its file isn't where it was any more.
     static var moved: String { NSLocalizedString("mobile-moved", comment: "") }

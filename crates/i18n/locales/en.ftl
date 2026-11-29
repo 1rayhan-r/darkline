@@ -1411,7 +1411,7 @@ mobile-fit-page = Fit page
 mobile-fit-width = Fit width
 # Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
 mobile-choose-again = Choose the file again
-# Android, the button on the screen shown when reading a document's file failed: tries to open it again.
+# Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS).
 mobile-try-again = Try again
 # iOS, why a document can't be opened: its file isn't where it was any more.
 mobile-moved = It’s no longer where it was. Open it again from Files.

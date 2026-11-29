@@ -1,3 +1,4 @@
+import ReaderFFI
 import SwiftUI
 import UIKit
 
@@ -22,6 +23,15 @@ final class ReaderSession: Hashable, Identifiable {
     private(set) var recoverable = 0
     /// The colour new marks take.
     var markupColour = Palette.Markup.yellow
+    /// The markup tools show, and the one in hand.
+    var markupShown = false {
+        didSet { if markupShown != oldValue { surface?.markupChanged() } }
+    }
+    var tool = MarkupTool.ink {
+        didSet { if tool != oldValue { surface?.markupChanged() } }
+    }
+    /// A note's or text box's text being typed (a new one, or one being changed).
+    var textEntry: TextEntry?
     /// A save that didn't go through: the file can't be changed where it is, or writing it failed.
     var saveFailure: SaveFailure?
     /// A copy written with the edits, for the reader to put somewhere.
@@ -404,6 +414,92 @@ struct PageSurface: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: ReaderController, context: Context) {
         controller.setDimmed(dimmed)
         controller.setFitPage(fitPage)
+    }
+}
+
+/// The markup bar's tools: what a drag or a tap on the pages makes.
+enum MarkupTool: CaseIterable, Sendable {
+    case ink, note, rectangle, arrow, textBox
+
+    /// A drag draws (one finger or the Pencil; two fingers scroll).
+    var draws: Bool { self != .note }
+
+    var name: String {
+        switch self {
+        case .ink: Strings.ink
+        case .note: Strings.note
+        case .rectangle: Strings.rectangle
+        case .arrow: Strings.arrow
+        case .textBox: Strings.textBox
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .ink: "pencil.tip"
+        case .note: "note.text"
+        case .rectangle: "rectangle"
+        case .arrow: "arrow.up.right"
+        case .textBox: "textformat"
+        }
+    }
+}
+
+/// A note's or text box's text being typed: for one about to be placed, or one being changed.
+@MainActor
+@Observable
+final class TextEntry: Identifiable {
+    enum Target {
+        case note(page: Int, at: CGPoint)
+        case textBox(page: Int, rect: CGRect)
+        case change(page: Int, annotation: DocumentEdit.Annotation)
+    }
+
+    let target: Target
+    var text: String
+    /// What's wrong, under the field (a text box's letters it can't take yet).
+    var problem: String?
+    var working = false
+
+    init(_ target: Target, text: String = "") {
+        self.target = target
+        self.text = text
+    }
+
+    var isTextBox: Bool {
+        switch target {
+        case .textBox: true
+        case let .change(_, a): a.kind == .textBox
+        case .note: false
+        }
+    }
+}
+
+extension ReaderSession {
+    /// Puts the typed note or text box on the page (or changes its text); the sheet stays, saying
+    /// why, when the core can't set it (a text box's non-Latin letters).
+    func commit(_ entry: TextEntry) {
+        guard !entry.working else { return }
+        entry.working = true
+        let text = entry.text, colour = markupColour
+        let change: @Sendable (DocumentEdit) throws -> DocumentEdit.Change
+        switch entry.target {
+        case let .note(page, at): change = { try $0.addNote(page: page, at: at, text: text, style: colour.style(.note)) }
+        case let .textBox(page, rect): change = { try $0.addTextBox(page: page, rect: rect, text: text, style: colour.style(.textBox, width: 14)) }
+        case let .change(page, a): change = { try $0.restyle(page: page, id: a.id, style: a.style, text: text) }
+        }
+        edit(change) { [weak self] r in
+            entry.working = false
+            switch r {
+            case .success:
+                self?.textEntry = nil
+                self?.surface?.annotationChanged()
+            case let .failure(e as DocumentEdit.Failure) where e.status == READER_STATUS_UNSUPPORTED:
+                entry.problem = Strings.textBoxLatin
+            case .failure:
+                entry.problem = Strings.errorOther("")
+            }
+        }
     }
 }
 

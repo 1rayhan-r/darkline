@@ -11930,7 +11930,7 @@
       }
     },
     "mobile-try-again" : {
-      "comment" : "Android, the button on the screen shown when reading a document's file failed: tries to open it again.",
+      "comment" : "Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS).",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

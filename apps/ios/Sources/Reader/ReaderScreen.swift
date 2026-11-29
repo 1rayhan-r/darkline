@@ -38,9 +38,19 @@ struct ReaderScreen: View {
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
-        .toolbar(session.chromeHidden || regular ? .hidden : .visible, for: .bottomBar)
+        .toolbar(session.chromeHidden || regular || session.markupShown ? .hidden : .visible, for: .bottomBar)
         .statusBarHidden(session.chromeHidden)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(Strings.markup, systemImage: "pencil.tip.crop.circle") {
+                    // At once: the bar takes the bottom bar's place.
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { session.markupShown.toggle() }
+                }
+                .symbolVariant(session.markupShown ? .fill : .none)
+                .accessibilityAddTraits(session.markupShown ? .isSelected : [])
+            }
             ToolbarItem(placement: .topBarTrailing) { moreMenu }
             if regular {
                 ToolbarItem(placement: .topBarLeading) {
@@ -71,10 +81,13 @@ struct ReaderScreen: View {
         .searchToolbarBehavior(.minimize)
         .onSubmit(of: .search) { session.runSearch() }
         .safeAreaInset(edge: .bottom) {
-            if session.searchShown, session.searched {
-                SearchBar(session: session).padding(.bottom, 8)
+            VStack(spacing: 8) {
+                if session.searchShown, session.searched { SearchBar(session: session) }
+                if session.markupShown, !session.chromeHidden { MarkupBar(session: session) }
             }
+            .padding(.bottom, 8)
         }
+        .sheet(item: $session.textEntry) { TextEntrySheet(entry: $0, session: session) }
         .alert(Strings.goToPage, isPresented: $goToShown) {
             TextField(Strings.pageNumber(session.document.pageCount), text: $goToText)
                 .keyboardType(.numberPad)

@@ -52,6 +52,8 @@ final class PageView: UIView {
             layer.shadowPath = UIBezierPath(rect: bounds).cgPath
             previewLayer.frame = bounds
             if changed {
+                for o in overlays { o.layer.removeFromSuperlayer() }
+                overlays = []
                 previewLayer.contents = nil
                 previewLayer.backgroundColor = nil
                 hasPreview = false
@@ -159,6 +161,36 @@ final class PageView: UIView {
             for (k, l) in tiles where drop(k) {
                 l.removeFromSuperlayer()
                 tiles[k] = nil
+            }
+        }
+    }
+
+    // MARK: Live drawing
+
+    /// Drawings made before the core's own (a stroke as it's drawn), each kept until the page's
+    /// revision with it is on screen.
+    private var overlays: [(layer: CALayer, until: Int?)] = []
+
+    func addOverlay(_ l: CALayer) {
+        without {
+            l.frame = bounds
+            layer.addSublayer(l)
+        }
+        overlays.append((l, nil))
+    }
+
+    /// `l` stays until revision `rev` of the page is drawn.
+    func keepOverlay(_ l: CALayer, until rev: Int) {
+        if let i = overlays.firstIndex(where: { $0.layer === l }) { overlays[i].until = rev }
+    }
+
+    /// The page's revision `rev` is on screen: the drawings it now shows go.
+    func dropOverlays(through rev: Int) {
+        without {
+            overlays.removeAll { o in
+                guard let u = o.until, u <= rev else { return false }
+                o.layer.removeFromSuperlayer()
+                return true
             }
         }
     }
