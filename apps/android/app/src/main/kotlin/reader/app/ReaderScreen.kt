@@ -135,6 +135,8 @@ import androidx.compose.ui.semantics.Role
 import reader.engine.Annot
 import reader.engine.Edit
 import reader.engine.Field
+import android.widget.FrameLayout
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.union
 import androidx.compose.ui.layout.onSizeChanged
@@ -256,9 +258,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var boxUnsupported by remember { mutableStateOf(false) }
     var wording by remember { mutableStateOf<Annot?>(null) }
     // Filling a form: the field last tapped (ringed; the certification pill), the text field typed
-    // in and its words, the choice field whose options show, where a signature goes.
+    // in (in place, over the page; a field turned on the page in the bar, with [fillText]), the
+    // choice field whose options show, where a signature goes.
     val certified by model.certified.collectAsStateWithLifecycle()
     val signatures by model.signatures.collectAsStateWithLifecycle()
+    var view by remember { mutableStateOf<PageView?>(null) }
     var focus by remember { mutableStateOf<Field?>(null) }
     var filling by remember { mutableStateOf<Field?>(null) }
     var fillText by remember { mutableStateOf(TextFieldValue()) }
@@ -266,20 +270,24 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var signing by remember { mutableStateOf<SignAt?>(null) }
     // An annotation picked (a signature just placed among them): the field is done with.
     LaunchedEffect(annot) { if (annot != null && filling == null) focus = null }
-    // The words typed go in when the bar closes or moves to another field (if they changed).
-    val commitFilling = {
-        filling?.let { f -> if (fillText.text != f.value) model.setFieldText(f, fillText.text) }
+    // The words typed go in (if they changed) on Done, Next or Previous, a tap elsewhere, Back or
+    // leaving; [keep] the keyboard when another field is typed in next.
+    val commitFilling: (Boolean) -> Unit = { keep ->
+        filling?.let { f ->
+            val text = if (f.turn == 0) view?.finishEditing(keep) else fillText.text.takeIf { it != f.value }
+            if (text != null) model.setFieldText(f, text)
+        }
         filling = null
     }
     val fill: (Field) -> Unit = { f ->
-        commitFilling()
+        commitFilling(f.kind == Edit.FIELD_TEXT && f.turn == 0)
         model.deselect()
         focus = f
         when (f.kind) {
             Edit.FIELD_CHECKBOX, Edit.FIELD_RADIO -> model.toggleField(f)
             Edit.FIELD_TEXT -> {
                 filling = f
-                fillText = fieldText(f)
+                if (f.turn == 0) view?.editField(f, hasNext = view?.nearField(f, 1) != null) else fillText = fieldText(f)
                 // The next page's fields too: Next goes on to them.
                 model.loadFields(f.page + 1)
             }
@@ -302,7 +310,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     // Read only by what shows it (the pill, the contents' cells): a page change during a fling
     // recomposes them, not the reader or its page view.
     val pageState = remember { mutableIntStateOf(model.page) }
-    var view by remember { mutableStateOf<PageView?>(null) }
     var fieldBar by remember { mutableIntStateOf(0) }
     var pill by remember { mutableIntStateOf(0) }
     val ime = WindowInsets.ime.getBottom(density)
@@ -335,7 +342,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         searching = false
         model.closeSearch()
     }
-    BackHandler(enabled = filling != null) { commitFilling() }
+    BackHandler(enabled = filling != null) { commitFilling(false) }
     BackHandler(enabled = !searching && (annot != null || markup)) {
         if (annot != null) model.deselect() else markup = false
     }
@@ -356,6 +363,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.onEditFailed = null
             model.onChanged = null
             model.onFields = null
+            model.onLeave = null
         }
     }
 
@@ -402,7 +410,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
-                        PageView(ctx).apply {
+                        val pv = PageView(ctx).apply {
                             listener = object : PageView.Listener {
                                 override fun onPage(page: Int) {
                                     model.page = page
@@ -415,7 +423,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
                                 override fun onTap() {
                                     // Typing in a field: a tap on the page puts its words in and lets it go.
-                                    if (filling != null) return commitFilling()
+                                    if (filling != null) return commitFilling(false)
                                     focus = null
                                     chrome = !chrome
                                 }
@@ -423,6 +431,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 override fun onFieldsWanted(page: Int) = model.loadFields(page)
 
                                 override fun onFieldTap(field: Field) = fill(field)
+
+                                override fun onFieldStep(step: Int) {
+                                    filling?.let { f -> view?.nearField(f, step)?.let(fill) }
+                                }
+
+                                override fun onFieldDone() = commitFilling(false)
 
                                 override fun onUri(uri: String) = onUri(uri)
 
@@ -481,8 +495,14 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             view = this
                             model.where = ::position
                         }
+                        // The box a field is typed in, over the pages.
+                        FrameLayout(ctx).apply {
+                            addView(pv)
+                            addView(pv.fieldEditor)
+                        }
                     },
-                    update = { v ->
+                    update = { frame ->
+                        val v = frame.getChildAt(0) as PageView
                         v.padTop = top
                         v.padBottom = bottom
                         v.edgeTop = if (chrome || searching) top else 0
@@ -601,9 +621,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     f != null -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)), contentAlignment = Alignment.BottomCenter) {
                         val move: (Int) -> Unit = { step -> view?.nearField(f, step)?.let(fill) }
                         FieldBar(
-                            f, fillText, onValue = { fillText = it },
+                            f, if (f.turn == 0) null else fillText, onValue = { fillText = it },
                             hasPrev = view?.nearField(f, -1) != null, hasNext = view?.nearField(f, 1) != null,
-                            onPrev = { move(-1) }, onNext = { move(1) }, onDone = commitFilling,
+                            onPrev = { move(-1) }, onNext = { move(1) }, onDone = { commitFilling(false) },
                             modifier = Modifier.onSizeChanged { fieldBar = it.height },
                         )
                     }
@@ -691,6 +711,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
 
+    // Leaving the reader puts the words typed in.
+    SideEffect { model.onLeave = { commitFilling(false) } }
     LaunchedEffect(filling, ime, fieldBar, pill) {
         val f = filling ?: return@LaunchedEffect
         // The field typed in stays in view, above the keyboard, the bar over it and the pill.

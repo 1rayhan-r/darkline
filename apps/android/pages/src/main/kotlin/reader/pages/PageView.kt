@@ -4,6 +4,19 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.EditText
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.BaseInputConnection
+import android.view.animation.DecelerateInterpolator
+import android.view.ViewGroup
+import android.view.Gravity
+import android.text.InputType
+import android.text.InputFilter
+import android.graphics.Typeface
+import android.animation.ValueAnimator
+import android.animation.AnimatorListenerAdapter
+import android.animation.Animator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -20,9 +33,11 @@ import android.view.KeyEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withSave
 import androidx.core.util.forEach
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import android.view.GestureDetector
@@ -85,6 +100,9 @@ class PageView(context: Context) : View(context) {
         fun onFieldsWanted(page: Int) {}
         /** A tap on a fillable field. */
         fun onFieldTap(field: Field) {}
+        /** The keyboard's Next on the field typed in ([step] 1), or its Done. */
+        fun onFieldStep(step: Int) {}
+        fun onFieldDone() {}
     }
 
     var listener: Listener? = null
@@ -598,6 +616,7 @@ class PageView(context: Context) : View(context) {
         if (dim > 0f) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
         drawAnnotFrame(canvas)
         drawHandles(canvas)
+        placeEditor()
         if (complete && !pinching) {
             fallbackQ = targetQ
             if (!sharpOnce) {
@@ -1211,12 +1230,13 @@ class PageView(context: Context) : View(context) {
     /** The generation a mark committed now waits for: one past the last swap asked for. */
     private fun nextGeneration(): Long {
         val now = pages?.generation ?: 0
-        return max(now, waiting.lastOrNull()?.generation ?: 0) + 1
+        return max(now, max(waiting.lastOrNull()?.generation ?: 0, committed.lastOrNull()?.generation ?: 0)) + 1
     }
 
     /** Drops what's drawn for marks not yet rendered (a change that didn't go through, a dialog cancelled). */
     fun dropPending() {
         waiting.clear()
+        dropCommitted()
         invalidate()
     }
 
@@ -1488,6 +1508,9 @@ class PageView(context: Context) : View(context) {
     // had its chance (a signature placed on it is picked instead).
 
     private val fieldsByPage = SparseArray<List<Field>>()
+    // The touch a field took on its lift (by its down time): its later single- or double-tap isn't
+    // the page's, wherever the field has moved to since (zoomed onto).
+    private var fieldTouch = -1L
     private val fieldsAsked = java.util.BitSet()
     private val washPaint = Paint()
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -1568,7 +1591,12 @@ class PageView(context: Context) : View(context) {
 
     private fun drawFields(canvas: Canvas, page: Int, left: Float, top: Float) {
         if (!forms || tool != TOOL_NONE) return
-        val list = fieldsByPage.get(page) ?: return
+        drawPatches(canvas, page, left, top)
+        fieldsByPage.get(page)?.let { washFields(canvas, page, it, left, top) }
+        drawCommitted(canvas, page, left, top)
+    }
+
+    private fun washFields(canvas: Canvas, page: Int, list: List<Field>, left: Float, top: Float) {
         val focus = focusedField
         for (i in list.indices) {
             val f = list[i]
@@ -1594,6 +1622,9 @@ class PageView(context: Context) : View(context) {
      * pixels off the view's bottom (a keyboard, the bar over it, a pill).
      */
     fun reveal(page: Int, rect: FloatArray, bottom: Int) {
+        // Zooming onto a field: it's revealed where the zoom ends.
+        revealBelow = bottom
+        if (zoomAnim != null) return
         if (page !in sizes.indices || width == 0) return
         val m = 12 * density
         val high = pageTop(page) + rect[1] * scale
@@ -1616,6 +1647,309 @@ class PageView(context: Context) : View(context) {
             scrollByPx(dx, dy)
             invalidate()
         }
+    }
+
+    // ---- Typing in a field ----
+    //
+    // A text field is typed where it is: an EditText (the system's cursor, handles, suggestions,
+    // voice and composition) laid over the field's box at the field's size, alignment and colour,
+    // following the page as it scrolls and zooms (scaled with it, laid out again once it settles).
+    // Under it, the field's box as the page is without annotations (no old value showing through),
+    // then the wash. Its words, once put in, are drawn on there until the field's new tiles land,
+    // then go in that same frame. A field whose text would be small on screen is zoomed onto.
+
+    /** The text box a field is typed in: the app puts it over this view (a sibling above it). */
+    val fieldEditor: EditText by lazy { makeEditor() }
+
+    private var editing: Field? = null
+    private var editScale = 1f // the scale the editor is laid out at
+    private var editShown = false
+    private var rebasing = false
+
+    /** A field's box as the page is under it (no annotations), at [scale] pixels a point from [x], [y]. */
+    private class Patch(val bitmap: Bitmap, val x: Int, val y: Int, val scale: Float)
+    private var patch: Patch? = null
+
+    /** Words put in, drawn over their patch until the field's new tiles land ([generation]). */
+    private class Committed(val page: Int, val widget: Long, val rect: FloatArray, val patch: Patch?, val text: Bitmap, val textScale: Float, val generation: Long)
+    private val committed = ArrayList<Committed>()
+    private val patchPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var zoomAnim: ValueAnimator? = null
+    private var revealBelow = 0
+
+    private fun makeEditor() = EditText(context).apply {
+        background = null
+        includeFontPadding = false
+        typeface = Typeface.SANS_SERIF
+        pivotX = 0f
+        pivotY = 0f
+        alpha = 0f
+        visibility = INVISIBLE
+        isFocusable = false
+        setOnEditorActionListener { _, action, _ ->
+            when (action) {
+                EditorInfo.IME_ACTION_NEXT -> listener?.onFieldStep(1)
+                EditorInfo.IME_ACTION_DONE -> listener?.onFieldDone()
+                else -> return@setOnEditorActionListener false
+            }
+            true
+        }
+    }
+
+    /** The size [f]'s text is drawn at, in points: its /DA's, else as its appearance fits it to the box. */
+    private fun fontPt(f: Field): Float {
+        val h = f.rect[3] - f.rect[1]
+        return when {
+            f.fontSize > 0f -> f.fontSize
+            f.multiline -> min(12f, max(4f, h - 2 * FIELD_PAD))
+            else -> ((h - 2 * FIELD_PAD) * 0.85f).coerceIn(4f, 12f)
+        }
+    }
+
+    /**
+     * Starts typing in text field [f] (its words, the keyboard), its action Next when [hasNext]
+     * else Done; zoomed onto when its text would be under about 14 sp on screen.
+     */
+    fun editField(f: Field, hasNext: Boolean) {
+        val e = fieldEditor
+        editing = f
+        focusedField = f
+        editShown = f.value.isEmpty() // nothing under it to hide: shown at once
+        patch = null
+        e.apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setSingleLine(!f.multiline)
+            inputType = when {
+                f.password -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                f.multiline -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                else -> InputType.TYPE_CLASS_TEXT
+            }
+            imeOptions = (if (f.multiline) EditorInfo.IME_ACTION_NONE else if (hasNext) EditorInfo.IME_ACTION_NEXT else EditorInfo.IME_ACTION_DONE) or
+                EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+            filters = if (f.maxLen > 0) arrayOf(InputFilter.LengthFilter(f.maxLen)) else arrayOf()
+            gravity = (if (f.multiline) Gravity.TOP else Gravity.CENTER_VERTICAL) or when (f.align) {
+                1 -> Gravity.CENTER_HORIZONTAL
+                2 -> Gravity.RIGHT
+                else -> Gravity.LEFT
+            }
+            setTextColor(f.color)
+            highlightColor = (ringPaint.color and 0xFFFFFF) or (0x55 shl 24)
+            fontFeatureSettings = if (f.comb) "tnum" else null
+            setText(f.value)
+            setSelection(length())
+            alpha = if (editShown) 1f else 0f
+            visibility = VISIBLE
+        }
+        editScale = scale
+        layoutEditor(f)
+        requestPatch(f)
+        e.requestFocus()
+        val imm = context.getSystemService(InputMethodManager::class.java)
+        // The keyboard reads the field's kind and action anew (one box moves from field to field).
+        imm?.restartInput(e)
+        e.post { imm?.showSoftInput(e, 0) }
+        zoomOnto(f)
+        invalidate()
+    }
+
+    /**
+     * Ends typing in the field: its words when they changed (else null), drawn on over the field
+     * until its new tiles land. [keepKeyboard] when another field is typed in next.
+     */
+    fun finishEditing(keepKeyboard: Boolean): String? {
+        val f = editing ?: return null
+        val e = fieldEditor
+        editing = null
+        e.text?.let { BaseInputConnection.removeComposingSpans(it) }
+        val text = e.text?.toString().orEmpty()
+        val changed = text != f.value
+        if (changed) snapshot()?.let { committed += Committed(f.page, f.widget, f.rect, patch, it, editScale, nextGeneration()) }
+        patch = null
+        e.alpha = 0f
+        if (!keepKeyboard) {
+            // The window's own request (the input method's would be ignored once its view has moved on).
+            ViewCompat.getWindowInsetsController(e)?.hide(WindowInsetsCompat.Type.ime())
+            e.isFocusable = false
+            e.visibility = INVISIBLE
+            // The pages take the focus back (they're no text editor): the keyboard lets the box go,
+            // and a key pressed later doesn't bring it up again.
+            isFocusableInTouchMode = true
+            defaultFocusHighlightEnabled = false
+            requestFocus()
+        }
+        invalidate()
+        return if (changed) text else null
+    }
+
+    /** The words as they show (no cursor, selection or composition underline), at the editor's size. */
+    private fun snapshot(): Bitmap? {
+        val e = fieldEditor
+        if (e.width <= 0 || e.height <= 0) return null
+        val bmp = createBitmap(e.width, e.height)
+        val end = e.length()
+        e.setSelection(end)
+        e.isCursorVisible = false
+        e.draw(Canvas(bmp))
+        e.isCursorVisible = true
+        return bmp
+    }
+
+    /** The editor laid out at [editScale]: the field's box, its text's size and padding (a comb's cells spaced). */
+    private fun layoutEditor(f: Field) {
+        val e = fieldEditor
+        val s = editScale
+        val w = max(1, ((f.rect[2] - f.rect[0]) * s).roundToInt())
+        val h = max(1, ((f.rect[3] - f.rect[1]) * s).roundToInt())
+        e.layoutParams = (e.layoutParams ?: ViewGroup.LayoutParams(w, h)).also {
+            it.width = w
+            it.height = h
+        }
+        val px = fontPt(f) * s
+        e.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+        val pad = (FIELD_PAD * s).roundToInt()
+        if (f.comb && f.maxLen > 0) {
+            // One character a cell: figures are all as wide, spaced to the cell's width from its middle.
+            e.letterSpacing = 0f
+            val cell = w.toFloat() / f.maxLen
+            val glyph = e.paint.measureText("0")
+            e.letterSpacing = max(0f, (cell - glyph) / px)
+            e.setPadding(max(0, ((cell - glyph) / 2).roundToInt()), 0, 0, 0)
+        } else {
+            e.letterSpacing = 0f
+            e.setPadding(pad, if (f.multiline) pad else 0, pad, if (f.multiline) pad else 0)
+        }
+        if (f.multiline) e.setLineHeight(max(1, (px * 1.15f).roundToInt()))
+    }
+
+    /** [f]'s box as the page is without annotations, at the scale now (at most [PATCH_MAX] pixels a side). */
+    private fun requestPatch(f: Field) {
+        val p = pages ?: return
+        if (f.page !in sizes.indices) return
+        val ps = min(scale, PATCH_MAX / max(1f, max(f.rect[2] - f.rect[0], f.rect[3] - f.rect[1])))
+        val pw = ceil(sizes[f.page].width * ps).toInt()
+        val ph = ceil(sizes[f.page].height * ps).toInt()
+        val x = floor(f.rect[0] * ps).toInt().coerceIn(0, max(0, pw - 1))
+        val y = floor(f.rect[1] * ps).toInt().coerceIn(0, max(0, ph - 1))
+        val w = (ceil(f.rect[2] * ps).toInt() - x).coerceIn(1, max(1, pw - x))
+        val h = (ceil(f.rect[3] * ps).toInt() - y).coerceIn(1, max(1, ph - y))
+        p.renderBare(f.page, ps, x, y, w, h) { bmp ->
+            if (editing?.widget != f.widget) return@renderBare
+            if (bmp != null) patch = Patch(bmp, x, y, ps)
+            // Shown with the patch under it, in the frame it lands (or as it is, if it couldn't be drawn).
+            editShown = true
+            invalidate()
+        }
+    }
+
+    private fun drawPatch(canvas: Canvas, pt: Patch, left: Float, top: Float) {
+        val k = scale / pt.scale
+        rf.set(left + pt.x * k, top + pt.y * k, left + (pt.x + pt.bitmap.width) * k, top + (pt.y + pt.bitmap.height) * k)
+        canvas.drawBitmap(pt.bitmap, null, rf, patchPaint)
+    }
+
+    /** Under the wash: the patches of the field typed in and of those put in but not yet redrawn. */
+    private fun drawPatches(canvas: Canvas, page: Int, left: Float, top: Float) {
+        val e = editing
+        if (e != null && e.page == page && editShown) patch?.let { drawPatch(canvas, it, left, top) }
+        if (committed.isEmpty()) return
+        val p = pages ?: return
+        var i = committed.size - 1
+        while (i >= 0) {
+            val c = committed[i]
+            // Gone in the frame the field's new tiles are all there (the change swapped in, none stale here).
+            if (c.page == page && p.generation >= c.generation && !staleShown.get(page)) committed.removeAt(i)
+            else if (c.page == page) c.patch?.let { drawPatch(canvas, it, left, top) }
+            i--
+        }
+    }
+
+    /** Over the wash: the words put in, until their tiles land. */
+    private fun drawCommitted(canvas: Canvas, page: Int, left: Float, top: Float) {
+        for (c in committed) {
+            if (c.page != page) continue
+            val k = scale / c.textScale
+            rf.set(left + c.rect[0] * scale, top + c.rect[1] * scale, left + c.rect[0] * scale + c.text.width * k, top + c.rect[1] * scale + c.text.height * k)
+            canvas.drawBitmap(c.text, null, rf, patchPaint)
+        }
+    }
+
+    /** Puts the editor over its field, as the page is this frame; laid out again once a zoom settles. */
+    private fun placeEditor() {
+        val f = editing ?: return
+        if (f.page !in sizes.indices) return
+        val e = fieldEditor
+        val k = scale / editScale
+        e.scaleX = k
+        e.scaleY = k
+        e.translationX = pageLeft(f.page) + f.rect[0] * scale
+        e.translationY = pageTop(f.page) + f.rect[1] * scale
+        if (editShown && e.alpha == 0f) e.alpha = 1f
+        if (!pinching && zoomAnim == null && !rebasing && abs(k - 1f) > 0.02f) {
+            rebasing = true
+            // Outside this frame: laid out at the new scale before the next draws it.
+            post {
+                rebasing = false
+                val now = editing ?: return@post
+                editScale = scale
+                layoutEditor(now)
+                requestPatch(now)
+                invalidate()
+            }
+        }
+    }
+
+    /**
+     * When [f]'s text would be under about 14 sp on screen: zooms (the approved motion: the pages
+     * move to their new places) until it's about 16 sp, the field whole across the view, a fifth
+     * of the way down what shows. Input during it stops it where it is.
+     */
+    private fun zoomOnto(f: Field) {
+        if (f.page !in sizes.indices || width == 0) return
+        val px = fontPt(f) * scale
+        val readable = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
+        if (px >= readable) return
+        val m = 16 * density
+        val fw = f.rect[2] - f.rect[0]
+        val z1 = min(zoom * TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics) / px, (width - 2 * m) / (fw * fit)).coerceIn(zoom, 8f)
+        if (z1 <= zoom * 1.01f) return
+        val page = f.page
+        val z0 = zoom
+        val x0 = pageLeft(page) + f.rect[0] * scale
+        val y0 = pageTop(page) + f.rect[1] * scale
+        val x1 = max(m, (width - fw * fit * z1) / 2)
+        val y1 = padTop + (height - padTop - padBottom) / 5f
+        scroller.forceFinished(true)
+        zoomAnim?.cancel()
+        zoomAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = FIELD_ZOOM_MS
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                zoom = z0 + (z1 - z0) * t
+                sx = contentWidth() / 2 + (lefts[page] + f.rect[0]) * scale - (x0 + (x1 - x0) * t)
+                sy = padTop + (tops[page] + f.rect[1]) * scale - (y0 + (y1 - y0) * t)
+                clamp()
+                changed()
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) {
+                    if (zoomAnim !== a) return
+                    zoomAnim = null
+                    targetQ = levelQ()
+                    editing?.let { reveal(it.page, it.rect, revealBelow) }
+                    invalidate()
+                }
+            })
+            start()
+        }
+    }
+
+    /** Drops the words put in that are drawn on (a change that didn't go through). */
+    private fun dropCommitted() {
+        committed.clear()
+        invalidate()
     }
 
     // ---- Input ----
@@ -1671,6 +2005,7 @@ class PageView(context: Context) : View(context) {
             // A field is filled on the lift: no wait to see if a second tap follows.
             if (selRange != null) return false
             val f = fieldAt(e) ?: return false
+            fieldTouch = e.downTime
             listener?.onFieldTap(f)
             return true
         }
@@ -1680,7 +2015,7 @@ class PageView(context: Context) : View(context) {
                 clearSelection()
                 return true
             }
-            if (fieldAt(e) != null) return true
+            if (e.downTime == fieldTouch) return true
             val hit = pageAt(e.x, e.y)
             if (hit != null) {
                 val (page, px, py) = hit
@@ -1703,7 +2038,7 @@ class PageView(context: Context) : View(context) {
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
             // Two quick taps on a field fill it once; the page stays as it is.
-            if (fieldAt(e) != null) return true
+            if (e.downTime == fieldTouch) return true
             // Read a column: 1 → 2.5 at the tap, back to 1 from anything else. Lands at once.
             zoomTo(if (zoom < 1.5f) 2.5f else 1f, e.x, e.y)
             targetQ = levelQ()
@@ -1725,6 +2060,8 @@ class PageView(context: Context) : View(context) {
     // performClick runs from the gesture detector's single tap (onSingleTapConfirmed), which lint can't follow.
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // Input stops a zoom onto a field where it is: it lands 1:1 from there.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) zoomAnim?.cancel()
         if (annotGesture(e) || markGesture(e)) return true
         if (dragHandle(e)) {
             // A drag after a long press began as the detector's; it hears the gesture end.
@@ -1748,7 +2085,16 @@ class PageView(context: Context) : View(context) {
 
     companion object {
         private const val SEARCH = 1
-        private const val MARK = 10 // the selection menu's Highlight, Underline and Strike through
+        private const val MARK = 10
+
+        /** A field's text sits this far inside its box, in points (reader-ops' forms PAD). */
+        private const val FIELD_PAD = 2f
+
+        /** A field's patch: at most this many pixels a side (a long field at a high zoom). */
+        private const val PATCH_MAX = 2048f
+
+        /** The zoom onto a small field (the approved zoom motion: eased, no bounce). */
+        private const val FIELD_ZOOM_MS = 300L // the selection menu's Highlight, Underline and Strike through
 
         /** Markup tools. */
         const val TOOL_NONE = 0

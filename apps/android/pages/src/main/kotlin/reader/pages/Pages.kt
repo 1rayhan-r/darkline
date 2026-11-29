@@ -245,6 +245,19 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
 
     private var selection: TextSelection? = null // the data thread's
 
+    /**
+     * [page]'s pixels at [scale] from [x], [y], [w] x [h], without its annotations' appearances (a
+     * field typed over shows the page under it, not its old value), off the main thread; [done]
+     * on it, with null if they couldn't be drawn.
+     */
+    fun renderBare(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, done: (Bitmap?) -> Unit) {
+        data.execute {
+            val bmp = runCatching { createBitmap(w, h) }.getOrNull()
+            val drawn = bmp != null && Cancel().use { doc.renderInto(page, scale, x, y, w, h, bmp, it, annotations = false) } != Document.FAILED
+            main.post { done(if (drawn) bmp else null) }
+        }
+    }
+
     /** Runs [f] with the text selection on the data thread, which owns it, and waits for it (an edit marks its text). */
     fun <T> withSelection(f: (TextSelection?) -> T): T = data.submit<T> { f(selection) }.get()
 

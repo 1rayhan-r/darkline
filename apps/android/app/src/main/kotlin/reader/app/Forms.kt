@@ -64,41 +64,19 @@ import reader.engine.Field
 internal fun fieldText(f: Field) = TextFieldValue(f.value, TextRange(f.value.length))
 
 /**
- * The bar over the keyboard while text field [field] is filled: its words ([value], at most its
- * maxLen characters, hidden for a password, several lines for a multiline field), Previous field
- * and Next field when there's one that way, and Done.
+ * The bar over the keyboard while text field [field] is typed in: Previous field and Next field
+ * when there's one that way, and Done. The words are typed on the page; only a field turned on the
+ * page ([value] not null) is typed here instead: its words, at most its maxLen characters, hidden
+ * for a password, several lines for a multiline field.
  */
 @Composable
-internal fun FieldBar(field: Field, value: TextFieldValue, onValue: (TextFieldValue) -> Unit, hasPrev: Boolean, hasNext: Boolean, onPrev: () -> Unit, onNext: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
+internal fun FieldBar(field: Field, value: TextFieldValue?, onValue: (TextFieldValue) -> Unit, hasPrev: Boolean, hasNext: Boolean, onPrev: () -> Unit, onNext: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(field.widget) { focus.requestFocus() }
     Surface(modifier.fillMaxWidth(), color = t.bgBase) {
         Column {
             HorizontalDivider(color = t.border, thickness = 1.dp)
-            Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { v ->
-                        val max = field.maxLen
-                        onValue(if (max > 0 && v.text.length > max) TextFieldValue(v.text.take(max), TextRange(min(v.selection.end, max))) else v)
-                    },
-                    modifier = Modifier.weight(1f).focusRequester(focus),
-                    label = { Text(field.title, maxLines = 1) },
-                    singleLine = !field.multiline,
-                    minLines = if (field.multiline) 2 else 1,
-                    maxLines = if (field.multiline) 4 else 1,
-                    visualTransformation = if (field.password) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (field.password) KeyboardType.Password else KeyboardType.Text,
-                        imeAction = when {
-                            field.multiline -> ImeAction.Default
-                            hasNext -> ImeAction.Next
-                            else -> ImeAction.Done
-                        },
-                    ),
-                    keyboardActions = KeyboardActions(onNext = { onNext() }, onDone = { onDone() }),
-                )
+            Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (value != null) TurnedField(field, value, onValue, hasNext, onNext, onDone, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                 if (hasPrev) {
                     IconButton(onClick = onPrev, modifier = Modifier.size(48.dp)) { Icon(painterResource(R.drawable.ic_chevron_up), stringResource(R.string.previous_field), Modifier.size(20.dp), tint = t.icon) }
                 }
@@ -109,6 +87,35 @@ internal fun FieldBar(field: Field, value: TextFieldValue, onValue: (TextFieldVa
             }
         }
     }
+}
+
+/** A field turned on the page (its text sideways or upside down there) is typed in the bar. */
+@Composable
+private fun TurnedField(field: Field, value: TextFieldValue, onValue: (TextFieldValue) -> Unit, hasNext: Boolean, onNext: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(field.widget) { focus.requestFocus() }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v ->
+            val max = field.maxLen
+            onValue(if (max > 0 && v.text.length > max) TextFieldValue(v.text.take(max), TextRange(min(v.selection.end, max))) else v)
+        },
+        modifier = modifier.focusRequester(focus),
+        label = { Text(field.title, maxLines = 1) },
+        singleLine = !field.multiline,
+        minLines = if (field.multiline) 2 else 1,
+        maxLines = if (field.multiline) 4 else 1,
+        visualTransformation = if (field.password) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (field.password) KeyboardType.Password else KeyboardType.Text,
+            imeAction = when {
+                field.multiline -> ImeAction.Default
+                hasNext -> ImeAction.Next
+                else -> ImeAction.Done
+            },
+        ),
+        keyboardActions = KeyboardActions(onNext = { onNext() }, onDone = { onDone() }),
+    )
 }
 
 /** While a field of a certified document is filled: filling may invalidate the certification (at level 1, it does). */

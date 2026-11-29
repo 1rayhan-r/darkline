@@ -143,6 +143,12 @@ class ReaderActivity : ComponentActivity() {
         model.trim(level)
     }
 
+    override fun onPause() {
+        super.onPause()
+        // The words typed in a field go in before anything is saved.
+        model.onLeave?.invoke()
+    }
+
     override fun onStop() {
         super.onStop()
         model.savePosition()

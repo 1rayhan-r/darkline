@@ -50,8 +50,8 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
      * copy: [RENDERED], [SOLID] when every pixel is the first one's, or [FAILED] (cancelled, or the
      * core couldn't).
      */
-    fun renderInto(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, bitmap: Bitmap, cancel: Cancel): Int = use(FAILED) {
-        val s = Native.renderBitmap(it, page, scale, x, y, w, h, bitmap, cancel.handle, RENDER_RGBX)
+    fun renderInto(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, bitmap: Bitmap, cancel: Cancel, annotations: Boolean = true): Int = use(FAILED) {
+        val s = Native.renderBitmap(it, page, scale, x, y, w, h, bitmap, cancel.handle, RENDER_RGBX or if (annotations) 0 else RENDER_NO_ANNOTATIONS)
         when {
             (s and 0xFFFF) != OK -> FAILED
             (s and RENDERED_SOLID_BIT) != 0 -> SOLID
@@ -208,6 +208,7 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
     companion object {
         private const val OK = 0
         private const val RENDER_RGBX = 2 // READER_RENDER_RGBX
+        private const val RENDER_NO_ANNOTATIONS = 1 // READER_RENDER_NO_ANNOTATIONS
         private const val RENDERED_SOLID_BIT = 0x20000 // READER_RENDERED_SOLID in a render's result
 
         /** [renderInto]'s results. */
