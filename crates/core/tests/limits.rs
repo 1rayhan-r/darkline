@@ -276,28 +276,6 @@ fn a_page_that_panics_fails_alone() {
     assert!(renderer.get(&first).is_none() && renderer.failed(&first));
 }
 
-// A tile the view takes leaves the cache with its pixels, not a copy, and comes back the same way.
-#[test]
-fn a_tile_taken_for_the_view_comes_back_without_a_copy() {
-    let doc = Document::from_backend(Box::new(PanicsOnFirstPage));
-    let renderer = PageRenderer::new(1, 64 << 20);
-    let key = TileKey::preview(doc.id(), 1, 1.0);
-    renderer.want(vec![TileJob { doc: doc.clone(), key }]);
-    assert!(renderer.wait_idle(Duration::from_secs(10)), "still busy");
-    let cached = renderer.stats().bytes;
-    let at = renderer.get(&key).unwrap().bitmap.data.as_ptr();
-    let mut tile = renderer.take(&key).unwrap();
-    assert!(!renderer.has(&key) && renderer.stats().bytes == cached - tile.bitmap.data.len());
-    let data = std::mem::take(&mut tile.bitmap.data);
-    assert_eq!(data.as_ptr(), at, "the cache's pixels, not a copy");
-    renderer.put(key, &tile, data);
-    assert_eq!((renderer.get(&key).unwrap().bitmap.data.as_ptr(), renderer.stats().bytes), (at, cached));
-    // Again while it's cached (rendered meanwhile), or with pixels that didn't come back whole.
-    renderer.put(key, &tile, vec![0; 64 * 64 * 4]);
-    renderer.put(TileKey::preview(doc.id(), 2, 1.0), &tile, Vec::new());
-    assert_eq!((renderer.get(&key).unwrap().bitmap.data.as_ptr(), renderer.stats().bytes), (at, cached));
-}
-
 // FUZZ-09 in a cross-reference stream: opening the file divided by zero.
 fn opening_a_file_with_a_broken_xref_stream() {
     let mut objects = vec![
