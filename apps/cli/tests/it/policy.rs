@@ -13,9 +13,27 @@ fn mode(v: &serde_json::Value) -> (String, String) {
     (o["mode"].as_str().unwrap_or("").to_string(), o["reason"].as_str().unwrap_or("").to_string())
 }
 
-/// Whether `needle` is anywhere in the file: raw bytes, or any stream decompressed.
+/// The file's bytes with its `/ID` arrays blanked: two random strings written as hex digits, in
+/// which a short needle of digits turns up by chance (`6789` in about one file in 1,100).
+fn without_ids(mut raw: Vec<u8>) -> Vec<u8> {
+    let mut i = 0;
+    while let Some(p) = raw[i..].windows(3).position(|w| w == b"/ID") {
+        let at = i + p + 3;
+        let open = at + raw[at..].iter().take_while(|c| c.is_ascii_whitespace()).count();
+        i = at;
+        if raw.get(open) == Some(&b'[')
+            && let Some(close) = raw[open..].iter().position(|&c| c == b']')
+        {
+            raw[open..open + close + 1].fill(b' ');
+            i = open + close + 1;
+        }
+    }
+    raw
+}
+
+/// Whether `needle` is anywhere in the file but its random `/ID`: raw bytes, or any stream decompressed.
 fn anywhere(path: &Path, needle: &[u8]) -> bool {
-    let raw = std::fs::read(path).unwrap();
+    let raw = without_ids(std::fs::read(path).unwrap());
     if raw.windows(needle.len()).any(|w| w == needle) {
         return true;
     }
