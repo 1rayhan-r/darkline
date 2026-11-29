@@ -36,6 +36,7 @@ mod outline;
 mod print;
 mod recovery;
 mod repair;
+mod rest;
 mod session;
 mod settings;
 mod shortcuts;
@@ -158,6 +159,11 @@ fn main() {
     });
     // The GPU device is made on a thread while AppKit starts. Not the page pipelines: built
     // beside AppKit's launch they put the window on screen ~10 ms later (src/gpu.rs).
+    // Windows: the GPU's memory in 4 MiB blocks rather than blocks doubling up to 64 MiB, which
+    // an integrated GPU's are (it shares the system's RAM). Bigger resources get their own. Before
+    // the device is made.
+    #[cfg(windows)]
+    rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
         rune::prewarm_gpu();
     }
@@ -211,6 +217,7 @@ fn main() {
                 default_app::focused(s);
             }
         })
+        .on_rest(rest::on_rest)
         .on_close_request(edit::on_close_request)
         .on_quit_request(edit::on_quit_request)
         .on_frame_encoded(|f| {
@@ -226,6 +233,9 @@ fn main() {
     i18n::init();
     launch::mark("i18n.started");
     let app = if cfg!(target_os = "macos") { menu::items().into_iter().fold(app, rune::App::menu_item) } else { app };
+    // Minimised, the working set goes back to Windows (rest.rs).
+    #[cfg(windows)]
+    let app = app.on_visibility(rest::on_visibility);
     // To put the user's changed shortcuts in the menu bar (`menu::refresh`).
     menu::set_handle(app.handle());
     app.run();

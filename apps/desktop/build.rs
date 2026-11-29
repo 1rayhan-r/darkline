@@ -1,7 +1,7 @@
 //! macOS: embed an Info.plist in the executable (`__TEXT,__info_plist`) with the name and bundle id
 //! from src/brand.rs, so a bare `reader-desktop` (not in a .app) shows the product's name in the
 //! menu bar and the Dock instead of its file name. A bundle's own Info.plist takes precedence.
-//! Windows: the executable's icon and name (`windows_resources`).
+//! Windows: the executable's icon, name and manifest, and the DLLs it loads late (`windows_resources`).
 //! Every platform: the crates About's Acknowledgements lists (`acknowledgements`).
 
 fn main() {
@@ -123,6 +123,9 @@ fn windows_resources(name: &str) {
     let dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let icon = dir.join("assets/icon/icon.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
+    // The segment heap and per-monitor DPI (app.manifest).
+    let manifest = dir.join("app.manifest");
+    println!("cargo:rerun-if-changed={}", manifest.display());
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
     let numeric = version
         .split(['.', '-'])
@@ -135,6 +138,7 @@ fn windows_resources(name: &str) {
     let script = format!(
         r#"#include <winver.h>
 1 ICON "{icon}"
+1 24 "{manifest}"
 1 VERSIONINFO
 FILEVERSION {numeric}
 PRODUCTVERSION {numeric}
@@ -158,8 +162,19 @@ BEGIN
 END
 "#,
         icon = icon.display().to_string().replace('\\', "/"),
+        manifest = manifest.display().to_string().replace('\\', "/"),
     );
     let resource = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("app.rc");
     std::fs::write(&resource, script).expect("write the Windows resource script");
     embed_resource::compile(&resource, embed_resource::NONE).manifest_optional().expect("compile the Windows resources");
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        // OpenGL (wgpu's fallback) and Winsock are imported but not called opening a PDF on
+        // Direct3D 12: they load when first called. And DLLs only from System32, not the app's
+        // folder or the current one.
+        println!("cargo:rustc-link-lib=delayimp");
+        for dll in ["opengl32.dll", "ws2_32.dll"] {
+            println!("cargo:rustc-link-arg-bins=/DELAYLOAD:{dll}");
+        }
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
 }
