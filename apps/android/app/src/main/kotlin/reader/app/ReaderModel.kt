@@ -830,6 +830,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** The page view's: a page's fields as filled now. */
     var onFields: ((Int, List<Field>) -> Unit)? = null
 
+    /** The screen's: a field's words typed in, put in as the reader goes out of sight. */
+    var onLeave: (() -> Unit)? = null
+
     fun loadFields(page: Int) {
         val e = edit ?: return
         val p = pages ?: return
