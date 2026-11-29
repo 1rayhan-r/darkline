@@ -20,7 +20,8 @@ struct PasswordSheet: View {
                         Text(Strings.passwordTitle(prompt.attempt.name))
                             .font(.title3.weight(.semibold))
                             .multilineTextAlignment(.center)
-                            .lineLimit(3)
+                            // A long name wraps; its whole height shows (large text included).
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
                         Text(Strings.passwordAbout)
                             .foregroundStyle(.secondary)
