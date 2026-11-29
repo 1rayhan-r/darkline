@@ -32,7 +32,8 @@ class SearchHit(val page: Int, val rects: FloatArray, val start: Int = 0, val en
 @Immutable
 class Snippet(val before: String, val match: String, val after: String)
 
-open class EngineException(message: String) : Exception(message)
+/** The core couldn't: [status] is its ReaderStatus (2: the file couldn't be read, 3: not a PDF it can read). */
+open class EngineException(message: String, val status: Int = 0) : Exception(message)
 
 /** The document is encrypted: no password was given, or [wrong] (the one given didn't open it). */
 class NeedsPassword(val wrong: Boolean) : EngineException(if (wrong) "wrong password" else "password needed")

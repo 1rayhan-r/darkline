@@ -687,3 +687,5 @@ mobile-next-page = 次のページ
 mobile-previous-page = 前のページ
 mobile-fit-page = ページ全体を表示
 mobile-fit-width = 幅に合わせる
+mobile-choose-again = ファイルを選び直す
+mobile-try-again = 再試行

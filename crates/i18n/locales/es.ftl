@@ -748,3 +748,5 @@ mobile-next-page = Página siguiente
 mobile-previous-page = Página anterior
 mobile-fit-page = Ajustar página
 mobile-fit-width = Ajustar al ancho
+mobile-choose-again = Elegir el archivo de nuevo
+mobile-try-again = Reintentar

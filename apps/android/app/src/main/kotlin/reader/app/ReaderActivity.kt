@@ -70,6 +70,8 @@ class ReaderActivity : ComponentActivity() {
     }
 
     private fun open(uri: Uri) {
+        // Picked here: kept across restarts, so the recent list can open it again (as Home's picks are).
+        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         startActivity(Intent(this, ReaderActivity::class.java).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         finish()
     }

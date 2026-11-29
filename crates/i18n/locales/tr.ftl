@@ -739,3 +739,5 @@ mobile-next-page = Sonraki sayfa
 mobile-previous-page = Önceki sayfa
 mobile-fit-page = Sayfaya sığdır
 mobile-fit-width = Genişliğe sığdır
+mobile-choose-again = Dosyayı yeniden seç
+mobile-try-again = Yeniden dene

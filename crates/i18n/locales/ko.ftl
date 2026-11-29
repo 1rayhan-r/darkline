@@ -687,3 +687,5 @@ mobile-next-page = 다음 페이지
 mobile-previous-page = 이전 페이지
 mobile-fit-page = 페이지에 맞춤
 mobile-fit-width = 너비에 맞춤
+mobile-choose-again = 파일 다시 선택
+mobile-try-again = 다시 시도

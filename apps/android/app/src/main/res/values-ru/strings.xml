@@ -70,4 +70,6 @@
     <string name="previous_page">Предыдущая страница</string>
     <string name="fit_page">По размеру страницы</string>
     <string name="fit_width">По ширине</string>
+    <string name="choose_again">Выбрать файл снова</string>
+    <string name="try_again">Повторить</string>
 </resources>

@@ -67,4 +67,6 @@
     <string name="previous_page">上一页</string>
     <string name="fit_page">适合页面</string>
     <string name="fit_width">适合宽度</string>
+    <string name="choose_again">重新选择文件</string>
+    <string name="try_again">重试</string>
 </resources>

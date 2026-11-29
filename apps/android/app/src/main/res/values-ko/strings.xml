@@ -67,4 +67,6 @@
     <string name="previous_page">이전 페이지</string>
     <string name="fit_page">페이지에 맞춤</string>
     <string name="fit_width">너비에 맞춤</string>
+    <string name="choose_again">파일 다시 선택</string>
+    <string name="try_again">다시 시도</string>
 </resources>

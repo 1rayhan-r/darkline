@@ -687,3 +687,5 @@ mobile-next-page = 下一頁
 mobile-previous-page = 上一頁
 mobile-fit-page = 符合頁面
 mobile-fit-width = 符合寬度
+mobile-choose-again = 重新選擇檔案
+mobile-try-again = 再試一次

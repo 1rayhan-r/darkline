@@ -68,4 +68,6 @@
     <string name="previous_page">Vorherige Seite</string>
     <string name="fit_page">Ganze Seite</string>
     <string name="fit_width">Seitenbreite</string>
+    <string name="choose_again">Datei erneut auswählen</string>
+    <string name="try_again">Erneut versuchen</string>
 </resources>

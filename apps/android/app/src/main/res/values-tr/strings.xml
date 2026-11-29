@@ -68,4 +68,6 @@
     <string name="previous_page">Önceki sayfa</string>
     <string name="fit_page">Sayfaya sığdır</string>
     <string name="fit_width">Genişliğe sığdır</string>
+    <string name="choose_again">Dosyayı yeniden seç</string>
+    <string name="try_again">Yeniden dene</string>
 </resources>

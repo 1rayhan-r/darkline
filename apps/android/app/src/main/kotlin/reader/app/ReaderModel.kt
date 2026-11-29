@@ -35,6 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import reader.engine.Cancel
 import reader.engine.Document
+import reader.engine.EngineException
 import reader.engine.NeedsPassword
 import reader.engine.OutlineItem
 import reader.engine.SearchHit
@@ -47,10 +48,13 @@ import reader.pages.Pages
  * file opens without copying it.
  */
 class ReaderModel(app: Application) : AndroidViewModel(app) {
+    /** Why a document didn't open, which decides what its screen offers. */
+    enum class Failure { Gone, Damaged, Unreadable, Other }
+
     sealed interface State {
         data object Opening : State
         data class Ready(val name: String, val pages: Pages) : State
-        data class Failed(val name: String, val reason: String) : State
+        data class Failed(val name: String, val failure: Failure, val detail: String) : State
         /** Encrypted: asking for the password; [wrong] once one didn't open it ([tries] counts them, so each is news). */
         data class Password(val name: String, val wrong: Boolean, val tries: Int) : State
     }
@@ -158,8 +162,13 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 Log.w(TAG, "can't open the document: ${e.message}")
                 // The provider's own wording ("… has no access to content://…") says nothing to a reader.
-                val gone = e is SecurityException || e is java.io.FileNotFoundException
-                _state.value = State.Failed(named.await(), if (gone) app.getString(R.string.gone) else e.message ?: app.getString(R.string.gone))
+                val failure = when {
+                    e is SecurityException || e is java.io.FileNotFoundException -> Failure.Gone
+                    e is EngineException && e.status == STATUS_INVALID -> Failure.Damaged
+                    e is EngineException && e.status == STATUS_IO || e is java.io.IOException -> Failure.Unreadable
+                    else -> Failure.Other
+                }
+                _state.value = State.Failed(named.await(), failure, e.message.orEmpty())
             }
         }
     }
@@ -401,6 +410,20 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         return runCatching { app.contentResolver.openInputStream(u) }.getOrNull() ?: recents.copy(u).inputStream()
     }
 
+    /** Opens the same file again (reading it failed: it may work now). */
+    fun retry() {
+        val u = uri ?: return
+        if (_state.value !is State.Failed) return
+        _state.value = State.Opening
+        load(u, null)
+    }
+
+    /** Drops the document from the recent list: it's gone, and another pick replaces it. */
+    fun forget() {
+        val u = uri ?: return
+        viewModelScope.launch(Dispatchers.IO) { recents.remove(u) }
+    }
+
     fun setFitPage(on: Boolean) {
         _fitPage.value = on
         viewModelScope.launch(Dispatchers.IO) { settings.edit { putBoolean(FIT_PAGE, on) } }
@@ -436,6 +459,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         /** The recent list's thumbnail width (HomeActivity's row). */
         const val THUMB_DP = 44
         const val DIM = "dim"
+        const val STATUS_IO = 2 // READER_STATUS_IO
+        const val STATUS_INVALID = 3 // READER_STATUS_INVALID_PDF
         const val FIT_PAGE = "fit_page"
         const val STORAGE = "com.android.externalstorage.documents"
         const val TAG = "reader"

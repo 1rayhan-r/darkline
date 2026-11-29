@@ -791,3 +791,5 @@ mobile-next-page = Следующая страница
 mobile-previous-page = Предыдущая страница
 mobile-fit-page = По размеру страницы
 mobile-fit-width = По ширине
+mobile-choose-again = Выбрать файл снова
+mobile-try-again = Повторить

@@ -739,3 +739,5 @@ mobile-next-page = अगला पेज
 mobile-previous-page = पिछला पेज
 mobile-fit-page = पूरा पेज
 mobile-fit-width = चौड़ाई में फ़िट
+mobile-choose-again = फ़ाइल फिर से चुनें
+mobile-try-again = फिर से कोशिश करें

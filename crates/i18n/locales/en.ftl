@@ -1369,11 +1369,11 @@ mobile-cant-open-document = Couldn’t open the document
 mobile-couldnt-open = Couldn’t open “{ $name }”. { $reason }
 # iOS, why a document can't be opened: it's protected by a password.
 mobile-error-encrypted = It’s protected by a password, which this version can’t open yet.
-# iOS, why a document can't be opened: reading the file failed.
+# Both apps, why a document can't be opened: reading the file failed.
 mobile-error-io = The file couldn’t be read.
-# iOS, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
+# Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
 mobile-error-invalid = It isn’t a PDF this app can read.
-# iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
+# Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
 mobile-error-other = Something went wrong reading it ({ $error }).
 # Android, the title of the prompt for an encrypted document's password; $name is its file name.
 mobile-password-title = “{ $name }” is protected
@@ -1409,6 +1409,10 @@ mobile-previous-page = Previous page
 mobile-fit-page = Fit page
 # Android, the reader's More menu: zooms so the pages fill the screen's width.
 mobile-fit-width = Fit width
+# Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
+mobile-choose-again = Choose the file again
+# Android, the button on the screen shown when reading a document's file failed: tries to open it again.
+mobile-try-again = Try again
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

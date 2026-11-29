@@ -69,4 +69,6 @@
     <string name="previous_page">Page précédente</string>
     <string name="fit_page">Ajuster la page</string>
     <string name="fit_width">Ajuster à la largeur</string>
+    <string name="choose_again">Choisir à nouveau le fichier</string>
+    <string name="try_again">Réessayer</string>
 </resources>

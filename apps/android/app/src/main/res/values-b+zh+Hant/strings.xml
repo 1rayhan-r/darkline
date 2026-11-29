@@ -67,4 +67,6 @@
     <string name="previous_page">上一頁</string>
     <string name="fit_page">符合頁面</string>
     <string name="fit_width">符合寬度</string>
+    <string name="choose_again">重新選擇檔案</string>
+    <string name="try_again">再試一次</string>
 </resources>

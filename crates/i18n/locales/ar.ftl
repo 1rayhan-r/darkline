@@ -843,3 +843,5 @@ mobile-next-page = الصفحة التالية
 mobile-previous-page = الصفحة السابقة
 mobile-fit-page = ملاءمة الصفحة
 mobile-fit-width = ملاءمة العرض
+mobile-choose-again = اختر الملف مرة أخرى
+mobile-try-again = حاول مرة أخرى

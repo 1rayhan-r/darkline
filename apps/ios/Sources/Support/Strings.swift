@@ -118,11 +118,11 @@ enum Strings {
     }
     /// iOS, why a document can't be opened: it's protected by a password.
     static var errorEncrypted: String { NSLocalizedString("mobile-error-encrypted", comment: "") }
-    /// iOS, why a document can't be opened: reading the file failed.
+    /// Both apps, why a document can't be opened: reading the file failed.
     static var errorIo: String { NSLocalizedString("mobile-error-io", comment: "") }
-    /// iOS, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
+    /// Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
     static var errorInvalid: String { NSLocalizedString("mobile-error-invalid", comment: "") }
-    /// iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
+    /// Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
     static func errorOther(_ error: String) -> String {
         String(format: NSLocalizedString("mobile-error-other", comment: ""), locale: locale, error)
     }
@@ -164,4 +164,8 @@ enum Strings {
     static var fitPage: String { NSLocalizedString("mobile-fit-page", comment: "") }
     /// Android, the reader's More menu: zooms so the pages fill the screen's width.
     static var fitWidth: String { NSLocalizedString("mobile-fit-width", comment: "") }
+    /// Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
+    static var chooseAgain: String { NSLocalizedString("mobile-choose-again", comment: "") }
+    /// Android, the button on the screen shown when reading a document's file failed: tries to open it again.
+    static var tryAgain: String { NSLocalizedString("mobile-try-again", comment: "") }
 }

@@ -67,4 +67,6 @@
     <string name="previous_page">前のページ</string>
     <string name="fit_page">ページ全体を表示</string>
     <string name="fit_width">幅に合わせる</string>
+    <string name="choose_again">ファイルを選び直す</string>
+    <string name="try_again">再試行</string>
 </resources>

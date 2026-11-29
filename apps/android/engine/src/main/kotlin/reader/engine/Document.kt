@@ -255,7 +255,7 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
                 STATUS_PASSWORD_NEEDED -> throw NeedsPassword(wrong = false)
                 STATUS_PASSWORD_WRONG -> throw NeedsPassword(wrong = true)
             }
-            if (h == 0L) throw EngineException(Native.lastError().ifEmpty { "the file can't be opened" })
+            if (h == 0L) throw EngineException(Native.lastError().ifEmpty { "the file can't be opened" }, Native.lastStatus())
             // Every page's size in one call, quick: a long document's page tree isn't walked before
             // its first page shows.
             val n = Native.pageCount(h)

@@ -92,11 +92,11 @@
     <string name="couldnt_open">Couldn’t open “%1$s”. %2$s</string>
     <!-- iOS, why a document can't be opened: it's protected by a password. -->
     <string name="error_encrypted">It’s protected by a password, which this version can’t open yet.</string>
-    <!-- iOS, why a document can't be opened: reading the file failed. -->
+    <!-- Both apps, why a document can't be opened: reading the file failed. -->
     <string name="error_io">The file couldn’t be read.</string>
-    <!-- iOS, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading. -->
+    <!-- Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading. -->
     <string name="error_invalid">It isn’t a PDF this app can read.</string>
-    <!-- iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is. -->
+    <!-- Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is. -->
     <string name="error_other">Something went wrong reading it (%1$s).</string>
     <!-- Android, the title of the prompt for an encrypted document's password; $name is its file name. -->
     <string name="password_title">“%1$s” is protected</string>
@@ -132,4 +132,8 @@
     <string name="fit_page">Fit page</string>
     <!-- Android, the reader's More menu: zooms so the pages fill the screen's width. -->
     <string name="fit_width">Fit width</string>
+    <!-- Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again. -->
+    <string name="choose_again">Choose the file again</string>
+    <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
+    <string name="try_again">Try again</string>
 </resources>

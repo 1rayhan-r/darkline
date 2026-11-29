@@ -72,4 +72,6 @@
     <string name="previous_page">الصفحة السابقة</string>
     <string name="fit_page">ملاءمة الصفحة</string>
     <string name="fit_width">ملاءمة العرض</string>
+    <string name="choose_again">اختر الملف مرة أخرى</string>
+    <string name="try_again">حاول مرة أخرى</string>
 </resources>

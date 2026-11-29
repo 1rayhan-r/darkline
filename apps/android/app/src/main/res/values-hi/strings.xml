@@ -68,4 +68,6 @@
     <string name="previous_page">पिछला पेज</string>
     <string name="fit_page">पूरा पेज</string>
     <string name="fit_width">चौड़ाई में फ़िट</string>
+    <string name="choose_again">फ़ाइल फिर से चुनें</string>
+    <string name="try_again">फिर से कोशिश करें</string>
 </resources>

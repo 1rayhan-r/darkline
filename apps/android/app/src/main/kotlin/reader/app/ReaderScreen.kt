@@ -159,7 +159,10 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, on
             when (val s = state) {
                 ReaderModel.State.Opening -> Opening()
                 is ReaderModel.State.Password -> PasswordPrompt(s, onCancel = onBack, onOpen = model::unlock)
-                is ReaderModel.State.Failed -> Failed(s.name, s.reason, onBack) { pick.launch(arrayOf("application/pdf")) }
+                is ReaderModel.State.Failed -> Failed(s, onBack, onOpenAnother = { pick.launch(arrayOf("application/pdf")) }, onChooseAgain = {
+                    model.forget()
+                    pick.launch(arrayOf("application/pdf"))
+                }, onRetry = model::retry)
                 is ReaderModel.State.Ready -> Reading(model, s.name, s.pages, onBack, onSharp, onUri, onShare, window, keys)
             }
         }
@@ -182,18 +185,34 @@ private fun Opening() {
 }
 
 @Composable
-private fun Failed(name: String, reason: String, onBack: () -> Unit, onOpenAnother: () -> Unit) {
+private fun Failed(s: ReaderModel.State.Failed, onBack: () -> Unit, onOpenAnother: () -> Unit, onChooseAgain: () -> Unit, onRetry: () -> Unit) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxSize().background(t.bgBase).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
         Row(Modifier.height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center) {
-            Text(stringResource(R.string.cant_open, name), style = MaterialTheme.typography.titleLarge, color = t.text)
+            Text(stringResource(R.string.cant_open, s.name), style = MaterialTheme.typography.titleLarge, color = t.text)
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.cant_open_body, reason.trimEnd('.')), style = MaterialTheme.typography.bodyLarge, color = t.textMuted)
+            // What happened, in words, and the one thing to do about it first.
+            val body = when (s.failure) {
+                ReaderModel.Failure.Gone -> stringResource(R.string.cant_open_body, stringResource(R.string.gone).trimEnd('.'))
+                ReaderModel.Failure.Damaged -> stringResource(R.string.error_invalid)
+                ReaderModel.Failure.Unreadable -> stringResource(R.string.error_io)
+                ReaderModel.Failure.Other -> stringResource(R.string.error_other, s.detail.trimEnd('.'))
+            }
+            Text(body, style = MaterialTheme.typography.bodyLarge, color = t.textMuted)
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (s.failure) {
+                    ReaderModel.Failure.Gone -> Button(onClick = onChooseAgain, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.choose_again)) }
+                    ReaderModel.Failure.Unreadable -> {
+                        Button(onClick = onRetry, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.try_again)) }
+                        TextButton(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
+                    }
+                    else -> Button(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
+                }
+            }
         }
     }
 }

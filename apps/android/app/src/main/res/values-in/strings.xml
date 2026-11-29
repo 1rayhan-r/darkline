@@ -67,4 +67,6 @@
     <string name="previous_page">Halaman sebelumnya</string>
     <string name="fit_page">Pas halaman</string>
     <string name="fit_width">Pas lebar</string>
+    <string name="choose_again">Pilih file lagi</string>
+    <string name="try_again">Coba lagi</string>
 </resources>
