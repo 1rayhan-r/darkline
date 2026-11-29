@@ -1,0 +1,34 @@
+language = "C"
+include_guard = "READER_H"
+cpp_compat = true
+usize_is_size_t = true
+style = "both"
+header = """
+/* The C interface to the reader core: generated from crates/ffi/src by cbindgen
+   (cargo run -p derringer-ffi --example header); don't edit.
+
+   Threads: every call may block (opening reads the file, a render rasterises); make them off the
+   main thread, except the cheap getters on a result (counts, arrays, strings) and
+   reader_cancel_cancel, which only sets a flag. A document is safe to use from several threads at
+   once (renders of different tiles in parallel are the intended use); closing it must come after
+   every other call on it has returned. Results (text, search, outline, links) are immutable and
+   may be read from any thread until freed.
+
+   Memory: every pointer a result hands out stays valid until that result is freed. Strings are
+   UTF-8, not NUL-terminated, as offsets and lengths into the result's string bytes. Nothing the
+   caller passes in is kept after the call returns.
+
+   Errors: a call that can fail returns a ReaderStatus; on failure reader_last_error() gives an
+   English message for logs, valid on that thread until its next failing call. No panic crosses
+   this interface: one inside a call is READER_STATUS_INTERNAL.
+
+   Coordinates: page space is points (1/72 inch) from the displayed page's top-left, y down, the
+   page's rotation applied. A render's pixels are page space times scale. */
+"""
+
+[export]
+exclude = ["JNI_OnLoad"]
+
+[enum]
+prefix_with_name = true
+rename_variants = "ScreamingSnakeCase"
