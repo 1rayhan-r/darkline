@@ -158,6 +158,12 @@
 #define READER_MARKUP_TEXT_BOX 8
 
 /**
+ * A signature placed here (reader_edit_add_signature_*): moved, resized and deleted, not
+ * restyled.
+ */
+#define READER_MARKUP_SIGNATURE 9
+
+/**
  * What can be done to an annotation (`ReaderAnnot::abilities`): move it, resize it (its
  * rectangle stretched to another), restyle it (colour, opacity, width, a note's or text box's
  * text). Text marks belong to their text: restyled only. Any annotation can be deleted.
@@ -167,6 +173,50 @@
 #define READER_ANNOT_RESIZABLE 2
 
 #define READER_ANNOT_RESTYLABLE 4
+
+/**
+ * Form field kinds (`ReaderField::kind`). OTHER: a push button, which isn't filled.
+ */
+#define READER_FIELD_OTHER 0
+
+#define READER_FIELD_TEXT 1
+
+#define READER_FIELD_CHECKBOX 2
+
+#define READER_FIELD_RADIO 3
+
+/**
+ * A combo box (READER_FIELD_COMBO) or a list box.
+ */
+#define READER_FIELD_CHOICE 4
+
+/**
+ * A signature field: where a signature goes (place one in its rectangle).
+ */
+#define READER_FIELD_SIGNATURE 5
+
+/**
+ * Field flags (`ReaderField::flags`).
+ */
+#define READER_FIELD_READ_ONLY 1
+
+#define READER_FIELD_MULTILINE 2
+
+#define READER_FIELD_PASSWORD 4
+
+/**
+ * Text in `max_len` evenly spaced cells.
+ */
+#define READER_FIELD_COMB 8
+
+#define READER_FIELD_COMBO 16
+
+/**
+ * A combo box that takes text of its own besides its options.
+ */
+#define READER_FIELD_EDITABLE 32
+
+#define READER_FIELD_MULTI_SELECT 64
 
 /**
  * ANDROID_BITMAP_FORMAT_RGBA_8888: `Bitmap.Config.ARGB_8888`, R, G, B, A in memory.
@@ -234,6 +284,11 @@ typedef struct ReaderDocument ReaderDocument;
  * block (it writes the journal): off the main thread.
  */
 typedef struct ReaderEdit ReaderEdit;
+
+/**
+ * A page's form fields. Opaque.
+ */
+typedef struct ReaderFields ReaderFields;
 
 /**
  * A page's links. Opaque.
@@ -444,6 +499,45 @@ typedef struct ReaderSaveReport {
   uint32_t incremental;
   uint64_t bytes;
 } ReaderSaveReport;
+
+/**
+ * A form field's widget on a page: the field's id (reader_edit_set_field_text and _choice take
+ * it) and this widget's (reader_edit_set_field_bool takes it: a radio button is a widget of its
+ * group's field), its READER_FIELD_* kind and flags, `max_len` characters (0: no limit), its
+ * rectangle (page space), `checked` (a check box or radio button that is on), and strings at
+ * offsets into the fields' string bytes: its full name, its label for people (`/TU`; may be
+ * empty) and a text field's value. A choice field's options are `option_count` records from
+ * `first_option`.
+ */
+typedef struct ReaderField {
+  uint64_t id;
+  uint64_t widget;
+  uint32_t kind;
+  uint32_t flags;
+  uint32_t max_len;
+  uint32_t checked;
+  struct ReaderRect rect;
+  uint32_t name_offset;
+  uint32_t name_len;
+  uint32_t label_offset;
+  uint32_t label_len;
+  uint32_t value_offset;
+  uint32_t value_len;
+  uint32_t first_option;
+  uint32_t option_count;
+} ReaderField;
+
+/**
+ * A choice field's option: the value it exports and the text it shows (offsets into the fields'
+ * string bytes), and whether it's chosen.
+ */
+typedef struct ReaderFieldOption {
+  uint32_t export_offset;
+  uint32_t export_len;
+  uint32_t text_offset;
+  uint32_t text_len;
+  uint32_t selected;
+} ReaderFieldOption;
 
 #ifdef __cplusplus
 extern "C" {
@@ -979,6 +1073,104 @@ enum ReaderStatus reader_edit_save_as(struct ReaderEdit *edit,
                                       const char *key,
                                       struct ReaderSaveReport *report,
                                       struct ReaderEditState *state);
+
+/**
+ * Page `page`'s form fields as filled now, a record per widget (free them with
+ * reader_fields_free).
+ */
+enum ReaderStatus reader_edit_form_fields(const struct ReaderEdit *edit,
+                                          uint32_t page,
+                                          struct ReaderFields **fields);
+
+const struct ReaderField *reader_fields_items(const struct ReaderFields *fields, size_t *count);
+
+const struct ReaderFieldOption *reader_fields_options(const struct ReaderFields *fields,
+                                                      size_t *count);
+
+/**
+ * The bytes the fields' and options' strings are offsets into.
+ */
+const uint8_t *reader_fields_strings(const struct ReaderFields *fields, size_t *len);
+
+void reader_fields_free(struct ReaderFields *fields);
+
+/**
+ * The document's certification (`/Perms /DocMDP`), as the desktop reads it: 0 when it isn't
+ * certified, else its level: 1, no changes (filling breaks the certification: say so, as the
+ * desktop does, before the first value), 2 filling and signing allowed, 3 annotating too. Filling
+ * keeps the certification in the file (an incremental save, appended after it).
+ */
+uint32_t reader_edit_is_certified(const struct ReaderEdit *edit);
+
+/**
+ * Fill text field `field` with `text` (UTF-8), or an editable combo box with text of its own.
+ */
+enum ReaderStatus reader_edit_set_field_text(struct ReaderEdit *edit,
+                                             uint64_t field,
+                                             const char *text,
+                                             struct ReaderEditState *state);
+
+/**
+ * Turn the check box or radio button `widget` (ReaderField::widget) on (`on` 1: a radio group's
+ * other buttons go off) or off.
+ */
+enum ReaderStatus reader_edit_set_field_bool(struct ReaderEdit *edit,
+                                             uint64_t widget,
+                                             uint32_t on,
+                                             struct ReaderEditState *state);
+
+/**
+ * Choose options `indices` (`count` of them; 0 clears it) of choice field `field`: one for a
+ * combo box or a list box, several for a multiple-selection list.
+ */
+enum ReaderStatus reader_edit_set_field_choice(struct ReaderEdit *edit,
+                                               uint64_t field,
+                                               const uint32_t *indices,
+                                               size_t count,
+                                               struct ReaderEditState *state);
+
+/**
+ * Place a drawn signature on page `page` in `rect` (as large as fits, its aspect kept):
+ * `strokes` strokes, stroke i the next `stroke_lengths[i]` of `points`, in the pad's own
+ * coordinates (only their shape counts; pressures aside), drawn at the style's width in its
+ * colour (the desktop's Draw).
+ */
+enum ReaderStatus reader_edit_add_signature_ink(struct ReaderEdit *edit,
+                                                uint32_t page,
+                                                struct ReaderRect rect,
+                                                const struct ReaderInkPoint *points,
+                                                const uint32_t *stroke_lengths,
+                                                size_t strokes,
+                                                const struct ReaderMarkupStyle *style,
+                                                struct ReaderEditState *state);
+
+/**
+ * Place a typed signature on page `page` in `rect`: `text` (UTF-8) set in the font of
+ * `font_len` bytes at `font` (TrueType or OpenType, a script face the app ships), as outlines in
+ * the style's colour (the desktop's Type).
+ */
+enum ReaderStatus reader_edit_add_signature_text(struct ReaderEdit *edit,
+                                                 uint32_t page,
+                                                 struct ReaderRect rect,
+                                                 const char *text,
+                                                 const uint8_t *font,
+                                                 size_t font_len,
+                                                 const struct ReaderMarkupStyle *style,
+                                                 struct ReaderEditState *state);
+
+/**
+ * Place a signature from an image on page `page` in `rect`, its paper taken out (the desktop's
+ * Image): with `width` 0, `len` bytes of a PNG or JPEG file; else `width` × `height` RGBA pixels,
+ * 8 bits a channel, straight alpha, rows packed (`len` = width × height × 4).
+ */
+enum ReaderStatus reader_edit_add_signature_image(struct ReaderEdit *edit,
+                                                  uint32_t page,
+                                                  struct ReaderRect rect,
+                                                  const uint8_t *data,
+                                                  size_t len,
+                                                  uint32_t width,
+                                                  uint32_t height,
+                                                  struct ReaderEditState *state);
 
 #ifdef __cplusplus
 }  // extern "C"

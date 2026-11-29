@@ -22,6 +22,8 @@ reader-ops = { path = "../ops" }
 jni-sys = { version = "=0.3.0", optional = true }
 # Copies of passwords (the JNI shim's, an edit session's), wiped (as reader-ops wipes its own).
 zeroize = "1"
+# A signature's RGBA pixels as the PNG reader-ops' signatures take (the version it uses).
+png = "0.18"
 
 [dev-dependencies]
 # include/reader.h, written by examples/header.rs and checked by tests/it/header.rs.
