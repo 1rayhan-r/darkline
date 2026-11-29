@@ -1439,6 +1439,27 @@ mobile-select-all = Select all
 mobile-link-to-page = Link to page { $page }
 # iOS, a link to a website, as a screen reader names it when no text is under it; $site is the site's name.
 mobile-link-to-site = Link to { $site }
+# iOS, the reader's More menu: prints the document as it is.
+mobile-print-dialog = Print…
+# iOS, the reader's More menu: copies all the text of the page in view.
+mobile-copy-page-text = Copy page text
+# iOS, the reader's More menu: opens the Files app where the document is (Apple's Files app).
+mobile-show-in-files = Show in Files
+# iOS, the reader's More menu, a line saying where the document is; $folder is its folder's name.
+mobile-in-folder = In “{ $folder }”
+# iOS, the button by the search bar that lists every match with its context, and that list's title.
+mobile-results = Results
+# iOS, what a screen reader says when a search ends: how many matches it found.
+mobile-match-total = { $count ->
+    [one] { $count } match
+   *[other] { $count } matches
+}
+# iOS, the button of the alert when a document can't be found or read any more: opens the file picker to choose it again.
+mobile-open-from-files = Open from Files…
+# iOS, why a document can't be opened: the app or place it came from no longer lets this app read it.
+mobile-no-access = This app may no longer read it there. Open it again from Files.
+# iOS, why a document can't be opened: it's damaged or isn't a PDF.
+mobile-damaged = It’s damaged, or it isn’t a PDF.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

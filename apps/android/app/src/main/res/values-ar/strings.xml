@@ -87,4 +87,20 @@
     <string name="select_all">تحديد الكل</string>
     <string name="link_to_page">رابط إلى الصفحة ⁨%1$d⁩</string>
     <string name="link_to_site">رابط إلى ⁨%1$s⁩</string>
+    <string name="print_dialog">طباعة…</string>
+    <string name="copy_page_text">نسخ نص الصفحة</string>
+    <string name="show_in_files">إظهار في الملفات</string>
+    <string name="in_folder">في «⁨%1$s⁩»</string>
+    <string name="results">النتائج</string>
+    <plurals name="match_total">
+        <item quantity="zero">لا توجد مطابقات</item>
+        <item quantity="one">مطابقة واحدة</item>
+        <item quantity="two">مطابقتان</item>
+        <item quantity="few">⁨%1$d⁩ مطابقات</item>
+        <item quantity="many">⁨%1$d⁩ مطابقة</item>
+        <item quantity="other">⁨%1$d⁩ مطابقة</item>
+    </plurals>
+    <string name="open_from_files">فتح من الملفات…</string>
+    <string name="no_access">ربما لم يعد بإمكان هذا التطبيق قراءته هناك. يمكن فتحه مرة أخرى من تطبيق الملفات.</string>
+    <string name="damaged">الملف تالف، أو ليس ملف PDF.</string>
 </resources>

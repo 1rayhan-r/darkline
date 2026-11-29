@@ -858,3 +858,19 @@ mobile-look-up = بحث عن
 mobile-select-all = تحديد الكل
 mobile-link-to-page = رابط إلى الصفحة { $page }
 mobile-link-to-site = رابط إلى { $site }
+mobile-print-dialog = طباعة…
+mobile-copy-page-text = نسخ نص الصفحة
+mobile-show-in-files = إظهار في الملفات
+mobile-in-folder = في «{ $folder }»
+mobile-results = النتائج
+mobile-match-total = { $count ->
+    [zero] لا توجد مطابقات
+    [one] مطابقة واحدة
+    [two] مطابقتان
+    [few] { $count } مطابقات
+    [many] { $count } مطابقة
+   *[other] { $count } مطابقة
+}
+mobile-open-from-files = فتح من الملفات…
+mobile-no-access = ربما لم يعد بإمكان هذا التطبيق قراءته هناك. يمكن فتحه مرة أخرى من تطبيق الملفات.
+mobile-damaged = الملف تالف، أو ليس ملف PDF.

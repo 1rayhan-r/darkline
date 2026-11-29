@@ -82,4 +82,15 @@
     <string name="select_all">전체 선택</string>
     <string name="link_to_page">%1$d페이지 링크</string>
     <string name="link_to_site">%1$s 링크</string>
+    <string name="print_dialog">프린트…</string>
+    <string name="copy_page_text">페이지 텍스트 복사</string>
+    <string name="show_in_files">파일 앱에서 보기</string>
+    <string name="in_folder">“%1$s” 폴더</string>
+    <string name="results">결과</string>
+    <plurals name="match_total">
+        <item quantity="other">일치 항목 %1$d개</item>
+    </plurals>
+    <string name="open_from_files">파일 앱에서 열기…</string>
+    <string name="no_access">이 앱에서 더 이상 해당 위치의 파일을 읽을 수 없을 수 있습니다. 파일 앱에서 다시 열 수 있습니다.</string>
+    <string name="damaged">파일이 손상되었거나 PDF가 아닙니다.</string>
 </resources>

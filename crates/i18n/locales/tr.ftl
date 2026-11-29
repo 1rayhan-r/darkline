@@ -754,3 +754,15 @@ mobile-look-up = Araştır
 mobile-select-all = Tümünü Seç
 mobile-link-to-page = Sayfa { $page } bağlantısı
 mobile-link-to-site = { $site } bağlantısı
+mobile-print-dialog = Yazdır…
+mobile-copy-page-text = Sayfa metnini kopyala
+mobile-show-in-files = Dosyalar’da göster
+mobile-in-folder = “{ $folder }” klasöründe
+mobile-results = Sonuçlar
+mobile-match-total = { $count ->
+    [one] { $count } eşleşme
+   *[other] { $count } eşleşme
+}
+mobile-open-from-files = Dosyalar’dan aç…
+mobile-no-access = Bu uygulama artık onu orada okuyamıyor olabilir. Dosyalar’dan yeniden açın.
+mobile-damaged = Hasarlı ya da bir PDF değil.

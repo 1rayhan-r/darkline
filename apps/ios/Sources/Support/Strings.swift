@@ -198,4 +198,26 @@ enum Strings {
     static func linkToSite(_ site: String) -> String {
         String(format: NSLocalizedString("mobile-link-to-site", comment: ""), locale: locale, site)
     }
+    /// iOS, the reader's More menu: prints the document as it is.
+    static var printDialog: String { NSLocalizedString("mobile-print-dialog", comment: "") }
+    /// iOS, the reader's More menu: copies all the text of the page in view.
+    static var copyPageText: String { NSLocalizedString("mobile-copy-page-text", comment: "") }
+    /// iOS, the reader's More menu: opens the Files app where the document is (Apple's Files app).
+    static var showInFiles: String { NSLocalizedString("mobile-show-in-files", comment: "") }
+    /// iOS, the reader's More menu, a line saying where the document is; $folder is its folder's name.
+    static func inFolder(_ folder: String) -> String {
+        String(format: NSLocalizedString("mobile-in-folder", comment: ""), locale: locale, folder)
+    }
+    /// iOS, the button by the search bar that lists every match with its context, and that list's title.
+    static var results: String { NSLocalizedString("mobile-results", comment: "") }
+    /// iOS, what a screen reader says when a search ends: how many matches it found.
+    static func matchTotal(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-match-total", comment: ""), locale: locale, count)
+    }
+    /// iOS, the button of the alert when a document can't be found or read any more: opens the file picker to choose it again.
+    static var openFromFiles: String { NSLocalizedString("mobile-open-from-files", comment: "") }
+    /// iOS, why a document can't be opened: the app or place it came from no longer lets this app read it.
+    static var noAccess: String { NSLocalizedString("mobile-no-access", comment: "") }
+    /// iOS, why a document can't be opened: it's damaged or isn't a PDF.
+    static var damaged: String { NSLocalizedString("mobile-damaged", comment: "") }
 }

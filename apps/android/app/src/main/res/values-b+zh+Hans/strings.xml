@@ -82,4 +82,15 @@
     <string name="select_all">全选</string>
     <string name="link_to_page">指向第 %1$d 页的链接</string>
     <string name="link_to_site">指向 %1$s 的链接</string>
+    <string name="print_dialog">打印…</string>
+    <string name="copy_page_text">拷贝页面文本</string>
+    <string name="show_in_files">在“文件”App 中显示</string>
+    <string name="in_folder">位于“%1$s”</string>
+    <string name="results">结果</string>
+    <plurals name="match_total">
+        <item quantity="other">%1$d 个匹配项</item>
+    </plurals>
+    <string name="open_from_files">从“文件”App 打开…</string>
+    <string name="no_access">此应用可能已无法在该位置读取它。请从“文件”App 重新打开。</string>
+    <string name="damaged">该文件已损坏，或不是 PDF。</string>
 </resources>

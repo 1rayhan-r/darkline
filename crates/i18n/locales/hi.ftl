@@ -754,3 +754,15 @@ mobile-look-up = लुक अप
 mobile-select-all = सभी चुनें
 mobile-link-to-page = पृष्ठ { $page } का लिंक
 mobile-link-to-site = { $site } का लिंक
+mobile-print-dialog = प्रिंट करें…
+mobile-copy-page-text = पृष्ठ का टेक्स्ट कॉपी करें
+mobile-show-in-files = फ़ाइल्स में दिखाएँ
+mobile-in-folder = “{ $folder }” में
+mobile-results = परिणाम
+mobile-match-total = { $count ->
+    [one] { $count } मिलान
+   *[other] { $count } मिलान
+}
+mobile-open-from-files = फ़ाइल्स से खोलें…
+mobile-no-access = हो सकता है यह ऐप इसे अब वहाँ से न पढ़ पाए। इसे फ़ाइल्स से फिर खोलें।
+mobile-damaged = यह क्षतिग्रस्त है, या यह PDF नहीं है।

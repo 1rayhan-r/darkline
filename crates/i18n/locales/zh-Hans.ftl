@@ -702,3 +702,14 @@ mobile-look-up = 查询
 mobile-select-all = 全选
 mobile-link-to-page = 指向第 { $page } 页的链接
 mobile-link-to-site = 指向 { $site } 的链接
+mobile-print-dialog = 打印…
+mobile-copy-page-text = 拷贝页面文本
+mobile-show-in-files = 在“文件”App 中显示
+mobile-in-folder = 位于“{ $folder }”
+mobile-results = 结果
+mobile-match-total = { $count ->
+   *[other] { $count } 个匹配项
+}
+mobile-open-from-files = 从“文件”App 打开…
+mobile-no-access = 此应用可能已无法在该位置读取它。请从“文件”App 重新打开。
+mobile-damaged = 该文件已损坏，或不是 PDF。

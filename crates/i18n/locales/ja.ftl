@@ -702,3 +702,14 @@ mobile-look-up = 調べる
 mobile-select-all = すべてを選択
 mobile-link-to-page = ページ{ $page }へのリンク
 mobile-link-to-site = { $site }へのリンク
+mobile-print-dialog = プリント…
+mobile-copy-page-text = ページのテキストをコピー
+mobile-show-in-files = 「ファイル」Appで表示
+mobile-in-folder = 「{ $folder }」内
+mobile-results = 結果
+mobile-match-total = { $count ->
+   *[other] { $count }件見つかりました
+}
+mobile-open-from-files = 「ファイル」Appから開く…
+mobile-no-access = その場所からは読み込めなくなった可能性があります。「ファイル」Appからもう一度開いてください。
+mobile-damaged = 破損しているか、PDFではありません。

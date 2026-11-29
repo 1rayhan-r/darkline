@@ -806,3 +806,17 @@ mobile-look-up = Найти
 mobile-select-all = Выбрать все
 mobile-link-to-page = Ссылка на страницу { $page }
 mobile-link-to-site = Ссылка на сайт { $site }
+mobile-print-dialog = Печать…
+mobile-copy-page-text = Копировать текст страницы
+mobile-show-in-files = Показать в приложении «Файлы»
+mobile-in-folder = В папке «{ $folder }»
+mobile-results = Результаты
+mobile-match-total = { $count ->
+    [one] { $count } совпадение
+    [few] { $count } совпадения
+    [many] { $count } совпадений
+   *[other] { $count } совпадения
+}
+mobile-open-from-files = Открыть из «Файлов»…
+mobile-no-access = Возможно, у приложения больше нет доступа к файлу в этом месте. Откройте его снова в приложении «Файлы».
+mobile-damaged = Файл повреждён или не является PDF.

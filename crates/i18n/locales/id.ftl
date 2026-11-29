@@ -702,3 +702,14 @@ mobile-look-up = Cari info
 mobile-select-all = Pilih Semua
 mobile-link-to-page = Tautan ke halaman { $page }
 mobile-link-to-site = Tautan ke { $site }
+mobile-print-dialog = Cetak…
+mobile-copy-page-text = Salin teks halaman
+mobile-show-in-files = Tampilkan di File
+mobile-in-folder = Di “{ $folder }”
+mobile-results = Hasil
+mobile-match-total = { $count ->
+   *[other] { $count } hasil
+}
+mobile-open-from-files = Buka dari File…
+mobile-no-access = Aplikasi ini mungkin tidak lagi dapat membacanya di sana. Buka lagi dari aplikasi File.
+mobile-damaged = File rusak atau bukan PDF.

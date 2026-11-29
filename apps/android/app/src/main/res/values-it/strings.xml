@@ -84,4 +84,17 @@
     <string name="select_all">Seleziona tutto</string>
     <string name="link_to_page">Link alla pagina %1$d</string>
     <string name="link_to_site">Link a %1$s</string>
+    <string name="print_dialog">Stampa…</string>
+    <string name="copy_page_text">Copia testo della pagina</string>
+    <string name="show_in_files">Mostra in File</string>
+    <string name="in_folder">In “%1$s”</string>
+    <string name="results">Risultati</string>
+    <plurals name="match_total">
+        <item quantity="one">%1$d risultato</item>
+        <item quantity="many">%1$d di risultati</item>
+        <item quantity="other">%1$d risultati</item>
+    </plurals>
+    <string name="open_from_files">Apri da File…</string>
+    <string name="no_access">Questa app potrebbe non poterlo più leggere in quella posizione. Riaprilo da File.</string>
+    <string name="damaged">È danneggiato oppure non è un PDF.</string>
 </resources>

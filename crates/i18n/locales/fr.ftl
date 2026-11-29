@@ -755,3 +755,16 @@ mobile-look-up = Rechercher
 mobile-select-all = Tout sélectionner
 mobile-link-to-page = Lien vers la page { $page }
 mobile-link-to-site = Lien vers { $site }
+mobile-print-dialog = Imprimer…
+mobile-copy-page-text = Copier le texte de la page
+mobile-show-in-files = Afficher dans Fichiers
+mobile-in-folder = Dans « { $folder } »
+mobile-results = Résultats
+mobile-match-total = { $count ->
+    [one] { $count } résultat
+    [many] { $count } de résultats
+   *[other] { $count } résultats
+}
+mobile-open-from-files = Ouvrir depuis Fichiers…
+mobile-no-access = Cette app ne peut peut-être plus le lire à cet emplacement. Rouvrez-le depuis Fichiers.
+mobile-damaged = Il est endommagé, ou ce n’est pas un PDF.
