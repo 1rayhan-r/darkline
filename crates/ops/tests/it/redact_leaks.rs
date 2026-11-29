@@ -709,6 +709,36 @@ fn named_marked_content_properties_lose_their_text() {
 }
 
 /// H-4 (security review): every channel a redacted secret leaked through, one case each.
+/// L-2 (security review): codes counted on past `u32::MAX` wrapped to 0 (a panic where overflow is
+/// checked): a font's /Widths from /FirstChar 4294967295, and a CID font's /W list from
+/// 4294967295, gave the text's codes widths the viewer doesn't use (3000, 60 pt a glyph at 20),
+/// so only "SE" was under the area and "CRET" stayed in the file. A Type 3 font's /Differences
+/// from 4294967295 counted the same way.
+#[test]
+#[ignore = "fails on main: release, /FirstChar: part of the text under the area is still in the file; debug, attempt to add with overflow (redact.rs:169; alone, /W at :138 and /Differences at :214)"]
+fn codes_counted_past_u32_max_dont_move_the_text() {
+    let wide = "3000 ".repeat(256);
+    let cmap = b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /U def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <00FF> <0000> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end";
+    let cid_text = b"BT /F2 20 Tf 20 150 Td <005300450043005200450054> Tj 0 -100 Td <007000750062006C00690063> Tj ET";
+    let type3_text = [TEXT.as_bytes(), b" BT /T3 20 Tf 20 100 Td (a) Tj ET"].concat();
+    let cases: [(&str, Vec<u8>, &[u8]); 3] = [
+        ("/FirstChar", page_res("/Font << /F1 6 0 R >>", TEXT.as_bytes(), vec![obj(&format!("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 4294967295 /Widths [0 {wide}] >>"))]), b"CRET"),
+        ("/W", page_res("/Font << /F2 6 0 R >>", cid_text, vec![
+            obj("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 8 0 R >>"),
+            obj(&format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /W [4294967295 [{wide}] 4294967200 4294967295 700] >>")),
+            stream("", cmap),
+        ]), b"\0C\0R\0E\0T"),
+        ("/Differences", page_res("/Font << /F1 5 0 R /T3 6 0 R >>", &type3_text, vec![
+            obj("<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /sq 7 0 R >> /Encoding << /Type /Encoding /Differences [4294967295 /sq /sq] >> /FirstChar 97 /LastChar 97 /Widths [100] >>"),
+            stream("", b"100 0 0 0 1000 1000 d1 0 0 1000 1000 re f"),
+        ]), b"CRET"),
+    ];
+    for (name, bytes, rest) in cases {
+        let out = redact_save(&bytes, &Ask::new(secret_areas(&bytes, None))).unwrap();
+        assert!(!holds(&scan(&out, None), rest), "{name}: part of the text under the area is still in the file");
+    }
+}
+
 #[test]
 fn redaction_leaves_nothing_in_any_channel() {
     let cases: &[(&str, fn())] = &[

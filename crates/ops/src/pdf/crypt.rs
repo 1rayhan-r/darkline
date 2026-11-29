@@ -424,6 +424,38 @@ pub(crate) mod tests {
         assert!(r.is_err(), "saved encrypted without random numbers");
     }
 
+    /// L-2 (security review): an encrypted document that opens without a password, saved as it
+    /// was (`kept`, as the app, the CLI's redaction and the mobile library do), needs a random owner
+    /// password; when the system's generator failed for it, `kept` was `None`, and the save wrote
+    /// the document decrypted. (Failing for the whole save too, the save failed at its own.)
+    #[test]
+    #[ignore = "fails on main: saved without its encryption (debug and release)"]
+    fn a_kept_encryption_fails_the_save_rather_than_dropping_it() {
+        let objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R >>"];
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let x = pdf.len();
+        pdf.extend_from_slice(b"xref\n0 4\n0000000000 65535 f\r\n");
+        for o in offs {
+            pdf.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        pdf.extend_from_slice(format!("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        let open = |b: Vec<u8>| crate::edit::open(std::sync::Arc::new(crate::util::Bytes::Owned(b)), None, None).unwrap();
+        let mut owner_only = options(Method::Aes256);
+        owner_only.user_password = String::new();
+        let o = crate::pdf::SaveOptions { mode: crate::pdf::SaveMode::Rewrite, encrypt: Some(owner_only), ..Default::default() };
+        let doc = open(open(pdf).to_bytes(&o).unwrap());
+        FAIL_RANDOM.with(|f| f.set(true));
+        let keep = kept(doc.source(0));
+        FAIL_RANDOM.with(|f| f.set(false));
+        let saved = doc.to_bytes(&crate::pdf::SaveOptions { encrypt: keep, ..Default::default() });
+        assert!(saved.map_or(true, |b| b.windows(8).any(|w| w == b"/Encrypt")), "saved without its encryption");
+    }
+
     /// M-4 (security audit): nothing is encrypted with a zero IV, and an encrypted save fails, when there are no random numbers.
     #[test]
     fn no_zero_iv_or_id_when_random_fails() {
