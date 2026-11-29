@@ -1,41 +1,11 @@
 package reader.app
 
-import android.net.Uri
-import android.view.Window
 import android.content.Intent
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
+import android.net.Uri
 import android.print.PrintManager
-import androidx.compose.foundation.layout.widthIn
-import reader.engine.Snippet
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.runtime.produceState
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.TextFieldValue
 import android.view.KeyEvent
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.IntState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.key
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
-import androidx.window.core.layout.WindowSizeClass
+import android.view.Window
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,15 +22,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,6 +42,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -92,18 +68,28 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -111,37 +97,52 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
+import kotlin.math.max
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
+import reader.app.ui.mainButtonColors
 import reader.app.ui.rememberOpenSheet
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
 import reader.engine.Annot
 import reader.engine.Edit
 import reader.engine.Field
-import android.widget.FrameLayout
-import androidx.compose.runtime.SideEffect
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.union
-import androidx.compose.ui.layout.onSizeChanged
-import kotlin.math.max
 import reader.engine.OutlineItem
+import reader.engine.Snippet
 import reader.pages.PageView
 import reader.pages.Pages
 import reader.pages.TileKey
@@ -192,7 +193,7 @@ private fun Opening() {
     }
     if (show) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = LocalTokens.current.accent, trackColor = Color.Transparent)
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = LocalTokens.current.text, trackColor = Color.Transparent)
         }
     }
 }
@@ -218,12 +219,12 @@ private fun Failed(s: ReaderModel.State.Failed, onBack: () -> Unit, onOpenAnothe
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (s.failure) {
-                    ReaderModel.Failure.Gone -> Button(onClick = onChooseAgain, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.choose_again)) }
+                    ReaderModel.Failure.Gone -> Button(onClick = onChooseAgain, shape = MaterialTheme.shapes.small, colors = mainButtonColors()) { Text(stringResource(R.string.choose_again)) }
                     ReaderModel.Failure.Unreadable -> {
-                        Button(onClick = onRetry, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.try_again)) }
+                        Button(onClick = onRetry, shape = MaterialTheme.shapes.small, colors = mainButtonColors()) { Text(stringResource(R.string.try_again)) }
                         TextButton(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
                     }
-                    else -> Button(onClick = onOpenAnother, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.open_another)) }
+                    else -> Button(onClick = onOpenAnother, shape = MaterialTheme.shapes.small, colors = mainButtonColors()) { Text(stringResource(R.string.open_another)) }
                 }
             }
         }
@@ -821,7 +822,7 @@ private fun TopBar(name: String, edited: Boolean, markup: Boolean?, onMarkup: ()
         if (markup != null) {
             val label = stringResource(R.string.markup)
             Box(Modifier.size(48.dp).padding(4.dp).clip(RoundedCornerShape(8.dp)).background(if (markup) t.layer03 else Color.Transparent).selectable(markup, role = Role.Switch, onClick = onMarkup), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_edit), label, Modifier.size(22.dp), tint = if (markup) t.textAccent else t.icon)
+                Icon(painterResource(R.drawable.ic_edit), label, Modifier.size(22.dp), tint = if (markup) t.text else t.icon)
             }
         }
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
@@ -957,13 +958,13 @@ private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
             Column(Modifier.clickable { onGo(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
-                        .border(if (here) 2.dp else 1.dp, if (here) t.accent else t.border),
+                        .border(if (here) 2.dp else 1.dp, if (here) t.text else t.border),
                 ) {
                     val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
                     bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.textAccent else t.textMuted)
+                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.text else t.textMuted)
             }
         }
     }
@@ -984,7 +985,7 @@ private fun Matches(model: ReaderModel, search: ReaderModel.Search, onGo: (Int) 
                 Column(
                     Modifier.fillMaxWidth().background(if (here) t.layer02 else Color.Transparent).clickable { onGo(i) }.padding(horizontal = 20.dp, vertical = 10.dp),
                 ) {
-                    Text(stringResource(R.string.page, hit.page + 1), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.textAccent else t.textMuted)
+                    Text(stringResource(R.string.page, hit.page + 1), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.text else t.textMuted)
                     val s = snippet
                     // Its line is there from the first frame, filled when the words land: rows never move.
                     Text(

@@ -2,6 +2,7 @@ package reader.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -135,10 +136,17 @@ fun ReaderTheme(content: @Composable () -> Unit) {
 private val lightScheme = scheme(LightTokens, lightColorScheme())
 private val darkScheme = scheme(DarkTokens, darkColorScheme())
 
+/**
+ * The one main action of a screen: Rune's contrast fill and its text. Everything else is neutral;
+ * the accent's blue is only for the text selection and keyboard focus.
+ */
+@Composable
+fun mainButtonColors() = LocalTokens.current.let { ButtonDefaults.buttonColors(containerColor = it.contrast, contentColor = it.onContrast) }
+
 /** Every tonal surface is the same flat layer: elevation shows as a border, never a tint. */
 private fun scheme(t: Tokens, base: ColorScheme) =
     base.copy(
-        primary = t.accent, onPrimary = Color.White, primaryContainer = t.layer02, onPrimaryContainer = t.text,
+        primary = t.text, onPrimary = t.bgBase, primaryContainer = t.layer02, onPrimaryContainer = t.text,
         secondary = t.textMuted, onSecondary = t.bgBase, secondaryContainer = t.layer03, onSecondaryContainer = t.text,
         background = t.bgBase, onBackground = t.text, surface = t.bgBase, onSurface = t.text, surfaceVariant = t.layer02, onSurfaceVariant = t.textMuted,
         surfaceContainerLowest = t.bgBase, surfaceContainerLow = t.bgBase, surfaceContainer = t.bgBase, surfaceContainerHigh = t.bgBase, surfaceContainerHighest = t.layer02,

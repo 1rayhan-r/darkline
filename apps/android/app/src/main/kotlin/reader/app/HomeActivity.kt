@@ -49,6 +49,7 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -73,10 +74,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.customActions
@@ -94,6 +93,7 @@ import kotlinx.coroutines.withContext
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.app.ui.ReaderTheme
+import reader.app.ui.mainButtonColors
 
 /** The documents read lately, and the system's picker for another. */
 class HomeActivity : ComponentActivity() {
@@ -228,8 +228,8 @@ private fun Home() {
                     onClick = open,
                     icon = { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(22.dp)) },
                     text = { Text(stringResource(R.string.open_file)) },
-                    containerColor = t.accent,
-                    contentColor = Color.White,
+                    containerColor = t.contrast,
+                    contentColor = t.onContrast,
                     shape = MaterialTheme.shapes.medium,
                     // Flat, as every surface here: no shadow.
                     elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
@@ -248,7 +248,7 @@ private fun Empty(open: () -> Unit, scan: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.empty_body), style = MaterialTheme.typography.bodyLarge, color = t.textMuted)
         Spacer(Modifier.height(24.dp))
-        Button(onClick = open, shape = MaterialTheme.shapes.small) {
+        Button(onClick = open, shape = MaterialTheme.shapes.small, colors = mainButtonColors()) {
             Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.open_file))
@@ -384,7 +384,7 @@ private fun RemovedPill(modifier: Modifier, onUndo: () -> Unit) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.removed_recent), style = MaterialTheme.typography.labelLarge, color = t.text)
             TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.undo), style = MaterialTheme.typography.labelLarge, color = t.textAccent)
+                Text(stringResource(R.string.undo), style = MaterialTheme.typography.labelLarge, color = t.text)
             }
         }
     }

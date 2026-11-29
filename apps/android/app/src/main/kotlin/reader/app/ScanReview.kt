@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import reader.app.ui.LocalTokens
+import reader.app.ui.mainButtonColors
 import reader.app.ui.rememberOpenSheet
 
 /**
@@ -107,7 +108,7 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).windowInsetsPadding(WindowInsets.navigationBars), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = t.text)
-                TextButton(onClick = onKeepScanning, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.keep_scanning), color = t.textAccent) }
+                TextButton(onClick = onKeepScanning, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.keep_scanning), color = t.text) }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(pages) { i, p ->
@@ -115,7 +116,7 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
                     val name = if (size != null) stringResource(R.string.scanned_page, i + 1, size) else stringResource(R.string.page, i + 1)
                     val on = i == selected
                     Column(Modifier.clickable(role = Role.Tab) { selected = i }.padding(4.dp).semantics(mergeDescendants = true) { contentDescription = name }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(60.dp, 84.dp).border(if (on) 3.dp else 1.dp, if (on) t.accent else t.border, RoundedCornerShape(3.dp)).padding(if (on) 3.dp else 1.dp).background(Color.White)) {
+                        Box(Modifier.size(60.dp, 84.dp).border(if (on) 3.dp else 1.dp, if (on) t.text else t.border, RoundedCornerShape(3.dp)).padding(if (on) 3.dp else 1.dp).background(Color.White)) {
                             thumbs[p]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                         }
                         Text((i + 1).toString(), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (on) t.text else t.textMuted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
@@ -126,7 +127,10 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
             // One fixed area whatever the page's shape or state: the page fitted in it, swapped in place
             // when it's made anew (nothing moves, nothing blinks).
             Box(Modifier.fillMaxWidth().height(340.dp).clickable(role = Role.Button) { onCrop(selected) }, contentAlignment = Alignment.Center) {
-                thumbs[page]?.let { Image(it, stringResource(R.string.page, selected + 1), Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                // The page's edge, drawn round the page as it's shown (white paper on a white sheet).
+                thumbs[page]?.let { img ->
+                    Image(img, stringResource(R.string.page, selected + 1), Modifier.aspectRatio(img.width.toFloat() / img.height).border(1.dp, t.border), contentScale = ContentScale.Fit)
+                }
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,7 +142,7 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
             Spacer(Modifier.height(12.dp))
             Modes(page.mode, sizes[page]) { model.change(selected, page.with(mode = it)) }
             Spacer(Modifier.height(20.dp))
-            Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.small) {
+            Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.small, colors = mainButtonColors()) {
                 // Saving (the last page's words, then the file): the button says so where it's pressed.
                 if (saving) CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                 else Text(primary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
@@ -217,7 +221,7 @@ internal fun CornerEditor(model: ScanModel, index: Int, onDone: () -> Unit) {
     var quad by remember(page) { mutableStateOf(turned(page.corners ?: WHOLE, page.turn)) }
     var photo by remember(page) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(page) { photo = model.photo(page) }
-    val accent = LocalTokens.current.accent
+    val accent = LocalTokens.current.contrast
     // Every touch on it is its own: none reaches the camera under it (its shutter among them).
     Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }.windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

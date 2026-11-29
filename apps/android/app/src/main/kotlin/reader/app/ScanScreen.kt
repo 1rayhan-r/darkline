@@ -106,7 +106,7 @@ import reader.app.ui.rememberOpenSheet
 @Composable
 internal fun CameraDark(content: @Composable () -> Unit) {
     val t = DarkTokens
-    val scheme = darkColorScheme(primary = t.accent, onPrimary = Color.White, surface = Color.Black, onSurface = Color.White, background = Color.Black)
+    val scheme = darkColorScheme(primary = t.text, onPrimary = t.bgBase, surface = Color.Black, onSurface = Color.White, background = Color.Black)
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         CompositionLocalProvider(LocalTokens provides t, content = content)
     }
@@ -231,7 +231,7 @@ private fun Preview(ui: CameraUi, seen: Seen, guidance: String?, aspect: Float, 
         when {
             cam != null && ui.allowed && !ui.failed -> {
                 AndroidView({ cam.view }, Modifier.fillMaxSize())
-                Outline(seen, t.accent)
+                Outline(seen, t.text)
             }
             !ui.allowed -> Blocked(stringResource(R.string.camera_off), stringResource(R.string.open_settings), ui.onSettings)
             else -> Blocked(stringResource(R.string.camera_failed), null) {}
@@ -310,7 +310,7 @@ private fun Outline(seen: Seen, accent: Color) {
 /** The shutter: always takes a page. With Auto on, [ring] (0..1) closes round it as the page is held steady. */
 @Composable
 private fun Shutter(ring: Float?, onTake: () -> Unit) {
-    val accent = LocalTokens.current.accent
+    val accent = LocalTokens.current.text
     val label = stringResource(R.string.capture_page)
     Box(Modifier.size(88.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onTake).semantics { contentDescription = label }) {
         Canvas(Modifier.fillMaxSize()) {

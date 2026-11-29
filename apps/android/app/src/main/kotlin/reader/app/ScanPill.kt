@@ -33,7 +33,7 @@ internal fun AddedPill(count: Int, modifier: Modifier, onUndo: () -> Unit) {
                 Text(pluralStringResource(R.plurals.pages_added, count, count), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = t.text)
                 Text("  ·", style = MaterialTheme.typography.labelLarge, color = t.textMuted)
                 TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.undo), color = t.textAccent, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                    Text(stringResource(R.string.undo), color = t.text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
                 }
             }
         }
