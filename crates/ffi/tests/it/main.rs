@@ -5,7 +5,7 @@
 
 mod header;
 
-use derringer::*;
+use reader::*;
 use std::ptr;
 
 /// A PDF of `objs` (the first the catalog), with its cross-reference table.

@@ -18,7 +18,7 @@
 //! ```text
 //! package reader.ffi
 //! object Native {
-//!     init { System.loadLibrary("derringer") }
+//!     init { System.loadLibrary("reader") }
 //!     external fun abiVersion(): Int
 //!     external fun lastStatus(): Int
 //!     external fun lastError(): String

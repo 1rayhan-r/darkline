@@ -1,5 +1,5 @@
 /* The C interface to the reader core: generated from crates/ffi/src by cbindgen
-   (cargo run -p derringer-ffi --example header); don't edit.
+   (cargo run -p reader-ffi --example header); don't edit.
 
    Threads: every call may block (opening reads the file, a render rasterises); make them off the
    main thread, except the cheap getters on a result (counts, arrays, strings) and

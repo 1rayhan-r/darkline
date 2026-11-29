@@ -1,5 +1,5 @@
 [package]
-name = "derringer-ffi"
+name = "reader-ffi"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -7,7 +7,7 @@ license.workspace = true
 description = "One small C interface over reader-core for the mobile apps (Swift calls it directly; Android through the JNI shim)"
 
 [lib]
-name = "derringer"
+name = "reader"
 crate-type = ["cdylib", "staticlib", "lib"]
 
 [features]

@@ -991,17 +991,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
-name = "derringer-ffi"
-version = "0.1.0"
-dependencies = [
- "cbindgen",
- "jni-sys 0.3.0",
- "reader-core",
- "reader-ops",
- "zeroize",
-]
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3575,6 +3564,17 @@ dependencies = [
  "schemars",
  "serde",
  "unicode-normalization",
+]
+
+[[package]]
+name = "reader-ffi"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "jni-sys 0.3.0",
+ "reader-core",
+ "reader-ops",
+ "zeroize",
 ]
 
 [[package]]
