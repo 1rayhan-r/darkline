@@ -36,7 +36,10 @@ final class WindowModel {
     var session: ReaderSession?
     /// The camera scanner, when it's open, and the scans left unfinished (Home's Resume).
     var scan: ScanModel?
-    private(set) var drafts: [ScanManifest] = []
+    private(set) var drafts: [ScanDraftInfo] = []
+    /// A scan's pages waiting for their document to open: the entry, what puts them in, and the
+    /// answer if it doesn't open.
+    @ObservationIgnored private var pendingInsert: (entry: UUID, insert: (ReaderSession) -> Void, failed: @MainActor (Bool) -> Void)?
     var prompt: PasswordPrompt?
     var failure: Failure?
     /// The name of a document taking more than a moment to open.
@@ -141,6 +144,10 @@ final class WindowModel {
             var t = Transaction()
             t.disablesAnimations = !a.animated
             withTransaction(t) { session = s }
+            if let p = pendingInsert, p.entry == id {
+                pendingInsert = nil
+                p.insert(s)
+            }
         case let .failure(error as FfiError) where error.wantsPassword:
             if let p = prompt, p.attempt.url == a.url {
                 p.trying = false
@@ -152,6 +159,10 @@ final class WindowModel {
             if a.scoped { a.url.stopAccessingSecurityScopedResource() }
             prompt = nil
             failure = Self.failure(error, a, entry: library.entryID(a.name))
+            if let p = pendingInsert {
+                pendingInsert = nil
+                p.failed(false)
+            }
         }
     }
 }
@@ -159,18 +170,20 @@ final class WindowModel {
 extension WindowModel {
     /// Opens the camera scanner for pages that go into `target`.
     func scan(_ target: ScanTarget) {
-        scan = ScanModel(draft: ScanDraft(target: target)) { [weak self] _ in self?.scanClosed() }
+        guard let d = ScanDraft(target: target) else { return }
+        scan = scanner(d)
     }
 
     /// Back to a scan left unfinished, at its review.
-    func resume(_ m: ScanManifest) {
-        drafts.removeAll { $0.id == m.id }
-        scan = ScanModel(draft: ScanDraft(resuming: m)) { [weak self] _ in self?.scanClosed() }
+    func resume(_ info: ScanDraftInfo) {
+        guard let d = ScanDraft(resuming: info.dir) else { return }
+        drafts.removeAll { $0.id == info.id }
+        scan = scanner(d)
     }
 
-    func discard(_ m: ScanManifest) {
-        drafts.removeAll { $0.id == m.id }
-        ScanDraft.discard(m)
+    func discard(_ info: ScanDraftInfo) {
+        drafts.removeAll { $0.id == info.id }
+        ScanDraft.discard(info.dir)
     }
 
     /// The unfinished scans, read off the main thread (Home's appearing, the scanner closing).
@@ -179,6 +192,50 @@ extension WindowModel {
             let all = ScanDraft.all()
             DispatchQueue.main.async { MainActor.assumeIsolated { self.drafts = all } }
         }
+    }
+
+    private func scanner(_ d: ScanDraft) -> ScanModel {
+        ScanModel(draft: d, onClose: { [weak self] in self?.scanClosed() }, onSave: { [weak self] m, done in self?.save(m, done) })
+    }
+
+    /// A scan's pages where they go: a new PDF in the Scans folder, opened at its first page; or
+    /// into their document (opened first if it isn't the one open) after its page, one step to undo.
+    private func save(_ m: ScanModel, _ done: @escaping @MainActor (Bool) -> Void) {
+        let target = m.draft.target
+        guard let entry = target.entry else {
+            let url = Self.newScanURL()
+            return m.draft.writePDF(to: url) { [weak self] ok in
+                done(ok)
+                guard ok, let self else { return }
+                self.scan = nil
+                self.open(url: url, page: 0)
+            }
+        }
+        let insert: (ReaderSession) -> Void = { s in
+            s.insertScan(m.draft, at: (target.after ?? s.document.pageCount - 1) + 1) { [weak self] ok in
+                done(ok)
+                if ok { self?.scan = nil }
+            }
+        }
+        if let s = session, s.entry == entry { return insert(s) }
+        pendingInsert = (entry, insert, done)
+        open(entry: entry)
+    }
+
+    /// Where a scan made with no document open goes: Documents/Scans, named for when it was made.
+    private static func newScanURL() -> URL {
+        let dir = URL.documentsDirectory.appending(path: "Scans", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH.mm"
+        let stem = f.string(from: .now)
+        var url = dir.appending(path: stem + ".pdf"), n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appending(path: "\(stem) \(n).pdf")
+            n += 1
+        }
+        return url
     }
 
     private func scanClosed() {

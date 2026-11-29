@@ -47,12 +47,23 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
 
     /// The document as an editing session has it now (`reader_edit_document`): the same pages,
     /// sizes and hints as `like`.
-    init(edited handle: OpaquePointer, like: FfiDocument) {
+    /// The document as edited, shaped `like` the one before it, or (its pages moved: added,
+    /// removed, turned, reordered) read again from it.
+    init(edited handle: OpaquePointer, like: FfiDocument, pagesMoved: Bool = false) {
         doc = handle
-        pageCount = like.pageCount
-        pageSizes = like.pageSizes
         sizesExact = true
         layoutHints = like.layoutHints
+        guard pagesMoved else {
+            pageCount = like.pageCount
+            pageSizes = like.pageSizes
+            return
+        }
+        let n = Int(reader_page_count(handle))
+        var sizes = [ReaderSize](repeating: ReaderSize(width: 612, height: 792), count: n)
+        var exact: UInt32 = 0
+        _ = reader_page_sizes(handle, UInt32(READER_PAGE_SIZES_EXACT), nil, 0, &sizes, sizes.count, &exact)
+        pageCount = n
+        pageSizes = sizes.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
     }
 
     deinit { reader_close(doc) }

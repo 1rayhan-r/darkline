@@ -1,12 +1,15 @@
-import Foundation
 import CoreGraphics
+import Foundation
+import ImageIO
+import ReaderFFI
+import UIKit
 
-/// A page's corners in its photo, normalised to the photo as it's shown (upright) from its top
-/// left: top left, top right, bottom right, bottom left.
-struct Quad: Codable, Equatable, Sendable {
+/// A page's corners in its photo, normalised to the photo turned upright, from its top left: top
+/// left, top right, bottom right, bottom left (the core's order).
+struct Quad: Equatable, Sendable {
     var points: [CGPoint]
 
-    /// The whole photo, a little in: where the corners start when no page was found.
+    /// Most of the photo: where the corners start when no page was found.
     static let inset = Quad(points: [CGPoint(x: 0.08, y: 0.06), CGPoint(x: 0.92, y: 0.06), CGPoint(x: 0.92, y: 0.94), CGPoint(x: 0.08, y: 0.94)])
 
     /// Its share of the photo.
@@ -19,15 +22,26 @@ struct Quad: Codable, Equatable, Sendable {
         return abs(a) / 2
     }
 
-    /// How far its corners are from `o`'s, the farthest (a share of the photo's side).
+    /// How far its corners are from o's, the farthest (a share of the photo's side).
     func distance(to o: Quad) -> CGFloat {
         zip(points, o.points).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 1
     }
+
+    /// x then y, as the core takes them.
+    var floats: [Float] { points.flatMap { [Float($0.x), Float($0.y)] } }
+
+    init(points: [CGPoint]) {
+        self.points = points
+    }
+
+    init(_ f: (Float, Float, Float, Float, Float, Float, Float, Float)) {
+        points = [CGPoint(x: CGFloat(f.0), y: CGFloat(f.1)), CGPoint(x: CGFloat(f.2), y: CGFloat(f.3)), CGPoint(x: CGFloat(f.4), y: CGFloat(f.5)), CGPoint(x: CGFloat(f.6), y: CGFloat(f.7))]
+    }
 }
 
-/// How a scanned page keeps its colours: by itself (a page of text in black and white, others in
-/// colour, coloured ink kept), black and white, or every colour.
-enum ScanMode: Int, Codable, CaseIterable, Sendable {
+/// How a scanned page keeps its colours (READER_SCAN_*): by itself (colour where it has coloured
+/// ink, else grey or black and white), black and white, or every colour.
+enum ScanMode: Int, CaseIterable, Sendable {
     case auto, text, colour
 
     var name: String {
@@ -39,155 +53,309 @@ enum ScanMode: Int, Codable, CaseIterable, Sendable {
     }
 }
 
-/// A captured page: its photo (the camera's JPEG), the corners found in it and the ones it's cut
-/// at, its colour mode, and its quarter turns clockwise.
-struct ScanPage: Codable, Identifiable, Equatable, Sendable {
-    var id = UUID()
-    var photo: String
-    var detected: Quad
+/// A captured page, as the core keeps it: where it's cut and where it was found, its colour mode
+/// and quarter turns, the words recognised on it, and (once processed) its bytes in each mode.
+struct ScanPage: Identifiable, Equatable, Sendable {
+    let id: UUID
     var corners: Quad
-    var mode = ScanMode.auto
-    var turns = 0
+    var found: Quad
+    var mode: ScanMode
+    var turns: Int
+    var words: Int
+    /// Bytes in the file in each mode (Auto, Text, Colour); 0 before it's processed.
+    var sizes: [Int]
+
+    init(id: UUID, _ i: ReaderScanPageInfo) {
+        self.id = id
+        corners = i.has_corners != 0 ? Quad(i.corners) : Quad(points: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)])
+        found = i.has_found != 0 ? Quad(i.found) : corners
+        mode = ScanMode(rawValue: Int(i.mode)) ?? .auto
+        turns = Int(i.turn)
+        words = Int(i.words)
+        sizes = [Int(i.sizes.0), Int(i.sizes.1), Int(i.sizes.2)]
+    }
+
+    var size: Int { sizes[mode.rawValue] }
 }
 
-/// Where a scan's pages go: after a recent document's page `after` (0-based), or (no entry) a
-/// new PDF in Scans.
+/// Where a scan's pages go (kept in the draft as its target): after a recent document's page
+/// after (0-based), or (no entry) a new PDF in Scans.
 struct ScanTarget: Codable, Equatable, Sendable {
     var entry: UUID?
     var name: String?
     var after: Int?
 }
 
-struct ScanManifest: Codable, Sendable, Identifiable {
-    var id: UUID
-    var created: Date
-    var target: ScanTarget
-    var pages: [ScanPage]
+/// A draft on disk, as Home lists it.
+struct ScanDraftInfo: Identifiable, Sendable {
+    let dir: URL
+    let target: ScanTarget
+    let pages: Int
+    var id: URL { dir }
 }
 
-/// A scan under way, on disk as it's made, so nothing captured is lost: each photo is written and
-/// synced, then the manifest that lists it (replaced whole, synced), before its thumbnail shows. A
-/// crash, the system closing the app or the camera closed leaves it to resume (Home's Resume scan)
-/// until it's saved or discarded. In Application Support/ScanDrafts/<id>, kept out of backups
-/// (photos of private papers; nothing goes to the Photos library).
+/// The core's scan session, used from one queue at a time.
+private final class ScanHandle: @unchecked Sendable {
+    let ptr: OpaquePointer
+    init(_ ptr: OpaquePointer) { self.ptr = ptr }
+}
+
+/// A scan under way: the core's (reader_scan_*), over its draft folder, which keeps every photo
+/// and change synced before the call that made it returns, so nothing captured is lost; a crash,
+/// the system closing the app or Close leaves it to resume (Home's Resume scan) until it's saved
+/// or discarded. In Application Support/ScanDrafts/<id>, kept out of backups; nothing goes to
+/// Photos. The core's calls run on one queue, in order; `pages` mirrors its pages for the screens.
 @MainActor
 @Observable
 final class ScanDraft {
-    private(set) var manifest: ScanManifest
-    var pages: [ScanPage] { manifest.pages }
-    var target: ScanTarget { manifest.target }
+    private(set) var pages: [ScanPage]
+    let target: ScanTarget
     @ObservationIgnored let dir: URL
-    @ObservationIgnored private let io = DispatchQueue(label: "scan-draft", qos: .userInitiated)
+    @ObservationIgnored private let scan: ScanHandle
+    @ObservationIgnored private let queue = DispatchQueue(label: "scan", qos: .userInitiated)
+    @ObservationIgnored private var closed = false
 
     nonisolated static var root: URL { URL.applicationSupportDirectory.appending(path: "ScanDrafts", directoryHint: .isDirectory) }
 
-    init(target: ScanTarget) {
-        let id = UUID()
-        manifest = ScanManifest(id: id, created: .now, target: target, pages: [])
-        dir = Self.root.appending(path: id.uuidString, directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    /// A new scan for `target`.
+    convenience init?(target: ScanTarget) {
+        try? FileManager.default.createDirectory(at: Self.root, withIntermediateDirectories: true)
         var root = Self.root, values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? root.setResourceValues(values)
-        persist()
+        guard let h = Self.open(Self.root.appending(path: UUID().uuidString, directoryHint: .isDirectory)) else { return nil }
+        self.init(h.0, h.1, target: target)
+        if let json = try? JSONEncoder().encode(target), let s = String(data: json, encoding: .utf8) {
+            let scan = self.scan
+            queue.async { _ = s.withCString { reader_scan_set_target(scan.ptr, $0) } }
+        }
     }
 
-    init(resuming m: ScanManifest) {
-        manifest = m
-        dir = Self.root.appending(path: m.id.uuidString, directoryHint: .isDirectory)
+    /// A scan left unfinished, its pages read back.
+    convenience init?(resuming dir: URL) {
+        guard let h = Self.open(dir) else { return nil }
+        self.init(h.0, h.1, target: Self.target(h.1))
+    }
+
+    private init(_ dir: URL, _ scan: ScanHandle, target: ScanTarget) {
+        self.dir = dir
+        self.scan = scan
+        self.target = target
+        pages = (0..<Int(reader_scan_page_count(scan.ptr))).map { i in
+            var info = ReaderScanPageInfo()
+            _ = reader_scan_page(scan.ptr, UInt32(i), &info)
+            return ScanPage(id: UUID(), info)
+        }
+    }
+
+    nonisolated private static func open(_ dir: URL) -> (URL, ScanHandle)? {
+        var s: OpaquePointer?
+        guard dir.withUnsafeFileSystemRepresentation({ reader_scan_open($0, &s) }) == READER_STATUS_OK, let s else { return nil }
+        return (dir, ScanHandle(s))
+    }
+
+    nonisolated private static func target(_ scan: ScanHandle) -> ScanTarget {
+        var t: OpaquePointer?
+        guard reader_scan_target(scan.ptr, &t) == READER_STATUS_OK, let t else { return ScanTarget() }
+        defer { reader_string_free(t) }
+        var len = 0
+        guard let p = reader_string_utf8(t, &len) else { return ScanTarget() }
+        return (try? JSONDecoder().decode(ScanTarget.self, from: Data(bytes: p, count: len))) ?? ScanTarget()
     }
 
     /// The drafts on disk, newest first; those with no page are let go of. Off the main thread.
-    nonisolated static func all() -> [ScanManifest] {
+    nonisolated static func all() -> [ScanDraftInfo] {
         let fm = FileManager.default
-        guard let dirs = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
-        return dirs.compactMap { d -> ScanManifest? in
-            guard let data = try? Data(contentsOf: d.appending(path: "manifest.json")), let m = try? JSONDecoder().decode(ScanManifest.self, from: data), !m.pages.isEmpty else {
-                try? fm.removeItem(at: d)
+        guard let dirs = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey]) else { return [] }
+        let found = dirs.compactMap { d -> (ScanDraftInfo, Date)? in
+            guard let h = open(d)?.1 else { return nil }
+            let n = Int(reader_scan_page_count(h.ptr)), t = target(h)
+            guard n > 0 else {
+                _ = reader_scan_discard(h.ptr)
                 return nil
             }
-            return m
+            reader_scan_close(h.ptr)
+            let made = (try? d.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+            return (ScanDraftInfo(dir: d, target: t, pages: n), made)
         }
-        .sorted { $0.created > $1.created }
+        return found.sorted { $0.1 > $1.1 }.map(\.0)
     }
 
-    func photoURL(_ p: ScanPage) -> URL { dir.appending(path: p.photo) }
+    /// A draft's first page as it'll be, small (Home's row). Off the main thread.
+    nonisolated static func firstPage(_ dir: URL, side: Int) -> UIImage? {
+        guard let h = open(dir)?.1 else { return nil }
+        defer { reader_scan_close(h.ptr) }
+        return preview(h, 0, side)
+    }
 
-    /// Keeps a capture (in place of page `replacing`, a retake): the photo on disk, then the manifest
-    /// listing it; `done` once both are (nil if they couldn't be written).
-    func add(_ jpeg: Data, quad: Quad, replacing: Int? = nil, done: @escaping @MainActor (ScanPage?) -> Void) {
-        let page = ScanPage(photo: "page-\(UUID().uuidString.prefix(8)).jpg", detected: quad, corners: quad)
-        let dir = self.dir
-        io.async {
-            do {
-                try Self.write(jpeg, to: dir.appending(path: page.photo))
-            } catch {
-                return DispatchQueue.main.async { MainActor.assumeIsolated { done(nil) } }
+    /// Lets a draft on disk go (Home's Discard).
+    nonisolated static func discard(_ dir: URL) {
+        DispatchQueue.global(qos: .utility).async {
+            if let h = open(dir)?.1 { _ = reader_scan_discard(h.ptr) } else { try? FileManager.default.removeItem(at: dir) }
+        }
+    }
+
+    // MARK: Pages
+
+    /// Keeps a photo (in place of page `replacing`, a retake): on disk with the manifest before
+    /// `done` (nil if it couldn't be).
+    func add(_ jpeg: Data, quad: Quad, exif: Int, replacing: Int?, done: @escaping @MainActor (ScanPage?) -> Void) {
+        let scan = self.scan, corners = quad.floats
+        queue.async {
+            var index: UInt32 = 0
+            let status = jpeg.withUnsafeBytes { b in
+                corners.withUnsafeBufferPointer { c in
+                    reader_scan_add(scan.ptr, b.bindMemory(to: UInt8.self).baseAddress, b.count, c.baseAddress, UInt32(exif), Int32(replacing ?? -1), &index)
+                }
             }
+            var info = ReaderScanPageInfo()
+            let ok = status == READER_STATUS_OK && reader_scan_page(scan.ptr, index, &info) == READER_STATUS_OK
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    var old: String?
-                    if let i = replacing, self.manifest.pages.indices.contains(i) {
-                        old = self.manifest.pages[i].photo
-                        self.manifest.pages[i] = page
-                    } else {
-                        self.manifest.pages.append(page)
-                    }
-                    self.persist { ok in
-                        if ok, let old { try? FileManager.default.removeItem(at: dir.appending(path: old)) }
-                        done(ok ? page : nil)
-                    }
+                    guard ok else { return done(nil) }
+                    let page = ScanPage(id: UUID(), info)
+                    if let i = replacing, self.pages.indices.contains(i) { self.pages[i] = page } else { self.pages.append(page) }
+                    done(page)
                 }
             }
         }
     }
 
     func update(_ page: ScanPage) {
-        guard let i = manifest.pages.firstIndex(where: { $0.id == page.id }), manifest.pages[i] != page else { return }
-        manifest.pages[i] = page
-        persist()
+        guard let i = pages.firstIndex(where: { $0.id == page.id }), pages[i] != page else { return }
+        var p = page
+        // Its sizes are made again for what it is now.
+        p.sizes = [0, 0, 0]
+        pages[i] = p
+        let scan = self.scan, corners = p.corners.floats, mode = UInt32(p.mode.rawValue), turn = UInt32(p.turns % 4)
+        queue.async { _ = corners.withUnsafeBufferPointer { reader_scan_set(scan.ptr, UInt32(i), $0.baseAddress, mode, turn) } }
     }
 
-    func move(from: IndexSet, to: Int) {
-        manifest.pages.move(fromOffsets: from, toOffset: to)
-        persist()
+    func move(from: Int, to: Int) {
+        guard from != to, pages.indices.contains(from), pages.indices.contains(to) else { return }
+        pages.insert(pages.remove(at: from), at: to)
+        let scan = self.scan
+        queue.async { _ = reader_scan_move(scan.ptr, UInt32(from), UInt32(to)) }
     }
 
     func remove(_ id: UUID) {
-        guard let i = manifest.pages.firstIndex(where: { $0.id == id }) else { return }
-        let photo = manifest.pages.remove(at: i).photo
-        persist { _ in try? FileManager.default.removeItem(at: self.dir.appending(path: photo)) }
+        guard let i = pages.firstIndex(where: { $0.id == id }) else { return }
+        pages.remove(at: i)
+        let scan = self.scan
+        queue.async { _ = reader_scan_delete(scan.ptr, UInt32(i)) }
     }
 
-    /// Lets the draft go: its folder and everything in it.
-    func discard() {
-        let dir = self.dir
-        io.async { try? FileManager.default.removeItem(at: dir) }
-    }
-
-    /// Lets a draft on disk go (Home's Discard).
-    nonisolated static func discard(_ m: ScanManifest) {
-        let dir = root.appending(path: m.id.uuidString, directoryHint: .isDirectory)
-        DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: dir) }
-    }
-
-    /// The manifest as it is now, written in order after what's queued.
-    private func persist(_ done: (@MainActor (Bool) -> Void)? = nil) {
-        let m = manifest, dir = self.dir
-        io.async {
-            let ok = (try? JSONEncoder().encode(m)).map { (try? Self.write($0, to: dir.appending(path: "manifest.json"))) != nil } ?? false
-            if let done { DispatchQueue.main.async { MainActor.assumeIsolated { done(ok) } } }
+    /// Makes page `id` as it'll go into the document (its bytes in each mode), with its thumbnail,
+    /// its larger picture and an image for recognising its words.
+    func process(_ id: UUID, done: @escaping @MainActor (ScanPage, UIImage?, UIImage?, CGImage?) -> Void) {
+        guard let i = pages.firstIndex(where: { $0.id == id }) else { return }
+        let scan = self.scan
+        queue.async {
+            var info = ReaderScanPageInfo()
+            guard reader_scan_process(scan.ptr, UInt32(i), nil, &info) == READER_STATUS_OK else { return }
+            let thumb = Self.preview(scan, i, 240), picture = Self.preview(scan, i, 1400), text = Self.preview(scan, i, 2400)?.cgImage
+            let shown = Unsendable((thumb, picture, text))
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let j = self.pages.firstIndex(where: { $0.id == id }) else { return }
+                    var p = self.pages[j]
+                    p.sizes = [Int(info.sizes.0), Int(info.sizes.1), Int(info.sizes.2)]
+                    self.pages[j] = p
+                    done(p, shown.value.0, shown.value.1, shown.value.2)
+                }
+            }
         }
     }
 
-    /// `data` in `url`, whole or not at all: a file beside it, synced, renamed over it.
-    nonisolated private static func write(_ data: Data, to url: URL) throws {
-        let tmp = url.deletingLastPathComponent().appending(path: "." + url.lastPathComponent + ".tmp")
-        guard FileManager.default.createFile(atPath: tmp.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
-        let h = try FileHandle(forWritingTo: tmp)
-        defer { try? h.close() }
-        try h.write(contentsOf: data)
-        try h.synchronize()
-        guard rename(tmp.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+    /// Page `id`'s recognised words (laid over it as invisible text when it goes in).
+    func setWords(_ id: UUID, _ words: [ScanWord]) {
+        guard let i = pages.firstIndex(where: { $0.id == id }) else { return }
+        pages[i].words = words.count
+        let scan = self.scan
+        queue.async { ScanWord.withC(words) { _ = reader_scan_set_words(scan.ptr, UInt32(i), $0, $1) } }
     }
+
+    /// The scan as a new document at `url` (every page with its text layer); `done` with whether it was.
+    func writePDF(to url: URL, done: @escaping @MainActor (Bool) -> Void) {
+        let scan = self.scan
+        queue.async {
+            let ok = url.withUnsafeFileSystemRepresentation { reader_scan_write_pdf(scan.ptr, $0, -1, nil) } == READER_STATUS_OK
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(ok) } }
+        }
+    }
+
+    /// The scan, for the edit session's reader_edit_insert_scan, once what's queued is done.
+    func withScan(_ body: @escaping @Sendable (OpaquePointer) -> Void) {
+        let scan = self.scan
+        queue.async { body(scan.ptr) }
+    }
+
+    /// Closes the scan; its draft stays.
+    func close() {
+        guard !closed else { return }
+        closed = true
+        let scan = self.scan
+        queue.async { reader_scan_close(scan.ptr) }
+    }
+
+    /// Closes the scan and lets its draft go (its pages are in a document, or thrown away).
+    func discard() {
+        guard !closed else { return }
+        closed = true
+        let scan = self.scan
+        queue.async { _ = reader_scan_discard(scan.ptr) }
+    }
+
+    /// Page `i` drawn as it'll be, fitting `side` × `side` pixels.
+    nonisolated private static func preview(_ scan: ScanHandle, _ i: Int, _ side: Int) -> UIImage? {
+        let stride = side * 4, capacity = stride * side
+        let pixels = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+        var w: UInt32 = 0, h: UInt32 = 0
+        guard reader_scan_preview(scan.ptr, UInt32(i), UInt32(side), UInt32(side), pixels, stride, capacity, UInt32(READER_RENDER_BGRX), &w, &h) == READER_STATUS_OK, w > 0, h > 0 else {
+            pixels.deallocate()
+            return nil
+        }
+        guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: capacity, releaseData: { _, data, _ in UnsafeMutableRawPointer(mutating: data).deallocate() }),
+              let img = CGImage(width: Int(w), height: Int(h), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: stride, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        return UIImage(cgImage: img)
+    }
+
+    /// The degrees a JPEG says it's turned from upright (its orientation tag).
+    nonisolated static func exif(_ jpeg: Data) -> Int {
+        guard let src = CGImageSourceCreateWithData(jpeg as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let o = props[kCGImagePropertyOrientation] as? UInt32 else { return 0 }
+        switch CGImagePropertyOrientation(rawValue: o) {
+        case .right, .rightMirrored: return 90
+        case .down, .downMirrored: return 180
+        case .left, .leftMirrored: return 270
+        default: return 0
+        }
+    }
+}
+
+/// A recognised word: its text and its box's corners (TL, TR, BR, BL), normalised to the page as
+/// shown, y down.
+struct ScanWord: Sendable {
+    let text: String
+    let quad: Quad
+
+    /// The words as the core's records, their texts alive for the call.
+    static func withC(_ words: [ScanWord], _ body: (UnsafePointer<ReaderScanWord>?, Int) -> Void) {
+        let texts = words.map { strdup($0.text) }
+        defer { texts.forEach { free($0) } }
+        let records = zip(words, texts).map { w, t in
+            let f = w.quad.floats
+            return ReaderScanWord(text: t, text_len: strlen(t!), quad: (f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]))
+        }
+        records.withUnsafeBufferPointer { body($0.baseAddress, $0.count) }
+    }
+}
+
+/// Something handed to the main thread that's used only there after.
+struct Unsendable<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
 }

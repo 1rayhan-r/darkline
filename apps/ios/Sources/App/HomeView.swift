@@ -92,7 +92,7 @@ struct HomeView: View {
 /// A scan left unfinished: its first page, how many and for what, Resume scan; Discard in its menu
 /// (nothing else lets a draft go).
 private struct DraftRow: View {
-    let draft: ScanManifest
+    let draft: ScanDraftInfo
     let window: WindowModel
     @State private var thumb: UIImage?
 
@@ -107,7 +107,7 @@ private struct DraftRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Strings.unfinishedScan).foregroundStyle(.primary)
-                Text(Strings.scanFor(draft.pages.count, draft.target.name ?? Strings.scanNewPdf))
+                Text(Strings.scanFor(draft.pages, draft.target.name ?? Strings.scanNewPdf))
                     .monospacedDigit()
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -123,9 +123,8 @@ private struct DraftRow: View {
             Button(Strings.discard, systemImage: "trash", role: .destructive) { window.discard(draft) }
         }
         .task {
-            guard let first = draft.pages.first else { return }
-            let url = ScanDraft.root.appending(path: draft.id.uuidString).appending(path: first.photo)
-            thumb = await Task.detached(priority: .utility) { ScanImages.render(url, first, maxSide: 120) }.value
+            let dir = draft.dir
+            thumb = await Task.detached(priority: .utility) { ScanDraft.firstPage(dir, side: 120) }.value
         }
     }
 }

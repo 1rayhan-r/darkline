@@ -10,7 +10,8 @@ final class ReaderSession: Hashable, Identifiable {
     nonisolated static func == (a: ReaderSession, b: ReaderSession) -> Bool { a === b }
     nonisolated func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
 
-    let document: PdfDocument
+    /// The document: as opened, then as edited once pages move (its text, links and pages).
+    private(set) var document: PdfDocument
     /// The document the pages render from: the one opened, then as edited.
     @ObservationIgnored private(set) var pagesDocument: PdfDocument
     /// Each page's revision: an edit that redraws a page moves it on (its old images go as the new
@@ -64,6 +65,8 @@ final class ReaderSession: Hashable, Identifiable {
     /// Opens another file in this window (a copy just placed).
     @ObservationIgnored var onReopen: ((URL) -> Void)?
     /// Opens the camera scanner for pages after the one in view.
+    /// Scanned pages just put in: how many (the pill, with Undo), till it goes.
+    var added: Int?
     @ObservationIgnored var onScan: (() -> Void)?
 
     struct SaveFailure: Identifiable {
@@ -238,6 +241,7 @@ final class ReaderSession: Hashable, Identifiable {
     }
 
     private func show(_ c: DocumentEdit.Change) {
+        if let map = c.pageMap { return pagesMoved(c, map) }
         let pages = Set(c.dirty.map(\.page))
         for p in pages where fieldsByPage[p] != nil { reloadFields(p) }
         for p in pages { revisions[p, default: 0] += 1 }
@@ -245,6 +249,30 @@ final class ReaderSession: Hashable, Identifiable {
         editState = c.state
         surface?.redraw(c.dirty)
         NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": pages])
+    }
+
+    /// Pages were added, removed or moved: the edited document is the one read and drawn from now;
+    /// every page drawn again (new revisions), the reader laid out again at the page it was on.
+    private func pagesMoved(_ c: DocumentEdit.Change, _ map: [Int?]) {
+        endTyping()
+        let base = (revisions.values.max() ?? 0) + 1
+        revisions = Dictionary(uniqueKeysWithValues: map.indices.map { ($0, base) })
+        let was = currentPage
+        document = c.document
+        pagesDocument = c.document
+        sizes = c.document.pageSizes
+        editState = c.state
+        fieldsByPage = [:]
+        fieldsLoading = []
+        clearSearch()
+        currentPage = map.firstIndex { $0 == was } ?? min(was, max(map.count - 1, 0))
+        surface?.pagesMoved()
+        NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": Set(map.indices)])
+        let doc = document
+        DispatchQueue.global(qos: .utility).async {
+            let o = doc.outline()
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.outline = o } }
+        }
     }
 
     // MARK: Forms
@@ -375,7 +403,33 @@ final class ReaderSession: Hashable, Identifiable {
         edit { try $0.setText(field: field, text) }
     }
 
-    func undo() { edit { try $0.undo() } }
+    /// A scan's pages into the document at `at`, one step to undo; the reader then at the first, the
+    /// pill saying how many went in.
+    func insertScan(_ draft: ScanDraft, at: Int, done: @escaping @MainActor (Bool) -> Void) {
+        let count = draft.pages.count
+        draft.withScan { scan in
+            let s = Unsendable(scan)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.edit({ try $0.insertScan(s.value, at: at) }) { [weak self] r in
+                        guard let self else { return }
+                        guard case .success = r else { return done(false) }
+                        self.currentPage = at
+                        self.surface?.show(page: at, point: nil)
+                        self.added = count
+                        let shown = self.editState.revision
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { if self.editState.revision == shown { self.added = nil } }
+                        done(true)
+                    }
+                }
+            }
+        }
+    }
+
+    func undo() {
+        added = nil
+        edit { try $0.undo() }
+    }
     func redo() { edit { try $0.redo() } }
 
     private func checkRecovery() {

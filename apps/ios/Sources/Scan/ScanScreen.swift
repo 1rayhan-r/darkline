@@ -317,13 +317,14 @@ struct ReviewSheet: View {
                             var p = page
                             p.mode = m
                             model.update(p)
-                        }))
+                        }), sizes: page.sizes)
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
             .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
                 Button { model.save() } label: {
                     Text(model.draft.target.name.map { Strings.addPages(pages.count, $0) } ?? Strings.saveAsPdf)
                         .font(.body.weight(.semibold))
@@ -335,6 +336,8 @@ struct ReviewSheet: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
+                    footer
+                }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
@@ -348,6 +351,26 @@ struct ReviewSheet: View {
     }
 
     private func index(_ page: ScanPage) -> Int { pages.firstIndex { $0.id == page.id } ?? 0 }
+
+    /// Under the button: what saving waits for (a bar while it does), why it failed, or the pages'
+    /// size in the file once every one is made.
+    @ViewBuilder private var footer: some View {
+        if model.saving, !model.recognising.isEmpty {
+            VStack(spacing: 6) {
+                ProgressView(value: Double(model.readingPage - 1), total: Double(pages.count))
+                Text(Strings.makingSearchable(model.readingPage, pages.count)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+            }
+        } else if model.saveFailed {
+            Text(Strings.scanNotSaved(pages.count)).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+        } else if pages.allSatisfy({ $0.size > 0 }) {
+            Text(Strings.scanSummary(pages.count, Self.bytes(pages.reduce(0) { $0 + $1.size })))
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    static func bytes(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
 
     private var filmstrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -368,7 +391,7 @@ struct ReviewSheet: View {
                         .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(Strings.page(i + 1))
+                    .accessibilityLabel(p.size > 0 ? Strings.scannedPage(i + 1, Self.bytes(p.size)) : Strings.page(i + 1))
                     .accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityActions {
                         Button(Strings.retake) { model.retake(p) }
@@ -401,7 +424,7 @@ private struct Reorder: DropDelegate {
     func dropEntered(info: DropInfo) {
         let pages = model.draft.pages
         guard let d = dragging, d != target, let from = pages.firstIndex(where: { $0.id == d }), let to = pages.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation(.snappy(duration: 0.2)) { model.draft.move(from: IndexSet(integer: from), to: to > from ? to + 1 : to) }
+        withAnimation(.snappy(duration: 0.2)) { model.draft.move(from: from, to: to) }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
@@ -433,15 +456,31 @@ private struct PageAction: View {
     }
 }
 
-/// Auto, Text or Colour.
+/// Auto, Text or Colour, with the size each makes of the page under its name (once it's made).
 private struct ModePicker: View {
     @Binding var mode: ScanMode
+    let sizes: [Int]
 
     var body: some View {
-        Picker(Strings.colourMode, selection: $mode) {
-            ForEach(ScanMode.allCases, id: \.self) { Text($0.name).tag($0) }
+        VStack(spacing: 6) {
+            Picker(Strings.colourMode, selection: $mode) {
+                ForEach(ScanMode.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityValue(sizes[mode.rawValue] > 0 ? "\(mode.name), \(ReviewSheet.bytes(sizes[mode.rawValue]))" : mode.name)
+            if sizes.allSatisfy({ $0 > 0 }) {
+                HStack(spacing: 0) {
+                    ForEach(ScanMode.allCases, id: \.self) { m in
+                        Text(ReviewSheet.bytes(sizes[m.rawValue]))
+                            .font(.caption.weight(m == mode ? .semibold : .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(m == mode ? .primary : .secondary)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
         }
-        .pickerStyle(.segmented)
     }
 }
 
@@ -476,9 +515,9 @@ struct CornerEditor: View {
                 .frame(height: 56)
                 picture
                 VStack(spacing: 16) {
-                    ModePicker(mode: $page.mode)
+                    ModePicker(mode: $page.mode, sizes: model.draft.pages.first { $0.id == page.id }?.sizes ?? [0, 0, 0])
                     HStack {
-                        Button(Strings.reset) { page.corners = page.detected }.buttonStyle(.glass).controlSize(.large)
+                        Button(Strings.reset) { page.corners = page.found }.buttonStyle(.glass).controlSize(.large)
                         Spacer()
                         Button {
                             model.update(page)
@@ -499,8 +538,8 @@ struct CornerEditor: View {
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
         .task {
-            let url = model.draft.photoURL(page)
-            photo = await Task.detached(priority: .userInitiated) { ScanImages.photo(url, maxSide: 2000) }.value
+            guard let jpeg = model.photos[page.id] else { return }
+            photo = await Task.detached(priority: .userInitiated) { ScanImages.photo(jpeg, maxSide: 2000) }.value
         }
     }
 

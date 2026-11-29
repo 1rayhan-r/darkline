@@ -1,42 +1,43 @@
 import AVFoundation
-import CoreImage
-import CoreImage.CIFilterBuiltins
+import ImageIO
 import SwiftUI
 import UIKit
+import Vision
 
-/// A scanned page as it'll look, made from its photo (Core Image: cut at its corners and
-/// straightened, turned, grey for Text), off the main thread and kept small: thumbnails and the
-/// review's page.
-enum ScanImages {
-    nonisolated(unsafe) private static let context = CIContext(options: [.cacheIntermediates: false])
-
-    nonisolated static func render(_ url: URL, _ page: ScanPage, maxSide: CGFloat) -> UIImage? {
-        guard var img = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else { return nil }
-        let e = img.extent
-        // Core Image's origin is the bottom left.
-        let p = page.corners.points.map { CGPoint(x: e.minX + $0.x * e.width, y: e.minY + (1 - $0.y) * e.height) }
-        let warp = CIFilter.perspectiveCorrection()
-        warp.inputImage = img
-        (warp.topLeft, warp.topRight, warp.bottomRight, warp.bottomLeft) = (p[0], p[1], p[2], p[3])
-        img = warp.outputImage ?? img
-        if page.mode == .text {
-            let grey = CIFilter.colorControls()
-            grey.inputImage = img
-            grey.saturation = 0
-            grey.contrast = 1.5
-            grey.brightness = 0.08
-            img = grey.outputImage ?? img
+/// A page's words, read by Vision (accurate, the languages it finds), each word's box from the
+/// line's: normalised to the page as shown, y down. Off the main thread.
+enum ScanText {
+    nonisolated static func words(_ image: CGImage) -> [ScanWord] {
+        let r = VNRecognizeTextRequest()
+        r.recognitionLevel = .accurate
+        r.usesLanguageCorrection = true
+        r.automaticallyDetectsLanguage = true
+        try? VNImageRequestHandler(cgImage: image, orientation: .up).perform([r])
+        var out: [ScanWord] = []
+        for line in r.results ?? [] {
+            guard let c = line.topCandidates(1).first else { continue }
+            let s = c.string
+            var i = s.startIndex
+            // Words as the text has them, split at spaces (their punctuation with them).
+            while i < s.endIndex {
+                guard let start = s[i...].firstIndex(where: { !$0.isWhitespace }) else { break }
+                let end = s[start...].firstIndex(where: \.isWhitespace) ?? s.endIndex
+                if let box = try? c.boundingBox(for: start..<end) {
+                    let f = { (p: CGPoint) in CGPoint(x: p.x, y: 1 - p.y) }
+                    out.append(ScanWord(text: String(s[start..<end]), quad: Quad(points: [f(box.topLeft), f(box.topRight), f(box.bottomRight), f(box.bottomLeft)])))
+                }
+                i = end
+            }
         }
-        for _ in 0..<(page.turns % 4) { img = img.oriented(.right) }
-        let k = min(1, maxSide / max(img.extent.width, img.extent.height, 1))
-        img = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
-        img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
-        return context.createCGImage(img, from: img.extent).map { UIImage(cgImage: $0) }
+        return out
     }
+}
 
+/// A photo for the corner editor.
+enum ScanImages {
     /// The photo itself, upright, at most `maxSide` (the corner editor's).
-    nonisolated static func photo(_ url: URL, maxSide: CGFloat) -> UIImage? {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+    nonisolated static func photo(_ jpeg: Data, maxSide: CGFloat) -> UIImage? {
+        guard let src = CGImageSourceCreateWithData(jpeg as CFData, nil),
               let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxSide] as CFDictionary)
         else { return nil }
         return UIImage(cgImage: img)
@@ -82,9 +83,20 @@ final class ScanModel: Identifiable {
     /// The page the next capture takes again.
     var retaking: Int?
     private(set) var capturing = false
-    /// Thumbnails, and the review's larger page, by page.
+    /// Thumbnails, and the review's larger page, by page: as the core makes them.
     private(set) var thumbs: [UUID: UIImage] = [:]
     private(set) var pictures: [UUID: UIImage] = [:]
+    /// The photos taken in this session, for the corner editor (the core keeps them; it doesn't
+    /// hand them back yet).
+    @ObservationIgnored private(set) var photos: [UUID: Data] = [:]
+    /// Pages whose words are being recognised.
+    private(set) var recognising: Set<UUID> = []
+    /// Saving: waiting for the last pages' words, then putting them in.
+    private(set) var saving = false
+    /// Saving failed: the pages are kept.
+    var saveFailed = false
+    @ObservationIgnored private var afterWords: (() -> Void)?
+    @ObservationIgnored private let reading = DispatchQueue(label: "scan-words", qos: .utility)
     @ObservationIgnored private(set) var source: ScanSource?
     @ObservationIgnored private var history: [(t: CFTimeInterval, q: Quad)] = []
     @ObservationIgnored private var steadySince: CFTimeInterval?
@@ -92,12 +104,16 @@ final class ScanModel: Identifiable {
     /// Auto waits for another page (the one taken moved away) before it takes again.
     @ObservationIgnored private var armed = true
     @ObservationIgnored private var taken: Quad?
-    @ObservationIgnored private let onClose: (ScanModel) -> Void
+    @ObservationIgnored private let onClose: () -> Void
+    @ObservationIgnored private let onSave: (ScanModel, @escaping @MainActor (Bool) -> Void) -> Void
 
-    init(draft: ScanDraft, onClose: @escaping (ScanModel) -> Void) {
+    /// onSave puts the pages where they go (the window: a new document, or into one, open or
+    /// opened); its answer says whether they went.
+    init(draft: ScanDraft, onClose: @escaping () -> Void, onSave: @escaping (ScanModel, @escaping @MainActor (Bool) -> Void) -> Void) {
         self.draft = draft
         self.onClose = onClose
-        for p in draft.pages { render(p) }
+        self.onSave = onSave
+        for p in draft.pages { process(p, recognise: p.words == 0) }
         // Resumed with pages: the review first.
         reviewing = !draft.pages.isEmpty
     }
@@ -136,8 +152,8 @@ final class ScanModel: Identifiable {
 
     func close() {
         pause()
-        if draft.pages.isEmpty { draft.discard() }
-        onClose(self)
+        if draft.pages.isEmpty { draft.discard() } else { draft.close() }
+        onClose()
     }
 
     // MARK: Frames
@@ -209,12 +225,13 @@ final class ScanModel: Identifiable {
 
     private func keep(_ data: Data, _ q: Quad) {
         let replacing = retaking
-        draft.add(data, quad: q, replacing: replacing) { [weak self] page in
+        draft.add(data, quad: q, exif: ScanDraft.exif(data), replacing: replacing) { [weak self] page in
             guard let self else { return }
             self.capturing = false
             guard let page else { return self.failed() }
+            self.photos[page.id] = data
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            self.render(page)
+            self.process(page, recognise: true)
             if replacing != nil {
                 self.retaking = nil
                 self.reviewing = true
@@ -229,21 +246,46 @@ final class ScanModel: Identifiable {
 
     // MARK: Saving
 
-    /// The pages into their document (one step to undo), or a new PDF in Scans: the core's scan
-    /// calls (mobile-scan-ffi), wired when its header lands.
-    func save() {}
+    /// The pages into their document (one step to undo), or a new PDF in Scans: once the words of
+    /// the pages still being read are in (the line under the button counts them).
+    func save() {
+        guard !saving, !draft.pages.isEmpty else { return }
+        saving = true
+        saveFailed = false
+        whenRead { [weak self] in
+            guard let self else { return }
+            self.onSave(self) { ok in
+                self.saving = false
+                if ok { self.draft.discard() } else {
+                    self.saveFailed = true
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                }
+            }
+        }
+    }
+
+    /// Of the pages, which is being made searchable now (counted from the first not read yet).
+    var readingPage: Int { draft.pages.count - recognising.count + 1 }
+
+    private func whenRead(_ then: @escaping () -> Void) {
+        if recognising.isEmpty { then() } else { afterWords = then }
+    }
 
     // MARK: Pages
 
     func update(_ page: ScanPage) {
+        let words = draft.pages.first { $0.id == page.id }.map { $0.corners != page.corners || $0.turns != page.turns } ?? true
         draft.update(page)
-        render(page)
+        // Cut or turned otherwise, its words are read again.
+        process(page, recognise: words)
     }
 
     func remove(_ page: ScanPage) {
         draft.remove(page.id)
         thumbs[page.id] = nil
         pictures[page.id] = nil
+        photos[page.id] = nil
+        finishedReading(page.id)
         if draft.pages.isEmpty { reviewing = false }
     }
 
@@ -252,19 +294,34 @@ final class ScanModel: Identifiable {
         reviewing = false
     }
 
-    /// The page's thumbnail and larger picture, from its photo, off the main thread.
-    private func render(_ page: ScanPage) {
-        let url = draft.photoURL(page)
-        DispatchQueue.global(qos: .userInitiated).async {
-            let thumb = ScanImages.render(url, page, maxSide: 240), picture = ScanImages.render(url, page, maxSide: 1400)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    // Still this page as it is (not one changed since, or gone).
-                    guard self.draft.pages.contains(page) else { return }
-                    self.thumbs[page.id] = thumb
-                    self.pictures[page.id] = picture
+    /// The page as it'll go in (the core's processing, off the main thread): its sizes, thumbnail
+    /// and larger picture; then (recognise) its words read by Vision, behind, and kept with it.
+    private func process(_ page: ScanPage, recognise: Bool) {
+        if recognise { recognising.insert(page.id) }
+        draft.process(page.id) { [weak self] p, thumb, picture, text in
+            guard let self else { return }
+            self.thumbs[p.id] = thumb
+            self.pictures[p.id] = picture
+            guard recognise else { return }
+            guard let text else { return self.finishedReading(p.id) }
+            let image = Unsendable(text)
+            self.reading.async {
+                let words = ScanText.words(image.value)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        self.draft.setWords(p.id, words)
+                        self.finishedReading(p.id)
+                    }
                 }
             }
+        }
+    }
+
+    private func finishedReading(_ id: UUID) {
+        recognising.remove(id)
+        if recognising.isEmpty, let then = afterWords {
+            afterWords = nil
+            then()
         }
     }
 
