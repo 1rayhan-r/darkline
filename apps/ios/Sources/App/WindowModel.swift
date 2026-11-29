@@ -40,13 +40,13 @@ final class WindowModel {
             failure = Failure(name: e.name, reason: Strings.moved)
             return
         }
-        open(url: url, page: e.page, animated: animated)
+        open(url: url, page: e.page, offset: e.offset, animated: animated)
     }
 
     /// Opens `url`. `animated`: the platform's push, for a tap in the list; a document handed over
     /// (at launch, by Files or "Open in") shows at once.
-    func open(url: URL, page: Int? = nil, animated: Bool = true) {
-        let a = Attempt(url: url, name: url.deletingPathExtension().lastPathComponent, page: page, animated: animated,
+    func open(url: URL, page: Int? = nil, offset: Double? = nil, animated: Bool = true) {
+        let a = Attempt(url: url, name: url.deletingPathExtension().lastPathComponent, page: page, offset: offset, animated: animated,
                         scoped: url.startAccessingSecurityScopedResource(), started: .now)
         attempt(a, password: nil)
     }
@@ -77,7 +77,8 @@ final class WindowModel {
                 if pendingOpen == token { opening = a.name }
             }
         }
-        let start = a.page ?? library.lastPage(a.name) ?? 0
+        let last = a.page == nil ? library.lastPosition(a.name) : nil
+        let start = a.page ?? last?.page ?? 0, offset = a.page == nil ? last?.offset : a.offset
         // Before the window has said its size (a document opened at launch), the screen's.
         let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen
         let size = viewSize == .zero ? screen?.bounds.size ?? .zero : viewSize
@@ -90,12 +91,12 @@ final class WindowModel {
                 return (doc, store)
             }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.finish(a, token, start, result) }
+                MainActor.assumeIsolated { self.finish(a, token, start, offset, result) }
             }
         }
     }
 
-    private func finish(_ a: Attempt, _ token: Int, _ start: Int, _ result: Result<(PdfDocument, TileStore), Error>) {
+    private func finish(_ a: Attempt, _ token: Int, _ start: Int, _ offset: Double?, _ result: Result<(PdfDocument, TileStore), Error>) {
         if pendingOpen == token {
             pendingOpen = nil
             opening = nil
@@ -105,8 +106,8 @@ final class WindowModel {
             prompt = nil
             let id = library.remember(url: a.url, name: a.name, pages: doc.pageCount, page: start)
             let scoped = a.scoped, url = a.url
-            let s = ReaderSession(document: doc, store: store, entry: id, url: url, name: a.name, page: start, opened: a.started,
-                                  onPage: library.pageRecorder(id),
+            let s = ReaderSession(document: doc, store: store, entry: id, url: url, name: a.name, page: start, offset: offset, opened: a.started,
+                                  onPosition: library.positionRecorder(id),
                                   onClose: { if scoped { url.stopAccessingSecurityScopedResource() } })
             var t = Transaction()
             t.disablesAnimations = !a.animated
@@ -131,6 +132,8 @@ struct Attempt {
     let url: URL
     let name: String
     let page: Int?
+    /// The page point under the top bar on `page`.
+    let offset: Double?
     let animated: Bool
     /// The app holds the file's security scope until the document is closed (or not opened).
     let scoped: Bool

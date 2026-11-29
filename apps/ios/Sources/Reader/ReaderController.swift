@@ -112,6 +112,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         layout()
         if let anchor {
             restore(anchor)
+        } else if let page = initialPage, let y = session.startOffset {
+            restore(Anchor(page: page, y: CGFloat(y)))
         } else {
             show(page: initialPage ?? 0, point: nil)
         }
@@ -152,6 +154,11 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private struct Anchor {
         let page: Int
         let y: CGFloat
+    }
+
+    /// Where the reader is, to open there next time.
+    var readingPosition: (page: Int, offset: Double)? {
+        readingAnchor().map { ($0.page, Double($0.y)) }
     }
 
     private func readingAnchor() -> Anchor? {

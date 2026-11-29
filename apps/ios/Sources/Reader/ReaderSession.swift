@@ -40,10 +40,12 @@ final class ReaderSession: Hashable, Identifiable {
 
     @ObservationIgnored weak var surface: ReaderController?
     @ObservationIgnored private var searchCancel: Cancel?
-    @ObservationIgnored private let onPage: (Int) -> Void
+    /// Where the reader opened it: the page point under the top bar on the first page shown.
+    let startOffset: Double?
+    @ObservationIgnored private let onPosition: (Int, Double?) -> Void
     @ObservationIgnored private let onClose: () -> Void
 
-    init(document: PdfDocument, store: TileStore, entry: UUID, url: URL, name: String, page: Int, opened: ContinuousClock.Instant, onPage: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
+    init(document: PdfDocument, store: TileStore, entry: UUID, url: URL, name: String, page: Int, offset: Double? = nil, opened: ContinuousClock.Instant, onPosition: @escaping (Int, Double?) -> Void, onClose: @escaping () -> Void) {
         self.document = document
         self.store = store
         sizes = document.pageSizes
@@ -52,7 +54,8 @@ final class ReaderSession: Hashable, Identifiable {
         self.name = name
         self.opened = opened
         currentPage = min(max(page, 0), document.pageCount - 1)
-        self.onPage = onPage
+        self.onPosition = onPosition
+        startOffset = offset
         self.onClose = onClose
         // In case the first page has nothing sharp to wait for.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.firstPageShown() }
@@ -86,14 +89,18 @@ final class ReaderSession: Hashable, Identifiable {
     func close() {
         searchCancel?.cancel()
         store.shutdown()
-        onPage(currentPage)
+        settle()
         onClose()
         // What closing gave back, once the document's views and workers have gone.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Perf.memory("closed") }
     }
 
-    /// The page stopped moving: remembered for the next opening.
-    func pageSettled() { onPage(currentPage) }
+    /// The pages stopped moving: where the reader is, remembered for the next opening.
+    func pageSettled() { settle() }
+
+    private func settle() {
+        if let p = surface?.readingPosition { onPosition(p.page, p.offset) } else { onPosition(currentPage, nil) }
+    }
 
     func go(to d: Destination) {
         switch d {

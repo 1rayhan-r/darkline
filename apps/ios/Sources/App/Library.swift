@@ -13,6 +13,9 @@ final class Library {
         var name: String
         var bookmark: Data
         var page: Int
+        /// Where on `page` the reader was: the page point under the top bar (nil from before it
+        /// was kept: the page's top).
+        var offset: Double?
         var pages: Int
         var opened: Date
     }
@@ -38,8 +41,10 @@ final class Library {
         return try? URL(resolvingBookmarkData: e.bookmark, bookmarkDataIsStale: &stale)
     }
 
-    /// The page `name` was left at, when it's been opened before.
-    func lastPage(_ name: String) -> Int? { entries.first { $0.name == name }?.page }
+    /// Where `name` was left, when it's been opened before.
+    func lastPosition(_ name: String) -> (page: Int, offset: Double?)? {
+        entries.first { $0.name == name }.map { ($0.page, $0.offset) }
+    }
 
     func remove(_ ids: [Entry.ID]) {
         entries.removeAll { ids.contains($0.id) }
@@ -68,13 +73,14 @@ final class Library {
         return id
     }
 
-    func pageRecorder(_ id: Entry.ID) -> (Int) -> Void {
-        { [weak self] p in self?.setPage(id, p) }
+    func positionRecorder(_ id: Entry.ID) -> (Int, Double?) -> Void {
+        { [weak self] p, y in self?.setPosition(id, p, y) }
     }
 
-    private func setPage(_ id: Entry.ID, _ page: Int) {
-        guard let i = entries.firstIndex(where: { $0.id == id }), entries[i].page != page else { return }
+    private func setPosition(_ id: Entry.ID, _ page: Int, _ offset: Double?) {
+        guard let i = entries.firstIndex(where: { $0.id == id }), entries[i].page != page || entries[i].offset != offset else { return }
         entries[i].page = page
+        entries[i].offset = offset
         save()
     }
 
