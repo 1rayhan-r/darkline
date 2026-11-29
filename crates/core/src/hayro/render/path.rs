@@ -1,6 +1,6 @@
 use super::{Renderer, convert_fill_rule};
 use hayro_interpret::{DrawMode, DrawProps, FillRule, StrokeProps};
-use kurbo::{Affine, BezPath, Point, Rect, Shape};
+use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape};
 use std::f64::consts::SQRT_2;
 
 const MIN_DASH_PERIOD: f32 = 0.1;
@@ -74,51 +74,25 @@ fn clip_line(a: Point, b: Point, r: Rect) -> Option<(f64, f64)> {
 
 impl Renderer<'_> {
     pub(super) fn set_stroke_properties(&mut self, stroke_props: &StrokeProps, is_text: bool) {
-        let threshold = if is_text { 0.25 } else { 1.0 };
-
-        // Best-effort attempt to ensure a line width of at least 1.0, as required by the PDF
-        // specification. If we are stroking text, we reduce the threshold as it will otherwise
-        // lead to very bold-looking text at low resolutions.
-        let min_factor = max_factor(self.ctx.transform());
-        let mut line_width = stroke_props.line_width.max(0.01 / min_factor);
-        let transformed_width = line_width * min_factor;
-
-        // Only enforce line width if not inside of pattern or type 3 glyph.
-        if transformed_width < threshold && !self.inside_pattern && !self.in_type3_glyph {
-            line_width /= transformed_width;
-            line_width *= threshold;
+        let spec = StrokeSpec {
+            line_width: stroke_props.line_width,
+            // If we are stroking text, we reduce the threshold as it will otherwise lead to very
+            // bold-looking text at low resolutions.
+            threshold: if is_text { 0.25 } else { 1.0 },
+            // Only enforce line width if not inside of pattern or type 3 glyph.
+            widen: !self.inside_pattern && !self.in_type3_glyph,
+            cap: stroke_props.line_cap,
+            join: stroke_props.line_join,
+            miter_limit: stroke_props.miter_limit,
+            dash: stroke_props.dash_array.iter().map(|n| *n as f64).collect(),
+            dash_offset: stroke_props.dash_offset,
+        };
+        // Dashes too fine to draw here show at a larger scale, where a stroke with that many is
+        // dashed only where it's seen (`bounded_dashes`): a list keeps its scale.
+        if self.ctx.recording() && spec.drops_dashes(max_factor(self.ctx.transform())) {
+            self.ctx.scale_bound();
         }
-
-        // At a device width of at most one pixel, round caps and joins are indistinguishable
-        // from square caps and bevel joins, which are much cheaper to construct.
-        let is_thin = transformed_width <= 1.0;
-        let cap = match stroke_props.line_cap {
-            kurbo::Cap::Round if is_thin => kurbo::Cap::Square,
-            cap => cap,
-        };
-        let join = match stroke_props.line_join {
-            kurbo::Join::Round if is_thin => kurbo::Join::Bevel,
-            join => join,
-        };
-
-        let dash_period: f32 = stroke_props.dash_array.iter().map(|n| n.abs()).sum();
-        let dash_pattern = if dash_period * min_factor >= MIN_DASH_PERIOD {
-            stroke_props.dash_array.iter().map(|n| *n as f64).collect()
-        } else {
-            kurbo::Dashes::new()
-        };
-
-        let stroke = kurbo::Stroke {
-            width: line_width as f64,
-            join,
-            miter_limit: stroke_props.miter_limit as f64,
-            start_cap: cap,
-            end_cap: cap,
-            dash_pattern,
-            dash_offset: stroke_props.dash_offset as f64,
-        };
-
-        self.ctx.set_stroke(stroke);
+        self.ctx.set_stroke_spec(&spec);
     }
 
     pub(super) fn stroke_path(
@@ -153,9 +127,11 @@ impl Renderer<'_> {
         if let Some(clip_path) = clip_path.as_ref() {
             self.push_clip_path_inner(clip_path, FillRule::NonZero);
         }
-        if let Some(outline) = single_segment_outline(path, self.ctx.stroke()) {
+        if let [PathEl::MoveTo(p0), PathEl::LineTo(p1)] = path.elements()
+            && let Some(outline) = segment_outline([*p0, *p1], self.ctx.stroke())
+        {
             self.ctx.set_fill_rule(convert_fill_rule(FillRule::NonZero));
-            self.ctx.fill_path(&outline);
+            self.ctx.fill_segment([*p0, *p1], &outline);
         } else {
             self.ctx.stroke_path(path);
         }
@@ -261,8 +237,70 @@ impl Renderer<'_> {
         let visible = visible_dashes(path, stroke, view, tolerance);
         let mut solid = stroke.clone();
         solid.dash_pattern = kurbo::Dashes::new();
+        // Solid, with the width worked out at this scale: a list keeps its scale.
+        if self.ctx.recording() {
+            self.ctx.scale_bound();
+        }
         self.ctx.set_stroke(solid);
         Some(visible)
+    }
+}
+
+/// A stroke as the content gives it; its device width depends on the transform it's drawn with
+/// (`stroke`), so a display list keeps this and works the stroke out when it's replayed.
+#[derive(Clone)]
+pub(crate) struct StrokeSpec {
+    line_width: f32,
+    threshold: f32,
+    widen: bool,
+    cap: kurbo::Cap,
+    join: kurbo::Join,
+    miter_limit: f32,
+    dash: kurbo::Dashes,
+    dash_offset: f32,
+}
+
+impl StrokeSpec {
+    pub(crate) fn stroke(&self, transform: &Affine) -> kurbo::Stroke {
+        // Best-effort attempt to ensure a line width of at least 1.0, as required by the PDF
+        // specification.
+        let min_factor = max_factor(transform);
+        let mut line_width = self.line_width.max(0.01 / min_factor);
+        let transformed_width = line_width * min_factor;
+
+        if transformed_width < self.threshold && self.widen {
+            line_width /= transformed_width;
+            line_width *= self.threshold;
+        }
+
+        // At a device width of at most one pixel, round caps and joins are indistinguishable
+        // from square caps and bevel joins, which are much cheaper to construct.
+        let is_thin = transformed_width <= 1.0;
+        let cap = match self.cap {
+            kurbo::Cap::Round if is_thin => kurbo::Cap::Square,
+            cap => cap,
+        };
+        let join = match self.join {
+            kurbo::Join::Round if is_thin => kurbo::Join::Bevel,
+            join => join,
+        };
+
+        kurbo::Stroke {
+            width: line_width as f64,
+            join,
+            miter_limit: self.miter_limit as f64,
+            start_cap: cap,
+            end_cap: cap,
+            dash_pattern: if self.drops_dashes(min_factor) { kurbo::Dashes::new() } else { self.dash.clone() },
+            dash_offset: self.dash_offset as f64,
+        }
+    }
+
+    /// Whether its dashes are too fine to draw at `factor` (`max_factor`): drawn solid.
+    fn drops_dashes(&self, factor: f32) -> bool {
+        let period: f32 = self.dash.iter().map(|n| (*n as f32).abs()).sum();
+        let drawn = period * factor >= MIN_DASH_PERIOD;
+        !self.dash.is_empty() && !drawn
     }
 }
 
@@ -281,17 +319,14 @@ pub(crate) fn max_factor(transform: &Affine) -> f32 {
         .max(y_advance.to_vec2().length()) as f32
 }
 
-fn single_segment_outline(path: &BezPath, stroke: &kurbo::Stroke) -> Option<BezPath> {
-    use kurbo::{Cap, PathEl};
+/// A single segment's stroke as the outline it fills (cheaper to draw): butt or square caps, no
+/// dashes.
+pub(super) fn segment_outline([p0, p1]: [Point; 2], stroke: &kurbo::Stroke) -> Option<BezPath> {
+    use kurbo::Cap;
 
     if !stroke.dash_pattern.is_empty() || stroke.start_cap != stroke.end_cap {
         return None;
     }
-
-    let (p0, p1) = match path.elements() {
-        [PathEl::MoveTo(p0), PathEl::LineTo(p1)] => (*p0, *p1),
-        _ => return None,
-    };
 
     let d = p1 - p0;
     let len = d.hypot();

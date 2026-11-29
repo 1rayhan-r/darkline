@@ -3,7 +3,7 @@
 //! would use: vello_gpu's scene has the same drawing API.)
 
 use vello_cpu::filter_effects::Filter;
-use vello_cpu::kurbo::{Affine, BezPath, Rect, Stroke};
+use vello_cpu::kurbo::{Affine, BezPath, Point, Rect, Stroke};
 use vello_cpu::peniko::{BlendMode, Fill};
 use vello_cpu::{Mask, PaintType, Pixmap, RenderContext, RenderSettings, Resources, Tint};
 
@@ -45,6 +45,28 @@ pub(crate) trait Canvas {
         false
     }
     fn unsupported(&mut self, _what: &'static str) {}
+    /// What a recording holds can't be replayed at another scale (made at this one's pixels).
+    fn scale_bound(&mut self) {}
+    /// A glyph a recording keeps for any scale (only called on recordings): `ppem` when it
+    /// could be hinted.
+    fn record_glyph(&mut self, _g: super::record::GlyphOp, _ppem: Option<f64>) {}
+    /// A stroke given by what the content asked for: its device width (and the minimum it's
+    /// widened to) is worked out for the current transform, so a recording replays it at any scale.
+    fn set_stroke_spec(&mut self, s: &super::path::StrokeSpec) {
+        let stroke = s.stroke(self.transform());
+        self.set_stroke(stroke);
+    }
+    /// A native gradient's paint transform, from the path transform's `inverse` and the
+    /// gradient's device transform (offset by half a device pixel); a recording keeps both, to
+    /// work it out at another scale.
+    fn set_gradient_transform(&mut self, inverse: Affine, gradient: Affine) {
+        self.set_paint_transform(inverse * Affine::translate((-0.5, -0.5)) * gradient);
+    }
+    /// A single-segment stroke (from `ends`) filled as its outline for the current stroke; a
+    /// recording keeps the ends too, to work the outline out again at another scale.
+    fn fill_segment(&mut self, _ends: [Point; 2], outline: &BezPath) {
+        self.fill_path(outline);
+    }
 }
 
 impl dyn Canvas + '_ {

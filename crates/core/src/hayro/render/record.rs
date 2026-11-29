@@ -4,12 +4,14 @@
 //! Interpreting a heavy page (a USGS map: about 1 M path segments) costs tens of milliseconds;
 //! without a list every tile paid it again. Recording happens after hayro's own logic (fonts,
 //! colour, images decoded and resampled, glyph bitmaps cached), so a replay is only
-//! rasterisation. A list is tied to its scale: hinting and image resampling depend on it.
+//! rasterisation. A list is tied to its scale where hinting or image resampling depend on it;
+//! one that isn't serves larger scales too (`DisplayList::serves`).
 
 use super::canvas::Canvas;
 use std::collections::HashSet;
+use std::sync::Arc;
 use vello_cpu::filter_effects::Filter;
-use vello_cpu::kurbo::{Affine, BezPath, PathEl, Rect, Shape, Stroke};
+use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape, Stroke};
 use vello_cpu::peniko::color::{AlphaColor, Srgb};
 use vello_cpu::peniko::{BlendMode, Fill};
 use vello_cpu::{ImageSource, Mask, PaintType, Pixmap, RenderSettings, Resources, Tint};
@@ -23,7 +25,11 @@ enum Op {
     Solid(AlphaColor<Srgb>),
     Paint(Box<PaintType>),
     PaintTransform(Affine),
+    /// A native gradient's paint transform (`Canvas::set_gradient_transform`).
+    GradientTransform(Box<(Affine, Affine)>),
     Stroke(Box<Stroke>),
+    /// A stroke worked out for the transform it's replayed with (`Canvas::set_stroke_spec`).
+    StrokeSpec(Box<super::path::StrokeSpec>),
     Blend(BlendMode),
     Tint(Option<Tint>),
     Aliasing(Option<u8>),
@@ -31,8 +37,13 @@ enum Op {
     ResetFilter,
     TakeState,
     Fill(u32),
+    /// A single-segment stroke filled as its outline (`Fill`'s), and the segment's ends, to make
+    /// the outline again at another scale (its width can be the minimum for this one).
+    FillSegment(u32, [Point; 2]),
     StrokePath(u32),
     FillRect(Rect),
+    /// A glyph, drawn as recorded at the list's scale or from its outline at another.
+    Glyph(Box<GlyphOp>),
     PushClipPath(u32),
     PushClipRect(Rect),
     PopClip,
@@ -49,7 +60,9 @@ impl Op {
                 | Op::Solid(_)
                 | Op::Paint(_)
                 | Op::PaintTransform(_)
+                | Op::GradientTransform(_)
                 | Op::Stroke(_)
+                | Op::StrokeSpec(_)
                 | Op::Blend(_)
                 | Op::Tint(_)
                 | Op::Aliasing(_)
@@ -57,6 +70,52 @@ impl Op {
                 | Op::ResetFilter
                 | Op::TakeState
         )
+    }
+}
+
+/// A glyph in a display list: as drawn at the list's scale (`at`), and its unhinted outline and
+/// transform there, to draw it at another (where a list serves one, no glyph would be hinted:
+/// `DisplayList::serves`).
+#[derive(Clone)]
+pub(crate) struct GlyphOp {
+    pub(crate) at: GlyphAt,
+    pub(crate) id: u128,
+    pub(crate) outline: Arc<BezPath>,
+    pub(crate) transform: Affine,
+    pub(crate) color: AlphaColor<Srgb>,
+}
+
+/// A glyph as drawn at the list's scale: its cached bitmap placed at a pixel, or (too big to
+/// cache) its path and transform.
+#[derive(Clone)]
+pub(crate) enum GlyphAt {
+    Bitmap(Arc<super::glyph_cache::CachedGlyph>, i32, i32),
+    Path(Arc<BezPath>, Affine),
+}
+
+impl GlyphOp {
+    fn replay(&self, ctx: &mut dyn Canvas, off: Affine, target: Rect, ratio: f64) {
+        use super::glyph_cache::{draw_placed, draw_rescaled, fill_glyph_path};
+        if ratio == 1.0 {
+            match &self.at {
+                GlyphAt::Bitmap(g, x, y) => draw_placed(ctx, g, *x, *y, self.color, off),
+                GlyphAt::Path(p, t) => fill_glyph_path(ctx, p, off * *t, self.color),
+            }
+        } else {
+            let base = Affine::translate((-target.x0, -target.y0));
+            draw_rescaled(ctx, self.id, &self.outline, Affine::scale(ratio) * self.transform, self.color, base);
+        }
+    }
+
+    /// What it can touch at the list's scale, drawn either way.
+    fn bbox(&self) -> Rect {
+        let at = match &self.at {
+            GlyphAt::Bitmap(g, x, y) => g.rect(*x, *y),
+            GlyphAt::Path(p, t) => t.transform_rect_bbox(p.bounding_box()),
+        };
+        // Its unhinted outline's too: hinting and the rounding of its position move it by up to
+        // a pixel.
+        at.union(self.transform.transform_rect_bbox(self.outline.control_box())).inflate(1.0, 1.0)
     }
 }
 
@@ -81,9 +140,20 @@ pub(crate) struct DisplayList {
     pub(crate) height: u16,
     /// Estimated memory: operations, path segments, and images (each counted once).
     pub(crate) bytes: usize,
+    /// Nothing in it was made at its scale's pixels.
+    scale_free: bool,
+    /// Its smallest glyph that could be hinted, in pixels to the em.
+    min_ppem: f64,
 }
 
 impl DisplayList {
+    /// Whether this list, recorded at `from`, draws the page at `to` as one recorded there would
+    /// (up to rounding): nothing in it was made at its scale's pixels, and no glyph is small
+    /// enough at `to` to be hinted.
+    pub(crate) fn serves(&self, from: f32, to: f32) -> bool {
+        to == from || (self.scale_free && to > from && self.min_ppem * f64::from(to / from) > super::glyph::MAX_HINTING_PPEM)
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.items.len()
     }
@@ -94,12 +164,12 @@ impl DisplayList {
         self.replay_scaled(ctx, tile, 1.0);
     }
 
-    /// Replay at `ratio` times the recorded scale: `tile` is in the target's pixels. Paths stay
-    /// sharp; images and cached glyph bitmaps are resampled, so this is a placeholder until the
-    /// page is recorded at the target scale.
-    pub(crate) fn replay_scaled(&self, ctx: &mut dyn Canvas, tile: Rect, ratio: f64) {
-        let off = Affine::translate((-tile.x0, -tile.y0)) * Affine::scale(ratio);
-        let tile = Rect::new(tile.x0 / ratio, tile.y0 / ratio, tile.x1 / ratio, tile.y1 / ratio);
+    /// Replay at `ratio` times the recorded scale: `target` is in the target's pixels. Paths and
+    /// glyphs are drawn afresh there; images are resampled, so unless the list `serves` the target
+    /// scale this is a placeholder until the page is recorded there.
+    pub(crate) fn replay_scaled(&self, ctx: &mut dyn Canvas, target: Rect, ratio: f64) {
+        let off = Affine::translate((-target.x0, -target.y0)) * Affine::scale(ratio);
+        let tile = Rect::new(target.x0 / ratio, target.y0 / ratio, target.x1 / ratio, target.y1 / ratio);
         let mut skip_until = 0usize;
         for (i, it) in self.items.iter().enumerate() {
             if i < skip_until && !it.op.is_state() {
@@ -112,7 +182,17 @@ impl DisplayList {
                 Op::Solid(c) => ctx.set_paint_dyn(PaintType::Solid(*c)),
                 Op::Paint(p) => ctx.set_paint_dyn((**p).clone()),
                 Op::PaintTransform(t) => ctx.set_paint_transform(*t),
+                // The gradient's device transform, and its half pixel, at the target's scale.
+                Op::GradientTransform(g) if ratio != 1.0 => {
+                    let half = Affine::scale(1.0 / ratio) * Affine::translate((-0.5, -0.5)) * Affine::scale(ratio);
+                    ctx.set_paint_transform(g.0 * half * g.1);
+                }
+                Op::GradientTransform(g) => ctx.set_gradient_transform(g.0, g.1),
                 Op::Stroke(s) => ctx.set_stroke((**s).clone()),
+                Op::StrokeSpec(s) => {
+                    let t = *ctx.transform();
+                    ctx.set_stroke(s.stroke(&t));
+                }
                 Op::Blend(b) => ctx.set_blend_mode(*b),
                 Op::Tint(t) => ctx.set_tint(*t),
                 Op::Aliasing(a) => ctx.set_aliasing_threshold(*a),
@@ -120,9 +200,16 @@ impl DisplayList {
                 Op::ResetFilter => ctx.reset_filter_effect(),
                 Op::TakeState => ctx.take_current_state(),
                 Op::Fill(p) if hit => ctx.fill_path(&self.paths[*p as usize]),
+                Op::FillSegment(p, _) if hit && ratio == 1.0 => ctx.fill_path(&self.paths[*p as usize]),
+                // The outline again for the stroke at this scale (or the stroke, if it can't be one).
+                Op::FillSegment(_, ends) if hit => match super::path::segment_outline(*ends, ctx.stroke()) {
+                    Some(outline) => ctx.fill_path(&outline),
+                    None => ctx.stroke_path(&BezPath::from_vec(vec![PathEl::MoveTo(ends[0]), PathEl::LineTo(ends[1])])),
+                },
                 Op::StrokePath(p) if hit => ctx.stroke_path(&self.paths[*p as usize]),
                 Op::FillRect(r) if hit => ctx.fill_rect(r),
-                Op::Fill(_) | Op::StrokePath(_) | Op::FillRect(_) => {}
+                Op::Glyph(g) if hit => g.replay(ctx, off, target, ratio),
+                Op::Fill(_) | Op::FillSegment(..) | Op::StrokePath(_) | Op::FillRect(_) | Op::Glyph(_) => {}
                 Op::PushClipPath(_) | Op::PushClipRect(_) | Op::PushLayer { .. } if !hit => {
                     skip_until = it.end as usize + 1;
                 }
@@ -144,27 +231,58 @@ impl DisplayList {
     pub(crate) fn visit(&self, sink: &mut dyn crate::display::Sink, region: Option<Rect>) {
         let region = region.unwrap_or(EVERYTHING);
         let mut skip_until = 0usize;
+        // For strokes given by their spec.
+        let mut transform = Affine::IDENTITY;
         for (i, it) in self.items.iter().enumerate() {
             if i < skip_until && !it.op.is_state() {
                 continue;
             }
             let hit = it.bbox.overlaps(region);
             match &it.op {
-                Op::Transform(t) => sink.set_transform(*t),
+                Op::Transform(t) => {
+                    transform = *t;
+                    sink.set_transform(*t);
+                }
                 Op::FillRule(f) => sink.set_fill_rule(*f),
                 Op::Solid(c) => sink.set_paint(&PaintType::Solid(*c)),
                 Op::Paint(p) => sink.set_paint(p),
                 Op::PaintTransform(t) => sink.set_paint_transform(*t),
+                Op::GradientTransform(g) => sink.set_paint_transform(g.0 * Affine::translate((-0.5, -0.5)) * g.1),
                 Op::Stroke(s) => sink.set_stroke(s),
+                Op::StrokeSpec(s) => sink.set_stroke(&s.stroke(&transform)),
                 Op::Blend(b) => sink.set_blend_mode(*b),
                 Op::Tint(t) => sink.set_tint(*t),
                 Op::Aliasing(a) => sink.set_aliasing_threshold(*a),
                 Op::ResetMask | Op::ResetFilter => {}
                 Op::TakeState => sink.reset_state(),
-                Op::Fill(p) if hit => sink.fill_path(&self.paths[*p as usize]),
+                Op::Fill(p) | Op::FillSegment(p, _) if hit => sink.fill_path(&self.paths[*p as usize]),
                 Op::StrokePath(p) if hit => sink.stroke_path(&self.paths[*p as usize]),
                 Op::FillRect(r) if hit => sink.fill_rect(r),
-                Op::Fill(_) | Op::StrokePath(_) | Op::FillRect(_) => {}
+                // As recorded: a sink draws at the list's scale.
+                Op::Glyph(g) if hit => match &g.at {
+                    GlyphAt::Bitmap(c, x, y) => {
+                        let r = c.rect(*x, *y);
+                        transform = Affine::translate((r.x0, r.y0));
+                        sink.set_transform(transform);
+                        sink.set_paint_transform(Affine::IDENTITY);
+                        sink.set_paint(&PaintType::from(c.image()));
+                        let tint = g.color != vello_cpu::color::palette::css::BLACK;
+                        if tint {
+                            sink.set_tint(Some(Tint { color: g.color, mode: vello_cpu::TintMode::AlphaMask }));
+                        }
+                        sink.fill_rect(&Rect::new(0.0, 0.0, r.width(), r.height()));
+                        if tint {
+                            sink.set_tint(None);
+                        }
+                    }
+                    GlyphAt::Path(p, t) => {
+                        transform = *t;
+                        sink.set_paint(&PaintType::Solid(g.color));
+                        sink.set_transform(*t);
+                        sink.fill_path(p);
+                    }
+                },
+                Op::Fill(_) | Op::FillSegment(..) | Op::StrokePath(_) | Op::FillRect(_) | Op::Glyph(_) => {}
                 Op::PushClipPath(_) | Op::PushClipRect(_) | Op::PushLayer { .. } if !hit => {
                     skip_until = it.end as usize + 1;
                 }
@@ -198,6 +316,10 @@ pub(crate) struct Recorder {
     pub(crate) unsupported: Option<&'static str>,
     /// Ran past `max_bytes`.
     pub(crate) truncated: bool,
+    /// Nothing recorded was made at this scale's pixels (`DisplayList::serves`).
+    scale_free: bool,
+    /// The smallest glyph that could be hinted, in pixels to the em.
+    min_ppem: f64,
 }
 
 impl Recorder {
@@ -218,6 +340,8 @@ impl Recorder {
             max_bytes,
             unsupported: None,
             truncated: false,
+            scale_free: true,
+            min_ppem: f64::INFINITY,
         }
     }
 
@@ -225,7 +349,15 @@ impl Recorder {
         if self.unsupported.is_some() || self.truncated || !self.open.is_empty() {
             return None;
         }
-        Some(DisplayList { items: self.items, paths: self.paths, width: self.width, height: self.height, bytes: self.bytes })
+        Some(DisplayList {
+            items: self.items,
+            paths: self.paths,
+            width: self.width,
+            height: self.height,
+            bytes: self.bytes,
+            scale_free: self.scale_free,
+            min_ppem: self.min_ppem,
+        })
     }
 
     fn live(&self) -> bool {
@@ -343,6 +475,15 @@ impl Canvas for Recorder {
     fn set_paint_transform(&mut self, t: Affine) {
         self.state(Op::PaintTransform(t));
     }
+    fn set_gradient_transform(&mut self, inverse: Affine, gradient: Affine) {
+        self.account(std::mem::size_of::<(Affine, Affine)>());
+        self.state(Op::GradientTransform(Box::new((inverse, gradient))));
+    }
+    fn set_stroke_spec(&mut self, s: &super::path::StrokeSpec) {
+        self.stroke = s.stroke(&self.transform);
+        self.account(std::mem::size_of::<super::path::StrokeSpec>());
+        self.state(Op::StrokeSpec(Box::new(s.clone())));
+    }
     fn set_stroke(&mut self, s: Stroke) {
         self.stroke = s.clone();
         self.account(std::mem::size_of::<Stroke>());
@@ -369,6 +510,13 @@ impl Canvas for Recorder {
             let bbox = self.device_bbox(p.bounding_box()).inflate(1.0, 1.0);
             let i = self.add_path(p);
             self.draw(Op::Fill(i), bbox);
+        }
+    }
+    fn fill_segment(&mut self, ends: [Point; 2], outline: &BezPath) {
+        if self.live() {
+            let bbox = self.device_bbox(outline.bounding_box()).inflate(1.0, 1.0);
+            let i = self.add_path(outline);
+            self.draw(Op::FillSegment(i, ends), bbox);
         }
     }
     fn stroke_path(&mut self, p: &BezPath) {
@@ -444,5 +592,24 @@ impl Canvas for Recorder {
         if self.unsupported.is_none() {
             self.unsupported = Some(what);
         }
+    }
+    fn scale_bound(&mut self) {
+        self.scale_free = false;
+    }
+    fn record_glyph(&mut self, g: GlyphOp, ppem: Option<f64>) {
+        if let Some(p) = ppem {
+            self.min_ppem = self.min_ppem.min(p);
+        }
+        if !self.live() {
+            return;
+        }
+        if let GlyphAt::Bitmap(c, ..) = &g.at
+            && self.images.insert(Arc::as_ptr(c.pixmap()) as usize)
+        {
+            self.account(c.bytes());
+        }
+        self.account(std::mem::size_of::<GlyphOp>());
+        let bbox = g.bbox();
+        self.draw(Op::Glyph(Box::new(g)), bbox);
     }
 }

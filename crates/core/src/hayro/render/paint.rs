@@ -21,6 +21,8 @@ impl Renderer<'_> {
         is_stroke: bool,
     ) -> Option<BezPath> {
         let mut paint_transform = Affine::IDENTITY;
+        // A native gradient's: the path transform's inverse and the gradient's device transform.
+        let mut gradient_at = None;
         let mut clip_path = None;
 
         let paint: PaintType = match paint.clone() {
@@ -71,9 +73,7 @@ impl Renderer<'_> {
                             && let Some(native) =
                                 gradient.as_svg_gradient(&encoded, bbox, NATIVE_GRADIENT_TOLERANCE)
                         {
-                            paint_transform = path_transform.inverse()
-                                * Affine::translate((-0.5, -0.5))
-                                * native.transform;
+                            gradient_at = Some((path_transform.inverse(), native.transform));
 
                             let stops = native
                                 .stops
@@ -153,7 +153,14 @@ impl Renderer<'_> {
             }
         };
 
-        self.ctx.set_paint_transform(paint_transform);
+        // A shading or pattern drawn into a texture at this scale's pixels: a list keeps its scale.
+        if matches!(paint, PaintType::Image(_)) && self.ctx.recording() {
+            self.ctx.scale_bound();
+        }
+        match gradient_at {
+            Some((inverse, gradient)) => self.ctx.set_gradient_transform(inverse, gradient),
+            None => self.ctx.set_paint_transform(paint_transform),
+        }
         self.ctx.set_paint(paint);
 
         clip_path
