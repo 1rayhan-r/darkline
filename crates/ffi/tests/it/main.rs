@@ -6,6 +6,7 @@
 // The crate is empty on Windows (src/lib.rs); these run on Linux and macOS.
 #![cfg(not(windows))]
 
+mod content;
 mod edit;
 mod header;
 mod scan;
