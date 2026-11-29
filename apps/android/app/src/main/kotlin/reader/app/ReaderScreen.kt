@@ -520,6 +520,15 @@ private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
             pages.wantExtra(emptyList())
         }
     }
+    // The page being read stays in view (beside the pages, the pane follows the reading): moved to
+    // at once, only when it's out of sight, and checked again when the pane's size changes (a
+    // posture or a resize changes its columns).
+    LaunchedEffect(grid) {
+        snapshotFlow { current.intValue to grid.layoutInfo.viewportSize }.collect { (c, _) ->
+            val shown = grid.layoutInfo.visibleItemsInfo
+            if (shown.isNotEmpty() && (c < shown.first().index || c > shown.last().index)) grid.scrollToItem(c)
+        }
+    }
     LaunchedEffect(grid) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.map { it.index } }.collect { shown ->
             if (shown.isEmpty()) return@collect
