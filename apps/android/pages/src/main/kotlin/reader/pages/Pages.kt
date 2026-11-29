@@ -9,7 +9,9 @@ import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.ceil
@@ -22,9 +24,41 @@ import reader.engine.PageText
 /** Pixels on a tile's side: 512 keeps a phone screen to about 20 draws and a tile to 1 MB. */
 const val TILE = 512
 
-/** A tile of [page] at [scaleQ] (render scale × 1000, so a rotation's new scale gets new keys), or the page's preview when [col] is -1. */
-data class TileKey(val page: Int, val scaleQ: Int, val col: Int, val row: Int) {
+/**
+ * A tile of [page] at [scaleQ] (render scale × 1000, so a rotation's new scale gets new keys), or
+ * the page's preview when [col] is -1. Packed in one long, so a frame looks its tiles up through
+ * one reused key ([set]) and allocates only for a tile it's missing ([copy]).
+ */
+class TileKey(bits: Long = 0) {
+    constructor(page: Int, scaleQ: Int, col: Int, row: Int) : this(pack(page, scaleQ, col, row))
+
+    var bits = bits
+        private set
+    val page get() = (bits ushr 40).toInt()
+    val scaleQ get() = ((bits ushr 22) and 0x3FFFF).toInt()
+    val col get() = ((bits ushr 11) and 0x7FF).toInt() - 1
+    val row get() = (bits and 0x7FF).toInt() - 1
     val preview get() = col < 0
+
+    /** Makes this key another tile's: only for a lookup key, never one a cache or a list holds. */
+    fun set(page: Int, scaleQ: Int, col: Int, row: Int): TileKey {
+        bits = pack(page, scaleQ, col, row)
+        return this
+    }
+
+    fun copy() = TileKey(bits)
+
+    override fun equals(other: Any?) = other is TileKey && other.bits == bits
+
+    override fun hashCode() = (bits xor (bits ushr 32)).toInt()
+
+    override fun toString() = "TileKey(page=$page, scaleQ=$scaleQ, col=$col, row=$row)"
+
+    private companion object {
+        // Page 24 bits, scale 18, column and row 11 each (stored + 1, so a preview's -1 is 0).
+        fun pack(page: Int, scaleQ: Int, col: Int, row: Int): Long =
+            (page.toLong() shl 40) or ((scaleQ.toLong() and 0x3FFFF) shl 22) or (((col + 1).toLong() and 0x7FF) shl 11) or ((row + 1).toLong() and 0x7FF)
+    }
 }
 
 /**
@@ -41,30 +75,38 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     private val tiles = object : LruCache<TileKey, Bitmap>(tileBytes) {
         override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
-    private val previews = object : LruCache<Int, Bitmap>(tileBytes / 4) {
-        override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
+    private val previews = object : LruCache<TileKey, Bitmap>(tileBytes / 4) {
+        override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
     private val texts = LruCache<Int, PageText>(8)
     private val links = LruCache<Int, List<Link>>(64)
     private val strings = LruCache<Int, String>(16)
+    // Pages whose links, text or string are loading: each is asked for once however often it's wanted.
+    private val loadingLinks: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    private val loadingTexts: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    private val loadingStrings: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val data = Executors.newSingleThreadExecutor { Thread(it, "pages-data") }
 
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private var wanted: List<TileKey> = emptyList()
     private var extra: List<TileKey> = emptyList()
-    private val inFlight = HashMap<TileKey, Cancel>()
+    // What each worker is drawing, and its cancel flag.
+    private val inFlight = arrayOfNulls<TileKey>(WORKERS)
+    private val cancels = arrayOfNulls<Cancel>(WORKERS)
     private var running = true
     // Copy-on-write: a listener may remove itself while they're being called (the recent list's
     // thumbnail does, once page 1's preview lands).
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
-    private val workers = List(WORKERS) { n -> Thread({ work() }, "pages-render-$n").apply { start() } }
+    private val workers = List(WORKERS) { n -> Thread({ work(n) }, "pages-render-$n").apply { start() } }
 
     fun tile(key: TileKey): Bitmap? = tiles.get(key)
 
-    fun preview(page: Int): Bitmap? = previews.get(page)
+    fun preview(key: TileKey): Bitmap? = previews.get(key)
 
-    fun has(key: TileKey) = if (key.preview) previews.get(key.page) != null else tiles.get(key) != null
+    fun preview(page: Int): Bitmap? = previews.get(TileKey(page, 0, -1, -1))
+
+    fun has(key: TileKey) = if (key.preview) previews.get(key) != null else tiles.get(key) != null
 
     /** Called on the main thread when a tile or preview lands. */
     fun addListener(l: () -> Unit) = listeners.add(l)
@@ -74,9 +116,10 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     /** What to draw, most wanted first; replaces the last list. Cancels renders no longer in it. */
     fun want(keys: List<TileKey>) = lock.withLock {
         wanted = keys
-        if (inFlight.isNotEmpty()) {
-            val set = keys.toHashSet()
-            for ((k, c) in inFlight) if (k !in set) c.cancel()
+        // Under the lock, as the worker frees its flag under it when done (setting it is one store).
+        for (n in 0 until WORKERS) {
+            val k = inFlight[n] ?: continue
+            if (!keys.contains(k)) cancels[n]?.cancel()
         }
         changed.signalAll()
     }
@@ -100,10 +143,11 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     /** The page's text if it's loaded; else it loads (the view redraws when it lands) and null comes back. */
     fun textNow(page: Int): PageText? {
         texts.get(page)?.let { return it }
+        if (!loadingTexts.add(page)) return null
         data.execute {
-            if (texts.get(page) != null) return@execute
-            texts.put(page, runCatching { doc.text(page) }.getOrNull() ?: return@execute)
-            main.post { listeners.forEach { it() } }
+            if (texts.get(page) == null) runCatching { doc.text(page) }.getOrNull()?.let { texts.put(page, it) }
+            loadingTexts.remove(page)
+            landed()
         }
         return null
     }
@@ -131,10 +175,10 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     /** The page's text as one string (TalkBack reads it), if loaded; else it loads, [landed] runs on the main thread, and null comes back. */
     fun pageString(page: Int, landed: (String) -> Unit): String? {
         strings.get(page)?.let { return it }
+        if (!loadingStrings.add(page)) return null
         data.execute {
-            if (strings.get(page) != null) return@execute
-            val s = runCatching { doc.pageString(page) }.getOrDefault("")
-            strings.put(page, s)
+            val s = strings.get(page) ?: runCatching { doc.pageString(page) }.getOrDefault("").also { strings.put(page, it) }
+            loadingStrings.remove(page)
             main.post { landed(s) }
         }
         return null
@@ -151,8 +195,10 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     /** The page's links if they're loaded; else they load and null comes back. */
     fun linksNow(page: Int): List<Link>? {
         links.get(page)?.let { return it }
+        if (!loadingLinks.add(page)) return null
         data.execute {
             if (links.get(page) == null) links.put(page, runCatching { doc.links(page) }.getOrDefault(emptyList()))
+            loadingLinks.remove(page)
         }
         return null
     }
@@ -172,7 +218,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     fun close() {
         lock.withLock {
             running = false
-            inFlight.values.forEach { it.cancel() }
+            cancels.forEach { it?.cancel() }
             changed.signalAll()
         }
         workers.forEach { it.join() }
@@ -181,24 +227,46 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
         previews.evictAll()
     }
 
-    private fun next(): Pair<TileKey, Cancel>? = lock.withLock {
+    private fun next(n: Int, cancel: Cancel): TileKey? = lock.withLock {
         while (running) {
-            val k = wanted.firstOrNull { it !in inFlight && !has(it) } ?: extra.firstOrNull { it !in inFlight && !has(it) }
+            val k = first(wanted) ?: first(extra)
             if (k != null) {
-                val c = Cancel()
-                inFlight[k] = c
-                return k to c
+                inFlight[n] = k
+                cancels[n] = cancel
+                return k
             }
             changed.await()
         }
         null
     }
 
-    private fun work() {
+    private fun first(keys: List<TileKey>): TileKey? {
+        for (k in keys) if (!inFlight.contains(k) && !has(k)) return k
+        return null
+    }
+
+    private val landedPosted = AtomicBoolean()
+    private val notifyLanded = Runnable {
+        landedPosted.set(false)
+        listeners.forEach { it() }
+    }
+
+    /** Tiles landing within a frame tell the main thread once. */
+    private fun landed() {
+        if (landedPosted.compareAndSet(false, true)) main.post(notifyLanded)
+    }
+
+    private fun work(n: Int) {
         // The pixels' way from the core: written into this direct buffer, copied into the bitmap.
         var buf = ByteBuffer.allocateDirect(TILE * TILE * 4)
         while (true) {
-            val (key, cancel) = next() ?: return
+            // The flag is made here, not under the lock (it's two calls into the core).
+            val cancel = Cancel()
+            val key = next(n, cancel)
+            if (key == null) {
+                cancel.close()
+                return
+            }
             try {
                 val size = doc.pageSizes[key.page]
                 val scale = if (key.preview) previewWidth / size.width else key.scaleQ / 1000f
@@ -225,10 +293,13 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 // (Hardware bitmaps, which skip the heap copy, measured slower on the emulator:
                 // cold start 300 -> 470 ms, frames 16 -> 20 ms; to be tried on a device.)
                 bmp.prepareToDraw()
-                if (key.preview) previews.put(key.page, bmp) else tiles.put(key, bmp)
-                main.post { listeners.forEach { it() } }
+                if (key.preview) previews.put(key, bmp) else tiles.put(key, bmp)
+                landed()
             } finally {
-                lock.withLock { inFlight.remove(key) }
+                lock.withLock {
+                    inFlight[n] = null
+                    cancels[n] = null
+                }
                 cancel.close()
             }
         }
