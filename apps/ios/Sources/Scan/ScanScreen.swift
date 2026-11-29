@@ -291,13 +291,18 @@ struct ReviewSheet: View {
                 VStack(spacing: 20) {
                     filmstrip
                     if let page = current {
-                        Group {
-                            if let p = model.pictures[page.id] { Image(uiImage: p).resizable().aspectRatio(contentMode: .fit) } else { Color.white.aspectRatio(1 / 1.414, contentMode: .fit) }
-                        }
-                        .background(.white)
-                        .clipShape(.rect(cornerRadius: 4))
-                        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-                        .frame(maxHeight: sizeClass == .regular ? 560 : 290)
+                        // A fixed box, the page fitted in it: turned or recut, nothing around it moves.
+                        Color.clear
+                            .frame(height: sizeClass == .regular ? 560 : 290)
+                            .frame(maxWidth: .infinity)
+                            .overlay {
+                                if let p = model.pictures[page.id] {
+                                    Image(uiImage: p).resizable().aspectRatio(contentMode: .fit)
+                                        .background(.white)
+                                        .clipShape(.rect(cornerRadius: 4))
+                                        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                                }
+                            }
                         .onTapGesture { model.cropping = page }
                         .accessibilityElement()
                         .accessibilityLabel(Strings.page(index(page) + 1))
@@ -364,11 +369,13 @@ struct ReviewSheet: View {
             Text(Strings.scanWriteFailed).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
         } else if model.saveFailed {
             Text(Strings.scanNotSaved(pages.count)).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
-        } else if pages.allSatisfy({ $0.size > 0 }) {
+        } else {
+            // Its line kept while the first sizes are made (shown once there are).
             Text(Strings.scanSummary(pages.count, Self.bytes(pages.reduce(0) { $0 + $1.size })))
                 .font(.footnote)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .opacity(pages.allSatisfy({ $0.size > 0 }) ? 1 : 0)
         }
     }
 
@@ -470,8 +477,7 @@ private struct ModePicker: View {
             }
             .pickerStyle(.segmented)
             .accessibilityValue(sizes[mode.rawValue] > 0 ? "\(mode.name), \(ReviewSheet.bytes(sizes[mode.rawValue]))" : mode.name)
-            if sizes.allSatisfy({ $0 > 0 }) {
-                HStack(spacing: 0) {
+            HStack(spacing: 0) {
                     ForEach(ScanMode.allCases, id: \.self) { m in
                         Text(ReviewSheet.bytes(sizes[m.rawValue]))
                             .font(.caption.weight(m == mode ? .semibold : .regular))
@@ -479,9 +485,10 @@ private struct ModePicker: View {
                             .foregroundStyle(m == mode ? .primary : .secondary)
                             .frame(maxWidth: .infinity)
                     }
-                }
-                .accessibilityHidden(true)
             }
+            // Its line kept while the sizes are first made.
+            .opacity(sizes.allSatisfy({ $0 > 0 }) ? 1 : 0)
+            .accessibilityHidden(true)
         }
     }
 }

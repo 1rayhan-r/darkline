@@ -255,9 +255,9 @@ final class ScanDraft {
 
     func update(_ page: ScanPage) {
         guard let i = pages.firstIndex(where: { $0.id == page.id }), pages[i] != page else { return }
+        // Its sizes stay as they were till the page is made again (no line comes and goes).
         var p = page
-        // Its sizes are made again for what it is now.
-        p.sizes = [0, 0, 0]
+        p.sizes = pages[i].sizes
         pages[i] = p
         let scan = self.scan, corners = p.corners.floats, mode = UInt32(p.mode.rawValue), turn = UInt32(p.turns % 4), id = p.id
         written { scan.index(id).map { i in scan.write { p in corners.withUnsafeBufferPointer { reader_scan_set(p, UInt32(i), $0.baseAddress, mode, turn) } } } ?? false }
