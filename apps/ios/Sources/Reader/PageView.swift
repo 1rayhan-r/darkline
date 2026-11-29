@@ -90,6 +90,9 @@ final class PageView: UIView {
 
     // MARK: VoiceOver
 
+    /// The page's name for VoiceOver ("Page 3 of 12"), where the Pages rotor lands.
+    var headingElement: UIAccessibilityElement { heading }
+
     private lazy var heading: UIAccessibilityElement = {
         let e = UIAccessibilityElement(accessibilityContainer: self)
         e.accessibilityTraits = .header

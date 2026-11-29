@@ -67,6 +67,16 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         // Pages read left to right whatever the interface's direction.
         content.semanticContentAttribute = .forceLeftToRight
         scroll.onAccessibilityScroll = { [weak self] in self?.voiceOverScroll($0) ?? false }
+        // VoiceOver's rotor: Pages, a page at a time, landing on its name.
+        scroll.accessibilityCustomRotors = [UIAccessibilityCustomRotor(name: Strings.pages) { [weak self] search in
+            MainActor.assumeIsolated {
+                guard let self else { return nil }
+                self.turn(search.searchDirection == .next ? 1 : -1)
+                self.announced = self.session.currentPage
+                guard let v = self.views[self.session.currentPage] else { return nil }
+                return UIAccessibilityCustomRotorItemResult(targetElement: v.headingElement, targetRange: nil)
+            }
+        }]
         scroll.addInteraction(UIPointerInteraction(delegate: self))
 
         let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
@@ -369,6 +379,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         }
         scroll.contentOffset = CGPoint(x: x, y: y)
         update()
+        announcePage()
     }
 
     /// The next or previous row's first page, at the top, at once (keys, VoiceOver).
@@ -428,7 +439,18 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         default: return false
         }
         UIAccessibility.post(notification: .pageScrolled, argument: Strings.pageOfCount(session.currentPage + 1, frames.count))
+        announced = session.currentPage
         return true
+    }
+
+    /// The page last said to VoiceOver.
+    private var announced = -1
+
+    /// Says the page the reader is on, once it's settled on a new one (VoiceOver only).
+    private func announcePage() {
+        guard UIAccessibility.isVoiceOverRunning, session.currentPage != announced else { return }
+        announced = session.currentPage
+        UIAccessibility.post(notification: .announcement, argument: Strings.pageOfCount(session.currentPage + 1, frames.count))
     }
 
     @objc private func voiceOverChanged() { pagesChanged() }
@@ -569,6 +591,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         checkLanded()
         Perf.memory("scroll")
         session.pageSettled()
+        announcePage()
         // The edit menu hides while the pages move and comes back where they stop.
         if selection.isActive { selection.showMenu() }
     }

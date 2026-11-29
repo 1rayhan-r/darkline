@@ -202,6 +202,7 @@ final class ReaderSession: Hashable, Identifiable {
                 MainActor.assumeIsolated {
                     guard !cancel.isCancelled else { return }
                     self.searching = false
+                    self.announce(self.hitCount > 0 ? Strings.matchTotal(self.hitCount) : Strings.noMatches)
                     if self.current == nil, !self.results.isEmpty {
                         self.current = (0, 0)
                         self.surface?.revealCurrentHit()
@@ -267,6 +268,12 @@ final class ReaderSession: Hashable, Identifiable {
         }
         current = (r, h)
         surface?.revealCurrentHit()
+        if let n = currentNumber { announce(Strings.matchCount(n, hitCount)) }
+    }
+
+    /// Said to VoiceOver (only when it's on).
+    private func announce(_ s: String) {
+        if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: s) }
     }
 }
 

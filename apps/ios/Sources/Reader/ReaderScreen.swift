@@ -162,6 +162,7 @@ private struct SearchBar: View {
             .font(.subheadline)
             .padding(.leading, 16)
             .accessibilityIdentifier("search-count")
+            .accessibilityAddTraits(.updatesFrequently)
             if session.hitCount > 0 {
                 StepButton(label: Strings.previousMatch, symbol: "chevron.up") { session.step(-1) }
                 StepButton(label: Strings.nextMatch, symbol: "chevron.down") { session.step(1) }
