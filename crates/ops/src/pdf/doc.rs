@@ -694,11 +694,18 @@ impl EditDoc {
             if end == len {
                 return Ok(report);
             }
-            // Read back as written: an update that doesn't read is taken off again.
+            // Read back as written: an update that doesn't read, or can't be read, is taken off again.
             // SAFETY: read-only map of the file just written, not changed while it's read.
             #[allow(unsafe_code)]
-            let back = unsafe { memmap2::Mmap::map(file) }.map(crate::util::Bytes::Mapped).map_err(io)?;
-            if let Err(e) = self.check_bytes(Arc::new(back), Some(len), password) {
+            let back = match unsafe { memmap2::Mmap::map(file) } {
+                Ok(m) => Ok(crate::util::Bytes::Mapped(m)),
+                // A descriptor that can't be mapped (ENODEV from an Android document provider's): read.
+                Err(_) => {
+                    let mut v = Vec::with_capacity(end as usize);
+                    f.seek(SeekFrom::Start(0)).and_then(|_| f.read_to_end(&mut v)).map(|_| crate::util::Bytes::Owned(v)).map_err(io)
+                }
+            };
+            if let Err(e) = back.and_then(|b| self.check_bytes(Arc::new(b), Some(len), password)) {
                 f.set_len(len).map_err(io)?;
                 f.sync_all().map_err(io)?;
                 return Err(e);
