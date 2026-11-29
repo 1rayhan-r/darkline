@@ -244,23 +244,7 @@ impl Detector {
         if best == 0 {
             return Err(Miss::Nothing);
         }
-        let mut peaks: Vec<(u32, usize, usize)> = Vec::new();
-        for k in 0..ANGLES {
-            for r in 0..rhos {
-                let v = self.votes[k * rhos + r];
-                if v < best / 8 {
-                    continue;
-                }
-                let local = (-3..=3isize).all(|dk| {
-                    let kk = (k as isize + dk).rem_euclid(ANGLES as isize) as usize;
-                    (r.saturating_sub(3)..(r + 4).min(rhos)).all(|rr| self.votes[kk * rhos + rr] <= v || (dk == 0 && rr == r))
-                });
-                if local {
-                    peaks.push((v, k, r));
-                }
-            }
-        }
-        peaks.sort_unstable_by_key(|p| std::cmp::Reverse(p.0));
+        let peaks = peaks(&self.votes, rhos, best / 8);
         let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
         let mut sides: [Vec<Line>; 4] = Default::default();
         for &(_, k, r) in peaks.iter().take(60) {
@@ -438,6 +422,33 @@ const EDGE: f32 = 60.0;
 const CANDIDATES: usize = 5;
 const PI: f32 = std::f32::consts::PI;
 
+/// The Hough votes' peaks of at least `floor` (each the most voted of its neighbourhood: 3 angles
+/// and 3 distances either way), strongest first, as (votes, angle, distance). Across the half turn
+/// a line's distance changes sign (its angle 0 is angle 180, the far side of the origin), so a
+/// line near upright, voted for at both ends of the angles, is one peak, not two.
+fn peaks(votes: &[u32], rhos: usize, floor: u32) -> Vec<(u32, usize, usize)> {
+    let mut peaks = Vec::new();
+    for k in 0..ANGLES {
+        for r in 0..rhos {
+            let v = votes[k * rhos + r];
+            if v < floor.max(1) {
+                continue;
+            }
+            let local = (-3..=3isize).all(|dk| {
+                let at = k as isize + dk;
+                let kk = at.rem_euclid(ANGLES as isize) as usize;
+                let rc = if (0..ANGLES as isize).contains(&at) { r } else { rhos - 1 - r };
+                (rc.saturating_sub(3)..(rc + 4).min(rhos)).all(|rr| votes[kk * rhos + rr] < v || (votes[kk * rhos + rr] == v && (kk, rr) <= (k, r)))
+            });
+            if local {
+                peaks.push((v, k, r));
+            }
+        }
+    }
+    peaks.sort_unstable_by_key(|p| std::cmp::Reverse(p.0));
+    peaks
+}
+
 /// A 3 x 3 mean.
 fn box3(src: &[u8], out: &mut Vec<u8>, w: usize, h: usize) {
     out.clear();
@@ -552,4 +563,25 @@ fn laplacian(v: &[u8], w: usize, ax: usize, bx: usize, ay: usize, by: usize) -> 
         }
     }
     if n == 0.0 { 0.0 } else { (s2 / n - (s / n).powi(2)) as f32 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_near_upright_is_one_peak_not_two() {
+        // An upright line at x = 40 of a frame 100 across (distance 40 at angle 0, -40 at 178°),
+        // voted for at both ends of the angles, as a real edge's two-bin spread gives it.
+        let rhos = 101;
+        let diag = (rhos - 1) as f32;
+        let mut votes = vec![0u32; ANGLES * rhos];
+        for (k, v) in [(ANGLES - 2, 300), (ANGLES - 1, 600), (0, 1000), (1, 600), (2, 300)] {
+            let rho = 40.0 / (k as f32 * PI / ANGLES as f32).cos();
+            votes[k * rhos + ((rho + diag) / 2.0).round() as usize] = v;
+        }
+        let p = peaks(&votes, rhos, 1);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!((p[0].1, p[0].2), (0, 70));
+    }
 }
