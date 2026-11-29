@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark of apps/desktop/assets/icon/icon.svg on the adaptive icon's 108 dp canvas (the same 1024 grid; the mark sits inside the 66 dp safe zone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <path android:fillColor="#FFF84B4B" android:pathData="M260,296h48v24h-48zM284,320h72v24h-72zM716,320h24v24h-24zM308,344h480v24h-480zM308,368h480v24h-480zM284,392h504v24h-504zM260,416h216v24h-216zM236,440h552v24h-552zM212,464h576v24h-576zM212,488h576v24h-576zM212,512h240v24h-240zM476,512h48v24h-48zM212,536h216v24h-216zM500,536h24v24h-24zM212,560h192v24h-192zM500,560h24v24h-24zM212,584h168v24h-168zM212,608h168v24h-168zM236,632h168v24h-168zM236,656h168v24h-168zM260,680h120v24h-120zM308,704h48v24h-48z" />
+</vector>
