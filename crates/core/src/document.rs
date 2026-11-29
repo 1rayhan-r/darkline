@@ -141,11 +141,21 @@ impl Document {
 
     pub fn open_with_password(path: impl AsRef<Path>, password: Option<&str>) -> Result<Self> {
         let path = path.as_ref();
-        let mut file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        let file = std::fs::File::open(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        let mut doc = Self::open_file(file, &path.display().to_string(), password)?;
+        Arc::get_mut(&mut doc.inner).expect("fresh").path = Some(path.to_path_buf());
+        Ok(doc)
+    }
+
+    /// Open a file already open (one another process handed over, as Android does for its
+    /// content:// documents), from its start; `name` is for messages.
+    pub fn open_file(mut file: std::fs::File, name: &str, password: Option<&str>) -> Result<Self> {
+        let io = |e: std::io::Error| Error::new(ErrorKind::Io, format!("{name}: {e}"));
+        std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(0)).map_err(io)?;
         let len = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
         let read = |file: &mut std::fs::File| -> Result<Bytes> {
             let mut v = Vec::with_capacity(len.min(MAP_ABOVE) as usize);
-            std::io::Read::read_to_end(file, &mut v).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+            std::io::Read::read_to_end(file, &mut v).map_err(io)?;
             Ok(Bytes::Owned(v))
         };
         // A small file is read (a file cut short underneath a mapping faults: SIGBUS, a crash);
@@ -163,9 +173,7 @@ impl Document {
             }
         };
         let backend = crate::error::contained(ErrorKind::InvalidPdf, "reading the document", || HayroBackend::open(bytes, password))?;
-        let mut doc = Self::from_backend(Box::new(backend));
-        Arc::get_mut(&mut doc.inner).expect("fresh").path = Some(path.to_path_buf());
-        Ok(doc)
+        Ok(Self::from_backend(Box::new(backend)))
     }
 
     /// Open from bytes (stdin, network).

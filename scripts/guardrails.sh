@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Cheap checks to run before pushing (seconds; no build): the core crates stay UI-free, the
-# product's name lives in brand.rs, every UI string goes through en.ftl and the locales know only
-# its messages and placeables, one Rune pin, no build output or benchmarks tracked. Exits non-zero
-# on any failure. Clippy, cargo test and the iOS/Android check run separately.
+# Cheap checks to run before pushing (seconds; only the C header's generator is built, once): the
+# core crates stay UI-free, the product's name lives in brand.rs, every UI string goes through
+# en.ftl and the locales know only its messages and placeables, one Rune pin, no build output or
+# benchmarks tracked, the mobile apps' C header matches its Rust. Exits non-zero on any failure.
+# Clippy, cargo test and the iOS/Android check run separately.
 #   scripts/guardrails.sh
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -10,7 +11,7 @@ fails=0
 fail() { printf 'FAIL  %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
 
 # 1. Core stays UI-free: no Rune, winit or wgpu under the crates the apps build on.
-for p in reader-core reader-ops reader-scan reader-ocr; do
+for p in reader-core reader-ops reader-scan reader-ocr derringer-ffi; do
   ui=$(cargo tree -q -p "$p" -e normal,build --prefix none --target all 2>/dev/null | grep -E '^(rune|rune-[a-z-]+|winit|wgpu|wgpu-[a-z-]+) ' | sort -u)
   [ -z "$ui" ] || fail "$p depends on UI crates" "$ui"
 done
@@ -76,5 +77,8 @@ built=$(git ls-files | grep -E '(^|/)(target|dist)/|\.(o|a|rlib|dylib|so|dll|exe
 [ -z "$built" ] || fail "build output tracked" "$built"
 bench=$(git ls-files | grep -i -E '(^|/)bench(es)?/|(^|/)scripts/[^/]*bench')
 [ -z "$bench" ] || fail "benchmarks tracked" "$bench"
+
+# 6. The mobile apps' C header (crates/ffi/include/reader.h) is what cbindgen makes of the Rust.
+header=$(cargo run -q --release -p derringer-ffi --example header -- --check 2>&1) || fail "crates/ffi/include/reader.h" "$header"
 
 [ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }

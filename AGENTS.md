@@ -23,7 +23,7 @@
 
 ## Before pushing
 
-`scripts/guardrails.sh`, then `cargo clippy --workspace --all-targets --release -- -D warnings`, `cargo test --workspace --release`, and `cargo check --release -p reader-core -p reader-ops -p reader-ocr -p reader-export --target aarch64-apple-ios` (and `--target aarch64-linux-android`), on the M5 and on Linux. That is the whole merge gate.
+`scripts/guardrails.sh`, then `cargo clippy --workspace --all-targets --release -- -D warnings`, `cargo test --workspace --release`, and `cargo check --release -p reader-core -p reader-ops -p reader-ocr -p reader-export -p derringer-ffi --target aarch64-apple-ios` (and `--target aarch64-linux-android`), on the M5 and on Linux. That is the whole merge gate.
 
 ## Naming
 
@@ -32,7 +32,9 @@ The product's name is **Derringer**, and it appears only in these places:
 1. `apps/desktop/src/brand.rs`: `NAME` (window title, app menu, bundle and package names) and
    `BUNDLE_ID` (macOS bundle identifier, Linux app id, and the folder id for config, state and
    caches).
-2. `apps/cli/Cargo.toml`: `[[bin]] name = "derringer"`.
+2. `apps/cli/Cargo.toml`: `[[bin]] name = "derringer"`; `crates/ffi/Cargo.toml`: the package
+   `derringer-ffi` and its library `derringer` (`libderringer.so`, `libderringer.a`, the iOS
+   framework); its C symbols stay generic (`reader_*`).
 3. `README.md`: the title, and the command in its examples.
 
 Everything else stays generic and technical: crates are `reader-*`, modules and types say what
@@ -41,5 +43,5 @@ error codes are plain words, and environment variables use the fixed prefix `REA
 (`brand::ENV_PREFIX`: `READER_TRACE`, `READER_GPU`). Scripts read the name from `brand.rs`
 instead of spelling it.
 
-**Rename checklist:** change `NAME` and `BUNDLE_ID` in `brand.rs`, the `[[bin]] name`, and the
-README; then `rg -i <old name>` should find nothing else.
+**Rename checklist:** change `NAME` and `BUNDLE_ID` in `brand.rs`, the `[[bin]] name`, the FFI
+crate's package and library names, and the README; then `rg -i <old name>` should find nothing else.
