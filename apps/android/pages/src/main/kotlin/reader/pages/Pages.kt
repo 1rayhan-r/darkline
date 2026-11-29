@@ -19,6 +19,7 @@ import kotlin.math.min
 import reader.engine.Cancel
 import reader.engine.Document
 import reader.engine.Link
+import reader.engine.PageSize
 import reader.engine.PageText
 
 /** Pixels on a tile's side: 512 keeps a phone screen to about 20 draws and a tile to 1 MB. */
@@ -99,6 +100,7 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     // thumbnail does, once page 1's preview lands).
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val previewListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val sizeListeners = CopyOnWriteArrayList<() -> Unit>()
     private val workers = List(WORKERS) { n -> Thread({ work(n) }, "pages-render-$n").apply { start() } }
 
     fun tile(key: TileKey): Bitmap? = tiles.get(key)
@@ -113,6 +115,22 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     fun addListener(l: () -> Unit) = listeners.add(l)
 
     fun removeListener(l: () -> Unit) = listeners.remove(l)
+
+    /** Called on the main thread when the pages' sizes change ([useSizes]). */
+    fun addSizeListener(l: () -> Unit) = sizeListeners.add(l)
+
+    fun removeSizeListener(l: () -> Unit) = sizeListeners.remove(l)
+
+    /**
+     * Swaps in the document's exact page sizes, on the main thread (the view lays out again where it
+     * was). Tiles already drawn at the quick sizes are left to the cache: the new layout's scale
+     * keys new ones.
+     */
+    fun useSizes(sizes: List<PageSize>) {
+        doc.pageSizes = sizes
+        previews.evictAll()
+        sizeListeners.forEach { it() }
+    }
 
     /** Called on the main thread when a preview lands (the thumbnails' redraw; tiles don't call it). */
     fun addPreviewListener(l: () -> Unit) = previewListeners.add(l)

@@ -15,8 +15,29 @@ import reader.ffi.Native
  * [close] waits for calls in flight, so a render never meets a freed handle. Nothing here may run
  * on the main thread.
  */
-class Document private constructor(private var handle: Long, val pageSizes: List<PageSize>) : Closeable {
+class Document private constructor(private var handle: Long, sizes: List<PageSize>, exact: Boolean) : Closeable {
     private val lock = ReentrantReadWriteLock()
+
+    /**
+     * Every page's size. A long document opens with quick ones (pages the core hasn't walked to are
+     * given the first page's size; the page reading starts on is exact) until [exactSizes]' are
+     * swapped in on the main thread.
+     */
+    @Volatile var pageSizes: List<PageSize> = sizes
+
+    /** Whether [pageSizes] are all exact. */
+    @Volatile var sizesExact = exact
+        private set
+
+    /** Every page's exact size (it walks the page tree: off the main thread), or null when the quick ones were right. */
+    fun exactSizes(): List<PageSize>? = use(null) { h ->
+        if (sizesExact) return@use null
+        val n = pageCount
+        val buf = FloatArray(2 * n)
+        if ((Native.pageSizes(h, PAGE_SIZES_EXACT, null, buf) and 0xFFFF) != OK) return@use null
+        sizesExact = true
+        List(n) { PageSize(buf[2 * it], buf[2 * it + 1]) }.takeIf { it != pageSizes }
+    }
 
     val pageCount: Int get() = pageSizes.size
 
@@ -158,6 +179,8 @@ class Document private constructor(private var handle: Long, val pageSizes: List
 
     companion object {
         private const val OK = 0
+        private const val PAGE_SIZES_EXACT = 1 // READER_PAGE_SIZES_EXACT
+        private const val SIZES_EXACT = 0x10000 // reader_page_sizes' result when every size is exact
         private const val STATUS_PASSWORD_NEEDED = 10 // READER_STATUS_PASSWORD_NEEDED
         private const val STATUS_PASSWORD_WRONG = 11 // READER_STATUS_PASSWORD_WRONG
         private const val SEARCH_IGNORE_DIACRITICS = 4
@@ -169,17 +192,17 @@ class Document private constructor(private var handle: Long, val pageSizes: List
         private const val OUTLINE_ITEM = 24 // title_offset, title_len, page, top, depth, open
         private const val LINK = 32 // rect, page, top, uri_offset, uri_len
 
-        /** Opens the file at [path]. */
         /** Bound the core's caches to about [bytes] (reader_set_memory_budget); before the first open. */
         fun setMemoryBudget(bytes: Long) = Native.setMemoryBudget(bytes)
 
         /** Let go of the core's caches (reader_trim): [all] when memory is critical or the app is out of sight. */
         fun trim(all: Boolean) = Native.trim(if (all) 2 else 1)
 
-        fun open(path: String, password: String? = null): Document = withPassword(password) { opened(Native.openPath(path, it)) }
+        /** Opens the file at [path]; [startPage]'s size is exact from the start (the others may be quick: [pageSizes]). */
+        fun open(path: String, password: String? = null, startPage: Int = 0): Document = withPassword(password) { opened(Native.openPath(path, it), startPage) }
 
         /** Opens the file behind [fd] (a ParcelFileDescriptor's, from any content provider); the core keeps its own copy of the descriptor. */
-        fun open(fd: Int, password: String? = null): Document = withPassword(password) { opened(Native.openFd(fd, it)) }
+        fun open(fd: Int, password: String? = null, startPage: Int = 0): Document = withPassword(password) { opened(Native.openFd(fd, it), startPage) }
 
         /** [password] as the UTF-8 bytes the core takes, wiped once [f] returns. */
         private inline fun <T> withPassword(password: String?, f: (ByteArray?) -> T): T {
@@ -191,7 +214,7 @@ class Document private constructor(private var handle: Long, val pageSizes: List
             }
         }
 
-        private fun opened(handle: Long): Document {
+        private fun opened(handle: Long, startPage: Int): Document {
             if (Native.abiVersion() != Native.ABI) throw EngineException("the native library is interface ${Native.abiVersion()}, this app reads ${Native.ABI}")
             val h = handle
             if (h == 0L) when (Native.lastStatus()) {
@@ -199,13 +222,16 @@ class Document private constructor(private var handle: Long, val pageSizes: List
                 STATUS_PASSWORD_WRONG -> throw NeedsPassword(wrong = true)
             }
             if (h == 0L) throw EngineException(Native.lastError().ifEmpty { "the file can't be opened" })
+            // Every page's size in one call, quick: a long document's page tree isn't walked before
+            // its first page shows.
             val n = Native.pageCount(h)
-            val size = FloatArray(2)
-            val sizes = List(n) {
-                Native.pageSize(h, it, size)
-                PageSize(size[0], size[1])
+            val buf = FloatArray(2 * n)
+            val status = Native.pageSizes(h, 0, intArrayOf(startPage.coerceIn(0, max(0, n - 1))), buf)
+            if ((status and 0xFFFF) != OK) {
+                Native.close(h)
+                throw EngineException(Native.lastError().ifEmpty { "the pages' sizes can't be read" })
             }
-            return Document(h, sizes)
+            return Document(h, List(n) { PageSize(buf[2 * it], buf[2 * it + 1]) }, status and SIZES_EXACT != 0)
         }
 
         // A relative read from a duplicate: the absolute bulk get(index, array) is API 35.

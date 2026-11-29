@@ -141,10 +141,21 @@ class PageView(context: Context) : View(context) {
         invalidate()
     }
 
+    /** The document's exact page sizes replaced its quick ones: the same spot, laid out again. */
+    private val onSizes: () -> Unit = {
+        val keep = position()
+        sizes = pages?.doc?.pageSizes ?: emptyList()
+        indexHits()
+        relayout()
+        goTo(keep.first, keep.second)
+    }
+
     fun setPages(p: Pages?) {
         pages?.removeListener(onLanded)
+        pages?.removeSizeListener(onSizes)
         pages = p
         p?.addListener(onLanded)
+        p?.addSizeListener(onSizes)
         sizes = p?.doc?.pageSizes ?: emptyList()
         sharpOnce = false
         clearSelection()
@@ -158,6 +169,7 @@ class PageView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         pages?.removeListener(onLanded)
+        pages?.removeSizeListener(onSizes)
         mode?.finish()
     }
 
@@ -166,6 +178,8 @@ class PageView(context: Context) : View(context) {
         pages?.let {
             it.removeListener(onLanded)
             it.addListener(onLanded)
+            it.removeSizeListener(onSizes)
+            it.addSizeListener(onSizes)
         }
     }
 

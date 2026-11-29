@@ -86,18 +86,20 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             try {
                 Trace.beginSection("open document")
                 Document.setMemoryBudget(coreBudget(app))
-                val d = openDocument(uri, password)
+                val last = recents.find(uri)
+                val d = openDocument(uri, password, last?.page ?: 0)
                 doc = d
                 val metrics = app.resources.displayMetrics
                 val previewWidth = min(480, min(metrics.widthPixels, metrics.heightPixels) / 3)
                 val p = Pages(d, previewWidth, tileBudget())
                 pages = p
-                val last = recents.find(uri)
                 startPage = (last?.page ?: 0).coerceIn(0, d.pageCount - 1)
                 page = startPage
                 recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis()))
                 keepThumbnail(p)
                 _state.value = State.Ready(name, p)
+                // A long document opened with quick page sizes: the exact ones, once it shows.
+                if (!d.sizesExact) launch { d.exactSizes()?.let { s -> withMain { p.useSizes(s) } } }
             } catch (e: NeedsPassword) {
                 if (e.wrong) tries++
                 _state.value = State.Password(name, e.wrong, tries)
@@ -117,7 +119,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
      * app (VIEW or SEND) ends with the activity it was given to, so the recent list can't reopen
      * the URI later; the copy is taken now, while the grant lives, unless the grant was persisted.
      */
-    private fun openDocument(uri: Uri, password: String?): Document {
+    private fun openDocument(uri: Uri, password: String?, startPage: Int): Document {
         val app = getApplication<Application>()
         val pfd = try {
             app.contentResolver.openFileDescriptor(uri, "r")
@@ -129,9 +131,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (pfd == null) {
             val copy = recents.copy(uri)
             if (!copy.exists()) throw java.io.FileNotFoundException(app.getString(R.string.gone))
-            return Document.open(copy.path, password)
+            return Document.open(copy.path, password, startPage)
         }
-        val d = pfd.use { Document.open(it.fd, password) }
+        val d = pfd.use { Document.open(it.fd, password, startPage) }
         val persisted = app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
         if (!persisted) viewModelScope.launch(Dispatchers.IO) { runCatching { recents.keepCopy(uri) } }
         return d
