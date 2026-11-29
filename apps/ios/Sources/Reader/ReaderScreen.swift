@@ -9,6 +9,8 @@ struct ReaderScreen: View {
     @SceneStorage("sidebar") private var sidebarShown = true
     /// The pages darkened (night reading), for every document.
     @AppStorage("dim-pages") private var dimmed = false
+    @State private var goToShown = false
+    @State private var goToText = ""
     @State private var pagesShown = false
     @State private var outlineShown = false
 
@@ -56,7 +58,7 @@ struct ReaderScreen: View {
                         Button(Strings.outline, systemImage: "list.bullet.indent") { outlineShown = true }
                     }
                     Spacer()
-                    PageIndicator(session: session)
+                    PageIndicator(session: session) { goToShown = true }
                     Spacer()
                     ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
                 }
@@ -70,15 +72,31 @@ struct ReaderScreen: View {
                 SearchBar(session: session).padding(.bottom, 8)
             }
         }
+        .alert(Strings.goToPage, isPresented: $goToShown) {
+            TextField(Strings.pageNumber(session.document.pageCount), text: $goToText)
+                .keyboardType(.numberPad)
+            Button(Strings.go) { goToTyped() }
+            Button(Strings.cancel, role: .cancel) { goToText = "" }
+        }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
         .sheet(isPresented: $outlineShown) { OutlineSheet(session: session) }
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
     }
 
+    /// The page typed (in the app's language's digits too), within the document.
+    private func goToTyped() {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        defer { goToText = "" }
+        guard let n = f.number(from: goToText.trimmingCharacters(in: .whitespaces))?.intValue ?? Int(goToText) else { return }
+        session.go(to: .page(min(max(n, 1), session.document.pageCount) - 1, nil))
+    }
+
     /// What's done less often than reading: one menu, so the bars stay small.
     private var moreMenu: some View {
         Menu {
+            Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
             Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
         } label: {
             Label(Strings.more, systemImage: "ellipsis")
@@ -86,19 +104,25 @@ struct ReaderScreen: View {
     }
 }
 
-/// "12 / 340" in the bottom bar.
+/// "12 / 340" in the bottom bar; a tap asks which page to go to.
 private struct PageIndicator: View {
     let session: ReaderSession
+    let goTo: () -> Void
 
     var body: some View {
-        Text(verbatim: Strings.pageOf(session.currentPage + 1, session.document.pageCount))
-            .monospacedDigit()
-            .font(.subheadline)
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(.secondary)
-            .accessibilityLabel(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
-            .accessibilityIdentifier("page-indicator")
+        Button(action: goTo) {
+            Text(verbatim: Strings.pageOf(session.currentPage + 1, session.document.pageCount))
+                .monospacedDigit()
+                .font(.subheadline)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
+        .accessibilityHint(Strings.goToPage)
+        .accessibilityIdentifier("page-indicator")
     }
 }
 
