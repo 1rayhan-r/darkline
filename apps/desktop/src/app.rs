@@ -406,7 +406,7 @@ pub fn setup(s: &mut App, waker: Waker) {
     s.waker = Some(waker);
 }
 
-pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
+pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     if std::mem::take(&mut s.reveal_tab)
         && let Some(t) = s.tabs.get(s.active)
@@ -475,6 +475,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     }
     changed |= s.drain_search();
     changed |= crate::print::poll(s, tx);
+    changed |= crate::about::poll(s, now, tx);
     let recognised = crate::ocr::finished(s);
     if !recognised.is_empty() {
         changed = true;
