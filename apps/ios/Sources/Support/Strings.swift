@@ -302,27 +302,27 @@ enum Strings {
     static var sign: String { NSLocalizedString("mobile-sign", comment: "") }
     /// Both apps, the signatures sheet's title.
     static var signatures: String { NSLocalizedString("mobile-signatures", comment: "") }
-    /// Both apps, the button that makes a new signature, and that sheet's title.
+    /// iOS, the button that makes a new signature, and that sheet's title.
     static var signNew: String { NSLocalizedString("mobile-sign-new", comment: "") }
-    /// Both apps, under that title.
+    /// iOS, under that title.
     static var signNewAbout: String { NSLocalizedString("mobile-sign-new-about", comment: "") }
-    /// Both apps, how a new signature is made: drawn on the pad.
+    /// iOS, how a new signature is made: drawn on the pad.
     static var signDraw: String { NSLocalizedString("mobile-sign-draw", comment: "") }
-    /// Both apps, how a new signature is made: typed, set in a script face.
+    /// iOS, how a new signature is made: typed, set in a script face.
     static var signType: String { NSLocalizedString("mobile-sign-type", comment: "") }
-    /// Both apps, how a new signature is made: from a picture of it.
+    /// iOS, how a new signature is made: from a picture of it.
     static var signImage: String { NSLocalizedString("mobile-sign-image", comment: "") }
     /// Both apps, on the pad's line, before anything is drawn.
     static var signHere: String { NSLocalizedString("mobile-sign-here", comment: "") }
-    /// Both apps, the drawing pad, as a screen reader names it.
+    /// iOS, the drawing pad, as a screen reader names it.
     static var signPad: String { NSLocalizedString("mobile-sign-pad", comment: "") }
-    /// Both apps, the choice of the signature's ink (black or blue).
+    /// iOS, the choice of the signature's ink (black or blue).
     static var signInk: String { NSLocalizedString("mobile-sign-ink", comment: "") }
-    /// Both apps, the typed signature's field placeholder.
+    /// iOS, the typed signature's field placeholder.
     static var signYourName: String { NSLocalizedString("mobile-sign-your-name", comment: "") }
-    /// Both apps, under a signature's picture.
+    /// iOS, under a signature's picture.
     static var signImageNote: String { NSLocalizedString("mobile-sign-image-note", comment: "") }
-    /// Both apps, the button that keeps the new signature and places it.
+    /// iOS, the button that keeps the new signature and places it.
     static var signSave: String { NSLocalizedString("mobile-sign-save", comment: "") }
     /// Both apps, under the pad when Save signature is pressed with nothing drawn.
     static var signNeedDrawing: String { NSLocalizedString("mobile-sign-need-drawing", comment: "") }
@@ -330,11 +330,11 @@ enum Strings {
     static var signNeedName: String { NSLocalizedString("mobile-sign-need-name", comment: "") }
     /// Both apps, when Save signature is pressed with no picture chosen.
     static var signNeedImage: String { NSLocalizedString("mobile-sign-need-image", comment: "") }
-    /// Both apps, a kept signature's menu: deletes it from this device.
+    /// iOS, a kept signature's menu: deletes it from this device.
     static var signDelete: String { NSLocalizedString("mobile-sign-delete", comment: "") }
     /// Both apps, the button that empties the signature pad (shown once something is drawn).
     static var clear: String { NSLocalizedString("mobile-clear", comment: "") }
-    /// Both apps, under the kept signatures: where they're kept.
+    /// iOS, under the kept signatures: where they're kept.
     static var signKept: String { NSLocalizedString("mobile-sign-kept", comment: "") }
     /// iOS, the button that picks a signature's picture from Photos.
     static var signFromPhotos: String { NSLocalizedString("mobile-sign-from-photos", comment: "") }
@@ -348,6 +348,42 @@ enum Strings {
     static var previousField: String { NSLocalizedString("mobile-previous-field", comment: "") }
     /// Both apps, the button over the keyboard that goes to the form's next field.
     static var nextField: String { NSLocalizedString("mobile-next-field", comment: "") }
-    /// Both apps, the field in a combo box's list for text of one's own, its placeholder.
+    /// iOS, the field in a combo box's list for text of one's own, its placeholder.
     static var choiceOther: String { NSLocalizedString("mobile-choice-other", comment: "") }
+    /// Android, a kept signature, as a screen reader names it (a tap places it).
+    static func signatureN(_ n: String) -> String {
+        String(format: NSLocalizedString("mobile-signature-n", comment: ""), locale: locale, n)
+    }
+    /// Android, the button beside a kept signature that deletes it.
+    static var deleteSignature: String { NSLocalizedString("mobile-delete-signature", comment: "") }
+    /// Android, under the kept signatures: they're stored in the app's own files, on this phone or tablet only.
+    static var keptOnDevice: String { NSLocalizedString("mobile-kept-on-device", comment: "") }
+    /// Android, the signature sheet's button that makes a new one, and the title over it.
+    static var newSignature: String { NSLocalizedString("mobile-new-signature", comment: "") }
+    /// Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
+    static var signatureFrom: String { NSLocalizedString("mobile-signature-from", comment: "") }
+    /// Android, a new signature drawn with a finger or a stylus (one word).
+    static var draw: String { NSLocalizedString("mobile-draw", comment: "") }
+    /// Android, a new signature typed as a name (one word).
+    static var type: String { NSLocalizedString("mobile-type", comment: "") }
+    /// Android, a new signature from a picture of it (one word).
+    static var image: String { NSLocalizedString("mobile-image", comment: "") }
+    /// Android, the label of the field a typed signature's name goes in.
+    static var signName: String { NSLocalizedString("mobile-sign-name", comment: "") }
+    /// Android, that field's placeholder.
+    static var yourName: String { NSLocalizedString("mobile-your-name", comment: "") }
+    /// Android, the box a signature is drawn in, as a screen reader names it.
+    static var signaturePad: String { NSLocalizedString("mobile-signature-pad", comment: "") }
+    /// Android, in the box until a name is typed.
+    static var typedEmpty: String { NSLocalizedString("mobile-typed-empty", comment: "") }
+    /// Android, in the box until a picture is chosen.
+    static var imageEmpty: String { NSLocalizedString("mobile-image-empty", comment: "") }
+    /// Android, beside Choose image: what happens to the picture.
+    static var imageNote: String { NSLocalizedString("mobile-image-note", comment: "") }
+    /// Android, the button that opens the system's photo picker for a signature's picture.
+    static var chooseImage: String { NSLocalizedString("mobile-choose-image", comment: "") }
+    /// Android, the button that keeps the new signature and places it.
+    static var saveSignature: String { NSLocalizedString("mobile-save-signature", comment: "") }
+    /// Android, under the box when the chosen file can't be read as a picture.
+    static var notAPicture: String { NSLocalizedString("mobile-not-a-picture", comment: "") }
 }

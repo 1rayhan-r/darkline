@@ -54,10 +54,13 @@
         <!-- Resizing, rotating, unfolding and a keyboard coming or going reflow the same views in place
              (the pages keep their spot), rather than recreating the activity. Content URIs only: another
              app hands a file over through a provider (a file URI can't cross apps since Android 7), and
-             one into this app's own storage would have it open and write its private files. -->
+             one into this app's own storage would have it open and write its private files. The keyboard
+             comes as insets (adjustResize, edge to edge): a form's bar sits on it, and the window isn't
+             panned. -->
         <activity
             android:name=".ReaderActivity"
             android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:exported="true">
             <intent-filter>

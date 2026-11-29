@@ -30,6 +30,30 @@ class Annot(val page: Int, val id: Long, val kind: Int, val abilities: Int, val 
     val restylable get() = abilities and Edit.RESTYLABLE != 0
 }
 
+/**
+ * A form field's widget on a page, as filled now: the field's [id] (text and choices are set on
+ * it) and this widget's (a check box or radio button is set by its [widget]), its [kind]
+ * (Edit.FIELD_TEXT...) and [flags] (Edit.FIELD_READ_ONLY...), at most [maxLen] characters (0: no
+ * limit), its [rect] (x0, y0, x1, y1, page space), whether it's [checked], its [name], its [label]
+ * for people (may be empty), a text field's [value] and a choice field's [options].
+ */
+class Field(val page: Int, val id: Long, val widget: Long, val kind: Int, val flags: Int, val maxLen: Int, val checked: Boolean, val rect: FloatArray, val name: String, val label: String, val value: String, val options: List<FieldOption>) {
+    val readOnly get() = flags and Edit.FIELD_READ_ONLY != 0
+    val multiline get() = flags and Edit.FIELD_MULTILINE != 0
+    val password get() = flags and Edit.FIELD_PASSWORD != 0
+    val editable get() = flags and Edit.FIELD_EDITABLE != 0
+    val multiSelect get() = flags and Edit.FIELD_MULTI_SELECT != 0
+
+    /** Filled by a tap: not read-only, and not a push button. */
+    val fillable get() = !readOnly && kind != Edit.FIELD_OTHER
+
+    /** What people call it: its label, else its name. */
+    val title get() = label.ifEmpty { name }
+}
+
+/** A choice field's option: the value it exports, the [text] it shows, whether it's chosen. */
+class FieldOption(val export: String, val text: String, val selected: Boolean)
+
 /** How a markup looks: colour (r, g, b 0..1), opacity, and width (a line's in points, a text box's text size). */
 class Style(val r: Float, val g: Float, val b: Float, val opacity: Float, val width: Float) {
     internal fun array() = floatArrayOf(r, g, b, opacity, width)
@@ -115,6 +139,59 @@ class Edit private constructor(private var handle: Long) : Closeable {
 
     fun delete(page: Int, ids: LongArray) = change(Native.editDeleteAnnots(handle, page, ids))
 
+    /** [page]'s form fields as filled now, a record per widget. */
+    fun formFields(page: Int): List<Field> {
+        val f = Native.editFormFields(handle, page)
+        if (f == 0L) return emptyList()
+        try {
+            val items = (Native.fieldsItems(f) as ByteBuffer?)?.order(ByteOrder.nativeOrder()) ?: return emptyList()
+            val opts = (Native.fieldsOptions(f) as ByteBuffer?)?.order(ByteOrder.nativeOrder())
+            val strings = (Native.fieldsStrings(f) as ByteBuffer?)?.let { bytes(it) } ?: ByteArray(0)
+            fun str(off: Int, len: Int) = if (len > 0 && off >= 0 && off + len <= strings.size) String(strings, off, len, Charsets.UTF_8) else ""
+            return List(items.capacity() / FIELD) { i ->
+                val b = i * FIELD
+                val first = items.getInt(b + 72)
+                val count = items.getInt(b + 76)
+                val options = if (opts == null) emptyList() else List(count.coerceAtMost(opts.capacity() / OPTION - first).coerceAtLeast(0)) { k ->
+                    val o = (first + k) * OPTION
+                    FieldOption(str(opts.getInt(o), opts.getInt(o + 4)), str(opts.getInt(o + 8), opts.getInt(o + 12)), opts.getInt(o + 16) != 0)
+                }
+                Field(
+                    page, items.getLong(b), items.getLong(b + 8), items.getInt(b + 16), items.getInt(b + 20), items.getInt(b + 24), items.getInt(b + 28) != 0,
+                    FloatArray(4) { items.getFloat(b + 32 + it * 4) },
+                    str(items.getInt(b + 48), items.getInt(b + 52)), str(items.getInt(b + 56), items.getInt(b + 60)), str(items.getInt(b + 64), items.getInt(b + 68)),
+                    options,
+                )
+            }
+        } finally {
+            Native.fieldsFree(f)
+        }
+    }
+
+    /** 0, or the document's certification level: 1, no changes (filling breaks it); 2, filling and signing; 3, annotating too. */
+    fun certified(): Int = Native.editIsCertified(handle)
+
+    /** A text field's text, or an editable combo box's own. */
+    fun setFieldText(field: Long, text: String?) = change(Native.editSetFieldText(handle, field, text))
+
+    /** Turns a check box or radio button on (its group's others off) or off. */
+    fun setFieldBool(widget: Long, on: Boolean) = change(Native.editSetFieldBool(handle, widget, on))
+
+    /** Chooses a choice field's options [indices] (none clears it). */
+    fun setFieldChoice(field: Long, indices: IntArray) = change(Native.editSetFieldChoice(handle, field, indices))
+
+    /** A drawn signature in [rect] (as large as fits, its aspect kept): [points] x, y, pressure in the pad's coordinates, [strokes] points a stroke. */
+    fun addSignatureInk(page: Int, rect: FloatArray, points: FloatArray, strokes: IntArray, style: Style) =
+        change(Native.editAddSignatureInk(handle, page, rect[0], rect[1], rect[2], rect[3], points, strokes, style.array()))
+
+    /** A typed signature in [rect]: [text] set in [font] (a direct buffer of a TrueType or OpenType face) as outlines. */
+    fun addSignatureText(page: Int, rect: FloatArray, text: String, font: ByteBuffer, style: Style) =
+        change(Native.editAddSignatureText(handle, page, rect[0], rect[1], rect[2], rect[3], text, font, style.array()))
+
+    /** A signature from a picture in [rect], its paper taken out: [data] a direct buffer of a PNG or JPEG file. */
+    fun addSignatureImage(page: Int, rect: FloatArray, data: ByteBuffer) =
+        change(Native.editAddSignatureImage(handle, page, rect[0], rect[1], rect[2], rect[3], data, 0, 0))
+
     /** Saves into the file [fd] is open on, read and write (the caller closes it after). */
     fun save(fd: Int) = change(Native.editSave(handle, fd, null))
 
@@ -145,6 +222,23 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val SQUARE = 6
         const val ARROW = 7
         const val TEXT_BOX = 8
+        const val SIGNATURE = 9
+
+        // READER_FIELD_* kinds.
+        const val FIELD_OTHER = 0
+        const val FIELD_TEXT = 1
+        const val FIELD_CHECKBOX = 2
+        const val FIELD_RADIO = 3
+        const val FIELD_CHOICE = 4
+        const val FIELD_SIGNATURE = 5
+
+        // READER_FIELD_* flags.
+        const val FIELD_READ_ONLY = 1
+        const val FIELD_MULTILINE = 2
+        const val FIELD_PASSWORD = 4
+        const val FIELD_COMBO = 16
+        const val FIELD_EDITABLE = 32
+        const val FIELD_MULTI_SELECT = 64
 
         // READER_ANNOT_*.
         const val MOVABLE = 1
@@ -156,6 +250,8 @@ class Edit private constructor(private var handle: Long) : Closeable {
 
         private const val ANNOT = 64 // id, kind, abilities, rect, style, text_offset, text_len (8-aligned)
         private const val DIRTY = 24 // page, whole, rect
+        private const val FIELD = 80 // id, widget, kind, flags, max_len, checked, rect, name, label, value, options (8-aligned)
+        private const val OPTION = 20 // export, text, selected
 
         /**
          * Begins editing [doc] (opened from a descriptor or a path), journaled in [journalDir] under

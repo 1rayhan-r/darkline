@@ -134,6 +134,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import reader.engine.Annot
 import reader.engine.Edit
+import reader.engine.Field
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.max
 import reader.engine.OutlineItem
 import reader.pages.PageView
 import reader.pages.Pages
@@ -250,6 +255,41 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var boxAt by remember { mutableStateOf<FloatArray?>(null) }
     var boxUnsupported by remember { mutableStateOf(false) }
     var wording by remember { mutableStateOf<Annot?>(null) }
+    // Filling a form: the field last tapped (ringed; the certification pill), the text field typed
+    // in and its words, the choice field whose options show, where a signature goes.
+    val certified by model.certified.collectAsStateWithLifecycle()
+    val signatures by model.signatures.collectAsStateWithLifecycle()
+    var focus by remember { mutableStateOf<Field?>(null) }
+    var filling by remember { mutableStateOf<Field?>(null) }
+    var fillText by remember { mutableStateOf(TextFieldValue()) }
+    var choosing by remember { mutableStateOf<Field?>(null) }
+    var signing by remember { mutableStateOf<SignAt?>(null) }
+    // An annotation picked (a signature just placed among them): the field is done with.
+    LaunchedEffect(annot) { if (annot != null && filling == null) focus = null }
+    // The words typed go in when the bar closes or moves to another field (if they changed).
+    val commitFilling = {
+        filling?.let { f -> if (fillText.text != f.value) model.setFieldText(f, fillText.text) }
+        filling = null
+    }
+    val fill: (Field) -> Unit = { f ->
+        commitFilling()
+        model.deselect()
+        focus = f
+        when (f.kind) {
+            Edit.FIELD_CHECKBOX, Edit.FIELD_RADIO -> model.toggleField(f)
+            Edit.FIELD_TEXT -> {
+                filling = f
+                fillText = fieldText(f)
+                // The next page's fields too: Next goes on to them.
+                model.loadFields(f.page + 1)
+            }
+            Edit.FIELD_CHOICE -> choosing = f
+            Edit.FIELD_SIGNATURE -> {
+                model.loadSignatures()
+                signing = SignAt(f.page, f.rect, null)
+            }
+        }
+    }
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
     var goTo by rememberSaveable { mutableStateOf(false) }
@@ -263,6 +303,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     // recomposes them, not the reader or its page view.
     val pageState = remember { mutableIntStateOf(model.page) }
     var view by remember { mutableStateOf<PageView?>(null) }
+    var fieldBar by remember { mutableIntStateOf(0) }
+    var pill by remember { mutableIntStateOf(0) }
+    val ime = WindowInsets.ime.getBottom(density)
     val count = pages.doc.pageCount
 
     // Where the window is: a phone, a wide window (840 dp and up: the contents beside the pages), a
@@ -292,6 +335,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         searching = false
         model.closeSearch()
     }
+    BackHandler(enabled = filling != null) { commitFilling() }
     BackHandler(enabled = !searching && (annot != null || markup)) {
         if (annot != null) model.deselect() else markup = false
     }
@@ -311,6 +355,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.where = null
             model.onEditFailed = null
             model.onChanged = null
+            model.onFields = null
         }
     }
 
@@ -328,8 +373,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     searching = false
                     model.closeSearch()
                 }
-                // The search field types (and undoes its own typing); everything else reads.
-                searching -> return@handler false
+                // The search field and a form's text field type (and undo their own typing); everything else reads.
+                searching || filling != null -> return@handler false
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) model.redo() else model.undo()
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
                 annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
@@ -369,8 +414,15 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 }
 
                                 override fun onTap() {
+                                    // Typing in a field: a tap on the page puts its words in and lets it go.
+                                    if (filling != null) return commitFilling()
+                                    focus = null
                                     chrome = !chrome
                                 }
+
+                                override fun onFieldsWanted(page: Int) = model.loadFields(page)
+
+                                override fun onFieldTap(field: Field) = fill(field)
 
                                 override fun onUri(uri: String) = onUri(uri)
 
@@ -419,7 +471,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
                             markLabels = arrayOf(resources.getString(R.string.highlight), resources.getString(R.string.underline), resources.getString(R.string.strike_through))
                             model.onEditFailed = ::dropPending
-                            model.onChanged = ::clearSelection
+                            model.onChanged = {
+                                clearSelection()
+                                refreshFields()
+                            }
+                            model.onFields = ::setFields
                             setPages(pages)
                             goTo(model.page, model.offset)
                             view = this
@@ -440,6 +496,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.toolWidth = if (tool == PageView.TOOL_TEXT) 1f else LINE
                         v.frameColor = t.accent.toArgb()
                         v.selectedAnnot = annot
+                        v.forms = edits != null
+                        v.setFieldColor(t.accent.toArgb())
+                        v.focusedField = focus
                     },
                 )
                 if (chrome || searching || recoverable > 0) {
@@ -455,6 +514,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         } else if (chrome) {
                             TopBar(name, edited = edits?.unsaved == true, markup = if (edits == null) null else markup, onMarkup = {
                                 markup = !markup
+                                focus = null
                                 if (!markup) model.deselect()
                             }, onBack, onSearch = { searching = true }, onContents = {
                                 model.loadOutline()
@@ -527,14 +587,35 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         }
                     }
                 }
+                // Over the bottom: above the bar typed in (the field scrolled clear of both), else above the bars there.
+                if (certified > 0 && focus != null) {
+                    val lift = with(density) { (if (filling != null) max(ime, bottom) + fieldBar else bottom).toDp() } + if (filling != null) 8.dp else 80.dp
+                    Box(Modifier.fillMaxSize().padding(bottom = lift, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
+                        CertifiedPill(certified, Modifier.onSizeChanged { pill = it.height })
+                    }
+                }
                 val above = if (tabletop) Modifier.padding(bottom = 16.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)
                 val a = annot
+                val f = filling
                 when {
+                    f != null -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)), contentAlignment = Alignment.BottomCenter) {
+                        val move: (Int) -> Unit = { step -> view?.nearField(f, step)?.let(fill) }
+                        FieldBar(
+                            f, fillText, onValue = { fillText = it },
+                            hasPrev = view?.nearField(f, -1) != null, hasNext = view?.nearField(f, 1) != null,
+                            onPrev = { move(-1) }, onNext = { move(1) }, onDone = commitFilling,
+                            modifier = Modifier.onSizeChanged { fieldBar = it.height },
+                        )
+                    }
                     a != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
                         AnnotBar(a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier)
                     }
                     markup && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
-                        MarkupBar(tool, colour, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onRedo = model::redo, modifier = Modifier)
+                        MarkupBar(tool, colour, onTool = { tool = it }, onSign = {
+                            model.loadSignatures()
+                            val p = pageState.intValue
+                            signing = SignAt(p, null, view?.visibleMiddle(p))
+                        }, onColour = { colour = it }, onUndo = model::undo, onRedo = model::redo, modifier = Modifier)
                     }
                     chrome -> PagePill(pageState, count, above) { goTo = true }
                 }
@@ -610,6 +691,30 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
 
+    LaunchedEffect(filling, ime, fieldBar, pill) {
+        val f = filling ?: return@LaunchedEffect
+        // The field typed in stays in view, above the keyboard, the bar over it and the pill.
+        view?.reveal(f.page, f.rect, max(ime, bottom) + fieldBar + if (certified > 0) pill + with(density) { 8.dp.roundToPx() } else 0)
+    }
+    choosing?.let { f ->
+        ChoiceSheet(f, onChoose = { i ->
+            choosing = null
+            model.setFieldChoice(f, i)
+        }, onText = { text ->
+            choosing = null
+            if (text != f.value) model.setFieldText(f, text)
+        }, onDismiss = { choosing = null })
+    }
+    signing?.let { at ->
+        SignSheet(signatures, onPlace = { sig ->
+            signing = null
+            model.sign(sig, at.page, at.rect, at.middle)
+        }, onKeep = { sig ->
+            signing = null
+            model.keepSignature(sig, at.page, at.rect, at.middle)
+        }, onForget = model::forgetSignature, onDismiss = { signing = null })
+    }
+
     if (goTo) {
         GoToPage(count, onDismiss = { goTo = false }) { p ->
             goTo = false
@@ -645,6 +750,9 @@ private fun PagePill(pageState: IntState, count: Int, modifier: Modifier, onClic
         }
     }
 }
+
+/** Where a signature goes: a signature field's [rect] on [page], else the [middle] of what shows of it. */
+private class SignAt(val page: Int, val rect: FloatArray?, val middle: FloatArray?)
 
 /** How much black dims the pages when Dim pages is on. */
 private const val DIM_AMOUNT = 0.4f

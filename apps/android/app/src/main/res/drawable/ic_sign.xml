@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desktop's "markup-sign" icon (apps/desktop/src/edit/sign.rs), as a vector. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="20dp" android:height="20dp" android:viewportWidth="16.0" android:viewportHeight="16.0">
+    <path android:pathData="M2.5 10C3.5 6.5 5 4 6 5C7 6 4.8 10.5 6.2 10.5C7.5 10.5 8 7.5 9 8C10 8.5 9.6 10 10.6 10C11.5 10 12.3 8.8 13.5 8.8" android:strokeColor="#FF000000" android:strokeWidth="1" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M2.5 13H13.5" android:strokeColor="#FF000000" android:strokeWidth="1" android:strokeLineCap="round" />
+</vector>

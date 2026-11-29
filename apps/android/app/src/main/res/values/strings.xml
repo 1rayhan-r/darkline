@@ -175,40 +175,16 @@
     <string name="sign">Sign</string>
     <!-- Both apps, the signatures sheet's title. -->
     <string name="signatures">Signatures</string>
-    <!-- Both apps, the button that makes a new signature, and that sheet's title. -->
-    <string name="sign_new">New signature</string>
-    <!-- Both apps, under that title. -->
-    <string name="sign_new_about">Draw it, type it, or use a picture of it. It’s placed on the page as you see it here.</string>
-    <!-- Both apps, how a new signature is made: drawn on the pad. -->
-    <string name="sign_draw">Draw</string>
-    <!-- Both apps, how a new signature is made: typed, set in a script face. -->
-    <string name="sign_type">Type</string>
-    <!-- Both apps, how a new signature is made: from a picture of it. -->
-    <string name="sign_image">Image</string>
     <!-- Both apps, on the pad's line, before anything is drawn. -->
     <string name="sign_here">Sign here</string>
-    <!-- Both apps, the drawing pad, as a screen reader names it. -->
-    <string name="sign_pad">Signature pad</string>
-    <!-- Both apps, the choice of the signature's ink (black or blue). -->
-    <string name="sign_ink">Ink</string>
-    <!-- Both apps, the typed signature's field placeholder. -->
-    <string name="sign_your_name">Your name</string>
-    <!-- Both apps, under a signature's picture. -->
-    <string name="sign_image_note">The paper is taken out; only the ink is placed.</string>
-    <!-- Both apps, the button that keeps the new signature and places it. -->
-    <string name="sign_save">Save signature</string>
     <!-- Both apps, under the pad when Save signature is pressed with nothing drawn. -->
     <string name="sign_need_drawing">Draw your signature in the box first.</string>
     <!-- Both apps, under the field when Save signature is pressed with nothing typed. -->
     <string name="sign_need_name">Type your name first.</string>
     <!-- Both apps, when Save signature is pressed with no picture chosen. -->
     <string name="sign_need_image">Choose a picture of your signature first.</string>
-    <!-- Both apps, a kept signature's menu: deletes it from this device. -->
-    <string name="sign_delete">Delete signature</string>
     <!-- Both apps, the button that empties the signature pad (shown once something is drawn). -->
     <string name="clear">Clear</string>
-    <!-- Both apps, under the kept signatures: where they're kept. -->
-    <string name="sign_kept">Kept on this device only.</string>
     <!-- Both apps, the pill while filling a form in a certified document (signed by its author, allowing form filling). -->
     <string name="form_certified">This document is certified: filling its form may invalidate the certification</string>
     <!-- Both apps, the same pill for a certified document that allows no changes at all. -->
@@ -217,6 +193,38 @@
     <string name="previous_field">Previous field</string>
     <!-- Both apps, the button over the keyboard that goes to the form's next field. -->
     <string name="next_field">Next field</string>
-    <!-- Both apps, the field in a combo box's list for text of one's own, its placeholder. -->
-    <string name="choice_other">Other</string>
+    <!-- Android, a kept signature, as a screen reader names it (a tap places it). -->
+    <string name="signature_n">Signature %1$s</string>
+    <!-- Android, the button beside a kept signature that deletes it. -->
+    <string name="delete_signature">Delete signature</string>
+    <!-- Android, under the kept signatures: they're stored in the app's own files, on this phone or tablet only. -->
+    <string name="kept_on_device">Kept on this device only.</string>
+    <!-- Android, the signature sheet's button that makes a new one, and the title over it. -->
+    <string name="new_signature">New signature</string>
+    <!-- Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice. -->
+    <string name="signature_from">Signature from</string>
+    <!-- Android, a new signature drawn with a finger or a stylus (one word). -->
+    <string name="draw">Draw</string>
+    <!-- Android, a new signature typed as a name (one word). -->
+    <string name="type">Type</string>
+    <!-- Android, a new signature from a picture of it (one word). -->
+    <string name="image">Image</string>
+    <!-- Android, the label of the field a typed signature's name goes in. -->
+    <string name="sign_name">Name</string>
+    <!-- Android, that field's placeholder. -->
+    <string name="your_name">Your name</string>
+    <!-- Android, the box a signature is drawn in, as a screen reader names it. -->
+    <string name="signature_pad">Signature pad</string>
+    <!-- Android, in the box until a name is typed. -->
+    <string name="typed_empty">Your name, as a signature</string>
+    <!-- Android, in the box until a picture is chosen. -->
+    <string name="image_empty">A photo or scan of your signature on light paper</string>
+    <!-- Android, beside Choose image: what happens to the picture. -->
+    <string name="image_note">The paper is taken out; only the ink is placed.</string>
+    <!-- Android, the button that opens the system's photo picker for a signature's picture. -->
+    <string name="choose_image">Choose image…</string>
+    <!-- Android, the button that keeps the new signature and places it. -->
+    <string name="save_signature">Save signature</string>
+    <!-- Android, under the box when the chosen file can't be read as a picture. -->
+    <string name="not_a_picture">That picture can’t be read. Try another.</string>
 </resources>

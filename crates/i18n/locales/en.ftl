@@ -1543,27 +1543,27 @@ mobile-save-read-only = It can’t be changed where it is. Save a copy to keep y
 mobile-sign = Sign
 # Both apps, the signatures sheet's title.
 mobile-signatures = Signatures
-# Both apps, the button that makes a new signature, and that sheet's title.
+# iOS, the button that makes a new signature, and that sheet's title.
 mobile-sign-new = New signature
-# Both apps, under that title.
+# iOS, under that title.
 mobile-sign-new-about = Draw it, type it, or use a picture of it. It’s placed on the page as you see it here.
-# Both apps, how a new signature is made: drawn on the pad.
+# iOS, how a new signature is made: drawn on the pad.
 mobile-sign-draw = Draw
-# Both apps, how a new signature is made: typed, set in a script face.
+# iOS, how a new signature is made: typed, set in a script face.
 mobile-sign-type = Type
-# Both apps, how a new signature is made: from a picture of it.
+# iOS, how a new signature is made: from a picture of it.
 mobile-sign-image = Image
 # Both apps, on the pad's line, before anything is drawn.
 mobile-sign-here = Sign here
-# Both apps, the drawing pad, as a screen reader names it.
+# iOS, the drawing pad, as a screen reader names it.
 mobile-sign-pad = Signature pad
-# Both apps, the choice of the signature's ink (black or blue).
+# iOS, the choice of the signature's ink (black or blue).
 mobile-sign-ink = Ink
-# Both apps, the typed signature's field placeholder.
+# iOS, the typed signature's field placeholder.
 mobile-sign-your-name = Your name
-# Both apps, under a signature's picture.
+# iOS, under a signature's picture.
 mobile-sign-image-note = The paper is taken out; only the ink is placed.
-# Both apps, the button that keeps the new signature and places it.
+# iOS, the button that keeps the new signature and places it.
 mobile-sign-save = Save signature
 # Both apps, under the pad when Save signature is pressed with nothing drawn.
 mobile-sign-need-drawing = Draw your signature in the box first.
@@ -1571,11 +1571,11 @@ mobile-sign-need-drawing = Draw your signature in the box first.
 mobile-sign-need-name = Type your name first.
 # Both apps, when Save signature is pressed with no picture chosen.
 mobile-sign-need-image = Choose a picture of your signature first.
-# Both apps, a kept signature's menu: deletes it from this device.
+# iOS, a kept signature's menu: deletes it from this device.
 mobile-sign-delete = Delete signature
 # Both apps, the button that empties the signature pad (shown once something is drawn).
 mobile-clear = Clear
-# Both apps, under the kept signatures: where they're kept.
+# iOS, under the kept signatures: where they're kept.
 mobile-sign-kept = Kept on this device only.
 # iOS, the button that picks a signature's picture from Photos.
 mobile-sign-from-photos = From Photos
@@ -1589,8 +1589,42 @@ mobile-form-certified-locked = This document is certified against any change: fi
 mobile-previous-field = Previous field
 # Both apps, the button over the keyboard that goes to the form's next field.
 mobile-next-field = Next field
-# Both apps, the field in a combo box's list for text of one's own, its placeholder.
+# iOS, the field in a combo box's list for text of one's own, its placeholder.
 mobile-choice-other = Other
+# Android, a kept signature, as a screen reader names it (a tap places it).
+mobile-signature-n = Signature { $n }
+# Android, the button beside a kept signature that deletes it.
+mobile-delete-signature = Delete signature
+# Android, under the kept signatures: they're stored in the app's own files, on this phone or tablet only.
+mobile-kept-on-device = Kept on this device only.
+# Android, the signature sheet's button that makes a new one, and the title over it.
+mobile-new-signature = New signature
+# Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
+mobile-signature-from = Signature from
+# Android, a new signature drawn with a finger or a stylus (one word).
+mobile-draw = Draw
+# Android, a new signature typed as a name (one word).
+mobile-type = Type
+# Android, a new signature from a picture of it (one word).
+mobile-image = Image
+# Android, the label of the field a typed signature's name goes in.
+mobile-sign-name = Name
+# Android, that field's placeholder.
+mobile-your-name = Your name
+# Android, the box a signature is drawn in, as a screen reader names it.
+mobile-signature-pad = Signature pad
+# Android, in the box until a name is typed.
+mobile-typed-empty = Your name, as a signature
+# Android, in the box until a picture is chosen.
+mobile-image-empty = A photo or scan of your signature on light paper
+# Android, beside Choose image: what happens to the picture.
+mobile-image-note = The paper is taken out; only the ink is placed.
+# Android, the button that opens the system's photo picker for a signature's picture.
+mobile-choose-image = Choose image…
+# Android, the button that keeps the new signature and places it.
+mobile-save-signature = Save signature
+# Android, under the box when the chosen file can't be read as a picture.
+mobile-not-a-picture = That picture can’t be read. Try another.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

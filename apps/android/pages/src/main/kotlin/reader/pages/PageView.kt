@@ -21,6 +21,7 @@ import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.graphics.withSave
+import androidx.core.util.forEach
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
@@ -42,6 +43,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import reader.engine.Annot
 import reader.engine.Document
+import reader.engine.Edit
+import reader.engine.Field
 import reader.engine.TextSelection
 import reader.engine.SearchHit
 
@@ -78,6 +81,10 @@ class PageView(context: Context) : View(context) {
         fun onAnnotMoved(annot: Annot, rect: FloatArray) {}
         /** Highlight, Underline or Strike through chosen on the selection (Edit.HIGHLIGHT...). */
         fun onMark(kind: Int) {}
+        /** [page] shows: its form fields, please ([setFields]). */
+        fun onFieldsWanted(page: Int) {}
+        /** A tap on a fillable field. */
+        fun onFieldTap(field: Field) {}
     }
 
     var listener: Listener? = null
@@ -560,6 +567,7 @@ class PageView(context: Context) : View(context) {
         staleShown.clear()
         var complete = true
         updateVisible()
+        askFields()
         // The surround everywhere but the pages, which are opaque: every pixel is drawn once. A
         // rectangle, not drawColor: Compose doesn't clip the view, and a pane may be beside it.
         canvas.withSave {
@@ -789,6 +797,7 @@ class PageView(context: Context) : View(context) {
     }
 
     private fun drawOverlays(canvas: Canvas, page: Int, left: Float, top: Float) {
+        drawFields(canvas, page, left, top)
         if (page + 1 < hitStart.size) for (o in hitStart[page] until hitStart[page + 1]) {
             val n = hitOrder[o]
             val h = hits[n]
@@ -1418,6 +1427,11 @@ class PageView(context: Context) : View(context) {
                     4 -> { dragRect[0] = r[0] + dx; dragRect[3] = r[3] + dy }
                     5 -> { dragRect[2] = r[2] + dx; dragRect[3] = r[3] + dy }
                 }
+                if (annotDrag >= 2 && a.kind == Edit.SIGNATURE) {
+                    // A signature keeps its shape: the height follows the width, from the corner held still.
+                    val h = abs(dragRect[2] - dragRect[0]) * (r[3] - r[1]) / max(1e-3f, r[2] - r[0])
+                    if (annotDrag <= 3) dragRect[1] = dragRect[3] - h else dragRect[3] = dragRect[1] + h
+                }
                 invalidate()
                 return true
             }
@@ -1462,6 +1476,145 @@ class PageView(context: Context) : View(context) {
             drawKnob(canvas, x1, y0, k)
             drawKnob(canvas, x0, y1, k)
             drawKnob(canvas, x1, y1, k)
+        }
+    }
+
+    // ---- Forms ----
+    //
+    // The document's form fields, a page's list asked of the app once the page shows (and again
+    // after each change), washed in the accent where they can be filled. A tap on a check box,
+    // radio button, text or choice field is the app's at once, on the finger's lift (no wait for a
+    // second tap; no zoom on a double one); a signature field's comes after an annotation there
+    // had its chance (a signature placed on it is picked instead).
+
+    private val fieldsByPage = SparseArray<List<Field>>()
+    private val fieldsAsked = java.util.BitSet()
+    private val washPaint = Paint()
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** Whether the document's fields are asked for and filled (an edit session is on). */
+    var forms = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    /** The field being filled (ringed), or null. */
+    var focusedField: Field? = null
+        set(v) {
+            if (field === v) return
+            field = v
+            invalidate()
+        }
+
+    /** The fields' wash and the focused one's ring: the accent. */
+    fun setFieldColor(accent: Int) {
+        washPaint.color = (accent and 0xFFFFFF) or (26 shl 24) // 10%, as the desktop washes them
+        ringPaint.color = accent
+    }
+
+    /** [page]'s fields as filled now (the app's answer to Listener.onFieldsWanted). */
+    fun setFields(page: Int, fields: List<Field>) {
+        fieldsByPage.put(page, fields)
+        val f = focusedField
+        if (f != null && f.page == page) focusedField = fields.firstOrNull { it.widget == f.widget } ?: f
+        invalidate()
+    }
+
+    /** After a change: every page's fields are asked for again (the ones shown stay until then). */
+    fun refreshFields() {
+        fieldsAsked.clear()
+        invalidate()
+    }
+
+    /**
+     * The text field [step] away from [from] in the form's order (page by page, each page's in
+     * its order), among the pages read so far; null at either end.
+     */
+    fun nearField(from: Field, step: Int): Field? {
+        val order = ArrayList<Field>()
+        fieldsByPage.forEach { _, list -> for (f in list) if (f.fillable && f.kind == Edit.FIELD_TEXT) order += f }
+        val i = order.indexOfFirst { it.widget == from.widget }
+        return if (i < 0) null else order.getOrNull(i + step)
+    }
+
+    /** The visible pages' fields not yet asked for: asked (from onDraw: the app answers later). */
+    private fun askFields() {
+        if (!forms) return
+        for (i in visFirst..visLast) {
+            if (fieldsAsked.get(i)) continue
+            fieldsAsked.set(i)
+            listener?.onFieldsWanted(i)
+        }
+    }
+
+    /** The fillable field under a page point, the topmost; a signature field only when [signature]. */
+    private fun fieldAt(page: Int, x: Float, y: Float, signature: Boolean): Field? {
+        if (!forms || tool != TOOL_NONE) return null
+        val list = fieldsByPage.get(page) ?: return null
+        for (i in list.indices.reversed()) {
+            val f = list[i]
+            if (!f.fillable || (f.kind == Edit.FIELD_SIGNATURE) != signature) continue
+            if (x >= f.rect[0] && x <= f.rect[2] && y >= f.rect[1] && y <= f.rect[3]) return f
+        }
+        return null
+    }
+
+    private fun fieldAt(e: MotionEvent): Field? {
+        val (page, px, py) = pageAt(e.x, e.y) ?: return null
+        return fieldAt(page, px, py, false)
+    }
+
+    private fun drawFields(canvas: Canvas, page: Int, left: Float, top: Float) {
+        if (!forms || tool != TOOL_NONE) return
+        val list = fieldsByPage.get(page) ?: return
+        val focus = focusedField
+        for (i in list.indices) {
+            val f = list[i]
+            if (!f.fillable) continue
+            rf.set(left + f.rect[0] * scale, top + f.rect[1] * scale, left + f.rect[2] * scale, top + f.rect[3] * scale)
+            canvas.drawRect(rf, washPaint)
+            if (focus != null && focus.widget == f.widget && focus.page == page) {
+                ringPaint.strokeWidth = 2 * density
+                canvas.drawRect(rf, ringPaint)
+            }
+        }
+    }
+
+    /** The point of [page] (page space) in the middle of what shows of it, between the chrome and the view's bottom. */
+    fun visibleMiddle(page: Int): FloatArray? {
+        if (page !in sizes.indices || width == 0) return null
+        val y = (padTop + height - padBottom) / 2f
+        return floatArrayOf(((width / 2f - pageLeft(page)) / scale).coerceIn(0f, sizes[page].width), ((y - pageTop(page)) / scale).coerceIn(0f, sizes[page].height))
+    }
+
+    /**
+     * Scrolls the least that shows [rect] (page space) of [page] between the chrome and [bottom]
+     * pixels off the view's bottom (a keyboard, the bar over it, a pill).
+     */
+    fun reveal(page: Int, rect: FloatArray, bottom: Int) {
+        if (page !in sizes.indices || width == 0) return
+        val m = 12 * density
+        val high = pageTop(page) + rect[1] * scale
+        val low = pageTop(page) + rect[3] * scale
+        val edge = padTop + m
+        val left = pageLeft(page) + rect[0] * scale
+        val right = pageLeft(page) + rect[2] * scale
+        val dy = when {
+            low > height - bottom - m -> min(low - (height - bottom - m), high - edge)
+            high < edge -> high - edge
+            else -> 0f
+        }
+        val dx = when {
+            right > width - m -> min(right - width + m, left - m)
+            left < m -> left - m
+            else -> 0f
+        }
+        if (dx != 0f || dy != 0f) {
+            scroller.forceFinished(true)
+            scrollByPx(dx, dy)
+            invalidate()
         }
     }
 
@@ -1514,11 +1667,20 @@ class PageView(context: Context) : View(context) {
             return true
         }
 
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            // A field is filled on the lift: no wait to see if a second tap follows.
+            if (selRange != null) return false
+            val f = fieldAt(e) ?: return false
+            listener?.onFieldTap(f)
+            return true
+        }
+
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             if (selRange != null) {
                 clearSelection()
                 return true
             }
+            if (fieldAt(e) != null) return true
             val hit = pageAt(e.x, e.y)
             if (hit != null) {
                 val (page, px, py) = hit
@@ -1528,8 +1690,11 @@ class PageView(context: Context) : View(context) {
                     if (uri != null) listener?.onUri(uri) else if (link.page >= 0) goTo(link.page, max(0f, link.y - 24 / fit))
                     return true
                 }
-                // An annotation there selects it; else the tap shows or hides the chrome.
-                listener?.onPageTap(page, px, py) { performClick() } ?: performClick()
+                // An annotation there selects it; else a signature field there is signed; else the tap
+                // shows or hides the chrome.
+                val sign = fieldAt(page, px, py, true)
+                val miss: () -> Unit = { if (sign != null) listener?.onFieldTap(sign) else performClick() }
+                listener?.onPageTap(page, px, py, miss) ?: miss()
                 return true
             }
             performClick()
@@ -1537,6 +1702,8 @@ class PageView(context: Context) : View(context) {
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
+            // Two quick taps on a field fill it once; the page stays as it is.
+            if (fieldAt(e) != null) return true
             // Read a column: 1 → 2.5 at the tap, back to 1 from anything else. Lands at once.
             zoomTo(if (zoom < 1.5f) 2.5f else 1f, e.x, e.y)
             targetQ = levelQ()
