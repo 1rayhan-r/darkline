@@ -34,12 +34,18 @@ struct PageLayout {
 
     static let empty = PageLayout(arrange: .init(), zoom: 1, frames: [], rowTops: [], rowBottoms: [], size: .zero)
 
-    /// Pages per row for a view: two (a spread) where the view is wider than tall and both pages
-    /// fit across it at a readable size, else one.
-    static func perRow(_ sizes: [CGSize], view: CGSize) -> Int {
-        guard view.width > view.height else { return 1 }
+    /// Pages per row for a view: two (a spread) where both pages fit across it at a readable size
+    /// and the view is wider than tall or the file asks for two pages side by side; else one.
+    static func perRow(_ sizes: [CGSize], view: CGSize, hints: LayoutHints = .init()) -> Int {
+        guard view.width > view.height || hints.twoPages else { return 1 }
         let maxW = sizes.map(\.width).max() ?? 612
         return (view.width - 3 * gap) / (2 * maxW) >= readable ? 2 : 1
+    }
+
+    /// The arrangement for `perRow`: a spread pairs pages as the file asks (cover alone, right to
+    /// left), as the desktop's does.
+    static func arrange(perRow: Int, hints: LayoutHints) -> Arrange {
+        Arrange(perRow: perRow, cover: hints.coverAlone, r2l: hints.rightToLeft)
     }
 
     /// The zoom at which a row of `perRow` pages fills `width` (a column no wider than `column`),

@@ -65,9 +65,10 @@ enum Tiles {
     /// its pages' previews and the sharp tiles of what shows, before the surface exists.
     static func firstScreen(_ store: TileStore, _ doc: PdfDocument, sizes: [CGSize], start: Int, view: CGSize, screenScale: CGFloat) {
         guard view.width > 0, sizes.indices.contains(start) else { return }
-        let perRow = PageLayout.perRow(sizes, view: view)
+        let hints = doc.layoutHints
+        let perRow = PageLayout.perRow(sizes, view: view, hints: hints)
         let zoom = PageLayout.fitZoom(sizes, width: view.width, perRow: perRow, height: PageLayout.fitsPage ? view.height : nil)
-        let layout = PageLayout(sizes: sizes, zoom: zoom, viewport: view, scale: screenScale, arrange: .init(perRow: perRow))
+        let layout = PageLayout(sizes: sizes, zoom: zoom, viewport: view, scale: screenScale, arrange: PageLayout.arrange(perRow: perRow, hints: hints))
         let fit = layout.zoom
         let area = CGRect(x: 0, y: layout.frames[start].minY - PageLayout.gap, width: view.width, height: view.height)
         let level = level(fit: fit, screenScale: screenScale, zoom: 1)

@@ -148,13 +148,13 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private func layout() {
         laidOut = view.bounds.size
         let size = view.bounds.size
-        let perRow = PageLayout.perRow(sizes, view: size)
+        let perRow = PageLayout.perRow(sizes, view: size, hints: doc.layoutHints)
         let inset = scroll.adjustedContentInset
         scroll.zoomScale = 1
         let viewHeight = size.height - inset.top - inset.bottom
         pageLayout = PageLayout(sizes: sizes, zoom: PageLayout.fitZoom(sizes, width: size.width, perRow: perRow, height: fitPage ? viewHeight : nil),
                                 viewport: CGSize(width: size.width, height: viewHeight),
-                                scale: screenScale, arrange: .init(perRow: perRow))
+                                scale: screenScale, arrange: PageLayout.arrange(perRow: perRow, hints: doc.layoutHints))
         content.frame = CGRect(origin: .zero, size: pageLayout.size)
         scroll.contentSize = pageLayout.size
         // Pages on screen stay, their tiles scaled, until the sharp ones for the new size arrive.
