@@ -65,6 +65,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import reader.app.ui.ReaderTheme
+import reader.engine.Document
 
 /**
  * The camera scanner: pages photographed into a draft, reviewed, then added after a page of an
@@ -101,6 +102,12 @@ class ScanActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         model.draftId?.let { outState.putString(STATE_DRAFT, it) }
+    }
+
+    // The core's caches, the scan session's text recognition engine among them (about 60 MB), let go under memory pressure.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        Document.trim(all = level >= TRIM_MEMORY_RUNNING_CRITICAL)
     }
 
     override fun onDestroy() {
@@ -228,6 +235,14 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         notKept -> Notice(stringResource(R.string.page_not_kept), null) {}
         addedAt != null -> Notice(stringResource(R.string.scan_page_added, addedAt + 1), stringResource(R.string.undo), model::undoAdded)
         else -> null
+    }
+
+    // Under the review and the corners: the torch off (the analyzer is let go too: camera.looking).
+    LaunchedEffect(review, crop) {
+        if ((review || crop != null) && torch) {
+            torch = false
+            camera.torch(false)
+        }
     }
 
     BackHandler(enabled = crop != null || review) {

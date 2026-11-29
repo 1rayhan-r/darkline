@@ -67,8 +67,25 @@ class ScanDrafts(files: File) {
         return id to s
     }
 
-    /** The draft's first page as it will be, at most [height] pixels high. */
-    fun look(d: ScanDraft, height: Int): Bitmap? = Scan.open(d.dir.path)?.use { it.preview(0, height * 3 / 4, height) }
+    /**
+     * The draft's first page as Home shows it, at most [height] pixels high: the small look the
+     * scanner keeps in the draft (one left before its first page was made: made here, then kept).
+     */
+    fun look(d: ScanDraft, height: Int): Bitmap? {
+        val f = File(d.dir, LOOK)
+        if (f.exists()) BitmapFactory.decodeFile(f.path)?.let { return it }
+        val made = Scan.open(d.dir.path)?.use { it.preview(0, height * 3 / 4, height) } ?: return null
+        runCatching { keepLook(d.id, made) }
+        return made
+    }
+
+    /** [look] as draft [id]'s first page for Home: written beside, then renamed over the last. */
+    fun keepLook(id: String, look: Bitmap) {
+        val f = File(dir(id), LOOK)
+        val tmp = File(f.path + ".tmp")
+        tmp.outputStream().use { look.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        tmp.renameTo(f)
+    }
 
     /** Gone: its folder and everything in it. */
     fun delete(d: ScanDraft) {
@@ -77,6 +94,11 @@ class ScanDrafts(files: File) {
 
     /** When draft [id] began (its name is the time, base 36). */
     private fun created(id: String) = id.toLongOrNull(36) ?: 0L
+
+    private companion object {
+        /** Home's look of a draft's first page, kept in its folder (the core keeps only its photos and manifest there). */
+        const val LOOK = "home-look.jpg"
+    }
 }
 
 /**

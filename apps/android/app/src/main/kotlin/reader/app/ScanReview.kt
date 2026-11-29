@@ -295,9 +295,13 @@ private class Review(
     fun Preview(modifier: Modifier) {
         val t = LocalTokens.current
         val thumbs by model.thumbs.collectAsStateWithLifecycle()
+        val large by model.large.collectAsStateWithLifecycle()
         val making by model.making.collectAsStateWithLifecycle()
+        val page = this.page
+        LaunchedEffect(page) { model.show(page) }
         Box(modifier.clickable(role = Role.Button) { onCrop(selected) }, contentAlignment = Alignment.Center) {
-            thumbs[page]?.let { img ->
+            // Large once it's made; meanwhile its small look, in the same place.
+            (large?.takeIf { it.first == page }?.second ?: thumbs[page])?.let { img ->
                 val edge = Modifier.aspectRatio(img.width.toFloat() / img.height)
                 Image(
                     img, stringResource(R.string.page, selected + 1), contentScale = ContentScale.Fit,

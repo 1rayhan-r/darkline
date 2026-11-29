@@ -26,9 +26,16 @@ import java.util.concurrent.Executors
 /**
  * What the page detector saw in a frame: the page's [quad] (TL, TR, BR, BL, x then y, normalised
  * to the upright frame) or null, whether it's [steady] enough to take (still and sharp), too
- * [small] in the frame (move closer), and whether the frame is too [dark] to see it.
+ * [small] in the frame (move closer), whether the frame is too [dark] to see it, and with no page
+ * the core's [tip] (Detector.TIP_*). Equal by value: a frame that sees what the last one did
+ * changes nothing on screen (the state flow drops it).
  */
-class Seen(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val dark: Boolean)
+class Seen(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val dark: Boolean, val tip: Int = 0) {
+    override fun equals(other: Any?) =
+        other is Seen && steady == other.steady && small == other.small && dark == other.dark && tip == other.tip && quad.contentEquals(other.quad)
+
+    override fun hashCode() = ((quad.contentHashCode() * 31 + steady.hashCode()) * 31 + small.hashCode()) * 31 + dark.hashCode() * 7 + tip
+}
 
 /** Looks for a page in a frame's luma plane ([rotation]: degrees the frame is turned from upright), on the analysis thread. */
 interface PageDetector : Closeable {
@@ -63,7 +70,7 @@ class CoreDetector : PageDetector {
     private val d = Detector()
 
     override fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen =
-        d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
+        d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
 
     override fun close() = d.close()
 }
@@ -104,8 +111,19 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
     private val analysisThread = Executors.newSingleThreadExecutor { Thread(it, "scan-detect") }
     private var capture: ImageCapture? = null
     private var camera: Camera? = null
-    @Volatile
+    private var analysis: ImageAnalysis? = null
+
+    /** Whether frames are looked at: not under the review or the corners, where the analyzer is let go (no frames at all). */
     override var looking = true
+        set(v) {
+            if (field == v) return
+            field = v
+            analysis?.let { if (v) it.setAnalyzer(analysisThread, ::analyse) else it.clearAnalyzer() }
+        }
+
+    /** When the last frame was looked at, and whether it found no page (searching: about 15 a second, not 30). */
+    private var lookedAt = 0L
+    private var searching = true
 
     /** Binds the camera; [failed] when there's none or it can't be opened. */
     override fun start(failed: () -> Unit) {
@@ -122,9 +140,12 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
                 )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
-            analysis.setAnalyzer(analysisThread, ::analyse)
+            this.analysis = analysis
+            if (looking) analysis.setAnalyzer(analysisThread, ::analyse)
+            // Near 12 MP: a page at 300 dpi needs no more, and a 48 MP photo costs the core three
+            // times the time and memory (and four times the disk) for the same page.
             val still = ImageCapture.Builder()
-                .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(ratio).setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY).build())
+                .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(ratio).setResolutionStrategy(ResolutionStrategy(Size(4032, 3024), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                 .setJpegQuality(95)
                 .build()
@@ -141,8 +162,13 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
     private fun analyse(image: ImageProxy) {
         image.use {
             if (!looking) return
+            val at = it.imageInfo.timestamp
+            if (searching && at - lookedAt < SEARCH_NS) return
+            lookedAt = at
             val y = it.planes[0]
-            onSeen(detector().look(y.buffer, it.width, it.height, y.rowStride, it.imageInfo.rotationDegrees))
+            val seen = detector().look(y.buffer, it.width, it.height, y.rowStride, it.imageInfo.rotationDegrees)
+            searching = seen.quad == null
+            onSeen(seen)
         }
     }
 
@@ -171,3 +197,6 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
         analysisThread.shutdown()
     }
 }
+
+/** While no page is found, a frame looked at every this many ns (about 15 a second). */
+private const val SEARCH_NS = 64_000_000L
