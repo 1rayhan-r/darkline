@@ -45,8 +45,9 @@ strip = true
 # Our patches to vendored crates: vendor/CRATE.patch against its crates.io release, regenerated
 # with scripts/vendor-patch.sh. Each fix is commented where it's made; all are worth proposing upstream.
 # hayro-syntax: decoders stop at 1 GiB a stream (a 400 KB flate bomb took 3 GB), and the image
-# decoders refuse an image past it (16 bytes of fax asked for 3.3 GB); at most eight filters a
-# stream; a predictor's sizes checked (/Columns 0 divided by zero); the page tree
+# decoders decode an image past it smaller (JPEG 2000 at a lower level, fax and JBIG2 reduced,
+# JPEG scaled) or refuse it (16 bytes of fax asked for 3.3 GB); a limit for one thread's decodes
+# too, an image's share of a render's drawing budget; at most eight filters a stream; a predictor's sizes checked (/Columns 0 divided by zero); the page tree
 # read lazily (10k pages: open 8.2 -> 0.8 ms); a broken xref rebuilt by a parallel scan; pages
 # detached from their decoded content (one search kept ~700 MB of the Arm manual's); overlays (an
 # edit shown without writing the file); repairs noted; Letter for a missing media box;
