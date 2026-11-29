@@ -278,15 +278,15 @@ final class ScanDraft {
     }
 
     /// Makes page `id` as it'll go into the document (its bytes in each mode), with its thumbnail,
-    /// its larger picture and an image for recognising its words.
-    func process(_ id: UUID, done: @escaping @MainActor (ScanPage, UIImage?, UIImage?, CGImage?) -> Void) {
+    /// its larger picture and (text) a larger image for recognising its words.
+    func process(_ id: UUID, text: Bool, done: @escaping @MainActor (ScanPage, UIImage?, UIImage?, CGImage?) -> Void) {
         let scan = self.scan
         work.async {
             var info = ReaderScanPageInfo()
             guard let i = scan.index(id), reader_scan_process(scan.ptr, UInt32(i), nil, &info) == READER_STATUS_OK else { return }
             let at = { scan.index(id) }
-            let thumb = at().flatMap { Self.preview(scan, $0, 240) }, picture = at().flatMap { Self.preview(scan, $0, 1400) }, text = at().flatMap { Self.preview(scan, $0, 2400)?.cgImage }
-            let shown = Unsendable((thumb, picture, text))
+            let thumb = at().flatMap { Self.preview(scan, $0, 240) }, picture = at().flatMap { Self.preview(scan, $0, 1400) }, words = text ? at().flatMap { Self.preview(scan, $0, 2400)?.cgImage } : nil
+            let shown = Unsendable((thumb, picture, words))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let j = self.pages.firstIndex(where: { $0.id == id }) else { return }
@@ -297,6 +297,42 @@ final class ScanDraft {
                 }
             }
         }
+    }
+
+    /// Page `id`'s review picture again (it's made: the core draws it from what it kept).
+    func picture(_ id: UUID, done: @escaping @MainActor (UIImage?) -> Void) {
+        let scan = self.scan
+        work.async {
+            let image = Unsendable(scan.index(id).flatMap { Self.preview(scan, $0, 1400) })
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(image.value) } }
+        }
+    }
+
+    /// Home's thumbnail of the draft, a small JPEG beside its pages (it goes with the draft).
+    nonisolated static let thumbnailName = "home-thumbnail.jpg"
+
+    func keepThumbnail(_ image: UIImage) {
+        guard !closed else { return }
+        let url = dir.appending(path: Self.thumbnailName), scan = self.scan, shown = Unsendable(image)
+        work.async {
+            guard !scan.closed else { return }
+            let k = min(1, 120 / max(shown.value.size.width, shown.value.size.height, 1))
+            let size = CGSize(width: (shown.value.size.width * k).rounded(), height: (shown.value.size.height * k).rounded())
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { _ in shown.value.draw(in: CGRect(origin: .zero, size: size)) }
+            try? small.write(to: url, options: .atomic)
+        }
+    }
+
+    /// A draft's thumbnail for Home: its file, else (the app ended before its first page was made)
+    /// that page made once, small, and kept for the next time. Off the main thread.
+    nonisolated static func thumbnail(_ dir: URL) -> UIImage? {
+        let url = dir.appending(path: thumbnailName)
+        if let i = UIImage(contentsOfFile: url.path) { return i }
+        guard let page = firstPage(dir, side: 120) else { return nil }
+        try? page.jpegData(compressionQuality: 0.8)?.write(to: url, options: .atomic)
+        return page
     }
 
     /// Page `id`'s recognised words (laid over it as invisible text when it goes in).

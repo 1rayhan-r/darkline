@@ -1,14 +1,15 @@
 import AVFoundation
-import ReaderFFI
-import CoreImage
 import ImageIO
+import ReaderFFI
+import Synchronization
 import UIKit
-import Vision
 
-/// A frame's page as the detector found it, and whether the picture is too dark to find one.
-struct Detection: Sendable {
+/// What the detector saw in a frame (the core's ReaderSeen): the page's corners, whether it has
+/// been held steady long enough to take, and why there's none (READER_TIP_*).
+struct Detection: Equatable, Sendable {
     var quad: Quad?
-    var dark = false
+    var steady = false
+    var tip = UInt32(READER_TIP_NO_PAGE)
 }
 
 /// Where the camera's frames and photos come from: the camera itself, or (debug builds only) still
@@ -18,41 +19,36 @@ protocol ScanSource: AnyObject {
     var preview: UIView { get }
     var hasTorch: Bool { get }
     func setTorch(_ on: Bool)
+    /// Frames are looked at (the camera in view): off under the review and the corner editor, so no
+    /// frame is analysed or handed over there.
+    var looking: Bool { get set }
     /// Starts the frames (each frame's detection to `frame`); `failed` if it can't.
     func start(frame: @escaping @MainActor (Detection) -> Void, failed: @escaping @MainActor () -> Void)
     func stop()
-    /// A photo at full resolution (JPEG, its orientation in it); nil if it failed.
+    /// A page taken: the detector starts over for the next.
+    func taken()
+    /// A photo (JPEG, its orientation in it, near 12 MP); nil if it failed.
     func capture(_ done: @escaping @MainActor (Data?) -> Void)
 }
 
-/// Finding the page in a picture: Vision's document segmentation, then the core's detector where it
-/// finds none (and in the simulator, where segmentation's model doesn't run right: it gives the
-/// whole frame or a strip of it); the corners from the top left of the picture turned upright.
+/// Finding the page: the core's detector (the apps' one live detector) on the camera's frames, or
+/// on a photo or still drawn grey at 480 × 640.
 enum ScanDetect {
-    nonisolated static func vision(_ handler: VNImageRequestHandler) -> Quad? {
-        #if targetEnvironment(simulator)
-        return nil
-        #else
-        let seg = VNDetectDocumentSegmentationRequest()
-        try? handler.perform([seg])
-        guard let o = seg.results?.first, o.confidence > 0.6 else { return nil }
-        let f = { (p: CGPoint) in CGPoint(x: p.x, y: 1 - p.y) }
-        return Quad(points: [f(o.topLeft), f(o.topRight), f(o.bottomRight), f(o.bottomLeft)])
-        #endif
+    /// The page in a photo (or a still), upright: a shutter pressed with none on screen.
+    nonisolated static func quad(jpeg: Data) -> Quad? {
+        guard let img = grey(jpeg) else { return nil }
+        return PageDetector()?.look(img).quad
     }
 
-    /// The page in a photo (or a still), upright, found at a size detection needs.
-    nonisolated static func quad(jpeg: Data) -> Quad? {
-        guard let src = CGImageSourceCreateWithData(jpeg as CFData, nil),
-              let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 1600] as CFDictionary)
-        else { return nil }
-        if let q = vision(VNImageRequestHandler(cgImage: img, orientation: .up)) { return q }
-        return PageDetector()?.look(img).quad
+    /// A JPEG upright, at most 640 pixels long.
+    nonisolated static func grey(_ jpeg: Data) -> CGImage? {
+        guard let src = CGImageSourceCreateWithData(jpeg as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 640] as CFDictionary)
     }
 }
 
-/// The core's page detector (reader_detector_*): the luma plane of a frame about 640 × 480, its
-/// smoothing across a camera's frames. One per camera; a fresh one for a single picture.
+/// The core's page detector (reader_detector_*): a frame's luma, its smoothing, steadiness and tips
+/// across a camera's frames (timed by the core). One per camera; a fresh one for a single picture.
 final class PageDetector: @unchecked Sendable {
     private let ptr: OpaquePointer
 
@@ -64,110 +60,84 @@ final class PageDetector: @unchecked Sendable {
 
     deinit { reader_detector_free(ptr) }
 
-    /// Forgets what it saw (a page taken: the next is another).
     func reset() { reader_detector_reset(ptr) }
 
     /// A frame's luma, turned `rotation` degrees from upright.
     func look(_ luma: UnsafePointer<UInt8>, len: Int, width: Int, height: Int, stride: Int, rotation: Int) -> Detection {
         var seen = ReaderSeen()
         guard reader_detector_look(ptr, luma, len, UInt32(width), UInt32(height), UInt32(stride), UInt32(rotation), &seen) == READER_STATUS_OK else { return Detection() }
-        return Detection(quad: seen.found != 0 ? Quad(seen.quad) : nil, dark: seen.dark != 0)
+        return Detection(quad: seen.found != 0 ? Quad(seen.quad) : nil, steady: seen.steady != 0, tip: seen.tip)
     }
 
-    /// A picture, upright: drawn grey at 480 × 640 (or its turn) first.
+    /// A picture, upright: drawn grey at most 640 long first.
     func look(_ image: CGImage) -> Detection {
-        let k = 640 / CGFloat(max(image.width, image.height))
+        let l = Self.luma(image)
+        return l.bytes.withUnsafeBufferPointer { look($0.baseAddress!, len: $0.count, width: l.width, height: l.height, stride: l.width, rotation: 0) }
+    }
+
+    static func luma(_ image: CGImage) -> (bytes: [UInt8], width: Int, height: Int) {
+        let k = min(1, 640 / CGFloat(max(image.width, image.height)))
         let w = max(Int(CGFloat(image.width) * k), 1), h = max(Int(CGFloat(image.height) * k), 1)
         var grey = [UInt8](repeating: 0, count: w * h)
-        let drawn = grey.withUnsafeMutableBytes { b -> Bool in
-            guard let ctx = CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
-            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-            return true
+        grey.withUnsafeMutableBytes { b in
+            let ctx = CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            ctx?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        guard drawn else { return Detection() }
-        return grey.withUnsafeBufferPointer { look($0.baseAddress!, len: $0.count, width: w, height: h, stride: w, rotation: 0) }
+        return (grey, w, h)
     }
 }
 
-/// The back camera: a portrait preview, frames for the detector (a frame at a time, late ones
-/// dropped, at most 15 a second), full-resolution JPEG photos, the torch.
+/// The back camera: a portrait preview, frames for the detector while looking (about 15 a second,
+/// late ones dropped), JPEG photos near 12 MP (the page comes out the same at 300 dpi as from 48 MP,
+/// for a quarter of the work and memory), the torch. The session and its device live in a
+/// CameraRig, used only on its own queue.
 @MainActor
 final class CameraSource: NSObject, ScanSource {
     private let view = PreviewView()
     var preview: UIView { view }
-    private let session = AVCaptureSession()
-    private let photos = AVCapturePhotoOutput()
-    private let frames = AVCaptureVideoDataOutput()
-    private let sessionQueue = DispatchQueue(label: "scan-session")
-    private let frameQueue = DispatchQueue(label: "scan-frames", qos: .userInitiated)
+    private let rig = CameraRig()
     private let analyser = FrameAnalyser()
-
-    /// A page taken: the detector starts over for the next.
-    func taken() { analyser.reset() }
-    private var device: AVCaptureDevice?
     private var takers: [PhotoTaker] = []
+    private(set) var hasTorch = false
 
-    var hasTorch: Bool { device?.hasTorch ?? false }
+    var looking = true {
+        didSet { analyser.looking.store(looking, ordering: .relaxed) }
+    }
+
+    func taken() { analyser.reset() }
 
     func setTorch(_ on: Bool) {
-        guard let device, device.hasTorch else { return }
-        sessionQueue.async {
-            guard (try? device.lockForConfiguration()) != nil else { return }
-            device.torchMode = on ? .on : .off
-            device.unlockForConfiguration()
-        }
+        guard hasTorch else { return }
+        let rig = self.rig
+        rig.queue.async { rig.setTorch(on) }
     }
 
     func start(frame: @escaping @MainActor (Detection) -> Void, failed: @escaping @MainActor () -> Void) {
         analyser.onFrame = { d in DispatchQueue.main.async { MainActor.assumeIsolated { frame(d) } } }
-        let session = self.session, photos = self.photos, frames = self.frames, analyser = self.analyser, frameQueue = self.frameQueue
-        sessionQueue.async {
-            if session.inputs.isEmpty {
-                session.beginConfiguration()
-                session.sessionPreset = .photo
-                guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-                      let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input), session.canAddOutput(photos), session.canAddOutput(frames)
-                else {
-                    session.commitConfiguration()
-                    return DispatchQueue.main.async { MainActor.assumeIsolated { failed() } }
-                }
-                session.addInput(input)
-                session.addOutput(photos)
-                photos.maxPhotoQualityPrioritization = .quality
-                if let largest = device.activeFormat.supportedMaxPhotoDimensions.last { photos.maxPhotoDimensions = largest }
-                frames.alwaysDiscardsLateVideoFrames = true
-                // Full-range 4:2:0: its first plane is the luma the core's detector reads.
-                frames.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
-                frames.setSampleBufferDelegate(analyser, queue: frameQueue)
-                session.addOutput(frames)
-                // Photos come upright (portrait); frames stay as the sensor gives them, Vision told.
-                if let c = photos.connection(with: .video), c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
-                session.commitConfiguration()
-                // Made here, configured here only after (the torch): handed to the main thread once.
-                let found = Unchecked(device)
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self.device = found.value
-                        self.view.layer.session = self.session
-                        self.view.layer.videoGravity = .resizeAspectFill
-                        if let c = self.view.layer.connection, c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
-                    }
+        let rig = self.rig, analyser = self.analyser
+        rig.queue.async {
+            guard let torch = rig.configure(analyser) else {
+                return DispatchQueue.main.async { MainActor.assumeIsolated { failed() } }
+            }
+            rig.start()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.hasTorch = torch
+                    rig.attach(self.view.layer)
                 }
             }
-            session.startRunning()
         }
     }
 
     func stop() {
-        setTorch(false)
-        let session = self.session
-        sessionQueue.async { session.stopRunning() }
+        let rig = self.rig
+        rig.queue.async {
+            rig.setTorch(false)
+            rig.stop()
+        }
     }
 
     func capture(_ done: @escaping @MainActor (Data?) -> Void) {
-        let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-        settings.maxPhotoDimensions = photos.maxPhotoDimensions
-        settings.photoQualityPrioritization = .balanced
         let taker = PhotoTaker { [weak self] data, taker in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -177,14 +147,87 @@ final class CameraSource: NSObject, ScanSource {
             }
         }
         takers.append(taker)
-        photos.capturePhoto(with: settings, delegate: taker)
+        let rig = self.rig
+        rig.queue.async { rig.capture(taker) }
     }
 }
 
-/// A value handed across threads where its type doesn't say it may be, and it's safe as used.
-private struct Unchecked<T>: @unchecked Sendable {
-    let value: T
-    init(_ value: T) { self.value = value }
+/// The capture session, its outputs and the camera: made, set up, started, stopped and asked for
+/// photos and the torch on `queue` only (as AVFoundation wants a session's work off the main
+/// thread, in order). That confinement is what makes it Sendable; AVFoundation's own types aren't
+/// marked so. The preview layer is the one thing given the session from the main thread
+/// (`attach`), as AVFoundation documents.
+final class CameraRig: @unchecked Sendable {
+    let queue = DispatchQueue(label: "scan-session")
+    private let session = AVCaptureSession()
+    private let photos = AVCapturePhotoOutput()
+    private let frames = AVCaptureVideoDataOutput()
+    private let frameQueue = DispatchQueue(label: "scan-frames", qos: .userInitiated)
+    private var device: AVCaptureDevice?
+
+    /// On `queue`: the back camera and the outputs, once; whether it has a torch (nil: no camera).
+    func configure(_ analyser: AVCaptureVideoDataOutputSampleBufferDelegate) -> Bool? {
+        dispatchPrecondition(condition: .onQueue(queue))
+        if let device { return device.hasTorch }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        session.sessionPreset = .photo
+        guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input), session.canAddOutput(photos), session.canAddOutput(frames)
+        else { return nil }
+        session.addInput(input)
+        session.addOutput(photos)
+        photos.maxPhotoQualityPrioritization = .balanced
+        photos.maxPhotoDimensions = Self.near12MP(camera.activeFormat.supportedMaxPhotoDimensions)
+        frames.alwaysDiscardsLateVideoFrames = true
+        // Full-range 4:2:0: its first plane is the luma the core's detector reads.
+        frames.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+        frames.setSampleBufferDelegate(analyser, queue: frameQueue)
+        session.addOutput(frames)
+        // Photos come upright (portrait); frames stay as the sensor gives them, the detector told.
+        if let c = photos.connection(with: .video), c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+        device = camera
+        return camera.hasTorch
+    }
+
+    /// The largest the camera offers up to about 12.6 MP (4032 × 3024 on most), else its smallest.
+    static func near12MP(_ sizes: [CMVideoDimensions]) -> CMVideoDimensions {
+        let px = { (d: CMVideoDimensions) in Int(d.width) * Int(d.height) }
+        return sizes.filter { px($0) <= 12_600_000 }.max { px($0) < px($1) } ?? sizes.min { px($0) < px($1) } ?? CMVideoDimensions(width: 4032, height: 3024)
+    }
+
+    func start() {
+        dispatchPrecondition(condition: .onQueue(queue))
+        session.startRunning()
+    }
+
+    func stop() {
+        dispatchPrecondition(condition: .onQueue(queue))
+        session.stopRunning()
+    }
+
+    func setTorch(_ on: Bool) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard let device, device.hasTorch, (try? device.lockForConfiguration()) != nil else { return }
+        device.torchMode = on ? .on : .off
+        device.unlockForConfiguration()
+    }
+
+    func capture(_ delegate: AVCapturePhotoCaptureDelegate) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+        settings.maxPhotoDimensions = photos.maxPhotoDimensions
+        settings.photoQualityPrioritization = .balanced
+        photos.capturePhoto(with: settings, delegate: delegate)
+    }
+
+    /// On the main thread: the preview shows the session, upright.
+    @MainActor
+    func attach(_ layer: AVCaptureVideoPreviewLayer) {
+        layer.session = session
+        layer.videoGravity = .resizeAspectFill
+        if let c = layer.connection, c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+    }
 }
 
 /// The preview: the session's own layer.
@@ -193,32 +236,30 @@ final class PreviewView: UIView {
     override var layer: AVCaptureVideoPreviewLayer { super.layer as! AVCaptureVideoPreviewLayer }
 }
 
-/// Runs the detectors on the camera's frames, on their queue: at most 15 a second.
+/// Runs the core's detector on the camera's frames, on their queue, about 15 a second, only while
+/// looking; a frame's result goes to the main thread only when it differs from the last one.
 private final class FrameAnalyser: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     var onFrame: (@Sendable (Detection) -> Void)?
+    let looking = Atomic<Bool>(true)
     private var last: CFTimeInterval = 0
+    private var sent: Detection?
     private let detector = PageDetector()
 
     func reset() { detector?.reset() }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard looking.load(ordering: .relaxed) else { return }
         let now = CACurrentMediaTime()
-        guard now - last > 1.0 / 15, let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
+        guard now - last > 1.0 / 15.5, let detector, let buffer = CMSampleBufferGetImageBuffer(sample), CVPixelBufferGetPlaneCount(buffer) > 0 else { return }
         last = now
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return }
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
         // The sensor's frames lie on their side: they're turned right (portrait).
-        var d = Detection(quad: ScanDetect.vision(VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .right)))
-        if d.quad == nil, let detector, CVPixelBufferGetPlaneCount(buffer) > 0 {
-            CVPixelBufferLockBaseAddress(buffer, .readOnly)
-            if let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) {
-                let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
-                d = detector.look(base.assumingMemoryBound(to: UInt8.self), len: stride * h, width: CVPixelBufferGetWidthOfPlane(buffer, 0), height: h, stride: stride, rotation: 90)
-            }
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-        }
-        if let exif = CMGetAttachment(sample, key: kCGImagePropertyExifDictionary, attachmentModeOut: nil) as? [String: Any],
-           let b = exif[kCGImagePropertyExifBrightnessValue as String] as? Double {
-            d.dark = d.dark || b < -1.5
-        }
+        let d = detector.look(base.assumingMemoryBound(to: UInt8.self), len: stride * h, width: CVPixelBufferGetWidthOfPlane(buffer, 0), height: h, stride: stride, rotation: 90)
+        guard d != sent else { return }
+        sent = d
         onFrame?(d)
     }
 }
@@ -238,9 +279,10 @@ private final class PhotoTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchec
 
 #if DEBUG
 /// Debug builds only, never shipped: still photos standing in for the camera (the simulator has
-/// none), with -ScanStills: the JPEGs in Documents/ScanStills, one at a time, as frames (detected
-/// as the camera's are) and as the photo a capture takes; each capture moves to the next, with no
-/// page in view for half a second between, as a person swapping pages has.
+/// none), with -ScanStills: the JPEGs in Documents/ScanStills, one at a time, fed to the core's
+/// detector about 15 times a second as the camera's frames are, and as the photo a capture takes;
+/// each capture moves to the next, with no page in view for half a second between, as a person
+/// swapping pages has.
 @MainActor
 final class StillSource: ScanSource {
     static var enabled: Bool { ProcessInfo.processInfo.arguments.contains("-ScanStills") }
@@ -248,11 +290,29 @@ final class StillSource: ScanSource {
     private let view = UIImageView()
     var preview: UIView { view }
     var hasTorch: Bool { false }
+    /// Not looking, its clock stops (nothing runs under the review).
+    var looking = true {
+        didSet {
+            guard looking != oldValue else { return }
+            if looking { tick() } else { timer?.invalidate(); timer = nil }
+        }
+    }
     private let stills: [URL]
     private var index = 0
     private var timer: Timer?
-    private var detected: [Int: Quad?] = [:]
+    private var onFrame: (@MainActor (Detection) -> Void)?
+    private let lumas = Lumas()
+    private let detector = PageDetector()
+    private let queue = DispatchQueue(label: "scan-still-frames", qos: .userInitiated)
     private var swapUntil: CFTimeInterval = 0
+    private var busy = false
+    private var sent: Detection?
+
+    /// The stills' luma, made once each, used on the frames' queue.
+    private final class Lumas: @unchecked Sendable {
+        var made: [Int: (bytes: [UInt8], width: Int, height: Int)] = [:]
+        let blank = (bytes: [UInt8](repeating: 0, count: 480 * 640), width: 480, height: 640)
+    }
 
     init() {
         let dir = URL.documentsDirectory.appending(path: "ScanStills")
@@ -262,21 +322,35 @@ final class StillSource: ScanSource {
     }
 
     func setTorch(_ on: Bool) {}
+    func taken() { detector?.reset() }
 
     func start(frame: @escaping @MainActor (Detection) -> Void, failed: @escaping @MainActor () -> Void) {
-        guard !stills.isEmpty else { return failed() }
+        guard !stills.isEmpty, detector != nil else { return failed() }
+        onFrame = frame
         show()
+        if looking { tick() }
+    }
+
+    /// About 15 frames a second, each looked at off the main thread as the camera's are.
+    private func tick() {
+        guard timer == nil, onFrame != nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if CACurrentMediaTime() < self.swapUntil { return frame(Detection(quad: nil)) }
-                let i = self.index % self.stills.count
-                if let q = self.detected[i] { return frame(Detection(quad: q)) }
-                self.detected[i] = .some(nil)
-                let url = self.stills[i]
-                DispatchQueue.global(qos: .userInitiated).async {
-                    let q = (try? Data(contentsOf: url)).flatMap { ScanDetect.quad(jpeg: $0) }
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self.detected[i] = q } }
+                guard let self, self.looking, !self.busy, let detector = self.detector else { return }
+                self.busy = true
+                let swapping = CACurrentMediaTime() < self.swapUntil, i = self.index % self.stills.count, url = self.stills[i], lumas = self.lumas
+                self.queue.async {
+                    if lumas.made[i] == nil, let data = try? Data(contentsOf: url), let img = ScanDetect.grey(data) { lumas.made[i] = PageDetector.luma(img) }
+                    let l = swapping ? lumas.blank : (lumas.made[i] ?? lumas.blank)
+                    let d = l.bytes.withUnsafeBufferPointer { detector.look($0.baseAddress!, len: $0.count, width: l.width, height: l.height, stride: l.width, rotation: 0) }
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            self.busy = false
+                            guard self.looking, d != self.sent else { return }
+                            self.sent = d
+                            self.onFrame?(d)
+                        }
+                    }
                 }
             }
         }
