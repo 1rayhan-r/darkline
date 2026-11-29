@@ -32,7 +32,15 @@ pub const READER_SCAN_COLOUR: u32 = 2;
 pub struct ReaderScan {
     dir: PathBuf,
     state: Mutex<Draft>,
+    #[cfg(not(target_os = "ios"))]
+    engine: Arc<Engine>,
 }
+
+/// PP-OCR, loaded for the first page a scan reads and kept for its others (a load is 15-50 ms of
+/// CPU and the models read again), with the models' folder and the languages it was made for. It
+/// goes with the scan, or on a trim of everything (memory::trim).
+#[cfg(not(target_os = "ios"))]
+pub(crate) type Engine = Mutex<Option<(PathBuf, Vec<String>, reader_core::OcrEngine)>>;
 
 /// Android's live page detector: one per camera, its smoothing across frames.
 pub struct ReaderDetector {
@@ -470,7 +478,14 @@ pub unsafe extern "C" fn reader_scan_open(dir: *const c_char, scan: *mut *mut Re
         } else {
             Draft::read(&dir)?
         };
-        let s = ReaderScan { dir, state: Mutex::new(draft) };
+        let s = ReaderScan {
+            dir,
+            state: Mutex::new(draft),
+            #[cfg(not(target_os = "ios"))]
+            engine: Arc::default(),
+        };
+        #[cfg(not(target_os = "ios"))]
+        crate::memory::scan_opened(&s.engine);
         // A draft read back is as its manifest has it: only a new one is written (opening one
         // to list it, or its first page, syncs nothing).
         if new {
@@ -782,9 +797,19 @@ pub unsafe extern "C" fn reader_scan_recognize(scan: *mut ReaderScan, page: u32,
 #[cfg(not(target_os = "ios"))]
 fn recognize(s: &ReaderScan, page: u32, langs: Vec<String>, cancel: &reader_core::CancelToken) -> Result<Vec<Word>, Fail> {
     let dir = MODELS.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "text recognition's models aren't set (reader_ocr_set_models)".into()))?;
-    // Text looked for at 1280 pixels, not 2048: an A4 or Letter page's is found as well there (a
-    // phone's photos of forms, papers, books, Chinese), in 10-35% less time and CPU.
-    let engine = reader_core::OcrEngine::platform_default(Some(&dir), langs, false)?.with_engine(Some("paddle".into())).with_detect_max_side(1280);
+    let engine = {
+        let mut e = s.engine.lock().unwrap_or_else(|e| e.into_inner());
+        match e.as_ref() {
+            Some((d, l, engine)) if *d == dir && *l == langs => engine.clone(),
+            _ => {
+                // Text looked for at 1280 pixels, not 2048: an A4 or Letter page's is found as well
+                // there (a phone's photos of forms, papers, books, Chinese), in 10-35% less time and CPU.
+                let engine = reader_core::OcrEngine::platform_default(Some(&dir), langs.clone(), false)?.with_engine(Some("paddle".into())).with_detect_max_side(1280);
+                *e = Some((dir, langs, engine.clone()));
+                engine
+            }
+        }
+    };
     let (sp, _) = s.scan_page(page, cancel)?;
     let d = one_page(&sp)?;
     let size = d.page_size(0)?;
