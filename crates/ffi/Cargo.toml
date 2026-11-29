@@ -20,5 +20,5 @@ reader-core = { path = "../core" }
 jni-sys = { version = "=0.3.0", optional = true }
 
 [dev-dependencies]
-# include/reader.h, written and checked by examples/header.rs (scripts/guardrails.sh).
+# include/reader.h, written by examples/header.rs and checked by tests/it/header.rs.
 cbindgen = { version = "0.29", default-features = false }

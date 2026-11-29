@@ -2,6 +2,8 @@
 //! search, outline and links read; and hostile input (garbage, a looping page tree, deep nesting,
 //! null pointers, buffers too small, absurd sizes) failing cleanly with a status, never a panic.
 
+mod header;
+
 use derringer::*;
 use std::ptr;
 
