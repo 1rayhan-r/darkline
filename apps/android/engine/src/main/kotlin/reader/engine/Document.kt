@@ -157,10 +157,20 @@ class Document private constructor(private var handle: Long, val pageSizes: List
         private const val LINK = 32 // rect, page, top, uri_offset, uri_len
 
         /** Opens the file at [path]. */
-        fun open(path: String, password: String? = null): Document = opened(Native.openPath(path, password))
+        fun open(path: String, password: String? = null): Document = withPassword(password) { opened(Native.openPath(path, it)) }
 
         /** Opens the file behind [fd] (a ParcelFileDescriptor's, from any content provider); the core keeps its own copy of the descriptor. */
-        fun open(fd: Int, password: String? = null): Document = opened(Native.openFd(fd, password))
+        fun open(fd: Int, password: String? = null): Document = withPassword(password) { opened(Native.openFd(fd, it)) }
+
+        /** [password] as the UTF-8 bytes the core takes, wiped once [f] returns. */
+        private inline fun <T> withPassword(password: String?, f: (ByteArray?) -> T): T {
+            val bytes = password?.encodeToByteArray()
+            try {
+                return f(bytes)
+            } finally {
+                bytes?.fill(0)
+            }
+        }
 
         private fun opened(handle: Long): Document {
             if (Native.abiVersion() != Native.ABI) throw EngineException("the native library is interface ${Native.abiVersion()}, this app reads ${Native.ABI}")

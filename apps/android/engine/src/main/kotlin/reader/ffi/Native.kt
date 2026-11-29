@@ -13,7 +13,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 1
+    const val ABI = 2
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -22,10 +22,14 @@ object Native {
     external fun abiVersion(): Int
     external fun lastStatus(): Int
     external fun lastError(): String
-    external fun openPath(path: String, password: String?): Long
-    external fun openBytes(data: ByteBuffer, password: String?): Long
+    /**
+     * Passwords are UTF-8 bytes the shim copies only into memory it wipes; wipe the array after the
+     * call. 0 with [lastStatus] PASSWORD_NEEDED (10) or PASSWORD_WRONG (11): ask, and open again.
+     */
+    external fun openPath(path: String, password: ByteArray?): Long
+    external fun openBytes(data: ByteBuffer, password: ByteArray?): Long
     /** Dups [fd]: the caller closes its own right after. Large files are mapped, not copied. */
-    external fun openFd(fd: Int, password: String?): Long
+    external fun openFd(fd: Int, password: ByteArray?): Long
     external fun close(doc: Long)
     external fun pageCount(doc: Long): Int
     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int
@@ -54,4 +58,21 @@ object Native {
     external fun linksItems(links: Long): ByteBuffer
     external fun linksStrings(links: Long): ByteBuffer
     external fun linksFree(links: Long)
+    external fun setMemoryBudget(bytes: Long)
+    /** READER_TRIM_MODERATE 1, READER_TRIM_ALL 2. */
+    external fun trim(level: Int)
+    external fun selectionNew(doc: Long): Long
+    external fun selectionFree(selection: Long)
+    /** [granularity]: READER_SELECT_CHAR 0, WORD 1, LINE 2; [x], [y] in page space. */
+    external fun selectionStart(selection: Long, page: Int, x: Float, y: Float, granularity: Int): Int
+    external fun selectionExtend(selection: Long, page: Int, x: Float, y: Float): Int
+    /** [end]: READER_SELECTION_START 0, END 1 (a handle dragged). */
+    external fun selectionMove(selection: Long, end: Int, page: Int, x: Float, y: Float): Int
+    external fun selectionAll(selection: Long): Int
+    external fun selectionClear(selection: Long)
+    /** 1 when it covers text; [range]: startPage, startIndex, endPage, endIndex. */
+    external fun selectionRange(selection: Long, range: IntArray): Int
+    /** A search handle (searchHits, searchRects, searchFree): one hit per page in view. */
+    external fun selectionRects(selection: Long, firstPage: Int, pageCount: Int): Long
+    external fun selectionText(selection: Long): String?
 }
