@@ -1,5 +1,11 @@
 package reader.app
 
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.media.ExifInterface
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +48,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.pages.PageView
@@ -85,10 +97,10 @@ private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, co
 
 /**
  * The dock: Pages (the thumbnails), Highlight (on until tapped again), Draw (the pill), Sign (the
- * signatures) and Add (a note, a text box, pages from the camera). [tool] is what's on.
+ * signatures) and Add (a note, a text box, a picture, pages from the camera). [tool] is what's on.
  */
 @Composable
-internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
+internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     var adding by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().background(t.bgBase)) {
@@ -110,6 +122,7 @@ internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign:
                         }
                         item(R.drawable.ic_r_note, R.string.note) { onTool(ON_NOTE) }
                         item(R.drawable.ic_r_text_box, R.string.text_box) { onTool(ON_TEXT_BOX) }
+                        item(R.drawable.ic_r_image, R.string.image, onImage)
                         item(R.drawable.ic_r_scan, R.string.scan_pages, onScan)
                     }
                 }
@@ -146,6 +159,33 @@ internal fun DrawPill(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: (
         }
     }
 }
+
+/**
+ * A picture from the photo picker as a page takes it, with its size in pixels: a PNG, or a JPEG
+ * that's upright, as it is; anything else (HEIC, WebP, a JPEG its camera turned) drawn upright, at
+ * most [IMAGE_SIDE] pixels a side, as a JPEG (a PNG where it's see-through). Off the main thread.
+ */
+internal fun placeable(resolver: ContentResolver, uri: Uri): Triple<ByteArray, Int, Int>? {
+    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val w = bounds.outWidth
+    val h = bounds.outHeight
+    val turn = if (bounds.outMimeType == "image/jpeg") ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) else ExifInterface.ORIENTATION_NORMAL
+    val asIs = (bounds.outMimeType == "image/png" || bounds.outMimeType == "image/jpeg") && turn <= ExifInterface.ORIENTATION_NORMAL
+    if (asIs && w > 0 && h > 0 && max(w, h) <= IMAGE_SIDE) return Triple(bytes, w, h)
+    val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, info, _ ->
+        val s = min(1f, IMAGE_SIDE.toFloat() / max(info.size.width, info.size.height))
+        if (s < 1f) d.setTargetSize((info.size.width * s).roundToInt().coerceAtLeast(1), (info.size.height * s).roundToInt().coerceAtLeast(1))
+        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    val out = ByteArrayOutputStream()
+    bmp.compress(if (bmp.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, out)
+    return Triple(out.toByteArray(), bmp.width, bmp.height)
+}
+
+/** A picture's longest side, in pixels, when it's drawn anew for a page (about 300 to the inch across half a page). */
+private const val IMAGE_SIDE = 2400
 
 /** A tool's one line of help near the top of the pages (Highlight's, a note's place), said once to a screen reader. */
 @Composable

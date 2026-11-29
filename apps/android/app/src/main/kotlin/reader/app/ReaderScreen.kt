@@ -8,6 +8,7 @@ import android.view.Window
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -83,6 +84,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -132,8 +134,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.app.ui.mainButtonColors
@@ -384,6 +389,18 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (annot != null) model.deselect() else mode = ON_NONE
     }
 
+    // A picture from the photo picker, onto the page in view (made ready off the main thread).
+    val scope = rememberCoroutineScope()
+    val images = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val p = pageState.intValue
+        val at = view?.visibleMiddle(p)
+        scope.launch {
+            val ready = withContext(Dispatchers.IO) { runCatching { placeable(context.contentResolver, uri) }.getOrNull() }
+            if (ready != null) model.addImage(p, at, ready.first, ready.second, ready.third)
+        }
+    }
+
     // The scanner's pages, back from it: added after the page they were scanned for.
     val scanPages = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringExtra(ScanActivity.RESULT_DRAFT)?.takeIf { r.resultCode == android.app.Activity.RESULT_OK }?.let(model::addScans)
@@ -521,6 +538,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 // Highlights yellow, underlines and strikes red: the bar that comes up recolours it
                                 // (none with Highlight's tool on, which marks one after another).
                                 override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f), pick = mode != ON_HIGHLIGHT)
+
+                                // A long press on no text, while editing: the image there, picked.
+                                override fun onPressNoText(page: Int, x: Float, y: Float) {
+                                    if (edits != null) model.pickImage(page, x, y) {}
+                                }
 
                                 override fun onEditText(page: Int, x: Float, y: Float) = model.textRunAt(page, x, y) { run ->
                                     when {
@@ -717,6 +739,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         model.loadSignatures()
                                         val p = pageState.intValue
                                         signing = SignAt(p, null, view?.visibleMiddle(p))
+                                    }, onImage = {
+                                        images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     }, onScan = {
                                         model.uri?.let { scanPages.launch(ScanActivity.intent(context, it, name, pageState.intValue)) }
                                     },

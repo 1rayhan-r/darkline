@@ -49,6 +49,7 @@ import reader.engine.EngineException
 import reader.engine.Field
 import reader.engine.NeedsPassword
 import reader.engine.OutlineItem
+import reader.engine.PageImage
 import reader.engine.Scan
 import reader.engine.SearchHit
 import reader.engine.Snippet
@@ -754,8 +755,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         val e = edit
         if (e == null) return miss()
         viewModelScope.launch(editor) {
-            // Annotations this app edits: not a form widget's or a link's.
-            val a = runCatching { e.hit(page, x, y) }.getOrNull()?.takeIf { it.kind != 0 }
+            // Annotations this app edits (not a form widget's or a link's); else an image an editor added.
+            val a = runCatching { e.hit(page, x, y)?.takeIf { it.kind != 0 } ?: e.imageAt(page, x, y)?.takeIf { it.added }?.picked() }.getOrNull()
             withContext(Dispatchers.Main) {
                 when {
                     a != null -> _annot.value = a
@@ -770,11 +771,58 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         _annot.value = null
     }
 
-    fun moveAnnot(a: Annot, rect: FloatArray) = changeAnnot(a) { it.move(a.page, a.id, rect) }
+    fun moveAnnot(a: Annot, rect: FloatArray) {
+        if (a.kind == Edit.IMAGE) changeImage(a) { e, image -> e.moveImage(image, inside(rect, image.room)) } else changeAnnot(a) { it.move(a.page, a.id, rect) }
+    }
+
+    /** A long press with no text under it: the image the page draws there, if any, picked (to move or remove). [done] hears whether one was. */
+    fun pickImage(page: Int, x: Float, y: Float, done: (Boolean) -> Unit) {
+        val e = edit ?: return done(false)
+        viewModelScope.launch(editor) {
+            val a = runCatching { e.imageAt(page, x, y)?.picked() }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (a != null) _annot.value = a
+                done(a != null)
+            }
+        }
+    }
+
+    /**
+     * A picture from the photo picker on [page], in the middle of what shows of it ([at], page
+     * space): [data] a PNG or JPEG file [w] by [h] pixels, at most half the page each way (and no
+     * larger than 72 to the inch), picked once it's in.
+     */
+    fun addImage(page: Int, at: FloatArray?, data: ByteArray, w: Int, h: Int) {
+        val size = pages?.doc?.pageSizes?.getOrNull(page) ?: return
+        val s = minOf(size.width / 2 / w, size.height / 2 / h, 1f)
+        val iw = w * s
+        val ih = h * s
+        val x = ((at?.get(0) ?: (size.width / 2)) - iw / 2).coerceIn(0f, max(0f, size.width - iw))
+        val y = ((at?.get(1) ?: (size.height / 2)) - ih / 2).coerceIn(0f, max(0f, size.height - ih))
+        var made: Annot? = null
+        change({ e ->
+            e.addImage(page, floatArrayOf(x, y, x + iw, y + ih), ByteBuffer.allocateDirect(data.size).put(data).also { it.flip() })
+                .also { c -> if (c.ok) made = e.pageImages(page).lastOrNull { it.added }?.picked() }
+        }) { c -> if (c != null && c.ok) _annot.value = made }
+    }
+
+    /** A change to the picked image, which then shows as it's become (found again by its index). */
+    private fun changeImage(a: Annot, f: (Edit, PageImage) -> Change) {
+        var now: Annot? = null
+        change({ e ->
+            val image = e.pageImages(a.page).firstOrNull { it.index == a.id.toInt() } ?: return@change null
+            f(e, image).also { c -> if (c.ok) now = e.pageImages(a.page).firstOrNull { it.index == image.index }?.picked() }
+        }) { c ->
+            if (_annot.value?.id == a.id && _annot.value?.kind == Edit.IMAGE) _annot.value = if (c != null && c.ok) now else a.copyRect()
+        }
+    }
 
     fun restyleAnnot(a: Annot, style: Style, text: String?) = changeAnnot(a) { it.restyle(a.page, a.id, style, text) }
 
-    fun deleteAnnot(a: Annot) = change({ it.delete(a.page, longArrayOf(a.id)) }) { c -> if (c != null && c.ok) _annot.value = null }
+    fun deleteAnnot(a: Annot) {
+        if (a.kind == Edit.IMAGE) return changeImage(a) { e, image -> e.deleteImage(image) }
+        change({ it.delete(a.page, longArrayOf(a.id)) }) { c -> if (c != null && c.ok) _annot.value = null }
+    }
 
     /** A change to the selected annotation, which then shows as it's become. */
     private fun changeAnnot(a: Annot, f: (Edit) -> Change) {
@@ -786,6 +834,18 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     // A fresh object, so the view lets go of where it was dropped.
     private fun Annot.copyRect() = Annot(page, id, kind, abilities, rect.copyOf(), color, opacity, width, text)
+
+    /** An image, picked as an annotation is: framed, moved and resized by its corners (its shape kept) when it can be, removed from its bar. */
+    private fun PageImage.picked() = Annot(page, index.toLong(), Edit.IMAGE, if (movable) Edit.MOVABLE or Edit.RESIZABLE else 0, rect, floatArrayOf(0f, 0f, 0f), 1f, 0f, null)
+
+    /** [r] moved (its size kept, as far as it fits) inside [room]: a clip there would cut it off. */
+    private fun inside(r: FloatArray, room: FloatArray): FloatArray {
+        val w = min(r[2] - r[0], room[2] - room[0])
+        val h = min(r[3] - r[1], room[3] - room[1])
+        val x = r[0].coerceIn(room[0], room[2] - w)
+        val y = r[1].coerceIn(room[1], room[3] - h)
+        return floatArrayOf(x, y, x + w, y + h)
+    }
 
     fun undo() = change({ it.undo() }) { _annot.value = null }
 

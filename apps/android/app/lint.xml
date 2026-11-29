@@ -9,4 +9,9 @@
     <issue id="PluralsCandidate">
         <ignore regexp="followed by words \(&quot;added&quot;\)" />
     </issue>
+    <!-- The platform's ExifInterface reads a picture's orientation right from Android 10, the app's
+         least; the androidx one would be a dependency for older platforms' fixes. -->
+    <issue id="ExifInterface">
+        <ignore path="src/main/kotlin/reader/app/Tools.kt" />
+    </issue>
 </lint>

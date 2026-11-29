@@ -97,6 +97,9 @@ class PageView(context: Context) : View(context) {
         /** Highlight, Underline or Strike through chosen on the selection (Edit.HIGHLIGHT...). */
         fun onMark(kind: Int) {}
 
+        /** A long press at a point (page space) of [page] with no text under it. */
+        fun onPressNoText(page: Int, x: Float, y: Float) {}
+
         /** Edit text from the selection's menu: the point (page space) of [page] where the selection starts, its line to change. */
         fun onEditText(page: Int, x: Float, y: Float) {}
         /** [page] shows: its form fields, please ([setFields]). */
@@ -889,6 +892,8 @@ class PageView(context: Context) : View(context) {
     /** After the last call's answer: the menu once nothing's moving, a tick when a long press found a word. */
     private fun settle() {
         if (selRange == null) {
+            // A long press that found no word: the app's (an image there, to pick).
+            if (pressed) listener?.onPressNoText(pressPage, pressX, pressY)
             pressed = false
             mode?.finish()
             return
@@ -1501,8 +1506,8 @@ class PageView(context: Context) : View(context) {
                     4 -> { dragRect[0] = r[0] + dx; dragRect[3] = r[3] + dy }
                     5 -> { dragRect[2] = r[2] + dx; dragRect[3] = r[3] + dy }
                 }
-                if (annotDrag >= 2 && a.kind == Edit.SIGNATURE) {
-                    // A signature keeps its shape: the height follows the width, from the corner held still.
+                if (annotDrag >= 2 && (a.kind == Edit.SIGNATURE || a.kind == Edit.IMAGE)) {
+                    // A signature or an image keeps its shape: the height follows the width, from the corner held still.
                     val h = abs(dragRect[2] - dragRect[0]) * (r[3] - r[1]) / max(1e-3f, r[2] - r[0])
                     if (annotDrag <= 3) dragRect[1] = dragRect[3] - h else dragRect[3] = dragRect[1] + h
                 }

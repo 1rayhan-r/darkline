@@ -1689,7 +1689,7 @@ mobile-signature-from = Signature from
 mobile-draw = Draw
 # Android, a new signature typed as a name (one word).
 mobile-type = Type
-# Android, a new signature from a picture of it (one word).
+# Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
 mobile-image = Image
 # Android, the label of the field a typed signature's name goes in.
 mobile-sign-name = Name

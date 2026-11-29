@@ -297,7 +297,7 @@
     <string name="draw">Draw</string>
     <!-- Android, a new signature typed as a name (one word). -->
     <string name="type">Type</string>
-    <!-- Android, a new signature from a picture of it (one word). -->
+    <!-- Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page. -->
     <string name="image">Image</string>
     <!-- Android, the label of the field a typed signature's name goes in. -->
     <string name="sign_name">Name</string>

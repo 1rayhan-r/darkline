@@ -448,7 +448,7 @@ enum Strings {
     static var draw: String { NSLocalizedString("mobile-draw", comment: "") }
     /// Android, a new signature typed as a name (one word).
     static var type: String { NSLocalizedString("mobile-type", comment: "") }
-    /// Android, a new signature from a picture of it (one word).
+    /// Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
     static var image: String { NSLocalizedString("mobile-image", comment: "") }
     /// Android, the label of the field a typed signature's name goes in.
     static var signName: String { NSLocalizedString("mobile-sign-name", comment: "") }
