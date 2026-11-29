@@ -6,17 +6,13 @@
 #
 # READER_CHANNEL, READER_VERSION, READER_RELEASE_URL and READER_ALLOW_UNVERIFIED as install.sh
 # takes them (environment variables, since `irm | iex` passes no arguments), and:
-# READER_OCR_MODELS_INSTALL=1  also text recognition's models (PP-OCR, 31 MB, the installer
-#                              downloads and checks them); -OcrModels
-# READER_DEFAULT_PDF=1         open Windows' Default apps at @NAME@ to choose it for PDF files;
-#                              -DefaultPdf
 #
 # Every download must match the release's SHA256SUMS. When this script carries a release key,
 # SHA256SUMS must carry its ed25519 signature (SHA256SUMS.sshsig), checked with ssh-keygen -Y
 # verify from OpenSSH 8.1 or later, which Windows 10 1809 and later and Windows 11 include. Without
 # it nothing is installed unless READER_ALLOW_UNVERIFIED=1 or -AllowUnverified says to go on with
 # the checksums alone.
-param([switch]$Uninstall, [switch]$AllowUnverified, [switch]$OcrModels, [switch]$DefaultPdf)
+param([switch]$Uninstall, [switch]$AllowUnverified)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -25,8 +21,8 @@ $id = '@ID@'
 $cli = '@CLI@'
 $repo = '@REPO@'
 $sshKey = '@SSH_KEY@'
-# The installer's AppId (packaging/windows/setup.iss): its Apps & features entry.
-$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{EBB2B12B-615F-4779-972C-88D9625E4257}_is1'
+# The setup's Apps & features entry (apps/setup/src/register.rs).
+$uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id"
 
 function Fail([string]$message) {
   Write-Host "$cli`: $message" -ForegroundColor Red
@@ -38,8 +34,7 @@ function Flag([string]$var) { (Get-Item "env:$var" -ErrorAction SilentlyContinue
 if ($Uninstall) {
   $entry = Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue
   if (-not $entry) { Write-Host "$name isn't installed."; return }
-  $exe = $entry.UninstallString.Trim('"')
-  $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+  $p = Start-Process -FilePath cmd.exe -ArgumentList '/d', '/s', '/c', "`"$($entry.QuietUninstallString)`"" -Wait -PassThru -WindowStyle Hidden
   if ($p.ExitCode -ne 0) { Fail "the uninstaller stopped (exit $($p.ExitCode))" }
   Write-Host "Removed $name. Settings and the saved session stay where $name keeps them."
   return
@@ -136,10 +131,7 @@ try {
   $actual = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLowerInvariant()
   if ($actual -ne $expected) { Fail "checksum mismatch for $setupName (expected $expected, got $actual)" }
 
-  $tasks = @()
-  if ($OcrModels -or (Flag 'READER_OCR_MODELS_INSTALL')) { $tasks += 'ocrmodels' }
-  if ($DefaultPdf -or (Flag 'READER_DEFAULT_PDF')) { $tasks += 'defaultpdf' }
-  $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=`"$($tasks -join ',')`"" -Wait -PassThru
+  $p = Start-Process -FilePath $setup -ArgumentList '--silent' -Wait -PassThru
   if ($p.ExitCode -ne 0) { Fail "the installer stopped (exit $($p.ExitCode))" }
 } finally {
   Pop-Location
@@ -147,7 +139,7 @@ try {
 }
 
 $entry = Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue
-$dir = if ($entry) { $entry.InstallLocation.TrimEnd('\') } else { Join-Path $env:APPDATA $name.ToLowerInvariant() }
+$dir = if ($entry) { $entry.InstallLocation.TrimEnd('\') } else { Join-Path $env:LOCALAPPDATA "Programs\$name" }
 Write-Host "Installed $(& "$dir\bin\$cli.exe" --version) to $dir"
 if ($unverified) { Write-Host "Signature NOT verified ($unverified)." }
 Write-Host "Open $name from the Start menu; $cli is on your PATH in new terminals."

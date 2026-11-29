@@ -7,6 +7,7 @@
 fn main() {
     acknowledgements();
     cli_name();
+    ocr_models();
     println!("cargo:rerun-if-changed=src/brand.rs");
     let brand = std::fs::read_to_string("src/brand.rs").expect("src/brand.rs");
     let constant = |name: &str| {
@@ -25,6 +26,27 @@ fn main() {
     let path = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("Info.plist");
     std::fs::write(&path, plist).expect("write Info.plist");
     println!("cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{}", path.display());
+}
+
+/// `OUT_DIR/ocr_models.rs`: where text recognition's default models come from and their SHA-256,
+/// as crates/ocr/scripts/fetch-models.sh pins them (`src/ocr_models.rs` fetches them on Windows).
+fn ocr_models() {
+    let script = "../../crates/ocr/scripts/fetch-models.sh";
+    println!("cargo:rerun-if-changed={script}");
+    let text = std::fs::read_to_string(script).expect("crates/ocr/scripts/fetch-models.sh");
+    let base = text.lines().find_map(|l| l.strip_prefix("BASE=")).expect("BASE= in fetch-models.sh");
+    let files: Vec<String> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("fetch PP-OCRv6_small_"))
+        .map(|l| {
+            let mut w = l.split_whitespace();
+            let (kind, file, sha) = (w.next().unwrap(), w.next().unwrap(), w.next().unwrap());
+            format!("(\"PP-OCRv6_small_{kind}\", \"{file}\", \"{sha}\")")
+        })
+        .collect();
+    assert_eq!(files.len(), 4, "fetch-models.sh pins PP-OCRv6 small's four files");
+    let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("ocr_models.rs");
+    std::fs::write(out, format!("const BASE: &str = \"{base}\";\nconst FILES: [(&str, &str, &str); 4] = [{}];\n", files.join(", "))).unwrap();
 }
 
 /// `READER_CLI_BIN`: the CLI's file name, from apps/cli/Cargo.toml's `[[bin]]` (where it's spelled),

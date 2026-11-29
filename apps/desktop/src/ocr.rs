@@ -72,6 +72,8 @@ impl Default for Ocr {
         let (tx, events) = channel();
         // One engine for both workers (built on first use), and the cache in the app's cache folder.
         let engine: Arc<Mutex<Option<Result<OcrEngine, String>>>> = Arc::default();
+        #[cfg(windows)]
+        crate::ocr_models::set_engine(engine.clone());
         let dir = crate::app::app_dirs().map(|d| d.cache().join("ocr"));
         let cache = dir.clone().map(|d| OcrCache::new(d, OcrCache::DEFAULT_MAX_BYTES));
         let preparing = Arc::new(AtomicUsize::new(0));
@@ -309,6 +311,9 @@ fn worker(
                 recognised = true;
                 job_started.store(true, Ordering::Relaxed);
                 let _ = tx.send(Event::Started(key));
+                // Windows: PP-OCR's models come with the first scan that needs them.
+                #[cfg(windows)]
+                crate::ocr_models::needed();
                 match shared_engine(&engine) {
                     Err(e) => Event::Failed(key, e),
                     Ok(engine) => {
@@ -387,7 +392,7 @@ pub(crate) fn trim_heap() {
 
 /// PP-OCR models shipped with the app, if any: inside the macOS bundle
 /// (`Contents/Resources/ocr-models`) or a Linux package (`<prefix>/share/<BUNDLE_ID>/ocr-models`,
-/// next to `<prefix>/bin`) or the Windows installer's option (`ocr-models` beside the app);
+/// next to `<prefix>/bin`) or the ones the app fetched on Windows (`ocr-models` beside it, `ocr_models`);
 /// otherwise reader-ocr looks in `$READER_OCR_MODELS` or `~/.cache/reader-ocr/models`. On macOS
 /// Apple Vision needs no models.
 fn bundled_models() -> Option<std::path::PathBuf> {
@@ -401,6 +406,13 @@ static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);
 
 pub fn set_waker(w: rune::Waker) {
     *WAKER.lock().unwrap() = Some(w);
+}
+
+/// Ask for a frame (from a worker: news to show).
+pub fn wake() {
+    if let Some(w) = WAKER.lock().unwrap().as_ref() {
+        w();
+    }
 }
 
 /// Ask for the pages on screen (first) and a couple either side; cancel what scrolled away.

@@ -1,0 +1,382 @@
+//! Installing and uninstalling, shared by the window and `--silent`.
+
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use reader_i18n::t;
+
+pub const NAME: &str = env!("SETUP_NAME");
+pub const ID: &str = env!("SETUP_ID");
+pub const VERSION: &str = env!("SETUP_VERSION");
+pub const MAKER: &str = env!("SETUP_MAKER");
+pub const WEBSITE: &str = env!("SETUP_WEBSITE");
+
+/// The app (see `build.rs`).
+static PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.zst"));
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const CREATE_SUSPENDED: u32 = 0x0000_0004;
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+/// How long a running copy has to close when asked.
+const GRACE: Duration = Duration::from_secs(10);
+/// The Inno Setup installer's Apps & features entry (its AppId), retired on install.
+const INNO: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{EBB2B12B-615F-4779-972C-88D9625E4257}_is1";
+
+/// The app's exe in the install folder (`<lower>-desktop.exe`, as releases name it).
+pub fn app_exe() -> String {
+    format!("{}-desktop.exe", NAME.to_lowercase())
+}
+
+pub struct Args {
+    pub silent: bool,
+    pub uninstall: bool,
+    pub dir: Option<PathBuf>,
+}
+
+static LOG: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// A line in `--log`'s file, if one was asked for.
+pub fn log(line: &str) {
+    let Some(Some(path)) = LOG.get() else { return };
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = std::io::Write::write_all(&mut f, format!("[setup {}] {line}\n", std::process::id()).as_bytes());
+    }
+}
+
+pub fn main() -> i32 {
+    let mut args = Args { silent: false, uninstall: false, dir: None };
+    let mut log_file = None;
+    let mut it = std::env::args().skip(1);
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--silent" | "/S" => args.silent = true,
+            "--uninstall" => args.uninstall = true,
+            "--dir" => args.dir = it.next().map(PathBuf::from),
+            "--log" => log_file = it.next().map(PathBuf::from),
+            _ => {}
+        }
+    }
+    let _ = LOG.set(log_file);
+    reader_i18n::pick(reader_i18n::system_languages().iter().map(String::as_str)).set();
+    let Some(root) = args.dir.clone().or_else(default_root) else {
+        log("no folder to install in");
+        return 1;
+    };
+    if !args.silent {
+        return crate::window::run(&root, args.uninstall);
+    }
+    let r = if args.uninstall { uninstall(&root, &|_| {}) } else { install(&root, &|_| {}) };
+    if args.uninstall && r.is_ok() {
+        remove_later(&root);
+    }
+    match r {
+        Ok(()) => 0,
+        Err(e) => {
+            log(&e.message());
+            1
+        }
+    }
+}
+
+/// `%LOCALAPPDATA%\Programs\<Name>`: per user, where Windows puts programs installed for one user.
+pub fn default_root() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs").join(NAME))
+}
+
+/// A step the window shows: what's happening, and how far along the whole install is.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Step {
+    Closing,
+    Retiring,
+    /// The app's files, written: how much of them.
+    Copying(f32),
+    /// Registering it, and Windows Defender's first check of it (seconds on a slow laptop:
+    /// 4.7 s for the app on an i5-10210U), whose length isn't known.
+    Finishing,
+    Removing,
+}
+
+impl Step {
+    /// The words in the bar.
+    pub fn words(self) -> String {
+        match self {
+            Step::Closing => t::setup_closing(NAME),
+            Step::Retiring => t::setup_retiring().to_string(),
+            Step::Copying(f) => t::setup_installing((f * 100.0).round() as u32),
+            Step::Finishing => t::setup_finishing(NAME),
+            Step::Removing => t::setup_removing(NAME),
+        }
+    }
+
+    /// How full the bar is, when that's known.
+    pub fn fraction(self) -> Option<f32> {
+        match self {
+            Step::Copying(f) => Some(f),
+            _ => None,
+        }
+    }
+}
+
+pub enum Failure {
+    StillRunning,
+    Empty,
+    Install(String),
+    Remove(String),
+}
+
+impl Failure {
+    pub fn message(&self) -> String {
+        match self {
+            Failure::StillRunning => t::setup_still_running(NAME),
+            Failure::Empty => t::setup_empty().to_string(),
+            Failure::Install(why) => t::setup_failed(why),
+            Failure::Remove(why) => t::setup_remove_failed(why),
+        }
+    }
+}
+
+/// Installs the app at `root` and registers it, telling `step` how far it is.
+pub fn install(root: &Path, step: &dyn Fn(Step)) -> Result<(), Failure> {
+    if PAYLOAD.is_empty() {
+        return Err(Failure::Empty);
+    }
+    let started = Instant::now();
+    log(&format!("installing {NAME} {VERSION} into {}", root.display()));
+    // The Inno Setup install this replaces, only when installing where it's replaced: a `--dir`
+    // install (another folder, a test) leaves other installs alone.
+    let old = (default_root().as_deref() == Some(root)).then(inno_install).flatten();
+    let roots: Vec<PathBuf> = std::iter::once(root.to_path_buf()).chain(old.iter().map(|o| o.1.clone())).collect();
+    if !crate::running::under(&roots).is_empty() {
+        step(Step::Closing);
+        let t = Instant::now();
+        if !crate::running::close(&roots, GRACE) {
+            return Err(Failure::StillRunning);
+        }
+        log(&format!("closed the running copies in {} ms", t.elapsed().as_millis()));
+    }
+    if let Some((uninstaller, _)) = &old {
+        step(Step::Retiring);
+        retire(uninstaller);
+    }
+    let fail = |e: String| Failure::Install(e);
+    let parent = root.parent().ok_or_else(|| fail("the install folder has no parent folder".into()))?;
+    std::fs::create_dir_all(parent).map_err(|e| fail(format!("{}: {e}", parent.display())))?;
+    let staging = beside(root, &format!("setup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&staging);
+    let total = env!("SETUP_PAYLOAD_BYTES").parse::<u64>().unwrap_or(1).max(1);
+    let mut shown = u32::MAX;
+    step(Step::Copying(0.0));
+    let unpacked = crate::archive::unpack(PAYLOAD, &staging, &mut |done| {
+        let percent = (done * 100 / total) as u32;
+        if percent != shown {
+            shown = percent;
+            step(Step::Copying(percent as f32 / 100.0));
+        }
+    });
+    let unpacked = unpacked.and_then(|()| {
+        // Text recognition's models, which the app downloads into its folder, move with it.
+        let models = root.join("ocr-models");
+        if models.is_dir() && !staging.join("ocr-models").exists() {
+            let _ = std::fs::rename(&models, staging.join("ocr-models"));
+        }
+        swap(root, &staging)
+    });
+    let _ = std::fs::remove_dir_all(&staging);
+    // Said of the install folder, not the hidden one beside it, and without Windows' error number.
+    let plain = |e: String| {
+        let e = e.replace(&staging.display().to_string(), &root.display().to_string());
+        e.split(" (os error").next().unwrap_or(&e).to_string()
+    };
+    unpacked.map_err(|e| fail(plain(e)))?;
+    let copied = started.elapsed();
+    step(Step::Finishing);
+    let flushed = flush(root);
+    crate::register::register(root).map_err(fail)?;
+    first_start(root);
+    log(&format!("installed in {} ms ({} ms to put the files in place, {flushed} programs written to disk)", started.elapsed().as_millis(), copied.as_millis()));
+    Ok(())
+}
+
+/// Removes the install at `root`: its registrations, then its files. Settings stay. When this is
+/// the install's own `uninstall.exe` it stays until it exits; `remove_later` takes it and the folder.
+pub fn uninstall(root: &Path, step: &dyn Fn(Step)) -> Result<(), Failure> {
+    let roots = [root.to_path_buf()];
+    if !crate::running::under(&roots).is_empty() {
+        step(Step::Closing);
+        if !crate::running::close(&roots, GRACE) {
+            return Err(Failure::StillRunning);
+        }
+    }
+    step(Step::Removing);
+    for e in crate::register::unregister(root) {
+        log(&e);
+    }
+    let me = std::env::current_exe().ok();
+    let mut last = None;
+    for _ in 0..40 {
+        match remove_all_but(root, me.as_deref()) {
+            Ok(()) => {
+                log(&format!("removed {}", root.display()));
+                return Ok(());
+            }
+            Err(e) => last = Some(e),
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Err(Failure::Remove(format!("{}: {}", root.display(), last.map(|e| e.to_string()).unwrap_or_default())))
+}
+
+/// Everything in `dir` but `keep` (the running uninstaller), and `dir` itself when it's empty.
+fn remove_all_but(dir: &Path, keep: Option<&Path>) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for e in entries.flatten() {
+        let p = e.path();
+        if keep.is_some_and(|k| k.eq(&p)) {
+            continue;
+        }
+        if e.file_type()?.is_dir() { remove_all_but(&p, keep)? } else { std::fs::remove_file(&p)? }
+    }
+    if keep.is_none_or(|k| !k.starts_with(dir)) {
+        std::fs::remove_dir(dir)?;
+    }
+    Ok(())
+}
+
+/// After uninstalling from the install's own `uninstall.exe`: once this process has exited, a
+/// command removes it and the folder (Windows won't delete a running program). Run in place: a
+/// copy of itself in the temporary folder waited 9.7 s for Windows Defender's verdict on a new
+/// program there before its window showed.
+pub fn remove_later(root: &Path) {
+    let Ok(me) = std::env::current_exe() else { return };
+    if !me.starts_with(root) {
+        return;
+    }
+    let script = format!("ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", root.display());
+    let _ = Command::new("cmd.exe")
+        .args(["/d", "/c"])
+        .raw_arg(script)
+        .current_dir(std::env::temp_dir())
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+}
+
+/// The Inno Setup installer's per-user install, if there is one: its uninstaller and folder.
+fn inno_install() -> Option<(PathBuf, PathBuf)> {
+    let key = windows_registry::CURRENT_USER.open(INNO).ok()?;
+    if key.get_string("DisplayName").ok()? != NAME {
+        return None;
+    }
+    let uninstaller = key.get_string("UninstallString").ok()?;
+    let dir = key.get_string("InstallLocation").ok()?;
+    Some((PathBuf::from(uninstaller.trim_matches('"')), PathBuf::from(dir.trim_end_matches('\\'))))
+}
+
+/// Runs the Inno Setup uninstaller silently: its files and registrations go, its settings stay
+/// (they're the app's). It reruns itself from the temporary folder, so this waits for its entry.
+fn retire(uninstaller: &Path) {
+    let t = Instant::now();
+    match Command::new(uninstaller).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).status() {
+        Ok(_) => {
+            while windows_registry::CURRENT_USER.open(INNO).is_ok() && t.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            log(&format!("removed the Inno Setup install in {} ms", t.elapsed().as_millis()));
+        }
+        Err(e) => log(&format!("couldn't run {}: {e}", uninstaller.display())),
+    }
+}
+
+/// Puts `app` at `root` with renames on one volume; an installed version goes aside first and
+/// comes back if the new one can't take its place.
+fn swap(root: &Path, app: &Path) -> Result<(), String> {
+    if !root.exists() {
+        return rename(app, root).map_err(|e| format!("{}: {e}", root.display()));
+    }
+    let old = beside(root, &format!("old-{}", std::process::id()));
+    rename(root, &old).map_err(|e| format!("{}: {e}", root.display()))?;
+    if let Err(e) = rename(app, root) {
+        let _ = rename(&old, root);
+        return Err(format!("{}: {e}", root.display()));
+    }
+    log("replaced the installed version");
+    let _ = std::fs::remove_dir_all(&old);
+    Ok(())
+}
+
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut last = None;
+    // A virus scanner may hold a new file for a moment.
+    for _ in 0..40 {
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = Some(e),
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("rename failed")))
+}
+
+/// `<parent>\.<folder>.<what>`, beside the install.
+fn beside(root: &Path, what: &str) -> PathBuf {
+    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    root.parent().unwrap_or(root).join(format!(".{name}.{what}"))
+}
+
+/// Has Windows write the install's programs to the disk now, while the bar shows: Windows doesn't
+/// map a file as a program while bytes of it are only in its cache, so the app's first start
+/// would wait for that instead (OpenCode (Rune)'s setup measured 775-1,481 ms against 26-29 ms).
+fn flush(root: &Path) -> usize {
+    [root.to_path_buf(), root.join("bin")]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe") || x.eq_ignore_ascii_case("dll")))
+        .filter(|p| std::fs::OpenOptions::new().write(true).open(p).and_then(|f| f.sync_all()).is_ok())
+        .count()
+}
+
+/// Makes a process from each of the install's programs that start from a click (the app, and the
+/// uninstaller Apps & features runs) and ends it before a line of it runs: Windows Defender checks
+/// a new program inside the first `CreateProcess` of it, and keeps the answer, so their first
+/// starts don't wait for it. The two at once: the app's check is the long one (4.7 s here).
+fn first_start(root: &Path) {
+    std::thread::scope(|s| {
+        for exe in [root.join(app_exe()), root.join("uninstall.exe")] {
+            s.spawn(move || check(&exe));
+        }
+    });
+}
+
+fn check(exe: &Path) {
+    let t = Instant::now();
+    match Command::new(exe).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW).spawn() {
+        Ok(mut child) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            log(&format!("Windows checked {} in {} ms", exe.display(), t.elapsed().as_millis()));
+        }
+        Err(e) => log(&format!("couldn't check {} ahead: {e}", exe.display())),
+    }
+}
+
+/// Starts the installed app as its Start menu shortcut would: in the home folder, and without the
+/// compatibility layer Windows gives a setup (a process started with `__COMPAT_LAYER` runs every
+/// module through the shim engine).
+pub fn launch(root: &Path) {
+    let exe = root.join(app_exe());
+    let home = std::env::var_os("USERPROFILE").map_or_else(|| root.to_path_buf(), PathBuf::from);
+    match Command::new(&exe).current_dir(home).env_remove("__COMPAT_LAYER").creation_flags(DETACHED_PROCESS).spawn() {
+        Ok(child) => log(&format!("started {} (pid {})", exe.display(), child.id())),
+        Err(e) => log(&format!("couldn't start {}: {e}", exe.display())),
+    }
+}

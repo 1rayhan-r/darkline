@@ -1375,3 +1375,57 @@ mobile-error-io = The file couldn’t be read.
 mobile-error-invalid = It isn’t a PDF this app can read.
 # iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
 mobile-error-other = Something went wrong reading it ({ $error }).
+
+## The Windows setup (apps/setup): one small window, one button that becomes its progress.
+
+# The setup window's title.
+setup-title = { $name } setup
+# Under the app's name: what it is, in a few words.
+setup-tagline = A fast PDF reader
+setup-install = Install
+setup-uninstall = Uninstall
+setup-try-again = Try again
+setup-close = Close
+# Progress, inside the bar the button became.
+setup-closing = Closing { $name }…
+setup-retiring = Removing the earlier version…
+setup-installing = Installing… { $percent }%
+setup-finishing = Getting { $name } ready…
+setup-removing = Removing { $name }…
+# Uninstall's window, before and after.
+setup-uninstall-note = Your settings and documents stay.
+setup-removed = { $name } is removed. Your settings stay.
+# Errors, under the app's name, until the next try.
+setup-still-running = { $name } is still open. Close it, then try again.
+setup-empty = This setup has no app in it. Download it again.
+setup-failed = Couldn’t install: { $reason }
+setup-remove-failed = Couldn’t remove it: { $reason }
+
+## The default PDF reader: Settings' row, and a toast that offers it once.
+
+default-app = Default PDF reader
+default-app-is = { $name } opens PDF files.
+default-app-other = Another app opens PDF files.
+default-app-set = Set as default
+# Windows lets only the person choose: Default apps opened on the app.
+default-app-choose = In Default apps, choose { $name } for .pdf files.
+default-app-failed = Couldn’t make { $name } the PDF reader: { $reason }
+default-app-toast = Open PDFs with { $name }
+default-app-toast-about = PDF files open in another app now.
+
+## Windows: the app's own offers, once installed (the setup has no options).
+
+# Settings: text recognition's models (PP-OCR), fetched when a scan first needs them.
+ocr-models = Text recognition
+ocr-models-about = Reads scans better. 31 MB, downloaded when first needed.
+ocr-models-download = Download
+ocr-models-try-again = Try again
+ocr-models-ready = Downloaded
+ocr-models-percent = { $percent }%
+# In the pill row while they download, or why they didn't.
+ocr-models-downloading = Getting text recognition… { $percent }%
+ocr-models-failed = Couldn’t download text recognition: { $reason }. Try again in Settings.
+ocr-models-row-failed = Couldn’t download: { $reason }.
+ocr-models-offline = no internet connection
+ocr-models-stopped = the download stopped (curl { $code })
+ocr-models-damaged = a file arrived damaged
