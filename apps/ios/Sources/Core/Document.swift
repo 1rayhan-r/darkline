@@ -80,7 +80,7 @@ final class PageText: @unchecked Sendable {
 
     static let empty = PageText(words: [], handle: nil)
 
-    /// Characters `chars` as copying gives them (lines joined, a hyphenated word joined up).
+    /// Characters `chars` as copying gives them (lines joined by newlines, a hyphenated word joined up).
     func string(_ chars: Range<Int>) -> String {
         guard let handle else { return "" }
         let n = reader_text_range(handle, chars.lowerBound, chars.upperBound, nil, 0)

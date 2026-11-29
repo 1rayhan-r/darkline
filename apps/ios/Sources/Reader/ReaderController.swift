@@ -461,7 +461,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         return out
     }
 
-    /// The selection as copying gives it: the core joins lines and hyphenated words.
+    /// The selection as copying gives it: the core joins lines by newlines and joins up hyphenated words.
     private func selectedText() -> String? {
         guard let s = selection, let t = texts[s.page] else { return nil }
         return t.string(t.words[s.range.lowerBound].chars.lowerBound..<t.words[s.range.upperBound].chars.upperBound)
