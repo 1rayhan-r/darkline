@@ -243,10 +243,10 @@ struct NewSignature: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             Button(action: save) {
-                // On the accent (near-black, near-white in dark): the background's colour.
-                Text(Strings.signSave).fontWeight(.semibold).foregroundStyle(Color(.systemBackground)).frame(maxWidth: .infinity, minHeight: 44)
+                Text(Strings.signSave).fontWeight(.semibold).foregroundStyle(Color(Palette.onContrast)).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.glassProminent)
+            .tint(Color(Palette.contrast))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }

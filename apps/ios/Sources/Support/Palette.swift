@@ -3,13 +3,19 @@ import UIKit
 /// The few colours the app draws itself; the rest is the system's. Highlights sit on paper, which
 /// is white in both appearances, so they use the desktop theme's light scales (docs/design.md):
 /// search hits amber 9 at 40%, the current hit ember 9 at 45%, the selection the accent at 28%.
+/// The theme's own colours are the asset catalog's, made by scripts/mobile-theme.sh from Rune's.
 enum Palette {
+    /// Rune's accent, blue: the text selection and focus only, never a control.
+    static let accent = UIColor(named: "RuneAccent")!
+    /// The primary action's fill (Rune's contrast) and what's on it.
+    static let contrast = UIColor(named: "Contrast")!
+    static let onContrast = UIColor(named: "OnContrast")!
     static let paper = UIColor.white
     /// Behind the pages: a ground for white paper in light, dim in dark.
     static let canvas = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.07, alpha: 1) : UIColor(white: 0.93, alpha: 1) }
     static let hit = UIColor(red: 1.0, green: 0.773, blue: 0.239, alpha: 0.40)
     static let currentHit = UIColor(red: 0.969, green: 0.420, blue: 0.082, alpha: 0.45)
-    static let selection = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 0.28)
+    static let selection = accent.withAlphaComponent(0.28)
     /// Markup colours, the desktop's six (apps/desktop/src/edit/markup.rs, the theme's light scales:
     /// annotations sit on paper in both appearances): highlights and notes take a colour's step 9,
     /// highlights at 40% as search hits are; ink, shapes, lines and text its step 11, opaque.
@@ -71,11 +77,15 @@ enum Palette {
     }
 
     /// A form's fields to fill: a faint tint of the accent's blue; the one typed in, outlined.
-    static let field = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 0.08)
-    static let fieldFocus = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 1)
+    static let field = accent.withAlphaComponent(0.08)
+    static let fieldFocus = accent
     /// Paper with that tint over it: what covers a field's value while it's typed over.
-    static let fieldPaper = UIColor(red: 0.92, green: 0.9652, blue: 1, alpha: 1)
+    static let fieldPaper: UIColor = {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        accent.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return UIColor(red: 0.92 + 0.08 * r, green: 0.92 + 0.08 * g, blue: 0.92 + 0.08 * b, alpha: 1)
+    }()
 
     /// The selection's handles: its colour, solid.
-    static let handle = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 1)
+    static let handle = accent
 }

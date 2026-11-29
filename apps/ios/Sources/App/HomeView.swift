@@ -33,10 +33,10 @@ struct HomeView: View {
                     Text(Strings.homeHint)
                 } actions: {
                     Button { importing = true } label: {
-                        // On the accent (near-black, near-white in dark): the background's colour.
-                        Text(Strings.openAPdf).foregroundStyle(Color(.systemBackground))
+                        Text(Strings.openAPdf).foregroundStyle(Color(Palette.onContrast))
                     }
                     .buttonStyle(.glassProminent)
+                    .tint(Color(Palette.contrast))
                 }
             }
         }

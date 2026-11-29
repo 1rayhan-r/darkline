@@ -23,6 +23,6 @@ mobile_theme_sum() {
     LC_ALL=C
     cat scripts/mobile-theme.sh apps/android/app/src/main/kotlin/reader/app/ui/RuneColors.kt
     grep -A2 '^name = "rune-theme-opencode"' Cargo.lock
-    for d in Accent AccentColor ButtonNeutral ButtonNeutralRing ButtonNeutralShadow ButtonNeutralTop Contrast OnContrast; do cat apps/ios/Sources/Assets.xcassets/$d.colorset/Contents.json; done
+    for d in RuneAccent AccentColor ButtonNeutral ButtonNeutralRing ButtonNeutralShadow ButtonNeutralTop Contrast OnContrast; do cat apps/ios/Sources/Assets.xcassets/$d.colorset/Contents.json; done
   ) | { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d' ' -f1
 }

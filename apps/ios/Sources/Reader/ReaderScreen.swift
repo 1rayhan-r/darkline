@@ -269,9 +269,10 @@ private struct RecoveryBanner: View {
                 Button(Strings.recoveryDiscard) { session.discardRecovered() }
                     .buttonStyle(.glass)
                 Button { session.restoreRecovered() } label: {
-                    Text(Strings.recoveryRestore).foregroundStyle(Color(.systemBackground))
+                    Text(Strings.recoveryRestore).foregroundStyle(Color(Palette.onContrast))
                 }
                 .buttonStyle(.glassProminent)
+                .tint(Color(Palette.contrast))
             }
         }
         .padding(16)
