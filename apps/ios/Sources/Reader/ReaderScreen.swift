@@ -104,6 +104,7 @@ struct ReaderScreen: View {
             }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
             Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
+            Button(Strings.print, systemImage: "printer") { session.print() }
         } label: {
             Label(Strings.more, systemImage: "ellipsis")
         }

@@ -102,6 +102,18 @@ final class ReaderSession: Hashable, Identifiable {
         return !p.hasPrefix(URL.temporaryDirectory.standardizedFileURL.path) && !p.contains("/Inbox/")
     }
 
+    /// The system's print panel for the document's own file (its bytes as they are: nothing
+    /// redrawn or re-encoded).
+    func print() {
+        let info = UIPrintInfo(dictionary: nil)
+        info.jobName = name
+        info.outputType = .general
+        let p = UIPrintInteractionController.shared
+        p.printInfo = info
+        p.printingItem = url
+        p.present(animated: true)
+    }
+
     /// Opens Files at the document's folder (the file's own path would open the file in Files).
     func revealInFiles() {
         guard let path = url.deletingLastPathComponent().standardizedFileURL.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
