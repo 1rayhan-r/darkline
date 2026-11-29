@@ -247,4 +247,5 @@
         <item quantity="other">تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ ⁨%1$d⁩.</item>
     </plurals>
     <string name="getting_ocr">جارٍ تنزيل التعرّف على النص · ⁨%1$s⁩٪</string>
+    <string name="scan_untitled">مسح ⁨%1$s⁩ ⁨%2$s⁩</string>
 </resources>

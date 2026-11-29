@@ -207,4 +207,5 @@
         <item quantity="other">Gagal menyimpan. %1$d halaman Anda tetap ada.</item>
     </plurals>
     <string name="getting_ocr">Mengunduh pengenalan teks · %1$s%%</string>
+    <string name="scan_untitled">Pindaian %1$s %2$s</string>
 </resources>

@@ -955,3 +955,4 @@ mobile-scan-not-saved = { $count ->
    *[other] Échec de l’enregistrement. Vos { $count } pages sont conservées.
 }
 mobile-getting-ocr = Téléchargement de la reconnaissance de texte · { $percent } %
+mobile-scan-untitled = Numérisation { $date } { $time }

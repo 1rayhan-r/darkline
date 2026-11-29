@@ -17,24 +17,47 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import reader.app.ui.ReaderTheme
 
 /**
@@ -44,7 +67,8 @@ import reader.app.ui.ReaderTheme
  */
 class ScanActivity : ComponentActivity() {
     private val model: ScanModel by viewModels()
-    private lateinit var camera: ScanCamera
+    private lateinit var camera: ScanSource
+    private val detector = CoreDetector()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -56,7 +80,8 @@ class ScanActivity : ComponentActivity() {
         }
         val target = intent.getStringExtra(EXTRA_URI)?.let { ScanTarget(it, intent.getStringExtra(EXTRA_NAME).orEmpty(), intent.getIntExtra(EXTRA_AFTER, 0)) }
         model.begin(target, intent.getStringExtra(EXTRA_RESUME))
-        camera = ScanCamera(this, this, { detector }, model::saw)
+        // A debug build reads photos pushed to its scan-feed folder instead, when there are any (ScanFeed).
+        camera = ScanFeed.source(this, detector, model::saw) ?: ScanCamera(this, this, { detector }, model::saw)
         setContent { ReaderTheme { Scan(model, camera, ::finish) { added(it) } } }
     }
 
@@ -80,10 +105,6 @@ class ScanActivity : ComponentActivity() {
         /** The draft whose pages the reader is to add (a result). */
         const val RESULT_DRAFT = "scan.draft"
 
-        /** The page finder: the core's, once it's in the library; until then the light meter. */
-        @Volatile
-        var detector: PageDetector = LightMeter
-
         /** Scanning into a new document in Scans. */
         fun intent(c: Context): Intent = Intent(c, ScanActivity::class.java)
 
@@ -97,7 +118,7 @@ class ScanActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Scan(model: ScanModel, camera: ScanCamera, close: () -> Unit, added: (Intent) -> Unit) {
+private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added: (Intent) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = LocalView.current
     val pages by model.pages.collectAsStateWithLifecycle()
@@ -133,6 +154,31 @@ private fun Scan(model: ScanModel, camera: ScanCamera, close: () -> Unit, added:
     camera.looking = !review && crop == null
 
     val notSaved = pluralStringResource(R.plurals.scan_not_saved, pages.size.coerceAtLeast(1), pages.size)
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    val untitled = stringResource(R.string.scan_untitled, LocalDate.now().toString(), LocalTime.now().format(DateTimeFormatter.ofPattern("HH.mm")))
+    // The pages go where they're for, once the last page's words are read: into the open document
+    // (the reader adds them, one step to undo), or a new document in Scans, opened at once.
+    val save: () -> Unit = {
+        error = null
+        saving = true
+        scope.launch {
+            model.read()
+            val t = target
+            if (t != null) {
+                model.handOver()?.let { added(Intent().putExtra(ScanActivity.RESULT_DRAFT, it)) } ?: run { error = notSaved }
+            } else {
+                val file = withContext(Dispatchers.IO) { unused(File(context.filesDir, SCANS), untitled) }
+                if (model.writePdf(file)) {
+                    context.startActivity(Intent(context, ReaderActivity::class.java).setData(FileProvider.getUriForFile(context, context.packageName + SCANS_AUTHORITY, file)))
+                    close()
+                } else {
+                    error = notSaved
+                }
+            }
+            saving = false
+        }
+    }
     val take = {
         view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
         val quad = model.seen.value.quad
@@ -164,15 +210,39 @@ private fun Scan(model: ScanModel, camera: ScanCamera, close: () -> Unit, added:
                     model.retaking = it
                     review = false
                 },
-                onPrimary = {
-                    error = null
-                    ScanSaving.finish(context, model, target, added) { error = notSaved }
-                },
+                saving = saving,
+                onPrimary = { if (!saving) save() },
                 onDismiss = { review = false },
             )
         }
         crop?.let { i -> CameraDark { CornerEditor(model, i) { crop = null } } }
+        // Text recognition's models coming (the first scan that needs them): how much, over everything.
+        val ocr by OcrFetch.percent.collectAsStateWithLifecycle()
+        ocr?.let { OcrPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp)) }
     }
     // The last page deleted: back to the camera (a review of nothing doesn't exist).
     LaunchedEffect(pages.isEmpty()) { if (pages.isEmpty()) review = false }
 }
+
+/** Text recognition's models coming: complete on its first frame, as every pill; its percent moves on. */
+@Composable
+private fun OcrPill(percent: Int, modifier: Modifier) {
+    Surface(modifier.semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(50), color = Color(0xCC161616), contentColor = Color.White) {
+        Text(stringResource(R.string.getting_ocr, percent), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+    }
+}
+
+/** [name].pdf in [dir], or with " 2", " 3"... once it's taken. */
+private fun unused(dir: File, name: String): File {
+    dir.mkdirs()
+    var f = File(dir, "$name.pdf")
+    var n = 2
+    while (f.exists()) f = File(dir, "$name ${n++}.pdf")
+    return f
+}
+
+/** The app's own folder for scans made with no document open. */
+internal const val SCANS = "Scans"
+
+/** Its provider's authority, after the package name (the manifest's). */
+internal const val SCANS_AUTHORITY = ".scans"

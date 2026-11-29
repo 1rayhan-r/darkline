@@ -207,4 +207,5 @@
         <item quantity="other">저장할 수 없습니다. %1$d페이지는 그대로 보관됩니다.</item>
     </plurals>
     <string name="getting_ocr">텍스트 인식 다운로드 중 · %1$s%%</string>
+    <string name="scan_untitled">스캔 %1$s %2$s</string>
 </resources>

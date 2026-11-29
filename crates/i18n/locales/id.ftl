@@ -884,3 +884,4 @@ mobile-scan-not-saved = { $count ->
    *[other] Gagal menyimpan. { $count } halaman Anda tetap ada.
 }
 mobile-getting-ocr = Mengunduh pengenalan teks · { $percent }%
+mobile-scan-untitled = Pindaian { $date } { $time }

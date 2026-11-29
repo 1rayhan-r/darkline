@@ -884,3 +884,4 @@ mobile-scan-not-saved = { $count ->
    *[other] 无法存储。已保留你的 { $count } 页。
 }
 mobile-getting-ocr = 正在下载文字识别 · { $percent }%
+mobile-scan-untitled = 扫描 { $date } { $time }

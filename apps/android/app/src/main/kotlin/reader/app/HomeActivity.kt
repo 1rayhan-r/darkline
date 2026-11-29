@@ -121,7 +121,7 @@ private fun Home() {
         val job = scope.launch {
             val l = withContext(Dispatchers.IO) { recents.list() }
             drafts = withContext(Dispatchers.IO) {
-                scans.list().filter { it.pages.isNotEmpty() }.map { d -> d to runCatching { scanPreview(d.pages.first(), DRAFT_THUMB)?.asImageBitmap() }.getOrNull() }
+                scans.list().map { d -> d to runCatching { scans.look(d, DRAFT_THUMB)?.asImageBitmap() }.getOrNull() }
             }
             list = l
             thumbs = withContext(Dispatchers.IO) {
@@ -273,7 +273,7 @@ private fun DraftRow(d: ScanDraft, thumb: ImageBitmap?, onResume: () -> Unit, on
         }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(stringResource(R.string.unfinished_scan), style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 1)
-            val n = d.pages.size
+            val n = d.pages
             val what = d.target?.let { pluralStringResource(R.plurals.scan_for, n, n, it.name) } ?: pluralStringResource(R.plurals.page_count, n, n)
             val now = System.currentTimeMillis()
             val ago = if (now - d.created < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(d.created, now, DateUtils.MINUTE_IN_MILLIS).toString()

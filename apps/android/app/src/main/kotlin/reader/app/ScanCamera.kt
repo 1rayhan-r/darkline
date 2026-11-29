@@ -1,6 +1,7 @@
 package reader.app
 
 import android.content.Context
+import android.view.View
 import android.util.Size
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -17,6 +18,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import reader.engine.Detector
+import java.io.Closeable
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
@@ -28,11 +31,13 @@ import java.util.concurrent.Executors
 class Seen(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val dark: Boolean)
 
 /** Looks for a page in a frame's luma plane ([rotation]: degrees the frame is turned from upright), on the analysis thread. */
-fun interface PageDetector {
+interface PageDetector : Closeable {
     fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen
+
+    override fun close() {}
 }
 
-/** Until the core's detector: no page, only whether the frame is too dark to find one (its mean light, every 16th pixel). */
+/** No page, only whether the frame is too dark to find one (its mean light, every 16th pixel): what's left when the core can't look. */
 object LightMeter : PageDetector {
     override fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen {
         var sum = 0L
@@ -53,14 +58,45 @@ object LightMeter : PageDetector {
     private const val DARK = 40
 }
 
+/** The core's page detector (reader_detector_*: the page's outline, held steady, too small, too dark); the light meter when it can't look. */
+class CoreDetector : PageDetector {
+    private val d = Detector()
+
+    override fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen =
+        d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
+
+    override fun close() = d.close()
+}
+
+/** Where the scanner's pages come from: the camera (or, in a debug build, a feed of photos). */
+interface ScanSource {
+    /** What it shows, 3:4. */
+    val view: View
+
+    /** Whether it looks for a page in its frames (not under the review). */
+    var looking: Boolean
+
+    val hasTorch: Boolean
+
+    fun torch(on: Boolean)
+
+    /** Starts it; [failed] when it can't. */
+    fun start(failed: () -> Unit)
+
+    /** A still: its JPEG bytes and the degrees it's turned from upright, on the main thread. */
+    fun take(done: (ByteArray, Int) -> Unit, failed: () -> Unit)
+
+    fun close()
+}
+
 /**
  * The back camera for scanning: a 4:3 preview, frames for [detector] (about 640 x 480, the
  * newest only: analysis never queues), and stills at the sensor's full 4:3 resolution. Bound to
  * [owner]'s lifecycle: it stops when the screen goes, and starts again when it comes back.
  */
-class ScanCamera(context: Context, private val owner: LifecycleOwner, private val detector: () -> PageDetector, private val onSeen: (Seen) -> Unit) {
+class ScanCamera(context: Context, private val owner: LifecycleOwner, private val detector: () -> PageDetector, private val onSeen: (Seen) -> Unit) : ScanSource {
     private val app = context.applicationContext
-    val view = PreviewView(context).apply {
+    override val view = PreviewView(context).apply {
         // A SurfaceView: the frames go straight to the display, not through the view's own drawing.
         implementationMode = PreviewView.ImplementationMode.PERFORMANCE
         scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -69,10 +105,10 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
     private var capture: ImageCapture? = null
     private var camera: Camera? = null
     @Volatile
-    var looking = true
+    override var looking = true
 
     /** Binds the camera; [failed] when there's none or it can't be opened. */
-    fun start(failed: () -> Unit) {
+    override fun start(failed: () -> Unit) {
         val future = ProcessCameraProvider.getInstance(app)
         future.addListener({
             val provider = runCatching { future.get() }.getOrNull() ?: return@addListener failed()
@@ -110,14 +146,14 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
         }
     }
 
-    val hasTorch get() = camera?.cameraInfo?.hasFlashUnit() == true
+    override val hasTorch get() = camera?.cameraInfo?.hasFlashUnit() == true
 
-    fun torch(on: Boolean) {
+    override fun torch(on: Boolean) {
         camera?.cameraControl?.enableTorch(on)
     }
 
     /** A still: its JPEG bytes, as the camera encoded them, and the degrees it's turned from upright; on the main thread. */
-    fun take(done: (ByteArray, Int) -> Unit, failed: () -> Unit) {
+    override fun take(done: (ByteArray, Int) -> Unit, failed: () -> Unit) {
         val c = capture ?: return failed()
         c.takePicture(ContextCompat.getMainExecutor(app), object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
@@ -129,7 +165,9 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
         })
     }
 
-    fun close() {
+    /** Stops looking; the detector is let go on its own thread, after the last frame it looked at. */
+    override fun close() {
+        analysisThread.execute { detector().close() }
         analysisThread.shutdown()
     }
 }

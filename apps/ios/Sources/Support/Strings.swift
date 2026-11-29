@@ -560,4 +560,8 @@ enum Strings {
     static func gettingOcr(_ percent: String) -> String {
         String(format: NSLocalizedString("mobile-getting-ocr", comment: ""), locale: locale, percent)
     }
+    /// Android, the file name of a scan saved with no document open (in the app's Scans folder); $date like 2026-11-29, $time like 14.32.
+    static func scanUntitled(_ date: String, _ time: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-untitled", comment: ""), locale: locale, date, time)
+    }
 }

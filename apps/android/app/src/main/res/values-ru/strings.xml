@@ -231,4 +231,5 @@
         <item quantity="other">Не удалось сохранить. Ваши %1$d страницы не потеряны.</item>
     </plurals>
     <string name="getting_ocr">Загрузка распознавания текста · %1$s %%</string>
+    <string name="scan_untitled">Скан %1$s %2$s</string>
 </resources>

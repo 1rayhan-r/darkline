@@ -215,4 +215,5 @@
         <item quantity="other">Speichern fehlgeschlagen. Die %1$d Seiten bleiben erhalten.</item>
     </plurals>
     <string name="getting_ocr">Texterkennung wird geladen · %1$s %%</string>
+    <string name="scan_untitled">Scan %1$s %2$s</string>
 </resources>

@@ -113,7 +113,7 @@ internal fun CameraDark(content: @Composable () -> Unit) {
 }
 
 /** The camera's state for the screen: what can be done with it ([camera] null until it's allowed). */
-internal class CameraUi(val camera: ScanCamera?, val allowed: Boolean, val failed: Boolean, val onSettings: () -> Unit)
+internal class CameraUi(val camera: ScanSource?, val allowed: Boolean, val failed: Boolean, val onSettings: () -> Unit)
 
 @Composable
 internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, onClose: () -> Unit, onTake: () -> Unit, onReview: () -> Unit) {

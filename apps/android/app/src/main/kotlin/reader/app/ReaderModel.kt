@@ -45,6 +45,7 @@ import reader.engine.Field
 import java.nio.ByteBuffer
 import android.graphics.Color
 import reader.engine.EditState
+import reader.engine.Scan
 import reader.engine.Style
 import reader.ffi.Native
 import reader.engine.Document
@@ -213,7 +214,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
         val d = pfd.use { Document.open(it.fd, password, startPage) }
         val persisted = app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
-        if (!persisted) viewModelScope.launch(Dispatchers.IO) { runCatching { recents.keepCopy(uri) } }
+        // The app's own file (a scan in Scans) is there to reopen; another app's is copied while its grant lives.
+        if (!persisted && uri.authority != app.packageName + SCANS_AUTHORITY) viewModelScope.launch(Dispatchers.IO) { runCatching { recents.keepCopy(uri) } }
         return d
     }
 
@@ -928,17 +930,43 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { _signatures.value = library.load() }
     }
 
-    private val _added = MutableStateFlow<Int?>(null)
-    /** How many scanned pages were just added (the pill over the pages, a few seconds), or null. */
-    val added: StateFlow<Int?> = _added
+    /** Scanned pages just added: [count] of them, the first at page index [at]. */
+    class Added(val count: Int, val at: Int)
+
+    private val _added = MutableStateFlow<Added?>(null)
+    /** The pages just scanned in (the pill over the pages, a few seconds; the view goes to the first), or null. */
+    val added: StateFlow<Added?> = _added
 
     /**
-     * Adds the pages of scan draft [id] after the page they were scanned for, as one step to undo,
-     * then shows the first of them with the pill. The adding itself is the core's
-     * (mobile-scan-ffi: insert the processed pages, then their text layers).
+     * Adds the pages of scan draft [id] after the page they were scanned for, each in its mode with
+     * its words, as one step to undo; the draft goes once they're in (if they can't go in, it stays,
+     * to resume from Home).
      */
     fun addScans(id: String) {
-        Log.w(TAG, "scan " + id + ": adding pages needs the core's scan calls")
+        val dir = ScanDrafts(getApplication<Application>().filesDir).dir(id)
+        var scan: Scan? = null
+        var made: Added? = null
+        change({ e ->
+            Scan.open(dir.path)?.let { s ->
+                scan = s
+                val at = (ScanTarget.parse(s.target)?.after ?: page) + 1
+                made = Added(s.pageCount, at)
+                e.insertScan(s, at)
+            }
+        }) { c ->
+            val s = scan
+            val a = made
+            viewModelScope.launch(Dispatchers.IO) { if (c != null && c.ok) s?.discard() else s?.close() }
+            if (c != null && c.ok && a != null) {
+                _added.value = a
+                viewModelScope.launch {
+                    delay(ADDED_MS)
+                    if (_added.value === a) _added.value = null
+                }
+            } else {
+                Log.w(TAG, "scan " + id + ": its pages weren't added: " + Native.lastError())
+            }
+        }
     }
 
     /** The pill's Undo: the pages just added go (the one step they were). */
@@ -1010,6 +1038,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
         /** The recent list's thumbnail width (HomeActivity's row). */
         const val THUMB_DP = 44
+
+        /** How long the pill after scanned pages were added stays. */
+        const val ADDED_MS = 6000L
         const val DIM = "dim"
         const val STATUS_IO = 2 // READER_STATUS_IO
         const val STATUS_INVALID = 3 // READER_STATUS_INVALID_PDF

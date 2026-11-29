@@ -945,3 +945,4 @@ mobile-scan-not-saved = { $count ->
    *[other] Speichern fehlgeschlagen. Die { $count } Seiten bleiben erhalten.
 }
 mobile-getting-ocr = Texterkennung wird geladen · { $percent } %
+mobile-scan-untitled = Scan { $date } { $time }

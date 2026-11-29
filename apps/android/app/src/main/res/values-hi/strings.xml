@@ -215,4 +215,5 @@
         <item quantity="other">सहेजा नहीं जा सका। आपके %1$d पृष्ठ रखे गए हैं।</item>
     </plurals>
     <string name="getting_ocr">टेक्स्ट पहचान डाउनलोड हो रही है · %1$s%%</string>
+    <string name="scan_untitled">स्कैन %1$s %2$s</string>
 </resources>

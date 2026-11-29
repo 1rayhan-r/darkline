@@ -223,4 +223,5 @@
         <item quantity="other">Échec de l’enregistrement. Vos %1$d pages sont conservées.</item>
     </plurals>
     <string name="getting_ocr">Téléchargement de la reconnaissance de texte · %1$s %%</string>
+    <string name="scan_untitled">Numérisation %1$s %2$s</string>
 </resources>

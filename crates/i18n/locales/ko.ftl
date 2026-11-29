@@ -884,3 +884,4 @@ mobile-scan-not-saved = { $count ->
    *[other] 저장할 수 없습니다. { $count }페이지는 그대로 보관됩니다.
 }
 mobile-getting-ocr = 텍스트 인식 다운로드 중 · { $percent }%
+mobile-scan-untitled = 스캔 { $date } { $time }

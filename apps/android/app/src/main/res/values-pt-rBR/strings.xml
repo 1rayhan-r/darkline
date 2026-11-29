@@ -223,4 +223,5 @@
         <item quantity="other">Não foi possível salvar. Suas %1$d páginas foram mantidas.</item>
     </plurals>
     <string name="getting_ocr">Baixando o reconhecimento de texto · %1$s%%</string>
+    <string name="scan_untitled">Digitalização %1$s %2$s</string>
 </resources>

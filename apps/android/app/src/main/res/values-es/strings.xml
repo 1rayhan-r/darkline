@@ -223,4 +223,5 @@
         <item quantity="other">No se pudo guardar. Se conservan tus %1$d páginas.</item>
     </plurals>
     <string name="getting_ocr">Descargando el reconocimiento de texto · %1$s %%</string>
+    <string name="scan_untitled">Escaneo %1$s %2$s</string>
 </resources>

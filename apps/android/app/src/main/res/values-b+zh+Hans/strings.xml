@@ -207,4 +207,5 @@
         <item quantity="other">无法存储。已保留你的 %1$d 页。</item>
     </plurals>
     <string name="getting_ocr">正在下载文字识别 · %1$s%%</string>
+    <string name="scan_untitled">扫描 %1$s %2$s</string>
 </resources>

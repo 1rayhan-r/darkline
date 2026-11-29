@@ -207,4 +207,5 @@
         <item quantity="other">保存できませんでした。%1$dページは保持されています。</item>
     </plurals>
     <string name="getting_ocr">文字認識をダウンロード中 · %1$s%%</string>
+    <string name="scan_untitled">スキャン %1$s %2$s</string>
 </resources>

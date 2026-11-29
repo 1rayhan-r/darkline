@@ -945,3 +945,4 @@ mobile-scan-not-saved = { $count ->
    *[other] Kaydedilemedi. { $count } sayfan korunuyor.
 }
 mobile-getting-ocr = Metin tanıma indiriliyor · %{ $percent }
+mobile-scan-untitled = Tarama { $date } { $time }

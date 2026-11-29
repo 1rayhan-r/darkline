@@ -1796,6 +1796,8 @@ mobile-scan-not-saved = { $count ->
 }
 # Android, a pill while the text recognition models download (the first time a scan needs them); $percent is how much has come.
 mobile-getting-ocr = Getting text recognition · { $percent }%
+# Android, the file name of a scan saved with no document open (in the app's Scans folder); $date like 2026-11-29, $time like 14.32.
+mobile-scan-untitled = Scan { $date } { $time }
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

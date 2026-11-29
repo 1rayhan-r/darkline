@@ -215,4 +215,5 @@
         <item quantity="other">Kaydedilemedi. %1$d sayfan korunuyor.</item>
     </plurals>
     <string name="getting_ocr">Metin tanıma indiriliyor · %%%1$s</string>
+    <string name="scan_untitled">Tarama %1$s %2$s</string>
 </resources>

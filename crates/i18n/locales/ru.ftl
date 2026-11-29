@@ -1015,3 +1015,4 @@ mobile-scan-not-saved = { $count ->
    *[other] Не удалось сохранить. Ваши { $count } страницы не потеряны.
 }
 mobile-getting-ocr = Загрузка распознавания текста · { $percent } %
+mobile-scan-untitled = Скан { $date } { $time }

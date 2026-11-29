@@ -963,3 +963,4 @@ mobile-scan-not-saved = { $count ->
    *[other] Impossibile salvare. Le { $count } pagine sono state conservate.
 }
 mobile-getting-ocr = Download del riconoscimento del testo · { $percent }%
+mobile-scan-untitled = Scansione { $date } { $time }

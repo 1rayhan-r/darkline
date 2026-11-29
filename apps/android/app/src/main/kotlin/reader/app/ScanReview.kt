@@ -23,15 +23,17 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -86,7 +88,7 @@ import reader.app.ui.rememberOpenSheet
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, onKeepScanning: () -> Unit, onCrop: (Int) -> Unit, onRetake: (Int) -> Unit, onPrimary: () -> Unit, onDismiss: () -> Unit) {
+internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, saving: Boolean, onKeepScanning: () -> Unit, onCrop: (Int) -> Unit, onRetake: (Int) -> Unit, onPrimary: () -> Unit, onDismiss: () -> Unit) {
     val t = LocalTokens.current
     val c = LocalContext.current
     val pages by model.pages.collectAsStateWithLifecycle()
@@ -134,7 +136,9 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, onKe
             Modes(page.mode, sizes[page]) { model.change(selected, page.with(mode = it)) }
             Spacer(Modifier.height(20.dp))
             Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.small) {
-                Text(primary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                // Saving (the last page's words, then the file): the button says so where it's pressed.
+                if (saving) CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                else Text(primary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
             }
             Spacer(Modifier.height(8.dp))
             // The pages' size in the file once each is made (exact bytes, not an estimate); else what failed.

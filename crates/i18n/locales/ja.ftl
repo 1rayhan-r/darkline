@@ -884,3 +884,4 @@ mobile-scan-not-saved = { $count ->
    *[other] 保存できませんでした。{ $count }ページは保持されています。
 }
 mobile-getting-ocr = 文字認識をダウンロード中 · { $percent }%
+mobile-scan-untitled = スキャン { $date } { $time }

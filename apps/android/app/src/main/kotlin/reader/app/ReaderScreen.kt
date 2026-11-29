@@ -352,6 +352,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         r.data?.getStringExtra(ScanActivity.RESULT_DRAFT)?.takeIf { r.resultCode == android.app.Activity.RESULT_OK }?.let(model::addScans)
     }
     val added by model.added.collectAsStateWithLifecycle()
+    // The first page scanned in, shown (the pill says how many and offers Undo).
+    LaunchedEffect(added) { added?.let { view?.goTo(it.at) } }
 
     // Saving where the file can't be written: the system asks where the copy goes.
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u -> if (u != null) model.saveCopyTo(u) else model.dismissSaveCopy() }
@@ -653,7 +655,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     chrome -> PagePill(pageState, count, above) { goTo = true }
                 }
                 // After scanned pages were added: how many, and the way back (one step).
-                added?.let { n -> AddedPill(n, above.padding(bottom = 56.dp), onUndo = model::undoScans) }
+                added?.let { a -> AddedPill(a.count, above.padding(bottom = 56.dp), onUndo = model::undoScans) }
             }
             if (tabletop) {
                 Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))

@@ -945,3 +945,4 @@ mobile-scan-not-saved = { $count ->
    *[other] सहेजा नहीं जा सका। आपके { $count } पृष्ठ रखे गए हैं।
 }
 mobile-getting-ocr = टेक्स्ट पहचान डाउनलोड हो रही है · { $percent }%
+mobile-scan-untitled = स्कैन { $date } { $time }

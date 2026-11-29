@@ -405,4 +405,6 @@
     </plurals>
     <!-- Android, a pill while the text recognition models download (the first time a scan needs them); $percent is how much has come. -->
     <string name="getting_ocr">Getting text recognition · %1$s%%</string>
+    <!-- Android, the file name of a scan saved with no document open (in the app's Scans folder); $date like 2026-11-29, $time like 14.32. -->
+    <string name="scan_untitled">Scan %1$s %2$s</string>
 </resources>

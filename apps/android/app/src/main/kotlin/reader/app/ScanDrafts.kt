@@ -7,120 +7,86 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
 import java.io.File
-import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
-import org.json.JSONArray
 import org.json.JSONObject
+import reader.engine.Scan
 
 /**
- * A captured page as the camera gave it: its [file] (the JPEG, untouched), the page's [corners]
- * in it (TL, TR, BR, BL, x then y, normalised to the upright photo; null: the whole photo) and
- * those the detector [found] (Reset goes back to them), its
- * colour [mode] (SCAN_AUTO, SCAN_TEXT, SCAN_COLOUR), [turn] quarter turns the person added, and
- * [exif] degrees the photo is turned from upright (the camera's).
+ * A page of a scan as the screens show it: its [corners] in its photo (TL, TR, BR, BL, x then y,
+ * normalised to the photo turned upright; null: the whole photo), those the detector [found]
+ * (Reset goes back to them), its colour [mode] (Scan.AUTO, TEXT, COLOUR), the quarter [turn]s
+ * added, and the photo's [exif] degrees. Immutable: a change is a new page (its look and sizes
+ * are made again); [photo] names the photo it was taken as, for the corner editor.
  */
-class ScanPage(val name: String, val file: File, val corners: FloatArray?, val found: FloatArray?, val mode: Int, val turn: Int, val exif: Int) {
-    fun with(corners: FloatArray? = this.corners, mode: Int = this.mode, turn: Int = this.turn) = ScanPage(name, file, corners, found, mode, turn, exif)
+class ScanPage(val photo: Long, val corners: FloatArray?, val found: FloatArray?, val mode: Int, val turn: Int, val exif: Int) {
+    fun with(corners: FloatArray? = this.corners, mode: Int = this.mode, turn: Int = this.turn) = ScanPage(photo, corners, found, mode, turn, exif)
+
+    companion object {
+        private val next = AtomicLong(1)
+
+        /** A name for a photo taken now. */
+        fun newPhoto() = next.getAndIncrement()
+    }
 }
 
 /** Where a scan goes: after page [after] (0-based) of the document at [uri] called [name]; or, with no target, a new document in Scans. */
-class ScanTarget(val uri: String, val name: String, val after: Int)
+class ScanTarget(val uri: String, val name: String, val after: Int) {
+    fun json(): String = JSONObject().put("uri", uri).put("name", name).put("after", after).toString()
 
-/** A scan in progress: its pages, kept in [dir] as they're taken, until it's added or discarded. */
-class ScanDraft(val id: String, val dir: File, val created: Long, val target: ScanTarget?, val pages: List<ScanPage>)
+    companion object {
+        fun parse(json: String?): ScanTarget? = json?.let { runCatching { JSONObject(it).let { o -> ScanTarget(o.getString("uri"), o.getString("name"), o.getInt("after")) } }.getOrNull() }
+    }
+}
+
+/** A scan closed before its pages went anywhere: its draft folder, when it began, where it's for, how many pages. */
+class ScanDraft(val id: String, val dir: File, val created: Long, val target: ScanTarget?, val pages: Int)
 
 /**
- * The scans in progress, each a folder of the app's own (left out of backups): the photos as
- * the camera gave them and a manifest, every file synced to the disk before the page shows, so a
- * crash or a kill loses nothing taken. Off the main thread.
+ * The scans in progress, each a draft folder of the app's own (left out of backups) that the
+ * core keeps (reader_scan_*: the photos as the camera gave them, synced before a page shows, and
+ * the manifest). Off the main thread.
  */
 class ScanDrafts(files: File) {
     private val root = File(files, "scan-drafts")
 
-    fun list(): List<ScanDraft> = root.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { runCatching { read(it) }.getOrNull() }.sortedByDescending { it.created }
+    fun dir(id: String) = File(root, id)
 
-    fun create(target: ScanTarget?): ScanDraft {
+    /** Each draft with a page, newest first. */
+    fun list(): List<ScanDraft> = root.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { dir ->
+        Scan.open(dir.path)?.use { s -> s.pageCount.takeIf { it > 0 }?.let { ScanDraft(dir.name, dir, created(dir.name), ScanTarget.parse(s.target), it) } }
+    }.sortedByDescending { it.created }
+
+    /** A new draft for [target]: its id and its open scan. */
+    fun create(target: ScanTarget?): Pair<String, Scan>? {
         val id = System.currentTimeMillis().toString(36)
-        val d = ScanDraft(id, File(root, id).apply { mkdirs() }, System.currentTimeMillis(), target, emptyList())
-        write(d)
-        return d
+        val s = Scan.open(dir(id).path) ?: return null
+        target?.let { s.target = it.json() }
+        return id to s
     }
 
-    /** The photo [jpeg] written and synced, as page [n] (named once, never reused) of [draft]. */
-    fun keep(draft: ScanDraft, n: Int, jpeg: ByteArray, corners: FloatArray?, exif: Int): ScanPage {
-        val name = "page-%04d".format(n)
-        val f = File(draft.dir, "$name.jpg")
-        durable(f) { it.write(jpeg) }
-        return ScanPage(name, f, corners, corners, SCAN_AUTO, 0, exif)
-    }
+    /** The draft's first page as it will be, at most [height] pixels high. */
+    fun look(d: ScanDraft, height: Int): Bitmap? = Scan.open(d.dir.path)?.use { it.preview(0, height * 3 / 4, height) }
 
-    /** The manifest, written whole (a temporary file synced, then renamed over it). */
-    fun write(d: ScanDraft) {
-        val o = JSONObject().put("created", d.created)
-        d.target?.let { o.put("target", JSONObject().put("uri", it.uri).put("name", it.name).put("after", it.after)) }
-        o.put("pages", JSONArray().apply {
-            for (p in d.pages) put(JSONObject().put("name", p.name).put("mode", p.mode).put("turn", p.turn).put("exif", p.exif).apply {
-                p.corners?.let { c -> put("corners", JSONArray().apply { for (v in c) put(v.toDouble()) }) }
-                p.found?.let { c -> put("found", JSONArray().apply { for (v in c) put(v.toDouble()) }) }
-            })
-        })
-        durable(File(d.dir, MANIFEST)) { it.write(o.toString().toByteArray()) }
-    }
-
-    /** Gone: the folder and everything in it. */
+    /** Gone: its folder and everything in it. */
     fun delete(d: ScanDraft) {
-        d.dir.deleteRecursively()
+        Scan.open(d.dir.path)?.discard() ?: d.dir.deleteRecursively()
     }
 
-    /** Drops the photos no page names any more (a retake or a delete), once the manifest no longer has them. */
-    fun tidy(d: ScanDraft) {
-        val kept = d.pages.map { it.file.name }.toSet()
-        d.dir.listFiles { f -> f.name.endsWith(".jpg") && f.name !in kept }?.forEach { it.delete() }
-    }
-
-    private fun read(dir: File): ScanDraft {
-        val o = JSONObject(File(dir, MANIFEST).readText())
-        val t = o.optJSONObject("target")?.let { ScanTarget(it.getString("uri"), it.getString("name"), it.getInt("after")) }
-        val a = o.getJSONArray("pages")
-        val pages = List(a.length()) { i ->
-            val p = a.getJSONObject(i)
-            val c = p.optJSONArray("corners")?.let { j -> FloatArray(8) { j.getDouble(it).toFloat() } }
-            val f = p.optJSONArray("found")?.let { j -> FloatArray(8) { j.getDouble(it).toFloat() } }
-            ScanPage(p.getString("name"), File(dir, p.getString("name") + ".jpg"), c, f, p.optInt("mode"), p.optInt("turn"), p.optInt("exif"))
-        }.filter { it.file.exists() }
-        return ScanDraft(dir.name, dir, o.getLong("created"), t, pages)
-    }
-
-    private companion object {
-        const val MANIFEST = "manifest.json"
-
-        /** [f] written whole and on the disk before this returns (a temporary file, synced, renamed). */
-        fun durable(f: File, write: (FileOutputStream) -> Unit) {
-            val tmp = File(f.path + ".tmp")
-            FileOutputStream(tmp).use { out ->
-                write(out)
-                out.flush()
-                out.fd.sync()
-            }
-            if (!tmp.renameTo(f)) throw java.io.IOException("can't keep " + f.name)
-        }
-    }
+    /** When draft [id] began (its name is the time, base 36). */
+    private fun created(id: String) = id.toLongOrNull(36) ?: 0L
 }
 
-const val SCAN_AUTO = 0
-const val SCAN_TEXT = 1
-const val SCAN_COLOUR = 2
-
 /**
- * A page's look before it's processed: the photo cut along its corners and straightened (a
- * perspective transform), at most [height] pixels high, turned upright and by its turns. Read
- * at a fraction of the photo's size: a 12 MP photo isn't decoded whole for a thumbnail.
+ * A page's look while the core makes it: its photo ([jpeg]) cut along its corners and
+ * straightened (a perspective transform), at most [height] pixels high, turned upright and by its
+ * turns. Read at a fraction of the photo's size: a 12 MP photo isn't decoded whole for a thumbnail.
  */
-fun scanPreview(p: ScanPage, height: Int): Bitmap? {
+fun scanPreview(jpeg: ByteArray, p: ScanPage, height: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(p.file.path, bounds)
+    BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
     if (bounds.outWidth <= 0) return null
     // The photo upright: its size once turned by the camera's degrees.
     val sideways = p.exif % 180 != 0
@@ -132,7 +98,7 @@ fun scanPreview(p: ScanPage, height: Int): Bitmap? {
     val ph = max(hypot((c[6] - c[0]) * uw, (c[7] - c[1]) * uh), hypot((c[4] - c[2]) * uw, (c[5] - c[3]) * uh))
     var sample = 1
     while (ph / (sample * 2) >= height) sample *= 2
-    val src = BitmapFactory.decodeFile(p.file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
     val sw = src.width.toFloat()
     val sh = src.height.toFloat()
     // From the upright photo's normalised points to the stored photo's pixels.
@@ -170,15 +136,15 @@ fun scanPreview(p: ScanPage, height: Int): Bitmap? {
     return out
 }
 
-/** A page's photo turned upright (its camera's degrees), at most [long] pixels on its long side. */
-fun scanPhoto(p: ScanPage, long: Int): Bitmap? {
+/** A photo ([jpeg]) turned upright by its camera's [exif] degrees, at most [long] pixels on its long side. */
+fun scanPhoto(jpeg: ByteArray, exif: Int, long: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(p.file.path, bounds)
+    BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
     var sample = 1
     while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= long) sample *= 2
-    val src = BitmapFactory.decodeFile(p.file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-    if (p.exif % 360 == 0) return src
-    val turned = Bitmap.createBitmap(src, 0, 0, src.width, src.height, Matrix().apply { postRotate(p.exif.toFloat()) }, true)
+    val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    if (exif % 360 == 0) return src
+    val turned = Bitmap.createBitmap(src, 0, 0, src.width, src.height, Matrix().apply { postRotate(exif.toFloat()) }, true)
     src.recycle()
     return turned
 }

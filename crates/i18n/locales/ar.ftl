@@ -1087,3 +1087,4 @@ mobile-scan-not-saved = { $count ->
 
 Note: the last comment (text recognition models download, `$percent`) had no English message after it, so it isn't translated. Send that message and I'll add it.
 mobile-getting-ocr = جارٍ تنزيل التعرّف على النص · { $percent }٪
+mobile-scan-untitled = مسح { $date } { $time }
