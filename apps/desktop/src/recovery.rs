@@ -541,7 +541,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         let name = f.name.clone();
         let n = j.ops.len();
         let what = t::recovery_changes_from(n as u64, local_hhmm_of(j.written));
-        let mut words = col().gap(2.0).grow(1.0).shrink().min_w(0.0).child(text(name).font(k.ty.ui_medium).color(k.c.text_strong).truncate()).child(text(what).font(k.ty.small).color(k.c.text_faint));
+        let mut words = col().gap(2.0).grow(1.0).shrink().min_w(0.0).child(text(name).font(k.ty.ui_medium).color(k.c.text_strong).truncate_middle()).child(text(what).font(k.ty.small).color(k.c.text_faint));
         let restore_label = match &f.fit {
             Fit::Same => Some(t::recovery_restore()),
             Fit::Changed(_) => Some(t::recovery_restore_anyway()),

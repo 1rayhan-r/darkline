@@ -213,7 +213,6 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         .item(PopupItem::new("right", t::rotate_right()).key_equivalent(keys("mod+r")))
         .separator()
         .item(PopupItem::new("duplicate", t::pages_duplicate()))
-        .item(PopupItem::new("delete", t::pages_delete()).enabled(!all))
         .separator()
         .item(PopupItem::new("blank", t::insert_blank_page()))
         .item(PopupItem::new("insert", t::insert_from_file()))
@@ -226,7 +225,10 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         .item(PopupItem::new("deinterleave", t::pages_deinterleave()).enabled(several))
         .separator()
         .item(PopupItem::new("stamp", t::stamp()))
-        .item(PopupItem::new("number", t::number_pages()));
+        .item(PopupItem::new("number", t::number_pages()))
+        // Destructive items last, after a separator (DESIGN.md).
+        .separator()
+        .item(PopupItem::new("delete", t::pages_delete()).enabled(!all));
     tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| match picked {
         Some("left") => super::rotate(s, -90),
         Some("right") => super::rotate(s, 90),
@@ -315,7 +317,7 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
         .child(el().grow(1.0))
         .child(page)
         .child(el().h(4.0))
-        .child(text((i + 1).to_string()).font(k.ty.small).color(if tab.view.vis.current == i { c.text_base } else { c.text_muted }))
+        .child(text((i + 1).to_string()).font(k.ty.small.features(crate::chrome::TNUM)).color(if tab.view.vis.current == i { c.text_base } else { c.text_muted }))
         .child(el().grow(1.0))
         .child(line(mark == Some(i + 1)))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| on_drag(s, i, d, tx.mods()))

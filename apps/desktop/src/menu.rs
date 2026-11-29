@@ -220,7 +220,6 @@ fn table() -> Vec<Entry> {
         item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
         item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
         plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard(),
-        plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard(),
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard(),
         plain("Edit", msg::INSERT_FROM_FILE, crate::edit::insert_dialog).after_standard().tool("insert", &ic::FOLDER_ADD_LEFT),
         plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
@@ -236,6 +235,9 @@ fn table() -> Vec<Entry> {
         item("Edit", msg::FIND_MENU, all("mod+f"), crate::keys::open_search).after_standard(),
         item("Edit", msg::FIND_NEXT, per("mod+g", "f3", "ctrl+g"), |s, _| s.next_hit(true)).after_standard(),
         item("Edit", msg::FIND_PREVIOUS, per("mod+shift+g", "shift+f3", "ctrl+shift+g"), |s, _| s.next_hit(false)).after_standard(),
+        // Destructive items last, after a separator (DESIGN.md).
+        separator("Edit").after_standard(),
+        plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard(),
         item("View", msg::ZOOM_IN, all("mod+plus"), |s, _| s.zoom_step(true)),
         item("View", msg::ZOOM_OUT, all("mod+minus"), |s, _| s.zoom_step(false)),
         separator("View"),
@@ -282,7 +284,6 @@ fn table() -> Vec<Entry> {
             }
         })
         .when(bookmarks::has_bookmark),
-        plain("Bookmarks", msg::DELETE_BOOKMARK, |s, _| bookmarks::delete(s)).when(bookmarks::has_bookmark),
         plain("Bookmarks", msg::SET_BOOKMARK_TO_CURRENT_VIEW, |s, _| bookmarks::retarget(s)).when(bookmarks::has_bookmark),
         separator("Bookmarks"),
         plain("Bookmarks", msg::INDENT_BOOKMARK, |s, _| bookmarks::indent(s)).when(bookmarks::has_bookmark),
@@ -297,6 +298,8 @@ fn table() -> Vec<Entry> {
         plain("Bookmarks", msg::GENERATE_OUTLINE_FROM_HEADINGS, |s, _| bookmarks::generate_from(s, reader_core::outline::GenerateFrom::Headings)),
         plain("Bookmarks", msg::USE_GENERATED_OUTLINE, |s, _| bookmarks::accept(s)).when(|s| bookmarks::preview(s).is_some()),
         plain("Bookmarks", msg::DISCARD_GENERATED_OUTLINE, |s, _| bookmarks::dismiss(s)).when(|s| bookmarks::preview(s).is_some()),
+        separator("Bookmarks"),
+        plain("Bookmarks", msg::DELETE_BOOKMARK, |s, _| bookmarks::delete(s)).when(bookmarks::has_bookmark),
         separator("Window"),
         item("Window", msg::SHOW_NEXT_TAB, all("ctrl+tab"), |s, _| step_tab(s, 1)),
         item("Window", msg::SHOW_PREVIOUS_TAB, all("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),

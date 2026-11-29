@@ -452,7 +452,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     for (n, (hx, hy)) in [(x0, y0), (mx, y0), (x1, y0), (x1, my), (x1, y1), (mx, y1), (x0, y1), (x0, my)].into_iter().enumerate() {
         e = e.child(el().key(format!("crop-handle-{n}")).absolute(hx - hs / 2.0, hy - hs / 2.0).size(hs, hs).fill(Color::WHITE).border(1.5, k.c.border_focus));
     }
-    let label = text(size_words(r[2] - r[0], r[3] - r[1])).font(k.ty.small).color(Color::WHITE);
+    let label = text(size_words(r[2] - r[0], r[3] - r[1])).font(k.ty.small.features(crate::chrome::TNUM)).color(Color::WHITE);
     let pill = row().key("crop-size-label").px(6.0).py(2.0).radius(4.0).fill(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.7 }).child(label);
     // Inside the box's top-left, or above it when the box is too small.
     let ly = if y1 - y0 > 40.0 { y0 + 6.0 } else { (y0 - 24.0).max(0.0) };
