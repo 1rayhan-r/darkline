@@ -7,6 +7,8 @@ struct ReaderScreen: View {
     @Bindable var session: ReaderSession
     @Environment(\.horizontalSizeClass) private var sizeClass
     @SceneStorage("sidebar") private var sidebarShown = true
+    /// The pages darkened (night reading), for every document.
+    @AppStorage("dim-pages") private var dimmed = false
     @State private var pagesShown = false
     @State private var outlineShown = false
 
@@ -21,7 +23,7 @@ struct ReaderScreen: View {
                     .frame(width: DocumentSidebar.width)
                 Divider().ignoresSafeArea()
             }
-            PageSurface(session: session)
+            PageSurface(session: session, dimmed: dimmed)
                 .ignoresSafeArea()
         }
         .background(Color(Palette.canvas).ignoresSafeArea())
@@ -34,6 +36,7 @@ struct ReaderScreen: View {
         .toolbar(session.chromeHidden || regular ? .hidden : .visible, for: .bottomBar)
         .statusBarHidden(session.chromeHidden)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
             if regular {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(sidebarShown ? Strings.hideSidebar : Strings.showSidebar, systemImage: "sidebar.leading") {
@@ -71,6 +74,15 @@ struct ReaderScreen: View {
         .sheet(isPresented: $outlineShown) { OutlineSheet(session: session) }
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
+    }
+
+    /// What's done less often than reading: one menu, so the bars stay small.
+    private var moreMenu: some View {
+        Menu {
+            Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
+        } label: {
+            Label(Strings.more, systemImage: "ellipsis")
+        }
     }
 }
 

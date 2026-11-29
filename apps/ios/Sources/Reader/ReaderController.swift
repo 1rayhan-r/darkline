@@ -19,6 +19,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// Content points a page point at zoom 1.
     private var fit: CGFloat { pageLayout.zoom }
     private var laidOut: CGSize = .zero
+    /// Darkens what's under it without changing its colours (Dim pages).
+    private let dimmer = UIView()
+    private static let dimming: CGFloat = 0.4
     private var views: [Int: PageView] = [:]
     private var spare: [PageView] = []
     private var store: TileStore { session.store }
@@ -71,6 +74,14 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let single = UITapGestureRecognizer(target: self, action: #selector(singleTap(_:)))
         single.require(toFail: double)
         for g in [double, single] as [UIGestureRecognizer] { scroll.addGestureRecognizer(g) }
+        // Over the pages and the canvas, under the selection's handles; touches go through.
+        dimmer.backgroundColor = .black
+        dimmer.alpha = Self.dimming
+        dimmer.isHidden = true
+        dimmer.isUserInteractionEnabled = false
+        dimmer.frame = view.bounds
+        dimmer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(dimmer)
         selection.install(in: view, scroll: scroll)
 
         let center = NotificationCenter.default
@@ -85,6 +96,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         super.viewDidAppear(animated)
         focus()
     }
+
+    /// Dim pages: at once, no fade.
+    func setDimmed(_ on: Bool) { dimmer.isHidden = !on }
 
     /// The pages take the keyboard: arrows, space and Page Up and Down move through them.
     func focus() { scroll.becomeFirstResponder() }

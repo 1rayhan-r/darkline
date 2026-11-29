@@ -208,6 +208,7 @@ final class ReaderSession: Hashable, Identifiable {
 /// The page surface in SwiftUI.
 struct PageSurface: UIViewControllerRepresentable {
     let session: ReaderSession
+    let dimmed: Bool
     func makeUIViewController(context: Context) -> ReaderController { ReaderController(session: session) }
-    func updateUIViewController(_ controller: ReaderController, context: Context) {}
+    func updateUIViewController(_ controller: ReaderController, context: Context) { controller.setDimmed(dimmed) }
 }
