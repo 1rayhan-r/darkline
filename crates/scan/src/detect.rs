@@ -5,9 +5,13 @@
 //! largest, and paper inside (Otsu's threshold of the frame's light says what's paper). Then
 //! smoothed across frames, held a moment when lost, and called steady once it has stayed put and
 //! sharp for a few frames (auto-capture). A few milliseconds a 640 × 480 frame on a phone.
+//! When there's no page, a tip says what would help ([`Tip`]), held a moment before it changes.
 //!
 //! The sides are edges, not where the light region ends: a desk lit as brightly as the page
 //! (a window behind it) runs into the page's light region, but not across its edges.
+//! An open book's page has no edge at the spine (paper meets paper in a faint crease): with its
+//! other three sides found, the spine is looked for across from the third, and the page held to
+//! more than any other (`Detector::spine`).
 //! A page on a desk as light as it is, or past the frame's edges, isn't found: the camera's
 //! shutter works all the same, and the corners are set by hand.
 
@@ -15,8 +19,11 @@
 const WORK: usize = 320;
 /// Frames a page is held after it's lost (half a second at 30 fps).
 const HOLD: u32 = 15;
-/// Frames it must stay put to be steady (about a quarter of a second).
+/// Frames it must stay put to be steady (about a quarter of a second; a single missed frame
+/// between them doesn't count, nor start it again).
 const STEADY: u32 = 8;
+/// Frames a new tip must last before it's shown (about a quarter of a second): tips don't flicker.
+const SETTLE: u32 = 8;
 
 /// What a frame showed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -28,6 +35,34 @@ pub struct Seen {
     pub small: bool,
     /// Too dark to see a page.
     pub dark: bool,
+    /// What would help find the page; [`Tip::Found`] while there is one.
+    pub tip: Tip,
+}
+
+/// Why there's no page, as a tip: worked out from what the frame showed, and held until a new
+/// one has lasted [`SETTLE`] frames (a page found shows at once).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tip {
+    /// A page is found: nothing to say.
+    Found,
+    /// Too dark: more light, or the torch.
+    Dark,
+    /// Something's there but blurred: hold still.
+    Blurry,
+    /// The page is hardly lighter than what's around it: a darker background, or more light.
+    LowContrast,
+    /// Paper runs past the frame's edge: move back, or fit the page in.
+    PartlyOut,
+    /// Nothing like a page.
+    #[default]
+    NoPage,
+}
+
+/// Why [`Detector::find`] found nothing: a few sides' lines but no quad, or hardly any lines.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Miss {
+    Weak,
+    Nothing,
 }
 
 /// One camera's detector: its smoothing and holding across frames, and its buffers.
@@ -43,6 +78,10 @@ pub struct Detector {
     last: Option<[f32; 8]>,
     lost: u32,
     still: u32,
+    /// The tip shown, and the one that would replace it and for how many frames it has lasted.
+    tip: Tip,
+    next: Tip,
+    lasted: u32,
 }
 
 impl Detector {
@@ -53,6 +92,7 @@ impl Detector {
     /// Forget what it saw.
     pub fn reset(&mut self) {
         (self.last, self.lost, self.still) = (None, 0, 0);
+        (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0);
     }
 
     /// Look at a frame: `luma`'s `w` × `h` bytes, rows `stride` apart, turned `rotation` degrees
@@ -77,7 +117,9 @@ impl Detector {
         box3(&self.small, &mut self.blur, sw, sh);
         let mean = self.blur.iter().map(|&v| v as u64).sum::<u64>() / self.blur.len() as u64;
         let dark = mean < 40;
-        let raw = if dark { None } else { self.find(sw, sh) };
+        let (paper, split) = otsu(&self.blur);
+        let found = if dark { Err(Miss::Nothing) } else { self.find(sw, sh, paper) };
+        let raw = found.ok();
         // Sharpness where the page is: blur from a moving hand or a focus hunt.
         let sharp = raw.is_some_and(|q| sharpness(&self.small, sw, sh, &q) >= 40.0);
         let raw = raw.map(|q| upright(q, sw as f32, sh as f32, rotation));
@@ -93,20 +135,78 @@ impl Detector {
             }
             (None, Some(l)) if self.lost < HOLD => {
                 self.lost += 1;
-                self.still = 0;
-                return Some(Seen { quad: Some(l), steady: false, small: false, dark });
+                // A frame missed (held) neither counts towards steady nor resets it: a page found
+                // most frames, not all (an open book's faint spine), still gets taken. Two in a
+                // row reset it; steady is only ever a frame's own page, never a held one.
+                if self.lost > 1 {
+                    self.still = 0;
+                }
+                let tip = self.settle(Tip::Found);
+                return Some(Seen { quad: Some(l), steady: false, small: false, dark, tip });
             }
             (None, _) => None,
         };
         self.lost = 0;
         self.last = quad;
         let small = quad.is_some_and(|q| area(&q) < 0.35);
-        Some(Seen { quad, steady: quad.is_some() && self.still >= STEADY && !small, small, dark })
+        let tip = match found {
+            Ok(_) => Tip::Found,
+            Err(_) if dark => Tip::Dark,
+            Err(miss) => self.why(miss, sw, sh, paper, split),
+        };
+        let tip = self.settle(tip);
+        Some(Seen { quad, steady: quad.is_some() && self.still >= STEADY && !small, small, dark, tip })
     }
 
-    /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one.
-    fn find(&mut self, w: usize, h: usize) -> Option<[f32; 8]> {
-        let paper = otsu(&self.blur);
+    /// The tip to show for this frame's: a page found at once, any other once it has lasted.
+    fn settle(&mut self, now: Tip) -> Tip {
+        if now == Tip::Found || now == self.tip {
+            (self.tip, self.lasted) = (now, 0);
+        } else if now == self.next {
+            self.lasted += 1;
+            if self.lasted >= SETTLE {
+                (self.tip, self.lasted) = (now, 0);
+            }
+        } else {
+            (self.next, self.lasted) = (now, 1);
+        }
+        self.tip
+    }
+
+    /// Why a frame that isn't dark has no page: blurred (detail low in the middle though the frame
+    /// has light and dark: a smeared page is even grey, the desk around it still dark), hardly any
+    /// contrast (Otsu's two levels close, or light all round the border; an even frame, a wall,
+    /// whose levels are hardly apart at all, is no page), paper past an edge (a good part of one
+    /// side of the border light), else the lines that were there were too weak, or there were none.
+    fn why(&self, miss: Miss, w: usize, h: usize, paper: u8, split: f32) -> Tip {
+        if split >= 40.0 && detail(&self.small, w, h) < 60.0 {
+            return Tip::Blurry;
+        }
+        if split < 10.0 {
+            return Tip::NoPage;
+        }
+        let light = |x: usize, y: usize| (self.blur[y * w + x] > paper) as u32;
+        let share = |n: u32, of: usize| n as f32 / of as f32;
+        let top = share((0..w).map(|x| light(x, 0)).sum(), w);
+        let bottom = share((0..w).map(|x| light(x, h - 1)).sum(), w);
+        let left = share((0..h).map(|y| light(0, y)).sum(), h);
+        let right = share((0..h).map(|y| light(w - 1, y)).sum(), h);
+        let all = (top + bottom) * w as f32 / (2 * (w + h)) as f32 + (left + right) * h as f32 / (2 * (w + h)) as f32;
+        if split < 40.0 || all > 0.8 {
+            return Tip::LowContrast;
+        }
+        if [top, bottom, left, right].iter().any(|&s| s > 0.25) {
+            return Tip::PartlyOut;
+        }
+        match miss {
+            Miss::Weak => Tip::LowContrast,
+            Miss::Nothing => Tip::NoPage,
+        }
+    }
+
+    /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one; `paper` the light
+    /// that's paper.
+    fn find(&mut self, w: usize, h: usize, paper: u8) -> Result<[f32; 8], Miss> {
         // Gradients (Sobel), and the edges' lines voted for near each edge's own direction.
         self.gx.clear();
         self.gx.resize(w * h, 0);
@@ -149,27 +249,11 @@ impl Detector {
         }
         // The strongest lines (each the most voted of its neighbourhood), as sides: those near
         // level split into above and below the middle, those near upright into left and right.
-        let best = *self.votes.iter().max()?;
+        let best = self.votes.iter().copied().max().unwrap_or(0);
         if best == 0 {
-            return None;
+            return Err(Miss::Nothing);
         }
-        let mut peaks: Vec<(u32, usize, usize)> = Vec::new();
-        for k in 0..ANGLES {
-            for r in 0..rhos {
-                let v = self.votes[k * rhos + r];
-                if v < best / 8 {
-                    continue;
-                }
-                let local = (-3..=3isize).all(|dk| {
-                    let kk = (k as isize + dk).rem_euclid(ANGLES as isize) as usize;
-                    (r.saturating_sub(3)..(r + 4).min(rhos)).all(|rr| self.votes[kk * rhos + rr] <= v || (dk == 0 && rr == r))
-                });
-                if local {
-                    peaks.push((v, k, r));
-                }
-            }
-        }
-        peaks.sort_unstable_by_key(|p| std::cmp::Reverse(p.0));
+        let peaks = peaks(&self.votes, rhos, best / 8);
         let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
         let mut sides: [Vec<Line>; 4] = Default::default();
         for &(_, k, r) in peaks.iter().take(60) {
@@ -188,8 +272,9 @@ impl Detector {
                 sides[group].push(line);
             }
         }
-        if sides.iter().any(Vec::is_empty) {
-            return None;
+        // One side missing may be an open book's spine (below).
+        if sides.iter().filter(|s| s.is_empty()).count() > 1 {
+            return Err(Miss::Nothing);
         }
         // Every combination of a top, right, bottom and left: the quad most edged, largest and
         // paper inside.
@@ -199,16 +284,7 @@ impl Detector {
             for r in &sides[1] {
                 for b in &sides[2] {
                     for l in &sides[3] {
-                        let (Some(tl), Some(tr), Some(br), Some(bl)) = (t.meet(l), t.meet(r), b.meet(r), b.meet(l)) else { continue };
-                        let q = [tl, tr, br, bl];
-                        let slack = 0.03 * w.max(h) as f32;
-                        if q.iter().any(|p| p[0] < -slack || p[1] < -slack || p[0] > w as f32 + slack || p[1] > h as f32 + slack) {
-                            continue;
-                        }
-                        let a = area_px(&q);
-                        if a < frame * 0.08 || !(0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0) {
-                            continue;
-                        }
+                        let Some((q, a)) = quad(w, h, [*t, *r, *b, *l]) else { continue };
                         let edged: Vec<f32> = (0..4).map(|i| self.edged(w, h, q[i], q[(i + 1) % 4], &q)).collect();
                         if edged.iter().any(|&e| e < 0.35) {
                             continue;
@@ -225,16 +301,117 @@ impl Detector {
                 }
             }
         }
+        // An open book: the page's side at the spine is no edge (paper meets paper, in a crease a
+        // few levels deep, the facing page often a little lighter). With the other three found,
+        // it's looked for across from the third.
+        let mut spine = None;
+        if found.is_none() {
+            for g in 0..4 {
+                if let Some((score, lines)) = self.spine(w, h, paper, &sides, g)
+                    && found.is_none_or(|f| score > f.0)
+                {
+                    (found, spine) = (Some((score, lines)), Some(g));
+                }
+            }
+        }
         // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
-        // long side's end would be pixels off), then met again.
-        let [t, r, b, l] = found?.1;
+        // long side's end would be pixels off), then met again; a spine to its crease's (it was
+        // found in steps of 2 pixels; strong edges near it are the text beside it).
+        let [t, r, b, l] = found.ok_or(Miss::Weak)?.1;
         let corners = |[t, r, b, l]: [Line; 4]| Some([t.meet(&l)?, t.meet(&r)?, b.meet(&r)?, b.meet(&l)?]);
-        let rough = corners([t, r, b, l])?;
+        let rough = corners([t, r, b, l]).ok_or(Miss::Weak)?;
         // Twice: first wide (a vote's line a bin off misses a long side's far end by several
         // pixels), then close to the line that gave.
-        let fitted = [(t, rough[0], rough[1]), (r, rough[1], rough[2]), (b, rough[2], rough[3]), (l, rough[3], rough[0])].map(|(line, a, z)| self.fit(self.fit(line, a, z, 8.0), a, z, 2.5));
+        let ends = [(t, rough[0], rough[1]), (r, rough[1], rough[2]), (b, rough[2], rough[3]), (l, rough[3], rough[0])];
+        let fitted: [Line; 4] = std::array::from_fn(|i| {
+            let (line, a, z) = ends[i];
+            if spine == Some(i) {
+                self.fit_crease(w, h, self.fit_crease(w, h, line, (a, z), 3.0, paper), (a, z), 1.5, paper)
+            } else {
+                self.fit(self.fit(line, a, z, 8.0), a, z, 2.5)
+            }
+        });
         let q = corners(fitted).filter(|q| (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).unwrap_or(rough);
-        Some([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
+        Ok([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
+    }
+
+    /// Side `g` (0 top, 1 right, 2 bottom, 3 left) as an open book's spine, the other three the
+    /// strongest of their candidates: the line between the sides beside it, near parallel to the
+    /// one across, most along its length a faint edge, either way, with paper on both sides; then a
+    /// page held to more than any other, a side being faint (the three sides mostly edge, the
+    /// inside nearly all paper). Its score and the four sides.
+    fn spine(&self, w: usize, h: usize, paper: u8, sides: &[Vec<Line>; 4], g: usize) -> Option<(f32, [Line; 4])> {
+        let (o, a, b) = ((g + 2) % 4, (g + 1) % 4, (g + 3) % 4);
+        let (lo, la, lb) = (*sides[o].first()?, *sides[a].first()?, *sides[b].first()?);
+        let (pa, pb) = (lo.meet(&la)?, lo.meet(&lb)?);
+        // Along each side beside it, from the corner across, away from that side.
+        let middle = (lo.c * w as f32 / 2.0 + lo.s * h as f32 / 2.0 - lo.rho).signum();
+        let away = |l: &Line| if (lo.c * -l.s + lo.s * l.c) * middle >= 0.0 { [-l.s, l.c] } else { [l.s, -l.c] };
+        let (da, db) = (away(&la), away(&lb));
+        let at = |p: [f32; 2], d: [f32; 2], k: f32| [p[0] + d[0] * k, p[1] + d[1] * k];
+        let inside = |p: [f32; 2]| p[0] >= 1.0 && p[1] >= 1.0 && p[0] < (w - 1) as f32 && p[1] < (h - 1) as f32;
+        let mut best: Option<(f32, [f32; 2], [f32; 2])> = None;
+        for k in (w.min(h) / 4)..w.max(h) {
+            let p = at(pa, da, k as f32);
+            if !inside(p) {
+                break;
+            }
+            for dk in [-6, -4, -2, 0, 2, 4, 6] {
+                let q = at(pb, db, (k as i32 + dk) as f32);
+                if !inside(q) {
+                    continue;
+                }
+                let s = self.crease(w, h, p, q, paper, 0.7);
+                if s >= 0.7 && best.is_none_or(|b| s > b.0) {
+                    best = Some((s, p, q));
+                }
+            }
+        }
+        let (crease, p, q) = best?;
+        let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        let (c, s) = (-dy / len, dx / len);
+        let mut lines = [Line::default(); 4];
+        (lines[g], lines[o], lines[a], lines[b]) = (Line { c, s, rho: c * p[0] + s * p[1] }, lo, la, lb);
+        let (corners, area) = quad(w, h, lines)?;
+        let edged: f32 = [o, a, b].iter().map(|&i| self.edged(w, h, corners[i], corners[(i + 1) % 4], &corners)).try_fold(0.0, |sum, e| (e >= 0.6).then_some(sum + e))?;
+        let fill = self.paper(w, &corners, paper);
+        (fill >= 0.85).then(|| ((edged + crease) * (area / (w * h) as f32).sqrt() * fill, lines))
+    }
+
+    /// How much of `a`-`b` is a faint edge across it (either way, each point allowed two pixels
+    /// off: the crease bends a little with the page) with paper on both sides: a spine's crease.
+    /// 0 once it can't reach `need` (most lines tried are nowhere near one).
+    fn crease(&self, w: usize, h: usize, a: [f32; 2], b: [f32; 2], paper: u8, need: f32) -> f32 {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        let (nx, ny) = (-dy / len, dx / len);
+        let light = |x: f32, y: f32| x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32 && self.blur[y as usize * w + x as usize] > paper;
+        let n = 24;
+        let misses = n - (need * n as f32).ceil() as u32;
+        let mut hits = 0;
+        for i in 0..n {
+            if i - hits > misses {
+                return 0.0;
+            }
+            let t = (i as f32 + 0.5) / n as f32 * 0.9 + 0.05;
+            let (x, y) = (a[0] + dx * t, a[1] + dy * t);
+            if !(light(x + nx * 6.0, y + ny * 6.0) && light(x - nx * 6.0, y - ny * 6.0)) {
+                continue;
+            }
+            let hit = (-2..=2).any(|o| {
+                let (x, y) = (x + nx * o as f32, y + ny * o as f32);
+                if x < 1.0 || y < 1.0 || x >= (w - 1) as f32 || y >= (h - 1) as f32 {
+                    return false;
+                }
+                let k = y as usize * w + x as usize;
+                let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                let across = (gx * nx + gy * ny).abs();
+                across >= FAINT && across * across >= 0.64 * (gx * gx + gy * gy)
+            });
+            hits += hit as u32;
+        }
+        hits as f32 / n as f32
     }
 
     /// `line` fitted (total least squares) to the edge points within `near` pixels of it between
@@ -242,7 +419,6 @@ impl Detector {
     fn fit(&self, line: Line, a: [f32; 2], z: [f32; 2], near: f32) -> Line {
         let (dx, dy) = (z[0] - a[0], z[1] - a[1]);
         let len2 = (dx * dx + dy * dy).max(1.0);
-        let (mut n, mut sx, mut sy) = (0f32, 0f32, 0f32);
         let near: Vec<(f32, f32, f32)> = self
             .edges
             .iter()
@@ -253,25 +429,43 @@ impl Detector {
             })
             .map(|e| (e[0], e[1], e[2].abs() + e[3].abs()))
             .collect();
-        for &(x, y, m) in &near {
-            n += m;
-            sx += m * x;
-            sy += m * y;
-        }
-        if near.len() < 12 || n <= 0.0 {
-            return line;
-        }
-        let (mx, my) = (sx / n, sy / n);
-        let (mut cxx, mut cyy, mut cxy) = (0f32, 0f32, 0f32);
-        for &(x, y, m) in &near {
-            cxx += m * (x - mx) * (x - mx);
-            cyy += m * (y - my) * (y - my);
-            cxy += m * (x - mx) * (y - my);
-        }
-        // The direction of least spread is the normal.
-        let theta = 0.5 * (2.0 * cxy).atan2(cxx - cyy) + PI / 2.0;
-        let (s, c) = theta.sin_cos();
-        Line { c, s, rho: mx * c + my * s }
+        through(&near).unwrap_or(line)
+    }
+
+    /// A spine fitted as `fit` fits a side, to its crease's points: along its ends `a`-`z`, within
+    /// `near` pixels of `line`, where it's most a faint edge across (either way, paper on both
+    /// sides); itself when there are too few.
+    fn fit_crease(&self, w: usize, h: usize, line: Line, (a, z): ([f32; 2], [f32; 2]), near: f32, paper: u8) -> Line {
+        let (dx, dy) = (z[0] - a[0], z[1] - a[1]);
+        let (nx, ny) = (line.c, line.s);
+        let light = |x: f32, y: f32| x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32 && self.blur[y as usize * w + x as usize] > paper;
+        let n = 48;
+        let points: Vec<(f32, f32, f32)> = (0..n)
+            .filter_map(|i| {
+                let t = (i as f32 + 0.5) / n as f32 * 0.94 + 0.03;
+                // The line's foot here: the point along a-z moved onto the line.
+                let (x, y) = (a[0] + dx * t, a[1] + dy * t);
+                let off = x * nx + y * ny - line.rho;
+                let (x, y) = (x - nx * off, y - ny * off);
+                if !(light(x + nx * 6.0, y + ny * 6.0) && light(x - nx * 6.0, y - ny * 6.0)) {
+                    return None;
+                }
+                let steps = (near * 2.0) as i32;
+                (-steps..=steps)
+                    .filter_map(|o| {
+                        let (x, y) = (x + nx * o as f32 * 0.5, y + ny * o as f32 * 0.5);
+                        if x < 1.0 || y < 1.0 || x >= (w - 1) as f32 || y >= (h - 1) as f32 {
+                            return None;
+                        }
+                        let k = y as usize * w + x as usize;
+                        let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                        let across = (gx * nx + gy * ny).abs();
+                        (across >= FAINT && across * across >= 0.64 * (gx * gx + gy * gy)).then_some((x, y, across))
+                    })
+                    .max_by(|p, q| p.2.total_cmp(&q.2))
+            })
+            .collect();
+        through(&points).unwrap_or(line)
     }
 
     /// How much of side `a`-`b` of quad `q` is an edge, lighter on the quad's side (its share of
@@ -338,12 +532,41 @@ impl Line {
     }
 }
 
-/// Hough angles over half a turn (2 degrees each), the least edge's strength (a Sobel sum), and
+/// Hough angles over half a turn (2 degrees each), the least edge's strength (a Sobel sum), the
+/// least a spine's crease has across it (paper meeting paper: 20 to 50 where it's deepest), and
 /// the candidate lines kept for each side.
 const ANGLES: usize = 90;
 const EDGE: f32 = 60.0;
+const FAINT: f32 = 12.0;
 const CANDIDATES: usize = 5;
 const PI: f32 = std::f32::consts::PI;
+
+/// The Hough votes' peaks of at least `floor` (each the most voted of its neighbourhood: 3 angles
+/// and 3 distances either way), strongest first, as (votes, angle, distance). Across the half turn
+/// a line's distance changes sign (its angle 0 is angle 180, the far side of the origin), so a
+/// line near upright, voted for at both ends of the angles, is one peak, not two.
+fn peaks(votes: &[u32], rhos: usize, floor: u32) -> Vec<(u32, usize, usize)> {
+    let mut peaks = Vec::new();
+    for k in 0..ANGLES {
+        for r in 0..rhos {
+            let v = votes[k * rhos + r];
+            if v < floor.max(1) {
+                continue;
+            }
+            let local = (-3..=3isize).all(|dk| {
+                let at = k as isize + dk;
+                let kk = at.rem_euclid(ANGLES as isize) as usize;
+                let rc = if (0..ANGLES as isize).contains(&at) { r } else { rhos - 1 - r };
+                (rc.saturating_sub(3)..(rc + 4).min(rhos)).all(|rr| votes[kk * rhos + rr] < v || (votes[kk * rhos + rr] == v && (kk, rr) <= (k, r)))
+            });
+            if local {
+                peaks.push((v, k, r));
+            }
+        }
+    }
+    peaks.sort_unstable_by_key(|p| std::cmp::Reverse(p.0));
+    peaks
+}
 
 /// A 3 x 3 mean.
 fn box3(src: &[u8], out: &mut Vec<u8>, w: usize, h: usize) {
@@ -362,15 +585,15 @@ fn box3(src: &[u8], out: &mut Vec<u8>, w: usize, h: usize) {
     }
 }
 
-/// Otsu's threshold of `v`.
-fn otsu(v: &[u8]) -> u8 {
+/// Otsu's threshold of `v`, and how far apart the means of the levels it splits are.
+fn otsu(v: &[u8]) -> (u8, f32) {
     let mut hist = [0u64; 256];
     for &p in v {
         hist[p as usize] += 1;
     }
     let total = v.len() as f64;
     let sum: f64 = hist.iter().enumerate().map(|(i, &n)| i as f64 * n as f64).sum();
-    let (mut wb, mut sb, mut best, mut t) = (0f64, 0f64, 0f64, 0u8);
+    let (mut wb, mut sb, mut best, mut t, mut apart) = (0f64, 0f64, 0f64, 0u8, 0f64);
     for (i, &n) in hist.iter().enumerate() {
         wb += n as f64;
         if wb == 0.0 || wb == total {
@@ -380,10 +603,41 @@ fn otsu(v: &[u8]) -> u8 {
         let (mb, mf) = (sb / wb, (sum - sb) / (total - wb));
         let between = wb * (total - wb) * (mb - mf) * (mb - mf);
         if between > best {
-            (best, t) = (between, i as u8);
+            (best, t, apart) = (between, i as u8, mf - mb);
         }
     }
-    t
+    (t, apart as f32)
+}
+
+/// The line through weighted points (x, y, weight), total least squares; none for fewer than 12.
+fn through(points: &[(f32, f32, f32)]) -> Option<Line> {
+    let n: f32 = points.iter().map(|p| p.2).sum();
+    if points.len() < 12 || n <= 0.0 {
+        return None;
+    }
+    let (mx, my) = (points.iter().map(|p| p.2 * p.0).sum::<f32>() / n, points.iter().map(|p| p.2 * p.1).sum::<f32>() / n);
+    let (mut cxx, mut cyy, mut cxy) = (0f32, 0f32, 0f32);
+    for &(x, y, m) in points {
+        cxx += m * (x - mx) * (x - mx);
+        cyy += m * (y - my) * (y - my);
+        cxy += m * (x - mx) * (y - my);
+    }
+    // The direction of least spread is the normal.
+    let theta = 0.5 * (2.0 * cxy).atan2(cxx - cyy) + PI / 2.0;
+    let (s, c) = theta.sin_cos();
+    Some(Line { c, s, rho: mx * c + my * s })
+}
+
+/// The quad four sides make (TL, TR, BR, BL) and its area, when it's in the frame (a little past
+/// its edges at most), at least 8% of it, and convex.
+fn quad(w: usize, h: usize, [t, r, b, l]: [Line; 4]) -> Option<([[f32; 2]; 4], f32)> {
+    let q = [t.meet(&l)?, t.meet(&r)?, b.meet(&r)?, b.meet(&l)?];
+    let slack = 0.03 * w.max(h) as f32;
+    if q.iter().any(|p| p[0] < -slack || p[1] < -slack || p[0] > w as f32 + slack || p[1] > h as f32 + slack) {
+        return None;
+    }
+    let a = area_px(&q);
+    (a >= (w * h) as f32 * 0.08 && (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).then_some((q, a))
 }
 
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -429,6 +683,12 @@ fn upright(q: [f32; 8], w: f32, h: f32, rotation: u32) -> [f32; 8] {
     std::array::from_fn(|i| o[i / 2][i % 2].clamp(0.0, 1.0))
 }
 
+/// The detail in the middle of the frame (its central 60%): low when the frame is blurred (sharp
+/// text is several hundred, a smear tens).
+fn detail(v: &[u8], w: usize, h: usize) -> f32 {
+    laplacian(v, w, (w / 5).max(1), w * 4 / 5, (h / 5).max(1), h * 4 / 5)
+}
+
 /// The variance of a Laplacian over the quad's inner box: low when the frame is blurred.
 fn sharpness(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> f32 {
     let xs = [q[0], q[2], q[4], q[6]];
@@ -438,6 +698,11 @@ fn sharpness(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> f32 {
     let (mx, my) = ((x1 - x0) * 0.15, (y1 - y0) * 0.15);
     let (ax, bx) = (((x0 + mx) as usize).max(1), ((x1 - mx) as usize).min(w - 1));
     let (ay, by) = (((y0 + my) as usize).max(1), ((y1 - my) as usize).min(h - 1));
+    laplacian(v, w, ax, bx, ay, by)
+}
+
+/// The variance of a Laplacian over `ax..bx` × `ay..by` (every other pixel; in from the frame's edge).
+fn laplacian(v: &[u8], w: usize, ax: usize, bx: usize, ay: usize, by: usize) -> f32 {
     let (mut s, mut s2, mut n) = (0f64, 0f64, 0f64);
     for y in (ay..by).step_by(2) {
         for x in (ax..bx).step_by(2) {
@@ -448,4 +713,25 @@ fn sharpness(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> f32 {
         }
     }
     if n == 0.0 { 0.0 } else { (s2 / n - (s / n).powi(2)) as f32 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_near_upright_is_one_peak_not_two() {
+        // An upright line at x = 40 of a frame 100 across (distance 40 at angle 0, -40 at 178°),
+        // voted for at both ends of the angles, as a real edge's two-bin spread gives it.
+        let rhos = 101;
+        let diag = (rhos - 1) as f32;
+        let mut votes = vec![0u32; ANGLES * rhos];
+        for (k, v) in [(ANGLES - 2, 300), (ANGLES - 1, 600), (0, 1000), (1, 600), (2, 300)] {
+            let rho = 40.0 / (k as f32 * PI / ANGLES as f32).cos();
+            votes[k * rhos + ((rho + diag) / 2.0).round() as usize] = v;
+        }
+        let p = peaks(&votes, rhos, 1);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!((p[0].1, p[0].2), (0, 70));
+    }
 }

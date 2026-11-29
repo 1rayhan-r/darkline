@@ -159,7 +159,7 @@ fn a_photo_becomes_pages_in_a_document_and_its_draft_survives() {
         assert_eq!(reader_detector_new(&mut det), ReaderStatus::Ok);
         assert_eq!(reader_detector_look(det, frame.as_ptr(), frame.len(), 640, 480, 640, 0, &mut seen), ReaderStatus::Ok);
         reader_detector_free(det);
-        assert!(seen.found == 1 && seen.quad.iter().zip(CORNERS).all(|(a, b)| (a - b).abs() < 0.02), "{seen:?}");
+        assert!(seen.found == 1 && seen.tip == READER_TIP_FOUND && seen.quad.iter().zip(CORNERS).all(|(a, b)| (a - b).abs() < 0.02), "{seen:?}");
         // Made in every mode: a text page's Auto is its Text, far smaller than its Colour; a page
         // Letter's shape, about Letter's size.
         let mut i = ReaderScanPageInfo::default();
@@ -326,7 +326,7 @@ fn hostile_photos_corners_drafts_and_frames_are_refused() {
         assert_eq!(reader_detector_look(det, frame.as_ptr(), frame.len(), 640, 480, 600, 90, &mut seen), ReaderStatus::InvalidArgument);
         assert_eq!(reader_detector_look(det, frame.as_ptr(), frame.len(), 0, 0, 0, 0, &mut seen), ReaderStatus::InvalidArgument);
         assert_eq!(reader_detector_look(det, frame.as_ptr(), frame.len(), 640, 480, 640, 0, &mut seen), ReaderStatus::Ok);
-        assert_eq!(seen.found, 0, "an even grey frame has no page");
+        assert!(seen.found == 0 && seen.tip == READER_TIP_NO_PAGE, "an even grey frame has no page: {seen:?}");
         reader_detector_free(det);
 
         // PP-OCR's files: pinned; a file that isn't one is refused, as is a folder without them.

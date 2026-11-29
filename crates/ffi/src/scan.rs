@@ -92,7 +92,23 @@ pub struct ReaderSeen {
     pub dark: u32,
     /// How long the look took, microseconds.
     pub micros: u32,
+    /// What would help when there's no page (READER_TIP_*): held a moment before it changes,
+    /// so it can be shown as it is. READER_TIP_FOUND while there's a page.
+    pub tip: u32,
 }
+
+/// A page is found: no tip (a ReaderSeen's `tip`).
+pub const READER_TIP_FOUND: u32 = 0;
+/// Too dark: more light, or the torch.
+pub const READER_TIP_DARK: u32 = 1;
+/// Something's there but blurred: hold still.
+pub const READER_TIP_BLURRY: u32 = 2;
+/// The page is hardly lighter than what's around it: a darker background, or more light.
+pub const READER_TIP_LOW_CONTRAST: u32 = 3;
+/// Paper runs past the frame's edge: move back, or fit the whole page in.
+pub const READER_TIP_PARTLY_OUT: u32 = 4;
+/// Nothing like a page in view.
+pub const READER_TIP_NO_PAGE: u32 = 5;
 
 /// One of PP-OCR's model files the app fetches: NUL-terminated, static strings.
 #[repr(C)]
@@ -886,7 +902,16 @@ pub unsafe extern "C" fn reader_detector_look(detector: *mut ReaderDetector, lum
         let plane = unsafe { std::slice::from_raw_parts(luma, len) };
         let t = std::time::Instant::now();
         let s = d.d.lock().unwrap_or_else(|e| e.into_inner()).look(plane, width as usize, height as usize, row_stride as usize, rotation).ok_or_else(|| bad("the frame is shorter than its size"))?;
-        let r = ReaderSeen { quad: s.quad.unwrap_or_default(), found: s.quad.is_some() as u32, steady: s.steady as u32, small: s.small as u32, dark: s.dark as u32, micros: t.elapsed().as_micros().min(u32::MAX as u128) as u32 };
+        use reader_scan::detect::Tip;
+        let tip = match s.tip {
+            Tip::Found => READER_TIP_FOUND,
+            Tip::Dark => READER_TIP_DARK,
+            Tip::Blurry => READER_TIP_BLURRY,
+            Tip::LowContrast => READER_TIP_LOW_CONTRAST,
+            Tip::PartlyOut => READER_TIP_PARTLY_OUT,
+            Tip::NoPage => READER_TIP_NO_PAGE,
+        };
+        let r = ReaderSeen { quad: s.quad.unwrap_or_default(), found: s.quad.is_some() as u32, steady: s.steady as u32, small: s.small as u32, dark: s.dark as u32, micros: t.elapsed().as_micros().min(u32::MAX as u128) as u32, tip };
         unsafe { out(seen, r) }
     })
 }
