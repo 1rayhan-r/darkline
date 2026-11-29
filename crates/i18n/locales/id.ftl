@@ -1095,3 +1095,5 @@ tools-customize-note = Seret alat ke bilah alat, atau keluar darinya.
 pages-selected = { $count ->
    *[other] { $count } halaman
 }
+agents-password-title = { $agent } memerlukan kata sandi untuk “{ $name }”
+agents-password-about = Ketik di sini agar { $agent } dapat bekerja dengan file ini. { $agent } tidak melihat kata sandinya.

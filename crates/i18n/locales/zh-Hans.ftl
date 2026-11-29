@@ -1095,3 +1095,5 @@ tools-customize-note = 将工具拖入或拖出工具栏。
 pages-selected = { $count ->
    *[other] { $count } 页
 }
+agents-password-title = { $agent } 需要“{ $name }”的密码
+agents-password-about = 在此输入密码，让 { $agent } 处理该文件。{ $agent } 看不到密码。

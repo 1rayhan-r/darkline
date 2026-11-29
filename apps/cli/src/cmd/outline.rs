@@ -187,7 +187,7 @@ fn read_tree(from: &str) -> Result<Vec<Bookmark>, Fail> {
 pub fn run(a: &OutlineAction, g: &Global) -> Result<(), Fail> {
     match a {
         OutlineAction::Get(a) => a.docs.each(true, |input| {
-            let d = open(input, a.docs.password.as_deref())?;
+            let d = open(input, a.docs.password.get()?)?;
             print_json(&doc_of(&input.name, &outline::read(&d), None))
         }),
         OutlineAction::Set(a) => {
@@ -201,7 +201,7 @@ pub fn run(a: &OutlineAction, g: &Global) -> Result<(), Fail> {
         OutlineAction::Generate(a) => {
             let w = &a.files.write;
             if w.output.is_none() && !w.in_place && !w.dry_run {
-                return crate::input::each_file(&a.files.files, a.files.password.as_deref(), g.json, |input| {
+                return crate::input::each_file(&a.files.files, a.files.password.get()?, g.json, |input| {
                     let made = input.doc()?.generate_outline(a.from.core(), &CancelToken::new()).map_err(Fail::from)?;
                     let entries = outline::from_items(&made.items);
                     let doc = doc_of(&input.name, &entries, Some(source_name(made.source)));

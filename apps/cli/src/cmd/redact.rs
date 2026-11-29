@@ -38,8 +38,8 @@ pub struct RedactArgs {
     /// metadata (without it, they're listed as warnings).
     #[arg(long)]
     pub remove_hidden: bool,
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     #[command(flatten)]
     pub write: WriteOpts,
 }
@@ -59,7 +59,7 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     if a.area.is_empty() && a.text.is_empty() && a.regex.is_empty() {
         return Err(Fail::usage("say what to redact: --area PAGE:x,y,w,h, --text TEXT or --regex PATTERN"));
     }
-    let input = Input::open(&a.file, a.password.as_deref())?;
+    let input = Input::open(&a.file, a.password.get()?)?;
     let doc = input.doc()?;
     let n = doc.page_count();
     let mut areas: BTreeMap<usize, Vec<[f64; 4]>> = BTreeMap::new();
@@ -101,7 +101,7 @@ pub fn run(a: &RedactArgs, g: &Global) -> Result<(), Fail> {
     // The text taken away, to find it in form values, alternate texts, bookmarks and metadata.
     let mut terms = edit::redact::text_under(doc, &areas).map_err(Fail::from)?;
     terms.extend(a.text.iter().cloned());
-    let mut doc = open(&input, a.password.as_deref())?;
+    let mut doc = open(&input, a.password.get()?)?;
     let fill = if a.fill.eq_ignore_ascii_case("none") {
         None
     } else {

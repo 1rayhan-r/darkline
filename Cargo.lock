@@ -3472,6 +3472,7 @@ dependencies = [
  "flate2",
  "glob",
  "jpeg-encoder",
+ "libc",
  "lopdf",
  "png 0.18.1",
  "reader-core",
@@ -3616,6 +3617,7 @@ dependencies = [
  "reader-export",
  "reader-ops",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

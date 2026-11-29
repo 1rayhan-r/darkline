@@ -1332,3 +1332,5 @@ pages-selected = { $count ->
     [many] { $count } صفحة
    *[other] { $count } صفحة
 }
+agents-password-title = { $agent } يحتاج إلى كلمة السر الخاصة بـ«{ $name }»
+agents-password-about = أدخلها هنا ليتمكن { $agent } من العمل على الملف. لا يرى { $agent } كلمة السر.

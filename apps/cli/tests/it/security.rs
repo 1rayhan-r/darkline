@@ -86,7 +86,7 @@ struct Mcp {
 
 impl Mcp {
     fn start(args: &[&str], dir: &Path) -> Mcp {
-        let mut child = Command::new(bin()).arg("mcp").args(args).current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let mut child = Command::new(bin()).arg("mcp").args(args).current_dir(dir).env("RUNE_DIRS_ROOT", dir.join(".root")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
         let stdin = child.stdin.take().unwrap();
         let out = child.stdout.take().unwrap();
         let (tx, rx) = mpsc::channel();
@@ -445,4 +445,85 @@ fn untrusted_documents_stay_inert() {
         eprintln!("case: {name}");
         case();
     }
+}
+
+/// A password (`--password-stdin`, `--password-file`, encrypt's files, the MCP tools'
+/// `password_file` and the server's `--password-file`) never shows in output, errors or the log;
+/// a password file others can read is used with one warning; standard input can't carry both the
+/// password and the PDF.
+#[test]
+fn passwords_never_show() {
+    const PW: &str = "Tr0ub4dor-zebra-91";
+    let dir = tmp("sec-pw");
+    let root = dir.join(".root");
+    let cli = |args: &[&str], stdin: &str| -> std::process::Output {
+        let mut c = Command::new(bin()).args(args).env("RUNE_DIRS_ROOT", &root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let _ = c.stdin.take().unwrap().write_all(stdin.as_bytes());
+        c.wait_with_output().unwrap()
+    };
+    let mut seen = Vec::new();
+    let mut keep = |o: &std::process::Output| seen.push(format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)));
+    let plain = fixture(&dir);
+    let (pwf, wrong) = (password_file(&dir, PW), password_file(&dir, "not-it"));
+    let enc = dir.join("enc.pdf");
+    let o = cli(&["encrypt", s(&plain), "--user-password-file", &pwf, "-o", s(&enc)], "");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    keep(&o);
+    for (args, stdin, opens) in [(vec!["text", s(&enc), "--password-file", &pwf], String::new(), true), (vec!["text", s(&enc), "--password-stdin"], format!("{PW}\n"), true), (vec!["text", s(&enc), "--password-file", &wrong], String::new(), false)] {
+        let o = cli(&args, &stdin);
+        assert_eq!(o.status.success(), opens, "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        keep(&o);
+    }
+    let o = cli(&["text", "-", "--password-stdin"], PW);
+    assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("--password-file"), "{}", String::from_utf8_lossy(&o.stderr));
+    keep(&o);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let loose = dir.join("loose");
+        std::fs::write(&loose, PW).unwrap();
+        std::fs::set_permissions(&loose, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let o = cli(&["text", s(&enc), "--password-file", s(&loose)], "");
+        let err = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(o.status.success() && err.lines().filter(|l| l.contains("chmod 600")).count() == 1, "{err}");
+        keep(&o);
+    }
+    // The MCP server: a call's password_file, its own --password-file; never password_stdin.
+    let mut m = Mcp::start(&[], &dir);
+    for (name, args, opens) in [
+        ("text", json!({"files": [s(&enc)], "password_file": pwf}), true),
+        ("document", json!({"op": "info", "file": s(&enc), "password_file": pwf}), true),
+        ("pages", json!({"op": "insert_file", "file": s(&plain), "path": s(&enc), "password_file": pwf, "output": s(&dir.join("ins.pdf"))}), true),
+        ("text", json!({"files": [s(&enc)], "password_file": wrong}), false),
+        ("text", json!({"files": [s(&enc)], "password_stdin": true}), false),
+    ] {
+        let r = m.call(name, args.clone()).expect("a reply");
+        assert_eq!(r["isError"] == false, opens, "{name} {args}: {r}");
+        seen.push(r.to_string());
+    }
+    drop(m);
+    let mut m = Mcp::start(&["--password-file", &pwf], &dir);
+    let r = m.call("text", json!({"files": [s(&enc)]})).expect("a reply");
+    assert_eq!(r["isError"], false, "{r}");
+    seen.push(r.to_string());
+    drop(m);
+    for out in &seen {
+        assert!(!out.contains(PW), "the password showed: {out}");
+    }
+    let mut logs = 0;
+    for f in walk(&root) {
+        logs += 1;
+        assert!(!std::fs::read(&f).unwrap().windows(PW.len()).any(|w| w == PW.as_bytes()), "the password is in {}", f.display());
+    }
+    assert!(logs > 0, "nothing was logged to check");
+}
+
+/// Every file under `dir`.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() { out.extend(walk(&p)) } else { out.push(p) }
+    }
+    out
 }

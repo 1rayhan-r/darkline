@@ -119,24 +119,24 @@ fn security_and_metadata() {
     let f = fixture(&d);
     let f = s(&f);
     let enc = d.join("enc.pdf");
-    ok(&["encrypt", f, "--user-password", "pw", "--owner-password", "own", "--allow", "print", "-o", s(&enc)]);
+    ok(&["encrypt", f, "--user-password-file", &password_file(&d, "pw"), "--owner-password-file", &password_file(&d, "own"), "--allow", "print", "-o", s(&enc)]);
     let o = run(&["info", s(&enc), "--json"]);
     assert_eq!(o.status.code(), Some(5));
     let err: serde_json::Value = serde_json::from_slice(&o.stderr).unwrap();
     assert_eq!(err["error"]["code"], "encrypted");
     assert!(err["error"]["hint"].is_string());
-    let info = json(&["info", s(&enc), "--password", "pw"]);
+    let info = json(&["info", s(&enc), "--password-file", &password_file(&d, "pw")]);
     assert_eq!(info["structure"]["security"]["method"], "AES-256");
     assert_eq!(info["structure"]["security"]["permissions"]["copy"], false);
     assert_eq!(info["structure"]["security"]["permissions"]["print"], true);
-    assert!(ok(&["text", s(&enc), "--password", "pw"]).contains("Hello World"));
+    assert!(ok(&["text", s(&enc), "--password-file", &password_file(&d, "pw")]).contains("Hello World"));
     let dec = d.join("dec.pdf");
-    ok(&["decrypt", s(&enc), "--password", "pw", "-o", s(&dec)]);
+    ok(&["decrypt", s(&enc), "--password-file", &password_file(&d, "pw"), "-o", s(&dec)]);
     assert!(text_of(s(&dec)).contains("Hello World"));
     qpdf_check(s(&dec));
     let aes128 = d.join("enc128.pdf");
-    ok(&["encrypt", f, "--user-password", "x", "--method", "aes128", "-o", s(&aes128)]);
-    assert_eq!(json(&["info", s(&aes128), "--password", "x"])["structure"]["security"]["method"], "AES-128");
+    ok(&["encrypt", f, "--user-password-file", &password_file(&d, "x"), "--method", "aes128", "-o", s(&aes128)]);
+    assert_eq!(json(&["info", s(&aes128), "--password-file", &password_file(&d, "x")])["structure"]["security"]["method"], "AES-128");
     let meta = d.join("meta.pdf");
     ok(&["metadata", "set", f, "--title", "Neu Ü", "--set", "Company=ACME", "--unset", "author", "-o", s(&meta)]);
     let m = json(&["metadata", "get", s(&meta)]);
@@ -152,12 +152,12 @@ fn redact_keeps_encryption() {
     let d = tmp("redact-enc");
     let f = fixture(&d);
     let enc = d.join("enc.pdf");
-    ok(&["encrypt", s(&f), "--user-password", "pw", "--owner-password", "own", "-o", s(&enc)]);
+    ok(&["encrypt", s(&f), "--user-password-file", &password_file(&d, "pw"), "--owner-password-file", &password_file(&d, "own"), "-o", s(&enc)]);
     let out = d.join("red.pdf");
-    ok(&["redact", s(&enc), "--password", "pw", "--text", "Hello World", "-o", s(&out)]);
+    ok(&["redact", s(&enc), "--password-file", &password_file(&d, "pw"), "--text", "Hello World", "-o", s(&out)]);
     let open = run(&["text", s(&out)]);
     assert!(!open.status.success(), "the redacted output opens without the password: {}", String::from_utf8_lossy(&open.stdout));
-    let t = ok(&["text", s(&out), "--password", "pw"]);
+    let t = ok(&["text", s(&out), "--password-file", &password_file(&d, "pw")]);
     assert!(!t.contains("Hello World") && t.contains("Second line"), "{t}");
     qpdf_check_pw(s(&out), Some("pw"));
 }
@@ -237,18 +237,19 @@ fn redact_leaves_nothing_behind() {
     leak_fixture(&f);
     assert!(text_of(s(&f)).contains("SECRET"));
     let enc = d.join("enc.pdf");
-    ok(&["encrypt", s(&f), "--user-password", "pw", "-o", s(&enc)]);
+    ok(&["encrypt", s(&f), "--user-password-file", &password_file(&d, "pw"), "-o", s(&enc)]);
     for (input, pw) in [(&f, None), (&enc, Some("pw"))] {
+        let pf = pw.map(|p| password_file(&d, p));
         let out = d.join(format!("red-{}.pdf", pw.is_some()));
         let mut args = vec!["redact", s(input), "--text", "SECRET", "--remove-hidden", "-o", s(&out)];
-        if let Some(p) = pw {
-            args.extend(["--password", p]);
+        if let Some(p) = &pf {
+            args.extend(["--password-file", p.as_str()]);
         }
         let rep = json(&args);
         assert_eq!(rep["details"]["verification"]["verified"], true, "{rep}");
         let mut t = vec!["text", s(&out)];
-        if let Some(p) = pw {
-            t.extend(["--password", p]);
+        if let Some(p) = &pf {
+            t.extend(["--password-file", p.as_str()]);
             assert!(!run(&["text", s(&out)]).status.success(), "the encrypted input came out decrypted");
         }
         let text = ok(&t);
@@ -263,8 +264,8 @@ fn redact_leaves_nothing_behind() {
             }
         }
         let mut fa = vec!["forms", s(&out)];
-        if let Some(p) = pw {
-            fa.extend(["--password", p]);
+        if let Some(p) = &pf {
+            fa.extend(["--password-file", p.as_str()]);
         }
         let forms = json(&fa);
         assert!(forms["fields"].as_array().is_none_or(|f| f.iter().all(|x| x["value"].is_null() || x["value"] == "")), "{forms}");

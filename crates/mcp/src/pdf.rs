@@ -56,6 +56,36 @@ pub trait Host {
     fn password(&self) -> Option<String> {
         None
     }
+    /// The password of `file`, an encrypted one a call needs (`reason`: what for): the app asks
+    /// the person and waits; a file backend has the one it was given, if any. Never returned to the
+    /// agent.
+    fn ask_password(&self, _file: &Path, _reason: &str) -> Result<Secret, Asked> {
+        Err(Asked::Unavailable)
+    }
+}
+
+/// A password, wiped from memory when dropped.
+pub type Secret = zeroize::Zeroizing<String>;
+
+/// Why a call has no password.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// The person said no (or stopped the agent).
+    Declined,
+    /// Nobody answered in time.
+    TimedOut,
+    /// Nobody to ask: no password given, or another request waiting.
+    Unavailable,
+}
+
+/// What the agent is told when a password couldn't be had for `file`.
+pub fn refusal(a: Asked, file: &Path) -> String {
+    let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
+    match a {
+        Asked::Declined => format!("{name} is password-protected, and the person didn't give its password; ask them before trying again"),
+        Asked::TimedOut => format!("{name} is password-protected, and nobody entered its password within a minute; the person may be away: ask them, then try again"),
+        Asked::Unavailable => format!("{name} is password-protected and no password is available here: from a file backend, give its password in a file (password_file) the person can write for you, never the password itself; in the app, try again once the person has answered the other password request"),
+    }
 }
 
 /// A call's outcome.
@@ -115,7 +145,7 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
         }
         Kind::File => {
             props.insert("file".into(), json!({"type": "string", "description": "The PDF."}));
-            props.insert("password".into(), json!({"type": "string", "description": "Its password, if it has one."}));
+            props.insert("password_file".into(), json!({"type": "string", "description": "For an encrypted PDF: a file holding its password (its first line), also tried for a file insert_file takes pages from. Write the password there, readable by this user only (chmod 600), or have the person do it; never pass the password itself."}));
             props.insert("output".into(), json!({"type": "string", "description": "Where an op that changes the document writes the result."}));
             props.insert("in_place".into(), json!({"type": "boolean", "description": "Replace the file itself instead (atomically)."}));
             props.insert("dry_run".into(), json!({"type": "boolean", "description": "Do the work and report it, writing nothing."}));
@@ -139,8 +169,9 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
         Tool::new(
             "pages",
             format!(
-                "Change the document's pages. op: rotate (pages, degrees: 90, 180 or 270, clockwise); delete (pages); move (pages, before: the page they go before, 1-based; one past the last for the end); duplicate (pages: each copy right after its page); insert_blank (before, count, size: a4, letter, legal, a3, a5 or WxH points; else the size of the page before); insert_file (path, from_pages, before: pages of another PDF); insert_images (paths, before: one page per image, sized to it); crop (pages, rect of the page to keep, or margins [top, right, bottom, left] in points); uncrop (pages); resize (pages, size, fit: scale or centre); number (pages, format: \"{{n}}\" or \"Page {{n}} of {{pages}}\", start, position: bottom, bottom-right, top-left, ..., size){}. Answers with the page count. {changes}",
-                if live { format!("; extract (pages, {copy})") } else { String::new() }
+                "Change the document's pages. op: rotate (pages, degrees: 90, 180 or 270, clockwise); delete (pages); move (pages, before: the page they go before, 1-based; one past the last for the end); duplicate (pages: each copy right after its page); insert_blank (before, count, size: a4, letter, legal, a3, a5 or WxH points; else the size of the page before); insert_file (path, from_pages, before: pages of another PDF; {encrypted}); insert_images (paths, before: one page per image, sized to it); crop (pages, rect of the page to keep, or margins [top, right, bottom, left] in points); uncrop (pages); resize (pages, size, fit: scale or centre); number (pages, format: \"{{n}}\" or \"Page {{n}} of {{pages}}\", start, position: bottom, bottom-right, top-left, ..., size){}. Answers with the page count. {changes}",
+                if live { format!("; extract (pages, {copy})") } else { String::new() },
+                encrypted = if live { "an encrypted one: the person is asked for its password in the app and the call waits for them, up to a minute; you never see the password" } else { "an encrypted one: its password from password_file" },
             ),
             schema("pages", json!({"pages": pages, "degrees": {"type": "integer", "enum": [90, 180, 270, -90]}, "before": page, "count": {"type": "integer", "minimum": 1, "maximum": 100}, "size": {"type": "string"}, "path": path("A PDF to take pages from."), "from_pages": pages, "paths": {"type": "array", "items": {"type": "string"}, "description": "Image files (PNG, JPEG)."}, "rect": rect, "margins": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "fit": {"type": "string", "enum": ["scale", "centre"]}, "format": {"type": "string"}, "start": {"type": "integer"}, "position": {"type": "string"}, "font_size": {"type": "number"}, "to": path("Where extract writes.")})),
             true,
@@ -192,6 +223,23 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
 }
 
 // ---- Running a call ----
+
+/// Why a file couldn't be added as a source.
+enum Opened {
+    /// It needs a password (not given, or not this one).
+    Encrypted,
+    Other(String),
+}
+use Opened::Encrypted;
+
+impl From<Opened> for String {
+    fn from(o: Opened) -> String {
+        match o {
+            Opened::Encrypted => "it's password-protected".into(),
+            Opened::Other(e) => e,
+        }
+    }
+}
 
 struct Run<'a> {
     d: &'a mut EditDoc,
@@ -326,9 +374,9 @@ impl Run<'_> {
         Ok(to)
     }
 
-    fn add_source(&mut self, bytes: Arc<Bytes>, password: Option<&str>, path: Option<&Path>) -> Result<usize, String> {
+    fn add_source(&mut self, bytes: Arc<Bytes>, password: Option<&str>, path: Option<&Path>) -> Result<usize, Opened> {
         let index = self.d.source_count();
-        let src = Arc::new(edit::source(bytes, password, path, index as u16).map_err(|e| e.to_string())?);
+        let src = Arc::new(edit::source(bytes, password, path, index as u16).map_err(|e| if e.kind == reader_core::ErrorKind::Encrypted { Encrypted } else { Opened::Other(e.to_string()) })?);
         self.sources.push(src.clone());
         Ok(self.d.add_source(src))
     }
@@ -404,7 +452,13 @@ impl Run<'_> {
                 let path = self.host.path(self.need_str("path", op)?, false)?;
                 let at = self.before()?;
                 let bytes = Bytes::open(&path).map(Arc::new).map_err(|e| format!("{}: {e}", path.display()))?;
-                let k = self.add_source(bytes, None, Some(&path))?;
+                let k = match self.add_source(bytes.clone(), None, Some(&path)) {
+                    Err(Encrypted) => {
+                        let pw = self.host.ask_password(&path, "insert its pages").map_err(|a| refusal(a, &path))?;
+                        self.add_source(bytes, Some(pw.as_str()), Some(&path)).map_err(|_| format!("{}: that password didn't open it", path.display()))?
+                    }
+                    r => r?,
+                };
                 let n = self.sources.last().map_or(0, |s| s.page_refs().len());
                 let from = match self.str("from_pages") {
                     Some(spec) => parse_pages(spec, n)?,

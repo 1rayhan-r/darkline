@@ -12,6 +12,7 @@ mod input;
 mod mcp;
 mod meta;
 mod out;
+mod secret;
 mod write;
 
 use clap::{Args, Parser, Subcommand};

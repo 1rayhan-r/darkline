@@ -69,6 +69,11 @@ pub fn password(path: &Path) -> Option<String> {
     PASSWORDS.lock().unwrap().as_ref().and_then(|m| m.get(path).map(|p| p.to_string()))
 }
 
+/// A password the person gave an agent's request for `path`: remembered as if typed to open it.
+pub(crate) fn remember_password(path: &Path, pw: String) {
+    set_password(path, Some(pw));
+}
+
 fn set_password(path: &Path, pw: Option<String>) {
     let mut m = PASSWORDS.lock().unwrap();
     let m = m.get_or_insert_with(HashMap::new);
@@ -495,6 +500,13 @@ fn try_password(s: &mut App) {
 /// Put the typing in the password field as the prompt comes up (and again after a wrong
 /// password), so the password can be typed without clicking the field first.
 pub fn focus_password(s: &mut App, tx: &mut Tx) {
+    if let Some(ask) = &mut s.agents.password {
+        if !ask.focused {
+            ask.focused = true;
+            tx.focus_when_shown("open-pw", false);
+        }
+        return;
+    }
     let Some(tab) = s.tab() else { return };
     if tab.error.as_deref().is_some_and(needs_password) && s.edit.dc.asked != Some(tab.id) {
         s.edit.dc.asked = Some(tab.id);
@@ -502,28 +514,32 @@ pub fn focus_password(s: &mut App, tx: &mut Tx) {
     }
 }
 
+/// The password dialog: an agent's request for a file's password (naming the agent; it waits
+/// for the answer), else the active tab's, when it needs one to open.
 fn password_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    if let Some(ask) = &s.agents.password {
+        let name = ask.path.file_name().map_or_else(|| ask.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let agent = ask.session.name();
+        return prompt(s, k, layer, t::agents_password_title(agent.clone(), name), t::agents_password_about(agent), ask.wrong, crate::agents::live::give_password, crate::agents::live::decline_password);
+    }
     let Some(tab) = s.tab() else { return };
     if !tab.error.as_deref().is_some_and(needs_password) {
         return;
     }
-    let input = TextInput::new(&s.edit.dc.ask).secure().label(t::password()).width(None).on_edit(|s: &mut App| &mut s.edit.dc.ask).on_submit(|s: &mut App, _tx: &mut Tx| try_password(s)).build(k).key("open-pw");
+    prompt(s, k, layer, t::password_protected(&tab.title), t::password_protected_about().to_string(), s.edit.dc.tried.contains(&tab.id), try_password, |s: &mut App| s.close_tab(s.active));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prompt(s: &App, k: &Kit, layer: &mut Vec<El>, title: String, about: String, wrong: bool, submit: fn(&mut App), cancel: fn(&mut App)) {
+    let input = TextInput::new(&s.edit.dc.ask).secure().label(t::password()).width(None).on_edit(|s: &mut App| &mut s.edit.dc.ask).on_submit(move |s: &mut App, _tx: &mut Tx| submit(s)).build(k).key("open-pw");
     let mut body = col().w_full().px(16.0).gap(8.0).child(Field::new().label(t::password()).control(input).build(k));
-    if s.edit.dc.tried.contains(&tab.id) {
+    if wrong {
         body = body.child(text(t::password_wrong()).font(k.ty.small).color(k.c.text_base).key("open-pw-wrong"));
     }
     let actions = actions(k)
-        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.close_tab(s.active)).build(k).key("open-pw-cancel"))
-        .child(Button::new(t::password_open()).on_press(try_password).build(k).key("open-pw-ok"));
-    Dialog::new("open-password", t::password_protected(&tab.title)).close_button(false)
-        .description(t::password_protected_about())
-        .width(400.0)
-        .fit()
-        .open(true)
-        .on_close(|s: &mut App| s.close_tab(s.active))
-        .child(body)
-        .child(actions)
-        .build(k, layer);
+        .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(cancel).build(k).key("open-pw-cancel"))
+        .child(Button::new(t::password_open()).on_press(submit).build(k).key("open-pw-ok"));
+    Dialog::new("open-password", title).close_button(false).description(about).width(400.0).fit().open(true).on_close(cancel).child(body).child(actions).build(k, layer);
 }
 
 // ---- The dialogs ----

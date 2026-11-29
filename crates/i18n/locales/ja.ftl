@@ -1095,3 +1095,5 @@ tools-customize-note = ツールをツールバーの中へ、または外へド
 pages-selected = { $count ->
    *[other] { $count } ページ
 }
+agents-password-title = { $agent }が「{ $name }」のパスワードを必要としています
+agents-password-about = ここに入力すると、{ $agent }がこのファイルを操作できるようになります。パスワードは{ $agent }には見えません。

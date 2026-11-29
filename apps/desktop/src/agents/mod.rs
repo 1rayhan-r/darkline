@@ -68,6 +68,18 @@ pub struct Agents {
     pub(crate) opening: Vec<(u64, live::Reply)>,
     /// Undo's title in the menus, while the top of the history is an agent's.
     undo_title: Option<String>,
+    /// An agent's request for a file's password, in the password dialog until it's answered.
+    pub password: Option<PasswordAsk>,
+}
+
+pub struct PasswordAsk {
+    pub(crate) id: u64,
+    pub session: Session,
+    pub path: std::path::PathBuf,
+    pub(crate) reply: live::Reply,
+    /// The dialog's field has had the keyboard (again after a wrong password).
+    pub focused: bool,
+    pub wrong: bool,
 }
 
 pub struct Working {
@@ -175,7 +187,12 @@ pub fn stop(s: &mut App) {
         s.agents.stopped.push(w.session.clone());
     }
     w.at = Instant::now();
+    let session = w.session.clone();
     s.agents.pointers = None;
+    // A password it waits for isn't asked any more.
+    if s.agents.password.as_ref().is_some_and(|p| p.session == session) {
+        live::decline_password(s);
+    }
     s.mark_dirty();
 }
 
@@ -291,6 +308,49 @@ mod tests {
         assert_eq!(s.tabs[i].edit.editor.as_ref().map_or(0, |e| e.doc.history().len()), 0, "its edit taken back");
         resume(&mut s);
         ask(&mut s, &a, Action::Status).unwrap();
+        password_requests(&mut s, &dir, &a);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Calls' work waiting for the UI thread, done.
+    fn drain(s: &mut App) {
+        for r in std::mem::take(&mut *super::QUEUE.lock().unwrap()) {
+            run(s, r);
+        }
+    }
+
+    /// An agent's password request: the password the person gives opens the file (a wrong one is
+    /// refused in the dialog) and is remembered for it, Cancel declines, and one nobody answers
+    /// times out (0.6 s in tests) and its dialog goes.
+    fn password_requests(s: &mut App, dir: &std::path::Path, who: &Session) {
+        use reader_mcp::pdf::Asked;
+        let file = dir.join("locked.pdf");
+        let doc = reader_ops::edit::open(std::sync::Arc::new(reader_ops::Bytes::Owned(pdf("Locked"))), None, None).unwrap();
+        let o = reader_ops::edit::SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, encrypt: Some(crate::edit::document::encryption("pw")), new_file: true, ..Default::default() };
+        doc.save(&file, false, &o).unwrap();
+        let ask = |s: &mut App, answer: fn(&mut App)| {
+            let (w, f) = (who.clone(), file.clone());
+            let t = std::thread::spawn(move || super::live::ask_password(&w, None, &f));
+            while s.agents.password.is_none() {
+                drain(s);
+                std::thread::yield_now();
+            }
+            answer(s);
+            let r = t.join().unwrap();
+            drain(s);
+            r.map(|p| p.to_string())
+        };
+        let r = ask(s, |s| {
+            s.edit.dc.ask = rune::TextEdit::new("wrong");
+            super::live::give_password(s);
+            assert!(s.agents.password.as_ref().is_some_and(|p| p.wrong), "a wrong password was taken");
+            s.edit.dc.ask = rune::TextEdit::new("pw");
+            super::live::give_password(s);
+        });
+        assert_eq!(r, Ok("pw".to_string()));
+        assert_eq!(crate::edit::document::password(&file).as_deref(), Some("pw"), "not remembered for the file");
+        assert_eq!(ask(s, super::live::decline_password), Err(Asked::Declined));
+        assert_eq!(ask(s, |_| {}), Err(Asked::TimedOut));
+        assert!(s.agents.password.is_none(), "the dialog stayed after it timed out");
     }
 }

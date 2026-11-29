@@ -1188,3 +1188,5 @@ pages-selected = { $count ->
     [many] { $count } de páginas
    *[other] { $count } páginas
 }
+agents-password-title = { $agent } necesita la contraseña de “{ $name }”
+agents-password-about = Escríbela aquí para que { $agent } pueda trabajar con el archivo. { $agent } no ve la contraseña.

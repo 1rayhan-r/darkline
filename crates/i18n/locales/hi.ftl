@@ -1163,3 +1163,5 @@ pages-selected = { $count ->
     [one] { $count } पृष्ठ
    *[other] { $count } पृष्ठ
 }
+agents-password-title = { $agent } को “{ $name }” का पासवर्ड चाहिए
+agents-password-about = { $agent } को फ़ाइल के साथ काम करने देने के लिए इसे यहाँ टाइप करें। { $agent } पासवर्ड नहीं देखता है।

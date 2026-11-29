@@ -1916,3 +1916,7 @@ agents-offer-about = OpenCode is on this computer. Connect it, and its agent can
 # Edit menu: stop the agent working in the window (its later calls are refused until Resume).
 agents-stop-menu = Stop the agent
 agents-resume-menu = Resume the agent
+# The password dialog for an agent's request; $agent is its name (OpenCode, Claude), $name the file's.
+agents-password-title = { $agent } needs the password for “{ $name }”
+# Under that title.
+agents-password-about = Type it here to let { $agent } work with the file. { $agent } doesn’t see the password.

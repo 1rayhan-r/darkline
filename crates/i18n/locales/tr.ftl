@@ -1163,3 +1163,5 @@ pages-selected = { $count ->
     [one] { $count } sayfa
    *[other] { $count } sayfa
 }
+agents-password-title = { $agent } “{ $name }” dosyasının parolasını istiyor
+agents-password-about = { $agent } uygulamasının dosyayla çalışabilmesi için parolayı buraya yazın. { $agent } parolayı görmez.

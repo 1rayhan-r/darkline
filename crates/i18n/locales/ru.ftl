@@ -1247,3 +1247,5 @@ pages-selected = { $count ->
     [many] { $count } страниц
    *[other] { $count } страницы
 }
+agents-password-title = { $agent } запрашивает пароль от «{ $name }»
+agents-password-about = Введите его здесь, чтобы разрешить { $agent } работать с файлом. { $agent } не видит пароль.

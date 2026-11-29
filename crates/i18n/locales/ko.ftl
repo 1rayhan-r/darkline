@@ -1095,3 +1095,5 @@ tools-customize-note = 도구를 도구 막대 안이나 밖으로 끌어 놓으
 pages-selected = { $count ->
    *[other] { $count }페이지
 }
+agents-password-title = { $agent }에서 “{ $name }” 문서의 암호가 필요합니다
+agents-password-about = { $agent }에서 파일 작업을 할 수 있도록 여기에 암호를 입력하세요. { $agent }에서는 암호를 볼 수 없습니다.
