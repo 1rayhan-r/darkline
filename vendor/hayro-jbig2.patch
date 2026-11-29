@@ -1,3 +1,87 @@
+diff -ruN a/src/decode/generic.rs b/src/decode/generic.rs
+--- a/src/decode/generic.rs
++++ b/src/decode/generic.rs
+@@ -117,11 +117,11 @@
+         let nominal = pixels
+             .iter()
+             .zip(EXTENDED_TEMPLATE_NOMINAL)
+-            .all(|(pixel, (x, y))| pixel.x == x && pixel.y == y);
++            .all(|(pixel, (x, y))| pixel.x == i16::from(x) && pixel.y == y);
+ 
+         if nominal {
+             GenericTemplatePixels::Regular(
+-                TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x, y }),
++                TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x: x.into(), y }),
+             )
+         } else {
+             GenericTemplatePixels::Extended(pixels)
+@@ -191,7 +191,7 @@
+         bail!(TemplateError::InvalidAtPixel);
+     }
+ 
+-    Ok(AdaptiveTemplatePixel { x, y })
++    Ok(AdaptiveTemplatePixel { x: x.into(), y })
+ }
+ 
+ /// The default AT pixels of template 0 (Figure 3(a)).
+@@ -659,7 +659,7 @@
+     tpgdon: bool,
+     at_pixels: &[AdaptiveTemplatePixel; 12],
+ ) {
+-    let default_at_pixels = TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x, y });
++    let default_at_pixels = TEMPLATE0_DEFAULT.map(|(x, y)| AdaptiveTemplatePixel { x: x.into(), y });
+     let mut ctx_gatherer = ContextGatherer::new(Template::Template0, &default_at_pixels);
+ 
+     let gather = |gatherer: &mut ContextGatherer<'_>, bitmap: &Bitmap, x: u32| {
+diff -ruN a/src/decode/mod.rs b/src/decode/mod.rs
+--- a/src/decode/mod.rs
++++ b/src/decode/mod.rs
+@@ -172,7 +172,10 @@
+ /// Adaptive template pixel position for generic and refinement regions (6.2.5.4, Figure 7).
+ #[derive(Debug, Clone, Copy, Default)]
+ pub(crate) struct AdaptiveTemplatePixel {
+-    pub(crate) x: i8,
++    // Patched: an `i16`. A pattern dictionary's is one pattern width to the left (6.7.5: -HDPW, up
++    // to -255), which an `i8` took as `-(width as i8)`: at 128 negating `i8::MIN` (a panic where
++    // overflow is checked; found by fuzzing), past it a pixel to the right, the patterns wrong.
++    pub(crate) x: i16,
+     pub(crate) y: i8,
+ }
+ 
+@@ -185,10 +188,10 @@
+ pub(crate) fn parse_refinement_at_pixels(
+     reader: &mut Reader<'_>,
+ ) -> Result<Vec<AdaptiveTemplatePixel>> {
+-    let x1 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
++    let x1 = i16::from(reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8);
+     let y1 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
+ 
+-    let x2 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
++    let x2 = i16::from(reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8);
+     let y2 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
+ 
+     Ok(vec![
+diff -ruN a/src/decode/pattern.rs b/src/decode/pattern.rs
+--- a/src/decode/pattern.rs
++++ b/src/decode/pattern.rs
+@@ -37,7 +37,7 @@
+         let at_pixels = match header.template {
+             Template::Template0 => [
+                 AdaptiveTemplatePixel {
+-                    x: -(pattern_width as i8),
++                    x: -(pattern_width as i16),
+                     y: 0,
+                 },
+                 AdaptiveTemplatePixel { x: -3, y: -1 },
+@@ -46,7 +46,7 @@
+             ],
+             Template::Template1 | Template::Template2 | Template::Template3 => [
+                 AdaptiveTemplatePixel {
+-                    x: -(pattern_width as i8),
++                    x: -(pattern_width as i16),
+                     y: 0,
+                 },
+                 // Unused.
 diff -ruN a/src/decode/symbol.rs b/src/decode/symbol.rs
 --- a/src/decode/symbol.rs
 +++ b/src/decode/symbol.rs

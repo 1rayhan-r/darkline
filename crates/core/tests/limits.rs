@@ -4,6 +4,9 @@
 //! run that asks for one stops ("memory allocation of N bytes failed") instead of taking it.
 
 use reader_core::{Backend, Bitmap, CancelToken, DocInfo, Document, ErrorKind, OutlineItem, PageContent, PageRenderer, PixelRect, Rasterizer, RenderRequest, Result, Size, TileJob, TileKey, Transform};
+use hayro_interpret::hayro_syntax::Pdf;
+use hayro_interpret::hayro_syntax::object::stream::ImageDecodeParams;
+use hayro_interpret::hayro_syntax::object::{ObjectIdentifier, Stream};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -182,6 +185,37 @@ fn fuzz_11_jbig2_height_classes_without_symbols() {
 // (896 MB and 1.5 s for `info` on its 27 KB).
 fn fuzz_13_cid_widths_over_45_million_cids() {
     within(10, || exercise(regression("fuzz-13-cid-widths-over-45-million-cids.pdf")));
+}
+
+// FUZZ-14: a JBIG2 pattern dictionary's patterns read the pixel one pattern width to their left
+// at `-(width as i8)`: 128 wide (the find) negated `i8::MIN`, a panic where overflow is checked,
+// and past 128 it was a pixel to the right, so the patterns decoded wrong. The find's dictionary
+// (its template, height and data) drawn by a halftone region at 128 and 200 wide; the page's
+// black pixels and their hash are jbig2enc-rust's decoder's, whose offset is `-(width as i16)`.
+fn fuzz_14_jbig2_patterns_wider_than_128() {
+    let find = regression("fuzz-14-jbig2-pattern-128-wide.bin");
+    // After its fuzz header (8), its page information segment (30) and its dictionary's header (11).
+    let dict = &find[49..];
+    let seg = |num: u8, kind: u8, refs: &[u8], body: &[u8]| {
+        let mut s = vec![0, 0, 0, num, kind, (refs.len() as u8) << 5];
+        s.extend_from_slice(refs);
+        s.push(1);
+        s.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        [s, body.to_vec()].concat()
+    };
+    let be = |v: &[u32]| v.iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<u8>>();
+    for (width, black, hash) in [(128_u8, 32226, 0x3fca_93b6_be3d_7581_u64), (200, 49989, 0xcfc5_4a6f_383c_ddba)] {
+        let (w, h) = (3 * u32::from(width), u32::from(dict[2]));
+        let pattern = [&[dict[0], width, dict[2], 0, 0, 0, 1][..], &dict[7..]].concat();
+        let grid = [be(&[w, h, 0, 0]), vec![0, 0], be(&[3, 1, 0, 0]), vec![width, 0, 0, 0, 0x5a, 0xc3, 0x3c, 0xa5, 0x0f, 0xf0]].concat();
+        let data = [seg(1, 48, &[], &[be(&[w, h, 0, 0]), vec![0, 0, 0]].concat()), seg(2, 16, &[], &pattern), seg(3, 22, &[2], &grid)].concat();
+        let file = with_xref(vec![b"<</Type /Catalog /Pages 2 0 R>>".to_vec(), b"<</Type /Pages /Kids [] /Count 0>>".to_vec(), stream("/Filter /JBIG2Decode", &data)]);
+        let pdf = Pdf::new(std::sync::Arc::new(file)).unwrap();
+        let image = pdf.xref().get::<Stream<'_>>(ObjectIdentifier::new(3, 0)).unwrap().decoded_image(&ImageDecodeParams { width: w, height: h, ..Default::default() }).unwrap();
+        let px = image.data.iter().map(|&b| b == 0);
+        let fnv = px.clone().fold(0xcbf2_9ce4_8422_2325_u64, |a, b| (a ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+        assert_eq!((px.filter(|&b| b).count(), fnv), (black, hash), "{width} wide: the page's black pixels and hash");
+    }
 }
 
 // Tiny hostile files (tests/fixtures): a page tree listing itself, an image claiming huge
@@ -407,6 +441,7 @@ fn hostile_files_fail_cleanly() {
         ("fuzz_07_differences_past_i64", fuzz_07_differences_past_i64),
         ("fuzz_11_jbig2_height_classes_without_symbols", fuzz_11_jbig2_height_classes_without_symbols),
         ("fuzz_13_cid_widths_over_45_million_cids", fuzz_13_cid_widths_over_45_million_cids),
+        ("fuzz_14_jbig2_patterns_wider_than_128", fuzz_14_jbig2_patterns_wider_than_128),
         ("opening_a_file_with_a_broken_xref_stream", opening_a_file_with_a_broken_xref_stream),
         ("text_of_a_page_with_a_broken_content_stream", text_of_a_page_with_a_broken_content_stream),
         ("cyclic_page_tree", cyclic_page_tree),

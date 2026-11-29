@@ -172,7 +172,10 @@ pub(crate) fn parse_region_segment_info(reader: &mut Reader<'_>) -> Result<Regio
 /// Adaptive template pixel position for generic and refinement regions (6.2.5.4, Figure 7).
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct AdaptiveTemplatePixel {
-    pub(crate) x: i8,
+    // Patched: an `i16`. A pattern dictionary's is one pattern width to the left (6.7.5: -HDPW, up
+    // to -255), which an `i8` took as `-(width as i8)`: at 128 negating `i8::MIN` (a panic where
+    // overflow is checked; found by fuzzing), past it a pixel to the right, the patterns wrong.
+    pub(crate) x: i16,
     pub(crate) y: i8,
 }
 
@@ -185,10 +188,10 @@ pub(crate) struct AdaptiveTemplatePixel {
 pub(crate) fn parse_refinement_at_pixels(
     reader: &mut Reader<'_>,
 ) -> Result<Vec<AdaptiveTemplatePixel>> {
-    let x1 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
+    let x1 = i16::from(reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8);
     let y1 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
 
-    let x2 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
+    let x2 = i16::from(reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8);
     let y2 = reader.read_byte().ok_or(ParseError::UnexpectedEof)? as i8;
 
     Ok(vec![
