@@ -212,6 +212,22 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let kept = store.sync(wants) { work($0) }
         if !kept.isEmpty { show(kept) }
         trackPage(vis)
+        if scroll.isDragging || scroll.isDecelerating, pages(meeting: vis).contains(where: { views[$0].map { !$0.hasPreview } ?? true }) {
+            Perf.blankFrames += 1
+        }
+    }
+
+    /// When the last scroll stopped, until every page in view is sharp (a perf line).
+    private var landed: CFTimeInterval?
+
+    private func checkLanded() {
+        guard let t0 = landed else { return }
+        let vis = visibleRect
+        for i in pages(meeting: vis) {
+            guard let v = views[i], neededTiles(i, in: vis).allSatisfy({ v.tiles[$0] != nil }) else { return }
+        }
+        landed = nil
+        Perf.report("landed sharp-ms=\(String(format: "%.1f", (CACurrentMediaTime() - t0) * 1000))")
     }
 
     /// What's wanted this frame (kept between frames, so asking allocates nothing).
@@ -248,6 +264,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         }
         CATransaction.commit()
         for p in touched { settle(p) }
+        checkLanded()
     }
 
     private func dequeue() -> PageView {
@@ -521,6 +538,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     private func scrollEnded() {
         hitches.stop("\(frames.count)p")
+        landed = CACurrentMediaTime()
+        checkLanded()
         Perf.memory("scroll")
         session.pageSettled()
     }

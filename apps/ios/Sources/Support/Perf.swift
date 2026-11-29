@@ -39,6 +39,8 @@ enum Perf {
     /// single piece (`HitchMeter` reports them).
     static var busy: CFTimeInterval = 0
     static var busiest: CFTimeInterval = 0
+    /// Frames of the scroll being measured that showed a page with nothing on it yet.
+    static var blankFrames = 0
 
     /// Runs `f`, counting its time as the pages' main-thread work.
     static func measure<R>(_ f: () -> R) -> R {
@@ -122,6 +124,7 @@ final class HitchMeter {
         interval = signposter.beginInterval("scroll")
         Perf.busy = 0
         Perf.busiest = 0
+        Perf.blankFrames = 0
     }
 
     @objc private func frame(_ l: CADisplayLink) {
@@ -141,6 +144,6 @@ final class HitchMeter {
         let seconds = CACurrentMediaTime() - started
         guard seconds > 0.2 else { return }
         let ratio = hitch * 1000 / seconds
-        Perf.report("scroll \(label) hitch-ms-per-s=\(String(format: "%.2f", ratio)) seconds=\(String(format: "%.2f", seconds)) frames=\(frames) late=\(late) main-ms-per-s=\(String(format: "%.2f", Perf.busy * 1000 / seconds)) main-max-ms=\(String(format: "%.2f", Perf.busiest * 1000))")
+        Perf.report("scroll \(label) hitch-ms-per-s=\(String(format: "%.2f", ratio)) seconds=\(String(format: "%.2f", seconds)) frames=\(frames) late=\(late) main-ms-per-s=\(String(format: "%.2f", Perf.busy * 1000 / seconds)) main-max-ms=\(String(format: "%.2f", Perf.busiest * 1000)) blank-frames=\(Perf.blankFrames)")
     }
 }
