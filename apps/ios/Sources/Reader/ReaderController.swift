@@ -107,6 +107,19 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         focus()
     }
 
+    /// Fit page rather than fit width.
+    private var fitPage = PageLayout.fitsPage
+
+    /// Fit width or Fit page: laid out again at once, the reading place kept.
+    func setFitPage(_ on: Bool) {
+        guard on != fitPage else { return }
+        fitPage = on
+        guard laidOut.width > 0 else { return }
+        let anchor = readingAnchor()
+        layout()
+        if let anchor { restore(anchor) }
+    }
+
     /// Dim pages: at once, no fade.
     func setDimmed(_ on: Bool) { dimmer.isHidden = !on }
 
@@ -138,8 +151,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let perRow = PageLayout.perRow(sizes, view: size)
         let inset = scroll.adjustedContentInset
         scroll.zoomScale = 1
-        pageLayout = PageLayout(sizes: sizes, zoom: PageLayout.fitZoom(sizes, width: size.width, perRow: perRow),
-                                viewport: CGSize(width: size.width, height: size.height - inset.top - inset.bottom),
+        let viewHeight = size.height - inset.top - inset.bottom
+        pageLayout = PageLayout(sizes: sizes, zoom: PageLayout.fitZoom(sizes, width: size.width, perRow: perRow, height: fitPage ? viewHeight : nil),
+                                viewport: CGSize(width: size.width, height: viewHeight),
                                 scale: screenScale, arrange: .init(perRow: perRow))
         content.frame = CGRect(origin: .zero, size: pageLayout.size)
         scroll.contentSize = pageLayout.size

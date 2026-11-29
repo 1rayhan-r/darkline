@@ -66,7 +66,8 @@ enum Tiles {
     static func firstScreen(_ store: TileStore, _ doc: PdfDocument, sizes: [CGSize], start: Int, view: CGSize, screenScale: CGFloat) {
         guard view.width > 0, sizes.indices.contains(start) else { return }
         let perRow = PageLayout.perRow(sizes, view: view)
-        let layout = PageLayout(sizes: sizes, zoom: PageLayout.fitZoom(sizes, width: view.width, perRow: perRow), viewport: view, scale: screenScale, arrange: .init(perRow: perRow))
+        let zoom = PageLayout.fitZoom(sizes, width: view.width, perRow: perRow, height: PageLayout.fitsPage ? view.height : nil)
+        let layout = PageLayout(sizes: sizes, zoom: zoom, viewport: view, scale: screenScale, arrange: .init(perRow: perRow))
         let fit = layout.zoom
         let area = CGRect(x: 0, y: layout.frames[start].minY - PageLayout.gap, width: view.width, height: view.height)
         let level = level(fit: fit, screenScale: screenScale, zoom: 1)

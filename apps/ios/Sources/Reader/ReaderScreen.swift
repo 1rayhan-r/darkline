@@ -9,6 +9,8 @@ struct ReaderScreen: View {
     @SceneStorage("sidebar") private var sidebarShown = true
     /// The pages darkened (night reading), for every document.
     @AppStorage("dim-pages") private var dimmed = false
+    /// Fit page (a whole page in view) rather than fit width, for every document.
+    @AppStorage("fit-page") private var fitPage = false
     @State private var goToShown = false
     @State private var goToText = ""
     @State private var pagesShown = false
@@ -25,7 +27,7 @@ struct ReaderScreen: View {
                     .frame(width: DocumentSidebar.width)
                 Divider().ignoresSafeArea()
             }
-            PageSurface(session: session, dimmed: dimmed)
+            PageSurface(session: session, dimmed: dimmed, fitPage: fitPage)
                 .ignoresSafeArea()
         }
         .background(Color(Palette.canvas).ignoresSafeArea())
@@ -104,6 +106,11 @@ struct ReaderScreen: View {
             }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
             Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
+            Picker(selection: $fitPage) {
+                Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)
+                Label(Strings.fitPage, systemImage: "doc").tag(true)
+            } label: { EmptyView() }
+                .pickerStyle(.inline)
             Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
             Button(Strings.print, systemImage: "printer") { session.print() }
         } label: {

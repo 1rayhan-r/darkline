@@ -281,6 +281,10 @@ final class ReaderSession: Hashable, Identifiable {
 struct PageSurface: UIViewControllerRepresentable {
     let session: ReaderSession
     let dimmed: Bool
+    let fitPage: Bool
     func makeUIViewController(context: Context) -> ReaderController { ReaderController(session: session) }
-    func updateUIViewController(_ controller: ReaderController, context: Context) { controller.setDimmed(dimmed) }
+    func updateUIViewController(_ controller: ReaderController, context: Context) {
+        controller.setDimmed(dimmed)
+        controller.setFitPage(fitPage)
+    }
 }

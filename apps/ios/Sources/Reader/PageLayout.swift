@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Where pages sit in the continuous vertical scroll, the desktop's layout (apps/desktop/src/
 /// layout.rs, `Layout::arranged`) in Swift: pages in rows of `perRow` (1, a column; 2, a
@@ -41,12 +42,21 @@ struct PageLayout {
         return (view.width - 3 * gap) / (2 * maxW) >= readable ? 2 : 1
     }
 
-    /// The zoom at which a row of `perRow` pages fills `width` (a column no wider than `column`).
-    static func fitZoom(_ sizes: [CGSize], width: CGFloat, perRow: Int) -> CGFloat {
+    /// The zoom at which a row of `perRow` pages fills `width` (a column no wider than `column`),
+    /// or, given `height` (Fit page), at which a whole page fits in it as well.
+    static func fitZoom(_ sizes: [CGSize], width: CGFloat, perRow: Int, height: CGFloat? = nil) -> CGFloat {
         let n = CGFloat(perRow)
         let maxW = max(sizes.map(\.width).max() ?? 612, 1)
-        return max(min((width - (n + 1) * gap) / n, column) / maxW, 0.01)
+        var z = min((width - (n + 1) * gap) / n, column) / maxW
+        if let height {
+            let maxH = max(sizes.map(\.height).max() ?? 792, 1)
+            z = min(z, (height - 2 * gap) / maxH)
+        }
+        return max(z, 0.01)
     }
+
+    /// Fit page (a whole page in view) rather than fit width: the reader's choice, for every document.
+    static var fitsPage: Bool { UserDefaults.standard.bool(forKey: "fit-page") }
 
     private init(arrange: Arrange, zoom: CGFloat, frames: [CGRect], rowTops: [CGFloat], rowBottoms: [CGFloat], size: CGSize) {
         self.arrange = arrange
