@@ -1,5 +1,5 @@
-//! The live page detector: an open book's page, and its tips (what it says when there's no page,
-//! and that a tip holds).
+//! The live page detector: an open book's page, steady though it's missed every other frame, and
+//! its tips (what it says when there's no page, and that a tip holds).
 
 use reader_scan::detect::{Detector, Tip};
 
@@ -105,4 +105,19 @@ fn a_page_running_off_the_frame_is_not_outlined() {
     // The same page with no facing page and no spine: it runs on past the frame's left edge.
     let s = Detector::new().look(&frame(50, 204, (0, 470, 40, 440)), W, H, W, 0).unwrap();
     assert!(s.quad.is_none(), "{s:?}");
+}
+
+#[test]
+fn a_page_missed_every_other_frame_still_gets_steady() {
+    // Found, missed (an even frame: held), found, ...: as an open book's page was, never steady
+    // before. Steady comes, and only ever on a frame that found the page itself.
+    let (page, none) = (frame(70, 220, PAGE), vec![128u8; W * H]);
+    let mut d = Detector::new();
+    let seen: Vec<_> = (0..40).map(|i| (i % 2 == 0, d.look(if i % 2 == 0 { &page } else { &none }, W, H, W, 0).unwrap())).collect();
+    assert!(seen.iter().any(|(_, s)| s.steady), "never steady");
+    assert!(seen.iter().all(|(found, s)| !s.steady || *found), "steady on a held frame");
+    // Two missed in a row start it again.
+    let mut d = Detector::new();
+    let steady: Vec<bool> = (0..30).map(|i| d.look(if i % 3 == 0 { &page } else { &none }, W, H, W, 0).unwrap().steady).collect();
+    assert!(!steady.contains(&true), "{steady:?}");
 }

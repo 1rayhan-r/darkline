@@ -19,7 +19,8 @@
 const WORK: usize = 320;
 /// Frames a page is held after it's lost (half a second at 30 fps).
 const HOLD: u32 = 15;
-/// Frames it must stay put to be steady (about a quarter of a second).
+/// Frames it must stay put to be steady (about a quarter of a second; a single missed frame
+/// between them doesn't count, nor start it again).
 const STEADY: u32 = 8;
 /// Frames a new tip must last before it's shown (about a quarter of a second): tips don't flicker.
 const SETTLE: u32 = 8;
@@ -134,7 +135,12 @@ impl Detector {
             }
             (None, Some(l)) if self.lost < HOLD => {
                 self.lost += 1;
-                self.still = 0;
+                // A frame missed (held) neither counts towards steady nor resets it: a page found
+                // most frames, not all (an open book's faint spine), still gets taken. Two in a
+                // row reset it; steady is only ever a frame's own page, never a held one.
+                if self.lost > 1 {
+                    self.still = 0;
+                }
                 let tip = self.settle(Tip::Found);
                 return Some(Seen { quad: Some(l), steady: false, small: false, dark, tip });
             }
