@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 3
+#define READER_ABI_VERSION 4
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -507,7 +507,10 @@ typedef struct ReaderSaveReport {
  * rectangle (page space), `checked` (a check box or radio button that is on), and strings at
  * offsets into the fields' string bytes: its full name, its label for people (`/TU`; may be
  * empty) and a text field's value. A choice field's options are `option_count` records from
- * `first_option`.
+ * `first_option`. A text field's look, to type over it in place (else zero): its text's size in
+ * points (`font_size`; 0: fitted to the box), alignment (`align`: 0 left, 1 centred, 2 right),
+ * colour (`color`, RGB 0..1) and turn on the page as shown (`turn`: 0, 90, 180 or 270 degrees
+ * clockwise; 0 is upright).
  */
 typedef struct ReaderField {
   uint64_t id;
@@ -525,6 +528,10 @@ typedef struct ReaderField {
   uint32_t value_len;
   uint32_t first_option;
   uint32_t option_count;
+  float font_size;
+  uint32_t align;
+  float color[3];
+  uint32_t turn;
 } ReaderField;
 
 /**

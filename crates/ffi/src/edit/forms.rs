@@ -36,7 +36,10 @@ pub const READER_FIELD_MULTI_SELECT: u32 = 64;
 /// rectangle (page space), `checked` (a check box or radio button that is on), and strings at
 /// offsets into the fields' string bytes: its full name, its label for people (`/TU`; may be
 /// empty) and a text field's value. A choice field's options are `option_count` records from
-/// `first_option`.
+/// `first_option`. A text field's look, to type over it in place (else zero): its text's size in
+/// points (`font_size`; 0: fitted to the box), alignment (`align`: 0 left, 1 centred, 2 right),
+/// colour (`color`, RGB 0..1) and turn on the page as shown (`turn`: 0, 90, 180 or 270 degrees
+/// clockwise; 0 is upright).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReaderField {
@@ -55,6 +58,10 @@ pub struct ReaderField {
     pub value_len: u32,
     pub first_option: u32,
     pub option_count: u32,
+    pub font_size: f32,
+    pub align: u32,
+    pub color: [f32; 3],
+    pub turn: u32,
 }
 
 /// A choice field's option: the value it exports and the text it shows (offsets into the fields'
@@ -138,6 +145,7 @@ pub unsafe extern "C" fn reader_edit_form_fields(edit: *const ReaderEdit, page: 
                         options.push(ReaderFieldOption { export_offset, export_len, text_offset, text_len, selected });
                     }
                     let r = w.rect;
+                    let look = (kind == READER_FIELD_TEXT).then(|| fm::text_look(&s.doc, &f, w));
                     items.push(ReaderField {
                         id: id_of(f.field),
                         widget: id_of(w.annot),
@@ -154,6 +162,10 @@ pub unsafe extern "C" fn reader_edit_form_fields(edit: *const ReaderEdit, page: 
                         value_len,
                         first_option,
                         option_count: f.options.len() as u32,
+                        font_size: look.map_or(0.0, |l| l.size as f32),
+                        align: look.map_or(0, |l| l.align as u32),
+                        color: look.map_or([0.0; 3], |l| l.color.map(|c| c as f32)),
+                        turn: look.map_or(0, |l| l.turn as u32),
                     });
                 }
             }

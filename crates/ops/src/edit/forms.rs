@@ -547,6 +547,39 @@ fn fill(d: &mut EditDoc, af: &Dict, f: &FormField, v: &Value) -> Result<()> {
     Ok(())
 }
 
+/// How a text widget shows its text, for typing over it in place: the size its appearance uses in
+/// points (0: fitted to the box), its alignment (`/Q`: 0 left, 1 centred, 2 right), its colour
+/// (RGB, 0..1), and the text's turn on the page as shown, clockwise in degrees (0, 90, 180 or 270:
+/// the page's `/Rotate` less the widget's `/MK /R`). `PAD` points inside the box, as drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextLook {
+    pub size: f64,
+    pub align: i64,
+    pub color: [f64; 3],
+    pub turn: i32,
+}
+
+/// A text field's look (`TextLook`) on widget `w`.
+pub fn text_look(d: &EditDoc, f: &FormField, w: &Widget) -> TextLook {
+    let af = d.catalog().and_then(|c| d.dget(&c, b"AcroForm")).and_then(|a| a.as_dict().cloned()).unwrap_or_default();
+    let da = parse_da(&inherited(d, f.field, b"DA").or_else(|| inherited(d, w.annot, b"DA")).or_else(|| d.dget(&af, b"DA")).and_then(|x| text_of(d, &x)).unwrap_or_default());
+    let align = inherited(d, f.field, b"Q").and_then(|x| x.as_f64()).or_else(|| d.dget(&af, b"Q").and_then(|x| x.as_f64())).unwrap_or(0.0) as i64;
+    let mk = d.get_dict(w.annot).and_then(|wd| d.dget(&wd, b"MK")).and_then(|mk| mk.as_dict().and_then(|m| d.dget(m, b"R")).and_then(|r| r.as_f64())).unwrap_or(0.0) as i32;
+    let rotate = w.page.and_then(|p| d.page(p).ok()).map_or(0, |pr| super::PageGeom::of(d, pr).rotate);
+    TextLook { size: da.size.max(0.0), align: align.clamp(0, 2), color: rgb(&da.color), turn: (rotate - mk).rem_euclid(360) / 90 * 90 }
+}
+
+/// A `/DA` colour's operators (`g`, `rg` or `k`) as RGB, 0..1; black when unreadable.
+fn rgb(ops: &str) -> [f64; 3] {
+    let n: Vec<f64> = ops.split_whitespace().filter_map(|t| t.parse().ok()).map(|v: f64| v.clamp(0.0, 1.0)).collect();
+    match (ops.split_whitespace().last(), n.as_slice()) {
+        (Some("g"), [g]) => [*g; 3],
+        (Some("rg"), [r, g, b]) => [*r, *g, *b],
+        (Some("k"), [c, m, y, k]) => [(1.0 - c) * (1.0 - k), (1.0 - m) * (1.0 - k), (1.0 - y) * (1.0 - k)],
+        _ => [0.0; 3],
+    }
+}
+
 /// Give widget `w` of field `f` the appearance of value `v`.
 fn appear(d: &mut EditDoc, af: &Dict, f: &FormField, w: &Widget, v: &Value) -> Result<()> {
     let mut wd = d.get_dict(w.annot).ok_or_else(|| invalid("widget object missing"))?;

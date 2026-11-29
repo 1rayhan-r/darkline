@@ -37,12 +37,18 @@ class Annot(val page: Int, val id: Long, val kind: Int, val abilities: Int, val 
  * limit), its [rect] (x0, y0, x1, y1, page space), whether it's [checked], its [name], its [label]
  * for people (may be empty), a text field's [value] and a choice field's [options].
  */
-class Field(val page: Int, val id: Long, val widget: Long, val kind: Int, val flags: Int, val maxLen: Int, val checked: Boolean, val rect: FloatArray, val name: String, val label: String, val value: String, val options: List<FieldOption>) {
+class Field(
+    val page: Int, val id: Long, val widget: Long, val kind: Int, val flags: Int, val maxLen: Int, val checked: Boolean, val rect: FloatArray,
+    val name: String, val label: String, val value: String, val options: List<FieldOption>,
+    /** A text field's look, to type over it in place: its text's size in points (0: fitted to the box), [align] (0 left, 1 centred, 2 right), [color] (ARGB), [turn] on the page as shown (0, 90, 180, 270 clockwise). */
+    val fontSize: Float = 0f, val align: Int = 0, val color: Int = 0xFF000000.toInt(), val turn: Int = 0,
+) {
     val readOnly get() = flags and Edit.FIELD_READ_ONLY != 0
     val multiline get() = flags and Edit.FIELD_MULTILINE != 0
     val password get() = flags and Edit.FIELD_PASSWORD != 0
     val editable get() = flags and Edit.FIELD_EDITABLE != 0
     val multiSelect get() = flags and Edit.FIELD_MULTI_SELECT != 0
+    val comb get() = flags and Edit.FIELD_COMB != 0
 
     /** Filled by a tap: not read-only, and not a push button. */
     val fillable get() = !readOnly && kind != Edit.FIELD_OTHER
@@ -161,6 +167,8 @@ class Edit private constructor(private var handle: Long) : Closeable {
                     FloatArray(4) { items.getFloat(b + 32 + it * 4) },
                     str(items.getInt(b + 48), items.getInt(b + 52)), str(items.getInt(b + 56), items.getInt(b + 60)), str(items.getInt(b + 64), items.getInt(b + 68)),
                     options,
+                    items.getFloat(b + 80), items.getInt(b + 84),
+                    argb(items.getFloat(b + 88), items.getFloat(b + 92), items.getFloat(b + 96)), items.getInt(b + 100),
                 )
             }
         } finally {
@@ -236,6 +244,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val FIELD_READ_ONLY = 1
         const val FIELD_MULTILINE = 2
         const val FIELD_PASSWORD = 4
+        const val FIELD_COMB = 8
         const val FIELD_COMBO = 16
         const val FIELD_EDITABLE = 32
         const val FIELD_MULTI_SELECT = 64
@@ -250,7 +259,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
 
         private const val ANNOT = 64 // id, kind, abilities, rect, style, text_offset, text_len (8-aligned)
         private const val DIRTY = 24 // page, whole, rect
-        private const val FIELD = 80 // id, widget, kind, flags, max_len, checked, rect, name, label, value, options (8-aligned)
+        private const val FIELD = 104 // id, widget, kind, flags, max_len, checked, rect, name, label, value, options, font_size, align, color, turn
         private const val OPTION = 20 // export, text, selected
 
         /**
@@ -266,6 +275,9 @@ class Edit private constructor(private var handle: Long) : Closeable {
                 bytes?.fill(0)
             }
         }
+
+        private fun argb(r: Float, g: Float, b: Float) =
+            (0xFF shl 24) or ((r.coerceIn(0f, 1f) * 255 + 0.5f).toInt() shl 16) or ((g.coerceIn(0f, 1f) * 255 + 0.5f).toInt() shl 8) or (b.coerceIn(0f, 1f) * 255 + 0.5f).toInt()
 
         private fun bytes(b: ByteBuffer) = ByteArray(b.capacity()).also { b.duplicate().apply { position(0) }.get(it) }
     }
