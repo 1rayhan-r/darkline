@@ -338,6 +338,21 @@ fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
     });
 }
 
+// The same for JPEG: a colour one of 4200 x 4200 (53 MB as RGB; its square cyan, so it shows only
+// with its colour decoded) and a progressive grey one of 12000 x 12000 (144 MB; decoded whole, its
+// coefficients alone are 288 MB, an allocation this file refuses).
+fn a_jpeg_past_the_limit_is_drawn_less_sharp() {
+    for (name, size, cs, at) in [("jpeg-4200-cyan-square.jpg.zz", 4200, "/DeviceRGB", 1550), ("jpeg-12000-square-progressive.jpg.zz", 12000, "/DeviceGray", 4400)] {
+        let image = fixture(name);
+        let dict = format!("/Type /XObject /Subtype /Image /Width {size} /Height {size} /ColorSpace {cs} /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]");
+        let doc = open(pdf(&format!("[0 0 {size} {size}]"), format!("q {size} 0 0 {size} 0 0 cm /Im Do Q").as_bytes(), Some((&dict, &image))));
+        within(30, move || {
+            let (square, paper) = (mean(&doc, at, at), mean(&doc, 100, 100));
+            assert!(square < 64 && paper > 192, "{name}: square {square}, paper {paper}");
+        });
+    }
+}
+
 // A mask too wide for the reduction's row buffers (67 M columns, one row) is reduced another way,
 // not left out: drawn 100 x 1 pt, it paints its row.
 fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
@@ -347,6 +362,20 @@ fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
     let bm = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).unwrap();
     let row = &bm.data[(99 * 100 * 4) as usize..];
     assert!(row.as_chunks::<4>().0.iter().filter(|p| p[0] < 128).count() > 90, "the mask's row isn't painted");
+}
+
+// A page past the drawing budget in images is drawn whole: 125 images, each declaring 30000 x 30000
+// (900 M pixels; its data an 8 x 8 JPEG), drawn 10 pt apart. Each costs the decode limit's pixels
+// (65 K units at 16 MiB), so 121 fit the budget's 8 M; the rest get halves of what's left. The last
+// must show.
+fn images_past_the_drawing_budget_are_drawn() {
+    let content: String = (0..125).map(|i| format!("q 10 0 0 10 {} {} cm /Im Do Q ", i % 13 * 10, i / 13 * 10)).collect();
+    let dict = "/Type /XObject /Subtype /Image /Width 30000 /Height 30000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode";
+    let doc = open(pdf("[0 0 130 100]", content.as_bytes(), Some((dict, &fixture("jpeg-8-black.jpg")))));
+    let bm = doc.render(&RenderRequest::page(0, 1.0), &CancelToken::new()).unwrap();
+    let grey = |x: u32, y: u32| bm.data[((y * bm.width + x) * 4) as usize];
+    assert!(grey(5, 95) < 64, "the first image isn't drawn");
+    assert!(grey(124 % 13 * 10 + 5, 100 - (124 / 13 * 10 + 5)) < 64, "the last image isn't drawn");
 }
 
 // An A0 page at 600 dpi (19867 x 28084, 558 M pixels) is past what one render draws; printing
@@ -384,12 +413,13 @@ fn hostile_files_fail_cleanly() {
     }
 }
 
-/// H-3 (security review): a whole-page render is capped (2^28 pixels, sides to 65532); a page past it draws at the largest scale that fits.
+/// H-3 (security review): a whole-page render is capped (2^28 pixels, sides to 65532); a page past it draws at the largest scale that fits, and one past the drawing budget in images draws them less sharp.
 #[test]
 fn renders_are_capped() {
     let cases: &[(&str, fn())] = &[
         ("full_page_renders_are_capped", full_page_renders_are_capped),
         ("a_page_too_large_for_one_render_draws_at_the_scale_that_fits", a_page_too_large_for_one_render_draws_at_the_scale_that_fits),
+        ("images_past_the_drawing_budget_are_drawn", images_past_the_drawing_budget_are_drawn),
     ];
     for (name, case) in cases {
         eprintln!("case: {name}");
@@ -397,7 +427,7 @@ fn renders_are_capped() {
     }
 }
 
-/// H-1, M-7 (security review): images and masks past the decode limit are decoded within it (mask row buffers, a mask reduced to a pixel), and drawn less sharp rather than left out.
+/// H-1, M-7 (security review): images and masks past the decode limit are decoded within it (mask row buffers, a mask reduced to a pixel), and drawn less sharp rather than left out (JPEG 2000, fax, JPEG).
 #[test]
 fn decode_limits_hold_and_still_draw() {
     let cases: &[(&str, fn())] = &[
@@ -406,6 +436,7 @@ fn decode_limits_hold_and_still_draw() {
         ("a_mask_too_wide_for_the_row_buffers_is_drawn", a_mask_too_wide_for_the_row_buffers_is_drawn),
         ("a_jpx_past_the_limit_is_drawn_less_sharp", a_jpx_past_the_limit_is_drawn_less_sharp),
         ("a_fax_image_past_the_limit_is_drawn_less_sharp", a_fax_image_past_the_limit_is_drawn_less_sharp),
+        ("a_jpeg_past_the_limit_is_drawn_less_sharp", a_jpeg_past_the_limit_is_drawn_less_sharp),
     ];
     for (name, case) in cases {
         eprintln!("case: {name}");

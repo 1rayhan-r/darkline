@@ -45,8 +45,9 @@ strip = true
 # Our patches to vendored crates: vendor/CRATE.patch against its crates.io release, regenerated
 # with scripts/vendor-patch.sh. Each fix is commented where it's made; all are worth proposing upstream.
 # hayro-syntax: decoders stop at 1 GiB a stream (a 400 KB flate bomb took 3 GB), and the image
-# decoders refuse an image past it (16 bytes of fax asked for 3.3 GB); at most eight filters a
-# stream; a predictor's sizes checked (/Columns 0 divided by zero); the page tree
+# decoders decode an image past it smaller (JPEG 2000 at a lower level, fax and JBIG2 reduced,
+# JPEG scaled) or refuse it (16 bytes of fax asked for 3.3 GB); a limit for one thread's decodes
+# too, an image's share of a render's drawing budget; at most eight filters a stream; a predictor's sizes checked (/Columns 0 divided by zero); the page tree
 # read lazily (10k pages: open 8.2 -> 0.8 ms); a broken xref rebuilt by a parallel scan; pages
 # detached from their decoded content (one search kept ~700 MB of the Arm manual's); overlays (an
 # edit shown without writing the file); repairs noted; Letter for a missing media box;
@@ -70,6 +71,10 @@ hayro-jpeg2000 = { path = "vendor/hayro-jpeg2000" }
 # hayro-jbig2: a symbol dictionary with more empty height classes than symbols refused (past its
 # data's end they repeated for 38 s).
 hayro-jbig2 = { path = "vendor/hayro-jbig2" }
+# zune-jpeg (hayro-syntax's JPEG decoder): decoding at 1/2, 1/4 or 1/8 (libjpeg's scaled IDCT, a
+# progressive image keeping only the coefficients drawn), so a JPEG past the decode limit is drawn
+# less sharp, not left out (24000 x 24000: 1.2 s at 455 MB).
+zune-jpeg = { path = "vendor/zune-jpeg" }
 # vello (only the optional reader-render-gpu): work buffers sized per frame by the caller, with
 # the GPU's use read back (upstream sizes them once, by hand: a USGS map overflows and draws
 # blank), and a binning room that doesn't underflow on scenes with a lot of draw-object info.
