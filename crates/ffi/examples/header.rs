@@ -12,7 +12,7 @@ fn main() {
     let current = std::fs::read(&path).unwrap_or_default();
     if std::env::args().any(|a| a == "--check") {
         if current != generated {
-            eprintln!("crates/ffi/include/reader.h is out of date: cargo run -p derringer-ffi --example header");
+            eprintln!("crates/ffi/include/reader.h is out of date: cargo run -p {} --example header", env!("CARGO_PKG_NAME"));
             std::process::exit(1);
         }
     } else if current != generated {
