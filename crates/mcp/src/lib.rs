@@ -203,17 +203,20 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
     let mut ask_roots = false;
     let mut asked = 0u32;
     std::thread::scope(|s| {
-        for _ in 0..limits.workers {
+        // The workers start with the first call: an idle connection (an agent host that hasn't
+        // called yet) is one thread blocked on its reads.
+        let mut started = false;
+        let worker = || {
             let (queue, send) = (&queue, &send);
-            s.spawn(move || {
+            move || {
                 loop {
                     let job = queue.lock().unwrap_or_else(|e| e.into_inner()).recv();
                     let Ok((id, call)) = job else { break };
                     let r = run(backend, &call, limits.max_result);
                     send(json!({"jsonrpc": "2.0", "id": id, "result": r}));
                 }
-            });
-        }
+            }
+        };
         while let Some(received) = rx.recv() {
             let line = match received {
                 Received::Message(m) => m,
@@ -278,6 +281,12 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
                         arguments: params.get("arguments").and_then(|a| a.as_object()).cloned().unwrap_or_default(),
                         meta: params.get("_meta").and_then(|m| m.as_object()).cloned().unwrap_or_default(),
                     };
+                    if !started {
+                        started = true;
+                        for _ in 0..limits.workers {
+                            s.spawn(worker());
+                        }
+                    }
                     match jobs.try_send((id.clone(), call)) {
                         Ok(()) => {}
                         Err(TrySendError::Full(_)) => {
