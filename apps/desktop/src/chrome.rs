@@ -831,9 +831,6 @@ pub fn empty_with(s: &App, k: &Kit, top: Option<El>) -> El {
         .child(text(t::empty_hint(crate::shortcuts::label("open"))).font(k.ty.ui).color(c.text_muted))
         .child(el().h(10.0))
         .child(Button::new(t::open()).control_size(ControlSize::Large).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)).build(k).key("open"));
-    if let Some(card) = crate::default_pdf::card(k) {
-        e = e.child(el().h(20.0)).child(card);
-    }
     if !s.recent.is_empty() {
         let rows = s.recent.iter().enumerate().map(|(i, path)| {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

@@ -58,8 +58,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 # windows-sys doesn't have. wgpu already builds this version.
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Graphics_Printing", "Graphics_Printing_OptionDetails", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_Graphics_Printing", "Win32_Storage_Packaging_Opc", "Win32_Storage_Xps_Printing", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_WinRT_Printing", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-core = "0.62"
-# Default apps' card (src/default_pdf.rs) reads the registry; text recognition's models
-# (src/ocr_models.rs) are checked against their SHA-256.
+# Whether the app is the default PDF reader (src/default_app.rs) is in the registry; text
+# recognition's models (src/ocr_models.rs) are checked against their SHA-256.
 windows-registry = "0.6"
 sha2 = "0.11"
 windows-future = "0.3"
@@ -76,7 +76,7 @@ embed-resource = "3"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSDictionary", "NSGeometry", "NSKeyValueObserving", "NSObject", "NSProcessInfo", "NSRange", "NSSet", "NSString", "NSURL", "NSValue"] }
 objc2-app-kit = { version = "0.3", features = ["std", "objc2-core-foundation", "objc2-core-graphics", "NSButton", "NSCell", "NSControl", "NSGraphicsContext", "NSLayoutConstraint", "NSPrintInfo", "NSPrintOperation", "NSPrintPanel", "NSPrinter", "NSResponder", "NSStackView", "NSUserInterfaceLayout", "NSView", "NSViewController", "NSWindow", "NSWorkspace"] }
-objc2-core-foundation = { version = "0.3", features = ["std", "CFData", "CFURL", "CFCGTypes"] }
+objc2-core-foundation = { version = "0.3", features = ["std", "CFData", "CFString", "CFURL", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3", features = ["std", "CGColorSpace", "CGContext", "CGDataProvider", "CGImage", "CGPDFDocument", "CGPDFPage"] }
 
 # Printing (src/print): the desktop portal's Print over D-Bus, parented on Wayland through

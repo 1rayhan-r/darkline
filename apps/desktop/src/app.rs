@@ -119,6 +119,8 @@ pub struct App {
     pub in_other: Option<bool>,
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
+    /// The offer to be the default PDF reader: its pacing.
+    pub default_app: crate::default_app::Offer,
     pub about: crate::about::About,
     pub scan: crate::scan::Scan,
     /// Install Command Line Tool… (macOS).
@@ -218,6 +220,7 @@ pub fn init() -> App {
         reveal_tab: true,
         edit: Default::default(),
         settings: Default::default(),
+        default_app: Default::default(),
         about: Default::default(),
         scan: Default::default(),
         #[cfg(target_os = "macos")]
@@ -442,6 +445,11 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     changed |= crate::export::poll(s);
     changed |= crate::recovery::poll(s, tx);
     changed |= crate::scan::poll(s, tx);
+    changed |= crate::default_app::news();
+    #[cfg(windows)]
+    {
+        changed |= crate::ocr_models::news();
+    }
     #[cfg(target_os = "macos")]
     {
         changed |= crate::cli_tool::poll(s);
@@ -623,7 +631,12 @@ impl App {
                 }
                 return;
             }
-            Opened::Doc { tab, result, ms } => (tab, result, ms),
+            Opened::Doc { tab, result, ms } => {
+                if result.is_ok() {
+                    crate::default_app::opened(self);
+                }
+                (tab, result, ms)
+            }
         };
         mark(self, "document handed to the UI");
         // A tab opening in the other pane lays out for that pane.
@@ -755,6 +768,7 @@ impl App {
             }
             let was = crate::split::shown(self);
             self.active = i;
+            crate::default_app::acted(self);
             if was {
                 crate::split::left(self);
             }

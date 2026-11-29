@@ -7,6 +7,7 @@
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use reader_core::OcrEngine;
@@ -35,6 +36,18 @@ impl Status {
 }
 
 static STATUS: Mutex<Option<Status>> = Mutex::new(None);
+/// The status changed on a worker (`poll` asks, so the view is built again).
+static NEWS: AtomicBool = AtomicBool::new(false);
+
+/// Whether the status changed since the last poll.
+pub fn news() -> bool {
+    NEWS.swap(false, Ordering::Relaxed)
+}
+
+fn tell() {
+    NEWS.store(true, Ordering::Relaxed);
+    crate::ocr::wake();
+}
 type Engine = Arc<Mutex<Option<Result<OcrEngine, String>>>>;
 static ENGINE: OnceLock<Engine> = OnceLock::new();
 
@@ -80,7 +93,7 @@ pub fn start() {
         }
         *s = Some(Status::Downloading(0));
     }
-    crate::ocr::wake();
+    tell();
     std::thread::Builder::new()
         .name("ocr-models".into())
         .spawn(|| {
@@ -97,7 +110,7 @@ pub fn start() {
             if let Some(engine) = ENGINE.get() {
                 *engine.lock().unwrap() = None;
             }
-            crate::ocr::wake();
+            tell();
         })
         .ok();
 }
@@ -141,7 +154,7 @@ fn fetch() -> Result<PathBuf, String> {
             }
             let n = std::fs::metadata(&part).map_or(0, |m| m.len());
             *STATUS.lock().unwrap() = Some(Status::Downloading(done + n));
-            crate::ocr::wake();
+            tell();
             std::thread::sleep(std::time::Duration::from_millis(150));
         };
         if !exit.success() {

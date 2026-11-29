@@ -105,7 +105,8 @@ pub fn unregister(root: &Path) -> Vec<String> {
     note("PATH", remove_from_path(&root.join("bin")).map_err(|e| e.message()));
     note("PDF files", gone(CURRENT_USER.remove_tree(format!(r"Software\Classes\{}", progid()))));
     note("Open with", CURRENT_USER.create(r"Software\Classes\.pdf\OpenWithProgids").map_or(Ok(()), |k| gone(k.remove_value(progid()))));
-    note("Default apps", gone(CURRENT_USER.remove_tree(format!(r"Software\{ID}\Capabilities"))));
+    // The app's own key holds only the setup's Capabilities: all of it goes.
+    note("Default apps", gone(CURRENT_USER.remove_tree(format!(r"Software\{ID}"))));
     note("Default apps", CURRENT_USER.create(r"Software\RegisteredApplications").map_or(Ok(()), |k| gone(k.remove_value(NAME))));
     // SAFETY: as in `register`.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };

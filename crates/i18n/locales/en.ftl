@@ -1297,24 +1297,34 @@ setup-removed = { $name } is removed. Your settings stay.
 # Errors, under the app's name, until the next try.
 setup-still-running = { $name } is still open. Close it, then try again.
 setup-empty = This setup has no app in it. Download it again.
-setup-failed = Couldn't install: { $reason }
-setup-remove-failed = Couldn't remove it: { $reason }
+setup-failed = Couldn’t install: { $reason }
+setup-remove-failed = Couldn’t remove it: { $reason }
+
+## The default PDF reader: Settings' row, and a toast that offers it once.
+
+default-app = Default PDF reader
+default-app-is = { $name } opens PDF files.
+default-app-other = Another app opens PDF files.
+default-app-set = Set as default
+# Windows lets only the person choose: Default apps opened on the app.
+default-app-choose = In Default apps, choose { $name } for .pdf files.
+default-app-failed = Couldn’t make { $name } the PDF reader: { $reason }
+default-app-toast = Open PDFs with { $name }
+default-app-toast-about = PDF files open in another app now.
 
 ## Windows: the app's own offers, once installed (the setup has no options).
 
-# A small card, once: the app isn't the PDF reader yet.
-pdf-default-note = PDFs open in another app
-pdf-default-button = Open PDFs with { $name }
 # Settings: text recognition's models (PP-OCR), fetched when a scan first needs them.
 ocr-models = Text recognition
-ocr-models-about = Reads scanned pages with PP-OCR. Its models (31 MB) download when a scan first needs them; until then Windows' own recognizer reads the pages, less well.
+ocr-models-about = Reads scans better. 31 MB, downloaded when first needed.
 ocr-models-download = Download
 ocr-models-try-again = Try again
 ocr-models-ready = Downloaded
 ocr-models-percent = { $percent }%
 # In the pill row while they download, or why they didn't.
 ocr-models-downloading = Getting text recognition… { $percent }%
-ocr-models-failed = Couldn't download text recognition: { $reason }. Try again in Settings.
+ocr-models-failed = Couldn’t download text recognition: { $reason }. Try again in Settings.
+ocr-models-row-failed = Couldn’t download: { $reason }.
 ocr-models-offline = no internet connection
 ocr-models-stopped = the download stopped (curl { $code })
 ocr-models-damaged = a file arrived damaged

@@ -316,7 +316,7 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     notes.extend(crate::scan::pill(app));
     #[cfg(windows)]
     notes.extend(crate::ocr_models::pill());
-    over.extend(crate::chrome::pills(&notes, crate::repair::notice(app, k).or_else(|| crate::scan::notice(app, k)).or_else(|| crate::default_pdf::card(k)), k));
+    over.extend(crate::chrome::pills(&notes, crate::repair::notice(app, k).or_else(|| crate::scan::notice(app, k)), k));
     if side.is_none() {
         over.extend(crate::split::drop_tint(app, k));
     }

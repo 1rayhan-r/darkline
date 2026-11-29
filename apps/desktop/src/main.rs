@@ -16,7 +16,7 @@ mod chrome;
 #[cfg(target_os = "macos")]
 mod cli_tool;
 mod compare;
-mod default_pdf;
+mod default_app;
 mod edit;
 mod export;
 mod frames;
@@ -101,6 +101,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
     let mut layer = Vec::new();
+    // Under every dialog: the offer to be the PDF reader (default_app.rs).
+    layer.extend(default_app::toast(s, k, cx.layout_with("root", |r| r[2])));
     layer.extend(tools::drag_el(s, k));
     edit::markup::layers(s, k, &mut layer);
     arrange::layers(s, k, &mut layer);
@@ -204,6 +206,11 @@ fn main() {
         })
         .on_window(print::on_window)
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
+        .on_focus(|s: &mut App, focused: bool, _tx: &mut Tx| {
+            if focused {
+                default_app::focused(s);
+            }
+        })
         .on_close_request(edit::on_close_request)
         .on_quit_request(edit::on_quit_request)
         .on_frame_encoded(|f| {
