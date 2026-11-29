@@ -306,9 +306,19 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
 
 /** A cancel flag in the core: [cancel] stops the render or search given it as soon as it can. */
 class Cancel : Closeable {
-    internal val handle = Native.cancelNew()
+    // Cancelled from one thread while another may close it: one at a time, and once closed (or
+    // closed again) neither touches the freed flag.
+    private var flag = Native.cancelNew()
 
-    fun cancel() = Native.cancel(handle)
+    internal val handle: Long
+        get() = synchronized(this) { flag }
 
-    override fun close() = Native.cancelFree(handle)
+    fun cancel() = synchronized(this) {
+        if (flag != 0L) Native.cancel(flag)
+    }
+
+    override fun close() = synchronized(this) {
+        if (flag != 0L) Native.cancelFree(flag)
+        flag = 0L
+    }
 }

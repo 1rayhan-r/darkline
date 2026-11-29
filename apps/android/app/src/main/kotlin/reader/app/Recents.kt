@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -58,20 +61,44 @@ class Recents(private val context: Context) {
         val r = context.contentResolver
         val size = r.openFileDescriptor(uri, "r")?.use { it.statSize } ?: return
         if (size > COPY_LIMIT) return
-        r.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } ?: return
-        if (!tmp.renameTo(f)) tmp.delete()
+        // Counted as it's copied too: a stream of unknown length (a pipe's size is -1) past the limit isn't kept.
+        val whole = r.openInputStream(uri)?.use { input -> tmp.outputStream().use { copyAtMost(input, it, COPY_LIMIT) } } ?: return
+        if (!whole || !tmp.renameTo(f)) tmp.delete()
         prune()
     }
 
-    /** Keeps the copies of the newest [COPIES] recents; a copy whose recent has gone goes too. */
+    /**
+     * Keeps the copies of the newest [COPIES] recents; a copy whose recent has gone goes too, and
+     * so does a thumbnail (one named as before keys were hashes of the whole address, too).
+     */
     private fun prune() {
-        val dir = File(context.filesDir, "opened")
-        val files = dir.listFiles() ?: return
-        val keep = list().map { copy(it.uri) }.filter { it.exists() }.take(COPIES).map { it.name }.toSet()
-        for (f in files) if (f.name !in keep && !f.name.endsWith(".part")) f.delete()
+        val recents = list()
+        File(context.filesDir, "opened").listFiles()?.let { files ->
+            val keep = recents.map { copy(it.uri) }.filter { it.exists() }.take(COPIES).map { it.name }.toSet()
+            for (f in files) if (f.name !in keep && !f.name.endsWith(".part")) f.delete()
+        }
+        File(context.cacheDir, "thumbnails").listFiles()?.let { files ->
+            val keep = recents.map { thumbnail(it.uri).name }.toSet()
+            for (f in files) if (f.name !in keep) f.delete()
+        }
     }
 
-    private fun key(uri: Uri) = uri.toString().hashCode().toUInt()
+    /** A document's name among the copies and thumbnails: its address's SHA-256 (128 bits of it), so no two share one. */
+    private fun key(uri: Uri): String =
+        MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+
+    /** Copies [input] to [out] unless it's longer than [limit] bytes: whether it all went. */
+    private fun copyAtMost(input: InputStream, out: OutputStream, limit: Long): Boolean {
+        val buf = ByteArray(1 shl 16)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return true
+            total += n
+            if (total > limit) return false
+            out.write(buf, 0, n)
+        }
+    }
 
     fun find(uri: Uri) = list().firstOrNull { it.uri == uri }
 
