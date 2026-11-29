@@ -1,0 +1,136 @@
+import Foundation
+import Observation
+import SwiftUI
+
+/// One window's opening of documents: the document open in it, the name of one taking more than a
+/// moment, the password prompt for a protected one, and what went wrong.
+@MainActor
+@Observable
+final class WindowModel {
+    struct Failure: Identifiable {
+        let id = UUID()
+        let name: String
+        let reason: String
+    }
+
+    let library: Library
+    var session: ReaderSession?
+    var prompt: PasswordPrompt?
+    var failure: Failure?
+    /// The name of a document taking more than a moment to open.
+    private(set) var opening: String?
+
+    @ObservationIgnored private var opens = 0
+    @ObservationIgnored private var pendingOpen: Int?
+
+    init(library: Library) {
+        self.library = library
+    }
+
+    func open(entry id: Library.Entry.ID, animated: Bool = true) {
+        guard let e = library.entry(id) else { return }
+        guard let url = library.url(of: e) else {
+            failure = Failure(name: e.name, reason: T.moved)
+            return
+        }
+        open(url: url, page: e.page, animated: animated)
+    }
+
+    /// Opens `url`. `animated`: the platform's push, for a tap in the list; a document handed over
+    /// (at launch, by Files or "Open in") shows at once.
+    func open(url: URL, page: Int? = nil, animated: Bool = true) {
+        let a = Attempt(url: url, name: url.deletingPathExtension().lastPathComponent, page: page, animated: animated,
+                        scoped: url.startAccessingSecurityScopedResource(), started: .now)
+        attempt(a, password: nil)
+    }
+
+    /// Tries the password typed in `p`; the prompt stays, saying so, until one opens the document.
+    func submit(_ p: PasswordPrompt) {
+        guard !p.trying else { return }
+        guard !p.password.isEmpty else {
+            p.problem = T.passwordNeeded
+            return
+        }
+        p.trying = true
+        attempt(p.attempt, password: p.password)
+    }
+
+    func cancel(_ p: PasswordPrompt) {
+        if p.attempt.scoped { p.attempt.url.stopAccessingSecurityScopedResource() }
+        prompt = nil
+    }
+
+    private func attempt(_ a: Attempt, password: String?) {
+        opens += 1
+        let token = opens
+        pendingOpen = token
+        if password == nil {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                if pendingOpen == token { opening = a.name }
+            }
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try Documents.open(url: a.url, password: password) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.finish(a, token, result) }
+            }
+        }
+    }
+
+    private func finish(_ a: Attempt, _ token: Int, _ result: Result<PdfDocument, Error>) {
+        if pendingOpen == token {
+            pendingOpen = nil
+            opening = nil
+        }
+        switch result {
+        case let .success(doc):
+            prompt = nil
+            let start = a.page ?? library.lastPage(a.name) ?? 0
+            let id = library.remember(url: a.url, name: a.name, pages: doc.pageCount, page: start)
+            let scoped = a.scoped, url = a.url
+            let s = ReaderSession(document: doc, entry: id, url: url, name: a.name, page: start, opened: a.started,
+                                  onPage: library.pageRecorder(id),
+                                  onClose: { if scoped { url.stopAccessingSecurityScopedResource() } })
+            var t = Transaction()
+            t.disablesAnimations = !a.animated
+            withTransaction(t) { session = s }
+        case let .failure(error as FfiError) where error.wantsPassword:
+            if let p = prompt, p.attempt.url == a.url {
+                p.trying = false
+                p.problem = T.passwordWrong
+            } else {
+                prompt = PasswordPrompt(attempt: a)
+            }
+        case let .failure(error):
+            if a.scoped { a.url.stopAccessingSecurityScopedResource() }
+            prompt = nil
+            failure = Failure(name: a.name, reason: error.localizedDescription)
+        }
+    }
+}
+
+/// A document being opened.
+struct Attempt {
+    let url: URL
+    let name: String
+    let page: Int?
+    let animated: Bool
+    /// The app holds the file's security scope until the document is closed (or not opened).
+    let scoped: Bool
+    let started: ContinuousClock.Instant
+}
+
+/// The password prompt's state: what's typed, whether a try is running, and what's wrong.
+@MainActor
+@Observable
+final class PasswordPrompt: Identifiable {
+    let attempt: Attempt
+    var password = ""
+    var trying = false
+    var problem: String?
+
+    init(attempt: Attempt) {
+        self.attempt = attempt
+    }
+}

@@ -13,21 +13,16 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
     let title: String? = nil
     private static let log = Logger(subsystem: Perf.subsystem, category: "core")
 
-    /// The core's caches bounded once, before the first document: a thirty-second of what the
-    /// system leaves the app, 48 to 96 MB (os_proc_available_memory is 0 in the simulator).
-    private static let budget: Void = {
-        reader_set_memory_budget(min(max(os_proc_available_memory() / 32, 48 << 20), 96 << 20))
-    }()
-
-    /// Let go of the core's caches (a memory warning): off the main thread.
-    static func trim() {
-        DispatchQueue.global(qos: .utility).async { reader_trim(UInt32(READER_TRIM_ALL)) }
-    }
-
-    init(url: URL) throws {
-        _ = Self.budget
+    /// Opens the file at `url`, with `password` for a protected one (the core keeps none).
+    init(url: URL, password: String?) throws {
         var d: OpaquePointer?
-        let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, 0, &d) }
+        // The core reads the password during the call only; this copy is wiped after it.
+        var secret = password.map { Array($0.utf8) }
+        defer { if secret != nil { secret!.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } } }
+        let status = url.withUnsafeFileSystemRepresentation { path in
+            guard secret != nil else { return reader_open_path(path, nil, 0, &d) }
+            return secret!.withUnsafeBufferPointer { reader_open_path(path, $0.baseAddress, $0.count, &d) }
+        }
         guard status == READER_STATUS_OK, let d else { throw FfiError(status) }
         doc = d
         pageCount = Int(reader_page_count(d))
@@ -167,13 +162,22 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
 /// A failed call's status, worded for the person who asked.
 struct FfiError: LocalizedError {
     let status: ReaderStatus
-    init(_ status: ReaderStatus) { self.status = status }
+    /// The core's message for the log, read on the failing thread.
+    let detail: String
+    init(_ status: ReaderStatus) {
+        self.status = status
+        detail = FfiDocument.lastError
+    }
+
+    /// The document needs a password: none was given, or it wasn't right.
+    var wantsPassword: Bool { status == READER_STATUS_PASSWORD_NEEDED || status == READER_STATUS_PASSWORD_WRONG }
+
     var errorDescription: String? {
         switch status {
-        case READER_STATUS_ENCRYPTED: Strings.errorEncrypted
-        case READER_STATUS_IO: Strings.errorIo
-        case READER_STATUS_INVALID_PDF: Strings.errorInvalid
-        default: Strings.errorOther(FfiDocument.lastError)
+        case READER_STATUS_IO: T.errorRead
+        case READER_STATUS_INVALID_PDF: T.errorNotPdf
+        case READER_STATUS_ENCRYPTED: T.errorEncrypted
+        default: T.errorInternal(detail)
         }
     }
 }

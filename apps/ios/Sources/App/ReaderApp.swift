@@ -6,16 +6,54 @@ struct ReaderApp: App {
 
     init() {
         Perf.appInit()
+        Core.configure()
     }
 
     var body: some Scene {
-        WindowGroup {
-            NavigationStack {
-                HomeView(library: library)
-                    .navigationDestination(item: $library.current) { ReaderScreen(session: $0) }
-            }
-            // Files, the share sheet's "Open in", and other apps hand documents over here.
-            .onOpenURL { library.open(url: $0, animated: false) }
+        // One document a window: the scene keeps which, so a window the system brings back (or
+        // a new one opened for a recent document) shows it again.
+        WindowGroup(for: DocumentRef.self) { $ref in
+            WindowRoot(library: library, ref: $ref)
         }
+        .commands { ReaderCommands() }
+    }
+}
+
+/// What a window has open: a recent document's entry.
+struct DocumentRef: Codable, Hashable {
+    var entry: UUID
+}
+
+/// One window: the documents list, and the document open in it.
+struct WindowRoot: View {
+    let library: Library
+    @Binding var ref: DocumentRef?
+    @State private var window: WindowModel
+    @State private var started = false
+
+    init(library: Library, ref: Binding<DocumentRef?>) {
+        self.library = library
+        _ref = ref
+        _window = State(initialValue: WindowModel(library: library))
+    }
+
+    var body: some View {
+        NavigationStack {
+            HomeView(library: library, window: window)
+                .navigationDestination(item: $window.session) { ReaderScreen(session: $0) }
+        }
+        .sheet(item: $window.prompt) { PasswordSheet(prompt: $0, window: window) }
+        // Files, the share sheet's "Open in", and other apps hand documents over here.
+        .onOpenURL { window.open(url: $0, animated: false) }
+        .onAppear {
+            guard !started else { return }
+            started = true
+            if let ref {
+                window.open(entry: ref.entry, animated: false)
+            } else if let url = library.takeLaunchDocument() {
+                window.open(url: url, page: 0, animated: false)
+            }
+        }
+        .onChange(of: window.session?.entry) { _, entry in ref = entry.map { DocumentRef(entry: $0) } }
     }
 }

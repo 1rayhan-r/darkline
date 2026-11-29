@@ -10,6 +10,8 @@ final class ReaderSession: Hashable, Identifiable {
     nonisolated func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
 
     let document: PdfDocument
+    /// Its recent-documents entry, which the window keeps to reopen it.
+    let entry: UUID
     let url: URL
     let name: String
     let opened: ContinuousClock.Instant
@@ -17,6 +19,10 @@ final class ReaderSession: Hashable, Identifiable {
     var chromeHidden = false
     var outline: [OutlineItem] = []
 
+    /// The search field shows (the toolbar's search, ⌘F).
+    var searchShown = false {
+        didSet { if !searchShown, oldValue { clearSearch() } }
+    }
     var query = ""
     private(set) var results: [SearchPage] = []
     private(set) var searching = false
@@ -30,8 +36,9 @@ final class ReaderSession: Hashable, Identifiable {
     @ObservationIgnored private let onPage: (Int) -> Void
     @ObservationIgnored private let onClose: () -> Void
 
-    init(document: PdfDocument, url: URL, name: String, page: Int, opened: ContinuousClock.Instant, onPage: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
+    init(document: PdfDocument, entry: UUID, url: URL, name: String, page: Int, opened: ContinuousClock.Instant, onPage: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
         self.document = document
+        self.entry = entry
         self.url = url
         self.name = name
         self.opened = opened
@@ -135,6 +142,7 @@ final class ReaderSession: Hashable, Identifiable {
         searching = false
         searched = false
         surface?.updateHighlights()
+        surface?.focus()
     }
 
     func step(_ by: Int) {

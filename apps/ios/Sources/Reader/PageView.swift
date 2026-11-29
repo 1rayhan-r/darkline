@@ -2,7 +2,8 @@ import UIKit
 
 /// One page on the canvas: white paper with a shadow, its preview stretched over it, sharp tiles on
 /// top, then search hits and the selection. Layers change without implicit animation: everything
-/// appears complete on the next frame.
+/// appears complete on the next frame. For VoiceOver it's a container: the page's name as a
+/// heading, then its lines (the core's text) and links in reading order.
 @MainActor
 final class PageView: UIView {
     private(set) var page = -1
@@ -32,8 +33,7 @@ final class PageView: UIView {
             l.actions = ["path": NSNull()]
         }
         for l in [previewLayer, hitsLayer, currentHitLayer, selectionLayer] { layer.addSublayer(l) }
-        isAccessibilityElement = true
-        accessibilityTraits = .image
+        isAccessibilityElement = false
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -55,8 +55,57 @@ final class PageView: UIView {
                 selectionLayer.path = nil
             }
         }
-        accessibilityLabel = Strings.pageOfCount(page + 1, count)
         accessibilityIdentifier = "page-\(page)"
+        if changed || heading.accessibilityLabel == nil {
+            heading.accessibilityLabel = T.pageOf(page + 1, count)
+            described = false
+            reading = []
+        }
+        heading.accessibilityFrameInContainerSpace = bounds
+    }
+
+    /// A new size for the same page (the view was re-laid out): the tiles there stay, scaled, until
+    /// the sharp ones for the new size cover them.
+    func resize(frame: CGRect, scale: CGFloat) {
+        let k = scale / self.scale
+        self.scale = scale
+        without {
+            self.frame = frame
+            layer.shadowPath = UIBezierPath(rect: bounds).cgPath
+            previewLayer.frame = bounds
+            for l in tiles.values {
+                let f = l.frame
+                l.frame = CGRect(x: f.minX * k, y: f.minY * k, width: f.width * k, height: f.height * k)
+            }
+        }
+        heading.accessibilityFrameInContainerSpace = bounds
+        for e in reading { e.accessibilityFrameInContainerSpace = e.pageRect.applying(.init(scaleX: scale, y: scale)) }
+    }
+
+    // MARK: VoiceOver
+
+    private lazy var heading: UIAccessibilityElement = {
+        let e = UIAccessibilityElement(accessibilityContainer: self)
+        e.accessibilityTraits = .header
+        return e
+    }()
+    private var reading: [PageElement] = []
+    /// Its lines and links are set (they come from the core once VoiceOver needs them).
+    private(set) var described = false
+
+    /// The page's lines and links, in page points, for VoiceOver to read and follow.
+    func describe(lines: [(String, CGRect)], links: [(String, CGRect, @MainActor () -> Void)]) {
+        var all = lines.map { PageElement(self, label: $0.0, rect: $0.1, traits: .staticText, activate: nil) }
+        all += links.map { PageElement(self, label: $0.0, rect: $0.1, traits: .link, activate: $0.2) }
+        // Reading order: top to bottom, a link where it falls among the lines.
+        reading = all.sorted { ($0.pageRect.minY, $0.pageRect.minX) < ($1.pageRect.minY, $1.pageRect.minX) }
+        for e in reading { e.accessibilityFrameInContainerSpace = e.pageRect.applying(.init(scaleX: scale, y: scale)) }
+        described = true
+    }
+
+    override var accessibilityElements: [Any]? {
+        get { [heading] + reading }
+        set {}
     }
 
     func setPreview(_ image: CGImage) {
@@ -101,6 +150,26 @@ final class PageView: UIView {
         let p = UIBezierPath()
         for r in rects { p.append(UIBezierPath(rect: r.applying(.init(scaleX: scale, y: scale)))) }
         without { selectionLayer.path = rects.isEmpty ? nil : p.cgPath }
+    }
+
+    /// A line or a link of the page, for VoiceOver.
+    private final class PageElement: UIAccessibilityElement {
+        let pageRect: CGRect
+        private let activate: (@MainActor () -> Void)?
+
+        init(_ container: PageView, label: String, rect: CGRect, traits: UIAccessibilityTraits, activate: (@MainActor () -> Void)?) {
+            pageRect = rect
+            self.activate = activate
+            super.init(accessibilityContainer: container)
+            accessibilityLabel = label
+            accessibilityTraits = traits
+        }
+
+        override func accessibilityActivate() -> Bool {
+            guard let activate else { return false }
+            MainActor.assumeIsolated { activate() }
+            return true
+        }
     }
 
     private func without(_ f: () -> Void) {

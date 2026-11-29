@@ -100,5 +100,5 @@ struct SearchPage: Sendable {
 enum Documents {
     /// Opens the file at `url` (the caller holds its security scope). It reads the file's
     /// structure: call it off the main thread.
-    static func open(url: URL) throws -> PdfDocument { try FfiDocument(url: url) }
+    static func open(url: URL, password: String? = nil) throws -> PdfDocument { try FfiDocument(url: url, password: password) }
 }
