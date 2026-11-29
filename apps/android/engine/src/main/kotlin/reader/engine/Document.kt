@@ -1,0 +1,190 @@
+package reader.engine
+
+import java.io.Closeable
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
+import kotlin.math.max
+import kotlin.math.min
+import reader.ffi.Native
+
+/**
+ * An open PDF. Reads go to the core from any thread (its document is shared and thread-safe);
+ * [close] waits for calls in flight, so a render never meets a freed handle. Nothing here may run
+ * on the main thread.
+ */
+class Document private constructor(private var handle: Long, val pageSizes: List<PageSize>) : Closeable {
+    private val lock = ReentrantReadWriteLock()
+
+    val pageCount: Int get() = pageSizes.size
+
+    private inline fun <T> use(fallback: T, f: (Long) -> T): T = lock.read { if (handle == 0L) fallback else f(handle) }
+
+    /** Draws the [w]×[h] pixels at ([x], [y]) of [page] at [scale] pixels a point into [dst] (premultiplied RGBA, rows packed). */
+    fun renderTile(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, dst: ByteBuffer, cancel: Cancel): Boolean =
+        use(false) { (Native.render(it, page, scale, x, y, w, h, dst, w * 4, cancel.handle, 0) and 0xFFFF) == OK }
+
+    fun outline(): List<OutlineItem> = use(emptyList()) { h ->
+        val o = Native.outlineOpen(h)
+        if (o == 0L) return@use emptyList()
+        try {
+            val items = Native.outlineItems(o).order(ByteOrder.nativeOrder())
+            val strings = bytes(Native.outlineStrings(o))
+            // Depth first with depths: rebuilt into a tree with a stack of open parents.
+            data class Node(val title: String, val page: Int, val top: Float, val depth: Int, val children: MutableList<Node> = ArrayList())
+            val roots = ArrayList<Node>()
+            val stack = ArrayList<Node>()
+            for (i in 0 until items.capacity() / OUTLINE_ITEM) {
+                val b = i * OUTLINE_ITEM
+                val n = Node(String(strings, items.getInt(b), items.getInt(b + 4), Charsets.UTF_8), items.getInt(b + 8), items.getFloat(b + 12), items.getInt(b + 16))
+                while (stack.isNotEmpty() && stack.last().depth >= n.depth) stack.removeAt(stack.size - 1)
+                (stack.lastOrNull()?.children ?: roots) += n
+                stack += n
+            }
+            fun freeze(list: List<Node>): List<OutlineItem> = list.map { OutlineItem(it.title, it.page, it.top, freeze(it.children)) }
+            freeze(roots)
+        } finally {
+            Native.outlineFree(o)
+        }
+    }
+
+    fun links(page: Int): List<Link> = use(emptyList()) { h ->
+        val l = Native.linksOpen(h, page)
+        if (l == 0L) return@use emptyList()
+        try {
+            val items = Native.linksItems(l).order(ByteOrder.nativeOrder())
+            val strings = bytes(Native.linksStrings(l))
+            List(items.capacity() / LINK) { i ->
+                val b = i * LINK
+                val uriLen = items.getInt(b + 28)
+                Link(
+                    items.getFloat(b), items.getFloat(b + 4), items.getFloat(b + 8), items.getFloat(b + 12),
+                    items.getInt(b + 16), items.getFloat(b + 20).let { if (it.isNaN()) 0f else it },
+                    if (uriLen > 0) String(strings, items.getInt(b + 24), uriLen, Charsets.UTF_8) else null,
+                )
+            }
+        } finally {
+            Native.linksFree(l)
+        }
+    }
+
+    fun text(page: Int): PageText = use(PageText(FloatArray(0), IntArray(0), IntArray(0))) { h ->
+        val t = Native.textOpen(h, page)
+        if (t == 0L) return@use PageText(FloatArray(0), IntArray(0), IntArray(0))
+        try {
+            val chars = Native.textChars(t).order(ByteOrder.nativeOrder())
+            val n = chars.capacity() / CHAR
+            val boxes = FloatArray(n * 4)
+            val lines = IntArray(n)
+            for (i in 0 until n) {
+                val b = i * CHAR
+                lines[i] = chars.getInt(b + 4)
+                // The glyph's quad (four corners, x then y each) to its upright box.
+                var x0 = Float.MAX_VALUE
+                var y0 = Float.MAX_VALUE
+                var x1 = -Float.MAX_VALUE
+                var y1 = -Float.MAX_VALUE
+                for (c in 0 until 4) {
+                    val x = chars.getFloat(b + 8 + c * 8)
+                    val y = chars.getFloat(b + 12 + c * 8)
+                    x0 = min(x0, x)
+                    y0 = min(y0, y)
+                    x1 = max(x1, x)
+                    y1 = max(y1, y)
+                }
+                boxes[i * 4] = x0
+                boxes[i * 4 + 1] = y0
+                boxes[i * 4 + 2] = x1
+                boxes[i * 4 + 3] = y1
+            }
+            val w = Native.textWords(t).order(ByteOrder.nativeOrder())
+            val words = IntArray(w.capacity() / SPAN * 2)
+            for (i in 0 until words.size / 2) {
+                words[i * 2] = w.getInt(i * SPAN)
+                words[i * 2 + 1] = w.getInt(i * SPAN + 4)
+            }
+            PageText(boxes, lines, words)
+        } finally {
+            Native.textFree(t)
+        }
+    }
+
+    /** Characters [start] to [end] of [page]'s text, as the core joins them (spaces and line breaks where they read). */
+    fun textRange(page: Int, start: Int, end: Int): String = use("") { h ->
+        val t = Native.textOpen(h, page)
+        if (t == 0L) return@use ""
+        try {
+            Native.textRange(t, start, end)
+        } finally {
+            Native.textFree(t)
+        }
+    }
+
+    /** Matches of [query] on pages [first] to [first] + [count], case- and accent-insensitive. */
+    fun search(query: String, first: Int, count: Int, cancel: Cancel): List<SearchHit> = use(emptyList()) { h ->
+        val s = Native.search(h, query, SEARCH_IGNORE_DIACRITICS, first, count, 0, cancel.handle)
+        if (s == 0L) return@use emptyList()
+        try {
+            val hits = Native.searchHits(s).order(ByteOrder.nativeOrder())
+            val rects = Native.searchRects(s).order(ByteOrder.nativeOrder())
+            List(hits.capacity() / HIT) { i ->
+                val b = i * HIT
+                val firstRect = hits.getInt(b + 12)
+                val n = hits.getInt(b + 16)
+                SearchHit(hits.getInt(b), FloatArray(n * 4) { rects.getFloat((firstRect + it / 4) * 16 + (it % 4) * 4) })
+            }
+        } finally {
+            Native.searchFree(s)
+        }
+    }
+
+    override fun close() = lock.write {
+        if (handle != 0L) Native.close(handle)
+        handle = 0L
+    }
+
+    companion object {
+        private const val OK = 0
+        private const val SEARCH_IGNORE_DIACRITICS = 4
+
+        // Record sizes in bytes (crates/ffi/include/reader.h).
+        private const val CHAR = 40 // codepoint, line, quad[8]
+        private const val SPAN = 28 // first, count, bbox, rtl
+        private const val HIT = 20 // page, start, end, first_rect, rect_count
+        private const val OUTLINE_ITEM = 24 // title_offset, title_len, page, top, depth, open
+        private const val LINK = 32 // rect, page, top, uri_offset, uri_len
+
+        /** Opens the file at [path]. */
+        fun open(path: String, password: String? = null): Document = opened(Native.openPath(path, password))
+
+        /** Opens the file behind [fd] (a ParcelFileDescriptor's, from any content provider); the core keeps its own copy of the descriptor. */
+        fun open(fd: Int, password: String? = null): Document = opened(Native.openFd(fd, password))
+
+        private fun opened(handle: Long): Document {
+            if (Native.abiVersion() != Native.ABI) throw EngineException("the native library is interface ${Native.abiVersion()}, this app reads ${Native.ABI}")
+            val h = handle
+            if (h == 0L) throw EngineException(Native.lastError().ifEmpty { "the file can't be opened" })
+            val n = Native.pageCount(h)
+            val size = FloatArray(2)
+            val sizes = List(n) {
+                Native.pageSize(h, it, size)
+                PageSize(size[0], size[1])
+            }
+            return Document(h, sizes)
+        }
+
+        // A relative read from a duplicate: the absolute bulk get(index, array) is API 35.
+        private fun bytes(b: ByteBuffer) = ByteArray(b.capacity()).also { b.duplicate().apply { position(0) }.get(it) }
+    }
+}
+
+/** A cancel flag in the core: [cancel] stops the render or search given it as soon as it can. */
+class Cancel : Closeable {
+    internal val handle = Native.cancelNew()
+
+    fun cancel() = Native.cancel(handle)
+
+    override fun close() = Native.cancelFree(handle)
+}

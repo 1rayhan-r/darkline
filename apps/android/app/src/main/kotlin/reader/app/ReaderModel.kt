@@ -1,0 +1,228 @@
+package reader.app
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Trace
+import android.provider.OpenableColumns
+import android.util.Log
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import reader.engine.Cancel
+import reader.engine.Document
+import reader.engine.OutlineItem
+import reader.engine.SearchHit
+import reader.pages.Pages
+
+/**
+ * One open document and what the reader shows of it, kept across a rotation. The file comes from
+ * its content:// URI as a descriptor the core takes its own copy of (and maps), so any provider's
+ * file opens without copying it.
+ */
+class ReaderModel(app: Application) : AndroidViewModel(app) {
+    sealed interface State {
+        data object Opening : State
+        data class Ready(val name: String, val pages: Pages) : State
+        data class Failed(val name: String, val reason: String) : State
+    }
+
+    @Immutable
+    data class Search(val query: String = "", val hits: List<SearchHit> = emptyList(), val current: Int = -1, val done: Boolean = true)
+
+    private val _state = MutableStateFlow<State>(State.Opening)
+    val state: StateFlow<State> = _state
+    private val _search = MutableStateFlow(Search())
+    val search: StateFlow<Search> = _search
+    private val _outline = MutableStateFlow<List<OutlineItem>?>(null)
+    val outline: StateFlow<List<OutlineItem>?> = _outline
+
+    var uri: Uri? = null
+        private set
+    /** Where reading starts: the page it stopped at last time. */
+    var startPage = 0
+        private set
+    var page = 0
+
+    // Lazy: shared preferences read the disk, and the model is made on the main thread.
+    private val recents by lazy { Recents(app) }
+    private var doc: Document? = null
+    private var pages: Pages? = null
+    private var searchJob: Job? = null
+
+    fun open(uri: Uri) {
+        if (this.uri != null) return
+        this.uri = uri
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val name = displayName(uri)
+            try {
+                Trace.beginSection("open document")
+                val pfd = app.contentResolver.openFileDescriptor(uri, "r") ?: throw IllegalStateException(app.getString(R.string.gone))
+                val d = pfd.use { Document.open(it.fd) }
+                doc = d
+                val metrics = app.resources.displayMetrics
+                val previewWidth = min(480, min(metrics.widthPixels, metrics.heightPixels) / 3)
+                val p = Pages(d, previewWidth, tileBudget())
+                pages = p
+                val last = recents.find(uri)
+                startPage = (last?.page ?: 0).coerceIn(0, d.pageCount - 1)
+                page = startPage
+                recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis()))
+                keepThumbnail(p)
+                _state.value = State.Ready(name, p)
+            } catch (e: Exception) {
+                Log.w(TAG, "can't open the document: ${e.message}")
+                // The provider's own wording ("… has no access to content://…") says nothing to a reader.
+                val gone = e is SecurityException || e is java.io.FileNotFoundException
+                _state.value = State.Failed(name, if (gone) app.getString(R.string.gone) else e.message ?: app.getString(R.string.gone))
+            } finally {
+                Trace.endSection()
+            }
+        }
+    }
+
+    /**
+     * Four screens of tiles (the screen at two levels, and a screen ahead and behind), between 32 and
+     * 96 MB: more is prefetch that's evicted again. A quarter of the memory class (128 MB on the
+     * emulator) left the process at 160-190 MB after ten flings.
+     */
+    private fun tileBudget(): Int {
+        val m = getApplication<Application>().resources.displayMetrics
+        val screen = m.widthPixels.toLong() * m.heightPixels * 4
+        return (screen * 4).coerceIn(32L shl 20, 96L shl 20).toInt()
+    }
+
+    /** The first page's preview, saved for the recent list once it's drawn. */
+    private fun keepThumbnail(p: Pages) {
+        val u = uri ?: return
+        lateinit var l: () -> Unit
+        l = {
+            p.preview(0)?.let { bmp ->
+                p.removeListener(l)
+                viewModelScope.launch(Dispatchers.IO) {
+                    val f = recents.thumbnail(u)
+                    f.parentFile?.mkdirs()
+                    f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+        }
+        withMain { p.addListener(l) }
+    }
+
+    private fun withMain(f: () -> Unit) = viewModelScope.launch(Dispatchers.Main) { f() }
+
+    private fun displayName(uri: Uri): String {
+        val app = getApplication<Application>()
+        return runCatching {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment ?: app.getString(R.string.document)
+    }
+
+    fun loadOutline() {
+        if (_outline.value != null) return
+        val d = doc ?: return
+        viewModelScope.launch(Dispatchers.IO) { _outline.value = d.outline() }
+    }
+
+    /**
+     * Searches every page for [query], from [from] onwards and round, [CHUNK] pages a call off the
+     * main thread; hits show as they're found, in page order. A new query cancels the last, in the
+     * core too.
+     */
+    fun search(query: String, from: Int) {
+        searchJob?.cancel()
+        val q = query.trim()
+        _search.value = Search(query, done = q.isEmpty())
+        val d = doc ?: return
+        if (q.isEmpty()) return
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            // Typing a word shouldn't search each prefix.
+            delay(150)
+            val byPage = arrayOfNulls<List<SearchHit>>(d.pageCount)
+            var last = 0L
+            val cancel = Cancel()
+            val job = coroutineContext[Job]
+            val stop = job?.invokeOnCompletion { cancel.cancel() }
+            try {
+                var k = 0
+                while (k < d.pageCount) {
+                    ensureActive()
+                    val first = (from + k) % d.pageCount
+                    val n = min(CHUNK, d.pageCount - first).coerceAtMost(d.pageCount - k)
+                    val hits = d.search(q, first, n, cancel)
+                    for (p in first until first + n) byPage[p] = emptyList()
+                    hits.groupBy { it.page }.forEach { (p, list) -> byPage[p] = list }
+                    k += n
+                    val now = System.nanoTime()
+                    if (now - last > 100_000_000 || k >= d.pageCount) {
+                        last = now
+                        ensureActive()
+                        publish(query, byPage, from, k >= d.pageCount)
+                    }
+                }
+            } finally {
+                stop?.dispose()
+                cancel.close()
+            }
+        }
+    }
+
+    private fun publish(query: String, byPage: Array<List<SearchHit>?>, from: Int, done: Boolean) {
+        val hits = byPage.flatMap { it ?: emptyList() }
+        val keep = _search.value.current.takeIf { it >= 0 && _search.value.hits.isNotEmpty() }
+        val current = keep?.let { old -> hits.indexOfFirst { it.page == _search.value.hits[old].page }.takeIf { it >= 0 } }
+            ?: hits.indexOfFirst { it.page >= from }.let { if (it < 0 && hits.isNotEmpty()) 0 else it }
+        _search.value = Search(query, hits, current, done)
+    }
+
+    /** Moves to the next (+1) or previous (-1) match, round the document. */
+    fun step(by: Int) {
+        val s = _search.value
+        if (s.hits.isEmpty()) return
+        _search.value = s.copy(current = ((max(0, s.current) + by) % s.hits.size + s.hits.size) % s.hits.size)
+    }
+
+    fun closeSearch() {
+        searchJob?.cancel()
+        _search.value = Search()
+    }
+
+    fun trim(level: Int) {
+        val m = getApplication<Application>().resources.displayMetrics
+        pages?.trim(level, m.widthPixels * m.heightPixels * 4 * 2)
+    }
+
+    fun savePosition() {
+        val u = uri ?: return
+        val d = doc ?: return
+        val p = page
+        viewModelScope.launch(Dispatchers.IO) {
+            recents.find(u)?.let { recents.put(it.copy(page = p, pages = d.pageCount, opened = System.currentTimeMillis())) }
+        }
+    }
+
+    override fun onCleared() {
+        searchJob?.cancel()
+        // The workers stop before the document closes.
+        pages?.close()
+        doc?.close()
+    }
+
+    private companion object {
+        const val TAG = "reader"
+        /** Pages a search call covers: enough to keep the core busy, few enough to show hits as they come. */
+        const val CHUNK = 8
+    }
+}
