@@ -264,8 +264,6 @@ fn a_reduced_fax_images_sums_are_within_the_limit() {
 // H-5: a progressive JPEG keeps two bytes a sample of each of its components until its last scan,
 // so one with more components than it's drawn with (4, its color space 2) kept four times its
 // output: 3.7 GB under the 1 GiB limit at 22000 x 22000, as its own size was all that was checked.
-#[test]
-#[ignore = "fails on main: 64 MiB at once (debug and release)"]
 fn a_progressive_jpegs_coefficients_are_within_the_limit() {
     let (w, h) = (2600u16, 2600u16);
     let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0];
@@ -578,6 +576,7 @@ fn decode_limits_hold_and_still_draw() {
         ("a_jpx_past_the_limit_is_drawn_less_sharp", a_jpx_past_the_limit_is_drawn_less_sharp),
         ("a_fax_image_past_the_limit_is_drawn_less_sharp", a_fax_image_past_the_limit_is_drawn_less_sharp),
         ("a_reduced_fax_images_sums_are_within_the_limit", a_reduced_fax_images_sums_are_within_the_limit),
+        ("a_progressive_jpegs_coefficients_are_within_the_limit", a_progressive_jpegs_coefficients_are_within_the_limit),
         ("a_jpeg_past_the_limit_is_drawn_less_sharp", a_jpeg_past_the_limit_is_drawn_less_sharp),
     ];
     for (name, case) in cases {

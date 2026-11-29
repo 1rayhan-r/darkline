@@ -63,7 +63,9 @@ pub(crate) fn decode(
     // Patched: a JPEG that would decode to more than the limit (65535 x 65535 in CMYK is 17 GB) is
     // decoded at 1/2, 1/4 or 1/8 of its size, the largest that fits, and drawn less sharp; what it
     // keeps besides (a progressive one keeps its coefficients until the last scan) within what a
-    // decode within the limit keeps, two bytes a sample. Refused only if 1/8 doesn't fit.
+    // decode within the limit keeps, two bytes a sample, at full size too: with more components
+    // than it's drawn with that's more (4 of them drawn as 2 kept 3.7 GB under 1 GiB). Refused
+    // only if 1/8 doesn't fit.
     let (width, height) = decoder.dimensions()?;
     let max = crate::max_decoded_len();
     let channels = out_colorspace.num_components();
@@ -73,16 +75,12 @@ pub(crate) fn decode(
             .checked_mul(height.div_ceil(denom))?
             .checked_mul(channels)
     };
-    let denom = if len(1)? <= max {
-        1
-    } else {
-        [2, 4, 8].into_iter().find(|&denom| {
-            len(denom).is_some_and(|len| len <= max)
-                && decoder
-                    .scaled_coefficients_len(denom)
-                    .is_some_and(|kept| kept <= max.saturating_mul(2))
-        })?
-    };
+    let denom = [1, 2, 4, 8].into_iter().find(|&denom| {
+        len(denom).is_some_and(|len| len <= max)
+            && decoder
+                .scaled_coefficients_len(denom)
+                .is_some_and(|kept| kept <= max.saturating_mul(2))
+    })?;
 
     decoder.set_options(DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace));
     decoder.set_scale_denom(denom);
