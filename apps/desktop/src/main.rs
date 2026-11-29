@@ -7,6 +7,7 @@
 static COUNTING: reader_core::memtag::Counting = reader_core::memtag::Counting;
 
 mod about;
+mod agents;
 mod app;
 mod scan;
 mod arrange;
@@ -28,6 +29,7 @@ mod layout;
 mod logs;
 mod menu;
 mod nav;
+mod offers;
 mod open_url;
 mod ocr;
 #[cfg(windows)]

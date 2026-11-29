@@ -30,6 +30,8 @@ reader-scan = { path = "../../crates/scan", features = ["pdf"] }
 reader-export = { path = "../../crates/export", features = ["files"] }
 # The log file, the panic hook and the debug switch (src/logs.rs).
 reader-log = { path = "../../crates/log" }
+# Agents in the window (src/agents): the MCP protocol, its limits, and the WebSocket to OpenCode.
+reader-mcp = { path = "../../crates/mcp", features = ["ws"] }
 # The interface's words in every language (crates/i18n).
 reader-i18n = { path = "../../crates/i18n" }
 tracing = "0.1.44"

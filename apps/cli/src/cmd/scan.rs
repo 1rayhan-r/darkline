@@ -938,16 +938,16 @@ fn mcp_device(d: &str) -> Result<(), Fail> {
     Ok(())
 }
 
-fn tool(name: &str, desc: &str, schema: serde_json::Value, read_only: bool) -> serde_json::Value {
+fn tool(name: &str, desc: &str, schema: serde_json::Value, read_only: bool) -> reader_mcp::Tool {
     // They talk to scanners on the network (an open world); a step that scans or writes a file
     // isn't the same twice, and writing can replace a file.
-    serde_json::json!({"name": name, "description": desc, "inputSchema": schema, "annotations": {"readOnlyHint": read_only, "destructiveHint": !read_only, "idempotentHint": read_only, "openWorldHint": true}})
+    reader_mcp::Tool::new(name, desc, schema, !read_only, true)
 }
 
 /// The scan tools: `scan_devices` and `scan_status` (the subcommands), and a session's steps:
 /// `scan_start` returns at once, `scan_wait` long-polls its events, `scan_continue` scans more
 /// after the person at the scanner sees to it, `scan_finish` writes the PDF.
-pub fn mcp_tools() -> Vec<serde_json::Value> {
+pub fn mcp_tools() -> Vec<reader_mcp::Tool> {
     use clap::CommandFactory;
     let mut root = crate::Cli::command();
     root.build();
@@ -977,26 +977,23 @@ fn schema_name(sub: &str) -> String {
     schema(&format!("scan-{sub}"))
 }
 
-fn tool_result(v: serde_json::Value, error: bool) -> serde_json::Value {
-    serde_json::json!({"content": [{"type": "text", "text": v.to_string()}], "structuredContent": v, "isError": error})
+fn tool_result(v: serde_json::Value, error: bool) -> reader_mcp::Reply {
+    let r = reader_mcp::Reply::json(v);
+    if error { r.failed() } else { r }
 }
 
 /// A result holding what came from outside (recognised text, names scanners announce), marked
 /// as the other tools mark document content.
-fn untrusted(mut r: serde_json::Value) -> serde_json::Value {
-    if let Some(c) = r["content"].as_array_mut() {
-        c.insert(0, serde_json::json!({"type": "text", "text": crate::mcp::UNTRUSTED}));
-    }
-    r["_meta"] = serde_json::json!({"untrustedContent": true});
-    r
+fn untrusted(r: reader_mcp::Reply) -> reader_mcp::Reply {
+    r.untrusted()
 }
 
-fn tool_error(f: &Fail) -> serde_json::Value {
+fn tool_error(f: &Fail) -> reader_mcp::Reply {
     tool_result(f.json(), true)
 }
 
 /// A scan tool's call; `None` for other tools.
-pub fn mcp_call(name: &str, args: &serde_json::Map<String, serde_json::Value>) -> Option<serde_json::Value> {
+pub fn mcp_call(name: &str, args: &serde_json::Map<String, serde_json::Value>) -> Option<reader_mcp::Reply> {
     let arg_str = |k: &str| args.get(k).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
     Some(match name {
         "scan_devices" | "scan_status" => {
