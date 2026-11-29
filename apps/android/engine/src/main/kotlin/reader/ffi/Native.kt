@@ -90,4 +90,44 @@ object Native {
     /** A search handle (searchHits, searchRects, searchFree): one hit per page in view. */
     external fun selectionRects(selection: Long, firstPage: Int, pageCount: Int): Long
     external fun selectionText(selection: Long): String?
+
+    // Editing (crates/ffi/src/edit.rs): a session per document. A change returns its status; then
+    // editState fills [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled], and
+    // editDirty / editPageMap say what to redraw. style: [r, g, b, opacity, width].
+    external fun editBegin(doc: Long, password: ByteArray?, journalDir: String?, key: String?): Long
+    external fun editEnd(edit: Long)
+    external fun editRecoverable(edit: Long): Int
+    external fun editRecover(edit: Long): Int
+    external fun editDiscard(edit: Long): Int
+    external fun editState(edit: Long, state: LongArray): Int
+    /** The document as edited now: a new handle to render (close it). */
+    external fun editDocument(edit: Long): Long
+    /** ReaderDirty records (page, whole, rect), valid until the session's next call. */
+    external fun editDirty(edit: Long): ByteBuffer
+    /** An int32 per page: the page it was before the last change (-1: new). */
+    external fun editPageMap(edit: Long): ByteBuffer
+    external fun editUndo(edit: Long): Int
+    external fun editRedo(edit: Long): Int
+    /** kind: READER_MARKUP_HIGHLIGHT 1, UNDERLINE 2, STRIKE 3. */
+    external fun editMarkSelection(edit: Long, selection: Long, kind: Int, style: FloatArray): Int
+    /** points: x, y, pressure (0..1) per point; strokeLengths: points per stroke. */
+    external fun editAddInk(edit: Long, page: Int, points: FloatArray, strokeLengths: IntArray, style: FloatArray): Int
+    external fun editAddNote(edit: Long, page: Int, x: Float, y: Float, text: String?, style: FloatArray): Int
+    /** kind: READER_MARKUP_SQUARE 6 (a rectangle), ARROW 7 (tail x0, y0; head x1, y1). */
+    external fun editAddShape(edit: Long, page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float, style: FloatArray): Int
+    /** style's width is the text's size. */
+    external fun editAddTextBox(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+    external fun editAnnots(edit: Long, page: Int): Long
+    /** ReaderAnnot records. */
+    external fun annotsItems(annots: Long): ByteBuffer
+    external fun annotsStrings(annots: Long): ByteBuffer
+    external fun annotsFree(annots: Long)
+    /** The topmost annotation's id under the point, 0 when none. */
+    external fun editHit(edit: Long, page: Int, x: Float, y: Float): Long
+    external fun editMoveAnnot(edit: Long, page: Int, id: Long, x0: Float, y0: Float, x1: Float, y1: Float): Int
+    external fun editRestyleAnnot(edit: Long, page: Int, id: Long, style: FloatArray, text: String?): Int
+    external fun editDeleteAnnots(edit: Long, page: Int, ids: LongArray): Int
+    /** fd -1: the path it was opened from; else a descriptor open read-write on the same file. report: [incremental, bytes]. */
+    external fun editSave(edit: Long, fd: Int, report: LongArray?): Int
+    external fun editSaveAs(edit: Long, path: String?, fd: Int, key: String?, report: LongArray?): Int
 }

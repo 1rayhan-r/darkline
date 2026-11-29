@@ -135,6 +135,40 @@
 #define READER_TRIM_ALL 2
 
 /**
+ * Annotation kinds (`ReaderAnnot::kind`, and what reader_edit_mark_selection and
+ * reader_edit_add_shape make). OTHER: one this interface doesn't edit (a link, a form widget, a
+ * stamp): it can be deleted, not changed.
+ */
+#define READER_MARKUP_OTHER 0
+
+#define READER_MARKUP_HIGHLIGHT 1
+
+#define READER_MARKUP_UNDERLINE 2
+
+#define READER_MARKUP_STRIKE 3
+
+#define READER_MARKUP_NOTE 4
+
+#define READER_MARKUP_INK 5
+
+#define READER_MARKUP_SQUARE 6
+
+#define READER_MARKUP_ARROW 7
+
+#define READER_MARKUP_TEXT_BOX 8
+
+/**
+ * What can be done to an annotation (`ReaderAnnot::abilities`): move it, resize it (its
+ * rectangle stretched to another), restyle it (colour, opacity, width, a note's or text box's
+ * text). Text marks belong to their text: restyled only. Any annotation can be deleted.
+ */
+#define READER_ANNOT_MOVABLE 1
+
+#define READER_ANNOT_RESIZABLE 2
+
+#define READER_ANNOT_RESTYLABLE 4
+
+/**
  * ANDROID_BITMAP_FORMAT_RGBA_8888: `Bitmap.Config.ARGB_8888`, R, G, B, A in memory.
  */
 #define RGBA_8888 1
@@ -181,6 +215,11 @@ typedef enum ReaderStatus {
 } ReaderStatus;
 
 /**
+ * A page's annotations. Opaque.
+ */
+typedef struct ReaderAnnots ReaderAnnots;
+
+/**
  * A flag to stop renders and searches the caller no longer needs. Opaque.
  */
 typedef struct ReaderCancel ReaderCancel;
@@ -189,6 +228,12 @@ typedef struct ReaderCancel ReaderCancel;
  * An open document. Opaque.
  */
 typedef struct ReaderDocument ReaderDocument;
+
+/**
+ * An edit session. Opaque; its calls are serialised (one at a time, from any thread), each may
+ * block (it writes the journal): off the main thread.
+ */
+typedef struct ReaderEdit ReaderEdit;
 
 /**
  * A page's links. Opaque.
@@ -318,6 +363,87 @@ typedef struct ReaderSelectionRange {
   uint32_t end_page;
   uint32_t end_index;
 } ReaderSelectionRange;
+
+/**
+ * A session's state after a change.
+ */
+typedef struct ReaderEditState {
+  /**
+   * Changes with every change.
+   */
+  uint64_t revision;
+  uint32_t page_count;
+  /**
+   * 1 when the last change added, removed, moved or resized pages: lay out again, carrying
+   * pages over by reader_edit_page_map.
+   */
+  uint32_t pages_moved;
+  uint32_t can_undo;
+  uint32_t can_redo;
+  /**
+   * 1 while there are edits not saved.
+   */
+  uint32_t unsaved;
+  /**
+   * 1 when the unsaved edits are journaled (not for an encrypted document, whose edits would
+   * lie in the clear; nor without a journal folder).
+   */
+  uint32_t journaled;
+} ReaderEditState;
+
+/**
+ * What a change redrew: a rectangle of page `page` (page space), or the whole page (`whole` 1).
+ */
+typedef struct ReaderDirty {
+  uint32_t page;
+  uint32_t whole;
+  struct ReaderRect rect;
+} ReaderDirty;
+
+/**
+ * How a markup looks: RGB 0..1, opacity 0..1 (highlights are usually translucent), and width:
+ * the line's in points for ink, rectangles and arrows, the text's size for a text box (text
+ * marks take theirs from the text).
+ */
+typedef struct ReaderMarkupStyle {
+  float color[3];
+  float opacity;
+  float width;
+} ReaderMarkupStyle;
+
+/**
+ * A point of an ink stroke: page space, and the pen's pressure 0..1 (1 for full width, as for a
+ * finger or a mouse); the stroke's width there is the style's times it.
+ */
+typedef struct ReaderInkPoint {
+  float x;
+  float y;
+  float pressure;
+} ReaderInkPoint;
+
+/**
+ * An annotation on a page: its id (for the calls that change it; stable through undo and redo),
+ * READER_MARKUP_* kind, READER_ANNOT_* abilities, rectangle (page space), style, and text (a
+ * note's or text box's: `text_len` bytes at `text_offset` of the strings).
+ */
+typedef struct ReaderAnnot {
+  uint64_t id;
+  uint32_t kind;
+  uint32_t abilities;
+  struct ReaderRect rect;
+  struct ReaderMarkupStyle style;
+  uint32_t text_offset;
+  uint32_t text_len;
+} ReaderAnnot;
+
+/**
+ * How a save went: `incremental` 1 when an update was appended (the file's bytes before it
+ * untouched), 0 when the file was written whole; its size in bytes.
+ */
+typedef struct ReaderSaveReport {
+  uint32_t incremental;
+  uint64_t bytes;
+} ReaderSaveReport;
 
 #ifdef __cplusplus
 extern "C" {
@@ -636,6 +762,216 @@ enum ReaderStatus reader_selection_text(const struct ReaderSelection *selection,
 const uint8_t *reader_string_utf8(const struct ReaderString *string, size_t *len);
 
 void reader_string_free(struct ReaderString *string);
+
+/**
+ * Begin editing `document` (opened from a path or a file descriptor; READER_STATUS_UNSUPPORTED
+ * for one opened from bytes): its file is read again for the edits, with the password as
+ * reader_open_path takes it (not kept). `journal_dir` (UTF-8, may be null: no journal) is a
+ * folder of the app's own for recovery journals; `key` (may be null: the path it was opened
+ * from) names the document across launches there, as its URI does on Android. Free the session
+ * with reader_edit_end; the document handle may be closed before it.
+ */
+enum ReaderStatus reader_edit_begin(const struct ReaderDocument *document,
+                                    const uint8_t *password,
+                                    size_t password_len,
+                                    const char *journal_dir,
+                                    const char *key,
+                                    struct ReaderEdit **edit);
+
+/**
+ * End a session (null does nothing). Unsaved edits stay journaled for the next session on the
+ * file to offer; reader_edit_discard first to drop them.
+ */
+void reader_edit_end(struct ReaderEdit *edit);
+
+/**
+ * How many edits a journal holds for the document as it is now, from a session that ended
+ * without saving them (a crash, a kill): offer to restore them (reader_edit_recover) or drop
+ * them (reader_edit_discard). 0 when none, or when the file changed since.
+ */
+uint32_t reader_edit_recoverable(const struct ReaderEdit *edit);
+
+/**
+ * Apply the journaled edits (reader_edit_recoverable), as unsaved edits that can be undone.
+ */
+enum ReaderStatus reader_edit_recover(struct ReaderEdit *edit, struct ReaderEditState *state);
+
+/**
+ * Drop every unsaved edit, and the journal (recovered or not).
+ */
+enum ReaderStatus reader_edit_discard(struct ReaderEdit *edit, struct ReaderEditState *state);
+
+/**
+ * The session's state now.
+ */
+enum ReaderStatus reader_edit_state(const struct ReaderEdit *edit, struct ReaderEditState *state);
+
+/**
+ * The document as edited now: a new handle (close it), to render and read as any other. Text,
+ * search and selections work on it; editing it starts no second session.
+ */
+enum ReaderStatus reader_edit_document(const struct ReaderEdit *edit,
+                                       struct ReaderDocument **document);
+
+/**
+ * What the last change redrew, valid until the session's next call.
+ */
+const struct ReaderDirty *reader_edit_dirty(const struct ReaderEdit *edit, size_t *count);
+
+/**
+ * For each page now, the page it was before the last change (-1: new), valid until the
+ * session's next call: what to carry over when pages moved (ReaderEditState::pages_moved).
+ */
+const int32_t *reader_edit_page_map(const struct ReaderEdit *edit, size_t *count);
+
+/**
+ * Undo the last step (a selection marked over several pages is one).
+ */
+enum ReaderStatus reader_edit_undo(struct ReaderEdit *edit, struct ReaderEditState *state);
+
+enum ReaderStatus reader_edit_redo(struct ReaderEdit *edit, struct ReaderEditState *state);
+
+/**
+ * Mark `selection`'s text (READER_MARKUP_HIGHLIGHT, UNDERLINE or STRIKE): one annotation per
+ * page it covers, a rectangle per line, one step to undo. The selection may be of the session's
+ * document or of the one it began from (same pages).
+ */
+enum ReaderStatus reader_edit_mark_selection(struct ReaderEdit *edit,
+                                             const struct ReaderSelection *selection,
+                                             uint32_t kind,
+                                             const struct ReaderMarkupStyle *style,
+                                             struct ReaderEditState *state);
+
+/**
+ * Add ink to page `page`: `strokes` strokes, stroke i the next `stroke_lengths[i]` of `points`.
+ */
+enum ReaderStatus reader_edit_add_ink(struct ReaderEdit *edit,
+                                      uint32_t page,
+                                      const struct ReaderInkPoint *points,
+                                      const uint32_t *stroke_lengths,
+                                      size_t strokes,
+                                      const struct ReaderMarkupStyle *style,
+                                      struct ReaderEditState *state);
+
+/**
+ * Add a note to page `page`, its icon's top-left at `x, y`, saying `text` (UTF-8, may be null).
+ */
+enum ReaderStatus reader_edit_add_note(struct ReaderEdit *edit,
+                                       uint32_t page,
+                                       float x,
+                                       float y,
+                                       const char *text,
+                                       const struct ReaderMarkupStyle *style,
+                                       struct ReaderEditState *state);
+
+/**
+ * Add a shape to page `page`: READER_MARKUP_SQUARE, the rectangle `x0, y0`-`x1, y1`; or
+ * READER_MARKUP_ARROW, from its tail `x0, y0` to its head `x1, y1`.
+ */
+enum ReaderStatus reader_edit_add_shape(struct ReaderEdit *edit,
+                                        uint32_t page,
+                                        uint32_t kind,
+                                        float x0,
+                                        float y0,
+                                        float x1,
+                                        float y1,
+                                        const struct ReaderMarkupStyle *style,
+                                        struct ReaderEditState *state);
+
+/**
+ * Add a text box to page `page`: `text` (UTF-8) set in `rect`, wrapped at its width, at the
+ * style's width as its size. For now its text is set in the standard Helvetica, so it takes the
+ * Latin letters Windows-1252 has (READER_STATUS_UNSUPPORTED for others).
+ */
+enum ReaderStatus reader_edit_add_text_box(struct ReaderEdit *edit,
+                                           uint32_t page,
+                                           struct ReaderRect rect,
+                                           const char *text,
+                                           const struct ReaderMarkupStyle *style,
+                                           struct ReaderEditState *state);
+
+/**
+ * Page `page`'s annotations as edited now, bottom to top (free them with reader_annots_free).
+ */
+enum ReaderStatus reader_edit_annots(const struct ReaderEdit *edit,
+                                     uint32_t page,
+                                     struct ReaderAnnots **annots);
+
+const struct ReaderAnnot *reader_annots_items(const struct ReaderAnnots *annots, size_t *count);
+
+/**
+ * The bytes the annotations' texts are offsets into.
+ */
+const uint8_t *reader_annots_strings(const struct ReaderAnnots *annots, size_t *len);
+
+void reader_annots_free(struct ReaderAnnots *annots);
+
+/**
+ * The topmost annotation under `x, y` of page `page` (a text mark by its lines, the rest by
+ * their rectangles, a little slack around), its id in `id`: 0 when there's none.
+ */
+enum ReaderStatus reader_edit_hit(const struct ReaderEdit *edit,
+                                  uint32_t page,
+                                  float x,
+                                  float y,
+                                  uint64_t *id);
+
+/**
+ * Move annotation `id` of page `page` so its rectangle is `rect`: moved when it's the same size
+ * (READER_ANNOT_MOVABLE), stretched to it when not (READER_ANNOT_RESIZABLE).
+ */
+enum ReaderStatus reader_edit_move_annot(struct ReaderEdit *edit,
+                                         uint32_t page,
+                                         uint64_t id,
+                                         struct ReaderRect rect,
+                                         struct ReaderEditState *state);
+
+/**
+ * Restyle annotation `id` of page `page` (READER_ANNOT_RESTYLABLE): its colour, opacity and
+ * width, and, for a note or a text box, its `text` (UTF-8; null keeps it).
+ */
+enum ReaderStatus reader_edit_restyle_annot(struct ReaderEdit *edit,
+                                            uint32_t page,
+                                            uint64_t id,
+                                            const struct ReaderMarkupStyle *style,
+                                            const char *text,
+                                            struct ReaderEditState *state);
+
+/**
+ * Delete `count` annotations (`ids`) of page `page`, one step to undo.
+ */
+enum ReaderStatus reader_edit_delete_annots(struct ReaderEdit *edit,
+                                            uint32_t page,
+                                            const uint64_t *ids,
+                                            size_t count,
+                                            struct ReaderEditState *state);
+
+/**
+ * Save the edits into the document's own file: with `fd` -1, the path it was opened from
+ * (written beside it, checked, renamed over it); else `fd`, a descriptor open for reading and
+ * writing on that file (Android's ParcelFileDescriptor in "rw" mode, iOS's security-scoped file
+ * opened read-write), written in place: an incremental update appended after the bytes as they
+ * were, else the whole file rewritten from a checked copy. The policy is the desktop's: appended
+ * where the file allows it, written whole when it was damaged, signed changes are appended, an
+ * encrypted file stays encrypted with the password it opened with. Then the session goes on
+ * from the saved file: no undo past it, the journal gone.
+ */
+enum ReaderStatus reader_edit_save(struct ReaderEdit *edit,
+                                   int fd,
+                                   struct ReaderSaveReport *report,
+                                   struct ReaderEditState *state);
+
+/**
+ * Save the document as edited to a new file: `path` (UTF-8), or with `path` null `fd` (a
+ * descriptor open for writing, emptied first), written whole and compact. Then the session goes
+ * on from that file, named `key` for its journal (may be null: `path`).
+ */
+enum ReaderStatus reader_edit_save_as(struct ReaderEdit *edit,
+                                      const char *path,
+                                      int fd,
+                                      const char *key,
+                                      struct ReaderSaveReport *report,
+                                      struct ReaderEditState *state);
 
 #ifdef __cplusplus
 }  // extern "C"

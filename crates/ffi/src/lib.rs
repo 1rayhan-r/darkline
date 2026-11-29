@@ -10,9 +10,11 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+mod edit;
 #[cfg(feature = "jni")]
 mod jni;
 mod memory;
+pub use edit::*;
 
 use reader_core::{CancelToken, Document, ErrorKind, Granularity, OutlineItem, PixelRect, Point, Query, RenderRequest, SearchOptions, Selection, TextPos};
 use std::cell::RefCell;
@@ -110,6 +112,19 @@ pub const READER_TRIM_ALL: u32 = 2;
 /// An open document. Opaque.
 pub struct ReaderDocument {
     doc: Document,
+    /// Where it was read from, for an edit session to read it too (`edit.rs`).
+    #[allow(dead_code)]
+    origin: Origin,
+}
+
+/// Where a document was read from.
+#[allow(dead_code)] // read by the edit session, implemented next
+pub(crate) enum Origin {
+    Path(std::path::PathBuf),
+    /// A duplicate of the caller's descriptor, kept open.
+    File(std::fs::File),
+    /// Bytes the caller passed, or an edit session's document: nothing to edit from.
+    Memory,
 }
 
 /// A flag to stop renders and searches the caller no longer needs. Opaque.
@@ -329,7 +344,7 @@ unsafe fn password_arg<'a>(p: *const u8, len: usize) -> Result<Option<&'a str>, 
 
 /// An opened document as the caller's handle, or why not: a password-protected document says
 /// whether a password was missing or wrong, so an app can ask and try again.
-unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
+unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, origin: Origin, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
     let doc = r.map_err(|e| {
         // Core's message for a document that wants a password (`HayroBackend::open`): the
         // desktop asks for one on the same words (`needs_password`).
@@ -341,7 +356,7 @@ unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, docum
         }
     })?;
     memory::opened(&doc);
-    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc }))) }
+    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc, origin }))) }
 }
 
 unsafe fn out<T>(o: *mut T, v: T) -> Result<(), Fail> {
@@ -385,7 +400,7 @@ pub unsafe extern "C" fn reader_open_path(path: *const c_char, password: *const 
     call(|| {
         let path = unsafe { text_arg(path, "the path") }?.ok_or_else(|| bad("no path"))?;
         let password = unsafe { password_arg(password, password_len) }?;
-        unsafe { opened(Document::open_with_password(path, password), password, document) }
+        unsafe { opened(Document::open_with_password(path, password), password, Origin::Path(path.into()), document) }
     })
 }
 
@@ -399,7 +414,7 @@ pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password
         // SAFETY: `len` readable bytes at `data`, the caller's.
         let bytes = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
         let password = unsafe { password_arg(password, password_len) }?;
-        unsafe { opened(Document::from_bytes(bytes, password), password, document) }
+        unsafe { opened(Document::from_bytes(bytes, password), password, Origin::Memory, document) }
     })
 }
 
@@ -421,7 +436,9 @@ pub unsafe extern "C" fn reader_open_fd(fd: c_int, password: *const u8, password
             }
             // SAFETY: the caller's open descriptor, borrowed for this call only (duplicated here).
             let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
-            unsafe { opened(Document::open_file(std::fs::File::from(own), &format!("file descriptor {fd}"), password), password, document) }
+            let file = std::fs::File::from(own);
+            let keep = file.try_clone().map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
+            unsafe { opened(Document::open_file(file, &format!("file descriptor {fd}"), password), password, Origin::File(keep), document) }
         }
         #[cfg(not(unix))]
         {
