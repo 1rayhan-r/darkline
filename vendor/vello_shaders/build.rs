@@ -13,7 +13,7 @@ mod types;
 
 use std::env;
 use std::fmt::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use compile::ShaderInfo;
 
@@ -23,9 +23,19 @@ fn main() {
     let out_dir = env::var_os("OUT_DIR").unwrap();
     let dest_path = Path::new(&out_dir).join("shaders.rs");
 
-    println!("cargo:rerun-if-changed={}", compile::shader_dir().display());
+    // The shaders of the crate being built, found from the environment this script runs in.
+    // `compile::shader_dir` fixes CARGO_MANIFEST_DIR when the script is compiled, and cargo reuses
+    // a compiled script across checkouts of the same workspace sharing a target directory: it
+    // would read the first checkout's shaders, and fail once that checkout is gone. Bazel names
+    // the crate's directory itself (see `compile::manifest_dir`).
+    let manifest_dir = env::var_os("UNSTABLE_BAZEL_VELLO_SHADERS_CRATE_MANIFEST_PATH")
+        .or_else(|| env::var_os("CARGO_MANIFEST_DIR"))
+        .map(PathBuf::from)
+        .expect("CARGO_MANIFEST_DIR is set for build scripts");
+    // Relative to the package root: no checkout's absolute path in the build output.
+    println!("cargo:rerun-if-changed=shader");
 
-    let mut shaders = match ShaderInfo::from_default() {
+    let mut shaders = match ShaderInfo::from_dir(manifest_dir.join("shader")) {
         Ok(s) => s,
         Err(err) => {
             let mut target = String::new();
