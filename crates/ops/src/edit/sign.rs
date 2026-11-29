@@ -112,12 +112,41 @@ pub fn typed(text: &str, font: &[u8], color: [f32; 3]) -> Result<Signature> {
     // The script's strokes reach past its ascent and descent: half an em of air either side.
     let pad = 12.0;
     let mut pen = Pen { segs: Vec::new(), x: pad, top: ascent + pad, last: [0.0; 2] };
-    for ch in text.chars() {
-        let Some(gid) = charmap.map(ch).or_else(|| charmap.map('?')) else { continue };
-        if let Some(g) = outlines.get(gid) {
-            g.draw(DrawSettings::unhinted(size, loc), &mut pen).map_err(|e| invalid(format!("a glyph doesn't draw: {e}")))?;
+    if text.chars().all(|c| charmap.map(c).is_some()) {
+        for ch in text.chars() {
+            let Some(gid) = charmap.map(ch) else { continue };
+            if let Some(g) = outlines.get(gid) {
+                g.draw(DrawSettings::unhinted(size, loc), &mut pen).map_err(|e| invalid(format!("a glyph doesn't draw: {e}")))?;
+            }
+            pen.x += advances.advance_width(gid).unwrap_or(0.0);
         }
-        pen.x += advances.advance_width(gid).unwrap_or(0.0);
+    } else {
+        // Letters the font lacks (Japanese in a Latin script's font) in a font of the system's
+        // that has them, each run shaped (Arabic joined, right to left).
+        use super::scripts::{Face, Faces, Piece, lay};
+        let mut faces = Faces::new(text, false);
+        faces.list.push(Face::new(std::sync::Arc::new(font.to_vec()), 0, false).ok_or_else(|| invalid("the signature font has no outlines"))?);
+        let mut slots = std::collections::HashMap::new();
+        for c in text.chars() {
+            if let std::collections::hash_map::Entry::Vacant(e) = slots.entry(c) {
+                e.insert(if faces.list[0].has(c) { 0 } else { faces.find(c).unwrap_or(0) });
+            }
+        }
+        for piece in lay(text, &faces.list, &|c| slots.get(&c).copied()) {
+            let Piece::Set(i, glyphs) = piece else { continue };
+            let Some(f) = faces.list[i].font() else { continue };
+            let scale = 48.0 / faces.list[i].upem as f32;
+            let outlines = f.outline_glyphs();
+            for g in glyphs {
+                if let Some(o) = outlines.get(skrifa::GlyphId::new(g.gid as u32)) {
+                    let (x, top) = (pen.x, pen.top);
+                    (pen.x, pen.top) = (x + g.dx as f32 * scale, top - g.dy as f32 * scale);
+                    o.draw(DrawSettings::unhinted(size, loc), &mut pen).map_err(|e| invalid(format!("a glyph doesn't draw: {e}")))?;
+                    (pen.x, pen.top) = (x, top);
+                }
+                pen.x += g.adv as f32 * scale;
+            }
+        }
     }
     Ok(Signature { ink: Ink::Outlines { segs: pen.segs }, size: [pen.x + pad, ascent + descent + 2.0 * pad], color })
 }

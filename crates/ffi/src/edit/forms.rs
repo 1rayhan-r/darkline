@@ -319,8 +319,9 @@ pub unsafe extern "C" fn reader_edit_add_signature_ink(edit: *mut ReaderEdit, pa
 }
 
 /// Place a typed signature on page `page` in `rect`: `text` (UTF-8) set in the font of
-/// `font_len` bytes at `font` (TrueType or OpenType, a script face the app ships), as outlines in
-/// the style's colour (the desktop's Type).
+/// `font_len` bytes at `font` (TrueType or OpenType, a script face the app ships; letters it
+/// lacks in a font of the device's that has them), as outlines in the style's colour (the
+/// desktop's Type).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_add_signature_text(edit: *mut ReaderEdit, page: u32, rect: ReaderRect, text: *const c_char, font: *const u8, font_len: usize, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| unsafe {

@@ -9,7 +9,7 @@ pub(crate) mod render;
 mod strings;
 mod structure;
 #[cfg(feature = "system-fonts")]
-mod system_fonts;
+pub(crate) mod system_fonts;
 mod text;
 
 use crate::backend::{Backend, DocInfo, PageContent, Rasterizer};

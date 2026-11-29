@@ -987,8 +987,9 @@ enum ReaderStatus reader_edit_add_shape(struct ReaderEdit *edit,
 
 /**
  * Add a text box to page `page`: `text` (UTF-8) set in `rect`, wrapped at its width, at the
- * style's width as its size. For now its text is set in the standard Helvetica, so it takes the
- * Latin letters Windows-1252 has (READER_STATUS_UNSUPPORTED for others).
+ * style's width as its size. Its text is set in Helvetica, and letters Helvetica lacks (Japanese,
+ * Greek, Arabic) in an embedded subset of a font of the device's that has them
+ * (READER_STATUS_UNSUPPORTED when no font has one).
  */
 enum ReaderStatus reader_edit_add_text_box(struct ReaderEdit *edit,
                                            uint32_t page,
@@ -1157,8 +1158,9 @@ enum ReaderStatus reader_edit_add_signature_ink(struct ReaderEdit *edit,
 
 /**
  * Place a typed signature on page `page` in `rect`: `text` (UTF-8) set in the font of
- * `font_len` bytes at `font` (TrueType or OpenType, a script face the app ships), as outlines in
- * the style's colour (the desktop's Type).
+ * `font_len` bytes at `font` (TrueType or OpenType, a script face the app ships; letters it
+ * lacks in a font of the device's that has them), as outlines in the style's colour (the
+ * desktop's Type).
  */
 enum ReaderStatus reader_edit_add_signature_text(struct ReaderEdit *edit,
                                                  uint32_t page,

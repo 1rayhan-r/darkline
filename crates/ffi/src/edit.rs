@@ -759,8 +759,9 @@ pub unsafe extern "C" fn reader_edit_add_shape(edit: *mut ReaderEdit, page: u32,
 }
 
 /// Add a text box to page `page`: `text` (UTF-8) set in `rect`, wrapped at its width, at the
-/// style's width as its size. For now its text is set in the standard Helvetica, so it takes the
-/// Latin letters Windows-1252 has (READER_STATUS_UNSUPPORTED for others).
+/// style's width as its size. Its text is set in Helvetica, and letters Helvetica lacks (Japanese,
+/// Greek, Arabic) in an embedded subset of a font of the device's that has them
+/// (READER_STATUS_UNSUPPORTED when no font has one).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_add_text_box(edit: *mut ReaderEdit, page: u32, rect: ReaderRect, text: *const c_char, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| unsafe {

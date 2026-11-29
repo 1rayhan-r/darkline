@@ -29,6 +29,7 @@ pub mod repair;
 pub mod scan;
 pub mod page_images;
 pub mod picture;
+pub(crate) mod scripts;
 pub mod sign;
 pub mod text;
 pub(crate) mod stamp;

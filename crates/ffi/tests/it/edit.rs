@@ -248,7 +248,8 @@ fn edit_recovers_a_crash_and_refuses_hostile_input() {
         assert_eq!(reader_edit_add_ink(e, 0, p.as_ptr(), [0u32].as_ptr(), 1, &RED, &mut st), ReaderStatus::InvalidArgument);
         assert_eq!(reader_edit_add_ink(e, 0, ptr::null(), ptr::null(), 0, &RED, &mut st), ReaderStatus::InvalidArgument);
         assert_eq!(reader_edit_add_shape(e, 0, 99, 0.0, 0.0, 1.0, 1.0, &RED, &mut st), ReaderStatus::InvalidArgument);
-        assert_eq!(reader_edit_add_text_box(e, 0, ReaderRect { x0: 0.0, y0: 0.0, x1: 100.0, y1: 50.0 }, c"日本語".as_ptr(), &RED, &mut st), ReaderStatus::Unsupported);
+        // A letter no font has (private use, plane 16): refused, not drawn as a box.
+        assert_eq!(reader_edit_add_text_box(e, 0, ReaderRect { x0: 0.0, y0: 0.0, x1: 100.0, y1: 50.0 }, c"\u{10FFFD}".as_ptr(), &RED, &mut st), ReaderStatus::Unsupported);
         not_internal(reader_edit_add_text_box(e, 0, ReaderRect { x0: 5.0, y0: 5.0, x1: 5.0, y1: 5.0 }, c"x".as_ptr(), &RED, &mut st));
         assert_eq!(reader_edit_move_annot(e, 0, 12345, ReaderRect::default(), &mut st), ReaderStatus::InvalidArgument);
         assert_eq!(reader_edit_delete_annots(e, 0, [7u64].as_ptr(), 1, &mut st), ReaderStatus::InvalidArgument);
