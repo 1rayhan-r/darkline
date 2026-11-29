@@ -315,8 +315,8 @@ impl Detector {
             }
         }
         // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
-        // long side's end would be pixels off), then met again; a spine as it was found (strong
-        // edges near it are the text beside it).
+        // long side's end would be pixels off), then met again; a spine to its crease's (it was
+        // found in steps of 2 pixels; strong edges near it are the text beside it).
         let [t, r, b, l] = found.ok_or(Miss::Weak)?.1;
         let corners = |[t, r, b, l]: [Line; 4]| Some([t.meet(&l)?, t.meet(&r)?, b.meet(&r)?, b.meet(&l)?]);
         let rough = corners([t, r, b, l]).ok_or(Miss::Weak)?;
@@ -325,7 +325,11 @@ impl Detector {
         let ends = [(t, rough[0], rough[1]), (r, rough[1], rough[2]), (b, rough[2], rough[3]), (l, rough[3], rough[0])];
         let fitted: [Line; 4] = std::array::from_fn(|i| {
             let (line, a, z) = ends[i];
-            if spine == Some(i) { line } else { self.fit(self.fit(line, a, z, 8.0), a, z, 2.5) }
+            if spine == Some(i) {
+                self.fit_crease(w, h, self.fit_crease(w, h, line, (a, z), 3.0, paper), (a, z), 1.5, paper)
+            } else {
+                self.fit(self.fit(line, a, z, 8.0), a, z, 2.5)
+            }
         });
         let q = corners(fitted).filter(|q| (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).unwrap_or(rough);
         Ok([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
@@ -415,7 +419,6 @@ impl Detector {
     fn fit(&self, line: Line, a: [f32; 2], z: [f32; 2], near: f32) -> Line {
         let (dx, dy) = (z[0] - a[0], z[1] - a[1]);
         let len2 = (dx * dx + dy * dy).max(1.0);
-        let (mut n, mut sx, mut sy) = (0f32, 0f32, 0f32);
         let near: Vec<(f32, f32, f32)> = self
             .edges
             .iter()
@@ -426,25 +429,43 @@ impl Detector {
             })
             .map(|e| (e[0], e[1], e[2].abs() + e[3].abs()))
             .collect();
-        for &(x, y, m) in &near {
-            n += m;
-            sx += m * x;
-            sy += m * y;
-        }
-        if near.len() < 12 || n <= 0.0 {
-            return line;
-        }
-        let (mx, my) = (sx / n, sy / n);
-        let (mut cxx, mut cyy, mut cxy) = (0f32, 0f32, 0f32);
-        for &(x, y, m) in &near {
-            cxx += m * (x - mx) * (x - mx);
-            cyy += m * (y - my) * (y - my);
-            cxy += m * (x - mx) * (y - my);
-        }
-        // The direction of least spread is the normal.
-        let theta = 0.5 * (2.0 * cxy).atan2(cxx - cyy) + PI / 2.0;
-        let (s, c) = theta.sin_cos();
-        Line { c, s, rho: mx * c + my * s }
+        through(&near).unwrap_or(line)
+    }
+
+    /// A spine fitted as `fit` fits a side, to its crease's points: along its ends `a`-`z`, within
+    /// `near` pixels of `line`, where it's most a faint edge across (either way, paper on both
+    /// sides); itself when there are too few.
+    fn fit_crease(&self, w: usize, h: usize, line: Line, (a, z): ([f32; 2], [f32; 2]), near: f32, paper: u8) -> Line {
+        let (dx, dy) = (z[0] - a[0], z[1] - a[1]);
+        let (nx, ny) = (line.c, line.s);
+        let light = |x: f32, y: f32| x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32 && self.blur[y as usize * w + x as usize] > paper;
+        let n = 48;
+        let points: Vec<(f32, f32, f32)> = (0..n)
+            .filter_map(|i| {
+                let t = (i as f32 + 0.5) / n as f32 * 0.94 + 0.03;
+                // The line's foot here: the point along a-z moved onto the line.
+                let (x, y) = (a[0] + dx * t, a[1] + dy * t);
+                let off = x * nx + y * ny - line.rho;
+                let (x, y) = (x - nx * off, y - ny * off);
+                if !(light(x + nx * 6.0, y + ny * 6.0) && light(x - nx * 6.0, y - ny * 6.0)) {
+                    return None;
+                }
+                let steps = (near * 2.0) as i32;
+                (-steps..=steps)
+                    .filter_map(|o| {
+                        let (x, y) = (x + nx * o as f32 * 0.5, y + ny * o as f32 * 0.5);
+                        if x < 1.0 || y < 1.0 || x >= (w - 1) as f32 || y >= (h - 1) as f32 {
+                            return None;
+                        }
+                        let k = y as usize * w + x as usize;
+                        let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                        let across = (gx * nx + gy * ny).abs();
+                        (across >= FAINT && across * across >= 0.64 * (gx * gx + gy * gy)).then_some((x, y, across))
+                    })
+                    .max_by(|p, q| p.2.total_cmp(&q.2))
+            })
+            .collect();
+        through(&points).unwrap_or(line)
     }
 
     /// How much of side `a`-`b` of quad `q` is an edge, lighter on the quad's side (its share of
@@ -586,6 +607,25 @@ fn otsu(v: &[u8]) -> (u8, f32) {
         }
     }
     (t, apart as f32)
+}
+
+/// The line through weighted points (x, y, weight), total least squares; none for fewer than 12.
+fn through(points: &[(f32, f32, f32)]) -> Option<Line> {
+    let n: f32 = points.iter().map(|p| p.2).sum();
+    if points.len() < 12 || n <= 0.0 {
+        return None;
+    }
+    let (mx, my) = (points.iter().map(|p| p.2 * p.0).sum::<f32>() / n, points.iter().map(|p| p.2 * p.1).sum::<f32>() / n);
+    let (mut cxx, mut cyy, mut cxy) = (0f32, 0f32, 0f32);
+    for &(x, y, m) in points {
+        cxx += m * (x - mx) * (x - mx);
+        cyy += m * (y - my) * (y - my);
+        cxy += m * (x - mx) * (y - my);
+    }
+    // The direction of least spread is the normal.
+    let theta = 0.5 * (2.0 * cxy).atan2(cxx - cyy) + PI / 2.0;
+    let (s, c) = theta.sin_cos();
+    Some(Line { c, s, rho: mx * c + my * s })
 }
 
 /// The quad four sides make (TL, TR, BR, BL) and its area, when it's in the frame (a little past
