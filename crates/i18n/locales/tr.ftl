@@ -990,3 +990,5 @@ agents-local-off-error = { $app } uygulamasının MCP sunucusu kapalı. { $app }
 agents-local-not-listening = { $app }, MCP sunucusunu zamanında başlatmadı. { $app } uygulamasını açın, Ayarlar bölümünde Aracılar altını denetleyin, sonra yeniden deneyin.
 agents-offer-title = { $app } uygulamasını OpenCode ile kullanın
 agents-offer-about = OpenCode bu bilgisayarda yüklü. Bağlayın; aracısı siz izlerken bu pencerede PDF’lerinizi açabilsin, okuyabilsin ve vurgulayabilsin.
+agents-stop-menu = Ajanı Durdur
+agents-resume-menu = Ajanı Sürdür

@@ -929,3 +929,5 @@ agents-local-off-error = { $app } MCP 서버가 꺼져 있습니다. { $app } �
 agents-local-not-listening = { $app }에서 제시간에 MCP 서버를 시작하지 못했습니다. { $app } 앱을 열고 설정의 에이전트 항목을 확인한 다음 다시 시도해야 합니다.
 agents-offer-title = OpenCode와 함께 { $app } 사용
 agents-offer-about = 이 컴퓨터에 OpenCode가 있습니다. 연결하면 OpenCode 에이전트가 이 윈도우에서 PDF를 열고 읽고 하이라이트하며, 그 과정을 직접 확인할 수 있습니다.
+agents-stop-menu = 에이전트 중단
+agents-resume-menu = 에이전트 재개

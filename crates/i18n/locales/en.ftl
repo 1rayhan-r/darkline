@@ -1917,3 +1917,6 @@ agents-local-not-listening = { $app } didn’t start its MCP server in time. Ope
 # The offer to connect OpenCode, bottom right; $app is this app's name.
 agents-offer-title = Use { $app } with OpenCode
 agents-offer-about = OpenCode is on this computer. Connect it, and its agent can open, read and highlight your PDFs in this window while you watch.
+# Edit menu: stop the agent working in the window (its later calls are refused until Resume).
+agents-stop-menu = Stop the agent
+agents-resume-menu = Resume the agent

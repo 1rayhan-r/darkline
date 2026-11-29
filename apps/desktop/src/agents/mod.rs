@@ -155,6 +155,16 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
     changed | undo_title(s)
 }
 
+/// An agent is working now (Edit ▸ Stop the agent).
+pub fn working(s: &App) -> bool {
+    s.agents.working.as_ref().is_some_and(|w| !s.agents.stopped.contains(&w.session))
+}
+
+/// The strip's agent is stopped (Edit ▸ Resume the agent).
+pub fn stopped_now(s: &App) -> bool {
+    s.agents.working.as_ref().is_some_and(|w| s.agents.stopped.contains(&w.session))
+}
+
 /// Stop a session: its later calls are refused until [`resume`]; the strip says so.
 pub fn stop(s: &mut App) {
     let Some(w) = &mut s.agents.working else { return };

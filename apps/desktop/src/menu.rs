@@ -238,6 +238,9 @@ fn table() -> Vec<Entry> {
         // Destructive items last, after a separator (DESIGN.md).
         separator("Edit").after_standard(),
         plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard(),
+        separator("Edit").after_standard(),
+        item("Edit", msg::AGENTS_STOP_MENU, all("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
+        plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),
         item("View", msg::ZOOM_IN, all("mod+plus"), |s, _| s.zoom_step(true)),
         item("View", msg::ZOOM_OUT, all("mod+minus"), |s, _| s.zoom_step(false)),
         separator("View"),

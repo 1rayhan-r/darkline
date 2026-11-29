@@ -1008,3 +1008,5 @@ agents-local-off-error = O servidor MCP de { $app } está desativado. Ative “P
 agents-local-not-listening = { $app } não iniciou o servidor MCP a tempo. Abra { $app }, verifique os Ajustes, em Agentes, e tente novamente.
 agents-offer-title = Usar { $app } com o OpenCode
 agents-offer-about = O OpenCode está neste computador. Conecte-o, e o agente poderá abrir, ler e realçar seus PDFs nesta janela enquanto você acompanha.
+agents-stop-menu = Parar o agente
+agents-resume-menu = Retomar o agente

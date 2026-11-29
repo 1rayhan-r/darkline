@@ -990,3 +990,5 @@ agents-local-off-error = { $app } का MCP सर्वर बंद है।
 agents-local-not-listening = { $app } ने समय पर अपना MCP सर्वर शुरू नहीं किया। { $app } खोलें, सेटिंग्स में एजेंट के अंतर्गत जाँचें, फिर दोबारा प्रयास करें।
 agents-offer-title = OpenCode के साथ { $app } का उपयोग करें
 agents-offer-about = OpenCode इस कंप्यूटर पर है। इसे कनेक्ट करें, और इसका एजेंट इस विंडो में आपके सामने ही आपकी PDF खोल, पढ़ और हाइलाइट कर सकता है।
+agents-stop-menu = एजेंट को रोकें
+agents-resume-menu = एजेंट को फिर से शुरू करें

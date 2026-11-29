@@ -929,3 +929,5 @@ agents-local-off-error = Server MCP { $app } nonaktif. Aktifkan “Izinkan aplik
 agents-local-not-listening = { $app } tidak memulai server MCP-nya tepat waktu. Buka { $app }, periksa Pengaturan di bagian Agen, lalu coba lagi.
 agents-offer-title = Gunakan { $app } dengan OpenCode
 agents-offer-about = OpenCode ada di komputer ini. Hubungkan, dan agennya dapat membuka, membaca, serta menyorot PDF Anda di jendela ini sambil Anda melihatnya.
+agents-stop-menu = Hentikan agen
+agents-resume-menu = Lanjutkan agen

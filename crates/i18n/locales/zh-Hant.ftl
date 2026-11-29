@@ -929,3 +929,5 @@ agents-local-off-error = { $app } 的 MCP 伺服器已關閉。請在 { $app } �
 agents-local-not-listening = { $app } 未能及時啟動其 MCP 伺服器。請打開 { $app }，檢查「設定」>「代理程式」，然後再試一次。
 agents-offer-title = 搭配 OpenCode 使用 { $app }
 agents-offer-about = 此電腦上已安裝 OpenCode。連線後，其代理程式即可在此視窗中打開、閱讀和螢光標示 PDF，全程一目了然。
+agents-stop-menu = 停止代理程式
+agents-resume-menu = 繼續代理程式

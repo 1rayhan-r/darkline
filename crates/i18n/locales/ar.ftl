@@ -1132,3 +1132,5 @@ agents-local-off-error = خادم MCP في { $app } متوقف. يُرجى تش�
 agents-local-not-listening = لم يبدأ { $app } تشغيل خادم MCP في الوقت المحدد. يُرجى فتح { $app } والتحقق من الإعدادات ضمن «الوكلاء»، ثم إعادة المحاولة.
 agents-offer-title = استخدام { $app } مع OpenCode
 agents-offer-about = OpenCode مثبّت على هذا الكمبيوتر. بعد توصيله، يمكن لوكيله فتح ملفات PDF وقراءتها وتظليلها في هذه النافذة أثناء متابعتك.
+agents-stop-menu = إيقاف الوكيل
+agents-resume-menu = استئناف الوكيل

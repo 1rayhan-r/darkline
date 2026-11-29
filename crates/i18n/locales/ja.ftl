@@ -929,3 +929,5 @@ agents-local-off-error = { $app }のMCPサーバがオフになっています�
 agents-local-not-listening = { $app }のMCPサーバが時間内に起動しませんでした。{ $app }を開いて「設定」の「エージェント」を確認してから、もう一度お試しください。
 agents-offer-title = OpenCodeで{ $app }を使用
 agents-offer-about = このコンピュータにOpenCodeがあります。接続すると、OpenCodeのエージェントがこのウインドウでPDFを開いたり、読んだり、ハイライトしたりする様子をその場で確認できます。
+agents-stop-menu = エージェントを停止
+agents-resume-menu = エージェントを再開
