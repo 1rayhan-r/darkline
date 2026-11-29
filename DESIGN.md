@@ -15,6 +15,7 @@ How Derringer moves, looks and reads. One rule a line; the note after it says wh
 - Direct input lands 1:1 on the next frame: scrolling, pinching, dragging, typing. *(abattoir Motion)*
 - What people do all day has no motion: turning pages, go to page, switching tabs, picking thumbnails, find next. *(abattoir Motion)*
 - Only something that stays on screen and changes place may move (pages re-laid out, a dragged tab or thumbnail, a selection highlight); no crossfades, blur or bounce. *(abattoir Motion; Kit)*
+- Zooming and changing pages per row (1, 2, 4, 8 or 16) move the pages to their new places, those coming into or leaving the view included, so people see where pages go. Approved exception. *(owner)*
 - Springs have no bounce, take .2–.45 s, retarget mid-flight, exit about a fifth faster, and come from named tokens, never raw numbers. *(abattoir Motion)*
 - Animate transform and opacity only, never layout. *(abattoir Motion; opencode.ai)*
 - Under Reduce Motion: no travel or scale; a close is a short fade (.15–.2 s) or nothing; loops stop. *(abattoir Motion)*

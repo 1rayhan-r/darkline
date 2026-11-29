@@ -19,19 +19,30 @@ const BOUNCE: f32 = 6.0;
 const BOUNCE_HOLD: Duration = Duration::from_millis(50);
 /// A pause that ends a gesture from a device without phases (most trackpads off macOS).
 const IDLE: Duration = Duration::from_millis(100);
-/// The spring pages move on when the layout changes.
-pub const MOVE: Spring = Spring::new(0.35, 0.0);
+/// The spring pages move on to their places in a new layout, zooming or changing pages per row:
+/// no bounce, about .3 s (DESIGN.md: an approved exception, so people see where pages go).
+pub const MOVE: Spring = Spring::new(0.3, 0.0);
+/// The spring pages leaving the view move on: a fifth faster (DESIGN.md).
+pub const EXIT: Spring = Spring::new(0.24, 0.0);
 
-/// A page on screen moving to its place in a new layout (`Tab::rearrange`): it's drawn at its
-/// new place, its live offset and scale starting where it was and springing to rest; a page
-/// that wasn't on screen is simply there (DESIGN.md). Released a frame after the view that
-/// binds them.
+/// A page moving to its place in a new layout (`Tab::rearrange`): it's drawn at its new place,
+/// its live offset and scale starting where it was and springing to `to`. A page coming into
+/// view slides in at its new size from where it was in the old layout, one leaving it slides
+/// out at the size it was toward its new place, either no further off the view than just past
+/// its edge; only the pages that stay change size. Released a frame after the view that binds
+/// them.
 pub struct Flip {
     pub offset: Live<[f32; 2]>,
     pub scale: Live<f32>,
     pub opacity: Live<f32>,
-    /// Where it started (offset, scale), for picking it up mid-flight.
+    pub spring: Spring,
+    /// Coming into the view or leaving it: drawn under the pages that stay.
+    pub passing: bool,
+    /// Leaving the view: drawn from its preview alone, on its way off.
+    pub leaving: bool,
+    /// Where it started and where it goes (offset, scale), for picking it up mid-flight.
     from: ([f32; 2], f32),
+    to: ([f32; 2], f32),
 }
 
 /// Where a trackpad gesture is (`Tab::wheel`).
@@ -688,26 +699,25 @@ impl View {
         self.apply_scroll(viewport, scale);
     }
 
-    /// Where page `i` is drawn now, in view points: through the pinch's live camera, and any
-    /// move to a new layout still under way.
-    fn drawn(&self, i: usize, now: Instant) -> Rect {
-        let (off, f) = (self.offset.get(), self.pinch);
-        let r = self.layout.page_rect(i);
+    /// Where page `i` of layout `l` is drawn now, in view points: through the camera (`off`,
+    /// the pinch `f`), and any move to a new layout still under way.
+    fn drawn(&self, l: &Layout, (off, f): ([f32; 2], f32), i: usize, now: Instant) -> Rect {
+        let r = l.page_rect(i);
         let (mut d, mut s) = ([0.0, 0.0], 1.0);
-        if let (Some(fl), Some(at)) = (i.checked_sub(self.flip_first).and_then(|k| self.flips.get(k)), self.flip_at) {
+        if let (Some(fl), Some(at)) = (self.flip(i), self.flip_at) {
             let t = now.saturating_duration_since(at).as_secs_f32();
-            d = [MOVE.sample(fl.from.0[0], 0.0, 0.0, t).0, MOVE.sample(fl.from.0[1], 0.0, 0.0, t).0];
-            s = MOVE.sample(fl.from.1, 0.0, 1.0, t).0;
+            d = [fl.spring.sample(fl.from.0[0], 0.0, fl.to.0[0], t).0, fl.spring.sample(fl.from.0[1], 0.0, fl.to.0[1], t).0];
+            s = fl.spring.sample(fl.from.1, 0.0, fl.to.1, t).0;
         }
         let (x, y) = (off[0] + f * (r.x0 + d[0]), off[1] + f * (r.y0 - self.origin_y + d[1]));
         Rect::from_xywh(x, y, r.width() * f * s, r.height() * f * s)
     }
 
     /// Lay the pages out as `a` at `zoom`, keeping the content point drawn at `anchor` (view
-    /// points) where it is, or with `page`'s top at the view's when given. The pages on screen
-    /// move from where they were drawn to their new places on `MOVE` (`Flip`), picked up
-    /// mid-flight when the last change is still moving; Reduce Motion lands them at once (Rune
-    /// does that for smoothed live values).
+    /// points) where it is, or with `page`'s top at the view's when given. The pages on screen,
+    /// before or after, move from where they were drawn to their new places on `MOVE` (leaving it,
+    /// `EXIT`), picked up mid-flight when the last change is still moving; Reduce Motion lands
+    /// them at once (Rune does that for smoothed offsets and scales).
     pub fn rearrange(&mut self, a: Arrange, zoom: f32, anchor: [f32; 2], page: Option<usize>, viewport: [f32; 2], scale: f32) {
         if self.layout.len() == 0 {
             return;
@@ -715,11 +725,12 @@ impl View {
         let now = Instant::now();
         let vh = viewport[1] / self.pinch.min(1.0);
         let was = self.layout.range(self.scroll[1] - 1.0, self.scroll[1] + vh + 1.0);
-        let old: Vec<Rect> = was.clone().map(|i| self.drawn(i, now)).collect();
-        let (off, f) = (self.offset.get(), self.pinch);
+        let camera = (self.offset.get(), self.pinch);
+        let (off, f) = camera;
         let w = Point::new((anchor[0] - off[0]) / f, (anchor[1] - off[1]) / f + self.origin_y);
         let (at, pt) = self.layout.to_page(w);
-        self.layout = Layout::arranged(self.layout.sizes.clone(), zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale, a);
+        let next = Layout::arranged(self.layout.sizes.clone(), zoom.clamp(MIN_ZOOM, MAX_ZOOM), viewport, scale, a);
+        let before = std::mem::replace(&mut self.layout, next);
         let nw = self.layout.to_view(at, pt);
         self.scroll = [nw.x - anchor[0], nw.y - anchor[1]];
         self.pinch_at = None;
@@ -732,23 +743,31 @@ impl View {
             Some(p) => self.go_to(p, None, viewport, scale),
             None => self.apply_scroll(viewport, scale),
         }
-        // Each page on screen now starts where it was drawn.
+        // Each page on screen, before or after, starts where it was drawn (or, coming into view,
+        // where it was off it) and goes to its new place (or, leaving the view, toward it).
         let vis = self.layout.range(self.scroll[1], self.scroll[1] + viewport[1]);
-        self.flips = vis
+        let span = if was.start <= vis.end && vis.start <= was.end { was.start.min(vis.start)..was.end.max(vis.end) } else { vis.clone() };
+        let flips: Vec<Flip> = span
             .clone()
             .map(|i| {
                 let r = self.layout.page_rect(i);
-                let to = [r.x0 - self.scroll[0], r.y0 - self.scroll[1]];
-                match i.checked_sub(was.start).and_then(|k| old.get(k)) {
-                    Some(o) if r.width() > 0.0 => {
-                        let from = ([o.x0 - to[0], o.y0 - to[1]], o.width() / r.width());
-                        Flip { offset: Live::new(from.0), scale: Live::new(from.1), opacity: Live::new(1.0), from }
-                    }
-                    _ => Flip { offset: Live::new([0.0, 0.0]), scale: Live::new(1.0), opacity: Live::new(1.0), from: ([0.0, 0.0], 1.0) },
-                }
+                let place = [r.x0 - self.scroll[0], r.y0 - self.scroll[1]];
+                let o = self.drawn(&before, camera, i, now);
+                let s = if r.width() > 0.0 { o.width() / r.width() } else { 1.0 };
+                let leaving = !vis.contains(&i);
+                let ((start, s0), (end, s1)) = match (was.contains(&i), leaving) {
+                    (false, _) => ((just_off([o.x0, o.y0], [r.width(), r.height()], viewport), 1.0), (place, 1.0)),
+                    (true, true) => (([o.x0, o.y0], s), (just_off(place, [o.width(), o.height()], viewport), s)),
+                    (true, false) => (([o.x0, o.y0], s), (place, 1.0)),
+                };
+                let from = ([start[0] - place[0], start[1] - place[1]], s0);
+                let to = ([end[0] - place[0], end[1] - place[1]], s1);
+                let passing = leaving || !was.contains(&i);
+                Flip { offset: Live::new(from.0), scale: Live::new(from.1), opacity: Live::new(1.0), spring: if leaving { EXIT } else { MOVE }, passing, leaving, from, to }
             })
             .collect();
-        self.flip_first = vis.start;
+        self.flips = flips;
+        self.flip_first = span.start;
         self.flip_arm = 2;
         self.flip_at = None;
     }
@@ -761,8 +780,8 @@ impl View {
                 self.flip_arm = 0;
                 self.flip_at = Some(Instant::now());
                 for fl in &self.flips {
-                    fl.offset.set([0.0, 0.0]);
-                    fl.scale.set(1.0);
+                    fl.offset.set(fl.to.0);
+                    fl.scale.set(fl.to.1);
                     fl.opacity.set(1.0);
                 }
                 false
@@ -778,4 +797,19 @@ impl View {
     pub fn flip(&self, i: usize) -> Option<&Flip> {
         i.checked_sub(self.flip_first).and_then(|k| self.flips.get(k))
     }
+
+    /// The pages to draw over `vis`: with those still moving off it, while they're beside it.
+    pub fn with_flips(&self, vis: std::ops::Range<usize>) -> std::ops::Range<usize> {
+        let end = self.flip_first + self.flips.len();
+        if self.flips.is_empty() || end < vis.start || vis.end < self.flip_first {
+            return vis;
+        }
+        vis.start.min(self.flip_first)..vis.end.max(end)
+    }
+}
+
+/// Where a page of `size` at `at` (view points) is, moved no further off the view than just past
+/// its edge, on each axis.
+fn just_off(at: [f32; 2], size: [f32; 2], viewport: [f32; 2]) -> [f32; 2] {
+    [at[0].clamp(-size[0] - GAP, viewport[0] + GAP), at[1].clamp(-size[1] - GAP, viewport[1] + GAP)]
 }

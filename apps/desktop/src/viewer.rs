@@ -67,7 +67,7 @@ fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El 
     let mut e = k.elevate(el().key(format!("page-{i}")).absolute(r.x0, r.y0 - v.origin_y).size(r.width(), r.height()).fill(Color::WHITE), &k.elevation.raised);
     // Moving to a new layout: from where it was drawn, on the render thread.
     if let Some(f) = v.flip(i) {
-        e = e.origin(0.0, 0.0).live_offset(f.offset.smooth(crate::tab::MOVE)).live_scale(f.scale.smooth(crate::tab::MOVE)).live_opacity(f.opacity.smooth(crate::tab::MOVE));
+        e = e.origin(0.0, 0.0).live_offset(f.offset.smooth(f.spring)).live_scale(f.scale.smooth(f.spring)).live_opacity(f.opacity.smooth(f.spring));
     }
     let Some(doc) = &tab.doc else { return e };
     let id = doc.id();
@@ -79,6 +79,10 @@ fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El 
         e = e.child(show(el().absolute(0.0, 0.0).size(r.width(), r.height()), s));
     } else if app.renderer.failed(&pk) {
         e = e.child(el().key("failed").absolute(0.0, 0.0).size(r.width(), r.height()).center().child(rune::text(t::page_failed()).font(k.ty.ui).color(ink().failed)));
+    }
+    // A page leaving the view goes on its preview: no tiles or GPU scene for its way off.
+    if v.flip(i).is_some_and(|f| f.leaving) {
+        return e;
     }
     // Older-zoom tiles first, current ones over them (the grid has none).
     let current_q = TileKey::quantize(z * app.scale);
@@ -435,7 +439,10 @@ fn pages(app: &App, k: &Kit, dark: bool, side: Option<usize>, shown: Option<(&Ta
     if l.arrange.grid() {
         world = world.children(vis.clone().filter_map(|i| grid_selection(tab, v, i, k)));
     }
-    for i in vis {
+    // Pages coming into the view or leaving it pass under those that stay.
+    let pages = v.with_flips(vis);
+    let passing = |i: &usize| v.flip(*i).is_some_and(|f| f.passing);
+    for i in pages.clone().filter(passing).chain(pages.filter(|i| !passing(i))) {
         world = world.child(page(app, tab, v, i, k, focused));
     }
     body = body.child(world);
