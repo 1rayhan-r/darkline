@@ -26,7 +26,7 @@ pub fn strip(s: &App, k: &Kit) -> Option<El> {
         bar = bar
             .child(el().size(8.0, 8.0).radius(4.0).fill(c.text_base))
             .child(text(t::agents_working(&agent, &doc)).font(k.ty.ui_medium).color(c.text_base).shrink().truncate())
-            .children(w.message.as_ref().map(|m| text(format!("· {m}")).font(k.ty.ui).color(c.text_muted).shrink().truncate()))
+            .children(w.message.as_ref().map(|m| row().gap(8.0).center_y().shrink().min_w(0.0).child(el().size(3.0, 3.0).radius(1.5).fill(c.text_faint)).child(text(m.clone()).font(k.ty.ui).color(c.text_muted).shrink().truncate())))
             .child(Button::new(t::agents_stop()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(super::stop).build(k).key("agent-stop"));
     }
     let bar = k.elevate(bar, &k.elevation.floating);

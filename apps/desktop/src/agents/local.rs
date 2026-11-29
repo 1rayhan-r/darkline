@@ -457,7 +457,7 @@ mod tests {
                 Vec::new()
             }
             fn call(&self, _: &Call) -> Reply {
-                Reply::text("ok")
+                Reply::text(String::new())
             }
         }
         let huge = format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{{\"x\":\"{}\"}}}}\n", "a".repeat(2 << 20));
