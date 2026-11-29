@@ -59,6 +59,22 @@ pub struct Call {
     pub arguments: Map<String, Value>,
     /// The request's `_meta`: what the host says about the caller (OpenCode's session).
     pub meta: Map<String, Value>,
+    /// How to tell the client how the call goes, when it asked (`_meta.progressToken`).
+    pub progress: Option<Progress>,
+}
+
+/// `notifications/progress` for one call: while it waits on something slow (the person typing a
+/// password), the client hears so.
+#[derive(Clone)]
+pub struct Progress {
+    token: Value,
+    tx: std::sync::mpsc::Sender<Value>,
+}
+
+impl Progress {
+    pub fn say(&self, done: f64, total: f64, message: &str) {
+        let _ = self.tx.send(json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progressToken": self.token, "progress": done, "total": total, "message": message}}));
+    }
 }
 
 /// A tool's result. Content blocks are MCP's (`{"type": "text", ...}`, `{"type": "image", ...}`).
@@ -202,6 +218,9 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
     let send = |v: Value| tx.send(&v.to_string());
     let (jobs, queue) = sync_channel::<(Value, Call)>(limits.queue);
     let queue = Mutex::new(queue);
+    // Calls' progress, sent by a thread of its own (the reader below waits on its reads).
+    let (progress, notes) = std::sync::mpsc::channel::<Value>();
+    let mut notes = Some(notes);
     let mut ask_roots = false;
     let mut asked = 0u32;
     std::thread::scope(|s| {
@@ -278,15 +297,25 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
                     send(reply(Ok(json!({"tools": tools}))));
                 }
                 "tools/call" => {
+                    let meta = params.get("_meta").and_then(|m| m.as_object()).cloned().unwrap_or_default();
                     let call = Call {
                         name: params.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
                         arguments: params.get("arguments").and_then(|a| a.as_object()).cloned().unwrap_or_default(),
-                        meta: params.get("_meta").and_then(|m| m.as_object()).cloned().unwrap_or_default(),
+                        progress: meta.get("progressToken").filter(|t| t.is_string() || t.is_number()).map(|t| Progress { token: t.clone(), tx: progress.clone() }),
+                        meta,
                     };
                     if !started {
                         started = true;
                         for _ in 0..limits.workers {
                             s.spawn(worker());
+                        }
+                        if let Some(notes) = notes.take() {
+                            let send = &send;
+                            s.spawn(move || {
+                                for n in notes {
+                                    send(n);
+                                }
+                            });
                         }
                     }
                     match jobs.try_send((id.clone(), call)) {
@@ -309,6 +338,7 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
             }
         }
         drop(jobs);
+        drop(progress);
     });
 }
 

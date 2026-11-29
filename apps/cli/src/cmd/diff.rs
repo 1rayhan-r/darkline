@@ -36,8 +36,8 @@ pub struct DiffArgs {
     /// Write a diff image per changed page: `{page}` is A's page number. Red: only in A; green: only in B; orange: changed.
     #[arg(short, long, value_name = "PATH")]
     pub output: Option<String>,
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     /// JSON shape: 2, the change list (text, pages, graphics, form values); 1, the visual diff per page (--pages, --dpi, --threshold, --min-pixels and -o apply to it).
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=2))]
     pub schema: u8,
@@ -288,8 +288,8 @@ fn compare(a: &Bitmap, b: &Bitmap, threshold: u8, min_pixels: u32, scale: f32, i
 }
 
 pub fn run(a: &DiffArgs, g: &Global) -> Result<(), Fail> {
-    let ia = Input::open(&a.a, a.password.as_deref())?;
-    let ib = Input::open(&a.b, a.password.as_deref())?;
+    let ia = Input::open(&a.a, a.password.get()?)?;
+    let ib = Input::open(&a.b, a.password.get()?)?;
     if g.json && a.schema == 2 {
         return changes(a, g, &ia, &ib);
     }
@@ -386,8 +386,8 @@ pub struct TextdiffArgs {
     pub exact: bool,
     #[arg(long, short = 'i')]
     pub ignore_case: bool,
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -448,8 +448,8 @@ fn lines_of(doc: &reader_core::Document, pages: &[usize], threads: usize, exact:
 }
 
 pub fn textdiff(a: &TextdiffArgs, g: &Global) -> Result<(), Fail> {
-    let ia = Input::open(&a.a, a.password.as_deref())?;
-    let ib = Input::open(&a.b, a.password.as_deref())?;
+    let ia = Input::open(&a.a, a.password.get()?)?;
+    let ib = Input::open(&a.b, a.password.get()?)?;
     let (da, db) = (ia.doc()?, ib.doc()?);
     let pa = parse_pages(&a.pages, da.page_count(), false).map_err(|e| e.file(&a.a))?;
     let pb = match &a.pages_b {

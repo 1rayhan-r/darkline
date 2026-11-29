@@ -18,9 +18,8 @@ pub struct RepairArgs {
     /// Report only: write nothing, and exit 1 when the file needed repairing (as `qpdf --check`).
     #[arg(long, conflicts_with_all = ["output", "in_place"])]
     pub check: bool,
-    /// Password of an encrypted input (the output is not encrypted).
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     /// Where the repaired file goes (`-`: stdout).
     #[arg(short, long, value_name = "PATH")]
     pub output: Option<String>,
@@ -58,8 +57,8 @@ pub fn run(a: &RepairArgs, g: &Global) -> Result<(), Fail> {
         (None, true) => Some(a.file.clone()),
         (None, false) => return Err(Fail::usage("repair writes a new file: give -o PATH or --in-place, or --check to report only")),
     };
-    let input = Input::open(&a.file, a.password.as_deref())?;
-    let doc = super::edit::open(&input, a.password.as_deref())?;
+    let input = Input::open(&a.file, a.password.get()?)?;
+    let doc = super::edit::open(&input, a.password.get()?)?;
     let damage = repair::check(&doc);
     let mut output = None;
     if let Some(out) = target

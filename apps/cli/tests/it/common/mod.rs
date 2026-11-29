@@ -141,3 +141,16 @@ pub fn signed_fixture(dir: &Path) -> PathBuf {
     doc.save(&p).unwrap();
     p
 }
+
+/// A password in a file of this user's only, as --password-file takes it.
+pub fn password_file(dir: &std::path::Path, pw: &str) -> String {
+    let p = dir.join(format!("pw-{pw}"));
+    std::fs::write(&p, format!("{pw}
+")).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    p.to_str().unwrap().to_string()
+}

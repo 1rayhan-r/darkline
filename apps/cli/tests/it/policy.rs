@@ -99,8 +99,8 @@ fn removing_data_always_rewrites() {
     }
     // Encrypting and decrypting rewrite too.
     let e = d.join("e.pdf");
-    assert_ne!(run(&["encrypt", s(&g), "--user-password", "x", "-o", s(&e), "--incremental"]).status.code(), Some(0), "encrypt --incremental must fail");
-    assert_eq!(mode(&json(&["encrypt", s(&g), "--user-password", "x", "-o", s(&e)])).0, "rewrite");
+    assert_ne!(run(&["encrypt", s(&g), "--user-password-file", &password_file(&d, "x"), "-o", s(&e), "--incremental"]).status.code(), Some(0), "encrypt --incremental must fail");
+    assert_eq!(mode(&json(&["encrypt", s(&g), "--user-password-file", &password_file(&d, "x"), "-o", s(&e)])).0, "rewrite");
 }
 
 fn signed_documents_stay_incremental() {

@@ -27,6 +27,10 @@ pub struct McpArgs {
     /// Let calls read and write anywhere the user can (still never stdin).
     #[arg(long, conflicts_with = "roots")]
     pub allow_any_path: bool,
+    /// A file holding the password of encrypted documents (its first line), for calls that name
+    /// none: set once where the server is configured, so no password passes through an agent.
+    #[arg(long, value_name = "PATH")]
+    pub password_file: Option<String>,
     /// Let the scan tools reach a scanner at any address a call names, not only those scan_devices
     /// found on the network (a call could otherwise reach other services on this machine or its
     /// network on a prompt's say-so).
@@ -38,7 +42,8 @@ const SKIP: &[&str] = &["batch", "mcp", "help"];
 /// Commands the document tools (`reader_mcp::pdf`) do as operations, with the app's: served
 /// as those tools here, not as commands of their own.
 const AS_DOCUMENT_TOOLS: &[&str] = &["pages", "rotate", "crop", "resize", "metadata", "stamp", "number", "edit-image", "redact"];
-const SKIP_ARGS: &[&str] = &["help", "version", "json", "quiet"];
+/// Standard input is the protocol here: a password comes from a file (`password_file`).
+const SKIP_ARGS: &[&str] = &["help", "version", "json", "quiet", "password_stdin"];
 /// The most a call may print (16 MiB); over it the call fails and says so.
 const MAX_RESULT: usize = 16 << 20;
 /// Tools that describe the CLI rather than read documents.
@@ -213,12 +218,15 @@ fn document_tool(name: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
     let s = |k: &str| a.get(k).and_then(Value::as_str);
     let file = s("file").ok_or_else(|| Fail::usage(format!("{name} needs file")))?;
     crate::confine::read(file)?;
-    let pw = s("password");
+    let pw = match s("password_file") {
+        Some(p) => Some(crate::secret::from_file(p)?),
+        None => crate::secret::default(),
+    };
     let path = PathBuf::from(file);
     let bytes = Arc::new(reader_ops::Bytes::open(&path).map_err(Fail::from)?);
-    let mut doc = reader_ops::edit::open(bytes, pw, Some(&path)).map_err(Fail::from)?;
-    let base = reader_core::Document::open_with_password(&path, pw).map_err(Fail::from)?;
-    let done = pdf::call(Kind::File, name, a, &mut doc, &base, &Files).map_err(|e| Fail::new("invalid", 2, e))?;
+    let mut doc = reader_ops::edit::open(bytes, pw.as_deref().map(String::as_str), Some(&path)).map_err(|e| Fail::from(e).file(file))?;
+    let base = reader_core::Document::open_with_password(&path, pw.as_deref().map(String::as_str)).map_err(|e| Fail::from(e).file(file))?;
+    let done = pdf::call(Kind::File, name, a, &mut doc, &base, &Files { password: pw }).map_err(|e| Fail::new("invalid", 2, e))?;
     let mut v = done.answer;
     if !done.ops.is_empty() {
         let w = WriteOpts { output: s("output").map(str::to_string), in_place: a.get("in_place").and_then(Value::as_bool).unwrap_or(false), dry_run: a.get("dry_run").and_then(Value::as_bool).unwrap_or(false), ..WriteOpts::default() };
@@ -243,8 +251,11 @@ fn document_tool(name: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
     Ok(v)
 }
 
-/// What a document tool's paths may reach: the roots, as the commands'.
-struct Files;
+/// What a document tool's paths may reach: the roots, as the commands'; and the password it was
+/// given, for a file it takes pages from.
+struct Files {
+    password: Option<crate::secret::Secret>,
+}
 
 impl pdf::Host for Files {
     fn path(&self, p: &str, write: bool) -> Result<PathBuf, String> {
@@ -254,6 +265,10 @@ impl pdf::Host for Files {
         let checked = if write { crate::confine::write(p) } else { crate::confine::read(p) };
         checked.map_err(|f| f.json()["error"]["message"].as_str().unwrap_or("not allowed").to_string())?;
         std::path::absolute(p).map_err(|e| format!("{p}: {e}"))
+    }
+
+    fn ask_password(&self, _file: &std::path::Path, _reason: &str) -> Result<pdf::Secret, pdf::Asked> {
+        self.password.clone().ok_or(pdf::Asked::Unavailable)
     }
 }
 
@@ -302,6 +317,11 @@ impl Backend for Commands {
 
 pub fn run(a: &McpArgs, _g: &Global) -> Result<(), Fail> {
     crate::input::enable_cache();
+    crate::secret::stdin_taken();
+    // The server's own configuration, read before calls are confined to the roots.
+    if let Some(p) = &a.password_file {
+        crate::secret::set_default(crate::secret::from_file(p)?);
+    }
     crate::cmd::scan::ALLOW_ANY_SCANNER.store(a.allow_any_scanner, std::sync::atomic::Ordering::Relaxed);
     let here = [std::env::current_dir().map_err(|e| Fail::io(format!("the current directory: {e}")))?];
     match (a.allow_any_path, a.roots.is_empty()) {

@@ -12,7 +12,7 @@ description = "The Model Context Protocol's server side over any transport: tool
 ws = ["dep:base64"]
 # The document tools (pages, annotations, forms, content, redact, document) on reader-ops'
 # EditDoc, for the CLI's files and the app's open documents.
-pdf = ["dep:reader-core", "dep:reader-ops", "dep:reader-export"]
+pdf = ["dep:reader-core", "dep:reader-ops", "dep:reader-export", "dep:zeroize"]
 
 [dependencies]
 serde_json = "1"
@@ -20,3 +20,4 @@ base64 = { version = "0.22", optional = true }
 reader-core = { path = "../core", features = ["ocr"], optional = true }
 reader-ops = { path = "../ops", optional = true }
 reader-export = { path = "../export", optional = true }
+zeroize = { version = "1", optional = true }

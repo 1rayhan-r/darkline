@@ -21,9 +21,8 @@ pub struct PrintArgs {
     /// The PDF to print.
     #[arg(value_name = "FILE")]
     pub file: String,
-    /// Password of an encrypted input (the job is not encrypted).
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     /// Pages, in the order given (`1-3,7`, `5-`, `last`; default all).
     #[arg(short, long, default_value = "all")]
     pub pages: String,
@@ -96,8 +95,8 @@ fn sheet(a: &PrintArgs) -> Result<Option<Sheet>, Fail> {
 }
 
 pub fn run(a: &PrintArgs, g: &Global) -> Result<(), Fail> {
-    let input = Input::open(&a.file, a.password.as_deref())?;
-    let doc = open(&input, a.password.as_deref())?;
+    let input = Input::open(&a.file, a.password.get()?)?;
+    let doc = open(&input, a.password.get()?)?;
     let n = doc.page_count();
     let set = PageSet {
         pages: Some(parse_pages(&a.pages, n, true)?),

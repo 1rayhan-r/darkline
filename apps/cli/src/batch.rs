@@ -105,6 +105,7 @@ pub fn result_of(id: serde_json::Value, code: u8, cap: crate::out::Captured, ms:
 
 pub fn run(a: &BatchArgs, g: &Global) -> Result<(), Fail> {
     crate::input::enable_cache();
+    crate::secret::stdin_taken();
     let stdin = std::io::stdin();
     let lines: Vec<String> = stdin.lock().lines().collect::<Result<_, _>>().map_err(|e| Fail::io(format!("reading stdin: {e}")))?;
     let jobs: Vec<(usize, String)> = lines.into_iter().enumerate().filter(|(_, l)| !l.trim().is_empty() && !l.trim_start().starts_with('#')).map(|(i, l)| (i + 1, l)).collect();

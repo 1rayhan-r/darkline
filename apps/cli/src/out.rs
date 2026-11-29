@@ -228,7 +228,7 @@ impl From<Error> for Fail {
             ErrorKind::Render | ErrorKind::Unsupported | ErrorKind::Cancelled => 6,
         };
         let hint = match e.kind {
-            ErrorKind::Encrypted => Some("pass --password PW or set READER_PDF_PASSWORD".to_string()),
+            ErrorKind::Encrypted => Some("give its password with --password-file PATH or --password-stdin".to_string()),
             ErrorKind::PageOutOfRange => Some(format!("page numbers are 1-based; `{BIN} info FILE --no-analysis --json` gives page_count")),
             ErrorKind::InvalidPdf => Some(format!("the file may be truncated or not a PDF; `{BIN} info` reports what can be read")),
             _ => None,

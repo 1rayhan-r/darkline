@@ -20,9 +20,8 @@ pub struct SearchArgs {
     /// Pages to search, 1-based (`1-5,9`, `3-`, `last`, `all`).
     #[arg(short, long, default_value = "all")]
     pub pages: String,
-    /// Password for an encrypted document.
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     /// Treat the query as a regular expression.
     #[arg(long, short = 'e')]
     pub regex: bool,
@@ -112,7 +111,7 @@ pub fn run(a: &SearchArgs, g: &Global) -> Result<(), Fail> {
     if a.query.trim().is_empty() {
         return Err(Fail::usage("the query is empty"));
     }
-    let input = Input::open(&a.file, a.password.as_deref())?;
+    let input = Input::open(&a.file, a.password.get()?)?;
     let doc = input.doc()?;
     let pages = crate::input::parse_pages(&a.pages, doc.page_count(), false)?;
     crate::cmd::ocr::prepare(doc, &pages, a.ocr, &a.ocr_opts)?;
@@ -198,8 +197,8 @@ pub struct GrepArgs {
     /// Pages to search in every file.
     #[arg(short, long, default_value = "all")]
     pub pages: String,
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -231,7 +230,7 @@ pub struct GrepLine {
 }
 
 fn grep_file(a: &GrepArgs, re: &Regex, name: &str, threads: usize) -> Result<Vec<GrepLine>, Fail> {
-    let input = Input::open(name, a.password.as_deref())?;
+    let input = Input::open(name, a.password.get()?)?;
     let doc = input.doc()?;
     let pages = crate::input::parse_pages(&a.pages, doc.page_count(), false)?;
     let per = par_map(&pages, threads, |&p| -> Result<Vec<GrepLine>, Fail> {

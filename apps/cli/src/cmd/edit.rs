@@ -22,9 +22,8 @@ pub struct EditFiles {
     /// PDF files (several need --in-place or {stem} in -o).
     #[arg(required = true, num_args = 1.., value_name = "FILE")]
     pub files: Vec<String>,
-    /// Password of encrypted inputs (the output is not encrypted).
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     #[command(flatten)]
     pub write: WriteOpts,
 }
@@ -127,8 +126,8 @@ pub fn edit_each(
     let mut fails = crate::out::Failures::default();
     for name in &files {
         let r = (|| -> Result<(), Fail> {
-            let input = Input::open(name, e.password.as_deref())?;
-            let mut doc = open(&input, e.password.as_deref())?;
+            let input = Input::open(name, e.password.get()?)?;
+            let mut doc = open(&input, e.password.get()?)?;
             let was_encrypted = doc.source(0).trailer.encrypted;
             let (o, details, mut warnings) = f(&input, &mut doc)?;
             if was_encrypted && command != "decrypt" && o.encrypt.is_none() {
@@ -194,16 +193,16 @@ pub struct SplitArgs {
     /// What happens to the outline in each part.
     #[arg(long, value_enum, default_value_t = OutlineArg::Keep)]
     pub outline: OutlineArg,
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     /// Report the parts without writing them.
     #[arg(long)]
     pub dry_run: bool,
 }
 
 pub fn split(a: &SplitArgs, g: &Global) -> Result<(), Fail> {
-    let input = Input::open(&a.file, a.password.as_deref())?;
-    let src = source(&input, a.password.as_deref(), 0)?;
+    let input = Input::open(&a.file, a.password.get()?)?;
+    let src = source(&input, a.password.get()?, 0)?;
     let n = src.page_refs().len();
     let parts: Vec<Vec<usize>> = if let Some(r) = &a.ranges {
         r.split(';').map(str::trim).filter(|s| !s.is_empty()).map(|s| parse_pages(s, n, true)).collect::<Result<_, _>>()?
@@ -277,8 +276,8 @@ pub struct MergeArgs {
     /// Leave out the inputs' attachment lists.
     #[arg(long)]
     pub no_attachments: bool,
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     #[arg(long)]
     pub dry_run: bool,
 }
@@ -321,9 +320,9 @@ pub fn merge(a: &MergeArgs, g: &Global) -> Result<(), Fail> {
         let si = match reuse {
             Some(si) => si,
             None => {
-                let input = Input::open(f, a.password.as_deref())?;
+                let input = Input::open(f, a.password.get()?)?;
                 let index = doc.as_ref().map_or(0, |d| d.source_count()) as u16;
-                let src = source(&input, a.password.as_deref(), index)?;
+                let src = source(&input, a.password.get()?, index)?;
                 let si = match doc.as_mut() {
                     None => {
                         doc = Some(EditDoc::open(src));
@@ -384,15 +383,15 @@ pub struct PagesArgs {
     pub rotate_pages: Option<String>,
     #[arg(long, value_enum, default_value_t = OutlineArg::Keep)]
     pub outline: OutlineArg,
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
     #[command(flatten)]
     pub write: WriteOpts,
 }
 
 pub fn pages(a: &PagesArgs, g: &Global) -> Result<(), Fail> {
-    let input = Input::open(&a.file, a.password.as_deref())?;
-    let mut doc = open(&input, a.password.as_deref())?;
+    let input = Input::open(&a.file, a.password.get()?)?;
+    let mut doc = open(&input, a.password.get()?)?;
     let n = doc.page_count();
     let mut sel = parse_pages(&a.pages, n, true)?;
     if let Some(d) = &a.delete {
@@ -661,8 +660,8 @@ fn compress_run(command: &str, e: &EditFiles, g: &Global, images: Option<(f32, u
     let mut fails = crate::out::Failures::default();
     for name in &files {
         let r = (|| -> Result<(), Fail> {
-            let input = Input::open(name, e.password.as_deref())?;
-            let mut doc = open(&input, e.password.as_deref())?;
+            let input = Input::open(name, e.password.get()?)?;
+            let mut doc = open(&input, e.password.get()?)?;
             let in_bytes = input.bytes.as_ref().as_ref().len() as u64;
             let mut rep = CompressReport::default();
             // The spill file must outlive the save.
@@ -762,12 +761,13 @@ pub enum MethodArg {
 pub struct EncryptArgs {
     #[command(flatten)]
     pub files: EditFiles,
-    /// Password needed to open the document (empty: anyone can open it, permissions still apply).
-    #[arg(long, default_value = "", env = "READER_USER_PASSWORD", hide_env_values = true)]
-    pub user_password: String,
-    /// Password that lifts the restrictions (default: the user password).
-    #[arg(long, env = "READER_OWNER_PASSWORD", hide_env_values = true)]
-    pub owner_password: Option<String>,
+    /// A file holding the password needed to open the result, its first line (none: anyone can
+    /// open it, permissions still apply). Keep it this user's only (0600).
+    #[arg(long, value_name = "PATH")]
+    pub user_password_file: Option<String>,
+    /// A file holding the password that lifts the restrictions (default: the user password).
+    #[arg(long, value_name = "PATH")]
+    pub owner_password_file: Option<String>,
     #[arg(long, value_enum, default_value_t = MethodArg::Aes256)]
     pub method: MethodArg,
     /// What readers may do: `all`, `none`, or a list of print, print-hq, modify, copy, annotate, fill, accessibility, assemble.
@@ -786,9 +786,12 @@ pub fn encrypt(a: &EncryptArgs, g: &Global) -> Result<(), Fail> {
             return Err(Fail::usage(format!("unknown permission `{s}`")));
         }
     }
+    let read = |p: &Option<String>| p.as_deref().map(crate::secret::from_file).transpose();
+    let user = read(&a.user_password_file)?.unwrap_or_default();
+    let owner = read(&a.owner_password_file)?.unwrap_or_else(|| user.clone());
     let eo = edit::EncryptOptions {
-        user_password: a.user_password.clone(),
-        owner_password: a.owner_password.clone().unwrap_or_else(|| a.user_password.clone()),
+        user_password: user.to_string(),
+        owner_password: owner.to_string(),
         method: match a.method {
             MethodArg::Aes256 => edit::Method::Aes256,
             MethodArg::Aes128 => edit::Method::Aes128,
@@ -874,8 +877,8 @@ pub struct MetadataDoc {
 
 pub fn metadata(a: &MetadataArgs, g: &Global) -> Result<(), Fail> {
     if a.action == MetaAction::Get {
-        return crate::input::each_file(&a.files.files, a.files.password.as_deref(), g.json, |input| {
-            let doc = open(input, a.files.password.as_deref())?;
+        return crate::input::each_file(&a.files.files, a.files.password.get()?, g.json, |input| {
+            let doc = open(input, a.files.password.get()?)?;
             let m = edit::get_metadata(&doc, a.xmp);
             if g.json {
                 return print_json(&MetadataDoc { schema: schema("metadata"), file: input.name.clone(), metadata: m });

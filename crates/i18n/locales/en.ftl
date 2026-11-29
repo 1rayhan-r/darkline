@@ -1956,3 +1956,7 @@ agents-restarting-server = Restarting the OpenCode server…
 agents-update-failed = Couldn’t update OpenCode: { $reason }
 # The restart failed; $reason is OpenCode's own message, in English.
 agents-restart-failed = Couldn’t restart the OpenCode server: { $reason }
+# The password dialog for an agent's request; $agent is its name (OpenCode, Claude), $name the file's.
+agents-password-title = { $agent } needs the password for “{ $name }”
+# Under that title.
+agents-password-about = Type it here to let { $agent } work with the file. { $agent } doesn’t see the password.

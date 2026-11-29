@@ -20,9 +20,8 @@ pub struct Common {
     /// Pages, 1-based: `1-5,9`, `3-`, `-2`, `last`, `odd`, `even`, `all` (default).
     #[arg(short, long, default_value = "all")]
     pub pages: String,
-    /// Password for encrypted documents.
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
 }
 
 /// One input document.
@@ -38,6 +37,9 @@ pub struct Input {
 
 impl Input {
     pub fn open(name: &str, password: Option<&str>) -> Result<Arc<Input>, Fail> {
+        if name == "-" && crate::secret::stdin_is_password() {
+            return Err(Fail::usage("standard input carried the password, so the PDF can't come from it too: give the PDF as a file, or the password with --password-file"));
+        }
         crate::confine::read(name)?;
         Self::open_unconfined(name, password)
     }
@@ -184,14 +186,13 @@ pub struct Docs {
     /// PDF files: paths, quoted globs (`'docs/*.pdf'`), directories (their PDFs), or `-` for stdin.
     #[arg(required = true, num_args = 1.., value_name = "FILE")]
     pub files: Vec<String>,
-    /// Password for encrypted documents.
-    #[arg(long, env = "READER_PDF_PASSWORD", hide_env_values = true)]
-    pub password: Option<String>,
+    #[command(flatten)]
+    pub password: crate::secret::PasswordArgs,
 }
 
 impl Docs {
     pub fn each(&self, json: bool, f: impl FnMut(&Input) -> Result<(), Fail>) -> Result<(), Fail> {
-        each_file(&self.files, self.password.as_deref(), json, f)
+        each_file(&self.files, self.password.get()?, json, f)
     }
 }
 
@@ -223,7 +224,7 @@ impl Common {
 
     /// Open each input in turn and run `f`; a failing file is reported and the run goes on.
     pub fn each(&self, json: bool, f: impl FnMut(&Input) -> Result<(), Fail>) -> Result<(), Fail> {
-        each_file(&self.files, self.password.as_deref(), json, f)
+        each_file(&self.files, self.password.get()?, json, f)
     }
 
     pub fn pages(&self, input: &Input) -> Result<Vec<usize>, Fail> {
