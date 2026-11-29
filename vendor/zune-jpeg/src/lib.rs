@@ -186,6 +186,7 @@ pub mod idct;
 mod marker;
 mod mcu;
 mod mcu_prog;
+mod scaled;
 mod misc;
 mod unsafe_utils;
 mod unsafe_utils_avx2;

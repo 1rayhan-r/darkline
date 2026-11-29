@@ -134,6 +134,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             mcu_width = ((self.info.width + 7) / 8) as usize;
             mcu_height = ((self.info.height + 7) / 8) as usize;
         }
+        crate::scaled::check_scalable(self)?;
         let width = usize::from(self.info.width);
 
         let padded_width = calculate_padded_width(width, self.info.sample_ratio);
@@ -142,6 +143,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
         let mut tmp = [0_i32; DCT_BLOCK];
 
         let comp_len = self.components.len();
+        let shifts = self.component_shifts();
 
         for (pos, comp) in self.components.iter_mut().enumerate() {
             // Allocate only needed components.
@@ -158,7 +160,10 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                 // allocate enough space to hold a whole MCU width
                 // this means we should take into account sampling ratios
                 // `*8` is because each MCU spans 8 widths.
-                let len = comp.width_stride * comp.vertical_sample * 8;
+                // Patched: scaled, a block row is fewer rows of fewer pixels a block (`scaled`).
+                let len = (comp.width_stride >> shifts[pos].h)
+                    * comp.vertical_sample
+                    * shifts[pos].size().1;
 
                 comp.needed = true;
                 comp.raw_coeff = vec![0; len];
@@ -174,12 +179,14 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
         let mut progressive_mcus: [Vec<i16>; 4] = core::array::from_fn(|_| vec![]);
 
         if !all_components_in_first_scan {
-            for (component, mcu) in self.components.iter().zip(&mut progressive_mcus) {
+            let components = self.components.iter().zip(&mut progressive_mcus).zip(shifts);
+            for ((component, mcu), shift) in components {
                 let len = mcu_width
                     * component.vertical_sample
                     * component.horizontal_sample
                     * mcu_height
-                    * 64;
+                    * shift.size().0
+                    * shift.size().1;
                 *mcu = vec![0; len];
             }
         }
@@ -248,7 +255,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
                 // process that width up until it's impossible. This is faster than allocation the
                 // full components, which we skipped earlier.
-                if all_components_in_first_scan {
+                if all_components_in_first_scan && self.scale_shift > 0 {
+                    self.post_process_scaled(pixels, i, &mut pixels_written)?;
+                } else if all_components_in_first_scan {
                     self.post_process(
                         pixels,
                         i,
@@ -379,6 +388,10 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                 temp_channel[..step].copy_from_slice(slice);
             }
 
+            if self.scale_shift > 0 {
+                self.post_process_scaled(pixels, i, &mut pixels_written)?;
+                continue;
+            }
             // process that whole stripe of MCUs
             self.post_process(
                 pixels,
@@ -439,6 +452,8 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
     ) -> Result<McuContinuation, DecodeErrors> {
         let z_order = self.z_order;
         let z_scans = &z_order[..usize::from(self.num_scans)];
+        // Patched: scaled, each block's IDCT gives fewer pixels (`scaled`).
+        let shifts = self.component_shifts();
 
         // How much of the head of `tmp` was written by the last MCU decoding? We only check for
         // two different cases and not all possible outcomes as this is only used to optimize the
@@ -489,9 +504,10 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                     .ok_or(DecodeErrors::FormatStatic("AC table not found"))?;
 
                 let qt_table = &component.quantization_table;
+                let (shift, (block_w, block_h)) = (shifts[k], shifts[k].size());
+                let stride = component.width_stride >> shift.h;
                 let channel = if PROGRESSIVE {
-                    let offset =
-                        mcu_height * component.width_stride * 8 * component.vertical_sample;
+                    let offset = mcu_height * stride * block_h * component.vertical_sample;
                     // Small stopgap for https://github.com/etemesi254/zune-image/issues/362
                     if offset >= progressive[k].len(){
                         return Err(DecodeErrors::FormatStatic("Would panic on slice iteration"))
@@ -571,18 +587,20 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
                             let idct_position = if PROGRESSIVE {
                                 // For non-interleaved, j indexes data units directly
-                                j * 8
+                                j * block_w
                             } else {
                                 // derived from stb and rewritten for my tastes
-                                let c2 = v_samp * 8;
-                                let c3 = ((j * component.horizontal_sample) + h_samp) * 8;
+                                let c2 = v_samp * block_h;
+                                let c3 = ((j * component.horizontal_sample) + h_samp) * block_w;
 
-                                component.width_stride * c2 + c3
+                                stride * c2 + c3
                             };
 
                             let idct_pos = channel.get_mut(idct_position..).unwrap();
 
-                            if len <= 1 {
+                            if !shift.is_full() {
+                                crate::scaled::idct_scaled(tmp, shift.size(), idct_pos, stride);
+                            } else if len <= 1 {
                                 (self.idct_1x1_func)(tmp, idct_pos, component.width_stride);
                             } else if len <= 10 {
                                 (self.idct_4x4_func)(tmp, idct_pos, component.width_stride);

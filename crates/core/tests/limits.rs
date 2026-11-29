@@ -341,8 +341,6 @@ fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
 // The same for JPEG: a colour one of 4200 x 4200 (53 MB as RGB; its square cyan, so it shows only
 // with its colour decoded) and a progressive grey one of 12000 x 12000 (144 MB; decoded whole, its
 // coefficients alone are 288 MB, an allocation this file refuses).
-#[test]
-#[ignore = "fails on main: the jpeg-4200-cyan-square.jpg.zz square is paper (square 255, paper 255)"]
 fn a_jpeg_past_the_limit_is_drawn_less_sharp() {
     for (name, size, cs, at) in [("jpeg-4200-cyan-square.jpg.zz", 4200, "/DeviceRGB", 1550), ("jpeg-12000-square-progressive.jpg.zz", 12000, "/DeviceGray", 4400)] {
         let image = fixture(name);
@@ -414,7 +412,7 @@ fn renders_are_capped() {
     }
 }
 
-/// H-1, M-7 (security review): images and masks past the decode limit are decoded within it (mask row buffers, a mask reduced to a pixel), and drawn less sharp rather than left out.
+/// H-1, M-7 (security review): images and masks past the decode limit are decoded within it (mask row buffers, a mask reduced to a pixel), and drawn less sharp rather than left out (JPEG 2000, fax, JPEG).
 #[test]
 fn decode_limits_hold_and_still_draw() {
     let cases: &[(&str, fn())] = &[
@@ -423,6 +421,7 @@ fn decode_limits_hold_and_still_draw() {
         ("a_mask_too_wide_for_the_row_buffers_is_drawn", a_mask_too_wide_for_the_row_buffers_is_drawn),
         ("a_jpx_past_the_limit_is_drawn_less_sharp", a_jpx_past_the_limit_is_drawn_less_sharp),
         ("a_fax_image_past_the_limit_is_drawn_less_sharp", a_fax_image_past_the_limit_is_drawn_less_sharp),
+        ("a_jpeg_past_the_limit_is_drawn_less_sharp", a_jpeg_past_the_limit_is_drawn_less_sharp),
     ];
     for (name, case) in cases {
         eprintln!("case: {name}");

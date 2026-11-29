@@ -57,7 +57,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
         // memory location for decoded pixels for components
         let mut block: [Vec<i16>; MAX_COMPONENTS] = [vec![], vec![], vec![], vec![]];
-        let mut mcu_width;
+        let mcu_width;
 
         let mut seen_scans = 1;
 
@@ -95,12 +95,18 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             mcu_height /= self.h_max;
             self.coeff = 2;
         }
+        crate::scaled::check_scalable(self)?;
 
-        mcu_width *= 64;
+        // Patched: scaled, a block keeps only the coefficients it's drawn from (`scaled`).
+        let shifts = self.component_shifts();
 
         for i in 0..self.input_colorspace.num_components() {
             let comp = &self.components[i];
-            let len = mcu_width * comp.vertical_sample * comp.horizontal_sample * mcu_height;
+            let len = mcu_width
+                * shifts[i].block_len()
+                * comp.vertical_sample
+                * comp.horizontal_sample
+                * mcu_height;
 
             block[i] = vec![0; len];
         }
@@ -222,6 +228,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
         &mut self, stream: &mut BitStream, buffer: &mut [Vec<i16>; MAX_COMPONENTS]
     ) -> Result<(), DecodeErrors> {
         self.reset_prog_params(stream);
+        // Patched: scaled, a block is stored compact and decoded in `expanded` (`scaled`).
+        let shifts = self.component_shifts();
+        let mut expanded = [0_i16; 64];
 
         if usize::from(self.num_scans) > self.input_colorspace.num_components() {
             return Err(DecodeErrors::Format(format!(
@@ -258,15 +267,21 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                         // handle EOB runs here.
                         stream.eob_run -= 1;
                     } else {
-                        let start = 64 * (j + i * (self.components[k].width_stride / 8));
+                        let (shift, block_len) = (shifts[k], shifts[k].block_len());
+                        let start =
+                            block_len * (j + i * (self.components[k].width_stride / 8));
 
-                        let data: &mut [i16; 64] = buffer
+                        let stored = buffer
                             .get_mut(k)
                             .unwrap()
-                            .get_mut(start..start + 64)
-                            .ok_or(DecodeErrors::FormatStatic("Slice to Small"))?
-                            .try_into()
-                            .unwrap();
+                            .get_mut(start..start + block_len)
+                            .ok_or(DecodeErrors::FormatStatic("Slice to Small"))?;
+                        let data: &mut [i16; 64] = if shift.is_full() {
+                            (&mut *stored).try_into().unwrap()
+                        } else {
+                            crate::scaled::expand(stored, shift, &mut expanded);
+                            &mut expanded
+                        };
 
                         if self.spec_start == 0 {
                             let pos = self.components[k].dc_huff_table & (MAX_COMPONENTS - 1);
@@ -325,6 +340,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                             // if let Some(marker) = stream.marker.take() {
                             //     self.parse_marker_inner(marker)?;
                             // }
+                        }
+                        if !shift.is_full() {
+                            crate::scaled::compact(&expanded, shift, stored);
                         }
                     }
 
@@ -394,7 +412,8 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                             for h_samp in 0..component.horizontal_sample {
                                 let x2 = j * component.horizontal_sample + h_samp;
                                 let y2 = i * component.vertical_sample + v_samp;
-                                let position = 64 * (x2 + y2 * component.width_stride / 8);
+                                let position = shifts[n].block_len()
+                                    * (x2 + y2 * component.width_stride / 8);
                                 let buf_n = &mut buffer[n];
 
                                 let Some(data) = &mut buf_n.get_mut(position) else {
@@ -473,6 +492,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
     fn finish_progressive_decoding(
         &mut self, block: &[Vec<i16>; MAX_COMPONENTS], pixels: &mut [u8]
     ) -> Result<(), DecodeErrors> {
+        if self.scale_shift > 0 {
+            return self.finish_progressive_scaled(block, pixels);
+        }
         // This function is complicated because we need to replicate
         // the function in mcu.rs
         //

@@ -157,6 +157,8 @@ pub struct JpegDecoder<T> {
     pub(crate) coeff:    usize, // Solves some weird bug :)
     /// Extended XMP segments
     pub(crate) extended_xmp_segments: Vec<ExtendedXmpSegment>,
+    /// Patched: the image is decoded at 1/2^this of its size (`set_scale_denom`).
+    pub(crate) scale_shift: usize,
 }
 
 impl<T> JpegDecoder<T>
@@ -203,6 +205,7 @@ where
             is_mjpeg:          false,
             coeff:             1,
             extended_xmp_segments: vec![],
+            scale_shift:       0,
         }
     }
     /// Decode a buffer already in memory
@@ -263,10 +266,11 @@ where
     ///
     #[must_use]
     pub fn output_buffer_size(&self) -> Option<usize> {
-        return if self.headers_decoded {
+        // Patched: the size decoded to (`output_dimensions`), the image's unless scaled.
+        return if let Some((width, height)) = self.output_dimensions() {
             Some(
-                usize::from(self.width())
-                    .checked_mul(usize::from(self.height()))?
+                width
+                    .checked_mul(height)?
                     .checked_mul(self.options.jpeg_get_out_colorspace().num_components())?
             )
         } else {
