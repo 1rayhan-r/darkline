@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 4
+    const val ABI = 5
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -154,4 +154,51 @@ object Native {
     external fun editAddSignatureText(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, font: ByteBuffer, style: FloatArray): Int
     /** data: a direct buffer; width 0: a PNG or JPEG file, else width x height RGBA pixels. */
     external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
+
+    // Camera scanning (crates/ffi/src/scan.rs). A scan is a session over its draft folder (every
+    // photo synced before the call returns). Corners: TL, TR, BR, BL, x then y, normalised to the
+    // photo turned upright by its exif degrees. mode: READER_SCAN_AUTO 0, TEXT 1, COLOUR 2.
+    // Records (scanPage, scanProcess) are ReaderScanPageInfo copies in native byte order.
+    external fun scanOpen(dir: String): Long
+    external fun scanClose(scan: Long)
+    /** Closes the scan and deletes its draft folder. */
+    external fun scanDiscard(scan: Long): Int
+    external fun scanPageCount(scan: Long): Int
+    external fun scanPage(scan: Long, page: Int): ByteArray?
+    /** The page's index, or -1 ([lastStatus]). corners: 8 floats or null (the whole photo); replace -1 appends, else a retake. */
+    external fun scanAdd(scan: Long, jpeg: ByteArray, corners: FloatArray?, exif: Int, replace: Int): Int
+    external fun scanSet(scan: Long, page: Int, corners: FloatArray?, mode: Int, turn: Int): Int
+    external fun scanMove(scan: Long, from: Int, to: Int): Int
+    external fun scanDelete(scan: Long, page: Int): Int
+    /** The app's own JSON object (where the pages go), kept in the draft's manifest. */
+    external fun scanSetTarget(scan: Long, json: String?): Int
+    external fun scanTarget(scan: Long): String?
+    /** The page's photo in the draft, the camera's JPEG as it came (for the corner editor). */
+    external fun scanPhotoPath(scan: Long, page: Int): String?
+    /** Makes the page in every mode: its sizes (bytes) per mode and page size, or null ([lastStatus]). */
+    external fun scanProcess(scan: Long, page: Int, cancel: Long): ByteArray?
+    /** The page as it will be, upright, fitted to maxWidth x maxHeight (as [thumbnail]); flags: READER_RENDER_RGBX 2. size: [width, height]. */
+    external fun scanPreview(scan: Long, page: Int, maxWidth: Int, maxHeight: Int, pixels: ByteBuffer, stride: Int, flags: Int, size: IntArray): Int
+    /** texts[i]'s box is quads[8i until 8i+8], normalised to the page as previewed. */
+    external fun scanSetWords(scan: Long, page: Int, texts: Array<String>, quads: FloatArray): Int
+    /** PP-OCR (after [ocrSetModels]); languages: BCP 47, comma-separated, or null. Seconds: off the main thread. */
+    external fun scanRecognize(scan: Long, page: Int, languages: String?, cancel: Long): Int
+    /** A new document: path, or with path null fd (open for writing). */
+    external fun scanWritePdf(scan: Long, path: String?, fd: Int, cancel: Long): Int
+    /** The scan's pages at index at (after page N: N + 1), with their text, as one undo step. */
+    external fun editInsertScan(edit: Long, scan: Long, at: Int): Int
+    /** Words over a page as invisible text, normalised boxes as [scanSetWords]; one undo step. */
+    external fun editAddTextLayer(edit: Long, page: Int, texts: Array<String>, quads: FloatArray): Int
+    external fun detectorNew(): Long
+    external fun detectorFree(detector: Long)
+    external fun detectorReset(detector: Long)
+    /** luma: CameraX's plane 0 (direct). quad filled (normalised to the upright frame) when found. Flags: 1 found, 2 steady, 4 small, 8 dark; -1 on failure. */
+    external fun detectorLook(detector: Long, luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int, quad: FloatArray): Int
+    /** PP-OCR's model files: fetch each to models/path, check it, then [ocrSetModels]. */
+    external fun ocrModelCount(): Int
+    /** [path, url, sha256]. */
+    external fun ocrModel(index: Int): Array<String>?
+    /** 0 when the file at path is model file index (its SHA-256). */
+    external fun ocrCheckModel(index: Int, path: String): Int
+    external fun ocrSetModels(dir: String): Int
 }

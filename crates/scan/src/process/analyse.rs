@@ -251,26 +251,40 @@ pub(crate) fn blank(norm: &Normal, w: u32, h: u32, dpi: f32, paper: u8) -> bool 
 /// Colour, grey or black and white, for a page decoded as `ch` channels.
 ///
 /// Colour when more than 0.5% of the page (in from its edges) differs in chroma from the
-/// paper's own tint: by 20 across it, or 48 along it (a stamp, a logo, a photo; a pen signature
-/// alone, yellowed paper and its foxing don't make a page colour). Else grey when more than 3%
+/// paper's own tint: by 20 across it, or 48 along it (a logo, a photo; yellowed paper and its
+/// foxing don't make a page colour), or when fewer such samples share a hue in a cell of the page
+/// (coloured marks: a blue signature, a stamp, a red tick, whose colour says something; a lens's
+/// colour fringes along black text don't share one). Else grey when more than 3%
 /// of it is shaded (its local paper under 80% of the paper around it: a tinted box, a photo), or more
 /// than 2% is mid-tone against its local paper (between the page's ink level and 85%) more than
 /// 0.4 mm from any ink (strokes' blurred edges are mid-tone too, but next to ink): a photo, a
 /// pencil drawing.
 /// Else black and white: unevenly aged paper, its stains and gradients, is still paper.
+/// Coloured marks (§class§): a cell's side in samples (about 1 cm), the colourful samples a cell
+/// needs and how strongly they must share a hue (their mean chroma off the paper's), and the
+/// samples all such cells need between them (about 8 mm² of ink: a signature, a stamp; not a speck).
+const CELL: usize = 20;
+const MARK_CELL: u32 = 8;
+const MARK_HUE: f64 = 20.0;
+const MARK_SAMPLES: u32 = 30;
+
 pub(crate) fn class(rgb: Option<&[u8]>, grey: &[u8], norm: &Normal, w: u32, h: u32, dpi: f32, paper: u8) -> ColourMode {
     let (wu, hu) = (w as usize, h as usize);
     let (mx, my) = (wu * 3 / 100, hu * 3 / 100);
     if let Some(rgb) = rgb {
         let step = ((dpi / 50.0) as usize).max(1);
         let mut samples = Vec::new();
-        for y in (my..hu - my).step_by(step) {
-            for x in (mx..wu - mx).step_by(step) {
+        // Each sample's cell, CELL samples (about 1 cm) a side, for coloured marks.
+        let mut cells = Vec::new();
+        let across = (wu - 2 * mx).div_ceil(step).div_ceil(CELL);
+        for (iy, y) in (my..hu - my).step_by(step).enumerate() {
+            for (ix, x) in (mx..wu - mx).step_by(step).enumerate() {
                 let p = &rgb[(y * wu + x) * 3..][..3];
                 let (r, g, b) = (p[0] as i32, p[1] as i32, p[2] as i32);
                 let cb = (-43 * r - 85 * g + 128 * b) >> 8;
                 let cr = (128 * r - 107 * g - 21 * b) >> 8;
                 samples.push((grey[y * wu + x], cb, cr));
+                cells.push(iy / CELL * across + ix / CELL);
             }
         }
         let paper_tint: Vec<(i32, i32)> = samples.iter().filter(|s| s.0 as u32 * 10 >= paper as u32 * 8).map(|s| (s.1, s.2)).collect();
@@ -284,19 +298,31 @@ pub(crate) fn class(rgb: Option<&[u8]>, grey: &[u8], norm: &Normal, w: u32, h: u
             // Across the paper's own tint (yellowed paper, foxing and stains are that hue, only
             // stronger) a little difference is colour; along it, only a lot.
             let len = ((cb0 * cb0 + cr0 * cr0) as f64).sqrt();
-            let colourful = samples
-                .iter()
-                .filter(|s| {
-                    let (dcb, dcr) = ((s.1 - cb0) as f64, (s.2 - cr0) as f64);
-                    if len < 6.0 {
-                        return dcb.abs() + dcr.abs() >= 28.0;
-                    }
-                    let along = (dcb * cb0 as f64 + dcr * cr0 as f64) / len;
-                    let across = (dcb * cr0 as f64 - dcr * cb0 as f64).abs() / len;
-                    across >= 20.0 || along >= 48.0
-                })
-                .count();
+            let is_colourful = |s: &(u8, i32, i32)| {
+                let (dcb, dcr) = ((s.1 - cb0) as f64, (s.2 - cr0) as f64);
+                if len < 6.0 {
+                    return dcb.abs() + dcr.abs() >= 28.0;
+                }
+                let along = (dcb * cb0 as f64 + dcr * cr0 as f64) / len;
+                let across = (dcb * cr0 as f64 - dcr * cb0 as f64).abs() / len;
+                across >= 20.0 || along >= 48.0
+            };
+            let colourful = samples.iter().filter(|s| is_colourful(s)).count();
             if colourful * 200 > samples.len() {
+                return ColourMode::Colour;
+            }
+            // Coloured marks too few for that (a blue signature, a stamp, a red tick): cells of
+            // colourful samples of one hue. A lens's colour fringes along black text are as many
+            // but of opposite hues on a stroke's two sides, and cancel.
+            let mut sums: std::collections::HashMap<usize, (u32, f64, f64)> = std::collections::HashMap::new();
+            for (s, &c) in samples.iter().zip(&cells) {
+                if is_colourful(s) {
+                    let e = sums.entry(c).or_default();
+                    *e = (e.0 + 1, e.1 + (s.1 - cb0) as f64, e.2 + (s.2 - cr0) as f64);
+                }
+            }
+            let marked: u32 = sums.values().filter(|(n, cb, cr)| *n >= MARK_CELL && (cb * cb + cr * cr).sqrt() / *n as f64 >= MARK_HUE).map(|s| s.0).sum();
+            if marked >= MARK_SAMPLES {
                 return ColourMode::Colour;
             }
         }

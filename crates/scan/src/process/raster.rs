@@ -124,6 +124,65 @@ impl Raster {
         Raster { data: out, ..*self }
     }
 
+    /// Turned `q` quarter turns clockwise.
+    pub fn turn(self, q: u8) -> Raster {
+        let (w, h, ch) = (self.w as usize, self.h as usize, self.ch as usize);
+        if q.is_multiple_of(4) {
+            return self;
+        }
+        let (nw, nh) = if q % 2 == 1 { (h, w) } else { (w, h) };
+        let mut data = vec![0u8; self.data.len()];
+        for y in 0..nh {
+            for x in 0..nw {
+                // The source pixel of (x, y) in the turned raster.
+                let (sx, sy) = match q % 4 {
+                    1 => (y, h - 1 - x),
+                    2 => (w - 1 - x, h - 1 - y),
+                    _ => (w - 1 - y, x),
+                };
+                data[(y * nw + x) * ch..][..ch].copy_from_slice(&self.data[(sy * w + sx) * ch..][..ch]);
+            }
+        }
+        Raster { w: nw as u32, h: nh as u32, ch: self.ch, data }
+    }
+
+    /// A `w` × `h` raster whose pixel (u, v) is this one's at the projective map `m` of it
+    /// (bilinear; white past the edge), rows in parallel.
+    pub fn warp(&self, w: u32, h: u32, m: &[f64; 8]) -> Raster {
+        let (sw, sh, ch) = (self.w as usize, self.h as usize, self.ch as usize);
+        let (w, h) = (w as usize, h as usize);
+        let mut data = vec![255u8; w * h * ch];
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 8);
+        let rows = h.div_ceil(threads).max(1);
+        std::thread::scope(|s| {
+            for (band, out) in data.chunks_mut(rows * w * ch).enumerate() {
+                s.spawn(move || {
+                    for (r, row) in out.chunks_mut(w * ch).enumerate() {
+                        let v = (band * rows + r) as f64 + 0.5;
+                        for x in 0..w {
+                            let u = x as f64 + 0.5;
+                            let d = m[6] * u + m[7] * v + 1.0;
+                            let sx = (m[0] * u + m[1] * v + m[2]) / d - 0.5;
+                            let sy = (m[3] * u + m[4] * v + m[5]) / d - 0.5;
+                            if !(sx >= -0.5 && sy >= -0.5 && sx <= sw as f64 - 0.5 && sy <= sh as f64 - 0.5) {
+                                continue;
+                            }
+                            let (x0, y0) = (sx.floor().max(0.0) as usize, sy.floor().max(0.0) as usize);
+                            let (x1, y1) = ((x0 + 1).min(sw - 1), (y0 + 1).min(sh - 1));
+                            let (fx, fy) = ((sx - x0 as f64).clamp(0.0, 1.0), (sy - y0 as f64).clamp(0.0, 1.0));
+                            for k in 0..ch {
+                                let p = |xx: usize, yy: usize| self.data[(yy * sw + xx) * ch + k] as f64;
+                                let val = (p(x0, y0) * (1.0 - fx) + p(x1, y0) * fx) * (1.0 - fy) + (p(x0, y1) * (1.0 - fx) + p(x1, y1) * fx) * fy;
+                                row[x * ch + k] = val.round() as u8;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        Raster { w: w as u32, h: h as u32, ch: self.ch, data }
+    }
+
     /// The part `x0..x1, y0..y1`.
     pub fn crop(&self, [x0, y0, x1, y1]: [u32; 4]) -> Raster {
         let ch = self.ch as usize;

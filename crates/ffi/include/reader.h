@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 4
+#define READER_ABI_VERSION 5
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -224,6 +224,22 @@
 #define RGBA_8888 1
 
 /**
+ * A page's colour mode: each page as it needs (colour where it has coloured ink, grey, or black
+ * and white).
+ */
+#define READER_SCAN_AUTO 0
+
+/**
+ * Black and white text: lossless JBIG2 or G4, the smallest.
+ */
+#define READER_SCAN_TEXT 1
+
+/**
+ * Colour (JPEG), as photographed.
+ */
+#define READER_SCAN_COLOUR 2
+
+/**
  * What a call did.
  */
 typedef enum ReaderStatus {
@@ -275,6 +291,11 @@ typedef struct ReaderAnnots ReaderAnnots;
 typedef struct ReaderCancel ReaderCancel;
 
 /**
+ * Android's live page detector: one per camera, its smoothing across frames.
+ */
+typedef struct ReaderDetector ReaderDetector;
+
+/**
  * An open document. Opaque.
  */
 typedef struct ReaderDocument ReaderDocument;
@@ -299,6 +320,11 @@ typedef struct ReaderLinks ReaderLinks;
  * A document's outline. Opaque.
  */
 typedef struct ReaderOutline ReaderOutline;
+
+/**
+ * A scan in progress, over its draft folder.
+ */
+typedef struct ReaderScan ReaderScan;
 
 /**
  * Search results. Opaque.
@@ -545,6 +571,105 @@ typedef struct ReaderFieldOption {
   uint32_t text_len;
   uint32_t selected;
 } ReaderFieldOption;
+
+/**
+ * A page of a scan.
+ */
+typedef struct ReaderScanPageInfo {
+  /**
+   * Where the page is in the photo (TL, TR, BR, BL), when `has_corners`; else the whole photo.
+   */
+  float corners[8];
+  /**
+   * Where the detector found it (what Reset goes back to), when `has_found`.
+   */
+  float found[8];
+  uint32_t has_corners;
+  uint32_t has_found;
+  /**
+   * READER_SCAN_*.
+   */
+  uint32_t mode;
+  /**
+   * Quarter turns the person added (clockwise).
+   */
+  uint32_t turn;
+  /**
+   * Degrees the photo is turned from upright (the camera's): 0, 90, 180, 270.
+   */
+  uint32_t exif;
+  /**
+   * Recognised words it has (its text layer).
+   */
+  uint32_t words;
+  /**
+   * Its bytes in the file in each mode (indexed by READER_SCAN_*), once reader_scan_process
+   * has made it; 0 before.
+   */
+  uint64_t sizes[3];
+  /**
+   * Its size as a page, in points, upright, in its mode (0 before it's processed).
+   */
+  float width;
+  float height;
+} ReaderScanPageInfo;
+
+/**
+ * A recognised word: its UTF-8 text (`text_len` bytes, not NUL-terminated) and its box's
+ * corners (TL, TR, BR, BL from the first letter's top-left, x then y), normalised (0..1) to the
+ * page as shown: upright, as reader_scan_preview draws it (Apple Vision's boxes, flipped to y down).
+ */
+typedef struct ReaderScanWord {
+  const char *text;
+  size_t text_len;
+  float quad[8];
+} ReaderScanWord;
+
+/**
+ * What the detector saw in a frame.
+ */
+typedef struct ReaderSeen {
+  /**
+   * The page (TL, TR, BR, BL), normalised to the frame turned upright, when `found` (smoothed
+   * across frames, held a moment when it's lost).
+   */
+  float quad[8];
+  uint32_t found;
+  /**
+   * Still and sharp for long enough to take (auto-capture).
+   */
+  uint32_t steady;
+  /**
+   * Found but small in the frame: move closer.
+   */
+  uint32_t small;
+  /**
+   * Too dark to see a page: the torch.
+   */
+  uint32_t dark;
+  /**
+   * How long the look took, microseconds.
+   */
+  uint32_t micros;
+} ReaderSeen;
+
+/**
+ * One of PP-OCR's model files the app fetches: NUL-terminated, static strings.
+ */
+typedef struct ReaderOcrModel {
+  /**
+   * Where it goes in the models folder (`PP-OCRv6_small_det/inference.onnx`).
+   */
+  const char *path;
+  /**
+   * Where to fetch it (HTTPS).
+   */
+  const char *url;
+  /**
+   * Its SHA-256, lowercase hex: anything else isn't it.
+   */
+  const char *sha256;
+} ReaderOcrModel;
 
 #ifdef __cplusplus
 extern "C" {
@@ -1191,6 +1316,213 @@ enum ReaderStatus reader_edit_add_signature_image(struct ReaderEdit *edit,
                                                   uint32_t width,
                                                   uint32_t height,
                                                   struct ReaderEditState *state);
+
+/**
+ * Open the scan whose draft is the folder `dir` (UTF-8), made if it isn't there, its pages read
+ * back from it if it is (a scan resumed after a crash or a close). Close it with
+ * reader_scan_close (the draft stays) or reader_scan_discard (it goes).
+ */
+enum ReaderStatus reader_scan_open(const char *dir, struct ReaderScan **scan);
+
+/**
+ * Close the scan; its draft stays on the disk.
+ */
+void reader_scan_close(struct ReaderScan *scan);
+
+/**
+ * Close the scan and delete its draft folder (the pages are in a document now, or thrown away).
+ */
+enum ReaderStatus reader_scan_discard(struct ReaderScan *scan);
+
+uint32_t reader_scan_page_count(const struct ReaderScan *scan);
+
+/**
+ * Page `page` of the scan.
+ */
+enum ReaderStatus reader_scan_page(const struct ReaderScan *scan,
+                                   uint32_t page,
+                                   struct ReaderScanPageInfo *info);
+
+/**
+ * Add a photo: `len` bytes of the camera's JPEG at `jpeg`, kept as they are, with the page's
+ * `corners` in it (8 floats; null: the whole photo), which are also what the detector found, and
+ * `exif` the degrees it's turned from upright. Appended (`replace` -1), or in place of page
+ * `replace` (a retake: its mode kept, its turns and words not). Synced to the draft, with the
+ * manifest, before this returns; the page's index in `page` (may be null). A new page is Auto,
+ * not turned.
+ */
+enum ReaderStatus reader_scan_add(struct ReaderScan *scan,
+                                  const uint8_t *jpeg,
+                                  size_t len,
+                                  const float *corners,
+                                  uint32_t exif,
+                                  int32_t replace,
+                                  uint32_t *page);
+
+/**
+ * The path (UTF-8) of page `page`'s photo in the draft, the camera's JPEG as it came (free it
+ * with reader_string_free): for the corner editor, which shows the whole photo. Valid while the
+ * page keeps that photo (a retake or a delete removes it).
+ */
+enum ReaderStatus reader_scan_photo_path(const struct ReaderScan *scan,
+                                         uint32_t page,
+                                         struct ReaderString **path);
+
+/**
+ * Change page `page`: its `corners` (8 floats; null: the whole photo), colour `mode`
+ * (READER_SCAN_*) and `turn` (quarter turns, clockwise). Saved in the draft.
+ */
+enum ReaderStatus reader_scan_set(struct ReaderScan *scan,
+                                  uint32_t page,
+                                  const float *corners,
+                                  uint32_t mode,
+                                  uint32_t turn);
+
+/**
+ * Move page `from` to index `to` (the others shift). Saved in the draft.
+ */
+enum ReaderStatus reader_scan_move(struct ReaderScan *scan, uint32_t from, uint32_t to);
+
+/**
+ * Delete page `page` (its photo goes from the draft).
+ */
+enum ReaderStatus reader_scan_delete(struct ReaderScan *scan, uint32_t page);
+
+/**
+ * Where the pages go, the app's own: a JSON object (UTF-8, at most 4 KB; null: none), kept in
+ * the draft's manifest as its `target`.
+ */
+enum ReaderStatus reader_scan_set_target(struct ReaderScan *scan, const char *json);
+
+/**
+ * The target set, or null when there's none (free it with reader_string_free).
+ */
+enum ReaderStatus reader_scan_target(const struct ReaderScan *scan, struct ReaderString **target);
+
+/**
+ * Make page `page` as it will go into the document: cut along its corners and flattened,
+ * turned, straightened, upright found, encoded in each mode (Auto's result is Text's or
+ * Colour's for most pages, so it's rarely three encodes), its sizes and page size in `info` (may
+ * be null). Kept in memory until the page changes. A 12 MP photo is a few hundred milliseconds
+ * on a phone; `cancel` may be null.
+ */
+enum ReaderStatus reader_scan_process(const struct ReaderScan *scan,
+                                      uint32_t page,
+                                      const struct ReaderCancel *cancel,
+                                      struct ReaderScanPageInfo *info);
+
+/**
+ * Draw page `page` as it will be (processed first if it isn't), upright, scaled to fit
+ * `max_width` × `max_height`, into `pixels` as reader_render's (`flags` READER_RENDER_RGBX or
+ * BGRX, or 0), its size in `width` and `height`.
+ */
+enum ReaderStatus reader_scan_preview(const struct ReaderScan *scan,
+                                      uint32_t page,
+                                      uint32_t max_width,
+                                      uint32_t max_height,
+                                      uint8_t *pixels,
+                                      size_t stride,
+                                      size_t capacity,
+                                      uint32_t flags,
+                                      uint32_t *width,
+                                      uint32_t *height);
+
+/**
+ * Page `page`'s recognised words (iOS: Apple Vision's on the preview), replacing any it had;
+ * kept in the draft, and laid over the page as invisible text when it goes into a document.
+ */
+enum ReaderStatus reader_scan_set_words(struct ReaderScan *scan,
+                                        uint32_t page,
+                                        const struct ReaderScanWord *words,
+                                        size_t count);
+
+/**
+ * Recognise page `page`'s words with PP-OCR (the models reader_ocr_set_models found), as
+ * reader_scan_set_words keeps them. `languages`: BCP 47 tags, comma-separated (null: the
+ * models' default). READER_STATUS_UNSUPPORTED on iOS (Vision is the app's) or before the models
+ * are set. Seconds a page on a phone: off the main thread, `cancel` may be null.
+ */
+enum ReaderStatus reader_scan_recognize(struct ReaderScan *scan,
+                                        uint32_t page,
+                                        const char *languages,
+                                        const struct ReaderCancel *cancel);
+
+/**
+ * The scan as a new document: `path` (UTF-8), or with `path` null `fd` (open for writing,
+ * emptied first); every page processed, in order, with its text layer.
+ */
+enum ReaderStatus reader_scan_write_pdf(const struct ReaderScan *scan,
+                                        const char *path,
+                                        int32_t fd,
+                                        const struct ReaderCancel *cancel);
+
+/**
+ * Put the scan's pages into the edit session's document at index `at` (0: before the first page;
+ * after page N is N + 1), each processed in its mode with its text layer, as one undo step (one
+ * reader_edit_undo takes them all out).
+ */
+enum ReaderStatus reader_edit_insert_scan(struct ReaderEdit *edit,
+                                          const struct ReaderScan *scan,
+                                          uint32_t at,
+                                          struct ReaderEditState *state);
+
+/**
+ * Lay `count` recognised words over page `page` as invisible text (searchable, selectable),
+ * their boxes normalised to the page as shown; one undo step.
+ */
+enum ReaderStatus reader_edit_add_text_layer(struct ReaderEdit *edit,
+                                             uint32_t page,
+                                             const struct ReaderScanWord *words,
+                                             size_t count,
+                                             struct ReaderEditState *state);
+
+/**
+ * A page detector for one camera (free it with reader_detector_free).
+ */
+enum ReaderStatus reader_detector_new(struct ReaderDetector **detector);
+
+void reader_detector_free(struct ReaderDetector *detector);
+
+/**
+ * Forget what it saw (the camera moved to another page, or came back).
+ */
+void reader_detector_reset(struct ReaderDetector *detector);
+
+/**
+ * Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart
+ * (`len` bytes in all, CameraX's plane 0), `rotation` the degrees the frame is turned from
+ * upright. About 640 × 480 is what it's made for (bigger frames are sampled down).
+ */
+enum ReaderStatus reader_detector_look(struct ReaderDetector *detector,
+                                       const uint8_t *luma,
+                                       size_t len,
+                                       uint32_t width,
+                                       uint32_t height,
+                                       uint32_t row_stride,
+                                       uint32_t rotation,
+                                       struct ReaderSeen *seen);
+
+/**
+ * How many model files PP-OCR needs (reader_ocr_model).
+ */
+size_t reader_ocr_model_count(void);
+
+/**
+ * Model file `index`: where it goes, where to fetch it, and its SHA-256.
+ */
+enum ReaderStatus reader_ocr_model(size_t index, struct ReaderOcrModel *model);
+
+/**
+ * Whether the file at `path` is model file `index` (its SHA-256): check a download before it's
+ * moved into place. READER_STATUS_INVALID_ARGUMENT when it isn't.
+ */
+enum ReaderStatus reader_ocr_check_model(size_t index, const char *path);
+
+/**
+ * Use the models in folder `dir` (each file at its reader_ocr_model path, every one checked):
+ * READER_STATUS_INVALID_ARGUMENT naming the first missing or wrong one.
+ */
+enum ReaderStatus reader_ocr_set_models(const char *dir);
 
 #ifdef __cplusplus
 }  // extern "C"

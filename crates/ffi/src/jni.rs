@@ -128,6 +128,7 @@
 //!     external fun editAddSignatureText(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, font: ByteBuffer, style: FloatArray): Int   // font: direct
 //!     // data: direct; width 0: a PNG or JPEG file, else RGBA pixels
 //!     external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
+//!     // camera scanning: scan*, editInsertScan, editAddTextLayer, detector*, ocr* (Native.kt)
 //! }
 //! ```
 //!
@@ -135,7 +136,7 @@
 //! nanoseconds are nothing next to its work.
 
 use crate::*;
-use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jboolean, jbyteArray, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jobject, jstring};
+use jni_sys::{JNI_ERR, JNI_OK, JNI_VERSION_1_6, JNIEnv, JNINativeMethod, JavaVM, jboolean, jbyteArray, jclass, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jobject, jobjectArray, jstring};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
@@ -939,6 +940,285 @@ extern "system" fn edit_add_signature_image(env: *mut JNIEnv, _: jclass, e: jlon
     })
 }
 
+// ---- Camera scanning (src/scan.rs) ----
+
+fn sc(s: jlong) -> *mut ReaderScan {
+    s as *mut ReaderScan
+}
+
+/// A record's bytes as a new Java byte array (native byte order), or null.
+unsafe fn record<T>(env: *mut JNIEnv, v: &T) -> jobject {
+    // SAFETY: a plain #[repr(C)] record, read as its bytes.
+    unsafe {
+        let bytes = std::slice::from_raw_parts((v as *const T).cast::<i8>(), size_of::<T>());
+        let a = (**env).NewByteArray.unwrap()(env, bytes.len() as jint);
+        if !a.is_null() {
+            (**env).SetByteArrayRegion.unwrap()(env, a, 0, bytes.len() as jint, bytes.as_ptr());
+        }
+        a
+    }
+}
+
+/// Eight floats (a quad), or none: null, or not eight.
+unsafe fn quad(env: *mut JNIEnv, a: jfloatArray) -> Option<[f32; 8]> {
+    if a.is_null() {
+        return None;
+    }
+    unsafe { floats(env, a) }.try_into().ok()
+}
+
+/// Words as texts and their quads (8 floats each), for the calls (the C strings kept alongside).
+unsafe fn words(env: *mut JNIEnv, texts: jobjectArray, quads: jfloatArray) -> Option<(Vec<CString>, Vec<ReaderScanWord>)> {
+    unsafe {
+        let n = len(env, texts);
+        let q = floats(env, quads);
+        if q.len() != n * 8 {
+            return None;
+        }
+        let mut c = Vec::with_capacity(n);
+        for i in 0..n {
+            let s = (**env).GetObjectArrayElement.unwrap()(env, texts, i as jint);
+            c.push(c_string(&string(env, s).unwrap_or_default()));
+            (**env).DeleteLocalRef.unwrap()(env, s);
+        }
+        let w = c.iter().enumerate().map(|(i, s)| ReaderScanWord { text: s.as_ptr(), text_len: s.as_bytes().len(), quad: q[i * 8..i * 8 + 8].try_into().unwrap_or([0.0; 8]) }).collect();
+        Some((c, w))
+    }
+}
+
+extern "system" fn scan_open(env: *mut JNIEnv, _: jclass, dir: jstring) -> jlong {
+    guard(0, || unsafe {
+        let Some(d) = string(env, dir) else { return handle(ReaderStatus::InvalidArgument, ptr::null_mut::<u8>()) };
+        let mut s = ptr::null_mut();
+        let st = reader_scan_open(c_string(&d).as_ptr(), &mut s);
+        handle(st, s)
+    })
+}
+
+extern "system" fn scan_close(_: *mut JNIEnv, _: jclass, s: jlong) {
+    guard((), || unsafe { reader_scan_close(sc(s)) })
+}
+
+extern "system" fn scan_discard(_: *mut JNIEnv, _: jclass, s: jlong) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_scan_discard(sc(s))) })
+}
+
+extern "system" fn scan_page_count(_: *mut JNIEnv, _: jclass, s: jlong) -> jint {
+    guard(0, || unsafe { reader_scan_page_count(sc(s)) as jint })
+}
+
+extern "system" fn scan_page(env: *mut JNIEnv, _: jclass, s: jlong, page: jint) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut info = ReaderScanPageInfo::default();
+        if status(reader_scan_page(sc(s), page as u32, &mut info)) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &info)
+    })
+}
+
+extern "system" fn scan_add(env: *mut JNIEnv, _: jclass, s: jlong, jpeg: jbyteArray, corners: jfloatArray, exif: jint, replace: jint) -> jint {
+    guard(-1, || unsafe {
+        if jpeg.is_null() {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        }
+        let n = len(env, jpeg);
+        let mut bytes = vec![0i8; n];
+        (**env).GetByteArrayRegion.unwrap()(env, jpeg, 0, n as jint, bytes.as_mut_ptr());
+        let c = quad(env, corners);
+        let mut page = 0u32;
+        let st = reader_scan_add(sc(s), bytes.as_ptr().cast(), n, c.as_ref().map_or(ptr::null(), |c| c.as_ptr()), exif.max(0) as u32, replace, &mut page);
+        if status(st) == 0 { page as jint } else { -1 }
+    })
+}
+
+extern "system" fn scan_set(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, corners: jfloatArray, mode: jint, turn: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let c = quad(env, corners);
+        status(reader_scan_set(sc(s), page as u32, c.as_ref().map_or(ptr::null(), |c| c.as_ptr()), mode as u32, turn.rem_euclid(4) as u32))
+    })
+}
+
+extern "system" fn scan_move(_: *mut JNIEnv, _: jclass, s: jlong, from: jint, to: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_scan_move(sc(s), from as u32, to as u32)) })
+}
+
+extern "system" fn scan_delete(_: *mut JNIEnv, _: jclass, s: jlong, page: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_scan_delete(sc(s), page as u32)) })
+}
+
+extern "system" fn scan_set_target(env: *mut JNIEnv, _: jclass, s: jlong, json: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let j = opt_c(env, json);
+        status(reader_scan_set_target(sc(s), opt_ptr(&j)))
+    })
+}
+
+extern "system" fn scan_target(env: *mut JNIEnv, _: jclass, s: jlong) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let mut t = ptr::null_mut();
+        if status(reader_scan_target(sc(s), &mut t)) != 0 || t.is_null() {
+            return ptr::null_mut();
+        }
+        let mut n = 0;
+        let p = reader_string_utf8(t, &mut n);
+        let out = new_string(env, &String::from_utf8_lossy(std::slice::from_raw_parts(p, n)));
+        reader_string_free(t);
+        out
+    })
+}
+
+extern "system" fn scan_photo_path(env: *mut JNIEnv, _: jclass, s: jlong, page: jint) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let mut t = ptr::null_mut();
+        if status(reader_scan_photo_path(sc(s), page as u32, &mut t)) != 0 {
+            return ptr::null_mut();
+        }
+        let mut n = 0;
+        let p = reader_string_utf8(t, &mut n);
+        let out = new_string(env, &String::from_utf8_lossy(std::slice::from_raw_parts(p, n)));
+        reader_string_free(t);
+        out
+    })
+}
+
+extern "system" fn scan_process(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, c: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut info = ReaderScanPageInfo::default();
+        if status(reader_scan_process(sc(s), page as u32, c as *const ReaderCancel, &mut info)) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &info)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn scan_preview(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, max_w: jint, max_h: jint, pixels: jobject, stride: jint, flags: jint, size: jintArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((p, n)) = direct(env, pixels) else { return status(ReaderStatus::InvalidArgument) };
+        if max_w < 0 || max_h < 0 || stride < 0 || size.is_null() || len(env, size) < 2 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        let (mut w, mut h) = (0u32, 0u32);
+        let st = reader_scan_preview(sc(s), page as u32, max_w as u32, max_h as u32, p, stride as usize, n, flags as u32, &mut w, &mut h);
+        if st == ReaderStatus::Ok {
+            let v: [jint; 2] = [w as jint, h as jint];
+            (**env).SetIntArrayRegion.unwrap()(env, size, 0, 2, v.as_ptr());
+        }
+        status(st)
+    })
+}
+
+extern "system" fn scan_set_words(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, texts: jobjectArray, quads: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((_keep, w)) = words(env, texts, quads) else { return status(ReaderStatus::InvalidArgument) };
+        status(reader_scan_set_words(sc(s), page as u32, w.as_ptr(), w.len()))
+    })
+}
+
+extern "system" fn scan_recognize(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, languages: jstring, c: jlong) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let l = opt_c(env, languages);
+        status(reader_scan_recognize(sc(s), page as u32, opt_ptr(&l), c as *const ReaderCancel))
+    })
+}
+
+extern "system" fn scan_write_pdf(env: *mut JNIEnv, _: jclass, s: jlong, path: jstring, fd: jint, c: jlong) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let p = opt_c(env, path);
+        status(reader_scan_write_pdf(sc(s), opt_ptr(&p), fd, c as *const ReaderCancel))
+    })
+}
+
+extern "system" fn edit_insert_scan(_: *mut JNIEnv, _: jclass, e: jlong, s: jlong, at: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_insert_scan(ed(e), sc(s), at as u32, ptr::null_mut())) })
+}
+
+extern "system" fn edit_add_text_layer(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, texts: jobjectArray, quads: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((_keep, w)) = words(env, texts, quads) else { return status(ReaderStatus::InvalidArgument) };
+        status(reader_edit_add_text_layer(ed(e), page as u32, w.as_ptr(), w.len(), ptr::null_mut()))
+    })
+}
+
+extern "system" fn detector_new(_: *mut JNIEnv, _: jclass) -> jlong {
+    guard(0, || unsafe {
+        let mut d = ptr::null_mut();
+        let st = reader_detector_new(&mut d);
+        handle(st, d)
+    })
+}
+
+extern "system" fn detector_free(_: *mut JNIEnv, _: jclass, d: jlong) {
+    guard((), || unsafe { reader_detector_free(d as *mut ReaderDetector) })
+}
+
+extern "system" fn detector_reset(_: *mut JNIEnv, _: jclass, d: jlong) {
+    guard((), || unsafe { reader_detector_reset(d as *mut ReaderDetector) })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn detector_look(env: *mut JNIEnv, _: jclass, d: jlong, luma: jobject, w: jint, h: jint, stride: jint, rotation: jint, q: jfloatArray) -> jint {
+    guard(-1, || unsafe {
+        let Some((p, n)) = direct(env, luma) else {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        };
+        if w < 0 || h < 0 || stride < 0 || q.is_null() || len(env, q) < 8 {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        }
+        let mut seen = ReaderSeen::default();
+        if status(reader_detector_look(d as *mut ReaderDetector, p, n, w as u32, h as u32, stride as u32, rotation.rem_euclid(360) as u32, &mut seen)) != 0 {
+            return -1;
+        }
+        (**env).SetFloatArrayRegion.unwrap()(env, q, 0, 8, seen.quad.as_ptr());
+        (seen.found | seen.steady << 1 | seen.small << 2 | seen.dark << 3) as jint
+    })
+}
+
+extern "system" fn ocr_model_count(_: *mut JNIEnv, _: jclass) -> jint {
+    guard(0, || reader_ocr_model_count() as jint)
+}
+
+extern "system" fn ocr_model(env: *mut JNIEnv, _: jclass, i: jint) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut m = std::mem::zeroed::<ReaderOcrModel>();
+        if i < 0 || status(reader_ocr_model(i as usize, &mut m)) != 0 {
+            return ptr::null_mut();
+        }
+        let class = (**env).FindClass.unwrap()(env, c"java/lang/String".as_ptr());
+        let a = (**env).NewObjectArray.unwrap()(env, 3, class, ptr::null_mut());
+        if a.is_null() {
+            return ptr::null_mut();
+        }
+        for (k, p) in [m.path, m.url, m.sha256].into_iter().enumerate() {
+            let s = new_string(env, &CStr::from_ptr(p).to_string_lossy());
+            (**env).SetObjectArrayElement.unwrap()(env, a, k as jint, s);
+            (**env).DeleteLocalRef.unwrap()(env, s);
+        }
+        a
+    })
+}
+
+extern "system" fn ocr_check_model(env: *mut JNIEnv, _: jclass, i: jint, path: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some(p) = string(env, path) else { return status(ReaderStatus::InvalidArgument) };
+        if i < 0 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        status(reader_ocr_check_model(i as usize, c_string(&p).as_ptr()))
+    })
+}
+
+extern "system" fn ocr_set_models(env: *mut JNIEnv, _: jclass, dir: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some(d) = string(env, dir) else { return status(ReaderStatus::InvalidArgument) };
+        status(reader_ocr_set_models(c_string(&d).as_ptr()))
+    })
+}
+
 fn method(name: &'static CStr, sig: &'static CStr, f: *mut c_void) -> JNINativeMethod {
     JNINativeMethod { name: name.as_ptr().cast_mut(), signature: sig.as_ptr().cast_mut(), fnPtr: f }
 }
@@ -1041,6 +1321,33 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editAddSignatureInk", c"(JIFFFF[F[I[F)I", edit_add_signature_ink as *mut c_void),
             method(c"editAddSignatureText", c"(JIFFFFLjava/lang/String;Ljava/nio/ByteBuffer;[F)I", edit_add_signature_text as *mut c_void),
             method(c"editAddSignatureImage", c"(JIFFFFLjava/nio/ByteBuffer;II)I", edit_add_signature_image as *mut c_void),
+            method(c"scanOpen", c"(Ljava/lang/String;)J", scan_open as *mut c_void),
+            method(c"scanClose", c"(J)V", scan_close as *mut c_void),
+            method(c"scanDiscard", c"(J)I", scan_discard as *mut c_void),
+            method(c"scanPageCount", c"(J)I", scan_page_count as *mut c_void),
+            method(c"scanPage", c"(JI)[B", scan_page as *mut c_void),
+            method(c"scanAdd", c"(J[B[FII)I", scan_add as *mut c_void),
+            method(c"scanSet", c"(JI[FII)I", scan_set as *mut c_void),
+            method(c"scanMove", c"(JII)I", scan_move as *mut c_void),
+            method(c"scanDelete", c"(JI)I", scan_delete as *mut c_void),
+            method(c"scanSetTarget", c"(JLjava/lang/String;)I", scan_set_target as *mut c_void),
+            method(c"scanTarget", c"(J)Ljava/lang/String;", scan_target as *mut c_void),
+            method(c"scanPhotoPath", c"(JI)Ljava/lang/String;", scan_photo_path as *mut c_void),
+            method(c"scanProcess", c"(JIJ)[B", scan_process as *mut c_void),
+            method(c"scanPreview", c"(JIIILjava/nio/ByteBuffer;II[I)I", scan_preview as *mut c_void),
+            method(c"scanSetWords", c"(JI[Ljava/lang/String;[F)I", scan_set_words as *mut c_void),
+            method(c"scanRecognize", c"(JILjava/lang/String;J)I", scan_recognize as *mut c_void),
+            method(c"scanWritePdf", c"(JLjava/lang/String;IJ)I", scan_write_pdf as *mut c_void),
+            method(c"editInsertScan", c"(JJI)I", edit_insert_scan as *mut c_void),
+            method(c"editAddTextLayer", c"(JI[Ljava/lang/String;[F)I", edit_add_text_layer as *mut c_void),
+            method(c"detectorNew", c"()J", detector_new as *mut c_void),
+            method(c"detectorFree", c"(J)V", detector_free as *mut c_void),
+            method(c"detectorReset", c"(J)V", detector_reset as *mut c_void),
+            method(c"detectorLook", c"(JLjava/nio/ByteBuffer;IIII[F)I", detector_look as *mut c_void),
+            method(c"ocrModelCount", c"()I", ocr_model_count as *mut c_void),
+            method(c"ocrModel", c"(I)[Ljava/lang/String;", ocr_model as *mut c_void),
+            method(c"ocrCheckModel", c"(ILjava/lang/String;)I", ocr_check_model as *mut c_void),
+            method(c"ocrSetModels", c"(Ljava/lang/String;)I", ocr_set_models as *mut c_void),
         ];
         #[cfg(target_os = "android")]
         let methods = {

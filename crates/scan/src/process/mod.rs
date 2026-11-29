@@ -9,9 +9,11 @@
 
 mod analyse;
 mod encode;
+mod photo;
 mod raster;
 
 pub use encode::{Encoded, Encoding};
+pub use photo::{Photo, flatten};
 
 use crate::{ColourMode, Format, Page, Result};
 use raster::Raster;

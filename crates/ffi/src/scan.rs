@@ -1,0 +1,970 @@
+//! Camera scanning, the mobile apps' scanner: a scan session over a draft folder (each photo as
+//! the camera gave it, its corners, colour mode and turns, every file synced before the call
+//! returns, so nothing taken is lost), pages processed by reader-scan (cut along their corners
+//! and flattened, straightened, turned upright, classed Auto / Text / Colour and encoded as
+//! lossless JBIG2 or G4, or JPEG), their recognised words, and the pages put into a document as
+//! one undo step or written as a new one. Plus Android's live page detector (pure Rust, on the
+//! camera's analysis frames) and PP-OCR's model files, pinned by SHA-256, for the app to fetch.
+//!
+//! Corners are TL, TR, BR, BL, x then y, normalised (0..1) to the photo turned upright (by its
+//! `exif` degrees). A session is safe to use from several threads; processing doesn't hold it, so
+//! the review's calls answer while a page is made.
+
+use crate::{Fail, Format, ReaderCancel, ReaderEdit, ReaderEditState, ReaderStatus, ReaderString, bad, blit, buffer, call, format, get, out, text_arg, token};
+use reader_core::{Document, PixelRect, RenderRequest};
+use reader_ops::edit::{LayerWord, Op, SaveOptions, ScanPage};
+use reader_scan::process::{ColourChoice, Options, Photo, Processed, flatten, process};
+use serde_json::{Value, json};
+use std::ffi::{CStr, CString, c_char};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// A page's colour mode: each page as it needs (colour where it has coloured ink, grey, or black
+/// and white).
+pub const READER_SCAN_AUTO: u32 = 0;
+/// Black and white text: lossless JBIG2 or G4, the smallest.
+pub const READER_SCAN_TEXT: u32 = 1;
+/// Colour (JPEG), as photographed.
+pub const READER_SCAN_COLOUR: u32 = 2;
+
+/// A scan in progress, over its draft folder.
+pub struct ReaderScan {
+    dir: PathBuf,
+    state: Mutex<Draft>,
+}
+
+/// Android's live page detector: one per camera, its smoothing across frames.
+pub struct ReaderDetector {
+    d: Mutex<reader_scan::detect::Detector>,
+}
+
+/// A page of a scan.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReaderScanPageInfo {
+    /// Where the page is in the photo (TL, TR, BR, BL), when `has_corners`; else the whole photo.
+    pub corners: [f32; 8],
+    /// Where the detector found it (what Reset goes back to), when `has_found`.
+    pub found: [f32; 8],
+    pub has_corners: u32,
+    pub has_found: u32,
+    /// READER_SCAN_*.
+    pub mode: u32,
+    /// Quarter turns the person added (clockwise).
+    pub turn: u32,
+    /// Degrees the photo is turned from upright (the camera's): 0, 90, 180, 270.
+    pub exif: u32,
+    /// Recognised words it has (its text layer).
+    pub words: u32,
+    /// Its bytes in the file in each mode (indexed by READER_SCAN_*), once reader_scan_process
+    /// has made it; 0 before.
+    pub sizes: [u64; 3],
+    /// Its size as a page, in points, upright, in its mode (0 before it's processed).
+    pub width: f32,
+    pub height: f32,
+}
+
+/// A recognised word: its UTF-8 text (`text_len` bytes, not NUL-terminated) and its box's
+/// corners (TL, TR, BR, BL from the first letter's top-left, x then y), normalised (0..1) to the
+/// page as shown: upright, as reader_scan_preview draws it (Apple Vision's boxes, flipped to y down).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ReaderScanWord {
+    pub text: *const c_char,
+    pub text_len: usize,
+    pub quad: [f32; 8],
+}
+
+/// What the detector saw in a frame.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReaderSeen {
+    /// The page (TL, TR, BR, BL), normalised to the frame turned upright, when `found` (smoothed
+    /// across frames, held a moment when it's lost).
+    pub quad: [f32; 8],
+    pub found: u32,
+    /// Still and sharp for long enough to take (auto-capture).
+    pub steady: u32,
+    /// Found but small in the frame: move closer.
+    pub small: u32,
+    /// Too dark to see a page: the torch.
+    pub dark: u32,
+    /// How long the look took, microseconds.
+    pub micros: u32,
+}
+
+/// One of PP-OCR's model files the app fetches: NUL-terminated, static strings.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ReaderOcrModel {
+    /// Where it goes in the models folder (`PP-OCRv6_small_det/inference.onnx`).
+    pub path: *const c_char,
+    /// Where to fetch it (HTTPS).
+    pub url: *const c_char,
+    /// Its SHA-256, lowercase hex: anything else isn't it.
+    pub sha256: *const c_char,
+}
+
+// ---- Limits: what a draft, a call or a photo may hold ----
+
+/// A photo's bytes (a 50 MP phone's JPEG is about 25 MB).
+const MAX_JPEG: usize = 64 << 20;
+/// Pages a scan holds.
+const MAX_PAGES: usize = 500;
+/// A manifest's bytes (pages, their words).
+const MAX_MANIFEST: u64 = 16 << 20;
+/// Words on a page, and a word's bytes.
+const MAX_WORDS: usize = 50_000;
+const MAX_WORD: usize = 1024;
+/// The app's target JSON.
+const MAX_TARGET: usize = 4096;
+
+const MANIFEST: &str = "manifest.json";
+
+fn scan_err(e: reader_scan::Error) -> Fail {
+    let s = if e.kind == reader_scan::ErrorKind::Cancelled { ReaderStatus::Cancelled } else { ReaderStatus::InvalidArgument };
+    Fail(s, e.message)
+}
+
+fn io(what: &str, e: std::io::Error) -> Fail {
+    Fail(ReaderStatus::Io, format!("{what}: {e}"))
+}
+
+// ---- The draft ----
+
+/// A recognised word, its box normalised to the page as shown.
+#[derive(Clone, Debug, PartialEq)]
+struct Word {
+    text: String,
+    quad: [f32; 8],
+}
+
+/// A page made in every mode (Auto, Text, Colour), for the corners and turns it was made from.
+struct Made {
+    version: u64,
+    modes: [Arc<Processed>; 3],
+}
+
+struct Entry {
+    /// `page-0001`: its photo is `page-0001.jpg` in the draft.
+    name: String,
+    corners: Option<[f32; 8]>,
+    found: Option<[f32; 8]>,
+    mode: u32,
+    turn: u32,
+    exif: u32,
+    words: Vec<Word>,
+    /// Bumped when its photo, corners or turns change (what it's made from).
+    version: u64,
+    made: Option<Arc<Made>>,
+}
+
+struct Draft {
+    created: i64,
+    target: Option<Value>,
+    pages: Vec<Entry>,
+    /// The next photo's number (never reused).
+    next: u32,
+    versions: u64,
+}
+
+fn valid_name(n: &str) -> bool {
+    n.len() <= 16 && n.strip_prefix("page-").is_some_and(|d| d.len() >= 4 && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Corners as given: finite and near the photo (a hand's slip past its edge).
+fn corners_ok(c: &[f32; 8]) -> bool {
+    c.iter().all(|v| v.is_finite() && (-0.1..=1.1).contains(v))
+}
+
+fn quad_json(q: &[f32; 8]) -> Value {
+    Value::Array(q.iter().map(|v| json!(*v as f64)).collect())
+}
+
+fn quad_of(v: Option<&Value>) -> Result<Option<[f32; 8]>, Fail> {
+    let Some(v) = v.filter(|v| !v.is_null()) else { return Ok(None) };
+    let a = v.as_array().filter(|a| a.len() == 8).ok_or_else(|| bad("a draft's corners aren't eight numbers"))?;
+    let q: [f32; 8] = std::array::from_fn(|i| a[i].as_f64().unwrap_or(f64::NAN) as f32);
+    if !corners_ok(&q) {
+        return Err(bad("a draft's corners are outside the photo"));
+    }
+    Ok(Some(q))
+}
+
+impl Draft {
+    fn manifest(&self) -> Value {
+        let pages: Vec<Value> = self
+            .pages
+            .iter()
+            .map(|p| {
+                let mut o = json!({ "name": p.name, "mode": p.mode, "turn": p.turn, "exif": p.exif });
+                if let Some(c) = &p.corners {
+                    o["corners"] = quad_json(c);
+                }
+                if let Some(c) = &p.found {
+                    o["found"] = quad_json(c);
+                }
+                if !p.words.is_empty() {
+                    o["words"] = Value::Array(p.words.iter().map(|w| json!({ "text": w.text, "quad": quad_json(&w.quad) })).collect());
+                }
+                o
+            })
+            .collect();
+        let mut o = json!({ "created": self.created, "pages": pages });
+        if let Some(t) = &self.target {
+            o["target"] = t.clone();
+        }
+        o
+    }
+
+    /// A manifest read back (the Android app's own format, with words): every name a photo's,
+    /// every number in range, or the draft is refused.
+    fn read(dir: &Path) -> Result<Draft, Fail> {
+        let path = dir.join(MANIFEST);
+        let f = std::fs::File::open(&path).map_err(|e| io("the draft's manifest", e))?;
+        if f.metadata().map_err(|e| io("the draft's manifest", e))?.len() > MAX_MANIFEST {
+            return Err(bad("the draft's manifest is too large"));
+        }
+        let v: Value = serde_json::from_reader(std::io::BufReader::new(f)).map_err(|e| bad(&format!("the draft's manifest isn't readable: {e}")))?;
+        let created = v["created"].as_i64().unwrap_or(0);
+        let target = v.get("target").filter(|t| t.is_object()).cloned();
+        let list = v["pages"].as_array().cloned().unwrap_or_default();
+        if list.len() > MAX_PAGES {
+            return Err(bad("the draft has too many pages"));
+        }
+        let mut pages = Vec::new();
+        let mut next = 1;
+        for (i, p) in list.iter().enumerate() {
+            let name = p["name"].as_str().filter(|n| valid_name(n)).ok_or_else(|| bad("a draft's page has no photo's name"))?.to_string();
+            let small = |k: &str, max: u64| p[k].as_u64().unwrap_or(0).min(max) as u32;
+            let (mode, turn, exif) = (small("mode", 2), small("turn", 3), small("exif", 270) / 90 * 90);
+            let words = match p.get("words").and_then(Value::as_array) {
+                Some(ws) if ws.len() > MAX_WORDS => return Err(bad("a draft's page has too many words")),
+                Some(ws) => ws
+                    .iter()
+                    .map(|w| Ok(Word { text: w["text"].as_str().filter(|t| t.len() <= MAX_WORD).unwrap_or_default().to_string(), quad: quad_of(w.get("quad"))?.unwrap_or_default() }))
+                    .collect::<Result<_, Fail>>()?,
+                None => Vec::new(),
+            };
+            let (corners, found) = (quad_of(p.get("corners"))?, quad_of(p.get("found"))?);
+            next = next.max(name[5..].parse::<u32>().unwrap_or(0).saturating_add(1));
+            // A photo that didn't reach the disk (killed while writing it) isn't a page.
+            if !dir.join(format!("{name}.jpg")).is_file() {
+                continue;
+            }
+            pages.push(Entry { name, corners, found, mode, turn, exif, words, version: i as u64, made: None });
+        }
+        let versions = pages.len() as u64;
+        Ok(Draft { created, target, pages, next, versions })
+    }
+
+    fn page(&self, page: u32) -> Result<usize, Fail> {
+        let n = self.pages.len();
+        if page as usize >= n {
+            return Err(Fail(ReaderStatus::PageOutOfRange, format!("page {page} is out of range (the scan has {n} pages)")));
+        }
+        Ok(page as usize)
+    }
+}
+
+/// `bytes` written whole to `path` and on the disk before this returns: a temporary file, synced,
+/// renamed over it, and the folder synced.
+fn durable(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
+    let tmp = path.with_extension("tmp");
+    let what = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut f = std::fs::File::create(&tmp).map_err(|e| io(&what, e))?;
+    f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| io(&what, e))?;
+    drop(f);
+    std::fs::rename(&tmp, path).map_err(|e| io(&what, e))?;
+    if let Some(dir) = path.parent()
+        && let Ok(d) = std::fs::File::open(dir)
+    {
+        let _ = d.sync_all();
+    }
+    Ok(())
+}
+
+impl ReaderScan {
+    fn save(&self, d: &Draft) -> Result<(), Fail> {
+        let bytes = serde_json::to_vec(&d.manifest()).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
+        durable(&self.dir.join(MANIFEST), &bytes)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Draft> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Page `page` made in every mode, made now if it isn't (without holding the scan).
+    fn made(&self, page: u32, cancel: &reader_core::CancelToken) -> Result<Arc<Made>, Fail> {
+        let (name, corners, exif, turn, version) = {
+            let d = self.lock();
+            let e = &d.pages[d.page(page)?];
+            if let Some(m) = e.made.as_ref().filter(|m| m.version == e.version) {
+                return Ok(m.clone());
+            }
+            (e.name.clone(), e.corners, e.exif, e.turn, e.version)
+        };
+        let jpeg = read_photo(&self.dir.join(format!("{name}.jpg")))?;
+        let stop = || if cancel.is_cancelled() { Err(Fail(ReaderStatus::Cancelled, "cancelled".into())) } else { Ok(()) };
+        stop()?;
+        let flat = flatten(&Photo { jpeg: &jpeg, corners, exif: exif as u16, turn: turn as u8 }).map_err(scan_err)?;
+        drop(jpeg);
+        // A photo's page: cut out already (no feeder backing to crop), never dropped as blank,
+        // and found upright only when the person hasn't turned it themselves.
+        let o = |colour| Options { straighten: true, crop: false, upright: turn == 0, detect_blank: false, colour, keep_device_images: false };
+        stop()?;
+        let auto = Arc::new(process(&flat, &o(ColourChoice::Auto)).map_err(scan_err)?);
+        stop()?;
+        let text = if auto.class == reader_scan::ColourMode::BlackAndWhite { auto.clone() } else { Arc::new(process(&flat, &o(ColourChoice::BlackAndWhite)).map_err(scan_err)?) };
+        stop()?;
+        let colour = if auto.class == reader_scan::ColourMode::Colour { auto.clone() } else { Arc::new(process(&flat, &o(ColourChoice::Colour)).map_err(scan_err)?) };
+        let made = Arc::new(Made { version, modes: [auto, text, colour] });
+        let mut d = self.lock();
+        if let Some(e) = d.pages.iter_mut().find(|e| e.name == name && e.version == version) {
+            e.made = Some(made.clone());
+        }
+        Ok(made)
+    }
+
+    /// Page `page` as it goes into a document, in its mode, with its words in page space.
+    fn scan_page(&self, page: u32, cancel: &reader_core::CancelToken) -> Result<(ScanPage, Vec<LayerWord>), Fail> {
+        let made = self.made(page, cancel)?;
+        let d = self.lock();
+        let e = &d.pages[d.page(page)?];
+        let sp = made.modes[e.mode as usize].scan_page();
+        let (w, h) = shown_size(&sp);
+        let words = e.words.iter().map(|wd| LayerWord { text: wd.text.clone(), quad: std::array::from_fn(|i| [wd.quad[i * 2] as f64 * w as f64, wd.quad[i * 2 + 1] as f64 * h as f64]) }).collect();
+        Ok((sp, words))
+    }
+}
+
+/// A page's size as shown, in points: its image at its resolution, turned by its `/Rotate`.
+fn shown_size(p: &ScanPage) -> (f32, f32) {
+    let (w, h) = (p.width as f32 * 72.0 / p.dpi, p.height as f32 * 72.0 / p.dpi);
+    if p.rotate % 180 == 90 { (h, w) } else { (w, h) }
+}
+
+fn read_photo(path: &Path) -> Result<Vec<u8>, Fail> {
+    let f = std::fs::File::open(path).map_err(|e| io("the page's photo", e))?;
+    if f.metadata().map_err(|e| io("the page's photo", e))?.len() > MAX_JPEG as u64 {
+        return Err(bad("the page's photo is too large"));
+    }
+    let mut v = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::BufReader::new(f), &mut v).map_err(|e| io("the page's photo", e))?;
+    Ok(v)
+}
+
+unsafe fn scan_ref<'a>(scan: *const ReaderScan) -> Result<&'a ReaderScan, Fail> {
+    // SAFETY: a scan from reader_scan_open, not yet closed (the header's rule).
+    unsafe { scan.as_ref() }.ok_or_else(|| bad("no scan"))
+}
+
+/// Eight floats at `p` (null: none), checked.
+unsafe fn corners_arg(p: *const f32) -> Result<Option<[f32; 8]>, Fail> {
+    if p.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: the caller passes eight floats.
+    let c: [f32; 8] = unsafe { std::ptr::read_unaligned(p.cast::<[f32; 8]>()) };
+    if !corners_ok(&c) {
+        return Err(bad("the corners are outside the photo"));
+    }
+    Ok(Some(c))
+}
+
+/// Words the caller passes, checked: UTF-8, at most MAX_WORD bytes each, boxes finite and near
+/// the page.
+unsafe fn words_arg(words: *const ReaderScanWord, count: usize) -> Result<Vec<Word>, Fail> {
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    if words.is_null() || count > MAX_WORDS {
+        return Err(bad("too many words (or none given)"));
+    }
+    // SAFETY: `count` records at `words`, the caller's.
+    let ws = unsafe { std::slice::from_raw_parts(words, count) };
+    ws.iter()
+        .map(|w| {
+            if w.text_len > MAX_WORD || (w.text.is_null() && w.text_len > 0) {
+                return Err(bad("a word is too long"));
+            }
+            let t = if w.text_len == 0 { "" } else { std::str::from_utf8(unsafe { std::slice::from_raw_parts(w.text.cast::<u8>(), w.text_len) }).map_err(|_| bad("a word isn't UTF-8"))? };
+            if !corners_ok(&w.quad) {
+                return Err(bad("a word's box is outside the page"));
+            }
+            Ok(Word { text: t.to_string(), quad: w.quad })
+        })
+        .collect()
+}
+
+fn info_of(e: &Entry) -> ReaderScanPageInfo {
+    let mut i = ReaderScanPageInfo {
+        corners: e.corners.unwrap_or_default(),
+        found: e.found.unwrap_or_default(),
+        has_corners: e.corners.is_some() as u32,
+        has_found: e.found.is_some() as u32,
+        mode: e.mode,
+        turn: e.turn,
+        exif: e.exif,
+        words: e.words.len() as u32,
+        ..Default::default()
+    };
+    if let Some(m) = e.made.as_ref().filter(|m| m.version == e.version) {
+        i.sizes = std::array::from_fn(|k| m.modes[k].image.data.len() as u64);
+        (i.width, i.height) = shown_size(&m.modes[e.mode as usize].scan_page());
+    }
+    i
+}
+
+/// Open the scan whose draft is the folder `dir` (UTF-8), made if it isn't there, its pages read
+/// back from it if it is (a scan resumed after a crash or a close). Close it with
+/// reader_scan_close (the draft stays) or reader_scan_discard (it goes).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_open(dir: *const c_char, scan: *mut *mut ReaderScan) -> ReaderStatus {
+    call(|| {
+        let dir = PathBuf::from(unsafe { text_arg(dir, "the folder") }?.filter(|d| !d.is_empty()).ok_or_else(|| bad("no draft folder"))?);
+        let draft = if dir.join(MANIFEST).is_file() {
+            Draft::read(&dir)?
+        } else {
+            std::fs::create_dir_all(&dir).map_err(|e| io("the draft folder", e))?;
+            let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+            Draft { created, target: None, pages: Vec::new(), next: 1, versions: 0 }
+        };
+        let s = ReaderScan { dir, state: Mutex::new(draft) };
+        s.save(&s.lock())?;
+        unsafe { out(scan, Box::into_raw(Box::new(s))) }
+    })
+}
+
+/// Close the scan; its draft stays on the disk.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_close(scan: *mut ReaderScan) {
+    if !scan.is_null() {
+        // SAFETY: from reader_scan_open, closed once.
+        drop(unsafe { Box::from_raw(scan) });
+    }
+}
+
+/// Close the scan and delete its draft folder (the pages are in a document now, or thrown away).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_discard(scan: *mut ReaderScan) -> ReaderStatus {
+    call(|| {
+        if scan.is_null() {
+            return Err(bad("no scan"));
+        }
+        // SAFETY: from reader_scan_open, closed once.
+        let s = unsafe { Box::from_raw(scan) };
+        std::fs::remove_dir_all(&s.dir).map_err(|e| io("the draft folder", e))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_page_count(scan: *const ReaderScan) -> u32 {
+    get(0, || unsafe { scan_ref(scan) }.map_or(0, |s| s.lock().pages.len() as u32))
+}
+
+/// Page `page` of the scan.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_page(scan: *const ReaderScan, page: u32, info: *mut ReaderScanPageInfo) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let d = s.lock();
+        let i = info_of(&d.pages[d.page(page)?]);
+        unsafe { out(info, i) }
+    })
+}
+
+/// Add a photo: `len` bytes of the camera's JPEG at `jpeg`, kept as they are, with the page's
+/// `corners` in it (8 floats; null: the whole photo), which are also what the detector found, and
+/// `exif` the degrees it's turned from upright. Appended (`replace` -1), or in place of page
+/// `replace` (a retake: its mode kept, its turns and words not). Synced to the draft, with the
+/// manifest, before this returns; the page's index in `page` (may be null). A new page is Auto,
+/// not turned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_add(scan: *mut ReaderScan, jpeg: *const u8, len: usize, corners: *const f32, exif: u32, replace: i32, page: *mut u32) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        if jpeg.is_null() || len == 0 || len > MAX_JPEG {
+            return Err(bad("the photo is missing or too large"));
+        }
+        // SAFETY: `len` bytes at `jpeg`, the caller's.
+        let bytes = unsafe { std::slice::from_raw_parts(jpeg, len) };
+        if !bytes.starts_with(&[0xff, 0xd8]) {
+            return Err(bad("the photo isn't a JPEG"));
+        }
+        let c = unsafe { corners_arg(corners) }?;
+        if !exif.is_multiple_of(90) || exif >= 360 {
+            return Err(bad("the photo's turn isn't a quarter turn"));
+        }
+        let mut d = s.lock();
+        if replace < 0 && d.pages.len() >= MAX_PAGES {
+            return Err(bad("the scan has as many pages as it can"));
+        }
+        let at = if replace >= 0 { Some(d.page(replace as u32)?) } else { None };
+        let name = format!("page-{:04}", d.next);
+        durable(&s.dir.join(format!("{name}.jpg")), bytes)?;
+        d.next += 1;
+        d.versions += 1;
+        let version = d.versions;
+        let entry = Entry { name, corners: c, found: c, mode: READER_SCAN_AUTO, turn: 0, exif, words: Vec::new(), version, made: None };
+        let (index, gone) = match at {
+            Some(i) => {
+                let mode = d.pages[i].mode;
+                let old = std::mem::replace(&mut d.pages[i], Entry { mode, ..entry });
+                (i, Some(old.name))
+            }
+            None => {
+                d.pages.push(entry);
+                (d.pages.len() - 1, None)
+            }
+        };
+        s.save(&d)?;
+        // The retaken photo goes once the manifest no longer names it.
+        if let Some(g) = gone {
+            let _ = std::fs::remove_file(s.dir.join(format!("{g}.jpg")));
+        }
+        if !page.is_null() {
+            unsafe { out(page, index as u32) }?;
+        }
+        Ok(())
+    })
+}
+
+/// The path (UTF-8) of page `page`'s photo in the draft, the camera's JPEG as it came (free it
+/// with reader_string_free): for the corner editor, which shows the whole photo. Valid while the
+/// page keeps that photo (a retake or a delete removes it).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_photo_path(scan: *const ReaderScan, page: u32, path: *mut *mut ReaderString) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let d = s.lock();
+        let p = s.dir.join(format!("{}.jpg", d.pages[d.page(page)?].name));
+        let utf8 = p.to_str().ok_or_else(|| bad("the draft's folder isn't UTF-8"))?.as_bytes().to_vec();
+        unsafe { out(path, Box::into_raw(Box::new(ReaderString { utf8 }))) }
+    })
+}
+
+/// Change page `page`: its `corners` (8 floats; null: the whole photo), colour `mode`
+/// (READER_SCAN_*) and `turn` (quarter turns, clockwise). Saved in the draft.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_set(scan: *mut ReaderScan, page: u32, corners: *const f32, mode: u32, turn: u32) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let c = unsafe { corners_arg(corners) }?;
+        if mode > READER_SCAN_COLOUR || turn > 3 {
+            return Err(bad("no such mode or turn"));
+        }
+        let mut d = s.lock();
+        let i = d.page(page)?;
+        d.versions += 1;
+        let version = d.versions;
+        let e = &mut d.pages[i];
+        // New corners or turns make a new page (its words were the old one's); a mode only picks
+        // another of the encodings made.
+        if e.corners != c || e.turn != turn {
+            (e.corners, e.turn, e.version, e.made) = (c, turn, version, None);
+            e.words.clear();
+        }
+        e.mode = mode;
+        s.save(&d)
+    })
+}
+
+/// Move page `from` to index `to` (the others shift). Saved in the draft.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_move(scan: *mut ReaderScan, from: u32, to: u32) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let mut d = s.lock();
+        let (f, t) = (d.page(from)?, d.page(to)?);
+        let e = d.pages.remove(f);
+        d.pages.insert(t, e);
+        s.save(&d)
+    })
+}
+
+/// Delete page `page` (its photo goes from the draft).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_delete(scan: *mut ReaderScan, page: u32) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let mut d = s.lock();
+        let i = d.page(page)?;
+        let e = d.pages.remove(i);
+        s.save(&d)?;
+        let _ = std::fs::remove_file(s.dir.join(format!("{}.jpg", e.name)));
+        Ok(())
+    })
+}
+
+/// Where the pages go, the app's own: a JSON object (UTF-8, at most 4 KB; null: none), kept in
+/// the draft's manifest as its `target`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_set_target(scan: *mut ReaderScan, json: *const c_char) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let t = match unsafe { text_arg(json, "the target") }? {
+            None => None,
+            Some(j) if j.len() > MAX_TARGET => return Err(bad("the target is too long")),
+            Some(j) => Some(serde_json::from_str::<Value>(j).ok().filter(Value::is_object).ok_or_else(|| bad("the target isn't a JSON object"))?),
+        };
+        let mut d = s.lock();
+        d.target = t;
+        s.save(&d)
+    })
+}
+
+/// The target set, or null when there's none (free it with reader_string_free).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_target(scan: *const ReaderScan, target: *mut *mut ReaderString) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let t = s.lock().target.as_ref().map(|t| t.to_string());
+        let p = t.map_or(std::ptr::null_mut(), |t| Box::into_raw(Box::new(ReaderString { utf8: t.into_bytes() })));
+        unsafe { out(target, p) }
+    })
+}
+
+/// Make page `page` as it will go into the document: cut along its corners and flattened,
+/// turned, straightened, upright found, encoded in each mode (Auto's result is Text's or
+/// Colour's for most pages, so it's rarely three encodes), its sizes and page size in `info` (may
+/// be null). Kept in memory until the page changes. A 12 MP photo is a few hundred milliseconds
+/// on a phone; `cancel` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_process(scan: *const ReaderScan, page: u32, cancel: *const ReaderCancel, info: *mut ReaderScanPageInfo) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        s.made(page, &token(cancel))?;
+        if info.is_null() {
+            return Ok(());
+        }
+        let d = s.lock();
+        let i = info_of(&d.pages[d.page(page)?]);
+        unsafe { out(info, i) }
+    })
+}
+
+/// A one-page document of `p`, to draw or read.
+fn one_page(p: &ScanPage) -> Result<Document, Fail> {
+    let doc = reader_ops::edit::scans_to_pdf(std::slice::from_ref(p))?;
+    Ok(Document::from_bytes(doc.to_bytes(&SaveOptions::default())?, None)?)
+}
+
+/// Draw page `page` as it will be (processed first if it isn't), upright, scaled to fit
+/// `max_width` × `max_height`, into `pixels` as reader_render's (`flags` READER_RENDER_RGBX or
+/// BGRX, or 0), its size in `width` and `height`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_preview(
+    scan: *const ReaderScan,
+    page: u32,
+    max_width: u32,
+    max_height: u32,
+    pixels: *mut u8,
+    stride: usize,
+    capacity: usize,
+    flags: u32,
+    width: *mut u32,
+    height: *mut u32,
+) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let fmt = format(flags)?;
+        if max_width == 0 || max_height == 0 || !RenderRequest::fits(max_width, max_height) {
+            return Err(bad("the preview's size is out of range"));
+        }
+        let (sp, _) = s.scan_page(page, &reader_core::CancelToken::new())?;
+        let d = one_page(&sp)?;
+        let size = d.page_size(0)?;
+        let scale = (max_width as f32 / size.w.max(1.0)).min(max_height as f32 / size.h.max(1.0));
+        let (w, h) = (((size.w * scale).floor() as u32).clamp(1, max_width), ((size.h * scale).floor() as u32).clamp(1, max_height));
+        let px = unsafe { buffer(pixels, stride, capacity, w, h) }?;
+        let bm = d.render(&RenderRequest::page(0, scale).region(PixelRect::new(0, 0, w, h)), &reader_core::CancelToken::new())?;
+        blit(&bm, w, h, px, stride, if matches!(fmt, Format::Rgba) { Format::Rgba } else { fmt });
+        unsafe { out(width, w) }?;
+        unsafe { out(height, h) }
+    })
+}
+
+/// Page `page`'s recognised words (iOS: Apple Vision's on the preview), replacing any it had;
+/// kept in the draft, and laid over the page as invisible text when it goes into a document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_set_words(scan: *mut ReaderScan, page: u32, words: *const ReaderScanWord, count: usize) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let ws = unsafe { words_arg(words, count) }?;
+        let mut d = s.lock();
+        let i = d.page(page)?;
+        d.pages[i].words = ws;
+        s.save(&d)
+    })
+}
+
+/// The PP-OCR models folder reader_ocr_set_models checked.
+static MODELS: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Recognise page `page`'s words with PP-OCR (the models reader_ocr_set_models found), as
+/// reader_scan_set_words keeps them. `languages`: BCP 47 tags, comma-separated (null: the
+/// models' default). READER_STATUS_UNSUPPORTED on iOS (Vision is the app's) or before the models
+/// are set. Seconds a page on a phone: off the main thread, `cancel` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_recognize(scan: *mut ReaderScan, page: u32, languages: *const c_char, cancel: *const ReaderCancel) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let langs: Vec<String> = unsafe { text_arg(languages, "the languages") }?.map(|l| l.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).take(8).collect()).unwrap_or_default();
+        let ws = recognize(s, page, langs, &token(cancel))?;
+        let mut d = s.lock();
+        let i = d.page(page)?;
+        d.pages[i].words = ws;
+        s.save(&d)
+    })
+}
+
+#[cfg(not(target_os = "ios"))]
+fn recognize(s: &ReaderScan, page: u32, langs: Vec<String>, cancel: &reader_core::CancelToken) -> Result<Vec<Word>, Fail> {
+    let dir = MODELS.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "text recognition's models aren't set (reader_ocr_set_models)".into()))?;
+    let engine = reader_core::OcrEngine::platform_default(Some(&dir), langs, false)?.with_engine(Some("paddle".into()));
+    let (sp, _) = s.scan_page(page, cancel)?;
+    let d = one_page(&sp)?;
+    let size = d.page_size(0)?;
+    let ocr = d.recognize(0, &engine, reader_core::OcrParams { force: true, dpi: 300.0 }, cancel)?;
+    let (w, h) = (size.w.max(1.0), size.h.max(1.0));
+    Ok(ocr
+        .lines
+        .iter()
+        .flat_map(|l| &l.words)
+        .take(MAX_WORDS)
+        .map(|wd| Word { text: wd.text.chars().take(256).collect(), quad: std::array::from_fn(|i| { let p = wd.quad.points[i / 2]; if i % 2 == 0 { (p.x / w).clamp(-0.1, 1.1) } else { (p.y / h).clamp(-0.1, 1.1) } }) })
+        .collect())
+}
+
+#[cfg(target_os = "ios")]
+fn recognize(_: &ReaderScan, _: u32, _: Vec<String>, _: &reader_core::CancelToken) -> Result<Vec<Word>, Fail> {
+    Err(Fail(ReaderStatus::Unsupported, "on iOS the app recognises a page with Apple Vision (reader_scan_set_words)".into()))
+}
+
+/// The scan as a new document: `path` (UTF-8), or with `path` null `fd` (open for writing,
+/// emptied first); every page processed, in order, with its text layer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_write_pdf(scan: *const ReaderScan, path: *const c_char, fd: i32, cancel: *const ReaderCancel) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let path = unsafe { text_arg(path, "the path") }?.map(PathBuf::from);
+        let cancel = token(cancel);
+        let n = s.lock().pages.len() as u32;
+        let mut pages = Vec::new();
+        let mut layers = Vec::new();
+        for p in 0..n {
+            let (sp, words) = s.scan_page(p, &cancel)?;
+            pages.push(sp);
+            layers.push(words);
+        }
+        let mut doc = reader_ops::edit::scans_to_pdf(&pages)?;
+        for (i, words) in layers.into_iter().enumerate().filter(|(_, w)| !w.is_empty()) {
+            doc.apply(Op::AddTextLayer { page: i, words })?;
+        }
+        let bytes = doc.to_bytes(&SaveOptions::default())?;
+        match path {
+            Some(p) => durable(&p, &bytes),
+            None => write_fd(fd, &bytes),
+        }
+    })
+}
+
+#[cfg(unix)]
+fn write_fd(fd: i32, bytes: &[u8]) -> Result<(), Fail> {
+    use std::os::fd::BorrowedFd;
+    if fd < 0 {
+        return Err(bad("no path and no file descriptor"));
+    }
+    // SAFETY: the caller's open descriptor, borrowed for the call (duplicated, then closed).
+    let own = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(|e| io("the file descriptor", e))?;
+    let mut f = std::fs::File::from(own);
+    f.set_len(0).and_then(|_| f.write_all(bytes)).and_then(|_| f.sync_all()).map_err(|e| io("the file descriptor", e))
+}
+
+#[cfg(not(unix))]
+fn write_fd(_: i32, _: &[u8]) -> Result<(), Fail> {
+    Err(Fail(ReaderStatus::Unsupported, "no file descriptors here".into()))
+}
+
+/// Put the scan's pages into the edit session's document at index `at` (0: before the first page;
+/// after page N is N + 1), each processed in its mode with its text layer, as one undo step (one
+/// reader_edit_undo takes them all out).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_insert_scan(edit: *mut ReaderEdit, scan: *const ReaderScan, at: u32, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let cancel = reader_core::CancelToken::new();
+        let n = s.lock().pages.len() as u32;
+        if n == 0 {
+            return Err(bad("the scan has no pages"));
+        }
+        // Made before the session is taken: the reader goes on drawing meanwhile.
+        let mut pages = Vec::new();
+        let mut layers = Vec::new();
+        for p in 0..n {
+            let (sp, words) = s.scan_page(p, &cancel)?;
+            pages.push(sp);
+            layers.push(words);
+        }
+        unsafe {
+            crate::edit::session(edit, state, |e| {
+                let count = e.state().page_count;
+                if at > count {
+                    return Err(Fail(ReaderStatus::PageOutOfRange, format!("index {at} is past the document's {count} pages")));
+                }
+                let mut ops = vec![Op::InsertScans { at: at as usize, pages }];
+                ops.extend(layers.into_iter().enumerate().filter(|(_, w)| !w.is_empty()).map(|(i, words)| Op::AddTextLayer { page: at as usize + i, words }));
+                e.apply(ops)
+            })
+        }
+    })
+}
+
+/// Lay `count` recognised words over page `page` as invisible text (searchable, selectable),
+/// their boxes normalised to the page as shown; one undo step.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_add_text_layer(edit: *mut ReaderEdit, page: u32, words: *const ReaderScanWord, count: usize, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| {
+        let ws = unsafe { words_arg(words, count) }?;
+        if ws.is_empty() {
+            return Err(bad("no words"));
+        }
+        unsafe {
+            crate::edit::session(edit, state, |e| {
+                let p = e.page(page)?;
+                let size = e.page_size(p)?;
+                let words = ws.iter().map(|w| LayerWord { text: w.text.clone(), quad: std::array::from_fn(|i| [w.quad[i * 2] as f64 * size[0], w.quad[i * 2 + 1] as f64 * size[1]]) }).collect();
+                e.apply(vec![Op::AddTextLayer { page: p, words }])
+            })
+        }
+    })
+}
+
+/// A page detector for one camera (free it with reader_detector_free).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_detector_new(detector: *mut *mut ReaderDetector) -> ReaderStatus {
+    call(|| unsafe { out(detector, Box::into_raw(Box::new(ReaderDetector { d: Mutex::new(reader_scan::detect::Detector::new()) }))) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_detector_free(detector: *mut ReaderDetector) {
+    if !detector.is_null() {
+        // SAFETY: from reader_detector_new, freed once.
+        drop(unsafe { Box::from_raw(detector) });
+    }
+}
+
+/// Forget what it saw (the camera moved to another page, or came back).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_detector_reset(detector: *mut ReaderDetector) {
+    // SAFETY: from reader_detector_new (may be null).
+    if let Some(d) = unsafe { detector.as_ref() } {
+        d.d.lock().unwrap_or_else(|e| e.into_inner()).reset();
+    }
+}
+
+/// Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart
+/// (`len` bytes in all, CameraX's plane 0), `rotation` the degrees the frame is turned from
+/// upright. About 640 × 480 is what it's made for (bigger frames are sampled down).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_detector_look(detector: *mut ReaderDetector, luma: *const u8, len: usize, width: u32, height: u32, row_stride: u32, rotation: u32, seen: *mut ReaderSeen) -> ReaderStatus {
+    call(|| {
+        // SAFETY: from reader_detector_new.
+        let d = unsafe { detector.as_ref() }.ok_or_else(|| bad("no detector"))?;
+        if luma.is_null() || len == 0 {
+            return Err(bad("no frame"));
+        }
+        // SAFETY: `len` bytes at `luma`, the caller's.
+        let plane = unsafe { std::slice::from_raw_parts(luma, len) };
+        let t = std::time::Instant::now();
+        let s = d.d.lock().unwrap_or_else(|e| e.into_inner()).look(plane, width as usize, height as usize, row_stride as usize, rotation).ok_or_else(|| bad("the frame is shorter than its size"))?;
+        let r = ReaderSeen { quad: s.quad.unwrap_or_default(), found: s.quad.is_some() as u32, steady: s.steady as u32, small: s.small as u32, dark: s.dark as u32, micros: t.elapsed().as_micros().min(u32::MAX as u128) as u32 };
+        unsafe { out(seen, r) }
+    })
+}
+
+/// PP-OCR's files (the four Windows fetches: PP-OCRv6 small's detection and recognition), as
+/// crates/ocr/scripts/fetch-models.sh pins them.
+fn models() -> &'static [(CString, CString, CString)] {
+    static M: OnceLock<Vec<(CString, CString, CString)>> = OnceLock::new();
+    M.get_or_init(|| {
+        let script = include_str!("../../ocr/scripts/fetch-models.sh");
+        let base = script.lines().find_map(|l| l.strip_prefix("BASE=")).unwrap_or_default();
+        script
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.strip_prefix("fetch ")?.split_whitespace();
+                let (model, file, sha) = (w.next()?, w.next()?, w.next()?);
+                matches!(model, "PP-OCRv6_small_det" | "PP-OCRv6_small_rec").then(|| {
+                    let c = |s: String| CString::new(s).unwrap_or_default();
+                    (c(format!("{model}/{file}")), c(format!("{base}/{model}_onnx/resolve/main/{file}")), c(sha.to_string()))
+                })
+            })
+            .collect()
+    })
+}
+
+/// How many model files PP-OCR needs (reader_ocr_model).
+#[unsafe(no_mangle)]
+pub extern "C" fn reader_ocr_model_count() -> usize {
+    get(0, || models().len())
+}
+
+/// Model file `index`: where it goes, where to fetch it, and its SHA-256.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_ocr_model(index: usize, model: *mut ReaderOcrModel) -> ReaderStatus {
+    call(|| {
+        let (p, u, h) = models().get(index).ok_or_else(|| bad("no such model file"))?;
+        unsafe { out(model, ReaderOcrModel { path: p.as_ptr(), url: u.as_ptr(), sha256: h.as_ptr() }) }
+    })
+}
+
+/// Whether `path`'s bytes have the SHA-256 `sha`.
+fn hash_is(path: &Path, sha: &CStr) -> Result<bool, Fail> {
+    use sha2::{Digest, Sha256};
+    let mut f = std::fs::File::open(path).map_err(|e| io(&path.display().to_string(), e))?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = std::io::Read::read(&mut f, &mut buf).map_err(|e| io(&path.display().to_string(), e))?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok(hex.as_bytes() == sha.to_bytes())
+}
+
+/// Whether the file at `path` is model file `index` (its SHA-256): check a download before it's
+/// moved into place. READER_STATUS_INVALID_ARGUMENT when it isn't.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_ocr_check_model(index: usize, path: *const c_char) -> ReaderStatus {
+    call(|| {
+        let (p, _, h) = models().get(index).ok_or_else(|| bad("no such model file"))?;
+        let path = unsafe { text_arg(path, "the path") }?.ok_or_else(|| bad("no path"))?;
+        if !hash_is(Path::new(path), h)? {
+            return Err(bad(&format!("{path} isn't {}", p.to_string_lossy())));
+        }
+        Ok(())
+    })
+}
+
+/// Use the models in folder `dir` (each file at its reader_ocr_model path, every one checked):
+/// READER_STATUS_INVALID_ARGUMENT naming the first missing or wrong one.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_ocr_set_models(dir: *const c_char) -> ReaderStatus {
+    call(|| {
+        let dir = PathBuf::from(unsafe { text_arg(dir, "the folder") }?.ok_or_else(|| bad("no folder"))?);
+        for (p, _, h) in models() {
+            let file = dir.join(p.to_string_lossy().as_ref());
+            if !file.is_file() || !hash_is(&file, h)? {
+                return Err(bad(&format!("{} is missing or isn't the pinned file", p.to_string_lossy())));
+            }
+        }
+        *MODELS.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+        Ok(())
+    })
+}

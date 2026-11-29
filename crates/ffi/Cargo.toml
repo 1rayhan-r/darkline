@@ -24,7 +24,18 @@ jni-sys = { version = "=0.3.0", optional = true }
 zeroize = "1"
 # A signature's RGBA pixels as the PNG reader-ops' signatures take (the version it uses).
 png = "0.18"
+# Camera scanning (src/scan.rs): pages made as the desktop's scanner makes them, and the live
+# page detector; drafts' manifests; PP-OCR's model files checked (the versions reader-ops uses).
+reader-scan = { path = "../scan", features = ["pdf"] }
+serde_json = "1"
+sha2 = "0.11"
+
+# Android recognises scanned pages with PP-OCR (rten); iOS with Apple Vision, in the app.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+reader-core = { path = "../core", features = ["ocr"] }
 
 [dev-dependencies]
 # include/reader.h, written by examples/header.rs and checked by tests/it/header.rs.
 cbindgen = { version = "0.29", default-features = false }
+# The scanning test's photo (the version reader-scan encodes with).
+jpeg-encoder = "0.6"
