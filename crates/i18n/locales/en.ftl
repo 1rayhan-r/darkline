@@ -1697,7 +1697,7 @@ mobile-capture-page = Capture page
 # Android, the camera's switch that takes a page by itself once it's held steady (one short word), and the colour mode that picks text or colour by itself.
 mobile-auto = Auto
 # Android, that switch as a screen reader names it.
-mobile-auto-capture = Auto capture
+mobile-auto-capture = Auto-capture
 # Android, the camera's guidance when no page is in view.
 mobile-line-up-page = Line up the page
 # Android, the camera's guidance when a page is found but still moving.
@@ -1788,6 +1788,22 @@ mobile-corner-bottom-left = Bottom left corner
 mobile-making-searchable = Making page { $page } of { $count } searchable
 # iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
 mobile-scan-write-failed = Couldn’t keep that. Check the space on this device and try again.
+# Both apps, the scanner's auto-capture control: the option that takes pages only with the shutter (one short word).
+mobile-manual = Manual
+# Both apps, over the camera right after a page is taken (beside Undo); $page is its number in the scan.
+mobile-scan-page-added = Page { $page } added
+# Both apps, a scanned page's menu: moves it one place earlier.
+mobile-move-left = Move left
+# Both apps, a scanned page's menu: moves it one place later.
+mobile-move-right = Move right
+# Both apps, a scanned page's menu, last: deletes the page from the scan.
+mobile-delete-page = Delete page
+# Both apps, on a scanned page's preview while it's being made (cut along its corners, flattened).
+mobile-straightening = Straightening…
+# Both apps, under the scan review's title: the scan's size in the file ($size, like 296 kB), and that its text can be searched.
+mobile-scan-size = { $size } · searchable
+# Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it.
+mobile-colour-mode-label = Colour mode
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

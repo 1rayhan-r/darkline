@@ -217,4 +217,12 @@
     <string name="getting_ocr">टेक्स्ट पहचान डाउनलोड हो रही है · %1$s%%</string>
     <string name="scan_untitled">स्कैन %1$s %2$s</string>
     <string name="page_not_kept">वह पृष्ठ रखा नहीं जा सका। कुछ जगह खाली करें, फिर उसे दोबारा लें।</string>
+    <string name="manual">मैनुअल</string>
+    <string name="scan_page_added">पृष्ठ %1$d जोड़ा गया</string>
+    <string name="move_left">बाएँ ले जाएँ</string>
+    <string name="move_right">दाएँ ले जाएँ</string>
+    <string name="delete_page">पृष्ठ हटाएँ</string>
+    <string name="straightening">सीधा किया जा रहा है…</string>
+    <string name="scan_size">%1$s · खोजने योग्य</string>
+    <string name="colour_mode_label">रंग मोड</string>
 </resources>

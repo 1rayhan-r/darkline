@@ -1,6 +1,5 @@
 package reader.app
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,6 +9,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,84 +24,69 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import reader.app.ui.DarkTokens
+import reader.app.ui.Inter
 import reader.app.ui.LocalTokens
-import reader.app.ui.rememberOpenSheet
 
-// The camera scanner (the approved mockups, 2026-11-29): the preview is the screen, with a page
+// The camera scanner (the scanner design, 2026-11-29): the preview is the screen, with the page's
 // outline, one line of guidance, a shutter that always takes a page, the pages so far and a way
-// out that keeps them. Its review is a sheet over the camera (which stays warm under it); a page's
-// corners are moved full screen. Everything appears complete on the frame it's asked for.
+// out that keeps them. Always dark, the photo the only colour. The armed ring is the only motion.
 
 /** The camera's surfaces are dark whatever the system's appearance, as a camera is. */
 @Composable
@@ -115,52 +101,47 @@ internal fun CameraDark(content: @Composable () -> Unit) {
 /** The camera's state for the screen: what can be done with it ([camera] null until it's allowed). */
 internal class CameraUi(val camera: ScanSource?, val allowed: Boolean, val failed: Boolean, val onSettings: () -> Unit)
 
+/** A line the pill says for a while instead of the guidance, with its [action] (Undo...). */
+internal class Notice(val text: String, val action: String?, val onAction: () -> Unit)
+
 @Composable
-internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, onClose: () -> Unit, onTake: () -> Unit, onReview: () -> Unit) {
+internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice: Notice?, torch: Boolean, onTorch: (Boolean) -> Unit, onClose: () -> Unit, onTake: () -> Unit, onReview: () -> Unit) {
     val pages by model.pages.collectAsStateWithLifecycle()
     val thumbs by model.thumbs.collectAsStateWithLifecycle()
     val seen by model.seen.collectAsStateWithLifecycle()
-    var auto by remember { mutableStateOf(true) }
-    var torch by remember { mutableStateOf(false) }
-    val view = LocalView.current
-
-    // Auto capture: once the page is found and held steady, the ring closes round the shutter, then
-    // it takes the page; then not again until that page has left the frame or moved clearly (the
-    // model's armed: after any capture, and after a resume).
-    val locked = ui.allowed && seen.quad != null && seen.steady && !seen.small
+    val auto by model.auto.collectAsStateWithLifecycle()
     val armed by model.armed.collectAsStateWithLifecycle()
+
+    // Auto: once the page is held steady, the arc fills round the shutter over 0.8 s, then it takes
+    // the page; the page moving puts it back to nothing at once. Then not again until that page has
+    // left the frame or moved clearly (the model's armed: after any capture, and after a resume).
+    val locked = ui.allowed && seen.quad != null && seen.steady && !seen.small
+    val arming = locked && auto && armed
     val ring = remember { Animatable(0f) }
-    LaunchedEffect(locked) { if (locked) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
-    LaunchedEffect(locked && auto && armed) {
+    LaunchedEffect(arming) {
         ring.snapTo(0f)
-        if (!(locked && auto && armed)) return@LaunchedEffect
+        if (!arming) return@LaunchedEffect
         ring.animateTo(1f, tween(AUTO_MS, easing = LinearEasing))
         onTake()
         ring.snapTo(0f)
     }
+    val guide = notice ?: guidance(seen, ui, auto)?.let { Notice(it, null) {} }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val wide = maxWidth > maxHeight
-        // The frame as it's upright: 3:4 held upright, 4:3 on its side (the detector's frame, no crop).
-        val aspect = if (wide) 4f / 3f else 3f / 4f
-        val preview: @Composable (Modifier) -> Unit = { m -> Preview(ui, seen, guidance(seen, ui), aspect, m) }
+        val preview: @Composable (Modifier) -> Unit = { m -> Preview(ui, seen, guide, if (wide) 4f / 3f else 3f / 4f, m) }
         val stack: @Composable () -> Unit = { PageStack(pages, thumbs, onReview) }
-        val shutter: @Composable () -> Unit = { Shutter(if (auto) ring.value else null, onTake) }
-        val chip: @Composable () -> Unit = { AutoChip(auto) { auto = it } }
-        val bar: @Composable () -> Unit = {
-            TopBar(title, onClose, torch.takeIf { ui.camera?.hasTorch == true }) {
-                torch = it
-                ui.camera?.torch(it)
-            }
-        }
+        val shutter: @Composable () -> Unit = { Shutter(if (arming) ring.value else null, onTake) }
+        val control: @Composable () -> Unit = { AutoControl(auto, model::setAuto) }
+        val bar: @Composable () -> Unit = { TopBar(title, onClose, torch.takeIf { ui.camera?.hasTorch == true }, onTorch) }
         if (wide) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     bar()
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { preview(Modifier.fillMaxHeight()) }
                 }
-                Column(Modifier.width(140.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-                    chip()
+                Column(Modifier.width(160.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                    control()
                     shutter()
                     stack()
                 }
@@ -169,81 +150,69 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, onClose
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 bar()
                 preview(Modifier.fillMaxWidth())
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(96.dp)) { stack() }
-                        Spacer(Modifier.weight(1f))
-                        shutter()
-                        Spacer(Modifier.weight(1f))
-                        Box(Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) { chip() }
-                    }
+                // Three columns (1fr, 84, 1fr, 10 apart), centred, 34 above the bottom.
+                Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 34.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { stack() }
+                    Box(Modifier.width(84.dp), contentAlignment = Alignment.Center) { shutter() }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { control() }
                 }
             }
         }
     }
 }
 
-/** One line of guidance, one state at a time, each shown at least [GUIDANCE_MS] (no flicker between them). */
+/** What the pill says now: in place, the frame it changes (the core's tips come with its reasons). */
 @Composable
-private fun guidance(seen: Seen, ui: CameraUi): String? {
-    val wanted = when {
-        !ui.allowed || ui.failed -> null
-        seen.dark -> R.string.too_dark
-        seen.quad == null -> R.string.line_up_page
-        seen.small -> R.string.move_closer
-        seen.steady -> R.string.page_found
-        else -> R.string.hold_steady
-    }
-    var shown by remember { mutableStateOf(wanted) }
-    var since by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(wanted) {
-        if (wanted == shown) return@LaunchedEffect
-        delay((GUIDANCE_MS - (System.currentTimeMillis() - since)).coerceAtLeast(0))
-        shown = wanted
-        since = System.currentTimeMillis()
-    }
-    return shown?.let { stringResource(it) }
+private fun guidance(seen: Seen, ui: CameraUi, auto: Boolean): String? = when {
+    !ui.allowed || ui.failed -> null
+    seen.dark -> stringResource(R.string.too_dark)
+    seen.quad == null -> stringResource(R.string.line_up_page)
+    seen.small -> stringResource(R.string.move_closer)
+    auto -> stringResource(R.string.hold_steady)
+    else -> stringResource(R.string.page_found)
 }
 
+/** Close, the title (wrapping to two lines at 14 rather than cut) and the torch, 48 tall. */
 @Composable
 private fun TopBar(title: String, onClose: () -> Unit, torch: Boolean?, onTorch: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundIcon(R.drawable.ic_close, stringResource(R.string.close), onClose)
-        Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-        if (torch != null) RoundIcon(if (torch) R.drawable.ic_flash_on else R.drawable.ic_flash_off, stringResource(R.string.torch)) { onTorch(!torch) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassIcon(R.drawable.ic_r_close, stringResource(R.string.close), onClick = onClose)
+        BasicText(
+            title, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 2,
+            style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White, textAlign = TextAlign.Center),
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp),
+        )
+        if (torch != null) GlassIcon(if (torch) R.drawable.ic_r_flash_on else R.drawable.ic_r_flash_off, stringResource(R.string.torch), on = torch) { onTorch(!torch) }
         else Spacer(Modifier.size(48.dp))
     }
 }
 
+/** A round button on the camera: black 35% (the torch on: #FAFAFA, its icon #161616). */
 @Composable
-internal fun RoundIcon(icon: Int, label: String, onClick: () -> Unit) {
-    FilledIconButton(onClick = onClick, modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0x33FFFFFF), contentColor = Color.White)) {
+internal fun GlassIcon(icon: Int, label: String, on: Boolean = false, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick, modifier = Modifier.size(48.dp),
+        colors = IconButtonDefaults.iconButtonColors(containerColor = if (on) CAMERA_WHITE else Color.Black.copy(alpha = 0.35f), contentColor = if (on) CAMERA_INK else Color.White),
+    ) {
         Icon(painterResource(icon), label, Modifier.size(22.dp))
     }
 }
 
-/** The preview at the frame's own shape, the page's outline over it (moving at the display's rate), and the guidance. */
+/** The preview, 3:4, the page's outline over it, and the pill 18 above its bottom. */
 @Composable
-private fun Preview(ui: CameraUi, seen: Seen, guidance: String?, aspect: Float, modifier: Modifier) {
-    val t = LocalTokens.current
-    Box(modifier.aspectRatio(aspect)) {
+private fun Preview(ui: CameraUi, seen: Seen, guide: Notice?, aspect: Float, modifier: Modifier) {
+    BoxWithConstraints(modifier.aspectRatio(aspect)) {
+        val room = maxWidth - 32.dp
         val cam = ui.camera
         when {
             cam != null && ui.allowed && !ui.failed -> {
                 AndroidView({ cam.view }, Modifier.fillMaxSize())
-                Outline(seen, t.text)
+                seen.quad?.let { Outline(it) }
             }
             !ui.allowed -> Blocked(stringResource(R.string.camera_off), stringResource(R.string.open_settings), ui.onSettings)
             else -> Blocked(stringResource(R.string.camera_failed), null) {}
         }
-        if (guidance != null) {
-            Surface(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                shape = RoundedCornerShape(50), color = Color(0xCC161616), contentColor = Color.White,
-            ) {
-                Text(guidance, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
-            }
-        }
+        if (guide != null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)) { Pill(guide, room) }
     }
 }
 
@@ -254,111 +223,148 @@ private fun Blocked(why: String, action: String?, onAction: () -> Unit) {
         Text(why, color = Color.White, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         if (action != null) {
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onAction, shape = MaterialTheme.shapes.small, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black), modifier = Modifier.heightIn(min = 48.dp)) { Text(action) }
+            Button(onClick = onAction, shape = MaterialTheme.shapes.small, colors = ButtonDefaults.buttonColors(containerColor = CAMERA_WHITE, contentColor = CAMERA_INK), modifier = Modifier.heightIn(min = 48.dp)) { Text(action) }
+        }
+    }
+}
+
+/** The detected page, drawn on the frame's quad as it comes (no easing, no fade): an 8 black 45% halo, a 3 white line, a white 12% fill. */
+@Composable
+private fun Outline(quad: FloatArray) {
+    Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+        val path = Path().apply {
+            moveTo(quad[0] * size.width, quad[1] * size.height)
+            for (i in 1 until 4) lineTo(quad[i * 2] * size.width, quad[i * 2 + 1] * size.height)
+            close()
+        }
+        drawPath(path, Color.White.copy(alpha = 0.12f))
+        drawPath(path, Color.Black.copy(alpha = 0.45f), style = Stroke(8.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(path, Color.White, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
+    }
+}
+
+/**
+ * The guidance pill: 36 tall, black 50% with a white 14% hairline, its text 14 Medium. With an
+ * action: a 1x18 divider 12 either side, the action in Bold, its 44-tall target from the divider to
+ * the end. Two rows when they don't fit in [max]: the tip (two lines at most), a rule, the action.
+ */
+@Composable
+private fun Pill(n: Notice, max: androidx.compose.ui.unit.Dp) {
+    val tip = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Color.White, textAlign = TextAlign.Center)
+    val act = tip.copy(fontWeight = FontWeight.Bold)
+    val shape = RoundedCornerShape(18.dp)
+    val look = Modifier.widthIn(max = max).clip(shape).background(Color.Black.copy(alpha = 0.5f)).border(0.5.dp, Color.White.copy(alpha = 0.14f), shape).semantics { liveRegion = LiveRegionMode.Polite }
+    val measure = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val fits = n.action == null || with(density) {
+        (measure.measure(n.text, tip).size.width + measure.measure(n.action, act).size.width).toDp() + 16.dp * 2 + 12.dp * 2 + 1.dp <= max
+    }
+    if (fits) {
+        Row(look.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(n.text, Modifier.padding(start = 16.dp, end = if (n.action == null) 16.dp else 12.dp), style = tip, maxLines = 1)
+            if (n.action != null) {
+                Box(Modifier.size(1.dp, 18.dp).background(Color.White.copy(alpha = 0.3f)))
+                Box(Modifier.height(44.dp).clickable(role = Role.Button, onClick = n.onAction).padding(start = 12.dp, end = 16.dp), contentAlignment = Alignment.Center) {
+                    Text(n.action, style = act, maxLines = 1)
+                }
+            }
+        }
+    } else {
+        Column(look, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(n.text, Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 8.dp), style = tip, maxLines = 2)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.2f)))
+            Box(Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button, onClick = n.onAction), contentAlignment = Alignment.Center) {
+                Text(n.action ?: "", style = act, maxLines = 1)
+            }
         }
     }
 }
 
 /**
- * The page's outline: the detector's quad, eased toward each new one every frame (detections
- * come slower than the display), filled lightly with the rest dimmed; dashed and plain while the
- * page is too small; its corners marked once it's held steady. Hidden from a screen reader.
+ * The shutter, 84 across, always live: a white ring (r 39, 4 wide) round a 66 white disc (#DBDBDB
+ * while pressed). Armed ([ring] 0..1): the ring's track white 30%, a white arc filling from 12.
  */
 @Composable
-private fun Outline(seen: Seen, accent: Color) {
-    val shown = remember { FloatArray(8) }
-    var has by remember { mutableStateOf(false) }
-    var tick by remember { mutableLongStateOf(0L) }
-    val target = seen.quad
-    LaunchedEffect(target) {
-        if (target == null) {
-            has = false
-            return@LaunchedEffect
-        }
-        if (!has) {
-            target.copyInto(shown)
-            has = true
-        }
-        // A fifth of the way each frame: there in about 150 ms, no overshoot.
-        repeat(20) {
-            withFrameNanos { now ->
-                for (i in 0 until 8) shown[i] += (target[i] - shown[i]) * 0.2f
-                tick = now
-            }
-        }
-    }
-    if (!has) return
-    val small = seen.small
-    val locked = seen.steady && !small
-    Canvas(Modifier.fillMaxSize()) {
-        if (tick < 0) return@Canvas // read: each eased frame redraws the outline (and only it)
-        val p = List(4) { Offset(shown[it * 2] * size.width, shown[it * 2 + 1] * size.height) }
-        val path = Path().apply { moveTo(p[0].x, p[0].y); p.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-        if (!small) {
-            drawPath(Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addPath(path) }, Color.Black.copy(alpha = 0.28f))
-            drawPath(path, accent.copy(alpha = 0.10f))
-        }
-        val dash = if (small) PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx())) else null
-        drawPath(path, if (small) Color.White.copy(alpha = 0.85f) else accent, style = Stroke(3.dp.toPx(), pathEffect = dash))
-        if (locked) p.forEach {
-            drawCircle(Color.White, 6.dp.toPx(), it)
-            drawCircle(accent, 6.dp.toPx(), it, style = Stroke(3.dp.toPx()))
-        }
-    }
-}
-
-/** The shutter: always takes a page. With Auto on, [ring] (0..1) closes round it as the page is held steady. */
-@Composable
 private fun Shutter(ring: Float?, onTake: () -> Unit) {
-    val accent = LocalTokens.current.text
     val label = stringResource(R.string.capture_page)
-    Box(Modifier.size(88.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onTake).semantics { contentDescription = label }) {
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    Box(Modifier.size(84.dp).clip(CircleShape).clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onTake).semantics { contentDescription = label }) {
         Canvas(Modifier.fillMaxSize()) {
-            drawCircle(Color.White, 36.dp.toPx(), style = Stroke(4.dp.toPx()))
-            drawCircle(Color.White, 31.dp.toPx())
-            if (ring != null && ring > 0f) {
-                val r = 42.dp.toPx()
-                drawArc(accent, -90f, 360f * ring, false, Offset(center.x - r, center.y - r), Size(2 * r, 2 * r), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-            }
+            val r = 39.dp.toPx()
+            drawCircle(if (ring != null) Color.White.copy(alpha = 0.3f) else Color.White, r, style = Stroke(4.dp.toPx()))
+            if (ring != null && ring > 0f) drawArc(Color.White, -90f, 360f * ring, false, Offset(center.x - r, center.y - r), Size(2 * r, 2 * r), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(if (pressed) Color(0xFFDBDBDB) else Color.White, 33.dp.toPx())
         }
     }
 }
 
+/**
+ * Auto · Manual, both always shown; the state is the filled word and its check. One switch for a
+ * screen reader ("Auto-capture, on"); a tap anywhere on it toggles.
+ */
 @Composable
-private fun AutoChip(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun AutoControl(auto: Boolean, onChange: (Boolean) -> Unit) {
     val label = stringResource(R.string.auto_capture)
-    FilterChip(
-        selected = on, onClick = { onChange(!on) }, label = { Text(stringResource(R.string.auto)) },
-        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
-        colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent, labelColor = Color.White, selectedContainerColor = Color(0x33FFFFFF), selectedLabelColor = Color.White),
-        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, borderColor = Color(0x66FFFFFF), selectedBorderColor = Color(0x66FFFFFF)),
-    )
+    val line = Color.White.copy(alpha = 0.6f)
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier.height(40.dp).clip(shape).border(1.dp, line, shape)
+            .toggleable(value = auto, role = Role.Switch, onValueChange = onChange)
+            .semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Segment(stringResource(R.string.auto), auto)
+        Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+        Segment(stringResource(R.string.manual), !auto)
+    }
 }
 
-/** The newest pages, fanned, and how many: a tap opens the review. Nothing until the first page. */
+@Composable
+private fun Segment(text: String, on: Boolean) {
+    Row(Modifier.fillMaxHeight().background(if (on) CAMERA_WHITE else Color.Transparent).padding(horizontal = 11.dp).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
+        val ink = if (on) CAMERA_INK else CAMERA_WHITE
+        if (on) {
+            Icon(painterResource(R.drawable.ic_r_check), null, Modifier.size(16.dp), tint = ink)
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(text, color = ink, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
+    }
+}
+
+/** The last three pages (52x68, turned -7, +5 and 0 degrees) and how many; a tap opens the review. Its space kept while there's none. */
 @Composable
 private fun PageStack(pages: List<ScanPage>, thumbs: Map<ScanPage, ImageBitmap>, onReview: () -> Unit) {
+    val size = Modifier.size(72.dp, 98.dp)
     if (pages.isEmpty()) {
-        Spacer(Modifier.size(60.dp, 70.dp))
+        Spacer(size)
         return
     }
     val label = pluralStringResource(R.plurals.pages_captured, pages.size, pages.size)
-    Column(Modifier.clickable(role = Role.Button, onClick = onReview).padding(4.dp).semantics(mergeDescendants = true) { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(60.dp, 70.dp), contentAlignment = Alignment.Center) {
+    Column(size.clickable(role = Role.Button, onClick = onReview).semantics(mergeDescendants = true) { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp, 72.dp), contentAlignment = Alignment.Center) {
             val last = pages.takeLast(3)
-            for (k in last.indices.reversed()) {
-                val p = last[last.size - 1 - k]
-                Box(Modifier.size(44.dp, 62.dp).offset(x = (-4 * k).dp).rotate(-5f * k).background(Color.White).border(1.dp, Color(0x33000000))) {
+            val turns = listOf(-7f, 5f, 0f).takeLast(last.size)
+            last.forEachIndexed { i, p ->
+                Box(
+                    Modifier.size(52.dp, 68.dp).rotate(turns[i]).shadow(3.dp, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+                        .background(Color.White).border(0.5.dp, Color.Black.copy(alpha = 0.3f)),
+                ) {
                     thumbs[p]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                 }
             }
         }
-        Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            pluralStringResource(R.plurals.page_count, pages.size, pages.size), color = Color.White.copy(alpha = 0.85f), maxLines = 1,
+            style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, fontFeatureSettings = "tnum"),
+        )
     }
 }
 
-/** How long a guidance line stays before the next replaces it. */
-private const val GUIDANCE_MS = 700L
+/** The camera's two whites: its chrome (#FAFAFA) and the ink on it (#161616). */
+internal val CAMERA_WHITE = Color(0xFFFAFAFA)
+internal val CAMERA_INK = Color(0xFF161616)
 
-/** How long the page is held steady, the ring closing, before Auto takes it. */
-private const val AUTO_MS = 600
+/** How long the page is held steady, the arc filling, before Auto takes it. */
+private const val AUTO_MS = 800

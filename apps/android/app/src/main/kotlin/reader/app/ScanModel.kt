@@ -67,6 +67,35 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var stayed: FloatArray? = null
 
+    private val prefs = app.getSharedPreferences("scan", android.content.Context.MODE_PRIVATE)
+    private val _auto = MutableStateFlow(prefs.getBoolean(AUTO, true))
+    /** Auto-capture: on by default, remembered on this device. */
+    val auto: StateFlow<Boolean> = _auto
+
+    fun setAuto(on: Boolean) {
+        _auto.value = on
+        prefs.edit().putBoolean(AUTO, on).apply()
+    }
+
+    private val _making = MutableStateFlow<Set<ScanPage>>(emptySet())
+    /** The pages the core is making now (the review's Straightening… chip). */
+    val making: StateFlow<Set<ScanPage>> = _making
+
+    private val _added = MutableStateFlow<ScanPage?>(null)
+    /** The page just taken (the camera's "Page N added · Undo"), until the next. */
+    val added: StateFlow<ScanPage?> = _added
+
+    /** Undo on the camera: the page just taken goes. */
+    fun undoAdded() {
+        val p = _added.value ?: return
+        _added.value = null
+        _pages.value.indexOf(p).takeIf { it >= 0 }?.let(::delete)
+    }
+
+    fun dismissAdded() {
+        _added.value = null
+    }
+
     private val _busy = MutableStateFlow(false)
     /** A still is being taken: the shutter answers again when it's kept. */
     val busy: StateFlow<Boolean> = _busy
@@ -154,6 +183,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 val list = _pages.value.toMutableList()
                 if (replace != null && replace in list.indices) list[replace] = p else list += p
                 _pages.value = list
+                if (replace == null) _added.value = p
             }
             made(p, jpeg)
         }
@@ -174,6 +204,15 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
             if (scan?.set(i, p.corners, p.mode, p.turn) != true) return@launch
             made(p)
         }
+    }
+
+    /** Page [from] put at [to] (the review's drag, Move left and Move right). */
+    fun move(from: Int, to: Int) {
+        val list = _pages.value.toMutableList()
+        if (from !in list.indices || to !in list.indices || from == to) return
+        list.add(to, list.removeAt(from))
+        _pages.value = list
+        viewModelScope.launch(disk) { scan?.move(from, to) }
     }
 
     fun delete(i: Int) {
@@ -247,6 +286,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
      */
     private fun made(p: ScanPage, jpeg: ByteArray? = null) {
         _reading.update { it + 1 }
+        _making.update { it + p }
         viewModelScope.launch(make) {
             var reads = false
             try {
@@ -266,6 +306,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 reads = true
                 recognize(p)
             } finally {
+                _making.update { it - p }
                 if (!reads) _reading.update { it - 1 }
             }
         }
@@ -290,6 +331,9 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "scan"
+
+        /** The auto-capture setting's key. */
+        const val AUTO = "auto"
 
         /** What the core writes a new document as, beside its name, until it's whole. */
         const val TEMPORARY = ".reader-tmp"

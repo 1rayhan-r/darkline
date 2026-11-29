@@ -217,4 +217,12 @@
     <string name="getting_ocr">Texterkennung wird geladen · %1$s %%</string>
     <string name="scan_untitled">Scan %1$s %2$s</string>
     <string name="page_not_kept">Diese Seite konnte nicht gespeichert werden. Schaffe Speicherplatz und nimm sie erneut auf.</string>
+    <string name="manual">Manuell</string>
+    <string name="scan_page_added">Seite %1$d hinzugefügt</string>
+    <string name="move_left">Nach links</string>
+    <string name="move_right">Nach rechts</string>
+    <string name="delete_page">Seite löschen</string>
+    <string name="straightening">Begradigen…</string>
+    <string name="scan_size">%1$s · durchsuchbar</string>
+    <string name="colour_mode_label">Farbmodus</string>
 </resources>

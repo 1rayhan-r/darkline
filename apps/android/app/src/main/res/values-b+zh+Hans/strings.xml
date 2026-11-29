@@ -209,4 +209,12 @@
     <string name="getting_ocr">正在下载文字识别 · %1$s%%</string>
     <string name="scan_untitled">扫描 %1$s %2$s</string>
     <string name="page_not_kept">无法保留该页面。请释放一些空间，然后重新拍摄。</string>
+    <string name="manual">手动</string>
+    <string name="scan_page_added">已添加第 %1$d 页</string>
+    <string name="move_left">左移</string>
+    <string name="move_right">右移</string>
+    <string name="delete_page">删除页面</string>
+    <string name="straightening">正在矫正…</string>
+    <string name="scan_size">%1$s · 可搜索</string>
+    <string name="colour_mode_label">色彩模式</string>
 </resources>

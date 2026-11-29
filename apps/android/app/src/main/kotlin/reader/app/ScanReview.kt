@@ -1,5 +1,6 @@
 package reader.app
 
+import android.graphics.Matrix
 import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -9,16 +10,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,193 +32,457 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.math.hypot
+import kotlin.math.atan2
+import kotlin.math.min
 import kotlin.math.roundToInt
+import reader.app.ui.DarkTokens
+import reader.app.ui.Inter
 import reader.app.ui.LocalTokens
-import reader.app.ui.mainButtonColors
+import reader.app.ui.Menu
+import reader.app.ui.Tokens
 import reader.app.ui.rememberOpenSheet
 
+// The scan's review and a page's corners (the scanner design, 2026-11-29). Rune's tokens only; the
+// only colour is the photo. Everything is complete on its first frame and holds still while a page
+// is made anew: sizes keep their last value, the preview its box and its last picture.
+
+private fun style(size: TextUnit, weight: FontWeight, color: Color, tnum: Boolean = false) =
+    TextStyle(fontFamily = Inter, fontSize = size, fontWeight = weight, color = color, fontFeatureSettings = if (tnum) "tnum" else null)
+
+/** Whether these are the dark tokens (a few looks differ: rings for shadows). */
+private val Tokens.dark get() = this === DarkTokens
+
 /**
- * The review, a sheet over the camera: the pages in order (a tap picks one), the picked page large
- * (a tap moves its corners), what can be done to it, its colour mode with the size each mode makes
- * of it, and the one thing the scan is for, named for what it does.
+ * The review over the camera: the pages (a tap picks one, a long press drags it), the picked page
+ * in a fixed box (a tap moves its corners), what can be done to it, its colour mode with the size
+ * each mode makes of it, and the one thing the scan is for. A sheet on a phone, a dialog of three
+ * columns on a tablet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, saving: Boolean, onKeepScanning: () -> Unit, onCrop: (Int) -> Unit, onRetake: (Int) -> Unit, onPrimary: () -> Unit, onDismiss: () -> Unit) {
     val t = LocalTokens.current
-    val c = LocalContext.current
     val pages by model.pages.collectAsStateWithLifecycle()
-    val thumbs by model.thumbs.collectAsStateWithLifecycle()
-    val sizes by model.sizes.collectAsStateWithLifecycle()
     var selected by remember { mutableIntStateOf(pages.lastIndex.coerceAtLeast(0)) }
     if (selected > pages.lastIndex) selected = pages.lastIndex.coerceAtLeast(0)
-    val page = pages.getOrNull(selected) ?: return
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).windowInsetsPadding(WindowInsets.navigationBars), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = t.text)
-                TextButton(onClick = onKeepScanning, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.keep_scanning), color = t.text) }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(pages) { i, p ->
-                    val size = sizes[p]?.get(p.mode)?.let { Formatter.formatShortFileSize(c, it) }
-                    val name = if (size != null) stringResource(R.string.scanned_page, i + 1, size) else stringResource(R.string.page, i + 1)
-                    val on = i == selected
-                    Column(Modifier.clickable(role = Role.Tab) { selected = i }.padding(4.dp).semantics(mergeDescendants = true) { contentDescription = name }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(60.dp, 84.dp).border(if (on) 3.dp else 1.dp, if (on) t.text else t.border, RoundedCornerShape(3.dp)).padding(if (on) 3.dp else 1.dp).background(Color.White)) {
-                            thumbs[p]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                        }
-                        Text((i + 1).toString(), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (on) t.text else t.textMuted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+    if (pages.isEmpty()) return
+    val r = Review(model, pages, selected, { selected = it }, primary, error, saving, onKeepScanning, onCrop, onRetake, onPrimary)
+    val conf = LocalConfiguration.current
+    if (conf.screenWidthDp >= 600 && conf.screenHeightDp >= 480) {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            (LocalView.current.parent as? DialogWindowProvider)?.window?.setDimAmount(0.45f)
+            Column(Modifier.widthIn(max = 880.dp).fillMaxWidth(0.92f).heightIn(max = 700.dp).fillMaxHeight(0.9f).clip(RoundedCornerShape(28.dp)).background(t.bgBase)) {
+                r.Header()
+                Row(Modifier.weight(1f)) {
+                    r.Strip(vertical = true, Modifier.width(112.dp).fillMaxHeight())
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(t.border))
+                    Box(Modifier.weight(1f).fillMaxHeight().padding(16.dp), contentAlignment = Alignment.Center) {
+                        r.Preview(Modifier.widthIn(max = 390.dp).heightIn(max = 518.dp).aspectRatio(390f / 518f, matchHeightConstraintsFirst = true))
+                    }
+                    Column(Modifier.width(300.dp).fillMaxHeight().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp)) {
+                        r.Actions(rows = true)
+                        Spacer(Modifier.height(10.dp))
+                        r.ModeControl()
+                        Spacer(Modifier.weight(1f))
+                        r.Save()
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // One fixed area whatever the page's shape or state: the page fitted in it, swapped in place
-            // when it's made anew (nothing moves, nothing blinks).
-            Box(Modifier.fillMaxWidth().height(340.dp).clickable(role = Role.Button) { onCrop(selected) }, contentAlignment = Alignment.Center) {
-                // The page's edge, drawn round the page as it's shown (white paper on a white sheet).
-                thumbs[page]?.let { img ->
-                    Image(img, stringResource(R.string.page, selected + 1), Modifier.aspectRatio(img.width.toFloat() / img.height).border(1.dp, t.border), contentScale = ContentScale.Fit)
+        }
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss, sheetState = rememberOpenSheet(), containerColor = t.bgBase, scrimColor = Color.Black.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(t.borderStrong)) },
+        ) {
+            Column(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.navigationBars)) {
+                r.Header()
+                r.Strip(vertical = false, Modifier.fillMaxWidth())
+                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    r.Preview(Modifier.fillMaxHeight().aspectRatio(3f / 4f, matchHeightConstraintsFirst = true))
                 }
+                r.Actions(rows = false)
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { r.ModeControl() }
+                Box(Modifier.padding(horizontal = 20.dp)) { r.Save() }
+                Spacer(Modifier.height(40.dp))
             }
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action(stringResource(R.string.crop), t.text, Modifier.weight(1f)) { onCrop(selected) }
-                Action(stringResource(R.string.rotate), t.text, Modifier.weight(1f)) { model.change(selected, page.with(turn = (page.turn + 1) % 4)) }
-                Action(stringResource(R.string.retake), t.text, Modifier.weight(1f)) { onRetake(selected) }
-                Action(stringResource(R.string.delete), t.danger, Modifier.weight(1f)) { model.delete(selected) }
-            }
-            Spacer(Modifier.height(12.dp))
-            Modes(page.mode, sizes[page]) { model.change(selected, page.with(mode = it)) }
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.small, colors = mainButtonColors()) {
-                // Saving (the last page's words, then the file): the button says so where it's pressed.
-                if (saving) CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-                else Text(primary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
-            }
-            Spacer(Modifier.height(8.dp))
-            // The pages' size in the file once each is made (exact bytes, not an estimate); else what failed.
-            val total = pages.map { sizes[it]?.get(it.mode) }
-            // Always its line: the summary as last known while a page is made (the sheet never changes height).
-            var summary by remember { mutableStateOf("") }
-            if (total.all { it != null }) summary = pluralStringResource(R.plurals.scan_summary, pages.size, pages.size, Formatter.formatShortFileSize(c, total.sumOf { it ?: 0L }))
-            Text(
-                error ?: summary, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = if (error != null) t.danger else t.textMuted,
-                textAlign = TextAlign.Center, minLines = 1, maxLines = 2,
-            )
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
-/** A page's action: lit only while it's pressed (a ripple would stay lit after the tap). */
+/** The review's parts, laid out by the phone's sheet or the tablet's dialog. */
+private class Review(
+    val model: ScanModel, val pages: List<ScanPage>, val selected: Int, val select: (Int) -> Unit, val primary: String, val error: String?, val saving: Boolean,
+    val onKeepScanning: () -> Unit, val onCrop: (Int) -> Unit, val onRetake: (Int) -> Unit, val onPrimary: () -> Unit,
+) {
+    val page get() = pages[selected]
+
+    /** "N pages", the scan's size (as last known while a page is made) or what failed; Keep scanning. */
+    @Composable
+    fun Header() {
+        val t = LocalTokens.current
+        val c = LocalContext.current
+        val sizes by model.sizes.collectAsStateWithLifecycle()
+        val total = pages.map { sizes[it]?.get(it.mode) }
+        var size by remember { mutableStateOf("") }
+        if (total.all { it != null }) size = stringResource(R.string.scan_size, Formatter.formatShortFileSize(c, total.sumOf { it ?: 0L }))
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), style = style(22.sp, FontWeight.Normal, t.text, tnum = true))
+                Text(error ?: size, style = style(13.sp, FontWeight.Normal, if (error != null) t.danger else t.textMuted, tnum = true), minLines = 1, maxLines = 2)
+            }
+            NeutralButton(stringResource(R.string.keep_scanning), R.drawable.ic_r_photo_camera, Modifier.height(40.dp), radius = 10.dp, onClick = onKeepScanning)
+        }
+    }
+
+    /** The pages, 12 apart: the current one outlined in the text colour; a long press drags one to another place. */
+    @Composable
+    fun Strip(vertical: Boolean, modifier: Modifier) {
+        val t = LocalTokens.current
+        val c = LocalContext.current
+        val sizes by model.sizes.collectAsStateWithLifecycle()
+        val thumbs by model.thumbs.collectAsStateWithLifecycle()
+        val haptics = LocalHapticFeedback.current
+        val density = LocalDensity.current
+        val w = if (vertical) 64.dp else 54.dp
+        val h = if (vertical) 83.dp else 70.dp
+        val gap = if (vertical) 14.dp else 12.dp
+        // A thumbnail's place: its frame (2 outline, 3 offset) and number for a column, its width for a row.
+        val step = with(density) { ((if (vertical) h + 10.dp + 17.dp else w + 10.dp) + gap - 10.dp).toPx() }
+        var dragging by remember { mutableIntStateOf(-1) }
+        var moved by remember { mutableFloatStateOf(0f) }
+        val item: @Composable (Int, ScanPage) -> Unit = { i, p ->
+            val size = sizes[p]?.get(p.mode)?.let { Formatter.formatShortFileSize(c, it) }
+            val name = if (size != null) stringResource(R.string.scanned_page, i + 1, size) else stringResource(R.string.page, i + 1)
+            val on = i == selected
+            Column(
+                Modifier.zIndex(if (dragging == i) 1f else 0f)
+                    .graphicsLayer {
+                        if (dragging == i) {
+                            if (vertical) translationY = moved else translationX = moved
+                        }
+                    }
+                    .pointerInput(i, pages.size) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                dragging = i
+                                moved = 0f
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDragEnd = {
+                                val to = (i + (moved / step).roundToInt()).coerceIn(0, pages.lastIndex)
+                                if (to != i) {
+                                    model.move(i, to)
+                                    if (selected == i) select(to)
+                                }
+                                dragging = -1
+                                moved = 0f
+                            },
+                            onDragCancel = {
+                                dragging = -1
+                                moved = 0f
+                            },
+                        ) { change, d ->
+                            change.consume()
+                            moved += if (vertical) d.y else d.x
+                        }
+                    }
+                    .clickable(role = Role.Tab) { select(i) }.semantics(mergeDescendants = true) { contentDescription = name },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(w + 10.dp, h + 10.dp), contentAlignment = Alignment.Center) {
+                    if (on) Box(Modifier.fillMaxSize().border(2.dp, t.text, RoundedCornerShape(5.dp)))
+                    Box(Modifier.size(w, h).background(Color.White).border(0.5.dp, t.border)) {
+                        thumbs[p]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                    }
+                }
+                Spacer(Modifier.height(1.dp))
+                Text((i + 1).toString(), style = style(12.sp, if (on) FontWeight.Bold else FontWeight.Normal, if (on) t.text else t.textFaint, tnum = true))
+            }
+        }
+        if (vertical) {
+            LazyColumn(modifier, contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(gap - 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                itemsIndexed(pages, key = { _, p -> p.photo }) { i, p -> item(i, p) }
+            }
+        } else {
+            LazyRow(modifier, contentPadding = PaddingValues(horizontal = 15.dp), horizontalArrangement = Arrangement.spacedBy(gap - 10.dp)) {
+                itemsIndexed(pages, key = { _, p -> p.photo }) { i, p -> item(i, p) }
+            }
+        }
+    }
+
+    /** The picked page in its fixed box (fitted, its edge drawn), Straightening... while it's made; a tap moves its corners. */
+    @Composable
+    fun Preview(modifier: Modifier) {
+        val t = LocalTokens.current
+        val thumbs by model.thumbs.collectAsStateWithLifecycle()
+        val making by model.making.collectAsStateWithLifecycle()
+        Box(modifier.clickable(role = Role.Button) { onCrop(selected) }, contentAlignment = Alignment.Center) {
+            thumbs[page]?.let { img ->
+                val edge = Modifier.aspectRatio(img.width.toFloat() / img.height)
+                Image(
+                    img, stringResource(R.string.page, selected + 1), contentScale = ContentScale.Fit,
+                    modifier = if (t.dark) edge.border(0.5.dp, Color.White.copy(alpha = 0.12f))
+                    else edge.shadow(6.dp, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f)).border(0.5.dp, Color.Black.copy(alpha = 0.18f)),
+                )
+            }
+            if (page in making) Straightening(Modifier.align(Alignment.BottomEnd).padding(10.dp))
+        }
+    }
+
+    /** Crop, Rotate, Retake and More: plain buttons in a row (a phone) or rows (a tablet); Delete page last in More. */
+    @Composable
+    fun Actions(rows: Boolean) {
+        var more by remember { mutableStateOf(false) }
+        val items: @Composable (Modifier) -> Unit = { m ->
+            ActionButton(R.drawable.ic_r_crop, stringResource(R.string.crop), rows, m) { onCrop(selected) }
+            ActionButton(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate), rows, m) { model.change(selected, page.with(turn = (page.turn + 1) % 4)) }
+            ActionButton(R.drawable.ic_r_photo_camera, stringResource(R.string.retake), rows, m) { onRetake(selected) }
+            Box(m) {
+                ActionButton(R.drawable.ic_r_more_horiz, stringResource(R.string.more), rows, if (rows) Modifier.fillMaxWidth() else Modifier) { more = true }
+                Box(Modifier.align(if (rows) Alignment.BottomStart else Alignment.BottomCenter)) {
+                    Menu(more, onDismissRequest = { more = false }) { PageMenu { more = false } }
+                }
+            }
+        }
+        if (rows) Column(Modifier.fillMaxWidth()) { items(Modifier.fillMaxWidth()) }
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) { items(Modifier) }
+    }
+
+    /** Move left, Move right (where the page can go), then Delete page in red, last. */
+    @Composable
+    fun ColumnScope.PageMenu(close: () -> Unit) {
+        val t = LocalTokens.current
+        val i = selected
+        if (i > 0) DropdownMenuItem(
+            text = { Text(stringResource(R.string.move_left)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_chevron_left), null, Modifier.size(20.dp)) },
+            onClick = {
+                close()
+                model.move(i, i - 1)
+                select(i - 1)
+            },
+        )
+        if (i < pages.lastIndex) DropdownMenuItem(
+            text = { Text(stringResource(R.string.move_right)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_chevron_right), null, Modifier.size(20.dp)) },
+            onClick = {
+                close()
+                model.move(i, i + 1)
+                select(i + 1)
+            },
+        )
+        if (pages.size > 1) HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = t.border)
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.delete_page), color = t.danger) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_delete), null, Modifier.size(20.dp), tint = t.danger) },
+            onClick = {
+                close()
+                model.delete(i)
+            },
+        )
+    }
+
+    @Composable
+    fun ModeControl() {
+        val sizes by model.sizes.collectAsStateWithLifecycle()
+        Modes(page.mode, sizes[page], withSizes = true) { model.change(selected, page.with(mode = it)) }
+    }
+
+    /** The scan's one main action: the contrast fill, 52 tall; while saving it waits, a spinner in its place, its width kept. */
+    @Composable
+    fun Save() {
+        val t = LocalTokens.current
+        val shape = RoundedCornerShape(12.dp)
+        Box(
+            Modifier.fillMaxWidth().height(52.dp).clip(shape).background(t.contrast)
+                .drawBehind { if (t.dark) drawLine(Color.White.copy(alpha = 0.12f), Offset(12.dp.toPx(), 0.25.dp.toPx()), Offset(size.width - 12.dp.toPx(), 0.25.dp.toPx()), 0.5.dp.toPx()) }
+                .clickable(role = Role.Button, onClick = onPrimary),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (saving) CircularProgressIndicator(Modifier.size(20.dp), color = t.onContrast, strokeWidth = 2.dp)
+            else Text(primary, Modifier.padding(horizontal = 16.dp), style = style(15.sp, FontWeight.Medium, t.onContrast), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        }
+    }
+}
+
+/** Over a page being made: a spinner and Straightening... in a dark chip (28 tall). */
 @Composable
-private fun Action(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun Straightening(modifier: Modifier) {
+    Row(modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 1.5.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.straightening), style = style(12.5.sp, FontWeight.SemiBold, Color.White))
+    }
+}
+
+/** A page's action: no border or fill, layer02 while pressed only (76x56 in a row; a 44-tall row on a tablet). */
+@Composable
+private fun ActionButton(icon: Int, label: String, row: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val t = LocalTokens.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    val shape = MaterialTheme.shapes.small
-    Box(
-        modifier.heightIn(min = 48.dp).clip(shape).background(if (pressed) t.layer02 else Color.Transparent).border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    val shape = RoundedCornerShape(if (row) 10.dp else 12.dp)
+    val base = modifier.clip(shape).background(if (pressed) t.layer02 else Color.Transparent).clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick)
+    if (row) {
+        Row(base.height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = t.icon)
+            Spacer(Modifier.width(12.dp))
+            Text(label, style = style(15.sp, FontWeight.Normal, t.text), maxLines = 1)
+        }
+    } else {
+        Column(base.size(76.dp, 56.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = t.icon)
+            Spacer(Modifier.height(3.dp))
+            Text(label, style = style(12.sp, FontWeight.Medium, t.text), maxLines = 1)
+        }
     }
 }
 
-/** Auto, Text or Colour, with the size each makes of this page under its name (once it's made). */
+/** Rune's neutral raised button: its fill, a 0.5 ring, a soft shadow (and a top edge in dark), an icon and words. */
 @Composable
-internal fun Modes(mode: Int, sizes: LongArray?, onMode: (Int) -> Unit) {
+internal fun NeutralButton(text: String, icon: Int?, modifier: Modifier, radius: Dp = 12.dp, onClick: () -> Unit) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(radius)
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    Row(
+        modifier.shadow(1.dp, shape, ambientColor = t.buttonNeutralShadow, spotColor = t.buttonNeutralShadow).clip(shape)
+            .background(t.buttonNeutral).background(if (pressed) t.layer02.copy(alpha = 0.6f) else Color.Transparent).border(0.5.dp, t.buttonNeutralRing, shape)
+            .drawBehind { if (t.dark) drawLine(t.buttonNeutralTop, Offset(radius.toPx(), 0.25.dp.toPx()), Offset(size.width - radius.toPx(), 0.25.dp.toPx()), 0.5.dp.toPx()) }
+            .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = t.icon)
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(text, style = style(14.sp, FontWeight.Medium, t.text), maxLines = 1)
+    }
+}
+
+/**
+ * Auto, Text or Colour: an outlined row of three (radius 14, borderStrong), the chosen one filled
+ * layer03 with a check; each its label over its size (as last known while the page is made). A
+ * radio group, Colour mode, for a screen reader.
+ */
+@Composable
+internal fun Modes(mode: Int, sizes: LongArray?, withSizes: Boolean, onMode: (Int) -> Unit) {
     val c = LocalContext.current
     val t = LocalTokens.current
     val names = listOf(R.string.auto, R.string.text_mode, R.string.colour_mode)
-    Column {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            for (m in 0..2) {
-                SegmentedButton(selected = mode == m, onClick = { onMode(m) }, shape = SegmentedButtonDefaults.itemShape(m, 3), icon = {}) {
-                    Text(stringResource(names[m]), maxLines = 1)
+    val shape = RoundedCornerShape(14.dp)
+    val group = stringResource(R.string.colour_mode_label)
+    Row(Modifier.fillMaxWidth().height(if (withSizes) 54.dp else 48.dp).clip(shape).border(1.dp, t.borderStrong, shape).selectableGroup().semantics { contentDescription = group }) {
+        for (m in 0..2) {
+            if (m > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(t.borderStrong))
+            val on = m == mode
+            val label = stringResource(names[m])
+            val size = sizes?.let { Formatter.formatShortFileSize(c, it[m]) }
+            Column(
+                Modifier.weight(1f).fillMaxHeight().background(if (on) t.layer03 else Color.Transparent)
+                    .selectable(selected = on, role = Role.RadioButton) { onMode(m) }
+                    .semantics(mergeDescendants = true) { contentDescription = if (withSizes && size != null) "$label, $size" else label },
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
+                    if (on) {
+                        Icon(painterResource(R.drawable.ic_r_check), null, Modifier.size(15.dp), tint = t.text)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(label, style = style(14.sp, FontWeight.Medium, if (on) t.text else t.textMuted), maxLines = 1)
                 }
-            }
-        }
-        // Always its row (its sizes as last known while the page is made anew), so nothing under it moves.
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp).alpha(if (sizes != null) 1f else 0f)) {
-            for (m in 0..2) {
-                Text(
-                    sizes?.let { Formatter.formatShortFileSize(c, it[m]) } ?: "0 kB", Modifier.weight(1f), textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontWeight = if (m == mode) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (m == mode) t.text else t.textMuted,
-                )
+                // Always its line, so nothing under it moves (empty until the page's sizes are first known).
+                if (withSizes) Text(size ?: "", Modifier.clearAndSetSemantics {}, style = style(12.sp, FontWeight.Medium, if (on) t.textMuted else t.textFaint, tnum = true), maxLines = 1)
             }
         }
     }
 }
 
 /**
- * A page's corners, full screen over its photo (upright, then by the page's turns): four handles
- * with 48 dp to grab, the rest dimmed; Rotate, Reset (where the camera found them), the colour
- * mode, and Looks right, which keeps them.
+ * A page's corners, over its photo (a fixed 3:4 box under the top bar), the rest dimmed: four
+ * corner handles and four edge handles (an edge moves whole), a 2x loupe beside the finger while a
+ * corner moves. Close leaves the corners as they were; Reset goes back to the camera's; Done keeps them.
  */
 @Composable
 internal fun CornerEditor(model: ScanModel, index: Int, onDone: () -> Unit) {
     val pages by model.pages.collectAsStateWithLifecycle()
-    val sizes by model.sizes.collectAsStateWithLifecycle()
     val page = pages.getOrNull(index) ?: return onDone()
     var turn by remember(page) { mutableIntStateOf(page.turn) }
     var mode by remember(page) { mutableIntStateOf(page.mode) }
@@ -221,89 +490,148 @@ internal fun CornerEditor(model: ScanModel, index: Int, onDone: () -> Unit) {
     var quad by remember(page) { mutableStateOf(turned(page.corners ?: WHOLE, page.turn)) }
     var photo by remember(page) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(page) { photo = model.photo(page) }
-    val accent = LocalTokens.current.contrast
+    // The photo as shown (turned): drawn, and read by the loupe, as it is.
+    val shown = remember(photo, turn) { photo?.let { turnedBitmap(it, turn) } }
+    val density = LocalDensity.current
     // Every touch on it is its own: none reaches the camera under it (its shutter among them).
-    Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }.windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(R.drawable.ic_close, stringResource(R.string.cancel), onDone)
-            Text(stringResource(R.string.page, index + 1), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            RoundIcon(R.drawable.ic_rotate, stringResource(R.string.rotate)) {
+    Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }.windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassIcon(R.drawable.ic_r_close, stringResource(R.string.cancel), onClick = onDone)
+            Text(stringResource(R.string.page, index + 1), Modifier.weight(1f), style = style(16.sp, FontWeight.Medium, Color.White).copy(textAlign = TextAlign.Center))
+            GlassIcon(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate)) {
                 turn = (turn + 1) % 4
                 quad = turned(quad, 1)
             }
         }
-        // The drags are read over the whole area, not only the photo: a handle on its edge is half outside it.
-        var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        var photoAt by remember { mutableStateOf(Rect.Zero) }
-        var held by remember { mutableIntStateOf(-1) }
-        val grab = with(LocalDensity.current) { 48.dp.toPx() }
-        Box(
-            Modifier.weight(1f).fillMaxWidth().onPlaced { area = it }.pointerInput(page) {
-                detectDragGestures(
-                    onDragStart = { down ->
-                        // The handle nearest the finger, within reach.
-                        val at = down - photoAt.topLeft
-                        val d = { k: Int -> hypot(quad[k * 2] * photoAt.width - at.x, quad[k * 2 + 1] * photoAt.height - at.y) }
-                        held = (0 until 4).minByOrNull(d)?.takeIf { d(it) < grab } ?: -1
-                    },
-                    onDragEnd = { held = -1 },
-                    onDragCancel = { held = -1 },
-                ) { change, drag ->
-                    if (held < 0 || photoAt.isEmpty) return@detectDragGestures
-                    change.consume()
-                    quad = quad.copyOf().also {
-                        it[held * 2] = (it[held * 2] + drag.x / photoAt.width).coerceIn(0f, 1f)
-                        it[held * 2 + 1] = (it[held * 2 + 1] + drag.y / photoAt.height).coerceIn(0f, 1f)
-                    }
-                }
-            },
-        ) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                val p = photo
-                if (p != null) {
-                    val sideways = turn % 2 == 1
-                    val ratio = if (sideways) p.height.toFloat() / p.width else p.width.toFloat() / p.height
-                    Box(Modifier.aspectRatio(ratio).onPlaced { c -> area?.takeIf { it.isAttached }?.let { photoAt = it.localBoundingBoxOf(c) } }) {
-                        Image(p, null, Modifier.fillMaxSize().turnedBy(turn), contentScale = ContentScale.FillBounds)
-                        // Each handle kept from the system's edge swipes (Back), which would take a drag
-                        // that starts on a handle by the screen's edge.
-                        for (k in 0 until 4) {
-                            Box(
-                                Modifier.layout { m, c ->
-                                    val s = grab.roundToInt()
-                                    val h = m.measure(Constraints.fixed(s, s))
-                                    layout(0, 0) { h.place((quad[k * 2] * c.maxWidth - s / 2f).roundToInt(), (quad[k * 2 + 1] * c.maxHeight - s / 2f).roundToInt()) }
-                                }.systemGestureExclusion(),
-                            )
-                        }
-                        Canvas(Modifier.fillMaxSize()) {
-                            val pts = List(4) { Offset(quad[it * 2] * size.width, quad[it * 2 + 1] * size.height) }
-                            val path = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-                            drawPath(Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addPath(path) }, Color.Black.copy(alpha = 0.55f))
-                            drawPath(path, Color.White, style = Stroke(2.dp.toPx()))
-                            pts.forEachIndexed { k, it ->
-                                drawCircle(Color.White, if (k == held) 16.dp.toPx() else 12.dp.toPx(), it)
-                                drawCircle(accent, if (k == held) 16.dp.toPx() else 12.dp.toPx(), it, style = Stroke(3.dp.toPx()))
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            BoxWithConstraints(Modifier.aspectRatio(3f / 4f, matchHeightConstraintsFirst = false)) {
+                val box = with(density) { Size(maxWidth.toPx(), maxHeight.toPx()) }
+                val img = shown
+                // The photo fitted in the box.
+                val at = img?.let {
+                    val s = min(box.width / it.width, box.height / it.height)
+                    val w = it.width * s
+                    val h = it.height * s
+                    Rect(Offset((box.width - w) / 2, (box.height - h) / 2), Size(w, h))
+                } ?: Rect.Zero
+                var held by remember { mutableIntStateOf(-1) }
+                var edge by remember { mutableIntStateOf(-1) }
+                val corner = with(density) { 24.dp.toPx() }
+                val side = with(density) { 22.dp.toPx() }
+                fun point(k: Int) = Offset(at.left + quad[k * 2] * at.width, at.top + quad[k * 2 + 1] * at.height)
+                fun mid(k: Int) = (point(k) + point((k + 1) % 4)) / 2f
+                Canvas(
+                    Modifier.fillMaxSize().pointerInput(page, at) {
+                        detectDragGestures(
+                            onDragStart = { down ->
+                                held = (0 until 4).minByOrNull { (point(it) - down).getDistance() }?.takeIf { (point(it) - down).getDistance() < corner } ?: -1
+                                edge = if (held >= 0) -1 else (0 until 4).minByOrNull { (mid(it) - down).getDistance() }?.takeIf { (mid(it) - down).getDistance() < side } ?: -1
+                            },
+                            onDragEnd = {
+                                held = -1
+                                edge = -1
+                            },
+                            onDragCancel = {
+                                held = -1
+                                edge = -1
+                            },
+                        ) { change, drag ->
+                            if ((held < 0 && edge < 0) || at.isEmpty) return@detectDragGestures
+                            change.consume()
+                            val dx = drag.x / at.width
+                            val dy = drag.y / at.height
+                            quad = quad.copyOf().also { q ->
+                                val moving = if (held >= 0) listOf(held) else listOf(edge, (edge + 1) % 4)
+                                for (k in moving) {
+                                    q[k * 2] = (q[k * 2] + dx).coerceIn(0f, 1f)
+                                    q[k * 2 + 1] = (q[k * 2 + 1] + dy).coerceIn(0f, 1f)
+                                }
                             }
                         }
+                    },
+                ) {
+                    if (img == null) return@Canvas
+                    val dstOffset = IntOffset(at.left.roundToInt(), at.top.roundToInt())
+                    val dstSize = IntSize(at.width.roundToInt(), at.height.roundToInt())
+                    drawImage(img, dstOffset = dstOffset, dstSize = dstSize)
+                    val pts = List(4) { point(it) }
+                    val path = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
+                    drawPath(Path().apply { fillType = PathFillType.EvenOdd; addRect(at); addPath(path) }, Color.Black.copy(alpha = 0.5f))
+                    drawPath(path, Color.White, style = Stroke(2.dp.toPx()))
+                    // Edge handles: 8x26 white pills across each edge's middle.
+                    for (k in 0 until 4) {
+                        val a = pts[k]
+                        val b = pts[(k + 1) % 4]
+                        val m = (a + b) / 2f
+                        val deg = Math.toDegrees(atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())).toFloat()
+                        rotate(deg + 90f, m) {
+                            val w = 8.dp.toPx()
+                            val h = 26.dp.toPx()
+                            val o = 0.5.dp.toPx()
+                            drawRoundRect(Color.Black.copy(alpha = 0.25f), Offset(m.x - w / 2 - o, m.y - h / 2 - o), Size(w + 2 * o, h + 2 * o), CornerRadius(w / 2 + o))
+                            drawRoundRect(Color.White, Offset(m.x - w / 2, m.y - h / 2), Size(w, h), CornerRadius(w / 2))
+                        }
                     }
+                    // Corner handles: 26 white discs (a ring and a shadow); the one held, a 12 hollow ring.
+                    pts.forEachIndexed { k, p ->
+                        if (k == held) {
+                            drawCircle(Color.White, 6.dp.toPx(), p, style = Stroke(2.dp.toPx()))
+                        } else {
+                            drawCircle(Color.Black.copy(alpha = 0.2f), 14.dp.toPx(), p + Offset(0f, 2.dp.toPx()))
+                            drawCircle(Color.Black.copy(alpha = 0.25f), 13.5.dp.toPx(), p)
+                            drawCircle(Color.White, 13.dp.toPx(), p)
+                        }
+                    }
+                    // The loupe: 108 across at 2x, up and to the right of the corner held (flipped to stay in view).
+                    if (held >= 0) {
+                        val p = pts[held]
+                        val r = 54.dp.toPx()
+                        val off = 61.dp.toPx()
+                        val cx = if (p.x + off + r > size.width) p.x - off else p.x + off
+                        val cy = if (p.y - off - r < 0) p.y + off else p.y - off
+                        val c = Offset(cx, cy)
+                        clipPath(Path().apply { addOval(Rect(c, r)) }) {
+                            drawRect(Color.Black, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r))
+                            scale(2f, c) {
+                                translate(c.x - p.x, c.y - p.y) {
+                                    drawImage(img, dstOffset = dstOffset, dstSize = dstSize)
+                                    drawPath(path, Color.White, style = Stroke(1.dp.toPx()))
+                                }
+                            }
+                        }
+                        drawCircle(Color.White, r, c, style = Stroke(3.dp.toPx()))
+                        val x = 9.dp.toPx()
+                        drawLine(Color.White, Offset(c.x - x, c.y), Offset(c.x + x, c.y), 1.5.dp.toPx())
+                        drawLine(Color.White, Offset(c.x, c.y - x), Offset(c.x, c.y + x), 1.5.dp.toPx())
+                    }
+                }
+                // The handles kept from the system's edge swipes (Back), which would take a drag
+                // started on a handle by the screen's edge.
+                val s = with(density) { 48.dp.roundToPx() }
+                for (k in 0 until 8) {
+                    Box(
+                        Modifier.layout { m, _ ->
+                            val h = m.measure(Constraints.fixed(s, s))
+                            val o = if (k < 4) point(k) else mid(k - 4)
+                            layout(0, 0) { h.place((o.x - s / 2f).roundToInt(), (o.y - s / 2f).roundToInt()) }
+                        }.systemGestureExclusion(),
+                    )
                 }
             }
         }
-        Column(Modifier.widthIn(max = 560.dp).padding(16.dp)) {
-            Modes(mode, sizes[page]) { mode = it }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { quad = turned(page.found ?: WHOLE, turn) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.reset), color = Color.White) }
-                Spacer(Modifier.weight(1f))
-                Button(
-                    onClick = {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 40.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Modes(mode, null, withSizes = false) { mode = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NeutralButton(stringResource(R.string.reset), null, Modifier.weight(1f).height(50.dp)) { quad = turned(page.found ?: WHOLE, turn) }
+                val t = LocalTokens.current
+                Box(
+                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(12.dp)).background(t.contrast).clickable(role = Role.Button) {
                         model.change(index, page.with(corners = turned(quad, 4 - turn), mode = mode, turn = turn))
                         onDone()
                     },
-                    shape = MaterialTheme.shapes.small, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black), modifier = Modifier.height(48.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.looks_right), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                    Text(stringResource(R.string.done), style = style(15.sp, FontWeight.Medium, t.onContrast))
                 }
             }
         }
@@ -327,14 +655,10 @@ internal fun turned(c: FloatArray, q: Int): FloatArray {
     return out
 }
 
-/** An upright photo drawn [turn] quarter turns clockwise, filling a box of the turned shape. */
-private fun Modifier.turnedBy(turn: Int) = if (turn % 4 == 0) this else this.layout { m, c ->
-    // Laid out at the unturned shape, then turned about the middle into the box.
-    val sideways = turn % 2 == 1
-    val w = if (sideways) c.maxHeight else c.maxWidth
-    val h = if (sideways) c.maxWidth else c.maxHeight
-    val p = m.measure(Constraints.fixed(w, h))
-    layout(c.maxWidth, c.maxHeight) {
-        p.placeWithLayer((c.maxWidth - w) / 2, (c.maxHeight - h) / 2) { rotationZ = 90f * turn }
-    }
+/** [img] turned [turn] quarter turns clockwise (a new bitmap; the same one with none). */
+private fun turnedBitmap(img: ImageBitmap, turn: Int): ImageBitmap {
+    val q = ((turn % 4) + 4) % 4
+    if (q == 0) return img
+    val b = img.asAndroidBitmap()
+    return android.graphics.Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(90f * q) }, true).asImageBitmap()
 }

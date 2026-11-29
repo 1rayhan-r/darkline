@@ -225,4 +225,12 @@
     <string name="getting_ocr">Descargando el reconocimiento de texto · %1$s %%</string>
     <string name="scan_untitled">Escaneo %1$s %2$s</string>
     <string name="page_not_kept">No se pudo guardar esa página. Libera espacio y vuelve a tomarla.</string>
+    <string name="manual">Manual</string>
+    <string name="scan_page_added">Página %1$d añadida</string>
+    <string name="move_left">Mover a la izquierda</string>
+    <string name="move_right">Mover a la derecha</string>
+    <string name="delete_page">Eliminar página</string>
+    <string name="straightening">Enderezando…</string>
+    <string name="scan_size">%1$s · con búsqueda</string>
+    <string name="colour_mode_label">Modo de color</string>
 </resources>

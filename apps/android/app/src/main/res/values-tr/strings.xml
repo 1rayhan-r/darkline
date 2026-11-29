@@ -217,4 +217,12 @@
     <string name="getting_ocr">Metin tanıma indiriliyor · %%%1$s</string>
     <string name="scan_untitled">Tarama %1$s %2$s</string>
     <string name="page_not_kept">Bu sayfa saklanamadı. Biraz yer açın, sonra yeniden çekin.</string>
+    <string name="manual">Manuel</string>
+    <string name="scan_page_added">Sayfa %1$d eklendi</string>
+    <string name="move_left">Sola taşı</string>
+    <string name="move_right">Sağa taşı</string>
+    <string name="delete_page">Sayfayı sil</string>
+    <string name="straightening">Düzleştiriliyor…</string>
+    <string name="scan_size">%1$s · aranabilir</string>
+    <string name="colour_mode_label">Renk modu</string>
 </resources>

@@ -225,4 +225,12 @@
     <string name="getting_ocr">Téléchargement de la reconnaissance de texte · %1$s %%</string>
     <string name="scan_untitled">Numérisation %1$s %2$s</string>
     <string name="page_not_kept">Impossible de garder cette page. Libérez de l’espace, puis reprenez-la.</string>
+    <string name="manual">Manuel</string>
+    <string name="scan_page_added">Page %1$d ajoutée</string>
+    <string name="move_left">Déplacer à gauche</string>
+    <string name="move_right">Déplacer à droite</string>
+    <string name="delete_page">Supprimer la page</string>
+    <string name="straightening">Redressement…</string>
+    <string name="scan_size">%1$s · recherchable</string>
+    <string name="colour_mode_label">Mode couleur</string>
 </resources>

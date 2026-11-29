@@ -209,4 +209,12 @@
     <string name="getting_ocr">文字認識をダウンロード中 · %1$s%%</string>
     <string name="scan_untitled">スキャン %1$s %2$s</string>
     <string name="page_not_kept">そのページを保存できませんでした。空き容量を増やしてから、もう一度撮影してください。</string>
+    <string name="manual">手動</string>
+    <string name="scan_page_added">ページ%1$dを追加しました</string>
+    <string name="move_left">左へ移動</string>
+    <string name="move_right">右へ移動</string>
+    <string name="delete_page">ページを削除</string>
+    <string name="straightening">補正中…</string>
+    <string name="scan_size">%1$s · 検索可能</string>
+    <string name="colour_mode_label">カラーモード</string>
 </resources>
