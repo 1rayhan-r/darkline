@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.Trace
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
@@ -100,7 +101,14 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val previewListeners = CopyOnWriteArrayList<() -> Unit>()
     private val sizeListeners = CopyOnWriteArrayList<() -> Unit>()
-    private val workers = List(WORKERS) { n -> Thread({ work(n) }, "pages-render-$n").apply { start() } }
+    private val workers = List(WORKERS) { n ->
+        Thread({
+            // Below the UI and render threads, so a tile never takes a frame's time; not
+            // background, which some phones keep to their small cores.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 2)
+            work(n)
+        }, "pages-render-$n").apply { start() }
+    }
 
     fun tile(key: TileKey): Bitmap? = tiles.get(key)
 

@@ -448,6 +448,7 @@ class PageView(context: Context) : View(context) {
     }
 
     private fun scrollByPx(dx: Float, dy: Float) {
+        if (dy != 0f) scrollDir = if (dy > 0) 1 else -1
         sx += dx
         sy += dy
         clamp()
@@ -538,9 +539,11 @@ class PageView(context: Context) : View(context) {
     private fun previewKey(i: Int): TileKey = previewKeys.get(i) ?: TileKey(i, 0, -1, -1).also { previewKeys.put(i, it) }
 
     private fun request(p: Pages) {
-        // Visible tiles first, nearest the middle first; then the previews of the pages on screen
-        // and of the three below and two above (the fallback a fling shows first).
+        // Visible tiles first, nearest the middle first; then a tile's height ahead in the
+        // direction of travel (reading on finds them sharp); then the previews of the pages on
+        // screen and of the three below and two above (the fallback a fling shows first).
         want.sortWith(byDistance)
+        wantAt(p, sy + scrollDir * TILE.toFloat())
         for (i in visFirst..visLast) want += previewKey(i)
         for (i in visLast + 1..min(sizes.size - 1, visLast + 3)) want += previewKey(i)
         for (i in max(0, visFirst - 2) until visFirst) want += previewKey(i)
@@ -550,6 +553,24 @@ class PageView(context: Context) : View(context) {
             p.want(asked)
         }
     }
+
+    /** Adds the current level's tiles missing from the view as it would be scrolled to [at] (not already wanted). */
+    private fun wantAt(p: Pages, at: Float) {
+        val n = want.size
+        var i = firstBelow((at - padTop) / scale)
+        val bottom = (at + height - padTop) / scale
+        while (i < sizes.size && rowTops[i] < bottom) {
+            gather(p, i, targetQ, pageLeft(i), padTop + tops[i] * scale - at, ahead, under)
+            i++
+        }
+        for (k in ahead.indices) if (!want.subList(0, n).contains(ahead[k])) want += ahead[k]
+        ahead.clear()
+    }
+
+    private val ahead = ArrayList<TileKey>()
+
+    /** The last scroll's direction: 1 down the document, -1 up. */
+    private var scrollDir = 1
 
     private fun same(a: List<TileKey>, b: List<TileKey>): Boolean {
         if (a.size != b.size) return false
@@ -1131,6 +1152,7 @@ class PageView(context: Context) : View(context) {
 
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {
+            if (scroller.currY.toFloat() != sy) scrollDir = if (scroller.currY > sy) 1 else -1
             sx = scroller.currX.toFloat()
             sy = scroller.currY.toFloat()
             clamp()
