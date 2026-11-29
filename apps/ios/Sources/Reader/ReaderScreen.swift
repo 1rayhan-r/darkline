@@ -78,6 +78,7 @@ struct ReaderScreen: View {
             Button(Strings.go) { goToTyped() }
             Button(Strings.cancel, role: .cancel) { goToText = "" }
         }
+        .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
         .sheet(isPresented: $outlineShown) { OutlineSheet(session: session) }
         .focusedSceneValue(\.reader, session)
@@ -157,6 +158,7 @@ private struct SearchBar: View {
             if session.hitCount > 0 {
                 StepButton(label: Strings.previousMatch, symbol: "chevron.up") { session.step(-1) }
                 StepButton(label: Strings.nextMatch, symbol: "chevron.down") { session.step(1) }
+                StepButton(label: Strings.results, symbol: "list.bullet") { session.resultsShown = true }
             }
         }
         .frame(minHeight: 44)

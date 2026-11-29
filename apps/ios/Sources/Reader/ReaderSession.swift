@@ -195,6 +195,19 @@ final class ReaderSession: Hashable, Identifiable {
         surface?.focus()
     }
 
+    /// The search results' list shows.
+    var resultsShown = false
+
+    /// A match picked from the results' list.
+    func select(result: Int, hit: Int) {
+        guard results.indices.contains(result), results[result].hits.indices.contains(hit) else { return }
+        current = (result, hit)
+        surface?.revealCurrentHit()
+    }
+
+    /// Where the current match is in the results' list.
+    var currentID: String? { current.map { "\($0.result)-\($0.hit)" } }
+
     func step(_ by: Int) {
         guard let c = current, hitCount > 0 else { return }
         var r = c.result, h = c.hit + by
