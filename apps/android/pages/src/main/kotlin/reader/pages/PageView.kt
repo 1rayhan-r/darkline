@@ -40,6 +40,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import reader.engine.Document
 import reader.engine.TextSelection
 import reader.engine.SearchHit
 
@@ -93,6 +94,8 @@ class PageView(context: Context) : View(context) {
     private var rowTops = FloatArray(0) // the top and bottom of each page's row, in points
     private var rowBottoms = FloatArray(0)
     private var rowWidth = 1f
+    private var rowFirst = IntArray(0) // the first and last page of each page's row
+    private var rowLast = IntArray(0)
 
     /** Pages per row: 1, a column; 2, a spread (landscape with room for two readable pages). */
     var perRow = 1
@@ -239,23 +242,37 @@ class PageView(context: Context) : View(context) {
         lefts = FloatArray(sizes.size)
         rowTops = FloatArray(sizes.size)
         rowBottoms = FloatArray(sizes.size)
+        rowFirst = IntArray(sizes.size)
+        rowLast = IntArray(sizes.size)
+        // As the file asks (its hints): a spread's cover alone in the second cell, then 2-3, 4-5...;
+        // right to left, the cells reversed.
+        val hints = pages?.hints ?: 0
+        val cover = perRow == 2 && hints and Document.HINT_COVER_ALONE != 0
+        val r2l = hints and Document.HINT_RIGHT_TO_LEFT != 0
         var y = 0f
-        for (start in sizes.indices step perRow) {
-            val end = min(start + perRow, sizes.size)
+        var start = 0
+        while (start < sizes.size) {
+            val first = cover && start == 0
+            val end = if (first) 1 else min(start + perRow, sizes.size)
             var rowH = 0f
             for (i in start until end) rowH = max(rowH, sizes[i].height)
             for (i in start until end) {
                 val w = sizes[i].width
+                val slot = i - start + if (first) 1 else 0
+                val col = if (r2l && perRow == 2) 1 - slot else slot
                 lefts[i] = when {
                     perRow == 1 -> -w / 2
-                    i == start -> -gapPts / 2 - w
+                    col == 0 -> -gapPts / 2 - w
                     else -> gapPts / 2
                 }
                 tops[i] = y + (rowH - sizes[i].height) / 2
                 rowTops[i] = y
                 rowBottoms[i] = y + rowH
+                rowFirst[i] = start
+                rowLast[i] = end - 1
             }
             y += rowH + gapPts
+            start = end
         }
         total = y - gapPts
         targetQ = levelQ()
@@ -314,7 +331,7 @@ class PageView(context: Context) : View(context) {
         return i
     }
 
-    private fun firstInRow(i: Int) = i - i % perRow
+    private fun firstInRow(i: Int) = rowFirst[i]
 
     // The pages on screen this frame (visFirst > visLast: none), kept in fields: a range a frame allocates.
     private var visFirst = 0
@@ -915,7 +932,7 @@ class PageView(context: Context) : View(context) {
         // In a spread, the page of the row nearest across (Layout::page_at_point).
         var i = first
         var best = Float.MAX_VALUE
-        for (j in first until min(first + perRow, sizes.size)) {
+        for (j in first..rowLast[first]) {
             val l = pageLeft(j)
             val off = max(0f, max(l - x, x - (l + sizes[j].width * scale)))
             if (off < best) {

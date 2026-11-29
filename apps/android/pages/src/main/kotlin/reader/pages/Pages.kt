@@ -76,6 +76,9 @@ class TileKey(bits: Long = 0) {
  */
 class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     private val main = Handler(Looper.getMainLooper())
+
+    /** How the file asks to be laid out (Document.HINT_*: spreads, the cover alone, right to left), read once. */
+    val hints = doc.pageHints()
     private val tiles = object : LruCache<TileKey, Bitmap>(tileBytes) {
         override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
