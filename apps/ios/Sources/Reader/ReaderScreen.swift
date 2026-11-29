@@ -25,8 +25,10 @@ struct ReaderScreen: View {
                 .ignoresSafeArea()
         }
         .background(Color(Palette.canvas).ignoresSafeArea())
+        // The page number is read only by these two small views, so a page change while
+        // scrolling re-evaluates them and not this whole screen.
+        .background { if regular { PageSubtitle(session: session) } }
         .navigationTitle(session.title)
-        .navigationSubtitle(regular ? Strings.pageOfCount(session.currentPage + 1, session.document.pageCount) : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
         .toolbar(session.chromeHidden || regular ? .hidden : .visible, for: .bottomBar)
@@ -51,14 +53,7 @@ struct ReaderScreen: View {
                         Button(Strings.outline, systemImage: "list.bullet.indent") { outlineShown = true }
                     }
                     Spacer()
-                    Text(verbatim: Strings.pageOf(session.currentPage + 1, session.document.pageCount))
-                        .monospacedDigit()
-                        .font(.subheadline)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
-                        .accessibilityIdentifier("page-indicator")
+                    PageIndicator(session: session)
                     Spacer()
                     ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
                 }
@@ -76,6 +71,31 @@ struct ReaderScreen: View {
         .sheet(isPresented: $outlineShown) { OutlineSheet(session: session) }
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
+    }
+}
+
+/// "12 / 340" in the bottom bar.
+private struct PageIndicator: View {
+    let session: ReaderSession
+
+    var body: some View {
+        Text(verbatim: Strings.pageOf(session.currentPage + 1, session.document.pageCount))
+            .monospacedDigit()
+            .font(.subheadline)
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
+            .accessibilityIdentifier("page-indicator")
+    }
+}
+
+/// "Page 12 of 340" under the title (regular width), set from below the screen's body.
+private struct PageSubtitle: View {
+    let session: ReaderSession
+
+    var body: some View {
+        Color.clear.navigationSubtitle(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
     }
 }
 

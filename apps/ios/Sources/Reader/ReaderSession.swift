@@ -29,6 +29,9 @@ final class ReaderSession: Hashable, Identifiable {
     }
     var query = ""
     private(set) var results: [SearchPage] = []
+    /// Where each page with hits is in `results`, and how many hits there are in all.
+    @ObservationIgnored private var resultIndex: [Int: Int] = [:]
+    private(set) var hitCount = 0
     private(set) var searching = false
     /// A search has run for the query shown (so "No matches" means something).
     private(set) var searched = false
@@ -101,8 +104,6 @@ final class ReaderSession: Hashable, Identifiable {
 
     // MARK: Search
 
-    var hitCount: Int { results.reduce(0) { $0 + $1.hits.count } }
-
     /// The current hit's number among all, from 1.
     var currentNumber: Int? {
         guard let c = current else { return nil }
@@ -115,13 +116,15 @@ final class ReaderSession: Hashable, Identifiable {
     }
 
     func hits(on page: Int) -> (hits: [[CGRect]], current: Int?) {
-        guard let i = results.firstIndex(where: { $0.page == page }) else { return ([], nil) }
+        guard let i = resultIndex[page] else { return ([], nil) }
         return (results[i].hits, current?.result == i ? current?.hit : nil)
     }
 
     func runSearch() {
         searchCancel?.cancel()
         results = []
+        resultIndex = [:]
+        hitCount = 0
         current = nil
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else {
@@ -135,18 +138,11 @@ final class ReaderSession: Hashable, Identifiable {
         let doc = document
         let from = currentPage
         DispatchQueue.global(qos: .userInitiated).async {
-            doc.search(q, cancel: cancel) { page in
+            doc.search(q, cancel: cancel) { batch in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard !cancel.isCancelled else { return }
-                        self.results.append(page)
-                        // The first hit at or after the page the reader is on.
-                        if self.current == nil, page.page >= from {
-                            self.current = (self.results.count - 1, 0)
-                            self.surface?.revealCurrentHit()
-                        } else {
-                            self.surface?.updateHighlights()
-                        }
+                        self.add(batch, from: from)
                     }
                 }
             }
@@ -163,9 +159,27 @@ final class ReaderSession: Hashable, Identifiable {
         }
     }
 
+    /// A batch of pages with hits: kept, and shown if any is in view.
+    private func add(_ batch: [SearchPage], from: Int) {
+        for p in batch {
+            resultIndex[p.page] = results.count
+            results.append(p)
+        }
+        hitCount += batch.reduce(0) { $0 + $1.hits.count }
+        // The first hit at or after the page the reader is on.
+        if current == nil, let i = batch.firstIndex(where: { $0.page >= from }) {
+            current = (results.count - batch.count + i, 0)
+            surface?.revealCurrentHit()
+        } else if let surface, batch.contains(where: { surface.showing($0.page) }) {
+            surface.updateHighlights()
+        }
+    }
+
     func clearSearch() {
         searchCancel?.cancel()
         query = ""
+        resultIndex = [:]
+        hitCount = 0
         results = []
         current = nil
         searching = false

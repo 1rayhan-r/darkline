@@ -498,6 +498,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         updateHighlights()
     }
 
+    /// Page `page` is on screen or about to be (it has a view).
+    func showing(_ page: Int) -> Bool { views[page] != nil }
+
     func updateHighlights() {
         for v in views.values { applyHighlights(v) }
     }

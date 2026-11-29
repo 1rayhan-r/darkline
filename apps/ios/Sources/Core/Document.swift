@@ -21,8 +21,9 @@ protocol PdfDocument: AnyObject, Sendable {
     func outline() -> [OutlineItem]
     func links(page: Int) -> [PageLink]
     func text(page: Int) -> PageText
-    /// Calls `found` (on the calling thread) for each page with matches, in page order.
-    func search(_ query: String, cancel: Cancel, found: (SearchPage) -> Void)
+    /// Calls `found` (on the calling thread) with the pages that have matches, in page order, a
+    /// batch at a time (the pages searched since the last).
+    func search(_ query: String, cancel: Cancel, found: ([SearchPage]) -> Void)
 }
 
 /// A render: its pixels, or the one colour of a tile that's all one colour (blank paper, a

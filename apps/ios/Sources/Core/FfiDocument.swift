@@ -144,7 +144,7 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
         return PageText(words: out, handle: t)
     }
 
-    func search(_ query: String, cancel: Cancel, found: (SearchPage) -> Void) {
+    func search(_ query: String, cancel: Cancel, found: ([SearchPage]) -> Void) {
         // A range of pages at a time, so hits show as they come.
         var first = 0
         while first < pageCount, !cancel.isCancelled {
@@ -156,17 +156,19 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
             let rects = reader_search_rects(s, &nr)
             var page = -1
             var current: [[CGRect]] = []
+            var batch: [SearchPage] = []
             for i in 0..<nh {
                 guard let h = hits?[i], let rects else { continue }
                 if Int(h.page) != page {
-                    if !current.isEmpty { found(SearchPage(page: page, hits: current)) }
+                    if !current.isEmpty { batch.append(SearchPage(page: page, hits: current)) }
                     page = Int(h.page)
                     current = []
                 }
                 current.append((0..<Int(h.rect_count)).map { Self.rect(rects[Int(h.first_rect) + $0]) })
             }
-            if !current.isEmpty { found(SearchPage(page: page, hits: current)) }
+            if !current.isEmpty { batch.append(SearchPage(page: page, hits: current)) }
             reader_search_free(s)
+            if !batch.isEmpty { found(batch) }
             first += 16
         }
     }
