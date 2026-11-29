@@ -16,7 +16,8 @@ pub struct About {
     pub open: bool,
     /// Acknowledgements, in place of the card's front.
     credits: bool,
-    copied: bool,
+    /// Copy version says "Copied" until then, on the window's clock.
+    copied_until: Option<f64>,
     /// Counts the openings: the card's key, so the icon's pixels pop in each time.
     shown: u32,
 }
@@ -29,13 +30,15 @@ const CRATES: &str = include_str!(concat!(env!("OUT_DIR"), "/acknowledgements.ts
 /// The app icon's own 32 px drawing: its pixels are the derringer's.
 const ICON_32: &str = include_str!("../assets/icon/icon-32.svg");
 const SIZE: (f32, f32) = (360.0, 480.0);
+/// Seconds "Copied" stays before the button says Copy version again.
+const COPIED_FOR: f64 = 2.0;
 
 pub fn open(s: &mut App, tx: &mut Tx) {
     tx.animated();
     let a = &mut s.about;
     a.open = true;
     a.credits = false;
-    a.copied = false;
+    a.copied_until = None;
     a.shown += 1;
 }
 
@@ -130,36 +133,32 @@ fn display(k: &Kit, size: f32) -> TextStyle {
     TextStyle { size, weight: 650.0, tracking: -0.02 * size, ..k.ty.ui_medium }.lh(size * 1.15)
 }
 
-/// A link: muted, brighter under the pointer, ↗ when it leaves the app.
+/// The card's links and Back, as Rune's ghost buttons: a subtle rounded fill under the pointer,
+/// deeper while pressed, and the kit's ring for keyboard focus. The words keep their colour.
+fn ghost(k: &Kit, e: El) -> El {
+    k.interactive(e.px(6.0).py(3.0).radius(k.radius.md).cursor(Cursor::Pointer).focusable(true).focus_ring(2.0, 2.0, k.c.border_focus))
+}
+
+/// A link, ↗ when it leaves the app.
 fn link(k: &Kit, key: &str, label: &str, out: bool, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    let mut r = row()
-        .key(key.to_string())
-        .gap(3.0)
-        .center_y()
-        .role("link")
-        .label(label.to_string())
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .hover_group()
-        .on_press_tx(press)
-        .child(text(label.to_string()).font(k.ty.small_medium).color(k.c.text_muted).hover(k.c.text_strong));
-    if out {
-        r = r.child(rune::icon(&ic::ARROW_UP_RIGHT, 12.0).color(k.c.icon_faint).hover(k.c.icon_base));
+    let r = row().key(key.to_string()).gap(3.0).center_y().role("link").label(label.to_string()).on_press_tx(press).child(text(label.to_string()).font(k.ty.small_medium).color(k.c.text_muted));
+    // Narrower than Back: the four keep to one line in English.
+    ghost(k, r.children(out.then(|| rune::icon(&ic::ARROW_UP_RIGHT, 12.0).color(k.c.icon_faint)))).px(4.0)
+}
+
+/// Licence, Acknowledgements and "Built on …": the card on its credits (opened, from Settings).
+fn show_credits(s: &mut App) {
+    if !s.about.open {
+        s.about.open = true;
+        s.about.shown += 1;
     }
-    r
+    s.about.credits = true;
 }
 
 /// Website · Source · Licence · Acknowledgements, wrapping in a long language, each after the
 /// first keeping its dot.
-pub(crate) fn links(k: &Kit) -> El {
-    // From Settings' About too: the card opens on its credits.
-    let credits = |s: &mut App, _: &mut Tx| {
-        if !s.about.open {
-            s.about.open = true;
-            s.about.shown += 1;
-        }
-        s.about.credits = true;
-    };
+fn links(k: &Kit) -> El {
+    let credits = |s: &mut App, _: &mut Tx| show_credits(s);
     let all = [
         link(k, "website", t::about_website(), true, |_, tx| {
             let _ = tx.open_url(brand::WEBSITE);
@@ -171,20 +170,35 @@ pub(crate) fn links(k: &Kit) -> El {
         link(k, "acknowledgements", t::about_acknowledgements(), false, credits),
     ];
     let dot = || text("·").font(k.ty.small).color(k.c.text_faint);
-    row().max_w(SIZE.0 - 32.0).flex_wrap().justify_center().gap(8.0).children(all.into_iter().enumerate().map(|(i, l)| if i == 0 { l } else { row().gap(8.0).center_y().child(dot()).child(l) }))
+    // With the links' padding, 8 points from each word to a dot.
+    row().max_w(SIZE.0 - 32.0).flex_wrap().justify_center().gap(4.0).children(all.into_iter().enumerate().map(|(i, l)| if i == 0 { l } else { row().gap(4.0).center_y().child(dot()).child(l) }))
 }
 
-pub(crate) fn copy_button(s: &App, k: &Kit) -> El {
-    Button::new(if s.about.copied { t::about_copied() } else { t::about_copy_version() })
+fn copy_button(s: &App, k: &Kit) -> El {
+    Button::new(if s.about.copied_until.is_some() { t::about_copied() } else { t::about_copy_version() })
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Regular)
         .on_press_tx(|s: &mut App, tx: &mut Tx| {
             tx.copy(report());
-            s.about.copied = true;
+            // Pressed again, it counts from now.
+            s.about.copied_until = Some(tx.clock() + COPIED_FOR);
+            tx.wake_after(std::time::Duration::from_secs_f64(COPIED_FOR));
         })
         .build(k)
         .key("copy-version")
         .preserve_focus_on_press(true)
+}
+
+/// "Copied" back to Copy version once its time is up (at once, no fade); true when it changed.
+pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let Some(until) = s.about.copied_until else { return false };
+    if now < until {
+        // An earlier wake (a press since restarted the time): wait for the rest.
+        tx.wake_after(std::time::Duration::from_secs_f64(until - now));
+        return false;
+    }
+    s.about.copied_until = None;
+    true
 }
 
 /// "Version 0.1.0 · 0992c51ab · 2026-11-27": selectable, for whoever would rather copy a part.
@@ -196,52 +210,61 @@ fn version(k: &Kit) -> El {
     text(line).font(k.ty.mono).color(k.c.text_faint).selectable(true).key("version")
 }
 
-/// "Version 0.1.0": Settings' About row.
-pub(crate) fn version_title() -> String {
-    t::about_version(VERSION)
-}
-
-/// The commit and its date, selectable: under Settings' version row.
-pub(crate) fn build_line(k: &Kit) -> El {
-    let mut line = reader_log::COMMIT.to_string();
-    if !reader_log::COMMIT_DATE.is_empty() {
-        line = format!("{line} · {}", reader_log::COMMIT_DATE);
-    }
-    text(line).font(k.ty.mono).color(k.c.text_muted).selectable(true).key("build")
-}
-
 /// "Built on hayro, vello, Rune and 521 other open-source crates.", opening Acknowledgements.
 fn built_on(k: &Kit) -> El {
-    text(t::about_built_on(others() as u64))
-        .font(k.ty.small)
-        .color(k.c.text_faint)
-        .hover(k.c.text_muted)
-        .wrap()
-        .align(rune::Align::Center)
-        .max_w(SIZE.0 - 24.0)
-        .cursor(Cursor::Pointer)
-        .role("link")
-        .focusable(true)
-        .on_press(|s: &mut App| s.about.credits = true)
-        .key("built-on")
+    let words = text(t::about_built_on(others() as u64)).font(k.ty.small).color(k.c.text_faint).wrap().align(rune::Align::Center).max_w(SIZE.0 - 12.0);
+    ghost(k, words.role("link").on_press(show_credits).key("built-on"))
 }
 
-fn front(s: &App, k: &Kit) -> El {
+// The card's front and Settings' About page are made of the same three pieces, so they can't
+// drift apart: `head`, `sources` and `by`.
+
+/// The icon (`icon` points), the name and tagline, the version and Copy version.
+fn head(s: &App, k: &Kit, icon: f32) -> El {
     let c = &k.c;
     col()
-        .size(SIZE.0, SIZE.1)
         .items_center()
-        .pt(40.0)
-        .child(derringer(112.0))
+        .child(derringer(icon))
         .child(text(brand::NAME).font(display(k, 28.0)).color(c.text_strong).mt(22.0))
         .child(text(t::about_tagline()).font(k.ty.ui).color(c.text_muted).wrap().align(rune::Align::Center).max_w(SIZE.0 - 48.0).mt(4.0))
         .child(version(k).mt(18.0))
         .child(copy_button(s, k).mt(14.0))
+}
+
+/// What it's built on, then the links.
+fn sources(k: &Kit) -> El {
+    col().items_center().children((!CRATES.is_empty()).then(|| built_on(k).mb(14.0))).child(links(k))
+}
+
+/// "by" and the maker's wordmark.
+fn by(k: &Kit) -> El {
+    row().h(64.0).gap(10.0).center_y().child(text(t::about_by()).font(k.ty.small).color(k.c.text_faint)).child(maker(104.0, k.c.text_strong))
+}
+
+fn front(s: &App, k: &Kit) -> El {
+    col()
+        .size(SIZE.0, SIZE.1)
+        .items_center()
+        .pt(40.0)
+        .child(head(s, k, 112.0))
         .child(el().grow(1.0))
-        .children((!CRATES.is_empty()).then(|| built_on(k).mb(14.0)))
-        .child(links(k))
-        .child(el().w_full().h(1.0).fill(c.border_muted).mt(20.0))
-        .child(row().h(64.0).gap(10.0).center_y().child(text(t::about_by()).font(k.ty.small).color(c.text_faint)).child(maker(104.0, c.text_strong)))
+        .child(sources(k))
+        .child(el().w_full().h(1.0).fill(k.c.border_muted).mt(20.0))
+        .child(by(k))
+}
+
+/// Settings' About page: the card's front, unboxed and centred in the page's column, as Rune's
+/// Settings pages lay out their About.
+pub(crate) fn page(s: &App, k: &Kit) -> El {
+    col()
+        .key("settings-about")
+        .w_full()
+        .items_center()
+        .pt(24.0)
+        .gap(36.0)
+        .child(head(s, k, 112.0))
+        .child(sources(k))
+        .child(col().items_center().child(el().w(SIZE.0 - 32.0).h(1.0).fill(k.c.border_muted)).child(by(k)))
 }
 
 /// The licence and the crates it's built with, all of them listed.
@@ -262,13 +285,14 @@ fn credits(k: &Kit) -> El {
         .key("about-back")
         .gap(4.0)
         .center_y()
+        .self_start()
+        .ml(-6.0)
         .role("button")
         .label(t::about_back())
-        .cursor(Cursor::Pointer)
-        .focusable(true)
         .on_press(|s: &mut App| s.about.credits = false)
         .child(rune::icon(&ic::CHEVRON_LEFT, 14.0).color(c.icon_muted))
         .child(text(t::about_back()).font(k.ty.small_medium).color(c.text_muted));
+    let back = ghost(k, back);
     col()
         .size(SIZE.0, SIZE.1)
         .padding(24.0)

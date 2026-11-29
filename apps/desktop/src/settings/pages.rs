@@ -117,11 +117,7 @@ fn text_recognition(_: &App, k: &Kit) -> El {
     section(k, "text-recognition", None, ocr_models(k).into_iter().collect())
 }
 
-/// The version and the commit it was built from (Copy version puts both on the clipboard, for a
-/// bug report), and the About card's links: the website, the source, the licence and the crates.
+/// The About card's front, laid out for the page (`about::page`).
 fn about(s: &App, k: &Kit) -> El {
-    let copy = crate::about::copy_button(s, k);
-    let version = super::setting_with(k, "version", &crate::about::version_title(), Some(crate::about::build_line(k)), Some(copy));
-    let links = super::setting_with(k, "links", crate::brand::NAME, Some(text(t::about_tagline()).font(k.ty.small).color(k.c.text_muted).wrap().w_full()), None);
-    section(k, "about", None, vec![version, links, crate::about::links(k).key("about-links").py(12.0)])
+    crate::about::page(s, k)
 }
