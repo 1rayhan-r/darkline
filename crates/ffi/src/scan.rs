@@ -171,9 +171,27 @@ struct Entry {
     turn: u32,
     exif: u32,
     words: Vec<Word>,
-    /// Bumped when its photo, corners or turns change (what it's made from).
+    /// Bumped when its photo or corners change (what it's made from).
     version: u64,
     made: Option<Arc<Made>>,
+}
+
+impl Entry {
+    /// Page made in its mode, turned as shown: the person's turns, if any, are its `/Rotate`
+    /// (in place of the one found).
+    fn shown(&self, m: &Made) -> ScanPage {
+        let mut sp = m.modes[self.mode as usize].scan_page();
+        if self.turn != 0 {
+            sp.rotate = self.turn as u16 * 90;
+        }
+        sp
+    }
+
+    /// Quarter turns it's shown at, when known: the person's, or the one found once made.
+    fn turns(&self) -> Option<u32> {
+        let found = self.made.as_ref().filter(|m| m.version == self.version).map(|m| m.modes[0].rotate as u32 / 90);
+        if self.turn != 0 { Some(self.turn) } else { found }
+    }
 }
 
 struct Draft {
@@ -315,22 +333,22 @@ impl ReaderScan {
 
     /// Page `page` made in every mode, made now if it isn't (without holding the scan).
     fn made(&self, page: u32, cancel: &reader_core::CancelToken) -> Result<Arc<Made>, Fail> {
-        let (name, corners, exif, turn, version) = {
+        let (name, corners, exif, version) = {
             let d = self.lock();
             let e = &d.pages[d.page(page)?];
             if let Some(m) = e.made.as_ref().filter(|m| m.version == e.version) {
                 return Ok(m.clone());
             }
-            (e.name.clone(), e.corners, e.exif, e.turn, e.version)
+            (e.name.clone(), e.corners, e.exif, e.version)
         };
         let jpeg = read_photo(&self.dir.join(format!("{name}.jpg")))?;
         let stop = || if cancel.is_cancelled() { Err(Fail(ReaderStatus::Cancelled, "cancelled".into())) } else { Ok(()) };
         stop()?;
-        let flat = flatten(&Photo { jpeg: &jpeg, corners, exif: exif as u16, turn: turn as u8 }).map_err(scan_err)?;
+        let flat = flatten(&Photo { jpeg: &jpeg, corners, exif: exif as u16, turn: 0 }).map_err(scan_err)?;
         drop(jpeg);
-        // A photo's page: cut out already (no feeder backing to crop), never dropped as blank,
-        // and found upright only when the person hasn't turned it themselves.
-        let o = |colour| Options { straighten: true, crop: false, upright: turn == 0, detect_blank: false, colour, keep_device_images: false };
+        // A photo's page: cut out already (no feeder backing to crop), never dropped as blank, and
+        // found upright (the person's turns, if any, go on as its /Rotate: Entry::shown).
+        let o = |colour| Options { straighten: true, crop: false, upright: true, detect_blank: false, colour, keep_device_images: false };
         stop()?;
         let auto = Arc::new(process(&flat, &o(ColourChoice::Auto)).map_err(scan_err)?);
         stop()?;
@@ -350,7 +368,7 @@ impl ReaderScan {
         let made = self.made(page, cancel)?;
         let d = self.lock();
         let e = &d.pages[d.page(page)?];
-        let sp = made.modes[e.mode as usize].scan_page();
+        let sp = e.shown(&made);
         let (w, h) = shown_size(&sp);
         let words = e.words.iter().map(|wd| LayerWord { text: wd.text.clone(), quad: std::array::from_fn(|i| [wd.quad[i * 2] as f64 * w as f64, wd.quad[i * 2 + 1] as f64 * h as f64]) }).collect();
         Ok((sp, words))
@@ -430,7 +448,7 @@ fn info_of(e: &Entry) -> ReaderScanPageInfo {
     };
     if let Some(m) = e.made.as_ref().filter(|m| m.version == e.version) {
         i.sizes = std::array::from_fn(|k| m.modes[k].image.data.len() as u64);
-        (i.width, i.height) = shown_size(&m.modes[e.mode as usize].scan_page());
+        (i.width, i.height) = shown_size(&e.shown(m));
     }
     i
 }
@@ -442,15 +460,20 @@ fn info_of(e: &Entry) -> ReaderScanPageInfo {
 pub unsafe extern "C" fn reader_scan_open(dir: *const c_char, scan: *mut *mut ReaderScan) -> ReaderStatus {
     call(|| {
         let dir = PathBuf::from(unsafe { text_arg(dir, "the folder") }?.filter(|d| !d.is_empty()).ok_or_else(|| bad("no draft folder"))?);
-        let draft = if dir.join(MANIFEST).is_file() {
-            Draft::read(&dir)?
-        } else {
+        let new = !dir.join(MANIFEST).is_file();
+        let draft = if new {
             std::fs::create_dir_all(&dir).map_err(|e| io("the draft folder", e))?;
             let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
             Draft { created, target: None, pages: Vec::new(), next: 1, versions: 0 }
+        } else {
+            Draft::read(&dir)?
         };
         let s = ReaderScan { dir, state: Mutex::new(draft) };
-        s.save(&s.lock())?;
+        // A draft read back is as its manifest has it: only a new one is written (opening one
+        // to list it, or its first page, syncs nothing).
+        if new {
+            s.save(&s.lock())?;
+        }
         unsafe { out(scan, Box::into_raw(Box::new(s))) }
     })
 }
@@ -564,7 +587,8 @@ pub unsafe extern "C" fn reader_scan_photo_path(scan: *const ReaderScan, page: u
 }
 
 /// Change page `page`: its `corners` (8 floats; null: the whole photo), colour `mode`
-/// (READER_SCAN_*) and `turn` (quarter turns, clockwise). Saved in the draft.
+/// (READER_SCAN_*) and `turn` (quarter turns, clockwise). Saved in the draft. New corners clear
+/// its words; a turn turns them with the page (nothing is made or recognised again).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_scan_set(scan: *mut ReaderScan, page: u32, corners: *const f32, mode: u32, turn: u32) -> ReaderStatus {
     call(|| {
@@ -578,11 +602,26 @@ pub unsafe extern "C" fn reader_scan_set(scan: *mut ReaderScan, page: u32, corne
         d.versions += 1;
         let version = d.versions;
         let e = &mut d.pages[i];
-        // New corners or turns make a new page (its words were the old one's); a mode only picks
-        // another of the encodings made.
-        if e.corners != c || e.turn != turn {
+        // New corners make a new page (its words were the old one's); a mode only picks another of
+        // the encodings made, and a turn is the page's /Rotate, its words turning with it (gone
+        // when it isn't known what they were shown at: not made since the draft was opened).
+        if e.corners != c {
             (e.corners, e.turn, e.version, e.made) = (c, turn, version, None);
             e.words.clear();
+        } else if e.turn != turn {
+            let was = e.turns();
+            e.turn = turn;
+            match (was, e.turns()) {
+                (Some(a), Some(b)) => {
+                    for w in &mut e.words {
+                        for _ in 0..(b + 4 - a) % 4 {
+                            // A quarter turn clockwise of the page: (x, y) to (1 - y, x).
+                            w.quad = std::array::from_fn(|i| if i % 2 == 0 { 1.0 - w.quad[i + 1] } else { w.quad[i - 1] });
+                        }
+                    }
+                }
+                _ => e.words.clear(),
+            }
         }
         e.mode = mode;
         s.save(&d)
@@ -741,7 +780,9 @@ pub unsafe extern "C" fn reader_scan_recognize(scan: *mut ReaderScan, page: u32,
 #[cfg(not(target_os = "ios"))]
 fn recognize(s: &ReaderScan, page: u32, langs: Vec<String>, cancel: &reader_core::CancelToken) -> Result<Vec<Word>, Fail> {
     let dir = MODELS.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "text recognition's models aren't set (reader_ocr_set_models)".into()))?;
-    let engine = reader_core::OcrEngine::platform_default(Some(&dir), langs, false)?.with_engine(Some("paddle".into()));
+    // Text looked for at 1280 pixels, not 2048: an A4 or Letter page's is found as well there (a
+    // phone's photos of forms, papers, books, Chinese), in 10-35% less time and CPU.
+    let engine = reader_core::OcrEngine::platform_default(Some(&dir), langs, false)?.with_engine(Some("paddle".into())).with_detect_max_side(1280);
     let (sp, _) = s.scan_page(page, cancel)?;
     let d = one_page(&sp)?;
     let size = d.page_size(0)?;

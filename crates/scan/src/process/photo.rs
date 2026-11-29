@@ -37,9 +37,16 @@ pub fn flatten(p: &Photo) -> Result<Page> {
     if !p.exif.is_multiple_of(90) {
         return Err(bad("its turn isn't a quarter turn"));
     }
-    // The photo upright: pixels turned, corners as given.
-    let src = src.turn((p.exif / 90 % 4) as u8);
-    let (sw, sh) = (src.w as f32, src.h as f32);
+    // The photo upright, in the corners' terms; its pixels stay as stored (a turned copy of a
+    // 12 MP photo is 36 MB), the warp reading them through the turn (as Raster::turn's).
+    let (q, w0, h0) = (p.exif / 90 % 4, src.w as f32, src.h as f32);
+    let (sw, sh) = if q % 2 == 1 { (h0, w0) } else { (w0, h0) };
+    let stored = |[x, y]: [f32; 2]| match q {
+        1 => [y, h0 - x],
+        2 => [w0 - x, h0 - y],
+        3 => [w0 - y, x],
+        _ => [x, y],
+    };
     let c = p.corners.unwrap_or([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]);
     let pts: Vec<[f32; 2]> = (0..4).map(|i| [c[i * 2] * sw, c[i * 2 + 1] * sh]).collect();
     // Corners a little past the photo's edge are a hand's slip; far past, or not a page's shape, no.
@@ -66,7 +73,7 @@ pub fn flatten(p: &Photo) -> Result<Page> {
     let mut dpi = w.max(h) / inches;
     let k = (MAX_DPI / dpi).min(MAX_SIDE / w.max(h)).min(1.0);
     (w, h, dpi) = ((w * k).round().max(1.0), (h * k).round().max(1.0), (dpi * k).max(72.0));
-    let hm = homography([[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], [pts[0], pts[1], pts[2], pts[3]]).ok_or_else(|| bad("its corners don't make a page"))?;
+    let hm = homography([[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], [0, 1, 2, 3].map(|i| stored(pts[i]))).ok_or_else(|| bad("its corners don't make a page"))?;
     let page = src.warp(w as u32, h as u32, &hm).turn(p.turn % 4);
     Ok(Page {
         page: 0,

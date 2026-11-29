@@ -200,21 +200,19 @@ impl Raster {
         let ch = self.ch as usize;
         let cols = spans(self.w, nw);
         let rows = spans(self.h, nh);
-        // Rows first: each output row the weighted sum of its input rows.
+        // Each output row the weighted sum of its input rows, then of its columns: one row's sums
+        // at a time (a page's all at once is 64 MB for colour A4 at 300 dpi).
         let w = self.w as usize;
-        let mut tmp = vec![0f32; w * ch * nh as usize];
+        let mut src = vec![0f32; w * ch];
+        let mut out = vec![0u8; nw as usize * nh as usize * ch];
         for (oy, r) in rows.iter().enumerate() {
-            let dst = &mut tmp[oy * w * ch..][..w * ch];
+            src.fill(0.0);
             for &(iy, wt) in r {
-                let src = &self.data[iy * w * ch..][..w * ch];
-                for (d, &s) in dst.iter_mut().zip(src) {
+                let row = &self.data[iy * w * ch..][..w * ch];
+                for (d, &s) in src.iter_mut().zip(row) {
                     *d += s as f32 * wt;
                 }
             }
-        }
-        let mut out = vec![0u8; nw as usize * nh as usize * ch];
-        for oy in 0..nh as usize {
-            let src = &tmp[oy * w * ch..][..w * ch];
             for (ox, c) in cols.iter().enumerate() {
                 for k in 0..ch {
                     let v: f32 = c.iter().map(|&(ix, wt)| src[ix * ch + k] * wt).sum();

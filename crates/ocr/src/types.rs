@@ -253,8 +253,6 @@ pub struct TextLayer {
     pub schema: u32,
     /// Engine id and model, e.g. `"vision"` or `"paddle:PP-OCRv6_small"`.
     pub engine: String,
-    /// Cache key of the input image and options (see [`crate::cache_key`]).
-    pub input_hash: String,
     /// Size of the input image in pixels.
     pub width: u32,
     pub height: u32,
