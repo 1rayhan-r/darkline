@@ -220,8 +220,37 @@ pub fn focused(s: &mut App) {
     acted(s);
 }
 
-/// The person acted: show the offer if it's due.
+/// The person acted: show an offer if one is due (this one first, then the queue's next).
 pub fn acted(s: &mut App) {
+    own(s);
+    crate::offers::acted(s);
+}
+
+impl Offer {
+    pub fn showing(&self) -> bool {
+        self.showing
+    }
+}
+
+/// The app in real use: past the first launch's first hour and two minutes into this one, with
+/// documents opened.
+pub fn in_real_use(s: &mut App) -> bool {
+    if !ready() {
+        return false;
+    }
+    settle(s);
+    let o = &mut s.default_app;
+    let started = o.window_opened.elapsed() >= STARTUP_DELAY;
+    let h = history(o);
+    started && h.documents >= DOCUMENTS && now_ms() >= h.first_seen + FIRST_OFFER_DELAY_MS
+}
+
+/// This offer still to come: not answered, and another app opens PDFs (or it isn't known yet).
+pub fn due(s: &mut App) -> bool {
+    !history(&mut s.default_app).answered && SHARED.lock().unwrap().status.is_none_or(|st| st == Status::Other)
+}
+
+fn own(s: &mut App) {
     if !ready() {
         return;
     }
@@ -239,7 +268,11 @@ pub fn acted(s: &mut App) {
         SHARED.lock().unwrap().status = Some(status);
         status
     });
-    o.showing = status == Status::Other;
+    // The queue's turn: a day after any other offer showed.
+    if status == Status::Other && crate::offers::quiet(s) {
+        s.default_app.showing = true;
+        crate::offers::shown(s);
+    }
 }
 
 /// The toast: bottom right as OpenCode's (Sonner's: 32 in from the right, 48 up from the bottom,

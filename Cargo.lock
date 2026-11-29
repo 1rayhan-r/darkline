@@ -3523,6 +3523,7 @@ dependencies = [
 name = "reader-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "blake3",
  "embed-resource",
  "kurbo 0.13.1",
@@ -3532,6 +3533,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
+ "png 0.18.1",
  "reader-core",
  "reader-export",
  "reader-i18n",

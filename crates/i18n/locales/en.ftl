@@ -1868,3 +1868,52 @@ ocr-models-row-failed = Couldn’t download: { $reason }.
 ocr-models-offline = no internet connection
 ocr-models-stopped = the download stopped (curl { $code })
 ocr-models-damaged = a file arrived damaged
+
+## Agents working in the window (OpenCode, and other apps through MCP).
+
+# Edit ▸ Undo while an agent's edit is next; $agent is its name (OpenCode, Claude), $label what it said the edit does.
+agents-undo-title = Undo { $agent }: { $label }
+# The strip over the pages while an agent works; $agent is its name, $document the file's name.
+agents-working = { $agent } is working in { $document }
+# The strip after Stop; $agent is its name.
+agents-stopped = You stopped { $agent }. Its changes are kept.
+agents-stop = Stop
+agents-resume = Resume
+# After Stop: take back what the agent changed in the document.
+agents-undo-changes = Undo its changes
+# Settings: the section's heading.
+agents-section = Agents
+agents-opencode = OpenCode
+# A small label beside OpenCode in Settings: the feature is new.
+agents-beta = Beta
+agents-opencode-about = Let OpenCode’s agent work in this window: open, read, point things out, highlight and save. You see what it does and can stop it.
+agents-opencode-connected = Connected. OpenCode’s agent can work in this window.
+agents-opencode-not-running = Connected. OpenCode isn’t running; its agent can work here once it starts.
+# $version is OpenCode's version, as 2.2.0.
+agents-opencode-too-old = This OpenCode ({ $version }) can’t connect to apps yet. Update it to 2.3.1 or later.
+agents-opencode-not-installed = OpenCode isn’t installed. With it, its agent can work with your PDFs in this window.
+agents-opencode-not-ours = The address OpenCode registered doesn’t belong to OpenCode running as you, so nothing is sent to it.
+agents-connect = Connect
+agents-disconnect = Disconnect
+agents-get-opencode = Get OpenCode
+agents-update-opencode = Update OpenCode
+# Settings: the row for agents in other apps.
+agents-local = Other apps
+# The switch's label for screen readers; $app is this app's name.
+agents-local-switch = Let other apps control { $app } (MCP)
+agents-local-about = Let other apps control { $app } (MCP): Claude, Cursor, Codex and others start it as a server, with Copy setup.
+# $count is a number.
+agents-local-connected = Connected apps: { $count }
+agents-copy-setup = Copy setup
+agents-copy-claude = For Claude Desktop
+agents-copy-cursor = For Cursor
+agents-copy-codex = For Codex
+agents-copy-json = As JSON
+# Settings, while an agent works; $agent is its name.
+agents-working-now = { $agent } is working now.
+# What an agent app's call gets while the server is off; $app is this app's name.
+agents-local-off-error = { $app }’s MCP server is off. Switch on “Let other apps control { $app }” in { $app }’s Settings, under Agents, then try again.
+agents-local-not-listening = { $app } didn’t start its MCP server in time. Open { $app }, check Settings, under Agents, then try again.
+# The offer to connect OpenCode, bottom right; $app is this app's name.
+agents-offer-title = Use { $app } with OpenCode
+agents-offer-about = OpenCode is on this computer. Connect it, and its agent can open, read and highlight your PDFs in this window while you watch.

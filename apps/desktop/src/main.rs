@@ -108,6 +108,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     settings::screen(s, k, cx.layout_with("root", |r| (r[2], r[3])).unwrap_or_default(), &mut layer);
     // Under every dialog: the offer to be the PDF reader (default_app.rs).
     layer.extend(default_app::toast(s, k, cx.layout_with("root", |r| r[2])));
+    layer.extend(agents::view::offer(s, k, cx.layout_with("root", |r| r[2])));
+    layer.extend(agents::view::strip(s, k));
     layer.extend(tools::drag_el(s, k));
     edit::markup::layers(s, k, &mut layer);
     arrange::layers(s, k, &mut layer);
@@ -137,6 +139,11 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn main() {
+    // An agent app starting this as its MCP server (agents/local.rs): before anything of the
+    // window's, so it costs a launch one look at the arguments.
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
+        std::process::exit(agents::local::bridge());
+    }
     reader_core::memtag::set(reader_core::memtag::Tag::Ui);
     launch::start();
     // First, so a panic anywhere after it is in the log.

@@ -145,6 +145,9 @@ pub trait Backend: Sync {
 
     /// The client's roots (`file:` URIs), each time it lists them.
     fn roots(&self, _uris: Vec<String>) {}
+
+    /// The client's `clientInfo` (its name and version), when it initialises.
+    fn client(&self, _info: &Value) {}
 }
 
 /// Where messages come from and go to. Split, so a worker can answer while the reader waits.
@@ -252,6 +255,7 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
             match method.as_str() {
                 "initialize" => {
                     ask_roots = backend.wants_roots() && params["capabilities"].get("roots").is_some();
+                    backend.client(&params["clientInfo"]);
                     let version = params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL).to_string();
                     let info = backend.info();
                     send(reply(Ok(json!({

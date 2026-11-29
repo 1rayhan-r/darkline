@@ -123,6 +123,10 @@ pub struct App {
     pub settings: crate::settings::Settings,
     /// The offer to be the default PDF reader: its pacing.
     pub default_app: crate::default_app::Offer,
+    /// Agents working in the window (src/agents).
+    pub agents: crate::agents::Agents,
+    /// The offers' one queue.
+    pub offers: crate::offers::Offers,
     pub about: crate::about::About,
     pub scan: crate::scan::Scan,
     /// Install Command Line Tool… (macOS).
@@ -199,6 +203,8 @@ pub fn init() -> App {
         prefetch,
         prefetched: HashSet::new(),
         copy_rx: None,
+        agents: Default::default(),
+        offers: Default::default(),
         export: crate::export::State::default(),
         sidebar: false,
         search_open: false,
@@ -423,6 +429,8 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         crate::launch::release();
         s.released = true;
         crate::default_app::settle(s);
+        // After the first page is up: whatever agents connection the person switched on.
+        crate::agents::start();
         let deferred = std::mem::take(&mut s.deferred);
         if !deferred.is_empty() {
             let (renderer, tx) = (s.renderer.clone(), s.opened_tx.clone());
@@ -451,6 +459,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     changed |= crate::recovery::poll(s, tx);
     changed |= crate::scan::poll(s, tx);
     changed |= crate::default_app::news();
+    changed |= crate::agents::poll(s, tx);
     #[cfg(windows)]
     {
         changed |= crate::ocr_models::news();

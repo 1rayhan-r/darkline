@@ -389,7 +389,10 @@ pub fn popup(s: &App) -> PopupMenu {
     let all = entries();
     MENUS.iter().fold(PopupMenu::new(), |menu, name| {
         let item_of = |i: usize, e: &Entry| {
-            let item = PopupItem::new(i.to_string(), e.title()).enabled(e.is_enabled(s));
+            // Undo names an agent's edit while one is next (agents.rs). macOS's Edit ▸ Undo is
+            // AppKit's own item, which the table can't retitle: there the strip's Undo its changes does.
+            let title = (e.id == "undo").then(crate::agents::undo_title_now).flatten().unwrap_or_else(|| e.title().to_string());
+            let item = PopupItem::new(i.to_string(), title).enabled(e.is_enabled(s));
             match crate::shortcuts::of(e.id) {
                 Some(sc) => item.key_equivalent(sc),
                 None => item,

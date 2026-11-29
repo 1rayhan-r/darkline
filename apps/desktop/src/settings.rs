@@ -36,8 +36,7 @@ pub struct Page {
 /// The rail's pages, group by group (an empty group leaves no gap).
 static GROUPS: &[&[Page]] = &[
     &[pages::GENERAL, keys::PAGE],
-    // Agents (app-mcp): its page goes here, one line, e.g. `crate::agents::SETTINGS,`.
-    &[],
+    &[crate::agents::SETTINGS],
     &[pages::TEXT_RECOGNITION, pages::TROUBLESHOOTING],
     &[pages::ABOUT],
 ];
@@ -101,6 +100,7 @@ pub fn open(s: &mut App, tx: &mut Tx) {
     }
     s.settings.open = true;
     crate::default_app::refresh();
+    crate::agents::opencode::refresh();
     tx.focus(nav_key(current(s)), false);
 }
 

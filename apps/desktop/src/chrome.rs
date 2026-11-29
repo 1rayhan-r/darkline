@@ -31,7 +31,7 @@ pub const STRIP: &str = "tabs-strip";
 /// `--shell-top-inset`).
 pub(crate) const INSET: f32 = 8.0;
 /// The toolbar at the frame's top, its hairline included.
-const TOOLBAR_H: f32 = 40.0;
+pub(crate) const TOOLBAR_H: f32 = 40.0;
 pub const SIDEBAR_W: f32 = 260.0;
 /// The frame's corners (OpenCode's session frame).
 const FRAME_RADIUS: f32 = 10.0;
