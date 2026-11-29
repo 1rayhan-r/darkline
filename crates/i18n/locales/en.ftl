@@ -1274,3 +1274,47 @@ key-left = Left
 key-right = Right
 key-up = Up
 key-down = Down
+
+## The Windows setup (apps/setup): one small window, one button that becomes its progress.
+
+# The setup window's title.
+setup-title = { $name } setup
+# Under the app's name: what it is, in a few words.
+setup-tagline = A fast PDF reader
+setup-install = Install
+setup-uninstall = Uninstall
+setup-try-again = Try again
+setup-close = Close
+# Progress, inside the bar the button became.
+setup-closing = Closing { $name }…
+setup-retiring = Removing the earlier version…
+setup-installing = Installing… { $percent }%
+setup-finishing = Getting { $name } ready…
+setup-removing = Removing { $name }…
+# Uninstall's window, before and after.
+setup-uninstall-note = Your settings and documents stay.
+setup-removed = { $name } is removed. Your settings stay.
+# Errors, under the app's name, until the next try.
+setup-still-running = { $name } is still open. Close it, then try again.
+setup-empty = This setup has no app in it. Download it again.
+setup-failed = Couldn't install: { $reason }
+setup-remove-failed = Couldn't remove it: { $reason }
+
+## Windows: the app's own offers, once installed (the setup has no options).
+
+# A small card, once: the app isn't the PDF reader yet.
+pdf-default-note = PDFs open in another app
+pdf-default-button = Open PDFs with { $name }
+# Settings: text recognition's models (PP-OCR), fetched when a scan first needs them.
+ocr-models = Text recognition
+ocr-models-about = Reads scanned pages with PP-OCR. Its models (31 MB) download when a scan first needs them; until then Windows' own recognizer reads the pages, less well.
+ocr-models-download = Download
+ocr-models-try-again = Try again
+ocr-models-ready = Downloaded
+ocr-models-percent = { $percent }%
+# In the pill row while they download, or why they didn't.
+ocr-models-downloading = Getting text recognition… { $percent }%
+ocr-models-failed = Couldn't download text recognition: { $reason }. Try again in Settings.
+ocr-models-offline = no internet connection
+ocr-models-stopped = the download stopped (curl { $code })
+ocr-models-damaged = a file arrived damaged

@@ -16,6 +16,7 @@ mod chrome;
 #[cfg(target_os = "macos")]
 mod cli_tool;
 mod compare;
+mod default_pdf;
 mod edit;
 mod export;
 mod frames;
@@ -29,6 +30,8 @@ mod menu;
 mod nav;
 mod open_url;
 mod ocr;
+#[cfg(windows)]
+mod ocr_models;
 mod outline;
 mod print;
 mod recovery;

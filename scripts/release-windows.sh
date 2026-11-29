@@ -3,7 +3,7 @@
 # Bash on Windows, as the Release workflow's build-windows jobs publish it,
 # into dist/ or <out>:
 #   <cli>-<v>-windows-<x64|arm64>.zip         <cli>.exe, <lower>-desktop.exe and dxcompiler.dll, to run unpacked
-#   <cli>-setup-<v>-windows-<x64|arm64>.exe   the per-user installer (packaging/windows/setup.iss)
+#   <cli>-setup-<v>-windows-<x64|arm64>.exe   the per-user setup (apps/setup), the app inside it
 #   install.sh, install.ps1, SHA256SUMS       the install scripts (macOS and Linux; Windows) and the checksums
 # Unsigned: Hex Authenticode-signs its executables and installers through Azure Artifact
 # Signing, which this release has no account for yet. READER_VERSION stamps
@@ -35,10 +35,14 @@ setup="$out/$CLI-setup-$v-windows-$label.exe"
 rm -f "$zip" "$setup" "$out/install.sh" "$out/install.ps1" "$out/SHA256SUMS"
 
 rustup target add "$triple" >&2
-cargo build --locked --profile "$PROFILE" -p reader-desktop -p reader-cli --target "$triple"
+# The setup built without an app is the uninstaller the setup's app carries (apps/setup/build.rs).
+READER_SETUP_PAYLOAD= cargo build --locked --profile "$PROFILE" -p reader-desktop -p reader-cli -p reader-setup --target "$triple"
 bin="target/$triple/$PROFILE"
 stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
+payload=$(mktemp -d)
+trap 'rm -rf "$stage" "$payload"' EXIT
+mkdir -p "$payload/bin"
+cp "$bin/reader-setup.exe" "$payload/uninstall.exe"
 cp "$bin/reader-desktop.exe" "$stage/$APP.exe"
 cp "$bin/$CLI.exe" "$stage/$CLI.exe"
 for exe in "$stage/$APP.exe" "$stage/$CLI.exe"; do
@@ -66,14 +70,16 @@ for try in 1 2 3 4 5; do
   [ "$try" = 5 ] && { echo "Could not write $zip." >&2; exit 1; }
   sleep 3
 done
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/scripts/build-windows-installer.ps1")" \
-  -App "$(cygpath -w "$stage/$APP.exe")" -Cli "$(cygpath -w "$stage/$CLI.exe")" -Dxc "$(cygpath -w "$stage/dxcompiler.dll")" -Version "$v" -Arch "$label" \
-  -Name "$NAME" -Id "$ID" -CliName "$CLI" -OutDir "$(cygpath -w "$out")" >&2
-[ -f "$setup" ] || { echo "The installer build made no $setup." >&2; exit 1; }
+# The setup: the install folder (the app and DXC, the CLI in bin, the uninstaller), packed and
+# compressed into it (apps/setup/build.rs).
+cp "$stage/$APP.exe" "$stage/dxcompiler.dll" "$payload/"
+cp "$stage/$CLI.exe" "$payload/bin/"
+READER_SETUP_PAYLOAD=$(cygpath -w "$payload") cargo build --locked --profile "$PROFILE" -p reader-setup --target "$triple"
+cp "$bin/reader-setup.exe" "$setup"
 # Installed and uninstalled as a user would, where it can run: a runner's profile, or when asked.
 if { [ "${CI:-}" = true ] || [ "${READER_VERIFY_INSTALL:-}" = 1 ]; } && { [ "$(uname -m)" = "$arch" ] || { [ "$arch" = aarch64 ] && [ "$(uname -m)" = arm64 ]; }; }; then
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/scripts/verify-windows-release.ps1")" \
-    -Setup "$(cygpath -w "$setup")" -Version "$v" -Name "$NAME" -CliName "$CLI" >&2
+    -Setup "$(cygpath -w "$setup")" -Version "$v" -Name "$NAME" -Id "$ID" -CliName "$CLI" >&2
 fi
 
 bash .github/release/render-install.sh "$out/install.sh"

@@ -87,6 +87,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .pb(16.0)
         .child(text(t::general()).font(k.ty.small_medium).color(k.c.text_faint).pb(4.0))
         .child(setting(k, "language", t::language(), text(t::language_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), Some(language)))
+        .children(ocr_models(k))
         .child(shortcuts_section(s, k))
         .child(text(t::troubleshooting()).font(k.ty.small_medium).color(k.c.text_faint).pb(4.0))
         .child(setting(k, "debug-logs", t::debug_logs(), text(t::debug_logs_about()).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), Some(switch)))
@@ -99,6 +100,26 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
             s.settings.notice = None;
         }
     }).child(body).build(k, layer);
+}
+
+/// Windows: text recognition's models, fetched when a scan first needs them, or here.
+#[cfg(windows)]
+fn ocr_models(k: &Kit) -> Option<El> {
+    use crate::ocr_models::{Status, start, status};
+    let button = |label: String| Button::new(label).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|_: &mut App| start()).build(k).key("ocr-models-get");
+    let (about, control) = match status() {
+        Status::Ready => (t::ocr_models_about().to_string(), text(t::ocr_models_ready()).font(k.ty.ui).color(k.c.text_muted)),
+        Status::Missing => (t::ocr_models_about().to_string(), button(t::ocr_models_download().to_string())),
+        // A running action keeps its button, with a spinner and how far it is.
+        Status::Downloading(n) => (t::ocr_models_about().to_string(), Button::new(t::ocr_models_percent(Status::percent(n))).variant(ButtonVariant::Loading).control_size(ControlSize::Regular).build(k).key("ocr-models-get")),
+        Status::Failed(why) => (t::ocr_models_failed(why), button(t::ocr_models_try_again().to_string())),
+    };
+    Some(setting(k, "ocr-models", t::ocr_models(), text(about).font(k.ty.small).color(k.c.text_faint).wrap().w_full(), Some(control)))
+}
+
+#[cfg(not(windows))]
+fn ocr_models(_: &Kit) -> Option<El> {
+    None
 }
 
 /// The commands that take a shortcut here. On macOS the pop-up's own items (Undo, Redo, Copy,
