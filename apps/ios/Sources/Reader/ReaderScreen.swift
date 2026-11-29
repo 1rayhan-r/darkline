@@ -205,6 +205,9 @@ private struct StepButton: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
+        // The count's colour, which the glass keeps legible over the page in both appearances (the
+        // accent is near-white in dark, faint on a light pill over white paper).
+        .foregroundStyle(.primary)
         .accessibilityLabel(label)
     }
 }
