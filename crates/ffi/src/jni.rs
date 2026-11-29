@@ -1069,6 +1069,20 @@ extern "system" fn scan_target(env: *mut JNIEnv, _: jclass, s: jlong) -> jstring
     })
 }
 
+extern "system" fn scan_photo_path(env: *mut JNIEnv, _: jclass, s: jlong, page: jint) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let mut t = ptr::null_mut();
+        if status(reader_scan_photo_path(sc(s), page as u32, &mut t)) != 0 {
+            return ptr::null_mut();
+        }
+        let mut n = 0;
+        let p = reader_string_utf8(t, &mut n);
+        let out = new_string(env, &String::from_utf8_lossy(std::slice::from_raw_parts(p, n)));
+        reader_string_free(t);
+        out
+    })
+}
+
 extern "system" fn scan_process(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, c: jlong) -> jobject {
     guard(ptr::null_mut(), || unsafe {
         let mut info = ReaderScanPageInfo::default();
@@ -1318,6 +1332,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"scanDelete", c"(JI)I", scan_delete as *mut c_void),
             method(c"scanSetTarget", c"(JLjava/lang/String;)I", scan_set_target as *mut c_void),
             method(c"scanTarget", c"(J)Ljava/lang/String;", scan_target as *mut c_void),
+            method(c"scanPhotoPath", c"(JI)Ljava/lang/String;", scan_photo_path as *mut c_void),
             method(c"scanProcess", c"(JIJ)[B", scan_process as *mut c_void),
             method(c"scanPreview", c"(JIIILjava/nio/ByteBuffer;II[I)I", scan_preview as *mut c_void),
             method(c"scanSetWords", c"(JI[Ljava/lang/String;[F)I", scan_set_words as *mut c_void),

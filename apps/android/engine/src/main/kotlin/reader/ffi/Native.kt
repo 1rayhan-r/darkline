@@ -173,6 +173,8 @@ object Native {
     /** The app's own JSON object (where the pages go), kept in the draft's manifest. */
     external fun scanSetTarget(scan: Long, json: String?): Int
     external fun scanTarget(scan: Long): String?
+    /** The page's photo in the draft, the camera's JPEG as it came (for the corner editor). */
+    external fun scanPhotoPath(scan: Long, page: Int): String?
     /** Makes the page in every mode: its sizes (bytes) per mode and page size, or null ([lastStatus]). */
     external fun scanProcess(scan: Long, page: Int, cancel: Long): ByteArray?
     /** The page as it will be, upright, fitted to maxWidth x maxHeight (as [thumbnail]); flags: READER_RENDER_RGBX 2. size: [width, height]. */

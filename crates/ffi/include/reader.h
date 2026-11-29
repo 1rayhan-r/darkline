@@ -1347,8 +1347,9 @@ enum ReaderStatus reader_scan_page(const struct ReaderScan *scan,
  * Add a photo: `len` bytes of the camera's JPEG at `jpeg`, kept as they are, with the page's
  * `corners` in it (8 floats; null: the whole photo), which are also what the detector found, and
  * `exif` the degrees it's turned from upright. Appended (`replace` -1), or in place of page
- * `replace` (a retake: its mode and turns kept). Synced to the draft, with the manifest, before
- * this returns; the page's index in `page` (may be null). Auto, no turns.
+ * `replace` (a retake: its mode kept, its turns and words not). Synced to the draft, with the
+ * manifest, before this returns; the page's index in `page` (may be null). A new page is Auto,
+ * not turned.
  */
 enum ReaderStatus reader_scan_add(struct ReaderScan *scan,
                                   const uint8_t *jpeg,
@@ -1357,6 +1358,15 @@ enum ReaderStatus reader_scan_add(struct ReaderScan *scan,
                                   uint32_t exif,
                                   int32_t replace,
                                   uint32_t *page);
+
+/**
+ * The path (UTF-8) of page `page`'s photo in the draft, the camera's JPEG as it came (free it
+ * with reader_string_free): for the corner editor, which shows the whole photo. Valid while the
+ * page keeps that photo (a retake or a delete removes it).
+ */
+enum ReaderStatus reader_scan_photo_path(const struct ReaderScan *scan,
+                                         uint32_t page,
+                                         struct ReaderString **path);
 
 /**
  * Change page `page`: its `corners` (8 floats; null: the whole photo), colour `mode`

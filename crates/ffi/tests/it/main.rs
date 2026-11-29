@@ -8,6 +8,7 @@
 
 mod edit;
 mod header;
+mod scan;
 
 use reader::*;
 use std::ptr;

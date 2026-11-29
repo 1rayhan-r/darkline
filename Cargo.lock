@@ -3574,9 +3574,13 @@ version = "0.1.0"
 dependencies = [
  "cbindgen",
  "jni-sys 0.3.0",
+ "jpeg-encoder",
  "png 0.18.1",
  "reader-core",
  "reader-ops",
+ "reader-scan",
+ "serde_json",
+ "sha2",
  "zeroize",
 ]
 

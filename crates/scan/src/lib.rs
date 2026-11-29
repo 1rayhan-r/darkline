@@ -15,6 +15,7 @@
 //! ```
 
 mod cancel;
+pub mod detect;
 mod device;
 mod error;
 pub mod escl;

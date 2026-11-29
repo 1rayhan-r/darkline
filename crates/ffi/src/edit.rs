@@ -285,7 +285,13 @@ impl Session {
         self.password.as_deref().map(String::as_str)
     }
 
-    fn page(&self, page: u32) -> Result<usize, Fail> {
+    /// Page `page`'s size as shown (its rotation applied), in points.
+    pub(crate) fn page_size(&self, page: usize) -> Result<[f64; 2], Fail> {
+        let (w, h) = reader_ops::edit::PageGeom::of(&self.doc, self.doc.page(page)?).size();
+        Ok([w, h])
+    }
+
+    pub(crate) fn page(&self, page: u32) -> Result<usize, Fail> {
         let n = self.doc.page_count();
         if page as usize >= n {
             return Err(Fail(ReaderStatus::PageOutOfRange, format!("page {page} is out of range (the document has {n} pages)")));
@@ -317,7 +323,7 @@ impl Session {
     }
 
     /// Apply operations as one step.
-    fn apply(&mut self, ops: Vec<Op>) -> Result<(), Fail> {
+    pub(crate) fn apply(&mut self, ops: Vec<Op>) -> Result<(), Fail> {
         let mut damage = Vec::new();
         for (i, op) in ops.iter().enumerate() {
             damage.extend(self.damage(op));
@@ -374,7 +380,7 @@ impl Session {
         self.found = None;
     }
 
-    fn state(&self) -> ReaderEditState {
+    pub(crate) fn state(&self) -> ReaderEditState {
         let unsaved = !self.doc.history().is_empty();
         let journaled = unsaved && self.journal.is_some() && self.journal_ok && journal::allowed(&self.doc);
         ReaderEditState {
@@ -434,7 +440,7 @@ fn report_out(r: &reader_ops::edit::SaveReport, report: *mut ReaderSaveReport) {
 }
 
 /// Run a call on a session, and give its state after.
-unsafe fn session<T>(edit: *const ReaderEdit, state: *mut ReaderEditState, f: impl FnOnce(&mut Session) -> Result<T, Fail>) -> Result<T, Fail> {
+pub(crate) unsafe fn session<T>(edit: *const ReaderEdit, state: *mut ReaderEditState, f: impl FnOnce(&mut Session) -> Result<T, Fail>) -> Result<T, Fail> {
     // SAFETY: a session from reader_edit_begin, not yet ended.
     let e = unsafe { edit.as_ref() }.ok_or_else(|| bad("no edit session"))?;
     let mut s = e.session.lock().unwrap_or_else(|p| p.into_inner());
