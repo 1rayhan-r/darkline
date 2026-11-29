@@ -137,7 +137,8 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, on
     val t = LocalTokens.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onOpen) }
     CompositionLocalProvider(LocalBar provides barHeight()) {
-        Box(Modifier.fillMaxSize().background(t.surround)) {
+        // The pages draw their own surround (each pixel once); the other states sit on it.
+        Box(if (state is ReaderModel.State.Ready) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(t.surround)) {
             when (val s = state) {
                 ReaderModel.State.Opening -> Opening()
                 is ReaderModel.State.Password -> PasswordPrompt(s, onCancel = onBack, onOpen = model::unlock)

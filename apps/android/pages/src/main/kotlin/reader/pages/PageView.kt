@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -28,6 +29,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -105,7 +107,9 @@ class PageView(context: Context) : View(context) {
 
     private val paper = Paint().apply { color = Color.WHITE }
     private val edge = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1f }
-    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val nearest = Paint()
+    private var surround = Color.TRANSPARENT
     private val hitPaint = Paint()
     private val currentHitPaint = Paint()
     private val selectionPaint = Paint()
@@ -116,7 +120,7 @@ class PageView(context: Context) : View(context) {
     private val onLanded: () -> Unit = { invalidate() }
 
     fun setColors(surround: Int, border: Int, hit: Int, currentHit: Int, selection: Int) {
-        setBackgroundColor(surround)
+        this.surround = surround
         edge.color = border
         hitPaint.color = hit
         currentHitPaint.color = currentHit
@@ -420,17 +424,28 @@ class PageView(context: Context) : View(context) {
         want.clear()
         var complete = true
         val vis = visible()
+        // The surround everywhere but the pages, which are opaque: every pixel is drawn once.
+        canvas.save()
+        for (i in vis) canvas.clipOutRect(pageRect(i))
+        canvas.drawColor(surround)
+        canvas.restore()
         for (i in vis) {
             val left = pageLeft(i)
             val top = pageTop(i)
-            val w = sizes[i].width * scale
-            val h = sizes[i].height * scale
-            rf.set(left, top, left + w, top + h)
-            canvas.drawRect(rf, paper)
-            canvas.drawRect(rf, edge)
-            p.preview(i)?.let { canvas.drawBitmap(it, null, rf, bitmapPaint) }
-            if (fallbackQ != targetQ) drawTiles(canvas, p, i, fallbackQ, left, top, null)
-            if (!drawTiles(canvas, p, i, targetQ, left, top, if (pinching) null else want)) complete = false
+            // Only a page still missing some of the current level's tiles draws what goes under
+            // them (paper, its preview, the last complete level); a sharp page is its tiles alone.
+            if (!gather(p, i, targetQ, left, top, if (pinching) null else want, current)) {
+                complete = false
+                val page = pageRect(i)
+                canvas.drawRect(page, paper)
+                p.preview(i)?.let { canvas.drawBitmap(it, null, page, filtered) }
+                if (fallbackQ != targetQ) {
+                    gather(p, i, fallbackQ, left, top, null, under)
+                    drawFound(canvas, under)
+                }
+            }
+            drawFound(canvas, current)
+            canvas.drawRect(pageRect(i), edge)
             drawOverlays(canvas, i, left, top)
         }
         drawHandles(canvas)
@@ -442,6 +457,15 @@ class PageView(context: Context) : View(context) {
             }
         }
         if (!pinching) request(p, vis)
+    }
+
+    private val pageR = RectF()
+
+    private fun pageRect(i: Int): RectF {
+        val left = pageLeft(i)
+        val top = pageTop(i)
+        pageR.set(left, top, left + sizes[i].width * scale, top + sizes[i].height * scale)
+        return pageR
     }
 
     /** The tiles this frame missed and the previews around it, for the workers ([want] holds what onDraw found). */
@@ -472,9 +496,34 @@ class PageView(context: Context) : View(context) {
     }
 
     /** Draws [page]'s tiles at [q] that are in view; adds the missing ones to [want]. True when none was missing. */
-    private fun drawTiles(canvas: Canvas, p: Pages, page: Int, q: Int, left: Float, top: Float, want: MutableList<TileKey>?): Boolean {
+    /** One level's tiles found for a page this frame, drawn once what goes under them is. */
+    private class Found {
+        val bitmaps = ArrayList<Bitmap>()
+        var cells = IntArray(64) // column, row
+        var k = 1f
+        var left = 0f
+        var top = 0f
+
+        fun add(b: Bitmap, col: Int, row: Int) {
+            val n = bitmaps.size
+            if (cells.size < 2 * n + 2) cells = cells.copyOf(cells.size * 2)
+            cells[2 * n] = col
+            cells[2 * n + 1] = row
+            bitmaps += b
+        }
+    }
+
+    private val current = Found()
+    private val under = Found()
+
+    /** Finds level [q]'s tiles of [page] on screen into [into]; true when none is missing (those go in [want]). */
+    private fun gather(p: Pages, page: Int, q: Int, left: Float, top: Float, want: MutableList<TileKey>?, into: Found): Boolean {
+        into.bitmaps.clear()
         val rs = q / 1000f
         val k = scale / rs
+        into.k = k
+        into.left = left
+        into.top = top
         val pw = ceil(sizes[page].width * rs)
         val ph = ceil(sizes[page].height * rs)
         val x0 = max(0f, -left / k)
@@ -490,17 +539,29 @@ class PageView(context: Context) : View(context) {
                 if (bmp == null) {
                     all = false
                     want?.add(key)
-                    continue
+                } else {
+                    into.add(bmp, col, row)
                 }
-                // Rounded edges shared by neighbours: no hairline seams at fractional scales.
-                r.set(
-                    (left + col * TILE * k).roundToInt(), (top + row * TILE * k).roundToInt(),
-                    (left + (col * TILE + bmp.width) * k).roundToInt(), (top + (row * TILE + bmp.height) * k).roundToInt(),
-                )
-                canvas.drawBitmap(bmp, null, r, bitmapPaint)
             }
         }
         return all
+    }
+
+    private fun drawFound(canvas: Canvas, f: Found) {
+        val k = f.k
+        // Tiles shown one pixel for one need no filtering: sharper, and cheaper to sample.
+        val paint = if (abs(k - 1f) < 1e-3f) nearest else filtered
+        for (n in f.bitmaps.indices) {
+            val bmp = f.bitmaps[n]
+            val col = f.cells[2 * n]
+            val row = f.cells[2 * n + 1]
+            // Rounded edges shared by neighbours: no hairline seams at fractional scales.
+            r.set(
+                (f.left + col * TILE * k).roundToInt(), (f.top + row * TILE * k).roundToInt(),
+                (f.left + (col * TILE + bmp.width) * k).roundToInt(), (f.top + (row * TILE + bmp.height) * k).roundToInt(),
+            )
+            canvas.drawBitmap(bmp, null, r, paint)
+        }
     }
 
     // ---- Search hits and selection ----

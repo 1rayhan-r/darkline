@@ -52,6 +52,8 @@ class ReaderActivity : ComponentActivity() {
         if (drawn) return
         drawn = true
         reportFullyDrawn()
+        // The pages cover the window from here on: its background would be drawn under them for nothing.
+        window.setBackgroundDrawable(null)
         Log.i("reader", "first page sharp ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms after the process started")
     }
 
