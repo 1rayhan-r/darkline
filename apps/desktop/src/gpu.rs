@@ -202,6 +202,8 @@ mod imp {
         /// `READY`, or `CPU_FOR_NOW` while the pipelines still compile. A window starts at
         /// `CPU_FOR_NOW`, then `RACING` once the pipelines are in, then `READY`.
         ready: std::sync::atomic::AtomicU8,
+        /// The builders run (from the first scene wanted, not before: none when the GPU path is off).
+        started: AtomicBool,
     }
 
     impl Scenes {
@@ -212,15 +214,35 @@ mod imp {
             }
             let shared: Arc<(Mutex<State>, Condvar)> = Default::default();
             let landed = Arc::new(AtomicBool::new(false));
+            let ready = if rune::is_headless() { UNDECIDED } else { CPU_FOR_NOW };
+            Some(Self { shared, landed, trace, ready: std::sync::atomic::AtomicU8::new(ready), started: AtomicBool::new(false) })
+        }
+
+        fn start(&self) {
+            if self.started.swap(true, Ordering::AcqRel) {
+                return;
+            }
             for n in 0..WORKERS {
-                let (shared, landed) = (shared.clone(), landed.clone());
+                let (shared, landed, trace) = (self.shared.clone(), self.landed.clone(), self.trace);
                 std::thread::Builder::new()
                     .name(format!("gpu-scenes-{n}"))
                     .spawn(move || worker(shared, landed, trace))
                     .expect("spawn gpu scene worker");
             }
-            let ready = if rune::is_headless() { UNDECIDED } else { CPU_FOR_NOW };
-            Some(Self { shared, landed, trace, ready: std::sync::atomic::AtomicU8::new(ready) })
+        }
+
+        /// Drop every scene and queued build, and wake the builders to let go of their render
+        /// caches.
+        fn clear(&self) {
+            let (lock, cv) = &*self.shared;
+            let mut st = lock.lock().unwrap();
+            if st.map.is_empty() && st.queue.is_empty() {
+                return;
+            }
+            st.map.clear();
+            st.queue.clear();
+            drop(st);
+            cv.notify_all();
         }
 
         /// Pages draw on the GPU (a window has settled on it).
@@ -264,6 +286,13 @@ mod imp {
         }
 
         fn want_in(&self, doc: &Document, pages: impl IntoIterator<Item = usize>, scale: f32, fresh: bool) {
+            // The GPU path is off for the session (it failed, was slower than CPU tiles here, or
+            // was before): nothing to build, and what was built goes.
+            if FAILED.load(Ordering::Relaxed) {
+                self.clear();
+                return;
+            }
+            self.start();
             let scale = scene_scale(scale);
             let (lock, cv) = &*self.shared;
             let mut st = lock.lock().unwrap();
