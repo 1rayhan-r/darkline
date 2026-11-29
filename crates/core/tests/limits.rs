@@ -305,8 +305,6 @@ fn a_squiggly_underlines_appearance_is_bounded() {
 // M-1: free text's appearance, made when it has none, broke its lines by measuring each line
 // again with each word added, quadratic in a line's length, before any drawing (so the budget and
 // cancelling couldn't stop it): one line of 40000 words, in a rectangle a million points wide.
-#[test]
-#[ignore = "fails on main: still running after 10 s (debug and release)"]
 fn free_texts_lines_are_broken_in_linear_time() {
     let text = "a ".repeat(40_000);
     let doc = annotated(&format!("<</Type /Annot /Subtype /FreeText /Rect [0 0 1000000 100] /DA (/Helv 1 Tf) /Contents ({text})>>"));
@@ -538,6 +536,7 @@ fn hostile_files_fail_cleanly() {
         ("fuzz_13_cid_widths_over_45_million_cids", fuzz_13_cid_widths_over_45_million_cids),
         ("fuzz_14_jbig2_patterns_wider_than_128", fuzz_14_jbig2_patterns_wider_than_128),
         ("a_squiggly_underlines_appearance_is_bounded", a_squiggly_underlines_appearance_is_bounded),
+        ("free_texts_lines_are_broken_in_linear_time", free_texts_lines_are_broken_in_linear_time),
         ("opening_a_file_with_a_broken_xref_stream", opening_a_file_with_a_broken_xref_stream),
         ("text_of_a_page_with_a_broken_content_stream", text_of_a_page_with_a_broken_content_stream),
         ("cyclic_page_tree", cyclic_page_tree),
