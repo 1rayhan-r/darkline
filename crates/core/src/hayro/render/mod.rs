@@ -203,23 +203,28 @@ impl<'a, 'r> Device<'a> for Renderer<'r> {
     fn draw_image(&mut self, image: hayro_interpret::Image<'a, '_>, props: ImageDrawProps<'a>) {
         // An image costs its pixels, 256 a unit, at most the decode limit's: no decode makes
         // more (past it an image decodes smaller or is refused). One past what's left of the
-        // budget stopped the page there, blank after it (130 images declaring 900 M pixels each:
+        // budget stopped the page there, blank after it (125 images declaring 900 M pixels each:
         // the third); it gets half of what's left instead, its decodes limited to that, so it's
-        // drawn less sharp and the rest of the page is drawn.
+        // drawn less sharp and the rest of the page is drawn. Only while that half is worth a
+        // decode (16 KB past the 64 every image costs): a page of small images past the budget
+        // stops as it did (73047 inline 16 x 16 stencils: drawn on, each decoded under a
+        // limit of a few bytes was a canvas-sized mask, 8 GB in 14 s), and a page gets halves
+        // for at most 16 images.
+        const SMALLEST_SHARE: u64 = 64 + 64;
         let pixels = u64::from(image.width()) * u64::from(image.height());
         let units = 64 + pixels.min(max_decoded_len() as u64) / 256;
         let left = self.global.guard.left();
-        if units <= left {
+        let share = left / 2;
+        if units <= left || share < SMALLEST_SHARE {
             if self.global.guard.charge(units) {
                 return;
             }
             Self::draw_pdf_image(self, image, props);
         } else {
-            let share = left / 2;
             if self.global.guard.charge(share) {
                 return;
             }
-            let bytes = usize::try_from(share.saturating_mul(256)).unwrap_or(usize::MAX);
+            let bytes = usize::try_from((share - 64).saturating_mul(256)).unwrap_or(usize::MAX);
             with_max_decoded_len(bytes, || Self::draw_pdf_image(self, image, props));
         }
     }
