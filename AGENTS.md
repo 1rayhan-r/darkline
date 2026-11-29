@@ -6,6 +6,7 @@
 - **No spec files or technical documentation in the repo; the code is the spec.** Plans go in `docs/plans.md`. Explain non-obvious code with comments at the code. Document only what the code can't say (the why, a non-obvious constraint, a measured trade-off), as a comment where it's implemented, with the key number where it matters; never a separate decisions file.
 - **Headless first.** Everything the app can do must be callable without a UI, through `reader-core`, and reachable from the CLI (`apps/cli`, no Rune dependency). CLI conventions (JSON schemas `reader.<name>/<n>`, page ranges, exit codes) live in `apps/cli`.
 - **No AI features** in the product: no summarising, no chat, no model calls.
+- **Formats may carry a version; bump it, and add handling for older versions, only for breaking changes after the first public release.**
 - **Speed is the product.** Measure open time, first-page time, render time and memory and put the numbers in the commit message. No regression without saying so.
 - **Rust only.** Native libraries are allowed only behind a backend trait, with the reason in a comment where it's used.
 - **Deferred on purpose:** when something is deliberately left for later, add a line to `docs/plans.md` (what, why, the date, what would bring it back); remove it when it's done.

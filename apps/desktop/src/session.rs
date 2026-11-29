@@ -34,7 +34,6 @@ pub struct SavedTab {
 pub struct SavedSplit {
     pub tabs: [usize; 2],
     pub focus: usize,
-    #[serde(default)]
     pub stacked: bool,
     pub ratio: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,9 +68,7 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent: Vec<PathBuf>,
     /// The tools row and markup mode's row, shown when the window was closed.
-    #[serde(default)]
     pub tools: bool,
-    #[serde(default)]
     pub markup: bool,
     /// The tools row's own order of tool ids (`tools::SEP` between groups); unset is the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,10 +108,6 @@ pub fn load(state_dir: &Path) -> Option<Session> {
             return None;
         }
     };
-    if s.version != VERSION {
-        tracing::info!("the saved session is version {}, not {VERSION}: starting without it", s.version);
-        return None;
-    }
     tracing::debug!("restoring {} tab(s)", s.tabs.len());
     Some(s)
 }

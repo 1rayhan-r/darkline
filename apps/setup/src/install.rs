@@ -22,8 +22,6 @@ const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 /// How long a running copy has to close when asked.
 const GRACE: Duration = Duration::from_secs(10);
-/// The Inno Setup installer's Apps & features entry (its AppId), retired on install.
-const INNO: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{EBB2B12B-615F-4779-972C-88D9625E4257}_is1";
 
 /// The app's exe in the install folder (`<lower>-desktop.exe`, as releases name it).
 pub fn app_exe() -> String {
@@ -90,7 +88,6 @@ pub fn default_root() -> Option<PathBuf> {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Step {
     Closing,
-    Retiring,
     /// The app's files, written: how much of them.
     Copying(f32),
     /// Registering it, and Windows Defender's first check of it (seconds on a slow laptop:
@@ -104,7 +101,6 @@ impl Step {
     pub fn words(self) -> String {
         match self {
             Step::Closing => t::setup_closing(NAME),
-            Step::Retiring => t::setup_retiring().to_string(),
             Step::Copying(f) => t::setup_installing((f * 100.0).round() as u32),
             Step::Finishing => t::setup_finishing(NAME),
             Step::Removing => t::setup_removing(NAME),
@@ -145,10 +141,7 @@ pub fn install(root: &Path, step: &dyn Fn(Step)) -> Result<(), Failure> {
     }
     let started = Instant::now();
     log(&format!("installing {NAME} {VERSION} into {}", root.display()));
-    // The Inno Setup install this replaces, only when installing where it's replaced: a `--dir`
-    // install (another folder, a test) leaves other installs alone.
-    let old = (default_root().as_deref() == Some(root)).then(inno_install).flatten();
-    let roots: Vec<PathBuf> = std::iter::once(root.to_path_buf()).chain(old.iter().map(|o| o.1.clone())).collect();
+    let roots = [root.to_path_buf()];
     if !crate::running::under(&roots).is_empty() {
         step(Step::Closing);
         let t = Instant::now();
@@ -156,10 +149,6 @@ pub fn install(root: &Path, step: &dyn Fn(Step)) -> Result<(), Failure> {
             return Err(Failure::StillRunning);
         }
         log(&format!("closed the running copies in {} ms", t.elapsed().as_millis()));
-    }
-    if let Some((uninstaller, _)) = &old {
-        step(Step::Retiring);
-        retire(uninstaller);
     }
     let fail = |e: String| Failure::Install(e);
     let parent = root.parent().ok_or_else(|| fail("the install folder has no parent folder".into()))?;
@@ -269,32 +258,6 @@ fn removal(root: &Path) -> Command {
     let mut c = Command::new(system.join("cmd.exe"));
     c.args(["/d", "/v:on", "/c"]).raw_arg(r#"ping -n 3 127.0.0.1 >nul & rmdir /s /q "!READER_SETUP_REMOVE!""#).env("READER_SETUP_REMOVE", root);
     c
-}
-
-/// The Inno Setup installer's per-user install, if there is one: its uninstaller and folder.
-fn inno_install() -> Option<(PathBuf, PathBuf)> {
-    let key = windows_registry::CURRENT_USER.open(INNO).ok()?;
-    if key.get_string("DisplayName").ok()? != NAME {
-        return None;
-    }
-    let uninstaller = key.get_string("UninstallString").ok()?;
-    let dir = key.get_string("InstallLocation").ok()?;
-    Some((PathBuf::from(uninstaller.trim_matches('"')), PathBuf::from(dir.trim_end_matches('\\'))))
-}
-
-/// Runs the Inno Setup uninstaller silently: its files and registrations go, its settings stay
-/// (they're the app's). It reruns itself from the temporary folder, so this waits for its entry.
-fn retire(uninstaller: &Path) {
-    let t = Instant::now();
-    match Command::new(uninstaller).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).status() {
-        Ok(_) => {
-            while windows_registry::CURRENT_USER.open(INNO).is_ok() && t.elapsed() < Duration::from_secs(30) {
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            log(&format!("removed the Inno Setup install in {} ms", t.elapsed().as_millis()));
-        }
-        Err(e) => log(&format!("couldn't run {}: {e}", uninstaller.display())),
-    }
 }
 
 /// Puts `app` at `root` with renames on one volume; an installed version goes aside first and
