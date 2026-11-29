@@ -82,6 +82,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         center.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         center.addObserver(self, selector: #selector(backgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(voiceOverChanged), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+        store.onReady = { [weak self] in self?.deliver($0) }
         session.surface = self
     }
 
@@ -180,7 +181,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             recycle(v)
             views[i] = nil
         }
-        var wanted = Set<TileStore.Key>()
+        wants.removeAll(keepingCapacity: true)
         var added = false
         for i in range {
             let v = views[i] ?? dequeue()
@@ -190,21 +191,81 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
                 applyHighlights(v)
                 added = true
             }
-            wanted.insert(preview(i, v, vis))
+            // Previews come before sharp tiles: by distance alone, at a tenth of it.
+            if v.previewLayer.contents == nil {
+                wants.append(.init(key: .init(page: i, level: TileStore.preview, x: 0, y: 0), priority: distance(frames[i], vis) / 10))
+            }
         }
         if added { pagesChanged() }
         if !zooming {
             let sharp = vis.insetBy(dx: 0, dy: -vis.height / 2)
             for i in pages(meeting: sharp) {
                 guard let v = views[i] else { continue }
-                for t in neededTiles(i, in: sharp) {
-                    wanted.insert(t.key)
-                    requestTile(t.key, frame: t.frame, rect: t.rect, v, vis)
+                for t in neededTiles(i, in: sharp) where v.tiles[t.key] == nil {
+                    let page = frames[i]
+                    let at = CGRect(x: page.minX + t.frame.minX, y: page.minY + t.frame.minY, width: t.frame.width, height: t.frame.height)
+                    wants.append(.init(key: t.key, priority: distance(at, vis)))
                 }
             }
         }
-        store.cancel { wanted.contains($0) }
+        let kept = store.sync(wants) { work($0) }
+        if !kept.isEmpty { show(kept) }
         trackPage(vis)
+    }
+
+    /// What's wanted this frame (kept between frames, so asking allocates nothing).
+    private var wants: [TileStore.Want] = []
+
+    /// The render for `key`: a page's preview, or a tile at its level.
+    private func work(_ key: TileStore.Key) -> TileStore.Work {
+        let doc = self.doc, page = key.page
+        let size = sizes[page]
+        if key.level == TileStore.preview {
+            let s = previewScale
+            let rect = CGRect(x: 0, y: 0, width: (size.width * s).rounded(.up), height: (size.height * s).rounded(.up))
+            return { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
+        }
+        let s = CGFloat(key.level) / 64
+        let rect = tileRect(key, size)
+        return { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
+    }
+
+    /// Tile `key`'s pixels at its level.
+    private func tileRect(_ key: TileStore.Key, _ size: CGSize) -> CGRect {
+        let s = CGFloat(key.level) / 64, t = Self.tile
+        let w = (size.width * s).rounded(.up), h = (size.height * s).rounded(.up)
+        let x = CGFloat(key.x) * t, y = CGFloat(key.y) * t
+        return CGRect(x: x, y: y, width: min(t, w - x), height: min(t, h - y))
+    }
+
+    /// Finished renders, a batch at a time.
+    private func deliver(_ batch: [(TileStore.Key, RenderedImage)]) {
+        Perf.measure { show(batch.map { ($0.0, $0.1.image) }) }
+    }
+
+    /// Puts images on their pages in one transaction; each page touched settles once.
+    private func show(_ images: [(TileStore.Key, CGImage)]) {
+        var touched = Set<Int>()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (key, image) in images {
+            guard let v = views[key.page], v.page == key.page else { continue }
+            if key.level == TileStore.preview {
+                guard v.previewLayer.contents == nil else { continue }
+                v.setPreview(image)
+                if !firstPixels, frames[key.page].intersects(visibleRect) {
+                    firstPixels = true
+                    Perf.firstPage(sharp: false, opened: session.opened, pages: frames.count)
+                }
+            } else if key.level == level {
+                let k = CGFloat(key.level) / 64 / fit
+                let r = tileRect(key, sizes[key.page])
+                v.addTile(key, image: image, frame: CGRect(x: r.minX / k, y: r.minY / k, width: r.width / k, height: r.height / k), z: 2)
+                touched.insert(key.page)
+            }
+        }
+        CATransaction.commit()
+        for p in touched { settle(p) }
     }
 
     private func dequeue() -> PageView {
@@ -217,33 +278,6 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         v.removeFromSuperview()
         v.removeTiles { _ in true }
         spare.append(v)
-    }
-
-    /// Asks for page `i`'s preview, which stays until the page leaves; returns its key.
-    private func preview(_ i: Int, _ v: PageView, _ vis: CGRect) -> TileStore.Key {
-        let key = TileStore.Key(page: i, level: TileStore.preview, x: 0, y: 0)
-        guard v.previewLayer.contents == nil else { return key }
-        if let image = store.cached(key) {
-            v.setPreview(image)
-            return key
-        }
-        let s = previewScale
-        let rect = CGRect(x: 0, y: 0, width: (sizes[i].width * s).rounded(.up), height: (sizes[i].height * s).rounded(.up))
-        let doc = self.doc
-        // Previews come before sharp tiles: by distance alone, at a tenth of it.
-        store.request(key, priority: distance(frames[i], vis) / 10, work: { doc.render(page: i, scale: s, rect: rect, cancel: $0) }) { [weak self] image in
-            Perf.measure { self?.previewArrived(i, image) }
-        }
-        return key
-    }
-
-    private func previewArrived(_ i: Int, _ image: RenderedImage) {
-        guard let v = views[i], v.page == i else { return }
-        v.setPreview(image.image)
-        if !firstPixels, frames[i].intersects(visibleRect) {
-            firstPixels = true
-            Perf.firstPage(sharp: false, opened: session.opened, pages: frames.count)
-        }
     }
 
     private struct Needed {
@@ -273,26 +307,6 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             }
         }
         return out
-    }
-
-    private func requestTile(_ key: TileStore.Key, frame: CGRect, rect: CGRect, _ v: PageView, _ vis: CGRect) {
-        guard v.tiles[key] == nil else { return }
-        if let image = store.cached(key) {
-            v.addTile(key, image: image, frame: frame, z: 2)
-            settle(key.page)
-            return
-        }
-        let page = frames[key.page]
-        let center = CGRect(x: page.minX + frame.minX, y: page.minY + frame.minY, width: frame.width, height: frame.height)
-        let s = CGFloat(key.level) / 64
-        let doc = self.doc
-        store.request(key, priority: distance(center, vis), work: { doc.render(page: key.page, scale: s, rect: rect, cancel: $0) }) { [weak self] image in
-            Perf.measure {
-                guard let self, key.level == self.level, let v = self.views[key.page], v.page == key.page else { return }
-                v.addTile(key, image: image.image, frame: frame, z: 2)
-                self.settle(key.page)
-            }
-        }
     }
 
     /// Once the current level covers the visible part of page `i`, earlier levels' tiles go.

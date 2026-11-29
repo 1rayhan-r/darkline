@@ -58,6 +58,12 @@ final class ThumbnailController: UICollectionViewController {
         super.viewDidLoad()
         collectionView.backgroundColor = .clear
         collectionView.register(ThumbnailCell.self, forCellWithReuseIdentifier: "t")
+        store.onReady = { [weak self] batch in
+            guard let self else { return }
+            for (key, image) in batch {
+                (self.collectionView.cellForItem(at: IndexPath(item: key.page, section: 0)) as? ThumbnailCell)?.set(image.image, page: key.page)
+            }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(trim), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(trim), name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
@@ -102,9 +108,7 @@ final class ThumbnailController: UICollectionViewController {
             let s = fit * (view.window?.screen.scale ?? 3)
             let rect = CGRect(x: 0, y: 0, width: (size.width * s).rounded(.up), height: (size.height * s).rounded(.up))
             let doc = session.document
-            store.request(key, priority: Double(abs(page - session.currentPage)), work: { doc.render(page: page, scale: s, rect: rect, cancel: $0) }) { [weak cell] image in
-                cell?.set(image.image, page: page)
-            }
+            store.request(key, priority: Double(abs(page - session.currentPage))) { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
         }
         return cell
     }
