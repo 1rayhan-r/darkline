@@ -36,8 +36,8 @@ enum ScanText {
 /// A photo for the corner editor.
 enum ScanImages {
     /// The photo itself, upright, at most `maxSide` (the corner editor's).
-    nonisolated static func photo(_ jpeg: Data, maxSide: CGFloat) -> UIImage? {
-        guard let src = CGImageSourceCreateWithData(jpeg as CFData, nil),
+    nonisolated static func photo(_ url: URL, maxSide: CGFloat) -> UIImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxSide] as CFDictionary)
         else { return nil }
         return UIImage(cgImage: img)
@@ -86,9 +86,6 @@ final class ScanModel: Identifiable {
     /// Thumbnails, and the review's larger page, by page: as the core makes them.
     private(set) var thumbs: [UUID: UIImage] = [:]
     private(set) var pictures: [UUID: UIImage] = [:]
-    /// The photos taken in this session, for the corner editor (the core keeps them; it doesn't
-    /// hand them back yet).
-    @ObservationIgnored private(set) var photos: [UUID: Data] = [:]
     /// Pages whose words are being recognised.
     private(set) var recognising: Set<UUID> = []
     /// Saving: waiting for the last pages' words, then putting them in.
@@ -213,6 +210,7 @@ final class ScanModel: Identifiable {
         armed = false
         taken = quad
         let shown = quad
+        (source as? CameraSource)?.taken()
         source.capture { [weak self] data in
             guard let self else { return }
             guard let data else { return self.failed() }
@@ -229,7 +227,6 @@ final class ScanModel: Identifiable {
             guard let self else { return }
             self.capturing = false
             guard let page else { return self.failed() }
-            self.photos[page.id] = data
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             self.process(page, recognise: true)
             if replacing != nil {
@@ -284,7 +281,6 @@ final class ScanModel: Identifiable {
         draft.remove(page.id)
         thumbs[page.id] = nil
         pictures[page.id] = nil
-        photos[page.id] = nil
         finishedReading(page.id)
         if draft.pages.isEmpty { reviewing = false }
     }

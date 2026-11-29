@@ -538,8 +538,10 @@ struct CornerEditor: View {
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
         .task {
-            guard let jpeg = model.photos[page.id] else { return }
-            photo = await Task.detached(priority: .userInitiated) { ScanImages.photo(jpeg, maxSide: 2000) }.value
+            model.draft.photo(page.id) { url in
+                guard let url else { return }
+                Task { photo = await Task.detached(priority: .userInitiated) { ScanImages.photo(url, maxSide: 2000) }.value }
+            }
         }
     }
 

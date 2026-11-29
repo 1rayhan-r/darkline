@@ -275,6 +275,23 @@ final class ScanDraft {
         queue.async { ScanWord.withC(words) { _ = reader_scan_set_words(scan.ptr, UInt32(i), $0, $1) } }
     }
 
+    /// Page `id`'s photo as the camera gave it (the corner editor shows it whole).
+    func photo(_ id: UUID, done: @escaping @MainActor (URL?) -> Void) {
+        guard let i = pages.firstIndex(where: { $0.id == id }) else { return done(nil) }
+        let scan = self.scan
+        queue.async {
+            var s: OpaquePointer?
+            var url: URL?
+            if reader_scan_photo_path(scan.ptr, UInt32(i), &s) == READER_STATUS_OK, let s {
+                var len = 0
+                if let p = reader_string_utf8(s, &len) { url = URL(fileURLWithPath: String(decoding: UnsafeBufferPointer(start: p, count: len), as: UTF8.self)) }
+                reader_string_free(s)
+            }
+            let found = url
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(found) } }
+        }
+    }
+
     /// The scan as a new document at `url` (every page with its text layer); `done` with whether it was.
     func writePDF(to url: URL, done: @escaping @MainActor (Bool) -> Void) {
         let scan = self.scan

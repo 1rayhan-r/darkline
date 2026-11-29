@@ -139,7 +139,7 @@ final class WindowModel {
             s.onReopen = { [weak self] url in self?.open(url: url, page: 0, animated: false) }
             s.onScan = { [weak self, weak s] in
                 guard let s else { return }
-                self?.scan(ScanTarget(entry: s.entry, name: s.name, after: s.currentPage))
+                self?.scan(ScanTarget(entry: s.entry, name: s.url.lastPathComponent, after: s.currentPage))
             }
             var t = Transaction()
             t.disablesAnimations = !a.animated
