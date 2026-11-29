@@ -102,6 +102,16 @@ final class ReaderSession: Hashable, Identifiable {
         return !p.hasPrefix(URL.temporaryDirectory.standardizedFileURL.path) && !p.contains("/Inbox/")
     }
 
+    /// Copies the text of the page in view, read off the main thread.
+    func copyPageText() {
+        let doc = document, page = currentPage
+        DispatchQueue.global(qos: .userInitiated).async {
+            let text = doc.text(page: page).all
+            guard !text.isEmpty else { return }
+            DispatchQueue.main.async { UIPasteboard.general.string = text }
+        }
+    }
+
     /// The system's print panel for the document's own file (its bytes as they are: nothing
     /// redrawn or re-encoded).
     func print() {

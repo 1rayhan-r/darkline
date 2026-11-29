@@ -89,6 +89,14 @@ final class PageText: @unchecked Sendable {
 
     static let empty = PageText(words: [], handle: nil)
 
+    /// The whole page's text, lines joined by newlines.
+    var all: String {
+        guard let handle else { return "" }
+        var n = 0
+        guard let p = reader_text_utf8(handle, &n), n > 0 else { return "" }
+        return String(decoding: UnsafeBufferPointer(start: p, count: n), as: UTF8.self)
+    }
+
     /// Characters `chars` as copying gives them (lines joined by newlines, a hyphenated word joined up).
     func string(_ chars: Range<Int>) -> String {
         guard let handle else { return "" }

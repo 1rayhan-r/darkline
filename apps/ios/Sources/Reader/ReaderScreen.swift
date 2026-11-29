@@ -103,6 +103,7 @@ struct ReaderScreen: View {
                 }
             }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
+            Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
             Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
             Button(Strings.print, systemImage: "printer") { session.print() }
         } label: {
