@@ -542,6 +542,7 @@ recovery-some-apply = { $all ->
 ocr-preparing = टेक्स्ट पहचान की तैयारी हो रही है (पहली बार)…
 ocr-running = टेक्स्ट पहचाना जा रहा है…
 ocr-failed = इस पृष्ठ का टेक्स्ट पहचाना नहीं जा सका
+ocr-models-row-title = पहचान मॉडल
 link-not-opened = { $address } (नहीं खोला गया)
 open-dialog-title = PDF खोलें
 key-ctrl = Ctrl

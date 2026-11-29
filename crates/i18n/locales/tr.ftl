@@ -542,6 +542,7 @@ recovery-some-apply = { $all ->
 ocr-preparing = Metin tanıma hazırlanıyor (ilk çalıştırma)…
 ocr-running = Metin tanınıyor…
 ocr-failed = Bu sayfadaki metin tanınamadı
+ocr-models-row-title = Tanıma modelleri
 link-not-opened = { $address } (açılmadı)
 open-dialog-title = PDF Aç
 key-ctrl = Ctrl

@@ -494,6 +494,7 @@ recovery-some-apply = { $all ->
 ocr-preparing = 正在準備文字辨識（首次執行）…
 ocr-running = 正在辨識文字…
 ocr-failed = 無法辨識此頁面上的文字
+ocr-models-row-title = 辨識模型
 link-not-opened = { $address }（未打開）
 open-dialog-title = 打開 PDF
 key-ctrl = Ctrl
