@@ -23,7 +23,7 @@
 # with the checksums alone.
 # Linux with glibc 2.28 or newer: @CLI@ and the app beside it, a desktop entry and icons in
 # ~/.local/share; on musl (Alpine) or an older glibc, the static @CLI@ without the app.
-# macOS: @NAME@.app in Applications, and @CLI@ in READER_INSTALL (a link to the one inside the app).
+# macOS: @NAME@.app in Applications, and @CLI@ in READER_INSTALL.
 # Windows: the @CLI@-setup installer from the release.
 set -eu
 
@@ -278,10 +278,6 @@ if [ "$os" = darwin ]; then
   /usr/bin/ditto "$tmp/app/$name.app" "$applications/.$name.app.installing"
   rm -rf "$bundle"
   mv "$applications/.$name.app.installing" "$bundle"
-  # The CLI the app carries, when it does: a link to it, so the app's updates update the command.
-  if [ -f "$bundle/Contents/Helpers/$cli" ] && [ ! -L "$bundle/Contents/Helpers/$cli" ]; then
-    ln -sfn "$bundle/Contents/Helpers/$cli" "$dir/.$cli.link" && mv -f "$dir/.$cli.link" "$dir/$cli"
-  fi
 fi
 
 echo "Installed $("$dir/$cli" --version) to $dir/$cli"

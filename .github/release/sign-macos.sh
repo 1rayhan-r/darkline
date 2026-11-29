@@ -5,7 +5,7 @@
 #
 #   <cli>-<version>-darwin-arm64.tar.gz      the CLI, signed and notarized (not stapled: bare
 #   <cli>-<version>-darwin-x64.tar.gz        Mach-O files cannot hold a ticket)
-#   <Name>-<version>-macos-universal.zip     <Name>.app (the CLI inside, Contents/Helpers), notarized
+#   <Name>-<version>-macos-universal.zip     <Name>.app, notarized
 #                                            and stapled
 #   <Name>-<version>-macos-universal.dmg     signed, notarized, stapled
 #
@@ -72,13 +72,9 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
 [ "$(plist CFBundleShortVersionString)" = "$v" ] || die "$NAME.app is not version $v."
 # Every Mach-O in the bundle must be the one this script signs.
 found=$(cd "$app" && find . -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && printf "%s\n" "${1#./}"' _ {} \; | LC_ALL=C sort)
-[ "$found" = "$(printf 'Contents/Helpers/%s\nContents/MacOS/%s' "$CLI" "$NAME")" ] || die "Unexpected code in $NAME.app: $found"
-for bin in "Contents/MacOS/$NAME" "Contents/Helpers/$CLI"; do
-  [ "$(lipo -archs "$app/$bin" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "arm64 x86_64 " ] ||
-    die "$NAME.app's $bin is not universal (arm64 and x86_64)."
-done
-# The CLI inside first (as the tarballs' CLI): the app's signature seals it.
-sign --identifier "$ID.cli" "$app/Contents/Helpers/$CLI"
+[ "$found" = "Contents/MacOS/$NAME" ] || die "Unexpected code in $NAME.app: $found"
+[ "$(lipo -archs "$app/Contents/MacOS/$NAME" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "arm64 x86_64 " ] ||
+  die "$NAME.app is not universal (arm64 and x86_64)."
 sign "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
