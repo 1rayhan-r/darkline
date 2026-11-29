@@ -30,6 +30,9 @@ struct WindowRoot: View {
     @Binding var ref: DocumentRef?
     @State private var window: WindowModel
     @State private var started = false
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @SceneStorage("sidebar") private var sidebarShown = true
 
     init(library: Library, ref: Binding<DocumentRef?>) {
         self.library = library
@@ -45,6 +48,14 @@ struct WindowRoot: View {
         .sheet(item: $window.prompt) { PasswordSheet(prompt: $0, window: window) }
         // Files, the share sheet's "Open in", and other apps hand documents over here.
         .onOpenURL { window.open(url: $0, animated: false) }
+        // The pages fill the window, under its bars too.
+        .onGeometryChange(for: CGSize.self) { g in
+            CGSize(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom)
+        } action: { size in
+            window.viewSize = size
+            window.displayScale = displayScale
+            window.sidebarWidth = sizeClass == .regular && sidebarShown ? DocumentSidebar.width + 1 : 0
+        }
         .onAppear {
             guard !started else { return }
             started = true

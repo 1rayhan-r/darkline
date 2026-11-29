@@ -10,7 +10,7 @@ import UIKit
 final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate, @preconcurrency UIEditMenuInteractionDelegate, UIPointerInteractionDelegate {
     private let session: ReaderSession
     private var doc: PdfDocument { session.document }
-    private let sizes: [CGSize]
+    private var sizes: [CGSize]
     private let scroll = PageScrollView()
     private let content = UIView()
     private var pageLayout = PageLayout.empty
@@ -21,7 +21,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var laidOut: CGSize = .zero
     private var views: [Int: PageView] = [:]
     private var spare: [PageView] = []
-    private let store: TileStore
+    private var store: TileStore { session.store }
     /// The sharp tiles' scale, in 1/64 pixels a page point.
     private var level = 0
     private var zooming = false
@@ -40,20 +40,15 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var firstSharp = false
     private var initialPage: Int?
 
-    private static let tile: CGFloat = 512
 
     init(session: ReaderSession) {
         self.session = session
-        sizes = session.document.pageSizes
-        let budget = min(Int(ProcessInfo.processInfo.physicalMemory / 48), 128 << 20)
-        store = TileStore(budget: budget, workers: 3, name: "tiles")
+        sizes = session.sizes
         initialPage = session.currentPage
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    deinit { store.shutdown() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -136,6 +131,14 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         update()
     }
 
+    /// The pages' exact sizes came (a long document's): laid out again, the reading place kept.
+    func sizesChanged() {
+        let anchor = readingAnchor()
+        sizes = session.sizes
+        layout()
+        if let anchor { restore(anchor) }
+    }
+
     /// Where the reader is: the page under the top bar, and the page point there.
     private struct Anchor {
         let page: Int
@@ -160,15 +163,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     private var screenScale: CGFloat { view.window?.screen.scale ?? traitCollection.displayScale }
 
-    /// Sharp tiles' scale for `zoom`: rounded up to a quarter octave, so a small zoom change keeps the
-    /// tiles there and they're never softer than the screen.
-    private func levelFor(zoom: CGFloat) -> Int {
-        let steps = (log2(max(zoom, 1)) * 4).rounded(.up)
-        let s = fit * screenScale * pow(2, steps / 4)
-        return Int((s * 64).rounded())
-    }
+    private func levelFor(zoom: CGFloat) -> Int { Tiles.level(fit: fit, screenScale: screenScale, zoom: zoom) }
 
-    private var previewScale: CGFloat { fit * screenScale * 0.4 }
+    private var previewScale: CGFloat { Tiles.previewScale(fit: fit, screenScale: screenScale) }
 
     /// The pages whose rows meet `rect` (content, zoom 1).
     private func pages(meeting rect: CGRect) -> Range<Int> { pageLayout.range(rect.minY, rect.maxY) }
@@ -198,7 +195,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             }
             // Previews come before sharp tiles: by distance alone, at a tenth of it.
             if !v.hasPreview {
-                wants.append(.init(key: .init(page: i, level: TileStore.preview, x: 0, y: 0), priority: distance(frames[i], vis) / 10))
+                wants.append(.init(key: Tiles.previewKey(i), priority: distance(frames[i], vis) / 10))
             }
         }
         if added { pagesChanged() }
@@ -206,10 +203,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             let sharp = vis.insetBy(dx: 0, dy: -vis.height / 2)
             for i in pages(meeting: sharp) {
                 guard let v = views[i] else { continue }
-                for t in neededTiles(i, in: sharp) where v.tiles[t.key] == nil {
-                    let page = frames[i]
-                    let at = CGRect(x: page.minX + t.frame.minX, y: page.minY + t.frame.minY, width: t.frame.width, height: t.frame.height)
-                    wants.append(.init(key: t.key, priority: distance(at, vis)))
+                for key in neededTiles(i, in: sharp) where v.tiles[key] == nil {
+                    let f = Tiles.frame(key, sizes[i], fit: fit), page = frames[i]
+                    wants.append(.init(key: key, priority: distance(f.offsetBy(dx: page.minX, dy: page.minY), vis)))
                 }
             }
         }
@@ -223,24 +219,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// The render for `key`: a page's preview, or a tile at its level.
     private func work(_ key: TileStore.Key) -> TileStore.Work {
-        let doc = self.doc, page = key.page
-        let size = sizes[page]
-        if key.level == TileStore.preview {
-            let s = previewScale
-            let rect = CGRect(x: 0, y: 0, width: (size.width * s).rounded(.up), height: (size.height * s).rounded(.up))
-            return { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
-        }
-        let s = CGFloat(key.level) / 64
-        let rect = tileRect(key, size)
-        return { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
-    }
-
-    /// Tile `key`'s pixels at its level.
-    private func tileRect(_ key: TileStore.Key, _ size: CGSize) -> CGRect {
-        let s = CGFloat(key.level) / 64, t = Self.tile
-        let w = (size.width * s).rounded(.up), h = (size.height * s).rounded(.up)
-        let x = CGFloat(key.x) * t, y = CGFloat(key.y) * t
-        return CGRect(x: x, y: y, width: min(t, w - x), height: min(t, h - y))
+        Tiles.work(doc, key, sizes[key.page], previewScale: previewScale)
     }
 
     /// Finished renders, a batch at a time.
@@ -263,9 +242,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
                     Perf.firstPage(sharp: false, opened: session.opened, pages: frames.count)
                 }
             } else if key.level == level {
-                let k = CGFloat(key.level) / 64 / fit
-                let r = tileRect(key, sizes[key.page])
-                v.addTile(key, image: image, frame: CGRect(x: r.minX / k, y: r.minY / k, width: r.width / k, height: r.height / k), z: 2)
+                v.addTile(key, image: image, frame: Tiles.frame(key, sizes[key.page], fit: fit), z: 2)
                 touched.insert(key.page)
             }
         }
@@ -285,33 +262,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         spare.append(v)
     }
 
-    private struct Needed {
-        let key: TileStore.Key
-        /// Pixels at the level.
-        let rect: CGRect
-        /// The tile's frame in the page view.
-        let frame: CGRect
-    }
-
     /// The tiles at the current level covering `area`'s part of page `i`.
-    private func neededTiles(_ i: Int, in area: CGRect) -> [Needed] {
-        let page = frames[i]
-        let part = area.intersection(page)
-        guard !part.isNull, part.width > 0, part.height > 0 else { return [] }
-        let s = CGFloat(level) / 64
-        let k = s / fit
-        let px = CGRect(x: (part.minX - page.minX) * k, y: (part.minY - page.minY) * k, width: part.width * k, height: part.height * k)
-        let w = (sizes[i].width * s).rounded(.up), h = (sizes[i].height * s).rounded(.up)
-        let t = Self.tile
-        var out: [Needed] = []
-        for ty in Int(px.minY / t)...max(Int(px.minY / t), Int((min(px.maxY, h) - 1) / t)) {
-            for tx in Int(px.minX / t)...max(Int(px.minX / t), Int((min(px.maxX, w) - 1) / t)) {
-                let r = CGRect(x: CGFloat(tx) * t, y: CGFloat(ty) * t, width: min(t, w - CGFloat(tx) * t), height: min(t, h - CGFloat(ty) * t))
-                guard r.width > 0, r.height > 0 else { continue }
-                out.append(Needed(key: .init(page: i, level: level, x: tx, y: ty), rect: r, frame: CGRect(x: r.minX / k, y: r.minY / k, width: r.width / k, height: r.height / k)))
-            }
-        }
-        return out
+    private func neededTiles(_ i: Int, in area: CGRect) -> [TileStore.Key] {
+        Tiles.needed(i, page: frames[i], size: sizes[i], level: level, fit: fit, in: area)
     }
 
     /// Once the current level covers the visible part of page `i`, earlier levels' tiles go.
@@ -319,13 +272,14 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         guard let v = views[i] else { return }
         let vis = visibleRect
         let needed = neededTiles(i, in: vis)
-        guard needed.allSatisfy({ v.tiles[$0.key] != nil }) else { return }
+        guard needed.allSatisfy({ v.tiles[$0] != nil }) else { return }
         let level = self.level
         v.removeTiles { $0.level != level }
         if !firstSharp, !needed.isEmpty {
             firstSharp = true
             Perf.firstPage(sharp: true, opened: session.opened, pages: frames.count)
             Perf.memory("first-page")
+            session.firstPageShown()
         }
     }
 

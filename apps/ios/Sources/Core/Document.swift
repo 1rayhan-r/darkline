@@ -8,8 +8,12 @@ import Synchronization
 /// origin at the page's top left, y down, with the page's rotation applied.
 protocol PdfDocument: AnyObject, Sendable {
     var pageCount: Int { get }
-    /// Each page's size in points, as shown.
+    /// Each page's size in points, as shown: a long document's may be the quick layout's (the
+    /// first page's for most) until `exactPageSizes` has read them all.
     var pageSizes: [CGSize] { get }
+    /// Every page's size read exactly, when `pageSizes` wasn't (nil when it was); slow for a long
+    /// document: off the main thread.
+    func exactPageSizes() -> [CGSize]?
     var title: String? { get }
     /// The part `rect` (pixels) of page `page` drawn at `scale` pixels a point, on white; nil when
     /// cancelled or failed.
@@ -102,5 +106,6 @@ struct SearchPage: Sendable {
 enum Documents {
     /// Opens the file at `url` (the caller holds its security scope). It reads the file's
     /// structure: call it off the main thread.
-    static func open(url: URL, password: String? = nil) throws -> PdfDocument { try FfiDocument(url: url, password: password) }
+    /// `start`: the page shown first, whose size is read exactly however long the document.
+    static func open(url: URL, password: String? = nil, start: Int = 0) throws -> PdfDocument { try FfiDocument(url: url, password: password, start: start) }
 }

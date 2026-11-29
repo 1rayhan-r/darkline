@@ -1,0 +1,81 @@
+import CoreGraphics
+
+/// The pages' images as the surface asks for them: a preview a page (stretched until sharp tiles
+/// cover it) and 512-pixel tiles at a level for the zoom. Shared by the surface and by the first
+/// render an opening starts before the surface exists, so both ask for the same keys.
+enum Tiles {
+    static let size: CGFloat = 512
+
+    /// Sharp tiles' scale for `zoom`, in 1/64 pixels a page point: rounded up to a quarter octave,
+    /// so a small zoom change keeps the tiles there and they're never softer than the screen.
+    static func level(fit: CGFloat, screenScale: CGFloat, zoom: CGFloat) -> Int {
+        let steps = (log2(max(zoom, 1)) * 4).rounded(.up)
+        return Int((fit * screenScale * pow(2, steps / 4) * 64).rounded())
+    }
+
+    static func previewScale(fit: CGFloat, screenScale: CGFloat) -> CGFloat { fit * screenScale * 0.4 }
+
+    static func previewKey(_ page: Int) -> TileStore.Key { .init(page: page, level: TileStore.preview, x: 0, y: 0) }
+
+    /// Tile `key`'s pixels at its level, on a page of `size` points.
+    static func rect(_ key: TileStore.Key, _ size: CGSize) -> CGRect {
+        let s = CGFloat(key.level) / 64
+        let w = (size.width * s).rounded(.up), h = (size.height * s).rounded(.up)
+        let x = CGFloat(key.x) * Self.size, y = CGFloat(key.y) * Self.size
+        return CGRect(x: x, y: y, width: min(Self.size, w - x), height: min(Self.size, h - y))
+    }
+
+    /// Where tile `key` sits in its page's view, which shows page points at `fit`.
+    static func frame(_ key: TileStore.Key, _ size: CGSize, fit: CGFloat) -> CGRect {
+        let k = CGFloat(key.level) / 64 / fit
+        let r = rect(key, size)
+        return CGRect(x: r.minX / k, y: r.minY / k, width: r.width / k, height: r.height / k)
+    }
+
+    /// The tiles at `level` covering `area`'s part of page `i` (`page`: its frame at zoom 1).
+    static func needed(_ i: Int, page: CGRect, size: CGSize, level: Int, fit: CGFloat, in area: CGRect) -> [TileStore.Key] {
+        let part = area.intersection(page)
+        guard !part.isNull, part.width > 0, part.height > 0 else { return [] }
+        let s = CGFloat(level) / 64, k = s / fit
+        let px = CGRect(x: (part.minX - page.minX) * k, y: (part.minY - page.minY) * k, width: part.width * k, height: part.height * k)
+        let w = (size.width * s).rounded(.up), h = (size.height * s).rounded(.up)
+        let t = Self.size
+        var out: [TileStore.Key] = []
+        for ty in Int(px.minY / t)...max(Int(px.minY / t), Int((min(px.maxY, h) - 1) / t)) {
+            for tx in Int(px.minX / t)...max(Int(px.minX / t), Int((min(px.maxX, w) - 1) / t)) {
+                guard CGFloat(tx) * t < w, CGFloat(ty) * t < h else { continue }
+                out.append(.init(page: i, level: level, x: tx, y: ty))
+            }
+        }
+        return out
+    }
+
+    /// The render for `key` of a page of `size` points.
+    static func work(_ doc: PdfDocument, _ key: TileStore.Key, _ size: CGSize, previewScale: CGFloat) -> TileStore.Work {
+        let page = key.page
+        if key.level == TileStore.preview {
+            let rect = CGRect(x: 0, y: 0, width: (size.width * previewScale).rounded(.up), height: (size.height * previewScale).rounded(.up))
+            return { doc.render(page: page, scale: previewScale, rect: rect, cancel: $0) }
+        }
+        let s = CGFloat(key.level) / 64, rect = rect(key, size)
+        return { doc.render(page: page, scale: s, rect: rect, cancel: $0) }
+    }
+
+    /// Asks `store` for the first screen of `doc` opened at `start` in a view of `view` points:
+    /// its pages' previews and the sharp tiles of what shows, before the surface exists.
+    static func firstScreen(_ store: TileStore, _ doc: PdfDocument, sizes: [CGSize], start: Int, view: CGSize, screenScale: CGFloat) {
+        guard view.width > 0, sizes.indices.contains(start) else { return }
+        let perRow = PageLayout.perRow(sizes, view: view)
+        let layout = PageLayout(sizes: sizes, zoom: PageLayout.fitZoom(sizes, width: view.width, perRow: perRow), viewport: view, scale: screenScale, arrange: .init(perRow: perRow))
+        let fit = layout.zoom
+        let area = CGRect(x: 0, y: layout.frames[start].minY - PageLayout.gap, width: view.width, height: view.height)
+        let level = level(fit: fit, screenScale: screenScale, zoom: 1)
+        let preview = previewScale(fit: fit, screenScale: screenScale)
+        var wants: [TileStore.Want] = []
+        for i in layout.range(area.minY, area.maxY) {
+            wants.append(.init(key: previewKey(i), priority: 0))
+            for k in needed(i, page: layout.frames[i], size: sizes[i], level: level, fit: fit, in: area) { wants.append(.init(key: k, priority: 1)) }
+        }
+        _ = store.sync(wants) { work(doc, $0, sizes[$0.page], previewScale: preview) }
+    }
+}

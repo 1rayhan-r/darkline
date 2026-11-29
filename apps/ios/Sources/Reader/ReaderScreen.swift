@@ -18,7 +18,7 @@ struct ReaderScreen: View {
         HStack(spacing: 0) {
             if regular, sidebarShown {
                 DocumentSidebar(session: session)
-                    .frame(width: 300)
+                    .frame(width: DocumentSidebar.width)
                 Divider().ignoresSafeArea()
             }
             PageSurface(session: session)

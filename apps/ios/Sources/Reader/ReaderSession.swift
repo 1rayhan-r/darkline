@@ -10,6 +10,10 @@ final class ReaderSession: Hashable, Identifiable {
     nonisolated func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
 
     let document: PdfDocument
+    /// Each page's size: the document's first answer, then every page read exactly.
+    private(set) var sizes: [CGSize]
+    /// The pages' renders and kept images; it lives as long as the session (`close` ends it).
+    let store: TileStore
     /// Its recent-documents entry, which the window keeps to reopen it.
     let entry: UUID
     let url: URL
@@ -36,8 +40,10 @@ final class ReaderSession: Hashable, Identifiable {
     @ObservationIgnored private let onPage: (Int) -> Void
     @ObservationIgnored private let onClose: () -> Void
 
-    init(document: PdfDocument, entry: UUID, url: URL, name: String, page: Int, opened: ContinuousClock.Instant, onPage: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
+    init(document: PdfDocument, store: TileStore, entry: UUID, url: URL, name: String, page: Int, opened: ContinuousClock.Instant, onPage: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
         self.document = document
+        self.store = store
+        sizes = document.pageSizes
         self.entry = entry
         self.url = url
         self.name = name
@@ -45,10 +51,30 @@ final class ReaderSession: Hashable, Identifiable {
         currentPage = min(max(page, 0), document.pageCount - 1)
         self.onPage = onPage
         self.onClose = onClose
+        // In case the first page has nothing sharp to wait for.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.firstPageShown() }
+    }
+
+    @ObservationIgnored private var restStarted = false
+
+    /// The first page is sharp: the work that would have competed with it starts (the outline,
+    /// and a long document's exact page sizes, which re-lay the pages out if any differ).
+    func firstPageShown() {
+        guard !restStarted else { return }
+        restStarted = true
         let doc = document
         DispatchQueue.global(qos: .utility).async {
             let o = doc.outline()
             DispatchQueue.main.async { MainActor.assumeIsolated { self.outline = o } }
+            if let exact = doc.exactPageSizes() {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard exact != self.sizes else { return }
+                        self.sizes = exact
+                        self.surface?.sizesChanged()
+                    }
+                }
+            }
         }
     }
 
@@ -56,6 +82,7 @@ final class ReaderSession: Hashable, Identifiable {
 
     func close() {
         searchCancel?.cancel()
+        store.shutdown()
         onPage(currentPage)
         onClose()
         // What closing gave back, once the document's views and workers have gone.

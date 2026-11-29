@@ -14,7 +14,9 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
     private static let log = Logger(subsystem: Perf.subsystem, category: "core")
 
     /// Opens the file at `url`, with `password` for a protected one (the core keeps none).
-    init(url: URL, password: String?) throws {
+    private let sizesExact: Bool
+
+    init(url: URL, password: String?, start: Int) throws {
         var d: OpaquePointer?
         // The core reads the password during the call only; this copy is wiped after it.
         var secret = password.map { Array($0.utf8) }
@@ -26,15 +28,25 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
         guard status == READER_STATUS_OK, let d else { throw FfiError(status) }
         doc = d
         pageCount = Int(reader_page_count(d))
-        pageSizes = (0..<pageCount).map { i in
-            var s = ReaderSize(width: 612, height: 792)
-            _ = reader_page_size(d, UInt32(i), &s)
-            return CGSize(width: CGFloat(s.width), height: CGFloat(s.height))
-        }
         guard pageCount > 0 else { throw FfiError(READER_STATUS_INVALID_PDF) }
+        // In one call; a long document's quickly, the pages around `start` exactly.
+        let shown = (max(start - 2, 0)..<min(start + 6, pageCount)).map(UInt32.init)
+        var sizes = [ReaderSize](repeating: ReaderSize(width: 612, height: 792), count: pageCount)
+        var exact: UInt32 = 0
+        _ = reader_page_sizes(d, 0, shown, shown.count, &sizes, sizes.count, &exact)
+        pageSizes = sizes.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
+        sizesExact = exact != 0
     }
 
     deinit { reader_close(doc) }
+
+    func exactPageSizes() -> [CGSize]? {
+        guard !sizesExact else { return nil }
+        var sizes = [ReaderSize](repeating: ReaderSize(width: 612, height: 792), count: pageCount)
+        var exact: UInt32 = 0
+        guard reader_page_sizes(doc, UInt32(READER_PAGE_SIZES_EXACT), nil, 0, &sizes, sizes.count, &exact) == READER_STATUS_OK else { return nil }
+        return sizes.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
+    }
 
     private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 

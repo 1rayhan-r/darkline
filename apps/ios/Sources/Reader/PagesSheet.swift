@@ -98,7 +98,7 @@ final class ThumbnailController: UICollectionViewController {
     override func collectionView(_ cv: UICollectionView, cellForItemAt ip: IndexPath) -> UICollectionViewCell {
         let cell = cv.dequeueReusableCell(withReuseIdentifier: "t", for: ip) as! ThumbnailCell
         let page = ip.item
-        let size = session.document.pageSizes[page]
+        let size = session.sizes[page]
         let fit = min(Self.width / size.width, Self.width * 1.414 / size.height)
         cell.show(page: page, size: CGSize(width: size.width * fit, height: size.height * fit), current: page == current)
         let key = TileStore.Key(page: page, level: TileStore.preview, x: 0, y: 0)

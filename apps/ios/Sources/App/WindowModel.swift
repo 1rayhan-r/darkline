@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 /// One window's opening of documents: the document open in it, the name of one taking more than a
 /// moment, the password prompt for a protected one, and what went wrong.
@@ -19,6 +20,12 @@ final class WindowModel {
     var failure: Failure?
     /// The name of a document taking more than a moment to open.
     private(set) var opening: String?
+    /// The window's size and scale, for the first screen's renders (they start as the document
+    /// opens, before its pages are on screen).
+    @ObservationIgnored var viewSize: CGSize = .zero
+    @ObservationIgnored var displayScale: CGFloat = 3
+    /// A regular-width window shows the sidebar beside the pages.
+    @ObservationIgnored var sidebarWidth: CGFloat = 0
 
     @ObservationIgnored private var opens = 0
     @ObservationIgnored private var pendingOpen: Int?
@@ -70,26 +77,35 @@ final class WindowModel {
                 if pendingOpen == token { opening = a.name }
             }
         }
+        let start = a.page ?? library.lastPage(a.name) ?? 0
+        // Before the window has said its size (a document opened at launch), the screen's.
+        let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen
+        let size = viewSize == .zero ? screen?.bounds.size ?? .zero : viewSize
+        let view = CGSize(width: size.width - sidebarWidth, height: size.height), scale = viewSize == .zero ? screen?.scale ?? displayScale : displayScale
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try Documents.open(url: a.url, password: password) }
+            let result = Result { () throws -> (PdfDocument, TileStore) in
+                let doc = try Documents.open(url: a.url, password: password, start: start)
+                let store = TileStore(budget: min(Int(ProcessInfo.processInfo.physicalMemory / 48), 128 << 20), workers: 3, name: "tiles")
+                Tiles.firstScreen(store, doc, sizes: doc.pageSizes, start: min(start, doc.pageCount - 1), view: view, screenScale: scale)
+                return (doc, store)
+            }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.finish(a, token, result) }
+                MainActor.assumeIsolated { self.finish(a, token, start, result) }
             }
         }
     }
 
-    private func finish(_ a: Attempt, _ token: Int, _ result: Result<PdfDocument, Error>) {
+    private func finish(_ a: Attempt, _ token: Int, _ start: Int, _ result: Result<(PdfDocument, TileStore), Error>) {
         if pendingOpen == token {
             pendingOpen = nil
             opening = nil
         }
         switch result {
-        case let .success(doc):
+        case let .success((doc, store)):
             prompt = nil
-            let start = a.page ?? library.lastPage(a.name) ?? 0
             let id = library.remember(url: a.url, name: a.name, pages: doc.pageCount, page: start)
             let scoped = a.scoped, url = a.url
-            let s = ReaderSession(document: doc, entry: id, url: url, name: a.name, page: start, opened: a.started,
+            let s = ReaderSession(document: doc, store: store, entry: id, url: url, name: a.name, page: start, opened: a.started,
                                   onPage: library.pageRecorder(id),
                                   onClose: { if scoped { url.stopAccessingSecurityScopedResource() } })
             var t = Transaction()

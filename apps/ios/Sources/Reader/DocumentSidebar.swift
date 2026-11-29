@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The iPad's sidebar: the pages as thumbnails or the outline, beside the pages. A tap goes there.
 struct DocumentSidebar: View {
+    static let width: CGFloat = 300
     let session: ReaderSession
     @SceneStorage("sidebar-outline") private var outlineShown = false
 
