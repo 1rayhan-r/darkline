@@ -124,5 +124,6 @@ something works is the code's to say.
 - **Android: password-protected PDFs**: they fail to open with the core's message; there's no password prompt yet. Deferred 2026-11-29. Back when: the next reading slice.
 - **Android: selection across pages, and TalkBack reading a page's text**: a selection stays on its page; the page view is one view to TalkBack. Deferred 2026-11-29. Back when: the accessibility pass.
 - **Android: tablets and foldables** (contents beside the pages, two-page spreads, a window per document): the slice is the phone layout, which works at any size. Deferred 2026-11-29. Back when: a tablet layout is designed.
-- **Android: translations and dark pages**: the strings are English only (the desktop's locales are Fluent, not Android resources); pages stay white in dark mode. Deferred 2026-11-29. Back when: the strings are shared with crates/i18n; a page night mode is designed for both.
+- **Android: dark pages**: pages stay white in dark mode. Deferred 2026-11-29. Back when: a page night mode is designed for both apps.
 - **Android: release signing**: release builds are signed with the debug key. Deferred 2026-11-29. Back when: a release pipeline holds a key (as the desktop's does).
+- **Mobile: cancelling a page's recording** (a display list being recorded for a tile no longer wanted runs to its end; only the rasterising after it checks the cancel flag). Deferred 2026-11-29. Back when: flings through heavy pages (maps, CAD) keep workers busy recording pages already scrolled past.
