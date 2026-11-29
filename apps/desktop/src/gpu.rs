@@ -562,6 +562,33 @@ mod imp {
     /// Render on the CPU what the GPU just drew, as tiles would: each page's part of the view at
     /// its scale, with the tile workers' thread count, through the document's own caches (the
     /// lists it records are dropped after, as when pages settle on the GPU).
+    /// How far every page moved since the target was drawn (`drawn`, scene and device rect per
+    /// page), when the same pages at the same sizes all moved by it and each one's part inside the
+    /// target (`w` x `h`) now was inside it then: the target already holds what shows. Rects
+    /// are snapped to whole pixels, so a moving page's size and edges wander by one.
+    fn moved_only(drawn: &[(usize, [f32; 4])], now: &[(usize, [f32; 4])], (w, h): (u32, u32)) -> Option<[f32; 2]> {
+        let (first_then, first_now) = (drawn.first()?.1, now.first()?.1);
+        let d = [first_now[0] - first_then[0], first_now[1] - first_then[1]];
+        if drawn.len() != now.len() {
+            return None;
+        }
+        let inside = |r: [f32; 4]| [r[0].max(0.0), r[1].max(0.0), (r[0] + r[2]).min(w as f32), (r[1] + r[3]).min(h as f32)];
+        for ((p, a), (q, b)) in drawn.iter().zip(now) {
+            if p != q || (a[2] - b[2]).abs() > 1.0 || (a[3] - b[3]).abs() > 1.0 || (b[0] - a[0] - d[0]).abs() > 1.0 || (b[1] - a[1] - d[1]).abs() > 1.0 {
+                return None;
+            }
+            let (then, shown) = (inside(*a), inside(*b));
+            if shown[2] <= shown[0] || shown[3] <= shown[1] {
+                continue;
+            }
+            // What shows now, where it was drawn: within what the target holds.
+            if shown[0] - d[0] < then[0] - 1.0 || shown[1] - d[1] < then[1] - 1.0 || shown[2] - d[0] > then[2] + 1.0 || shown[3] - d[1] > then[3] + 1.0 {
+                return None;
+            }
+        }
+        Some(d)
+    }
+
     fn reference(app: &App, sites: &[(u32, [f32; 4], Arc<PageScene>, u64)], w: u32, h: u32) -> std::sync::mpsc::Receiver<Option<(std::time::Duration, f64)>> {
         let jobs: Vec<(Document, usize, f32, PixelRect)> = sites
             .iter()
@@ -908,7 +935,11 @@ mod imp {
             }
             // GPU pages on this frame: not a tile frame, a moving one if they're redrawn moved.
             self.frames.set(gate::Kind::Other);
-            if drawn != eng.drawn || again {
+            // Every page moved by one offset with nothing new of it in view (a trackpad's pull past
+            // the ends moves them away from the edge they reached): the target shows them as
+            // they are, moved, instead of drawing the scenes again.
+            let shift = if again || drawn == eng.drawn { None } else { moved_only(&eng.drawn, &drawn, (w, h)) };
+            if drawn != eng.drawn && shift.is_none() || again {
                 let t = std::time::Instant::now();
                 let placements: Vec<Placement<'_>> = sites
                     .iter()
@@ -966,9 +997,10 @@ mod imp {
                         eprintln!("trace: {:>7.1} ms gpu: a new view in {:.1} ms with the CPUs {:.0}% busy: not counted", crate::app::process_ms(), took.as_secs_f64() * 1e3, busy * 100.0);
                     }
                 }
-            } else if eng.busy && !eng.unchecked {
+            } else if eng.busy && !eng.unchecked && shift.is_none() {
                 // The target keeps the view; the work buffers (up to 300 MB on a map) wait unused
-                // until it changes. The next render allocates them again at the sizes learned.
+                // until it changes. The next render allocates them again at the sizes learned. Not
+                // while the pages move (`shift`): their next render is a frame or two away.
                 eng.renderer.free_work();
                 eng.busy = false;
             }
@@ -1027,7 +1059,10 @@ mod imp {
                     ([r[0], r[1], r[0] + r[2], r[1] + r[3]], clip)
                 })
                 .collect();
-            eng.presenter.prepare(&eng.gpu.device, &eng.gpu.queue, view, &rects, (w, h), [0.0, 0.0], !f.srgb_blend());
+            // A moved view samples the target where its pages were drawn (whole pixels: within half
+            // a pixel while it moves, exact once it's back where it was drawn).
+            let origin = shift.map_or([0.0, 0.0], |d| [-d[0], -d[1]]);
+            eng.presenter.prepare(&eng.gpu.device, &eng.gpu.queue, view, &rects, (w, h), origin, !f.srgb_blend());
             let index: HashMap<u32, usize> = sites.iter().enumerate().map(|(n, (i, _, _, _))| (*i, n)).collect();
             let clear = f.rt.clear_color();
             f.ui.set_fade_stops(f.rt.fade_stops());
