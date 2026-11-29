@@ -49,12 +49,29 @@ pub enum Status {
     NotOurs,
 }
 
+/// What the person started from Settings: Update OpenCode (`opencode upgrade`, then the server
+/// restarted) or Restart OpenCode server (`opencode service restart`), and how it went. The
+/// command's own message when it failed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Job {
+    Idle,
+    Updating,
+    /// `true`: as Update OpenCode's second half.
+    Restarting(bool),
+    UpdateFailed(String),
+    RestartFailed(String),
+}
+
 struct State {
     status: Status,
     /// Projects served: when each was last active, and how to close its socket.
     projects: HashMap<PathBuf, Project>,
     /// The event stream's connection, to end it on stop.
     events: Option<TcpStream>,
+    /// The installed command's version (`opencode --version`), when it was found: a background
+    /// server keeps running its old version after the command is updated.
+    installed: Option<String>,
+    job: Job,
 }
 
 struct Project {
@@ -62,7 +79,7 @@ struct Project {
     closer: Option<reader_mcp::ws::Closer>,
 }
 
-static STATE: std::sync::LazyLock<Mutex<State>> = std::sync::LazyLock::new(|| Mutex::new(State { status: Status::Unknown, projects: HashMap::new(), events: None }));
+static STATE: std::sync::LazyLock<Mutex<State>> = std::sync::LazyLock::new(|| Mutex::new(State { status: Status::Unknown, projects: HashMap::new(), events: None, installed: None, job: Job::Idle }));
 /// Bumped by start and stop: a thread from an older start stops at its next turn.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static NEWS: AtomicBool = AtomicBool::new(false);
@@ -90,9 +107,39 @@ pub fn status() -> Status {
     state().status.clone()
 }
 
-/// Look again, off the UI thread (Settings opening): installed, and the server's version while off.
+/// The installed command's version, when it was found.
+pub fn installed_version() -> Option<String> {
+    state().installed.clone()
+}
+
+pub fn job() -> Job {
+    state().job.clone()
+}
+
+fn changed() {
+    NEWS.store(true, Ordering::Relaxed);
+    crate::ocr::wake();
+}
+
+fn set_job(j: Job) {
+    state().job = j;
+    changed();
+}
+
+/// Look again, off the UI thread (Settings or its Agents page shown): the installed command's
+/// version, and while not connected, the server's (connected, the follower keeps it current).
 pub fn refresh() {
     let _ = std::thread::Builder::new().name("opencode-look".into()).spawn(|| {
+        let v = binary().and_then(|b| command(&b, &["--version"], Duration::from_secs(10)).ok()).and_then(|out| out.split_whitespace().map(|w| w.trim_start_matches('v')).find(|w| w.starts_with(|c: char| c.is_ascii_digit())).map(str::to_string));
+        let news = {
+            let mut st = state();
+            let news = st.installed != v;
+            st.installed = v;
+            news
+        };
+        if news {
+            changed();
+        }
         if super::pref(super::PREF_OPENCODE) {
             return;
         }
@@ -106,6 +153,104 @@ pub fn refresh() {
             }
         });
     });
+}
+
+/// Update OpenCode: `opencode upgrade`, then its background server restarted on the new version,
+/// then looked at again. Started by the person's press only.
+pub fn update() {
+    let Some(bin) = start_job(Job::Updating) else { return };
+    let _ = std::thread::Builder::new().name("opencode-update".into()).spawn(move || match command(&bin, &["upgrade"], Duration::from_secs(10 * 60)) {
+        Ok(_) => restart_with(&bin, true),
+        Err(e) => set_job(Job::UpdateFailed(e)),
+    });
+}
+
+/// Restart OpenCode server: `opencode service restart` (its sessions reconnect), then looked at
+/// again. Started by the person's press only.
+pub fn restart() {
+    let Some(bin) = start_job(Job::Restarting(false)) else { return };
+    let _ = std::thread::Builder::new().name("opencode-restart".into()).spawn(move || restart_with(&bin, false));
+}
+
+/// The command to run it with, unless a job runs already.
+fn start_job(j: Job) -> Option<PathBuf> {
+    if matches!(job(), Job::Updating | Job::Restarting(_)) {
+        return None;
+    }
+    let bin = binary()?;
+    set_job(j);
+    Some(bin)
+}
+
+fn restart_with(bin: &Path, after_update: bool) {
+    set_job(Job::Restarting(after_update));
+    match command(bin, &["service", "restart"], Duration::from_secs(2 * 60)) {
+        Ok(_) => {
+            set_job(Job::Idle);
+            refresh();
+            // Connected: follow the new server now rather than at the next retry.
+            if super::pref(super::PREF_OPENCODE) {
+                start();
+            }
+        }
+        Err(e) => set_job(Job::RestartFailed(e)),
+    }
+}
+
+/// Run the command, its output read as it comes; what it printed when it succeeded, else its
+/// message (plain, on one line).
+fn command(bin: &Path, args: &[&str], limit: Duration) -> Result<String, String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(bin).args(args).env("NO_COLOR", "1").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let read = |p: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(mut p) = p {
+                let _ = p.read_to_string(&mut s);
+            }
+            s
+        })
+    };
+    let out = read(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let err = read(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break Ok(s),
+            Ok(None) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(100)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break Err(format!("{} {} ran over {} s", bin.display(), args.join(" "), limit.as_secs()));
+            }
+            Err(e) => break Err(e.to_string()),
+        }
+    };
+    let text = format!("{}\n{}", out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    match status? {
+        s if s.success() => Ok(text),
+        s => Err(Some(plain(&text)).filter(|m| !m.is_empty()).unwrap_or_else(|| s.to_string())),
+    }
+}
+
+/// A command's output for a line in Settings: terminal escapes gone, on one line, its end kept.
+fn plain(s: &str) -> String {
+    let mut out = String::new();
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            // CSI: ESC [ ... a final letter.
+            if chars.next_if_eq(&'[').is_some() {
+                while chars.next().is_some_and(|c| !c.is_ascii_alphabetic()) {}
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    let one = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    let n = one.chars().count();
+    if n > 400 { format!("…{}", one.chars().skip(n - 400).collect::<String>()) } else { one }
 }
 
 /// Connect: follow OpenCode while it runs, and serve its projects.
@@ -293,7 +438,7 @@ fn version(server: &Server) -> Result<String, String> {
 }
 
 /// At least [`SINCE`]; a version that doesn't read as one (a local build) is taken as new.
-fn new_enough(v: &str) -> bool {
+pub fn new_enough(v: &str) -> bool {
     let mut n = v.trim_start_matches('v').split(['.', '-', '+']).map(|p| p.parse::<u32>());
     match (n.next(), n.next(), n.next()) {
         (Some(Ok(a)), Some(Ok(b)), Some(Ok(c))) => (a, b, c) >= SINCE,
@@ -301,12 +446,18 @@ fn new_enough(v: &str) -> bool {
     }
 }
 
-/// OpenCode on this machine: its command on the PATH or where its installer puts it, its config
-/// folder, or a registration.
+/// OpenCode on this machine: its command, its config folder, or a registration.
 pub fn installed() -> bool {
+    binary().is_some() || home().is_some_and(|h| h.join(".config/opencode").is_dir()) || discover().is_some()
+}
+
+/// The `opencode` command: on the PATH, else where its installers put it (an app opened from the
+/// Finder or a launcher gets a short PATH without them).
+pub fn binary() -> Option<PathBuf> {
     let exe = if cfg!(windows) { "opencode.exe" } else { "opencode" };
-    let on_path = std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()));
-    on_path || home().is_some_and(|h| h.join(".opencode/bin").join(exe).is_file() || h.join(".config/opencode").is_dir()) || discover().is_some()
+    let path: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    let usual = home().into_iter().flat_map(|h| [h.join(".opencode/bin"), h.join(".local/bin"), h.join(".bun/bin")]).chain(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    path.into_iter().chain(usual).map(|d| d.join(exe)).find(|p| p.is_file())
 }
 
 fn home() -> Option<PathBuf> {

@@ -122,6 +122,10 @@ pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
 
 fn go(s: &mut App, id: &'static str, tx: &mut Tx) {
     s.settings.page = Some(id);
+    // Agents shows OpenCode as it is now (it may have been updated or restarted meanwhile).
+    if id == crate::agents::SETTINGS.id {
+        crate::agents::opencode::refresh();
+    }
     s.settings.recording = None;
     s.settings.notice = None;
     tx.instant();
@@ -338,6 +342,11 @@ pub fn setting(k: &Kit, key: &str, label: &str, about: Option<&str>, control: Op
 
 /// [`setting`] with what it does already drawn (a colour of its own, a path that wraps anywhere).
 pub fn setting_with(k: &Kit, key: &str, label: &str, about: Option<El>, control: Option<El>) -> El {
+    setting_titled(key, text(label.to_owned()).font(k.ty.ui_medium).color(k.c.text_strong), about, control)
+}
+
+/// [`setting_with`], its title an element (a name with a tag beside it).
+pub fn setting_titled(key: &str, title: El, about: Option<El>, control: Option<El>) -> El {
     rune::row()
         .key(format!("set-{key}"))
         .w_full()
@@ -345,6 +354,6 @@ pub fn setting_with(k: &Kit, key: &str, label: &str, about: Option<El>, control:
         .py(12.0)
         .gap(16.0)
         .center_y()
-        .child(col().key("words").gap(2.0).grow(1.0).shrink().min_w(0.0).child(text(label.to_owned()).font(k.ty.ui_medium).color(k.c.text_strong)).children(about))
+        .child(col().key("words").gap(2.0).grow(1.0).shrink().min_w(0.0).child(title).children(about))
         .children(control)
 }

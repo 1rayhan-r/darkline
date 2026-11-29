@@ -2,11 +2,11 @@
 //! Undo its changes), the outlines it points at, the Agents section of Settings (OpenCode, other
 //! apps), and the offer to connect OpenCode.
 
-use super::opencode::Status;
+use super::opencode::{Job, Status};
 use crate::app::App;
 use reader_i18n::t;
 use rune::{El, Transition, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Switch, Toast};
+use rune_kit::{Badge, Button, ButtonVariant, ControlSize, Kit, Spinner, Switch, Toast};
 
 /// The strip: floating over the top of the pages (a row would lay the pages out again each time
 /// an agent starts and stops), whole on its first frame.
@@ -58,6 +58,7 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
     use crate::settings::{section, setting_with};
     let c = &k.c;
     let words = |w: String| text(w).font(k.ty.small).color(c.text_muted).wrap().w_full();
+    let warn = |w: String| text(w).font(k.ty.small).color(c.danger.fg).wrap().w_full();
     let button = |label: String, key: &'static str, f: fn(&mut App, &mut Tx)| Button::new(label).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(f).build(k).key(key);
     let mut page = col().key("agents-page").w_full().gap(24.0);
     // While one works: a line saying so, with Stop, above the rest.
@@ -66,22 +67,62 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
         page = page.child(section(k, "agents-working", None, vec![setting_with(k, "agents-working", &t::agents_working_now(w.session.name()), None, Some(stop))]));
     }
     let connected = super::pref(super::PREF_OPENCODE);
-    let (about, action): (String, Option<Action>) = match super::opencode::status() {
-        _ if connected => match super::opencode::status() {
+    let status = super::opencode::status();
+    // Its server is too old: the command updated and the server not (restart it), the command old
+    // too (update it from here), or no command found (its website).
+    let too_old = |running: String| -> (String, Option<Action>) {
+        match super::opencode::installed_version() {
+            Some(i) if super::opencode::new_enough(&i) => (t::agents_opencode_server_old(i, running), Some((t::agents_restart_server().to_string(), restart))),
+            Some(_) => (t::agents_opencode_too_old(running), Some((t::agents_update_opencode().to_string(), update))),
+            None => (t::agents_opencode_too_old(running), Some((t::agents_get_opencode().to_string(), get_opencode))),
+        }
+    };
+    let (mut about, mut action): (String, Option<Action>) = match status.clone() {
+        _ if connected => match status.clone() {
             Status::Connected { .. } => (t::agents_opencode_connected().to_string(), Some((t::agents_disconnect().to_string(), disconnect))),
-            Status::TooOld(v) => (t::agents_opencode_too_old(v), Some((t::agents_update_opencode().to_string(), get_opencode))),
+            Status::TooOld(v) => too_old(v),
             Status::NotOurs => (t::agents_opencode_not_ours().to_string(), Some((t::agents_disconnect().to_string(), disconnect))),
             _ => (t::agents_opencode_not_running().to_string(), Some((t::agents_disconnect().to_string(), disconnect))),
         },
         Status::NotInstalled => (t::agents_opencode_not_installed().to_string(), Some((t::agents_get_opencode().to_string(), get_opencode))),
-        Status::TooOld(v) => (t::agents_opencode_too_old(v), Some((t::agents_update_opencode().to_string(), get_opencode))),
+        Status::TooOld(v) => too_old(v),
         Status::Unknown => (t::agents_opencode_about().to_string(), None),
         _ => (t::agents_opencode_about().to_string(), Some((t::agents_connect().to_string(), connect))),
     };
-    // Beta beside the words: the client MCP it uses is still experimental in OpenCode.
-    let beta = text(t::agents_beta().to_string()).font(k.ty.small_medium).color(c.text_faint).px(6.0).radius(4.0).border(1.0, c.border_base).self_start();
-    let about = col().gap(6.0).w_full().child(beta).child(words(about));
-    let opencode = setting_with(k, "agents-opencode", t::agents_opencode(), Some(about), action.map(|(label, f)| button(label, "agents-opencode-button", f)));
+    // An update or restart the person started: while it runs, its button stays, running (below),
+    // and the line says what's happening; if it failed, its message, with the website when the
+    // update itself failed (an install `opencode upgrade` can't update).
+    let mut failed = false;
+    let mut running = false;
+    match super::opencode::job() {
+        Job::Updating | Job::Restarting(true) => {
+            about = if super::opencode::job() == Job::Updating { t::agents_updating_opencode() } else { t::agents_restarting_server() }.to_string();
+            action = Some((t::agents_update_opencode().to_string(), update));
+            running = true;
+        }
+        Job::Restarting(false) => {
+            about = t::agents_restarting_server().to_string();
+            action = Some((t::agents_restart_server().to_string(), restart));
+            running = true;
+        }
+        Job::UpdateFailed(e) if matches!(status, Status::TooOld(_)) => {
+            about = t::agents_update_failed(e);
+            action = Some((t::agents_get_opencode().to_string(), get_opencode));
+            failed = true;
+        }
+        Job::RestartFailed(e) if matches!(status, Status::TooOld(_)) => {
+            about = t::agents_restart_failed(e);
+            action = Some((t::agents_restart_server().to_string(), restart));
+            failed = true;
+        }
+        _ => {}
+    }
+    // Beta beside the name, as OpenCode desktop tags a provider (`widgets::badge`): the client MCP
+    // it uses is still experimental in OpenCode.
+    let title = row().gap(8.0).center_y().child(text(t::agents_opencode().to_string()).font(k.ty.ui_medium).color(c.text_strong)).child(Badge::new(t::agents_beta()).build(k));
+    let about = if failed { warn(about) } else { words(about) };
+    let control = action.map(|(label, f)| if running { running_button(k, label) } else { button(label, "agents-opencode-button", f) });
+    let opencode = crate::settings::setting_titled("agents-opencode", title, Some(about), control);
     page = page.child(section(k, "agents-opencode", None, vec![opencode]));
     let on = super::local::enabled();
     let switch = Switch::new(on).label(t::agents_local_switch(crate::brand::NAME)).hide_label().on_toggle(|_: &mut App| super::set_local(!super::local::enabled())).build(k).key("agents-local-switch");
@@ -94,12 +135,32 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
     page.child(section(k, "agents-local", None, vec![local]))
 }
 
+/// A button whose action is running (DESIGN.md): its width kept by its label, unseen, and Rune's
+/// activity spinner over it; it can't be pressed again meanwhile.
+fn running_button(k: &Kit, label: String) -> El {
+    let spin = Spinner::new().size(14.0).color(k.c.icon_muted).build(k);
+    Button::new(label.clone())
+        .variant(ButtonVariant::Loading)
+        .control_size(ControlSize::Regular)
+        .label_with(move |font, ink| el().child(text(label).font(font).color(ink).opacity(0.0)).child(row().absolute(0.0, 0.0).w_full().h_full().center().child(spin)))
+        .build(k)
+        .key("agents-opencode-button")
+}
+
 fn connect(_: &mut App, _: &mut Tx) {
     super::set_opencode(true);
 }
 
 fn disconnect(_: &mut App, _: &mut Tx) {
     super::set_opencode(false);
+}
+
+fn update(_: &mut App, _: &mut Tx) {
+    super::opencode::update();
+}
+
+fn restart(_: &mut App, _: &mut Tx) {
+    super::opencode::restart();
 }
 
 fn get_opencode(_: &mut App, tx: &mut Tx) {

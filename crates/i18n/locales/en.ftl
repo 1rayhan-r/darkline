@@ -1895,3 +1895,15 @@ agents-offer-about = OpenCode is on this computer. Connect it, and its agent can
 # Edit menu: stop the agent working in the window (its later calls are refused until Resume).
 agents-stop-menu = Stop the agent
 agents-resume-menu = Resume the agent
+# Settings, Agents: OpenCode's command is up to date but its background server still runs the old one; $installed and $running are versions (2.4.3, 2.2.6).
+agents-opencode-server-old = OpenCode is updated ({ $installed }), but its background server still runs the old version ({ $running }). Restart the server to connect; open OpenCode sessions reconnect.
+# Button: restarts OpenCode's background server.
+agents-restart-server = Restart OpenCode server
+# In place of the button while OpenCode updates.
+agents-updating-opencode = Updating OpenCode…
+# In place of the button while OpenCode's server restarts.
+agents-restarting-server = Restarting the OpenCode server…
+# The update failed; $reason is OpenCode's own message, in English.
+agents-update-failed = Couldn’t update OpenCode: { $reason }
+# The restart failed; $reason is OpenCode's own message, in English.
+agents-restart-failed = Couldn’t restart the OpenCode server: { $reason }
