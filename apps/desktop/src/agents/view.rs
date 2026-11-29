@@ -53,13 +53,20 @@ pub fn pointers(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
 /// A button's words and what it does.
 type Action = (String, fn(&mut App, &mut Tx));
 
-/// Settings' Agents section: its own block, so it can become a page of its own.
-pub fn settings(s: &App, k: &Kit) -> El {
+/// Settings' Agents page: who's working now (with Stop), OpenCode, and other apps.
+pub(super) fn page(s: &App, k: &Kit) -> El {
+    use crate::settings::{section, setting_with};
     let c = &k.c;
-    let small = |words: String| text(words).font(k.ty.small).color(c.text_faint).wrap().w_full();
-    let beta = row().gap(6.0).center_y().child(text(t::agents_opencode().to_string()).font(k.ty.ui_medium).color(c.text_strong)).child(text(t::agents_beta().to_string()).font(k.ty.small_medium).color(c.text_faint).px(6.0).radius(4.0).border(1.0, c.border_base));
+    let words = |w: String| text(w).font(k.ty.small).color(c.text_muted).wrap().w_full();
+    let button = |label: String, key: &'static str, f: fn(&mut App, &mut Tx)| Button::new(label).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(f).build(k).key(key);
+    let mut page = col().key("agents-page").w_full().gap(24.0);
+    // While one works: a line saying so, with Stop, above the rest.
+    if let Some(w) = s.agents.working.as_ref().filter(|w| !s.agents.stopped.contains(&w.session)) {
+        let stop = Button::new(t::agents_stop()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(super::stop).build(k).key("agents-settings-stop");
+        page = page.child(section(k, "agents-working", None, vec![setting_with(k, "agents-working", &t::agents_working_now(w.session.name()), None, Some(stop))]));
+    }
     let connected = super::pref(super::PREF_OPENCODE);
-    let (about, button): (String, Option<Action>) = match super::opencode::status() {
+    let (about, action): (String, Option<Action>) = match super::opencode::status() {
         _ if connected => match super::opencode::status() {
             Status::Connected { .. } => (t::agents_opencode_connected().to_string(), Some((t::agents_disconnect().to_string(), disconnect))),
             Status::TooOld(v) => (t::agents_opencode_too_old(v), Some((t::agents_update_opencode().to_string(), get_opencode))),
@@ -71,53 +78,20 @@ pub fn settings(s: &App, k: &Kit) -> El {
         Status::Unknown => (t::agents_opencode_about().to_string(), None),
         _ => (t::agents_opencode_about().to_string(), Some((t::agents_connect().to_string(), connect))),
     };
-    let opencode = row()
-        .key("set-agents-opencode")
-        .w_full()
-        .min_h(52.0)
-        .py(8.0)
-        .gap(16.0)
-        .center_y()
-        .child(col().gap(2.0).grow(1.0).shrink().min_w(0.0).child(beta).child(small(about)))
-        .children(button.map(|(label, f)| Button::new(label).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(f).build(k).key("agents-opencode-button")));
+    // Beta beside the words: the client MCP it uses is still experimental in OpenCode.
+    let beta = text(t::agents_beta().to_string()).font(k.ty.small_medium).color(c.text_faint).px(6.0).radius(4.0).border(1.0, c.border_base).self_start();
+    let about = col().gap(6.0).w_full().child(beta).child(words(about));
+    let opencode = setting_with(k, "agents-opencode", t::agents_opencode(), Some(about), action.map(|(label, f)| button(label, "agents-opencode-button", f)));
+    page = page.child(section(k, "agents-opencode", None, vec![opencode]));
     let on = super::local::enabled();
     let switch = Switch::new(on).label(t::agents_local_switch(crate::brand::NAME)).hide_label().on_toggle(|_: &mut App| super::set_local(!super::local::enabled())).build(k).key("agents-local-switch");
     let n = super::local::connected();
     let local_about = if on && n > 0 { t::agents_local_connected(n.to_string()) } else { t::agents_local_about(crate::brand::NAME) };
-    let local = row()
-        .key("set-agents-local")
-        .w_full()
-        .min_h(52.0)
-        .py(8.0)
-        .gap(16.0)
-        .center_y()
-        .child(col().gap(2.0).grow(1.0).shrink().min_w(0.0).child(text(t::agents_local().to_string()).font(k.ty.ui_medium).color(c.text_strong)).child(small(local_about)))
-        .child(switch);
-    let copy = Button::new(t::agents_copy_setup().to_string())
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Regular)
-        .on_press_tx(|_: &mut App, tx: &mut Tx| setup_menu(tx))
-        .build(k)
-        .key("agents-copy-setup");
-    let working = s.agents.working.as_ref().filter(|w| !s.agents.stopped.contains(&w.session)).map(|w| {
-        row()
-            .key("set-agents-working")
-            .w_full()
-            .py(6.0)
-            .gap(12.0)
-            .center_y()
-            .child(el().size(8.0, 8.0).radius(4.0).fill(c.text_base))
-            .child(text(t::agents_working_now(w.session.name())).font(k.ty.ui).color(c.text_base).grow(1.0).truncate())
-            .child(Button::new(t::agents_stop()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(super::stop).build(k).key("agents-settings-stop"))
-    });
-    col()
-        .key("settings-agents")
-        .w_full()
-        .child(text(t::agents_section()).font(k.ty.small_medium).color(c.text_faint).pb(4.0).pt(12.0))
-        .children(working)
-        .child(opencode)
-        .child(local)
-        .children(on.then(|| row().w_full().pb(8.0).child(copy)))
+    // Copy setup once it's on: what an agent app needs is this install's command.
+    let copy = on.then(|| Button::new(t::agents_copy_setup().to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|_: &mut App, tx: &mut Tx| setup_menu(tx)).build(k).key("agents-copy-setup"));
+    let controls = row().gap(12.0).center_y().children(copy).child(switch);
+    let local = setting_with(k, "agents-local", t::agents_local(), Some(words(local_about)), Some(controls));
+    page.child(section(k, "agents-local", None, vec![local]))
 }
 
 fn connect(_: &mut App, _: &mut Tx) {

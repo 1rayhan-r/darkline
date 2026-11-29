@@ -18,6 +18,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// Settings' Agents page.
+pub const SETTINGS: crate::settings::Page = crate::settings::Page { id: "agents", title: reader_i18n::t::agents_section, icon: &rune_theme_opencode::icons::MCP, shown: |_| true, view: view::page };
+
 /// Who's calling: one session of an agent host. Stop, and one session per document, go by it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Session {
