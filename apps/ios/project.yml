@@ -21,6 +21,11 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      # Typed signatures' face, the desktop's (its licence beside it).
+      - path: ../desktop/assets/DancingScript.ttf
+        buildPhase: resources
+      - path: ../desktop/assets/DancingScript-OFL.txt
+        buildPhase: resources
     dependencies:
       # The core (crates/ffi), from scripts/build-ios-xcframework.sh; Swift imports ReaderFFI.
       - framework: ${CORE_FRAMEWORK}

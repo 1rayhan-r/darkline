@@ -61,7 +61,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             case .ink: l.fillColor = c.color.cgColor
             case .textBox:
                 l.fillColor = nil
-                l.strokeColor = UIColor.tintColor.cgColor
+                l.strokeColor = Palette.handle.cgColor
                 l.lineDashPattern = [4, 3]
                 l.lineWidth = 1
             default:
@@ -178,6 +178,28 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         }
     }
 
+    /// The topmost annotation of `kind` on `page` picked (a signature just placed), and brought into view.
+    func pickNewest(page: Int, kind: DocumentEdit.Kind) {
+        guard let editing = session.editing else { return }
+        editing.run({ $0.annotations(page: page).last { $0.kind == kind } }) { [weak self] r in
+            guard let self, case let .success(a?) = r else { return }
+            self.host.reveal(a.rect, page: page)
+            self.pick(page, a)
+        }
+    }
+
+    /// A tap on a signature field outside markup mode: the signature in it picked, if it has one;
+    /// else `otherwise`.
+    func pickSignature(at p: CGPoint, page: Int, otherwise: @escaping @MainActor () -> Void) {
+        guard let editing = session.editing else { return otherwise() }
+        editing.run({ e -> DocumentEdit.Annotation? in
+            guard let id = e.hit(page: page, at: p) else { return nil }
+            return e.annotations(page: page).first { $0.id == id && $0.kind == .signature }
+        }) { [weak self] r in
+            if case let .success(a?) = r { self?.pick(page, a) } else { otherwise() }
+        }
+    }
+
     private func pick(_ page: Int, _ a: DocumentEdit.Annotation) {
         picked = (page, a)
         frame.resizable = a.resizable
@@ -223,12 +245,23 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         case .bottomRight: r = CGRect(x: r.minX, y: r.minY, width: r.width + dx, height: r.height + dy)
         }
         // Within its page: moved, the whole of it; resized, cut to the page.
-        r = r.standardized
         let bounds = pageBounds(page)
+        if a.kind == .signature, corner != .middle {
+            // A signature keeps its shape: the corner across from the one held stays, the size
+            // following the drag's longer way, as far as the page has room.
+            let k = a.rect.width / max(a.rect.height, 1)
+            let left = corner == .topLeft || corner == .bottomLeft, top = corner == .topLeft || corner == .topRight
+            let anchor = CGPoint(x: left ? a.rect.maxX : a.rect.minX, y: top ? a.rect.maxY : a.rect.minY)
+            let roomW = left ? anchor.x - bounds.minX : bounds.maxX - anchor.x
+            let roomH = top ? anchor.y - bounds.minY : bounds.maxY - anchor.y
+            let w = max(12, min(max(r.width, r.height * k), roomW, roomH * k)), h = w / k
+            r = CGRect(x: left ? anchor.x - w : anchor.x, y: top ? anchor.y - h : anchor.y, width: w, height: h)
+        }
+        r = r.standardized
         if corner == .middle {
             r.origin.x = min(max(r.minX, bounds.minX), bounds.maxX - r.width)
             r.origin.y = min(max(r.minY, bounds.minY), bounds.maxY - r.height)
-        } else {
+        } else if a.kind != .signature {
             r = r.intersection(bounds)
         }
         guard !r.isNull, r.width >= 4, r.height >= 4 else { return }
@@ -250,7 +283,10 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
 
     private func showMenu() {
         guard !frame.isHidden else { return }
-        menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: frame.bounds.midX, y: 0)))
+        // Above the frame, never over a small annotation (where it would take the drag that moves it).
+        let c = UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: frame.bounds.midX, y: 0))
+        c.preferredArrowDirection = .down
+        menu.presentEditMenu(with: c)
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
@@ -419,14 +455,14 @@ final class AnnotationFrame: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         border.fillColor = nil
-        border.strokeColor = UIColor.tintColor.cgColor
+        border.strokeColor = Palette.handle.cgColor
         border.lineWidth = 1.5
         border.actions = ["path": NSNull()]
         layer.addSublayer(border)
         for _ in 0..<4 {
             let k = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 12))
             k.backgroundColor = .white
-            k.layer.borderColor = UIColor.tintColor.cgColor
+            k.layer.borderColor = Palette.handle.cgColor
             k.layer.borderWidth = 1.5
             k.layer.cornerRadius = 6
             k.isUserInteractionEnabled = false
@@ -457,7 +493,9 @@ final class AnnotationFrame: UIView {
             startPoint = p
             let inner = bounds.insetBy(dx: 22, dy: 22)
             let near = { (c: CGPoint) in hypot(c.x - p.x, c.y - p.y) < 30 }
-            grip = !resizable ? .middle
+            // Well inside the annotation moves it, however small it is; near a corner resizes.
+            let core = inner.insetBy(dx: 22 + min(14, inner.width / 4 - 6), dy: 22 + min(14, inner.height / 4 - 6))
+            grip = !resizable || core.contains(p) ? .middle
                 : near(CGPoint(x: inner.minX, y: inner.minY)) ? .topLeft
                 : near(CGPoint(x: inner.maxX, y: inner.minY)) ? .topRight
                 : near(CGPoint(x: inner.minX, y: inner.maxY)) ? .bottomLeft

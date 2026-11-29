@@ -29,7 +29,7 @@ final class DocumentEdit: @unchecked Sendable {
     }
 
     enum Kind: UInt32, Sendable {
-        case other = 0, highlight, underline, strike, note, ink, rectangle, arrow, textBox
+        case other = 0, highlight, underline, strike, note, ink, rectangle, arrow, textBox, signature
     }
 
     /// How a mark looks: colour, opacity, and the line's width (a text box's text size).
@@ -50,6 +50,49 @@ final class DocumentEdit: @unchecked Sendable {
         let rect: CGRect
         let style: Style
         let text: String
+    }
+
+    /// A form field's widget on a page, as filled now.
+    struct Field: Sendable, Identifiable {
+        enum Kind: UInt32, Sendable { case other = 0, text, checkbox, radio, choice, signature }
+        struct Option: Sendable {
+            let export: String
+            let text: String
+            let selected: Bool
+        }
+
+        /// The field's (text and choices are set by it).
+        let field: UInt64
+        /// This widget's (check boxes and radio buttons are set by it; a radio group's buttons share a field).
+        let widget: UInt64
+        let kind: Kind
+        let readOnly: Bool
+        let multiline: Bool
+        let password: Bool
+        /// A combo box (one choice, from a list that drops down), rather than a list box.
+        let combo: Bool
+        /// A combo box that takes text of its own.
+        let editable: Bool
+        let multiSelect: Bool
+        /// Characters at most (0: no limit).
+        let maxLength: Int
+        let checked: Bool
+        let rect: CGRect
+        let name: String
+        /// Its name for people (`/TU`), else its own.
+        let label: String
+        let value: String
+        let options: [Option]
+
+        var id: UInt64 { widget }
+
+        /// The same field with another value (what was just typed into it).
+        func with(value v: String) -> Field {
+            Field(field: field, widget: widget, kind: kind, readOnly: readOnly, multiline: multiline, password: password, combo: combo, editable: editable,
+                  multiSelect: multiSelect, maxLength: maxLength, checked: checked, rect: rect, name: name, label: label, value: v, options: options)
+        }
+        /// Something a tap does something with.
+        var fillable: Bool { !readOnly && kind != .other }
     }
 
     struct Failure: Error {
@@ -162,6 +205,85 @@ final class DocumentEdit: @unchecked Sendable {
                               rect: CGRect(x: CGFloat(it.rect.x0), y: CGFloat(it.rect.y0), width: CGFloat(it.rect.x1 - it.rect.x0), height: CGFloat(it.rect.y1 - it.rect.y0)),
                               style: Style(red: it.style.color.0, green: it.style.color.1, blue: it.style.color.2, opacity: it.style.opacity, width: it.style.width),
                               text: text)
+        }
+    }
+
+    // MARK: Forms
+
+    /// Page `page`'s form fields as filled now, a record a widget.
+    func fields(page: Int) -> [Field] {
+        var f: OpaquePointer?
+        guard reader_edit_form_fields(handle, UInt32(page), &f) == READER_STATUS_OK, let f else { return [] }
+        defer { reader_fields_free(f) }
+        var n = 0, no = 0, ns = 0
+        guard let items = reader_fields_items(f, &n), n > 0 else { return [] }
+        let opts = reader_fields_options(f, &no)
+        let bytes = reader_fields_strings(f, &ns)
+        let str = { (o: UInt32, l: UInt32) -> String in
+            guard let bytes, l > 0 else { return "" }
+            return String(decoding: UnsafeBufferPointer(start: bytes + Int(o), count: Int(l)), as: UTF8.self)
+        }
+        let has = { (flags: UInt32, f: Int32) in flags & UInt32(f) != 0 }
+        return (0..<n).map { i in
+            let it = items[i]
+            let name = str(it.name_offset, it.name_len), label = str(it.label_offset, it.label_len)
+            let options: [Field.Option] = opts.map { o in (Int(it.first_option)..<Int(it.first_option + it.option_count)).map { j in
+                Field.Option(export: str(o[j].export_offset, o[j].export_len), text: str(o[j].text_offset, o[j].text_len), selected: o[j].selected != 0)
+            } } ?? []
+            return Field(field: it.id, widget: it.widget, kind: Field.Kind(rawValue: it.kind) ?? .other,
+                         readOnly: has(it.flags, READER_FIELD_READ_ONLY), multiline: has(it.flags, READER_FIELD_MULTILINE),
+                         password: has(it.flags, READER_FIELD_PASSWORD), combo: has(it.flags, READER_FIELD_COMBO),
+                         editable: has(it.flags, READER_FIELD_EDITABLE), multiSelect: has(it.flags, READER_FIELD_MULTI_SELECT),
+                         maxLength: Int(it.max_len), checked: it.checked != 0,
+                         rect: CGRect(x: CGFloat(it.rect.x0), y: CGFloat(it.rect.y0), width: CGFloat(it.rect.x1 - it.rect.x0), height: CGFloat(it.rect.y1 - it.rect.y0)),
+                         name: name, label: label.isEmpty ? name : label, value: str(it.value_offset, it.value_len), options: options)
+        }
+    }
+
+    /// The document's certification level: 0 none; 1 no changes at all (filling breaks it); 2
+    /// filling and signing allowed; 3 annotating too.
+    var certification: Int { Int(reader_edit_is_certified(handle)) }
+
+    func setText(field: UInt64, _ text: String) throws -> Change {
+        try change { s in text.withCString { reader_edit_set_field_text(handle, field, $0, &s) } }
+    }
+
+    /// A check box or radio button on or off (a radio group's others go off).
+    func setBool(widget: UInt64, _ on: Bool) throws -> Change {
+        try change { s in reader_edit_set_field_bool(handle, widget, on ? 1 : 0, &s) }
+    }
+
+    /// Options `indices` chosen (none: cleared).
+    func setChoice(field: UInt64, _ indices: [Int]) throws -> Change {
+        let ix = indices.map { UInt32($0) }
+        return try change { s in reader_edit_set_field_choice(handle, field, ix, ix.count, &s) }
+    }
+
+    // MARK: Signatures
+
+    /// A drawn signature in `rect` of `page` (as large as fits, its shape kept): its strokes in the
+    /// pad's points.
+    func addSignature(page: Int, in rect: CGRect, strokes: [[CGPoint]], style: Style) throws -> Change {
+        let points = strokes.flatMap { $0 }.map { ReaderInkPoint(x: Float($0.x), y: Float($0.y), pressure: 1) }
+        let lengths = strokes.map { UInt32($0.count) }
+        var st = style.ffi
+        return try change { s in reader_edit_add_signature_ink(handle, UInt32(page), Self.ffi(rect), points, lengths, lengths.count, &st, &s) }
+    }
+
+    /// A typed signature: `text` set in `font` (a TrueType face), as outlines.
+    func addSignature(page: Int, in rect: CGRect, text: String, font: Data, style: Style) throws -> Change {
+        var st = style.ffi
+        return try change { s in
+            text.withCString { t in font.withUnsafeBytes { f in
+                reader_edit_add_signature_text(handle, UInt32(page), Self.ffi(rect), t, f.bindMemory(to: UInt8.self).baseAddress, f.count, &st, &s)
+            } }
+        }
+    }
+
+    /// A signature from a picture (a PNG or JPEG file's bytes), its paper taken out.
+    func addSignature(page: Int, in rect: CGRect, image: Data) throws -> Change {
+        try change { s in
+            image.withUnsafeBytes { b in reader_edit_add_signature_image(handle, UInt32(page), Self.ffi(rect), b.bindMemory(to: UInt8.self).baseAddress, b.count, 0, 0, &s) }
         }
     }
 

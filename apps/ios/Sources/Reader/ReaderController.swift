@@ -38,6 +38,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private static let linksKept = 32
     private lazy var selection = SelectionDriver(host: self, document: doc)
     private lazy var markup = MarkupDriver(host: self)
+    private let fieldTap = UITapGestureRecognizer()
     private var firstPixels = false
     private var firstSharp = false
     private var initialPage: Int?
@@ -84,7 +85,12 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         double.numberOfTapsRequired = 2
         let single = UITapGestureRecognizer(target: self, action: #selector(singleTap(_:)))
         single.require(toFail: double)
-        for g in [double, single] as [UIGestureRecognizer] { scroll.addGestureRecognizer(g) }
+        // A form's field takes its tap at once: no wait for a second tap, no zoom on it.
+        fieldTap.addTarget(self, action: #selector(fieldTapped(_:)))
+        for g in [double, single, fieldTap] as [UIGestureRecognizer] {
+            g.delegate = self
+            scroll.addGestureRecognizer(g)
+        }
         // Over the pages and the canvas, under the selection's handles; touches go through.
         dimmer.backgroundColor = .black
         dimmer.alpha = Self.dimming
@@ -99,6 +105,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(backgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(voiceOverChanged), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
         store.onReady = { [weak self] in self?.deliver($0) }
@@ -245,6 +252,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         if added {
             pagesChanged()
             selection.refresh()
+            for i in range { session.loadFields(i) }
         }
         if !zooming {
             let sharp = vis.insetBy(dx: 0, dy: -vis.height / 2)
@@ -365,6 +373,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// A note's or text box's text changed: the picked one's frame follows.
     func annotationChanged() { markup.refresh() }
+
+    /// The topmost annotation of `kind` on `page` (one just placed) picked.
+    func pickNewest(page: Int, kind: DocumentEdit.Kind) { markup.pickNewest(page: page, kind: kind) }
 
     /// Once the current level covers the visible part of page `i`, earlier levels' tiles go.
     private func settle(_ i: Int) {
@@ -604,6 +615,41 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let h = session.hits(on: v.page)
         v.setHits(h.hits, current: h.current)
         v.setSelection(selection.rects[v.page] ?? [])
+        let fields = session.fields(on: v.page) ?? []
+        let typing = session.typing.flatMap { $0.page == v.page ? $0.field.rect : nil }
+        v.setFields(fields.filter { $0.fillable && $0.kind != .signature }.map(\.rect), focused: typing)
+    }
+
+    /// Page `page`'s fields were read (or changed): their tint and the one typed in.
+    func fieldsChanged(_ page: Int) {
+        if let v = views[page] { applyHighlights(v) }
+    }
+
+    /// The pages on screen have their fields read (the session's begun).
+    func loadVisibleFields() {
+        for i in views.keys { session.loadFields(i) }
+    }
+
+    /// The keyboard's top in the view (its height off the bottom), for keeping a field in view.
+    private var keyboardTop: CGFloat?
+
+    @objc private func keyboardChanged(_ n: Notification) {
+        guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = view.window else { return }
+        let f = view.convert(end, from: window.screen.coordinateSpace)
+        keyboardTop = f.minY < view.bounds.maxY ? f.minY : nil
+        if let t = session.typing { reveal(t.field.rect, page: t.page) }
+    }
+
+    /// Scrolls so `rect` (page points) of `page` is in view above the keyboard and the input bar.
+    func reveal(_ rect: CGRect, page: Int) {
+        guard frames.indices.contains(page) else { return }
+        let r = rectInView(rect, page: page)
+        let top = scroll.adjustedContentInset.top + 8
+        let bottom = (keyboardTop ?? view.bounds.maxY - scroll.adjustedContentInset.bottom) - 72
+        var dy: CGFloat = 0
+        if r.maxY > bottom { dy = r.maxY - bottom } else if r.minY < top { dy = r.minY - top }
+        guard dy != 0 else { return }
+        scroll(by: dy)
     }
 
     // MARK: UIScrollViewDelegate
@@ -679,10 +725,39 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     @objc private func singleTap(_ g: UITapGestureRecognizer) {
         // With the markup tools out, a tap is theirs: an annotation picked, or a note placed.
         if session.markupShown { return markup.tap(g.location(in: view)) }
+        // A picked annotation (a signature just placed) lets go first.
+        if markup.picked != nil { return markup.unpick() }
+        // A read-only field ignores the tap (a fillable one's is fieldTap's).
+        if let (page, point) = pagePoint(g.location(in: scroll)), session.field(at: point, page: page) != nil { return }
+        if session.typing != nil { return session.endTyping() }
         guard let (page, point) = pagePoint(g.location(in: scroll)) else { return tapped(nil) }
         withLinks(page) { [weak self] links in
             self?.tapped(links.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) })
         }
+    }
+
+    /// The fillable field under `p` (in the scroll view), outside markup mode.
+    private func fillable(at p: CGPoint) -> (page: Int, point: CGPoint, field: DocumentEdit.Field)? {
+        guard !session.markupShown, let (page, point) = pagePoint(p), let f = session.field(at: point, page: page), f.fillable else { return nil }
+        return (page, point, f)
+    }
+
+    /// A fillable field tapped: a signature field's signature picked (else the signatures), any
+    /// other filled (session.activate).
+    @objc private func fieldTapped(_ g: UITapGestureRecognizer) {
+        if markup.picked != nil { return markup.unpick() }
+        guard let (page, point, f) = fillable(at: g.location(in: scroll)) else { return }
+        if f.kind == .signature {
+            markup.pickSignature(at: point, page: page) { [weak self] in self?.session.activate(f, page: page) }
+        } else {
+            session.activate(f, page: page)
+        }
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard g is UITapGestureRecognizer, g.view === scroll else { return true }
+        let onField = fillable(at: touch.location(in: scroll)) != nil
+        return g === fieldTap ? onField : !onField
     }
 
     private func tapped(_ link: PageLink?) {

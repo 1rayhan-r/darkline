@@ -41,6 +41,20 @@ final class ReaderSession: Hashable, Identifiable {
     }
     /// A note's or text box's text being typed (a new one, or one being changed).
     var textEntry: TextEntry?
+
+    // Forms: each page's fields as filled now, read off the main thread as pages show (once the
+    // first page is in), again after a change redraws the page.
+    @ObservationIgnored private var fieldsByPage: [Int: [DocumentEdit.Field]] = [:]
+    @ObservationIgnored private var fieldsLoading: Set<Int> = []
+    /// The document's certification level (0: none), read with the recovery check.
+    private(set) var certification = 0
+    /// A field was touched in a certified document: the pill says what filling does to it.
+    private(set) var certifiedNotice = false
+    /// The text field being typed in, and the choice field whose options show.
+    var typing: FieldEntry?
+    var choosing: FieldEntry?
+    /// Where a signature goes next: a signature field's rectangle, or the middle of a page.
+    var signing: SignTarget?
     /// A save that didn't go through: the file can't be changed where it is, or writing it failed.
     var saveFailure: SaveFailure?
     /// A copy written with the edits, for the reader to put somewhere.
@@ -220,6 +234,7 @@ final class ReaderSession: Hashable, Identifiable {
 
     private func show(_ c: DocumentEdit.Change) {
         let pages = Set(c.dirty.map(\.page))
+        for p in pages where fieldsByPage[p] != nil { reloadFields(p) }
         for p in pages { revisions[p, default: 0] += 1 }
         pagesDocument = c.document
         editState = c.state
@@ -227,12 +242,120 @@ final class ReaderSession: Hashable, Identifiable {
         NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": pages])
     }
 
+    // MARK: Forms
+
+    /// Page `page`'s fields, if they've been read.
+    func fields(on page: Int) -> [DocumentEdit.Field]? { fieldsByPage[page] }
+
+    /// Reads page `page`'s fields (once the first page is in), for the surface to show and take taps on.
+    func loadFields(_ page: Int) {
+        guard firstPageIn, fieldsByPage[page] == nil, !fieldsLoading.contains(page) else { return }
+        reloadFields(page)
+    }
+
+    private func reloadFields(_ page: Int) {
+        guard let editing else { return }
+        fieldsLoading.insert(page)
+        editing.run({ $0.fields(page: page) }) { [weak self] r in
+            guard let self else { return }
+            self.fieldsLoading.remove(page)
+            if case let .success(f) = r {
+                self.fieldsByPage[page] = f
+                if let t = self.typing, t.page == page, let n = f.first(where: { $0.widget == t.field.widget }) { t.field = n }
+                self.surface?.fieldsChanged(page)
+            }
+        }
+    }
+
+    /// The field a tap at `p` (page points) of `page` lands on: the widget containing it, a little
+    /// slack around small ones (check boxes).
+    func field(at p: CGPoint, page: Int) -> DocumentEdit.Field? {
+        fieldsByPage[page]?.last { $0.kind != .other && $0.rect.insetBy(dx: min(0, $0.rect.width - 24) / 2, dy: min(0, $0.rect.height - 24) / 2).contains(p) }
+    }
+
+    /// A field tapped: a check box toggles, a radio button turns on, a text field opens the input
+    /// bar, a choice its options, a signature field the signatures. Read-only fields ignore taps.
+    func activate(_ f: DocumentEdit.Field, page: Int) {
+        guard f.fillable else { return }
+        if certification > 0, f.kind != .signature { certifiedNotice = true }
+        switch f.kind {
+        case .checkbox:
+            let w = f.widget, on = !f.checked
+            edit { try $0.setBool(widget: w, on) }
+        case .radio:
+            guard !f.checked else { return }
+            let w = f.widget
+            edit { try $0.setBool(widget: w, true) }
+        case .text:
+            focus(f, page: page)
+        case .choice:
+            commitTyping()
+            choosing = FieldEntry(page: page, field: f)
+        case .signature:
+            commitTyping()
+            signing = SignTarget(page: page, rect: f.rect)
+        case .other:
+            break
+        }
+    }
+
+    /// Types in text field `f`: the bar over the keyboard, the field kept in view.
+    func focus(_ f: DocumentEdit.Field, page: Int) {
+        commitTyping()
+        typing = FieldEntry(page: page, field: f)
+        surface?.fieldsChanged(page)
+        surface?.reveal(f.rect, page: page)
+    }
+
+    /// The text typed goes into its field (if it changed); the bar stays for the next field.
+    func commitTyping() {
+        guard let t = typing, t.text != t.field.value else { return }
+        let field = t.field.field, text = t.text
+        t.field = t.field.with(value: text)
+        edit { try $0.setText(field: field, text) }
+    }
+
+    func endTyping() {
+        commitTyping()
+        let page = typing?.page
+        typing = nil
+        if let page { surface?.fieldsChanged(page) }
+    }
+
+    /// The text field before or after the one typed in, in reading order (page, then top to
+    /// bottom, then left to right), among the pages read.
+    func neighbour(_ by: Int) -> (page: Int, field: DocumentEdit.Field)? {
+        guard let t = typing else { return nil }
+        let all = fieldsByPage.keys.sorted().flatMap { p in
+            (fieldsByPage[p] ?? []).filter { $0.kind == .text && $0.fillable }
+                .sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }.map { (p, $0) }
+        }
+        guard let i = all.firstIndex(where: { $0.0 == t.page && $0.1.widget == t.field.widget }), all.indices.contains(i + by) else { return nil }
+        return (all[i + by].0, all[i + by].1)
+    }
+
+    /// Options `indices` of the choice field shown, or (an editable combo box) text of its own.
+    func choose(_ indices: [Int]) {
+        guard let c = choosing else { return }
+        let field = c.field.field
+        edit { try $0.setChoice(field: field, indices) }
+    }
+
+    func chooseText(_ text: String) {
+        guard let c = choosing else { return }
+        let field = c.field.field
+        edit { try $0.setText(field: field, text) }
+    }
+
     func undo() { edit { try $0.undo() } }
     func redo() { edit { try $0.redo() } }
 
     private func checkRecovery() {
-        editing?.run({ $0.recoverable }) { [weak self] r in
-            if case let .success(n) = r { self?.recoverable = n }
+        editing?.run({ ($0.recoverable, $0.certification) }) { [weak self] r in
+            guard let self, case let .success((n, c)) = r else { return }
+            self.recoverable = n
+            self.certification = c
+            self.surface?.loadVisibleFields()
         }
     }
 
@@ -452,6 +575,28 @@ enum MarkupTool: CaseIterable, Sendable {
         case .textBox: "textformat"
         }
     }
+}
+
+/// A form field being filled: its page, the field as it was read, and (a text field) the text typed.
+@MainActor
+@Observable
+final class FieldEntry: Identifiable {
+    let page: Int
+    var field: DocumentEdit.Field
+    var text: String
+
+    init(page: Int, field: DocumentEdit.Field) {
+        self.page = page
+        self.field = field
+        text = field.value
+    }
+}
+
+/// Where a signature goes: a signature field's rectangle, or (none) the middle of a page.
+struct SignTarget: Identifiable {
+    let id = UUID()
+    let page: Int
+    let rect: CGRect?
 }
 
 /// A note's or text box's text being typed: for one about to be placed, or one being changed.
