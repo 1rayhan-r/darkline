@@ -570,6 +570,31 @@ fn blit(bm: &reader_core::Bitmap, w: u32, h: u32, px: &mut [u8], stride: usize, 
     }
 }
 
+/// Finish a tile core drew straight into the caller's buffer (premultiplied RGBA over white,
+/// `drawn_w` × `drawn_h` of it, the rows' padding white): what lies past the page's edge in
+/// `format`, and red and blue swapped for BGRX.
+fn finish_direct(px: &mut [u8], w: u32, h: u32, stride: usize, drawn_w: u32, drawn_h: u32, format: Format) {
+    let past = if format == Format::Rgba { 0 } else { 255 };
+    for y in 0..h as usize {
+        let row = &mut px[y * stride..y * stride + w as usize * 4];
+        if y >= drawn_h as usize {
+            row.fill(past);
+            continue;
+        }
+        let (drawn, beyond) = row.split_at_mut(drawn_w as usize * 4);
+        if format == Format::Rgba {
+            beyond.fill(0);
+        }
+        if format == Format::Bgrx {
+            // One pass over 32-bit pixels: the compiler vectorises it.
+            for p in drawn.as_chunks_mut::<4>().0 {
+                let v = u32::from_le_bytes(*p);
+                *p = ((v & 0xFF00_FF00) | ((v & 0xFF) << 16) | ((v >> 16) & 0xFF)).to_le_bytes();
+            }
+        }
+    }
+}
+
 /// Whether the `w` × `h` pixels at `px` (rows `stride` bytes apart) are all the first one's.
 fn solid(px: &[u8], w: u32, h: u32, stride: usize) -> bool {
     let first: [u8; 4] = [px[0], px[1], px[2], px[3]];
@@ -623,8 +648,22 @@ pub unsafe extern "C" fn reader_render(
         let fmt = format(flags)?;
         let px = unsafe { buffer(pixels, stride, capacity, width, height) }?;
         let req = RenderRequest { region: Some(PixelRect::new(x, y, width, height)), annotations: flags & READER_RENDER_NO_ANNOTATIONS == 0, ..RenderRequest::page(p, scale) };
-        let bm = d.render(&req, &token(cancel))?;
-        blit(&bm, width, height, px, stride, fmt);
+        // Straight into the caller's pixels when its rows are whole pixels and its last row has
+        // its padding too: no bitmap of the core's, no copy, no premultiplying (vello's own
+        // pixels are). Otherwise a render and a copy.
+        let direct = stride.is_multiple_of(4) && stride / 4 <= u16::MAX as usize && capacity >= stride * height as usize;
+        let bm = if direct {
+            // SAFETY: `capacity` writable bytes at `pixels` (`buffer` checked the rest).
+            let all = unsafe { std::slice::from_raw_parts_mut(pixels, stride * height as usize) };
+            let bm = d.render_into(&req, all, (stride / 4) as u32, &token(cancel))?;
+            finish_direct(all, width, height, stride, bm.width, bm.height, fmt);
+            bm
+        } else {
+            let bm = d.render(&req, &token(cancel))?;
+            blit(&bm, width, height, px, stride, fmt);
+            bm
+        };
+        let px = unsafe { buffer(pixels, stride, capacity, width, height) }?;
         if let Some(r) = unsafe { rendered.as_mut() } {
             *r = if bm.truncated { READER_RENDERED_TRUNCATED } else { 0 } | if solid(px, width, height, stride) { READER_RENDERED_SOLID } else { 0 };
         }

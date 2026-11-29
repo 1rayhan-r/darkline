@@ -126,6 +126,22 @@ fn open_render_text_search_outline_links_select() {
             assert!(rgbx[row.clone()].chunks(4).zip(bgrx[row].chunks(4)).all(|(a, b)| a == [b[2], b[1], b[0], b[3]] && a[3] == 255));
         }
         assert_eq!(done & READER_RENDERED_SOLID, 0);
+        // Straight into the buffer (whole rows) and through a copy (a last row without its
+        // padding) agree, over the page and past its right edge (x 1224 at 2x): transparent, or
+        // white when opaque.
+        for (x0, f) in [(140, 0), (1100, 0), (1100, READER_RENDER_RGBX), (1100, READER_RENDER_BGRX)] {
+            let (mut direct, mut copied) = (vec![1u8; px.len()], vec![1u8; px.len()]);
+            assert_eq!(reader_render(d, 0, 2.0, x0, 120, w, h, direct.as_mut_ptr(), stride, px.len(), ptr::null(), f, ptr::null_mut()), ReaderStatus::Ok);
+            let short = stride * (h as usize - 1) + w as usize * 4;
+            assert_eq!(reader_render(d, 0, 2.0, x0, 120, w, h, copied.as_mut_ptr(), stride, short, ptr::null(), f, ptr::null_mut()), ReaderStatus::Ok);
+            for y in 0..h as usize {
+                let row = y * stride..y * stride + w as usize * 4;
+                assert_eq!(direct[row.clone()], copied[row], "row {y} at x {x0}, flags {f}");
+            }
+            if x0 == 1100 {
+                assert_eq!(&direct[300 * 4..300 * 4 + 4], if f == 0 { [0u8; 4] } else { [255u8; 4] });
+            }
+        }
         assert_eq!(reader_render(d, 0, 2.0, 0, 1200, w, h, px.as_mut_ptr(), stride, px.len(), ptr::null(), READER_RENDER_BGRX, &mut done), ReaderStatus::Ok);
         assert_eq!((done, &px[..4]), (READER_RENDERED_SOLID, &[255u8; 4][..]));
         assert_eq!(reader_render(d, 0, 2.0, 0, 0, 8, 8, px.as_mut_ptr(), 32, px.len(), ptr::null(), READER_RENDER_RGBX | READER_RENDER_BGRX, ptr::null_mut()), ReaderStatus::InvalidArgument);

@@ -14,7 +14,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use vello_cpu::color::AlphaColor;
-use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
+use vello_cpu::peniko::ImageAlphaType;
+use vello_cpu::{Pixmap, PixmapMut, RasterizerSettings, RenderContext, Resources, TargetInit};
 
 type Cache<'a> = RenderCache<'a>;
 
@@ -487,18 +488,35 @@ pub fn fill_paths(paths: &[kurbo::BezPath], color: [u8; 4], background: [u8; 4],
     for p in paths {
         ctx.fill_path(p);
     }
-    finish(ctx, w, h, background)
+    finish(ctx, w, h, background, None)
 }
 
-fn finish(mut ctx: RenderContext, w: u16, h: u16, background: [u8; 4]) -> Vec<u8> {
+/// The caller's pixels a render draws straight into (`Document::render_into`): premultiplied
+/// RGBA8, rows `.1` pixels apart, holding at least the region's rows.
+pub(crate) type Dest<'a> = Option<(&'a mut [u8], u32)>;
+
+/// Rasterise `ctx` over `background`: into the caller's pixels (`dest`; nothing is returned), or
+/// a new bitmap's, straight alpha.
+fn finish(mut ctx: RenderContext, w: u16, h: u16, background: [u8; 4], dest: Dest<'_>) -> Vec<u8> {
     ctx.flush();
-    let mut pixmap = Pixmap::new(w, h);
     let [r, g, b, a] = background;
-    ctx.render_with(&mut pixmap, &mut Resources::default(), RasterizerSettings { target_init: TargetInit::Clear(AlphaColor::from_rgba8(r, g, b, a)), ..Default::default() });
-    let mut data = {
+    let settings = RasterizerSettings { target_init: TargetInit::Clear(AlphaColor::from_rgba8(r, g, b, a)), ..Default::default() };
+    if let Some((px, stride)) = dest {
+        // Checked by `render`: a stride of at least `w` and room for `h` such rows. The columns
+        // past `w` are padding vello clears with the background.
+        let n = stride as usize * h as usize * 4;
+        if let Some(target) = PixmapMut::new(stride as u16, h, &mut px[..n]) {
+            ctx.render_with(target, &mut Resources::default(), settings);
+        }
+        return Vec::new();
+    }
+    let mut pixmap = {
         let _tag = crate::memtag::scope(crate::memtag::Tag::Pixels);
-        pixmap.data_as_u8_slice().to_vec()
+        Pixmap::new(w, h)
     };
+    ctx.render_with(&mut pixmap, &mut Resources::default(), settings);
+    // The pixmap's own buffer, not a copy of it.
+    let mut data = pixmap.take_rgba8(ImageAlphaType::AlphaPremultiplied);
     // Over an opaque background premultiplied equals straight alpha; otherwise unpremultiply.
     if a < 255 {
         for px in data.as_chunks_mut::<4>().0 {
@@ -513,7 +531,7 @@ fn finish(mut ctx: RenderContext, w: u16, h: u16, background: [u8; 4]) -> Vec<u8
     data
 }
 
-pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap> {
+pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken, mut dest: Dest<'_>) -> Result<Bitmap> {
     if cancel.is_cancelled() {
         return Err(Error::cancelled());
     }
@@ -521,6 +539,11 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     let region = req.resolved_region(size);
     if region.w == 0 || region.h == 0 || !RenderRequest::fits(region.w, region.h) {
         return Err(Error::new(ErrorKind::InvalidArgument, format!("region {}x{} is empty or too large; lower the scale", region.w, region.h)));
+    }
+    if let Some((px, stride)) = &dest
+        && (*stride < region.w || *stride > u16::MAX as u32 || px.len() < *stride as usize * region.h as usize * 4)
+    {
+        return Err(Error::new(ErrorKind::InvalidArgument, format!("{} bytes at a stride of {stride} pixels can't hold {}x{}", px.len(), region.w, region.h)));
     }
     let mut settings = b.settings.clone();
     if !req.annotations {
@@ -557,7 +580,11 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
             let mut ctx = RenderContext::new_with(w, h, raster_settings(req.threads));
             let tile = Rect::new(region.x as f64, region.y as f64, (region.x + region.w) as f64, (region.y + region.h) as f64);
             list.replay_scaled(&mut ctx as &mut dyn Canvas, tile, ratio.unwrap_or(1.0));
-            let data = finish(ctx, w, h, req.background);
+            // Rasterising is the rest of the work: not for a tile no longer wanted.
+            if cancel.is_cancelled() {
+                return Err(Error::cancelled());
+            }
+            let data = finish(ctx, w, h, req.background, dest.take());
             return Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: false, provisional });
         }
     }
@@ -597,6 +624,6 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     if guard.cancelled.get() || cancel.is_cancelled() {
         return Err(Error::cancelled());
     }
-    let data = finish(ctx, w, h, req.background);
+    let data = finish(ctx, w, h, req.background, dest.take());
     Ok(Bitmap { width: region.w, height: region.h, data, page_to_pixel, truncated: guard.exceeded.get(), provisional: false })
 }

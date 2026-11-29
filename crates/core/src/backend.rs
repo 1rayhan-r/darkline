@@ -9,7 +9,7 @@
 //!   own crate that depends on `wgpu`, takes the same document, and is handed to the app
 //!   instead; the core never names a GPU type.
 
-use crate::error::Result;
+use crate::error::{Error, ErrorKind, Result};
 use crate::geom::{Quad, Size};
 use crate::outline::OutlineItem;
 use crate::render::{Bitmap, CancelToken, RenderRequest};
@@ -237,4 +237,31 @@ pub trait Rasterizer: Send + Sync {
     /// Render `req` into an RGBA8 bitmap. Check `cancel` as often as the engine allows; a
     /// cancelled render returns `ErrorKind::Cancelled`.
     fn render(&self, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap>;
+
+    /// Render `req` straight into the caller's `pixels`: premultiplied RGBA8, rows `stride` pixels
+    /// apart (at least the region's width), room for the region's rows (`stride * h * 4` bytes);
+    /// each row's padding past the region is cleared to the background too. The bitmap returned
+    /// describes the region drawn (clipped to the page) with no `data`. By default a render and a
+    /// copy; an engine that can draws into them directly.
+    fn render_into(&self, req: &RenderRequest, pixels: &mut [u8], stride: u32, cancel: &CancelToken) -> Result<Bitmap> {
+        let mut bm = self.render(req, cancel)?;
+        let (w, h, s) = (bm.width as usize * 4, bm.height as usize, stride as usize * 4);
+        if s < w || pixels.len() < s * h {
+            return Err(Error::new(ErrorKind::InvalidArgument, format!("{} bytes at a stride of {stride} pixels can't hold {}x{}", pixels.len(), bm.width, bm.height)));
+        }
+        for (y, row) in bm.data.chunks_exact(w).enumerate() {
+            let dst = &mut pixels[y * s..y * s + w];
+            dst.copy_from_slice(row);
+            for p in dst.as_chunks_mut::<4>().0 {
+                let a = p[3] as u32;
+                if a != 255 {
+                    for c in &mut p[..3] {
+                        *c = ((*c as u32 * a + 127) / 255) as u8;
+                    }
+                }
+            }
+        }
+        bm.data = Vec::new();
+        Ok(bm)
+    }
 }

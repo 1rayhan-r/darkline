@@ -275,6 +275,14 @@ impl Rasterizer for HayroBackend {
         if !(req.scale.is_finite() && req.scale > 0.0 && req.scale <= 64.0) {
             return Err(Error::new(ErrorKind::InvalidArgument, format!("scale {} is outside 0..64", req.scale)));
         }
-        raster::render(self, req, cancel)
+        raster::render(self, req, cancel, None)
+    }
+
+    fn render_into(&self, req: &RenderRequest, pixels: &mut [u8], stride: u32, cancel: &CancelToken) -> Result<Bitmap> {
+        self.check(req.page)?;
+        if !(req.scale.is_finite() && req.scale > 0.0 && req.scale <= 64.0) {
+            return Err(Error::new(ErrorKind::InvalidArgument, format!("scale {} is outside 0..64", req.scale)));
+        }
+        raster::render(self, req, cancel, Some((pixels, stride)))
     }
 }

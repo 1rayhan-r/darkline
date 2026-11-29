@@ -309,6 +309,13 @@ impl Document {
         crate::error::contained(ErrorKind::Render, "drawing the page", || self.inner.backend.rasterizer().render(req, cancel))
     }
 
+    /// Rasterise a page region straight into the caller's `pixels` (premultiplied RGBA8, rows
+    /// `stride` pixels apart, room for the region's rows; see `Rasterizer::render_into`): no
+    /// bitmap of its own, no copy. The bitmap returned describes the region drawn, without data.
+    pub fn render_into(&self, req: &RenderRequest, pixels: &mut [u8], stride: u32, cancel: &CancelToken) -> Result<Bitmap> {
+        crate::error::contained(ErrorKind::Render, "drawing the page", || self.inner.backend.rasterizer().render_into(req, pixels, stride, cancel))
+    }
+
     /// The page's display list at `scale`, interpreted once and cached with the CPU tiles'
     /// lists, for a rasteriser outside the core (`reader-render-gpu`). `None` when the page
     /// can't be recorded (soft masks, pattern stencils, past the size or drawing budget): draw
