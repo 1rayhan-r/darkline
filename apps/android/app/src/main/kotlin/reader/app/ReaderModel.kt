@@ -578,7 +578,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
         val p = page
         val o = offset
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Recents.IO) {
             recents.find(u)?.let { recents.put(it.copy(page = p, offset = o, pages = d.pageCount, opened = System.currentTimeMillis())) }
         }
     }
@@ -702,14 +702,15 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Marks the selected text (Edit.HIGHLIGHT, UNDERLINE or STRIKE), then selects what it made (to recolour it). */
-    fun mark(kind: Int, style: Style) {
+    /** Marks the selection; [pick] the mark made (its bar comes up), not while Highlight's tool marks one after another. */
+    fun mark(kind: Int, style: Style, pick: Boolean = true) {
         val p = pages ?: return
         var made: Annot? = null
         change({ e ->
             p.withSelection { sel -> sel?.let { e.markSelection(it, kind, style) } }
-                ?.also { c -> if (c.ok) made = c.dirty.firstOrNull()?.let { d -> e.annots(d.page).lastOrNull { it.kind == kind } } }
+                ?.also { c -> if (c.ok && pick) made = c.dirty.firstOrNull()?.let { d -> e.annots(d.page).lastOrNull { it.kind == kind } } }
         }) { c ->
-            if (c != null && c.ok) _annot.value = made
+            if (c != null && c.ok && pick) _annot.value = made
         }
     }
 

@@ -1121,3 +1121,7 @@ agents-restart-failed = Tidak dapat memulai ulang server OpenCode: { $reason }
 agents-password-title = { $agent } memerlukan kata sandi untuk “{ $name }”
 agents-password-about = Ketik di sini agar { $agent } dapat bekerja dengan file ini. { $agent } tidak melihat kata sandinya.
 
+mobile-pen = Pena
+mobile-highlight-hint = Seret di atas teks untuk menyorotnya
+mobile-note-hint = Ketuk tempat catatan diletakkan
+mobile-text-box-hint = Ketuk tempat teks diletakkan

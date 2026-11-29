@@ -1358,3 +1358,7 @@ agents-restart-failed = تعذّرت إعادة تشغيل خادم OpenCode: { 
 agents-password-title = { $agent } يحتاج إلى كلمة السر الخاصة بـ«{ $name }»
 agents-password-about = أدخلها هنا ليتمكن { $agent } من العمل على الملف. لا يرى { $agent } كلمة السر.
 
+mobile-pen = قلم
+mobile-highlight-hint = اسحب فوق النص لتمييزه
+mobile-note-hint = انقر حيث تريد وضع الملاحظة
+mobile-text-box-hint = انقر حيث تريد وضع النص

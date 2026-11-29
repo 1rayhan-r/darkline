@@ -131,6 +131,7 @@
     <string name="recovery_banner">上次的更改未存储</string>
     <string name="restore">恢复</string>
     <string name="discard">丢弃</string>
+    <string name="add">添加</string>
     <string name="sign">签名</string>
     <string name="signatures">签名</string>
     <string name="sign_here">在此签名</string>
@@ -223,4 +224,8 @@
     <string name="tip_moving">请保持手机稳定</string>
     <string name="tip_contrast">试试颜色更深的背景</string>
     <string name="tip_partial">请稍微后退</string>
+    <string name="pen">笔</string>
+    <string name="highlight_hint">在文本上拖动以高亮</string>
+    <string name="note_hint">轻点要放置备注的位置</string>
+    <string name="text_box_hint">轻点要放置文本的位置</string>
 </resources>

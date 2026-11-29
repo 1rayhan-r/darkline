@@ -1,0 +1,157 @@
+package reader.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import reader.app.ui.LocalTokens
+import reader.app.ui.Menu
+import reader.pages.PageView
+
+// The reader's tools on a phone (the toolbar design, 2026-11-29: the desktop's commands, by their
+// ids): a dock under the pages with Pages, Highlight, Draw, Sign and Add; Draw swaps it for the
+// drawing pill until Done. Each is complete on its first frame; a tool on is its lit indicator.
+
+/** What the reader's tools are doing: nothing, Highlight on, drawing, or a note or text box waiting for its place. */
+internal const val ON_NONE = 0
+internal const val ON_HIGHLIGHT = 1
+internal const val ON_DRAW = 2
+internal const val ON_NOTE = 3
+internal const val ON_TEXT_BOX = 4
+
+/** The dock's height over the navigation bar: the pages leave it room whether it shows or not. */
+internal val DOCK = 80.dp
+
+/** Drawing's tools in the pill, as the page view knows them. */
+private val DRAW_TOOLS = listOf(
+    Triple(PageView.TOOL_INK, R.drawable.ic_pen, R.string.pen),
+    Triple(PageView.TOOL_SQUARE, R.drawable.ic_square, R.string.rectangle),
+    Triple(PageView.TOOL_ARROW, R.drawable.ic_arrow, R.string.arrow),
+)
+
+/** One of the dock's or the pill's places: its icon in an indicator lit while it's on, its name under it. */
+@Composable
+private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, content: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val t = LocalTokens.current
+    Column(
+        Modifier.weight(1f).heightIn(min = 64.dp).selectable(on, role = role, onClick = onClick).semantics { contentDescription = label },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
+            if (content != null) content() else Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (on) t.text else t.icon)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, Modifier.clearAndSetSemantics {}, color = t.text, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/**
+ * The dock: Pages (the thumbnails), Highlight (on until tapped again), Draw (the pill), Sign (the
+ * signatures) and Add (a note, a text box, pages from the camera). [tool] is what's on.
+ */
+@Composable
+internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
+    val t = LocalTokens.current
+    var adding by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().background(t.bgBase)) {
+        HorizontalDivider(color = t.border, thickness = 1.dp)
+        Row(Modifier.fillMaxWidth().height(DOCK).widthIn(max = 560.dp).align(Alignment.CenterHorizontally).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Place(R.drawable.ic_r_pages, stringResource(R.string.pages), false, Role.Button, onClick = onPages)
+            Place(R.drawable.ic_r_highlight, stringResource(R.string.highlight), tool == ON_HIGHLIGHT, Role.Switch) { onTool(if (tool == ON_HIGHLIGHT) ON_NONE else ON_HIGHLIGHT) }
+            Place(R.drawable.ic_r_draw, stringResource(R.string.draw), tool == ON_DRAW, Role.Switch) { onTool(ON_DRAW) }
+            Place(R.drawable.ic_r_sign, stringResource(R.string.sign), false, Role.Button, onClick = onSign)
+            Box(Modifier.weight(1f)) {
+                Row { Place(R.drawable.ic_r_add, stringResource(R.string.add), tool == ON_NOTE || tool == ON_TEXT_BOX || adding, Role.Button) { adding = true } }
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    Menu(adding, onDismissRequest = { adding = false }) {
+                        val item: @Composable (Int, Int, () -> Unit) -> Unit = { icon, label, f ->
+                            DropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp)) }, onClick = {
+                                adding = false
+                                f()
+                            })
+                        }
+                        item(R.drawable.ic_r_note, R.string.note) { onTool(ON_NOTE) }
+                        item(R.drawable.ic_r_text_box, R.string.text_box) { onTool(ON_TEXT_BOX) }
+                        item(R.drawable.ic_r_scan, R.string.scan_pages, onScan)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Drawing's pill over the dock's place: Pen, Rectangle, Arrow, the colour, Undo, and Done (the dock back). */
+@Composable
+internal fun DrawPill(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
+    val t = LocalTokens.current
+    var colours by remember { mutableStateOf(false) }
+    Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = t.layer02, shadowElevation = 3.dp) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            for ((id, icon, label) in DRAW_TOOLS) Place(icon, stringResource(label), tool == id, Role.RadioButton) { onTool(id) }
+            Box(Modifier.weight(1f)) {
+                Row {
+                    Place(0, stringResource(R.string.colour), false, Role.Button, content = { Box(Modifier.size(20.dp).clip(CircleShape).background(SWATCHES[colour].color)) }) { colours = true }
+                }
+                Menu(colours, onDismissRequest = { colours = false }) {
+                    SWATCHES.forEachIndexed { i, s ->
+                        DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == colour) }, onClick = {
+                            colours = false
+                            onColour(i)
+                        })
+                    }
+                }
+            }
+            Place(R.drawable.ic_undo, stringResource(R.string.undo), false, Role.Button, onClick = onUndo)
+            Box(Modifier.padding(start = 4.dp, end = 2.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(t.contrast).selectable(false, role = Role.Button, onClick = onDone).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.done), color = t.onContrast, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A tool's one line of help near the top of the pages (Highlight's, a note's place), said once to a screen reader. */
+@Composable
+internal fun ToolHint(text: String, modifier: Modifier) {
+    val t = LocalTokens.current
+    Box(modifier.clip(RoundedCornerShape(18.dp)).background(t.contrast).semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+        Text(text, color = t.onContrast, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}

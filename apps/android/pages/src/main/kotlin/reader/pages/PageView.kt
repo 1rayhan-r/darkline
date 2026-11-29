@@ -894,7 +894,12 @@ class PageView(context: Context) : View(context) {
             pressed = false
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         }
-        if (dragging == 0 && !fingerDown) showActions() else mode?.invalidateContentRect()
+        if (dragging == 0 && !fingerDown) {
+            // Highlight's tool: what's selected is marked at once (the app lets the selection go), no menu.
+            if (stickyMark != 0) listener?.onMark(stickyMark) else showActions()
+        } else {
+            mode?.invalidateContentRect()
+        }
     }
 
     fun clearSelection() {
@@ -1198,6 +1203,43 @@ class PageView(context: Context) : View(context) {
             movedTo = null
             invalidate()
         }
+
+    /**
+     * Highlight's tool, on while the reader's Highlight is (the mark's kind, Listener.onMark's; 0:
+     * off): a finger drawn across text selects it by words from where it went down, as a long press
+     * and a drag do, and on lifting it's marked. Taps and two fingers do what they do without it.
+     */
+    var stickyMark = 0
+        set(v) {
+            if (field == v) return
+            field = v
+            clearSelection()
+        }
+    private var stickyDown = false
+
+    /** With Highlight's tool on: a finger moved from text, not paused on it first, starts selecting there. */
+    private fun stickyStart(e: MotionEvent): Boolean {
+        if (stickyMark == 0 || tool != TOOL_NONE || dragging != 0) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                stickyDown = pageAt(e.x, e.y) != null
+                downX = e.x
+                downY = e.y
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> stickyDown = false
+            MotionEvent.ACTION_MOVE -> if (stickyDown && !pinching && hypot(e.x - downX, e.y - downY) > STICKY_SLOP * density) {
+                stickyDown = false
+                // Before the gesture detector's slop: it hasn't scrolled, and hears the gesture end.
+                gestures.onTouchEvent(MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL })
+                selectWord(downX, downY)
+                dragX = e.x
+                dragY = e.y
+                dragTo(e.x, e.y)
+                return true
+            }
+        }
+        return false
+    }
 
     /** Whether the selection menu offers Highlight, Underline and Strike through (an edit session is on), and their names. */
     var markable = false
@@ -2062,7 +2104,7 @@ class PageView(context: Context) : View(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         // Input stops a zoom onto a field where it is: it lands 1:1 from there.
         if (e.actionMasked == MotionEvent.ACTION_DOWN) zoomAnim?.cancel()
-        if (annotGesture(e) || markGesture(e)) return true
+        if (annotGesture(e) || markGesture(e) || stickyStart(e)) return true
         if (dragHandle(e)) {
             // A drag after a long press began as the detector's; it hears the gesture end.
             if (e.actionMasked == MotionEvent.ACTION_UP) gestures.onTouchEvent(MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL })
@@ -2103,6 +2145,9 @@ class PageView(context: Context) : View(context) {
         const val TOOL_SQUARE = 3
         const val TOOL_ARROW = 4
         const val TOOL_TEXT = 5
+
+        /** How far a finger moves, in dp, before Highlight's tool selects from where it went down (under the platform's touch slop). */
+        private const val STICKY_SLOP = 6f
 
         /** How long the view stays still before it counts as settled on a page. */
         private const val SETTLE_MS = 300L

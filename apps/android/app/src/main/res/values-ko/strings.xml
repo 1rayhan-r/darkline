@@ -131,6 +131,7 @@
     <string name="recovery_banner">지난번 변경 사항이 저장되지 않았습니다</string>
     <string name="restore">복원</string>
     <string name="discard">버리기</string>
+    <string name="add">추가</string>
     <string name="sign">서명 추가</string>
     <string name="signatures">저장된 서명</string>
     <string name="sign_here">여기에 서명</string>
@@ -223,4 +224,8 @@
     <string name="tip_moving">휴대전화를 움직이지 마세요</string>
     <string name="tip_contrast">더 어두운 바탕에 놓아 보세요</string>
     <string name="tip_partial">조금 뒤로 물러나세요</string>
+    <string name="pen">펜</string>
+    <string name="highlight_hint">텍스트 위로 드래그하여 강조 표시</string>
+    <string name="note_hint">메모를 놓을 곳을 탭하세요</string>
+    <string name="text_box_hint">텍스트를 놓을 곳을 탭하세요</string>
 </resources>

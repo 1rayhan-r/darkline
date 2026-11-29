@@ -131,6 +131,7 @@
     <string name="recovery_banner">前回の変更は保存されていません</string>
     <string name="restore">復元</string>
     <string name="discard">破棄</string>
+    <string name="add">追加</string>
     <string name="sign">署名</string>
     <string name="signatures">署名</string>
     <string name="sign_here">ここに署名</string>
@@ -223,4 +224,8 @@
     <string name="tip_moving">スマートフォンを動かさないでください</string>
     <string name="tip_contrast">暗い色の台に置いてください</string>
     <string name="tip_partial">少し離れてください</string>
+    <string name="pen">ペン</string>
+    <string name="highlight_hint">テキストをなぞってハイライト</string>
+    <string name="note_hint">メモを置く場所をタップ</string>
+    <string name="text_box_hint">テキストを置く場所をタップ</string>
 </resources>

@@ -135,6 +135,7 @@
     <string name="recovery_banner">As alterações da última vez não foram salvas</string>
     <string name="restore">Restaurar</string>
     <string name="discard">Descartar</string>
+    <string name="add">Adicionar</string>
     <string name="sign">Assinar</string>
     <string name="signatures">Assinaturas</string>
     <string name="sign_here">Assine aqui</string>
@@ -239,4 +240,8 @@
     <string name="tip_moving">Mantenha o celular parado</string>
     <string name="tip_contrast">Tente uma superfície mais escura</string>
     <string name="tip_partial">Afaste-se um pouco</string>
+    <string name="pen">Caneta</string>
+    <string name="highlight_hint">Arraste sobre o texto para destacá-lo</string>
+    <string name="note_hint">Toque onde a nota vai ficar</string>
+    <string name="text_box_hint">Toque onde o texto vai ficar</string>
 </resources>

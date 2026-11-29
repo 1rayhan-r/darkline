@@ -1214,3 +1214,7 @@ agents-restart-failed = Não foi possível reiniciar o servidor do OpenCode: { $
 agents-password-title = { $agent } precisa da senha de “{ $name }”
 agents-password-about = Digite-a aqui para que { $agent } possa trabalhar com o arquivo. { $agent } não vê a senha.
 
+mobile-pen = Caneta
+mobile-highlight-hint = Arraste sobre o texto para destacá-lo
+mobile-note-hint = Toque onde a nota vai ficar
+mobile-text-box-hint = Toque onde o texto vai ficar

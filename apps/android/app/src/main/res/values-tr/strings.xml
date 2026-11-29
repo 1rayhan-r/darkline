@@ -133,6 +133,7 @@
     <string name="recovery_banner">Geçen seferki değişiklikler kaydedilmedi</string>
     <string name="restore">Geri Yükle</string>
     <string name="discard">At</string>
+    <string name="add">Ekle</string>
     <string name="sign">İmzala</string>
     <string name="signatures">İmzalar</string>
     <string name="sign_here">Burayı imzalayın</string>
@@ -231,4 +232,8 @@
     <string name="tip_moving">Telefonu sabit tutun</string>
     <string name="tip_contrast">Daha koyu bir zemin deneyin</string>
     <string name="tip_partial">Biraz geri çekilin</string>
+    <string name="pen">Kalem</string>
+    <string name="highlight_hint">Vurgulamak için metnin üzerinde sürükleyin</string>
+    <string name="note_hint">Notun gideceği yere dokunun</string>
+    <string name="text_box_hint">Metnin gideceği yere dokunun</string>
 </resources>

@@ -1189,3 +1189,7 @@ agents-restart-failed = OpenCode सर्वर रीस्टार्ट न
 agents-password-title = { $agent } को “{ $name }” का पासवर्ड चाहिए
 agents-password-about = { $agent } को फ़ाइल के साथ काम करने देने के लिए इसे यहाँ टाइप करें। { $agent } पासवर्ड नहीं देखता है।
 
+mobile-pen = पेन
+mobile-highlight-hint = हाइलाइट करने के लिए टेक्स्ट पर खींचें
+mobile-note-hint = जहाँ नोट रखना है, वहाँ टैप करें
+mobile-text-box-hint = जहाँ टेक्स्ट रखना है, वहाँ टैप करें

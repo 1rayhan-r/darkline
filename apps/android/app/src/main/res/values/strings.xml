@@ -259,6 +259,8 @@
     <string name="restore">Restore</string>
     <!-- Android, the recovery banner's button: throws those changes away. -->
     <string name="discard">Discard</string>
+    <!-- Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page. -->
+    <string name="add">Add</string>
     <!-- Both apps, the markup bar's button that opens the signatures. -->
     <string name="sign">Sign</string>
     <!-- Both apps, the signatures sheet's title. -->
@@ -291,7 +293,7 @@
     <string name="new_signature">New signature</string>
     <!-- Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice. -->
     <string name="signature_from">Signature from</string>
-    <!-- Android, a new signature drawn with a finger or a stylus (one word). -->
+    <!-- Both apps, a new signature drawn with a finger or a stylus (one word); also the reader's dock's Draw, which turns on drawing on the pages (a verb). -->
     <string name="draw">Draw</string>
     <!-- Android, a new signature typed as a name (one word). -->
     <string name="type">Type</string>
@@ -437,4 +439,12 @@
     <string name="tip_contrast">Try a darker surface</string>
     <!-- Both apps, the camera's tip when the page runs past the edge of the picture. -->
     <string name="tip_partial">Move back a little</string>
+    <!-- Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen). -->
+    <string name="pen">Pen</string>
+    <!-- Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it. -->
+    <string name="highlight_hint">Drag across text to highlight it</string>
+    <!-- Both apps, the help shown for a moment after Add ▸ Note: a tap on the page places the note there. -->
+    <string name="note_hint">Tap where the note goes</string>
+    <!-- Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there. -->
+    <string name="text_box_hint">Tap where the text goes</string>
 </resources>

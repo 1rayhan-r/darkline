@@ -1608,7 +1608,7 @@ mobile-discard = Discard
 mobile-strike = Strike-through
 # iOS, the text box's text field's placeholder.
 mobile-text = Text
-# iOS, the button that puts a note or text box on the page once its text is typed.
+# Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page.
 mobile-add = Add
 # iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
 mobile-recovery-title = Restore unsaved changes?
@@ -1685,7 +1685,7 @@ mobile-kept-on-device = Kept on this device only.
 mobile-new-signature = New signature
 # Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
 mobile-signature-from = Signature from
-# Android, a new signature drawn with a finger or a stylus (one word).
+# Both apps, a new signature drawn with a finger or a stylus (one word); also the reader's dock's Draw, which turns on drawing on the pages (a verb).
 mobile-draw = Draw
 # Android, a new signature typed as a name (one word).
 mobile-type = Type
@@ -1845,6 +1845,14 @@ mobile-tip-moving = Hold the phone still
 mobile-tip-contrast = Try a darker surface
 # Both apps, the camera's tip when the page runs past the edge of the picture.
 mobile-tip-partial = Move back a little
+# Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen).
+mobile-pen = Pen
+# Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it.
+mobile-highlight-hint = Drag across text to highlight it
+# Both apps, the help shown for a moment after Add ▸ Note: a tap on the page places the note there.
+mobile-note-hint = Tap where the note goes
+# Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there.
+mobile-text-box-hint = Tap where the text goes
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

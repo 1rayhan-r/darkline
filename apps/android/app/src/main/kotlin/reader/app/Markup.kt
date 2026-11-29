@@ -102,21 +102,13 @@ internal fun keepAccess(resolver: ContentResolver, uri: Uri) {
         .onFailure { runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
 }
 
-private val TOOLS = listOf(
-    Triple(PageView.TOOL_INK, R.drawable.ic_pen, R.string.ink),
-    Triple(PageView.TOOL_NOTE, R.drawable.ic_note, R.string.note),
-    Triple(PageView.TOOL_SQUARE, R.drawable.ic_square, R.string.rectangle),
-    Triple(PageView.TOOL_ARROW, R.drawable.ic_arrow, R.string.arrow),
-    Triple(PageView.TOOL_TEXT, R.drawable.ic_text, R.string.text_box),
-)
-
 @Composable
 private fun SmallIcon(icon: Int, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(painterResource(icon), label, Modifier.size(20.dp), tint = LocalTokens.current.icon) }
 }
 
 @Composable
-private fun Chip(colour: Color, size: Int, ringed: Boolean) {
+internal fun Chip(colour: Color, size: Int, ringed: Boolean) {
     val t = LocalTokens.current
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(colour)
@@ -140,43 +132,6 @@ private fun Modifier.fadedEdges(s: ScrollState) = graphicsLayer { compositingStr
     if (s.value > 0) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
     if (s.value < s.maxValue) {
         drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width), topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn)
-    }
-}
-
-/** The bar of tools (a tap turns one on, another tap off), Sign, the colour they mark with, Undo and Redo. */
-@Composable
-internal fun MarkupBar(tool: Int, colour: Int, onTool: (Int) -> Unit, onSign: () -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, modifier: Modifier) {
-    val t = LocalTokens.current
-    var colours by remember { mutableStateOf(false) }
-    Surface(modifier, shape = RoundedCornerShape(10.dp), color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
-        BarRow {
-            for ((id, icon, label) in TOOLS) {
-                val on = tool == id
-                Box(
-                    Modifier.size(48.dp).padding(2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) t.layer03 else Color.Transparent)
-                        .selectable(on, role = Role.Tab) { onTool(if (on) PageView.TOOL_NONE else id) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp), tint = if (on) t.text else t.icon)
-                }
-            }
-            SmallIcon(R.drawable.ic_sign, stringResource(R.string.sign), onSign)
-            VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = t.border, thickness = 1.dp)
-            val name = stringResource(R.string.colour)
-            Box {
-                IconButton(onClick = { colours = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = name }) { Chip(SWATCHES[colour].color, 20, false) }
-                Menu(colours, onDismissRequest = { colours = false }) {
-                    SWATCHES.forEachIndexed { i, s ->
-                        DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == colour) }, onClick = {
-                            colours = false
-                            onColour(i)
-                        })
-                    }
-                }
-            }
-            SmallIcon(R.drawable.ic_undo, stringResource(R.string.undo), onUndo)
-            SmallIcon(R.drawable.ic_redo, stringResource(R.string.redo), onRedo)
-        }
     }
 }
 

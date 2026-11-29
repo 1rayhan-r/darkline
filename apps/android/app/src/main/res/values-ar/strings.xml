@@ -141,6 +141,7 @@
     <string name="recovery_banner">لم تُحفظ التغييرات من المرة السابقة</string>
     <string name="restore">استعادة</string>
     <string name="discard">تجاهل</string>
+    <string name="add">إضافة</string>
     <string name="sign">توقيع</string>
     <string name="signatures">التوقيعات</string>
     <string name="sign_here">التوقيع هنا</string>
@@ -263,4 +264,8 @@
     <string name="tip_moving">ثبّت الهاتف</string>
     <string name="tip_contrast">جرّب سطحًا أغمق</string>
     <string name="tip_partial">ابتعد قليلًا</string>
+    <string name="pen">قلم</string>
+    <string name="highlight_hint">اسحب فوق النص لتمييزه</string>
+    <string name="note_hint">انقر حيث تريد وضع الملاحظة</string>
+    <string name="text_box_hint">انقر حيث تريد وضع النص</string>
 </resources>

@@ -1121,3 +1121,7 @@ agents-restart-failed = 无法重启 OpenCode 服务器：{ $reason }
 agents-password-title = { $agent } 需要“{ $name }”的密码
 agents-password-about = 在此输入密码，让 { $agent } 处理该文件。{ $agent } 看不到密码。
 
+mobile-pen = 笔
+mobile-highlight-hint = 在文本上拖动以高亮
+mobile-note-hint = 轻点要放置备注的位置
+mobile-text-box-hint = 轻点要放置文本的位置

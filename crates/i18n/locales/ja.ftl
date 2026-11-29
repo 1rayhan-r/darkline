@@ -1121,3 +1121,7 @@ agents-restart-failed = OpenCodeサーバーを再起動できませんでした
 agents-password-title = { $agent }が「{ $name }」のパスワードを必要としています
 agents-password-about = ここに入力すると、{ $agent }がこのファイルを操作できるようになります。パスワードは{ $agent }には見えません。
 
+mobile-pen = ペン
+mobile-highlight-hint = テキストをなぞってハイライト
+mobile-note-hint = メモを置く場所をタップ
+mobile-text-box-hint = テキストを置く場所をタップ

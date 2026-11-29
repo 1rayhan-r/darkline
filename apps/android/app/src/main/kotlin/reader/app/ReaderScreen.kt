@@ -249,8 +249,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val saveCopy by model.saveCopy.collectAsStateWithLifecycle()
     val saveError by model.saveError.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
-    // The markup bar, its tool (PageView.TOOL_*) and colour (SWATCHES).
-    var markup by rememberSaveable { mutableStateOf(false) }
+    // The tool on (ON_*), drawing's tool (PageView.TOOL_*) and the colour marks are made in (SWATCHES).
+    var mode by rememberSaveable { mutableIntStateOf(ON_NONE) }
     var tool by rememberSaveable { mutableIntStateOf(PageView.TOOL_INK) }
     var colour by rememberSaveable { mutableIntStateOf(RED) }
     // A note's spot (page, x, y), a text box's area (page, x0, y0, x1, y1), an annotation's words: their dialogs.
@@ -332,6 +332,29 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val top = statusTop + with(density) { bar.roundToPx() }
     val bottom = if (tabletop) 0 else WindowInsets.navigationBarsIgnoringVisibility.getBottom(density)
 
+    // The dock's room under the pages while an edit session is on: kept whether it shows or not,
+    // so the pages don't move (in tabletop it's over the fold's top half).
+    val dockGap = if (edits != null) DOCK + 1.dp else 0.dp
+    val dockRoom = with(density) { dockGap.roundToPx() }
+    val openContents = {
+        model.loadOutline()
+        if (wide || book) pane = !pane else contents = true
+    }
+    // A tool's help for a moment as it comes on: where Highlight marks, where a note or a text box goes.
+    var hint by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(mode) {
+        hint = when (mode) {
+            ON_HIGHLIGHT -> R.string.highlight_hint
+            ON_NOTE -> R.string.note_hint
+            ON_TEXT_BOX -> R.string.text_box_hint
+            else -> null
+        }
+        if (hint != null) {
+            delay(HINT_MS)
+            hint = null
+        }
+    }
+
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
     DisposableEffect(chrome) {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -344,8 +367,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         model.closeSearch()
     }
     BackHandler(enabled = filling != null) { commitFilling(false) }
-    BackHandler(enabled = !searching && (annot != null || markup)) {
-        if (annot != null) model.deselect() else markup = false
+    BackHandler(enabled = !searching && (annot != null || mode != ON_NONE)) {
+        if (annot != null) model.deselect() else mode = ON_NONE
     }
 
     // The scanner's pages, back from it: added after the page they were scanned for.
@@ -395,7 +418,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) model.redo() else model.undo()
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
                 annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
-                e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || markup) -> if (annot != null) model.deselect() else markup = false
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || mode != ON_NONE) -> if (annot != null) model.deselect() else mode = ON_NONE
                 else -> return@handler view?.key(e.keyCode, e.isShiftPressed) ?: false
             }
             true
@@ -463,11 +486,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 override fun onInk(page: Int, points: FloatArray) = model.addInk(page, points, style(SWATCHES[colour].color, LINE))
 
                                 override fun onShape(page: Int, tool: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+                                    // A note or a text box is placed once: its dialog, and the tool off.
                                     when (tool) {
-                                        PageView.TOOL_NOTE -> noteAt = floatArrayOf(page.toFloat(), x0, y0)
+                                        PageView.TOOL_NOTE -> {
+                                            noteAt = floatArrayOf(page.toFloat(), x0, y0)
+                                            mode = ON_NONE
+                                        }
                                         PageView.TOOL_TEXT -> {
                                             boxUnsupported = false
                                             boxAt = floatArrayOf(page.toFloat(), x0, y0, x1, y1)
+                                            mode = ON_NONE
                                         }
                                         else -> model.addShape(page, if (tool == PageView.TOOL_ARROW) Edit.ARROW else Edit.SQUARE, x0, y0, x1, y1, style(SWATCHES[colour].color, LINE))
                                     }
@@ -477,8 +505,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
                                 override fun onAnnotMoved(annot: Annot, rect: FloatArray) = model.moveAnnot(annot, rect)
 
-                                // Highlights yellow, underlines and strikes red: the bar that comes up recolours it.
-                                override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f))
+                                // Highlights yellow, underlines and strikes red: the bar that comes up recolours it
+                                // (none with Highlight's tool on, which marks one after another).
+                                override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f), pick = mode != ON_HIGHLIGHT)
 
                                 override fun onSearchText(text: String) {
                                     if (text.isEmpty()) return
@@ -513,16 +542,22 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     update = { frame ->
                         val v = frame.getChildAt(0) as PageView
                         v.padTop = top
-                        v.padBottom = bottom
+                        v.padBottom = bottom + dockRoom
                         v.edgeTop = if (chrome || searching) top else 0
                         v.setColors(t.surround.toArgb(), t.border.toArgb(), t.hit.toArgb(), t.currentHit.toArgb(), t.selection.toArgb())
                         v.setHits(search.hits, search.current)
                         v.dim = if (dim) DIM_AMOUNT else 0f
                         v.fitPage = fitPage
                         v.markable = edits != null
-                        v.tool = if (markup && edits != null) tool else PageView.TOOL_NONE
+                        v.tool = if (edits == null) PageView.TOOL_NONE else when (mode) {
+                            ON_DRAW -> tool
+                            ON_NOTE -> PageView.TOOL_NOTE
+                            ON_TEXT_BOX -> PageView.TOOL_TEXT
+                            else -> PageView.TOOL_NONE
+                        }
+                        v.stickyMark = if (mode == ON_HIGHLIGHT && edits != null) Edit.HIGHLIGHT else 0
                         v.toolColor = SWATCHES[colour].color.toArgb()
-                        v.toolWidth = if (tool == PageView.TOOL_TEXT) 1f else LINE
+                        v.toolWidth = if (mode == ON_TEXT_BOX) 1f else LINE
                         v.frameColor = t.accent.toArgb()
                         v.selectedAnnot = annot
                         v.forms = edits != null
@@ -541,14 +576,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step, onList = { matches = true })
                             }
                         } else if (chrome) {
-                            TopBar(name, edited = edits?.unsaved == true, markup = if (edits == null) null else markup, onMarkup = {
-                                markup = !markup
-                                focus = null
-                                if (!markup) model.deselect()
-                            }, onBack, onSearch = { searching = true }, onContents = {
-                                model.loadOutline()
-                                if (wide || book) pane = !pane else contents = true
-                            }) { close ->
+                            // The contents' button where the dock's Pages isn't, or it shows the pane beside the pages.
+                            TopBar(name, edited = edits?.unsaved == true, onBack, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book }) { close ->
                                 // Where the file is, and (when something can) a way to show it there.
                                 source?.let { src ->
                                     Text(
@@ -567,6 +596,19 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     }
                                     HorizontalDivider(color = t.border, thickness = 1.dp)
                                 }
+                                // Undo and Redo while there's something to undo or redo (drawing's pill has Undo too).
+                                if (edits?.canUndo == true) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.undo)) }, onClick = {
+                                        close()
+                                        model.undo()
+                                    })
+                                }
+                                if (edits?.canRedo == true) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.redo)) }, onClick = {
+                                        close()
+                                        model.redo()
+                                    })
+                                }
                                 DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
                                     close()
                                     goTo = true
@@ -575,13 +617,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     DropdownMenuItem(text = { Text(stringResource(R.string.save)) }, onClick = {
                                         close()
                                         model.save()
-                                    })
-                                }
-                                // Pages from the camera, after the page in view (an edit session adds them, one step to undo).
-                                if (edits != null) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.scan_pages)) }, onClick = {
-                                        close()
-                                        model.uri?.let { scanPages.launch(ScanActivity.intent(context, it, name, pageState.intValue)) }
                                     })
                                 }
                                 if (edits != null) {
@@ -646,17 +681,36 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     a != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
                         AnnotBar(a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier)
                     }
-                    markup && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
-                        MarkupBar(tool, colour, onTool = { tool = it }, onSign = {
-                            model.loadSignatures()
-                            val p = pageState.intValue
-                            signing = SignAt(p, null, view?.visibleMiddle(p))
-                        }, onColour = { colour = it }, onUndo = model::undo, onRedo = model::redo, modifier = Modifier)
+                    mode == ON_DRAW && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                        DrawPill(tool, colour, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onDone = { mode = ON_NONE }, modifier = Modifier)
                     }
-                    chrome -> PagePill(pageState, count, above) { goTo = true }
+                    else -> {
+                        // The dock with the chrome, and while a tool is on (Highlight, a note's place).
+                        if (edits != null && (chrome || mode != ON_NONE)) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                                Dock(
+                                    mode, onPages = openContents, onTool = { on ->
+                                        mode = on
+                                        focus = null
+                                        model.deselect()
+                                    }, onSign = {
+                                        model.loadSignatures()
+                                        val p = pageState.intValue
+                                        signing = SignAt(p, null, view?.visibleMiddle(p))
+                                    }, onScan = {
+                                        model.uri?.let { scanPages.launch(ScanActivity.intent(context, it, name, pageState.intValue)) }
+                                    },
+                                    modifier = Modifier.background(t.bgBase).then(if (tabletop) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)),
+                                )
+                            }
+                        }
+                        if (chrome) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
+                    }
                 }
+                // A tool's help, under the top bar for a moment.
+                hint?.let { h -> Box(Modifier.fillMaxWidth().padding(top = with(density) { top.toDp() } + 12.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.TopCenter) { ToolHint(stringResource(h), Modifier) } }
                 // After scanned pages were added: how many, and the way back (one step).
-                added?.let { a -> AddedPill(a.count, above.padding(bottom = 56.dp), onUndo = model::undoScans) }
+                added?.let { a -> AddedPill(a.count, above.padding(bottom = 56.dp + dockGap), onUndo = model::undoScans) }
             }
             if (tabletop) {
                 Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))
@@ -797,6 +851,9 @@ private class SignAt(val page: Int, val rect: FloatArray?, val middle: FloatArra
 /** How much black dims the pages when Dim pages is on. */
 private const val DIM_AMOUNT = 0.4f
 
+/** How long a tool's help shows as it comes on. */
+private const val HINT_MS = 2500L
+
 /** The contents pane's width beside the pages in a wide window. */
 private val PANE = 320.dp
 private val ZOOM_IN = setOf(KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD)
@@ -808,7 +865,7 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, edited: Boolean, markup: Boolean?, onMarkup: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onContents: (() -> Unit)?, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -818,15 +875,8 @@ private fun TopBar(name: String, edited: Boolean, markup: Boolean?, onMarkup: ()
             // Unsaved edits: a dot after the name until they're saved.
             if (edited) EditedDot()
         }
-        // While an edit session is on: the markup bar's switch, lit while it shows.
-        if (markup != null) {
-            val label = stringResource(R.string.markup)
-            Box(Modifier.size(48.dp).padding(4.dp).clip(RoundedCornerShape(8.dp)).background(if (markup) t.layer03 else Color.Transparent).selectable(markup, role = Role.Switch, onClick = onMarkup), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_edit), label, Modifier.size(22.dp), tint = if (markup) t.text else t.icon)
-            }
-        }
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
-        BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
+        if (onContents != null) BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
         Box {
             BarIcon(R.drawable.ic_more, stringResource(R.string.more)) { more = true }
             Menu(more, onDismissRequest = { more = false }) {

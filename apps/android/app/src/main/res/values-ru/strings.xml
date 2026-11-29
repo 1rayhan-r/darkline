@@ -137,6 +137,7 @@
     <string name="recovery_banner">Изменения с прошлого раза не сохранены</string>
     <string name="restore">Восстановить</string>
     <string name="discard">Отменить</string>
+    <string name="add">Добавить</string>
     <string name="sign">Подписать</string>
     <string name="signatures">Подписи</string>
     <string name="sign_here">Подпишите здесь</string>
@@ -247,4 +248,8 @@
     <string name="tip_moving">Держите телефон неподвижно</string>
     <string name="tip_contrast">Попробуйте фон потемнее</string>
     <string name="tip_partial">Отойдите немного назад</string>
+    <string name="pen">Перо</string>
+    <string name="highlight_hint">Проведите по тексту, чтобы выделить его</string>
+    <string name="note_hint">Коснитесь места для заметки</string>
+    <string name="text_box_hint">Коснитесь места для текста</string>
 </resources>

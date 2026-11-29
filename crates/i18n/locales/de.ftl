@@ -1189,3 +1189,7 @@ agents-restart-failed = Der OpenCode-Server konnte nicht neu gestartet werden: {
 agents-password-title = { $agent } benötigt das Passwort für „{ $name }“
 agents-password-about = Geben Sie es hier ein, damit { $agent } mit der Datei arbeiten kann. { $agent } sieht das Passwort nicht.
 
+mobile-pen = Stift
+mobile-highlight-hint = Zum Hervorheben über den Text ziehen
+mobile-note-hint = Tippen, wo die Notiz hin soll
+mobile-text-box-hint = Tippen, wo der Text hin soll

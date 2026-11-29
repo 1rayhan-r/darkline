@@ -131,6 +131,7 @@
     <string name="recovery_banner">Perubahan dari terakhir kali belum disimpan</string>
     <string name="restore">Pulihkan</string>
     <string name="discard">Buang</string>
+    <string name="add">Tambahkan</string>
     <string name="sign">Tanda tangan</string>
     <string name="signatures">Tanda tangan</string>
     <string name="sign_here">Tanda tangan di sini</string>
@@ -223,4 +224,8 @@
     <string name="tip_moving">Pegang ponsel dengan stabil</string>
     <string name="tip_contrast">Coba permukaan yang lebih gelap</string>
     <string name="tip_partial">Mundur sedikit</string>
+    <string name="pen">Pena</string>
+    <string name="highlight_hint">Seret di atas teks untuk menyorotnya</string>
+    <string name="note_hint">Ketuk tempat catatan diletakkan</string>
+    <string name="text_box_hint">Ketuk tempat teks diletakkan</string>
 </resources>

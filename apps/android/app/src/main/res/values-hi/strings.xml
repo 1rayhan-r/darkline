@@ -133,6 +133,7 @@
     <string name="recovery_banner">पिछली बार के बदलाव सहेजे नहीं गए</string>
     <string name="restore">पुनर्स्थापित करें</string>
     <string name="discard">खारिज करें</string>
+    <string name="add">जोड़ें</string>
     <string name="sign">हस्ताक्षर करें</string>
     <string name="signatures">हस्ताक्षर</string>
     <string name="sign_here">यहाँ हस्ताक्षर करें</string>
@@ -231,4 +232,8 @@
     <string name="tip_moving">फ़ोन स्थिर रखें</string>
     <string name="tip_contrast">गहरे रंग की सतह आज़माएँ</string>
     <string name="tip_partial">थोड़ा पीछे हटें</string>
+    <string name="pen">पेन</string>
+    <string name="highlight_hint">हाइलाइट करने के लिए टेक्स्ट पर खींचें</string>
+    <string name="note_hint">जहाँ नोट रखना है, वहाँ टैप करें</string>
+    <string name="text_box_hint">जहाँ टेक्स्ट रखना है, वहाँ टैप करें</string>
 </resources>

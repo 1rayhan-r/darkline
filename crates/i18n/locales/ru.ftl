@@ -1273,3 +1273,7 @@ agents-restart-failed = Не удалось перезапустить серв�
 agents-password-title = { $agent } запрашивает пароль от «{ $name }»
 agents-password-about = Введите его здесь, чтобы разрешить { $agent } работать с файлом. { $agent } не видит пароль.
 
+mobile-pen = Перо
+mobile-highlight-hint = Проведите по тексту, чтобы выделить его
+mobile-note-hint = Коснитесь места для заметки
+mobile-text-box-hint = Коснитесь места для текста

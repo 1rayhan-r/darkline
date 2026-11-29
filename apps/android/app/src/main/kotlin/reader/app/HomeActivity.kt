@@ -119,7 +119,7 @@ private fun Home() {
     // Read again whenever the list shows: reading a document moves it to the top.
     LifecycleResumeEffect(Unit) {
         val job = scope.launch {
-            val l = withContext(Dispatchers.IO) { recents.list() }
+            val l = withContext(Recents.IO) { recents.list() }
             drafts = withContext(Dispatchers.IO) {
                 scans.list().map { d -> d to runCatching { scans.look(d, DRAFT_THUMB)?.asImageBitmap() }.getOrNull() }
             }

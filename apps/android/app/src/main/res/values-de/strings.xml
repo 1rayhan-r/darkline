@@ -133,6 +133,7 @@
     <string name="recovery_banner">Änderungen vom letzten Mal wurden nicht gesichert</string>
     <string name="restore">Wiederherstellen</string>
     <string name="discard">Verwerfen</string>
+    <string name="add">Hinzufügen</string>
     <string name="sign">Signieren</string>
     <string name="signatures">Signaturen</string>
     <string name="sign_here">Hier unterschreiben</string>
@@ -231,4 +232,8 @@
     <string name="tip_moving">Telefon ruhig halten</string>
     <string name="tip_contrast">Dunkleren Untergrund probieren</string>
     <string name="tip_partial">Etwas zurückgehen</string>
+    <string name="pen">Stift</string>
+    <string name="highlight_hint">Zum Hervorheben über den Text ziehen</string>
+    <string name="note_hint">Tippen, wo die Notiz hin soll</string>
+    <string name="text_box_hint">Tippen, wo der Text hin soll</string>
 </resources>

@@ -135,6 +135,7 @@
     <string name="recovery_banner">Le modifiche dell’ultima volta non sono state salvate</string>
     <string name="restore">Ripristina</string>
     <string name="discard">Ignora</string>
+    <string name="add">Aggiungi</string>
     <string name="sign">Firma</string>
     <string name="signatures">Firme</string>
     <string name="sign_here">Firma qui</string>
@@ -239,4 +240,8 @@
     <string name="tip_moving">Tieni fermo il telefono</string>
     <string name="tip_contrast">Prova una superficie più scura</string>
     <string name="tip_partial">Allontanati un po\'</string>
+    <string name="pen">Penna</string>
+    <string name="highlight_hint">Trascina sul testo per evidenziarlo</string>
+    <string name="note_hint">Tocca dove va la nota</string>
+    <string name="text_box_hint">Tocca dove va il testo</string>
 </resources>

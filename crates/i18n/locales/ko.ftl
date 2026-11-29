@@ -1121,3 +1121,7 @@ agents-restart-failed = OpenCode 서버를 다시 시작할 수 없습니다: { 
 agents-password-title = { $agent }에서 “{ $name }” 문서의 암호가 필요합니다
 agents-password-about = { $agent }에서 파일 작업을 할 수 있도록 여기에 암호를 입력하세요. { $agent }에서는 암호를 볼 수 없습니다.
 
+mobile-pen = 펜
+mobile-highlight-hint = 텍스트 위로 드래그하여 강조 표시
+mobile-note-hint = 메모를 놓을 곳을 탭하세요
+mobile-text-box-hint = 텍스트를 놓을 곳을 탭하세요

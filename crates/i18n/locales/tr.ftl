@@ -1189,3 +1189,7 @@ agents-restart-failed = OpenCode sunucusu yeniden başlatılamadı: { $reason }
 agents-password-title = { $agent } “{ $name }” dosyasının parolasını istiyor
 agents-password-about = { $agent } uygulamasının dosyayla çalışabilmesi için parolayı buraya yazın. { $agent } parolayı görmez.
 
+mobile-pen = Kalem
+mobile-highlight-hint = Vurgulamak için metnin üzerinde sürükleyin
+mobile-note-hint = Notun gideceği yere dokunun
+mobile-text-box-hint = Metnin gideceği yere dokunun

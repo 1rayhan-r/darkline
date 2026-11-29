@@ -366,7 +366,7 @@ enum Strings {
     static var strike: String { NSLocalizedString("mobile-strike", comment: "") }
     /// iOS, the text box's text field's placeholder.
     static var text: String { NSLocalizedString("mobile-text", comment: "") }
-    /// iOS, the button that puts a note or text box on the page once its text is typed.
+    /// Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page.
     static var add: String { NSLocalizedString("mobile-add", comment: "") }
     /// iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
     static var recoveryTitle: String { NSLocalizedString("mobile-recovery-title", comment: "") }
@@ -444,7 +444,7 @@ enum Strings {
     static var newSignature: String { NSLocalizedString("mobile-new-signature", comment: "") }
     /// Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
     static var signatureFrom: String { NSLocalizedString("mobile-signature-from", comment: "") }
-    /// Android, a new signature drawn with a finger or a stylus (one word).
+    /// Both apps, a new signature drawn with a finger or a stylus (one word); also the reader's dock's Draw, which turns on drawing on the pages (a verb).
     static var draw: String { NSLocalizedString("mobile-draw", comment: "") }
     /// Android, a new signature typed as a name (one word).
     static var type: String { NSLocalizedString("mobile-type", comment: "") }
@@ -612,4 +612,12 @@ enum Strings {
     static var tipContrast: String { NSLocalizedString("mobile-tip-contrast", comment: "") }
     /// Both apps, the camera's tip when the page runs past the edge of the picture.
     static var tipPartial: String { NSLocalizedString("mobile-tip-partial", comment: "") }
+    /// Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen).
+    static var pen: String { NSLocalizedString("mobile-pen", comment: "") }
+    /// Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it.
+    static var highlightHint: String { NSLocalizedString("mobile-highlight-hint", comment: "") }
+    /// Both apps, the help shown for a moment after Add ▸ Note: a tap on the page places the note there.
+    static var noteHint: String { NSLocalizedString("mobile-note-hint", comment: "") }
+    /// Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there.
+    static var textBoxHint: String { NSLocalizedString("mobile-text-box-hint", comment: "") }
 }
