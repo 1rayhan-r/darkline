@@ -786,3 +786,4 @@ mobile-matches = Совпадения
 mobile-show-matches = Показать все совпадения
 mobile-from = Из { $place }
 mobile-open-location = Открыть расположение
+mobile-print = Печать

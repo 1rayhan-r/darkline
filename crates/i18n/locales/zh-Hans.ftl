@@ -682,3 +682,4 @@ mobile-matches = 匹配项
 mobile-show-matches = 显示所有匹配项
 mobile-from = 来自 { $place }
 mobile-open-location = 打开所在位置
+mobile-print = 打印

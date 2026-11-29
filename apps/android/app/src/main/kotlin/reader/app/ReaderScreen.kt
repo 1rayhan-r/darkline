@@ -3,6 +3,7 @@ package reader.app
 import android.net.Uri
 import android.view.Window
 import android.content.Intent
+import android.print.PrintManager
 import androidx.compose.foundation.layout.widthIn
 import reader.engine.Snippet
 import androidx.compose.ui.text.font.FontWeight
@@ -381,6 +382,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     close()
                                     onShare()
                                 })
+                                // The original file goes to the printer; a password-protected one can't be previewed there.
+                                if (!model.encrypted) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = {
+                                        close()
+                                        context.getSystemService(PrintManager::class.java).print(name, PdfPrint(name, count, model::original), null)
+                                    })
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.dim_pages)) },
                                     trailingIcon = { Checkbox(checked = dim, onCheckedChange = null) },

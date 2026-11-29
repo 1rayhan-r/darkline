@@ -136,6 +136,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
                 val d = p.doc
                 val name = named.await()
+                encrypted = password != null
                 _state.value = State.Ready(name, p)
                 // Asked while the file is readable (its grant may not last); the recent list keeps the place.
                 val known = recents.find(uri)?.from
@@ -382,6 +383,17 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private fun coreBudget(app: Application): Long {
         val mb = (app.getSystemService(ActivityManager::class.java).memoryClass / 4).coerceIn(48, 96)
         return mb * 1024L * 1024L
+    }
+
+    /** Whether it took a password to open (the system's print preview couldn't read the file). */
+    var encrypted = false
+        private set
+
+    /** The original file's bytes: from where it is while its grant lasts, else the copy kept of it. */
+    fun original(): java.io.InputStream {
+        val u = uri ?: throw java.io.FileNotFoundException()
+        val app = getApplication<Application>()
+        return runCatching { app.contentResolver.openInputStream(u) }.getOrNull() ?: recents.copy(u).inputStream()
     }
 
     fun setDim(on: Boolean) {

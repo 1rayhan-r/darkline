@@ -62,4 +62,5 @@
     <string name="show_matches">顯示所有符合項目</string>
     <string name="from">來自 %1$s</string>
     <string name="open_location">開啟所在位置</string>
+    <string name="print">列印</string>
 </resources>

@@ -67,4 +67,5 @@
     <string name="show_matches">عرض كل النتائج</string>
     <string name="from">من ⁨%1$s⁩</string>
     <string name="open_location">فتح الموقع</string>
+    <string name="print">طباعة</string>
 </resources>

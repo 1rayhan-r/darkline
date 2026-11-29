@@ -122,4 +122,6 @@
     <string name="from">From %1$s</string>
     <!-- Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list). -->
     <string name="open_location">Open location</string>
+    <!-- Android, the reader's More menu: prints the document as it is, through the system's print panel. -->
+    <string name="print">Print</string>
 </resources>

@@ -682,3 +682,4 @@ mobile-matches = 符合項目
 mobile-show-matches = 顯示所有符合項目
 mobile-from = 來自 { $place }
 mobile-open-location = 開啟所在位置
+mobile-print = 列印

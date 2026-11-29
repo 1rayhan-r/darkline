@@ -154,4 +154,6 @@ enum Strings {
     }
     /// Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list).
     static var openLocation: String { NSLocalizedString("mobile-open-location", comment: "") }
+    /// Android, the reader's More menu: prints the document as it is, through the system's print panel.
+    static var print: String { NSLocalizedString("mobile-print", comment: "") }
 }

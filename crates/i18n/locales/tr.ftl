@@ -734,3 +734,4 @@ mobile-matches = Eşleşmeler
 mobile-show-matches = Tüm eşleşmeleri göster
 mobile-from = Kaynak: { $place }
 mobile-open-location = Konumu aç
+mobile-print = Yazdır

@@ -1399,6 +1399,8 @@ mobile-show-matches = Show all matches
 mobile-from = From { $place }
 # Android, the reader's More menu: shows the open file's folder in the Files app (or the downloads list).
 mobile-open-location = Open location
+# Android, the reader's More menu: prints the document as it is, through the system's print panel.
+mobile-print = Print
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

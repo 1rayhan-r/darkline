@@ -743,3 +743,4 @@ mobile-matches = Coincidencias
 mobile-show-matches = Mostrar todas las coincidencias
 mobile-from = De { $place }
 mobile-open-location = Abrir ubicación
+mobile-print = Imprimir

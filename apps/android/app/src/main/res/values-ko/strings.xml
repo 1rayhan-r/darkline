@@ -62,4 +62,5 @@
     <string name="show_matches">모든 일치 항목 보기</string>
     <string name="from">%1$s에서</string>
     <string name="open_location">위치 열기</string>
+    <string name="print">인쇄</string>
 </resources>

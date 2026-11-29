@@ -838,3 +838,4 @@ mobile-matches = النتائج
 mobile-show-matches = عرض كل النتائج
 mobile-from = من { $place }
 mobile-open-location = فتح الموقع
+mobile-print = طباعة

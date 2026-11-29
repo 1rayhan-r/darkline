@@ -743,3 +743,4 @@ mobile-matches = Resultados
 mobile-show-matches = Mostrar todos os resultados
 mobile-from = De { $place }
 mobile-open-location = Abrir local
+mobile-print = Imprimir

@@ -62,4 +62,5 @@
     <string name="show_matches">一致した箇所をすべて表示</string>
     <string name="from">%1$s から</string>
     <string name="open_location">保存場所を開く</string>
+    <string name="print">印刷</string>
 </resources>
