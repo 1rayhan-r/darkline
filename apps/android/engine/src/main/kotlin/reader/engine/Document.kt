@@ -1,5 +1,6 @@
 package reader.engine
 
+import android.graphics.Bitmap
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -43,9 +44,20 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
 
     private inline fun <T> use(fallback: T, f: (Long) -> T): T = lock.read { if (handle == 0L) fallback else f(handle) }
 
-    /** Draws the [w]×[h] pixels at ([x], [y]) of [page] at [scale] pixels a point into [dst] (premultiplied RGBA, rows packed). */
-    fun renderTile(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, dst: ByteBuffer, cancel: Cancel): Boolean =
-        use(false) { (Native.render(it, page, scale, x, y, w, h, dst, w * 4, cancel.handle, 0) and 0xFFFF) == OK }
+    /**
+     * Draws the [w]×[h] pixels at ([x], [y]) of [page] at [scale] pixels a point straight into
+     * [bitmap]'s pixels (ARGB_8888, at least [w]×[h]; opaque, white past the page's edge), with no
+     * copy: [RENDERED], [SOLID] when every pixel is the first one's, or [FAILED] (cancelled, or the
+     * core couldn't).
+     */
+    fun renderInto(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, bitmap: Bitmap, cancel: Cancel): Int = use(FAILED) {
+        val s = Native.renderBitmap(it, page, scale, x, y, w, h, bitmap, cancel.handle, RENDER_RGBX)
+        when {
+            (s and 0xFFFF) != OK -> FAILED
+            (s and RENDERED_SOLID_BIT) != 0 -> SOLID
+            else -> RENDERED
+        }
+    }
 
     fun outline(): List<OutlineItem> = use(emptyList()) { h ->
         val o = Native.outlineOpen(h)
@@ -179,6 +191,13 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
 
     companion object {
         private const val OK = 0
+        private const val RENDER_RGBX = 2 // READER_RENDER_RGBX
+        private const val RENDERED_SOLID_BIT = 0x20000 // READER_RENDERED_SOLID in a render's result
+
+        /** [renderInto]'s results. */
+        const val FAILED = -1
+        const val RENDERED = 0
+        const val SOLID = 1
         private const val PAGE_SIZES_EXACT = 1 // READER_PAGE_SIZES_EXACT
         private const val SIZES_EXACT = 0x10000 // reader_page_sizes' result when every size is exact
         private const val STATUS_PASSWORD_NEEDED = 10 // READER_STATUS_PASSWORD_NEEDED

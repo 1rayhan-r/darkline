@@ -1,9 +1,9 @@
 package reader.engine
 
+import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
-import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,9 +42,9 @@ class OpenRenderSmoke {
             assertEquals(1, doc.pageCount)
             assertEquals(612f, doc.pageSizes[0].width, 0.01f)
             // The text's corner: x 72, y 792 - 700 - 36 from the top, at one pixel a point.
-            val buf = ByteBuffer.allocateDirect(256 * 64 * 4)
-            Cancel().use { assertTrue(doc.renderTile(0, 1f, 64, 50, 256, 64, buf, it)) }
-            val dark = (0 until 256 * 64).count { (buf.get(it * 4).toInt() and 0xFF) < 128 }
+            val bmp = Bitmap.createBitmap(256, 64, Bitmap.Config.ARGB_8888)
+            Cancel().use { assertEquals(Document.RENDERED, doc.renderInto(0, 1f, 64, 50, 256, 64, bmp, it)) }
+            val dark = (0 until 256 * 64).count { (bmp.getPixel(it % 256, it / 256) and 0xFF) < 128 }
             assertTrue("the text drew ($dark dark pixels)", dark > 100)
             val text = doc.text(0)
             assertTrue(text.count >= "Hello reader".length)

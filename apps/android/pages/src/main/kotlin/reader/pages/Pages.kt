@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.Trace
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
-import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -291,8 +290,9 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
     }
 
     private fun work(n: Int) {
-        // The pixels' way from the core: written into this direct buffer, copied into the bitmap.
-        var buf = ByteBuffer.allocateDirect(TILE * TILE * 4)
+        // The core draws straight into the tile's bitmap; one whose render was cancelled is kept for
+        // the next.
+        var spare: Bitmap? = null
         while (true) {
             // The flag is made here, not under the lock (it's two calls into the core).
             val cancel = Cancel()
@@ -311,18 +311,18 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 val w = if (key.preview) pw else min(TILE, pw - x)
                 val h = if (key.preview) ph else min(TILE, ph - y)
                 if (w <= 0 || h <= 0) continue
-                if (buf.capacity() < w * h * 4) buf = ByteBuffer.allocateDirect(w * h * 4)
-                buf.clear()
+                val bmp = bitmap(spare, w, h)
+                spare = null
                 Trace.beginSection("render tile")
-                val ok = try {
-                    doc.renderTile(key.page, scale, x, y, w, h, buf, cancel)
+                val result = try {
+                    doc.renderInto(key.page, scale, x, y, w, h, bmp, cancel)
                 } finally {
                     Trace.endSection()
                 }
-                if (!ok) continue
-                buf.position(0).limit(w * h * 4)
-                val bmp = createBitmap(w, h)
-                bmp.copyPixelsFromBuffer(buf)
+                if (result == Document.FAILED) {
+                    spare = bmp
+                    continue
+                }
                 // Uploads the texture on the render thread now, not in the frame that first draws it.
                 // (Hardware bitmaps, which skip the heap copy, measured slower on the emulator:
                 // cold start 300 -> 470 ms, frames 16 -> 20 ms; to be tried on a device.)
@@ -338,6 +338,18 @@ class Pages(val doc: Document, val previewWidth: Int, tileBytes: Int) {
                 cancel.close()
             }
         }
+    }
+
+    /** A [w]×[h] opaque bitmap: [spare] made that size if it's big enough, else a new one. */
+    private fun bitmap(spare: Bitmap?, w: Int, h: Int): Bitmap {
+        val b = if (spare != null && spare.allocationByteCount >= w * h * 4) {
+            spare.apply { reconfigure(w, h, Bitmap.Config.ARGB_8888) }
+        } else {
+            createBitmap(w, h)
+        }
+        // Every pixel is opaque (white past the page's edge): drawn without blending.
+        b.setHasAlpha(false)
+        return b
     }
 
     companion object {
