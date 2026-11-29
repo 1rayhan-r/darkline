@@ -632,6 +632,7 @@ mobile-page-count = { $count ->
 }
 mobile-just-now = たった今
 mobile-remove-recent = 最近使った項目から削除
+mobile-removed-recent = 最近使った項目から削除しました
 mobile-more = その他
 mobile-back = 戻る
 mobile-search = 検索

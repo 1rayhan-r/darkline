@@ -632,6 +632,7 @@ mobile-page-count = { $count ->
 }
 mobile-just-now = Baru saja
 mobile-remove-recent = Hapus dari daftar terbaru
+mobile-removed-recent = Dihapus dari daftar terbaru
 mobile-more = Lainnya
 mobile-back = Kembali
 mobile-search = Cari

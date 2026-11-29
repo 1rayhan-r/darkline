@@ -13,6 +13,8 @@
     <string name="just_now">Just now</string>
     <!-- Both apps, a recent document's menu item. -->
     <string name="remove_recent">Remove from recents</string>
+    <!-- Android, the pill after a recent document was removed from the list (beside Undo). -->
+    <string name="removed_recent">Removed from recents</string>
     <!-- Both apps, the button that opens a menu of more actions (screen reader). -->
     <string name="more">More</string>
     <!-- Android, the button that goes back (screen reader). -->

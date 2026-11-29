@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.DownloadManager
 import android.content.Intent
 import android.os.Environment
+import android.content.ContentUris
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import java.io.File
@@ -19,6 +20,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import kotlin.math.max
 import kotlin.math.min
@@ -134,7 +136,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             // The provider's name for the file (a call to another process) comes while it opens.
             val named = name?.let { CompletableDeferred(it) } ?: async { displayName(uri).also { name = it } }
+            val file = async { fileOf(uri) }
             try {
+                // Where reading stopped: this URI's recent, else (a URI not seen before) the same file's through another.
+                val last = recents.find(uri) ?: recents.find(Recent(uri, named.await(), 0, 0, 0, file = file.await()?.first, size = file.await()?.second ?: -1))
                 // The synchronous part, traced: nothing in it suspends.
                 val p = trace("open document") {
                     // Read before the document shows, so dimmed pages never show undimmed first.
@@ -143,7 +148,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     Document.setMemoryBudget(coreBudget(app))
                     // A save into the document's descriptor never changes bytes a page being drawn reads.
                     Document.setTempDir(app.cacheDir.path)
-                    val last = recents.find(uri)
                     val d = openDocument(uri, password, last?.page ?: 0)
                     val metrics = app.resources.displayMetrics
                     val previewWidth = min(480, min(metrics.widthPixels, metrics.heightPixels) / 3)
@@ -166,7 +170,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val source = runCatching { source(uri) }.getOrNull() ?: known?.let { Source(it, null) }
                 _source.value = source
                 // Written once the document shows: nothing on screen waits for it.
-                recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis(), offset, source?.place))
+                recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis(), offset, source?.place, file.await()?.first, file.await()?.second ?: -1))
                 // An encrypted document's first page isn't kept on disk in the clear (one from before goes).
                 if (password == null) keepThumbnail(p) else recents.thumbnail(uri).delete()
                 // A long document opened with quick page sizes: the exact ones, once it shows.
@@ -254,7 +258,11 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        withMain { p.addPreviewListener(l) }
+        // It may have landed already (the first page draws as the document opens).
+        withMain {
+            p.addPreviewListener(l)
+            l()
+        }
     }
 
     private fun withMain(f: () -> Unit) = viewModelScope.launch(Dispatchers.Main) { f() }
@@ -295,6 +303,53 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         // Another app's file (a download in Chrome, a mail's attachment): that app's name.
         val provider = uri.authority?.let { pm.resolveContentProvider(it, 0) } ?: return null
         return Source(provider.applicationInfo.loadLabel(pm).toString(), null)
+    }
+
+    /**
+     * What tells [uri]'s file from others whichever way it was reached (the picker's Recent or
+     * Downloads, Files, the downloads list): its address in the media store, or null (another app's
+     * file, the downloads list's own ids); and its size in bytes, or -1.
+     */
+    private fun fileOf(uri: Uri): Pair<String?, Long> {
+        val app = getApplication<Application>()
+        val media = runCatching {
+            val m = when {
+                uri.authority == MediaStore.AUTHORITY -> uri
+                // The downloads list names a media store file "msf:<id>" (and has ids of its own besides).
+                uri.authority == DOWNLOADS && DocumentsContract.isDocumentUri(app, uri) ->
+                    DocumentsContract.getDocumentId(uri).removePrefix("msf:").takeIf { it != DocumentsContract.getDocumentId(uri) }?.let { MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL, it.toLong()) }
+                else -> MediaStore.getMediaUri(app, uri)
+            }
+            m?.let {
+                // One id across the external volumes ("external" names them all; a document's says which).
+                val volume = MediaStore.getVolumeName(it).takeIf { v -> v == MediaStore.VOLUME_INTERNAL } ?: MediaStore.VOLUME_EXTERNAL
+                "media:" + volume + ":" + ContentUris.parseId(it)
+            }
+        }.getOrNull()
+        val size = runCatching {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+        }.getOrNull() ?: -1L
+        return media to size
+    }
+
+    /**
+     * [d]'s first page as the recent list shows it (44 dp wide), for [u]'s row: written when a save
+     * changes it, so the row shows the file as it is now. Not for an encrypted document (no page of
+     * it is kept on disk in the clear).
+     */
+    private fun writeThumbnail(d: Document, u: Uri) {
+        if (encrypted) return
+        val size = d.pageSizes.firstOrNull() ?: return
+        val w = (THUMB_DP * getApplication<Application>().resources.displayMetrics.density).roundToInt()
+        val h = max(1, (w * size.height / size.width).roundToInt())
+        val bmp = createBitmap(w, h)
+        val drawn = Cancel().use { d.renderInto(0, w / size.width, 0, 0, w, h, bmp, it) } != Document.FAILED
+        if (drawn) runCatching {
+            val f = recents.thumbnail(u)
+            f.parentFile?.mkdirs()
+            f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        bmp.recycle()
     }
 
     /** The provider's name for the file; once its grant has gone, the name the recent list kept. */
@@ -480,7 +535,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     } ?: return@runCatching
                     val persisted = app.contentResolver.persistedUriPermissions.any { it.uri == u && it.isReadPermission }
                     if (!persisted) recents.keepCopy(u)
-                    if (recents.find(u) == null) recents.put(Recent(u, displayName(u), 0, n, System.currentTimeMillis()))
+                    val (file, size) = fileOf(u)
+                    val r = Recent(u, displayName(u), 0, n, System.currentTimeMillis(), file = file, size = size)
+                    if (recents.find(r) == null) recents.put(r)
                 }
             }
         }
@@ -728,6 +785,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             val error = if (c != null && c.ok) null else Native.lastError().ifEmpty { app.getString(R.string.error_io) }
             if (error != null) Log.w(TAG, "save: status ${c?.status}: $error")
             val saved = if (c != null && c.ok) e.document() else null
+            // The recent list's look of the file as saved (its first page may have changed since it opened).
+            saved?.let { writeThumbnail(it, u) }
             withContext(Dispatchers.Main) {
                 if (c != null && c.ok) {
                     drawSaved(saved, c)
@@ -758,6 +817,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             runCatching { app.contentResolver.takePersistableUriPermission(target, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             val newName = displayName(target)
             val src = runCatching { source(target) }.getOrNull()
+            // Its look before its row: the recent list never shows the copy without one.
+            saved?.let { writeThumbnail(it, target) }
+            val (file, size) = fileOf(target)
             withContext(Dispatchers.Main) {
                 // The session goes on from the copy: it's the document now, writable where it is.
                 drawSaved(saved, c)
@@ -770,7 +832,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 _state.value = State.Ready(newName, p)
                 _source.value = src
             }
-            recents.put(Recent(target, newName, page, pages?.doc?.pageCount ?: 0, System.currentTimeMillis(), offset, src?.place))
+            recents.put(Recent(target, newName, page, pages?.doc?.pageCount ?: 0, System.currentTimeMillis(), offset, src?.place, file, size))
         }
     }
 
@@ -934,6 +996,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         const val STATUS_INVALID = 3 // READER_STATUS_INVALID_PDF
         const val FIT_PAGE = "fit_page"
         const val STORAGE = "com.android.externalstorage.documents"
+
+        /** The downloads list's documents provider. */
+        const val DOWNLOADS = "com.android.providers.downloads.documents"
         const val TAG = "reader"
         /** Pages a search call covers: enough to keep the core busy, few enough to show hits as they come. */
         const val CHUNK = 8

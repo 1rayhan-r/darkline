@@ -693,6 +693,7 @@ mobile-page-count = { $count ->
 }
 mobile-just-now = Proprio ora
 mobile-remove-recent = Rimuovi dai recenti
+mobile-removed-recent = Rimosso dai recenti
 mobile-more = Altro
 mobile-back = Indietro
 mobile-search = Cerca

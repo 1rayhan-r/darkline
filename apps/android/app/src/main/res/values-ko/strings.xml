@@ -7,6 +7,7 @@
     <string name="recent_meta">%2$d페이지 중 %1$d페이지</string>
     <string name="just_now">방금</string>
     <string name="remove_recent">최근 항목에서 제거</string>
+    <string name="removed_recent">최근 항목에서 제거됨</string>
     <string name="more">더보기</string>
     <string name="back">뒤로</string>
     <string name="search">검색</string>

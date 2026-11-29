@@ -632,6 +632,7 @@ mobile-page-count = { $count ->
 }
 mobile-just-now = 刚刚
 mobile-remove-recent = 从最近使用中移除
+mobile-removed-recent = 已从最近使用中移除
 mobile-more = 更多
 mobile-back = 返回
 mobile-search = 搜索

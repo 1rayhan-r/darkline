@@ -736,6 +736,7 @@ mobile-page-count = { $count ->
 }
 mobile-just-now = Только что
 mobile-remove-recent = Удалить из недавних
+mobile-removed-recent = Удалено из недавних
 mobile-more = Ещё
 mobile-back = Назад
 mobile-search = Поиск

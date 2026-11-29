@@ -7,6 +7,7 @@
     <string name="recent_meta">第 %1$d 頁，共 %2$d 頁</string>
     <string name="just_now">剛剛</string>
     <string name="remove_recent">從最近使用中移除</string>
+    <string name="removed_recent">已從最近使用中移除</string>
     <string name="more">更多</string>
     <string name="back">返回</string>
     <string name="search">搜尋</string>

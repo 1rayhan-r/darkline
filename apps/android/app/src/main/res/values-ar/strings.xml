@@ -7,6 +7,7 @@
     <string name="recent_meta">الصفحة ⁨%1$d⁩ من ⁨%2$d⁩</string>
     <string name="just_now">الآن</string>
     <string name="remove_recent">إزالة من الحديثة</string>
+    <string name="removed_recent">أُزيل من الحديثة</string>
     <string name="more">المزيد</string>
     <string name="back">رجوع</string>
     <string name="search">بحث</string>
