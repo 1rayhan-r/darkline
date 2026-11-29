@@ -196,6 +196,7 @@ menu-bookmarks = الإشارات المرجعية
 menu-window = نافذة
 save = حفظ
 save-as = حفظ باسم…
+save-repaired-copy = حفظ نسخة مُصلَحة…
 reduce-file-size = تقليل حجم الملف…
 encrypt = تشفير…
 properties = الخصائص…
@@ -327,6 +328,7 @@ scope-even = الزوجية
 scope-range = نطاق
 crop-apply-to = تطبيق على
 crop-misses-pages = الإطار لا يغطي تلك الصفحات
+crop-needs-box = اسحب إطارًا على الصفحة أولًا
 crop-note = يخفي ما هو خارج الإطار. الحجب يزيل المحتوى.
 crop-fit-to-content = ملاءمة للمحتوى
 crop-reset = إعادة ضبط الاقتصاص
@@ -358,6 +360,9 @@ save-changes = هل تريد حفظ التغييرات في “{ $name }”؟
 save-changes-about = ستفقد تغييراتك إن لم تحفظها.
 dont-save = لا تحفظ
 save-as-title = حفظ باسم
+save-repaired-copy-title = حفظ نسخة مُصلَحة
+repaired-copy-name = { $name } (مُصلَح).pdf
+repaired-notice = هذا الملف كان تالفًا. أصلحه { $app } للعرض؛ ولم يتغير الملف على القرص.
 insert-dialog-title = إدراج صفحات من
 extract-dialog-title = استخراج الصفحات إلى
 extract-file-name = { $name } (صفحات).pdf
@@ -554,6 +559,9 @@ sign-choose-image = اختيار صورة…
 sign-choose-image-title = اختيار صورة توقيع
 sign-kept-here = يُحتفظ به على هذا الكمبيوتر فقط.
 sign-save = حفظ التوقيع
+sign-need-drawing = ارسم توقيعك في الإطار أولًا.
+sign-need-name = اكتب اسمك أولًا.
+sign-need-image = اختر صورة لتوقيعك أولًا.
 sign-no-folder = لا يوجد مجلد لحفظ التوقيعات على هذا الكمبيوتر.
 sign-cant-keep = تعذر الاحتفاظ بالتوقيع: { $error }
 sign-cant-use = تعذر استخدام { $name }: { $error }
@@ -581,6 +589,18 @@ redact-confirm = { $count ->
 }
 redact-about = تُزال النصوص ووحدات البكسل في الصور والتعليقات التوضيحية الواقعة تحت المساحات المحددة وتُغطى باللون الأسود. بعد الحفظ تختفي من الملف نهائيًا؛ وقبل ذلك تستعيدها وظيفة التراجع.
 redact-apply = تطبيق الحجب
+form-certified = هذا المستند مُصدَّق: قد يؤدي ملء نموذجه إلى إبطال التصديق
+form-certified-locked = هذا المستند مُصدَّق ضد أي تغيير: ملء نموذجه يُبطل التصديق
+redact-pictures = حيث تتعذر إزالة شيء بدقة، يتحول ذلك الجزء من الصفحة إلى صورة.
+redact-hidden = { $count ->
+    [zero] لا يحتوي أي عنصر من الإشارات المرجعية أو خصائص المستند على النص المحدد.
+    [one] تحتوي إشارة مرجعية أو خاصية للمستند على النص المحدد أيضًا.
+    [two] يحتوي عنصران من الإشارات المرجعية أو خصائص المستند على النص المحدد أيضًا.
+    [few] تحتوي { $count } عناصر من الإشارات المرجعية أو خصائص المستند على النص المحدد أيضًا.
+    [many] يحتوي { $count } عنصرًا من الإشارات المرجعية أو خصائص المستند على النص المحدد أيضًا.
+   *[other] يحتوي { $count } عنصر من الإشارات المرجعية أو خصائص المستند على النص المحدد أيضًا.
+}
+redact-remove-hidden = إزالته منها أيضًا
 redact-not-applied = لم يُطبَّق.
 redact-not-applied-because = لم يُطبَّق: { $error }
 redact-unchecked = لم يُطبَّق: تعذر التحقق من النتيجة ({ $error }).
@@ -639,6 +659,16 @@ ocr-preparing = جارٍ تحضير التعرف على النص (التشغيل
 ocr-running = جارٍ التعرف على النص…
 ocr-failed = تعذر التعرف على النص في هذه الصفحة
 ocr-models-row-title = نماذج التعرف
+ocr-models-download = تنزيل
+ocr-models-try-again = إعادة المحاولة
+ocr-models-ready = تم التنزيل
+ocr-models-percent = { $percent }%
+ocr-models-downloading = جارٍ تنزيل التعرف على النص… { $percent }%
+ocr-models-failed = تعذر تنزيل التعرف على النص: { $reason }. أعد المحاولة من الإعدادات.
+ocr-models-row-failed = تعذر التنزيل: { $reason }.
+ocr-models-offline = لا يوجد اتصال بالإنترنت
+ocr-models-stopped = توقف التنزيل (curl { $code })
+ocr-models-damaged = وصل ملف تالفًا
 link-not-opened = { $address } (لم يُفتح)
 open-dialog-title = فتح PDF
 key-ctrl = Ctrl
@@ -747,6 +777,133 @@ sys-resize-window = تغيير حجم النافذة
 sys-power-off = إيقاف التشغيل
 sys-terminal = الطرفية
 sys-workspaces = مساحات العمل
+about-tagline = قارئ PDF سريع ومجاني ومدمج مع النظام.
+about-version = الإصدار { $version }
+about-copy-version = نسخ الإصدار
+about-copied = تم النسخ
+about-built-on = { $count ->
+    [zero] مبني على hayro وvello وRune.
+    [one] مبني على hayro وvello وRune وحزمة أخرى مفتوحة المصدر.
+    [two] مبني على hayro وvello وRune وحزمتين أخريين مفتوحتي المصدر.
+    [few] مبني على hayro وvello وRune و{ $count } حزم أخرى مفتوحة المصدر.
+    [many] مبني على hayro وvello وRune و{ $count } حزمة أخرى مفتوحة المصدر.
+   *[other] مبني على hayro وvello وRune و{ $count } حزمة أخرى مفتوحة المصدر.
+}
+about-website = الموقع الإلكتروني
+about-source = الشيفرة المصدرية
+about-licence = الترخيص
+about-acknowledgements = شكر وتقدير
+about-by = من
+about-icon = أيقونة { $app }
+about-licence-text = { $app } برنامج حر، مرخّص بموجب ترخيص MIT أو Apache 2.0، حسب اختيارك.
+about-crates = { $count ->
+    [zero] مبني باستخدام { $count } حزمة مفتوحة المصدر:
+    [one] مبني باستخدام حزمة واحدة مفتوحة المصدر، بموجب ترخيصها الخاص:
+    [two] مبني باستخدام حزمتين مفتوحتي المصدر، لكل منهما ترخيصها الخاص:
+    [few] مبني باستخدام { $count } حزم مفتوحة المصدر، لكل منها ترخيصها الخاص:
+    [many] مبني باستخدام { $count } حزمة مفتوحة المصدر، لكل منها ترخيصها الخاص:
+   *[other] مبني باستخدام { $count } حزمة مفتوحة المصدر، لكل منها ترخيصها الخاص:
+}
+about-back = حول
+scan-new = جديد من الماسح الضوئي…
+scan-insert = إدراج من الماسح الضوئي…
+scan-row = مسح ضوئي
+scan-scanner = الماسح الضوئي
+scan-add-address = إضافة بالعنوان…
+scan-source = المصدر
+scan-feeder = وحدة التغذية
+scan-glass = الزجاج
+scan-two-sided = على الوجهين
+scan-options = خيارات المسح الضوئي
+scan-button = مسح ضوئي
+scan-next-page = مسح الصفحة التالية
+scan-stop = إيقاف
+scan-continue = متابعة
+scan-try-again = إعادة المحاولة
+scan-done = تم
+scan-back-sides = مسح الوجوه الخلفية
+scan-back-sides-hint = الوجوه الخلفية؟ اقلب رزمة الأوراق كما خرجت.
+scan-backs-reversed = الوجوه الخلفية معكوسة
+scan-rescan-last = إعادة مسح الصفحة الأخيرة
+scan-looking = جارٍ البحث عن ماسحات ضوئية…
+scan-connecting = جارٍ الاتصال…
+scan-warming-up = جارٍ الإحماء…
+scan-paper-loaded = الورق محمّل
+scan-feeder-empty = وحدة التغذية فارغة
+scan-on-glass = ضع الصفحة على الزجاج
+scan-next-on-glass = ضع الصفحة التالية على الزجاج
+scan-scanning-page = جارٍ مسح الصفحة { $page }
+scan-size = { $count ->
+    [zero] لا صفحات · { $size }
+    [one] صفحة واحدة · { $size }
+    [two] صفحتان · { $size }
+    [few] { $count } صفحات · { $size }
+    [many] { $count } صفحة · { $size }
+   *[other] { $count } صفحة · { $size }
+}
+scan-none-found = لم يُعثر على ماسح ضوئي
+scan-help = ألا تجد الماسح الضوئي؟
+scan-help-title = ألا تجد الماسح الضوئي؟
+scan-help-on = هل هو قيد التشغيل ومتصل بهذه الشبكة؟ إن كان ماسحًا عبر USB: هل هو موصول؟
+scan-help-driver = معظم الماسحات الضوئية الشبكية لا تحتاج إلى برنامج تشغيل. أما ماسحات المستندات (ScanSnap وfi وCanon DR) فتحتاج إلى برنامج التشغيل من الشركة المصنّعة.
+scan-help-address = أو أضفه بالعنوان الظاهر على لوحته أو في قائمة جهاز التوجيه.
+scan-help-looking = لا يزال البحث جاريًا: أي ماسح ضوئي يظهر يُختار تلقائيًا.
+scan-address-title = عنوان الماسح الضوئي
+scan-address-hint = عنوان IP أو URL الخاص به، كما يظهر على لوحته أو في جهاز التوجيه.
+scan-address-add = إضافة
+scan-address-failed = لا يستجيب أي ماسح ضوئي على هذا العنوان.
+scan-jam = انحشار الورق. أزله، وأعد بقية الأوراق ثم اضغط «متابعة».
+scan-jam-after = انحشار الورق بعد الصفحة { $page }. أزله، وأعد بقية الأوراق ثم اضغط «متابعة».
+scan-double-feed = ربما سُحبت ورقتان معًا بعد الصفحة { $page }.
+scan-cover-open = غطاء الماسح الضوئي مفتوح.
+scan-no-paper = وحدة التغذية فارغة.
+scan-in-use = الماسح الضوئي قيد الاستخدام في جلسة أخرى ({ $owner }).
+scan-busy = الماسح الضوئي مشغول.
+scan-offline = { $name } لا يستجيب.
+scan-failed = توقف المسح الضوئي: { $reason }
+scan-count = الوجوه الأمامية: { $fronts }، والخلفية: { $backs }. تحقق من الترتيب.
+scan-replaces = سيحل المسح التالي محل الصفحة { $page }.
+scan-replaces-pages = سيحل المسح التالي محل الصفحتين { $first } و{ $last }.
+scan-blanks = { $count ->
+    [zero] لم تُحذف أي صفحة فارغة
+    [one] حُذفت صفحة فارغة واحدة
+    [two] حُذفت صفحتان فارغتان
+    [few] حُذفت { $count } صفحات فارغة
+    [many] حُذفت { $count } صفحة فارغة
+   *[other] حُذفت { $count } صفحة فارغة
+}
+scan-restore = استعادة
+scan-untitled = مسح ضوئي { $date } { $time }
+scan-saving-waits = { $count ->
+    [zero] جارٍ التعرف على النص قبل الحفظ · لم تتبقَّ أي صفحة
+    [one] جارٍ التعرف على النص قبل الحفظ · تتبقى صفحة واحدة
+    [two] جارٍ التعرف على النص قبل الحفظ · تتبقى صفحتان
+    [few] جارٍ التعرف على النص قبل الحفظ · تتبقى { $count } صفحات
+    [many] جارٍ التعرف على النص قبل الحفظ · تتبقى { $count } صفحة
+   *[other] جارٍ التعرف على النص قبل الحفظ · تتبقى { $count } صفحة
+}
+scan-colour = اللون
+scan-colour-auto = تلقائي
+scan-colour-colour = ملوّن
+scan-colour-grey = تدرج رمادي
+scan-colour-bw = أبيض وأسود
+scan-paper = حجم الورق
+scan-paper-auto = تلقائي
+scan-paper-a4 = A4
+scan-paper-letter = Letter
+scan-paper-legal = Legal
+scan-resolution = الدقة
+scan-dpi = { $dpi } dpi
+scan-straighten = التقويم والاقتصاص
+scan-upright = تدوير الصفحات إلى الوضع المعتدل
+scan-remove-blank = إزالة الصفحات الفارغة
+scan-recognize = التعرف على النص
+scan-keep-images = الاحتفاظ بصور الماسح الضوئي
+scan-remembered = محفوظة لـ { $name }
+pages-rescan = إعادة مسح الصفحة
+pages-interleave = دمج متداخل
+pages-interleave-reversed = دمج متداخل (الوجوه الخلفية معكوسة)
+pages-deinterleave = فك الدمج المتداخل
 sys-working = جارٍ العمل
 sys-needs-attention = يتطلب انتباهًا
 sys-unread = غير مقروء
@@ -1085,7 +1242,6 @@ mobile-scan-not-saved = { $count ->
    *[other] تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ { $count }.
 }
 
-Note: the last comment (text recognition models download, `$percent`) had no English message after it, so it isn't translated. Send that message and I'll add it.
 mobile-getting-ocr = جارٍ تنزيل التعرّف على النص · { $percent }٪
 mobile-scan-untitled = مسح { $date } { $time }
 mobile-page-not-kept = تعذّر الاحتفاظ بتلك الصفحة. أفرغ بعض المساحة، ثم التقطها مجددًا.
@@ -1134,3 +1290,29 @@ agents-offer-title = استخدام { $app } مع OpenCode
 agents-offer-about = OpenCode مثبّت على هذا الكمبيوتر. بعد توصيله، يمكن لوكيله فتح ملفات PDF وقراءتها وتظليلها في هذه النافذة أثناء متابعتك.
 agents-stop-menu = إيقاف الوكيل
 agents-resume-menu = استئناف الوكيل
+setup-title = إعداد { $name }
+setup-tagline = قارئ PDF سريع
+setup-install = تثبيت
+setup-uninstall = إلغاء التثبيت
+setup-try-again = إعادة المحاولة
+setup-close = إغلاق
+setup-closing = جارٍ إغلاق { $name }…
+setup-installing = جارٍ التثبيت… { $percent }%
+setup-finishing = جارٍ تجهيز { $name }…
+setup-removing = جارٍ إزالة { $name }…
+setup-uninstall-note = ستبقى إعداداتك ومستنداتك.
+setup-removed = تمت إزالة { $name }. ستبقى إعداداتك.
+setup-still-running = { $name } لا يزال مفتوحًا. أغلقه ثم أعد المحاولة.
+setup-empty = لا يحتوي برنامج الإعداد هذا على أي تطبيق. نزّله مرة أخرى.
+setup-failed = تعذر التثبيت: { $reason }
+setup-remove-failed = تعذرت الإزالة: { $reason }
+default-app = قارئ PDF الافتراضي
+default-app-is = يفتح { $name } ملفات PDF.
+default-app-other = يفتح تطبيق آخر ملفات PDF.
+default-app-set = تعيين كافتراضي
+default-app-choose = في «التطبيقات الافتراضية»، اختر { $name } لملفات .pdf.
+default-app-failed = تعذر جعل { $name } قارئ PDF: { $reason }
+default-app-toast = فتح ملفات PDF باستخدام { $name }
+default-app-toast-about = تُفتح ملفات PDF الآن في تطبيق آخر.
+ocr-models = التعرف على النص
+ocr-models-about = يحسّن قراءة الصفحات الممسوحة ضوئيًا. 31 ميغابايت، يُنزَّل عند الحاجة إليه أول مرة.

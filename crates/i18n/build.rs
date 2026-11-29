@@ -13,8 +13,10 @@
 //! The Fluent used here is a subset: text, `{ $variable }`, string literals (`{ "{" }`) and one
 //! `{ $count -> [one] … *[other] … }` per message selecting on CLDR plural categories. Anything
 //! else in `en.ftl` fails the build. In a translation it's reported (`PROBLEMS`, a warning and a
-//! failing test) and the message shows in English. A message the translation lacks shows in
-//! English too, with a build warning only (`MISSING`): new English lands before its translations.
+//! failing test) and the message shows in English; a translation that doesn't parse (a stray line,
+//! a merge conflict's markers) fails the build. A message the translation lacks shows in English
+//! too, with a build warning only (`MISSING`): new English lands before its translations, and
+//! scripts/guardrails.sh fails until every locale has it.
 
 use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternElement, VariantKey};
 use std::collections::BTreeSet;
@@ -317,11 +319,9 @@ fn translate(english: &[Message], en: &[Text], source: &str, known: &Known, prob
     let tag = known.tag;
     let res = match fluent_syntax::parser::parse(source) {
         Ok(r) => r,
-        Err((r, errors)) => {
-            for e in errors {
-                problems.push((tag.into(), format!("byte {}", e.pos.start), format!("doesn't parse: {:?}", e.kind)));
-            }
-            r
+        Err((_, errors)) => {
+            let line = |at: usize| source[..at.min(source.len())].matches('\n').count() + 1;
+            panic!("locales/{tag}.ftl doesn't parse: {}", errors.iter().map(|e| format!("line {}: {:?}", line(e.pos.start), e.kind)).collect::<Vec<_>>().join("; "));
         }
     };
     for e in &res.body {

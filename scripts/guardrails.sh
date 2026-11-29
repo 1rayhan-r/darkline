@@ -55,6 +55,20 @@ i18n=$(perl -CSD -e '
       if (!exists $en->{$k}) { print "$f: $k is not in en.ftl\n"; next }
       for my $v (sort keys %{$m->{$k}}) { print "$f: $k uses \$$v, which its English does not\n" unless $en->{$k}{$v} } } }')
 [ -z "$i18n" ] || fail "locales" "$i18n"
+# Every locale parses, has every message en.ftl has, and no merge conflict's markers: the build
+# only warns of these, and a locale that stops parsing shows in English from there on.
+ftl=$(perl -CSD -e '
+  sub read_ftl { my ($f) = @_; my (%k, @bad); open my $h, "<", $f or die "$f: $!";
+    while (<$h>) { s/\r?\n$//;
+      if (/^(<<<<<<<|=======|>>>>>>>)(\s|$)/) { push @bad, "$f:$.: a merge conflict marker" }
+      elsif (/^([a-z][a-z0-9-]*)\s*=/) { $k{$1} = 1 }
+      elsif (!/^(\s|#|\}\s*$|$)/) { push @bad, "$f:$.: does not parse: " . substr($_, 0, 60) } }
+    return (\%k, \@bad) }
+  my ($en, $bad) = read_ftl("crates/i18n/locales/en.ftl"); print "$_\n" for @$bad;
+  for my $f (sort glob "crates/i18n/locales/*.ftl") { next if $f =~ /\/en\.ftl$/; my ($k, $b) = read_ftl($f); print "$_\n" for @$b;
+    my @miss = grep { !$k->{$_} } sort keys %$en;
+    print "$f: " . @miss . " missing: " . join(", ", @miss[0 .. ($#miss < 7 ? $#miss : 7)]) . (@miss > 8 ? ", ..." : "") . "\n" if @miss } ')
+[ -z "$ftl" ] || fail "locales: every one parses and translates every message in en.ftl" "$ftl"
 english=$(git ls-files 'apps/desktop/src/*.rs' | xargs perl -CSD -ne '
   BEGIN { @sinks = (".help(", ".label(", ".description(", ".placeholder(", "text(", "Button::new(", "IconButton::new(", "Dialog::new(", "PopupItem::new(",
     "SegmentedControl::new(&[", "Popover::new(", "error = Some(", "set_error(s, ", "notes.push(", ".submenu(", "Failure::new(", "notice(");

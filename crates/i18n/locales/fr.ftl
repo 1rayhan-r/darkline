@@ -152,6 +152,7 @@ menu-bookmarks = Signets
 menu-window = Fenêtre
 save = Enregistrer
 save-as = Enregistrer sous…
+save-repaired-copy = Enregistrer une copie réparée…
 reduce-file-size = Réduire la taille du fichier…
 encrypt = Chiffrer…
 properties = Propriétés…
@@ -279,6 +280,7 @@ scope-even = Paires
 scope-range = Plage
 crop-apply-to = Appliquer à
 crop-misses-pages = Le cadre ne couvre pas ces pages
+crop-needs-box = Tracez d’abord un cadre sur la page
 crop-note = Le recadrage masque ce qui est hors du cadre. Masquer supprime le contenu.
 crop-fit-to-content = Ajuster au contenu
 crop-reset = Réinitialiser
@@ -306,6 +308,9 @@ save-changes = Enregistrer les modifications apportées à « { $name } » ?
 save-changes-about = Vos modifications seront perdues si vous ne les enregistrez pas.
 dont-save = Ne pas enregistrer
 save-as-title = Enregistrer sous
+save-repaired-copy-title = Enregistrer une copie réparée
+repaired-copy-name = { $name } (réparé).pdf
+repaired-notice = Ce fichier était endommagé. { $app } l’a réparé pour l’affichage ; le fichier sur le disque n’a pas été modifié.
 insert-dialog-title = Insérer des pages depuis
 extract-dialog-title = Extraire les pages vers
 extract-file-name = { $name } (pages).pdf
@@ -478,6 +483,9 @@ sign-choose-image = Choisir une image…
 sign-choose-image-title = Choisir une image de signature
 sign-kept-here = Conservée uniquement sur cet ordinateur.
 sign-save = Enregistrer la signature
+sign-need-drawing = Dessinez d’abord votre signature dans la zone.
+sign-need-name = Saisissez d’abord votre nom.
+sign-need-image = Choisissez d’abord une image de votre signature.
 sign-no-folder = Aucun dossier ne permet de conserver les signatures sur cet ordinateur.
 sign-cant-keep = Impossible de conserver la signature : { $error }
 sign-cant-use = Impossible d’utiliser { $name } : { $error }
@@ -497,6 +505,15 @@ redact-confirm = { $count ->
 }
 redact-about = Le texte, les pixels d’image et les annotations sous les zones marquées sont supprimés et recouverts de noir. Une fois que vous enregistrez, ils disparaissent du fichier ; d’ici là, Annuler les rétablit.
 redact-apply = Appliquer les masquages
+form-certified = Ce document est certifié : remplir son formulaire peut invalider la certification
+form-certified-locked = Ce document est certifié contre toute modification : remplir son formulaire invalide la certification
+redact-pictures = Là où un élément ne peut pas être supprimé exactement, cette partie de la page devient une image.
+redact-hidden = { $count ->
+    [one] Un signet ou une propriété du document contient aussi le texte marqué.
+    [many] { $count } signets ou propriétés du document contiennent aussi le texte marqué.
+   *[other] { $count } signets ou propriétés du document contiennent aussi le texte marqué.
+}
+redact-remove-hidden = Le supprimer également à ces endroits
 redact-not-applied = Non appliqué.
 redact-not-applied-because = Non appliqué : { $error }
 redact-unchecked = Non appliqué : le résultat n’a pas pu être vérifié ({ $error }).
@@ -543,6 +560,16 @@ ocr-preparing = Préparation de la reconnaissance de texte (première exécution
 ocr-running = Reconnaissance du texte…
 ocr-failed = Le texte de cette page n’a pas pu être reconnu
 ocr-models-row-title = Modèles de reconnaissance
+ocr-models-download = Télécharger
+ocr-models-try-again = Réessayer
+ocr-models-ready = Téléchargés
+ocr-models-percent = { $percent } %
+ocr-models-downloading = Téléchargement de la reconnaissance de texte… { $percent } %
+ocr-models-failed = Impossible de télécharger la reconnaissance de texte : { $reason }. Réessayez dans les Réglages.
+ocr-models-row-failed = Impossible de télécharger : { $reason }.
+ocr-models-offline = pas de connexion Internet
+ocr-models-stopped = le téléchargement s’est interrompu (curl { $code })
+ocr-models-damaged = un fichier est arrivé endommagé
 link-not-opened = { $address } (non ouvert)
 open-dialog-title = Ouvrir un PDF
 key-ctrl = Ctrl
@@ -647,6 +674,118 @@ sys-resize-window = Redimensionner la fenêtre
 sys-power-off = Éteindre
 sys-terminal = Terminal
 sys-workspaces = Espaces de travail
+about-tagline = Un lecteur PDF rapide, gratuit et natif.
+about-version = Version { $version }
+about-copy-version = Copier la version
+about-copied = Copié
+about-built-on = { $count ->
+    [one] Conçu avec hayro, vello, Rune et une autre crate open source.
+    [many] Conçu avec hayro, vello, Rune et { $count } autres crates open source.
+   *[other] Conçu avec hayro, vello, Rune et { $count } autres crates open source.
+}
+about-website = Site web
+about-source = Code source
+about-licence = Licence
+about-acknowledgements = Remerciements
+about-by = par
+about-icon = Icône de { $app }
+about-licence-text = { $app } est un logiciel libre, sous licence MIT ou Apache 2.0, au choix.
+about-crates = { $count ->
+    [one] Conçu avec une crate open source, sous sa propre licence :
+    [many] Conçu avec { $count } crates open source, chacune sous sa propre licence :
+   *[other] Conçu avec { $count } crates open source, chacune sous sa propre licence :
+}
+about-back = À propos
+scan-new = Nouveau depuis le scanner…
+scan-insert = Insérer depuis le scanner…
+scan-row = Numérisation
+scan-scanner = Scanner
+scan-add-address = Ajouter par adresse…
+scan-source = Source
+scan-feeder = Chargeur
+scan-glass = Vitre
+scan-two-sided = Recto verso
+scan-options = Options de numérisation
+scan-button = Numériser
+scan-next-page = Numériser la page suivante
+scan-stop = Arrêter
+scan-continue = Continuer
+scan-try-again = Réessayer
+scan-done = Terminé
+scan-back-sides = Numériser les versos
+scan-back-sides-hint = Les versos ? Retournez la pile telle qu’elle est sortie.
+scan-backs-reversed = Versos inversés
+scan-rescan-last = Renumériser la dernière page
+scan-looking = Recherche de scanners…
+scan-connecting = Connexion…
+scan-warming-up = Préchauffage…
+scan-paper-loaded = Papier chargé
+scan-feeder-empty = Chargeur vide
+scan-on-glass = Placez la page sur la vitre
+scan-next-on-glass = Placez la page suivante sur la vitre
+scan-scanning-page = Numérisation de la page { $page }
+scan-size = { $count ->
+    [one] Une page · { $size }
+    [many] { $count } pages · { $size }
+   *[other] { $count } pages · { $size }
+}
+scan-none-found = Aucun scanner trouvé
+scan-help = Vous ne trouvez pas votre scanner ?
+scan-help-title = Vous ne trouvez pas votre scanner ?
+scan-help-on = Est-il allumé et connecté à ce réseau ? Pour un scanner USB : est-il branché ?
+scan-help-driver = La plupart des scanners réseau n’ont besoin d’aucun pilote. Les scanners de documents (ScanSnap, fi, Canon DR) nécessitent celui de leur fabricant.
+scan-help-address = Vous pouvez aussi l’ajouter à l’aide de l’adresse affichée sur son panneau ou dans la liste de votre routeur.
+scan-help-looking = Recherche en cours : un scanner qui apparaît est sélectionné automatiquement.
+scan-address-title = Adresse du scanner
+scan-address-hint = Son adresse IP ou son URL, telle qu’affichée sur son panneau ou par votre routeur.
+scan-address-add = Ajouter
+scan-address-failed = Aucun scanner ne répond à cette adresse.
+scan-jam = Bourrage papier. Dégagez-le, remettez le reste des feuilles en place et appuyez sur Continuer.
+scan-jam-after = Bourrage papier après la page { $page }. Dégagez-le, remettez le reste des feuilles en place et appuyez sur Continuer.
+scan-double-feed = Deux feuilles ont peut-être été entraînées ensemble après la page { $page }.
+scan-cover-open = Le capot du scanner est ouvert.
+scan-no-paper = Le chargeur est vide.
+scan-in-use = Scanner utilisé par une autre session ({ $owner }).
+scan-busy = Le scanner est occupé.
+scan-offline = { $name } ne répond pas.
+scan-failed = Numérisation interrompue : { $reason }
+scan-count = { $fronts } rectos, { $backs } versos : vérifiez l’ordre.
+scan-replaces = La prochaine numérisation remplacera la page { $page }.
+scan-replaces-pages = La prochaine numérisation remplacera les pages { $first } et { $last }.
+scan-blanks = { $count ->
+    [one] Une page vierge supprimée
+    [many] { $count } pages vierges supprimées
+   *[other] { $count } pages vierges supprimées
+}
+scan-restore = Restaurer
+scan-untitled = Numérisation { $date } { $time }
+scan-saving-waits = { $count ->
+    [one] Reconnaissance du texte avant l’enregistrement · une page restante
+    [many] Reconnaissance du texte avant l’enregistrement · { $count } pages restantes
+   *[other] Reconnaissance du texte avant l’enregistrement · { $count } pages restantes
+}
+scan-colour = Couleur
+scan-colour-auto = Auto
+scan-colour-colour = Couleur
+scan-colour-grey = Gris
+scan-colour-bw = N&B
+scan-paper = Format du papier
+scan-paper-auto = Auto
+scan-paper-a4 = A4
+scan-paper-letter = Letter
+scan-paper-legal = Legal
+scan-resolution = Résolution
+scan-dpi = { $dpi } dpi
+scan-straighten = Redresser et recadrer
+scan-upright = Remettre les pages à l’endroit
+scan-remove-blank = Supprimer les pages vierges
+scan-recognize = Reconnaître le texte
+scan-keep-images = Conserver les images du scanner
+scan-remembered = Mémorisé pour { $name }
+pages-rescan = Renumériser la page
+pages-interleave = Entrelacer
+pages-interleave-reversed = Entrelacer (versos inversés)
+pages-deinterleave = Désentrelacer
 sys-working = En cours
 sys-needs-attention = Attention requise
 sys-unread = Non lu
@@ -1002,3 +1141,29 @@ agents-offer-title = Utiliser { $app } avec OpenCode
 agents-offer-about = OpenCode est installé sur cet ordinateur. Connectez-le pour que son agent puisse ouvrir, lire et surligner vos PDF dans cette fenêtre, sous vos yeux.
 agents-stop-menu = Arrêter l'agent
 agents-resume-menu = Reprendre l'agent
+setup-title = Installation de { $name }
+setup-tagline = Un lecteur PDF rapide
+setup-install = Installer
+setup-uninstall = Désinstaller
+setup-try-again = Réessayer
+setup-close = Fermer
+setup-closing = Fermeture de { $name }…
+setup-installing = Installation… { $percent } %
+setup-finishing = Préparation de { $name }…
+setup-removing = Suppression de { $name }…
+setup-uninstall-note = Vos réglages et vos documents sont conservés.
+setup-removed = { $name } a été supprimé. Vos réglages sont conservés.
+setup-still-running = { $name } est toujours ouvert. Fermez-le, puis réessayez.
+setup-empty = Ce programme d’installation ne contient aucune application. Téléchargez-le à nouveau.
+setup-failed = Impossible d’installer : { $reason }
+setup-remove-failed = Impossible de le supprimer : { $reason }
+default-app = Lecteur PDF par défaut
+default-app-is = { $name } ouvre les fichiers PDF.
+default-app-other = Une autre application ouvre les fichiers PDF.
+default-app-set = Définir par défaut
+default-app-choose = Dans Applications par défaut, choisissez { $name } pour les fichiers .pdf.
+default-app-failed = Impossible de faire de { $name } le lecteur PDF : { $reason }
+default-app-toast = Ouvrir les PDF avec { $name }
+default-app-toast-about = Les fichiers PDF s’ouvrent désormais dans une autre application.
+ocr-models = Reconnaissance de texte
+ocr-models-about = Améliore la lecture des numérisations. 31 Mo, téléchargés au premier besoin.
