@@ -1,0 +1,137 @@
+import SwiftUI
+import UIKit
+
+/// Every page as a thumbnail, the current one ringed; a tap goes there.
+struct PagesSheet: View {
+    let session: ReaderSession
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ThumbnailGrid(session: session) { page in
+                session.go(to: .page(page, nil))
+                dismiss()
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .navigationTitle("Pages")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+private struct ThumbnailGrid: UIViewControllerRepresentable {
+    let session: ReaderSession
+    let pick: (Int) -> Void
+    func makeUIViewController(context: Context) -> ThumbnailController { ThumbnailController(session: session, pick: pick) }
+    func updateUIViewController(_ c: ThumbnailController, context: Context) {}
+}
+
+@MainActor
+final class ThumbnailController: UICollectionViewController {
+    private let session: ReaderSession
+    private let pick: (Int) -> Void
+    private let store = TileStore(budget: 24 << 20, workers: 2, name: "thumbnails")
+    private static let width: CGFloat = 104
+
+    init(session: ReaderSession, pick: @escaping (Int) -> Void) {
+        self.session = session
+        self.pick = pick
+        let layout = UICollectionViewFlowLayout()
+        layout.itemSize = CGSize(width: Self.width, height: Self.width * 1.414 + 24)
+        layout.minimumInteritemSpacing = 12
+        layout.minimumLineSpacing = 16
+        layout.sectionInset = UIEdgeInsets(top: 16, left: 16, bottom: 24, right: 16)
+        super.init(collectionViewLayout: layout)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        collectionView.backgroundColor = .clear
+        collectionView.register(ThumbnailCell.self, forCellWithReuseIdentifier: "t")
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        collectionView.layoutIfNeeded()
+        collectionView.scrollToItem(at: IndexPath(item: session.currentPage, section: 0), at: .centeredVertically, animated: false)
+    }
+
+    override func collectionView(_ cv: UICollectionView, numberOfItemsInSection section: Int) -> Int { session.document.pageCount }
+
+    override func collectionView(_ cv: UICollectionView, cellForItemAt ip: IndexPath) -> UICollectionViewCell {
+        let cell = cv.dequeueReusableCell(withReuseIdentifier: "t", for: ip) as! ThumbnailCell
+        let page = ip.item
+        let size = session.document.pageSizes[page]
+        let fit = min(Self.width / size.width, Self.width * 1.414 / size.height)
+        cell.show(page: page, size: CGSize(width: size.width * fit, height: size.height * fit), current: page == session.currentPage)
+        let key = TileStore.Key(page: page, level: TileStore.preview, x: 0, y: 0)
+        if let image = store.cached(key) {
+            cell.set(image, page: page)
+        } else {
+            let s = fit * (view.window?.screen.scale ?? 3)
+            let rect = CGRect(x: 0, y: 0, width: (size.width * s).rounded(.up), height: (size.height * s).rounded(.up))
+            let doc = session.document
+            store.request(key, priority: Double(abs(page - session.currentPage)), work: { doc.render(page: page, scale: s, rect: rect, cancel: $0) }) { [weak cell] image in
+                cell?.set(image.image, page: page)
+            }
+        }
+        return cell
+    }
+
+    override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) { pick(ip.item) }
+}
+
+private final class ThumbnailCell: UICollectionViewCell {
+    private let paper = UIView()
+    private let image = CALayer()
+    private let number = UILabel()
+    private var page = -1
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        paper.backgroundColor = Palette.paper
+        paper.layer.shadowColor = UIColor.black.cgColor
+        paper.layer.shadowOpacity = 0.12
+        paper.layer.shadowRadius = 2
+        paper.layer.shadowOffset = CGSize(width: 0, height: 1)
+        paper.layer.addSublayer(image)
+        number.font = .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
+        number.textColor = .secondaryLabel
+        number.textAlignment = .center
+        contentView.addSubview(paper)
+        contentView.addSubview(number)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(page: Int, size: CGSize, current: Bool) {
+        self.page = page
+        let w = contentView.bounds.width
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        paper.frame = CGRect(x: (w - size.width) / 2, y: contentView.bounds.height - 24 - size.height, width: size.width, height: size.height)
+        paper.layer.shadowPath = UIBezierPath(rect: paper.bounds).cgPath
+        paper.layer.borderWidth = current ? 2 : 0
+        paper.layer.borderColor = UIColor.tintColor.cgColor
+        image.frame = paper.bounds
+        image.contents = nil
+        CATransaction.commit()
+        number.frame = CGRect(x: 0, y: contentView.bounds.height - 20, width: w, height: 20)
+        number.text = "\(page + 1)"
+        accessibilityLabel = "Page \(page + 1)"
+    }
+
+    func set(_ cg: CGImage, page: Int) {
+        guard page == self.page else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        image.contents = cg
+        CATransaction.commit()
+    }
+}

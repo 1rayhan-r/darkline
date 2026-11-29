@@ -1,0 +1,104 @@
+import CoreGraphics
+import Foundation
+import ReaderFFI
+import Synchronization
+
+/// One open document from the Rust core, through its C interface. Every call may come from any
+/// thread: rendering, text and search run off the main thread. Geometry is in page points, the
+/// origin at the page's top left, y down, with the page's rotation applied.
+protocol PdfDocument: AnyObject, Sendable {
+    var pageCount: Int { get }
+    /// Each page's size in points, as shown.
+    var pageSizes: [CGSize] { get }
+    var title: String? { get }
+    /// The part `rect` (pixels) of page `page` drawn at `scale` pixels a point, on white; nil when
+    /// cancelled or failed.
+    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage?
+    func outline() -> [OutlineItem]
+    func links(page: Int) -> [PageLink]
+    func text(page: Int) -> PageText
+    /// Calls `found` (on the calling thread) for each page with matches, in page order.
+    func search(_ query: String, cancel: Cancel, found: (SearchPage) -> Void)
+}
+
+/// A rendered bitmap (immutable once made).
+struct RenderedImage: @unchecked Sendable {
+    let image: CGImage
+    var bytes: Int { image.bytesPerRow * image.height }
+}
+
+/// Stops a render or a search: set from any thread, read by the work (and by the core, which stops
+/// at its next check).
+final class Cancel: @unchecked Sendable {
+    private let flag = Atomic<Bool>(false)
+    let handle: OpaquePointer = reader_cancel_new()
+    deinit { reader_cancel_free(handle) }
+    func cancel() {
+        flag.store(true, ordering: .relaxed)
+        reader_cancel_cancel(handle)
+    }
+    var isCancelled: Bool { flag.load(ordering: .relaxed) }
+}
+
+enum Destination: Sendable, Equatable {
+    /// A page, and the point at its top (page points) when the link names one.
+    case page(Int, CGPoint?)
+    case url(URL)
+}
+
+struct OutlineItem: Identifiable, Sendable {
+    let id: Int
+    let title: String
+    let destination: Destination?
+    var children: [OutlineItem]?
+}
+
+struct PageLink: Sendable {
+    let rect: CGRect
+    let destination: Destination
+}
+
+struct TextWord: Sendable {
+    let rect: CGRect
+    /// Words on the same line share it; lines go in reading order.
+    let line: Int
+    /// Its characters in the page's text.
+    let chars: Range<Int>
+}
+
+/// A page's text: its words for selecting, and the characters' text for copying.
+final class PageText: @unchecked Sendable {
+    let words: [TextWord]
+    private let handle: OpaquePointer?
+
+    init(words: [TextWord], handle: OpaquePointer?) {
+        self.words = words
+        self.handle = handle
+    }
+
+    deinit { if let handle { reader_text_free(handle) } }
+
+    static let empty = PageText(words: [], handle: nil)
+
+    /// Characters `chars` as copying gives them (lines joined, a hyphenated word joined up).
+    func string(_ chars: Range<Int>) -> String {
+        guard let handle else { return "" }
+        let n = reader_text_range(handle, chars.lowerBound, chars.upperBound, nil, 0)
+        guard n > 0 else { return "" }
+        var bytes = [UInt8](repeating: 0, count: n)
+        _ = reader_text_range(handle, chars.lowerBound, chars.upperBound, &bytes, n)
+        return String(decoding: bytes, as: UTF8.self)
+    }
+}
+
+struct SearchPage: Sendable {
+    let page: Int
+    /// Each match, as one rectangle a line it spans.
+    let hits: [[CGRect]]
+}
+
+enum Documents {
+    /// Opens the file at `url` (the caller holds its security scope). It reads the file's
+    /// structure: call it off the main thread.
+    static func open(url: URL) throws -> PdfDocument { try FfiDocument(url: url) }
+}
