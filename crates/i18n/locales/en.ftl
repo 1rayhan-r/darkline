@@ -385,12 +385,20 @@ forward = Forward
 toggle-sidebar = Toggle sidebar
 # View menu item: the sidebar shows page thumbnails.
 pages = Pages
-# View menu item: turns on the annotation toolbar (highlight, notes, shapes).
-markup = Markup
-# View menu item: shows the row of document tools under the toolbar.
-tools = Tools
-# View menu item: chooses which tools the tools row shows.
+# View menu item, ⋯ menu item and the toolbar's right-click menu: chooses which tools the toolbar's group of tools shows.
 customize-toolbar = Customize toolbar…
+# View menu item and the ⋯ menu's last item: opens the command palette, a searchable list of every command.
+all-commands = All commands…
+# Edit menu: the submenu of the annotation tools (Highlight, Note, Draw…).
+mark-up = Mark up
+# Edit ▸ Mark up item and toolbar button: starts drawing on the pages with a pen, rectangles or arrows (a verb).
+draw = Draw
+# Edit ▸ Mark up item and toolbar button (short): adds a box of typed text to the page.
+text-box = Text
+# The Text tool's full name, in tooltips and the command palette: adds a box of typed text to the page.
+add-text-box = Add text box
+# The Note tool's full name, in tooltips and the command palette: adds a note (a comment) to the page.
+add-note = Add note
 # View menu: the submenu of Split View's commands (two documents, or two places in one, side by side in the window); the tools row button and its tooltip.
 split-view = Split view
 # View ▸ Split View item: shows the document in two panes; again, back to one.
@@ -434,22 +442,39 @@ exit = Exit
 # File menu item in the ≡ menu (Linux): closes the app.
 quit = Quit
 
-## The tools row under the toolbar, its customiser, and the page layout popover.
+## The toolbar's group of tools, its menus, its customiser, the command palette, and the page layout popover.
 
-# Tooltip of the button at the end of the tools row that opens the tools that don't fit (short).
-more-tools = More tools
-# Tooltip of the tools row's sliders button that opens the customiser.
-customize-toolbar-help = Customize toolbar
-# A tile in the customiser: a thin line between groups of tools.
-divider = Divider
+# Tooltip of the toolbar's ⋯ button and the page strip's ⋯ button, which open more commands (short).
+more = More
+# A heading in the toolbar's ⋯ menu, over Image…, Stamp…, Page numbers… and Scan pages… (things added to pages).
+more-add = Add
+# A heading in the toolbar's ⋯ menu, over Reduce file size…, Encrypt… and Print… (jobs on the whole file).
+more-document = Document
+# Tooltip of the small ▾ button beside a toolbar tool, which opens its options; $name is the tool (Highlight).
+tool-options = { $name } options
+# Drawing's tools: draws freehand lines (the drawing pill and the Draw ▾ menu).
+pen = Pen
+# Checkbox in the customiser, and an item of the toolbar's right-click menu: shows each tool's name beside its icon.
+show-tool-labels = Show tool labels
+# The command palette's search field, empty.
+search-commands = Search commands
+# The command palette when nothing matches what's typed.
+no-commands = No commands match
 # A tile in the customiser, as the screen reader names it; $name is a tool (Rotate Left).
 tools-add = Add { $name }
 # Tooltip of a tile in the customiser; $name is a tool.
-tools-add-help = Drag onto the row, or click to add { $name }
+tools-add-help = Drag into the toolbar, or click to add { $name }
 # The customiser's one-line note (it's cut short if too long: keep it short).
-tools-customize-note = Drag tools onto the row, and off it to remove them.
-# Customiser button: back to the tools row as it comes.
+tools-customize-note = Drag tools into the toolbar, or out of it.
+# Customiser button: back to the toolbar's tools as they come.
 reset-to-default = Reset to default
+# The strip of page commands beside the sidebar: how many pages are selected.
+pages-selected = { $count ->
+    [one] { $count } page
+   *[other] { $count } pages
+}
+# Button in the strip of page commands beside the sidebar: turns the selected pages a quarter turn clockwise.
+rotate = Rotate
 # Tooltip of the toolbar's page layout button, and its popover's name.
 page-layout = Page layout
 # Over the 1 · 2 · 4 · 8 · 16 choice in the page layout popover.
@@ -465,8 +490,6 @@ colour-blue = Blue
 colour-purple = Purple
 colour-red = Red
 colour-black = Black
-# Markup tool: pick and move annotations (the arrow pointer).
-markup-select = Select
 # Markup tool: highlight text, as with a highlighter pen.
 markup-highlight = Highlight
 # Markup tool: underline text.
@@ -475,8 +498,6 @@ markup-underline = Underline
 markup-strike-through = Strike-through
 # Markup tool: a sticky note on the page; also the note editor's placeholder and name.
 markup-note = Note
-# Markup tool: freehand drawing with a pen.
-markup-ink = Ink
 # Markup tool: draws a rectangle.
 markup-rectangle = Rectangle
 # Markup tool: draws an arrow.

@@ -2,7 +2,7 @@
 //! an image, kept on this computer for reuse (the app's data folder, nowhere else), and placed on
 //! a page as a stamp annotation every reader shows and prints. A placed signature (any stamp) is
 //! moved by dragging it and resized by its corners, keeping its shape; ⌫ removes it. Each is one
-//! edit, undone like the others. The Sign button sits in the markup row.
+//! edit, undone like the others. Sign is in the toolbar, with its ▾ listing the signatures.
 
 use reader_i18n::{Msg, msg, t};
 use super::markup::Tool;
@@ -13,7 +13,7 @@ use reader_ops::edit::{Op, OpResult};
 use reader_ops::pdf::Ref;
 use rune::shape::Shape as Drawn;
 use rune::{Color, Cursor, Drag, El, FileDialogOptions, Icon, LineCap, Phase, Pixels, TextEdit, Tx, canvas, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl, TextInput};
+use rune_kit::{Button, ButtonVariant, Dialog, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl, TextInput};
 use rune_theme_opencode::icons as ic;
 use std::path::{Path, PathBuf};
 
@@ -381,7 +381,7 @@ pub(super) fn frame(mut e: El, r: [f64; 4], z: f32, k: &Kit) -> El {
     e
 }
 
-/// The pointer on the pages, in markup mode: placing a signature, or a stamp grabbed to move or
+/// The pointer on the pages: placing a signature, or a stamp grabbed to move or
 /// (by a corner of the picked one) resize. False leaves it to markup.
 pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &Drag) -> bool {
     match d.phase {
@@ -458,22 +458,27 @@ pub fn escape(s: &mut App) -> bool {
     true
 }
 
-/// Markup mode closing: nothing waits to be placed.
+/// Another tool armed: nothing waits to be placed.
 pub fn reset(s: &mut App) {
     let sg = &mut s.edit.sg;
     (sg.placing, sg.menu_open, sg.grab) = (None, false, None);
 }
 
-// ---- The row's button, its menu and the dialog ----
+// ---- Sign's ▾, its menu and the dialog ----
 
-/// Edit ▸ Sign… and the tools row: markup mode on, and the Sign button's pop-up open under it
-/// (or New Signature, with none kept yet), so signing always happens in one place.
+/// Sign (the toolbar, Edit ▸ Sign…): the newest signature kept, to put down with a click (again:
+/// put away), or New Signature with none kept yet. Sign's ▾ lists them all.
 pub fn start(s: &mut App) {
-    if !s.edit.mk.on {
-        super::markup::toggle(s);
+    if s.edit.sg.placing.take().is_some() {
+        return;
     }
-    if s.edit.mk.on && !s.edit.sg.menu_open {
-        open_menu(s);
+    super::markup::set_tool(s, Tool::Select);
+    if super::editor(s).is_none() {
+        return;
+    }
+    match library(s).len() {
+        0 => open_create(s),
+        n => start_placing(s, n - 1),
     }
 }
 
@@ -489,27 +494,20 @@ fn open_menu(s: &mut App) {
 
 fn popover(s: &App, k: &Kit) -> Popover {
     let sg = &s.edit.sg;
-    let trigger = IconButton::new(&SIGN)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .help(t::sign_help())
-        .expanded(sg.menu_open || sg.placing.is_some())
-        .on_press(open_menu)
-        .build(k)
-        .key("markup-sign")
-        .preserve_focus_on_press(true);
+    let trigger = crate::tools::arrow_button(k, "sign-arrow", t::sign_help(), sg.menu_open, open_menu);
     Popover::new("sign-menu").label(t::sign_signatures()).trigger(trigger).open(sg.menu_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.sg.menu_open = false)
 }
 
-/// The Sign button, in the markup row.
-pub fn button(s: &App, k: &Kit) -> El {
+/// Sign's ▾ in the toolbar: the signatures kept, to place one, delete one, or make a new one.
+pub fn arrow(s: &App, k: &Kit) -> El {
     popover(s, k).build(k, &mut Vec::new())
 }
 
-/// What a click on the page does now, while a signature waits to be placed.
-pub fn hint(s: &App, k: &Kit) -> Option<El> {
+/// What a click on the page does now, while a signature waits to be placed (the pill over the
+/// pages).
+pub fn hint(s: &App) -> Option<String> {
     s.edit.sg.placing?;
-    Some(text(t::sign_click_where()).font(k.ty.small).color(k.c.text_muted).pl(8.0).key("sign-hint"))
+    Some(t::sign_click_where().to_string())
 }
 
 fn paper_box(key: &str, k: &Kit) -> El {

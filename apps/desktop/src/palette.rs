@@ -1,0 +1,167 @@
+//! The command palette (⇧⌘P or ⌘K; ⋯ ▸ All commands…): every command in the one table
+//! (`menu::entries`) that can run now, with where it lives and its shortcut, filtered as the
+//! query is typed. ↑ and ↓ move, Return runs, Esc or the shortcut again closes it. Nothing is
+//! built until it opens. It's how every command is reached where there's no menu bar.
+
+use crate::app::App;
+use crate::menu::{self, Entry};
+use reader_i18n::t;
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune_kit::Kit;
+use rune_theme_opencode::icons as ic;
+
+#[derive(Default)]
+pub struct Palette {
+    pub open: bool,
+    query: TextEdit,
+    /// The highlighted row, in the filtered list.
+    at: usize,
+}
+
+/// All commands…, its shortcut and ⌘K: opens the palette, or closes it.
+pub fn open(s: &mut App, tx: &mut Tx) {
+    if s.palette.open {
+        return close(s);
+    }
+    s.custom.menu = None;
+    s.palette = Palette { open: true, ..Default::default() };
+    tx.focus_when_shown("palette-input", false);
+}
+
+fn close(s: &mut App) {
+    s.palette.open = false;
+}
+
+/// How well `query` matches `name` (both lowercase), if at all: a substring best (at a word's
+/// start better still), else the query's letters in order where each starts a word or follows the
+/// last one ("ap" for Apply redactions, "rlf" for Rotate left), so a scatter of letters across
+/// unrelated words doesn't match.
+fn score(query: &str, name: &str) -> Option<i32> {
+    if let Some(at) = name.find(query) {
+        let word = at == 0 || !name[..at].ends_with(char::is_alphanumeric);
+        return Some(1000 - at as i32 + if word { 200 } else { 0 });
+    }
+    let mut q = query.chars().filter(|c| !c.is_whitespace()).peekable();
+    let (mut score, mut last, mut prev) = (0, None::<usize>, ' ');
+    for (i, c) in name.chars().enumerate() {
+        let start = !prev.is_alphanumeric();
+        let next = last == Some(i.wrapping_sub(1));
+        if q.peek() == Some(&c) && (start || next) {
+            q.next();
+            score += if next { 12 } else { 8 };
+            last = Some(i);
+        }
+        prev = c;
+    }
+    q.peek().is_none().then_some(score - name.len() as i32)
+}
+
+/// The commands the query lists, best first (in the table's order with no query).
+fn listed(s: &App) -> Vec<&'static Entry> {
+    let q = s.palette.query.text.trim().to_lowercase();
+    let all = menu::entries().iter().filter(|e| e.is_command() && e.id() != "all-commands" && e.is_enabled(s));
+    if q.is_empty() {
+        return all.collect();
+    }
+    let mut hits: Vec<(i32, &'static Entry)> = all.filter_map(|e| score(&q, &e.name().to_lowercase()).map(|n| (n, e))).collect();
+    hits.sort_by_key(|h| -h.0);
+    hits.into_iter().map(|h| h.1).collect()
+}
+
+fn run(s: &mut App, e: &'static Entry, tx: &mut Tx) {
+    close(s);
+    e.run(s, tx);
+}
+
+fn key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    if crate::shortcuts::is("all-commands", e) || crate::shortcuts::palette_alias().is_some_and(|sc| crate::shortcuts::matches(&sc, e)) {
+        close(s);
+        return true;
+    }
+    let list = listed(s);
+    let n = list.len();
+    let at = s.palette.at.min(n.saturating_sub(1));
+    let to = match e.key {
+        Key::Escape => {
+            close(s);
+            return true;
+        }
+        Key::Enter => {
+            if let Some(cmd) = list.get(at) {
+                run(s, cmd, tx);
+            }
+            return true;
+        }
+        Key::Down if n > 0 => (at + 1) % n,
+        Key::Up if n > 0 => (at + n - 1) % n,
+        _ => return false,
+    };
+    s.palette.at = to;
+    tx.scroll_into_view(format!("cmd-{}", list[to].id()));
+    true
+}
+
+/// The palette over the window, while it's open: the query, then the commands.
+pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    if !s.palette.open {
+        return;
+    }
+    let c = &k.c;
+    let list = listed(s);
+    let at = s.palette.at.min(list.len().saturating_sub(1));
+    let input = text_input(&s.palette.query, rune::TextStyle { size: 15.0, line_height: 0.0, ..k.ty.ui })
+        .key("palette-input")
+        .single_line()
+        .label(t::all_commands().trim_end_matches('…').to_string())
+        .placeholder(t::search_commands().to_string(), c.text_faint)
+        .grow(1.0)
+        .h(28.0)
+        .color(c.text_base)
+        .caret(c.text_base, k.selection())
+        .on_edit(|s: &mut App| &mut s.palette.query)
+        .on_input_change(|s: &mut App, _tx: &mut Tx| s.palette.at = 0)
+        .on_input_key(key);
+    let rows = list.iter().enumerate().map(|(i, &e)| {
+        let keys = crate::shortcuts::label(e.id());
+        let glyph = e.tool.map_or_else(|| el().size(16.0, 16.0), |(_, g)| icon(g, 16.0).color(c.icon_base));
+        let r = row()
+            .key(format!("cmd-{}", e.id()))
+            .role("option")
+            .label(e.name().to_string())
+            .w_full()
+            .h(32.0)
+            .px(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(k.radius.md)
+            .child(glyph)
+            .child(text(e.name().to_string()).font(k.ty.ui).color(c.text_base).truncate().grow(1.0).shrink().min_w(0.0))
+            .child(text(e.place().to_string()).font(k.ty.small).color(c.text_faint))
+            .child(text(keys).font(k.ty.small.features(crate::chrome::TNUM)).color(c.text_muted).min_w(40.0).align(rune::Align::End))
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx));
+        let r = if i == at { r.fill(c.pressed) } else { r };
+        k.interactive(r)
+    });
+    let body = if list.is_empty() {
+        col().child(text(t::no_commands()).font(k.ty.ui).color(c.text_faint).py(20.0).w_full().align(rune::Align::Center))
+    } else {
+        col().key("palette-list").role("listbox").w_full().max_h(352.0).padding(6.0).scroll(rune::ScrollSpec::default()).children(rows)
+    };
+    let card = col()
+        .key("palette")
+        .role("dialog")
+        .label(t::all_commands().trim_end_matches('…').to_string())
+        .w(600.0)
+        .radius(12.0)
+        .fill(c.bg_base)
+        .border(1.0, c.border_base)
+        .clip_rounded(12.0)
+        .hit()
+        .on_press(|_: &mut App| {})
+        .child(row().h(48.0).px(14.0).gap(10.0).center_y().child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(c.icon_muted)).child(input))
+        .child(el().w_full().h(1.0).fill(c.border_muted))
+        .child(body);
+    // A press outside closes it.
+    let backdrop = col().key("palette-backdrop").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().pt(64.0).hit().on_press(close).child(k.elevate(card, &k.elevation.floating));
+    layer.push(backdrop);
+}

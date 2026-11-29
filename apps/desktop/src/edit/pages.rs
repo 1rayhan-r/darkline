@@ -1,6 +1,7 @@
 //! The page sidebar: thumbnails, rendered small and lazily (only rows on screen and a few
 //! around them, under the renderer's shared budget), with selection, drag to reorder, the page
-//! menu, and PDFs dropped in to insert their pages.
+//! menu, and PDFs dropped in to insert their pages. Selected pages get a strip beside the
+//! sidebar: Rotate, Extract, Delete and ⋯ (the page menu).
 
 use reader_i18n::t;
 use crate::app::App;
@@ -198,8 +199,8 @@ fn on_drag(s: &mut App, i: usize, d: &mut Drag, mods: rune::Mods) {
 }
 
 /// The thumbnails' right-click menu, for the selection (the page clicked joins it, or becomes
-/// it when it wasn't selected).
-fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
+/// it when it wasn't selected), and the page strip's ⋯.
+fn page_menu(s: &mut App, i: usize, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(tab) = s.tab_mut() else { return };
     if !tab.edit.selected.contains(&i) {
         tab.edit.selected = [i].into();
@@ -229,7 +230,7 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         // Destructive items last, after a separator (DESIGN.md).
         .separator()
         .item(PopupItem::new("delete", t::pages_delete()).enabled(!all));
-    tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| match picked {
+    tx.popup_menu(menu, at, move |s: &mut App, picked, tx: &mut Tx| match picked {
         Some("left") => super::rotate(s, -90),
         Some("right") => super::rotate(s, 90),
         Some("duplicate") => super::duplicate(s),
@@ -246,6 +247,41 @@ fn page_menu(s: &mut App, i: usize, p: PointerPress, tx: &mut Tx) {
         Some("number") => super::stamps::open(s, super::stamps::Kind::Number),
         _ => {}
     });
+}
+
+/// The pages selected in the sidebar or the grid: their strip, at the top left of the pages
+/// (beside the sidebar), with how many, Rotate, Extract, Delete and ⋯.
+pub fn strip(s: &App, k: &Kit) -> Option<El> {
+    let tab = s.tab()?;
+    let n = tab.edit.selected.len();
+    if n == 0 || !(open(s) || crate::arrange::grid(s)) || s.custom.open {
+        return None;
+    }
+    use crate::edit::markup::strip_button as b;
+    let first = tab.edit.selected.first().copied().unwrap_or(0);
+    let all = n >= tab.view.layout.len();
+    let items = vec![
+        text(t::pages_selected(n as u64)).font(k.ty.small.features(crate::chrome::TNUM)).color(k.c.text_muted).px(8.0),
+        crate::edit::markup::strip_rule(k),
+        b(k, Some(&rune_theme_opencode::icons::OUTLINE_ROTATE_CLOCKWISE), t::rotate(), false).help(t::rotate_right()).shortcut(crate::shortcuts::label("rotate-right")).on_press(|s: &mut App| super::rotate(s, 90)).build(k).key("pages-rotate").preserve_focus_on_press(true),
+        b(k, Some(&crate::tools::EXTRACT), t::pages_extract(), false).on_press_tx(super::extract_dialog).build(k).key("pages-extract").preserve_focus_on_press(true),
+    ]
+    .into_iter()
+    // Not every page: a document keeps one (DESIGN.md: say why, rather than grey it; ⋯ has the rest).
+    .chain((!all).then(|| b(k, Some(&rune_theme_opencode::icons::TRASH), t::pages_delete(), true).on_press(super::delete).build(k).key("pages-delete").preserve_focus_on_press(true)))
+    .chain([
+        crate::edit::markup::strip_rule(k),
+        rune_kit::IconButton::new(&rune_theme_opencode::icons::OUTLINE_DOTS)
+            .variant(rune_kit::IconButtonVariant::GhostMuted)
+            .control_size(rune_kit::ControlSize::Large)
+            .help(t::more())
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| page_menu(s, first, "pages-more", tx))
+            .build(k)
+            .key("pages-more")
+            .preserve_focus_on_press(true),
+    ])
+    .collect();
+    Some(rune::row().key("pages-strip-at").pin(Some(crate::chrome::INSET), Some(crate::chrome::INSET), None, None).child(crate::edit::markup::strip("pages-strip", k, items)))
 }
 
 /// The thumbnails, with why the last edit or save failed above them.

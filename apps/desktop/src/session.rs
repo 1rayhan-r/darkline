@@ -67,12 +67,12 @@ pub struct Session {
     /// Files closed most recently, newest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent: Vec<PathBuf>,
-    /// The tools row and markup mode's row, shown when the window was closed.
-    pub tools: bool,
-    pub markup: bool,
-    /// The tools row's own order of tool ids (`tools::SEP` between groups); unset is the default.
+    /// The toolbar's own order of tool ids; unset is the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_ids: Option<Vec<String>>,
+    /// The toolbar's tools without their words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_labels: bool,
     /// Outline entries the reader folded or unfolded, per document, newest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folds: Vec<Folds>,

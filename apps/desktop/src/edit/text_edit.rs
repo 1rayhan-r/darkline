@@ -1,4 +1,4 @@
-//! Editing text: the markup row's Edit Text tool. The page's lines of text are outlined; a click
+//! Editing text: the Edit text tool (Edit ▸ Mark up, the selection's strip). The page's lines of text are outlined; a click
 //! on one opens it for typing where it stands, with what its font can do said under it: the font
 //! kept, or which characters it lacks and the standard font that will set them instead, before
 //! anything is changed. Return (or a click elsewhere) changes the line as one edit; Esc leaves it
@@ -129,7 +129,7 @@ fn runs(s: &App, page: usize) -> Rc<Vec<Run>> {
 }
 
 fn active(s: &App) -> bool {
-    s.edit.mk.on && s.edit.mk.tool == Tool::Text
+    s.edit.mk.tool == Tool::Text
 }
 
 /// The characters typed that the line's font lacks (set in the substitute) and those no
@@ -344,11 +344,11 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     e.child(chip)
 }
 
-/// The row's hint while the tool is on: what a click does, or why the line clicked can't change.
-pub fn hint(s: &App, k: &Kit) -> Option<El> {
+/// The hint while the tool is on (the pill over the pages): what a click does, or why the line
+/// clicked can't change.
+pub fn hint(s: &App) -> Option<String> {
     if !active(s) || s.edit.te.open.is_some() {
         return None;
     }
-    let msg = s.edit.te.note.clone().unwrap_or_else(|| t::text_click_line().into());
-    Some(text(msg).font(k.ty.small).color(k.c.text_muted).pl(8.0).key("text-hint"))
+    Some(s.edit.te.note.clone().unwrap_or_else(|| t::text_click_line().into()))
 }

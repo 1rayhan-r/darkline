@@ -56,7 +56,8 @@ fn field(s: &App, fi: usize) -> Option<&FormField> {
 /// filled is typed in where it is.
 pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     let Some(tab) = s.tab() else { return e };
-    if tab.edit.fields.is_empty() || s.edit.mk.on {
+    // Always fillable, but while a tool puts something on the page (Drawing, a note to place).
+    if tab.edit.fields.is_empty() || super::markup::busy(s) {
         return e;
     }
     let wash = Color { a: 0.10, ..k.c.bg_accent };

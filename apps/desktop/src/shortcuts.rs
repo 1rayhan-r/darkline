@@ -121,6 +121,11 @@ pub fn fixed(p: KeyPlatform) -> Vec<(String, Shortcut)> {
     (1..=9).filter_map(|n| parse(&format!("{m}+{n}"), p).map(|sc| (if n == 9 { t::show_last_tab().to_string() } else { t::show_tab_n(n) }, sc))).collect()
 }
 
+/// ⌘K (Ctrl+K): the command palette's second chord, as in OpenCode, beside All commands…'s own.
+pub fn palette_alias() -> Option<Shortcut> {
+    parse("mod+k", KeyPlatform::current())
+}
+
 pub fn parse(k: &str, p: KeyPlatform) -> Option<Shortcut> {
     if k.is_empty() { None } else { Shortcut::parse_on(k, p).ok() }
 }
@@ -245,6 +250,9 @@ pub fn taken(sc: &Shortcut, except: &str) -> Option<Taken> {
     }
     if let Some((what, _)) = fixed(p).into_iter().find(|(_, f)| f == sc) {
         return Some(Taken::Fixed(what));
+    }
+    if palette_alias().as_ref() == Some(sc) {
+        return Some(Taken::Fixed(t::all_commands().trim_end_matches('…').to_string()));
     }
     menu::entries().iter().filter(|e| e.is_command() && e.id() != except).find(|e| of(e.id()).as_ref() == Some(sc)).map(|e| Taken::Command(e.id(), e.name()))
 }

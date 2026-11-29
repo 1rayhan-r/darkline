@@ -77,6 +77,12 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
+    // ⌘K opens the palette too, beside All commands…'s own chord (`shortcuts::palette_alias`).
+    if crate::shortcuts::palette_alias().is_some_and(|sc| crate::shortcuts::matches(&sc, e)) {
+        s.keyed = true;
+        crate::palette::open(s, tx);
+        return true;
+    }
     if crate::scan::on_key(s, e) || crate::split::on_key(s, e) || crate::edit::crop::on_key(s, e) || crate::edit::markup::on_key(s, e) {
         return true;
     }
@@ -104,7 +110,9 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             } else if s.goto_open {
                 s.goto_open = false;
             } else if let Some(t) = s.tab_mut() {
+                // The text selection, and the pages selected (their strips go with them).
                 t.view.selection = None;
+                t.edit.selected.clear();
             }
         }
         // Pages selected in the sidebar or the grid.

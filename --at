@@ -1,0 +1,5933 @@
+{
+  "accessibility": {
+    "bounds": [
+      0.0,
+      0.0,
+      1180.0,
+      860.0
+    ],
+    "children": [
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1180.0,
+          860.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              860.0
+            ],
+            "children": [
+              {
+                "bounds": [
+                  0.0,
+                  0.0,
+                  1180.0,
+                  36.0
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      84.0,
+                      8.0,
+                      1084.0,
+                      28.0
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          84.0,
+                          8.0,
+                          1084.0,
+                          28.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "scroll-up",
+                              "scroll-down",
+                              "set-scroll-offset"
+                            ],
+                            "bounds": [
+                              84.0,
+                              8.0,
+                              454.0,
+                              28.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  84.0,
+                                  8.0,
+                                  454.0,
+                                  28.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "context-menu",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      84.0,
+                                      8.0,
+                                      224.0,
+                                      28.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          284.0,
+                                          12.0,
+                                          20.0,
+                                          20.0
+                                        ],
+                                        "name": "Close tab",
+                                        "role": "button"
+                                      }
+                                    ],
+                                    "description": "Couldn’t open",
+                                    "key": "t-1",
+                                    "name": "3",
+                                    "position": 1,
+                                    "role": "tab",
+                                    "states": [
+                                      "unselected"
+                                    ]
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "context-menu",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      314.0,
+                                      8.0,
+                                      224.0,
+                                      28.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          514.0,
+                                          12.0,
+                                          20.0,
+                                          20.0
+                                        ],
+                                        "name": "Close tab",
+                                        "role": "button"
+                                      }
+                                    ],
+                                    "key": "t-2",
+                                    "name": "attention.pdf",
+                                    "position": 2,
+                                    "role": "tab",
+                                    "states": [
+                                      "selected"
+                                    ]
+                                  }
+                                ],
+                                "key": "tabs-strip-list",
+                                "name": "Tabs",
+                                "role": "tab-list",
+                                "setSize": 2
+                              }
+                            ],
+                            "key": "tabs-strip-scroll",
+                            "role": "scroll-view",
+                            "scroll": [
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "states": [
+                              "clips"
+                            ]
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              544.0,
+                              8.0,
+                              28.0,
+                              28.0
+                            ],
+                            "key": "new-tab",
+                            "name": "Open a PDF",
+                            "role": "button",
+                            "shortcut": "⌘O"
+                          }
+                        ],
+                        "key": "tabs-strip",
+                        "role": "group"
+                      }
+                    ],
+                    "key": "tabs-tabs",
+                    "role": "group"
+                  }
+                ],
+                "key": "tabs",
+                "role": "toolbar"
+              },
+              {
+                "bounds": [
+                  0.0,
+                  36.0,
+                  1180.0,
+                  824.0
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      8.0,
+                      44.0,
+                      1164.0,
+                      808.0
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          8.0,
+                          44.0,
+                          1164.0,
+                          808.0
+                        ],
+                        "children": [
+                          {
+                            "bounds": [
+                              8.0,
+                              44.0,
+                              1164.0,
+                              40.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  8.0,
+                                  44.0,
+                                  1164.0,
+                                  39.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "expand"
+                                    ],
+                                    "bounds": [
+                                      14.0,
+                                      49.5,
+                                      28.0,
+                                      28.0
+                                    ],
+                                    "key": "sidebar",
+                                    "name": "Sidebar",
+                                    "role": "button",
+                                    "shortcut": "⌥⌘1",
+                                    "states": [
+                                      "collapsed"
+                                    ]
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus"
+                                    ],
+                                    "bounds": [
+                                      44.0,
+                                      49.5,
+                                      64.8,
+                                      28.0
+                                    ],
+                                    "description": "Go to page",
+                                    "key": "page",
+                                    "name": "1 / 15",
+                                    "role": "button",
+                                    "shortcut": "⌥⌘G"
+                                  },
+                                  {
+                                    "bounds": [
+                                      513.0,
+                                      47.5,
+                                      154.0,
+                                      32.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "bounds": [
+                                          515.0,
+                                          49.5,
+                                          150.0,
+                                          28.0
+                                        ],
+                                        "children": [
+                                          {
+                                            "actions": [
+                                              "focus"
+                                            ],
+                                            "bounds": [
+                                              515.0,
+                                              49.5,
+                                              28.0,
+                                              28.0
+                                            ],
+                                            "key": "tile-highlight",
+                                            "name": "Highlight",
+                                            "role": "button"
+                                          },
+                                          {
+                                            "actions": [
+                                              "focus"
+                                            ],
+                                            "bounds": [
+                                              545.0,
+                                              49.5,
+                                              28.0,
+                                              28.0
+                                            ],
+                                            "key": "tile-note",
+                                            "name": "Add note",
+                                            "role": "button"
+                                          },
+                                          {
+                                            "actions": [
+                                              "focus"
+                                            ],
+                                            "bounds": [
+                                              575.0,
+                                              49.5,
+                                              28.0,
+                                              28.0
+                                            ],
+                                            "key": "tile-draw",
+                                            "name": "Draw",
+                                            "role": "button"
+                                          },
+                                          {
+                                            "actions": [
+                                              "focus"
+                                            ],
+                                            "bounds": [
+                                              605.0,
+                                              49.5,
+                                              28.0,
+                                              28.0
+                                            ],
+                                            "key": "tile-text-box",
+                                            "name": "Add text box",
+                                            "role": "button"
+                                          },
+                                          {
+                                            "actions": [
+                                              "focus"
+                                            ],
+                                            "bounds": [
+                                              635.0,
+                                              49.5,
+                                              28.0,
+                                              28.0
+                                            ],
+                                            "key": "tile-sign",
+                                            "name": "Sign",
+                                            "role": "button"
+                                          }
+                                        ],
+                                        "key": "tools-buttons",
+                                        "role": "group"
+                                      }
+                                    ],
+                                    "key": "tool-group",
+                                    "role": "group"
+                                  },
+                                  {
+                                    "bounds": [
+                                      950.0,
+                                      49.5,
+                                      28.0,
+                                      28.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus",
+                                          "expand"
+                                        ],
+                                        "bounds": [
+                                          950.0,
+                                          49.5,
+                                          28.0,
+                                          28.0
+                                        ],
+                                        "key": "page-layout",
+                                        "name": "Page layout",
+                                        "role": "button",
+                                        "states": [
+                                          "collapsed"
+                                        ]
+                                      }
+                                    ],
+                                    "key": "page-layouts-trigger",
+                                    "role": "group"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus"
+                                    ],
+                                    "bounds": [
+                                      980.0,
+                                      49.5,
+                                      28.0,
+                                      28.0
+                                    ],
+                                    "key": "zoom-out",
+                                    "name": "Zoom out",
+                                    "role": "button",
+                                    "shortcut": "⌘-"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus"
+                                    ],
+                                    "bounds": [
+                                      1010.0,
+                                      49.5,
+                                      66.0,
+                                      28.0
+                                    ],
+                                    "description": "Zoom",
+                                    "key": "zoom",
+                                    "name": "186%",
+                                    "role": "button"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus"
+                                    ],
+                                    "bounds": [
+                                      1078.0,
+                                      49.5,
+                                      28.0,
+                                      28.0
+                                    ],
+                                    "key": "zoom-in",
+                                    "name": "Zoom in",
+                                    "role": "button",
+                                    "shortcut": "⌘="
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "expand"
+                                    ],
+                                    "bounds": [
+                                      1108.0,
+                                      49.5,
+                                      28.0,
+                                      28.0
+                                    ],
+                                    "key": "find",
+                                    "name": "Find",
+                                    "role": "button",
+                                    "shortcut": "⌘F",
+                                    "states": [
+                                      "collapsed"
+                                    ]
+                                  },
+                                  {
+                                    "bounds": [
+                                      1138.0,
+                                      49.5,
+                                      28.0,
+                                      28.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus",
+                                          "expand"
+                                        ],
+                                        "bounds": [
+                                          1138.0,
+                                          49.5,
+                                          28.0,
+                                          28.0
+                                        ],
+                                        "hasPopup": "menu",
+                                        "key": "more",
+                                        "name": "More",
+                                        "role": "button",
+                                        "states": [
+                                          "focused",
+                                          "collapsed"
+                                        ]
+                                      }
+                                    ],
+                                    "key": "more-menu-trigger",
+                                    "role": "group"
+                                  }
+                                ],
+                                "key": "toolbar-row",
+                                "role": "group"
+                              },
+                              {
+                                "bounds": [
+                                  8.0,
+                                  83.0,
+                                  1164.0,
+                                  1.0
+                                ],
+                                "key": "toolbar-rule",
+                                "role": "group"
+                              }
+                            ],
+                            "key": "toolbar",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              8.0,
+                              84.0,
+                              1164.0,
+                              768.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  8.0,
+                                  84.0,
+                                  1164.0,
+                                  768.0
+                                ],
+                                "children": [
+                                  {
+                                    "bounds": [
+                                      8.0,
+                                      96.0,
+                                      1164.0,
+                                      22315.8
+                                    ],
+                                    "children": [
+                                      {
+                                        "bounds": [
+                                          20.0,
+                                          96.0,
+                                          1140.3,
+                                          1475.7
+                                        ],
+                                        "children": [
+                                          {
+                                            "bounds": [
+                                              20.0,
+                                              96.0,
+                                              1140.3,
+                                              1475.7
+                                            ],
+                                            "key": "gpu",
+                                            "role": "group"
+                                          }
+                                        ],
+                                        "key": "page-0",
+                                        "role": "group"
+                                      }
+                                    ],
+                                    "key": "world",
+                                    "role": "group"
+                                  }
+                                ],
+                                "key": "viewport",
+                                "role": "group"
+                              },
+                              {
+                                "bounds": [
+                                  8.0,
+                                  84.0,
+                                  1164.0,
+                                  768.0
+                                ],
+                                "children": [
+                                  {
+                                    "bounds": [
+                                      1164.0,
+                                      86.0,
+                                      6.0,
+                                      26.1
+                                    ],
+                                    "key": "bar-y",
+                                    "role": "group"
+                                  },
+                                  {
+                                    "bounds": [
+                                      8.0,
+                                      84.0,
+                                      0.0,
+                                      0.0
+                                    ],
+                                    "key": "bar-x",
+                                    "role": "group"
+                                  }
+                                ],
+                                "key": "bars",
+                                "role": "group"
+                              },
+                              {
+                                "bounds": [
+                                  16.0,
+                                  92.0,
+                                  1148.0,
+                                  314.0
+                                ],
+                                "children": [
+                                  {
+                                    "bounds": [
+                                      28.0,
+                                      106.0,
+                                      922.8,
+                                      20.0
+                                    ],
+                                    "name": "Drag tools into the toolbar, or out of it.",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus"
+                                    ],
+                                    "bounds": [
+                                      958.8,
+                                      104.0,
+                                      128.4,
+                                      24.0
+                                    ],
+                                    "key": "tools-labels",
+                                    "name": "Show tool labels",
+                                    "role": "check-box",
+                                    "states": [
+                                      "checked"
+                                    ]
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus"
+                                    ],
+                                    "bounds": [
+                                      1095.2,
+                                      104.0,
+                                      56.8,
+                                      24.0
+                                    ],
+                                    "key": "tools-done",
+                                    "name": "Done",
+                                    "role": "button"
+                                  },
+                                  {
+                                    "bounds": [
+                                      28.0,
+                                      140.0,
+                                      1052.0,
+                                      254.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          28.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Reduce file size",
+                                        "key": "grid-reduce",
+                                        "name": "Add Reduce file size",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          116.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Encrypt",
+                                        "key": "grid-encrypt",
+                                        "name": "Add Encrypt",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          204.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Properties",
+                                        "key": "grid-properties",
+                                        "name": "Add Properties",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          292.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Print",
+                                        "key": "grid-print",
+                                        "name": "Add Print",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          380.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Rotate left",
+                                        "key": "grid-rotate-left",
+                                        "name": "Add Rotate left",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          468.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Rotate right",
+                                        "key": "grid-rotate-right",
+                                        "name": "Add Rotate right",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          556.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Insert from file",
+                                        "key": "grid-insert",
+                                        "name": "Add Insert from file",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          644.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Insert from scanner",
+                                        "key": "grid-scan",
+                                        "name": "Add Insert from scanner",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          732.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Extract pages",
+                                        "key": "grid-extract",
+                                        "name": "Add Extract pages",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          820.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Crop",
+                                        "key": "grid-crop",
+                                        "name": "Add Crop",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          908.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Underline",
+                                        "key": "grid-underline",
+                                        "name": "Add Underline",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          996.0,
+                                          140.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Strike-through",
+                                        "key": "grid-strike-through",
+                                        "name": "Add Strike-through",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          28.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Redact",
+                                        "key": "grid-redact",
+                                        "name": "Add Redact",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          116.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Edit text",
+                                        "key": "grid-edit-text",
+                                        "name": "Add Edit text",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          204.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Stamp",
+                                        "key": "grid-stamp",
+                                        "name": "Add Stamp",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          292.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Number pages",
+                                        "key": "grid-number",
+                                        "name": "Add Number pages",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          380.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Add image",
+                                        "key": "grid-image",
+                                        "name": "Add Add image",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          468.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Single page",
+                                        "key": "grid-single-page",
+                                        "name": "Add Single page",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          556.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Two pages",
+                                        "key": "grid-two-pages",
+                                        "name": "Add Two pages",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          644.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Page grid",
+                                        "key": "grid-page-grid",
+                                        "name": "Add Page grid",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          732.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Cover page alone",
+                                        "key": "grid-cover-page",
+                                        "name": "Add Cover page alone",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          820.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Right to left",
+                                        "key": "grid-right-to-left",
+                                        "name": "Add Right to left",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          908.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Back",
+                                        "key": "grid-back",
+                                        "name": "Add Back",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          996.0,
+                                          226.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Forward",
+                                        "key": "grid-forward",
+                                        "name": "Add Forward",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          28.0,
+                                          312.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Split view",
+                                        "key": "grid-split-view",
+                                        "name": "Add Split view",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          116.0,
+                                          312.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Add bookmark",
+                                        "key": "grid-bookmark",
+                                        "name": "Add Add bookmark",
+                                        "role": "button"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          204.0,
+                                          312.0,
+                                          84.0,
+                                          82.0
+                                        ],
+                                        "description": "Drag into the toolbar, or click to add Generate outline",
+                                        "key": "grid-outline-generate",
+                                        "name": "Add Generate outline",
+                                        "role": "button"
+                                      }
+                                    ],
+                                    "key": "tools-grid-tiles",
+                                    "role": "group"
+                                  }
+                                ],
+                                "key": "tools-grid",
+                                "role": "group"
+                              }
+                            ],
+                            "key": "canvas",
+                            "role": "group"
+                          }
+                        ],
+                        "key": "frame-clip",
+                        "role": "group"
+                      }
+                    ],
+                    "key": "frame",
+                    "role": "group"
+                  }
+                ],
+                "key": "body",
+                "role": "group"
+              }
+            ],
+            "key": "root",
+            "role": "group"
+          }
+        ],
+        "key": "kit-root",
+        "role": "group"
+      },
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "role": "status",
+        "states": [
+          "live-polite"
+        ]
+      }
+    ],
+    "name": "attention.pdf — Derringer",
+    "role": "window"
+  },
+  "anim_t": 2.6833333333333287,
+  "animating": false,
+  "dark_system": true,
+  "elements": [
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "kit-root",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        860.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#080808ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "root",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        860.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#080808ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tabs",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        36.0
+      ],
+      "role": "toolbar",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tabs-tabs",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs",
+      "radius": 0.0,
+      "rect": [
+        84.0,
+        8.0,
+        1084.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tabs-strip",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip",
+      "radius": 0.0,
+      "rect": [
+        84.0,
+        8.0,
+        1084.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tabs-strip-scroll",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll",
+      "radius": 0.0,
+      "rect": [
+        84.0,
+        8.0,
+        454.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tabs-strip-list",
+      "label": "Tabs",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list",
+      "radius": 0.0,
+      "rect": [
+        84.0,
+        8.0,
+        454.0,
+        28.0
+      ],
+      "role": "tablist",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "description": "Couldn’t open",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "t-1",
+      "label": "3",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1",
+      "radius": 6.0,
+      "rect": [
+        84.0,
+        8.0,
+        224.0,
+        28.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "pill",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill",
+      "radius": 6.0,
+      "rect": [
+        84.0,
+        8.0,
+        224.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "avatar",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/avatar",
+      "radius": 0.0,
+      "rect": [
+        90.0,
+        14.0,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/avatar/icon",
+      "radius": 0.0,
+      "rect": [
+        90.0,
+        14.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "title",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/title",
+      "radius": 0.0,
+      "rect": [
+        112.0,
+        14.0,
+        166.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "fade",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/title/fade",
+      "radius": 0.0,
+      "rect": [
+        112.0,
+        14.0,
+        166.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "label",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/title/fade/label",
+      "radius": 0.0,
+      "rect": [
+        112.0,
+        14.0,
+        166.0,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "3",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.0,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 530.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#080808ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "status",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status",
+      "radius": 0.0,
+      "rect": [
+        284.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "ground",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status/ground",
+      "radius": 0.0,
+      "rect": [
+        284.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffff0f",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "ground-hover",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status/ground-hover",
+      "radius": 0.0,
+      "rect": [
+        284.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "status-mark",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status/status-mark",
+      "radius": 0.0,
+      "rect": [
+        284.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#f17471ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status/status-mark/#0",
+      "radius": 3.5,
+      "rect": [
+        290.5,
+        18.5,
+        7.0,
+        7.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "close",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status/close",
+      "radius": 0.0,
+      "rect": [
+        284.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "label": "Close tab",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status/close/#0",
+      "radius": 4.0,
+      "rect": [
+        284.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-1/pill/status/close/#0/icon",
+      "radius": 0.0,
+      "rect": [
+        286.0,
+        14.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "itemSelected": true,
+      "key": "t-2",
+      "label": "attention.pdf",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        8.0,
+        224.0,
+        28.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffff1a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "pill",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill",
+      "radius": 6.0,
+      "rect": [
+        314.0,
+        8.0,
+        224.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "avatar",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/avatar",
+      "radius": 0.0,
+      "rect": [
+        320.0,
+        14.0,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/avatar/icon",
+      "radius": 0.0,
+      "rect": [
+        320.0,
+        14.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "title",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/title",
+      "radius": 0.0,
+      "rect": [
+        342.0,
+        14.0,
+        166.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "fade",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/title/fade",
+      "radius": 0.0,
+      "rect": [
+        342.0,
+        14.0,
+        166.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#fafafaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "label",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/title/fade/label",
+      "radius": 0.0,
+      "rect": [
+        342.0,
+        14.0,
+        166.0,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "attention.pdf",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.0,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 530.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#080808ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "status",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/status",
+      "radius": 0.0,
+      "rect": [
+        514.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffff1a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "ground",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/status/ground",
+      "radius": 0.0,
+      "rect": [
+        514.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "close",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/status/close",
+      "radius": 0.0,
+      "rect": [
+        514.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "label": "Close tab",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/status/close/#0",
+      "radius": 4.0,
+      "rect": [
+        514.0,
+        12.0,
+        20.0,
+        20.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/tabs-strip-scroll/tabs-strip-list/t-2/pill/status/close/#0/icon",
+      "radius": 0.0,
+      "rect": [
+        516.0,
+        14.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Open a PDF  ⌘O",
+      "inert": false,
+      "key": "new-tab",
+      "label": "Open a PDF",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/new-tab",
+      "radius": 6.0,
+      "rect": [
+        544.0,
+        8.0,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/tabs/tabs-tabs/tabs-strip/new-tab/icon",
+      "radius": 0.0,
+      "rect": [
+        550.0,
+        14.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "body",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        36.0,
+        1180.0,
+        824.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#161616ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "frame",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame",
+      "radius": 10.0,
+      "rect": [
+        8.0,
+        44.0,
+        1164.0,
+        808.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "frame-clip",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        44.0,
+        1164.0,
+        808.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "toolbar",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        44.0,
+        1164.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "toolbar-row",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        44.0,
+        1164.0,
+        39.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#0",
+      "radius": 0.0,
+      "rect": [
+        14.0,
+        49.5,
+        491.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "expanded": false,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Sidebar  ⌥⌘1",
+      "inert": false,
+      "key": "sidebar",
+      "label": "Sidebar",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#0/sidebar",
+      "radius": 6.0,
+      "rect": [
+        14.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#0/sidebar/icon",
+      "radius": 0.0,
+      "rect": [
+        20.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "description": "Go to page",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Go to page  ⌥⌘G",
+      "inert": false,
+      "key": "page",
+      "label": "1 / 15",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#0/page",
+      "radius": 8.0,
+      "rect": [
+        44.0,
+        49.5,
+        64.82,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#0/page/#0",
+      "radius": 0.0,
+      "rect": [
+        58.0,
+        53.5,
+        36.82,
+        20.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "1 / 15",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 20.0,
+        "size": 13.0,
+        "tracking": -0.04,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "borderColor": "#ffffff33",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tool-group",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group",
+      "radius": 9.0,
+      "rect": [
+        513.0,
+        47.5,
+        154.0,
+        32.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tools-buttons",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons",
+      "radius": 0.0,
+      "rect": [
+        515.0,
+        49.5,
+        150.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tile-highlight",
+      "label": "Highlight",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-highlight",
+      "radius": 0.0,
+      "rect": [
+        515.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-highlight/square",
+      "radius": 6.0,
+      "rect": [
+        515.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-highlight/square/#0",
+      "radius": 0.0,
+      "rect": [
+        521.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tile-note",
+      "label": "Add note",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-note",
+      "radius": 0.0,
+      "rect": [
+        545.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-note/square",
+      "radius": 6.0,
+      "rect": [
+        545.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-note/square/#0",
+      "radius": 0.0,
+      "rect": [
+        551.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tile-draw",
+      "label": "Draw",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-draw",
+      "radius": 0.0,
+      "rect": [
+        575.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-draw/square",
+      "radius": 6.0,
+      "rect": [
+        575.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-draw/square/#0",
+      "radius": 0.0,
+      "rect": [
+        581.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tile-text-box",
+      "label": "Add text box",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-text-box",
+      "radius": 0.0,
+      "rect": [
+        605.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-text-box/square",
+      "radius": 6.0,
+      "rect": [
+        605.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-text-box/square/#0",
+      "radius": 0.0,
+      "rect": [
+        611.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tile-sign",
+      "label": "Sign",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-sign",
+      "radius": 0.0,
+      "rect": [
+        635.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-sign/square",
+      "radius": 6.0,
+      "rect": [
+        635.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/tool-group/tools-buttons/tile-sign/square/#0",
+      "radius": 0.0,
+      "rect": [
+        641.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2",
+      "radius": 0.0,
+      "rect": [
+        675.0,
+        49.5,
+        491.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "page-layouts-trigger",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/page-layouts-trigger",
+      "radius": 0.0,
+      "rect": [
+        949.98,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "expanded": false,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Page layout",
+      "inert": false,
+      "key": "page-layout",
+      "label": "Page layout",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/page-layouts-trigger/page-layout",
+      "radius": 6.0,
+      "rect": [
+        949.98,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/page-layouts-trigger/page-layout/icon",
+      "radius": 0.0,
+      "rect": [
+        955.98,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Zoom out  ⌘-",
+      "inert": false,
+      "key": "zoom-out",
+      "label": "Zoom out",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/zoom-out",
+      "radius": 6.0,
+      "rect": [
+        979.98,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/zoom-out/icon",
+      "radius": 0.0,
+      "rect": [
+        985.98,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "description": "Zoom",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Zoom",
+      "inert": false,
+      "key": "zoom",
+      "label": "186%",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/zoom",
+      "radius": 8.0,
+      "rect": [
+        1009.98,
+        49.5,
+        66.02,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/zoom/#0",
+      "radius": 0.0,
+      "rect": [
+        1023.98,
+        53.5,
+        38.02,
+        20.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "186%",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 20.0,
+        "size": 13.0,
+        "tracking": -0.04,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Zoom in  ⌘=",
+      "inert": false,
+      "key": "zoom-in",
+      "label": "Zoom in",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/zoom-in",
+      "radius": 6.0,
+      "rect": [
+        1078.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/zoom-in/icon",
+      "radius": 0.0,
+      "rect": [
+        1084.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "expanded": false,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Find  ⌘F",
+      "inert": false,
+      "key": "find",
+      "label": "Find",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/find",
+      "radius": 6.0,
+      "rect": [
+        1108.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/find/icon",
+      "radius": 0.0,
+      "rect": [
+        1114.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "more-menu-trigger",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/more-menu-trigger",
+      "radius": 0.0,
+      "rect": [
+        1138.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "expanded": false,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": true,
+      "help": "More",
+      "inert": false,
+      "key": "more",
+      "label": "More",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/more-menu-trigger/more",
+      "radius": 6.0,
+      "rect": [
+        1138.0,
+        49.5,
+        28.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#808080ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "icon",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-row/#2/more-menu-trigger/more/icon",
+      "radius": 0.0,
+      "rect": [
+        1144.0,
+        55.5,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffff14",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "toolbar-rule",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/toolbar/toolbar-rule",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        83.0,
+        1164.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "canvas",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        84.0,
+        1164.0,
+        768.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "cursor": "text",
+      "fill": "#161616ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "viewport",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/viewport",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        84.0,
+        1164.0,
+        768.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "world",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/viewport/world",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        96.0,
+        1164.0,
+        22315.78
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        8.0,
+        84.0,
+        1164.0,
+        22315.78
+      ]
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "page-0",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/viewport/world/page-0",
+      "radius": 0.0,
+      "rect": [
+        20.0,
+        96.0,
+        1140.33,
+        1475.72
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        20.0,
+        84.0,
+        1140.33,
+        1475.72
+      ]
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "gpu",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/viewport/world/page-0/gpu",
+      "radius": 0.0,
+      "rect": [
+        20.0,
+        96.0,
+        1140.33,
+        1475.72
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        20.0,
+        84.0,
+        1140.33,
+        1475.72
+      ]
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "bars",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/bars",
+      "radius": 0.0,
+      "rect": [
+        8.0,
+        84.0,
+        1164.0,
+        768.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "borderColor": "#16161680",
+      "fill": "#808080cc",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "bar-y",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/bars/bar-y",
+      "radius": 3.0,
+      "rect": [
+        1164.0,
+        86.0,
+        6.0,
+        26.07
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        8.0,
+        84.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "blur": 0.0,
+      "borderColor": "#16161680",
+      "fill": "#808080cc",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "bar-x",
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/bars/bar-x",
+      "radius": 3.0,
+      "rect": [
+        8.0,
+        84.0,
+        0.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "borderColor": "#ffffff1a",
+      "fill": "#161616ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tools-grid",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid",
+      "radius": 10.0,
+      "rect": [
+        16.0,
+        92.0,
+        1148.0,
+        314.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0",
+      "radius": 0.0,
+      "rect": [
+        28.0,
+        104.0,
+        1124.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        28.0,
+        106.0,
+        922.8,
+        20.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Drag tools into the toolbar, or out of it.",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 20.0,
+        "size": 13.0,
+        "tracking": -0.04,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tools-labels",
+      "label": "Show tool labels",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/tools-labels",
+      "radius": 0.0,
+      "rect": [
+        958.8,
+        104.0,
+        128.41,
+        24.0
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "borderColor": "#4d4c4aff",
+      "fill": "#282727ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "control",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/tools-labels/control",
+      "radius": 4.0,
+      "rect": [
+        958.8,
+        108.0,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#7e7e7eff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "mark",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/tools-labels/control/mark",
+      "radius": 0.0,
+      "rect": [
+        961.8,
+        111.0,
+        10.0,
+        10.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "content",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/tools-labels/content",
+      "radius": 0.0,
+      "rect": [
+        986.8,
+        104.0,
+        100.41,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#a0a0a0ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "label",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/tools-labels/content/label",
+      "radius": 0.0,
+      "rect": [
+        986.8,
+        104.0,
+        100.41,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Show tool labels",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 24.0,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#5c5c5cff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tools-done",
+      "label": "Done",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/tools-done",
+      "radius": 6.0,
+      "rect": [
+        1095.21,
+        104.0,
+        56.79,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "label",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/#0/tools-done/label",
+      "radius": 0.0,
+      "rect": [
+        1107.21,
+        106.0,
+        32.79,
+        20.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Done",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 20.0,
+        "size": 13.0,
+        "tracking": -0.04,
+        "weight": 530.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tools-grid-tiles",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles",
+      "radius": 0.0,
+      "rect": [
+        28.0,
+        140.0,
+        1052.0,
+        254.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Reduce file size",
+      "inert": false,
+      "key": "grid-reduce",
+      "label": "Add Reduce file size",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-reduce",
+      "radius": 6.0,
+      "rect": [
+        28.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-reduce/square",
+      "radius": 6.0,
+      "rect": [
+        56.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-reduce/square/#0",
+      "radius": 0.0,
+      "rect": [
+        62.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-reduce/#1",
+      "radius": 0.0,
+      "rect": [
+        40.32,
+        178.0,
+        59.36,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Reduce file size",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Encrypt",
+      "inert": false,
+      "key": "grid-encrypt",
+      "label": "Add Encrypt",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-encrypt",
+      "radius": 6.0,
+      "rect": [
+        116.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-encrypt/square",
+      "radius": 6.0,
+      "rect": [
+        144.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-encrypt/square/#0",
+      "radius": 0.0,
+      "rect": [
+        150.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-encrypt/#1",
+      "radius": 0.0,
+      "rect": [
+        137.38,
+        178.0,
+        41.25,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Encrypt",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Properties",
+      "inert": false,
+      "key": "grid-properties",
+      "label": "Add Properties",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-properties",
+      "radius": 6.0,
+      "rect": [
+        204.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-properties/square",
+      "radius": 6.0,
+      "rect": [
+        232.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-properties/square/#0",
+      "radius": 0.0,
+      "rect": [
+        238.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-properties/#1",
+      "radius": 0.0,
+      "rect": [
+        218.58,
+        178.0,
+        54.85,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Properties",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Print",
+      "inert": false,
+      "key": "grid-print",
+      "label": "Add Print",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-print",
+      "radius": 6.0,
+      "rect": [
+        292.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-print/square",
+      "radius": 6.0,
+      "rect": [
+        320.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-print/square/#0",
+      "radius": 0.0,
+      "rect": [
+        326.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-print/#1",
+      "radius": 0.0,
+      "rect": [
+        321.61,
+        178.0,
+        24.78,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Print",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Rotate left",
+      "inert": false,
+      "key": "grid-rotate-left",
+      "label": "Add Rotate left",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-left",
+      "radius": 6.0,
+      "rect": [
+        380.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-left/square",
+      "radius": 6.0,
+      "rect": [
+        408.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-left/square/#0",
+      "radius": 0.0,
+      "rect": [
+        414.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-left/#1",
+      "radius": 0.0,
+      "rect": [
+        395.0,
+        178.0,
+        54.0,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Rotate left",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Rotate right",
+      "inert": false,
+      "key": "grid-rotate-right",
+      "label": "Add Rotate right",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-right",
+      "radius": 6.0,
+      "rect": [
+        468.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-right/square",
+      "radius": 6.0,
+      "rect": [
+        496.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-right/square/#0",
+      "radius": 0.0,
+      "rect": [
+        502.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-rotate-right/#1",
+      "radius": 0.0,
+      "rect": [
+        479.21,
+        178.0,
+        61.59,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Rotate right",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Insert from file",
+      "inert": false,
+      "key": "grid-insert",
+      "label": "Add Insert from file",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-insert",
+      "radius": 6.0,
+      "rect": [
+        556.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-insert/square",
+      "radius": 6.0,
+      "rect": [
+        584.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-insert/square/#0",
+      "radius": 0.0,
+      "rect": [
+        590.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-insert/#1",
+      "radius": 0.0,
+      "rect": [
+        568.85,
+        178.0,
+        58.3,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Insert from file",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Insert from scanner",
+      "inert": false,
+      "key": "grid-scan",
+      "label": "Add Insert from scanner",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-scan",
+      "radius": 6.0,
+      "rect": [
+        644.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-scan/square",
+      "radius": 6.0,
+      "rect": [
+        672.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-scan/square/#0",
+      "radius": 0.0,
+      "rect": [
+        678.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-scan/#1",
+      "radius": 0.0,
+      "rect": [
+        656.85,
+        178.0,
+        58.3,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Insert from scanner",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Extract pages",
+      "inert": false,
+      "key": "grid-extract",
+      "label": "Add Extract pages",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-extract",
+      "radius": 6.0,
+      "rect": [
+        732.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-extract/square",
+      "radius": 6.0,
+      "rect": [
+        760.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-extract/square/#0",
+      "radius": 0.0,
+      "rect": [
+        766.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-extract/#1",
+      "radius": 0.0,
+      "rect": [
+        737.41,
+        178.0,
+        73.19,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Extract pages",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Crop",
+      "inert": false,
+      "key": "grid-crop",
+      "label": "Add Crop",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-crop",
+      "radius": 6.0,
+      "rect": [
+        820.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-crop/square",
+      "radius": 6.0,
+      "rect": [
+        848.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-crop/square/#0",
+      "radius": 0.0,
+      "rect": [
+        854.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-crop/#1",
+      "radius": 0.0,
+      "rect": [
+        849.13,
+        178.0,
+        25.76,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Crop",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Underline",
+      "inert": false,
+      "key": "grid-underline",
+      "label": "Add Underline",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-underline",
+      "radius": 6.0,
+      "rect": [
+        908.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-underline/square",
+      "radius": 6.0,
+      "rect": [
+        936.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-underline/square/#0",
+      "radius": 0.0,
+      "rect": [
+        942.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-underline/#1",
+      "radius": 0.0,
+      "rect": [
+        924.24,
+        178.0,
+        51.52,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Underline",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Strike-through",
+      "inert": false,
+      "key": "grid-strike-through",
+      "label": "Add Strike-through",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-strike-through",
+      "radius": 6.0,
+      "rect": [
+        996.0,
+        140.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-strike-through/square",
+      "radius": 6.0,
+      "rect": [
+        1024.0,
+        146.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-strike-through/square/#0",
+      "radius": 0.0,
+      "rect": [
+        1030.0,
+        152.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-strike-through/#1",
+      "radius": 0.0,
+      "rect": [
+        1017.27,
+        178.0,
+        41.46,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Strike-through",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Redact",
+      "inert": false,
+      "key": "grid-redact",
+      "label": "Add Redact",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-redact",
+      "radius": 6.0,
+      "rect": [
+        28.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-redact/square",
+      "radius": 6.0,
+      "rect": [
+        56.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-redact/square/#0",
+      "radius": 0.0,
+      "rect": [
+        62.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-redact/#1",
+      "radius": 0.0,
+      "rect": [
+        51.56,
+        264.0,
+        36.88,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Redact",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Edit text",
+      "inert": false,
+      "key": "grid-edit-text",
+      "label": "Add Edit text",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-edit-text",
+      "radius": 6.0,
+      "rect": [
+        116.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-edit-text/square",
+      "radius": 6.0,
+      "rect": [
+        144.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-edit-text/square/#0",
+      "radius": 0.0,
+      "rect": [
+        150.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-edit-text/#1",
+      "radius": 0.0,
+      "rect": [
+        136.38,
+        264.0,
+        43.26,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Edit text",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Stamp",
+      "inert": false,
+      "key": "grid-stamp",
+      "label": "Add Stamp",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-stamp",
+      "radius": 6.0,
+      "rect": [
+        204.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-stamp/square",
+      "radius": 6.0,
+      "rect": [
+        232.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-stamp/square/#0",
+      "radius": 0.0,
+      "rect": [
+        238.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-stamp/#1",
+      "radius": 0.0,
+      "rect": [
+        229.02,
+        264.0,
+        33.98,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Stamp",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Number pages",
+      "inert": false,
+      "key": "grid-number",
+      "label": "Add Number pages",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-number",
+      "radius": 6.0,
+      "rect": [
+        292.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-number/square",
+      "radius": 6.0,
+      "rect": [
+        320.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-number/square/#0",
+      "radius": 0.0,
+      "rect": [
+        326.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-number/#1",
+      "radius": 0.0,
+      "rect": [
+        312.74,
+        264.0,
+        42.52,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Number pages",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Add image",
+      "inert": false,
+      "key": "grid-image",
+      "label": "Add Add image",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-image",
+      "radius": 6.0,
+      "rect": [
+        380.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-image/square",
+      "radius": 6.0,
+      "rect": [
+        408.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-image/square/#0",
+      "radius": 0.0,
+      "rect": [
+        414.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-image/#1",
+      "radius": 0.0,
+      "rect": [
+        393.62,
+        264.0,
+        56.77,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Add image",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Single page",
+      "inert": false,
+      "key": "grid-single-page",
+      "label": "Add Single page",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-single-page",
+      "radius": 6.0,
+      "rect": [
+        468.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-single-page/square",
+      "radius": 6.0,
+      "rect": [
+        496.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-single-page/square/#0",
+      "radius": 0.0,
+      "rect": [
+        502.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-single-page/#1",
+      "radius": 0.0,
+      "rect": [
+        478.77,
+        264.0,
+        62.46,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Single page",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Two pages",
+      "inert": false,
+      "key": "grid-two-pages",
+      "label": "Add Two pages",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-two-pages",
+      "radius": 6.0,
+      "rect": [
+        556.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-two-pages/square",
+      "radius": 6.0,
+      "rect": [
+        584.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-two-pages/square/#0",
+      "radius": 0.0,
+      "rect": [
+        590.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-two-pages/#1",
+      "radius": 0.0,
+      "rect": [
+        569.09,
+        264.0,
+        57.82,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Two pages",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Page grid",
+      "inert": false,
+      "key": "grid-page-grid",
+      "label": "Add Page grid",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-page-grid",
+      "radius": 6.0,
+      "rect": [
+        644.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-page-grid/square",
+      "radius": 6.0,
+      "rect": [
+        672.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-page-grid/square/#0",
+      "radius": 0.0,
+      "rect": [
+        678.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-page-grid/#1",
+      "radius": 0.0,
+      "rect": [
+        660.68,
+        264.0,
+        50.65,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Page grid",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Cover page alone",
+      "inert": false,
+      "key": "grid-cover-page",
+      "label": "Add Cover page alone",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-cover-page",
+      "radius": 6.0,
+      "rect": [
+        732.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-cover-page/square",
+      "radius": 6.0,
+      "rect": [
+        760.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-cover-page/square/#0",
+      "radius": 0.0,
+      "rect": [
+        766.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-cover-page/#1",
+      "radius": 0.0,
+      "rect": [
+        743.41,
+        264.0,
+        61.2,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Cover page alone",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Right to left",
+      "inert": false,
+      "key": "grid-right-to-left",
+      "label": "Add Right to left",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-right-to-left",
+      "radius": 6.0,
+      "rect": [
+        820.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-right-to-left/square",
+      "radius": 6.0,
+      "rect": [
+        848.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-right-to-left/square/#0",
+      "radius": 0.0,
+      "rect": [
+        854.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-right-to-left/#1",
+      "radius": 0.0,
+      "rect": [
+        831.69,
+        264.0,
+        60.63,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Right to left",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Back",
+      "inert": false,
+      "key": "grid-back",
+      "label": "Add Back",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-back",
+      "radius": 6.0,
+      "rect": [
+        908.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-back/square",
+      "radius": 6.0,
+      "rect": [
+        936.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-back/square/#0",
+      "radius": 0.0,
+      "rect": [
+        942.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-back/#1",
+      "radius": 0.0,
+      "rect": [
+        936.91,
+        264.0,
+        26.17,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Back",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Forward",
+      "inert": false,
+      "key": "grid-forward",
+      "label": "Add Forward",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-forward",
+      "radius": 6.0,
+      "rect": [
+        996.0,
+        226.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-forward/square",
+      "radius": 6.0,
+      "rect": [
+        1024.0,
+        232.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-forward/square/#0",
+      "radius": 0.0,
+      "rect": [
+        1030.0,
+        238.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-forward/#1",
+      "radius": 0.0,
+      "rect": [
+        1016.19,
+        264.0,
+        43.63,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Forward",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Split view",
+      "inert": false,
+      "key": "grid-split-view",
+      "label": "Add Split view",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-split-view",
+      "radius": 6.0,
+      "rect": [
+        28.0,
+        312.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-split-view/square",
+      "radius": 6.0,
+      "rect": [
+        56.0,
+        318.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-split-view/square/#0",
+      "radius": 0.0,
+      "rect": [
+        62.0,
+        324.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-split-view/#1",
+      "radius": 0.0,
+      "rect": [
+        44.45,
+        350.0,
+        51.12,
+        12.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Split view",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Add bookmark",
+      "inert": false,
+      "key": "grid-bookmark",
+      "label": "Add Add bookmark",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-bookmark",
+      "radius": 6.0,
+      "rect": [
+        116.0,
+        312.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-bookmark/square",
+      "radius": 6.0,
+      "rect": [
+        144.0,
+        318.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-bookmark/square/#0",
+      "radius": 0.0,
+      "rect": [
+        150.0,
+        324.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-bookmark/#1",
+      "radius": 0.0,
+      "rect": [
+        131.38,
+        350.0,
+        53.23,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Add bookmark",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drag into the toolbar, or click to add Generate outline",
+      "inert": false,
+      "key": "grid-outline-generate",
+      "label": "Add Generate outline",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-outline-generate",
+      "radius": 6.0,
+      "rect": [
+        204.0,
+        312.0,
+        84.0,
+        82.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "square",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-outline-generate/square",
+      "radius": 6.0,
+      "rect": [
+        232.0,
+        318.0,
+        28.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#dbdbdbff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-outline-generate/square/#0",
+      "radius": 0.0,
+      "rect": [
+        238.0,
+        324.0,
+        16.0,
+        16.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#aeaeaeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/root/body/frame/frame-clip/canvas/tools-grid/tools-grid-tiles/grid-outline-generate/#1",
+      "radius": 0.0,
+      "rect": [
+        221.64,
+        350.0,
+        48.72,
+        24.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Generate outline",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 12.0,
+        "size": 11.0,
+        "tracking": 0.05,
+        "weight": 440.0
+      }
+    }
+  ],
+  "pointer": {
+    "at": [
+      1056.0,
+      478.5
+    ],
+    "cursor": "text"
+  },
+  "reduced_motion": false,
+  "scale": 2.0,
+  "t": 2.683333333333333,
+  "time_scale": 1.0,
+  "title": "attention.pdf — Derringer",
+  "viewport": [
+    1180.0,
+    860.0
+  ],
+  "warnings": []
+}

@@ -247,8 +247,8 @@ pub fn on_button(s: &mut App, b: PointerButton, _tx: &mut Tx) -> bool {
 /// The pointer over the pages: the hand over a link (the view is built again only when that
 /// changes).
 pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
-    // Markup and Crop take the pointer for themselves: no link under it.
-    let markup = s.edit.mk.on || s.edit.cr.on;
+    // An armed markup tool and Crop take the pointer for themselves: no link under it.
+    let markup = crate::edit::markup::busy(s) || s.edit.cr.on;
     let Some(tab) = s.tab_mut() else { return };
     // Not while the view scrolls under the pointer: a page's links are read the first time it's
     // under it, and an index page's hundreds of named destinations took a frame or more
@@ -283,7 +283,7 @@ fn pill_text(u: &str) -> String {
 /// A click at view point (x, y): a link followed, as a jump, or opened (a web or mail link).
 /// Whether there was one.
 pub fn follow(s: &mut App, x: f32, y: f32) -> bool {
-    if s.edit.mk.on || s.edit.cr.on {
+    if crate::edit::markup::busy(s) || s.edit.cr.on {
         return false;
     }
     let Some(link) = s.tab_mut().and_then(|t| t.link_at(x, y)) else { return false };

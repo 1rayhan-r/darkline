@@ -1,191 +1,256 @@
-//! The tools row: the most-used commands as icon buttons in a second row under the toolbar,
-//! shown and hidden by the toolbar's Tools button (⌥⌘T, View ▸ Tools). Each tool is a menu entry
-//! with a tool id (`menu.rs`), so the row runs and greys out what the menus do and adds no
-//! logic. It shows the ids in `App::tool_ids`, `DEFAULT` until someone picks their own: a later
-//! Customize… only edits and saves that list. One extra row at a time: while markup mode is on,
-//! its row takes this one's place.
+//! The toolbar's tool group, between the page number and the layout: the tools as labelled
+//! buttons (Highlight ▾, Note, Draw ▾, Text, Sign ▾ by default), the ▾ menus beside three of them,
+//! the ⋯ menu after Find (Pages, Add, Document, then Customize toolbar… and All commands…), and
+//! customising the group: Customize toolbar… (⋯, View, a right-click on the toolbar) shows a grid
+//! of every tool to drag into the group, out of it or along it, or click to add, with Reset to
+//! default. Only the group changes; the ends stay. Each tool is a command with a tool id in the
+//! one table (`menu.rs`), so the group runs what the menus and the palette do and adds no logic.
+//! A narrow toolbar drops the labels, then folds tools from the end into ⋯.
 
 use reader_i18n::t;
 use crate::app::App;
+use crate::edit::markup::{self, Tool};
 use crate::menu::{self, Entry};
-use rune::{Drag, El, Icon, Key, KeyEvent, Live, Phase, PopupItem, PopupMenu, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use rune::{Drag, El, Icon, Key, KeyEvent, Live, Phase, PointerPress, PopupItem, PopupMenu, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement};
 use rune_theme_opencode::icons as ic;
 
-/// Between two groups in a list of tool ids.
-pub const SEP: &str = "|";
-
-/// The row by default: pages, then what's written on them, then the file.
-pub const DEFAULT: &[&str] = &["rotate-left", "rotate-right", "crop", SEP, "insert", "extract", SEP, "sign", "stamp", "number", SEP, "reduce", "encrypt", "print"];
+/// The group by default: the most-used marks, then signing.
+pub const DEFAULT: &[&str] = &["highlight", "note", "draw", "text-box", "sign"];
 
 /// The theme has the clockwise turn only; this is its mirror.
 pub static ROTATE_LEFT: Icon = Icon { name: "rotate-counterclockwise", view: 16.0, body: r#"<g transform="matrix(-1 0 0 1 16 0)"><path d="M14.1992 8C14.1992 9.18669 13.8473 10.3467 13.188 11.3334C12.5288 12.3201 11.5917 13.0892 10.4953 13.5433C9.39897 13.9974 8.19257 14.1162 7.02868 13.8847C5.86479 13.6532 4.7957 13.0818 3.95658 12.2426C3.11747 11.4035 2.54602 10.3344 2.31451 9.17054C2.083 8.00666 2.20182 6.80026 2.65594 5.7039C3.11007 4.60754 3.87911 3.67047 4.8658 3.01118C5.85249 2.35189 7.01253 2 8.19922 2C9.87922 2 11.4859 2.66667 12.6926 3.82667L14.1992 5.33333M10.866 5.33333L14.1992 5.33333L14.1993 2" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/></g>"# };
 
-/// The theme has no printer; this one is drawn in its 16 pt stroke style.
+// The theme lacks these; drawn in its 16 pt stroke style. Each says what it does: a stamp for
+// Stamp (not a "T"), "#" for page numbers (not a list), a page with an arrow out for Extract (not
+// a share box), arrows pressing in for Reduce (not a collapse chevron), a page with a plus for
+// Insert (not a folder).
 pub static PRINTER: Icon = Icon { name: "printer", view: 16.0, body: r#"<path d="M4.5 6V2.5H11.5V6M4.5 11.5H2.5V6H13.5V11.5H11.5M4.5 9.5H11.5V13.5H4.5V9.5Z" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static STAMP: Icon = Icon { name: "stamp", view: 16.0, body: r#"<path d="M6.5 8.5V6.8C6.5 6 5.5 5.5 5.5 4C5.5 2.9 6.6 2 8 2C9.4 2 10.5 2.9 10.5 4C10.5 5.5 9.5 6 9.5 6.8V8.5M2.5 11.5V10C2.5 9.2 3.2 8.5 4 8.5H12C12.8 8.5 13.5 9.2 13.5 10V11.5H2.5ZM3.5 13.5H12.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static NUMBER: Icon = Icon { name: "page-numbers", view: 16.0, body: r#"<path d="M2.5 6H13.5M2.5 10H13.5M6.5 2.5L5.5 13.5M10.5 2.5L9.5 13.5" fill="none" stroke="currentColor" stroke-linecap="square"/>"# };
+pub static EXTRACT: Icon = Icon { name: "extract-pages", view: 16.0, body: r#"<path d="M8 13.5H3.5V2.5H9L11.5 5V7.5M8.5 2.5V5.5H11.5M9.5 11H14M12 9L14 11L12 13" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static REDUCE: Icon = Icon { name: "reduce", view: 16.0, body: r#"<path d="M2.5 2.5L6 6M6 3V6H3M13.5 2.5L10 6M10 3V6H13M2.5 13.5L6 10M6 13V10H3M13.5 13.5L10 10M10 13V10H13" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static INSERT: Icon = Icon { name: "insert-pages", view: 16.0, body: r#"<path d="M9 2.5H3.5V13.5H12.5V6L9 2.5ZM8.5 2.5V6.5H12.5M8 8V12M6 10H10" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 
-/// A button, the gap after it, a group's divider (its 1 pt and 6 pt each side) and the row's
-/// padding, for working out what fits without reading the layout back.
-const BUTTON: f32 = 28.0;
-const GAP: f32 = 2.0;
-const DIVIDER: f32 = 13.0;
-const PAD: f32 = 6.0;
-
-/// The row is showing: asked for, a tab open, and markup mode (the other row) off.
-pub fn shown(s: &App) -> bool {
-    s.tools && !s.edit.mk.on && !s.edit.cr.on && !crate::scan::shown(s) && s.tab().is_some()
+/// The group's tools in order: the user's list or the default, ids no entry has skipped.
+fn items(s: &App) -> Vec<&'static Entry> {
+    let own = s.tool_ids.as_ref().map(|v| v.iter().map(String::as_str).collect::<Vec<_>>());
+    own.unwrap_or_else(|| DEFAULT.to_vec()).into_iter().filter_map(menu::tool).collect()
 }
 
-/// The Tools button and ⌥⌘T. From markup mode it goes straight to the tools.
-pub fn toggle(s: &mut App) {
-    if s.edit.mk.on || s.edit.cr.on {
-        if s.edit.mk.on {
-            crate::edit::markup::toggle(s);
-        }
-        crate::edit::crop::close(s);
-        s.tools = true;
-    } else {
-        s.tools = !s.tools;
-    }
-    s.mark_dirty();
+/// The wider of the toolbar's ends (layout, zoom, Find and ⋯), and a tool's button with and
+/// without its words, about as wide as they draw: what fits is worked out from these without
+/// reading the layout back. The group sits in the middle, so it has what's left of twice an end.
+const END: f32 = 250.0;
+fn tool_w(e: &Entry, labels: bool) -> f32 {
+    // Highlight, Draw and Sign have a ▾.
+    let arrow = if matches!(e.tool, Some(("highlight" | "draw" | "sign", _))) { 28.0 } else { 0.0 };
+    arrow + if labels { 34.0 + label(e).chars().count() as f32 * 7.0 } else { 30.0 }
 }
 
-/// The toolbar's Tools button, before Find.
-pub fn button(s: &App, k: &Kit) -> El {
-    IconButton::new(&ic::GRID_PLUS)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .help(t::tools())
-        .shortcut(crate::shortcuts::label("tools"))
-        .expanded(shown(s))
-        .on_press(toggle)
-        .build(k)
-        .key("tools")
-        .preserve_focus_on_press(true)
+fn label(e: &Entry) -> &'static str {
+    e.title().trim_end_matches('…')
 }
 
-/// The row's entries in order, `None` for a divider: the user's list or the default, ids no
-/// entry has skipped, and no divider at either end or twice.
-fn items(s: &App) -> Vec<Option<&'static Entry>> {
-    let mut out: Vec<Option<&'static Entry>> = Vec::new();
-    let mut ids: Vec<&str> = DEFAULT.to_vec();
-    if let Some(own) = &s.tool_ids {
-        ids = own.iter().map(String::as_str).collect();
-    }
-    for id in ids {
-        if id == SEP {
-            if out.last().is_some_and(Option::is_some) {
-                out.push(None);
-            }
-        } else if let Some(e) = menu::tool(id) {
-            out.push(Some(e));
-        }
-    }
-    if out.last().is_some_and(Option::is_none) {
-        out.pop();
-    }
-    out
-}
-
-fn tool_button(k: &Kit, e: &'static Entry) -> El {
-    let Some((id, icon)) = e.tool else { return el() };
-    let mut b = IconButton::new(icon).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(e.name());
-    let keys = crate::shortcuts::label(e.id());
-    if !keys.is_empty() {
-        b = b.shortcut(keys);
-    }
-    b.on_press_tx(move |s: &mut App, tx: &mut Tx| e.run(s, tx)).build(k).key(format!("tool-{id}")).preserve_focus_on_press(true)
-}
-
-/// ⋯ at the row's end for the tools a narrow window has no room for.
-fn more(s: &App, k: &Kit, rest: Vec<&'static Entry>) -> El {
-    let menu = rest.iter().fold(PopupMenu::new(), |m, e| match e.tool {
-        Some((id, _)) => m.item(PopupItem::new(id, e.title()).enabled(e.is_enabled(s))),
-        None => m,
-    });
-    IconButton::new(&ic::OUTLINE_DOTS)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .help(t::more_tools())
-        .on_press_tx(move |_: &mut App, tx: &mut Tx| {
-            tx.popup_menu(menu.clone(), "tools-more", |s: &mut App, picked, tx: &mut Tx| {
-                if let Some(e) = picked.and_then(menu::tool) {
-                    e.run(s, tx);
-                }
-            })
-        })
-        .build(k)
-        .key("tools-more")
-        .preserve_focus_on_press(true)
-}
-
-/// The row under the toolbar while it's shown. What doesn't fit the frame's width goes into ⋯.
-/// While it's being customised, its tools are dragged instead (`edit_row`).
-pub fn row_el(s: &App, k: &Kit) -> Option<El> {
-    if !shown(s) {
-        return None;
-    }
-    if s.custom.open {
-        return Some(frame_row(edit_row(s, k), s, k));
-    }
-    // A tool whose command can't run now isn't shown (DESIGN.md: no greyed-out buttons), nor a
-    // divider it would leave at an end or beside another.
-    let mut shown: Vec<Option<&'static Entry>> = Vec::new();
-    for i in items(s).into_iter().filter(|i| i.is_none_or(|e| e.is_enabled(s))) {
-        if i.is_some() || shown.last().is_some_and(Option::is_some) {
-            shown.push(i);
-        }
-    }
-    if shown.last().is_some_and(Option::is_none) {
-        shown.pop();
-    }
-    let items = shown;
-    let width = |i: &Option<&Entry>| if i.is_some() { BUTTON + GAP } else { DIVIDER + GAP };
+/// How the group fits the toolbar now: with words or not, and how many tools before the rest
+/// go into ⋯.
+fn fit(s: &App, tools: &[&'static Entry]) -> (bool, usize) {
     // Before the first layout the width isn't known: everything, until it is.
-    let room = if s.canvas[0] > 0.0 { s.canvas[0] - 2.0 * PAD } else { f32::INFINITY };
-    let mut fit = items.len();
-    if items.iter().map(width).sum::<f32>() > room {
-        let room = room - (BUTTON + GAP);
-        let mut used = 0.0;
-        fit = items.iter().take_while(|i| {
-            used += width(i);
-            used <= room
-        }).count();
-        while fit > 0 && items[fit - 1].is_none() {
-            fit -= 1;
-        }
+    if s.canvas[0] <= 0.0 {
+        return (!s.hide_labels, tools.len());
     }
-    let divider = || el().w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted);
-    let mut tools = row().key("tools-buttons").gap(GAP).center_y().min_w(0.0);
-    for i in &items[..fit] {
-        tools = tools.child(match i {
-            Some(e) => tool_button(k, e),
-            None => divider(),
+    let room = s.canvas[0] - 2.0 * END - 16.0;
+    let all = |labels: bool| tools.iter().map(|e| tool_w(e, labels)).sum::<f32>();
+    if !s.hide_labels && all(true) <= room {
+        return (true, tools.len());
+    }
+    let mut used = 0.0;
+    let n = tools.iter().take_while(|e| {
+        used += tool_w(e, false);
+        used <= room
+    }).count();
+    (false, n)
+}
+
+/// What the toolbar's tool runs: the command, but Highlight makes the mark its ▾ picked.
+fn run(s: &mut App, e: &'static Entry, tx: &mut Tx) {
+    match e.id() {
+        "highlight" => markup::command(s, s.edit.mk.mark),
+        _ => e.run(s, tx),
+    }
+}
+
+fn tool_button(s: &App, k: &Kit, e: &'static Entry, labels: bool) -> El {
+    let Some((id, glyph)) = e.tool else { return el() };
+    let on = markup::pressed(s, id);
+    let keys = crate::shortcuts::label(id);
+    let main = if labels {
+        Button::new(label(e)).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(glyph).expanded(on).help(e.name()).shortcut(keys).on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
+    } else {
+        IconButton::new(glyph).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).expanded(on).help(e.name()).shortcut(keys).on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
+    };
+    let main = main.key(format!("tool-{id}")).preserve_focus_on_press(true);
+    let arrow = match id {
+        "sign" => Some(crate::edit::sign::arrow(s, k)),
+        "highlight" | "draw" => Some(options(s, k, id).build(k, &mut Vec::new())),
+        _ => None,
+    };
+    match arrow {
+        Some(a) => row().center_y().child(main).child(a),
+        None => main,
+    }
+}
+
+/// A tool's ▾: its options' trigger.
+pub fn arrow_button(k: &Kit, key: &str, name: &str, open: bool, f: impl Fn(&mut App) + 'static) -> El {
+    IconButton::new(&ic::CHEVRON_DOWN).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::tool_options(name)).expanded(open).on_press(f).build(k).key(key.to_string()).preserve_focus_on_press(true).w(18.0)
+}
+
+/// Highlight's and Draw's ▾ menus: the mark or the drawing tool, and the colour. Picking one
+/// turns the tool on with it.
+fn options(s: &App, k: &Kit, id: &'static str) -> Menu {
+    let key = format!("{id}-options");
+    let open = s.custom.menu == Some(id);
+    let name = menu::tool(id).map_or("", label);
+    let trigger = arrow_button(k, &format!("{id}-arrow"), name, open, move |s: &mut App| s.custom.menu = if s.custom.menu == Some(id) { None } else { Some(id) });
+    let mk = &s.edit.mk;
+    let draw = id == "draw";
+    let kinds: Vec<(Tool, &'static str)> = if draw {
+        vec![(Tool::Ink, t::pen()), (Tool::Rect, t::markup_rectangle()), (Tool::Arrow, t::markup_arrow())]
+    } else {
+        vec![(Tool::Highlight, t::markup_highlight()), (Tool::Underline, t::markup_underline()), (Tool::StrikeOut, t::markup_strike_through())]
+    };
+    let current = if draw { mk.pen } else { mk.mark };
+    let mut m = Menu::new(key).label(name).trigger(trigger).open(open).placement(Placement::BottomStart).on_close(|s: &mut App| s.custom.menu = None).group_label(if draw { t::draw() } else { t::stamp_style() });
+    for (tool, words) in kinds {
+        m = m.item(MenuItem::new(words).checked(tool == current).on_select(move |s: &mut App| {
+            s.custom.menu = None;
+            if tool.draws() {
+                markup::set_tool(s, tool);
+            } else {
+                s.edit.mk.mark = tool;
+                markup::command(s, tool);
+            }
+        }));
+    }
+    m = m.separator().group_label(t::colour());
+    let at = if draw { mk.ink } else { mk.color };
+    for (i, (name, _)) in markup::COLORS.iter().enumerate() {
+        let swatch = markup::swatch(markup::color(i, !draw), 14.0, crate::chrome::kit(false));
+        m = m.item(MenuItem::new(name.text()).lead(swatch).checked(i == at).on_select(move |s: &mut App| {
+            s.custom.menu = None;
+            if draw {
+                s.edit.mk.ink = i;
+                if !s.edit.mk.tool.draws() {
+                    let pen = s.edit.mk.pen;
+                    markup::set_tool(s, pen);
+                }
+            } else {
+                s.edit.mk.color = i;
+                let mark = s.edit.mk.mark;
+                if s.edit.mk.tool != mark {
+                    markup::command(s, mark);
+                }
+            }
+        }));
+    }
+    m
+}
+
+/// The tool group, between the toolbar's ends; while it's customised, its tools to drag. The
+/// tools a narrow toolbar has no room for go into ⋯ (returned).
+pub fn group(s: &App, k: &Kit) -> (El, Vec<&'static Entry>) {
+    let tools = items(s);
+    if s.custom.open {
+        let r = row().key("tool-group").padding(2.0).radius(9.0).border(1.0, k.c.border_strong).child(edit_row(s, k));
+        return (r, Vec::new());
+    }
+    let (labels, n) = fit(s, &tools);
+    let g = row().key("tool-group").gap(2.0).center_y().children(tools[..n].iter().map(|e| tool_button(s, k, e, labels)));
+    (g, tools[n..].to_vec())
+}
+
+/// ⋯ after Find: tools the toolbar had no room for, then Pages, Add and Document, then
+/// Customize toolbar… and All commands… (the way in to every command where there's no menu bar).
+pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
+    let open = s.custom.menu == Some("more");
+    let trigger = IconButton::new(&ic::OUTLINE_DOTS)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Large)
+        .help(t::more())
+        .expanded(open)
+        .on_press(|s: &mut App| s.custom.menu = if s.custom.menu == Some("more") { None } else { Some("more") })
+        .build(k)
+        .key("more")
+        .preserve_focus_on_press(true);
+    let item = |e: &'static Entry| {
+        let mut i = MenuItem::new(e.title()).key(format!("more-{}", e.id())).on_select_tx(move |s: &mut App, tx: &mut Tx| {
+            s.custom.menu = None;
+            run(s, e, tx);
         });
+        if let Some((_, glyph)) = e.tool {
+            i = i.icon(glyph);
+        }
+        let keys = crate::shortcuts::label(e.id());
+        if keys.is_empty() { i } else { i.shortcut(keys) }
+    };
+    let mut m = Menu::new("more-menu").label(t::more()).trigger(trigger).open(open).placement(Placement::BottomEnd).min_width(220.0).on_close(|s: &mut App| s.custom.menu = None);
+    for e in rest {
+        m = m.item(item(e));
     }
-    let rest: Vec<&'static Entry> = items[fit..].iter().flatten().copied().collect();
     if !rest.is_empty() {
-        tools = tools.child(more(s, k, rest));
+        m = m.separator();
     }
-    Some(frame_row(tools, s, k))
+    let groups: [(&str, &[&str]); 3] = [(t::pages(), &["insert", "extract", "crop"]), (t::more_add(), &["image", "stamp", "number", "scan"]), (t::more_document(), &["reduce", "encrypt", "print"])];
+    for (title, ids) in groups {
+        m = m.group_label(title);
+        for e in ids.iter().filter_map(|id| menu::by_id(id)) {
+            m = m.item(item(e));
+        }
+        m = m.separator();
+    }
+    for e in ["customize-toolbar", "all-commands"].iter().filter_map(|id| menu::by_id(id)) {
+        m = m.item(item(e));
+    }
+    m
 }
 
-/// The row's band: the tools, the customise button at its end, the hairline under it.
-fn frame_row(tools: El, s: &App, k: &Kit) -> El {
-    col()
-        .key("tools-row")
-        .w_full()
-        .h(crate::chrome::ROW_H)
-        .child(row().w_full().grow(1.0).px(PAD).gap(8.0).center_y().child(row().grow(1.0).min_w(0.0).clip_soft(0.0).child(tools)).child(edit_button(s, k)))
-        .child(el().w_full().h(1.0).fill(k.c.border_muted))
+/// The open ▾ or ⋯ menu, in the window's layer.
+pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    match s.custom.menu {
+        Some("more") => {
+            let (_, rest) = group(s, k);
+            let _ = more(s, k, &rest).build(k, layer);
+        }
+        Some(id @ ("highlight" | "draw")) => {
+            let _ = options(s, k, id).build(k, layer);
+        }
+        _ => {}
+    }
+    layer.extend(drag_el(s, k));
 }
 
-// ---- Customising the row ----
+/// A right-click on the toolbar: Customize toolbar… and Show tool labels.
+pub fn context(s: &mut App, p: PointerPress, tx: &mut Tx) {
+    let menu = PopupMenu::new().item(PopupItem::new("customize", t::customize_toolbar())).item(PopupItem::new("labels", t::show_tool_labels()).checked(!s.hide_labels));
+    tx.popup_menu(menu, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
+        Some("customize") => customize(s),
+        Some("labels") => {
+            s.hide_labels = !s.hide_labels;
+            s.mark_dirty();
+        }
+        _ => {}
+    });
+}
 
-/// The row being customised: the grid of tools open, and a tool being dragged between them.
+// ---- Customising the group ----
+
+/// The group being customised (the grid of tools open, and a tool being dragged between them), and
+/// the ▾ or ⋯ menu open.
 #[derive(Default)]
 pub struct Custom {
     pub open: bool,
+    pub menu: Option<&'static str>,
     drag: Option<Dragging>,
     /// The row's tiles and the grid, as last laid out, in window points: `[x, y, w, h]`.
     row_at: [f32; 4],
@@ -231,25 +296,13 @@ const TILE_W: f32 = 84.0;
 const TILE_H: f32 = 82.0;
 const TILE_GAP: f32 = 4.0;
 
-/// The customise button at the row's end, and View ▸ Customize Toolbar….
-fn edit_button(s: &App, k: &Kit) -> El {
-    IconButton::new(&ic::SLIDERS)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .help(t::customize_toolbar_help())
-        .expanded(s.custom.open)
-        .on_press(|s: &mut App| if s.custom.open { close(s) } else { customize(s) })
-        .build(k)
-        .key("tools-edit")
-        .preserve_focus_on_press(true)
-}
+/// A tool's square in the group being customised, and with the gap after it.
+const BUTTON: f32 = 28.0;
+const STEP: f32 = BUTTON + 2.0;
 
-/// Opens the grid (and the row with it).
+/// Customize toolbar…: the grid opens under the toolbar, its group's tools to drag.
 pub fn customize(s: &mut App) {
-    if s.edit.mk.on {
-        crate::edit::markup::toggle(s);
-    }
-    s.tools = true;
+    s.custom.menu = None;
     s.custom.open = true;
     s.mark_dirty();
 }
@@ -265,35 +318,9 @@ fn all_tools() -> impl Iterator<Item = &'static Entry> {
     menu::entries().iter().filter(|e| e.tool.is_some())
 }
 
-/// The row's ids as it shows them: tools and `SEP`s.
+/// The group's tool ids as it shows them.
 fn list(s: &App) -> Vec<&'static str> {
-    items(s).into_iter().map(|i| i.and_then(|e| e.tool).map_or(SEP, |(id, _)| id)).collect()
-}
-
-fn width(id: &str) -> f32 {
-    if id == SEP { DIVIDER } else { BUTTON }
-}
-
-/// Lays out `ids` from 0, a gap of `gap` points before index `at` (where a dragged tool would
-/// land): each one's x.
-fn xs(ids: &[&str], gap: Option<(usize, f32)>) -> (Vec<f32>, f32) {
-    let mut x = 0.0;
-    let mut out = Vec::with_capacity(ids.len());
-    for (i, id) in ids.iter().enumerate() {
-        if let Some((at, w)) = gap
-            && at == i
-        {
-            x += w + GAP;
-        }
-        out.push(x);
-        x += width(id) + GAP;
-    }
-    if let Some((at, w)) = gap
-        && at >= ids.len()
-    {
-        x += w + GAP;
-    }
-    (out, x)
+    items(s).into_iter().filter_map(|e| e.tool.map(|(id, _)| id)).collect()
 }
 
 /// The row without the tool being dragged from it.
@@ -321,16 +348,11 @@ fn inside(r: [f32; 4], p: [f32; 2], pad: [f32; 2]) -> bool {
 /// Where the tool would go with the pointer at `p` (window points).
 fn zone(s: &App, d: &Dragging, p: [f32; 2]) -> Zone {
     let r = s.custom.row_at;
-    let mut ids = list(s);
-    if let Some(i) = d.from {
-        ids.remove(i.min(ids.len().saturating_sub(1)));
-    }
-    let (x, end) = xs(&ids, None);
-    let band = [r[0], r[1], end.max(r[2]), r[3]];
+    let n = base(s, d).len();
+    let band = [r[0], r[1], (n as f32 * STEP).max(r[2]), r[3]];
     if inside(band, p, [24.0, 10.0]) {
         let at = p[0] - r[0];
-        let slot = x.iter().zip(&ids).filter(|(x, id)| **x + width(id) / 2.0 < at).count();
-        return Zone::Row(slot);
+        return Zone::Row((0..n).filter(|i| *i as f32 * STEP + BUTTON / 2.0 < at).count());
     }
     // Just off the row it stays the row's (a ghost); past the threshold, over the grid it goes
     // back there, anywhere else to the trash.
@@ -376,10 +398,7 @@ fn on_drag(s: &mut App, d: &mut Drag, tx: &mut Tx, id: &'static str, from: Optio
             if !drag.started || d.cancelled() {
                 return;
             }
-            let mut ids = list(s);
-            if let Some(i) = drag.from {
-                ids.remove(i.min(ids.len().saturating_sub(1)));
-            }
+            let mut ids = base(s, &drag);
             match (drag.zone, drag.from) {
                 (Zone::Row(at), _) => {
                     ids.insert(at.min(ids.len()), drag.id);
@@ -412,11 +431,8 @@ fn tile_key(s: &mut App, e: &KeyEvent, i: usize) -> bool {
 }
 
 /// A tool's square, as the row and the dragged overlay draw it.
-fn square(k: &Kit, id: &'static str, icon: &'static Icon) -> El {
+fn square(k: &Kit, icon: &'static Icon) -> El {
     let c = &k.c;
-    if id == SEP {
-        return el().size(DIVIDER, BUTTON).center().child(el().w(1.0).h(16.0).fill(c.border_strong));
-    }
     el().size(BUTTON, BUTTON).radius(k.radius.md).center().child(rune::icon(icon, 16.0).color(c.icon_base))
 }
 
@@ -435,69 +451,59 @@ fn edit_row(s: &App, k: &Kit) -> El {
         None => list(s),
     };
     let gap = drag.and_then(|d| match (d.zone, d.from) {
-        (Zone::Row(at), _) => Some((at, width(d.id))),
-        (Zone::Ghost, Some(i)) => Some((i, width(d.id))),
+        (Zone::Row(at), _) => Some(at),
+        (Zone::Ghost, Some(i)) => Some(i),
         _ => None,
     });
-    let (x, end) = xs(&ids, gap);
+    // Each tool's x, a tool's room left at the gap.
+    let x = |i: usize| (i + gap.is_some_and(|g| g <= i) as usize) as f32 * STEP;
+    let end = (ids.len() + gap.is_some() as usize) as f32 * STEP;
     let mut tiles = el().key("tools-buttons").size(end.max(BUTTON), BUTTON).animated_changes().on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut Tx| {
         s.custom.row_at = r;
         tx.live_only();
     });
     let tile = |id: &'static str, key: String, at: f32, from: usize, square_key: &'static str, shown: f32| {
-        let mut sq = square(k, id, icon_of(id)).key(square_key);
-        if square_key == "square" && id != SEP {
+        let mut sq = square(k, icon_of(id)).key(square_key);
+        if square_key == "square" {
             sq = sq.matched(format!("tool-{id}"));
         }
         // Its focus ring inside it: the row clips to the tools' height.
-        let mut t = el().key(key).focusable(true).focus_ring(2.0, -2.0, k.c.border_focus).focus_ring_radius(k.radius.md).on_key(move |s: &mut App, e: &KeyEvent, _: &mut Tx| tile_key(s, e, from)).absolute(at, 0.0).size(width(id), BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
+        let t = el().key(key).focusable(true).focus_ring(2.0, -2.0, k.c.border_focus).focus_ring_radius(k.radius.md).on_key(move |s: &mut App, e: &KeyEvent, _: &mut Tx| tile_key(s, e, from)).absolute(at, 0.0).size(BUTTON, BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
             // Where it was when pressed: its place in the row as it was then.
-            let (xs_now, _) = xs(&list(s), None);
-            let at = [s.custom.row_at[0] + xs_now.get(from).copied().unwrap_or(0.0), s.custom.row_at[1]];
+            let at = [s.custom.row_at[0] + from as f32 * STEP, s.custom.row_at[1]];
             on_drag(s, d, tx, id, Some(from), at, at)
         });
-        if id != SEP {
-            t = t.role("button").label(menu::tool(id).map_or(id, |e| e.name()).to_string());
-        }
-        t
+        t.role("button").label(menu::tool(id).map_or(id, |e| e.name()).to_string())
     };
     // Indices in the full row, for the drag each tile starts.
     let from = drag.and_then(|d| d.from);
-    let mut seps = 0;
     for (i, id) in ids.iter().copied().enumerate() {
         let full = match from {
             Some(f) if i >= f => i + 1,
             _ => i,
         };
-        let key = if id == SEP {
-            seps += 1;
-            format!("sep-{seps}")
-        } else {
-            format!("tile-{id}")
-        };
-        tiles = tiles.child(tile(id, key, x[i], full, "square", 1.0));
+        tiles = tiles.child(tile(id, format!("tile-{id}"), x(i), full, "square", 1.0));
     }
     if let Some(d) = drag
         && let Some(f) = d.from
     {
         let ghost = d.zone == Zone::Ghost;
-        let at = gap.map_or(0.0, |(g, _)| xs(&ids, None).0.get(g).copied().unwrap_or(end - width(d.id) - GAP));
-        let key = if d.id == SEP { "sep-drag".to_string() } else { format!("tile-{}", d.id) };
-        tiles = tiles.child(tile(d.id, key, at, f, "ghost", if ghost { 0.3 } else { 0.0 }));
+        let at = gap.map_or(0.0, |g| g as f32 * STEP);
+        tiles = tiles.child(tile(d.id, format!("tile-{}", d.id), at, f, "ghost", if ghost { 0.3 } else { 0.0 }));
     }
     tiles
 }
 
-/// The grid under the row while customising: every tool not in the row (and a divider, always),
-/// to drag onto the row; the row's own come back here when dragged off it.
+/// The grid under the toolbar while customising: every tool not in the group, to drag into it;
+/// the group's own come back here when dragged off it.
 pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
-    if !s.custom.open || !shown(s) {
+    if !s.custom.open || s.tab().is_none_or(|t| t.doc.is_none()) {
         return None;
     }
     let c = &k.c;
     let in_row = list(s);
     let pool: Vec<(&'static str, &'static str, &'static Icon)> =
-        all_tools().filter_map(|e| e.tool.map(|(id, icon)| (id, e.name(), icon))).filter(|(id, _, _)| !in_row.contains(id)).chain([(SEP, t::divider(), &ic::OUTLINE_DOTS)]).collect();
+        all_tools().filter_map(|e| e.tool.map(|(id, icon)| (id, e.name(), icon))).filter(|(id, _, _)| !in_row.contains(id)).collect();
     let dragging = s.custom.drag.as_ref().filter(|d| d.started);
     let width = (s.canvas[0] - 2.0 * crate::chrome::INSET - 24.0).max(TILE_W);
     let cols = ((width + TILE_GAP) / (TILE_W + TILE_GAP)).floor().max(1.0) as usize;
@@ -512,10 +518,10 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
         });
     for (n, (id, name, icon)) in pool.into_iter().enumerate() {
         let (x, y) = ((n % cols) as f32 * (TILE_W + TILE_GAP), (n / cols) as f32 * (TILE_H + TILE_GAP));
-        let lifted = dragging.is_some_and(|d| d.from.is_none() && d.id == id && id != SEP);
+        let lifted = dragging.is_some_and(|d| d.from.is_none() && d.id == id);
         // Keyed apart while lifted, so it mounts again as it's let go and the tool flies home.
-        let mut sq = square(k, id, icon).fill(c.layer_02).key(if lifted { "lifted" } else { "square" });
-        if !lifted && id != SEP {
+        let mut sq = square(k, icon).fill(c.layer_02).key(if lifted { "lifted" } else { "square" });
+        if !lifted {
             sq = sq.matched(format!("tool-{id}-grid"));
         }
         let tile = col()
@@ -554,11 +560,12 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
         .gap(8.0)
         .center_y()
         .child(text(t::tools_customize_note()).font(k.ty.ui).color(c.text_muted).grow(1.0).truncate())
+        .child(Checkbox::new(!s.hide_labels).label(t::show_tool_labels()).on_toggle(|s: &mut App| s.hide_labels = !s.hide_labels).build(k).key("tools-labels"))
         .children(s.tool_ids.is_some().then(|| Button::new(t::reset_to_default()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| {
             s.tool_ids = None;
             s.mark_dirty();
         }).build(k).key("tools-reset").preserve_focus_on_press(true)))
-        .child(Button::new(t::done()).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
+        .child(Button::new(t::done()).variant(ButtonVariant::Contrast).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
     let panel = col()
         .key("tools-grid")
         .pin(Some(crate::chrome::INSET), Some(crate::chrome::INSET), Some(crate::chrome::INSET), None)
@@ -580,14 +587,14 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
 
 /// The dragged tool, over everything, following the pointer through its live travel: its
 /// square, or the trash once it's far enough off the row to be removed.
-pub fn drag_el(s: &App, k: &Kit) -> Option<El> {
+fn drag_el(s: &App, k: &Kit) -> Option<El> {
     let d = s.custom.drag.as_ref().filter(|d| d.started)?;
     let c = &k.c;
     let trash = d.zone == Zone::Trash;
     let sq = if trash {
         el().size(BUTTON, BUTTON).radius(k.radius.md).center().fill(c.danger.bg).border(1.0, c.danger.border).child(rune::icon(&ic::TRASH, 16.0).color(c.danger.fg))
     } else {
-        square(k, d.id, icon_of(d.id)).fill(c.bg_base).border(1.0, c.border_base)
+        square(k, icon_of(d.id)).fill(c.bg_base).border(1.0, c.border_base)
     };
     // Its flight id: the row's tile where it lands (or goes back), else the grid's.
     let id = match (d.zone, d.from) {

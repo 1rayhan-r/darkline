@@ -1,11 +1,11 @@
 //! Adding images: a PNG or JPEG dropped on a page lands where it's dropped; Edit ▸ Add Image…
 //! puts one in the middle of the page in view. Either way it's placed at the size its file
 //! records (at most half the page), drawn into the page's content as an image (see
-//! `reader_ops::edit::picture`), and picked, with markup's Select tool, so it can be dragged
+//! `reader_ops::edit::picture`), and picked (a click picks it again), so it can be dragged
 //! into place, resized by its corners with its shape kept, or removed with ⌫. Each step is one
 //! edit, undone like the others; saving is an incremental update.
 //!
-//! Select picks the images the page itself draws the same way, under any annotation (see
+//! The Edit text tool picks the images the page itself draws the same way, under any annotation (see
 //! `reader_ops::edit::page_images`); one clipped with other drawing is picked to be removed, with
 //! a pill saying why it can't move.
 
@@ -99,7 +99,7 @@ fn picked_drawn(s: &App, page: usize) -> Option<PageImage> {
 
 /// Why the picked image can't be moved, for the pill over the pages.
 pub fn pill(s: &App) -> Option<String> {
-    let (page, _) = s.edit.pi.picked.as_ref().filter(|_| s.edit.mk.on)?;
+    let (page, _) = s.edit.pi.picked.as_ref()?;
     picked_drawn(s, *page)?.fixed
 }
 
@@ -132,12 +132,8 @@ fn insert(s: &mut App, page: usize, at: [f64; 2], path: &Path) {
         if s.trace {
             eprintln!("trace: image {name} added to page {} at {:?}", page + 1, [x, y, x + w, y + h].map(|v| v.round()));
         }
-        // Picked in markup mode, to be dragged into place.
-        if !s.edit.mk.on {
-            super::markup::toggle(s);
-        }
-        s.edit.mk.tool = Tool::Select;
-        s.edit.mk.picked = None;
+        // Picked, to be dragged into place.
+        super::markup::set_tool(s, Tool::Select);
         s.edit.pi.picked = Some((page, Pick::Added(id)));
     }
 }
@@ -164,7 +160,7 @@ pub fn add_dialog(s: &mut App, tx: &mut Tx) {
     });
 }
 
-/// Page `i` takes dropped images (at zoom `z`); in markup mode, the picked one's frame.
+/// Page `i` takes dropped images (at zoom `z`), and draws the picked one's frame.
 pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     e = e
         .accepts_extensions(&KINDS)
@@ -190,9 +186,6 @@ pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     if s.edit.pi.drop_over == Some(i) {
         e = e.child(el().key("image-drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).border(2.0, k.c.border_focus));
     }
-    if !s.edit.mk.on {
-        return e;
-    }
     let rect = match (&s.edit.pi.grab, &s.edit.pi.picked) {
         (Some(g), _) if g.page == i => Some(g.rect),
         (Some(_), _) => None,
@@ -213,14 +206,15 @@ pub fn page(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     }
 }
 
-/// With markup's Select tool: an image grabbed to move or (by a corner of the picked one) resize,
-/// one added here first, then (under any annotation) one the page draws. False leaves the press
+/// An image grabbed to move or (by a corner of the picked one) resize: one added here, with no
+/// tool armed; with Edit text, under any annotation, one the page draws. False leaves the press
 /// to markup.
 pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
     use rune::Phase;
     match d.phase {
         Phase::Down => {
-            if s.edit.mk.tool != Tool::Select {
+            let tool = s.edit.mk.tool;
+            if !matches!(tool, Tool::Select | Tool::Text) {
                 return false;
             }
             let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
@@ -232,14 +226,15 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             let corner = picked.and_then(|p| corner_at(&p.rect, pt, z).map(|c| (p.clone(), Some(c))));
             let body = || list.iter().rev().find(|p| pt[0] >= p.rect[0] && pt[0] <= p.rect[2] && pt[1] >= p.rect[1] && pt[1] <= p.rect[3]).map(|p| (p.clone(), None));
             let room = s.tab().and_then(|t| t.view.layout.sizes.get(page).copied()).map_or([0.0; 4], |p| [0.0, 0.0, p.w as f64, p.h as f64]);
-            if let Some((p, corner)) = corner.or_else(body) {
+            if let Some((p, corner)) = corner.or_else(body).filter(|_| tool == Tool::Select) {
                 s.edit.mk.picked = None;
                 s.edit.pi.picked = Some((page, Pick::Added(p.id.clone())));
                 s.edit.pi.grab = Some(Grab { page, what: Pick::Added(p.id), from: pt, start: p.rect, rect: p.rect, corner, room, going: false });
                 return true;
             }
-            // Annotations are over the page's drawing.
-            if super::markup::pick(s, page, pt).is_some() {
+            // Annotations are over the page's drawing; the page's own images are the Edit text
+            // tool's (it changes the page itself), so a press on a scan selects its text.
+            if tool != Tool::Text || super::markup::pick(s, page, pt).is_some() {
                 s.edit.pi.picked = None;
                 return false;
             }
@@ -301,7 +296,7 @@ pub fn delete(s: &mut App) -> bool {
     true
 }
 
-/// Markup mode closing, or Esc: nothing picked.
+/// Esc: nothing picked.
 pub fn reset(s: &mut App) -> bool {
     s.edit.pi.grab = None;
     s.edit.pi.picked.take().is_some()

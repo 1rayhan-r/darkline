@@ -37,6 +37,13 @@ pub(crate) fn read(pdf: &Pdf, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> 
     children(&mut ctx, &outlines, 0)
 }
 
+/// Whether page `page` has annotations other than links, form fields and popups.
+pub(crate) fn has_markup(pdf: &Pdf, page: usize) -> bool {
+    let Some(p) = pdf.pages().get(page) else { return false };
+    let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return false };
+    annots.iter::<Dict<'_>>().take(MAX_ITEMS).any(|a| a.get::<Name<'_>>(b"Subtype").is_some_and(|s| !matches!(s.as_str(), "Link" | "Widget" | "Popup")))
+}
+
 /// Page `page`'s links to places in the document and to URIs.
 pub(crate) fn links(pdf: &Pdf, page: usize, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> Vec<PageLink> {
     let Some(p) = pdf.pages().get(page) else { return Vec::new() };

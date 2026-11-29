@@ -1,7 +1,14 @@
-//! Markup mode: a second toolbar row of tools; highlight, underline and
-//! strike-through on the selected text (recognised text too); notes, freehand ink, rectangles and
-//! arrows drawn on the pages; annotations picked to move, recolour, retext or delete. They're
-//! reader-ops' markup annotations (`edit::annots`), standard PDF annotations every reader shows.
+//! Marking up, with no mode to turn on: highlight, underline and strike-through on the selected
+//! text (recognised text too); notes, text boxes, drawings (pen, rectangles, arrows) and
+//! redaction areas on the pages; annotations picked with a click at any time, to move, recolour,
+//! retext or delete. They're reader-ops' markup annotations (`edit::annots`), standard PDF
+//! annotations every reader shows.
+//!
+//! What concerns a selection appears beside it: selected text gets a strip of what can be done
+//! with it, a picked annotation its Colour, Edit text and Delete. Drawing is the one mode (its pill
+//! at the foot of the pages, left with Done or Esc); a text mark asked for with nothing selected
+//! stays on, marking each selection, until Esc. The tools are commands in the one table
+//! (`menu.rs`), so the toolbar, the menus, the palette and the shortcuts all come here.
 
 use reader_i18n::{Msg, msg, t};
 use crate::app::App;
@@ -10,53 +17,102 @@ use reader_ops::edit::annots::{self, Markup, Shape};
 use reader_ops::edit::{Op, OpResult};
 use reader_ops::pdf::Ref;
 use rune::shape::Shape as Drawn;
-use rune::{Color, Cursor, Drag, El, Icon, Key, KeyEvent, LineCap, Phase, TextEdit, canvas, col, el, row, text_input};
+use rune::{Color, Cursor, Drag, El, Icon, Key, KeyEvent, LineCap, Phase, TextEdit, canvas, el, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover};
 use rune_theme_opencode::icons as ic;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
+    /// Nothing armed: a press selects text or picks an annotation.
     #[default]
     Select,
     Highlight,
     Underline,
     StrikeOut,
+    /// The next click puts a note there.
     Note,
+    /// The next click puts a text box there.
+    TextBox,
     Ink,
     Rect,
     Arrow,
     Redact,
-    /// Edit Text: changes the page's own text (see `text_edit`).
+    /// Edit text: changes the page's own text (see `text_edit`).
     Text,
+}
+
+impl Tool {
+    /// A text mark: marks the selection.
+    fn marks(self) -> bool {
+        matches!(self, Tool::Highlight | Tool::Underline | Tool::StrikeOut)
+    }
+    /// Drawing, the one mode.
+    pub fn draws(self) -> bool {
+        matches!(self, Tool::Ink | Tool::Rect | Tool::Arrow)
+    }
 }
 
 /// The six colours: the theme's light scales, since annotations sit on paper in both modes.
 /// Each colour's name (in the current language when asked) and its theme scale.
-pub(super) const COLORS: [(Msg, &str); 6] = [(msg::COLOUR_YELLOW, "solaris"), (msg::COLOUR_GREEN, "apple"), (msg::COLOUR_BLUE, "blue"), (msg::COLOUR_PURPLE, "lilac"), (msg::COLOUR_RED, "ember"), (msg::COLOUR_BLACK, "ink")];
+pub const COLORS: [(Msg, &str); 6] = [(msg::COLOUR_YELLOW, "solaris"), (msg::COLOUR_GREEN, "apple"), (msg::COLOUR_BLUE, "blue"), (msg::COLOUR_PURPLE, "lilac"), (msg::COLOUR_RED, "ember"), (msg::COLOUR_BLACK, "ink")];
+const BLACK: usize = 5;
 /// Ink, rectangles and arrows, in points.
 const WIDTH: f64 = 2.0;
 /// Highlights are the colour's step 9 at this opacity (as search hits); the rest step 11, opaque.
 const HIGHLIGHT_OPACITY: f64 = 0.4;
+/// A new text box: its width and its text's size, in points.
+const BOX_W: f64 = 200.0;
+const BOX_SIZE: f64 = 12.0;
 
-#[derive(Default)]
 pub struct State {
-    pub on: bool,
     pub tool: Tool,
-    /// The colour in use (an index into the six); the last one picked stays.
-    color: usize,
+    /// The text mark the toolbar's Highlight makes (its ▾ picks Underline or Strike-through).
+    pub mark: Tool,
+    /// The drawing tool Drawing starts with: the last one used.
+    pub pen: Tool,
+    /// The colours in use (indices into the six): marks, notes and text boxes; and drawings.
+    pub color: usize,
+    pub ink: usize,
+    /// The selection's or picked annotation's colours, or the drawing pill's, are showing.
     color_open: bool,
+    ink_open: bool,
+    /// A text selection is being dragged: its strip waits for the release.
+    pub selecting: bool,
     /// What's being drawn: its page and its points (page space).
     drawing: Option<(usize, Vec<[f64; 2]>)>,
     /// The picked annotation: its page and object.
     pub picked: Option<(usize, Ref)>,
     /// The picked annotation being dragged: where the press was and how far it has moved.
     moving: Option<([f64; 2], [f64; 2])>,
-    /// The picked note's text, while its editor is open.
+    /// The picked annotation's text, while its editor is open.
     pub note: TextEdit,
     note_open: bool,
+    /// The note editor just opened: its field takes the keys on the next poll (`app::poll`).
+    pub focus_note: bool,
 }
 
-pub(super) fn color(i: usize, highlight: bool) -> Color {
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            tool: Tool::Select,
+            mark: Tool::Highlight,
+            pen: Tool::Ink,
+            color: 0,
+            ink: BLACK,
+            color_open: false,
+            ink_open: false,
+            selecting: false,
+            drawing: None,
+            picked: None,
+            moving: None,
+            note: TextEdit::default(),
+            note_open: false,
+            focus_note: false,
+        }
+    }
+}
+
+pub fn color(i: usize, highlight: bool) -> Color {
     rune_theme_opencode::scale(COLORS[i % COLORS.len()].1, false, if highlight { 9 } else { 11 })
 }
 
@@ -64,180 +120,66 @@ fn rgb(c: Color) -> [f64; 3] {
     [c.r as f64, c.g as f64, c.b as f64]
 }
 
-static SELECT: Icon = Icon { name: "markup-select", view: 16.0, body: r#"<path d="M4 2.5V12.5L6.8 9.9L8.6 13.5L10.1 12.8L8.4 9.3H12L4 2.5Z" stroke="currentColor" stroke-linejoin="round"/>"# };
-static HIGHLIGHT: Icon = Icon { name: "markup-highlight", view: 16.0, body: r#"<path d="M9.5 2.5L13.5 6.5L8 12H4V8L9.5 2.5Z" stroke="currentColor" stroke-linejoin="round"/><path d="M2.5 14H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
-static UNDERLINE: Icon = Icon { name: "markup-underline", view: 16.0, body: r#"<path d="M4.5 2.5V7.5C4.5 9.43 6.07 11 8 11C9.93 11 11.5 9.43 11.5 7.5V2.5M3 13.5H13" stroke="currentColor" stroke-linecap="round"/>"# };
-static STRIKE: Icon = Icon { name: "markup-strike", view: 16.0, body: r#"<path d="M11 4.5C10.5 3.3 9.4 2.5 8 2.5C6.3 2.5 5 3.6 5 5C5 6.4 6.2 7.2 8 7.6M5 11.5C5.5 12.7 6.6 13.5 8 13.5C9.7 13.5 11 12.4 11 11C11 10.2 10.6 9.6 10 9.2M2.5 8.5H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
-static INK: Icon = Icon { name: "markup-ink", view: 16.0, body: r#"<path d="M2.5 11.5C4 8 5.5 6 7 8C8.5 10 9.5 11 11 8C12 6 13 4.5 13.5 4.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
+pub static HIGHLIGHT: Icon = Icon { name: "markup-highlight", view: 16.0, body: r#"<path d="M9.5 2.5L13.5 6.5L8 12H4V8L9.5 2.5Z" stroke="currentColor" stroke-linejoin="round"/><path d="M2.5 14H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
+pub static UNDERLINE: Icon = Icon { name: "markup-underline", view: 16.0, body: r#"<path d="M4.5 2.5V7.5C4.5 9.43 6.07 11 8 11C9.93 11 11.5 9.43 11.5 7.5V2.5M3 13.5H13" stroke="currentColor" stroke-linecap="round"/>"# };
+pub static STRIKE: Icon = Icon { name: "markup-strike", view: 16.0, body: r#"<path d="M11 4.5C10.5 3.3 9.4 2.5 8 2.5C6.3 2.5 5 3.6 5 5C5 6.4 6.2 7.2 8 7.6M5 11.5C5.5 12.7 6.6 13.5 8 13.5C9.7 13.5 11 12.4 11 11C11 10.2 10.6 9.6 10 9.2M2.5 8.5H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
+pub static INK: Icon = Icon { name: "markup-ink", view: 16.0, body: r#"<path d="M2.5 11.5C4 8 5.5 6 7 8C8.5 10 9.5 11 11 8C12 6 13 4.5 13.5 4.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
 static RECT: Icon = Icon { name: "markup-rect", view: 16.0, body: r#"<rect x="2.5" y="3.5" width="11" height="9" rx="0.5" stroke="currentColor"/>"# };
-static REDACT: Icon = Icon { name: "markup-redact", view: 16.0, body: r#"<rect x="2.5" y="4.5" width="11" height="7" rx="0.5" fill="currentColor"/><path d="M2.5 2.5H13.5M2.5 13.5H9.5" stroke="currentColor" stroke-linecap="round"/>"# };
-static UNDO: Icon = Icon { name: "markup-undo", view: 16.0, body: r#"<path d="M5.5 3.5L2.5 6.5L5.5 9.5M2.5 6.5H10C11.93 6.5 13.5 8.07 13.5 10C13.5 11.93 11.93 13.5 10 13.5H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
-static REDO: Icon = Icon { name: "markup-redo", view: 16.0, body: r#"<path d="M10.5 3.5L13.5 6.5L10.5 9.5M13.5 6.5H6C4.07 6.5 2.5 8.07 2.5 10C2.5 11.93 4.07 13.5 6 13.5H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
+pub static REDACT: Icon = Icon { name: "markup-redact", view: 16.0, body: r#"<rect x="2.5" y="4.5" width="11" height="7" rx="0.5" fill="currentColor"/><path d="M2.5 2.5H13.5M2.5 13.5H9.5" stroke="currentColor" stroke-linecap="round"/>"# };
+pub static UNDO: Icon = Icon { name: "markup-undo", view: 16.0, body: r#"<path d="M5.5 3.5L2.5 6.5L5.5 9.5M2.5 6.5H10C11.93 6.5 13.5 8.07 13.5 10C13.5 11.93 11.93 13.5 10 13.5H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
 
-// ---- The mode ----
 
-/// The Markup button, in the toolbar's trailing group before Find.
-pub fn button(s: &App, k: &Kit) -> El {
-    IconButton::new(&ic::PENCIL_LINE)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .help(t::markup())
-        .shortcut(crate::shortcuts::label("markup"))
-        .expanded(s.edit.mk.on)
-        .on_press(toggle)
-        .build(k)
-        .key("markup")
-        .preserve_focus_on_press(true)
+// ---- Commands ----
+
+/// The tool's command (the toolbar, Edit ▸ Mark up, the palette, its shortcut): with text
+/// selected a text tool acts on it at once; otherwise the tool is armed, or put down if it was.
+pub fn command(s: &mut App, tool: Tool) {
+    let selected = s.tab().and_then(|t| t.view.selection).is_some_and(|sel| !sel.is_empty());
+    if selected {
+        match tool {
+            Tool::Highlight | Tool::Underline | Tool::StrikeOut => return mark_selection(s, tool),
+            Tool::Note => return note_selection(s),
+            Tool::Redact => return redact_selection(s),
+            Tool::Text => return edit_selection(s),
+            _ => {}
+        }
+    }
+    let tool = if tool == Tool::Ink { s.edit.mk.pen } else { tool };
+    let same = s.edit.mk.tool == tool || (tool.draws() && s.edit.mk.tool.draws());
+    set_tool(s, if same { Tool::Select } else { tool });
 }
 
-pub fn toggle(s: &mut App) {
-    let on = !s.edit.mk.on;
-    if !on {
-        close_note(s);
-        super::sign::reset(s);
-        super::picture::reset(s);
-        super::text_edit::commit(s);
-        s.edit.te.note = None;
-        s.edit.mk = State { color: s.edit.mk.color, ..Default::default() };
-        // Marks not applied go with the mode.
-        s.edit.rd = Default::default();
-        return;
-    }
-    // Reading the annotations to pick them needs the editor (opening it changes nothing).
-    if super::editor(s).is_some() {
-        super::crop::close(s);
-        s.edit.mk.on = true;
-    }
-}
-
-fn set_tool(s: &mut App, t: Tool) {
+/// Arms `t` (Select puts the tool down): what was picked, typed or open goes with the last one.
+pub fn set_tool(s: &mut App, t: Tool) {
     close_note(s);
     super::text_edit::commit(s);
     s.edit.te.note = None;
+    super::sign::reset(s);
     s.edit.mk.tool = t;
     s.edit.mk.picked = None;
-    // A text tool picked with text selected marks it at once.
-    if matches!(t, Tool::Highlight | Tool::Underline | Tool::StrikeOut) {
-        mark_selection(s);
+    (s.edit.mk.color_open, s.edit.mk.ink_open) = (false, false);
+    if t.draws() {
+        s.edit.mk.pen = t;
+    }
+    // Picking reads the annotations through the editor (opening it changes nothing).
+    if t != Tool::Select {
+        let _ = super::editor(s);
     }
 }
 
-fn tool_button(s: &App, k: &Kit, t: Tool, glyph: &'static Icon, help: &str, key: &'static str) -> El {
-    IconButton::new(glyph)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .help(help.to_string())
-        .expanded(s.edit.mk.tool == t)
-        .on_press(move |s: &mut App| set_tool(s, t))
-        .build(k)
-        .key(key)
-        .preserve_focus_on_press(true)
-}
-
-pub(super) fn swatch(c: Color, size: f32, k: &Kit) -> El {
-    el().size(size, size).radius(size / 2.0).fill(c).border(1.0, k.c.border_base)
-}
-
-/// The colour's trigger (the popover's content goes in the window's layer, `layers`).
-fn color_popover(s: &App, k: &Kit) -> Popover {
-    let i = s.edit.mk.color;
-    let trigger = Button::new(COLORS[i].0.text())
-        .variant(ButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .label_with(move |_, _| swatch(color(i, false), 14.0, crate::chrome::kit(false)))
-        .help(t::colour())
-        .on_press(|s: &mut App| s.edit.mk.color_open = !s.edit.mk.color_open)
-        .build(k)
-        .key("markup-color")
-        .preserve_focus_on_press(true);
-    Popover::new("markup-colors").label(t::colour()).trigger(trigger).open(s.edit.mk.color_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.mk.color_open = false)
-}
-
-/// The tools' row under the toolbar, while the mode is on.
-pub fn row_el(s: &App, k: &Kit) -> Option<El> {
-    if !s.edit.mk.on {
-        return None;
-    }
-    let editing = s.tab().and_then(|t| t.edit.editor.as_ref());
-    let (can_undo, can_redo) = (editing.is_some_and(|e| e.doc.can_undo()), editing.is_some_and(|e| e.doc.can_redo()));
-    let tools = row()
-        .gap(2.0)
-        .center_y()
-        .child(tool_button(s, k, Tool::Select, &SELECT, t::markup_select(), "markup-select"))
-        .child(tool_button(s, k, Tool::Highlight, &HIGHLIGHT, t::markup_highlight(), "markup-highlight"))
-        .child(tool_button(s, k, Tool::Underline, &UNDERLINE, t::markup_underline(), "markup-underline"))
-        .child(tool_button(s, k, Tool::StrikeOut, &STRIKE, t::markup_strike_through(), "markup-strike"))
-        .child(tool_button(s, k, Tool::Note, &ic::COMMENT, t::markup_note(), "markup-note"))
-        .child(tool_button(s, k, Tool::Ink, &INK, t::markup_ink(), "markup-ink"))
-        .child(tool_button(s, k, Tool::Rect, &RECT, t::markup_rectangle(), "markup-rect"))
-        .child(tool_button(s, k, Tool::Arrow, &ic::ARROW_UP_RIGHT, t::markup_arrow(), "markup-arrow"))
-        .child(super::sign::button(s, k))
-        // What annotates, then what changes the page itself.
-        .child(el().key("markup-divider").w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted))
-        .child(tool_button(s, k, Tool::Redact, &REDACT, t::markup_redact(), "markup-redact"))
-        .child(tool_button(s, k, Tool::Text, &super::text_edit::ICON, t::markup_edit_text(), "markup-text"))
-        .child(el().w(6.0))
-        .child(color_popover(s, k).build(k, &mut Vec::new()))
-        .children(super::redact::controls(s, k, s.edit.mk.tool == Tool::Redact))
-        .children(super::sign::hint(s, k))
-        .children(super::text_edit::hint(s, k));
-    let history = row()
-        .gap(2.0)
-        .center_y()
-        // Shown when there's something to undo or redo (DESIGN.md: no greyed-out buttons).
-        .children(can_undo.then(|| IconButton::new(&UNDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::undo()).shortcut(crate::shortcuts::label("undo")).on_press(super::undo).build(k).key("markup-undo").preserve_focus_on_press(true)))
-        .children(can_redo.then(|| IconButton::new(&REDO).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::redo()).shortcut(crate::shortcuts::label("redo")).on_press(super::redo).build(k).key("markup-redo").preserve_focus_on_press(true)));
-    Some(
-        col()
-            .key("markup-row")
-            .w_full()
-            .h(40.0)
-            .child(row().w_full().grow(1.0).px(6.0).center_y().justify_between().child(tools).child(history))
-            .child(el().w_full().h(1.0).fill(k.c.border_muted)),
-    )
-}
-
-/// The colour popover and the note editor, in the window's layer.
-pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
-    super::forms::layers(s, k, layer);
-    super::sign::layers(s, k, layer);
-    let mk = &s.edit.mk;
-    if mk.color_open {
-        let swatches = row().gap(6.0).children((0..COLORS.len()).map(|i| {
-            let ring = if i == mk.color { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
-            el().key(format!("color-{i}")).role("button").label(COLORS[i].0.text()).help(COLORS[i].0.text()).padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, false), 18.0, k)).on_press(move |s: &mut App| pick_color(s, i))
-        }));
-        let _ = color_popover(s, k).padding(8.0).child(swatches).build(k, layer);
-    }
-    if mk.note_open {
-        let field = text_input(&mk.note, k.ty.ui)
-            .key("note-text")
-            .placeholder(t::markup_note().to_string(), k.c.text_faint)
-            .w(240.0)
-            .min_h(72.0)
-            .max_lines(12)
-            .px(8.0)
-            .py(6.0)
-            .radius(k.radius.md)
-            .fill(k.c.bg_base)
-            .border(1.0, k.c.border_base)
-            .color(k.c.text_base)
-            .caret(k.c.text_base, k.selection())
-            .on_edit(|s: &mut App| &mut s.edit.mk.note);
-        let actions = row()
-            .w_full()
-            .pt(8.0)
-            .justify_between()
-            .child(IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help(t::markup_delete_note()).on_press(delete_picked).build(k).key("note-delete"))
-            .child(Button::new(t::done()).control_size(ControlSize::Regular).on_press(close_note).build(k).key("note-done"));
-        let _ = Popover::new("markup-note").label(t::markup_note()).trigger(el()).open(true).placement(Placement::RightStart).on_close(close_note).padding(10.0).child(field).child(actions).build(k, layer);
-    }
+/// Whether a press on the pages goes to a tool (armed, or a signature waiting to be placed)
+/// rather than to links and form fields.
+pub fn busy(s: &App) -> bool {
+    !(s.edit.mk.tool == Tool::Select || s.edit.mk.tool.marks()) || s.edit.sg.placing.is_some()
 }
 
 // ---- Acting ----
 
 fn markup(s: &App, shape: Shape) -> Markup {
-    mark(shape, s.edit.mk.color)
+    // Drawings, and text boxes (typed as a pen would write), take the drawing colour.
+    let drawn = matches!(shape, Shape::Ink(_) | Shape::Square(_) | Shape::Arrow(..) | Shape::FreeText { .. });
+    let i = if drawn { s.edit.mk.ink } else { s.edit.mk.color };
+    mark(shape, i)
 }
 
 /// The colours' English names, as agents give them (`agents::live`), in [`COLORS`]' order.
@@ -260,27 +202,37 @@ fn add(s: &mut App, page: usize, m: Markup) -> Option<Ref> {
     }
 }
 
-/// The selected text, highlighted, underlined or struck through with the current tool: one
-/// annotation per page, one rectangle per line.
-fn mark_selection(s: &mut App) {
-    let Some(tab) = s.tab() else { return };
-    let (Some(doc), Some(sel)) = (tab.doc.clone(), tab.view.selection) else { return };
+/// The selected text's line rectangles (page space), by page.
+fn selection_rects(s: &App) -> Vec<(usize, Vec<[f64; 4]>)> {
+    let Some(tab) = s.tab() else { return vec![] };
+    let (Some(doc), Some(sel)) = (tab.doc.as_ref(), tab.view.selection) else { return vec![] };
     if sel.is_empty() {
-        return;
+        return vec![];
     }
     let (a, b) = sel.range();
-    let mut marks = Vec::new();
+    let mut out = Vec::new();
     for p in a.page..=b.page.min(doc.page_count().saturating_sub(1)) {
         let Ok(tp) = doc.text_page(p) else { continue };
         if let Some(r) = sel.page_range(p, tp.chars.len()) {
             let rects: Vec<[f64; 4]> = tp.range_rects(r).iter().filter(|r| r.width() > 0.5).map(|r| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64]).collect();
             if !rects.is_empty() {
-                marks.push((p, rects));
+                out.push((p, rects));
             }
         }
     }
-    let tool = s.edit.mk.tool;
-    for (p, rects) in marks {
+    out
+}
+
+fn clear_selection(s: &mut App) {
+    if let Some(t) = s.tab_mut() {
+        t.view.selection = None;
+    }
+}
+
+/// The selected text, highlighted, underlined or struck through: one annotation per page, one
+/// rectangle per line.
+fn mark_selection(s: &mut App, tool: Tool) {
+    for (p, rects) in selection_rects(s) {
         let shape = match tool {
             Tool::Underline => Shape::Underline(rects),
             Tool::StrikeOut => Shape::StrikeOut(rects),
@@ -289,15 +241,43 @@ fn mark_selection(s: &mut App) {
         let m = markup(s, shape);
         add(s, p, m);
     }
-    if let Some(t) = s.tab_mut() {
-        t.view.selection = None;
-    }
+    clear_selection(s);
 }
 
-/// After the text selection's drag (the viewer's): a text tool marks what was selected.
+/// Note, with text selected: the text highlighted, and a note at its first line's end.
+fn note_selection(s: &mut App) {
+    let Some((page, rects)) = selection_rects(s).into_iter().next() else { return };
+    let first = rects[0];
+    mark_selection(s, Tool::Highlight);
+    let at = [(first[2] + 4.0).min(page_w(s, page) - annots::NOTE), first[1] + (first[3] - first[1]) / 2.0 - annots::NOTE / 2.0];
+    place_note(s, page, at);
+}
+
+/// Redact, with text selected: its lines marked for redaction.
+fn redact_selection(s: &mut App) {
+    for (p, rects) in selection_rects(s) {
+        for r in rects {
+            super::redact::add(s, p, [r[0] - 0.5, r[1] - 0.5, r[2] + 0.5, r[3] + 0.5]);
+        }
+    }
+    clear_selection(s);
+}
+
+/// Edit text, with text selected: its first line opens for typing.
+fn edit_selection(s: &mut App) {
+    let Some((page, rects)) = selection_rects(s).into_iter().next() else { return };
+    let r = rects[0];
+    set_tool(s, Tool::Text);
+    clear_selection(s);
+    super::text_edit::press(s, page, [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+}
+
+/// After the text selection's drag (the viewer's): a text mark that's on marks what was selected.
 pub fn after_select(s: &mut App, phase: Phase) {
-    if phase == Phase::Up && s.edit.mk.on && matches!(s.edit.mk.tool, Tool::Highlight | Tool::Underline | Tool::StrikeOut) {
-        mark_selection(s);
+    s.edit.mk.selecting = phase != Phase::Up;
+    if phase == Phase::Up && s.edit.mk.tool.marks() {
+        let tool = s.edit.mk.tool;
+        mark_selection(s, tool);
     }
 }
 
@@ -307,15 +287,18 @@ fn picked_annot(s: &App) -> Option<(usize, annots::PageAnnot)> {
     annots::list(&ed.doc, page).ok()?.into_iter().find(|a| a.annot == r).map(|a| (page, a))
 }
 
+/// A colour from the strip's swatches: the picked annotation takes it, or the selected text is
+/// highlighted in it.
 fn pick_color(s: &mut App, i: usize) {
     s.edit.mk.color = i;
     s.edit.mk.color_open = false;
-    // A picked annotation takes it.
     if let Some((page, a)) = picked_annot(s)
         && let Some(mut m) = a.markup
     {
         m.color = rgb(color(i, matches!(m.shape, Shape::Highlight(_) | Shape::Note(_))));
         super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: m, date: annots::stamp().1 });
+    } else if s.tab().and_then(|t| t.view.selection).is_some_and(|sel| !sel.is_empty()) {
+        mark_selection(s, Tool::Highlight);
     }
 }
 
@@ -326,31 +309,70 @@ fn delete_picked(s: &mut App) {
     }
 }
 
-/// Close the note editor, keeping its text if it changed.
+/// Close the note editor, keeping its text if it changed. A text box left empty goes; one with
+/// text grows to hold it.
 fn close_note(s: &mut App) {
     if !std::mem::take(&mut s.edit.mk.note_open) {
         return;
     }
     let text = s.edit.mk.note.text.trim().to_string();
-    if let Some((page, a)) = picked_annot(s)
-        && let Some(mut m) = a.markup
-        && m.contents.as_deref().unwrap_or("") != text
-    {
-        m.contents = (!text.is_empty()).then_some(text);
-        super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: m, date: annots::stamp().1 });
+    let Some((page, a)) = picked_annot(s) else { return };
+    let Some(mut m) = a.markup else { return };
+    if let Shape::FreeText { rect, size } = m.shape {
+        if text.is_empty() {
+            return delete_picked(s);
+        }
+        // Lines at about half an em a character, wrapped at the box's width.
+        let per_line = ((rect[2] - rect[0] - 4.0) / (size * 0.5)).max(1.0);
+        let lines: f64 = text.split('\n').map(|l| (l.chars().count() as f64 / per_line).ceil().max(1.0)).sum();
+        m.shape = Shape::FreeText { rect: [rect[0], rect[1], rect[2], rect[1] + lines * size * 1.2 + 6.0], size };
+    } else if m.contents.as_deref().unwrap_or("") == text {
+        return;
     }
+    m.contents = (!text.is_empty()).then_some(text);
+    super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: m, date: annots::stamp().1 });
 }
 
 fn open_note(s: &mut App) {
+    s.edit.mk.color_open = false;
     let text = picked_annot(s).and_then(|(_, a)| a.markup.and_then(|m| m.contents)).unwrap_or_default();
     s.edit.mk.note = TextEdit::new(text);
-    s.edit.mk.note_open = true;
+    (s.edit.mk.note_open, s.edit.mk.focus_note) = (true, true);
+}
+
+fn page_w(s: &App, page: usize) -> f64 {
+    s.tab().and_then(|t| t.view.layout.sizes.get(page)).map_or(612.0, |z| z.w as f64)
+}
+
+/// A note or text box put down on `page`: picked, its editor open.
+fn place(s: &mut App, page: usize, m: Markup) {
+    if let Some(r) = add(s, page, m) {
+        s.edit.mk.picked = Some((page, r));
+        open_note(s);
+    }
+}
+
+/// A note with its icon's top left at `at` (page space).
+fn place_note(s: &mut App, page: usize, at: [f64; 2]) {
+    let m = markup(s, Shape::Note(at));
+    place(s, page, m);
 }
 
 /// The annotation under a page point, topmost first (reader-ops' pick, the mobile apps' too).
 pub(super) fn pick(s: &App, page: usize, pt: [f64; 2]) -> Option<Ref> {
     let ed = s.tab()?.edit.editor.as_ref()?;
     annots::pick(&ed.doc, page, pt)
+}
+
+/// A click on the pages that selected nothing (the viewer's): an annotation there is picked, so
+/// a text mark (which a press leaves to the text selection) is picked by a click. True when one was.
+pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
+    if s.edit.mk.tool != Tool::Select {
+        return false;
+    }
+    let found = pick(s, page, pt);
+    s.edit.mk.picked = found.map(|r| (page, r));
+    found.is_some()
 }
 
 fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
@@ -362,25 +384,30 @@ fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
     Some([x as f64, y as f64])
 }
 
-/// The viewer's drag, in markup mode: drawing, placing notes, picking and moving annotations.
-/// False leaves it to the text selection (the text tools, and Select off any annotation).
+/// The viewer's drag: drawing, placing notes and text boxes, picking and moving annotations.
+/// False leaves it to the text selection (the text marks, and a press off anything movable).
 pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
-    if !s.edit.mk.on {
-        return false;
-    }
-    // Picking reads the annotations through the editor (a save closes it).
-    if d.phase == Phase::Down && super::editor(s).is_none() {
-        return false;
-    }
     let Some(tab) = s.tab() else { return false };
-    if tab.doc.is_none() || tab.view.layout.len() == 0 || tab.view.pinch != 1.0 {
+    if tab.doc.is_none() || tab.view.layout.len() == 0 || tab.view.pinch != 1.0 || tab.view.layout.arrange.grid() {
         return false;
+    }
+    // Picking reads the annotations through the editor, opened by a press on a page that has some
+    // (or with a tool): opening it takes 20–30 ms on a 1,000-page document, which a press that
+    // only selects text shouldn't pay. A save closes it.
+    let under = tab.view.layout.to_page(Point::new(tab.view.scroll[0] + d.x, tab.view.scroll[1] + d.y)).0;
+    if d.phase == Phase::Down && tab.edit.editor.is_none() {
+        if !busy(s) && !tab.doc.as_ref().is_some_and(|doc| doc.has_markup(under)) {
+            return false;
+        }
+        if super::editor(s).is_none() {
+            return false;
+        }
     }
     let page = match (d.phase, &s.edit.mk.drawing, s.edit.mk.picked) {
-        (Phase::Down, _, _) => tab.view.layout.to_page(Point::new(tab.view.scroll[0] + d.x, tab.view.scroll[1] + d.y)).0,
+        (Phase::Down, _, _) => under,
         (_, Some((p, _)), _) => *p,
         (_, None, Some((p, _))) => p,
-        _ => tab.view.layout.to_page(Point::new(tab.view.scroll[0] + d.x, tab.view.scroll[1] + d.y)).0,
+        _ => under,
     };
     let Some(pt) = page_point(s, page, d) else { return false };
     if super::sign::on_drag(s, page, pt, d) || super::picture::on_drag(s, page, pt, d) {
@@ -399,17 +426,17 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
             Phase::Down => {
                 close_note(s);
                 s.edit.mk.color_open = false;
-                match pick(s, page, pt) {
-                    Some(r) => {
-                        s.edit.mk.picked = Some((page, r));
-                        s.edit.mk.moving = Some((pt, [0.0, 0.0]));
-                        true
-                    }
-                    None => {
-                        s.edit.mk.picked = None;
-                        false
-                    }
+                let hit = pick(s, page, pt);
+                s.edit.mk.picked = hit.map(|r| (page, r));
+                // What can move is grabbed; a text mark is left to the selection, and a click
+                // picks it (`click`).
+                let movable = picked_annot(s).is_some_and(|(_, a)| a.markup.is_none_or(|m| m.shape.shifted([0.0, 0.0]).is_some()));
+                if movable {
+                    s.edit.mk.moving = Some((pt, [0.0, 0.0]));
+                } else {
+                    s.edit.mk.picked = None;
                 }
+                movable
             }
             Phase::Move => match s.edit.mk.moving {
                 Some((from, _)) => {
@@ -423,30 +450,30 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                     // A drag's distance on screen, not a click's jitter (`sign::DRAG`).
                     let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
                     let moved = off[0].hypot(off[1]) * z as f64 >= super::sign::DRAG;
-                    if let Some((page, a)) = picked_annot(s)
+                    if moved
+                        && let Some((page, a)) = picked_annot(s)
                         && let Some(m) = a.markup
+                        && let Some(shape) = m.shape.shifted(off)
                     {
-                        if moved {
-                            if let Some(shape) = m.shape.shifted(off) {
-                                super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
-                            }
-                        } else if matches!(m.shape, Shape::Note(_)) {
-                            open_note(s);
-                        }
+                        super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
                     }
                     true
                 }
                 None => false,
             },
         },
-        Tool::Note => {
+        Tool::Note | Tool::TextBox => {
             if d.phase == Phase::Down {
                 close_note(s);
-                let h = annots::NOTE / 2.0;
-                let m = markup(s, Shape::Note([pt[0] - h, pt[1] - h]));
-                if let Some(r) = add(s, page, m) {
-                    s.edit.mk.picked = Some((page, r));
-                    open_note(s);
+                s.edit.mk.tool = Tool::Select;
+                if tool == Tool::Note {
+                    let h = annots::NOTE / 2.0;
+                    place_note(s, page, [pt[0] - h, pt[1] - h]);
+                } else {
+                    let x = pt[0].min(page_w(s, page) - BOX_W).max(0.0);
+                    let rect = [x, pt[1] - BOX_SIZE, x + BOX_W, pt[1] + BOX_SIZE * 1.4];
+                    let m = markup(s, Shape::FreeText { rect, size: BOX_SIZE });
+                    place(s, page, m);
                 }
             }
             true
@@ -456,6 +483,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                 Phase::Down => {
                     close_note(s);
                     s.edit.mk.picked = None;
+                    s.edit.mk.ink_open = false;
                     s.edit.mk.drawing = Some((page, vec![pt]));
                 }
                 Phase::Move => {
@@ -490,7 +518,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                         }
                         let shape = match tool {
                             Tool::Ink => Some(Shape::Ink(vec![pts])),
-                            Tool::Rect if size > 2.0 => Some(Shape::Square([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])),
+                            Tool::Rect if size > 2.0 => Some(Shape::Square(r)),
                             Tool::Arrow if size > 4.0 => Some(Shape::Arrow(a, b)),
                             _ => None,
                         };
@@ -506,26 +534,21 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
     }
 }
 
-/// The pointer over the pages: an arrow for drawing, the hand over a picked annotation.
+/// The pointer over the pages: a crosshair while a tool puts something down.
 pub fn cursor(s: &App) -> Option<Cursor> {
-    let mk = &s.edit.mk;
-    if !mk.on {
-        return None;
-    }
     if let Some(c) = super::sign::cursor(s) {
         return Some(c);
     }
-    match mk.tool {
-        Tool::Select | Tool::Highlight | Tool::Underline | Tool::StrikeOut | Tool::Text => None,
-        _ => Some(Cursor::Crosshair),
-    }
+    let t = s.edit.mk.tool;
+    (!(t == Tool::Select || t == Tool::Text || t.marks())).then_some(Cursor::Crosshair)
 }
 
-/// Keys in markup mode: ⌫ deletes the picked annotation; Esc puts down the tool, then leaves
-/// the mode. True when it took the key.
+/// Keys for marking up: ⌫ deletes the picked annotation (or image, or the last redaction mark
+/// with the tool); Esc closes the colours, lets go of what's picked, then puts the tool down
+/// (leaving Drawing, or a text mark that was on). True when it took the key.
 pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
     let mk = &s.edit.mk;
-    if !mk.on || mk.note_open || s.edit.rd.confirm || s.edit.sg.create.is_some() || s.edit.te.open.is_some() {
+    if mk.note_open || s.edit.rd.confirm || s.edit.sg.create.is_some() || s.edit.te.open.is_some() {
         return false;
     }
     if e.key == Key::Escape && (super::sign::escape(s) || super::picture::reset(s)) {
@@ -540,34 +563,240 @@ pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
         Key::Backspace | Key::Delete if mk.tool == Tool::Redact => {
             super::redact::remove_last(s);
         }
-        Key::Escape if mk.color_open => s.edit.mk.color_open = false,
+        Key::Escape if mk.color_open || mk.ink_open => (s.edit.mk.color_open, s.edit.mk.ink_open) = (false, false),
         Key::Escape if mk.picked.is_some() => s.edit.mk.picked = None,
-        Key::Escape if mk.tool != Tool::Select => s.edit.mk.tool = Tool::Select,
-        Key::Escape => toggle(s),
+        Key::Escape if mk.tool != Tool::Select => set_tool(s, Tool::Select),
         _ => return false,
     }
     true
 }
 
-/// What markup draws on page `i` (at zoom `z`): the shape being drawn, and the picked
-/// annotation's outline (where it would go while it's dragged).
+// ---- Where the action happens ----
+
+/// A strip's button: its icon and words, or in the danger colour.
+pub fn strip_button(k: &Kit, glyph: Option<&'static Icon>, label: &str, danger: bool) -> Button {
+    let b = Button::new(label.to_string()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large);
+    let b = match glyph {
+        Some(g) => b.icon(g),
+        None => b,
+    };
+    if danger {
+        let (label, ink) = (label.to_string(), k.c.danger.fg);
+        b.label_with(move |font, _| text(label).font(font).color(ink))
+    } else {
+        b
+    }
+}
+
+/// A strip of buttons floating over the pages, raised as a popover is.
+pub fn strip(key: &str, k: &Kit, items: Vec<El>) -> El {
+    let r = row().key(key.to_string()).h(36.0).padding(4.0).gap(2.0).center_y().radius(10.0).fill(k.c.bg_base).border(1.0, k.c.border_base).hit().children(items);
+    k.elevate(r, &k.elevation.floating)
+}
+
+pub fn strip_rule(k: &Kit) -> El {
+    el().w(1.0).h(16.0).mx(4.0).fill(k.c.border_muted)
+}
+
+/// About how wide a strip of these labels is (each with an icon), before it's laid out: enough
+/// to keep it inside the view.
+fn strip_w(labels: &[&str], rules: usize) -> f32 {
+    labels.iter().map(|l| 40.0 + l.chars().count() as f32 * 7.0).sum::<f32>() + rules as f32 * 9.0 + 8.0
+}
+
+/// Where a strip `w` wide goes on page `i` (page-local view points) for page-space `r` at
+/// zoom `z`: centred over it, kept inside the view, below it where above would leave the view.
+fn strip_at(s: &App, i: usize, r: [f64; 4], z: f32, w: f32) -> (f32, f32) {
+    let Some(tab) = s.tab() else { return (0.0, 0.0) };
+    let v = &tab.view;
+    let page = v.layout.page_rect(i);
+    let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
+    let left = v.scroll[0] - page.x0 + 8.0;
+    let right = v.scroll[0] - page.x0 + s.viewport[0] - w - 8.0;
+    let x = ((x0 + x1) / 2.0 - w / 2.0).min(right).max(left);
+    let above = y0 - 44.0;
+    let y = if page.y0 + above < v.scroll[1] + 8.0 { y1 + 8.0 } else { above };
+    (x, y)
+}
+
+/// The colours' popover over a strip's Colour (`ink`: the drawing pill's).
+fn colours(s: &App, k: &Kit, ink: bool) -> Popover {
+    let (i, open, key) = if ink { (s.edit.mk.ink, s.edit.mk.ink_open, "pill-colours") } else { (current_color(s), s.edit.mk.color_open, "strip-colours") };
+    let trigger = strip_button(k, None, t::colour(), false)
+        .label_with(move |font, ink_| row().gap(6.0).center_y().child(swatch(color(i, !ink), 14.0, crate::chrome::kit(false))).child(text(t::colour()).font(font).color(ink_)))
+        .on_press(move |s: &mut App| {
+            let mk = &mut s.edit.mk;
+            if ink { mk.ink_open = !mk.ink_open } else { mk.color_open = !mk.color_open }
+        })
+        .build(k)
+        .key(format!("{key}-button"))
+        .preserve_focus_on_press(true);
+    let placement = if ink { Placement::Top } else { Placement::BottomStart };
+    Popover::new(key).label(t::colour()).trigger(trigger).open(open).placement(placement).on_close(move |s: &mut App| if ink { s.edit.mk.ink_open = false } else { s.edit.mk.color_open = false })
+}
+
+/// The colour a strip shows: the picked annotation's (as near as the six go), else the last used.
+fn current_color(s: &App) -> usize {
+    let Some(m) = picked_annot(s).and_then(|(_, a)| a.markup) else { return s.edit.mk.color };
+    let near = |i: usize| {
+        let c = rgb(color(i, matches!(m.shape, Shape::Highlight(_) | Shape::Note(_))));
+        (0..3).map(|j| (c[j] - m.color[j]).abs()).sum::<f64>()
+    };
+    (0..COLORS.len()).min_by(|a, b| near(*a).total_cmp(&near(*b))).unwrap_or(0)
+}
+
+/// Selected text's strip: everything that can be done with it.
+fn text_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
+    let mk = &s.edit.mk;
+    if mk.selecting || mk.tool != Tool::Select || s.edit.te.open.is_some() {
+        return None;
+    }
+    let (page, rects) = selection_rects(s).into_iter().next()?;
+    if page != i {
+        return None;
+    }
+    let r = rects.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, r| [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])]);
+    let key = |id: &str| crate::shortcuts::label(id);
+    let b = |glyph: &'static Icon, label: &'static str, id: &'static str, tool: Tool| {
+        strip_button(k, Some(glyph), label, false).help(label.to_string()).shortcut(key(id)).on_press(move |s: &mut App| command(s, tool)).build(k).key(format!("strip-{id}")).preserve_focus_on_press(true)
+    };
+    let labels = [t::markup_highlight(), t::colour(), t::markup_underline(), t::markup_strike_through(), t::markup_note(), t::copy(), t::markup_redact(), t::markup_edit_text()];
+    let w = strip_w(&labels, 3);
+    let (x, y) = strip_at(s, i, r, z, w);
+    let items = vec![
+        b(&HIGHLIGHT, t::markup_highlight(), "highlight", Tool::Highlight),
+        colours(s, k, false).build(k, &mut Vec::new()),
+        strip_rule(k),
+        b(&UNDERLINE, t::markup_underline(), "underline", Tool::Underline),
+        b(&STRIKE, t::markup_strike_through(), "strike-through", Tool::StrikeOut),
+        strip_rule(k),
+        b(&ic::COMMENT, t::markup_note(), "note", Tool::Note),
+        strip_button(k, Some(&ic::COPY), t::copy(), false).shortcut(key("copy")).on_press(|s: &mut App| s.copy()).build(k).key("strip-copy").preserve_focus_on_press(true),
+        strip_rule(k),
+        b(&REDACT, t::markup_redact(), "redact", Tool::Redact),
+        b(&super::text_edit::ICON, t::markup_edit_text(), "edit-text", Tool::Text),
+    ];
+    Some(strip("text-strip", k, items).absolute(x, y))
+}
+
+/// The picked annotation's strip: Colour and Edit text for markup, Delete for anything.
+fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
+    let mk = &s.edit.mk;
+    if mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) || mk.note_open {
+        return None;
+    }
+    let (page, a) = picked_annot(s)?;
+    if page != i {
+        return None;
+    }
+    let markup = a.markup.is_some();
+    let mut labels = vec![t::pages_delete()];
+    let mut items = Vec::new();
+    if markup {
+        labels.extend([t::colour(), t::markup_edit_text()]);
+        items.push(colours(s, k, false).build(k, &mut Vec::new()));
+        items.push(strip_button(k, Some(&super::text_edit::ICON), t::markup_edit_text(), false).on_press(open_note).build(k).key("strip-edit").preserve_focus_on_press(true));
+        items.push(strip_rule(k));
+    }
+    items.push(strip_button(k, Some(&ic::TRASH), t::pages_delete(), true).on_press(delete_picked).build(k).key("strip-delete").preserve_focus_on_press(true));
+    let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, markup as usize));
+    Some(strip("annot-strip", k, items).absolute(x, y))
+}
+
+/// Drawing's pill at the foot of the pages, or redaction's while its tool is on or anything is
+/// marked.
+pub fn pill(s: &App, k: &Kit) -> Option<El> {
+    let mk = &s.edit.mk;
+    let tool_b = |t_: Tool, glyph: &'static Icon, label: &'static str| {
+        strip_button(k, Some(glyph), label, false).expanded(mk.tool == t_).on_press(move |s: &mut App| set_tool(s, t_)).build(k).key(format!("pill-{label}")).preserve_focus_on_press(true)
+    };
+    let done = Button::new(t::done()).variant(ButtonVariant::Contrast).control_size(ControlSize::Large).on_press(|s: &mut App| set_tool(s, Tool::Select)).build(k).key("pill-done").preserve_focus_on_press(true);
+    let items = if mk.tool.draws() {
+        vec![
+            tool_b(Tool::Ink, &INK, t::pen()),
+            tool_b(Tool::Rect, &RECT, t::markup_rectangle()),
+            tool_b(Tool::Arrow, &ic::ARROW_UP_RIGHT, t::markup_arrow()),
+            strip_rule(k),
+            colours(s, k, true).build(k, &mut Vec::new()),
+            strip_rule(k),
+            strip_button(k, Some(&UNDO), t::undo(), false).shortcut(crate::shortcuts::label("undo")).on_press(super::undo).build(k).key("pill-undo").preserve_focus_on_press(true),
+            el().w(4.0),
+            done,
+        ]
+    } else {
+        let redact = mk.tool == Tool::Redact;
+        let controls = super::redact::controls(s, k, redact)?;
+        vec![controls].into_iter().chain(redact.then_some(done)).collect()
+    };
+    Some(row().key("pill-bar").pin(Some(0.0), None, Some(0.0), Some(20.0)).justify_center().child(strip("markup-pill", k, items).h(44.0).radius(22.0).px(6.0)))
+}
+
+pub fn swatch(c: Color, size: f32, k: &Kit) -> El {
+    el().size(size, size).radius(size / 2.0).fill(c).border(1.0, k.c.border_base)
+}
+
+/// The colours, the note editor and the forms' and signatures' layers, in the window's layer.
+pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    super::forms::layers(s, k, layer);
+    super::sign::layers(s, k, layer);
+    let mk = &s.edit.mk;
+    for ink in [false, true] {
+        if !(if ink { mk.ink_open } else { mk.color_open }) {
+            continue;
+        }
+        let at = if ink { mk.ink } else { current_color(s) };
+        let swatches = row().gap(6.0).children((0..COLORS.len()).map(|i| {
+            let ring = if i == at { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
+            el().key(format!("color-{i}")).role("button").label(COLORS[i].0.text()).help(COLORS[i].0.text()).padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, !ink), 18.0, k)).on_press(move |s: &mut App| {
+                if ink {
+                    (s.edit.mk.ink, s.edit.mk.ink_open) = (i, false);
+                } else {
+                    pick_color(s, i);
+                }
+            })
+        }));
+        let _ = colours(s, k, ink).padding(8.0).child(swatches).build(k, layer);
+    }
+    if mk.note_open {
+        let field = text_input(&mk.note, k.ty.ui)
+            .key("note-text")
+            .placeholder(t::markup_note().to_string(), k.c.text_faint)
+            .w(240.0)
+            .min_h(72.0)
+            .max_lines(12)
+            .px(8.0)
+            .py(6.0)
+            .radius(k.radius.md)
+            .fill(k.c.bg_base)
+            .border(1.0, k.c.border_base)
+            .color(k.c.text_base)
+            .caret(k.c.text_base, k.selection())
+            .on_edit(|s: &mut App| &mut s.edit.mk.note);
+        let actions = row()
+            .w_full()
+            .pt(8.0)
+            .justify_between()
+            .child(IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help(t::markup_delete_note()).on_press(delete_picked).build(k).key("note-delete"))
+            .child(Button::new(t::done()).control_size(ControlSize::Regular).on_press(close_note).build(k).key("note-done"));
+        let _ = Popover::new("markup-note").label(t::markup_note()).trigger(el()).open(true).placement(Placement::RightStart).on_close(close_note).padding(10.0).child(field).child(actions).build(k, layer);
+    }
+}
+
+/// What markup draws on page `i` (at zoom `z`): the shape being drawn, the picked annotation's
+/// outline (where it would go while it's dragged), and the strips for the selection or it.
 pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     e = super::forms::overlay(s, i, z, k, e);
     e = super::picture::page(s, i, z, k, e);
     e = super::text_edit::linger(s, i, z, e);
-    e = crate::agents::view::pointers(s, i, z, k, e);
-    let mk = &s.edit.mk;
-    if !mk.on {
-        return e;
-    }
     let Some(tab) = s.tab() else { return e };
     let Some(sz) = tab.view.layout.sizes.get(i) else { return e };
     let (w, h) = (sz.w * z, sz.h * z);
+    let mk = &s.edit.mk;
     e = super::redact::overlay(s, i, z, k, e);
     if let Some((p, pts)) = &mk.drawing
         && *p == i
     {
-        let c = color(mk.color, false);
+        let c = color(mk.ink, false);
         let zp = |q: &[f64; 2]| [q[0] as f32 * z, q[1] as f32 * z];
         let lw = WIDTH as f32 * z;
         let (a, b) = (zp(&pts[0]), zp(pts.last().unwrap_or(&pts[0])));
@@ -601,5 +830,24 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         // Keyed as rune-kit keys a popover's trigger: the note editor's anchor.
         e = e.child(el().key("markup-note-trigger").absolute(x0, y0).size(rw, rh).radius(2.0).border(1.5, k.c.border_focus));
     }
-    e
+    // What an agent is working on, over everything on the page but the strips.
+    e = crate::agents::view::pointers(s, i, z, k, e);
+    e.children(text_strip(s, i, z, k)).children(annot_strip(s, i, z, k))
+}
+
+/// Whether the toolbar shows tool `id` as on.
+pub fn pressed(s: &App, id: &str) -> bool {
+    let t = s.edit.mk.tool;
+    match id {
+        "highlight" => t.marks() && t == s.edit.mk.mark,
+        "underline" => t == Tool::Underline,
+        "strike-through" => t == Tool::StrikeOut,
+        "note" => t == Tool::Note,
+        "text-box" => t == Tool::TextBox,
+        "draw" => t.draws(),
+        "redact" => t == Tool::Redact,
+        "edit-text" => t == Tool::Text,
+        "sign" => s.edit.sg.placing.is_some(),
+        _ => false,
+    }
 }

@@ -83,13 +83,16 @@ pub struct App {
     pub reveal_tab: bool,
     /// Files closed most recently, newest first: the empty window offers them.
     pub recent: Vec<PathBuf>,
-    /// The tools row is asked for (`tools.rs`), and its own list of tool ids (unset: the default).
-    pub tools: bool,
+    /// The toolbar's own list of tool ids (`tools.rs`; unset: the default), and its tools without
+    /// their words.
     pub tool_ids: Option<Vec<String>>,
+    pub hide_labels: bool,
     /// Outline folding the reader changed, per document (`outline::remember`).
     pub folds: Vec<session::Folds>,
-    /// The tools row being customised (`tools::Custom`).
+    /// The toolbar's group being customised, or its ▾ or ⋯ menu open (`tools::Custom`).
     pub custom: crate::tools::Custom,
+    /// The command palette (`palette.rs`).
+    pub palette: crate::palette::Palette,
     /// A PDF is being dragged over the window.
     pub drop_hover: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
@@ -235,10 +238,11 @@ pub fn init() -> App {
         sharp_scale: None,
         gpu: crate::gpu::Scenes::new(std::env::var_os(brand::env_var("TRACE")).is_some()),
         recent: Vec::new(),
-        tools: false,
         tool_ids: None,
+        hide_labels: false,
         folds: Vec::new(),
         custom: Default::default(),
+        palette: Default::default(),
         drop_hover: false,
         popup: None,
         keyed: false,
@@ -261,12 +265,10 @@ pub fn init() -> App {
     if let Some(b) = boot {
         app.sidebar = b.sidebar;
         app.recent = b.recent.clone();
-        app.tools = b.tools;
         app.tool_ids = b.tool_ids.clone();
+        app.hide_labels = b.hide_labels;
         app.folds = b.folds.clone();
-        // Markup mode comes back as it was; its editor opens on its first use, as ever.
-        app.edit.mk.on = b.markup;
-        app.viewport = crate::boot::viewport_guess(b.sidebar, b.tools || b.markup);
+        app.viewport = crate::boot::viewport_guess(b.sidebar);
         app.canvas = app.viewport;
         app.scale = crate::boot::scale_guess();
         for t in b.tabs.lock().unwrap().drain(..) {
@@ -306,10 +308,9 @@ pub fn init() -> App {
     if let Some(sess) = restored {
         app.sidebar = sess.sidebar;
         app.recent = sess.recent.clone();
-        app.tools = sess.tools;
         app.tool_ids = sess.tool_ids.clone();
+        app.hide_labels = sess.hide_labels;
         app.folds = sess.folds.clone();
-        app.edit.mk.on = sess.markup;
         for t in &sess.tabs {
             if t.path.exists() {
                 let id = app.add_tab(t.path.clone());
@@ -412,6 +413,10 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         && let Some(t) = s.tabs.get(s.active)
     {
         tx.scroll_into_view_in("tabs-strip-scroll".to_string(), format!("t-{}", t.id));
+    }
+    // A note or text box just put down, or a note opened, takes the keys (`markup::open_note`).
+    if std::mem::take(&mut s.edit.mk.focus_note) {
+        tx.focus_when_shown("note-text", false);
     }
     if !s.polled {
         s.polled = true;
@@ -716,7 +721,7 @@ impl App {
         if self.viewport[0] > 0.0 {
             return self.viewport;
         }
-        crate::chrome::viewport_in(crate::WINDOW, self.sidebar, crate::tools::shown(self) || self.edit.mk.on || self.edit.cr.on)
+        crate::chrome::viewport_in(crate::WINDOW, self.sidebar, self.edit.cr.on)
     }
 
     /// The viewer resized or the display scale changed: keep fit modes fitting and the
@@ -903,9 +908,8 @@ impl App {
             active,
             sidebar: self.sidebar,
             recent: self.recent.clone(),
-            tools: self.tools,
-            markup: self.edit.mk.on,
             tool_ids: self.tool_ids.clone(),
+            hide_labels: self.hide_labels,
             folds: self.folds.clone(),
             tabs: kept()
                 .map(|t| SavedTab { second: t.second.as_ref().map(|v| Box::new(camera(v, &t.path))), ..camera(&t.view, &t.path) })

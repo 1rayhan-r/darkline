@@ -32,10 +32,9 @@ pub struct Boot {
     pub active: usize,
     pub sidebar: bool,
     pub recent: Vec<PathBuf>,
-    /// The rows under the toolbar, as the session left them.
-    pub tools: bool,
-    pub markup: bool,
+    /// The toolbar's own tools, as the session left them.
     pub tool_ids: Option<Vec<String>>,
+    pub hide_labels: bool,
     pub folds: Vec<crate::session::Folds>,
     /// The split the session left, and whether the next split of two documents starts synced.
     pub split: Option<crate::session::SavedSplit>,
@@ -63,8 +62,8 @@ pub fn set_waker(w: rune::Waker) {
 }
 
 /// The viewer's size before the first layout: the window as it opens, less the chrome.
-pub fn viewport_guess(sidebar: bool, row: bool) -> [f32; 2] {
-    crate::chrome::viewport_in(crate::WINDOW, sidebar, row)
+pub fn viewport_guess(sidebar: bool) -> [f32; 2] {
+    crate::chrome::viewport_in(crate::WINDOW, sidebar, false)
 }
 
 /// The display scale the first frame is planned for (Rune reports the real one on the first
@@ -105,8 +104,6 @@ pub fn start(session_on: bool) {
     let mut tabs: Vec<BootTab> = Vec::new();
     let mut active = 0;
     let mut sidebar = false;
-    // A row under the toolbar (the tools, or markup's) makes the pages 40 pt shorter.
-    let row = sess.as_ref().is_some_and(|s| s.tools || s.markup);
     let mut next = 1u64;
     if let Some(s) = &sess {
         sidebar = s.sidebar;
@@ -139,14 +136,14 @@ pub fn start(session_on: bool) {
     if let Some(t) = tabs.get_mut(active) {
         t.started = true;
         // In a split, the first page renders for its pane.
-        let guess = viewport_guess(sidebar, row);
+        let guess = viewport_guess(sidebar);
         let viewport = split.as_ref().filter(|sp| sp.tabs[sp.focus.min(1)] == active).map_or(guess, |sp| crate::split::guess(guess, sp));
         open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport, scale_guess())), renderer.clone(), tx.clone());
     }
     let sync_two = sess.as_ref().is_some_and(|s| s.sync_two);
     let settings_page = sess.as_ref().map(|s| s.settings_page.clone()).unwrap_or_default();
-    let (recent, tools, markup, tool_ids, folds) = sess.map(|s| (s.recent, s.tools, s.markup, s.tool_ids, s.folds)).unwrap_or_default();
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tools, markup, tool_ids, folds, split, sync_two, settings_page });
+    let (recent, tool_ids, hide_labels, folds) = sess.map(|s| (s.recent, s.tool_ids, s.hide_labels, s.folds)).unwrap_or_default();
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tool_ids, hide_labels, folds, split, sync_two, settings_page });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders

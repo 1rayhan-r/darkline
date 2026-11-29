@@ -106,7 +106,7 @@ pub struct Edit {
     pub closing: Option<Closing>,
     /// The last edit or save that failed, shown in the sidebar until the next one.
     pub error: Option<String>,
-    /// Markup mode.
+    /// Marking up: the tool armed, the colours, the picked annotation.
     pub mk: markup::State,
     /// Areas marked for redaction.
     pub rd: redact::State,
@@ -269,6 +269,7 @@ pub(crate) fn editor_at(s: &mut App, i: usize) -> Option<&mut Editor> {
     let tab = s.tabs.get_mut(i)?;
     if tab.edit.editor.is_none() {
         let base = tab.doc.clone()?;
+        let t0 = std::time::Instant::now();
         let doc = match open_bytes(&tab.path).and_then(|b| edit::open(b, document::password(&tab.path).as_deref(), Some(&tab.path))) {
             Ok(d) => d,
             Err(e) => {
@@ -277,6 +278,10 @@ pub(crate) fn editor_at(s: &mut App, i: usize) -> Option<&mut Editor> {
             }
         };
         let (keys, ckeys) = (doc.page_keys(), doc.content_keys());
+        // The first press on a page opens it (to pick annotations), so it's timed.
+        if s.trace {
+            eprintln!("trace: editor opened for {} in {:.1} ms", tab.title, t0.elapsed().as_secs_f32() * 1000.0);
+        }
         tab.edit.editor = Some(Editor { doc, base, saved: 0, keys, ckeys, groups: Vec::new() });
     }
     tab.edit.editor.as_mut()
@@ -796,10 +801,6 @@ pub(crate) fn reopen(s: &mut App, i: usize, path: PathBuf) {
         }
         s.ocr.carry(o, nid, &pairs);
         s.prefetched.retain(|(d, _)| *d != o);
-    }
-    // Markup's tools read the page through the editor: back for the next edit.
-    if s.edit.mk.on && i == s.active {
-        let _ = editor(s);
     }
     s.mark_dirty();
     crate::tiles::sync(s);

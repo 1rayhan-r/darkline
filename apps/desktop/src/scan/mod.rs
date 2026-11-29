@@ -245,9 +245,7 @@ fn open(s: &mut App, into: Option<(u64, usize)>) {
         s.scan.at = into.map_or(0, |(_, at)| at);
         s.scan.joined = None;
     }
-    if s.edit.mk.on {
-        crate::edit::markup::toggle(s);
-    }
+    crate::edit::markup::set_tool(s, crate::edit::markup::Tool::Select);
     s.edit.cr.on = false;
     let first = !s.scan.open;
     s.scan.open = true;
@@ -297,9 +295,9 @@ pub fn close(s: &mut App) {
     (sc.problem, sc.next_page, sc.offer_backs, sc.backs, sc.rescan) = (None, false, None, None, None);
 }
 
-/// The row is up (it gives way to Markup and Crop, which take the same place).
+/// The row is up (it gives way to Crop, which takes the same place).
 pub fn shown(s: &App) -> bool {
-    s.scan.open && !s.edit.mk.on && !s.edit.cr.on
+    s.scan.open && !s.edit.cr.on
 }
 
 fn pick(s: &mut App, d: DeviceInfo) {

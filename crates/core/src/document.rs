@@ -294,6 +294,12 @@ impl Document {
         self.inner.backend.links(page)
     }
 
+    /// Whether page `page` has annotations other than links, form fields and popups: something a
+    /// click could pick. Cheap: it reads the page's annotation list, no more.
+    pub fn has_markup(&self, page: usize) -> bool {
+        self.inner.backend.has_markup(page)
+    }
+
     /// An outline made from the contents pages' links or the headings (see
     /// [`crate::outline::generate_from`]), to offer when it has none (or a poor one).
     pub fn generate_outline(&self, from: crate::outline::GenerateFrom, cancel: &CancelToken) -> Result<crate::outline::Generated> {

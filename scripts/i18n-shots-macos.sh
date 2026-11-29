@@ -1,6 +1,6 @@
 #!/bin/sh
 # Real-window captures of the interface in other languages:
-# the main window with the tools row, Settings, the Stamp dialog and the page's context menu.
+# the main window with its toolbar's ⋯ menu, Settings, the Stamp dialog and the page's context menu.
 #   scripts/i18n-shots-macos.sh OUT_DIR [LANG...]      (default: de ja ar hi)
 # Each scene is its own launch of APP (default target/release/reader-desktop) in the language
 # (READER_LANGUAGE), driven by a window script; it captures only that process's windows
@@ -22,14 +22,14 @@ mkdir -p "$OUT"
 W=$(mktemp -d)
 # Scenes: name, then the window script's events (seconds from the first frame).
 cat > "$W/main.json" <<'EOF'
-[{"t": 1.0, "type": "click", "key": "tools"}]
+[{"t": 1.0, "type": "click", "key": "more"}]
 EOF
 cat > "$W/settings.json" <<'EOF'
 [{"t": 1.0, "type": "key", "name": ",", "cmd": true}]
 EOF
 cat > "$W/dialog.json" <<'EOF'
-[{"t": 1.0, "type": "click", "key": "tools"},
- {"t": 2.0, "type": "click", "key": "tool-stamp"}]
+[{"t": 1.0, "type": "click", "key": "more"},
+ {"t": 2.0, "type": "click", "key": "more-stamp"}]
 EOF
 cat > "$W/menu.json" <<'EOF'
 [{"t": 1.0, "type": "click", "button": "secondary", "x": 600, "y": 400}]
