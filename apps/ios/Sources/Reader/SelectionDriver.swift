@@ -9,7 +9,7 @@ import UIKit
 @MainActor
 final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegate {
     private unowned let host: ReaderController
-    private let selection: TextSelection?
+    private var selection: TextSelection?
     private let queue = DispatchQueue(label: "selection", qos: .userInteractive)
     private var pending: (@Sendable (TextSelection) -> Void)?
     private var running = false
@@ -37,6 +37,12 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
         self.host = host
         selection = document.makeSelection()
         super.init()
+    }
+
+    /// Pages moved: let go, and select in `document` from now on.
+    func reset(document: PdfDocument) {
+        clear()
+        selection = document.makeSelection()
     }
 
     /// Adds the gestures, the handles and the edit menu to the surface.

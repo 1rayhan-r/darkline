@@ -930,7 +930,7 @@ mobile-note = ملاحظة
 mobile-rectangle = مستطيل
 mobile-arrow = سهم
 mobile-text-box = مربع نص
-mobile-text-unsupported = لا يمكن لهذا الخط عرض بعض هذه الحروف. استخدم حروفًا لاتينية، أو أضف ملاحظة بدلًا من ذلك.
+mobile-text-unsupported = يستخدم هذا النص حروفًا لا يمكن لأي خط على هذا الجهاز عرضها.
 mobile-colour = اللون
 mobile-colour-yellow = أصفر
 mobile-colour-green = أخضر
@@ -952,7 +952,6 @@ mobile-restore = استعادة
 mobile-discard = تجاهل
 mobile-text = النص
 mobile-add = إضافة
-mobile-text-box-latin = لا تقبل مربعات النص حاليًا إلا الأحرف اللاتينية: أزل الأحرف الأخرى لإضافته.
 mobile-recovery-title = استعادة التغييرات غير المحفوظة؟
 mobile-recovery-about = { $count ->
     [zero] لم يُحفظ أي تغيير قبل إغلاق التطبيق.
@@ -1090,3 +1089,10 @@ Note: the last comment (text recognition models download, `$percent`) had no Eng
 mobile-getting-ocr = جارٍ تنزيل التعرّف على النص · { $percent }٪
 mobile-scan-untitled = مسح { $date } { $time }
 mobile-page-not-kept = تعذّر الاحتفاظ بتلك الصفحة. أفرغ بعض المساحة، ثم التقطها مجددًا.
+mobile-camera-usage = لمسح الصفحات ضوئيًا إلى ملفات PDF. تبقى الصور داخل التطبيق.
+mobile-corner-top-left = الزاوية العلوية اليسرى
+mobile-corner-top-right = الزاوية العلوية اليمنى
+mobile-corner-bottom-right = الزاوية السفلية اليمنى
+mobile-corner-bottom-left = الزاوية السفلية اليسرى
+mobile-making-searchable = جارٍ جعل الصفحة { $page } من { $count } قابلة للبحث
+mobile-scan-write-failed = تعذّر الحفظ. تحقق من المساحة المتوفرة على هذا الجهاز وحاول مرة أخرى.

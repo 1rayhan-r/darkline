@@ -113,7 +113,7 @@
     <string name="rectangle">आयत</string>
     <string name="arrow">तीर</string>
     <string name="text_box">टेक्स्ट बॉक्स</string>
-    <string name="text_unsupported">यह फ़ॉन्ट इनमें से कुछ अक्षर नहीं दिखा सकता। लैटिन अक्षरों का उपयोग करें, या इसके बजाय नोट जोड़ें।</string>
+    <string name="text_unsupported">इस टेक्स्ट में ऐसे अक्षर हैं जिन्हें इस डिवाइस का कोई भी फ़ॉन्ट नहीं दिखा सकता।</string>
     <string name="colour">रंग</string>
     <string name="colour_yellow">पीला</string>
     <string name="colour_green">हरा</string>

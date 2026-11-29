@@ -1559,8 +1559,8 @@ mobile-rectangle = Rectangle
 mobile-arrow = Arrow
 # Both apps, markup tool: a box of text typed onto the page.
 mobile-text-box = Text box
-# Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts).
-mobile-text-unsupported = This font can’t show some of these letters. Use Latin letters, or add a note instead.
+# Both apps, under a text box's field when its text has letters no font on the device has.
+mobile-text-unsupported = This text uses letters no font on this device can show.
 # Both apps, the markup tools' colour button, and its list's name.
 mobile-colour = Colour
 # Both apps, an annotation colour.
@@ -1605,8 +1605,6 @@ mobile-strike = Strike-through
 mobile-text = Text
 # iOS, the button that puts a note or text box on the page once its text is typed.
 mobile-add = Add
-# iOS, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).
-mobile-text-box-latin = Text boxes take Latin letters for now: remove the others to add it.
 # iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
 mobile-recovery-title = Restore unsaved changes?
 # iOS, under that title: how many changes weren't saved.
@@ -1800,6 +1798,20 @@ mobile-getting-ocr = Getting text recognition · { $percent }%
 mobile-scan-untitled = Scan { $date } { $time }
 # Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept.
 mobile-page-not-kept = Couldn’t keep that page. Free up some space, then take it again.
+# iOS, the system's question about the camera (Info.plist's NSCameraUsageDescription): why the app wants it.
+mobile-camera-usage = To scan pages into PDFs. The photos stay in the app.
+# iOS, a scanned page's corner in the corner editor, as a screen reader names it (moved with swipes up and down).
+mobile-corner-top-left = Top left corner
+# iOS, the same, another corner.
+mobile-corner-top-right = Top right corner
+# iOS, the same, another corner.
+mobile-corner-bottom-right = Bottom right corner
+# iOS, the same, another corner.
+mobile-corner-bottom-left = Bottom left corner
+# iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.
+mobile-making-searchable = Making page { $page } of { $count } searchable
+# iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
+mobile-scan-write-failed = Couldn’t keep that. Check the space on this device and try again.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

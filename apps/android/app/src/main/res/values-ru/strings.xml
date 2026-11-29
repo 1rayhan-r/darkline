@@ -117,7 +117,7 @@
     <string name="rectangle">Прямоугольник</string>
     <string name="arrow">Стрелка</string>
     <string name="text_box">Текстовое поле</string>
-    <string name="text_unsupported">Этот шрифт не может показать некоторые из этих букв. Используйте латинские буквы или добавьте примечание.</string>
+    <string name="text_unsupported">Этот текст содержит буквы, которые не может показать ни один шрифт на этом устройстве.</string>
     <string name="colour">Цвет</string>
     <string name="colour_yellow">Жёлтый</string>
     <string name="colour_green">Зелёный</string>

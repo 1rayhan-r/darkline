@@ -1609,6 +1609,102 @@
         }
       }
     },
+    "mobile-camera-usage" : {
+      "comment" : "iOS, the system's question about the camera (Info.plist's NSCameraUsageDescription): why the app wants it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لمسح الصفحات ضوئيًا إلى ملفات PDF. تبقى الصور داخل التطبيق."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Scannen von Seiten in PDFs. Die Fotos bleiben in der App."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To scan pages into PDFs. The photos stay in the app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para escanear páginas en PDF. Las fotos se quedan en la app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour numériser des pages en PDF. Les photos restent dans l’app."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पृष्ठों को PDF में स्कैन करने के लिए। तस्वीरें ऐप में ही रहती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk memindai halaman menjadi PDF. Foto tetap berada di app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per scansionare pagine in PDF. Le foto restano nell’app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ページをスキャンしてPDFにするために使用します。写真はApp内に保持されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페이지를 스캔하여 PDF로 만드는 데 사용됩니다. 사진은 앱 안에만 보관됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para digitalizar páginas em PDFs. As fotos ficam no app."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для сканирования страниц в PDF. Фото остаются в приложении."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sayfaları tarayıp PDF’ye dönüştürmek için. Fotoğraflar uygulamada kalır."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于将页面扫描为 PDF。照片会保留在 App 内。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用於將頁面掃描成 PDF。照片會保留在 App 內。"
+          }
+        }
+      }
+    },
     "mobile-cancel" : {
       "comment" : "Both apps, a dialog's button that closes it doing nothing.",
       "extractionState" : "manual",
@@ -3717,6 +3813,390 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷貝頁面文字"
+          }
+        }
+      }
+    },
+    "mobile-corner-bottom-left" : {
+      "comment" : "iOS, the same, another corner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الزاوية السفلية اليسرى"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecke unten links"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom left corner"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esquina inferior izquierda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coin inférieur gauche"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नीचे बायाँ कोना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudut kiri bawah"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angolo in basso a sinistra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左下隅"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽 아래 모서리"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canto inferior esquerdo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нижний левый угол"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sol alt köşe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左下角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左下角"
+          }
+        }
+      }
+    },
+    "mobile-corner-bottom-right" : {
+      "comment" : "iOS, the same, another corner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الزاوية السفلية اليمنى"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecke unten rechts"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom right corner"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esquina inferior derecha"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coin inférieur droit"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नीचे दायाँ कोना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudut kanan bawah"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angolo in basso a destra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右下隅"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오른쪽 아래 모서리"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canto inferior direito"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нижний правый угол"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sağ alt köşe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右下角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右下角"
+          }
+        }
+      }
+    },
+    "mobile-corner-top-left" : {
+      "comment" : "iOS, a scanned page's corner in the corner editor, as a screen reader names it (moved with swipes up and down).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الزاوية العلوية اليسرى"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecke oben links"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top left corner"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esquina superior izquierda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coin supérieur gauche"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऊपर बायाँ कोना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudut kiri atas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angolo in alto a sinistra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左上隅"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽 위 모서리"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canto superior esquerdo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Верхний левый угол"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sol üst köşe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左上角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左上角"
+          }
+        }
+      }
+    },
+    "mobile-corner-top-right" : {
+      "comment" : "iOS, the same, another corner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الزاوية العلوية اليمنى"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecke oben rechts"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top right corner"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esquina superior derecha"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coin supérieur droit"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऊपर दायाँ कोना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudut kanan atas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angolo in alto a destra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右上隅"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오른쪽 위 모서리"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canto superior direito"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Верхний правый угол"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sağ üst köşe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右上角"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右上角"
           }
         }
       }
@@ -10053,6 +10533,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒問題"
+          }
+        }
+      }
+    },
+    "mobile-making-searchable" : {
+      "comment" : "iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ جعل الصفحة ⁨%1$lld⁩ من ⁨%2$lld⁩ قابلة للبحث"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seite %1$lld von %2$lld wird durchsuchbar gemacht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Making page %1$lld of %2$lld searchable"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haciendo que se pueda buscar en la página %1$lld de %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indexation de la page %1$lld sur %2$lld pour la recherche"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पृष्ठ %1$lld/%2$lld को खोजने योग्य बनाया जा रहा है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membuat halaman %1$lld dari %2$lld dapat dicari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagina %1$lld di %2$lld resa ricercabile"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ページ%1$lld/%2$lldを検索可能にしています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld페이지 중 %1$lld페이지를 검색 가능하게 만드는 중"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tornando a página %1$lld de %2$lld pesquisável"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Распознавание текста: страница %1$lld из %2$lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sayfa %1$lld/%2$lld aranabilir hâle getiriliyor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使第 %1$lld 页（共 %2$lld 页）可搜索"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在讓第 %1$lld 頁（共 %2$lld 頁）可供搜尋"
           }
         }
       }
@@ -21097,6 +21673,102 @@
         }
       }
     },
+    "mobile-scan-write-failed" : {
+      "comment" : "iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الحفظ. تحقق من المساحة المتوفرة على هذا الجهاز وحاول مرة أخرى."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichern fehlgeschlagen. Speicherplatz auf dem Gerät prüfen und erneut versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t keep that. Check the space on this device and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar. Comprueba el espacio en este dispositivo e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échec de l’enregistrement. Vérifiez l’espace disponible sur cet appareil, puis réessayez."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे सहेजा नहीं जा सका। इस डिवाइस पर उपलब्ध स्थान जाँचें और फिर से कोशिश करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gagal menyimpan. Periksa ruang penyimpanan di perangkat ini, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile salvare. Controlla lo spazio disponibile sul dispositivo e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できませんでした。このデバイスの空き容量を確認して、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장할 수 없습니다. 이 기기의 저장 공간을 확인한 후 다시 시도하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível salvar. Verifique o espaço neste dispositivo e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить. Проверьте свободное место на устройстве и повторите попытку."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaydedilemedi. Bu cihazdaki boş alanı kontrol edip tekrar dene."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储。请检查此设备的存储空间后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法保留。請檢查此裝置的儲存空間，然後再試一次。"
+          }
+        }
+      }
+    },
     "mobile-scanned-page" : {
       "comment" : "Android, a scanned page in the review, as a screen reader names it; $size is its size in the file.",
       "extractionState" : "manual",
@@ -25489,102 +26161,6 @@
         }
       }
     },
-    "mobile-text-box-latin" : {
-      "comment" : "iOS, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا تقبل مربعات النص حاليًا إلا الأحرف اللاتينية: أزل الأحرف الأخرى لإضافته."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Textfelder unterstützen vorerst nur lateinische Buchstaben. Zum Hinzufügen die anderen Zeichen entfernen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text boxes take Latin letters for now: remove the others to add it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Por ahora, los cuadros de texto solo admiten letras latinas: quita las demás para añadirlo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les zones de texte n’acceptent pour l’instant que les lettres latines : supprimez les autres pour l’ajouter."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "टेक्स्ट बॉक्स में अभी केवल लैटिन अक्षर लिए जाते हैं: इसे जोड़ने के लिए बाकी अक्षर हटाएँ।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Untuk saat ini, kotak teks hanya menerima huruf Latin: hapus huruf lainnya untuk menambahkannya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per ora le caselle di testo accettano solo lettere latine: rimuovi le altre per aggiungerla."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "テキストボックスには現在ラテン文字のみ使用できます。追加するには、ほかの文字を削除してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "텍스트 상자에는 현재 라틴 문자만 입력할 수 있습니다. 추가하려면 다른 문자를 제거하세요."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Por enquanto, caixas de texto só aceitam letras latinas: remova as outras para adicioná-la."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пока в текстовых полях можно использовать только латиницу: удалите другие символы, чтобы добавить поле."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metin kutuları şimdilik yalnızca Latin harflerini alır: eklemek için diğerlerini kaldırın."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文本框目前仅支持拉丁字母。请移除其他字符后再添加。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文字框目前僅支援拉丁字母：請移除其他字元後再加入。"
-          }
-        }
-      }
-    },
     "mobile-text-mode" : {
       "comment" : "Android, a scanned page's colour mode for text: black and white, smallest (one short word).",
       "extractionState" : "manual",
@@ -25682,97 +26258,97 @@
       }
     },
     "mobile-text-unsupported" : {
-      "comment" : "Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts).",
+      "comment" : "Both apps, under a text box's field when its text has letters no font on the device has.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لا يمكن لهذا الخط عرض بعض هذه الحروف. استخدم حروفًا لاتينية، أو أضف ملاحظة بدلًا من ذلك."
+            "value" : "يستخدم هذا النص حروفًا لا يمكن لأي خط على هذا الجهاز عرضها."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Schrift kann einige dieser Zeichen nicht darstellen. Lateinische Buchstaben verwenden oder stattdessen eine Notiz hinzufügen."
+            "value" : "Dieser Text enthält Zeichen, die keine Schrift auf diesem Gerät darstellen kann."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This font can’t show some of these letters. Use Latin letters, or add a note instead."
+            "value" : "This text uses letters no font on this device can show."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta fuente no puede mostrar algunas de estas letras. Usa letras latinas o añade una nota."
+            "value" : "Este texto usa letras que ninguna fuente de este dispositivo puede mostrar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette police ne peut pas afficher certaines de ces lettres. Utilisez des lettres latines, ou ajoutez plutôt une note."
+            "value" : "Ce texte contient des lettres qu’aucune police de cet appareil ne peut afficher."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "यह फ़ॉन्ट इनमें से कुछ अक्षर नहीं दिखा सकता। लैटिन अक्षरों का उपयोग करें, या इसके बजाय नोट जोड़ें।"
+            "value" : "इस टेक्स्ट में ऐसे अक्षर हैं जिन्हें इस डिवाइस का कोई भी फ़ॉन्ट नहीं दिखा सकता।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Font ini tidak dapat menampilkan beberapa huruf ini. Gunakan huruf Latin, atau tambahkan catatan sebagai gantinya."
+            "value" : "Teks ini menggunakan huruf yang tidak dapat ditampilkan oleh font apa pun di perangkat ini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo carattere non può mostrare alcune di queste lettere. Usa lettere latine o aggiungi invece una nota."
+            "value" : "Questo testo usa lettere che nessun carattere su questo dispositivo può mostrare."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このフォントでは一部の文字を表示できません。ラテン文字を使うか、代わりにノートを追加してください。"
+            "value" : "このテキストには、このデバイス上のどのフォントでも表示できない文字が含まれています。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 글꼴로는 일부 문자를 표시할 수 없습니다. 라틴 문자를 사용하거나 대신 메모를 추가하십시오."
+            "value" : "이 텍스트에는 이 기기의 어떤 글꼴로도 표시할 수 없는 문자가 포함되어 있습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta fonte não consegue mostrar algumas destas letras. Use letras latinas ou adicione uma nota."
+            "value" : "Este texto usa letras que nenhuma fonte deste dispositivo consegue mostrar."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот шрифт не может показать некоторые из этих букв. Используйте латинские буквы или добавьте примечание."
+            "value" : "Этот текст содержит буквы, которые не может показать ни один шрифт на этом устройстве."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu yazı tipi bu harflerden bazılarını gösteremiyor. Latin harfleri kullanın veya bunun yerine not ekleyin."
+            "value" : "Bu metin, bu cihazdaki hiçbir yazı tipinin gösteremediği harfler içeriyor."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此字体无法显示其中的部分字符。请使用拉丁字母，或改为添加备注。"
+            "value" : "此文本包含本设备上任何字体都无法显示的字符。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此字體無法顯示其中部分字元。請使用拉丁字母，或改為加入註記。"
+            "value" : "此文字包含本裝置上任何字體都無法顯示的字元。"
           }
         }
       }

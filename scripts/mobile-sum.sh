@@ -12,7 +12,7 @@ mobile_sum() {
         on { print }' "$f"
     done
     cat crates/i18n/examples/mobile_strings.rs apps/android/app/src/main/res/values*/strings.xml \
-      apps/android/app/src/main/res/xml/locales_config.xml apps/ios/Sources/Localizable.xcstrings apps/ios/Sources/Support/Strings.swift
+      apps/android/app/src/main/res/xml/locales_config.xml apps/ios/Sources/Localizable.xcstrings apps/ios/Sources/InfoPlist.xcstrings apps/ios/Sources/Support/Strings.swift
   ) | { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; } | cut -d' ' -f1
 }
 

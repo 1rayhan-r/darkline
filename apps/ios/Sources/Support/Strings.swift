@@ -320,7 +320,7 @@ enum Strings {
     static var arrow: String { NSLocalizedString("mobile-arrow", comment: "") }
     /// Both apps, markup tool: a box of text typed onto the page.
     static var textBox: String { NSLocalizedString("mobile-text-box", comment: "") }
-    /// Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts).
+    /// Both apps, under a text box's field when its text has letters no font on the device has.
     static var textUnsupported: String { NSLocalizedString("mobile-text-unsupported", comment: "") }
     /// Both apps, the markup tools' colour button, and its list's name.
     static var colour: String { NSLocalizedString("mobile-colour", comment: "") }
@@ -368,8 +368,6 @@ enum Strings {
     static var text: String { NSLocalizedString("mobile-text", comment: "") }
     /// iOS, the button that puts a note or text box on the page once its text is typed.
     static var add: String { NSLocalizedString("mobile-add", comment: "") }
-    /// iOS, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).
-    static var textBoxLatin: String { NSLocalizedString("mobile-text-box-latin", comment: "") }
     /// iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
     static var recoveryTitle: String { NSLocalizedString("mobile-recovery-title", comment: "") }
     /// iOS, under that title: how many changes weren't saved.
@@ -566,4 +564,20 @@ enum Strings {
     }
     /// Android, over the camera when a photo couldn't be written to the scan (a full disk, as a rule); shown until a page is kept.
     static var pageNotKept: String { NSLocalizedString("mobile-page-not-kept", comment: "") }
+    /// iOS, the system's question about the camera (Info.plist's NSCameraUsageDescription): why the app wants it.
+    static var cameraUsage: String { NSLocalizedString("mobile-camera-usage", comment: "") }
+    /// iOS, a scanned page's corner in the corner editor, as a screen reader names it (moved with swipes up and down).
+    static var cornerTopLeft: String { NSLocalizedString("mobile-corner-top-left", comment: "") }
+    /// iOS, the same, another corner.
+    static var cornerTopRight: String { NSLocalizedString("mobile-corner-top-right", comment: "") }
+    /// iOS, the same, another corner.
+    static var cornerBottomRight: String { NSLocalizedString("mobile-corner-bottom-right", comment: "") }
+    /// iOS, the same, another corner.
+    static var cornerBottomLeft: String { NSLocalizedString("mobile-corner-bottom-left", comment: "") }
+    /// iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.
+    static func makingSearchable(_ page: Int, _ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-making-searchable", comment: ""), locale: locale, page, count)
+    }
+    /// iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
+    static var scanWriteFailed: String { NSLocalizedString("mobile-scan-write-failed", comment: "") }
 }

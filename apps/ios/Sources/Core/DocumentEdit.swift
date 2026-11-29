@@ -12,6 +12,8 @@ final class DocumentEdit: @unchecked Sendable {
         var canUndo = false
         var canRedo = false
         var unsaved = false
+        /// Pages were added, removed, turned or reordered: the pages are laid out again.
+        var pagesMoved = false
     }
 
     /// What a change redrew: part of a page (page points), or all of it.
@@ -26,6 +28,8 @@ final class DocumentEdit: @unchecked Sendable {
         let state: State
         let dirty: [Dirty]
         let document: PdfDocument
+        /// Pages moved: for each page now, the page it was (nil: new).
+        var pageMap: [Int?]?
     }
 
     enum Kind: UInt32, Sendable {
@@ -106,6 +110,8 @@ final class DocumentEdit: @unchecked Sendable {
 
     private let handle: OpaquePointer
     private let original: FfiDocument
+    /// The document as last edited: what the next change's is shaped like.
+    private var latest: FfiDocument
 
     /// Begins editing `document`, its journal in `journal` under `key` (the file's path).
     init(document: FfiDocument, password: [UInt8]?, journal: URL, key: String) throws {
@@ -120,6 +126,7 @@ final class DocumentEdit: @unchecked Sendable {
         guard status == READER_STATUS_OK, let e else { throw Failure(status: status, detail: FfiDocument.lastError) }
         handle = e
         original = document
+        latest = document
     }
 
     deinit { reader_edit_end(handle) }
@@ -264,6 +271,14 @@ final class DocumentEdit: @unchecked Sendable {
         return try change { s in reader_edit_set_field_choice(handle, field, ix, ix.count, &s) }
     }
 
+    // MARK: Scans
+
+    /// A scan's pages into the document at `at` (0: before the first page), each processed in its
+    /// mode with its text layer: one step to undo.
+    func insertScan(_ scan: OpaquePointer, at: Int) throws -> Change {
+        try change { s in reader_edit_insert_scan(handle, scan, UInt32(at), &s) }
+    }
+
     // MARK: Signatures
 
     /// A drawn signature in `rect` of `page` (as large as fits, its shape kept): its strokes in the
@@ -325,11 +340,23 @@ final class DocumentEdit: @unchecked Sendable {
         }
         var doc: OpaquePointer?
         guard reader_edit_document(handle, &doc) == READER_STATUS_OK, let doc else { throw Failure(status: READER_STATUS_INTERNAL, detail: FfiDocument.lastError) }
-        return Change(state: Self.state(s), dirty: dirty, document: FfiDocument(edited: doc, like: original))
+        // Pages moved, or (a journal restored) the page count changed without saying so.
+        let count = Int(reader_page_count(doc))
+        let moved = s.pages_moved != 0 || count != latest.pageCount
+        var map: [Int?]?
+        if moved {
+            var m = [Int32](repeating: -1, count: reader_edit_page_map(handle, nil, 0))
+            let n = min(reader_edit_page_map(handle, &m, m.count), m.count)
+            map = m.prefix(n).map { $0 >= 0 ? Int($0) : nil }
+            // No map that fits: the first pages stay, the rest are new.
+            if map?.count != count { map = (0..<count).map { $0 < latest.pageCount ? $0 : nil } }
+        }
+        latest = FfiDocument(edited: doc, like: latest, pagesMoved: moved)
+        return Change(state: Self.state(s), dirty: dirty, document: latest, pageMap: map)
     }
 
     private static func state(_ s: ReaderEditState) -> State {
-        State(revision: s.revision, canUndo: s.can_undo != 0, canRedo: s.can_redo != 0, unsaved: s.unsaved != 0)
+        State(revision: s.revision, canUndo: s.can_undo != 0, canRedo: s.can_redo != 0, unsaved: s.unsaved != 0, pagesMoved: s.pages_moved != 0)
     }
 
     private static func ffi(_ r: CGRect) -> ReaderRect {

@@ -91,6 +91,9 @@ struct ReaderScreen: View {
             }
             .padding(.bottom, 8)
         }
+        .overlay(alignment: .bottom) {
+            if let n = session.added { AddedPill(count: n) { session.undo() }.padding(.bottom, 96) }
+        }
         .sheet(item: $session.textEntry) { TextEntrySheet(entry: $0, session: session) }
         .sheet(item: $session.choosing) { ChoiceSheet(entry: $0, session: session) }
         .sheet(item: $session.signing) { _ in SignSheet(session: session) }
@@ -155,6 +158,7 @@ struct ReaderScreen: View {
             }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
             Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
+            Button(Strings.scanPages, systemImage: "doc.viewfinder") { session.onScan?() }
             Picker(selection: $fitPage) {
                 Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)
                 Label(Strings.fitPage, systemImage: "doc").tag(true)
@@ -279,5 +283,22 @@ private struct RecoveryBanner: View {
         .frame(maxWidth: 520)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .contain)
+    }
+}
+/// Over the reader after scanned pages went in: how many, and the way back (Undo takes them all out).
+private struct AddedPill: View {
+    let count: Int
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(Strings.pagesAdded(count)).monospacedDigit()
+            Text("·").foregroundStyle(.secondary).accessibilityHidden(true)
+            Button(Strings.undo, action: undo).fontWeight(.semibold).frame(minHeight: 44)
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 18)
+        .frame(minHeight: 44)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }

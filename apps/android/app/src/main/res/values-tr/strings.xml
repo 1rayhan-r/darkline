@@ -113,7 +113,7 @@
     <string name="rectangle">Dikdörtgen</string>
     <string name="arrow">Ok</string>
     <string name="text_box">Metin kutusu</string>
-    <string name="text_unsupported">Bu yazı tipi bu harflerden bazılarını gösteremiyor. Latin harfleri kullanın veya bunun yerine not ekleyin.</string>
+    <string name="text_unsupported">Bu metin, bu cihazdaki hiçbir yazı tipinin gösteremediği harfler içeriyor.</string>
     <string name="colour">Renk</string>
     <string name="colour_yellow">Sarı</string>
     <string name="colour_green">Yeşil</string>

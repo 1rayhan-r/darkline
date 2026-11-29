@@ -115,7 +115,7 @@
     <string name="rectangle">Rectangle</string>
     <string name="arrow">Flèche</string>
     <string name="text_box">Zone de texte</string>
-    <string name="text_unsupported">Cette police ne peut pas afficher certaines de ces lettres. Utilisez des lettres latines, ou ajoutez plutôt une note.</string>
+    <string name="text_unsupported">Ce texte contient des lettres qu’aucune police de cet appareil ne peut afficher.</string>
     <string name="colour">Couleur</string>
     <string name="colour_yellow">Jaune</string>
     <string name="colour_green">Vert</string>

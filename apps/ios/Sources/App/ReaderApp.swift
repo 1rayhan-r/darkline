@@ -54,6 +54,8 @@ struct WindowRoot: View {
                 .navigationDestination(item: $window.session) { ReaderScreen(session: $0) }
         }
         .sheet(item: $window.prompt) { PasswordSheet(prompt: $0, window: window) }
+        .fullScreenCover(item: $window.scan) { ScanScreen(model: $0) }
+        .alert(Strings.scanWriteFailed, isPresented: $window.scanFailed) { Button(Strings.ok) {} }
         // Files, the share sheet's "Open in", and other apps hand documents over here.
         .onOpenURL { window.open(url: $0, animated: false) }
         // The pages fill the window, under its bars too.

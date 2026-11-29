@@ -177,6 +177,23 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         update()
     }
 
+    /// Pages were added, removed or moved (an edit, or its undo): every page drawn again from the
+    /// document as edited, its text and links read again, laid out at the session's page.
+    func pagesMoved() {
+        markup.unpick()
+        selection.reset(document: doc)
+        store.purge { _ in false }
+        for v in views.values { recycle(v) }
+        views = [:]
+        texts = [:]
+        links = [:]
+        textOrder = []
+        linkOrder = []
+        sizes = session.sizes
+        layout()
+        show(page: session.currentPage, point: nil)
+    }
+
     /// The pages' exact sizes came (a long document's): laid out again, the reading place kept.
     func sizesChanged() {
         let anchor = readingAnchor()

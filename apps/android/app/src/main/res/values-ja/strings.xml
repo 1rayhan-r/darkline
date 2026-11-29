@@ -111,7 +111,7 @@
     <string name="rectangle">四角形</string>
     <string name="arrow">矢印</string>
     <string name="text_box">テキストボックス</string>
-    <string name="text_unsupported">このフォントでは一部の文字を表示できません。ラテン文字を使うか、代わりにノートを追加してください。</string>
+    <string name="text_unsupported">このテキストには、このデバイス上のどのフォントでも表示できない文字が含まれています。</string>
     <string name="colour">カラー</string>
     <string name="colour_yellow">イエロー</string>
     <string name="colour_green">グリーン</string>
