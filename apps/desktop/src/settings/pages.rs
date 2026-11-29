@@ -66,7 +66,7 @@ fn ocr_models(k: &Kit) -> Option<El> {
         Status::Failed(why) => (t::ocr_models_row_failed(why), button(t::ocr_models_try_again().to_string())),
     };
     let color = if matches!(status(), Status::Failed(_)) { k.c.danger.fg } else { k.c.text_muted };
-    Some(super::setting_with(k, "ocr-models", t::ocr_models(), Some(text(about).font(k.ty.small).color(color).wrap().w_full()), Some(control)))
+    Some(super::setting_with(k, "ocr-models", t::ocr_models_row_title(), Some(text(about).font(k.ty.small).color(color).wrap().w_full()), Some(control)))
 }
 
 #[cfg(not(windows))]

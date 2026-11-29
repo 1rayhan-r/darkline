@@ -1670,6 +1670,8 @@ default-app-toast-about = PDF files open in another app now.
 # Settings: text recognition's models (PP-OCR), fetched when a scan first needs them.
 ocr-models = Text recognition
 ocr-models-about = Reads scans better. 31 MB, downloaded when first needed.
+# The row on the Text recognition page (not its title again).
+ocr-models-row-title = Recognition models
 ocr-models-download = Download
 ocr-models-try-again = Try again
 ocr-models-ready = Downloaded
