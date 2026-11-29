@@ -203,7 +203,7 @@ fn main() {
     let ios_dir = root.join("apps/ios/Sources");
     write(&ios_dir.join("Localizable.xcstrings"), &out);
 
-    let mut sw = String::from("// The mobile apps' words, from crates/i18n/locales (en.ftl's mobile-* messages and their\n// translations), made by scripts/mobile-strings.sh with Localizable.xcstrings; don't edit.\n\nimport Foundation\n\nenum Strings {\n");
+    let mut sw = String::from("// The mobile apps' words, from crates/i18n/locales (en.ftl's mobile-* messages and their\n// translations), made by scripts/mobile-strings.sh with Localizable.xcstrings; don't edit.\n\nimport Foundation\n\nenum Strings {\n    /// The language the app shows (its per-app setting, else the system's): plurals and numbers\n    /// follow it, not the region's locale.\n    private static let locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? \"en\")\n\n");
     for m in &messages {
         let name = camel(m.id.trim_start_matches("mobile-"));
         if !m.comment.is_empty() {
@@ -215,7 +215,7 @@ fn main() {
         } else {
             let params: Vec<String> = m.vars.iter().map(|v| format!("_ {}: {}", camel(v), if NUMBERS.contains(&v.as_str()) { "Int" } else { "String" })).collect();
             let args: Vec<String> = m.vars.iter().map(|v| camel(v)).collect();
-            let _ = writeln!(sw, "    static func {name}({}) -> String {{\n        String.localizedStringWithFormat(NSLocalizedString(\"{key}\", comment: \"\"), {})\n    }}", params.join(", "), args.join(", "));
+            let _ = writeln!(sw, "    static func {name}({}) -> String {{\n        String(format: NSLocalizedString(\"{key}\", comment: \"\"), locale: locale, {})\n    }}", params.join(", "), args.join(", "));
         }
     }
     sw.push_str("}\n");
@@ -335,10 +335,14 @@ fn ios(p: &[Piece], vars: &[String], rtl: bool, selector: Option<&String>) -> St
         match x {
             Piece::Lit(t) => s.push_str(&t.replace('%', "%%")),
             Piece::Var(v) if Some(v) == selector => s.push_str(&isolate(rtl, "%arg".into())),
+            // Foundation isolates an object argument (%@) in right-to-left text itself.
+            Piece::Var(v) if !NUMBERS.contains(&v.as_str()) => {
+                let n = vars.iter().position(|x| x == v).unwrap() + 1;
+                s.push_str(&format!("%{n}$@"));
+            }
             Piece::Var(v) => {
                 let n = vars.iter().position(|x| x == v).unwrap() + 1;
-                let ty = if NUMBERS.contains(&v.as_str()) { "lld" } else { "@" };
-                s.push_str(&isolate(rtl, format!("%{n}${ty}")));
+                s.push_str(&isolate(rtl, format!("%{n}$lld")));
             }
         }
     }

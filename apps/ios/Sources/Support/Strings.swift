@@ -4,6 +4,10 @@
 import Foundation
 
 enum Strings {
+    /// The language the app shows (its per-app setting, else the system's): plurals and numbers
+    /// follow it, not the region's locale.
+    private static let locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+
     /// Android, the home screen's button that opens the system's file picker.
     static var openFile: String { NSLocalizedString("mobile-open-file", comment: "") }
     /// Both apps, the home screen with no recent documents: its title.
@@ -16,11 +20,11 @@ enum Strings {
     static var openAPdf: String { NSLocalizedString("mobile-open-a-pdf", comment: "") }
     /// Android, a recent document's line under its name: the page it was left on.
     static func recentMeta(_ page: Int, _ count: Int) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-recent-meta", comment: ""), page, count)
+        String(format: NSLocalizedString("mobile-recent-meta", comment: ""), locale: locale, page, count)
     }
     /// iOS, a recent document's line under its name: how many pages it has.
     static func pageCount(_ count: Int) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-page-count", comment: ""), count)
+        String(format: NSLocalizedString("mobile-page-count", comment: ""), locale: locale, count)
     }
     /// Android, when a recent document was opened less than a minute ago.
     static var justNow: String { NSLocalizedString("mobile-just-now", comment: "") }
@@ -44,7 +48,7 @@ enum Strings {
     static var nextMatch: String { NSLocalizedString("mobile-next-match", comment: "") }
     /// Android, which search hit is shown, of how many ("3 of 12").
     static func matchCount(_ current: Int, _ count: Int) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-match-count", comment: ""), current, count)
+        String(format: NSLocalizedString("mobile-match-count", comment: ""), locale: locale, current, count)
     }
     /// Both apps, when a search found nothing.
     static var noMatches: String { NSLocalizedString("mobile-no-matches", comment: "") }
@@ -60,15 +64,15 @@ enum Strings {
     static var outline: String { NSLocalizedString("mobile-outline", comment: "") }
     /// Android, the page indicator over the pages ("12 / 340").
     static func pageOf(_ page: Int, _ count: Int) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-page-of", comment: ""), page, count)
+        String(format: NSLocalizedString("mobile-page-of", comment: ""), locale: locale, page, count)
     }
     /// iOS, a page's name for a screen reader, and the page indicator's ("Page 12 of 340").
     static func pageOfCount(_ page: Int, _ count: Int) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-page-of-count", comment: ""), page, count)
+        String(format: NSLocalizedString("mobile-page-of-count", comment: ""), locale: locale, page, count)
     }
     /// iOS, a page thumbnail's name for a screen reader.
     static func page(_ page: Int) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-page", comment: ""), page)
+        String(format: NSLocalizedString("mobile-page", comment: ""), locale: locale, page)
     }
     /// Android, the menu item and dialog title that jump to a page by its number.
     static var goToPage: String { NSLocalizedString("mobile-go-to-page", comment: "") }
@@ -82,7 +86,7 @@ enum Strings {
     static var ok: String { NSLocalizedString("mobile-ok", comment: "") }
     /// Android, the Go to page field's hint.
     static func pageNumber(_ count: Int) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-page-number", comment: ""), count)
+        String(format: NSLocalizedString("mobile-page-number", comment: ""), locale: locale, count)
     }
     /// Both apps, the button that shares the document with another app.
     static var share: String { NSLocalizedString("mobile-share", comment: "") }
@@ -90,15 +94,15 @@ enum Strings {
     static var copy: String { NSLocalizedString("mobile-copy", comment: "") }
     /// iOS, the home screen while a document opens; $name is its file name.
     static func opening(_ name: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-opening", comment: ""), name)
+        String(format: NSLocalizedString("mobile-opening", comment: ""), locale: locale, name)
     }
     /// Android, the title of the screen shown when a document can't be opened; $name is its file name.
     static func cantOpen(_ name: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-cant-open", comment: ""), name)
+        String(format: NSLocalizedString("mobile-cant-open", comment: ""), locale: locale, name)
     }
     /// Android, under that title; $reason is one sentence saying why (without its full stop).
     static func cantOpenBody(_ reason: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-cant-open-body", comment: ""), reason)
+        String(format: NSLocalizedString("mobile-cant-open-body", comment: ""), locale: locale, reason)
     }
     /// Android, that screen's button.
     static var openAnother: String { NSLocalizedString("mobile-open-another", comment: "") }
@@ -110,7 +114,7 @@ enum Strings {
     static var cantOpenDocument: String { NSLocalizedString("mobile-cant-open-document", comment: "") }
     /// iOS, that alert's text; $name is the file name and $reason one sentence saying why.
     static func couldntOpen(_ name: String, _ reason: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-couldnt-open", comment: ""), name, reason)
+        String(format: NSLocalizedString("mobile-couldnt-open", comment: ""), locale: locale, name, reason)
     }
     /// iOS, why a document can't be opened: it's protected by a password.
     static var errorEncrypted: String { NSLocalizedString("mobile-error-encrypted", comment: "") }
@@ -120,6 +124,6 @@ enum Strings {
     static var errorInvalid: String { NSLocalizedString("mobile-error-invalid", comment: "") }
     /// iOS, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
     static func errorOther(_ error: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("mobile-error-other", comment: ""), error)
+        String(format: NSLocalizedString("mobile-error-other", comment: ""), locale: locale, error)
     }
 }
