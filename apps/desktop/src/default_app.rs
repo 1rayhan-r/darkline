@@ -129,12 +129,14 @@ pub fn set(s: &mut App) {
 pub struct Offer {
     window_opened: Instant,
     history: Option<History>,
+    /// Documents opened before the first frame, counted once the prefs are read (`settle`).
+    early_documents: u32,
     showing: bool,
 }
 
 impl Default for Offer {
     fn default() -> Self {
-        Offer { window_opened: Instant::now(), history: None, showing: false }
+        Offer { window_opened: Instant::now(), history: None, early_documents: 0, showing: false }
     }
 }
 
@@ -181,27 +183,49 @@ fn answer(s: &mut App) {
     }
 }
 
-/// A document opened: towards real use, and the person acting.
-pub fn opened(s: &mut App) {
-    let h = history(&mut s.default_app);
-    if h.documents < DOCUMENTS {
-        h.documents += 1;
+/// Nothing here before the window's first frame: reading and writing the prefs at the first
+/// poll held the first frame back until the first page's tiles were in it (the window up at
+/// ~100 ms rather than ~24 on a UHD 620). The offer can't be due before 2 minutes anyway.
+fn ready() -> bool {
+    !rune::is_headless() && crate::launch::first_frame()
+}
+
+/// After the first frame: the history read (the first launch remembered) and the documents
+/// opened before it counted.
+pub fn settle(s: &mut App) {
+    if !ready() {
+        return;
+    }
+    let o = &mut s.default_app;
+    let early = std::mem::take(&mut o.early_documents);
+    let h = history(o);
+    if early > 0 && h.documents < DOCUMENTS {
+        h.documents = (h.documents + early).min(DOCUMENTS);
         save(h);
     }
+}
+
+/// A document opened: towards real use, and the person acting.
+pub fn opened(s: &mut App) {
+    s.default_app.early_documents += 1;
     acted(s);
 }
 
 /// The window gained focus: look again (the person may have been in the system's settings).
 pub fn focused(s: &mut App) {
+    if !ready() {
+        return;
+    }
     refresh();
     acted(s);
 }
 
 /// The person acted: show the offer if it's due.
 pub fn acted(s: &mut App) {
-    if rune::is_headless() {
+    if !ready() {
         return;
     }
+    settle(s);
     let o = &mut s.default_app;
     let h = history(o);
     let due = !h.answered && h.documents >= DOCUMENTS && now_ms() >= h.first_seen + FIRST_OFFER_DELAY_MS;

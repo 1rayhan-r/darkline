@@ -420,6 +420,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     if !s.released && (crate::launch::page_shown() || process_ms() > 1500.0) {
         crate::launch::release();
         s.released = true;
+        crate::default_app::settle(s);
         let deferred = std::mem::take(&mut s.deferred);
         if !deferred.is_empty() {
             let (renderer, tx) = (s.renderer.clone(), s.opened_tx.clone());

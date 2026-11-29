@@ -407,8 +407,11 @@ pub fn sync(s: &mut App) -> bool {
     // Their previews show, as the CPU path's do, until the sharp content is there.
     missing_tiles.extend(vis.clone().filter(|&i| tab.view.flip(i).is_some() || s.gpu.as_ref().is_some_and(|g| g.draws(id, i) && !g.has(id, i))).map(|i| i as u32));
     // A fast scroll through the grid brings hundreds of small previews on screen a second: at
-    // most this many become pixels a frame, the rest the next (`landed` asks again).
-    let (mut budget, mut more) = (if grid { 12 } else { usize::MAX }, false);
+    // most this many become pixels a frame, the rest the next (`landed` asks again). The
+    // window's first frame takes none: it's up in a few ms, where the first page's tiles take
+    // ~35 ms more to upload on an integrated GPU; they show the frame after.
+    let first = rune::is_headless() || crate::launch::first_frame();
+    let (mut budget, mut more) = (if !first { 0 } else if grid { 12 } else { usize::MAX }, false);
     let wanted = |k: &TileKey| {
         on_screen(k)
             && match k.kind {
