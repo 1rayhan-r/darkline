@@ -64,6 +64,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -193,6 +194,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     // Resources that follow a configuration change (the app's language among them).
     val resources = LocalResources.current
     val search by model.search.collectAsStateWithLifecycle()
+    val dim by model.dim.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
@@ -319,6 +321,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.edgeTop = if (chrome || searching) top else 0
                         v.setColors(t.surround.toArgb(), t.border.toArgb(), t.hit.toArgb(), t.currentHit.toArgb(), t.selection.toArgb())
                         v.setHits(search.hits, search.current)
+                        v.dim = if (dim) DIM_AMOUNT else 0f
                     },
                 )
                 if (chrome || searching) {
@@ -335,7 +338,24 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             TopBar(name, onBack, onSearch = { searching = true }, onContents = {
                                 model.loadOutline()
                                 if (wide || book) pane = !pane else contents = true
-                            }, onGoTo = { goTo = true }, onShare = onShare)
+                            }) { close ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
+                                    close()
+                                    goTo = true
+                                })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = {
+                                    close()
+                                    onShare()
+                                })
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.dim_pages)) },
+                                    trailingIcon = { Checkbox(checked = dim, onCheckedChange = null) },
+                                    onClick = {
+                                        close()
+                                        model.setDim(!dim)
+                                    },
+                                )
+                            }
                         }
                         HorizontalDivider(color = t.border, thickness = 1.dp)
                     }
@@ -403,6 +423,9 @@ private fun PagePill(pageState: IntState, count: Int, modifier: Modifier, onClic
     }
 }
 
+/** How much black dims the pages when Dim pages is on. */
+private const val DIM_AMOUNT = 0.4f
+
 /** The contents pane's width beside the pages in a wide window. */
 private val PANE = 320.dp
 private val ZOOM_IN = setOf(KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD)
@@ -414,7 +437,7 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, onGoTo: () -> Unit, onShare: () -> Unit) {
+private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -425,14 +448,7 @@ private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onCon
         Box {
             BarIcon(R.drawable.ic_more, stringResource(R.string.more)) { more = true }
             DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = t.bgBase, border = BorderStroke(1.dp, t.border), shape = MaterialTheme.shapes.medium) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
-                    more = false
-                    onGoTo()
-                })
-                DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = {
-                    more = false
-                    onShare()
-                })
+                menu { more = false }
             }
         }
     }

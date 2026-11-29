@@ -2,6 +2,8 @@ package reader.app
 
 import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
+import androidx.core.content.edit
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.net.Uri
@@ -52,6 +54,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<State> = _state
     private val _search = MutableStateFlow(Search())
     val search: StateFlow<Search> = _search
+    private val _dim = MutableStateFlow(false)
+    /** Whether the pages are dimmed (remembered for every document). */
+    val dim: StateFlow<Boolean> = _dim
     private val _outline = MutableStateFlow<List<OutlineItem>?>(null)
     val outline: StateFlow<List<OutlineItem>?> = _outline
 
@@ -64,6 +69,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     // Lazy: shared preferences read the disk, and the model is made on the main thread.
     private val recents by lazy { Recents(app) }
+    // The reader's own settings, read off the main thread with the document.
+    private val settings by lazy { app.getSharedPreferences("reader", Context.MODE_PRIVATE) }
     private var doc: Document? = null
     private var pages: Pages? = null
     private var searchJob: Job? = null
@@ -91,6 +98,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             try {
                 // The synchronous part, traced: nothing in it suspends.
                 val p = trace("open document") {
+                    // Read before the document shows, so dimmed pages never show undimmed first.
+                    _dim.value = settings.getBoolean(DIM, false)
                     Document.setMemoryBudget(coreBudget(app))
                     val last = recents.find(uri)
                     val d = openDocument(uri, password, last?.page ?: 0)
@@ -288,6 +297,11 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         return mb * 1024L * 1024L
     }
 
+    fun setDim(on: Boolean) {
+        _dim.value = on
+        viewModelScope.launch(Dispatchers.IO) { settings.edit { putBoolean(DIM, on) } }
+    }
+
     fun savePosition() {
         val u = uri ?: return
         val d = doc ?: return
@@ -307,6 +321,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** The recent list's thumbnail width (HomeActivity's row). */
         const val THUMB_DP = 44
+        const val DIM = "dim"
         const val TAG = "reader"
         /** Pages a search call covers: enough to keep the core busy, few enough to show hits as they come. */
         const val CHUNK = 8

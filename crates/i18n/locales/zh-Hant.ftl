@@ -677,3 +677,4 @@ mobile-password-empty = 請輸入密碼
 mobile-password-wrong = 密碼不正確，請再試一次。
 mobile-open = 開啟
 mobile-language = 語言
+mobile-dim-pages = 調暗頁面

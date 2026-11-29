@@ -677,3 +677,4 @@ mobile-password-empty = パスワードを入力してください
 mobile-password-wrong = このパスワードでは開けませんでした。もう一度お試しください。
 mobile-open = 開く
 mobile-language = 言語
+mobile-dim-pages = ページを暗くする

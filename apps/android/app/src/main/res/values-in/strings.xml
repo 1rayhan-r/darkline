@@ -57,4 +57,5 @@
     <string name="password_wrong">Kata sandi itu tidak dapat membukanya. Coba lagi.</string>
     <string name="open">Buka</string>
     <string name="language">Bahasa</string>
+    <string name="dim_pages">Redupkan halaman</string>
 </resources>

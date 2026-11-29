@@ -68,6 +68,16 @@ class PageView(context: Context) : View(context) {
 
     var listener: Listener? = null
 
+    /** How much black dims the pages (0: none), for reading in the dark; their colours stay as they are. */
+    var dim = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            dimPaint.color = Color.argb((v * 255).roundToInt(), 0, 0, 0)
+            invalidate()
+        }
+    private val dimPaint = Paint()
+
     /** "Page 3 of 15" in the app's language: TalkBack's name for a page, and the view's state. */
     var pageLabel: (page: Int, count: Int) -> String = { p, n -> "${p + 1} / $n" }
     private var pages: Pages? = null
@@ -508,6 +518,8 @@ class PageView(context: Context) : View(context) {
             canvas.drawRect(pageRect(i), edge)
             drawOverlays(canvas, i, left, top)
         }
+        // Over the pages and their highlights, under the handles: dimmed, not recoloured.
+        if (dim > 0f) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
         drawHandles(canvas)
         if (complete && !pinching) {
             fallbackQ = targetQ

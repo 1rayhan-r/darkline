@@ -729,3 +729,4 @@ mobile-password-empty = Parolayı girin
 mobile-password-wrong = Bu parola açmadı. Yeniden deneyin.
 mobile-open = Aç
 mobile-language = Dil
+mobile-dim-pages = Sayfaları karart

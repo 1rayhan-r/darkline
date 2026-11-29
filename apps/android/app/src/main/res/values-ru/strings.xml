@@ -60,4 +60,5 @@
     <string name="password_wrong">Этот пароль не подошёл. Попробуйте ещё раз.</string>
     <string name="open">Открыть</string>
     <string name="language">Язык</string>
+    <string name="dim_pages">Затемнить страницы</string>
 </resources>

@@ -59,4 +59,5 @@
     <string name="password_wrong">Quella password non lo ha aperto. Riprova.</string>
     <string name="open">Apri</string>
     <string name="language">Lingua</string>
+    <string name="dim_pages">Oscura pagine</string>
 </resources>

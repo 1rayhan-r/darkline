@@ -57,4 +57,5 @@
     <string name="password_wrong">密碼不正確，請再試一次。</string>
     <string name="open">開啟</string>
     <string name="language">語言</string>
+    <string name="dim_pages">調暗頁面</string>
 </resources>

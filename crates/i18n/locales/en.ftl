@@ -1389,6 +1389,8 @@ mobile-password-wrong = That password didn’t open it. Try again.
 mobile-open = Open
 # Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
 mobile-language = Language
+# Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
+mobile-dim-pages = Dim pages
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

@@ -729,3 +729,4 @@ mobile-password-empty = पासवर्ड डालें
 mobile-password-wrong = इस पासवर्ड से यह नहीं खुला। फिर से कोशिश करें।
 mobile-open = खोलें
 mobile-language = भाषा
+mobile-dim-pages = पेज मंद करें

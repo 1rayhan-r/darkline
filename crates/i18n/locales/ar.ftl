@@ -833,3 +833,4 @@ mobile-password-empty = أدخل كلمة السر
 mobile-password-wrong = لم تفتحه كلمة السر هذه. حاول مرة أخرى.
 mobile-open = فتح
 mobile-language = اللغة
+mobile-dim-pages = تعتيم الصفحات

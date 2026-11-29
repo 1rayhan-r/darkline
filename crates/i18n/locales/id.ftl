@@ -677,3 +677,4 @@ mobile-password-empty = Masukkan kata sandi
 mobile-password-wrong = Kata sandi itu tidak dapat membukanya. Coba lagi.
 mobile-open = Buka
 mobile-language = Bahasa
+mobile-dim-pages = Redupkan halaman

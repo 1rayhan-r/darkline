@@ -59,4 +59,5 @@
     <string name="password_wrong">Ce mot de passe ne l’a pas ouvert. Réessayez.</string>
     <string name="open">Ouvrir</string>
     <string name="language">Langue</string>
+    <string name="dim_pages">Assombrir les pages</string>
 </resources>

@@ -738,3 +738,4 @@ mobile-password-empty = Inserisci la password
 mobile-password-wrong = Quella password non lo ha aperto. Riprova.
 mobile-open = Apri
 mobile-language = Lingua
+mobile-dim-pages = Oscura pagine

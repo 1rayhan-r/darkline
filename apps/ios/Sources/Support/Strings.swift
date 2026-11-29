@@ -142,4 +142,6 @@ enum Strings {
     static var open: String { NSLocalizedString("mobile-open", comment: "") }
     /// Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
     static var language: String { NSLocalizedString("mobile-language", comment: "") }
+    /// Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
+    static var dimPages: String { NSLocalizedString("mobile-dim-pages", comment: "") }
 }

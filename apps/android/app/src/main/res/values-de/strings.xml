@@ -58,4 +58,5 @@
     <string name="password_wrong">Dieses Passwort passt nicht. Bitte erneut versuchen.</string>
     <string name="open">Öffnen</string>
     <string name="language">Sprache</string>
+    <string name="dim_pages">Seiten abdunkeln</string>
 </resources>
