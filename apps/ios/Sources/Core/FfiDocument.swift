@@ -13,54 +13,75 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
     let title: String? = nil
     private static let log = Logger(subsystem: Perf.subsystem, category: "core")
 
-    /// The core's caches bounded once, before the first document: a thirty-second of what the
-    /// system leaves the app, 48 to 96 MB (os_proc_available_memory is 0 in the simulator).
-    private static let budget: Void = {
-        reader_set_memory_budget(min(max(os_proc_available_memory() / 32, 48 << 20), 96 << 20))
-    }()
+    /// Opens the file at `url`, with `password` for a protected one (the core keeps none).
+    private let sizesExact: Bool
 
-    /// Let go of the core's caches (a memory warning): off the main thread.
-    static func trim() {
-        DispatchQueue.global(qos: .utility).async { reader_trim(UInt32(READER_TRIM_ALL)) }
-    }
-
-    init(url: URL) throws {
-        _ = Self.budget
+    init(url: URL, password: String?, start: Int) throws {
         var d: OpaquePointer?
-        let status = url.withUnsafeFileSystemRepresentation { reader_open_path($0, nil, 0, &d) }
+        // The core reads the password during the call only; this copy is wiped after it.
+        var secret = password.map { Array($0.utf8) }
+        defer { if secret != nil { secret!.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } } }
+        let status = url.withUnsafeFileSystemRepresentation { path in
+            guard secret != nil else { return reader_open_path(path, nil, 0, &d) }
+            return secret!.withUnsafeBufferPointer { reader_open_path(path, $0.baseAddress, $0.count, &d) }
+        }
         guard status == READER_STATUS_OK, let d else { throw FfiError(status) }
         doc = d
         pageCount = Int(reader_page_count(d))
-        pageSizes = (0..<pageCount).map { i in
-            var s = ReaderSize(width: 612, height: 792)
-            _ = reader_page_size(d, UInt32(i), &s)
-            return CGSize(width: CGFloat(s.width), height: CGFloat(s.height))
-        }
         guard pageCount > 0 else { throw FfiError(READER_STATUS_INVALID_PDF) }
+        // In one call; a long document's quickly, the pages around `start` exactly.
+        let shown = (max(start - 2, 0)..<min(start + 6, pageCount)).map(UInt32.init)
+        var sizes = [ReaderSize](repeating: ReaderSize(width: 612, height: 792), count: pageCount)
+        var exact: UInt32 = 0
+        _ = reader_page_sizes(d, 0, shown, shown.count, &sizes, sizes.count, &exact)
+        pageSizes = sizes.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
+        sizesExact = exact != 0
     }
 
     deinit { reader_close(doc) }
 
+    func makeSelection() -> TextSelection? { TextSelection(document: doc) }
+
+    func exactPageSizes() -> [CGSize]? {
+        guard !sizesExact else { return nil }
+        var sizes = [ReaderSize](repeating: ReaderSize(width: 612, height: 792), count: pageCount)
+        var exact: UInt32 = 0
+        guard reader_page_sizes(doc, UInt32(READER_PAGE_SIZES_EXACT), nil, 0, &sizes, sizes.count, &exact) == READER_STATUS_OK else { return nil }
+        return sizes.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
+    }
+
+    private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    /// Renders in Core Animation's own format (opaque BGRX, rows on 64-byte boundaries), so the
+    /// image goes to the screen as it is, without a conversion or a copy when it's committed.
     func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage? {
         let w = Int(rect.width.rounded(.up)), h = Int(rect.height.rounded(.up))
         guard w > 0, h > 0, !cancel.isCancelled else { return nil }
-        let stride = w * 4, size = stride * h
+        let stride = (w * 4 + 63) & ~63, size = stride * h
+        var rendered: UInt32 = 0
         let pixels = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 64)
         let status = reader_render(doc, UInt32(page), Float(scale), UInt32(rect.minX), UInt32(rect.minY), UInt32(w), UInt32(h),
-                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, 0, nil)
+                                   pixels.assumingMemoryBound(to: UInt8.self), stride, size, cancel.handle, UInt32(READER_RENDER_BGRX), &rendered)
         guard status == READER_STATUS_OK else {
             pixels.deallocate()
             if status != READER_STATUS_CANCELLED { Self.log.error("render page \(page): \(Self.lastError, privacy: .public)") }
             return nil
         }
+        // All one colour: the colour, the pixels let go at once (B, G, R, X).
+        if rendered & UInt32(READER_RENDERED_SOLID) != 0 {
+            let p = pixels.assumingMemoryBound(to: UInt8.self)
+            let colour = CGColor(srgbRed: CGFloat(p[2]) / 255, green: CGFloat(p[1]) / 255, blue: CGFloat(p[0]) / 255, alpha: 1)
+            pixels.deallocate()
+            return RenderedImage(image: nil, solid: colour)
+        }
         // The image reads the core's pixels where they are, and frees them with itself.
         guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: size, releaseData: { _, data, _ in UnsafeMutableRawPointer(mutating: data).deallocate() }),
               let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: stride,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+                                  space: Self.sRGB,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
-        return RenderedImage(image: image)
+        return RenderedImage(image: image, solid: nil)
     }
 
     func outline() -> [OutlineItem] {
@@ -125,7 +146,7 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
         return PageText(words: out, handle: t)
     }
 
-    func search(_ query: String, cancel: Cancel, found: (SearchPage) -> Void) {
+    func search(_ query: String, cancel: Cancel, found: ([SearchPage]) -> Void) {
         // A range of pages at a time, so hits show as they come.
         var first = 0
         while first < pageCount, !cancel.isCancelled {
@@ -137,17 +158,19 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
             let rects = reader_search_rects(s, &nr)
             var page = -1
             var current: [[CGRect]] = []
+            var batch: [SearchPage] = []
             for i in 0..<nh {
                 guard let h = hits?[i], let rects else { continue }
                 if Int(h.page) != page {
-                    if !current.isEmpty { found(SearchPage(page: page, hits: current)) }
+                    if !current.isEmpty { batch.append(SearchPage(page: page, hits: current)) }
                     page = Int(h.page)
                     current = []
                 }
                 current.append((0..<Int(h.rect_count)).map { Self.rect(rects[Int(h.first_rect) + $0]) })
             }
-            if !current.isEmpty { found(SearchPage(page: page, hits: current)) }
+            if !current.isEmpty { batch.append(SearchPage(page: page, hits: current)) }
             reader_search_free(s)
+            if !batch.isEmpty { found(batch) }
             first += 16
         }
     }
@@ -167,13 +190,22 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
 /// A failed call's status, worded for the person who asked.
 struct FfiError: LocalizedError {
     let status: ReaderStatus
-    init(_ status: ReaderStatus) { self.status = status }
+    /// The core's message for the log, read on the failing thread.
+    let detail: String
+    init(_ status: ReaderStatus) {
+        self.status = status
+        detail = FfiDocument.lastError
+    }
+
+    /// The document needs a password: none was given, or it wasn't right.
+    var wantsPassword: Bool { status == READER_STATUS_PASSWORD_NEEDED || status == READER_STATUS_PASSWORD_WRONG }
+
     var errorDescription: String? {
         switch status {
-        case READER_STATUS_ENCRYPTED: Strings.errorEncrypted
         case READER_STATUS_IO: Strings.errorIo
-        case READER_STATUS_INVALID_PDF: Strings.errorInvalid
-        default: Strings.errorOther(FfiDocument.lastError)
+        case READER_STATUS_INVALID_PDF: Strings.damaged
+        case READER_STATUS_ENCRYPTED: Strings.errorEncrypted
+        default: Strings.errorOther(detail)
         }
     }
 }

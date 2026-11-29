@@ -770,7 +770,7 @@ mobile-gone = Возможно, файл перемещён или удалён 
 mobile-document = Документ
 mobile-cant-open-document = Не удалось открыть документ
 mobile-couldnt-open = Не удалось открыть «{ $name }». { $reason }
-mobile-error-encrypted = Файл защищён паролем, а эта версия пока не умеет открывать такие файлы.
+mobile-error-encrypted = Файл зашифрован способом, который это приложение не поддерживает.
 mobile-error-io = Не удалось прочитать файл.
 mobile-error-invalid = Это не PDF или приложение не может его прочитать.
 mobile-error-other = При чтении файла произошла ошибка ({ $error }).
@@ -793,3 +793,29 @@ mobile-fit-page = По размеру страницы
 mobile-fit-width = По ширине
 mobile-choose-again = Выбрать файл снова
 mobile-try-again = Повторить
+mobile-moved = Файла больше нет на прежнем месте. Откройте его снова в приложении «Файлы».
+mobile-find = Найти…
+mobile-find-next = Найти далее
+mobile-find-previous = Найти предыдущее
+mobile-zoom-in = Увеличить
+mobile-zoom-out = Уменьшить
+mobile-show-sidebar = Показать боковую панель
+mobile-hide-sidebar = Скрыть боковую панель
+mobile-open-in-new-window = Открыть в новом окне
+mobile-look-up = Найти
+mobile-select-all = Выбрать все
+mobile-link-to-page = Ссылка на страницу { $page }
+mobile-link-to-site = Ссылка на сайт { $site }
+mobile-print-dialog = Печать…
+mobile-copy-page-text = Копировать текст страницы
+mobile-show-in-files = Показать в приложении «Файлы»
+mobile-in-folder = В папке «{ $folder }»
+mobile-match-total = { $count ->
+    [one] { $count } совпадение
+    [few] { $count } совпадения
+    [many] { $count } совпадений
+   *[other] { $count } совпадения
+}
+mobile-open-from-files = Открыть из «Файлов»…
+mobile-no-access = Возможно, у приложения больше нет доступа к файлу в этом месте. Откройте его снова в приложении «Файлы».
+mobile-damaged = Файл повреждён или не является PDF.

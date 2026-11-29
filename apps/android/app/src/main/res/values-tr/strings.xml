@@ -47,7 +47,7 @@
     <string name="document">Belge</string>
     <string name="cant_open_document">Belge açılamadı</string>
     <string name="couldnt_open">“%1$s” açılamadı. %2$s</string>
-    <string name="error_encrypted">Parolayla korunuyor; bu sürüm bu tür dosyaları henüz açamıyor.</string>
+    <string name="error_encrypted">Bu uygulamanın açamadığı bir yöntemle şifrelenmiş.</string>
     <string name="error_io">Dosya okunamadı.</string>
     <string name="error_invalid">Bu uygulamanın okuyabileceği bir PDF değil.</string>
     <string name="error_other">Okunurken bir sorun oluştu (%1$s).</string>
@@ -70,4 +70,28 @@
     <string name="fit_width">Genişliğe sığdır</string>
     <string name="choose_again">Dosyayı yeniden seç</string>
     <string name="try_again">Yeniden dene</string>
+    <string name="moved">Artık eski yerinde değil. Dosyalar’dan yeniden açın.</string>
+    <string name="find">Bul…</string>
+    <string name="find_next">Sonrakini Bul</string>
+    <string name="find_previous">Öncekini Bul</string>
+    <string name="zoom_in">Yakınlaştır</string>
+    <string name="zoom_out">Uzaklaştır</string>
+    <string name="show_sidebar">Kenar çubuğunu göster</string>
+    <string name="hide_sidebar">Kenar çubuğunu gizle</string>
+    <string name="open_in_new_window">Yeni pencerede aç</string>
+    <string name="look_up">Araştır</string>
+    <string name="select_all">Tümünü Seç</string>
+    <string name="link_to_page">Sayfa %1$d bağlantısı</string>
+    <string name="link_to_site">%1$s bağlantısı</string>
+    <string name="print_dialog">Yazdır…</string>
+    <string name="copy_page_text">Sayfa metnini kopyala</string>
+    <string name="show_in_files">Dosyalar’da göster</string>
+    <string name="in_folder">“%1$s” klasöründe</string>
+    <plurals name="match_total">
+        <item quantity="one">%1$d eşleşme</item>
+        <item quantity="other">%1$d eşleşme</item>
+    </plurals>
+    <string name="open_from_files">Dosyalar’dan aç…</string>
+    <string name="no_access">Bu uygulama artık onu orada okuyamıyor olabilir. Dosyalar’dan yeniden açın.</string>
+    <string name="damaged">Hasarlı ya da bir PDF değil.</string>
 </resources>

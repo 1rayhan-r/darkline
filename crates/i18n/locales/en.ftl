@@ -1368,30 +1368,30 @@ mobile-cant-open-document = Couldn’t open the document
 # iOS, that alert's text; $name is the file name and $reason one sentence saying why.
 mobile-couldnt-open = Couldn’t open “{ $name }”. { $reason }
 # iOS, why a document can't be opened: it's protected by a password.
-mobile-error-encrypted = It’s protected by a password, which this version can’t open yet.
+mobile-error-encrypted = It’s encrypted in a way this app can’t open.
 # Both apps, why a document can't be opened: reading the file failed.
 mobile-error-io = The file couldn’t be read.
 # Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
 mobile-error-invalid = It isn’t a PDF this app can read.
 # Both apps, why a document can't be opened, for anything else; $error is a technical reason in English from the PDF engine; keep it as it is.
 mobile-error-other = Something went wrong reading it ({ $error }).
-# Android, the title of the prompt for an encrypted document's password; $name is its file name.
+# Both apps, the title of the prompt for a protected document's password; $name is its file name.
 mobile-password-title = “{ $name }” is protected
-# Android, under that title.
+# Both apps, under that title.
 mobile-password-body = Enter its password to open it.
-# Android, the prompt's password field.
+# Both apps, the prompt's password field.
 mobile-password = Password
-# Android, under the field when Open is pressed with nothing typed.
+# Both apps, under the field when Open is pressed with nothing typed.
 mobile-password-empty = Enter the password
-# Android, under the field when the password typed didn't open the document.
+# Both apps, under the field when the password typed didn't open the document.
 mobile-password-wrong = That password didn’t open it. Try again.
-# Android, the prompt's button that opens the document with the password typed.
+# Both apps, the prompt's button that opens the document with the password typed.
 mobile-open = Open
 # Android, Home's menu item that opens the system's setting for the app's own language (Android 13 and up).
 mobile-language = Language
-# Android, the reader's More menu, a checkbox item: darkens the pages for reading in the dark, without changing their colours.
+# Both apps, the reader's More menu, a switch: darkens the pages (and what's around them) without changing their colours.
 mobile-dim-pages = Dim pages
-# Android, the title of the sheet listing a search's matches, each with the words around it.
+# Both apps, the list of a search's matches, each with the words around it: its title, and on iOS the search bar's button that opens it.
 mobile-matches = Matches
 # Android, what the screen reader says for the match count ("3 of 12"), which opens that sheet.
 mobile-show-matches = Show all matches
@@ -1405,14 +1405,59 @@ mobile-print = Print
 mobile-next-page = Next page
 # Android, an action the screen reader offers on the pages: goes to the previous page.
 mobile-previous-page = Previous page
-# Android, the reader's More menu: zooms so each whole page fits the screen.
+# Both apps, the reader's menu: zooms so each whole page fits the screen.
 mobile-fit-page = Fit page
-# Android, the reader's More menu: zooms so the pages fill the screen's width.
+# Both apps, the reader's menu: zooms so the pages fill the screen's width.
 mobile-fit-width = Fit width
 # Android, the button on the screen shown when a document's file is gone (moved, deleted, or no longer readable): opens the file picker to find it again.
 mobile-choose-again = Choose the file again
 # Android, the button on the screen shown when reading a document's file failed: tries to open it again.
 mobile-try-again = Try again
+# iOS, why a document can't be opened: its file isn't where it was any more.
+mobile-moved = It’s no longer where it was. Open it again from Files.
+# iOS (iPad), the menu bar's Edit menu: shows the search field.
+mobile-find = Find…
+# iOS (iPad), the menu bar's Edit menu: goes to the next match.
+mobile-find-next = Find next
+# iOS (iPad), the menu bar's Edit menu: goes to the previous match.
+mobile-find-previous = Find previous
+# iOS (iPad), the menu bar's View menu.
+mobile-zoom-in = Zoom in
+# iOS (iPad), the menu bar's View menu.
+mobile-zoom-out = Zoom out
+# iOS (iPad), the button that shows the sidebar of thumbnails and outline.
+mobile-show-sidebar = Show sidebar
+# iOS (iPad), the same button while the sidebar shows: hides it.
+mobile-hide-sidebar = Hide sidebar
+# iOS (iPad), a recent document's menu item: opens it in a window of its own.
+mobile-open-in-new-window = Open in new window
+# iOS, the menu over selected text: shows the dictionary's entry for it (Apple's “Look Up”).
+mobile-look-up = Look up
+# iOS, the menu over selected text: selects the whole document's text.
+mobile-select-all = Select all
+# iOS, a link on a page, as a screen reader names it when no text is under it.
+mobile-link-to-page = Link to page { $page }
+# iOS, a link to a website, as a screen reader names it when no text is under it; $site is the site's name.
+mobile-link-to-site = Link to { $site }
+# iOS, the reader's More menu: prints the document as it is.
+mobile-print-dialog = Print…
+# iOS, the reader's More menu: copies all the text of the page in view.
+mobile-copy-page-text = Copy page text
+# iOS, the reader's More menu: opens the Files app where the document is (Apple's Files app).
+mobile-show-in-files = Show in Files
+# iOS, the reader's More menu, a line saying where the document is; $folder is its folder's name.
+mobile-in-folder = In “{ $folder }”
+# iOS, what a screen reader says when a search ends: how many matches it found.
+mobile-match-total = { $count ->
+    [one] { $count } match
+   *[other] { $count } matches
+}
+# iOS, the button of the alert when a document can't be found or read any more: opens the file picker to choose it again.
+mobile-open-from-files = Open from Files…
+# iOS, why a document can't be opened: the app or place it came from no longer lets this app read it.
+mobile-no-access = This app may no longer read it there. Open it again from Files.
+# iOS, why a document can't be opened: it's damaged or isn't a PDF.
+mobile-damaged = It’s damaged, or it isn’t a PDF.
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

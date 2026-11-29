@@ -718,7 +718,7 @@ mobile-gone = हो सकता है इसे कहीं और ले �
 mobile-document = दस्तावेज़
 mobile-cant-open-document = दस्तावेज़ खोला नहीं जा सका
 mobile-couldnt-open = “{ $name }” खोला नहीं जा सका। { $reason }
-mobile-error-encrypted = यह पासवर्ड से सुरक्षित है, जिसे यह संस्करण अभी नहीं खोल सकता।
+mobile-error-encrypted = यह इस तरह एन्क्रिप्ट किया गया है कि यह ऐप इसे नहीं खोल सकता।
 mobile-error-io = फ़ाइल पढ़ी नहीं जा सकी।
 mobile-error-invalid = यह ऐसा PDF नहीं है जिसे यह ऐप पढ़ सके।
 mobile-error-other = इसे पढ़ते समय कुछ गलत हो गया ({ $error })।
@@ -741,3 +741,27 @@ mobile-fit-page = पूरा पेज
 mobile-fit-width = चौड़ाई में फ़िट
 mobile-choose-again = फ़ाइल फिर से चुनें
 mobile-try-again = फिर से कोशिश करें
+mobile-moved = यह अब वहाँ नहीं है जहाँ पहले था। इसे फ़ाइल्स से फिर खोलें।
+mobile-find = ढूंढें…
+mobile-find-next = अगला ढूंढें
+mobile-find-previous = पिछला ढूंढें
+mobile-zoom-in = ज़ूम इन
+mobile-zoom-out = ज़ूम आउट
+mobile-show-sidebar = साइडबार दिखाएँ
+mobile-hide-sidebar = साइडबार छिपाएँ
+mobile-open-in-new-window = नई विंडो में खोलें
+mobile-look-up = लुक अप
+mobile-select-all = सभी चुनें
+mobile-link-to-page = पृष्ठ { $page } का लिंक
+mobile-link-to-site = { $site } का लिंक
+mobile-print-dialog = प्रिंट करें…
+mobile-copy-page-text = पृष्ठ का टेक्स्ट कॉपी करें
+mobile-show-in-files = फ़ाइल्स में दिखाएँ
+mobile-in-folder = “{ $folder }” में
+mobile-match-total = { $count ->
+    [one] { $count } मिलान
+   *[other] { $count } मिलान
+}
+mobile-open-from-files = फ़ाइल्स से खोलें…
+mobile-no-access = हो सकता है यह ऐप इसे अब वहाँ से न पढ़ पाए। इसे फ़ाइल्स से फिर खोलें।
+mobile-damaged = यह क्षतिग्रस्त है, या यह PDF नहीं है।

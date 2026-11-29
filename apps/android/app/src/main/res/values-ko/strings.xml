@@ -46,7 +46,7 @@
     <string name="document">문서</string>
     <string name="cant_open_document">문서를 열 수 없습니다</string>
     <string name="couldnt_open">“%1$s” 파일을 열 수 없습니다. %2$s</string>
-    <string name="error_encrypted">암호로 보호되어 있어 이 버전에서는 아직 열 수 없습니다.</string>
+    <string name="error_encrypted">이 앱에서 열 수 없는 방식으로 암호화되어 있습니다.</string>
     <string name="error_io">파일을 읽을 수 없습니다.</string>
     <string name="error_invalid">이 앱에서 읽을 수 있는 PDF가 아닙니다.</string>
     <string name="error_other">파일을 읽는 중 문제가 발생했습니다(%1$s).</string>
@@ -69,4 +69,27 @@
     <string name="fit_width">너비에 맞춤</string>
     <string name="choose_again">파일 다시 선택</string>
     <string name="try_again">다시 시도</string>
+    <string name="moved">파일이 원래 위치에 없습니다. 파일 앱에서 다시 열 수 있습니다.</string>
+    <string name="find">찾기…</string>
+    <string name="find_next">다음 찾기</string>
+    <string name="find_previous">이전 찾기</string>
+    <string name="zoom_in">확대</string>
+    <string name="zoom_out">축소</string>
+    <string name="show_sidebar">사이드바 보기</string>
+    <string name="hide_sidebar">사이드바 가리기</string>
+    <string name="open_in_new_window">새로운 윈도우에서 열기</string>
+    <string name="look_up">찾아보기</string>
+    <string name="select_all">전체 선택</string>
+    <string name="link_to_page">%1$d페이지 링크</string>
+    <string name="link_to_site">%1$s 링크</string>
+    <string name="print_dialog">프린트…</string>
+    <string name="copy_page_text">페이지 텍스트 복사</string>
+    <string name="show_in_files">파일 앱에서 보기</string>
+    <string name="in_folder">“%1$s” 폴더</string>
+    <plurals name="match_total">
+        <item quantity="other">일치 항목 %1$d개</item>
+    </plurals>
+    <string name="open_from_files">파일 앱에서 열기…</string>
+    <string name="no_access">이 앱에서 더 이상 해당 위치의 파일을 읽을 수 없을 수 있습니다. 파일 앱에서 다시 열 수 있습니다.</string>
+    <string name="damaged">파일이 손상되었거나 PDF가 아닙니다.</string>
 </resources>

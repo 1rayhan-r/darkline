@@ -822,7 +822,7 @@ mobile-gone = ربما نُقل أو حُذف، أو لم يعد التطبيق 
 mobile-document = مستند
 mobile-cant-open-document = تعذر فتح المستند
 mobile-couldnt-open = تعذر فتح «{ $name }». { $reason }
-mobile-error-encrypted = الملف محمي بكلمة سر، ولا يستطيع هذا الإصدار فتحه بعد.
+mobile-error-encrypted = الملف مشفر بطريقة لا يستطيع هذا التطبيق فتحها.
 mobile-error-io = تعذرت قراءة الملف.
 mobile-error-invalid = الملف ليس PDF يمكن لهذا التطبيق قراءته.
 mobile-error-other = حدث خطأ أثناء قراءته ({ $error }).
@@ -845,3 +845,31 @@ mobile-fit-page = ملاءمة الصفحة
 mobile-fit-width = ملاءمة العرض
 mobile-choose-again = اختر الملف مرة أخرى
 mobile-try-again = حاول مرة أخرى
+mobile-moved = لم يعد في مكانه السابق. يمكن فتحه مرة أخرى من تطبيق الملفات.
+mobile-find = بحث…
+mobile-find-next = بحث عن التالي
+mobile-find-previous = بحث عن السابق
+mobile-zoom-in = تكبير
+mobile-zoom-out = تصغير
+mobile-show-sidebar = إظهار الشريط الجانبي
+mobile-hide-sidebar = إخفاء الشريط الجانبي
+mobile-open-in-new-window = فتح في نافذة جديدة
+mobile-look-up = بحث عن
+mobile-select-all = تحديد الكل
+mobile-link-to-page = رابط إلى الصفحة { $page }
+mobile-link-to-site = رابط إلى { $site }
+mobile-print-dialog = طباعة…
+mobile-copy-page-text = نسخ نص الصفحة
+mobile-show-in-files = إظهار في الملفات
+mobile-in-folder = في «{ $folder }»
+mobile-match-total = { $count ->
+    [zero] لا توجد مطابقات
+    [one] مطابقة واحدة
+    [two] مطابقتان
+    [few] { $count } مطابقات
+    [many] { $count } مطابقة
+   *[other] { $count } مطابقة
+}
+mobile-open-from-files = فتح من الملفات…
+mobile-no-access = ربما لم يعد بإمكان هذا التطبيق قراءته هناك. يمكن فتحه مرة أخرى من تطبيق الملفات.
+mobile-damaged = الملف تالف، أو ليس ملف PDF.

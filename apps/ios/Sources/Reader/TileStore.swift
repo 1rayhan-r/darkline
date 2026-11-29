@@ -3,7 +3,10 @@ import Foundation
 import os
 
 /// Renders page images on a few worker threads, the most urgent first, and keeps them under a byte
-/// budget (least recently used out first). Results reach their callbacks on the main thread.
+/// budget (least recently used out first). Its owner says once a frame what it wants (`sync`, one
+/// lock), and gets what finished in batches on the main thread (`onReady`, one hop however many
+/// finished meanwhile). Its owner calls `shutdown()` when done with it: the workers hold the
+/// store until then.
 final class TileStore: @unchecked Sendable {
     struct Key: Hashable, Sendable {
         let page: Int
@@ -15,23 +18,48 @@ final class TileStore: @unchecked Sendable {
 
     static let preview = -1
 
-    typealias Done = @MainActor @Sendable (RenderedImage) -> Void
+    typealias Work = @Sendable (Cancel) -> RenderedImage?
+
+    struct Want {
+        let key: Key
+        /// Lower is sooner.
+        let priority: Double
+    }
+
+    /// Finished images, for the owner (the main thread).
+    @MainActor var onReady: (([(Key, RenderedImage)]) -> Void)?
 
     private struct Job {
-        let key: Key
         var priority: Double
         let seq: UInt64
-        let work: @Sendable (Cancel) -> RenderedImage?
-        var done: [Done]
+        let work: Work
+    }
+
+    /// A kept image in the recency list (most recent at `head`): each holds the one older than
+    /// it, the cache and `head` hold the rest, so letting go of them lets go of every entry.
+    private final class Entry {
+        let key: Key
+        let image: RenderedImage
+        weak var newer: Entry?
+        var older: Entry?
+        init(_ key: Key, _ image: RenderedImage) {
+            self.key = key
+            self.image = image
+        }
     }
 
     private let cond = NSCondition()
     private var pending: [Key: Job] = [:]
-    private var running: [Key: (cancel: Cancel, done: [Done])] = [:]
-    private var cache: [Key: (image: RenderedImage, used: UInt64)] = [:]
+    private var running: [Key: Cancel] = [:]
+    private var cache: [Key: Entry] = [:]
+    private var head: Entry?
+    private var tail: Entry?
+    private var ready: [(Key, RenderedImage)] = []
+    private var flushQueued = false
     private var bytes = 0
     private var tick: UInt64 = 0
     private let budget: Int
+    private var stopped = false
     private let signposter = OSSignposter(subsystem: Perf.subsystem, category: "render")
 
     init(budget: Int, workers: Int, name: String) {
@@ -45,37 +73,51 @@ final class TileStore: @unchecked Sendable {
     }
 
     /// The image for `key` if it's kept (and marks it used).
-    func cached(_ key: Key) -> CGImage? {
+    func cached(_ key: Key) -> RenderedImage? {
         cond.lock()
         defer { cond.unlock() }
-        guard var e = cache[key] else { return nil }
-        tick += 1
-        e.used = tick
-        cache[key] = e
-        return e.image.image
+        return touch(key)?.image
     }
 
-    /// Renders `key` with `work` unless it's kept or already asked for; `priority` lower is sooner
-    /// (asking again updates it).
-    func request(_ key: Key, priority: Double, work: @escaping @Sendable (Cancel) -> RenderedImage?, done: @escaping Done) {
+    /// The frame's wants, in one go: returns those kept (to show now), asks for the rest (`make`
+    /// gives the work for a key not asked for yet), re-ranks what's waiting, and drops or stops
+    /// what's no longer wanted.
+    func sync(_ wants: [Want], make: (Key) -> Work) -> [(Key, RenderedImage)] {
         cond.lock()
         defer { cond.unlock() }
-        if let e = cache[key] {
-            let image = e.image
-            DispatchQueue.main.async { MainActor.assumeIsolated { done(image) } }
-            return
+        var hits: [(Key, RenderedImage)] = []
+        var wanted = Set<Key>(minimumCapacity: wants.count)
+        var added = 0
+        for w in wants {
+            wanted.insert(w.key)
+            if let e = touch(w.key) {
+                hits.append((w.key, e.image))
+            } else if running[w.key] != nil {
+                continue
+            } else if pending[w.key] != nil {
+                pending[w.key]!.priority = w.priority
+            } else {
+                tick += 1
+                pending[w.key] = Job(priority: w.priority, seq: tick, work: make(w.key))
+                added += 1
+            }
         }
-        if running[key] != nil {
-            running[key]!.done.append(done)
-            return
-        }
-        tick += 1
-        if var j = pending[key] {
-            j.priority = priority
-            j.done.append(done)
-            pending[key] = j
+        for k in pending.keys where !wanted.contains(k) { pending[k] = nil }
+        for (k, c) in running where !wanted.contains(k) { c.cancel() }
+        if added > 1 { cond.broadcast() } else if added == 1 { cond.signal() }
+        return hits
+    }
+
+    /// Asks for one image (a thumbnail): it comes through `onReady`.
+    func request(_ key: Key, priority: Double, work: @escaping Work) {
+        cond.lock()
+        defer { cond.unlock() }
+        guard cache[key] == nil, running[key] == nil else { return }
+        if pending[key] != nil {
+            pending[key]!.priority = priority
         } else {
-            pending[key] = Job(key: key, priority: priority, seq: tick, work: work, done: [done])
+            tick += 1
+            pending[key] = Job(priority: priority, seq: tick, work: work)
             cond.signal()
         }
     }
@@ -84,16 +126,31 @@ final class TileStore: @unchecked Sendable {
     func cancel(unless keep: (Key) -> Bool) {
         cond.lock()
         defer { cond.unlock() }
-        pending = pending.filter { keep($0.key) }
-        for (k, r) in running where !keep(k) { r.cancel.cancel() }
+        for k in pending.keys where !keep(k) { pending[k] = nil }
+        for (k, c) in running where !keep(k) { c.cancel() }
     }
 
     /// Lets go of every kept image `keep` doesn't want (a memory warning).
     func purge(keeping keep: (Key) -> Bool) {
         cond.lock()
         defer { cond.unlock() }
-        cache = cache.filter { keep($0.key) }
-        bytes = cache.values.reduce(0) { $0 + $1.image.bytes }
+        for (k, e) in cache where !keep(k) { remove(e) }
+    }
+
+    /// Stops the workers (each ends after its current render), drops the work asked for (which holds
+    /// the document) and the kept images. The threads end and let go of the store.
+    func shutdown() {
+        cond.lock()
+        defer { cond.unlock() }
+        stopped = true
+        pending = [:]
+        for c in running.values { c.cancel() }
+        cache = [:]
+        head = nil
+        tail = nil
+        bytes = 0
+        ready = []
+        cond.broadcast()
     }
 
     var keptBytes: Int {
@@ -102,35 +159,93 @@ final class TileStore: @unchecked Sendable {
         return bytes
     }
 
+    // MARK: Under the lock
+
+    /// The kept entry for `key`, moved to the front.
+    private func touch(_ key: Key) -> Entry? {
+        guard let e = cache[key] else { return nil }
+        if head !== e {
+            unlink(e)
+            link(e)
+        }
+        return e
+    }
+
+    private func link(_ e: Entry) {
+        e.older = head
+        e.newer = nil
+        head?.newer = e
+        head = e
+        if tail == nil { tail = e }
+    }
+
+    private func unlink(_ e: Entry) {
+        e.newer?.older = e.older
+        e.older?.newer = e.newer
+        if head === e { head = e.older }
+        if tail === e { tail = e.newer }
+        e.newer = nil
+        e.older = nil
+    }
+
+    private func remove(_ e: Entry) {
+        unlink(e)
+        cache[e.key] = nil
+        bytes -= e.image.bytes
+    }
+
+    /// Keeps `image`, the least recently used going first to make room; one bigger than the
+    /// whole budget isn't kept.
+    private func keep(_ key: Key, _ image: RenderedImage) {
+        guard image.bytes <= budget, cache[key] == nil else { return }
+        while bytes + image.bytes > budget, let old = tail { remove(old) }
+        let e = Entry(key, image)
+        cache[key] = e
+        link(e)
+        bytes += image.bytes
+    }
+
+    // MARK: Workers
+
     private func loop() {
         while true {
             cond.lock()
-            while pending.isEmpty { cond.wait() }
-            let job = pending.values.min { ($0.priority, $0.seq) < ($1.priority, $1.seq) }!
-            pending[job.key] = nil
+            while pending.isEmpty, !stopped { cond.wait() }
+            if stopped {
+                cond.unlock()
+                return
+            }
+            let (key, job) = pending.min { ($0.value.priority, $0.value.seq) < ($1.value.priority, $1.value.seq) }!
+            pending[key] = nil
             let cancel = Cancel()
-            running[job.key] = (cancel, job.done)
+            running[key] = cancel
             cond.unlock()
 
-            let state = signposter.beginInterval("tile", "page \(job.key.page) level \(job.key.level)")
+            let state = signposter.beginInterval("tile", "page \(key.page) level \(key.level)")
             let image = job.work(cancel)
             signposter.endInterval("tile", state)
 
             cond.lock()
-            let done = running.removeValue(forKey: job.key)?.done ?? []
-            if let image, !cancel.isCancelled {
-                tick += 1
-                cache[job.key] = (image, tick)
-                bytes += image.bytes
-                while bytes > budget, let old = cache.min(by: { $0.value.used < $1.value.used }) {
-                    cache[old.key] = nil
-                    bytes -= old.value.image.bytes
+            running[key] = nil
+            if let image, !cancel.isCancelled, !stopped {
+                keep(key, image)
+                ready.append((key, image))
+                if !flushQueued {
+                    flushQueued = true
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.flush() } }
                 }
             }
             cond.unlock()
-            if let image, !cancel.isCancelled {
-                DispatchQueue.main.async { MainActor.assumeIsolated { for d in done { d(image) } } }
-            }
         }
+    }
+
+    /// Hands what finished since the last flush to the owner, in one go.
+    @MainActor private func flush() {
+        cond.lock()
+        let batch = ready
+        ready = []
+        flushQueued = false
+        cond.unlock()
+        if !batch.isEmpty { onReady?(batch) }
     }
 }

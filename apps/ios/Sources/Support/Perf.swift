@@ -35,8 +35,44 @@ enum Perf {
         report(line)
     }
 
+    /// Main-thread time the pages' own work took during the scroll being measured, and its longest
+    /// single piece (`HitchMeter` reports them).
+    static var busy: CFTimeInterval = 0
+    static var busiest: CFTimeInterval = 0
+    /// Frames of the scroll being measured that showed a page with nothing on it yet.
+    static var blankFrames = 0
+
+    /// Runs `f`, counting its time as the pages' main-thread work.
+    static func measure<R>(_ f: () -> R) -> R {
+        let t0 = CACurrentMediaTime()
+        defer {
+            let d = CACurrentMediaTime() - t0
+            busy += d
+            busiest = max(busiest, d)
+        }
+        return f()
+    }
+
     static func memory(_ label: String) {
-        report("memory \(label) footprint-mb=\(String(format: "%.1f", Double(footprint()) / 1_048_576))")
+        report("memory \(label) footprint-mb=\(String(format: "%.1f", Double(footprint()) / 1_048_576)) threads=\(threads()) cpu-s=\(String(format: "%.2f", cpuSeconds()))")
+    }
+
+    /// The process's CPU time so far, user and system.
+    static func cpuSeconds() -> Double {
+        var u = rusage()
+        getrusage(RUSAGE_SELF, &u)
+        let t = { (v: timeval) in Double(v.tv_sec) + Double(v.tv_usec) / 1e6 }
+        return t(u.ru_utime) + t(u.ru_stime)
+    }
+
+    /// The process's threads (render workers that outlive their document show here).
+    static func threads() -> Int {
+        var list: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &list, &count) == KERN_SUCCESS, let list else { return 0 }
+        for i in 0..<Int(count) { mach_port_deallocate(mach_task_self_, list[i]) }
+        vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: list)), vm_size_t(Int(count) * MemoryLayout<thread_t>.stride))
+        return Int(count)
     }
 
     static func report(_ line: String) {
@@ -94,6 +130,9 @@ final class HitchMeter {
         frames = 0
         late = 0
         interval = signposter.beginInterval("scroll")
+        Perf.busy = 0
+        Perf.busiest = 0
+        Perf.blankFrames = 0
     }
 
     @objc private func frame(_ l: CADisplayLink) {
@@ -113,6 +152,6 @@ final class HitchMeter {
         let seconds = CACurrentMediaTime() - started
         guard seconds > 0.2 else { return }
         let ratio = hitch * 1000 / seconds
-        Perf.report("scroll \(label) hitch-ms-per-s=\(String(format: "%.2f", ratio)) seconds=\(String(format: "%.2f", seconds)) frames=\(frames) late=\(late)")
+        Perf.report("scroll \(label) hitch-ms-per-s=\(String(format: "%.2f", ratio)) seconds=\(String(format: "%.2f", seconds)) frames=\(frames) late=\(late) main-ms-per-s=\(String(format: "%.2f", Perf.busy * 1000 / seconds)) main-max-ms=\(String(format: "%.2f", Perf.busiest * 1000)) blank-frames=\(Perf.blankFrames)")
     }
 }

@@ -8,8 +8,12 @@ import Synchronization
 /// origin at the page's top left, y down, with the page's rotation applied.
 protocol PdfDocument: AnyObject, Sendable {
     var pageCount: Int { get }
-    /// Each page's size in points, as shown.
+    /// Each page's size in points, as shown: a long document's may be the quick layout's (the
+    /// first page's for most) until `exactPageSizes` has read them all.
     var pageSizes: [CGSize] { get }
+    /// Every page's size read exactly, when `pageSizes` wasn't (nil when it was); slow for a long
+    /// document: off the main thread.
+    func exactPageSizes() -> [CGSize]?
     var title: String? { get }
     /// The part `rect` (pixels) of page `page` drawn at `scale` pixels a point, on white; nil when
     /// cancelled or failed.
@@ -17,14 +21,19 @@ protocol PdfDocument: AnyObject, Sendable {
     func outline() -> [OutlineItem]
     func links(page: Int) -> [PageLink]
     func text(page: Int) -> PageText
-    /// Calls `found` (on the calling thread) for each page with matches, in page order.
-    func search(_ query: String, cancel: Cancel, found: (SearchPage) -> Void)
+    /// A new, empty selection of the document's text.
+    func makeSelection() -> TextSelection?
+    /// Calls `found` (on the calling thread) with the pages that have matches, in page order, a
+    /// batch at a time (the pages searched since the last).
+    func search(_ query: String, cancel: Cancel, found: ([SearchPage]) -> Void)
 }
 
-/// A rendered bitmap (immutable once made).
+/// A render: its pixels, or the one colour of a tile that's all one colour (blank paper, a
+/// margin), which shows as a layer's background with no pixels kept. Immutable once made.
 struct RenderedImage: @unchecked Sendable {
-    let image: CGImage
-    var bytes: Int { image.bytesPerRow * image.height }
+    let image: CGImage?
+    let solid: CGColor?
+    var bytes: Int { image.map { $0.bytesPerRow * $0.height } ?? 64 }
 }
 
 /// Stops a render or a search: set from any thread, read by the work (and by the core, which stops
@@ -80,6 +89,14 @@ final class PageText: @unchecked Sendable {
 
     static let empty = PageText(words: [], handle: nil)
 
+    /// The whole page's text, lines joined by newlines.
+    var all: String {
+        guard let handle else { return "" }
+        var n = 0
+        guard let p = reader_text_utf8(handle, &n), n > 0 else { return "" }
+        return String(decoding: UnsafeBufferPointer(start: p, count: n), as: UTF8.self)
+    }
+
     /// Characters `chars` as copying gives them (lines joined by newlines, a hyphenated word joined up).
     func string(_ chars: Range<Int>) -> String {
         guard let handle else { return "" }
@@ -100,5 +117,6 @@ struct SearchPage: Sendable {
 enum Documents {
     /// Opens the file at `url` (the caller holds its security scope). It reads the file's
     /// structure: call it off the main thread.
-    static func open(url: URL) throws -> PdfDocument { try FfiDocument(url: url) }
+    /// `start`: the page shown first, whose size is read exactly however long the document.
+    static func open(url: URL, password: String? = nil, start: Int = 0) throws -> PdfDocument { try FfiDocument(url: url, password: password, start: start) }
 }

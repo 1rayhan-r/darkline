@@ -719,7 +719,7 @@ mobile-gone = Il a peut-être été déplacé ou supprimé, ou l’app d’où i
 mobile-document = Document
 mobile-cant-open-document = Impossible d’ouvrir le document
 mobile-couldnt-open = Impossible d’ouvrir « { $name } ». { $reason }
-mobile-error-encrypted = Il est protégé par un mot de passe, que cette version ne peut pas encore ouvrir.
+mobile-error-encrypted = Il est chiffré d’une manière que cette app ne peut pas ouvrir.
 mobile-error-io = Le fichier n’a pas pu être lu.
 mobile-error-invalid = Ce n’est pas un PDF que cette app peut lire.
 mobile-error-other = Une erreur s’est produite lors de la lecture ({ $error }).
@@ -742,3 +742,28 @@ mobile-fit-page = Ajuster la page
 mobile-fit-width = Ajuster à la largeur
 mobile-choose-again = Choisir à nouveau le fichier
 mobile-try-again = Réessayer
+mobile-moved = Il n’est plus à son emplacement d’origine. Rouvrez-le depuis Fichiers.
+mobile-find = Rechercher…
+mobile-find-next = Rechercher le suivant
+mobile-find-previous = Rechercher le précédent
+mobile-zoom-in = Zoom avant
+mobile-zoom-out = Zoom arrière
+mobile-show-sidebar = Afficher la barre latérale
+mobile-hide-sidebar = Masquer la barre latérale
+mobile-open-in-new-window = Ouvrir dans une nouvelle fenêtre
+mobile-look-up = Rechercher
+mobile-select-all = Tout sélectionner
+mobile-link-to-page = Lien vers la page { $page }
+mobile-link-to-site = Lien vers { $site }
+mobile-print-dialog = Imprimer…
+mobile-copy-page-text = Copier le texte de la page
+mobile-show-in-files = Afficher dans Fichiers
+mobile-in-folder = Dans « { $folder } »
+mobile-match-total = { $count ->
+    [one] { $count } résultat
+    [many] { $count } de résultats
+   *[other] { $count } résultats
+}
+mobile-open-from-files = Ouvrir depuis Fichiers…
+mobile-no-access = Cette app ne peut peut-être plus le lire à cet emplacement. Rouvrez-le depuis Fichiers.
+mobile-damaged = Il est endommagé, ou ce n’est pas un PDF.

@@ -51,7 +51,7 @@
     <string name="document">مستند</string>
     <string name="cant_open_document">تعذر فتح المستند</string>
     <string name="couldnt_open">تعذر فتح «⁨%1$s⁩». ⁨%2$s⁩</string>
-    <string name="error_encrypted">الملف محمي بكلمة سر، ولا يستطيع هذا الإصدار فتحه بعد.</string>
+    <string name="error_encrypted">الملف مشفر بطريقة لا يستطيع هذا التطبيق فتحها.</string>
     <string name="error_io">تعذرت قراءة الملف.</string>
     <string name="error_invalid">الملف ليس PDF يمكن لهذا التطبيق قراءته.</string>
     <string name="error_other">حدث خطأ أثناء قراءته (⁨%1$s⁩).</string>
@@ -74,4 +74,32 @@
     <string name="fit_width">ملاءمة العرض</string>
     <string name="choose_again">اختر الملف مرة أخرى</string>
     <string name="try_again">حاول مرة أخرى</string>
+    <string name="moved">لم يعد في مكانه السابق. يمكن فتحه مرة أخرى من تطبيق الملفات.</string>
+    <string name="find">بحث…</string>
+    <string name="find_next">بحث عن التالي</string>
+    <string name="find_previous">بحث عن السابق</string>
+    <string name="zoom_in">تكبير</string>
+    <string name="zoom_out">تصغير</string>
+    <string name="show_sidebar">إظهار الشريط الجانبي</string>
+    <string name="hide_sidebar">إخفاء الشريط الجانبي</string>
+    <string name="open_in_new_window">فتح في نافذة جديدة</string>
+    <string name="look_up">بحث عن</string>
+    <string name="select_all">تحديد الكل</string>
+    <string name="link_to_page">رابط إلى الصفحة ⁨%1$d⁩</string>
+    <string name="link_to_site">رابط إلى ⁨%1$s⁩</string>
+    <string name="print_dialog">طباعة…</string>
+    <string name="copy_page_text">نسخ نص الصفحة</string>
+    <string name="show_in_files">إظهار في الملفات</string>
+    <string name="in_folder">في «⁨%1$s⁩»</string>
+    <plurals name="match_total">
+        <item quantity="zero">لا توجد مطابقات</item>
+        <item quantity="one">مطابقة واحدة</item>
+        <item quantity="two">مطابقتان</item>
+        <item quantity="few">⁨%1$d⁩ مطابقات</item>
+        <item quantity="many">⁨%1$d⁩ مطابقة</item>
+        <item quantity="other">⁨%1$d⁩ مطابقة</item>
+    </plurals>
+    <string name="open_from_files">فتح من الملفات…</string>
+    <string name="no_access">ربما لم يعد بإمكان هذا التطبيق قراءته هناك. يمكن فتحه مرة أخرى من تطبيق الملفات.</string>
+    <string name="damaged">الملف تالف، أو ليس ملف PDF.</string>
 </resources>

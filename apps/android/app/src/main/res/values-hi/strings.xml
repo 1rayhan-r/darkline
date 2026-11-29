@@ -47,7 +47,7 @@
     <string name="document">दस्तावेज़</string>
     <string name="cant_open_document">दस्तावेज़ खोला नहीं जा सका</string>
     <string name="couldnt_open">“%1$s” खोला नहीं जा सका। %2$s</string>
-    <string name="error_encrypted">यह पासवर्ड से सुरक्षित है, जिसे यह संस्करण अभी नहीं खोल सकता।</string>
+    <string name="error_encrypted">यह इस तरह एन्क्रिप्ट किया गया है कि यह ऐप इसे नहीं खोल सकता।</string>
     <string name="error_io">फ़ाइल पढ़ी नहीं जा सकी।</string>
     <string name="error_invalid">यह ऐसा PDF नहीं है जिसे यह ऐप पढ़ सके।</string>
     <string name="error_other">इसे पढ़ते समय कुछ गलत हो गया (%1$s)।</string>
@@ -70,4 +70,28 @@
     <string name="fit_width">चौड़ाई में फ़िट</string>
     <string name="choose_again">फ़ाइल फिर से चुनें</string>
     <string name="try_again">फिर से कोशिश करें</string>
+    <string name="moved">यह अब वहाँ नहीं है जहाँ पहले था। इसे फ़ाइल्स से फिर खोलें।</string>
+    <string name="find">ढूंढें…</string>
+    <string name="find_next">अगला ढूंढें</string>
+    <string name="find_previous">पिछला ढूंढें</string>
+    <string name="zoom_in">ज़ूम इन</string>
+    <string name="zoom_out">ज़ूम आउट</string>
+    <string name="show_sidebar">साइडबार दिखाएँ</string>
+    <string name="hide_sidebar">साइडबार छिपाएँ</string>
+    <string name="open_in_new_window">नई विंडो में खोलें</string>
+    <string name="look_up">लुक अप</string>
+    <string name="select_all">सभी चुनें</string>
+    <string name="link_to_page">पृष्ठ %1$d का लिंक</string>
+    <string name="link_to_site">%1$s का लिंक</string>
+    <string name="print_dialog">प्रिंट करें…</string>
+    <string name="copy_page_text">पृष्ठ का टेक्स्ट कॉपी करें</string>
+    <string name="show_in_files">फ़ाइल्स में दिखाएँ</string>
+    <string name="in_folder">“%1$s” में</string>
+    <plurals name="match_total">
+        <item quantity="one">%1$d मिलान</item>
+        <item quantity="other">%1$d मिलान</item>
+    </plurals>
+    <string name="open_from_files">फ़ाइल्स से खोलें…</string>
+    <string name="no_access">हो सकता है यह ऐप इसे अब वहाँ से न पढ़ पाए। इसे फ़ाइल्स से फिर खोलें।</string>
+    <string name="damaged">यह क्षतिग्रस्त है, या यह PDF नहीं है।</string>
 </resources>

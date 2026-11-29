@@ -718,7 +718,7 @@ mobile-gone = Taşınmış ya da silinmiş olabilir veya geldiği uygulama artı
 mobile-document = Belge
 mobile-cant-open-document = Belge açılamadı
 mobile-couldnt-open = “{ $name }” açılamadı. { $reason }
-mobile-error-encrypted = Parolayla korunuyor; bu sürüm bu tür dosyaları henüz açamıyor.
+mobile-error-encrypted = Bu uygulamanın açamadığı bir yöntemle şifrelenmiş.
 mobile-error-io = Dosya okunamadı.
 mobile-error-invalid = Bu uygulamanın okuyabileceği bir PDF değil.
 mobile-error-other = Okunurken bir sorun oluştu ({ $error }).
@@ -741,3 +741,27 @@ mobile-fit-page = Sayfaya sığdır
 mobile-fit-width = Genişliğe sığdır
 mobile-choose-again = Dosyayı yeniden seç
 mobile-try-again = Yeniden dene
+mobile-moved = Artık eski yerinde değil. Dosyalar’dan yeniden açın.
+mobile-find = Bul…
+mobile-find-next = Sonrakini Bul
+mobile-find-previous = Öncekini Bul
+mobile-zoom-in = Yakınlaştır
+mobile-zoom-out = Uzaklaştır
+mobile-show-sidebar = Kenar çubuğunu göster
+mobile-hide-sidebar = Kenar çubuğunu gizle
+mobile-open-in-new-window = Yeni pencerede aç
+mobile-look-up = Araştır
+mobile-select-all = Tümünü Seç
+mobile-link-to-page = Sayfa { $page } bağlantısı
+mobile-link-to-site = { $site } bağlantısı
+mobile-print-dialog = Yazdır…
+mobile-copy-page-text = Sayfa metnini kopyala
+mobile-show-in-files = Dosyalar’da göster
+mobile-in-folder = “{ $folder }” klasöründe
+mobile-match-total = { $count ->
+    [one] { $count } eşleşme
+   *[other] { $count } eşleşme
+}
+mobile-open-from-files = Dosyalar’dan aç…
+mobile-no-access = Bu uygulama artık onu orada okuyamıyor olabilir. Dosyalar’dan yeniden açın.
+mobile-damaged = Hasarlı ya da bir PDF değil.

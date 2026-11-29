@@ -10,4 +10,6 @@ enum Palette {
     static let hit = UIColor(red: 1.0, green: 0.773, blue: 0.239, alpha: 0.40)
     static let currentHit = UIColor(red: 0.969, green: 0.420, blue: 0.082, alpha: 0.45)
     static let selection = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 0.28)
+    /// The selection's handles: its colour, solid.
+    static let handle = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 1)
 }

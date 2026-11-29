@@ -1,47 +1,50 @@
 import UIKit
 
 /// The page surface: a UIKit scroll view whose content holds the pages, laid out from their sizes
-/// before any pixel exists. Each page shows a cheap preview at once and sharp tiles for the zoom on
-/// top; a pinch scales what's there until the sharp tiles for the new zoom cover the view, and only
-/// then are the old ones let go, so nothing goes blank or flashes. Rendering runs on `TileStore`'s
-/// workers; page views are pooled, so a thousand-page document costs what a screen does.
+/// before any pixel exists (`PageLayout`: one column, or a spread where the view is wide enough).
+/// Each page shows a cheap preview at once and sharp tiles for the zoom on top; a pinch or a new
+/// layout scales what's there until the sharp tiles cover the view, and only then are the old ones
+/// let go, so nothing goes blank or flashes. Rendering runs on `TileStore`'s workers; page views
+/// are pooled, so a thousand-page document costs what a screen does.
 @MainActor
-final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate, @preconcurrency UIEditMenuInteractionDelegate {
+final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate, UIPointerInteractionDelegate {
     private let session: ReaderSession
     private var doc: PdfDocument { session.document }
-    private let sizes: [CGSize]
-    private let scroll = UIScrollView()
+    private var sizes: [CGSize]
+    private let scroll = PageScrollView()
     private let content = UIView()
+    private var pageLayout = PageLayout.empty
     /// Each page's frame in the content at zoom 1.
-    private var frames: [CGRect] = []
+    private var frames: [CGRect] { pageLayout.frames }
     /// Content points a page point at zoom 1.
-    private var fit: CGFloat = 1
-    private var laidOutWidth: CGFloat = 0
+    private var fit: CGFloat { pageLayout.zoom }
+    private var laidOut: CGSize = .zero
+    /// Darkens what's under it without changing its colours (Dim pages).
+    private let dimmer = UIView()
+    private static let dimming: CGFloat = 0.4
     private var views: [Int: PageView] = [:]
     private var spare: [PageView] = []
-    private let store: TileStore
+    private var store: TileStore { session.store }
     /// The sharp tiles' scale, in 1/64 pixels a page point.
     private var level = 0
     private var zooming = false
     private let hitches = HitchMeter()
+    /// Pages' text and links read from the core, the most recently read kept (`remember`).
     private var texts: [Int: PageText] = [:]
     private var links: [Int: [PageLink]] = [:]
-    private var selection: (page: Int, range: ClosedRange<Int>)?
-    private var selectionAnchor: Int?
-    private var editMenu: UIEditMenuInteraction!
+    private var textOrder: [Int] = []
+    private var linkOrder: [Int] = []
+    private static let textsKept = 16
+    private static let linksKept = 32
+    private lazy var selection = SelectionDriver(host: self, document: doc)
     private var firstPixels = false
     private var firstSharp = false
     private var initialPage: Int?
 
-    private static let tile: CGFloat = 512
-    private static let margin: CGFloat = 8
-    private static let gap: CGFloat = 12
 
     init(session: ReaderSession) {
         self.session = session
-        sizes = session.document.pageSizes
-        let budget = min(Int(ProcessInfo.processInfo.physicalMemory / 48), 128 << 20)
-        store = TileStore(budget: budget, workers: 3, name: "tiles")
+        sizes = session.sizes
         initialPage = session.currentPage
         super.init(nibName: nil, bundle: nil)
     }
@@ -61,76 +64,151 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         scroll.backgroundColor = Palette.canvas
         scroll.addSubview(content)
         view.addSubview(scroll)
+        // Pages read left to right whatever the interface's direction.
+        content.semanticContentAttribute = .forceLeftToRight
+        scroll.onAccessibilityScroll = { [weak self] in self?.voiceOverScroll($0) ?? false }
+        // VoiceOver's rotor: Pages, a page at a time, landing on its name.
+        scroll.accessibilityCustomRotors = [UIAccessibilityCustomRotor(name: Strings.pages) { [weak self] search in
+            MainActor.assumeIsolated {
+                guard let self else { return nil }
+                self.turn(search.searchDirection == .next ? 1 : -1)
+                self.announced = self.session.currentPage
+                guard let v = self.views[self.session.currentPage] else { return nil }
+                return UIAccessibilityCustomRotorItemResult(targetElement: v.headingElement, targetRange: nil)
+            }
+        }]
+        scroll.addInteraction(UIPointerInteraction(delegate: self))
 
         let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
         double.numberOfTapsRequired = 2
         let single = UITapGestureRecognizer(target: self, action: #selector(singleTap(_:)))
         single.require(toFail: double)
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(longPress(_:)))
-        press.minimumPressDuration = 0.35
-        for g in [double, single, press] as [UIGestureRecognizer] { scroll.addGestureRecognizer(g) }
-        editMenu = UIEditMenuInteraction(delegate: self)
-        scroll.addInteraction(editMenu)
+        for g in [double, single] as [UIGestureRecognizer] { scroll.addGestureRecognizer(g) }
+        // Over the pages and the canvas, under the selection's handles; touches go through.
+        dimmer.backgroundColor = .black
+        dimmer.alpha = Self.dimming
+        dimmer.isHidden = true
+        dimmer.isUserInteractionEnabled = false
+        dimmer.frame = view.bounds
+        dimmer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(dimmer)
+        selection.install(in: view, scroll: scroll)
 
-        NotificationCenter.default.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        center.addObserver(self, selector: #selector(backgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(voiceOverChanged), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+        store.onReady = { [weak self] in self?.deliver($0) }
         session.surface = self
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        focus()
+    }
+
+    /// Fit page rather than fit width.
+    private var fitPage = PageLayout.fitsPage
+
+    /// Fit width or Fit page: laid out again at once, the reading place kept.
+    func setFitPage(_ on: Bool) {
+        guard on != fitPage else { return }
+        fitPage = on
+        guard laidOut.width > 0 else { return }
+        let anchor = readingAnchor()
+        layout()
+        if let anchor { restore(anchor) }
+    }
+
+    /// Dim pages: at once, no fade.
+    func setDimmed(_ on: Bool) { dimmer.isHidden = !on }
+
+    /// The pages take the keyboard: arrows, space and Page Up and Down move through them.
+    func focus() { scroll.becomeFirstResponder() }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard view.bounds.width > 0, view.bounds.width != laidOutWidth else { return }
-        let keep = laidOutWidth > 0 ? session.currentPage : (initialPage ?? 0)
+        let size = view.bounds.size
+        guard size.width > 0, size != laidOut else { return }
+        // A new size (rotation, Split View, Stage Manager) keeps the line under the bars where it was.
+        let anchor = laidOut.width > 0 ? readingAnchor() : nil
         layout()
-        show(page: keep, point: nil)
+        if let anchor {
+            restore(anchor)
+        } else if let page = initialPage, let y = session.startOffset {
+            restore(Anchor(page: page, y: CGFloat(y)))
+        } else {
+            show(page: initialPage ?? 0, point: nil)
+        }
         initialPage = nil
     }
 
     // MARK: Layout
 
     private func layout() {
-        laidOutWidth = view.bounds.width
-        let width = view.bounds.width
-        let column = min(width - 2 * Self.margin, 980)
-        fit = column / (sizes.map(\.width).max() ?? 612)
-        var y = Self.margin
-        frames = sizes.map { s in
-            let r = CGRect(x: ((width - s.width * fit) / 2).rounded(), y: y, width: (s.width * fit).rounded(), height: (s.height * fit).rounded())
-            y = r.maxY + Self.gap
-            return r
-        }
+        laidOut = view.bounds.size
+        let size = view.bounds.size
+        let perRow = PageLayout.perRow(sizes, view: size)
+        let inset = scroll.adjustedContentInset
         scroll.zoomScale = 1
-        content.frame = CGRect(x: 0, y: 0, width: width, height: y - Self.gap + Self.margin)
-        scroll.contentSize = content.frame.size
-        for v in views.values { recycle(v) }
-        views = [:]
+        let viewHeight = size.height - inset.top - inset.bottom
+        pageLayout = PageLayout(sizes: sizes, zoom: PageLayout.fitZoom(sizes, width: size.width, perRow: perRow, height: fitPage ? viewHeight : nil),
+                                viewport: CGSize(width: size.width, height: viewHeight),
+                                scale: screenScale, arrange: .init(perRow: perRow))
+        content.frame = CGRect(origin: .zero, size: pageLayout.size)
+        scroll.contentSize = pageLayout.size
+        // Pages on screen stay, their tiles scaled, until the sharp ones for the new size arrive.
+        for (i, v) in views {
+            v.resize(frame: frames[i], scale: fit)
+            applyHighlights(v)
+        }
         level = levelFor(zoom: 1)
+        update()
+    }
+
+    /// The pages' exact sizes came (a long document's): laid out again, the reading place kept.
+    func sizesChanged() {
+        let anchor = readingAnchor()
+        sizes = session.sizes
+        layout()
+        if let anchor { restore(anchor) }
+    }
+
+    /// Where the reader is: the page under the top bar, and the page point there.
+    private struct Anchor {
+        let page: Int
+        let y: CGFloat
+    }
+
+    /// Where the reader is, to open there next time.
+    var readingPosition: (page: Int, offset: Double)? {
+        readingAnchor().map { ($0.page, Double($0.y)) }
+    }
+
+    private func readingAnchor() -> Anchor? {
+        guard !frames.isEmpty else { return nil }
+        let z = scroll.zoomScale
+        let top = (scroll.contentOffset.y + scroll.adjustedContentInset.top) / z
+        let page = pageLayout.pageAt(y: top)
+        return Anchor(page: page, y: (top - frames[page].minY) / fit)
+    }
+
+    private func restore(_ a: Anchor) {
+        guard frames.indices.contains(a.page) else { return }
+        let inset = scroll.adjustedContentInset
+        let y = frames[a.page].minY + a.y * fit - inset.top
+        scroll.contentOffset = CGPoint(x: 0, y: min(max(y, -inset.top), max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom)))
         update()
     }
 
     private var screenScale: CGFloat { view.window?.screen.scale ?? traitCollection.displayScale }
 
-    /// Sharp tiles' scale for `zoom`: rounded up to a quarter octave, so a small zoom change keeps the
-    /// tiles there and they're never softer than the screen.
-    private func levelFor(zoom: CGFloat) -> Int {
-        let steps = (log2(max(zoom, 1)) * 4).rounded(.up)
-        let s = fit * screenScale * pow(2, steps / 4)
-        return Int((s * 64).rounded())
-    }
+    private func levelFor(zoom: CGFloat) -> Int { Tiles.level(fit: fit, screenScale: screenScale, zoom: zoom) }
 
-    private var previewScale: CGFloat { fit * screenScale * 0.4 }
+    private var previewScale: CGFloat { Tiles.previewScale(fit: fit, screenScale: screenScale) }
 
-    /// The pages whose frames meet `rect` (content, zoom 1).
-    private func pages(meeting rect: CGRect) -> Range<Int> {
-        guard !frames.isEmpty else { return 0..<0 }
-        var lo = 0, hi = frames.count
-        while lo < hi {
-            let m = (lo + hi) / 2
-            if frames[m].maxY < rect.minY { lo = m + 1 } else { hi = m }
-        }
-        var end = lo
-        while end < frames.count, frames[end].minY <= rect.maxY { end += 1 }
-        return lo..<max(lo, end)
-    }
+    /// The pages whose rows meet `rect` (content, zoom 1).
+    private func pages(meeting rect: CGRect) -> Range<Int> { pageLayout.range(rect.minY, rect.maxY) }
 
     private var visibleRect: CGRect { scroll.convert(scroll.bounds, to: content) }
 
@@ -145,28 +223,91 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             recycle(v)
             views[i] = nil
         }
-        var wanted = Set<TileStore.Key>()
+        wants.removeAll(keepingCapacity: true)
+        var added = false
         for i in range {
             let v = views[i] ?? dequeue()
             if views[i] == nil {
                 v.show(page: i, frame: frames[i], scale: fit, count: frames.count)
                 views[i] = v
                 applyHighlights(v)
+                added = true
             }
-            wanted.insert(preview(i, v, vis))
+            // Previews come before sharp tiles: by distance alone, at a tenth of it.
+            if !v.hasPreview {
+                wants.append(.init(key: Tiles.previewKey(i), priority: distance(frames[i], vis) / 10))
+            }
+        }
+        if added {
+            pagesChanged()
+            selection.refresh()
         }
         if !zooming {
             let sharp = vis.insetBy(dx: 0, dy: -vis.height / 2)
             for i in pages(meeting: sharp) {
                 guard let v = views[i] else { continue }
-                for t in neededTiles(i, in: sharp) {
-                    wanted.insert(t.key)
-                    requestTile(t.key, frame: t.frame, rect: t.rect, v, vis)
+                for key in neededTiles(i, in: sharp) where v.tiles[key] == nil {
+                    let f = Tiles.frame(key, sizes[i], fit: fit), page = frames[i]
+                    wants.append(.init(key: key, priority: distance(f.offsetBy(dx: page.minX, dy: page.minY), vis)))
                 }
             }
         }
-        store.cancel { wanted.contains($0) }
+        let kept = store.sync(wants) { work($0) }
+        if !kept.isEmpty { show(kept) }
         trackPage(vis)
+        if scroll.isDragging || scroll.isDecelerating, pages(meeting: vis).contains(where: { views[$0].map { !$0.hasPreview } ?? true }) {
+            Perf.blankFrames += 1
+        }
+    }
+
+    /// When the last scroll stopped, until every page in view is sharp (a perf line).
+    private var landed: CFTimeInterval?
+
+    private func checkLanded() {
+        guard let t0 = landed else { return }
+        let vis = visibleRect
+        for i in pages(meeting: vis) {
+            guard let v = views[i], neededTiles(i, in: vis).allSatisfy({ v.tiles[$0] != nil }) else { return }
+        }
+        landed = nil
+        Perf.report("landed sharp-ms=\(String(format: "%.1f", (CACurrentMediaTime() - t0) * 1000))")
+    }
+
+    /// What's wanted this frame (kept between frames, so asking allocates nothing).
+    private var wants: [TileStore.Want] = []
+
+    /// The render for `key`: a page's preview, or a tile at its level.
+    private func work(_ key: TileStore.Key) -> TileStore.Work {
+        Tiles.work(doc, key, sizes[key.page], previewScale: previewScale)
+    }
+
+    /// Finished renders, a batch at a time.
+    private func deliver(_ batch: [(TileStore.Key, RenderedImage)]) {
+        Perf.measure { show(batch) }
+    }
+
+    /// Puts images on their pages in one transaction; each page touched settles once.
+    private func show(_ images: [(TileStore.Key, RenderedImage)]) {
+        var touched = Set<Int>()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (key, image) in images {
+            guard let v = views[key.page], v.page == key.page else { continue }
+            if key.level == TileStore.preview {
+                guard !v.hasPreview else { continue }
+                v.setPreview(image)
+                if !firstPixels, frames[key.page].intersects(visibleRect) {
+                    firstPixels = true
+                    Perf.firstPage(sharp: false, opened: session.opened, pages: frames.count)
+                }
+            } else if key.level == level {
+                v.addTile(key, image: image, frame: Tiles.frame(key, sizes[key.page], fit: fit), z: 2)
+                touched.insert(key.page)
+            }
+        }
+        CATransaction.commit()
+        for p in touched { settle(p) }
+        checkLanded()
     }
 
     private func dequeue() -> PageView {
@@ -181,74 +322,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         spare.append(v)
     }
 
-    /// Asks for page `i`'s preview, which stays until the page leaves; returns its key.
-    private func preview(_ i: Int, _ v: PageView, _ vis: CGRect) -> TileStore.Key {
-        let key = TileStore.Key(page: i, level: TileStore.preview, x: 0, y: 0)
-        guard v.previewLayer.contents == nil else { return key }
-        if let image = store.cached(key) {
-            v.setPreview(image)
-            return key
-        }
-        let s = previewScale
-        let rect = CGRect(x: 0, y: 0, width: (sizes[i].width * s).rounded(.up), height: (sizes[i].height * s).rounded(.up))
-        let doc = self.doc
-        // Previews come before sharp tiles: by distance alone, at a tenth of it.
-        store.request(key, priority: distance(frames[i], vis) / 10, work: { doc.render(page: i, scale: s, rect: rect, cancel: $0) }) { [weak self] image in
-            guard let self, let v = self.views[i], v.page == i else { return }
-            v.setPreview(image.image)
-            if !self.firstPixels, self.frames[i].intersects(self.visibleRect) {
-                self.firstPixels = true
-                Perf.firstPage(sharp: false, opened: self.session.opened, pages: self.frames.count)
-            }
-        }
-        return key
-    }
-
-    private struct Needed {
-        let key: TileStore.Key
-        /// Pixels at the level.
-        let rect: CGRect
-        /// The tile's frame in the page view.
-        let frame: CGRect
-    }
-
     /// The tiles at the current level covering `area`'s part of page `i`.
-    private func neededTiles(_ i: Int, in area: CGRect) -> [Needed] {
-        let page = frames[i]
-        let part = area.intersection(page)
-        guard !part.isNull, part.width > 0, part.height > 0 else { return [] }
-        let s = CGFloat(level) / 64
-        let k = s / fit
-        let px = CGRect(x: (part.minX - page.minX) * k, y: (part.minY - page.minY) * k, width: part.width * k, height: part.height * k)
-        let w = (sizes[i].width * s).rounded(.up), h = (sizes[i].height * s).rounded(.up)
-        let t = Self.tile
-        var out: [Needed] = []
-        for ty in Int(px.minY / t)...max(Int(px.minY / t), Int((min(px.maxY, h) - 1) / t)) {
-            for tx in Int(px.minX / t)...max(Int(px.minX / t), Int((min(px.maxX, w) - 1) / t)) {
-                let r = CGRect(x: CGFloat(tx) * t, y: CGFloat(ty) * t, width: min(t, w - CGFloat(tx) * t), height: min(t, h - CGFloat(ty) * t))
-                guard r.width > 0, r.height > 0 else { continue }
-                out.append(Needed(key: .init(page: i, level: level, x: tx, y: ty), rect: r, frame: CGRect(x: r.minX / k, y: r.minY / k, width: r.width / k, height: r.height / k)))
-            }
-        }
-        return out
-    }
-
-    private func requestTile(_ key: TileStore.Key, frame: CGRect, rect: CGRect, _ v: PageView, _ vis: CGRect) {
-        guard v.tiles[key] == nil else { return }
-        if let image = store.cached(key) {
-            v.addTile(key, image: image, frame: frame, z: 2)
-            settle(key.page)
-            return
-        }
-        let page = frames[key.page]
-        let center = CGRect(x: page.minX + frame.minX, y: page.minY + frame.minY, width: frame.width, height: frame.height)
-        let s = CGFloat(key.level) / 64
-        let doc = self.doc
-        store.request(key, priority: distance(center, vis), work: { doc.render(page: key.page, scale: s, rect: rect, cancel: $0) }) { [weak self] image in
-            guard let self, key.level == self.level, let v = self.views[key.page], v.page == key.page else { return }
-            v.addTile(key, image: image.image, frame: frame, z: 2)
-            self.settle(key.page)
-        }
+    private func neededTiles(_ i: Int, in area: CGRect) -> [TileStore.Key] {
+        Tiles.needed(i, page: frames[i], size: sizes[i], level: level, fit: fit, in: area)
     }
 
     /// Once the current level covers the visible part of page `i`, earlier levels' tiles go.
@@ -256,13 +332,14 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         guard let v = views[i] else { return }
         let vis = visibleRect
         let needed = neededTiles(i, in: vis)
-        guard needed.allSatisfy({ v.tiles[$0.key] != nil }) else { return }
+        guard needed.allSatisfy({ v.tiles[$0] != nil }) else { return }
         let level = self.level
         v.removeTiles { $0.level != level }
         if !firstSharp, !needed.isEmpty {
             firstSharp = true
             Perf.firstPage(sharp: true, opened: session.opened, pages: frames.count)
             Perf.memory("first-page")
+            session.firstPageShown()
         }
     }
 
@@ -273,18 +350,31 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     private func trackPage(_ vis: CGRect) {
-        let r = pages(meeting: CGRect(x: 0, y: vis.midY, width: 1, height: 1))
-        let p = r.isEmpty ? min(pages(meeting: vis).lowerBound, frames.count - 1) : r.lowerBound
+        let p = pageLayout.pageAt(y: vis.midY)
         if p != session.currentPage { session.currentPage = p }
     }
 
     @objc private func memoryWarning() {
+        trim()
+        Perf.memory("warning")
+    }
+
+    /// In the background only what's on screen stays (the system's snapshot shows it).
+    @objc private func backgrounded() {
+        trim()
+        // Once the trim (off the main thread) has let go.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Perf.memory("background") }
+    }
+
+    /// Lets go of every tile not on screen, the text and links read, and the core's caches.
+    private func trim() {
         let shown = Set(views.flatMap { $0.value.tiles.keys })
         store.purge { shown.contains($0) }
         texts = [:]
+        textOrder = []
         links = [:]
-        FfiDocument.trim()
-        Perf.memory("warning")
+        linkOrder = []
+        Core.trim()
     }
 
     // MARK: Moving
@@ -295,7 +385,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let z = scroll.zoomScale
         let f = frames[page]
         let inset = scroll.adjustedContentInset
-        var y = (f.minY + (point?.y ?? 0) * fit) * z - inset.top - (point == nil ? Self.margin : 24)
+        var y = (f.minY + (point?.y ?? 0) * fit) * z - inset.top - (point == nil ? PageLayout.gap : 24)
         y = min(max(y, -inset.top), max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom))
         var x = scroll.contentOffset.x
         if let point, z > 1.01 {
@@ -303,6 +393,156 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         }
         scroll.contentOffset = CGPoint(x: x, y: y)
         update()
+        announcePage()
+    }
+
+    /// The next or previous row's first page, at the top, at once (keys, VoiceOver).
+    func turn(_ by: Int) {
+        guard !frames.isEmpty else { return }
+        let row = pageLayout.row(of: session.currentPage)
+        let target = by > 0 ? row.upperBound : pageLayout.row(of: max(row.lowerBound - 1, 0)).lowerBound
+        show(page: min(max(target, 0), frames.count - 1), point: nil)
+    }
+
+    enum Zoom { case zoomIn, zoomOut, fit }
+
+    /// Zooms about the middle of the view (the menu bar's and the keyboard's zoom).
+    func zoom(_ z: Zoom) {
+        let target: CGFloat = switch z {
+        case .zoomIn: min(scroll.zoomScale * 1.25, scroll.maximumZoomScale)
+        case .zoomOut: max(scroll.zoomScale / 1.25, 1)
+        case .fit: 1
+        }
+        let vis = visibleRect
+        let w = scroll.bounds.width / target, h = scroll.bounds.height / target
+        scroll.zoom(to: CGRect(x: vis.midX - w / 2, y: vis.midY - h / 2, width: w, height: h), animated: true)
+    }
+
+    // MARK: Keys
+
+    override var keyCommands: [UIKeyCommand]? {
+        let keys: [(String, UIKeyModifierFlags, Selector)] = [
+            (UIKeyCommand.inputRightArrow, [], #selector(nextPage)),
+            (UIKeyCommand.inputLeftArrow, [], #selector(previousPage)),
+            // ⌘= as well as ⌘+ (the View menu's), as on a keyboard without Shift.
+            ("=", .command, #selector(zoomInKey)),
+            (UIKeyCommand.inputEscape, [], #selector(escape)),
+        ]
+        return keys.map { input, flags, action in
+            let k = UIKeyCommand(input: input, modifierFlags: flags, action: action)
+            k.wantsPriorityOverSystemBehavior = true
+            return k
+        }
+    }
+
+    @objc private func nextPage() { turn(1) }
+    @objc private func previousPage() { turn(-1) }
+    @objc private func zoomInKey() { zoom(.zoomIn) }
+
+    @objc private func escape() {
+        if selection.isActive { selection.clear() } else if session.searchShown { session.searchShown = false }
+    }
+
+    // MARK: VoiceOver
+
+    /// VoiceOver's three-finger scroll: a row at a time, saying which page.
+    private func voiceOverScroll(_ d: UIAccessibilityScrollDirection) -> Bool {
+        switch d {
+        case .up, .previous: turn(-1)
+        case .down, .next: turn(1)
+        default: return false
+        }
+        UIAccessibility.post(notification: .pageScrolled, argument: Strings.pageOfCount(session.currentPage + 1, frames.count))
+        announced = session.currentPage
+        return true
+    }
+
+    /// The page last said to VoiceOver.
+    private var announced = -1
+
+    /// Says the page the reader is on, once it's settled on a new one (VoiceOver only).
+    private func announcePage() {
+        guard UIAccessibility.isVoiceOverRunning, session.currentPage != announced else { return }
+        announced = session.currentPage
+        UIAccessibility.post(notification: .announcement, argument: Strings.pageOfCount(session.currentPage + 1, frames.count))
+    }
+
+    @objc private func voiceOverChanged() { pagesChanged() }
+
+    /// The pages on screen changed: VoiceOver gets them in order, each with its lines and links.
+    private func pagesChanged() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        let shown = views.keys.sorted().compactMap { views[$0] }
+        content.accessibilityElements = shown
+        for v in shown where !v.described { describe(v) }
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    private func describe(_ v: PageView) {
+        let page = v.page
+        withText(page) { [weak self] t in
+            self?.withLinks(page) { links in
+                guard let self, v.page == page, !v.described else { return }
+                v.describe(lines: Self.lines(t), links: links.map { l in
+                    (self.label(l, t), l.rect, { @MainActor [weak self] in self?.session.go(to: l.destination) })
+                })
+            }
+        }
+    }
+
+    /// A page's text a line at a time, with each line's area.
+    private static func lines(_ t: PageText) -> [(String, CGRect)] {
+        var out: [(String, CGRect)] = []
+        var start = 0
+        for i in t.words.indices where i == t.words.count - 1 || t.words[i + 1].line != t.words[i].line {
+            let words = t.words[start...i]
+            let rect = words.dropFirst().reduce(words.first!.rect) { $0.union($1.rect) }
+            let text = t.string(words.first!.chars.lowerBound..<words.last!.chars.upperBound)
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append((text, rect)) }
+            start = i + 1
+        }
+        return out
+    }
+
+    /// What a link says: the text under it, else where it goes.
+    private func label(_ l: PageLink, _ t: PageText) -> String {
+        let under = t.words.filter { $0.rect.intersects(l.rect) }
+        if let first = under.first, let last = under.last {
+            let s = t.string(first.chars.lowerBound..<last.chars.upperBound).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !s.isEmpty { return s }
+        }
+        return switch l.destination {
+        case let .page(p, _): Strings.linkToPage(p + 1)
+        case let .url(u): Strings.linkToSite(u.host() ?? u.absoluteString)
+        }
+    }
+
+    // MARK: Pointer
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest, defaultRegion: UIPointerRegion) -> UIPointerRegion? {
+        guard let (page, point) = pagePoint(request.location) else { return nil }
+        if let l = links[page]?.first(where: { $0.rect.contains(point) }) {
+            return UIPointerRegion(rect: viewRect(l.rect, page), identifier: "link \(page) \(l.rect)")
+        }
+        if links[page] == nil { withLinks(page) { _ in } }
+        guard let t = texts[page] else {
+            withText(page) { _ in }
+            return nil
+        }
+        guard let w = t.words.first(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }) else { return nil }
+        return UIPointerRegion(rect: viewRect(w.rect, page), identifier: "text \(page) \(w.line)")
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        guard let id = region.identifier as? String else { return nil }
+        if id.hasPrefix("link") { return UIPointerStyle(shape: .roundedRect(region.rect, radius: 4)) }
+        return UIPointerStyle(shape: .verticalBeam(length: region.rect.height), constrainedAxes: [])
+    }
+
+    /// A page-space rectangle in the scroll view's coordinates.
+    private func viewRect(_ r: CGRect, _ page: Int) -> CGRect {
+        let c = r.applying(.init(scaleX: fit, y: fit)).offsetBy(dx: frames[page].minX, dy: frames[page].minY)
+        return content.convert(c, to: scroll)
     }
 
     /// Makes the current search hit visible if it isn't.
@@ -313,6 +553,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         updateHighlights()
     }
 
+    /// Page `page` is on screen or about to be (it has a view).
+    func showing(_ page: Int) -> Bool { views[page] != nil }
+
     func updateHighlights() {
         for v in views.values { applyHighlights(v) }
     }
@@ -320,18 +563,23 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private func applyHighlights(_ v: PageView) {
         let h = session.hits(on: v.page)
         v.setHits(h.hits, current: h.current)
-        if let s = selection, s.page == v.page, let t = texts[s.page] { v.setSelection(rects(t, s.range)) } else { v.setSelection([]) }
+        v.setSelection(selection.rects[v.page] ?? [])
     }
 
     // MARK: UIScrollViewDelegate
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { update() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        Perf.measure { update() }
+        selection.placeHandles()
+    }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { selection.placeHandles() }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
         zooming = true
-        hideMenu()
+        selection.hideMenu()
     }
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
@@ -342,7 +590,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         hitches.start()
-        hideMenu()
+        selection.hideMenu()
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -353,8 +601,13 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     private func scrollEnded() {
         hitches.stop("\(frames.count)p")
+        landed = CACurrentMediaTime()
+        checkLanded()
         Perf.memory("scroll")
         session.pageSettled()
+        announcePage()
+        // The edit menu hides while the pages move and comes back where they stop.
+        if selection.isActive { selection.showMenu() }
     }
 
     // MARK: Gestures
@@ -362,7 +615,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// The page and page point under `p` (in the scroll view).
     private func pagePoint(_ p: CGPoint) -> (page: Int, point: CGPoint)? {
         let c = scroll.convert(p, to: content)
-        guard let i = pages(meeting: CGRect(x: c.x, y: c.y, width: 1, height: 1)).first, frames[i].contains(c) else { return nil }
+        guard !frames.isEmpty else { return nil }
+        let i = pageLayout.pageAt(c)
+        guard frames[i].contains(c) else { return nil }
         return (i, CGPoint(x: (c.x - frames[i].minX) / fit, y: (c.y - frames[i].minY) / fit))
     }
 
@@ -378,39 +633,45 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     @objc private func singleTap(_ g: UITapGestureRecognizer) {
-        if let (page, point) = pagePoint(g.location(in: scroll)) {
-            if links[page] == nil { links[page] = doc.links(page: page) }
-            if let link = links[page]?.first(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(point) }) {
-                clearSelection()
-                session.go(to: link.destination)
-                return
-            }
+        guard let (page, point) = pagePoint(g.location(in: scroll)) else { return tapped(nil) }
+        withLinks(page) { [weak self] links in
+            self?.tapped(links.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) })
         }
-        if selection != nil {
-            clearSelection()
-            return
-        }
-        session.chromeHidden.toggle()
     }
 
-    @objc private func longPress(_ g: UILongPressGestureRecognizer) {
-        guard let (page, point) = pagePoint(g.location(in: scroll)) else { return }
-        switch g.state {
-        case .began:
-            hideMenu()
-            withText(page) { [weak self] t in
-                guard let self, let w = self.word(t, at: point) else { return }
-                self.selectionAnchor = w
-                self.select(page, w...w)
-                if g.state != .began && g.state != .changed { self.presentMenu() }
+    private func tapped(_ link: PageLink?) {
+        if let link {
+            selection.clear()
+            session.go(to: link.destination)
+        } else if selection.isActive {
+            selection.clear()
+        } else {
+            session.chromeHidden.toggle()
+        }
+    }
+
+    /// Notes `page` as the latest read; past `max`, the oldest go (not `keeping`).
+    private static func remember<V>(_ page: Int, _ order: inout [Int], _ table: inout [Int: V], _ max: Int, keeping: Int?) {
+        order.removeAll { $0 == page }
+        order.append(page)
+        while order.count > max, let i = order.firstIndex(where: { $0 != keeping }) {
+            table[order.remove(at: i)] = nil
+        }
+    }
+
+    /// A page's links, read off the main thread the first time.
+    private func withLinks(_ page: Int, _ then: @escaping @MainActor ([PageLink]) -> Void) {
+        if let l = links[page] { return then(l) }
+        let doc = self.doc
+        DispatchQueue.global(qos: .userInitiated).async {
+            let l = doc.links(page: page)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.links[page] = l
+                    Self.remember(page, &self.linkOrder, &self.links, Self.linksKept, keeping: nil)
+                    then(l)
+                }
             }
-        case .changed:
-            guard let s = selection, s.page == page, let anchor = selectionAnchor, let t = texts[page], let w = word(t, at: point) else { return }
-            select(page, min(anchor, w)...max(anchor, w))
-        case .ended:
-            if selection != nil { presentMenu() }
-        default:
-            break
         }
     }
 
@@ -422,65 +683,68 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.texts[page] = t
+                    Self.remember(page, &self.textOrder, &self.texts, Self.textsKept, keeping: nil)
                     then(t)
                 }
             }
         }
     }
 
-    /// The word at `p` (page points), or the nearest on its line.
-    private func word(_ t: PageText, at p: CGPoint) -> Int? {
-        if let i = t.words.firstIndex(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(p) }) { return i }
-        return t.words.indices.min { d(t.words[$0].rect, p) < d(t.words[$1].rect, p) }
+    // MARK: Selection's hooks
+
+    var scrollView: UIScrollView { scroll }
+
+    /// The page nearest `p` (in the view) and the point on it (page points), clamped to the page.
+    func pagePoint(nearest p: CGPoint) -> (Int, CGPoint)? {
+        guard !frames.isEmpty else { return nil }
+        let c = view.convert(p, to: content)
+        let i = pageLayout.pageAt(c)
+        let f = frames[i]
+        let x = min(max(c.x, f.minX), f.maxX), y = min(max(c.y, f.minY), f.maxY)
+        return (i, CGPoint(x: (x - f.minX) / fit, y: (y - f.minY) / fit))
     }
 
-    private func d(_ r: CGRect, _ p: CGPoint) -> CGFloat {
-        let dx = max(0, max(r.minX - p.x, p.x - r.maxX)), dy = max(0, max(r.minY - p.y, p.y - r.maxY))
-        return dx + dy * 4
+    /// The pages with views (on screen or about to be).
+    var shownPages: Range<Int> {
+        guard let lo = views.keys.min(), let hi = views.keys.max() else { return 0..<0 }
+        return lo..<(hi + 1)
     }
 
-    private func select(_ page: Int, _ range: ClosedRange<Int>) {
-        selection = (page, range)
-        if let v = views[page], let t = texts[page] { v.setSelection(rects(t, range)) }
+    /// A page-space rectangle in the view.
+    func rectInView(_ r: CGRect, page: Int) -> CGRect { scroll.convert(viewRect(r, page), to: view) }
+
+    func selectionChanged() {
+        for v in views.values { v.setSelection(selection.rects[v.page] ?? []) }
     }
 
-    private func clearSelection() {
-        if let s = selection { views[s.page]?.setSelection([]) }
-        selection = nil
-        selectionAnchor = nil
-        hideMenu()
+    /// Scrolls by `dy` points (a selection's drag near an edge), within the content.
+    func scroll(by dy: CGFloat) {
+        let inset = scroll.adjustedContentInset
+        let y = min(max(scroll.contentOffset.y + dy, -inset.top), max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom))
+        scroll.contentOffset.y = y
     }
 
-    /// One rectangle a line for the words in `range`.
-    private func rects(_ t: PageText, _ range: ClosedRange<Int>) -> [CGRect] {
-        var out: [CGRect] = []
-        var line = -1
-        for w in t.words[range.clamped(to: 0...(t.words.count - 1))] {
-            if w.line == line, let last = out.popLast() { out.append(last.union(w.rect)) } else { out.append(w.rect) }
-            line = w.line
+    // ⌘C and ⌘A, and the Edit menu's.
+    override func copy(_ sender: Any?) { selection.copyText() }
+    override func selectAll(_ sender: Any?) { selection.selectAll() }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        switch action {
+        case #selector(copy(_:)): selection.isActive
+        case #selector(selectAll(_:)): true
+        default: super.canPerformAction(action, withSender: sender)
         }
-        return out
     }
+}
 
-    /// The selection as copying gives it: the core joins lines by newlines and joins up hyphenated words.
-    private func selectedText() -> String? {
-        guard let s = selection, let t = texts[s.page] else { return nil }
-        return t.string(t.words[s.range.lowerBound].chars.lowerBound..<t.words[s.range.upperBound].chars.upperBound)
-    }
+/// The pages' scroll view. It takes the keyboard, as UIScrollView scrolls with arrows, space and
+/// Page Up and Down, and it hands VoiceOver's three-finger scroll to the controller.
+final class PageScrollView: UIScrollView {
+    var onAccessibilityScroll: ((UIAccessibilityScrollDirection) -> Bool)?
 
-    private func presentMenu() {
-        guard let s = selection, let t = texts[s.page], let first = rects(t, s.range).first else { return }
-        let p = first.applying(.init(scaleX: fit, y: fit)).offsetBy(dx: frames[s.page].minX, dy: frames[s.page].minY)
-        editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: content.convert(CGPoint(x: p.midX, y: p.minY), to: scroll)))
-    }
+    override var canBecomeFirstResponder: Bool { true }
 
-    private func hideMenu() { editMenu?.dismissMenu() }
-
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        UIMenu(children: [UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-            guard let self, let text = self.selectedText() else { return }
-            UIPasteboard.general.string = text
-            self.clearSelection()
-        }])
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        onAccessibilityScroll?(direction) ?? false
     }
 }

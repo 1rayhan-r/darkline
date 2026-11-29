@@ -48,7 +48,7 @@
     <string name="document">Documento</string>
     <string name="cant_open_document">No se ha podido abrir el documento</string>
     <string name="couldnt_open">No se ha podido abrir “%1$s”. %2$s</string>
-    <string name="error_encrypted">Está protegido con contraseña y esta versión aún no puede abrirlo.</string>
+    <string name="error_encrypted">Está cifrado de una forma que esta app no puede abrir.</string>
     <string name="error_io">No se ha podido leer el archivo.</string>
     <string name="error_invalid">No es un PDF que esta app pueda leer.</string>
     <string name="error_other">Se ha producido un error al leerlo (%1$s).</string>
@@ -71,4 +71,29 @@
     <string name="fit_width">Ajustar al ancho</string>
     <string name="choose_again">Elegir el archivo de nuevo</string>
     <string name="try_again">Reintentar</string>
+    <string name="moved">Ya no está donde estaba. Vuelve a abrirlo desde Archivos.</string>
+    <string name="find">Buscar…</string>
+    <string name="find_next">Buscar siguiente</string>
+    <string name="find_previous">Buscar anterior</string>
+    <string name="zoom_in">Acercar</string>
+    <string name="zoom_out">Alejar</string>
+    <string name="show_sidebar">Mostrar barra lateral</string>
+    <string name="hide_sidebar">Ocultar barra lateral</string>
+    <string name="open_in_new_window">Abrir en una ventana nueva</string>
+    <string name="look_up">Consultar</string>
+    <string name="select_all">Seleccionar todo</string>
+    <string name="link_to_page">Enlace a la página %1$d</string>
+    <string name="link_to_site">Enlace a %1$s</string>
+    <string name="print_dialog">Imprimir…</string>
+    <string name="copy_page_text">Copiar texto de la página</string>
+    <string name="show_in_files">Mostrar en Archivos</string>
+    <string name="in_folder">En “%1$s”</string>
+    <plurals name="match_total">
+        <item quantity="one">%1$d coincidencia</item>
+        <item quantity="many">%1$d de coincidencias</item>
+        <item quantity="other">%1$d coincidencias</item>
+    </plurals>
+    <string name="open_from_files">Abrir desde Archivos…</string>
+    <string name="no_access">Puede que esta app ya no pueda leerlo ahí. Vuelve a abrirlo desde Archivos.</string>
+    <string name="damaged">Está dañado o no es un PDF.</string>
 </resources>

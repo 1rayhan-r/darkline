@@ -48,7 +48,7 @@
     <string name="document">Documento</string>
     <string name="cant_open_document">Não foi possível abrir o documento</string>
     <string name="couldnt_open">Não foi possível abrir “%1$s”. %2$s</string>
-    <string name="error_encrypted">Está protegido por senha, e esta versão ainda não abre arquivos protegidos.</string>
+    <string name="error_encrypted">Está criptografado de uma forma que este app não consegue abrir.</string>
     <string name="error_io">Não foi possível ler o arquivo.</string>
     <string name="error_invalid">Não é um PDF que este app consiga ler.</string>
     <string name="error_other">Ocorreu um erro ao ler o arquivo (%1$s).</string>
@@ -71,4 +71,29 @@
     <string name="fit_width">Ajustar à largura</string>
     <string name="choose_again">Escolher o arquivo novamente</string>
     <string name="try_again">Tentar novamente</string>
+    <string name="moved">Não está mais onde estava. Abra-o novamente a partir do app Arquivos.</string>
+    <string name="find">Localizar…</string>
+    <string name="find_next">Localizar seguinte</string>
+    <string name="find_previous">Localizar anterior</string>
+    <string name="zoom_in">Aumentar zoom</string>
+    <string name="zoom_out">Diminuir zoom</string>
+    <string name="show_sidebar">Mostrar barra lateral</string>
+    <string name="hide_sidebar">Ocultar barra lateral</string>
+    <string name="open_in_new_window">Abrir em nova janela</string>
+    <string name="look_up">Pesquisar</string>
+    <string name="select_all">Selecionar tudo</string>
+    <string name="link_to_page">Link para a página %1$d</string>
+    <string name="link_to_site">Link para %1$s</string>
+    <string name="print_dialog">Imprimir…</string>
+    <string name="copy_page_text">Copiar texto da página</string>
+    <string name="show_in_files">Mostrar no app Arquivos</string>
+    <string name="in_folder">Em “%1$s”</string>
+    <plurals name="match_total">
+        <item quantity="one">%1$d ocorrência</item>
+        <item quantity="many">%1$d de ocorrências</item>
+        <item quantity="other">%1$d ocorrências</item>
+    </plurals>
+    <string name="open_from_files">Abrir do app Arquivos…</string>
+    <string name="no_access">Talvez este app não possa mais lê-lo nesse local. Abra-o novamente a partir do app Arquivos.</string>
+    <string name="damaged">Está danificado ou não é um PDF.</string>
 </resources>
