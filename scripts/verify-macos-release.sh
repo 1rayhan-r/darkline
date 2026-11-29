@@ -9,8 +9,7 @@
 # - The DMG opens in its styled window (background, layout, volume icon) beside an Applications
 #   link.
 # - DMG and zip hold the same <Name>.app: the bundle identifier and version, arm64 and x86_64, an
-#   intact signature (codesign --verify --deep --strict), and the CLI inside (Contents/Helpers),
-#   universal, signed with the app's identity and hardened runtime, which reports the version. Signed with a Developer ID, the app
+#   intact signature (codesign --verify --deep --strict), and nothing but the app's own code. Signed with a Developer ID, the app
 #   and DMG must also be notarized and stapled and pass Gatekeeper; ad hoc, they can't.
 # - The app starts: a headless snapshot of its window (Rune's --snap).
 # - The CLI tarballs hold only the CLI, thin for their architecture, which reports the version.
@@ -41,14 +40,7 @@ check_app() {
   [ "$(lipo -archs "$app/Contents/MacOS/$NAME" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "arm64 x86_64 " ] ||
     die "$app is not universal (arm64 and x86_64)."
   codesign --verify --deep --strict --verbose=2 "$app"
-  local helper="$app/Contents/Helpers/$CLI"
-  [ -f "$helper" ] && [ ! -L "$helper" ] || die "$app has no $CLI in Contents/Helpers."
-  [ "$(lipo -archs "$helper" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" = "arm64 x86_64 " ] || die "$helper is not universal."
-  codesign --verify --strict "$helper"
-  "$helper" --version | grep -qxF "$CLI $v" || die "$helper is not version $v."
   if developer_id "$app"; then
-    developer_id "$helper" || die "$helper is not signed with the Developer ID."
-    codesign -dv "$helper" 2>&1 | grep -q 'flags=.*runtime' || die "$helper lacks the hardened runtime."
     xcrun stapler validate "$app"
     spctl --assess --type execute --verbose=2 "$app"
   else

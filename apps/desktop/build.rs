@@ -6,7 +6,6 @@
 
 fn main() {
     acknowledgements();
-    cli_name();
     ocr_models();
     println!("cargo:rerun-if-changed=src/brand.rs");
     let brand = std::fs::read_to_string("src/brand.rs").expect("src/brand.rs");
@@ -49,15 +48,6 @@ fn ocr_models() {
     std::fs::write(out, format!("const BASE: &str = \"{base}\";\nconst FILES: [(&str, &str, &str); 4] = [{}];\n", files.join(", "))).unwrap();
 }
 
-/// `READER_CLI_BIN`: the CLI's file name, from apps/cli/Cargo.toml's `[[bin]]` (where it's spelled),
-/// for the command Install Command Line Tool links (src/cli_tool.rs).
-fn cli_name() {
-    println!("cargo:rerun-if-changed=../cli/Cargo.toml");
-    let toml = std::fs::read_to_string("../cli/Cargo.toml").expect("apps/cli/Cargo.toml");
-    let bin = toml.split("[[bin]]").nth(1).expect("[[bin]] in apps/cli/Cargo.toml");
-    let name = bin.lines().find_map(|l| l.trim().strip_prefix("name")?.trim().strip_prefix('=')?.trim().strip_prefix('"')?.split('"').next()).expect("[[bin]] name");
-    println!("cargo:rustc-env=READER_CLI_BIN={name}");
-}
 
 /// `OUT_DIR/acknowledgements.tsv`: every third-party crate this build links (for the target being
 /// built, normal dependencies), its version and licence, a crate a line, from `cargo metadata`.

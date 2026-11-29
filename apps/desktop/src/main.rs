@@ -14,8 +14,6 @@ mod arrange;
 mod boot;
 mod brand;
 mod chrome;
-#[cfg(target_os = "macos")]
-mod cli_tool;
 mod compare;
 mod default_app;
 mod edit;
@@ -119,8 +117,6 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     export::dialog(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
     about::dialog(s, k, &mut layer);
-    #[cfg(target_os = "macos")]
-    cli_tool::dialog(s, k, &mut layer);
     recovery::dialog(s, k, &mut layer);
     recovery::failed_dialog(s, k, &mut layer);
     recovery::result_dialog(s, k, &mut layer);

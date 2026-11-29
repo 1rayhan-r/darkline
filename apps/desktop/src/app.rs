@@ -129,9 +129,6 @@ pub struct App {
     pub offers: crate::offers::Offers,
     pub about: crate::about::About,
     pub scan: crate::scan::Scan,
-    /// Install Command Line Tool… (macOS).
-    #[cfg(target_os = "macos")]
-    pub cli_tool: crate::cli_tool::CliTool,
     /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
     pub recovery: crate::recovery::Recovery,
     pub print: crate::print::Printing,
@@ -231,8 +228,6 @@ pub fn init() -> App {
         default_app: Default::default(),
         about: Default::default(),
         scan: Default::default(),
-        #[cfg(target_os = "macos")]
-        cli_tool: Default::default(),
         recovery: Default::default(),
         print: Default::default(),
         layout_open: false,
@@ -463,10 +458,6 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     #[cfg(windows)]
     {
         changed |= crate::ocr_models::news();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        changed |= crate::cli_tool::poll(s);
     }
     while let Ok(o) = s.opened_rx.try_recv() {
         s.on_opened(o);
