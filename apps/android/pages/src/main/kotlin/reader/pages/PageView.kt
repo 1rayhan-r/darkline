@@ -121,6 +121,7 @@ class PageView(context: Context) : View(context) {
     private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
     private val nearest = Paint()
     private var surround = Color.TRANSPARENT
+    private val surroundPaint = Paint()
     private val hitPaint = Paint()
     private val currentHitPaint = Paint()
     private val selectionPaint = Paint()
@@ -134,6 +135,7 @@ class PageView(context: Context) : View(context) {
         // Set from Compose's update on every recomposition: only a change redraws.
         if (surround == this.surround && border == edge.color && hit == hitPaint.color && currentHit == currentHitPaint.color && selection == selectionPaint.color) return
         this.surround = surround
+        surroundPaint.color = surround
         edge.color = border
         hitPaint.color = hit
         currentHitPaint.color = currentHit
@@ -479,10 +481,11 @@ class PageView(context: Context) : View(context) {
         want.clear()
         var complete = true
         updateVisible()
-        // The surround everywhere but the pages, which are opaque: every pixel is drawn once.
+        // The surround everywhere but the pages, which are opaque: every pixel is drawn once. A
+        // rectangle, not drawColor: Compose doesn't clip the view, and a pane may be beside it.
         canvas.save()
         for (i in visFirst..visLast) canvas.clipOutRect(pageRect(i))
-        canvas.drawColor(surround)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), surroundPaint)
         canvas.restore()
         for (i in visFirst..visLast) {
             val left = pageLeft(i)
