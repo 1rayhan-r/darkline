@@ -223,6 +223,9 @@ fn main() {
     i18n::init();
     launch::mark("i18n.started");
     let app = if cfg!(target_os = "macos") { menu::items().into_iter().fold(app, rune::App::menu_item) } else { app };
+    // Minimised, the working set goes back to Windows (rest.rs).
+    #[cfg(windows)]
+    let app = app.on_visibility(rest::on_visibility);
     // To put the user's changed shortcuts in the menu bar (`menu::refresh`).
     menu::set_handle(app.handle());
     app.run();
