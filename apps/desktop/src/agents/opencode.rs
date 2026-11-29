@@ -74,6 +74,7 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 fn set_status(s: Status) {
     let mut st = state();
     if st.status != s {
+        tracing::info!("opencode: {:?}", s);
         st.status = s;
         NEWS.store(true, Ordering::Relaxed);
         crate::ocr::wake();
@@ -99,6 +100,7 @@ pub fn refresh() {
             Status::NotInstalled
         } else {
             match discover().and_then(|svc| verified(&svc).ok()).and_then(|(server, _)| version(&server).ok()) {
+                // Off, so this only tells Settings whether Connect would work.
                 Some(v) if !new_enough(&v) => Status::TooOld(v),
                 _ => Status::Off,
             }
@@ -139,7 +141,10 @@ fn run(generation: u64) {
     while current(generation) {
         match follow(generation) {
             Ok(()) => wait = Duration::from_secs(1),
-            Err(status) => set_status(status),
+            Err((status, why)) => {
+                tracing::debug!("opencode: {status:?}: {why}");
+                set_status(status);
+            }
         }
         if !current(generation) {
             return;
@@ -150,12 +155,13 @@ fn run(generation: u64) {
     }
 }
 
-fn follow(generation: u64) -> Result<(), Status> {
-    let svc = discover().ok_or(if installed() { Status::NotRunning } else { Status::NotInstalled })?;
-    let (server, _) = verified(&svc)?;
-    let v = version(&server).map_err(|_| Status::NotRunning)?;
+/// Follow OpenCode until it goes; why not, with what Settings says.
+fn follow(generation: u64) -> Result<(), (Status, String)> {
+    let svc = discover().ok_or_else(|| (if installed() { Status::NotRunning } else { Status::NotInstalled }, "no registration".to_string()))?;
+    let (server, _) = verified(&svc).map_err(|s| (s, format!("the listener at {} isn't the registered process", svc.url)))?;
+    let v = version(&server).map_err(|e| (Status::NotRunning, format!("/api/info: {e}")))?;
     if !new_enough(&v) {
-        return Err(Status::TooOld(v));
+        return Err((Status::TooOld(v.clone()), format!("version {v}")));
     }
     // The projects in use now: the latest sessions' folders.
     if let Ok(body) = server.get(&format!("/api/session?limit={SEED}"), 4 << 20, Duration::from_secs(5))
@@ -173,7 +179,7 @@ fn follow(generation: u64) -> Result<(), Status> {
         }
     }
     set_status(Status::Connected { projects: state().projects.len() });
-    let stream = server.connect(None).map_err(|_| Status::NotRunning)?;
+    let stream = server.connect(None).map_err(|e| (Status::NotRunning, format!("/api/event: {e}")))?;
     state().events = stream.try_clone().ok();
     let r = server.events_on(stream, "/api/event", |data| {
         if !current(generation) {
@@ -198,7 +204,7 @@ fn follow(generation: u64) -> Result<(), Status> {
     if current(generation) {
         set_status(Status::NotRunning);
     }
-    r.map_err(|_| Status::NotRunning)
+    r.map_err(|e| (Status::NotRunning, format!("/api/event: {e}")))
 }
 
 /// A project in use: served if it isn't yet (the least active one let go past the limit), and
