@@ -126,3 +126,4 @@ something works is the code's to say.
 - **Android: tablets and foldables** (contents beside the pages, two-page spreads, a window per document): the slice is the phone layout, which works at any size. Deferred 2026-11-29. Back when: a tablet layout is designed.
 - **Android: translations and dark pages**: the strings are English only (the desktop's locales are Fluent, not Android resources); pages stay white in dark mode. Deferred 2026-11-29. Back when: the strings are shared with crates/i18n; a page night mode is designed for both.
 - **Android: release signing**: release builds are signed with the debug key. Deferred 2026-11-29. Back when: a release pipeline holds a key (as the desktop's does).
+- **Keyboard selection in the page sidebar**: so Interleave, Deinterleave and Rescan pages work from the keyboard (`DESIGN.md`: every command from the keyboard).
