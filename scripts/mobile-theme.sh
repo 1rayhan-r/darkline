@@ -52,6 +52,16 @@ buttonNeutral ButtonNeutral
 buttonNeutralTop ButtonNeutralTop
 buttonNeutralRing ButtonNeutralRing
 buttonNeutralShadow ButtonNeutralShadow
+bgBase BgBase
+layer01 Layer01
+layer02 Layer02
+layer03 Layer03
+textMuted TextMuted
+textFaint TextFaint
+icon Icon
+border Border
+borderStrong BorderStrong
+danger Danger
 '
 
 # Each "<appearance> <key> <#rrggbbaa>" in the theme: its colours, then each shadow's layers numbered.
