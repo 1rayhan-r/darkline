@@ -765,3 +765,37 @@ mobile-match-total = { $count ->
 mobile-open-from-files = Dosyalar’dan aç…
 mobile-no-access = Bu uygulama artık onu orada okuyamıyor olabilir. Dosyalar’dan yeniden açın.
 mobile-damaged = Hasarlı ya da bir PDF değil.
+mobile-markup = İşaretleme
+mobile-highlight = Vurgula
+mobile-underline = Altını Çiz
+mobile-strike = Üstünü Çiz
+mobile-ink = Mürekkep
+mobile-note = Not
+mobile-rectangle = Dikdörtgen
+mobile-arrow = Ok
+mobile-text-box = Metin kutusu
+mobile-colour = Renk
+mobile-colour-yellow = Sarı
+mobile-colour-green = Yeşil
+mobile-colour-blue = Mavi
+mobile-colour-purple = Mor
+mobile-colour-red = Kırmızı
+mobile-colour-black = Siyah
+mobile-undo = Geri Al
+mobile-redo = Yinele
+mobile-delete = Sil
+mobile-edit-text = Metni düzenle
+mobile-text = Metin
+mobile-add = Ekle
+mobile-text-box-latin = Metin kutuları şimdilik yalnızca Latin harflerini alır: eklemek için diğerlerini kaldırın.
+mobile-recovery-title = Kaydedilmemiş değişiklikler geri yüklensin mi?
+mobile-recovery-about = { $count ->
+    [one] Uygulama kapanmadan önce bir değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılır; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz.
+   *[other] Uygulama kapanmadan önce { $count } değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılırlar; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz.
+}
+mobile-recovery-restore = Geri Yükle
+mobile-recovery-discard = At
+mobile-save-failed = “{ $name }” kaydedilemedi
+mobile-save-failed-about = Dosya olduğu gibi duruyor ve değişiklikleriniz hâlâ burada (uygulama kapanırsa diye saklanıyor). Yeniden deneyin veya kopyasını başka bir yere kaydedin.
+mobile-save-read-only = Bulunduğu yerde değiştirilemiyor. Değişikliklerinizi korumak için bir kopyasını kaydedin; o zamana kadar değişiklikler burada saklanır.
+mobile-save-copy = Kopyasını kaydet…

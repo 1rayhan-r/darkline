@@ -55,4 +55,36 @@
     <string name="fit_width">符合寬度</string>
     <string name="choose_again">重新選擇檔案</string>
     <string name="try_again">再試一次</string>
+    <string name="highlight">螢光標示</string>
+    <string name="underline">底線</string>
+    <string name="strike">刪除線</string>
+    <string name="ink">墨水</string>
+    <string name="note">註記</string>
+    <string name="rectangle">矩形</string>
+    <string name="arrow">箭頭</string>
+    <string name="text_box">文字框</string>
+    <string name="colour">顏色</string>
+    <string name="colour_yellow">黃色</string>
+    <string name="colour_green">綠色</string>
+    <string name="colour_blue">藍色</string>
+    <string name="colour_purple">紫色</string>
+    <string name="colour_red">紅色</string>
+    <string name="colour_black">黑色</string>
+    <string name="undo">還原</string>
+    <string name="redo">重做</string>
+    <string name="delete">刪除</string>
+    <string name="edit_text">編輯文字</string>
+    <string name="text">文字</string>
+    <string name="add">加入</string>
+    <string name="text_box_latin">文字框目前僅支援拉丁字母：請移除其他字元後再加入。</string>
+    <string name="recovery_title">要回復未儲存的變更嗎？</string>
+    <plurals name="recovery_about">
+        <item quantity="other">有 %1$d 項變更在 App 關閉前未儲存。回復後會以未儲存狀態打開，供檢視、還原或儲存。</item>
+    </plurals>
+    <string name="recovery_restore">回復</string>
+    <string name="recovery_discard">捨棄</string>
+    <string name="save_failed">無法儲存「%1$s」</string>
+    <string name="save_failed_about">檔案仍維持原樣，你的變更還在這裡（即使應用程式關閉也會保留）。請再試一次，或將副本儲存到其他位置。</string>
+    <string name="save_read_only">無法在原位置更改此檔案。請儲存副本以保留變更；在此之前，變更會先保留在這裡。</string>
+    <string name="save_copy">儲存副本…</string>
 </resources>

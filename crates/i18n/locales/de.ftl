@@ -765,3 +765,37 @@ mobile-match-total = { $count ->
 mobile-open-from-files = Aus „Dateien“ öffnen …
 mobile-no-access = Diese App darf die Datei dort möglicherweise nicht mehr lesen. Erneut über „Dateien“ öffnen.
 mobile-damaged = Die Datei ist beschädigt oder kein PDF.
+mobile-markup = Markup
+mobile-highlight = Hervorheben
+mobile-underline = Unterstreichen
+mobile-strike = Durchstreichen
+mobile-ink = Freihand
+mobile-note = Notiz
+mobile-rectangle = Rechteck
+mobile-arrow = Pfeil
+mobile-text-box = Textfeld
+mobile-colour = Farbe
+mobile-colour-yellow = Gelb
+mobile-colour-green = Grün
+mobile-colour-blue = Blau
+mobile-colour-purple = Violett
+mobile-colour-red = Rot
+mobile-colour-black = Schwarz
+mobile-undo = Widerrufen
+mobile-redo = Wiederholen
+mobile-delete = Löschen
+mobile-edit-text = Text bearbeiten
+mobile-text = Text
+mobile-add = Hinzufügen
+mobile-text-box-latin = Textfelder unterstützen vorerst nur lateinische Buchstaben. Zum Hinzufügen die anderen Zeichen entfernen.
+mobile-recovery-title = Ungesicherte Änderungen wiederherstellen?
+mobile-recovery-about = { $count ->
+    [one] Eine Änderung wurde vor dem Beenden der App nicht gesichert. Beim Wiederherstellen wird sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern.
+   *[other] { $count } Änderungen wurden vor dem Beenden der App nicht gesichert. Beim Wiederherstellen werden sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern.
+}
+mobile-recovery-restore = Wiederherstellen
+mobile-recovery-discard = Verwerfen
+mobile-save-failed = „{ $name }“ konnte nicht gesichert werden
+mobile-save-failed-about = Die Datei ist unverändert, und die Änderungen sind weiterhin vorhanden (und bleiben erhalten, falls die App beendet wird). Erneut versuchen oder eine Kopie an einem anderen Ort sichern.
+mobile-save-read-only = Die Datei kann an ihrem Ort nicht geändert werden. Zum Behalten der Änderungen eine Kopie sichern. Bis dahin bleiben sie hier erhalten.
+mobile-save-copy = Kopie sichern …

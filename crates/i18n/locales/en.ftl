@@ -1458,6 +1458,71 @@ mobile-open-from-files = Open from Files…
 mobile-no-access = This app may no longer read it there. Open it again from Files.
 # iOS, why a document can't be opened: it's damaged or isn't a PDF.
 mobile-damaged = It’s damaged, or it isn’t a PDF.
+# iOS, the reader's button that shows the markup tools (and hides them again).
+mobile-markup = Markup
+# Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.
+mobile-highlight = Highlight
+# Both apps, the menu over selected text: underlines it.
+mobile-underline = Underline
+# Both apps, the menu over selected text: strikes it through.
+mobile-strike = Strike-through
+# Both apps, markup tool: freehand drawing with a pen or a finger.
+mobile-ink = Ink
+# Both apps, markup tool: a sticky note on the page; also the note's text field's placeholder.
+mobile-note = Note
+# Both apps, markup tool: draws a rectangle.
+mobile-rectangle = Rectangle
+# Both apps, markup tool: draws an arrow.
+mobile-arrow = Arrow
+# Both apps, markup tool: a box of text typed onto the page.
+mobile-text-box = Text box
+# Both apps, the markup tools' colour button, and its list's name.
+mobile-colour = Colour
+# Both apps, an annotation colour.
+mobile-colour-yellow = Yellow
+# Both apps, an annotation colour.
+mobile-colour-green = Green
+# Both apps, an annotation colour.
+mobile-colour-blue = Blue
+# Both apps, an annotation colour.
+mobile-colour-purple = Purple
+# Both apps, an annotation colour.
+mobile-colour-red = Red
+# Both apps, an annotation colour.
+mobile-colour-black = Black
+# Both apps, the markup tools' button: undoes the last change.
+mobile-undo = Undo
+# Both apps, the markup tools' button: redoes what was undone.
+mobile-redo = Redo
+# Both apps, a selected annotation's menu: deletes it.
+mobile-delete = Delete
+# Both apps, a selected note's or text box's menu: changes its text.
+mobile-edit-text = Edit text
+# Both apps, the text box's text field's placeholder.
+mobile-text = Text
+# Both apps, the button that puts a note or text box on the page once its text is typed.
+mobile-add = Add
+# Both apps, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).
+mobile-text-box-latin = Text boxes take Latin letters for now: remove the others to add it.
+# Both apps, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
+mobile-recovery-title = Restore unsaved changes?
+# Both apps, under that title: how many changes weren't saved.
+mobile-recovery-about = { $count ->
+    [one] One change wasn’t saved before the app closed. Restoring opens it unsaved, to review, undo or save.
+   *[other] { $count } changes weren’t saved before the app closed. Restoring opens them unsaved, to review, undo or save.
+}
+# Both apps, that banner's button: puts the changes back.
+mobile-recovery-restore = Restore
+# Both apps, that banner's button: drops the changes.
+mobile-recovery-discard = Discard
+# Both apps, the title of the alert after saving a document's changes failed; $name is its file name.
+mobile-save-failed = Couldn’t save “{ $name }”
+# Both apps, under that title when the file couldn't be written.
+mobile-save-failed-about = The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.
+# Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
+mobile-save-read-only = It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.
+# Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
+mobile-save-copy = Save a copy…
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

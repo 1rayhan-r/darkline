@@ -775,3 +775,38 @@ mobile-match-total = { $count ->
 mobile-open-from-files = Abrir do app Arquivos…
 mobile-no-access = Talvez este app não possa mais lê-lo nesse local. Abra-o novamente a partir do app Arquivos.
 mobile-damaged = Está danificado ou não é um PDF.
+mobile-markup = Marcação
+mobile-highlight = Realce
+mobile-underline = Sublinhar
+mobile-strike = Rasurado
+mobile-ink = Caneta
+mobile-note = Nota
+mobile-rectangle = Retângulo
+mobile-arrow = Seta
+mobile-text-box = Caixa de texto
+mobile-colour = Cor
+mobile-colour-yellow = Amarelo
+mobile-colour-green = Verde
+mobile-colour-blue = Azul
+mobile-colour-purple = Roxo
+mobile-colour-red = Vermelho
+mobile-colour-black = Preto
+mobile-undo = Desfazer
+mobile-redo = Refazer
+mobile-delete = Apagar
+mobile-edit-text = Editar texto
+mobile-text = Texto
+mobile-add = Adicionar
+mobile-text-box-latin = Por enquanto, caixas de texto só aceitam letras latinas: remova as outras para adicioná-la.
+mobile-recovery-title = Restaurar alterações não salvas?
+mobile-recovery-about = { $count ->
+    [one] { $count } alteração não foi salva antes de o app fechar. Ao restaurar, ela é aberta sem salvar, para revisar, desfazer ou salvar.
+    [many] { $count } alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar.
+   *[other] { $count } alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar.
+}
+mobile-recovery-restore = Restaurar
+mobile-recovery-discard = Descartar
+mobile-save-failed = Não foi possível salvar “{ $name }”
+mobile-save-failed-about = O arquivo está como estava, e suas alterações ainda estão aqui (e são mantidas caso o aplicativo feche). Tente de novo ou salve uma cópia em outro lugar.
+mobile-save-read-only = Não é possível alterá-lo nesse local. Salve uma cópia para manter suas alterações; enquanto isso, elas ficam guardadas aqui.
+mobile-save-copy = Salvar uma cópia…

@@ -55,4 +55,36 @@
     <string name="fit_width">适合宽度</string>
     <string name="choose_again">重新选择文件</string>
     <string name="try_again">重试</string>
+    <string name="highlight">高亮</string>
+    <string name="underline">下划线</string>
+    <string name="strike">删除线</string>
+    <string name="ink">墨水</string>
+    <string name="note">备注</string>
+    <string name="rectangle">矩形</string>
+    <string name="arrow">箭头</string>
+    <string name="text_box">文本框</string>
+    <string name="colour">颜色</string>
+    <string name="colour_yellow">黄色</string>
+    <string name="colour_green">绿色</string>
+    <string name="colour_blue">蓝色</string>
+    <string name="colour_purple">紫色</string>
+    <string name="colour_red">红色</string>
+    <string name="colour_black">黑色</string>
+    <string name="undo">撤销</string>
+    <string name="redo">重做</string>
+    <string name="delete">删除</string>
+    <string name="edit_text">编辑文本</string>
+    <string name="text">文本</string>
+    <string name="add">添加</string>
+    <string name="text_box_latin">文本框目前仅支持拉丁字母。请移除其他字符后再添加。</string>
+    <string name="recovery_title">恢复未存储的更改？</string>
+    <plurals name="recovery_about">
+        <item quantity="other">应用关闭前有 %1$d 项更改未存储。恢复后将以未存储状态打开，供您检查、撤销或存储。</item>
+    </plurals>
+    <string name="recovery_restore">恢复</string>
+    <string name="recovery_discard">丢弃</string>
+    <string name="save_failed">无法存储“%1$s”</string>
+    <string name="save_failed_about">文件保持原样，您的更改仍在此处（即使应用关闭也会保留）。请重试，或将副本存储到其他位置。</string>
+    <string name="save_read_only">无法在当前位置更改此文件。存储副本即可保留您的更改；在此期间，更改会保留在这里。</string>
+    <string name="save_copy">存储副本…</string>
 </resources>

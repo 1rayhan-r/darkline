@@ -55,4 +55,37 @@
     <string name="fit_width">Genişliğe sığdır</string>
     <string name="choose_again">Dosyayı yeniden seç</string>
     <string name="try_again">Yeniden dene</string>
+    <string name="highlight">Vurgula</string>
+    <string name="underline">Altını Çiz</string>
+    <string name="strike">Üstünü Çiz</string>
+    <string name="ink">Mürekkep</string>
+    <string name="note">Not</string>
+    <string name="rectangle">Dikdörtgen</string>
+    <string name="arrow">Ok</string>
+    <string name="text_box">Metin kutusu</string>
+    <string name="colour">Renk</string>
+    <string name="colour_yellow">Sarı</string>
+    <string name="colour_green">Yeşil</string>
+    <string name="colour_blue">Mavi</string>
+    <string name="colour_purple">Mor</string>
+    <string name="colour_red">Kırmızı</string>
+    <string name="colour_black">Siyah</string>
+    <string name="undo">Geri Al</string>
+    <string name="redo">Yinele</string>
+    <string name="delete">Sil</string>
+    <string name="edit_text">Metni düzenle</string>
+    <string name="text">Metin</string>
+    <string name="add">Ekle</string>
+    <string name="text_box_latin">Metin kutuları şimdilik yalnızca Latin harflerini alır: eklemek için diğerlerini kaldırın.</string>
+    <string name="recovery_title">Kaydedilmemiş değişiklikler geri yüklensin mi?</string>
+    <plurals name="recovery_about">
+        <item quantity="one">Uygulama kapanmadan önce bir değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılır; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz.</item>
+        <item quantity="other">Uygulama kapanmadan önce %1$d değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılırlar; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz.</item>
+    </plurals>
+    <string name="recovery_restore">Geri Yükle</string>
+    <string name="recovery_discard">At</string>
+    <string name="save_failed">“%1$s” kaydedilemedi</string>
+    <string name="save_failed_about">Dosya olduğu gibi duruyor ve değişiklikleriniz hâlâ burada (uygulama kapanırsa diye saklanıyor). Yeniden deneyin veya kopyasını başka bir yere kaydedin.</string>
+    <string name="save_read_only">Bulunduğu yerde değiştirilemiyor. Değişikliklerinizi korumak için bir kopyasını kaydedin; o zamana kadar değişiklikler burada saklanır.</string>
+    <string name="save_copy">Kopyasını kaydet…</string>
 </resources>

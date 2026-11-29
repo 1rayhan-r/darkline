@@ -109,4 +109,67 @@
     <string name="choose_again">Choose the file again</string>
     <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
     <string name="try_again">Try again</string>
+    <!-- Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen. -->
+    <string name="highlight">Highlight</string>
+    <!-- Both apps, the menu over selected text: underlines it. -->
+    <string name="underline">Underline</string>
+    <!-- Both apps, the menu over selected text: strikes it through. -->
+    <string name="strike">Strike-through</string>
+    <!-- Both apps, markup tool: freehand drawing with a pen or a finger. -->
+    <string name="ink">Ink</string>
+    <!-- Both apps, markup tool: a sticky note on the page; also the note's text field's placeholder. -->
+    <string name="note">Note</string>
+    <!-- Both apps, markup tool: draws a rectangle. -->
+    <string name="rectangle">Rectangle</string>
+    <!-- Both apps, markup tool: draws an arrow. -->
+    <string name="arrow">Arrow</string>
+    <!-- Both apps, markup tool: a box of text typed onto the page. -->
+    <string name="text_box">Text box</string>
+    <!-- Both apps, the markup tools' colour button, and its list's name. -->
+    <string name="colour">Colour</string>
+    <!-- Both apps, an annotation colour. -->
+    <string name="colour_yellow">Yellow</string>
+    <!-- Both apps, an annotation colour. -->
+    <string name="colour_green">Green</string>
+    <!-- Both apps, an annotation colour. -->
+    <string name="colour_blue">Blue</string>
+    <!-- Both apps, an annotation colour. -->
+    <string name="colour_purple">Purple</string>
+    <!-- Both apps, an annotation colour. -->
+    <string name="colour_red">Red</string>
+    <!-- Both apps, an annotation colour. -->
+    <string name="colour_black">Black</string>
+    <!-- Both apps, the markup tools' button: undoes the last change. -->
+    <string name="undo">Undo</string>
+    <!-- Both apps, the markup tools' button: redoes what was undone. -->
+    <string name="redo">Redo</string>
+    <!-- Both apps, a selected annotation's menu: deletes it. -->
+    <string name="delete">Delete</string>
+    <!-- Both apps, a selected note's or text box's menu: changes its text. -->
+    <string name="edit_text">Edit text</string>
+    <!-- Both apps, the text box's text field's placeholder. -->
+    <string name="text">Text</string>
+    <!-- Both apps, the button that puts a note or text box on the page once its text is typed. -->
+    <string name="add">Add</string>
+    <!-- Both apps, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has). -->
+    <string name="text_box_latin">Text boxes take Latin letters for now: remove the others to add it.</string>
+    <!-- Both apps, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it). -->
+    <string name="recovery_title">Restore unsaved changes?</string>
+    <!-- Both apps, under that title: how many changes weren't saved. -->
+    <plurals name="recovery_about">
+        <item quantity="one">One change wasn’t saved before the app closed. Restoring opens it unsaved, to review, undo or save.</item>
+        <item quantity="other">%1$d changes weren’t saved before the app closed. Restoring opens them unsaved, to review, undo or save.</item>
+    </plurals>
+    <!-- Both apps, that banner's button: puts the changes back. -->
+    <string name="recovery_restore">Restore</string>
+    <!-- Both apps, that banner's button: drops the changes. -->
+    <string name="recovery_discard">Discard</string>
+    <!-- Both apps, the title of the alert after saving a document's changes failed; $name is its file name. -->
+    <string name="save_failed">Couldn’t save “%1$s”</string>
+    <!-- Both apps, under that title when the file couldn't be written. -->
+    <string name="save_failed_about">The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.</string>
+    <!-- Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder). -->
+    <string name="save_read_only">It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.</string>
+    <!-- Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files. -->
+    <string name="save_copy">Save a copy…</string>
 </resources>

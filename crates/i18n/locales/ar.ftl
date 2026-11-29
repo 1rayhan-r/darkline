@@ -873,3 +873,41 @@ mobile-match-total = { $count ->
 mobile-open-from-files = فتح من الملفات…
 mobile-no-access = ربما لم يعد بإمكان هذا التطبيق قراءته هناك. يمكن فتحه مرة أخرى من تطبيق الملفات.
 mobile-damaged = الملف تالف، أو ليس ملف PDF.
+mobile-markup = تعليم
+mobile-highlight = تظليل
+mobile-underline = تسطير
+mobile-strike = شطب
+mobile-ink = حبر
+mobile-note = ملاحظة
+mobile-rectangle = مستطيل
+mobile-arrow = سهم
+mobile-text-box = مربع نص
+mobile-colour = اللون
+mobile-colour-yellow = أصفر
+mobile-colour-green = أخضر
+mobile-colour-blue = أزرق
+mobile-colour-purple = بنفسجي
+mobile-colour-red = أحمر
+mobile-colour-black = أسود
+mobile-undo = تراجع
+mobile-redo = إعادة
+mobile-delete = حذف
+mobile-edit-text = تحرير النص
+mobile-text = النص
+mobile-add = إضافة
+mobile-text-box-latin = لا تقبل مربعات النص حاليًا إلا الأحرف اللاتينية: أزل الأحرف الأخرى لإضافته.
+mobile-recovery-title = استعادة التغييرات غير المحفوظة؟
+mobile-recovery-about = { $count ->
+    [zero] لم يُحفظ أي تغيير قبل إغلاق التطبيق.
+    [one] لم يُحفظ تغيير واحد قبل إغلاق التطبيق. تفتحه الاستعادة دون حفظ لمراجعته أو التراجع عنه أو حفظه.
+    [two] لم يُحفظ تغييران قبل إغلاق التطبيق. تفتحهما الاستعادة دون حفظ لمراجعتهما أو التراجع عنهما أو حفظهما.
+    [few] لم تُحفظ { $count } تغييرات قبل إغلاق التطبيق. تفتحها الاستعادة دون حفظ لمراجعتها أو التراجع عنها أو حفظها.
+    [many] لم يُحفظ { $count } تغييرًا قبل إغلاق التطبيق. تفتحها الاستعادة دون حفظ لمراجعتها أو التراجع عنها أو حفظها.
+   *[other] لم يُحفظ { $count } تغيير قبل إغلاق التطبيق. تفتحها الاستعادة دون حفظ لمراجعتها أو التراجع عنها أو حفظها.
+}
+mobile-recovery-restore = استعادة
+mobile-recovery-discard = تجاهل
+mobile-save-failed = تعذر حفظ «{ $name }»
+mobile-save-failed-about = الملف كما كان، وتغييراتك لا تزال هنا (ويُحتفظ بها في حال إغلاق التطبيق). أعد المحاولة، أو احفظ نسخة في مكان آخر.
+mobile-save-read-only = لا يمكن تغييره في مكانه. احفظ نسخة للاحتفاظ بالتغييرات، ويُحتفظ بها هنا إلى ذلك الحين.
+mobile-save-copy = حفظ نسخة…

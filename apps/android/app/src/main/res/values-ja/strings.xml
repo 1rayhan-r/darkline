@@ -55,4 +55,36 @@
     <string name="fit_width">幅に合わせる</string>
     <string name="choose_again">ファイルを選び直す</string>
     <string name="try_again">再試行</string>
+    <string name="highlight">ハイライト</string>
+    <string name="underline">下線</string>
+    <string name="strike">取り消し線</string>
+    <string name="ink">インク</string>
+    <string name="note">ノート</string>
+    <string name="rectangle">四角形</string>
+    <string name="arrow">矢印</string>
+    <string name="text_box">テキストボックス</string>
+    <string name="colour">カラー</string>
+    <string name="colour_yellow">イエロー</string>
+    <string name="colour_green">グリーン</string>
+    <string name="colour_blue">ブルー</string>
+    <string name="colour_purple">パープル</string>
+    <string name="colour_red">レッド</string>
+    <string name="colour_black">ブラック</string>
+    <string name="undo">取り消す</string>
+    <string name="redo">やり直す</string>
+    <string name="delete">削除</string>
+    <string name="edit_text">テキストを編集</string>
+    <string name="text">テキスト</string>
+    <string name="add">追加</string>
+    <string name="text_box_latin">テキストボックスには現在ラテン文字のみ使用できます。追加するには、ほかの文字を削除してください。</string>
+    <string name="recovery_title">未保存の変更を復元しますか？</string>
+    <plurals name="recovery_about">
+        <item quantity="other">アプリが終了する前に保存されなかった変更が%1$d件あります。復元すると未保存のまま開くので、確認、取り消し、保存ができます。</item>
+    </plurals>
+    <string name="recovery_restore">復元</string>
+    <string name="recovery_discard">破棄</string>
+    <string name="save_failed">「%1$s」を保存できませんでした</string>
+    <string name="save_failed_about">ファイルは元のままで、変更内容はここに残っています（アプリが終了した場合に備えて保持されます）。再試行するか、別の場所にコピーを保存してください。</string>
+    <string name="save_read_only">現在の場所では変更できません。変更を残すには複製を保存してください。それまで変更はここに保持されます。</string>
+    <string name="save_copy">複製を保存…</string>
 </resources>

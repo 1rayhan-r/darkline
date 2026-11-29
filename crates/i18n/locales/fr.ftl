@@ -767,3 +767,38 @@ mobile-match-total = { $count ->
 mobile-open-from-files = Ouvrir depuis Fichiers…
 mobile-no-access = Cette app ne peut peut-être plus le lire à cet emplacement. Rouvrez-le depuis Fichiers.
 mobile-damaged = Il est endommagé, ou ce n’est pas un PDF.
+mobile-markup = Balisage
+mobile-highlight = Surligner
+mobile-underline = Souligner
+mobile-strike = Barrer
+mobile-ink = Encre
+mobile-note = Note
+mobile-rectangle = Rectangle
+mobile-arrow = Flèche
+mobile-text-box = Zone de texte
+mobile-colour = Couleur
+mobile-colour-yellow = Jaune
+mobile-colour-green = Vert
+mobile-colour-blue = Bleu
+mobile-colour-purple = Violet
+mobile-colour-red = Rouge
+mobile-colour-black = Noir
+mobile-undo = Annuler
+mobile-redo = Rétablir
+mobile-delete = Supprimer
+mobile-edit-text = Modifier le texte
+mobile-text = Texte
+mobile-add = Ajouter
+mobile-text-box-latin = Les zones de texte n’acceptent pour l’instant que les lettres latines : supprimez les autres pour l’ajouter.
+mobile-recovery-title = Restaurer les modifications non enregistrées ?
+mobile-recovery-about = { $count ->
+    [one] { $count } modification n’a pas été enregistrée avant la fermeture de l’app. Si vous la restaurez, elle s’ouvre non enregistrée : vous pourrez la vérifier, l’annuler ou l’enregistrer.
+    [many] { $count } de modifications n’ont pas été enregistrées avant la fermeture de l’app. Si vous les restaurez, elles s’ouvrent non enregistrées : vous pourrez les vérifier, les annuler ou les enregistrer.
+   *[other] { $count } modifications n’ont pas été enregistrées avant la fermeture de l’app. Si vous les restaurez, elles s’ouvrent non enregistrées : vous pourrez les vérifier, les annuler ou les enregistrer.
+}
+mobile-recovery-restore = Restaurer
+mobile-recovery-discard = Ignorer
+mobile-save-failed = Impossible d’enregistrer « { $name } »
+mobile-save-failed-about = Le fichier est dans son état d’origine, et vos modifications sont toujours là (et conservées au cas où l’application se fermerait). Réessayez ou enregistrez une copie ailleurs.
+mobile-save-read-only = Il ne peut pas être modifié à cet emplacement. Enregistrez une copie pour conserver vos modifications ; elles sont conservées ici en attendant.
+mobile-save-copy = Enregistrer une copie…

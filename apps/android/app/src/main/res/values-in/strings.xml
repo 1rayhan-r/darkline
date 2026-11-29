@@ -55,4 +55,36 @@
     <string name="fit_width">Pas lebar</string>
     <string name="choose_again">Pilih file lagi</string>
     <string name="try_again">Coba lagi</string>
+    <string name="highlight">Sorot</string>
+    <string name="underline">Garis Bawah</string>
+    <string name="strike">Coret</string>
+    <string name="ink">Tinta</string>
+    <string name="note">Catatan</string>
+    <string name="rectangle">Persegi Panjang</string>
+    <string name="arrow">Panah</string>
+    <string name="text_box">Kotak teks</string>
+    <string name="colour">Warna</string>
+    <string name="colour_yellow">Kuning</string>
+    <string name="colour_green">Hijau</string>
+    <string name="colour_blue">Biru</string>
+    <string name="colour_purple">Ungu</string>
+    <string name="colour_red">Merah</string>
+    <string name="colour_black">Hitam</string>
+    <string name="undo">Urungkan</string>
+    <string name="redo">Ulangi</string>
+    <string name="delete">Hapus</string>
+    <string name="edit_text">Edit teks</string>
+    <string name="text">Teks</string>
+    <string name="add">Tambahkan</string>
+    <string name="text_box_latin">Untuk saat ini, kotak teks hanya menerima huruf Latin: hapus huruf lainnya untuk menambahkannya.</string>
+    <string name="recovery_title">Pulihkan perubahan yang belum disimpan?</string>
+    <plurals name="recovery_about">
+        <item quantity="other">%1$d perubahan belum disimpan sebelum aplikasi ditutup. Pemulihan membukanya tanpa disimpan, untuk ditinjau, diurungkan, atau disimpan.</item>
+    </plurals>
+    <string name="recovery_restore">Pulihkan</string>
+    <string name="recovery_discard">Buang</string>
+    <string name="save_failed">Tidak dapat menyimpan “%1$s”</string>
+    <string name="save_failed_about">File tetap seperti semula, dan perubahan masih ada di sini (serta disimpan untuk berjaga-jaga jika aplikasi ditutup). Coba lagi, atau simpan salinan di lokasi lain.</string>
+    <string name="save_read_only">File tidak dapat diubah di lokasinya. Simpan salinan agar perubahan tidak hilang; sementara itu, perubahan tetap tersimpan di sini.</string>
+    <string name="save_copy">Simpan salinan…</string>
 </resources>

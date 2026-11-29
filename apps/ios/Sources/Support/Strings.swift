@@ -218,4 +218,70 @@ enum Strings {
     static var noAccess: String { NSLocalizedString("mobile-no-access", comment: "") }
     /// iOS, why a document can't be opened: it's damaged or isn't a PDF.
     static var damaged: String { NSLocalizedString("mobile-damaged", comment: "") }
+    /// iOS, the reader's button that shows the markup tools (and hides them again).
+    static var markup: String { NSLocalizedString("mobile-markup", comment: "") }
+    /// Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.
+    static var highlight: String { NSLocalizedString("mobile-highlight", comment: "") }
+    /// Both apps, the menu over selected text: underlines it.
+    static var underline: String { NSLocalizedString("mobile-underline", comment: "") }
+    /// Both apps, the menu over selected text: strikes it through.
+    static var strike: String { NSLocalizedString("mobile-strike", comment: "") }
+    /// Both apps, markup tool: freehand drawing with a pen or a finger.
+    static var ink: String { NSLocalizedString("mobile-ink", comment: "") }
+    /// Both apps, markup tool: a sticky note on the page; also the note's text field's placeholder.
+    static var note: String { NSLocalizedString("mobile-note", comment: "") }
+    /// Both apps, markup tool: draws a rectangle.
+    static var rectangle: String { NSLocalizedString("mobile-rectangle", comment: "") }
+    /// Both apps, markup tool: draws an arrow.
+    static var arrow: String { NSLocalizedString("mobile-arrow", comment: "") }
+    /// Both apps, markup tool: a box of text typed onto the page.
+    static var textBox: String { NSLocalizedString("mobile-text-box", comment: "") }
+    /// Both apps, the markup tools' colour button, and its list's name.
+    static var colour: String { NSLocalizedString("mobile-colour", comment: "") }
+    /// Both apps, an annotation colour.
+    static var colourYellow: String { NSLocalizedString("mobile-colour-yellow", comment: "") }
+    /// Both apps, an annotation colour.
+    static var colourGreen: String { NSLocalizedString("mobile-colour-green", comment: "") }
+    /// Both apps, an annotation colour.
+    static var colourBlue: String { NSLocalizedString("mobile-colour-blue", comment: "") }
+    /// Both apps, an annotation colour.
+    static var colourPurple: String { NSLocalizedString("mobile-colour-purple", comment: "") }
+    /// Both apps, an annotation colour.
+    static var colourRed: String { NSLocalizedString("mobile-colour-red", comment: "") }
+    /// Both apps, an annotation colour.
+    static var colourBlack: String { NSLocalizedString("mobile-colour-black", comment: "") }
+    /// Both apps, the markup tools' button: undoes the last change.
+    static var undo: String { NSLocalizedString("mobile-undo", comment: "") }
+    /// Both apps, the markup tools' button: redoes what was undone.
+    static var redo: String { NSLocalizedString("mobile-redo", comment: "") }
+    /// Both apps, a selected annotation's menu: deletes it.
+    static var delete: String { NSLocalizedString("mobile-delete", comment: "") }
+    /// Both apps, a selected note's or text box's menu: changes its text.
+    static var editText: String { NSLocalizedString("mobile-edit-text", comment: "") }
+    /// Both apps, the text box's text field's placeholder.
+    static var text: String { NSLocalizedString("mobile-text", comment: "") }
+    /// Both apps, the button that puts a note or text box on the page once its text is typed.
+    static var add: String { NSLocalizedString("mobile-add", comment: "") }
+    /// Both apps, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).
+    static var textBoxLatin: String { NSLocalizedString("mobile-text-box-latin", comment: "") }
+    /// Both apps, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
+    static var recoveryTitle: String { NSLocalizedString("mobile-recovery-title", comment: "") }
+    /// Both apps, under that title: how many changes weren't saved.
+    static func recoveryAbout(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-recovery-about", comment: ""), locale: locale, count)
+    }
+    /// Both apps, that banner's button: puts the changes back.
+    static var recoveryRestore: String { NSLocalizedString("mobile-recovery-restore", comment: "") }
+    /// Both apps, that banner's button: drops the changes.
+    static var recoveryDiscard: String { NSLocalizedString("mobile-recovery-discard", comment: "") }
+    /// Both apps, the title of the alert after saving a document's changes failed; $name is its file name.
+    static func saveFailed(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-save-failed", comment: ""), locale: locale, name)
+    }
+    /// Both apps, under that title when the file couldn't be written.
+    static var saveFailedAbout: String { NSLocalizedString("mobile-save-failed-about", comment: "") }
+    /// Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
+    static var saveReadOnly: String { NSLocalizedString("mobile-save-read-only", comment: "") }
+    /// Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
+    static var saveCopy: String { NSLocalizedString("mobile-save-copy", comment: "") }
 }

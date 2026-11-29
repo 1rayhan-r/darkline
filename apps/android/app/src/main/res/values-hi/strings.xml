@@ -55,4 +55,37 @@
     <string name="fit_width">चौड़ाई में फ़िट</string>
     <string name="choose_again">फ़ाइल फिर से चुनें</string>
     <string name="try_again">फिर से कोशिश करें</string>
+    <string name="highlight">हाइलाइट</string>
+    <string name="underline">रेखांकित करें</string>
+    <string name="strike">स्ट्राइक-थ्रू</string>
+    <string name="ink">इंक</string>
+    <string name="note">नोट</string>
+    <string name="rectangle">आयत</string>
+    <string name="arrow">तीर</string>
+    <string name="text_box">टेक्स्ट बॉक्स</string>
+    <string name="colour">रंग</string>
+    <string name="colour_yellow">पीला</string>
+    <string name="colour_green">हरा</string>
+    <string name="colour_blue">नीला</string>
+    <string name="colour_purple">बैंगनी</string>
+    <string name="colour_red">लाल</string>
+    <string name="colour_black">काला</string>
+    <string name="undo">पूर्ववत करें</string>
+    <string name="redo">फिर से करें</string>
+    <string name="delete">हटाएँ</string>
+    <string name="edit_text">टेक्स्ट संपादित करें</string>
+    <string name="text">टेक्स्ट</string>
+    <string name="add">जोड़ें</string>
+    <string name="text_box_latin">टेक्स्ट बॉक्स में अभी केवल लैटिन अक्षर लिए जाते हैं: इसे जोड़ने के लिए बाकी अक्षर हटाएँ।</string>
+    <string name="recovery_title">बिना सहेजे गए बदलाव पुनर्स्थापित करें?</string>
+    <plurals name="recovery_about">
+        <item quantity="one">ऐप बंद होने से पहले एक बदलाव सहेजा नहीं गया था। पुनर्स्थापित करने पर यह बिना सहेजे खुलता है, ताकि आप इसे देख सकें, पूर्ववत कर सकें या सहेज सकें।</item>
+        <item quantity="other">ऐप बंद होने से पहले %1$d बदलाव सहेजे नहीं गए थे। पुनर्स्थापित करने पर ये बिना सहेजे खुलते हैं, ताकि आप इन्हें देख सकें, पूर्ववत कर सकें या सहेज सकें।</item>
+    </plurals>
+    <string name="recovery_restore">पुनर्स्थापित करें</string>
+    <string name="recovery_discard">खारिज करें</string>
+    <string name="save_failed">“%1$s” सहेजा नहीं जा सका</string>
+    <string name="save_failed_about">फ़ाइल जैसी थी वैसी ही है, और आपके बदलाव अभी भी यहाँ हैं (और ऐप बंद होने पर भी सुरक्षित रखे जाते हैं)। फिर से कोशिश करें या कहीं और प्रति सहेजें।</string>
+    <string name="save_read_only">इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक कॉपी सहेजें; तब तक वे यहाँ रखे जाते हैं।</string>
+    <string name="save_copy">कॉपी सहेजें…</string>
 </resources>

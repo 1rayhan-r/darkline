@@ -55,4 +55,37 @@
     <string name="fit_width">Seitenbreite</string>
     <string name="choose_again">Datei erneut auswählen</string>
     <string name="try_again">Erneut versuchen</string>
+    <string name="highlight">Hervorheben</string>
+    <string name="underline">Unterstreichen</string>
+    <string name="strike">Durchstreichen</string>
+    <string name="ink">Freihand</string>
+    <string name="note">Notiz</string>
+    <string name="rectangle">Rechteck</string>
+    <string name="arrow">Pfeil</string>
+    <string name="text_box">Textfeld</string>
+    <string name="colour">Farbe</string>
+    <string name="colour_yellow">Gelb</string>
+    <string name="colour_green">Grün</string>
+    <string name="colour_blue">Blau</string>
+    <string name="colour_purple">Violett</string>
+    <string name="colour_red">Rot</string>
+    <string name="colour_black">Schwarz</string>
+    <string name="undo">Widerrufen</string>
+    <string name="redo">Wiederholen</string>
+    <string name="delete">Löschen</string>
+    <string name="edit_text">Text bearbeiten</string>
+    <string name="text">Text</string>
+    <string name="add">Hinzufügen</string>
+    <string name="text_box_latin">Textfelder unterstützen vorerst nur lateinische Buchstaben. Zum Hinzufügen die anderen Zeichen entfernen.</string>
+    <string name="recovery_title">Ungesicherte Änderungen wiederherstellen?</string>
+    <plurals name="recovery_about">
+        <item quantity="one">Eine Änderung wurde vor dem Beenden der App nicht gesichert. Beim Wiederherstellen wird sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern.</item>
+        <item quantity="other">%1$d Änderungen wurden vor dem Beenden der App nicht gesichert. Beim Wiederherstellen werden sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern.</item>
+    </plurals>
+    <string name="recovery_restore">Wiederherstellen</string>
+    <string name="recovery_discard">Verwerfen</string>
+    <string name="save_failed">„%1$s“ konnte nicht gesichert werden</string>
+    <string name="save_failed_about">Die Datei ist unverändert, und die Änderungen sind weiterhin vorhanden (und bleiben erhalten, falls die App beendet wird). Erneut versuchen oder eine Kopie an einem anderen Ort sichern.</string>
+    <string name="save_read_only">Die Datei kann an ihrem Ort nicht geändert werden. Zum Behalten der Änderungen eine Kopie sichern. Bis dahin bleiben sie hier erhalten.</string>
+    <string name="save_copy">Kopie sichern …</string>
 </resources>

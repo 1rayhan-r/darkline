@@ -765,3 +765,37 @@ mobile-match-total = { $count ->
 mobile-open-from-files = फ़ाइल्स से खोलें…
 mobile-no-access = हो सकता है यह ऐप इसे अब वहाँ से न पढ़ पाए। इसे फ़ाइल्स से फिर खोलें।
 mobile-damaged = यह क्षतिग्रस्त है, या यह PDF नहीं है।
+mobile-markup = मार्कअप
+mobile-highlight = हाइलाइट
+mobile-underline = रेखांकित करें
+mobile-strike = स्ट्राइक-थ्रू
+mobile-ink = इंक
+mobile-note = नोट
+mobile-rectangle = आयत
+mobile-arrow = तीर
+mobile-text-box = टेक्स्ट बॉक्स
+mobile-colour = रंग
+mobile-colour-yellow = पीला
+mobile-colour-green = हरा
+mobile-colour-blue = नीला
+mobile-colour-purple = बैंगनी
+mobile-colour-red = लाल
+mobile-colour-black = काला
+mobile-undo = पूर्ववत करें
+mobile-redo = फिर से करें
+mobile-delete = हटाएँ
+mobile-edit-text = टेक्स्ट संपादित करें
+mobile-text = टेक्स्ट
+mobile-add = जोड़ें
+mobile-text-box-latin = टेक्स्ट बॉक्स में अभी केवल लैटिन अक्षर लिए जाते हैं: इसे जोड़ने के लिए बाकी अक्षर हटाएँ।
+mobile-recovery-title = बिना सहेजे गए बदलाव पुनर्स्थापित करें?
+mobile-recovery-about = { $count ->
+    [one] ऐप बंद होने से पहले एक बदलाव सहेजा नहीं गया था। पुनर्स्थापित करने पर यह बिना सहेजे खुलता है, ताकि आप इसे देख सकें, पूर्ववत कर सकें या सहेज सकें।
+   *[other] ऐप बंद होने से पहले { $count } बदलाव सहेजे नहीं गए थे। पुनर्स्थापित करने पर ये बिना सहेजे खुलते हैं, ताकि आप इन्हें देख सकें, पूर्ववत कर सकें या सहेज सकें।
+}
+mobile-recovery-restore = पुनर्स्थापित करें
+mobile-recovery-discard = खारिज करें
+mobile-save-failed = “{ $name }” सहेजा नहीं जा सका
+mobile-save-failed-about = फ़ाइल जैसी थी वैसी ही है, और आपके बदलाव अभी भी यहाँ हैं (और ऐप बंद होने पर भी सुरक्षित रखे जाते हैं)। फिर से कोशिश करें या कहीं और प्रति सहेजें।
+mobile-save-read-only = इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक कॉपी सहेजें; तब तक वे यहाँ रखे जाते हैं।
+mobile-save-copy = कॉपी सहेजें…
