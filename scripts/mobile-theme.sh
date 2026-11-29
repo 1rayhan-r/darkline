@@ -41,10 +41,11 @@ buttonNeutralRing shadow:v2-elevation-button-neutral:2
 buttonNeutralShadow shadow:v2-elevation-button-neutral:3
 amber9 amber-light-9
 '
-# iOS's colour sets: the apps' name, then its set's name (AccentColor, the tint: Rune's text).
+# iOS's colour sets: the apps' name, then its set's name (AccentColor, the tint: Rune's text; none
+# other named Accent: Xcode's asset symbols drop a trailing Color, so it would clash with the tint's).
 IOS='
 text AccentColor
-accent Accent
+accent RuneAccent
 contrast Contrast
 onContrast OnContrast
 buttonNeutral ButtonNeutral
