@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -67,6 +66,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import reader.app.ui.LocalTokens
+import reader.app.ui.Menu
 import reader.app.ui.ReaderTheme
 
 /** The documents read lately, and the system's picker for another. */
@@ -126,7 +126,7 @@ private fun Home() {
                     var menu by remember { mutableStateOf(false) }
                     Box(Modifier.padding(top = 8.dp, end = 8.dp)) {
                         IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), tint = t.icon) }
-                        DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = t.bgBase) {
+                        Menu(menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.language)) }, onClick = {
                                 menu = false
                                 context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -204,7 +204,7 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onRemove: ()
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), Modifier.size(22.dp), tint = t.icon) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = t.bgBase, border = BorderStroke(1.dp, t.border), shape = MaterialTheme.shapes.medium) {
+            Menu(menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.remove_recent)) }, onClick = {
                     menu = false
                     onRemove()

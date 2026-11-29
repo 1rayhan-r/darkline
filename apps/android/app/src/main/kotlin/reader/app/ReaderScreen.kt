@@ -76,7 +76,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -129,6 +128,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import reader.app.ui.LocalTokens
+import reader.app.ui.Menu
+import reader.app.ui.rememberOpenSheet
 import reader.engine.OutlineItem
 import reader.pages.PageView
 import reader.pages.Pages
@@ -464,7 +465,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
 
     if (contents && !showPane) {
-        ModalBottomSheet(onDismissRequest = { contents = false }, containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
+        ModalBottomSheet(onDismissRequest = { contents = false }, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
             Contents(model, pages, pageState, Modifier.height(520.dp)) { p, y ->
                 contents = false
                 view?.goTo(p, y)
@@ -473,7 +474,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
 
     if (matches && search.hits.isNotEmpty()) {
-        ModalBottomSheet(onDismissRequest = { matches = false }, containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
+        ModalBottomSheet(onDismissRequest = { matches = false }, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
             Matches(model, search) { i ->
                 matches = false
                 model.jump(i)
@@ -541,7 +542,7 @@ private fun TopBar(name: String, onBack: () -> Unit, onSearch: () -> Unit, onCon
         BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
         Box {
             BarIcon(R.drawable.ic_more, stringResource(R.string.more)) { more = true }
-            DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = t.bgBase, border = BorderStroke(1.dp, t.border), shape = MaterialTheme.shapes.medium) {
+            Menu(more, onDismissRequest = { more = false }) {
                 menu { more = false }
             }
         }
