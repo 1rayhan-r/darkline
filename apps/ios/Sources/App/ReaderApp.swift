@@ -33,6 +33,7 @@ struct WindowRoot: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var sizeClass
     @SceneStorage("sidebar") private var sidebarShown = true
+    @Environment(\.scenePhase) private var phase
 
     init(library: Library, ref: Binding<DocumentRef?>) {
         self.library = library
@@ -67,5 +68,8 @@ struct WindowRoot: View {
             }
         }
         .onChange(of: window.session?.entry) { _, entry in ref = entry.map { DocumentRef(entry: $0) } }
+        .onChange(of: phase) { _, p in
+            if p == .background { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Perf.memory("window-background") } }
+        }
     }
 }

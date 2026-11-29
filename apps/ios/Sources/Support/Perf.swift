@@ -54,7 +54,15 @@ enum Perf {
     }
 
     static func memory(_ label: String) {
-        report("memory \(label) footprint-mb=\(String(format: "%.1f", Double(footprint()) / 1_048_576)) threads=\(threads())")
+        report("memory \(label) footprint-mb=\(String(format: "%.1f", Double(footprint()) / 1_048_576)) threads=\(threads()) cpu-s=\(String(format: "%.2f", cpuSeconds()))")
+    }
+
+    /// The process's CPU time so far, user and system.
+    static func cpuSeconds() -> Double {
+        var u = rusage()
+        getrusage(RUSAGE_SELF, &u)
+        let t = { (v: timeval) in Double(v.tv_sec) + Double(v.tv_usec) / 1e6 }
+        return t(u.ru_utime) + t(u.ru_stime)
     }
 
     /// The process's threads (render workers that outlive their document show here).
