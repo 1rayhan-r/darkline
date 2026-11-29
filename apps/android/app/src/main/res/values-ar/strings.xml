@@ -121,7 +121,7 @@
     <string name="rectangle">مستطيل</string>
     <string name="arrow">سهم</string>
     <string name="text_box">مربع نص</string>
-    <string name="text_unsupported">لا يمكن لهذا الخط عرض بعض هذه الحروف. استخدم حروفًا لاتينية، أو أضف ملاحظة بدلًا من ذلك.</string>
+    <string name="text_unsupported">يستخدم هذا النص حروفًا لا يمكن لأي خط على هذا الجهاز عرضها.</string>
     <string name="colour">اللون</string>
     <string name="colour_yellow">أصفر</string>
     <string name="colour_green">أخضر</string>

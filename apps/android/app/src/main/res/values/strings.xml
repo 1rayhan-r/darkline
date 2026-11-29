@@ -219,8 +219,8 @@
     <string name="arrow">Arrow</string>
     <!-- Both apps, markup tool: a box of text typed onto the page. -->
     <string name="text_box">Text box</string>
-    <!-- Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts). -->
-    <string name="text_unsupported">This font can’t show some of these letters. Use Latin letters, or add a note instead.</string>
+    <!-- Both apps, under a text box's field when its text has letters no font on the device has. -->
+    <string name="text_unsupported">This text uses letters no font on this device can show.</string>
     <!-- Both apps, the markup tools' colour button, and its list's name. -->
     <string name="colour">Colour</string>
     <!-- Both apps, an annotation colour. -->

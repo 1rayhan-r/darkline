@@ -115,7 +115,7 @@
     <string name="rectangle">Retângulo</string>
     <string name="arrow">Seta</string>
     <string name="text_box">Caixa de texto</string>
-    <string name="text_unsupported">Esta fonte não consegue mostrar algumas destas letras. Use letras latinas ou adicione uma nota.</string>
+    <string name="text_unsupported">Este texto usa letras que nenhuma fonte deste dispositivo consegue mostrar.</string>
     <string name="colour">Cor</string>
     <string name="colour_yellow">Amarelo</string>
     <string name="colour_green">Verde</string>

@@ -115,7 +115,7 @@
     <string name="rectangle">Rectángulo</string>
     <string name="arrow">Flecha</string>
     <string name="text_box">Cuadro de texto</string>
-    <string name="text_unsupported">Esta fuente no puede mostrar algunas de estas letras. Usa letras latinas o añade una nota.</string>
+    <string name="text_unsupported">Este texto usa letras que ninguna fuente de este dispositivo puede mostrar.</string>
     <string name="colour">Color</string>
     <string name="colour_yellow">Amarillo</string>
     <string name="colour_green">Verde</string>

@@ -111,7 +111,7 @@
     <string name="rectangle">사각형</string>
     <string name="arrow">화살표</string>
     <string name="text_box">텍스트 상자</string>
-    <string name="text_unsupported">이 글꼴로는 일부 문자를 표시할 수 없습니다. 라틴 문자를 사용하거나 대신 메모를 추가하십시오.</string>
+    <string name="text_unsupported">이 텍스트에는 이 기기의 어떤 글꼴로도 표시할 수 없는 문자가 포함되어 있습니다.</string>
     <string name="colour">색상</string>
     <string name="colour_yellow">노란색</string>
     <string name="colour_green">초록색</string>

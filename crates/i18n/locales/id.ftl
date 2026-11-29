@@ -763,7 +763,7 @@ mobile-note = Catatan
 mobile-rectangle = Persegi Panjang
 mobile-arrow = Panah
 mobile-text-box = Kotak teks
-mobile-text-unsupported = Font ini tidak dapat menampilkan beberapa huruf ini. Gunakan huruf Latin, atau tambahkan catatan sebagai gantinya.
+mobile-text-unsupported = Teks ini menggunakan huruf yang tidak dapat ditampilkan oleh font apa pun di perangkat ini.
 mobile-colour = Warna
 mobile-colour-yellow = Kuning
 mobile-colour-green = Hijau
@@ -785,7 +785,6 @@ mobile-restore = Pulihkan
 mobile-discard = Buang
 mobile-text = Teks
 mobile-add = Tambahkan
-mobile-text-box-latin = Untuk saat ini, kotak teks hanya menerima huruf Latin: hapus huruf lainnya untuk menambahkannya.
 mobile-recovery-title = Pulihkan perubahan yang belum disimpan?
 mobile-recovery-about = { $count ->
    *[other] { $count } perubahan belum disimpan sebelum aplikasi ditutup. Pemulihan membukanya tanpa disimpan, untuk ditinjau, diurungkan, atau disimpan.

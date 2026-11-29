@@ -929,7 +929,7 @@ mobile-note = ملاحظة
 mobile-rectangle = مستطيل
 mobile-arrow = سهم
 mobile-text-box = مربع نص
-mobile-text-unsupported = لا يمكن لهذا الخط عرض بعض هذه الحروف. استخدم حروفًا لاتينية، أو أضف ملاحظة بدلًا من ذلك.
+mobile-text-unsupported = يستخدم هذا النص حروفًا لا يمكن لأي خط على هذا الجهاز عرضها.
 mobile-colour = اللون
 mobile-colour-yellow = أصفر
 mobile-colour-green = أخضر
@@ -951,7 +951,6 @@ mobile-restore = استعادة
 mobile-discard = تجاهل
 mobile-text = النص
 mobile-add = إضافة
-mobile-text-box-latin = لا تقبل مربعات النص حاليًا إلا الأحرف اللاتينية: أزل الأحرف الأخرى لإضافته.
 mobile-recovery-title = استعادة التغييرات غير المحفوظة؟
 mobile-recovery-about = { $count ->
     [zero] لم يُحفظ أي تغيير قبل إغلاق التطبيق.

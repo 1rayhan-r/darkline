@@ -828,7 +828,7 @@ mobile-note = Nota
 mobile-rectangle = Rettangolo
 mobile-arrow = Freccia
 mobile-text-box = Casella di testo
-mobile-text-unsupported = Questo carattere non può mostrare alcune di queste lettere. Usa lettere latine o aggiungi invece una nota.
+mobile-text-unsupported = Questo testo usa lettere che nessun carattere su questo dispositivo può mostrare.
 mobile-colour = Colore
 mobile-colour-yellow = Giallo
 mobile-colour-green = Verde
@@ -850,7 +850,6 @@ mobile-restore = Ripristina
 mobile-discard = Ignora
 mobile-text = Testo
 mobile-add = Aggiungi
-mobile-text-box-latin = Per ora le caselle di testo accettano solo lettere latine: rimuovi le altre per aggiungerla.
 mobile-recovery-title = Ripristinare le modifiche non salvate?
 mobile-recovery-about = { $count ->
     [one] Una modifica non è stata salvata prima della chiusura dell’app. Se la ripristini, si apre non salvata, per rivederla, annullarla o salvarla.

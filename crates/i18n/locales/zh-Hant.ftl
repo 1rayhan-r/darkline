@@ -763,7 +763,7 @@ mobile-note = 註記
 mobile-rectangle = 矩形
 mobile-arrow = 箭頭
 mobile-text-box = 文字框
-mobile-text-unsupported = 此字體無法顯示其中部分字元。請使用拉丁字母，或改為加入註記。
+mobile-text-unsupported = 此文字包含本裝置上任何字體都無法顯示的字元。
 mobile-colour = 顏色
 mobile-colour-yellow = 黃色
 mobile-colour-green = 綠色
@@ -785,7 +785,6 @@ mobile-restore = 回復
 mobile-discard = 捨棄
 mobile-text = 文字
 mobile-add = 加入
-mobile-text-box-latin = 文字框目前僅支援拉丁字母：請移除其他字元後再加入。
 mobile-recovery-title = 要回復未儲存的變更嗎？
 mobile-recovery-about = { $count ->
    *[other] 有 { $count } 項變更在 App 關閉前未儲存。回復後會以未儲存狀態打開，供檢視、還原或儲存。

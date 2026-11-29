@@ -820,7 +820,7 @@ mobile-note = Note
 mobile-rectangle = Rectangle
 mobile-arrow = Flèche
 mobile-text-box = Zone de texte
-mobile-text-unsupported = Cette police ne peut pas afficher certaines de ces lettres. Utilisez des lettres latines, ou ajoutez plutôt une note.
+mobile-text-unsupported = Ce texte contient des lettres qu’aucune police de cet appareil ne peut afficher.
 mobile-colour = Couleur
 mobile-colour-yellow = Jaune
 mobile-colour-green = Vert
@@ -842,7 +842,6 @@ mobile-restore = Restaurer
 mobile-discard = Ignorer
 mobile-text = Texte
 mobile-add = Ajouter
-mobile-text-box-latin = Les zones de texte n’acceptent pour l’instant que les lettres latines : supprimez les autres pour l’ajouter.
 mobile-recovery-title = Restaurer les modifications non enregistrées ?
 mobile-recovery-about = { $count ->
     [one] { $count } modification n’a pas été enregistrée avant la fermeture de l’app. Si vous la restaurez, elle s’ouvre non enregistrée : vous pourrez la vérifier, l’annuler ou l’enregistrer.

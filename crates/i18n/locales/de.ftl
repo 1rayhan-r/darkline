@@ -817,7 +817,7 @@ mobile-note = Notiz
 mobile-rectangle = Rechteck
 mobile-arrow = Pfeil
 mobile-text-box = Textfeld
-mobile-text-unsupported = Diese Schrift kann einige dieser Zeichen nicht darstellen. Lateinische Buchstaben verwenden oder stattdessen eine Notiz hinzufügen.
+mobile-text-unsupported = Dieser Text enthält Zeichen, die keine Schrift auf diesem Gerät darstellen kann.
 mobile-colour = Farbe
 mobile-colour-yellow = Gelb
 mobile-colour-green = Grün
@@ -839,7 +839,6 @@ mobile-restore = Wiederherstellen
 mobile-discard = Verwerfen
 mobile-text = Text
 mobile-add = Hinzufügen
-mobile-text-box-latin = Textfelder unterstützen vorerst nur lateinische Buchstaben. Zum Hinzufügen die anderen Zeichen entfernen.
 mobile-recovery-title = Ungesicherte Änderungen wiederherstellen?
 mobile-recovery-about = { $count ->
     [one] Eine Änderung wurde vor dem Beenden der App nicht gesichert. Beim Wiederherstellen wird sie ungesichert geöffnet – zum Prüfen, Widerrufen oder Sichern.

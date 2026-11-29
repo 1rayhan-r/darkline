@@ -817,7 +817,7 @@ mobile-note = Not
 mobile-rectangle = Dikdörtgen
 mobile-arrow = Ok
 mobile-text-box = Metin kutusu
-mobile-text-unsupported = Bu yazı tipi bu harflerden bazılarını gösteremiyor. Latin harfleri kullanın veya bunun yerine not ekleyin.
+mobile-text-unsupported = Bu metin, bu cihazdaki hiçbir yazı tipinin gösteremediği harfler içeriyor.
 mobile-colour = Renk
 mobile-colour-yellow = Sarı
 mobile-colour-green = Yeşil
@@ -839,7 +839,6 @@ mobile-restore = Geri Yükle
 mobile-discard = At
 mobile-text = Metin
 mobile-add = Ekle
-mobile-text-box-latin = Metin kutuları şimdilik yalnızca Latin harflerini alır: eklemek için diğerlerini kaldırın.
 mobile-recovery-title = Kaydedilmemiş değişiklikler geri yüklensin mi?
 mobile-recovery-about = { $count ->
     [one] Uygulama kapanmadan önce bir değişiklik kaydedilmedi. Geri yüklerseniz kaydedilmemiş olarak açılır; gözden geçirebilir, geri alabilir veya kaydedebilirsiniz.

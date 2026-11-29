@@ -111,7 +111,7 @@
     <string name="rectangle">矩形</string>
     <string name="arrow">箭頭</string>
     <string name="text_box">文字框</string>
-    <string name="text_unsupported">此字體無法顯示其中部分字元。請使用拉丁字母，或改為加入註記。</string>
+    <string name="text_unsupported">此文字包含本裝置上任何字體都無法顯示的字元。</string>
     <string name="colour">顏色</string>
     <string name="colour_yellow">黃色</string>
     <string name="colour_green">綠色</string>

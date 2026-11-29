@@ -817,7 +817,7 @@ mobile-note = नोट
 mobile-rectangle = आयत
 mobile-arrow = तीर
 mobile-text-box = टेक्स्ट बॉक्स
-mobile-text-unsupported = यह फ़ॉन्ट इनमें से कुछ अक्षर नहीं दिखा सकता। लैटिन अक्षरों का उपयोग करें, या इसके बजाय नोट जोड़ें।
+mobile-text-unsupported = इस टेक्स्ट में ऐसे अक्षर हैं जिन्हें इस डिवाइस का कोई भी फ़ॉन्ट नहीं दिखा सकता।
 mobile-colour = रंग
 mobile-colour-yellow = पीला
 mobile-colour-green = हरा
@@ -839,7 +839,6 @@ mobile-restore = पुनर्स्थापित करें
 mobile-discard = खारिज करें
 mobile-text = टेक्स्ट
 mobile-add = जोड़ें
-mobile-text-box-latin = टेक्स्ट बॉक्स में अभी केवल लैटिन अक्षर लिए जाते हैं: इसे जोड़ने के लिए बाकी अक्षर हटाएँ।
 mobile-recovery-title = बिना सहेजे गए बदलाव पुनर्स्थापित करें?
 mobile-recovery-about = { $count ->
     [one] ऐप बंद होने से पहले एक बदलाव सहेजा नहीं गया था। पुनर्स्थापित करने पर यह बिना सहेजे खुलता है, ताकि आप इसे देख सकें, पूर्ववत कर सकें या सहेज सकें।

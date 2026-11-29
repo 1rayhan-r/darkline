@@ -320,7 +320,7 @@ enum Strings {
     static var arrow: String { NSLocalizedString("mobile-arrow", comment: "") }
     /// Both apps, markup tool: a box of text typed onto the page.
     static var textBox: String { NSLocalizedString("mobile-text-box", comment: "") }
-    /// Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts).
+    /// Both apps, under a text box's field when its text has letters no font on the device has.
     static var textUnsupported: String { NSLocalizedString("mobile-text-unsupported", comment: "") }
     /// Both apps, the markup tools' colour button, and its list's name.
     static var colour: String { NSLocalizedString("mobile-colour", comment: "") }
@@ -368,8 +368,6 @@ enum Strings {
     static var text: String { NSLocalizedString("mobile-text", comment: "") }
     /// iOS, the button that puts a note or text box on the page once its text is typed.
     static var add: String { NSLocalizedString("mobile-add", comment: "") }
-    /// iOS, under a text box's text field when it has letters text boxes can't take yet (they're set in Helvetica, with the Latin letters Windows-1252 has).
-    static var textBoxLatin: String { NSLocalizedString("mobile-text-box-latin", comment: "") }
     /// iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
     static var recoveryTitle: String { NSLocalizedString("mobile-recovery-title", comment: "") }
     /// iOS, under that title: how many changes weren't saved.

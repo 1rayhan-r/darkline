@@ -828,7 +828,7 @@ mobile-note = Nota
 mobile-rectangle = Retângulo
 mobile-arrow = Seta
 mobile-text-box = Caixa de texto
-mobile-text-unsupported = Esta fonte não consegue mostrar algumas destas letras. Use letras latinas ou adicione uma nota.
+mobile-text-unsupported = Este texto usa letras que nenhuma fonte deste dispositivo consegue mostrar.
 mobile-colour = Cor
 mobile-colour-yellow = Amarelo
 mobile-colour-green = Verde
@@ -850,7 +850,6 @@ mobile-restore = Restaurar
 mobile-discard = Descartar
 mobile-text = Texto
 mobile-add = Adicionar
-mobile-text-box-latin = Por enquanto, caixas de texto só aceitam letras latinas: remova as outras para adicioná-la.
 mobile-recovery-title = Restaurar alterações não salvas?
 mobile-recovery-about = { $count ->
     [one] { $count } alteração não foi salva antes de o app fechar. Ao restaurar, ela é aberta sem salvar, para revisar, desfazer ou salvar.

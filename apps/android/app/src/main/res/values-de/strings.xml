@@ -113,7 +113,7 @@
     <string name="rectangle">Rechteck</string>
     <string name="arrow">Pfeil</string>
     <string name="text_box">Textfeld</string>
-    <string name="text_unsupported">Diese Schrift kann einige dieser Zeichen nicht darstellen. Lateinische Buchstaben verwenden oder stattdessen eine Notiz hinzufügen.</string>
+    <string name="text_unsupported">Dieser Text enthält Zeichen, die keine Schrift auf diesem Gerät darstellen kann.</string>
     <string name="colour">Farbe</string>
     <string name="colour_yellow">Gelb</string>
     <string name="colour_green">Grün</string>

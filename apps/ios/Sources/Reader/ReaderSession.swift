@@ -679,7 +679,7 @@ extension ReaderSession {
                 self?.textEntry = nil
                 self?.surface?.annotationChanged()
             case let .failure(e as DocumentEdit.Failure) where e.status == READER_STATUS_UNSUPPORTED:
-                entry.problem = Strings.textBoxLatin
+                entry.problem = Strings.textUnsupported
             case .failure:
                 entry.problem = Strings.errorOther("")
             }

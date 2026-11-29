@@ -763,7 +763,7 @@ mobile-note = 메모
 mobile-rectangle = 사각형
 mobile-arrow = 화살표
 mobile-text-box = 텍스트 상자
-mobile-text-unsupported = 이 글꼴로는 일부 문자를 표시할 수 없습니다. 라틴 문자를 사용하거나 대신 메모를 추가하십시오.
+mobile-text-unsupported = 이 텍스트에는 이 기기의 어떤 글꼴로도 표시할 수 없는 문자가 포함되어 있습니다.
 mobile-colour = 색상
 mobile-colour-yellow = 노란색
 mobile-colour-green = 초록색
@@ -785,7 +785,6 @@ mobile-restore = 복원
 mobile-discard = 버리기
 mobile-text = 텍스트
 mobile-add = 추가
-mobile-text-box-latin = 텍스트 상자에는 현재 라틴 문자만 입력할 수 있습니다. 추가하려면 다른 문자를 제거하세요.
 mobile-recovery-title = 저장하지 않은 변경 사항을 복원하시겠습니까?
 mobile-recovery-about = { $count ->
    *[other] 앱이 종료되기 전에 저장되지 않은 변경 사항이 { $count }개 있습니다. 복원하면 저장되지 않은 상태로 열리며 검토하거나 실행 취소 또는 저장할 수 있습니다.
