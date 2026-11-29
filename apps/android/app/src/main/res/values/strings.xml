@@ -51,6 +51,10 @@
     <string name="go">Go</string>
     <!-- Both apps, a dialog's button that closes it doing nothing. -->
     <string name="cancel">Cancel</string>
+    <!-- Both apps, a sheet's button that closes it; on Android also a note's or text box's dialog's button that keeps its words, and the selected annotation's bar's close button. -->
+    <string name="done">Done</string>
+    <!-- Both apps, the button that dismisses an alert. -->
+    <string name="ok">OK</string>
     <!-- Both apps, the Go to page field's hint. -->
     <string name="page_number">Page number, 1 to %1$d</string>
     <!-- Both apps, the button that shares the document with another app. -->
@@ -109,4 +113,62 @@
     <string name="choose_again">Choose the file again</string>
     <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
     <string name="try_again">Try again</string>
+    <!-- Android, the reader's top bar button: shows or hides the markup bar (highlight, ink, notes, shapes). -->
+    <string name="markup">Markup</string>
+    <!-- Android, the text selection's menu and the markup bar: highlights the selected text. -->
+    <string name="highlight">Highlight</string>
+    <!-- Android, the text selection's menu: underlines the selected text. -->
+    <string name="underline">Underline</string>
+    <!-- Android, the text selection's menu: strikes the selected text through. -->
+    <string name="strike_through">Strike-through</string>
+    <!-- Android, a markup bar tool: freehand drawing with a pen or a finger. -->
+    <string name="ink">Ink</string>
+    <!-- Android, a markup bar tool: a note on the page; also the note's dialog title. -->
+    <string name="note">Note</string>
+    <!-- Android, a markup bar tool: draws a rectangle. -->
+    <string name="rectangle">Rectangle</string>
+    <!-- Android, a markup bar tool: draws an arrow. -->
+    <string name="arrow">Arrow</string>
+    <!-- Android, a markup bar tool: text typed onto the page in a box; also its dialog's title. -->
+    <string name="text_box">Text box</string>
+    <!-- Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts). -->
+    <string name="text_unsupported">This font can’t show some of these letters. Use Latin letters, or add a note instead.</string>
+    <!-- Android, the markup bar's and a selected annotation's colour button (screen reader), and its menu's name. -->
+    <string name="colour">Colour</string>
+    <!-- Android, an annotation colour (screen reader, the colour menu). -->
+    <string name="colour_yellow">Yellow</string>
+    <!-- Android, an annotation colour. -->
+    <string name="colour_green">Green</string>
+    <!-- Android, an annotation colour. -->
+    <string name="colour_blue">Blue</string>
+    <!-- Android, an annotation colour. -->
+    <string name="colour_purple">Purple</string>
+    <!-- Android, an annotation colour. -->
+    <string name="colour_red">Red</string>
+    <!-- Android, an annotation colour. -->
+    <string name="colour_black">Black</string>
+    <!-- Android, the markup bar: undoes the last change. -->
+    <string name="undo">Undo</string>
+    <!-- Android, the markup bar: does the undone change again. -->
+    <string name="redo">Redo</string>
+    <!-- Android, a selected note's or text box's button: changes its words. -->
+    <string name="edit_text">Edit text</string>
+    <!-- Android, a selected annotation's button: removes it. -->
+    <string name="delete">Delete</string>
+    <!-- Android, the reader's More menu: saves the changes into the file. -->
+    <string name="save">Save</string>
+    <!-- Android, the reader's More menu: saves the document with its changes as a new file (the system asks where). -->
+    <string name="save_copy">Save a copy…</string>
+    <!-- Android, the dot after a document's name while it has unsaved changes (screen reader; one word). -->
+    <string name="edited">Edited</string>
+    <!-- Android, a dialog after a save failed; $name is the document's name. -->
+    <string name="save_failed">Couldn’t save “%1$s”</string>
+    <!-- Android, that dialog's text. -->
+    <string name="save_failed_about">The file is as it was, and your changes are still here (and kept in case the app closes). Try again, or save a copy somewhere else.</string>
+    <!-- Android, the banner over the pages when the app closed before the last changes to this document were saved. -->
+    <string name="recovery_banner">Changes from last time weren’t saved</string>
+    <!-- Android, the recovery banner's button: brings those changes back, unsaved. -->
+    <string name="restore">Restore</string>
+    <!-- Android, the recovery banner's button: throws those changes away. -->
+    <string name="discard">Discard</string>
 </resources>

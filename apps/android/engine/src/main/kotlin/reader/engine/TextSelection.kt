@@ -38,6 +38,9 @@ class TextSelection internal constructor(private var handle: Long) : Closeable {
     /** The text as copying gives it; a whole book's reads every page. */
     fun text(): String? = Native.selectionText(handle)
 
+    /** Runs [f] with the core's handle (an edit marks the selection's text). */
+    internal fun <T> withHandle(f: (Long) -> T): T = f(handle)
+
     override fun close() {
         if (handle != 0L) Native.selectionFree(handle)
         handle = 0

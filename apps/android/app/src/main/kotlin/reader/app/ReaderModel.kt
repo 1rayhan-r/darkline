@@ -23,6 +23,8 @@ import androidx.core.graphics.scale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,7 +35,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
+import reader.engine.Annot
 import reader.engine.Cancel
+import reader.engine.Change
+import reader.engine.Edit
+import reader.engine.EditState
+import reader.engine.Style
+import reader.ffi.Native
 import reader.engine.Document
 import reader.engine.EngineException
 import reader.engine.NeedsPassword
@@ -98,7 +106,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val recents by lazy { Recents(app) }
     // The reader's own settings, read off the main thread with the document.
     private val settings by lazy { app.getSharedPreferences("reader", Context.MODE_PRIVATE) }
-    private var doc: Document? = null
+    // The document drawn: the opened one, then the document as edited (Pages.swap).
+    private val doc: Document? get() = pages?.doc
     private var pages: Pages? = null
     private var searchJob: Job? = null
 
@@ -131,7 +140,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     Document.setMemoryBudget(coreBudget(app))
                     val last = recents.find(uri)
                     val d = openDocument(uri, password, last?.page ?: 0)
-                    doc = d
                     val metrics = app.resources.displayMetrics
                     val previewWidth = min(480, min(metrics.widthPixels, metrics.heightPixels) / 3)
                     val p = Pages(d, previewWidth, tileBudget())
@@ -146,7 +154,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val d = p.doc
                 val name = named.await()
                 encrypted = password != null
+                editPassword = password
                 _state.value = State.Ready(name, p)
+                beginEditing(d, uri)
                 // Asked while the file is readable (its grant may not last); the recent list keeps the place.
                 val known = recents.find(uri)?.from
                 val source = runCatching { source(uri) }.getOrNull() ?: known?.let { Source(it, null) }
@@ -418,7 +428,14 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         val oldPages = pages
         val oldDoc = doc
         pages = null
-        doc = null
+        val oldEdit = edit
+        edit = null
+        _edits.value = null
+        _annot.value = null
+        _recoverable.value = 0
+        readOnly = false
+        // The session ends after any change it's making (its own thread); unsaved edits stay journaled.
+        oldEdit?.let(::endEdit)
         // The workers stop before the document closes, off the main thread.
         viewModelScope.launch(Dispatchers.IO) {
             oldPages?.close()
@@ -503,9 +520,272 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         searchJob?.cancel()
+        // Unsaved edits stay journaled for the next time.
+        edit?.let(::endEdit)
         // The workers stop before the document closes.
+        val d = doc
         pages?.close()
-        doc?.close()
+        d?.close()
+    }
+
+    // ---- Editing ----
+    //
+    // The document's edit session (the core's, the desktop's model): begun once the document
+    // shows, journaled in the app's own folder as each change is made, so edits a crash or a kill
+    // left unsaved are offered back the next time. Every session call runs on one thread of its own
+    // (each may write the journal); a change hands the document as edited to the pages, which draw
+    // its new tiles over the old ones.
+
+    private val _edits = MutableStateFlow<EditState?>(null)
+    /** The session's state: what undo and redo can do, whether edits are unsaved (null: no session). */
+    val edits: StateFlow<EditState?> = _edits
+
+    private val _recoverable = MutableStateFlow(0)
+    /** Edits a session that ended without saving them left in the journal: the recovery banner's. */
+    val recoverable: StateFlow<Int> = _recoverable
+
+    private val _annot = MutableStateFlow<Annot?>(null)
+    /** The annotation selected (a frame on the page, its actions in the bar), or null. */
+    val annot: StateFlow<Annot?> = _annot
+
+    private val _saveCopy = MutableStateFlow<String?>(null)
+    /** Saving can't write the file where it is: the name to suggest for a copy (the screen asks where). */
+    val saveCopy: StateFlow<String?> = _saveCopy
+
+    private val _saveError = MutableStateFlow<String?>(null)
+    /** Why the last save failed, until the next one. */
+    val saveError: StateFlow<String?> = _saveError
+
+    private var edit: Edit? = null
+    private val editor = Dispatchers.IO.limitedParallelism(1)
+
+    // Saving on leaving and ending a session outlive the screen (Back clears the model right after
+    // it stops), in order with the changes before them, on the editor's thread.
+    private val editScope = CoroutineScope(SupervisorJob() + editor)
+
+    private fun endEdit(e: Edit) {
+        editScope.launch { e.close() }
+    }
+    private var editPassword: String? = null
+    // Once the file proved read-only (a share from another app), leaving doesn't try it again.
+    private var readOnly = false
+    // Asked for a copy: the file where it is stays as it was while the picker is up.
+    private var pickingCopy = false
+
+    /** The page view's: what it drew for a change that didn't go through goes; its text selection after one did (it was the old document's). */
+    var onEditFailed: (() -> Unit)? = null
+    var onChanged: (() -> Unit)? = null
+
+    private fun beginEditing(d: Document, key: Uri) {
+        val password = editPassword
+        viewModelScope.launch(editor) {
+            val dir = File(getApplication<Application>().filesDir, "journals").apply { mkdirs() }
+            val e = runCatching { Edit.begin(d, password, dir.path, key.toString()) }.getOrNull() ?: return@launch
+            val n = e.recoverable()
+            val s = e.state()
+            val current = withContext(Dispatchers.Main) {
+                // Another document opened meanwhile: this session ends unused.
+                if (uri != key || pages?.doc !== d) return@withContext false
+                edit = e
+                _recoverable.value = n
+                _edits.value = s
+                true
+            }
+            if (!current) e.close()
+        }
+    }
+
+    /**
+     * Runs [f] on the session; a change that went through swaps in the document as edited (its new
+     * tiles drawn over the old as they land). [done] hears how it went, on the main thread.
+     *
+     * While the recovery banner is unanswered, a change restores the journaled edits first, in the
+     * same step: Discard would drop every unsaved edit, the new ones too, and the next journal would
+     * replace the old one; restored, nothing is lost (and each restored edit can be undone).
+     * Restore and Discard themselves are the [answer].
+     */
+    private fun change(f: (Edit) -> Change?, answer: Boolean = false, done: (Change?) -> Unit = {}) {
+        val e = edit ?: return done(null)
+        val restoreFirst = !answer && _recoverable.value > 0
+        if (restoreFirst) _recoverable.value = 0
+        viewModelScope.launch(editor) {
+            val restored = if (restoreFirst) runCatching { e.recover() }.getOrNull()?.takeIf { it.changed } else null
+            val c = runCatching { f(e) }.getOrNull()
+            // What to show: the change, after what was restored before it; a change that stopped
+            // part way (a restore with an edit that no longer applies) shows what it did.
+            val shown = listOfNotNull(restored, c?.takeIf { it.changed })
+            val edited = if (shown.isNotEmpty()) e.document() else null
+            withContext(Dispatchers.Main) {
+                if (c == null || !c.ok) onEditFailed?.invoke()
+                val p = pages
+                if (shown.isNotEmpty()) _edits.value = shown.last().state
+                if (edited != null && p != null) {
+                    p.swap(edited, shown.flatMap { it.dirty })
+                    if (shown.any { it.state.pagesMoved }) p.useSizes(edited.pageSizes)
+                    onChanged?.invoke()
+                } else {
+                    edited?.close()
+                }
+                done(c)
+            }
+        }
+    }
+
+    /** Marks the selected text (Edit.HIGHLIGHT, UNDERLINE or STRIKE), then selects what it made (to recolour it). */
+    fun mark(kind: Int, style: Style) {
+        val p = pages ?: return
+        var made: Annot? = null
+        change({ e ->
+            p.withSelection { sel -> sel?.let { e.markSelection(it, kind, style) } }
+                ?.also { c -> if (c.ok) made = c.dirty.firstOrNull()?.let { d -> e.annots(d.page).lastOrNull { it.kind == kind } } }
+        }) { c ->
+            if (c != null && c.ok) _annot.value = made
+        }
+    }
+
+    fun addInk(page: Int, points: FloatArray, style: Style) = change({ it.addInk(page, points, intArrayOf(points.size / 3), style) })
+
+    fun addShape(page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float, style: Style) = change({ it.addShape(page, kind, x0, y0, x1, y1, style) })
+
+    fun addNote(page: Int, x: Float, y: Float, text: String, style: Style) = change({ it.addNote(page, x, y, text, style) })
+
+    /** A text box; [done] hears its status (Edit.UNSUPPORTED: letters its font lacks, said in the dialog). */
+    fun addTextBox(page: Int, rect: FloatArray, text: String, style: Style, done: (Int) -> Unit) =
+        change({ it.addTextBox(page, rect[0], rect[1], rect[2], rect[3], text, style) }) { c -> done(c?.status ?: -1) }
+
+    /** A tap on [page]: selects the annotation there; else lets the one selected go, or (none) calls [miss]. */
+    fun tapAnnot(page: Int, x: Float, y: Float, miss: () -> Unit) {
+        val e = edit
+        if (e == null) return miss()
+        viewModelScope.launch(editor) {
+            val a = runCatching { e.hit(page, x, y) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                when {
+                    a != null -> _annot.value = a
+                    _annot.value != null -> _annot.value = null
+                    else -> miss()
+                }
+            }
+        }
+    }
+
+    fun deselect() {
+        _annot.value = null
+    }
+
+    fun moveAnnot(a: Annot, rect: FloatArray) = changeAnnot(a) { it.move(a.page, a.id, rect) }
+
+    fun restyleAnnot(a: Annot, style: Style, text: String?) = changeAnnot(a) { it.restyle(a.page, a.id, style, text) }
+
+    fun deleteAnnot(a: Annot) = change({ it.delete(a.page, longArrayOf(a.id)) }) { c -> if (c != null && c.ok) _annot.value = null }
+
+    /** A change to the selected annotation, which then shows as it's become. */
+    private fun changeAnnot(a: Annot, f: (Edit) -> Change) {
+        var now: Annot? = null
+        change({ e -> f(e).also { c -> if (c.ok) now = e.annots(a.page).firstOrNull { it.id == a.id } } }) { c ->
+            if (_annot.value?.id == a.id) _annot.value = if (c != null && c.ok) now else a.copyRect()
+        }
+    }
+
+    // A fresh object, so the view lets go of where it was dropped.
+    private fun Annot.copyRect() = Annot(page, id, kind, abilities, rect.copyOf(), color, opacity, width, text)
+
+    fun undo() = change({ it.undo() }) { _annot.value = null }
+
+    fun redo() = change({ it.redo() }) { _annot.value = null }
+
+    fun recover() = change({ it.recover() }, answer = true) { _recoverable.value = 0 }
+
+    fun discard() = change({ it.discard() }, answer = true) { _recoverable.value = 0 }
+
+    /**
+     * Saves into the file where it is (a "rw" descriptor, closed once the core has synced it); a file
+     * that can't be written there (another app's, shared for reading) asks for a copy instead.
+     */
+    fun save(quiet: Boolean = false) {
+        val e = edit ?: return
+        val u = uri ?: return
+        editScope.launch {
+            val app = getApplication<Application>()
+            val pfd = runCatching { app.contentResolver.openFileDescriptor(u, "rw") }.getOrNull()
+            if (pfd == null) {
+                withContext(Dispatchers.Main) {
+                    readOnly = true
+                    if (!quiet) _saveCopy.value = name ?: app.getString(R.string.document)
+                }
+                return@launch
+            }
+            val c = pfd.use { runCatching { e.save(it.fd) }.getOrNull() }
+            // The core's reason, read on the thread that saved.
+            val error = if (c != null && c.ok) null else Native.lastError().ifEmpty { app.getString(R.string.error_io) }
+            if (error != null) Log.w(TAG, "save: status ${c?.status}: $error")
+            withContext(Dispatchers.Main) {
+                if (c != null && c.ok) {
+                    _edits.value = c.state
+                    _saveError.value = null
+                } else if (!quiet) {
+                    _saveError.value = error
+                }
+            }
+        }
+    }
+
+    /** Saves the document as edited to [target] (chosen in the system's picker), and reads on from it. */
+    fun saveCopyTo(target: Uri) {
+        _saveCopy.value = null
+        pickingCopy = false
+        val e = edit ?: return
+        viewModelScope.launch(editor) {
+            val app = getApplication<Application>()
+            val pfd = runCatching { app.contentResolver.openFileDescriptor(target, "rwt") }.getOrNull()
+            val c = pfd?.use { runCatching { e.saveAs(it.fd, target.toString()) }.getOrNull() }
+            if (c == null || !c.ok) {
+                val error = Native.lastError().ifEmpty { app.getString(R.string.error_io) }
+                withContext(Dispatchers.Main) { _saveError.value = error }
+                return@launch
+            }
+            runCatching { app.contentResolver.takePersistableUriPermission(target, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            val newName = displayName(target)
+            val src = runCatching { source(target) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                val p = pages ?: return@withContext
+                // The session goes on from the copy: it's the document now, writable where it is.
+                uri = target
+                name = newName
+                readOnly = false
+                _edits.value = c.state
+                _saveError.value = null
+                _state.value = State.Ready(newName, p)
+                _source.value = src
+            }
+            recents.put(Recent(target, newName, page, pages?.doc?.pageCount ?: 0, System.currentTimeMillis(), offset, src?.place))
+        }
+    }
+
+    /** The picker for a copy is up (it stops the reader: leaving doesn't save the file where it is meanwhile). */
+    fun pickCopy() {
+        _saveCopy.value = null
+        pickingCopy = true
+    }
+
+    /** The picker closed without a place for the copy. */
+    fun dismissSaveCopy() {
+        _saveCopy.value = null
+        pickingCopy = false
+    }
+
+    /** Save a copy… in the More menu: the screen asks where. */
+    fun askSaveCopy() {
+        if (edit != null) _saveCopy.value = name ?: getApplication<Application>().getString(R.string.document)
+    }
+
+    fun dismissSaveError() {
+        _saveError.value = null
+    }
+
+    /** Leaving the reader: unsaved edits saved where the file is, if it can be written; else the journal keeps them. */
+    fun saveOnLeave() {
+        if (_edits.value?.unsaved == true && !readOnly && !pickingCopy) save(quiet = true)
     }
 
     private companion object {

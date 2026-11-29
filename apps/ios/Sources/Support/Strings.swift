@@ -80,9 +80,9 @@ enum Strings {
     static var go: String { NSLocalizedString("mobile-go", comment: "") }
     /// Both apps, a dialog's button that closes it doing nothing.
     static var cancel: String { NSLocalizedString("mobile-cancel", comment: "") }
-    /// iOS, a sheet's button that closes it.
+    /// Both apps, a sheet's button that closes it; on Android also a note's or text box's dialog's button that keeps its words, and the selected annotation's bar's close button.
     static var done: String { NSLocalizedString("mobile-done", comment: "") }
-    /// iOS, the button that dismisses an alert.
+    /// Both apps, the button that dismisses an alert.
     static var ok: String { NSLocalizedString("mobile-ok", comment: "") }
     /// Both apps, the Go to page field's hint.
     static func pageNumber(_ count: Int) -> String {
@@ -218,4 +218,64 @@ enum Strings {
     static var noAccess: String { NSLocalizedString("mobile-no-access", comment: "") }
     /// iOS, why a document can't be opened: it's damaged or isn't a PDF.
     static var damaged: String { NSLocalizedString("mobile-damaged", comment: "") }
+    /// Android, the reader's top bar button: shows or hides the markup bar (highlight, ink, notes, shapes).
+    static var markup: String { NSLocalizedString("mobile-markup", comment: "") }
+    /// Android, the text selection's menu and the markup bar: highlights the selected text.
+    static var highlight: String { NSLocalizedString("mobile-highlight", comment: "") }
+    /// Android, the text selection's menu: underlines the selected text.
+    static var underline: String { NSLocalizedString("mobile-underline", comment: "") }
+    /// Android, the text selection's menu: strikes the selected text through.
+    static var strikeThrough: String { NSLocalizedString("mobile-strike-through", comment: "") }
+    /// Android, a markup bar tool: freehand drawing with a pen or a finger.
+    static var ink: String { NSLocalizedString("mobile-ink", comment: "") }
+    /// Android, a markup bar tool: a note on the page; also the note's dialog title.
+    static var note: String { NSLocalizedString("mobile-note", comment: "") }
+    /// Android, a markup bar tool: draws a rectangle.
+    static var rectangle: String { NSLocalizedString("mobile-rectangle", comment: "") }
+    /// Android, a markup bar tool: draws an arrow.
+    static var arrow: String { NSLocalizedString("mobile-arrow", comment: "") }
+    /// Android, a markup bar tool: text typed onto the page in a box; also its dialog's title.
+    static var textBox: String { NSLocalizedString("mobile-text-box", comment: "") }
+    /// Android, under a text box's field when its letters can't be written in the box's font (non-Latin scripts).
+    static var textUnsupported: String { NSLocalizedString("mobile-text-unsupported", comment: "") }
+    /// Android, the markup bar's and a selected annotation's colour button (screen reader), and its menu's name.
+    static var colour: String { NSLocalizedString("mobile-colour", comment: "") }
+    /// Android, an annotation colour (screen reader, the colour menu).
+    static var colourYellow: String { NSLocalizedString("mobile-colour-yellow", comment: "") }
+    /// Android, an annotation colour.
+    static var colourGreen: String { NSLocalizedString("mobile-colour-green", comment: "") }
+    /// Android, an annotation colour.
+    static var colourBlue: String { NSLocalizedString("mobile-colour-blue", comment: "") }
+    /// Android, an annotation colour.
+    static var colourPurple: String { NSLocalizedString("mobile-colour-purple", comment: "") }
+    /// Android, an annotation colour.
+    static var colourRed: String { NSLocalizedString("mobile-colour-red", comment: "") }
+    /// Android, an annotation colour.
+    static var colourBlack: String { NSLocalizedString("mobile-colour-black", comment: "") }
+    /// Android, the markup bar: undoes the last change.
+    static var undo: String { NSLocalizedString("mobile-undo", comment: "") }
+    /// Android, the markup bar: does the undone change again.
+    static var redo: String { NSLocalizedString("mobile-redo", comment: "") }
+    /// Android, a selected note's or text box's button: changes its words.
+    static var editText: String { NSLocalizedString("mobile-edit-text", comment: "") }
+    /// Android, a selected annotation's button: removes it.
+    static var delete: String { NSLocalizedString("mobile-delete", comment: "") }
+    /// Android, the reader's More menu: saves the changes into the file.
+    static var save: String { NSLocalizedString("mobile-save", comment: "") }
+    /// Android, the reader's More menu: saves the document with its changes as a new file (the system asks where).
+    static var saveCopy: String { NSLocalizedString("mobile-save-copy", comment: "") }
+    /// Android, the dot after a document's name while it has unsaved changes (screen reader; one word).
+    static var edited: String { NSLocalizedString("mobile-edited", comment: "") }
+    /// Android, a dialog after a save failed; $name is the document's name.
+    static func saveFailed(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-save-failed", comment: ""), locale: locale, name)
+    }
+    /// Android, that dialog's text.
+    static var saveFailedAbout: String { NSLocalizedString("mobile-save-failed-about", comment: "") }
+    /// Android, the banner over the pages when the app closed before the last changes to this document were saved.
+    static var recoveryBanner: String { NSLocalizedString("mobile-recovery-banner", comment: "") }
+    /// Android, the recovery banner's button: brings those changes back, unsaved.
+    static var restore: String { NSLocalizedString("mobile-restore", comment: "") }
+    /// Android, the recovery banner's button: throws those changes away.
+    static var discard: String { NSLocalizedString("mobile-discard", comment: "") }
 }

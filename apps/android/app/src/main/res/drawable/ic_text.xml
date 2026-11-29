@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desktop theme's "outline-text" icon (rune-theme-opencode icons.rs), as a vector. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="20dp" android:height="20dp" android:viewportWidth="14.0" android:viewportHeight="14.0">
+    <path android:pathData="M6.99997 11.5938V2.40625M6.99997 11.5938H9.04164M6.99997 11.5938H4.95831M6.99997 2.40625H2.40622V4.95833M6.99997 2.40625H11.5937V4.95833" android:strokeColor="#FF000000" android:strokeWidth="1" />
+</vector>

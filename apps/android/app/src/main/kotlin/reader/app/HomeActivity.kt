@@ -111,7 +111,7 @@ private fun Home() {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             // Kept across restarts, so the recent list can open it again.
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            keepAccess(context.contentResolver, uri)
             read(uri)
         }
     }

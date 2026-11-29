@@ -194,6 +194,9 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
     /** How the file asks to be laid out: [HINT_TWO_PAGES], [HINT_COVER_ALONE], [HINT_RIGHT_TO_LEFT] flags. */
     fun pageHints(): Int = use(0) { Native.pageHints(it) }
 
+    /** Runs [f] with the core's handle (an edit session begins from it), [fallback] once closed. */
+    internal fun <T> withHandle(fallback: T, f: (Long) -> T): T = use(fallback, f)
+
     /** A new, empty selection of the text (the core's), or null if the core couldn't make one. */
     fun selection(): TextSelection? = use(null) { h -> Native.selectionNew(h).takeIf { it != 0L }?.let { TextSelection(it) } }
 
@@ -275,6 +278,9 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
         const val HINT_TWO_PAGES = 1
         const val HINT_COVER_ALONE = 2
         const val HINT_RIGHT_TO_LEFT = 4
+
+        /** A document handle the core made (an edit session's document as edited), or null for 0. */
+        internal fun adopt(handle: Long): Document? = if (handle == 0L) null else opened(handle, 0)
 
         /** A search handle's hits (a search's, or a selection's highlight), read and freed; none for 0. */
         internal fun readHits(s: Long): List<SearchHit> {
