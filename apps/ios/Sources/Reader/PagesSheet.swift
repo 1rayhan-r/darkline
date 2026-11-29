@@ -13,9 +13,9 @@ struct PagesSheet: View {
                 dismiss()
             }
             .ignoresSafeArea(edges: .bottom)
-            .navigationTitle(T.pages)
+            .navigationTitle(Strings.pages)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.done) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(Strings.done) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -155,7 +155,7 @@ private final class ThumbnailCell: UICollectionViewCell {
         setCurrent(current)
         number.frame = CGRect(x: 0, y: contentView.bounds.height - 20, width: w, height: 20)
         number.text = "\(page + 1)"
-        accessibilityLabel = T.pageN(page + 1)
+        accessibilityLabel = Strings.page(page + 1)
     }
 
     func setCurrent(_ current: Bool) {

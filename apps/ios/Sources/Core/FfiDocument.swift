@@ -174,10 +174,10 @@ struct FfiError: LocalizedError {
 
     var errorDescription: String? {
         switch status {
-        case READER_STATUS_IO: T.errorRead
-        case READER_STATUS_INVALID_PDF: T.errorNotPdf
-        case READER_STATUS_ENCRYPTED: T.errorEncrypted
-        default: T.errorInternal(detail)
+        case READER_STATUS_IO: Strings.errorIo
+        case READER_STATUS_INVALID_PDF: Strings.errorInvalid
+        case READER_STATUS_ENCRYPTED: Strings.errorEncrypted
+        default: Strings.errorOther(detail)
         }
     }
 }

@@ -46,7 +46,7 @@
     <string name="document">Dokumen</string>
     <string name="cant_open_document">Tidak dapat membuka dokumen</string>
     <string name="couldnt_open">Tidak dapat membuka “%1$s”. %2$s</string>
-    <string name="error_encrypted">Dokumen ini dilindungi kata sandi, yang belum dapat dibuka oleh versi ini.</string>
+    <string name="error_encrypted">Dokumen ini dienkripsi dengan cara yang tidak dapat dibuka aplikasi ini.</string>
     <string name="error_io">File tidak dapat dibaca.</string>
     <string name="error_invalid">File ini bukan PDF yang dapat dibaca aplikasi ini.</string>
     <string name="error_other">Terjadi kesalahan saat membacanya (%1$s).</string>
@@ -69,4 +69,19 @@
     <string name="fit_width">Pas lebar</string>
     <string name="choose_again">Pilih file lagi</string>
     <string name="try_again">Coba lagi</string>
+    <string name="password_about">Ketik kata sandinya untuk membukanya.</string>
+    <string name="password_open">Buka</string>
+    <string name="moved">File sudah tidak berada di lokasi semula. Buka lagi dari aplikasi File.</string>
+    <string name="find">Cari…</string>
+    <string name="find_next">Cari Berikutnya</string>
+    <string name="find_previous">Cari Sebelumnya</string>
+    <string name="zoom_in">Perbesar</string>
+    <string name="zoom_out">Perkecil</string>
+    <string name="show_sidebar">Tampilkan bilah samping</string>
+    <string name="hide_sidebar">Sembunyikan bilah samping</string>
+    <string name="open_in_new_window">Buka di jendela baru</string>
+    <string name="look_up">Cari info</string>
+    <string name="select_all">Pilih Semua</string>
+    <string name="link_to_page">Tautan ke halaman %1$d</string>
+    <string name="link_to_site">Tautan ke %1$s</string>
 </resources>

@@ -1368,7 +1368,7 @@ mobile-cant-open-document = Couldn’t open the document
 # iOS, that alert's text; $name is the file name and $reason one sentence saying why.
 mobile-couldnt-open = Couldn’t open “{ $name }”. { $reason }
 # iOS, why a document can't be opened: it's protected by a password.
-mobile-error-encrypted = It’s protected by a password, which this version can’t open yet.
+mobile-error-encrypted = It’s encrypted in a way this app can’t open.
 # Both apps, why a document can't be opened: reading the file failed.
 mobile-error-io = The file couldn’t be read.
 # Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading.
@@ -1413,6 +1413,36 @@ mobile-fit-width = Fit width
 mobile-choose-again = Choose the file again
 # Android, the button on the screen shown when reading a document's file failed: tries to open it again.
 mobile-try-again = Try again
+# iOS, under that title.
+mobile-password-about = Type its password to open it.
+# iOS, the password prompt's button: opens the document.
+mobile-password-open = Open
+# iOS, why a document can't be opened: its file isn't where it was any more.
+mobile-moved = It’s no longer where it was. Open it again from Files.
+# iOS (iPad), the menu bar's Edit menu: shows the search field.
+mobile-find = Find…
+# iOS (iPad), the menu bar's Edit menu: goes to the next match.
+mobile-find-next = Find next
+# iOS (iPad), the menu bar's Edit menu: goes to the previous match.
+mobile-find-previous = Find previous
+# iOS (iPad), the menu bar's View menu.
+mobile-zoom-in = Zoom in
+# iOS (iPad), the menu bar's View menu.
+mobile-zoom-out = Zoom out
+# iOS (iPad), the button that shows the sidebar of thumbnails and outline.
+mobile-show-sidebar = Show sidebar
+# iOS (iPad), the same button while the sidebar shows: hides it.
+mobile-hide-sidebar = Hide sidebar
+# iOS (iPad), a recent document's menu item: opens it in a window of its own.
+mobile-open-in-new-window = Open in new window
+# iOS, the menu over selected text: shows the dictionary's entry for it (Apple's “Look Up”).
+mobile-look-up = Look up
+# iOS, the menu over selected text: selects the whole document's text.
+mobile-select-all = Select all
+# iOS, a link on a page, as a screen reader names it when no text is under it.
+mobile-link-to-page = Link to page { $page }
+# iOS, a link to a website, as a screen reader names it when no text is under it; $site is the site's name.
+mobile-link-to-site = Link to { $site }
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

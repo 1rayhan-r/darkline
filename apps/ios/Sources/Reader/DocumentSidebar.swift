@@ -9,8 +9,8 @@ struct DocumentSidebar: View {
         VStack(spacing: 0) {
             if !session.outline.isEmpty {
                 Picker(selection: $outlineShown) {
-                    Text(T.pages).tag(false)
-                    Text(T.outline).tag(true)
+                    Text(Strings.pages).tag(false)
+                    Text(Strings.outline).tag(true)
                 } label: { EmptyView() }
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 16)

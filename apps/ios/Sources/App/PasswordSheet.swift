@@ -17,17 +17,17 @@ struct PasswordSheet: View {
                             .font(.system(size: 40))
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
-                        Text(T.passwordProtected(prompt.attempt.name))
+                        Text(Strings.passwordTitle(prompt.attempt.name))
                             .font(.title3.weight(.semibold))
                             .multilineTextAlignment(.center)
                             .lineLimit(3)
                             .accessibilityAddTraits(.isHeader)
-                        Text(T.passwordProtectedAbout)
+                        Text(Strings.passwordAbout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        SecureField(T.password, text: $prompt.password)
+                        SecureField(Strings.password, text: $prompt.password)
                             .textContentType(.password)
                             .submitLabel(.go)
                             .focused($focused)
@@ -50,7 +50,7 @@ struct PasswordSheet: View {
                     Button { window.submit(prompt) } label: {
                         // A try keeps the button's size, with a spinner for its label.
                         ZStack {
-                            Text(T.passwordOpen).opacity(prompt.trying ? 0 : 1)
+                            Text(Strings.passwordOpen).opacity(prompt.trying ? 0 : 1)
                             if prompt.trying { ProgressView() }
                         }
                         .frame(maxWidth: .infinity, minHeight: 34)
@@ -64,7 +64,7 @@ struct PasswordSheet: View {
             .scrollBounceBehavior(.basedOnSize)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(T.cancel) { window.cancel(prompt) }
+                    Button(Strings.cancel) { window.cancel(prompt) }
                 }
             }
         }

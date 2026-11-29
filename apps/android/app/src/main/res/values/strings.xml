@@ -91,7 +91,7 @@
     <!-- iOS, that alert's text; $name is the file name and $reason one sentence saying why. -->
     <string name="couldnt_open">Couldn’t open “%1$s”. %2$s</string>
     <!-- iOS, why a document can't be opened: it's protected by a password. -->
-    <string name="error_encrypted">It’s protected by a password, which this version can’t open yet.</string>
+    <string name="error_encrypted">It’s encrypted in a way this app can’t open.</string>
     <!-- Both apps, why a document can't be opened: reading the file failed. -->
     <string name="error_io">The file couldn’t be read.</string>
     <!-- Both apps, why a document can't be opened: it isn't a PDF, or it's damaged beyond reading. -->
@@ -136,4 +136,34 @@
     <string name="choose_again">Choose the file again</string>
     <!-- Android, the button on the screen shown when reading a document's file failed: tries to open it again. -->
     <string name="try_again">Try again</string>
+    <!-- iOS, under that title. -->
+    <string name="password_about">Type its password to open it.</string>
+    <!-- iOS, the password prompt's button: opens the document. -->
+    <string name="password_open">Open</string>
+    <!-- iOS, why a document can't be opened: its file isn't where it was any more. -->
+    <string name="moved">It’s no longer where it was. Open it again from Files.</string>
+    <!-- iOS (iPad), the menu bar's Edit menu: shows the search field. -->
+    <string name="find">Find…</string>
+    <!-- iOS (iPad), the menu bar's Edit menu: goes to the next match. -->
+    <string name="find_next">Find next</string>
+    <!-- iOS (iPad), the menu bar's Edit menu: goes to the previous match. -->
+    <string name="find_previous">Find previous</string>
+    <!-- iOS (iPad), the menu bar's View menu. -->
+    <string name="zoom_in">Zoom in</string>
+    <!-- iOS (iPad), the menu bar's View menu. -->
+    <string name="zoom_out">Zoom out</string>
+    <!-- iOS (iPad), the button that shows the sidebar of thumbnails and outline. -->
+    <string name="show_sidebar">Show sidebar</string>
+    <!-- iOS (iPad), the same button while the sidebar shows: hides it. -->
+    <string name="hide_sidebar">Hide sidebar</string>
+    <!-- iOS (iPad), a recent document's menu item: opens it in a window of its own. -->
+    <string name="open_in_new_window">Open in new window</string>
+    <!-- iOS, the menu over selected text: shows the dictionary's entry for it (Apple's “Look Up”). -->
+    <string name="look_up">Look up</string>
+    <!-- iOS, the menu over selected text: selects the whole document's text. -->
+    <string name="select_all">Select all</string>
+    <!-- iOS, a link on a page, as a screen reader names it when no text is under it. -->
+    <string name="link_to_page">Link to page %1$d</string>
+    <!-- iOS, a link to a website, as a screen reader names it when no text is under it; $site is the site's name. -->
+    <string name="link_to_site">Link to %1$s</string>
 </resources>

@@ -48,7 +48,7 @@
     <string name="document">Document</string>
     <string name="cant_open_document">Impossible d’ouvrir le document</string>
     <string name="couldnt_open">Impossible d’ouvrir « %1$s ». %2$s</string>
-    <string name="error_encrypted">Il est protégé par un mot de passe, que cette version ne peut pas encore ouvrir.</string>
+    <string name="error_encrypted">Il est chiffré d’une manière que cette app ne peut pas ouvrir.</string>
     <string name="error_io">Le fichier n’a pas pu être lu.</string>
     <string name="error_invalid">Ce n’est pas un PDF que cette app peut lire.</string>
     <string name="error_other">Une erreur s’est produite lors de la lecture (%1$s).</string>
@@ -71,4 +71,19 @@
     <string name="fit_width">Ajuster à la largeur</string>
     <string name="choose_again">Choisir à nouveau le fichier</string>
     <string name="try_again">Réessayer</string>
+    <string name="password_about">Saisissez son mot de passe pour l’ouvrir.</string>
+    <string name="password_open">Ouvrir</string>
+    <string name="moved">Il n’est plus à son emplacement d’origine. Rouvrez-le depuis Fichiers.</string>
+    <string name="find">Rechercher…</string>
+    <string name="find_next">Rechercher le suivant</string>
+    <string name="find_previous">Rechercher le précédent</string>
+    <string name="zoom_in">Zoom avant</string>
+    <string name="zoom_out">Zoom arrière</string>
+    <string name="show_sidebar">Afficher la barre latérale</string>
+    <string name="hide_sidebar">Masquer la barre latérale</string>
+    <string name="open_in_new_window">Ouvrir dans une nouvelle fenêtre</string>
+    <string name="look_up">Rechercher</string>
+    <string name="select_all">Tout sélectionner</string>
+    <string name="link_to_page">Lien vers la page %1$d</string>
+    <string name="link_to_site">Lien vers %1$s</string>
 </resources>

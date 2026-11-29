@@ -57,7 +57,7 @@ final class PageView: UIView {
         }
         accessibilityIdentifier = "page-\(page)"
         if changed || heading.accessibilityLabel == nil {
-            heading.accessibilityLabel = T.pageOf(page + 1, count)
+            heading.accessibilityLabel = Strings.pageOfCount(page + 1, count)
             described = false
             reading = []
         }

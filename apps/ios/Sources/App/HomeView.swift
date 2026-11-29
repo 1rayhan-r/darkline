@@ -16,10 +16,10 @@ struct HomeView: View {
                 Button { window.open(entry: e.id) } label: { RecentRow(entry: e) }
                     .contextMenu {
                         if UIApplication.shared.supportsMultipleScenes {
-                            Button(T.openInNewWindow, systemImage: "macwindow.badge.plus") { openWindow(value: DocumentRef(entry: e.id)) }
+                            Button(Strings.openInNewWindow, systemImage: "macwindow.badge.plus") { openWindow(value: DocumentRef(entry: e.id)) }
                             Divider()
                         }
-                        Button(T.removeFromRecent, systemImage: "minus.circle", role: .destructive) { library.remove([e.id]) }
+                        Button(Strings.removeRecent, systemImage: "minus.circle", role: .destructive) { library.remove([e.id]) }
                     }
             }
             .onDelete { library.remove($0.map { library.entries[$0].id }) }
@@ -28,17 +28,17 @@ struct HomeView: View {
         .overlay {
             if library.entries.isEmpty {
                 ContentUnavailableView {
-                    Label(T.noDocuments, systemImage: "doc")
+                    Label(Strings.emptyTitle, systemImage: "doc")
                 } description: {
-                    Text(T.noDocumentsAbout)
+                    Text(Strings.homeHint)
                 } actions: {
-                    Button(T.openAPdf) { importing = true }.buttonStyle(.glassProminent)
+                    Button(Strings.openAPdf) { importing = true }.buttonStyle(.glassProminent)
                 }
             }
         }
         .overlay(alignment: .bottom) {
             if let name = window.opening {
-                Label(T.opening(name), systemImage: "doc")
+                Label(Strings.opening(name), systemImage: "doc")
                     .font(.subheadline)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -51,17 +51,17 @@ struct HomeView: View {
         .navigationTitle(Self.appName)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button(T.openAPdf, systemImage: "plus") { importing = true }
+                Button(Strings.openAPdf, systemImage: "plus") { importing = true }
                     .keyboardShortcut("o")
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
             if case let .success(url) = result { window.open(url: url) }
         }
-        .alert(window.failure.map { T.cantOpen($0.name) } ?? "", isPresented: Binding(get: { window.failure != nil }, set: { if !$0 { window.failure = nil } })) {
-            Button(T.ok) { window.failure = nil }
+        .alert(Strings.cantOpenDocument, isPresented: Binding(get: { window.failure != nil }, set: { if !$0 { window.failure = nil } })) {
+            Button(Strings.ok) { window.failure = nil }
         } message: {
-            Text(window.failure?.reason ?? "")
+            Text(window.failure.map { Strings.couldntOpen($0.name, $0.reason) } ?? "")
         }
     }
 }
@@ -81,7 +81,7 @@ private struct RecentRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(.primary)
-                Text("\(T.recentPages(entry.pages)) · \(entry.opened.formatted(.relative(presentation: .named)))")
+                Text("\(Strings.pageCount(entry.pages)) · \(entry.opened.formatted(.relative(presentation: .named)))")
                     .monospacedDigit()
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

@@ -436,7 +436,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         case .down, .next: turn(1)
         default: return false
         }
-        UIAccessibility.post(notification: .pageScrolled, argument: T.pageOf(session.currentPage + 1, frames.count))
+        UIAccessibility.post(notification: .pageScrolled, argument: Strings.pageOfCount(session.currentPage + 1, frames.count))
         return true
     }
 
@@ -485,8 +485,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             if !s.isEmpty { return s }
         }
         return switch l.destination {
-        case let .page(p, _): T.linkToPage(p + 1)
-        case let .url(u): T.linkToSite(u.host() ?? u.absoluteString)
+        case let .page(p, _): Strings.linkToPage(p + 1)
+        case let .url(u): Strings.linkToSite(u.host() ?? u.absoluteString)
         }
     }
 
@@ -720,7 +720,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private func hideMenu() { editMenu?.dismissMenu() }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        UIMenu(children: [UIAction(title: T.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        UIMenu(children: [UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             guard let self, let text = self.selectedText() else { return }
             UIPasteboard.general.string = text
             self.clearSelection()

@@ -13,22 +13,22 @@ struct ReaderCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .textEditing) {
             Section {
-                Button(T.findMenu) { session?.searchShown = true }
+                Button(Strings.find) { session?.searchShown = true }
                     .keyboardShortcut("f")
-                Button(T.findNext) { session?.step(1) }
+                Button(Strings.findNext) { session?.step(1) }
                     .keyboardShortcut("g")
-                Button(T.findPrevious) { session?.step(-1) }
+                Button(Strings.findPrevious) { session?.step(-1) }
                     .keyboardShortcut("g", modifiers: [.command, .shift])
             }
             .disabled(session == nil)
         }
         CommandGroup(before: .toolbar) {
             Section {
-                Button(T.zoomIn) { session?.surface?.zoom(.zoomIn) }
+                Button(Strings.zoomIn) { session?.surface?.zoom(.zoomIn) }
                     .keyboardShortcut("+")
-                Button(T.zoomOut) { session?.surface?.zoom(.zoomOut) }
+                Button(Strings.zoomOut) { session?.surface?.zoom(.zoomOut) }
                     .keyboardShortcut("-")
-                Button(T.fitWidth) { session?.surface?.zoom(.fit) }
+                Button(Strings.fitWidth) { session?.surface?.zoom(.fit) }
                     .keyboardShortcut("0")
             }
             .disabled(session == nil)

@@ -168,4 +168,38 @@ enum Strings {
     static var chooseAgain: String { NSLocalizedString("mobile-choose-again", comment: "") }
     /// Android, the button on the screen shown when reading a document's file failed: tries to open it again.
     static var tryAgain: String { NSLocalizedString("mobile-try-again", comment: "") }
+    /// iOS, under that title.
+    static var passwordAbout: String { NSLocalizedString("mobile-password-about", comment: "") }
+    /// iOS, the password prompt's button: opens the document.
+    static var passwordOpen: String { NSLocalizedString("mobile-password-open", comment: "") }
+    /// iOS, why a document can't be opened: its file isn't where it was any more.
+    static var moved: String { NSLocalizedString("mobile-moved", comment: "") }
+    /// iOS (iPad), the menu bar's Edit menu: shows the search field.
+    static var find: String { NSLocalizedString("mobile-find", comment: "") }
+    /// iOS (iPad), the menu bar's Edit menu: goes to the next match.
+    static var findNext: String { NSLocalizedString("mobile-find-next", comment: "") }
+    /// iOS (iPad), the menu bar's Edit menu: goes to the previous match.
+    static var findPrevious: String { NSLocalizedString("mobile-find-previous", comment: "") }
+    /// iOS (iPad), the menu bar's View menu.
+    static var zoomIn: String { NSLocalizedString("mobile-zoom-in", comment: "") }
+    /// iOS (iPad), the menu bar's View menu.
+    static var zoomOut: String { NSLocalizedString("mobile-zoom-out", comment: "") }
+    /// iOS (iPad), the button that shows the sidebar of thumbnails and outline.
+    static var showSidebar: String { NSLocalizedString("mobile-show-sidebar", comment: "") }
+    /// iOS (iPad), the same button while the sidebar shows: hides it.
+    static var hideSidebar: String { NSLocalizedString("mobile-hide-sidebar", comment: "") }
+    /// iOS (iPad), a recent document's menu item: opens it in a window of its own.
+    static var openInNewWindow: String { NSLocalizedString("mobile-open-in-new-window", comment: "") }
+    /// iOS, the menu over selected text: shows the dictionary's entry for it (Apple's “Look Up”).
+    static var lookUp: String { NSLocalizedString("mobile-look-up", comment: "") }
+    /// iOS, the menu over selected text: selects the whole document's text.
+    static var selectAll: String { NSLocalizedString("mobile-select-all", comment: "") }
+    /// iOS, a link on a page, as a screen reader names it when no text is under it.
+    static func linkToPage(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-link-to-page", comment: ""), locale: locale, page)
+    }
+    /// iOS, a link to a website, as a screen reader names it when no text is under it; $site is the site's name.
+    static func linkToSite(_ site: String) -> String {
+        String(format: NSLocalizedString("mobile-link-to-site", comment: ""), locale: locale, site)
+    }
 }

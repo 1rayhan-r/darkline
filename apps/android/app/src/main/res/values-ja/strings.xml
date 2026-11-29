@@ -46,7 +46,7 @@
     <string name="document">書類</string>
     <string name="cant_open_document">書類を開けませんでした</string>
     <string name="couldnt_open">「%1$s」を開けませんでした。%2$s</string>
-    <string name="error_encrypted">パスワードで保護されているため、このバージョンではまだ開けません。</string>
+    <string name="error_encrypted">このアプリでは開けない方式で暗号化されています。</string>
     <string name="error_io">ファイルを読み込めませんでした。</string>
     <string name="error_invalid">このアプリで読み込めるPDFではありません。</string>
     <string name="error_other">読み込み中に問題が発生しました（%1$s）。</string>
@@ -69,4 +69,19 @@
     <string name="fit_width">幅に合わせる</string>
     <string name="choose_again">ファイルを選び直す</string>
     <string name="try_again">再試行</string>
+    <string name="password_about">開くにはパスワードを入力してください。</string>
+    <string name="password_open">開く</string>
+    <string name="moved">元の場所にありません。「ファイル」Appからもう一度開いてください。</string>
+    <string name="find">検索…</string>
+    <string name="find_next">次を検索</string>
+    <string name="find_previous">前を検索</string>
+    <string name="zoom_in">拡大</string>
+    <string name="zoom_out">縮小</string>
+    <string name="show_sidebar">サイドバーを表示</string>
+    <string name="hide_sidebar">サイドバーを非表示</string>
+    <string name="open_in_new_window">新規ウインドウで開く</string>
+    <string name="look_up">調べる</string>
+    <string name="select_all">すべてを選択</string>
+    <string name="link_to_page">ページ%1$dへのリンク</string>
+    <string name="link_to_site">%1$sへのリンク</string>
 </resources>

@@ -11,9 +11,9 @@ struct OutlineSheet: View {
                 session.go(to: $0)
                 dismiss()
             }
-            .navigationTitle(T.outline)
+            .navigationTitle(Strings.outline)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.done) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(Strings.done) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -34,7 +34,7 @@ struct OutlineList: View {
                     Spacer()
                     if case let .page(p, _) = item.destination {
                         Text(verbatim: "\(p + 1)").monospacedDigit().foregroundStyle(.secondary)
-                            .accessibilityLabel(T.pageN(p + 1))
+                            .accessibilityLabel(Strings.page(p + 1))
                     }
                 }
                 .frame(minHeight: 44)

@@ -26,7 +26,7 @@ struct ReaderScreen: View {
         }
         .background(Color(Palette.canvas).ignoresSafeArea())
         .navigationTitle(session.title)
-        .navigationSubtitle(regular ? T.pageOf(session.currentPage + 1, session.document.pageCount) : "")
+        .navigationSubtitle(regular ? Strings.pageOfCount(session.currentPage + 1, session.document.pageCount) : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
         .toolbar(session.chromeHidden || regular ? .hidden : .visible, for: .bottomBar)
@@ -34,7 +34,7 @@ struct ReaderScreen: View {
         .toolbar {
             if regular {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(sidebarShown ? T.hideSidebar : T.showSidebar, systemImage: "sidebar.leading") {
+                    Button(sidebarShown ? Strings.hideSidebar : Strings.showSidebar, systemImage: "sidebar.leading") {
                         // Lands at once: animating it would lay the pages out on every frame.
                         var t = Transaction()
                         t.disablesAnimations = true
@@ -42,29 +42,29 @@ struct ReaderScreen: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    ShareLink(item: session.url) { Label(T.share, systemImage: "square.and.arrow.up") }
+                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
                 }
             } else {
                 ToolbarItemGroup(placement: .bottomBar) {
-                    Button(T.pages, systemImage: "square.grid.2x2") { pagesShown = true }
+                    Button(Strings.pages, systemImage: "square.grid.2x2") { pagesShown = true }
                     if !session.outline.isEmpty {
-                        Button(T.outline, systemImage: "list.bullet.indent") { outlineShown = true }
+                        Button(Strings.outline, systemImage: "list.bullet.indent") { outlineShown = true }
                     }
                     Spacer()
-                    Text(verbatim: T.pageOfShort(session.currentPage + 1, session.document.pageCount))
+                    Text(verbatim: Strings.pageOf(session.currentPage + 1, session.document.pageCount))
                         .monospacedDigit()
                         .font(.subheadline)
                         .lineLimit(1)
                         .fixedSize()
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel(T.pageOf(session.currentPage + 1, session.document.pageCount))
+                        .accessibilityLabel(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
                         .accessibilityIdentifier("page-indicator")
                     Spacer()
-                    ShareLink(item: session.url) { Label(T.share, systemImage: "square.and.arrow.up") }
+                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
                 }
             }
         }
-        .searchable(text: $session.query, isPresented: $session.searchShown, placement: .toolbar, prompt: T.find)
+        .searchable(text: $session.query, isPresented: $session.searchShown, placement: .toolbar, prompt: Strings.findInDocument)
         .searchToolbarBehavior(.minimize)
         .onSubmit(of: .search) { session.runSearch() }
         .safeAreaInset(edge: .bottom) {
@@ -87,11 +87,11 @@ private struct SearchBar: View {
         HStack(spacing: 4) {
             Group {
                 if let n = session.currentNumber {
-                    Text(verbatim: T.matchOf(n, session.hitCount))
+                    Text(verbatim: Strings.matchCount(n, session.hitCount))
                 } else if session.searching {
-                    Text(verbatim: T.finding)
+                    Text(verbatim: Strings.finding)
                 } else {
-                    Text(verbatim: T.findNoMatches)
+                    Text(verbatim: Strings.noMatches)
                 }
             }
             .monospacedDigit()
@@ -99,8 +99,8 @@ private struct SearchBar: View {
             .padding(.leading, 16)
             .accessibilityIdentifier("search-count")
             if session.hitCount > 0 {
-                StepButton(label: T.previousMatch, symbol: "chevron.up") { session.step(-1) }
-                StepButton(label: T.nextMatch, symbol: "chevron.down") { session.step(1) }
+                StepButton(label: Strings.previousMatch, symbol: "chevron.up") { session.step(-1) }
+                StepButton(label: Strings.nextMatch, symbol: "chevron.down") { session.step(1) }
             }
         }
         .frame(minHeight: 44)

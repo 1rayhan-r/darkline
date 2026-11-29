@@ -30,7 +30,7 @@ final class WindowModel {
     func open(entry id: Library.Entry.ID, animated: Bool = true) {
         guard let e = library.entry(id) else { return }
         guard let url = library.url(of: e) else {
-            failure = Failure(name: e.name, reason: T.moved)
+            failure = Failure(name: e.name, reason: Strings.moved)
             return
         }
         open(url: url, page: e.page, animated: animated)
@@ -48,7 +48,7 @@ final class WindowModel {
     func submit(_ p: PasswordPrompt) {
         guard !p.trying else { return }
         guard !p.password.isEmpty else {
-            p.problem = T.passwordNeeded
+            p.problem = Strings.passwordEmpty
             return
         }
         p.trying = true
@@ -98,7 +98,7 @@ final class WindowModel {
         case let .failure(error as FfiError) where error.wantsPassword:
             if let p = prompt, p.attempt.url == a.url {
                 p.trying = false
-                p.problem = T.passwordWrong
+                p.problem = Strings.passwordWrong
             } else {
                 prompt = PasswordPrompt(attempt: a)
             }
