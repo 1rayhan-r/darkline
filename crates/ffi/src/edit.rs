@@ -30,7 +30,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use zeroize::Zeroizing;
 
+mod content;
 mod forms;
+pub use content::*;
 pub use forms::*;
 
 /// Annotation kinds (`ReaderAnnot::kind`, and what reader_edit_mark_selection and
@@ -151,6 +153,8 @@ enum Home {
 struct Step {
     ops: usize,
     dirty: Vec<ReaderDirty>,
+    /// It turned pages (their sizes change): lay out again, as for pages moved.
+    resized: bool,
 }
 
 pub(crate) struct Session {
@@ -334,17 +338,18 @@ impl Session {
                 return Err(e.into());
             }
         }
-        self.steps.push(Step { ops: ops.len(), dirty: damage.clone() });
+        let resized = ops.iter().any(|o| matches!(o, Op::Rotate { .. }));
+        self.steps.push(Step { ops: ops.len(), dirty: damage.clone(), resized });
         self.undone.clear();
-        self.changed(damage);
+        self.changed(damage, resized);
         Ok(())
     }
 
     /// After a change: what moved, the journal, the revision.
-    fn changed(&mut self, damage: Vec<ReaderDirty>) {
+    fn changed(&mut self, damage: Vec<ReaderDirty>, resized: bool) {
         let picks = self.doc.picks();
         self.map = picks.iter().map(|p| self.picks.iter().position(|o| o.source == p.source && o.page == p.page).map_or(-1, |i| i as i32)).collect();
-        self.moved = picks != self.picks;
+        self.moved = resized || picks != self.picks;
         self.dirty = if self.moved { (0..picks.len()).map(whole).collect() } else { damage };
         self.picks = picks;
         self.rev += 1;
@@ -549,10 +554,11 @@ pub unsafe extern "C" fn reader_edit_discard(edit: *mut ReaderEdit, state: *mut 
             if n > 0 {
                 s.doc.undo_many(n)?;
             }
+            let resized = s.steps.iter().any(|st| st.resized);
             let damage: Vec<ReaderDirty> = s.steps.drain(..).flat_map(|st| st.dirty).collect();
             s.undone.clear();
             s.remove_journal();
-            s.changed(damage);
+            s.changed(damage, resized);
             Ok(())
         })
     })
@@ -632,9 +638,9 @@ pub unsafe extern "C" fn reader_edit_undo(edit: *mut ReaderEdit, state: *mut Rea
                 s.steps.push(step);
                 return Err(e.into());
             }
-            let damage = step.dirty.clone();
+            let (damage, resized) = (step.dirty.clone(), step.resized);
             s.undone.push(step);
-            s.changed(damage);
+            s.changed(damage, resized);
             Ok(())
         })
     })
@@ -648,9 +654,9 @@ pub unsafe extern "C" fn reader_edit_redo(edit: *mut ReaderEdit, state: *mut Rea
             for _ in 0..step.ops {
                 s.doc.redo()?;
             }
-            let damage = step.dirty.clone();
+            let (damage, resized) = (step.dirty.clone(), step.resized);
             s.steps.push(step);
-            s.changed(damage);
+            s.changed(damage, resized);
             Ok(())
         })
     })

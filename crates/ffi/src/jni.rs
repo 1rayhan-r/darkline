@@ -129,6 +129,8 @@
 //!     // data: direct; width 0: a PNG or JPEG file, else RGBA pixels
 //!     external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
 //!     // camera scanning: scan*, editInsertScan, editAddTextLayer, detector*, ocr* (Native.kt)
+//!     // content: editTextRuns, runs*, editCheckText, editSetText, editPageImages, editImageAt,
+//!     // editMoveImage, editDeleteImage, editAddImage, editRotatePages, editSetPages, editExtractPages
 //! }
 //! ```
 //!
@@ -1219,6 +1221,132 @@ extern "system" fn ocr_set_models(env: *mut JNIEnv, _: jclass, dir: jstring) -> 
     })
 }
 
+// ---- A document's own content (src/edit/content.rs) ----
+
+extern "system" fn edit_text_runs(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat) -> jlong {
+    guard(0, || unsafe {
+        let mut r = ptr::null_mut();
+        let st = reader_edit_text_runs(ed(e), page as u32, ReaderRect { x0, y0, x1, y1 }, &mut r);
+        handle(st, r)
+    })
+}
+
+extern "system" fn runs_items(env: *mut JNIEnv, _: jclass, r: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let p = reader_runs_items(r as *const ReaderRuns, &mut n);
+        view(env, p, n)
+    })
+}
+
+extern "system" fn runs_strings(env: *mut JNIEnv, _: jclass, r: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let p = reader_runs_strings(r as *const ReaderRuns, &mut n);
+        view(env, p, n)
+    })
+}
+
+extern "system" fn runs_free(_: *mut JNIEnv, _: jclass, r: jlong) {
+    guard((), || unsafe { reader_runs_free(r as *mut ReaderRuns) })
+}
+
+extern "system" fn edit_check_text(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, index: jint, text: jstring) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let Some(t) = string(env, text) else {
+            status(ReaderStatus::InvalidArgument);
+            return ptr::null_mut();
+        };
+        let mut s = ReaderTextSetting::default();
+        if status(reader_edit_check_text(ed(e), page as u32, index as u32, c_string(&t).as_ptr(), &mut s)) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &s)
+    })
+}
+
+extern "system" fn edit_set_text(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, index: jint, text: jstring) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let Some(t) = string(env, text) else {
+            status(ReaderStatus::InvalidArgument);
+            return ptr::null_mut();
+        };
+        let mut s = ReaderTextSetting::default();
+        if status(reader_edit_set_text(ed(e), page as u32, index as u32, c_string(&t).as_ptr(), &mut s, ptr::null_mut())) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &s)
+    })
+}
+
+extern "system" fn edit_page_images(env: *mut JNIEnv, _: jclass, e: jlong, page: jint) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let n = reader_edit_page_images(ed(e), page as u32, ptr::null_mut(), 0);
+        let mut v = vec![ReaderPageImage::default(); n];
+        let n = reader_edit_page_images(ed(e), page as u32, v.as_mut_ptr(), v.len()).min(v.len());
+        let bytes = std::slice::from_raw_parts(v.as_ptr().cast::<i8>(), n * size_of::<ReaderPageImage>());
+        let a = (**env).NewByteArray.unwrap()(env, bytes.len() as jint);
+        if !a.is_null() {
+            (**env).SetByteArrayRegion.unwrap()(env, a, 0, bytes.len() as jint, bytes.as_ptr());
+        }
+        a
+    })
+}
+
+extern "system" fn edit_image_at(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, x: jfloat, y: jfloat) -> jint {
+    guard(-1, || unsafe {
+        let mut i = -1;
+        if status(reader_edit_image_at(ed(e), page as u32, x, y, &mut i)) != 0 {
+            return -1;
+        }
+        i
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_move_image(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, index: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_move_image(ed(e), page as u32, index as u32, ReaderRect { x0, y0, x1, y1 }, ptr::null_mut())) })
+}
+
+extern "system" fn edit_delete_image(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, index: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_delete_image(ed(e), page as u32, index as u32, ptr::null_mut())) })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_add_image(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, data: jobject) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((p, n)) = direct(env, data) else { return status(ReaderStatus::InvalidArgument) };
+        status(reader_edit_add_image(ed(e), page as u32, ReaderRect { x0, y0, x1, y1 }, p, n, ptr::null_mut()))
+    })
+}
+
+/// Page indices from a Java int array (negative ones made out of range).
+unsafe fn page_list(env: *mut JNIEnv, a: jintArray) -> Vec<u32> {
+    unsafe { ints(env, a) }.into_iter().map(|p| if p < 0 { u32::MAX } else { p as u32 }).collect()
+}
+
+extern "system" fn edit_rotate_pages(env: *mut JNIEnv, _: jclass, e: jlong, pages: jintArray, degrees: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let p = page_list(env, pages);
+        status(reader_edit_rotate_pages(ed(e), p.as_ptr(), p.len(), degrees, ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_set_pages(env: *mut JNIEnv, _: jclass, e: jlong, order: jintArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let p = page_list(env, order);
+        status(reader_edit_set_pages(ed(e), p.as_ptr(), p.len(), ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_extract_pages(env: *mut JNIEnv, _: jclass, e: jlong, pages: jintArray, path: jstring, fd: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let p = page_list(env, pages);
+        let path = opt_c(env, path);
+        status(reader_edit_extract_pages(ed(e), p.as_ptr(), p.len(), opt_ptr(&path), fd))
+    })
+}
+
 fn method(name: &'static CStr, sig: &'static CStr, f: *mut c_void) -> JNINativeMethod {
     JNINativeMethod { name: name.as_ptr().cast_mut(), signature: sig.as_ptr().cast_mut(), fnPtr: f }
 }
@@ -1348,6 +1476,20 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"ocrModel", c"(I)[Ljava/lang/String;", ocr_model as *mut c_void),
             method(c"ocrCheckModel", c"(ILjava/lang/String;)I", ocr_check_model as *mut c_void),
             method(c"ocrSetModels", c"(Ljava/lang/String;)I", ocr_set_models as *mut c_void),
+            method(c"editTextRuns", c"(JIFFFF)J", edit_text_runs as *mut c_void),
+            method(c"runsItems", c"(J)Ljava/nio/ByteBuffer;", runs_items as *mut c_void),
+            method(c"runsStrings", c"(J)Ljava/nio/ByteBuffer;", runs_strings as *mut c_void),
+            method(c"runsFree", c"(J)V", runs_free as *mut c_void),
+            method(c"editCheckText", c"(JIILjava/lang/String;)[B", edit_check_text as *mut c_void),
+            method(c"editSetText", c"(JIILjava/lang/String;)[B", edit_set_text as *mut c_void),
+            method(c"editPageImages", c"(JI)[B", edit_page_images as *mut c_void),
+            method(c"editImageAt", c"(JIFF)I", edit_image_at as *mut c_void),
+            method(c"editMoveImage", c"(JIIFFFF)I", edit_move_image as *mut c_void),
+            method(c"editDeleteImage", c"(JII)I", edit_delete_image as *mut c_void),
+            method(c"editAddImage", c"(JIFFFFLjava/nio/ByteBuffer;)I", edit_add_image as *mut c_void),
+            method(c"editRotatePages", c"(J[II)I", edit_rotate_pages as *mut c_void),
+            method(c"editSetPages", c"(J[I)I", edit_set_pages as *mut c_void),
+            method(c"editExtractPages", c"(J[ILjava/lang/String;I)I", edit_extract_pages as *mut c_void),
         ];
         #[cfg(target_os = "android")]
         let methods = {
