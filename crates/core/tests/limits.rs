@@ -338,6 +338,23 @@ fn a_fax_image_past_the_limit_is_drawn_less_sharp() {
     });
 }
 
+// The same for JPEG: a colour one of 4200 x 4200 (53 MB as RGB; its square cyan, so it shows only
+// with its colour decoded) and a progressive grey one of 12000 x 12000 (144 MB; decoded whole, its
+// coefficients alone are 288 MB, an allocation this file refuses).
+#[test]
+#[ignore = "fails on main: the jpeg-4200-cyan-square.jpg.zz square is paper (square 255, paper 255)"]
+fn a_jpeg_past_the_limit_is_drawn_less_sharp() {
+    for (name, size, cs, at) in [("jpeg-4200-cyan-square.jpg.zz", 4200, "/DeviceRGB", 1550), ("jpeg-12000-square-progressive.jpg.zz", 12000, "/DeviceGray", 4400)] {
+        let image = fixture(name);
+        let dict = format!("/Type /XObject /Subtype /Image /Width {size} /Height {size} /ColorSpace {cs} /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]");
+        let doc = open(pdf(&format!("[0 0 {size} {size}]"), format!("q {size} 0 0 {size} 0 0 cm /Im Do Q").as_bytes(), Some((&dict, &image))));
+        within(30, move || {
+            let (square, paper) = (mean(&doc, at, at), mean(&doc, 100, 100));
+            assert!(square < 64 && paper > 192, "{name}: square {square}, paper {paper}");
+        });
+    }
+}
+
 // A mask too wide for the reduction's row buffers (67 M columns, one row) is reduced another way,
 // not left out: drawn 100 x 1 pt, it paints its row.
 fn a_mask_too_wide_for_the_row_buffers_is_drawn() {
