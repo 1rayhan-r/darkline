@@ -17,6 +17,10 @@ final class Editing: @unchecked Sendable {
 
     static var journal: URL { URL.applicationSupportDirectory.appending(path: "Journal", directoryHint: .isDirectory) }
 
+    /// A document's journal folder, named by its recent-documents entry (`key`), so the journals of
+    /// documents no longer in the list can be found and let go of (`Library.pruneJournals`).
+    static func journal(for key: String) -> URL { journal.appending(path: key, directoryHint: .isDirectory) }
+
     init(document: FfiDocument, url: URL, key: String, password: [UInt8]?) {
         self.document = document
         self.url = url
@@ -65,7 +69,7 @@ final class Editing: @unchecked Sendable {
 
     private func begin() throws -> DocumentEdit {
         if let editor { return editor }
-        let e = try DocumentEdit(document: document, password: password, journal: Self.journal, key: key)
+        let e = try DocumentEdit(document: document, password: password, journal: Self.journal(for: key), key: key)
         if var p = password { p.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) }; password = nil }
         editor = e
         return e

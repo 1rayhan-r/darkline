@@ -102,6 +102,25 @@ final class Library {
         }
     }
 
+    /// Lets go of journals no edit will come back from, a moment after launch, off the main thread:
+    /// those of documents no longer in the list, those untouched for 30 days, and loose files of the
+    /// layout before (a journal is a folder named by its entry now). The folders are listed first,
+    /// so a session begun meanwhile (its entry in the list) isn't touched.
+    func pruneJournals() {
+        let kept = Set(entries.map(\.id.uuidString))
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+            let fm = FileManager.default
+            let keys: [URLResourceKey] = [.contentModificationDateKey, .isDirectoryKey]
+            guard let items = try? fm.contentsOfDirectory(at: Editing.journal, includingPropertiesForKeys: keys) else { return }
+            let old = Date.now.addingTimeInterval(-30 * 24 * 3600)
+            for url in items {
+                let v = try? url.resourceValues(forKeys: Set(keys))
+                let stale = (v?.contentModificationDate ?? .distantPast) < old
+                if v?.isDirectory != true || !kept.contains(url.lastPathComponent) || stale { try? fm.removeItem(at: url) }
+            }
+        }
+    }
+
     /// The document asked for at launch, for the first window to open (once).
     func takeLaunchDocument() -> URL? {
         defer { launchDocument = nil }

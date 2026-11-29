@@ -23,20 +23,20 @@ struct MarkupBar: View {
             Divider().frame(height: 24).padding(.horizontal, 2)
             Menu {
                 ForEach(Palette.Markup.allCases) { c in
-                    Button { session.markupColour = c } label: {
+                    Button { session.toolColour = c } label: {
                         Label { Text(c.name) } icon: { Image(uiImage: Self.swatch(c.color)) }
                     }
                 }
             } label: {
                 Circle()
-                    .fill(Color(session.markupColour.color))
+                    .fill(Color(session.toolColour.color))
                     .overlay(Circle().strokeBorder(.primary.opacity(0.25), lineWidth: 1))
                     .frame(width: 22, height: 22)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }
             .accessibilityLabel(Strings.colour)
-            .accessibilityValue(session.markupColour.name)
+            .accessibilityValue(session.toolColour.name)
             Divider().frame(height: 24).padding(.horizontal, 2)
             step(Strings.undo, "arrow.uturn.backward", session.editState.canUndo) { session.undo() }
             step(Strings.redo, "arrow.uturn.forward", session.editState.canRedo) { session.redo() }

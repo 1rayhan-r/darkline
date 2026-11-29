@@ -21,8 +21,17 @@ final class ReaderSession: Hashable, Identifiable {
     private(set) var editState = DocumentEdit.State()
     /// Edits a session that ended without saving left (a crash), offered back.
     private(set) var recoverable = 0
-    /// The colour new marks take.
-    var markupColour = Palette.Markup.yellow
+    /// The colour each tool's new marks take, its own (the last picked stays): to begin with,
+    /// legible on white paper: red ink and shapes, yellow notes, black text boxes; and text marks
+    /// (from the selection's menu) yellow.
+    var colours: [MarkupTool: Palette.Markup] = [.ink: .red, .rectangle: .red, .arrow: .red, .note: .yellow, .textBox: .black]
+    var marksColour = Palette.Markup.yellow
+
+    /// The colour of the tool in hand.
+    var toolColour: Palette.Markup {
+        get { colours[tool] ?? .red }
+        set { colours[tool] = newValue }
+    }
     /// The markup tools show, and the one in hand.
     var markupShown = false {
         didSet { if markupShown != oldValue { surface?.markupChanged() } }
@@ -481,11 +490,11 @@ extension ReaderSession {
     func commit(_ entry: TextEntry) {
         guard !entry.working else { return }
         entry.working = true
-        let text = entry.text, colour = markupColour
+        let text = entry.text, note = colours[.note] ?? .yellow, box = colours[.textBox] ?? .black
         let change: @Sendable (DocumentEdit) throws -> DocumentEdit.Change
         switch entry.target {
-        case let .note(page, at): change = { try $0.addNote(page: page, at: at, text: text, style: colour.style(.note)) }
-        case let .textBox(page, rect): change = { try $0.addTextBox(page: page, rect: rect, text: text, style: colour.style(.textBox, width: 14)) }
+        case let .note(page, at): change = { try $0.addNote(page: page, at: at, text: text, style: note.style(.note)) }
+        case let .textBox(page, rect): change = { try $0.addTextBox(page: page, rect: rect, text: text, style: box.style(.textBox, width: 14)) }
         case let .change(page, a): change = { try $0.restyle(page: page, id: a.id, style: a.style, text: text) }
         }
         edit(change) { [weak self] r in

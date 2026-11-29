@@ -10,23 +10,46 @@ enum Palette {
     static let hit = UIColor(red: 1.0, green: 0.773, blue: 0.239, alpha: 0.40)
     static let currentHit = UIColor(red: 0.969, green: 0.420, blue: 0.082, alpha: 0.45)
     static let selection = UIColor(red: 0.0, green: 0.565, blue: 1.0, alpha: 0.28)
-    /// Markup colours, the desktop's six.
+    /// Markup colours, the desktop's six (apps/desktop/src/edit/markup.rs, the theme's light scales:
+    /// annotations sit on paper in both appearances): highlights and notes take a colour's step 9,
+    /// highlights at 40% as search hits are; ink, shapes, lines and text its step 11, opaque.
     enum Markup: String, CaseIterable, Identifiable, Sendable {
         case yellow, green, blue, purple, red, black
         var id: String { rawValue }
 
-        var rgb: (Float, Float, Float) {
+        /// Step 9 (solaris, apple, blue, lilac, ember, ink).
+        private var light: UInt32 {
             switch self {
-            case .yellow: (1.0, 0.84, 0.0)
-            case .green: (0.2, 0.78, 0.35)
-            case .blue: (0.0, 0.565, 1.0)
-            case .purple: (0.69, 0.32, 0.87)
-            case .red: (1.0, 0.23, 0.19)
-            case .black: (0, 0, 0)
+            case .yellow: 0xFFDC17
+            case .green: 0x12C905
+            case .blue: 0x0091FF
+            case .purple: 0xA753AE
+            case .red: 0xFC533A
+            case .black: 0x8B8E8E
             }
         }
 
-        var color: UIColor { UIColor(red: CGFloat(rgb.0), green: CGFloat(rgb.1), blue: CGFloat(rgb.2), alpha: 1) }
+        /// Step 11.
+        private var deep: UInt32 {
+            switch self {
+            case .yellow: 0x917500
+            case .green: 0x008600
+            case .blue: 0x0069DB
+            case .purple: 0x95429C
+            case .red: 0xDA3319
+            case .black: 0x636565
+            }
+        }
+
+        private static func rgb(_ v: UInt32) -> (Float, Float, Float) {
+            (Float(v >> 16 & 0xFF) / 255, Float(v >> 8 & 0xFF) / 255, Float(v & 0xFF) / 255)
+        }
+
+        /// The colour as ink, shapes and text take it (and its swatch).
+        var color: UIColor {
+            let (r, g, b) = Self.rgb(deep)
+            return UIColor(red: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: 1)
+        }
 
         var name: String {
             switch self {
@@ -39,9 +62,11 @@ enum Palette {
             }
         }
 
-        /// A mark's look in this colour: highlights see-through, the rest solid.
+        /// A mark's look in this colour, as the desktop draws it.
         func style(_ kind: DocumentEdit.Kind, width: Float = 2) -> DocumentEdit.Style {
-            DocumentEdit.Style(red: rgb.0, green: rgb.1, blue: rgb.2, opacity: kind == .highlight ? 0.45 : 1, width: width)
+            let soft = kind == .highlight || kind == .note
+            let (r, g, b) = Self.rgb(soft ? light : deep)
+            return DocumentEdit.Style(red: r, green: g, blue: b, opacity: kind == .highlight ? 0.4 : 1, width: width)
         }
     }
 

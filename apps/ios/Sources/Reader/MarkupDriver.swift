@@ -54,7 +54,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             unpick()
             guard let (page, p) = host.pagePoint(nearest: g.location(in: host.view)), let v = host.pageView(page) else { return g.cancel() }
             let l = CAShapeLayer()
-            let c = session.markupColour
+            let c = session.toolColour
             l.zPosition = 13
             l.actions = ["path": NSNull()]
             switch session.tool {
@@ -128,7 +128,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     private func commit() {
         guard let d = drawing, d.points.count > 0 else { return }
         drawing = nil
-        let page = d.page, layer = d.layer, colour = session.markupColour
+        let page = d.page, layer = d.layer, colour = session.toolColour
         let a = d.points.first!.0, b = d.points.last!.0
         let change: @Sendable (DocumentEdit) throws -> DocumentEdit.Change
         switch session.tool {
@@ -141,6 +141,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             layer.removeFromSuperlayer()
             var r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
             if r.width < 40 || r.height < 16 { r = CGRect(x: a.x, y: a.y, width: 200, height: 40) }
+            r = r.intersection(pageBounds(page))
             session.textEntry = TextEntry(.textBox(page: page, rect: r))
             return
         case .note: return
@@ -221,8 +222,16 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         case .bottomLeft: r = CGRect(x: r.minX + dx, y: r.minY, width: r.width - dx, height: r.height + dy)
         case .bottomRight: r = CGRect(x: r.minX, y: r.minY, width: r.width + dx, height: r.height + dy)
         }
+        // Within its page: moved, the whole of it; resized, cut to the page.
         r = r.standardized
-        guard r.width >= 4, r.height >= 4 else { return }
+        let bounds = pageBounds(page)
+        if corner == .middle {
+            r.origin.x = min(max(r.minX, bounds.minX), bounds.maxX - r.width)
+            r.origin.y = min(max(r.minY, bounds.minY), bounds.maxY - r.height)
+        } else {
+            r = r.intersection(bounds)
+        }
+        guard !r.isNull, r.width >= 4, r.height >= 4 else { return }
         dragRect = r
         place()
         guard ended else { return }
@@ -232,6 +241,11 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             self?.refresh()
             self?.showMenu()
         }
+    }
+
+    /// Page `page`, in its own points.
+    private func pageBounds(_ page: Int) -> CGRect {
+        CGRect(origin: .zero, size: session.sizes.indices.contains(page) ? session.sizes[page] : .zero)
     }
 
     private func showMenu() {

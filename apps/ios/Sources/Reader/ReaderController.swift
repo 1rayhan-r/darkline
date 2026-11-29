@@ -772,7 +772,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// Marks a selection's text in the current colour.
     func mark(_ selection: TextSelection, _ kind: DocumentEdit.Kind, then: @escaping @MainActor () -> Void) {
-        let style = session.markupColour.style(kind)
+        let style = session.marksColour.style(kind)
         session.edit({ try $0.mark(selection, kind, style) }) { _ in then() }
     }
 

@@ -9,11 +9,18 @@ struct ReaderApp: App {
         Core.configure()
     }
 
+    @State private var pruned = false
+
     var body: some Scene {
         // One document a window: the scene keeps which, so a window the system brings back (or
         // a new one opened for a recent document) shows it again.
         WindowGroup(for: DocumentRef.self) { $ref in
             WindowRoot(library: library, ref: $ref)
+                .onAppear {
+                    guard !pruned else { return }
+                    pruned = true
+                    library.pruneJournals()
+                }
         }
         .commands { ReaderCommands() }
     }
