@@ -24,7 +24,8 @@ pub const MOVE: Spring = Spring::new(0.35, 0.0);
 
 /// A page on screen moving to its place in a new layout (`Tab::rearrange`): it's drawn at its
 /// new place, its live offset and scale starting where it was and springing to rest; a page
-/// that wasn't on screen fades in. Released a frame after the view that binds them.
+/// that wasn't on screen is simply there (DESIGN.md). Released a frame after the view that
+/// binds them.
 pub struct Flip {
     pub offset: Live<[f32; 2]>,
     pub scale: Live<f32>,
@@ -731,7 +732,7 @@ impl View {
             Some(p) => self.go_to(p, None, viewport, scale),
             None => self.apply_scroll(viewport, scale),
         }
-        // Each page on screen now starts where it was drawn (a fade where it wasn't).
+        // Each page on screen now starts where it was drawn.
         let vis = self.layout.range(self.scroll[1], self.scroll[1] + viewport[1]);
         self.flips = vis
             .clone()
@@ -743,7 +744,7 @@ impl View {
                         let from = ([o.x0 - to[0], o.y0 - to[1]], o.width() / r.width());
                         Flip { offset: Live::new(from.0), scale: Live::new(from.1), opacity: Live::new(1.0), from }
                     }
-                    _ => Flip { offset: Live::new([0.0, 0.0]), scale: Live::new(1.0), opacity: Live::new(0.0), from: ([0.0, 0.0], 1.0) },
+                    _ => Flip { offset: Live::new([0.0, 0.0]), scale: Live::new(1.0), opacity: Live::new(1.0), from: ([0.0, 0.0], 1.0) },
                 }
             })
             .collect();

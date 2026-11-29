@@ -60,7 +60,17 @@ pub const ROW_H: f32 = 40.0;
 /// How every `El::help` tooltip looks: rune-kit's compact tooltip, drawn and timed as OpenCode's
 /// (on macOS too, in place of AppKit's late plain one), with a shortcut's keycaps.
 pub fn help_look(k: &Kit) -> rune::HelpLook {
-    rune_kit::TooltipStyle::from_kit(k, rune_kit::TooltipAppearance::Compact).help_look()
+    // Shown at once, leaving on a short fade (DESIGN.md: nothing fades in).
+    rune_kit::TooltipStyle::from_kit(k, rune_kit::TooltipAppearance::Compact).help_look().fade(0.0, 0.08, 0.96)
+}
+
+/// An overlay (a dialog, a popover, a menu, a backdrop) as it comes and goes: whole on the next
+/// frame, its contents with it, and leaving on its own exit (a popover shrinks toward its
+/// trigger as it fades), or gone at once when a shortcut opened it (DESIGN.md: nothing fades in;
+/// what a shortcut opens also closes at once).
+pub fn overlay(e: El, keyed: bool) -> El {
+    let e = e.instant_entrances();
+    if keyed { e.transition(rune::Transition::none()) } else { e }
 }
 
 fn keys(s: &str) -> Shortcut {

@@ -251,6 +251,8 @@ fn scroll_bars(tab: &Tab, v: &View, k: &Kit) -> Option<El> {
     let always = !rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay());
     let thumb = |i: usize| {
         let e = el().key(if i == 0 { "bar-y" } else { "bar-x" }).absolute(0.0, 0.0).live_rect(&v.bars[i]).radius(3.0).fill(k.c.text_faint.alpha(0.8)).border(1.0, k.c.bg_base.alpha(0.5));
+        // Approved exception to DESIGN.md's "nothing fades in": overlay scroll bars fade in and
+        // out as the system's own do.
         if always { e } else { e.live_opacity(v.bars_shown.smooth(Spring::new(0.2, 0.0))) }
     };
     Some(el().key("bars").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(thumb(0)).child(thumb(1)))
