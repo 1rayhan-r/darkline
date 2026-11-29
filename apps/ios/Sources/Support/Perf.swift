@@ -35,6 +35,22 @@ enum Perf {
         report(line)
     }
 
+    /// Main-thread time the pages' own work took during the scroll being measured, and its longest
+    /// single piece (`HitchMeter` reports them).
+    static var busy: CFTimeInterval = 0
+    static var busiest: CFTimeInterval = 0
+
+    /// Runs `f`, counting its time as the pages' main-thread work.
+    static func measure<R>(_ f: () -> R) -> R {
+        let t0 = CACurrentMediaTime()
+        defer {
+            let d = CACurrentMediaTime() - t0
+            busy += d
+            busiest = max(busiest, d)
+        }
+        return f()
+    }
+
     static func memory(_ label: String) {
         report("memory \(label) footprint-mb=\(String(format: "%.1f", Double(footprint()) / 1_048_576)) threads=\(threads())")
     }
@@ -104,6 +120,8 @@ final class HitchMeter {
         frames = 0
         late = 0
         interval = signposter.beginInterval("scroll")
+        Perf.busy = 0
+        Perf.busiest = 0
     }
 
     @objc private func frame(_ l: CADisplayLink) {
@@ -123,6 +141,6 @@ final class HitchMeter {
         let seconds = CACurrentMediaTime() - started
         guard seconds > 0.2 else { return }
         let ratio = hitch * 1000 / seconds
-        Perf.report("scroll \(label) hitch-ms-per-s=\(String(format: "%.2f", ratio)) seconds=\(String(format: "%.2f", seconds)) frames=\(frames) late=\(late)")
+        Perf.report("scroll \(label) hitch-ms-per-s=\(String(format: "%.2f", ratio)) seconds=\(String(format: "%.2f", seconds)) frames=\(frames) late=\(late) main-ms-per-s=\(String(format: "%.2f", Perf.busy * 1000 / seconds)) main-max-ms=\(String(format: "%.2f", Perf.busiest * 1000))")
     }
 }

@@ -232,14 +232,18 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let doc = self.doc
         // Previews come before sharp tiles: by distance alone, at a tenth of it.
         store.request(key, priority: distance(frames[i], vis) / 10, work: { doc.render(page: i, scale: s, rect: rect, cancel: $0) }) { [weak self] image in
-            guard let self, let v = self.views[i], v.page == i else { return }
-            v.setPreview(image.image)
-            if !self.firstPixels, self.frames[i].intersects(self.visibleRect) {
-                self.firstPixels = true
-                Perf.firstPage(sharp: false, opened: self.session.opened, pages: self.frames.count)
-            }
+            Perf.measure { self?.previewArrived(i, image) }
         }
         return key
+    }
+
+    private func previewArrived(_ i: Int, _ image: RenderedImage) {
+        guard let v = views[i], v.page == i else { return }
+        v.setPreview(image.image)
+        if !firstPixels, frames[i].intersects(visibleRect) {
+            firstPixels = true
+            Perf.firstPage(sharp: false, opened: session.opened, pages: frames.count)
+        }
     }
 
     private struct Needed {
@@ -283,9 +287,11 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         let s = CGFloat(key.level) / 64
         let doc = self.doc
         store.request(key, priority: distance(center, vis), work: { doc.render(page: key.page, scale: s, rect: rect, cancel: $0) }) { [weak self] image in
-            guard let self, key.level == self.level, let v = self.views[key.page], v.page == key.page else { return }
-            v.addTile(key, image: image.image, frame: frame, z: 2)
-            self.settle(key.page)
+            Perf.measure {
+                guard let self, key.level == self.level, let v = self.views[key.page], v.page == key.page else { return }
+                v.addTile(key, image: image.image, frame: frame, z: 2)
+                self.settle(key.page)
+            }
         }
     }
 
@@ -513,7 +519,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { update() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { Perf.measure { update() } }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
         zooming = true
