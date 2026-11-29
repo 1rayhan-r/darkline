@@ -63,6 +63,8 @@ final class ReaderSession: Hashable, Identifiable {
     var copyToPlace: URL?
     /// Opens another file in this window (a copy just placed).
     @ObservationIgnored var onReopen: ((URL) -> Void)?
+    /// Opens the camera scanner for pages after the one in view.
+    @ObservationIgnored var onScan: (() -> Void)?
 
     struct SaveFailure: Identifiable {
         let id = UUID()

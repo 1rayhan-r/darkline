@@ -155,6 +155,7 @@ struct ReaderScreen: View {
             }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { goToShown = true }
             Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
+            Button(Strings.scanPages, systemImage: "doc.viewfinder") { session.onScan?() }
             Picker(selection: $fitPage) {
                 Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)
                 Label(Strings.fitPage, systemImage: "doc").tag(true)

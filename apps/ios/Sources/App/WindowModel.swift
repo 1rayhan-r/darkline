@@ -34,6 +34,9 @@ final class WindowModel {
 
     let library: Library
     var session: ReaderSession?
+    /// The camera scanner, when it's open, and the scans left unfinished (Home's Resume).
+    var scan: ScanModel?
+    private(set) var drafts: [ScanManifest] = []
     var prompt: PasswordPrompt?
     var failure: Failure?
     /// The name of a document taking more than a moment to open.
@@ -131,6 +134,10 @@ final class WindowModel {
                                   onPosition: library.positionRecorder(id),
                                   onClose: { if scoped { url.stopAccessingSecurityScopedResource() } })
             s.onReopen = { [weak self] url in self?.open(url: url, page: 0, animated: false) }
+            s.onScan = { [weak self, weak s] in
+                guard let s else { return }
+                self?.scan(ScanTarget(entry: s.entry, name: s.name, after: s.currentPage))
+            }
             var t = Transaction()
             t.disablesAnimations = !a.animated
             withTransaction(t) { session = s }
@@ -150,6 +157,35 @@ final class WindowModel {
 }
 
 extension WindowModel {
+    /// Opens the camera scanner for pages that go into `target`.
+    func scan(_ target: ScanTarget) {
+        scan = ScanModel(draft: ScanDraft(target: target)) { [weak self] _ in self?.scanClosed() }
+    }
+
+    /// Back to a scan left unfinished, at its review.
+    func resume(_ m: ScanManifest) {
+        drafts.removeAll { $0.id == m.id }
+        scan = ScanModel(draft: ScanDraft(resuming: m)) { [weak self] _ in self?.scanClosed() }
+    }
+
+    func discard(_ m: ScanManifest) {
+        drafts.removeAll { $0.id == m.id }
+        ScanDraft.discard(m)
+    }
+
+    /// The unfinished scans, read off the main thread (Home's appearing, the scanner closing).
+    func loadDrafts() {
+        DispatchQueue.global(qos: .utility).async {
+            let all = ScanDraft.all()
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.drafts = all } }
+        }
+    }
+
+    private func scanClosed() {
+        scan = nil
+        loadDrafts()
+    }
+
     /// What went wrong opening `a`, said so the alert can offer what fixes it.
     static func failure(_ error: Error, _ a: Attempt, entry: Library.Entry.ID?) -> Failure {
         guard let e = error as? FfiError else { return Failure(name: a.name, reason: error.localizedDescription, entry: entry) }
