@@ -798,6 +798,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     drawSaved(saved, c)
                     _edits.value = c.state
                     _saveError.value = null
+                    savedScans()
                 } else if (!quiet) {
                     _saveError.value = error
                 }
@@ -829,6 +830,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 // The session goes on from the copy: it's the document now, writable where it is.
                 drawSaved(saved, c)
+                savedScans()
                 val p = pages ?: return@withContext
                 uri = target
                 name = newName
@@ -965,8 +967,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }) { c ->
             val s = scan
             val a = made
-            viewModelScope.launch(Dispatchers.IO) { if (c != null && c.ok) s?.discard() else s?.close() }
+            // The draft stays until the document is saved (reader.h): until then it's what has the pages for certain.
+            viewModelScope.launch(Dispatchers.IO) { s?.close() }
             if (c != null && c.ok && a != null) {
+                inserted += id
                 _added.value = a
                 viewModelScope.launch {
                     delay(ADDED_MS)
@@ -980,6 +984,18 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     /** A draft handed back before the edit session began (addScans). */
     private var waitingScans: String? = null
+
+    /** Drafts whose pages went into the document, kept until it's saved (then they go). */
+    private val inserted = mutableListOf<String>()
+
+    /** After a save: the drafts inserted before it go (their pages are in the file now). */
+    private fun savedScans() {
+        if (inserted.isEmpty()) return
+        val ids = inserted.toList()
+        inserted.clear()
+        val drafts = ScanDrafts(getApplication<Application>().filesDir)
+        viewModelScope.launch(Dispatchers.IO) { ids.forEach { id -> Scan.open(drafts.dir(id).path)?.discard() } }
+    }
 
     /** The pill's Undo: the pages just added go (the one step they were). */
     fun undoScans() {

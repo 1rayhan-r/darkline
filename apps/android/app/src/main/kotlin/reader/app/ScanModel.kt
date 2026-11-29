@@ -201,11 +201,10 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         val s = scan ?: return@withContext false
         val dir = file.parentFile ?: return@withContext false
         dir.mkdirs()
-        // Written beside its name and renamed whole: a kill part way leaves no broken file in Scans
-        // (what one left is swept now), and the draft goes only once the file is there.
-        dir.listFiles { f -> f.name.endsWith(PART) }?.forEach { it.delete() }
-        val part = File(file.path + PART)
-        val ok = s.writePdf(part.path) == 0 && part.renameTo(file)
+        // The core writes it beside its name and renames it whole (a kill part way leaves its
+        // temporary, swept now); the draft goes only once it returns OK (reader.h).
+        dir.listFiles { f -> f.name.endsWith(TEMPORARY) }?.forEach { it.delete() }
+        val ok = s.writePdf(file.path) == 0
         if (ok) {
             // On Home before the draft goes (the reader lists it too once it opens): a kill in between leaves it findable.
             val app = getApplication<Application>()
@@ -215,7 +214,6 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
             scan = null
         } else {
             Log.w(TAG, "the scan wasn't written: " + Native.lastError())
-            part.delete()
         }
         ok
     }
@@ -292,8 +290,8 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val TAG = "scan"
 
-        /** A new document being written, beside its name. */
-        const val PART = ".part"
+        /** What the core writes a new document as, beside its name, until it's whole. */
+        const val TEMPORARY = ".reader-tmp"
 
         /** How far a corner moves (of the frame) for the page to count as another. */
         const val MOVED = 0.15f
