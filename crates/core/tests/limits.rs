@@ -178,6 +178,12 @@ fn fuzz_11_jbig2_height_classes_without_symbols() {
     within(30, || exercise(regression("fuzz-11-jbig2-empty-height-classes.pdf")));
 }
 
+// FUZZ-13: a CID font's widths (/W) giving one width to the 45 million CIDs from 1048 to 45261049
+// (896 MB and 1.5 s for `info` on its 27 KB).
+fn fuzz_13_cid_widths_over_45_million_cids() {
+    within(10, || exercise(regression("fuzz-13-cid-widths-over-45-million-cids.pdf")));
+}
+
 // Tiny hostile files (tests/fixtures): a page tree listing itself, an image claiming huge
 // dimensions, a huge media box, an XObject drawing itself.
 fn cyclic_page_tree() {
@@ -400,6 +406,7 @@ fn hostile_files_fail_cleanly() {
         ("fuzz_06_xref_past_the_end", fuzz_06_xref_past_the_end),
         ("fuzz_07_differences_past_i64", fuzz_07_differences_past_i64),
         ("fuzz_11_jbig2_height_classes_without_symbols", fuzz_11_jbig2_height_classes_without_symbols),
+        ("fuzz_13_cid_widths_over_45_million_cids", fuzz_13_cid_widths_over_45_million_cids),
         ("opening_a_file_with_a_broken_xref_stream", opening_a_file_with_a_broken_xref_stream),
         ("text_of_a_page_with_a_broken_content_stream", text_of_a_page_with_a_broken_content_stream),
         ("cyclic_page_tree", cyclic_page_tree),

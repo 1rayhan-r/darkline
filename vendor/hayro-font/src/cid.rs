@@ -16,7 +16,9 @@ use hayro_syntax::object::dict::keys::*;
 use hayro_syntax::object::{Array, Object};
 use kurbo::Vec2;
 use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 use std::ops::Deref;
+use std::sync::Arc;
 
 #[derive(Debug)]
 pub(crate) struct Type0Font {
@@ -24,10 +26,10 @@ pub(crate) struct Type0Font {
     horizontal: bool,
     dw: f32,
     dw2: (f32, f32),
-    widths: FxHashMap<u32, f32>,
+    widths: CidValues<f32>,
     encoding: CMap,
     to_unicode: Option<CMap>,
-    widths2: FxHashMap<u32, [f32; 3]>,
+    widths2: CidValues<[f32; 3]>,
     cid_to_gid_map: CidToGIdMap,
     /// PostScript name from the PDF.
     postscript_name: Option<String>,
@@ -272,7 +274,7 @@ impl Type0Font {
             && let Some(actual_width) = self.program.advance_width(glyph)
             // Only use an expected width if there is an explicit /W array,
             // not the default width, as it leads to weird results from my testing.
-            && let Some(expected_width) = self.widths.get(&cid).copied()
+            && let Some(expected_width) = self.widths.get(cid)
         {
             return stretch_factor(expected_width, actual_width);
         }
@@ -330,15 +332,15 @@ impl Type0Font {
         let cid = self.code_to_cid(code).unwrap_or(0);
         if self.horizontal {
             Vec2::new(self.horizontal_width(cid) as f64, 0.0)
-        } else if let Some([w, _, _]) = self.widths2.get(&cid) {
-            Vec2::new(0.0, *w as f64)
+        } else if let Some([w, _, _]) = self.widths2.get(cid) {
+            Vec2::new(0.0, w as f64)
         } else {
             Vec2::new(0.0, self.dw2.1 as f64)
         }
     }
 
     fn horizontal_width(&self, cid: u32) -> f32 {
-        self.widths.get(&cid).copied().unwrap_or(self.dw)
+        self.widths.get(cid).unwrap_or(self.dw)
     }
 
     pub(crate) fn is_horizontal(&self) -> bool {
@@ -372,8 +374,8 @@ impl Type0Font {
 
         if self.is_horizontal() {
             Vec2::default()
-        } else if let Some([_, v1, v2]) = self.widths2.get(&cid) {
-            Vec2::new(-*v1 as f64, -*v2 as f64)
+        } else if let Some([_, v1, v2]) = self.widths2.get(cid) {
+            Vec2::new(-v1 as f64, -v2 as f64)
         } else {
             Vec2::new(-self.horizontal_width(cid) as f64 / 2.0, -self.dw2.0 as f64)
         }
@@ -478,52 +480,162 @@ fn load_program(descriptor: &Dict<'_>, loader: &FontLoader<'_>) -> Option<FontPr
     loader.programs.load(&stream)
 }
 
-fn read_widths(arr: &Array<'_>) -> Option<FxHashMap<u32, f32>> {
-    let mut map = FxHashMap::default();
+/// Patched: a CID font's widths (/W, /W2) by CID. Read as runs (each one value or a list of them,
+/// a later run overriding an earlier one where they overlap, as inserting each CID into a map
+/// did), then a map of the CIDs if they're at most 65536 (every real font's; a lookup a glyph, as
+/// upstream), else left as runs: a range over 45 million CIDs (a damaged file, found by fuzzing)
+/// was 896 MB and 1.5 s as a map.
+#[derive(Debug)]
+enum CidValues<T> {
+    Map(FxHashMap<u32, T>),
+    Runs(Runs<T>),
+}
+
+impl<T> Default for CidValues<T> {
+    fn default() -> Self {
+        Self::Map(FxHashMap::default())
+    }
+}
+
+impl<T: Copy> CidValues<T> {
+    fn get(&self, cid: u32) -> Option<T> {
+        match self {
+            Self::Map(map) => map.get(&cid).copied(),
+            Self::Runs(runs) => runs.get(cid),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct Runs<T> {
+    /// Each run by its first CID: its last, and its values.
+    runs: BTreeMap<u32, (u32, RunValues<T>)>,
+}
+
+#[derive(Debug, Clone)]
+enum RunValues<T> {
+    One(T),
+    /// The values from the index on, the first the run's first CID's.
+    List(Arc<[T]>, usize),
+}
+
+impl<T: Copy> Runs<T> {
+    fn get(&self, cid: u32) -> Option<T> {
+        let (&first, (last, values)) = self.runs.range(..=cid).next_back()?;
+        if cid > *last {
+            return None;
+        }
+        match values {
+            RunValues::One(v) => Some(*v),
+            RunValues::List(list, at) => list.get(at + (cid - first) as usize).copied(),
+        }
+    }
+
+    /// `values` for `first` to `last`, cutting what overlaps it out of the runs there.
+    fn set(&mut self, first: u32, last: u32, values: RunValues<T>) {
+        let overlapping: Vec<u32> = self
+            .runs
+            .range(..=last)
+            .rev()
+            .take_while(|(_, (end, _))| *end >= first)
+            .map(|(&start, _)| start)
+            .collect();
+        for start in overlapping {
+            let (end, old) = self.runs.remove(&start).unwrap();
+            if start < first {
+                self.runs.insert(start, (first - 1, old.clone()));
+            }
+            if end > last {
+                let rest = match old {
+                    RunValues::One(v) => RunValues::One(v),
+                    RunValues::List(list, at) => {
+                        RunValues::List(list, at + (last + 1 - start) as usize)
+                    }
+                };
+                self.runs.insert(last + 1, (end, rest));
+            }
+        }
+        self.runs.insert(first, (last, values));
+    }
+
+    fn into_values(self) -> CidValues<T> {
+        let cids: u64 = self
+            .runs
+            .iter()
+            .map(|(&first, &(last, _))| u64::from(last - first) + 1)
+            .sum();
+        if cids > 1 << 16 {
+            return CidValues::Runs(self);
+        }
+        let mut map = FxHashMap::default();
+        for (first, (last, values)) in self.runs {
+            for cid in first..=last {
+                let value = match &values {
+                    RunValues::One(v) => *v,
+                    RunValues::List(list, at) => list[at + (cid - first) as usize],
+                };
+                map.insert(cid, value);
+            }
+        }
+        CidValues::Map(map)
+    }
+
+    /// A list's values from `first` on. As inserting each CID did, a list past `u32::MAX`
+    /// spoils the whole array (`None`).
+    fn set_list(&mut self, first: u32, list: Vec<T>) -> Option<()> {
+        first.checked_add(u32::try_from(list.len()).ok()?)?;
+        if !list.is_empty() {
+            let last = first + (list.len() - 1) as u32;
+            self.set(first, last, RunValues::List(list.into(), 0));
+        }
+        Some(())
+    }
+}
+
+fn read_widths(arr: &Array<'_>) -> Option<CidValues<f32>> {
+    let mut runs = Runs::default();
     let mut iter = arr.flex_iter();
 
     loop {
-        if let Some((mut first, range)) = iter.next::<(u32, Array<'_>)>() {
-            for width in range.iter::<f32>() {
-                map.insert(first, width);
-                first = first.checked_add(1)?;
-            }
+        if let Some((first, range)) = iter.next::<(u32, Array<'_>)>() {
+            runs.set_list(first, range.iter::<f32>().collect())?;
         } else if let Some((first, second, width)) = iter.next::<(u32, u32, f32)>() {
-            for i in first..=second {
-                map.insert(i, width);
+            if first <= second {
+                runs.set(first, second, RunValues::One(width));
             }
         } else {
             break;
         }
     }
 
-    Some(map)
+    Some(runs.into_values())
 }
 
-fn read_widths2(arr: &Array<'_>) -> Option<FxHashMap<u32, [f32; 3]>> {
-    let mut map = FxHashMap::default();
+fn read_widths2(arr: &Array<'_>) -> Option<CidValues<[f32; 3]>> {
+    let mut runs = Runs::default();
     let mut iter = arr.flex_iter();
 
     loop {
-        if let Some((mut first, range)) = iter.next::<(u32, Array<'_>)>() {
+        if let Some((first, range)) = iter.next::<(u32, Array<'_>)>() {
             let mut iter = range.iter::<f32>();
+            let mut list = Vec::new();
 
             while let Some(w) = iter.next() {
                 let v1 = iter.next()?;
                 let v2 = iter.next()?;
-                map.insert(first, [w, v1, v2]);
-                first = first.checked_add(1)?;
+                list.push([w, v1, v2]);
             }
+            runs.set_list(first, list)?;
         } else if let Some((first, second, w, v1, v2)) = iter.next::<(u32, u32, f32, f32, f32)>() {
-            for i in first..=second {
-                map.insert(i, [w, v1, v2]);
+            if first <= second {
+                runs.set(first, second, RunValues::One([w, v1, v2]));
             }
         } else {
             break;
         }
     }
 
-    Some(map)
+    Some(runs.into_values())
 }
 
 fn read_cid_system_info(descendant_font: &Dict<'_>) -> Option<CharacterCollection> {
@@ -570,7 +682,9 @@ fn codespace_len(cmap: &CMap, bytes: &[u8]) -> Option<usize> {
             let mut code = 0_u32;
             for (n, b) in bytes.iter().take(4).enumerate() {
                 code = (code << 8) | u32::from(*b);
-                if ranges.iter().any(|r| usize::from(r.byte_len()) == n + 1 && (r.low()..=r.high()).contains(&code)) {
+                if ranges.iter().any(|r| {
+                    usize::from(r.byte_len()) == n + 1 && (r.low()..=r.high()).contains(&code)
+                }) {
                     return Some(n + 1);
                 }
             }
