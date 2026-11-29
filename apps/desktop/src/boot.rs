@@ -66,8 +66,21 @@ pub fn viewport_guess(sidebar: bool, row: bool) -> [f32; 2] {
 }
 
 /// The display scale the first frame is planned for (Rune reports the real one on the first
-/// poll; a different one re-plans).
-pub const SCALE_GUESS: f32 = 2.0;
+/// poll; a different one re-plans). Windows says it: the system's (the real one, the manifest
+/// making the app per-monitor aware), most often 1, 1.25 or 1.5, where 2 had the first document
+/// recorded and drawn twice, at 2 and then at the real scale. Elsewhere 2, as on most Macs.
+pub fn scale_guess() -> f32 {
+    #[cfg(windows)]
+    {
+        // SAFETY: reads the system's DPI; takes nothing.
+        #[allow(unsafe_code)]
+        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
+        if dpi > 0 {
+            return dpi as f32 / 96.0;
+        }
+    }
+    2.0
+}
 
 /// Called first thing in `main` (not for headless runs, which open synchronously).
 pub fn start(session_on: bool) {
@@ -121,7 +134,7 @@ pub fn start(session_on: bool) {
         // In a split, the first page renders for its pane.
         let guess = viewport_guess(sidebar, row);
         let viewport = split.as_ref().filter(|sp| sp.tabs[sp.focus.min(1)] == active).map_or(guess, |sp| crate::split::guess(guess, sp));
-        open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport, SCALE_GUESS)), renderer.clone(), tx.clone());
+        open(t.id, t.path.clone(), Some((t.fit, t.restore, viewport, scale_guess())), renderer.clone(), tx.clone());
     }
     let sync_two = sess.as_ref().is_some_and(|s| s.sync_two);
     let (recent, tools, markup, tool_ids, folds) = sess.map(|s| (s.recent, s.tools, s.markup, s.tool_ids, s.folds)).unwrap_or_default();

@@ -262,7 +262,7 @@ pub fn init() -> App {
         app.edit.mk.on = b.markup;
         app.viewport = crate::boot::viewport_guess(b.sidebar, b.tools || b.markup);
         app.canvas = app.viewport;
-        app.scale = crate::boot::SCALE_GUESS;
+        app.scale = crate::boot::scale_guess();
         for t in b.tabs.lock().unwrap().drain(..) {
             let mut tab = Tab::new(t.id, t.path.clone());
             tab.view.fit = t.fit;
