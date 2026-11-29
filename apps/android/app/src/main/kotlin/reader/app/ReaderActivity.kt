@@ -1,0 +1,82 @@
+package reader.app
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
+import reader.app.ui.ReaderTheme
+
+/** A document. Opened from the recent list, or by another app (VIEW or SEND of a PDF). */
+class ReaderActivity : ComponentActivity() {
+    private val model: ReaderModel by viewModels()
+    private var drawn = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val uri = intent.data ?: IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        if (uri == null) {
+            finish()
+            return
+        }
+        model.open(uri)
+        setContent {
+            ReaderTheme {
+                ReaderScreen(
+                    model = model,
+                    onBack = ::finish,
+                    onSharp = ::fullyDrawn,
+                    onUri = ::openLink,
+                    onOpen = { open(it) },
+                    onShare = ::share,
+                    window = window,
+                )
+            }
+        }
+    }
+
+    /** The first time every page on screen is sharp: "Fully drawn" in the log, timed from the process's start. */
+    private fun fullyDrawn() {
+        if (drawn) return
+        drawn = true
+        reportFullyDrawn()
+        Log.i("reader", "first page sharp ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms after the process started")
+    }
+
+    private fun openLink(uri: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+        }
+    }
+
+    private fun open(uri: Uri) {
+        startActivity(Intent(this, ReaderActivity::class.java).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        finish()
+    }
+
+    private fun share() {
+        val uri = model.uri ?: return
+        val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        model.trim(level)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        model.savePosition()
+    }
+}

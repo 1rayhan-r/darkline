@@ -1,0 +1,31 @@
+package reader.engine
+
+import androidx.compose.runtime.Immutable
+
+/** A page's shown size in points. */
+@Immutable
+data class PageSize(val width: Float, val height: Float)
+
+/** An outline entry: where it goes (page -1: nowhere in the document; top in points, NaN: the page's top). */
+@Immutable
+data class OutlineItem(val title: String, val page: Int, val top: Float, val children: List<OutlineItem>)
+
+/** A link's area on its page (points from the top-left), and a page in the document or a URI. */
+@Immutable
+data class Link(val left: Float, val top: Float, val right: Float, val bottom: Float, val page: Int, val y: Float, val uri: String?)
+
+/**
+ * A page's characters in reading order: each one's box ([boxes], four floats: left, top, right,
+ * bottom in points) and line ([lines]); [words] as first, count pairs. Selection works on these
+ * character indices.
+ */
+@Immutable
+class PageText(val boxes: FloatArray, val lines: IntArray, val words: IntArray) {
+    val count get() = lines.size
+}
+
+/** One match: its page and rectangles (four floats each, points from the top-left, one per line). */
+@Immutable
+class SearchHit(val page: Int, val rects: FloatArray)
+
+class EngineException(message: String) : Exception(message)
