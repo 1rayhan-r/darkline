@@ -513,7 +513,7 @@ fn password_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let actions = actions(k)
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.close_tab(s.active)).build(k).key("open-pw-cancel"))
         .child(Button::new(t::password_open()).on_press(try_password).build(k).key("open-pw-ok"));
-    Dialog::new("open-password", t::password_protected(&tab.title)).close_label(t::close())
+    Dialog::new("open-password", t::password_protected(&tab.title)).close_button(false)
         .description(t::password_protected_about())
         .width(400.0)
         .fit()
@@ -534,7 +534,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     password_dialog(s, k, layer);
     let Some(which) = s.edit.dc.open else { return };
     let name = s.tab().map(|t| t.title.clone()).unwrap_or_default();
-    let d = |title: String, desc: &str| Dialog::new("document", title).close_label(t::close()).description(desc.to_string()).width(440.0).fit().open(true).on_close(close);
+    let d = |title: String, desc: &str| Dialog::new("document", title).close_button(false).description(desc.to_string()).width(440.0).fit().open(true).on_close(close);
     let d = match which {
         Which::Reduce => compress_dialog(s, k, d(t::reduce_title().into(), &t::reduce_about(&name))),
         Which::Encrypt if encrypted(s) => encrypt_dialog(s, k, d(t::password().into(), &t::password_dialog_about(&name))),

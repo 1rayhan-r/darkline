@@ -159,7 +159,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .justify_end()
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.rd.confirm = false).build(k).key("redact-cancel"))
         .child(Button::new(t::redact_apply()).variant(ButtonVariant::Danger).on_press_tx(|s: &mut App, _tx: &mut Tx| apply(s)).build(k).key("redact-confirm"));
-    let mut d = Dialog::new("redact", title).close_label(t::close())
+    let mut d = Dialog::new("redact", title).close_button(false)
         .description(t::redact_about())
         .width(440.0)
         .fit()

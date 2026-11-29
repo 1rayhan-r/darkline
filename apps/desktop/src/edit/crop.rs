@@ -580,7 +580,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .child(text(note).font(k.ty.small).color(k.c.text_muted).wrap().grow(1.0).min_w(0.0).key("size-note"))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
         .child(Button::new(t::page_size_change()).on_press(resize).build(k).key("size-ok"));
-    Dialog::new("page-size", t::page_size_title()).close_label(t::close())
+    Dialog::new("page-size", t::page_size_title()).close_button(false)
         .description(t::page_size_about())
         .width(500.0)
         .fit()

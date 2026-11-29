@@ -271,5 +271,5 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .justify_end()
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(close).build(k).key("export-cancel"))
         .child(crate::chrome::busy_button(t::export_button(), busy, k).shortcut("↩").on_press_tx(choose).build(k).key("export-ok"));
-    Dialog::new("export", title).close_label(t::close()).description(name).width(440.0).fit().open(true).on_close(close).child(body).child(actions).build(k, layer);
+    Dialog::new("export", title).close_button(false).description(name).width(440.0).fit().open(true).on_close(close).child(body).child(actions).build(k, layer);
 }
