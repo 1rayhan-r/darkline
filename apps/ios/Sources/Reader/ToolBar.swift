@@ -135,7 +135,9 @@ struct BarButton: View {
     }
 }
 
-/// An icon with its word under it, a whole cell to tap.
+/// An icon with its word under it, a whole cell to tap. Its word grows with the reader's text size
+/// only so far, as the system's tab bars' do (five fit in the bar); past that, a long press shows it
+/// large (the large content viewer).
 struct BarLabel<Icon: View>: View {
     let title: String
     var on = false
@@ -158,12 +160,14 @@ struct BarLabel<Icon: View>: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .foregroundStyle(danger ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         .frame(maxWidth: .infinity, minHeight: 52)
         .background(on ? Color.primary.opacity(0.12) : .clear, in: .rect(cornerRadius: 14))
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
+        .accessibilityShowsLargeContentViewer { Text(title) }
     }
 }
 
