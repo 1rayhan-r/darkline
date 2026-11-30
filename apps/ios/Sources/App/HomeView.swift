@@ -58,6 +58,18 @@ struct HomeView: View {
         } message: { f in
             Text(Strings.couldntOpen(f.name, f.reason))
         }
+        // A document left whose edits couldn't be saved where it is: a copy, or later (restored then).
+        .alert(Strings.saveFailed(window.leftUnsaved?.name ?? ""), isPresented: Binding(get: { window.leftUnsaved != nil && !window.copyingLeft }, set: { _ in })) {
+            Button(Strings.saveCopy) { window.saveLeftCopy() }
+            Button(Strings.cancel, role: .cancel) { window.keepLeftForLater() }
+        } message: {
+            Text(window.leftUnsaved?.editing?.readOnly == true ? Strings.saveReadOnly : Strings.saveFailedAbout)
+        }
+        .fileMover(isPresented: Binding(get: { window.leftUnsaved?.copyToPlace != nil }, set: { if !$0 { window.leftUnsaved?.copyToPlace = nil } }), file: window.leftUnsaved?.copyToPlace) { result in
+            if case let .success(placed) = result { window.leftCopyPlaced(placed) } else { window.leftCopyPlaced(nil) }
+        } onCancellation: {
+            window.leftCopyPlaced(nil)
+        }
     }
 
     private var list: some View {

@@ -41,12 +41,14 @@ struct PasswordSheet: View {
                                     RoundedRectangle(cornerRadius: 12).strokeBorder(.red, lineWidth: 1)
                                 }
                             }
-                        if let problem = prompt.problem {
-                            Label(problem, systemImage: "exclamationmark.circle")
-                                .font(.subheadline)
-                                .foregroundStyle(.red)
-                                .padding(.horizontal, 4)
+                        // Its line's room kept before there's anything to say (the longer of the two),
+                        // so Open doesn't move when it comes.
+                        ZStack(alignment: .topLeading) {
+                            problemLabel(Strings.passwordWrong).hidden()
+                            problemLabel(Strings.passwordEmpty).hidden()
+                            if let problem = prompt.problem { problemLabel(problem) }
                         }
+                        .accessibilityHidden(prompt.problem == nil)
                     }
                     Button { window.submit(prompt) } label: {
                         // A try keeps the button's size, with a spinner for its label.
@@ -75,6 +77,16 @@ struct PasswordSheet: View {
         .presentationSizing(.form)
         .interactiveDismissDisabled(prompt.trying)
         .onAppear { focused = true }
+        // A wrong password: the field again for the next try, the keyboard up.
+        .onChange(of: prompt.problem) { _, p in if p != nil { focused = true } }
         .onDisappear { if window.prompt === prompt { window.cancel(prompt) } }
+    }
+
+    private func problemLabel(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.circle")
+            .font(.subheadline)
+            .foregroundStyle(.red)
+            .padding(.horizontal, 4)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
