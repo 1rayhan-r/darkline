@@ -243,6 +243,10 @@ impl Backend for HayroBackend {
         structure::headings(&self.pdf)
     }
 
+    fn page_headings(&self, page: usize) -> Vec<crate::backend::StructHeading> {
+        structure::page_headings(&self.pdf, page)
+    }
+
     fn rasterizer(&self) -> &dyn Rasterizer {
         self
     }

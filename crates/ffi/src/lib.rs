@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 9;
+pub const READER_ABI_VERSION: u32 = 10;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -118,6 +118,8 @@ pub struct ReaderDocument {
     doc: Document,
     /// Where it was read from, for an edit session to read it too (`edit.rs`).
     origin: Origin,
+    /// The document's measures for reader_flow, from a sample of its pages: taken on the first call.
+    pass: std::sync::OnceLock<reader_export::Pass>,
 }
 
 /// The folder for private copies of documents opened from a descriptor (`reader_set_temp_dir`).
@@ -426,7 +428,7 @@ pub(crate) fn open_error(e: reader_core::Error, password: Option<&str>) -> Fail 
 unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, origin: Origin, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
     let doc = r.map_err(|e| open_error(e, password))?;
     memory::opened(&doc);
-    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc, origin }))) }
+    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc, origin, pass: Default::default() }))) }
 }
 
 unsafe fn out<T>(o: *mut T, v: T) -> Result<(), Fail> {
@@ -1240,6 +1242,57 @@ pub unsafe extern "C" fn reader_selection_text(selection: *const ReaderSelection
             };
             out(text, Box::into_raw(Box::new(ReaderString { utf8: t.into_bytes() })))
         })
+    })
+}
+
+/// Pages `first_page..first_page + page_count` (0-based) flowed for reading: their blocks in reading
+/// order as JSON (`reader.flow/1`, what `derringer export --to json` writes), in `json` (free it
+/// with reader_string_free). Running heads, feet and page numbers are left out, words broken at a
+/// line's end joined. The document's own measures (body size, running heads, heading sizes) come
+/// from a sample of its pages, taken on the first call and kept with the document, so any window of
+/// pages converts on its own. Off the main thread; `cancel` may be null.
+///
+/// **The arguments are 0-based; every `page` in the JSON is 1-based** (one `reader.flow/1` for the
+/// apps, the CLI and agents): convert where the JSON is parsed.
+///
+/// `{"schema": "reader.flow/1", "first_page": 1, "page_count": 3, "blocks": [...]}`. Each block has `kind` and `source`, where it is on the
+/// pages: `[{"page", "chars": [start, end], "rects": [[x0, y0, x1, y1], ...]}]`, one entry per page
+/// it covers (a paragraph continued on the next page has two), `chars` the span of its characters
+/// in that page's text (reader_text_chars' indices), `rects` its lines, in points from the page's
+/// top-left. By kind:
+/// - `page` (`page`, `empty`): before each page's first block;
+/// - `title`, `heading` (`level` 1-6), `para`, `caption`: `spans`;
+/// - `list`: `ordered`, `items`: `[{"depth", "number"?, "spans"}]`;
+/// - `code`: `lines`;
+/// - `footnote`: `n`, `mark`, `spans` (a span's `note` refers to `n`);
+/// - `figure` (`alt`) and `table` (`rows`, `header_rows`, `method`: lattice, hybrid or
+///   stream): `region`, `{"page", "rect"}`, to render at screen size; a stream (unruled) table
+///   is best shown as its region.
+///
+/// A span is `{"text"}` with, when set, `bold`, `italic`, `code`, `sup`, `note`, and `link`:
+/// `{"uri"}` or `{"page", "top"?}`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_flow(document: *const ReaderDocument, first_page: u32, page_count: u32, cancel: *const ReaderCancel, json: *mut *mut ReaderString) -> ReaderStatus {
+    call(|| unsafe {
+        let d = document.as_ref().ok_or_else(|| bad("no document"))?;
+        let n = d.doc.page_count();
+        let (first, count) = (first_page as usize, page_count as usize);
+        if count == 0 || first >= n || first + count > n {
+            return Err(Fail(ReaderStatus::PageOutOfRange, format!("pages {first}..{} of {n}", first + count)));
+        }
+        let cancel = token(cancel);
+        let pass = match d.pass.get() {
+            Some(p) => p,
+            None => {
+                let p = reader_export::Pass::sample(&d.doc, &cancel)?;
+                let _ = d.pass.set(p);
+                d.pass.get().ok_or_else(|| bad("no measures"))?
+            }
+        };
+        let pages: Vec<usize> = (first..first + count).collect();
+        let f = reader_export::flow(&d.doc, &pages, pass, &cancel)?;
+        let utf8 = serde_json::to_vec(&f.to_json()).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
+        out(json, Box::into_raw(Box::new(ReaderString { utf8 })))
     })
 }
 

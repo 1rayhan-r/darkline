@@ -17,6 +17,8 @@ default = []
 files = ["dep:reader-ops", "dep:png"]
 # The report's JSON schema (the CLI's `reader.export/1`).
 serde = ["dep:serde", "dep:schemars"]
+# A flow as JSON (`reader.flow/1`: reader_flow's and `derringer export --to json`'s).
+json = ["dep:serde_json"]
 
 [dependencies]
 reader-core = { path = "../core" }
@@ -25,3 +27,4 @@ reader-ops = { path = "../ops", optional = true }
 png = { version = "0.18", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 schemars = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }

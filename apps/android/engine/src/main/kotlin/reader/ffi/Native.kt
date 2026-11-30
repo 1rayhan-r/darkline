@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 9
+    const val ABI = 10
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -90,6 +90,12 @@ object Native {
     /** A search handle (searchHits, searchRects, searchFree): one hit per page in view. */
     external fun selectionRects(selection: Long, firstPage: Int, pageCount: Int): Long
     external fun selectionText(selection: Long): String?
+
+    /**
+     * Pages [firstPage] (0-based) to [firstPage] + [pageCount] flowed for reading, as reader.flow/1
+     * JSON, whose `page` fields are 1-based; null on failure (lastStatus). Off the main thread.
+     */
+    external fun flow(doc: Long, firstPage: Int, pageCount: Int, cancel: Long): String?
 
     // Editing (crates/ffi/src/edit.rs): a session per document. A change returns its status; then
     // editState fills [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled], and

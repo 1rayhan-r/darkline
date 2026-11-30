@@ -53,6 +53,15 @@ pub enum TableMethod {
     Stream,
 }
 
+/// Where a block is on the pages: one of its lines (its page, 0-based, its box in page points from
+/// the top-left, and its characters in the page's text), or a figure's or table's text in its region.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Source {
+    pub page: usize,
+    pub rect: reader_core::Rect,
+    pub chars: std::ops::Range<usize>,
+}
+
 /// A block of the document, in reading order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Block {

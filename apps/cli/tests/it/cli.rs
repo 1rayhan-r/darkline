@@ -331,3 +331,84 @@ fn agent_surface() {
     assert_eq!(call["isError"], false);
     assert_eq!(call["structuredContent"]["page_count"], 3);
 }
+
+/// A short line just under a heading stays in the text: reflow's check found "Sign" taken into
+/// "Third Party Designee" (its letters are inside "Designee"), so it vanished from the flow and the
+/// heading showed twice.
+#[test]
+fn a_short_line_under_a_heading_stays() {
+    let d = tmp("flow-heading");
+    let f = heading_page(&d, "BT /F2 14 Tf 72 700 Td (3 Third Party Designee) Tj ET\nBT /F1 9 Tf 72 689 Td (Sign) Tj ET\n", "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let texts: Vec<(String, String)> = flow["blocks"].as_array().unwrap().iter().map(|b| (b["kind"].as_str().unwrap_or("").to_string(), b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default())).collect();
+    assert!(texts.iter().any(|(_, t)| t.trim() == "Sign"), "{texts:?}");
+    assert_eq!(texts.iter().filter(|(_, t)| t.contains("Third Party Designee")).count(), 1, "{texts:?}");
+}
+
+/// A heading over two lines, the first with a drop cap, is one heading: its first line read
+/// "BOperators in Type 4", matched no words of the title, and stayed as text above it (the PDF
+/// Reference's appendices, in every export).
+#[test]
+fn a_drop_capped_heading_is_not_doubled() {
+    let d = tmp("drop-cap");
+    let f = heading_page(&d, "BT /F2 30 Tf 72 750 Td (Language Reference) Tj ET\nBT /F3 40 Tf 72 700 Td (B) Tj /F2 24 Tf (Operators in Type 4) Tj ET\nBT /F2 24 Tf 120 672 Td (Functions) Tj ET\n", "", "", &[]);
+    for to in ["md", "txt"] {
+        let out = ok(&["export", "--to", to, s(&f), "-o", "-"]);
+        assert_eq!(out.matches("Operators in Type 4").count(), 1, "{out}");
+        assert!(!out.contains("BOperators"), "{out}");
+    }
+}
+
+/// A tagged heading set over four lines is one heading: it reached three lines below its top,
+/// so the W-4's "Claim / Dependent / and Other / Credits" left "Credits" as text under it.
+#[test]
+fn a_tagged_heading_over_four_lines_is_not_doubled() {
+    let d = tmp("tagged-heading");
+    let mut head = String::from("/H1 << /MCID 0 >> BDC BT /F2 18 Tf 72 740 Td (Withholding Certificate) Tj ET EMC\n/H2 << /MCID 1 >> BDC\n");
+    for (k, line) in ["Claim", "Dependent", "and Other", "Credits"].iter().enumerate() {
+        head.push_str(&format!("BT /F2 10 Tf 36 {} Td ({line}) Tj ET\n", 700.0 - 11.5 * k as f32));
+    }
+    head.push_str("EMC\n");
+    let tree = ["<< /Type /StructTreeRoot /K [9 0 R 10 0 R] /ParentTree 11 0 R >>", "<< /S /H1 /P 8 0 R /Pg 3 0 R /K 0 >>", "<< /S /H2 /P 8 0 R /Pg 3 0 R /K 1 >>", "<< /Nums [0 [9 0 R 10 0 R]] >>"];
+    let f = heading_page(&d, &head, " /StructTreeRoot 8 0 R /MarkInfo << /Marked true >>", " /StructParents 0", &tree);
+    for to in ["md", "txt"] {
+        let out = ok(&["export", "--to", to, s(&f), "-o", "-"]);
+        assert_eq!(out.matches("Credits").count(), 1, "{out}");
+        assert!(out.contains("Claim Dependent and Other Credits"), "{out}");
+    }
+}
+
+/// A one-page PDF with `head`'s text (fonts F1 Helvetica, F2 Helvetica-Bold, F3 Times-Bold)
+/// above a dozen lines of body text; `catalog` and `page` add to those dictionaries, `more` are
+/// objects 8 on.
+fn heading_page(d: &Path, head: &str, catalog: &str, page: &str, more: &[&str]) -> std::path::PathBuf {
+    let mut content = head.to_string();
+    for k in 0..12 {
+        content.push_str(&format!("BT /F1 9 Tf 72 {} Td (Body text of the form runs on this line, as forms say what each box is for.) Tj ET\n", 600 - 12 * k));
+    }
+    let mut objs = vec![
+        format!("<< /Type /Catalog /Pages 2 0 R{catalog} >>"),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >>{page} >>"),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".to_string(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>".to_string(),
+    ];
+    objs.extend(more.iter().map(|o| o.to_string()));
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut at = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        at.push(pdf.len());
+        pdf.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let x = pdf.len();
+    pdf.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+    for o in at {
+        pdf.extend(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+    let f = d.join("page.pdf");
+    std::fs::write(&f, pdf).unwrap();
+    f
+}

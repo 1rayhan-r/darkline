@@ -289,6 +289,10 @@ impl Document {
     pub fn structure_headings(&self) -> Vec<crate::backend::StructHeading> {
         self.inner.backend.structure_headings()
     }
+    /// The structure tree's headings on page `page` (from its marked content; none when untagged).
+    pub fn page_headings(&self, page: usize) -> Vec<crate::backend::StructHeading> {
+        self.inner.backend.page_headings(page)
+    }
 
     pub fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
         self.inner.backend.links(page)
