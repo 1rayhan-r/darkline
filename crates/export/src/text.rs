@@ -8,7 +8,7 @@ use std::collections::HashSet;
 /// A document's words, for telling a word broken at a line's end from a compound ("single-race"):
 /// those of the pages export takes its measures from, read as export reads them.
 #[derive(Clone, Debug, Default)]
-pub struct Vocabulary(HashSet<String>);
+pub struct Vocabulary(pub(crate) HashSet<String>);
 
 impl Vocabulary {
     /// `doc`'s, from a sample of its pages (all of a short one).

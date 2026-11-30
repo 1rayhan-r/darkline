@@ -255,7 +255,12 @@ pub fn convert(doc: &Document, pages: &[usize], opts: &Options, images: Option<&
             }
         }
     }
-    let built = doc::build(drafts, is_tagged, opts, &[], true);
+    // A range of pages: the document's words too (its sample's), so a word hyphenated at a line's
+    // end is joined as the whole document's export joins it ("single-race" on a page that alone
+    // never spells it).
+    let words = (pages.len() < doc.page_count()).then(|| doc::Measures::of_words(text::Vocabulary::sample(doc).0));
+    let context: Vec<&doc::Measures> = words.iter().collect();
+    let built = doc::build(drafts, is_tagged, opts, &context, true);
     report.heading_source = built.heading_source.map(|s| match s {
         HeadingSource::Tagged => "tagged".into(),
         HeadingSource::Text => "text".into(),

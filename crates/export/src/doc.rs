@@ -70,6 +70,12 @@ pub(crate) struct Measures {
 }
 
 impl Measures {
+    /// Measures holding words alone (a document's [`crate::Vocabulary`]): a page range's broken
+    /// words told from compounds as the whole document's are.
+    pub(crate) fn of_words(words: HashSet<String>) -> Measures {
+        Measures { vocab: words, ..Default::default() }
+    }
+
     /// The size most of the text is set in (the smaller of two as common), as `build` takes it.
     pub(crate) fn body_size(&self) -> Option<f32> {
         self.sizes.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0)
