@@ -347,11 +347,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val ime = WindowInsets.ime.getBottom(density)
     val count = pages.doc.pageCount
 
-    // Where the window is: a phone, a wide window (840 dp and up: the contents beside the pages), a
-    // book posture (a vertical fold: the contents on one screen, the pages on the other) or tabletop
+    // Where the window is: a phone, a wide window (840 dp and up, and 480 dp tall: the contents beside
+    // the pages; a phone on its side keeps the phone's layout, its title not squeezed by the tool row),
+    // a book posture (a vertical fold: the contents on one screen, the pages on the other) or tabletop
     // (half open flat: the pages above the fold, the contents below).
     val info = currentWindowAdaptiveInfo()
-    val wide = info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val wide = info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) &&
+        info.windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val hinge = info.windowPosture.hingeList.firstOrNull { it.isSeparating }
     val book = hinge != null && hinge.isVertical
     val tabletop = info.windowPosture.isTabletop && hinge != null && !hinge.isVertical
