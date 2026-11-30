@@ -41,6 +41,7 @@ mod rest;
 mod session;
 mod settings;
 mod shortcuts;
+mod sounds;
 mod split;
 mod tab;
 mod tiles;

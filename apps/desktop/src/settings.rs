@@ -35,7 +35,7 @@ pub struct Page {
 
 /// The rail's pages, group by group (an empty group leaves no gap).
 static GROUPS: &[&[Page]] = &[
-    &[pages::GENERAL, keys::PAGE],
+    &[pages::GENERAL, crate::sounds::SETTINGS, keys::PAGE],
     &[crate::agents::SETTINGS],
     &[pages::TEXT_RECOGNITION, pages::TROUBLESHOOTING],
     &[pages::ABOUT],
@@ -101,6 +101,7 @@ pub fn open(s: &mut App, tx: &mut Tx) {
     s.settings.open = true;
     crate::default_app::refresh();
     crate::agents::opencode::refresh();
+    s.sounds.load();
     tx.focus(nav_key(current(s)), false);
 }
 
