@@ -43,6 +43,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     /// A place the view couldn't reach yet (too little text above it): put there exactly as more
     /// comes in above, until the reader moves the view.
     private var pending: (page: Int, y: CGFloat)?
+    /// Where the reader came in from the pages, marked in the margin for a moment: the row and how
+    /// far down it.
+    private var marked: (key: String, fraction: CGFloat)?
+    private let marker = UIView()
 
     /// Pages a window flows: a small first one (to show soon), then larger ones.
     private static let firstWindow = 3, window = 6
@@ -74,6 +78,12 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         table.prefetchDataSource = self
         regions.countLimit = 24
         view.addSubview(table)
+        marker.backgroundColor = Palette.accent
+        marker.layer.cornerRadius = 1.5
+        marker.layer.zPosition = 10
+        marker.isHidden = true
+        marker.isAccessibilityElement = false
+        table.addSubview(marker)
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
         // The page shows until the flow is ready (up to 150 ms; then the flow, with progress).
@@ -83,7 +93,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in self.appearanceChanged() }
         session.flow = self
         let place = session.flowStart ?? (session.currentPage, 0)
-        start(page: place.page, y: place.y)
+        start(page: place.page, y: place.y, mark: session.markFlowPlace)
+        session.markFlowPlace = false
     }
 
     override func viewDidLayoutSubviews() {
@@ -241,7 +252,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     // MARK: Loading
 
     /// The flow begins again at page `page`, at `y` (page points) on it: the window there first.
-    func start(page: Int, y: CGFloat) {
+    func start(page: Int, y: CGFloat, mark: Bool = false) {
         let n = session.document.pageCount
         let page = min(max(page, 0), max(n - 1, 0))
         generation += 1
@@ -281,9 +292,11 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                     self.pending = self.scroll(toRow: target.row, fraction: target.fraction) ? nil : (page, y)
                     self.spinner.stopAnimating()
                     self.view.isHidden = false
+                    if mark, self.rows.indices.contains(target.row) { self.mark(row: target.row, fraction: target.fraction) }
                     if !self.shown {
                         self.shown = true
-                        UIAccessibility.post(notification: .screenChanged, argument: nil)
+                        // VoiceOver goes on from the paragraph the page showed.
+                        UIAccessibility.post(notification: .screenChanged, argument: self.table.cellForRow(at: IndexPath(row: target.row, section: 0)))
                     }
                     Perf.report("reading window-ms=\(String(format: "%.1f", ms)) shown-ms=\(String(format: "%.1f", (CACurrentMediaTime() - self.startedAt) * 1000)) pages=\(count) blocks=\(blocks.count)")
                     self.session.flowShown(target.row < self.rows.count ? self.rows[target.row].block.page : page)
@@ -355,6 +368,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                 let t = row(page: p.page, y: p.y)
                 if scroll(toRow: t.row, fraction: t.fraction) { pending = nil }
             }
+            layoutMarker()
         }
         CATransaction.commit()
     }
@@ -375,6 +389,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                 rows.removeFirst(n)
                 table.deleteRows(at: (0..<n).map { IndexPath(row: $0, section: 0) }, with: .none)
                 table.bounds.origin.y -= removed
+                layoutMarker()
             }
             CATransaction.commit()
             lo = cut
@@ -391,6 +406,64 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     // MARK: Places
+
+    /// Row `i`, `fraction` down it, marked in the margin for 2 s (shown at once, then faded).
+    private func mark(row i: Int, fraction: CGFloat) {
+        marked = (rows[i].block.key, fraction)
+        marker.layer.removeAllAnimations()
+        marker.alpha = 1
+        layoutMarker()
+        let key = rows[i].block.key
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.marked?.key == key else { return }
+            UIView.animate(withDuration: 0.3, animations: { self.marker.alpha = 0 }) { _ in
+                guard self.marked?.key == key, self.marker.alpha == 0 else { return }
+                self.marked = nil
+                self.marker.isHidden = true
+            }
+        }
+    }
+
+    /// The marker beside its lines (up to three, from the one at the place), wherever its row is now.
+    private func layoutMarker() {
+        guard let m = marked, let i = rows.firstIndex(where: { $0.block.key == m.key }) else {
+            marker.isHidden = true
+            return
+        }
+        let pad = style.padding(rows[i].block.kind, traits: traitCollection)
+        let textHeight = max(rows[i].height - pad.top - pad.bottom, 1)
+        let at = max(0, m.fraction * rows[i].height - pad.top)
+        var top = at, line = (style.size(traitCollection) * 1.2).rounded()
+        // The line there, as the text view laid it out.
+        if let c = table.cellForRow(at: IndexPath(row: i, section: 0)) as? TextCell, c.textView.textStorage.length > 0 {
+            let lm = c.textView.layoutManager
+            let g = lm.glyphIndex(for: CGPoint(x: 1, y: min(at, textHeight - 1)), in: c.textView.textContainer)
+            let frag = lm.lineFragmentUsedRect(forGlyphAt: g, effectiveRange: nil)
+            top = frag.minY
+            line = frag.height
+        }
+        let height = max(min(textHeight - top, line * 3), min(line, textHeight))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        marker.frame = CGRect(x: max(4, leftMargin - 14), y: rowTop(i) + pad.top + top, width: 3, height: height)
+        marker.isHidden = false
+        CATransaction.commit()
+    }
+
+    /// The lines the top of the view shows on their page (up to three, page points), to mark there
+    /// when going back to the pages.
+    func pageMark() -> (page: Int, rect: CGRect)? {
+        guard let (i, f) = topPlace() else { return nil }
+        let b = rows[i].block
+        let lines = b.source.flatMap { s in s.rects.map { (s.page, $0) } }
+        guard !lines.isEmpty else {
+            return b.region.map { ($0.page, CGRect(x: $0.rect.minX, y: $0.rect.minY, width: $0.rect.width, height: min($0.rect.height, 40))) }
+        }
+        let at = min(Int(f * CGFloat(lines.count)), lines.count - 1)
+        let page = lines[at].0
+        let shown = lines[at...].prefix { $0.0 == page }.prefix(3).map(\.1)
+        return (page, shown.dropFirst().reduce(shown[0]) { $0.union($1) })
+    }
 
     /// The row at the top of the view and how far down it the top is (0...1).
     func topPlace() -> (row: Int, fraction: CGFloat)? {
@@ -634,6 +707,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
 
     func scrollViewDidScroll(_ s: UIScrollView) {
         guard shown else { return }
+        if marked != nil { layoutMarker() }
         if let (i, _) = topPlace(), rows[i].block.page != session.currentPage { session.currentPage = rows[i].block.page }
         loadMore()
     }

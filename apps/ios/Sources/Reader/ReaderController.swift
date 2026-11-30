@@ -13,6 +13,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var sizes: [CGSize]
     private let scroll = PageScrollView()
     private let content = UIView()
+    /// Where the reader came back from reading mode, marked in the margin for a moment.
+    private let placeMarker = UIView()
     private var pageLayout = PageLayout.empty
     /// Each page's frame in the content at zoom 1.
     private var frames: [CGRect] { pageLayout.frames }
@@ -515,6 +517,32 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     // MARK: Moving
 
     /// Puts page `page` (at `point`, page points, when given) at the top of the view, at once.
+    /// Lines `rect` (page points) on page `page` marked in the margin beside them for 2 s (shown
+    /// at once, then faded): where reading mode's view was.
+    func markPlace(page: Int, rect: CGRect) {
+        guard frames.indices.contains(page) else { return }
+        let f = frames[page], z = max(scroll.zoomScale, 0.01)
+        if placeMarker.superview == nil {
+            placeMarker.backgroundColor = Palette.accent
+            placeMarker.layer.zPosition = 10
+            placeMarker.isAccessibilityElement = false
+            content.addSubview(placeMarker)
+        }
+        placeMarker.layer.removeAllAnimations()
+        placeMarker.alpha = 1
+        placeMarker.isHidden = false
+        // In the page's margin, just left of the lines (the content view is zoomed: 3 points wide on screen).
+        placeMarker.frame = CGRect(x: max(f.minX + 2 / z, f.minX + rect.minX * fit - 9 / z), y: f.minY + rect.minY * fit, width: 3 / z, height: max(rect.height * fit, 12 / z))
+        placeMarker.layer.cornerRadius = 1.5 / z
+        let at = placeMarker.frame
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.placeMarker.frame == at else { return }
+            UIView.animate(withDuration: 0.3, animations: { self.placeMarker.alpha = 0 }) { _ in
+                if self.placeMarker.frame == at, self.placeMarker.alpha == 0 { self.placeMarker.isHidden = true }
+            }
+        }
+    }
+
     func show(page: Int, point: CGPoint?) {
         guard frames.indices.contains(page) else { return }
         let z = scroll.zoomScale

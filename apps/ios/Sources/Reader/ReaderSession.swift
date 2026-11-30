@@ -107,6 +107,8 @@ final class ReaderSession: Hashable, Identifiable {
     @ObservationIgnored weak var flow: FlowController?
     /// Where the flow begins: the page and point (page points) the pages showed.
     @ObservationIgnored var flowStart: (page: Int, y: CGFloat)?
+    /// The flow marks its place as it shows (switched to from the pages, not reopened).
+    @ObservationIgnored var markFlowPlace = false
     @ObservationIgnored private var switchedAt: CFTimeInterval = 0
     /// The headings found for Contents (a document without an outline), kept for the session.
     @ObservationIgnored private(set) lazy var headings = FlowHeadings()
@@ -129,8 +131,10 @@ final class ReaderSession: Hashable, Identifiable {
                 sizes.indices.contains(p.page + 1) && CGFloat(p.offset) > sizes[p.page].height - 4 ? (p.page + 1, 0) : (p.page, CGFloat(p.offset))
             }
             switchedAt = CACurrentMediaTime()
+            markFlowPlace = true
         } else if let p = flow?.pagePlace() {
             surface?.show(page: p.page, point: p.point)
+            if let m = flow?.pageMark() { surface?.markPlace(page: m.page, rect: m.rect) }
         }
         var t = Transaction()
         t.disablesAnimations = true
