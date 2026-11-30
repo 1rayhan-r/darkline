@@ -68,6 +68,47 @@ fn no_page_found_says_what_would_help() {
 }
 
 #[test]
+fn a_plain_desk_says_no_page() {
+    // A light desk under a dark monitor (a long straight edge along the top) with a mug on it:
+    // light along three edges of the frame, but no page's side with print inside it.
+    let mut f = vec![190u8; W * H];
+    for y in 0..H {
+        for x in 0..W {
+            let (dx, dy) = ((x as f32 - 320.0) / 90.0, (y as f32 - 300.0) / 70.0);
+            let r = (dx * dx + dy * dy).sqrt();
+            f[y * W + x] = if y < 120 { 25 } else if r < 0.8 { 150 } else if r < 1.0 { 60 } else { 190 };
+        }
+    }
+    assert_eq!(tip(&f), Tip::NoPage);
+    // Without the mug, the monitor's edge above the middle: no detail there at all, light and
+    // dark far apart, yet not a blurred page.
+    let f: Vec<u8> = (0..W * H).map(|i| if i / W < 80 { 25 } else { 190 }).collect();
+    assert_eq!(tip(&f), Tip::NoPage);
+    // Lit from one side, nothing on it: not a page as light as the desk.
+    let f: Vec<u8> = (0..W * H).map(|i| (160 + (i % W) * 50 / W) as u8).collect();
+    assert_eq!(tip(&f), Tip::NoPage);
+}
+
+#[test]
+fn a_fabric_isnt_a_page_running_off() {
+    // A light, blotchy cloth over the frame's right half, a dark sofa left of its straight edge:
+    // light along the frame's edge and an edge with marks inside it, but nothing even as paper.
+    let mut s: u32 = 0x2545_f491;
+    let blotch: Vec<u8> = (0..W.div_ceil(16) * H.div_ceil(16))
+        .map(|_| {
+            s ^= s << 13;
+            s ^= s >> 17;
+            s ^= s << 5;
+            140 + (s % 110) as u8
+        })
+        .collect();
+    let f: Vec<u8> = (0..W * H).map(|i| if i % W < 320 { 55 } else { blotch[(i / W / 16) * W.div_ceil(16) + (i % W) / 16] }).collect();
+    assert_eq!(tip(&f), Tip::NoPage);
+    // A page running off the frame still says so.
+    assert_eq!(tip(&frame(60, 220, (300, 700, 40, 440))), Tip::PartlyOut);
+}
+
+#[test]
 fn a_tip_holds_until_another_has_lasted() {
     // Dark, then dark and blurred by turns: the tip stays, not one then the other.
     let (dark, blurred) = (frame(12, 30, PAGE), smear(&frame(60, 220, PAGE), 40));
@@ -102,25 +143,133 @@ fn an_open_books_page_is_found_by_its_spine() {
 }
 
 #[test]
+fn a_page_far_off_is_found_a_strip_isnt() {
+    // A sheet across a desk, 6% of the frame; a strip as large (a band of a page's text) is no page.
+    let s = Detector::new().look(&frame(70, 220, (260, 380, 160, 320)), W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some() && s.small, "{s:?}");
+    let s = Detector::new().look(&frame(70, 220, (170, 470, 210, 270)), W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_none(), "{s:?}");
+}
+
+#[test]
 fn a_page_running_off_the_frame_is_not_outlined() {
     // The same page with no facing page and no spine: it runs on past the frame's left edge.
     let s = Detector::new().look(&frame(50, 204, (0, 470, 40, 440)), W, H, W, 0, 0.0).unwrap();
     assert!(s.quad.is_none(), "{s:?}");
 }
 
+/// `frames[i % len]` at 30 a second, what the detector made of each.
+fn run(frames: &[&[u8]], n: usize, d: &mut Detector, from: usize) -> Vec<reader_scan::detect::Seen> {
+    (from..from + n).map(|i| d.look(frames[i % frames.len()], W, H, W, 0, i as f64 / 30.0).unwrap()).collect()
+}
+
 #[test]
-fn a_page_missed_every_other_frame_still_gets_steady() {
-    // Found, missed (an even frame: held), found, ...: as an open book's page was, never steady
-    // before. Steady comes, and only ever on a frame that found the page itself.
-    let (page, none) = (frame(70, 220, PAGE), vec![128u8; W * H]);
+fn a_page_missed_now_and_then_still_gets_steady() {
+    // Missed every other frame with the scene the same (a shade darker: too dark to look at):
+    // progress leaks over a missed frame rather than starting again, and steady is only ever a
+    // frame that found the page.
+    let (seen, missed) = (frame(31, 60, PAGE), frame(28, 60, PAGE));
+    assert!(Detector::new().look(&seen, W, H, W, 0, 0.0).unwrap().quad.is_some());
+    assert!(Detector::new().look(&missed, W, H, W, 0, 0.0).unwrap().dark);
+    let s = run(&[&seen, &missed], 40, &mut Detector::new(), 0);
+    assert!(s.iter().any(|s| s.steady), "never steady");
+    assert!(s.iter().enumerate().all(|(i, s)| !s.steady || i % 2 == 0), "steady on a held frame");
+}
+
+#[test]
+fn a_frame_of_jitter_now_and_then_doesnt_start_steady_again() {
+    // Every fifth frame the page found 15 px off (a faint spine found elsewhere): it was never
+    // steady, the count starting again each time.
+    let (here, off) = (frame(70, 220, PAGE), frame(70, 220, (PAGE.0 + 15, PAGE.1 + 15, PAGE.2, PAGE.3)));
+    let s = run(&[&here, &here, &here, &here, &off], 30, &mut Detector::new(), 0);
+    assert!(s.iter().any(|s| s.steady), "never steady");
+}
+
+#[test]
+fn a_moving_page_is_never_steady() {
+    let pages: Vec<Vec<u8>> = (0..30).map(|i| frame(70, 220, (100 + i * 4, 400 + i * 4, PAGE.2, PAGE.3))).collect();
+    let refs: Vec<&[u8]> = pages.iter().map(|p| p.as_slice()).collect();
+    assert!(run(&refs, 30, &mut Detector::new(), 0).iter().all(|s| !s.steady));
+}
+
+#[test]
+fn an_outline_goes_at_once_when_the_page_turns() {
+    // Held half a second when lost: during a page turn, it stayed on the next page.
+    let (page, turning) = (frame(70, 220, PAGE), frame(150, 160, (0, 640, 0, 480)));
     let mut d = Detector::new();
-    let seen: Vec<_> = (0..40).map(|i| (i % 2 == 0, d.look(if i % 2 == 0 { &page } else { &none }, W, H, W, 0, i as f64 / 30.0).unwrap())).collect();
-    assert!(seen.iter().any(|(_, s)| s.steady), "never steady");
-    assert!(seen.iter().all(|(found, s)| !s.steady || *found), "steady on a held frame");
-    // Two missed in a row start it again.
+    run(&[&page], 10, &mut d, 0);
+    assert!(run(&[&turning], 1, &mut d, 10)[0].quad.is_none());
+}
+
+/// A page of words (lengths and gaps from `seed`) on `back`, over `PAGE`: pages that differ as
+/// two pages of a book do, not one pattern shifted.
+fn words(back: u8, seed: u32) -> Vec<u8> {
+    let mut f = vec![back; W * H];
+    let mut s = seed.wrapping_mul(2_654_435_761).max(1);
+    let mut next = |n: u32| {
+        s ^= s << 13;
+        s ^= s >> 17;
+        s ^= s << 5;
+        s % n
+    };
+    for y in PAGE.2..PAGE.3 {
+        for x in PAGE.0..PAGE.1 {
+            f[y * W + x] = 220;
+        }
+    }
+    for line in (PAGE.2 + 24..PAGE.3 - 24).step_by(16) {
+        let mut x = PAGE.0 + 24;
+        while x + 8 < PAGE.1 - 24 {
+            let word = 6 + next(30) as usize;
+            for y in line..line + 6 {
+                for xx in x..(x + word).min(PAGE.1 - 24) {
+                    f[y * W + xx] = if (xx + y + next(3) as usize).is_multiple_of(5) { 120 } else { 40 };
+                }
+            }
+            x += word + 5 + next(6) as usize;
+        }
+    }
+    f
+}
+
+#[test]
+fn a_page_taken_isnt_taken_again_until_another_is_there() {
+    let (page, next, turning) = (words(70, 1), words(70, 2), frame(150, 160, (0, 640, 0, 480)));
     let mut d = Detector::new();
-    let steady: Vec<bool> = (0..30).map(|i| d.look(if i % 3 == 0 { &page } else { &none }, W, H, W, 0, i as f64 / 30.0).unwrap().steady).collect();
-    assert!(!steady.contains(&true), "{steady:?}");
+    assert!(run(&[&page], 15, &mut d, 0).iter().any(|s| s.steady));
+    d.taken();
+    assert!(run(&[&page], 60, &mut d, 15).iter().all(|s| !s.steady), "the same page again");
+    run(&[&turning], 3, &mut d, 75);
+    assert!(run(&[&next], 15, &mut d, 78).iter().any(|s| s.steady), "the page after a turn");
+}
+
+#[test]
+fn the_same_page_after_a_jolt_isnt_taken_again() {
+    // A hand's jolt is as large a change as a turn; the page after it is the one taken.
+    let (page, turning) = (words(70, 1), frame(150, 160, (0, 640, 0, 480)));
+    let mut d = Detector::new();
+    assert!(run(&[&page], 15, &mut d, 0).iter().any(|s| s.steady));
+    d.taken();
+    run(&[&turning], 3, &mut d, 15);
+    assert!(run(&[&page], 60, &mut d, 18).iter().all(|s| !s.steady), "the same page again");
+    run(&[&turning], 3, &mut d, 78);
+    assert!(run(&[&words(70, 2)], 15, &mut d, 81).iter().any(|s| s.steady), "the next page");
+}
+
+#[test]
+fn a_page_taken_as_it_comes_in_isnt_taken_again() {
+    // The page comes into view (from dark: a burst of change) and is taken at once, its change
+    // still within the half second: that's not a turn, so held still it isn't taken again.
+    let (dark, page) = (frame(10, 10, PAGE), frame(70, 220, PAGE));
+    let mut d = Detector::new();
+    run(&[&dark], 5, &mut d, 0);
+    let first = run(&[&page], 30, &mut d, 5).iter().position(|s| s.steady).expect("never steady");
+    assert!(first < 14, "steady only at frame {first}: the arrival is out of the window");
+    let mut d = Detector::new();
+    run(&[&dark], 5, &mut d, 0);
+    run(&[&page], first + 1, &mut d, 5);
+    d.taken();
+    assert!(run(&[&page], 240, &mut d, 6 + first).iter().all(|s| !s.steady), "the same page again");
 }
 
 /// When a detector shown `f` at `hz` frames a second is first steady, and first tips `tip`

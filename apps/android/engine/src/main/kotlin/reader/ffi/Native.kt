@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 8
+    const val ABI = 9
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -192,7 +192,9 @@ object Native {
     external fun detectorNew(): Long
     external fun detectorFree(detector: Long)
     external fun detectorReset(detector: Long)
-    /** luma: CameraX's plane 0 (direct). quad filled (normalised to the upright frame) when found. Flags: 1 found, 2 steady, 4 small, 8 dark; bits 8 to 15 the tip (READER_TIP_*: 0 found, 1 dark, 2 blurry, 3 low contrast, 4 partly out, 5 no page); -1 on failure. */
+    /** A page was just taken (Auto or the shutter): steady waits until a page turns or the camera moves. */
+    external fun detectorTaken(detector: Long)
+    /** luma: CameraX's plane 0 (direct). quad filled (normalised to the upright frame) when found. Flags: 1 found, 2 steady, 4 small, 8 dark; bits 8 to 15 the tip (READER_TIP_*: 0 found, 1 dark, 2 blurry, 3 low contrast, 4 partly out, 5 no page); bits 16 to 23 the progress towards steady (0 to 255, as ReaderSeen's progress: a countdown shown by it isn't restarted by a frame of jitter or one missed; take on steady); -1 on failure. */
     external fun detectorLook(detector: Long, luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int, quad: FloatArray): Int
     /** PP-OCR's model files: fetch each to models/path, check it, then [ocrSetModels]. */
     external fun ocrModelCount(): Int

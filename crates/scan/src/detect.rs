@@ -14,15 +14,39 @@
 //! more than any other (`Detector::spine`).
 //! A page on a desk as light as it is, or past the frame's edges, isn't found: the camera's
 //! shutter works all the same, and the corners are set by hand.
+//! A page taken isn't taken again: not until the frame changes as a page turning does, nor then
+//! if it's the same page again (`crate::same`, a hand's jolt being as large a change).
+
+use crate::same::Signature;
 
 /// The frame's working width.
 const WORK: usize = 320;
 /// Times, in seconds, the same at any frame rate (they were frame counts at 30 fps: the frame,
 /// and the counts below in frames of it). How long a page is held after it's lost.
 const HOLD: f32 = 15.0 * FRAME;
-/// How long it must stay put to be steady (a single missed frame between doesn't count, nor
-/// start it again).
+/// How long it must stay put to be steady: progress towards it fills over this while the page is
+/// still and sharp, and leaks away (`LEAK` a second) while it isn't, rather than starting again.
 const STEADY: f32 = 8.0 * FRAME;
+const LEAK: f32 = 0.5;
+/// Still: over the last `WINDOW` of frames that found the page, three quarters of them within
+/// `STILL` of the window's median quad, by their second nearest corner (two corners agreeing: a
+/// hand moving moves all four, while one side found in two places, a faint spine and a text
+/// block's margin by turns, moves two; one frame's jitter doesn't count either). A frame further
+/// than `JUMP` from it, or the page lost longer than `GONE`, starts again.
+const WINDOW: f64 = 0.5;
+const STILL: f32 = 0.02;
+const JUMP: f32 = 0.08;
+const GONE: f32 = 0.35;
+/// The frame's change from the last (mean absolute difference of its light, 60 x 80 means):
+/// above `TURN`, the page turning or the camera moving (a steady page is under 5, a turn 10 to
+/// 18): a held outline goes at once. After a page was taken, auto-capture is armed again by a
+/// turn's burst: changes adding up to `TURNED` over half a second (in the owner's videos a
+/// turn added up to 95 and 201; a hand's jolt to 89, so a jolt can arm it too). A page's own
+/// signature can't tell: at a size this cheap a page of text is an even grey, the same page a
+/// moment later no more alike than another.
+const TURN: f32 = 10.0;
+const TURNED: f32 = 75.0;
+
 /// How long a new tip must last before it's shown: tips don't flicker.
 const SETTLE: f32 = 8.0 * FRAME;
 const FRAME: f32 = 1.0 / 30.0;
@@ -79,13 +103,35 @@ pub struct Detector {
     votes: Vec<u32>,
     /// The frame's edge points: x, y and gradient.
     edges: Vec<[f32; 4]>,
+    /// This frame's strongest lines (what a tip looks at when there's no page).
+    lines: Vec<Line>,
     last: Option<[f32; 8]>,
     /// When the last frame was (seconds, the caller's clock).
     at: Option<f64>,
-    /// Frames missed in a row, and for how long; how long the page has stayed put.
+    /// Frames missed in a row, and for how long.
     lost: u32,
     lost_for: f32,
-    still_for: f32,
+    /// The pages found over the last `WINDOW` (when, where), and progress towards steady.
+    window: std::collections::VecDeque<(f64, [f32; 8])>,
+    progress: f32,
+    /// The window's median quad while it's still: what's shown (and taken), the page's majority
+    /// answer rather than this frame's.
+    median: Option<[f32; 8]>,
+    /// Steady last frame: it stays so through a frame or two of jitter (progress over half, the
+    /// window within twice the limits), so an app's countdown on it isn't restarted by them.
+    steady: bool,
+    /// The last frame's light as 60 x 80 means, its change from the one before, and the changes
+    /// over the last half second.
+    coarse: Vec<f32>,
+    change: f32,
+    stir: std::collections::VecDeque<(f64, f32)>,
+    /// A page was taken (`taken`) and the frame hasn't changed since: no auto-capture.
+    taken: bool,
+    /// The last page taken (its signature, from the steady frame Auto took), and the page steady
+    /// now, about to be taken: a hand's jolt counts as a turn, so the same page steady again
+    /// isn't taken twice.
+    signature: Option<Signature>,
+    pending: Option<Signature>,
     /// The tip shown, and the one that would replace it and for how long it has lasted.
     tip: Tip,
     next: Tip,
@@ -99,8 +145,29 @@ impl Detector {
 
     /// Forget what it saw.
     pub fn reset(&mut self) {
-        (self.last, self.at, self.lost, self.lost_for, self.still_for) = (None, None, 0, 0.0, 0.0);
+        (self.last, self.at, self.lost, self.lost_for) = (None, None, 0, 0.0);
+        (self.progress, self.taken, self.median, self.steady) = (0.0, false, None, false);
+        self.window.clear();
+        self.coarse.clear();
+        self.stir.clear();
         (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0.0);
+        (self.signature, self.pending) = (None, None);
+    }
+
+    /// A page was just taken: not again until a page turns or the camera moves ([`TURNED`]), so
+    /// a book held still on one page isn't taken twice while a turned one is; nor then if it's the
+    /// same page (taken when steady: a shutter pressed at another time leaves nothing to compare).
+    pub fn taken(&mut self) {
+        (self.taken, self.progress, self.steady) = (true, 0.0, false);
+        self.signature = self.pending.take();
+        // Only what happens after: the frames that brought the page in aren't its turn.
+        self.stir.clear();
+        self.window.clear();
+    }
+
+    /// Progress towards steady (0 to 1): what an app shows filling as the page is held still.
+    pub fn progress(&self) -> f32 {
+        if self.taken { 0.0 } else { self.progress }
     }
 
     /// Look at a frame: `luma`'s `w` × `h` bytes, rows `stride` apart, turned `rotation` degrees
@@ -135,6 +202,14 @@ impl Detector {
             }
         }
         box3(&self.small, &mut self.blur, sw, sh);
+        self.change = self.changed(sw, sh);
+        self.stir.push_back((at, self.change));
+        while self.stir.front().is_some_and(|(t, _)| at - t > WINDOW) {
+            self.stir.pop_front();
+        }
+        if self.taken && self.stir.iter().map(|s| s.1).sum::<f32>() >= TURNED && self.stir.iter().any(|s| s.1 >= TURN) {
+            self.taken = false;
+        }
         let mean = self.blur.iter().map(|&v| v as u64).sum::<u64>() / self.blur.len() as u64;
         let dark = mean < 40;
         let (paper, split) = otsu(&self.blur);
@@ -144,39 +219,127 @@ impl Detector {
         let sharp = raw.is_some_and(|q| sharpness(&self.small, sw, sh, &q) >= 40.0);
         let raw = raw.map(|q| upright(q, sw as f32, sh as f32, rotation));
         let quad = match (raw, self.last) {
-            (Some(q), Some(l)) if moved(&q, &l) < 0.05 * pace => {
-                let m = moved(&q, &l);
-                self.still_for = if m < 0.012 * pace && sharp { self.still_for + dt } else { 0.0 };
-                Some(std::array::from_fn(|i| l[i] * 0.5 + q[i] * 0.5))
-            }
-            (Some(q), _) => {
-                self.still_for = 0.0;
-                Some(q)
-            }
-            (None, Some(l)) if self.lost_for + dt <= HOLD + 1e-3 => {
+            // Smoothed while it stays near; a jump is shown as it is (the window decides whether
+            // it was a frame's jitter or the page moving).
+            (Some(q), Some(l)) if moved(&q, &l) < 0.05 * pace => Some(std::array::from_fn(|i| l[i] * 0.5 + q[i] * 0.5)),
+            (Some(q), _) => Some(q),
+            // Held a moment when it's lost, unless the frame changed at once (a page turning, the
+            // camera moving off): then the outline goes with the page.
+            (None, Some(l)) if self.lost_for + dt <= HOLD + 1e-3 && self.change < TURN => {
                 self.lost += 1;
                 self.lost_for += dt;
-                // A frame missed (held) neither counts towards steady nor resets it: a page found
-                // most frames, not all (an open book's faint spine), still gets taken. Two in a
-                // row reset it; steady is only ever a frame's own page, never a held one.
-                if self.lost > 1 {
-                    self.still_for = 0.0;
+                // Progress leaks while it's missed (it doesn't start again for a frame or two), and
+                // a page missed a while starts again; steady is only ever a page found this frame.
+                self.progress = (self.progress - dt * LEAK).max(0.0);
+                if self.lost_for > GONE {
+                    self.progress = 0.0;
+                    self.window.clear();
                 }
+                self.steady = false;
                 let tip = self.settle(Tip::Found, dt);
                 return Some(Seen { quad: Some(l), steady: false, small: false, dark, tip });
             }
-            (None, _) => None,
+            (None, _) => {
+                self.progress = 0.0;
+                self.window.clear();
+                None
+            }
         };
         (self.lost, self.lost_for) = (0, 0.0);
+        // Steady: the page found this frame, still over the window and sharp, progress full, and
+        // not just taken. While it's still, the window's median quad is the one shown.
+        let mut steady = false;
+        let mut quad = quad;
+        if let Some(q) = raw {
+            let (still, near) = self.still(at, q);
+            self.progress = if still && sharp { (self.progress + dt / STEADY).min(1.0) } else { (self.progress - dt * LEAK).max(0.0) };
+            let held = self.steady && near && self.progress >= 0.5;
+            steady = sharp && (self.progress >= 1.0 - 1e-3 && still || held) && !small_quad(&q) && !self.taken;
+            quad = self.median.or(quad);
+        }
+        self.steady = steady;
         self.last = quad;
         let small = quad.is_some_and(|q| area(&q) < 0.35);
+        let mut steady = steady && !small;
+        // About to be taken: the page's signature, once while it stays steady. The same page as
+        // the last taken (a jolt re-armed it) isn't taken again; unsure, it is.
+        if !steady {
+            self.pending = None;
+        } else if self.pending.is_none()
+            && let Some(q) = quad
+        {
+            let now = Signature::of(luma, w, h, stride, rotation, &q);
+            if self.signature.as_ref().is_some_and(|s| s.same(&now)) {
+                (self.taken, self.progress, self.steady, steady) = (true, 0.0, false, false);
+            } else {
+                self.pending = Some(now);
+            }
+        }
         let tip = match found {
             Ok(_) => Tip::Found,
             Err(_) if dark => Tip::Dark,
             Err(miss) => self.why(miss, sw, sh, paper, split),
         };
         let tip = self.settle(tip, dt);
-        Some(Seen { quad, steady: quad.is_some() && self.still_for >= STEADY - 1e-3 && !small, small, dark, tip })
+        Some(Seen { quad, steady, small, dark, tip })
+    }
+
+    /// Adds the page found `at` (`q`, upright) to the window and says whether it's still there,
+    /// and whether it's within twice that (what keeps a steady page steady):
+    /// three quarters of the window within [`STILL`] of its median quad, and the window's first
+    /// half's median within half that of its second's (a slow, steady drift is a hand moving; a
+    /// frame's jitter moves neither). A page further than [`JUMP`] from the median starts the
+    /// window again.
+    fn still(&mut self, at: f64, q: [f32; 8]) -> (bool, bool) {
+        while self.window.front().is_some_and(|(t, _)| at - t > WINDOW) {
+            self.window.pop_front();
+        }
+        let median = |w: &[(f64, [f32; 8])]| -> [f32; 8] {
+            std::array::from_fn(|i| {
+                let mut v: Vec<f32> = w.iter().map(|(_, p)| p[i]).collect();
+                v.sort_by(f32::total_cmp);
+                v[v.len() / 2]
+            })
+        };
+        if !self.window.is_empty() && agreed(&q, &median(self.window.make_contiguous())) > JUMP {
+            self.progress = 0.0;
+            self.window.clear();
+        }
+        self.window.push_back((at, q));
+        if self.window.len() < 2 {
+            return (false, false);
+        }
+        let w = self.window.make_contiguous();
+        let m = median(w);
+        let mut d: Vec<f32> = w.iter().map(|(_, p)| agreed(p, &m)).collect();
+        d.sort_by(f32::total_cmp);
+        let half = w.len() / 2;
+        let (spread, drift) = (d[(d.len() * 3).div_ceil(4) - 1], if w.len() < 4 { 0.0 } else { agreed(&median(&w[..half]), &median(&w[half..])) });
+        let still = spread < STILL && drift < STILL / 2.0;
+        self.median = still.then_some(m);
+        (still, spread < 2.0 * STILL && drift < STILL)
+    }
+
+    /// How much the frame changed from the last (the mean absolute difference of its light as 60
+    /// x 80 means, so the phone's own noise and a page's jitter hardly count); 0 for the first.
+    fn changed(&mut self, w: usize, h: usize) -> f32 {
+        let (cw, ch) = if w >= h { (80, 60) } else { (60, 80) };
+        let mut now = vec![0f32; cw * ch];
+        let mut n = vec![0u32; cw * ch];
+        let col: Vec<usize> = (0..w).map(|x| x * cw / w).collect();
+        for y in 0..h {
+            let row = y * ch / h * cw;
+            for (x, &c) in col.iter().enumerate() {
+                now[row + c] += self.blur[y * w + x] as f32;
+                n[row + c] += 1;
+            }
+        }
+        for (v, n) in now.iter_mut().zip(&n) {
+            *v /= (*n).max(1) as f32;
+        }
+        let change = if self.coarse.len() == now.len() { self.coarse.iter().zip(&now).map(|(a, b)| (a - b).abs()).sum::<f32>() / now.len() as f32 } else { 0.0 };
+        self.coarse = now;
+        change
     }
 
     /// The tip to show for this frame's (`dt` after the last): a page found at once, any other
@@ -201,7 +364,9 @@ impl Detector {
     /// whose levels are hardly apart at all, is no page), paper past an edge (a good part of one
     /// side of the border light), else the lines that were there were too weak, or there were none.
     fn why(&self, miss: Miss, w: usize, h: usize, paper: u8, split: f32) -> Tip {
-        if split >= 40.0 && detail(&self.small, w, h) < 60.0 {
+        // Blurred: light and dark apart, no fine detail in the middle, but something there (a
+        // smeared page's print and edges vary it; an even desk under a dark monitor doesn't).
+        if split >= 40.0 && detail(&self.small, w, h) < 60.0 && self.middle(w, h) >= 800.0 {
             return Tip::Blurry;
         }
         if split < 10.0 {
@@ -214,11 +379,17 @@ impl Detector {
         let left = share((0..h).map(|y| light(0, y)).sum(), h);
         let right = share((0..h).map(|y| light(w - 1, y)).sum(), h);
         let all = (top + bottom) * w as f32 / (2 * (w + h)) as f32 + (left + right) * h as f32 / (2 * (w + h)) as f32;
+        // A page about as light as what's round it: only with a page's sides in view, faint (most
+        // of four candidate sides, no quad); an even desk has none.
         if split < 40.0 || all > 0.8 {
-            return Tip::LowContrast;
+            return if matches!(miss, Miss::Weak) { Tip::LowContrast } else { Tip::NoPage };
         }
+        // Light along an edge of the frame is a page running off it only with a page's side in
+        // view, print just inside it (a light desk under a dark monitor, with a mug, isn't), and the
+        // light mostly even, as paper is (a sofa's or a fabric's varies everywhere).
         if [top, bottom, left, right].iter().any(|&s| s > 0.25) {
-            return Tip::PartlyOut;
+            let page = self.lines.iter().any(|l| self.paper_edge(w, h, l, paper) >= 0.3) && self.even(w, h, paper) >= 0.74;
+            return if page { Tip::PartlyOut } else { Tip::NoPage };
         }
         match miss {
             Miss::Weak => Tip::LowContrast,
@@ -226,10 +397,92 @@ impl Detector {
         }
     }
 
+    /// How even the light is, as paper's is: every 4th pixel of every 8th row over the frame's light
+    /// (over `paper`), each point's bright level (the 75th percentile of every other pixel of its
+    /// 9 x 9 neighbourhood: the paper, however dense the print on it) against the next point's to its right; the share
+    /// within 6 levels (a sofa's or a fabric's bright level jumps from one patch to the next: the
+    /// corpus's textured scenes 0.50 to 0.70, pages running off the frame 0.79 and up).
+    fn even(&self, w: usize, h: usize, paper: u8) -> f32 {
+        let (mut pairs, mut even) = (0u32, 0u32);
+        let mut patch = [0u8; 25];
+        let mut bright = |x: usize, y: usize| -> Option<u8> {
+            if self.blur[y * w + x] <= paper {
+                return None;
+            }
+            for (k, p) in patch.iter_mut().enumerate() {
+                *p = self.blur[(y + k / 5 * 2 - 4) * w + x + k % 5 * 2 - 4];
+            }
+            Some(*patch.select_nth_unstable(18).1)
+        };
+        for y in (4..h - 4).step_by(8) {
+            let mut last: Option<u8> = None;
+            for x in (4..w - 4).step_by(4) {
+                let now = bright(x, y);
+                if let (Some(a), Some(b)) = (last, now) {
+                    pairs += 1;
+                    even += (a.abs_diff(b) <= 6) as u32;
+                }
+                last = now;
+            }
+        }
+        even as f32 / pairs.max(1) as f32
+    }
+
+    /// The light's variance over the frame's middle (its central 60%).
+    fn middle(&self, w: usize, h: usize) -> f32 {
+        let (mut s, mut s2, mut n) = (0f32, 0f32, 0f32);
+        for y in (h / 5..h * 4 / 5).step_by(2) {
+            for x in (w / 5..w * 4 / 5).step_by(2) {
+                let v = self.blur[y * w + x] as f32;
+                (s, s2, n) = (s + v, s2 + v * v, n + 1.0);
+            }
+        }
+        if n == 0.0 { 0.0 } else { s2 / n - (s / n).powi(2) }
+    }
+
+    /// How much of `line` within the frame is a page's side: an edge with paper 6 px to one side,
+    /// 20 levels darker 6 px to the other, and print 10 to 34 px in on the paper's side (past a
+    /// margin).
+    fn paper_edge(&self, w: usize, h: usize, l: &Line, paper: u8) -> f32 {
+        // Points along the line (from its foot, either way), those 8 px or more inside the frame.
+        let (dx, dy) = (-l.s, l.c);
+        let (x0, y0) = (l.c * l.rho, l.s * l.rho);
+        let span = (w + h) as f32;
+        let n = 80;
+        let (mut inside, mut hits) = (0, 0);
+        for i in 0..n {
+            let t = (i as f32 / n as f32 - 0.5) * 2.0 * span;
+            let (x, y) = (x0 + dx * t, y0 + dy * t);
+            if x < 8.0 || y < 8.0 || x >= (w - 8) as f32 || y >= (h - 8) as f32 {
+                continue;
+            }
+            inside += 1;
+            let at = |x: f32, y: f32| self.blur[y as usize * w + x as usize];
+            let (a, b) = (at(x + l.c * 6.0, y + l.s * 6.0), at(x - l.c * 6.0, y - l.s * 6.0));
+            let (light, dark) = (a.max(b), a.min(b));
+            if light > paper && light >= dark.saturating_add(20) {
+                let k = y as usize * w + x as usize;
+                let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                let edge = (gx * l.c + gy * l.s).abs() >= 0.56 * (gx.abs() + gy.abs()).max(1.0) && gx.abs() + gy.abs() >= EDGE;
+                let toward = if a >= b { 1.0 } else { -1.0 };
+                let printed = (10..=34).step_by(4).any(|d| {
+                    let (px, py) = (x + l.c * toward * d as f32, y + l.s * toward * d as f32);
+                    px >= 1.0 && py >= 1.0 && px < (w - 1) as f32 && py < (h - 1) as f32 && {
+                        let k = py as usize * w + px as usize;
+                        (self.gx[k] as f32).abs() + (self.gy[k] as f32).abs() >= EDGE
+                    }
+                });
+                hits += (edge && printed) as u32;
+            }
+        }
+        if inside < 20 { 0.0 } else { hits as f32 / inside as f32 }
+    }
+
     /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one; `paper` the light
     /// that's paper.
     fn find(&mut self, w: usize, h: usize, paper: u8) -> Result<[f32; 8], Miss> {
         // Gradients (Sobel), and the edges' lines voted for near each edge's own direction.
+        self.lines.clear();
         self.gx.clear();
         self.gx.resize(w * h, 0);
         self.gy.clear();
@@ -281,6 +534,9 @@ impl Detector {
         for &(_, k, r) in peaks.iter().take(60) {
             let (c, s) = trig[k];
             let line = Line { c, s, rho: r as f32 * 2.0 - diag as f32 };
+            if self.lines.len() < 24 {
+                self.lines.push(line);
+            }
             let deg = k as f32 * 180.0 / ANGLES as f32;
             let group = if (55.0..=125.0).contains(&deg) {
                 // Near level: its height at the middle.
@@ -325,15 +581,33 @@ impl Detector {
         }
         // An open book: the page's side at the spine is no edge (paper meets paper, in a crease a
         // few levels deep, the facing page often a little lighter). With the other three found,
-        // it's looked for across from the third.
+        // it's looked for across from the third. A page of four edges is kept unless the spine's
+        // is clearly larger (a fourth side on a picture's edge, a text block's margin, stops short
+        // of the spine): each frame choosing between the two by a hair made the page jump.
+        let four = found.and_then(|f| quad(w, h, f.1)).map(|q| q.1);
         let mut spine = None;
-        if found.is_none() {
-            for g in 0..4 {
-                if let Some((score, lines)) = self.spine(w, h, paper, &sides, g)
-                    && found.is_none_or(|f| score > f.0)
-                {
-                    (found, spine) = (Some((score, lines)), Some(g));
+        for g in 0..4 {
+            // A spine at the frame's very edge still not clearly larger: none can be.
+            if let Some(a) = four
+                && let (Some(&lo), Some(&la), Some(&lb)) = (sides[(g + 2) % 4].first(), sides[(g + 1) % 4].first(), sides[(g + 3) % 4].first())
+            {
+                let edge = match g {
+                    0 => Line { c: 0.0, s: 1.0, rho: 0.0 },
+                    1 => Line { c: 1.0, s: 0.0, rho: w as f32 },
+                    2 => Line { c: 0.0, s: 1.0, rho: h as f32 },
+                    _ => Line { c: 1.0, s: 0.0, rho: 0.0 },
+                };
+                let mut lines = [Line::default(); 4];
+                (lines[g], lines[(g + 2) % 4], lines[(g + 1) % 4], lines[(g + 3) % 4]) = (edge, lo, la, lb);
+                if quad(w, h, lines).is_none_or(|m| m.1 <= 1.15 * a) {
+                    continue;
                 }
+            }
+            if let Some((score, lines)) = self.spine(w, h, paper, &sides, g)
+                && four.is_none_or(|a| quad(w, h, lines).is_some_and(|s| s.1 > 1.15 * a))
+                && (spine.is_none() || found.is_none_or(|f| score > f.0))
+            {
+                (found, spine) = (Some((score, lines)), Some(g));
             }
         }
         // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
@@ -360,8 +634,11 @@ impl Detector {
     /// Side `g` (0 top, 1 right, 2 bottom, 3 left) as an open book's spine, the other three the
     /// strongest of their candidates: the line between the sides beside it, near parallel to the
     /// one across, most along its length a faint edge, either way, with paper on both sides; then a
-    /// page held to more than any other, a side being faint (the three sides mostly edge, the
-    /// inside nearly all paper). Its score and the four sides.
+    /// page held to more than any other, a side being faint: the three sides mostly edge, nearly
+    /// all paper in a band just inside its edges (a page's margins; a picture may fill its middle,
+    /// though not most of it), none of its three edges a seam within the page (`seam`: a
+    /// picture's frame, a text block's margin), and its corners on paper (`cornered`). Its score
+    /// and the four sides.
     fn spine(&self, w: usize, h: usize, paper: u8, sides: &[Vec<Line>; 4], g: usize) -> Option<(f32, [Line; 4])> {
         let (o, a, b) = ((g + 2) % 4, (g + 1) % 4, (g + 3) % 4);
         let (lo, la, lb) = (*sides[o].first()?, *sides[a].first()?, *sides[b].first()?);
@@ -372,24 +649,36 @@ impl Detector {
         let (da, db) = (away(&la), away(&lb));
         let at = |p: [f32; 2], d: [f32; 2], k: f32| [p[0] + d[0] * k, p[1] + d[1] * k];
         let inside = |p: [f32; 2]| p[0] >= 1.0 && p[1] >= 1.0 && p[0] < (w - 1) as f32 && p[1] < (h - 1) as f32;
-        let mut best: Option<(f32, [f32; 2], [f32; 2])> = None;
-        for k in (w.min(h) / 4)..w.max(h) {
-            let p = at(pa, da, k as f32);
-            if !inside(p) {
+        // Every other step along the sides, three tilts either way (a line a step off may score a
+        // little under: 0.6 to be a candidate), then the best one's neighbours two steps round,
+        // the line needing 0.7 as ever.
+        let try_at = |k: i32, kq: i32, need: f32, best: &mut Option<(f32, i32, i32)>| {
+            let (p, q) = (at(pa, da, k as f32), at(pb, db, kq as f32));
+            if inside(p) && inside(q) {
+                let s = self.crease(w, h, p, q, paper, need);
+                if s >= need && best.is_none_or(|b| s > b.0) {
+                    *best = Some((s, k, kq));
+                }
+            }
+        };
+        let mut coarse = None;
+        for k in ((w.min(h) / 4) as i32..w.max(h) as i32).step_by(2) {
+            if !inside(at(pa, da, k as f32)) {
                 break;
             }
-            for dk in [-6, -4, -2, 0, 2, 4, 6] {
-                let q = at(pb, db, (k as i32 + dk) as f32);
-                if !inside(q) {
-                    continue;
-                }
-                let s = self.crease(w, h, p, q, paper, 0.7);
-                if s >= 0.7 && best.is_none_or(|b| s > b.0) {
-                    best = Some((s, p, q));
-                }
+            for dk in [-6, -3, 0, 3, 6] {
+                try_at(k, k + dk, 0.6, &mut coarse);
             }
         }
-        let (crease, p, q) = best?;
+        let (_, k0, q0) = coarse?;
+        let mut best = None;
+        for dk in -2..=2 {
+            for dq in -2..=2 {
+                try_at(k0 + dk, q0 + dq, 0.7, &mut best);
+            }
+        }
+        let (crease, k, kq) = best?;
+        let (p, q) = (at(pa, da, k as f32), at(pb, db, kq as f32));
         let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
         let len = (dx * dx + dy * dy).sqrt().max(1.0);
         let (c, s) = (-dy / len, dx / len);
@@ -397,8 +686,71 @@ impl Detector {
         (lines[g], lines[o], lines[a], lines[b]) = (Line { c, s, rho: c * p[0] + s * p[1] }, lo, la, lb);
         let (corners, area) = quad(w, h, lines)?;
         let edged: f32 = [o, a, b].iter().map(|&i| self.edged(w, h, corners[i], corners[(i + 1) % 4], &corners)).try_fold(0.0, |sum, e| (e >= 0.6).then_some(sum + e))?;
-        let fill = self.paper(w, &corners, paper);
-        (fill >= 0.85).then(|| ((edged + crease) * (area / (w * h) as f32).sqrt() * fill, lines))
+        let band = self.band(w, &corners, paper);
+        if !self.cornered(w, &corners, paper) {
+            return None;
+        }
+        if band < 0.85 || self.paper(w, &corners, paper) < 0.5 || [o, a, b].iter().any(|&i| self.seam(w, h, corners[i], corners[(i + 1) % 4], &corners, paper) > 0.6) {
+            return None;
+        }
+        Some(((edged + crease) * (area / (w * h) as f32).sqrt() * band, lines))
+    }
+
+    /// Whether every corner of quad `q` is on paper just inside it: at three of four points 5% to
+    /// 11% of the way to the middle (a gutter's shadow may darken one). A spine found on the facing
+    /// page's text margin, past the gutter, carries the page's top and bottom on into the air
+    /// over the gutter's dip, where its corners are.
+    fn cornered(&self, w: usize, q: &[[f32; 2]; 4], paper: u8) -> bool {
+        let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+        q.iter().all(|c| {
+            let on = |f: f32| {
+                let (x, y) = (c[0] + (mx - c[0]) * f, c[1] + (my - c[1]) * f);
+                x >= 0.0 && y >= 0.0 && self.blur.get(y as usize * w + x as usize).is_some_and(|&p| p > paper)
+            };
+            [0.05, 0.07, 0.09, 0.11].into_iter().filter(|&f| on(f)).count() >= 3
+        })
+    }
+
+    /// The share of a band just inside quad `q`'s edges (6% in from each) lighter than `paper`.
+    fn band(&self, w: usize, q: &[[f32; 2]; 4], paper: u8) -> f32 {
+        let n = 20;
+        let mut light = 0;
+        for i in 0..n {
+            let t = 0.1 + 0.8 * (i as f32 + 0.5) / n as f32;
+            for (u, v) in [(t, 0.06), (0.94, t), (t, 0.94), (0.06, t)] {
+                let x = (1.0 - u) * (1.0 - v) * q[0][0] + u * (1.0 - v) * q[1][0] + u * v * q[2][0] + (1.0 - u) * v * q[3][0];
+                let y = (1.0 - u) * (1.0 - v) * q[0][1] + u * (1.0 - v) * q[1][1] + u * v * q[2][1] + (1.0 - u) * v * q[3][1];
+                light += self.blur.get(y as usize * w + x as usize).is_some_and(|&p| p > paper) as u32;
+            }
+        }
+        light as f32 / (4 * n) as f32
+    }
+
+    /// How much of side `a`-`b` of quad `q` is a seam within paper, not a page's edge: the share
+    /// of points where 6 pixels in and 6 out are both paper and within 10 levels of each other (a
+    /// text block's margin, a picture's frame; a page's edge has what's around the page outside,
+    /// a step darker even on a white desk; past the frame: no seam).
+    fn seam(&self, w: usize, h: usize, a: [f32; 2], b: [f32; 2], q: &[[f32; 2]; 4], paper: u8) -> f32 {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+        let (mut nx, mut ny) = (-dy / len, dx / len);
+        if nx * (mx - a[0]) + ny * (my - a[1]) > 0.0 {
+            (nx, ny) = (-nx, -ny);
+        }
+        let n = 20;
+        let at = |x: f32, y: f32| (x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32).then(|| self.blur[y as usize * w + x as usize]);
+        let seams = (0..n)
+            .filter(|&i| {
+                let t = 0.1 + 0.8 * (i as f32 + 0.5) / n as f32;
+                let (x, y) = (a[0] + dx * t, a[1] + dy * t);
+                match (at(x + nx * 6.0, y + ny * 6.0), at(x - nx * 6.0, y - ny * 6.0)) {
+                    (Some(o), Some(i)) => o > paper && i > paper && o.abs_diff(i) <= 10,
+                    _ => false,
+                }
+            })
+            .count();
+        seams as f32 / n as f32
     }
 
     /// How much of `a`-`b` is a faint edge across it (either way, each point allowed two pixels
@@ -659,7 +1011,14 @@ fn quad(w: usize, h: usize, [t, r, b, l]: [Line; 4]) -> Option<([[f32; 2]; 4], f
         return None;
     }
     let a = area_px(&q);
-    (a >= (w * h) as f32 * 0.08 && (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).then_some((q, a))
+    // A page far off is small (5% of the frame: a sheet across a desk); one under 8% is page-shaped,
+    // not a strip of a page's text or the band between two pictures.
+    let side = |i: usize| ((q[i][0] - q[(i + 1) % 4][0]).powi(2) + (q[i][1] - q[(i + 1) % 4][1]).powi(2)).sqrt();
+    let aspect = (side(0) + side(2)) / (side(1) + side(3)).max(1.0);
+    if a < (w * h) as f32 * 0.08 && !(0.5..=2.0).contains(&aspect) {
+        return None;
+    }
+    (a >= (w * h) as f32 * 0.05 && (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).then_some((q, a))
 }
 
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -682,6 +1041,19 @@ fn area_px(q: &[[f32; 2]; 4]) -> f32 {
 
 fn area(q: &[f32; 8]) -> f32 {
     area_px(&std::array::from_fn(|i| [q[i * 2], q[i * 2 + 1]]))
+}
+
+/// Whether a quad is small in the frame (under 35% of it): move closer.
+fn small_quad(q: &[f32; 8]) -> bool {
+    area(q) < 0.35
+}
+
+/// How far a quad moved by its second nearest corner, normalised: two corners agreeing (one side
+/// found elsewhere moves only two).
+fn agreed(a: &[f32; 8], b: &[f32; 8]) -> f32 {
+    let mut d: [f32; 4] = std::array::from_fn(|i| ((a[i * 2] - b[i * 2]).powi(2) + (a[i * 2 + 1] - b[i * 2 + 1]).powi(2)).sqrt());
+    d.sort_by(f32::total_cmp);
+    d[1]
 }
 
 /// The most any corner moved, normalised.

@@ -158,8 +158,14 @@ fn a_photo_becomes_pages_in_a_document_and_its_draft_survives() {
         let (mut det, mut seen) = (ptr::null_mut(), ReaderSeen::default());
         assert_eq!(reader_detector_new(&mut det), ReaderStatus::Ok);
         assert_eq!(reader_detector_look(det, frame.as_ptr(), frame.len(), 640, 480, 640, 0, &mut seen), ReaderStatus::Ok);
+        // Taken: not steady again, nor counting towards it, until a page turns.
+        let mut again = ReaderSeen::default();
+        reader_detector_taken(det);
+        assert_eq!(reader_detector_look(det, frame.as_ptr(), frame.len(), 640, 480, 640, 0, &mut again), ReaderStatus::Ok);
+        assert!(again.steady == 0 && again.progress == 0.0, "{again:?}");
         reader_detector_free(det);
         assert!(seen.found == 1 && seen.tip == READER_TIP_FOUND && seen.quad.iter().zip(CORNERS).all(|(a, b)| (a - b).abs() < 0.02), "{seen:?}");
+        assert!((0.0..=1.0).contains(&seen.progress), "{seen:?}");
         // Made in every mode: a text page's Auto is its Text, far smaller than its Colour; a page
         // Letter's shape, about Letter's size.
         let mut i = ReaderScanPageInfo::default();
