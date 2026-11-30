@@ -32,14 +32,46 @@ fn words(tp: &TextPage) -> Vec<Word> {
         if tp.chars.get(l.chars.start).is_some_and(|c| c.quad.direction().y.abs() > 0.2) {
             continue;
         }
+        // Raised and smaller than the line: a superscript (an exponent, a footnote mark), as
+        // page::read_line tells them; lowered, a subscript.
+        let line = &tp.chars[l.chars.clone()];
+        let real: Vec<&reader_core::TextChar> = line.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).collect();
+        let size = median(real.iter().map(|c| c.size).collect());
+        let base = median(real.iter().filter(|c| c.size >= 0.9 * size).map(|c| c.quad.points[3].y).collect());
+        let shift = |c: &reader_core::TextChar| match c.size < 0.8 * size {
+            true if c.quad.points[3].y < base - 0.15 * size => 1,
+            true if c.quad.points[3].y > base + 0.05 * size => -1,
+            _ => 0,
+        };
         for w in &tp.words[l.words.clone()] {
-            let text: String = tp.chars[w.chars.clone()].iter().filter(|c| !c.synthetic).map(|c| c.c).collect();
+            let cs: Vec<&reader_core::TextChar> = tp.chars[w.chars.clone()].iter().filter(|c| !c.synthetic).collect();
+            let mut text = String::new();
+            let mut k = 0;
+            while k < cs.len() {
+                let s = shift(cs[k]);
+                let n = cs[k..].iter().take_while(|c| shift(c) == s).count();
+                let run: String = cs[k..k + n].iter().map(|c| c.c).collect();
+                text.push_str(&scripted(&run, s).unwrap_or(run));
+                k += n;
+            }
             if !text.trim().is_empty() {
                 out.push(Word { bbox: w.bbox, text, line: li });
             }
         }
     }
     out
+}
+
+/// `s` raised (`shift` 1) or lowered (-1) in Unicode's superscript or subscript letters, when
+/// each of its characters has one: "O(n²·d)" in a cell as on the page, not "O(n2 · d)".
+fn scripted(s: &str, shift: i32) -> Option<String> {
+    const SUP: [(&str, &str); 2] = [("0123456789+-−=()niabcdefghjklmoprstuvwxyzABDEGHIJKLMNOPRTUVW", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ⁿⁱᵃᵇᶜᵈᵉᶠᵍʰʲᵏˡᵐᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ"), ("0123456789+-−=()aeoxhklmnpstijruv", "₀₁₂₃₄₅₆₇₈₉₊₋₋₌₍₎ₐₑₒₓₕₖₗₘₙₚₛₜᵢⱼᵣᵤᵥ")];
+    let (from, to) = match shift {
+        1 => SUP[0],
+        -1 => SUP[1],
+        _ => return None,
+    };
+    s.chars().map(|c| from.chars().position(|f| f == c).and_then(|i| to.chars().nth(i))).collect()
 }
 
 fn median(mut v: Vec<f32>) -> f32 {

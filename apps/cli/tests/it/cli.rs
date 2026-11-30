@@ -1067,6 +1067,67 @@ fn word_keeps_the_bodys_font_and_size() {
     }
 }
 
+/// A table's cells keep their superscripts and subscripts (Unicode's), as on the page: "O(n²·d)" and
+/// "H₂O", not "O(n2·d)"; a figure with a raised footnote mark is no other number in Excel ("1,234¹",
+/// not 12341).
+#[test]
+fn table_cells_keep_their_superscripts() {
+    let d = tmp("cell-scripts");
+    let mut head = String::from("0.5 w\n");
+    for y in [700, 680, 660, 640] {
+        head.push_str(&format!("72 {y} m 400 {y} l S\n"));
+    }
+    for x in [72, 200, 300, 400] {
+        head.push_str(&format!("{x} 640 m {x} 700 l S\n"));
+    }
+    let raised = |x: i32, y: i32, base: &str, up: &str, rest: &str, rise: i32| format!("BT /F1 10 Tf {x} {y} Td ({base}) Tj /F1 7 Tf {rise} Ts ({up}) Tj /F1 10 Tf 0 Ts ({rest}) Tj ET\n");
+    for (x, y, t) in [(76, 686, "Layer"), (204, 686, "Cost"), (304, 686, "Count"), (76, 666, "Attention"), (76, 646, "Water")] {
+        head.push_str(&format!("BT /F1 10 Tf {x} {y} Td ({t}) Tj ET\n"));
+    }
+    head.push_str(&raised(204, 666, "O\\(n", "2", "\\264d\\)", 3));
+    head.push_str(&raised(304, 666, "1,234", "1", "", 3));
+    head.push_str(&raised(204, 646, "H", "2", "O", -2));
+    head.push_str("BT /F1 10 Tf 304 646 Td (17) Tj ET\n");
+    let f = heading_page(&d, &head, "", "", &[]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| Attention | O(n²·d) | 1,234¹ |") && md.contains("| Water | H₂O | 17 |"), "{md}");
+    let out = d.join("scripts.xlsx");
+    ok(&["export", "--to", "xlsx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut sheet = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
+    assert!(!sheet.contains("<v>12341</v>"), "{sheet}");
+}
+
+/// Running heads and feet, left out of the text, are Word's own header and footer: the head every
+/// page repeats, and its page number a PAGE field and the count a NUMPAGES one, not "Page 1 of 3".
+#[test]
+fn word_writes_running_heads_and_feet_as_header_and_footer() {
+    let d = tmp("word-furniture");
+    let pages: Vec<String> = (1..=3)
+        .map(|p| {
+            let mut c = String::from("BT /F1 9 Tf 72 760 Td (Acme Quarterly Report) Tj ET\n");
+            for k in 0..20 {
+                c.push_str(&format!("BT /F1 11 Tf 72 {} Td (Page {p} of the report goes on with its findings, line {k} of twenty.) Tj ET\n", 700 - 16 * k));
+            }
+            c + &format!("BT /F1 9 Tf 280 40 Td (Page {p} of 3) Tj ET\n")
+        })
+        .collect();
+    let f = pages_pdf(&d, &pages);
+    let out = d.join("furniture.docx");
+    ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut part = |name: &str| {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let (doc, header, footer, rels) = (part("word/document.xml"), part("word/header1.xml"), part("word/footer1.xml"), part("word/_rels/document.xml.rels"));
+    assert!(header.contains(">Acme Quarterly Report<") && !doc.contains("Acme Quarterly"), "{header}");
+    assert!(footer.contains(r#"<w:fldSimple w:instr=" PAGE ">"#) && footer.contains(r#"<w:fldSimple w:instr=" NUMPAGES ">"#) && footer.contains(">Page <"), "{footer}");
+    assert!(doc.contains(r#"<w:headerReference w:type="default" r:id="rIdHeader"/>"#) && rels.contains(r#"Target="footer1.xml""#), "{rels}");
+}
+
 /// A soft hyphen drawn inside a line is a hyphen the reader sees (TeX's fonts map theirs to
 /// U+00AD): "high-impact", not "highimpact".
 #[test]
