@@ -119,15 +119,17 @@ fn is_strong_ltr(c: char) -> bool {
 }
 
 /// A line's characters from visual order (left to right) to logical order, and whether its base
-/// direction is right to left (more right-to-left letters than left-to-right ones). Right to left:
-/// the line reversed, then its left-to-right runs (with the neutrals between their letters) put
-/// back in reading order. Left to right: each right-to-left run (from its first right-to-left letter
+/// direction is right to left (more right-to-left letters than left-to-right ones, or any on a page
+/// mostly right to left: `page_rtl`, an English address in an Arabic paragraph). Right to left:
+/// the line reversed, then its left-to-right runs (with the neutrals between their letters, and
+/// a comma or stop right after a last letter, no space between: "New York," before "NY" on the
+/// next line; not after a number: "אגף:00" is a label's colon) put back in reading order. Left to right: each right-to-left run (from its first right-to-left letter
 /// to its last, with the neutrals between) reversed in place, the digits in it still left to right,
 /// so an Arabic or Hebrew address in an English line reads as written.
-fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char) -> bool {
+fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool) -> bool {
     let rtl_n = cells.iter().filter(|c| is_rtl(ch(c))).count();
     let ltr_n = cells.iter().filter(|c| is_strong_ltr(ch(c))).count();
-    let rtl = rtl_n > ltr_n;
+    let rtl = rtl_n > ltr_n || (page_rtl && rtl_n > 0);
     if rtl {
         cells.reverse();
         let mut i = 0;
@@ -141,7 +143,8 @@ fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char) -> bool {
                     }
                     j += 1;
                 }
-                cells[i..=last_strong].reverse();
+                let first = if i > 0 && matches!(ch(&cells[i - 1]), ',' | '.') && is_strong_ltr(ch(&cells[i])) { i - 1 } else { i };
+                cells[first..=last_strong].reverse();
                 i = last_strong + 1;
             } else {
                 i += 1;
@@ -391,6 +394,9 @@ impl TextPage {
         // repeats the one before it at almost the same place is simulated bold; drop it.
         let mut tp = TextPage::empty(page, size);
         let mut prev: Option<Vec<G>> = None;
+        // The page mostly right to left: its lines with any right-to-left letters read so.
+        let (rtl_n, ltr_n) = runs.iter().flatten().fold((0, 0), |(r, l), g| (r + is_rtl(g.c) as usize, l + is_strong_ltr(g.c) as usize));
+        let page_rtl = rtl_n > ltr_n;
         for mut run in runs {
             if let Some(p) = &prev
                 && p.len() == run.len()
@@ -408,7 +414,7 @@ impl TextPage {
             }
             // Drop exact duplicates (fake bold drawn twice).
             run.dedup_by(|b, a| a.c == b.c && (a.along - b.along).abs() < 0.05 * a.size && (a.across - b.across).abs() < 0.05 * a.size);
-            tp.push_line(run, ocr);
+            tp.push_line(run, ocr, page_rtl);
         }
         for (s, (sum, n)) in styles.iter_mut().zip(inks) {
             s.ink = if n > 0 { sum / n as f32 } else { 0.0 };
@@ -417,8 +423,9 @@ impl TextPage {
         tp
     }
 
-    /// `drawn`: in drawn order (an OCR layer's), a step back is the next word.
-    fn push_line(&mut self, visual: Vec<G>, drawn: bool) {
+    /// `drawn`: in drawn order (an OCR layer's), a step back is the next word; `page_rtl`: the
+    /// page is mostly right to left.
+    fn push_line(&mut self, visual: Vec<G>, drawn: bool, page_rtl: bool) {
         // The gaps between letters (or digits) no space separates, and whether the line draws spaces.
         let (mut gaps, mut spaced, mut apart, mut last) = (Vec::new(), false, false, None::<&G>);
         for g in &visual {
@@ -467,7 +474,7 @@ impl TextPage {
         if cells.is_empty() {
             return;
         }
-        let rtl = to_logical(&mut cells, |c| c.0);
+        let rtl = to_logical(&mut cells, |c| c.0, page_rtl);
         let start = self.chars.len();
         let wstart = self.words.len();
         let mut bbox = Rect::EMPTY;

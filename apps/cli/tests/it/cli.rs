@@ -746,6 +746,32 @@ fn an_arabic_run_in_an_english_line_reads_as_written() {
     assert!(ok(&["export", "--to", "txt", s(&f), "-o", "-"]).contains("العنوان التالي"));
 }
 
+/// On an Arabic page, a line mostly English still reads right to left: udhr_ar's "العنوان التالي:"
+/// at the right end of a line otherwise its address in English read after the address, and the
+/// comma after "New York" (the address goes on in the next line) came before "United".
+#[test]
+fn an_english_run_on_an_arabic_page_reads_right_to_left() {
+    let d = tmp("rtl-page");
+    let arabic = "العنوان التالي سنة مضت";
+    let chars: Vec<(char, u32)> = arabic.chars().fold(Vec::new(), |mut v, c| {
+        if !v.iter().any(|(k, _)| *k == c) {
+            v.push((c, 500));
+        }
+        v
+    });
+    // On the page, right to left: the whole of it reversed.
+    let rev = |w: &str| w.chars().rev().collect::<String>();
+    let content = format!(
+        "BT /F9 10 Tf 72 720 Td {} Tj ET\nBT /F9 10 Tf 72 708 Td {} Tj ET\nBT /F1 10 Tf 72 696 Td (United Nations Publications, New York, :) Tj /F9 10 Tf {} Tj ET\n",
+        codes(&chars, &rev("مضت سنة العنوان التالي")),
+        codes(&chars, &rev("سنة العنوان التالي مضت")),
+        codes(&chars, &rev(" العنوان التالي")),
+    );
+    let f = unicode_font_page(&d, &content, "ArialMT", false, &chars);
+    let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+    assert!(out.contains("العنوان التالي: United Nations Publications, New York,"), "{out}");
+}
+
 /// A formula's stacked scripts stay in its line: attention.pdf's W with Q over i set Q and i
 /// apart as lines of their own, and the rest of the formula as paragraphs.
 #[test]
