@@ -48,6 +48,9 @@ struct FlowBlock: Sendable {
     var alt: String?
     var rows: [[String]] = []
     var headerRows = 0
+    /// A table's cells over several rows or columns: the top left cell's row and column, and how
+    /// many rows and columns it takes.
+    var merged: [(row: Int, col: Int, rows: Int, cols: Int)] = []
     /// A table found by its rules (lattice or hybrid), best read as text; an unruled one (stream)
     /// is best shown as its region.
     var ruled = false
@@ -137,6 +140,7 @@ enum Flow {
         block.alt = b["alt"] as? String
         block.rows = (b["rows"] as? [[String]]) ?? []
         block.headerRows = b["header_rows"] as? Int ?? 0
+        block.merged = ((b["merged"] as? [[Int]]) ?? []).compactMap { m in m.count == 4 && m[0] >= 0 && m[1] >= 0 ? (m[0], m[1], max(m[2], 1), max(m[3], 1)) : nil }
         block.ruled = ["lattice", "hybrid"].contains(b["method"] as? String ?? "")
         // A block of unknown kind with no words of its own (and no region to draw) shows nothing.
         if case .para = kind, block.spans.isEmpty, block.items.isEmpty, block.lines.isEmpty { return nil }
