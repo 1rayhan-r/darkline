@@ -1884,3 +1884,20 @@ fn a_page_range_exports_with_the_documents_words() {
         assert!(text.contains("information") && !text.contains("infor-mation"), "{to}: {text}");
     }
 }
+
+/// A right-to-left line drawn in visual pieces, its number and brackets drawn after the words to
+/// their right, each piece ending where the one before began, is one line (pdf.js's issue11656:
+/// "סעיף 15(ב)(4) לחוק" read as three).
+#[test]
+fn a_right_to_left_line_in_touching_pieces_is_one() {
+    let d = tmp("rtl-pieces");
+    let chars: Vec<(char, u32)> = "סעיףלחוקב0123456789() ".chars().map(|c| (c, 500)).collect();
+    // Left to right on the page: "קוחל )" "4" "()ב(" "15" " ףיעס", 5 pt a glyph; drawn from the right.
+    let piece = |x: f32, visual: &str| format!("BT /F9 10 Tf {x} 700 Td {} Tj ET\n", codes(&chars, visual));
+    let c = [piece(165.0, " ףיעס"), piece(155.0, "15"), piece(135.0, "()ב("), piece(130.0, "4"), piece(100.0, "קוחל )")].concat();
+    let f = unicode_font_page(&d, &c, "DavidCLM", false, &chars);
+    let text = ok(&["text", s(&f)]);
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    assert_eq!(lines.len(), 1, "{text}");
+    assert!(lines[0].contains("סעיף") && lines[0].contains("לחוק") && lines[0].contains("15(ב)(4)"), "{text}");
+}
