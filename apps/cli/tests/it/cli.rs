@@ -771,6 +771,39 @@ fn a_ruled_off_header_heads_the_rows_under_it() {
     assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
 }
 
+/// Figures' images are named by the image, not by whichever page (read in parallel) got to it
+/// first: the same names each run, one file for an image on every page, and every page's figure
+/// linked to it (one could find it not yet saved and go without).
+#[test]
+fn exported_images_are_named_the_same_each_run() {
+    let d = tmp("image-names");
+    let n = 6;
+    let kids: Vec<String> = (0..n).map(|p| format!("{} 0 R", 3 + 2 * p)).collect();
+    let (font, image) = (3 + 2 * n, 4 + 2 * n);
+    let mut objs = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_string(), format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" "))];
+    for p in 0..n {
+        let c = format!("BT /F1 12 Tf 72 720 Td (Page {} of the report, with its chart below.) Tj ET\nq 300 0 0 200 72 450 cm /Im1 Do Q\nBT /F1 10 Tf 72 420 Td (Figure {}: the same chart again.) Tj ET\n", p + 1, p + 1);
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << /F1 {font} 0 R >> /XObject << /Im1 {image} 0 R >> >> >>", 4 + 2 * p));
+        objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()));
+    }
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string());
+    let hex: String = (0..64 * 64).map(|i| format!("{:02x}", (i % 64 * 4) as u8)).collect::<String>() + ">";
+    objs.push(format!("<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}\nendstream", hex.len()));
+    let f = write_pdf(&d, &objs);
+    let out = d.join("report.md");
+    let mut runs = Vec::new();
+    for _ in 0..3 {
+        let _ = std::fs::remove_dir_all(d.join("report_images"));
+        ok(&["export", "--to", "md", s(&f), "-o", s(&out)]);
+        let files: Vec<String> = std::fs::read_dir(d.join("report_images")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        runs.push((std::fs::read_to_string(&out).unwrap(), files));
+    }
+    let (md, files) = &runs[0];
+    assert_eq!(files, &vec![format!("image-{image}.png")], "{md}");
+    assert_eq!(md.matches(&format!("](report_images/image-{image}.png)")).count(), n, "{md}");
+    assert!(runs.iter().all(|r| r == &runs[0]), "{runs:?}");
+}
+
 /// A form's grid reaches as far as its rules: rows ruled across the page and columns only inside
 /// keep the labels beside the columns in its cells (the W-4's "Step 1": its picture was cropped
 /// and the labels made a second table over it), but not a label the grid's edge runs through
