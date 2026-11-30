@@ -18,6 +18,8 @@ const EMU: f32 = 12_700.0;
 const MARGIN: f32 = 72.0;
 /// Word's largest page side, 22 inches (a map's sheet is cut to it).
 const MAX_SIDE: f32 = 1584.0;
+/// A table cell's margin each side, in twips (TableNormal's).
+const CELL_MARGIN: f32 = 108.0;
 /// Figures are drawn at 144 dpi, and at most this many pixels on their longer side.
 const FIGURE_SCALE: f32 = 2.0;
 const FIGURE_MAX_PX: f32 = 2400.0;
@@ -252,8 +254,39 @@ impl Writer {
         } else {
             (0..n).map(|c| rows.iter().filter_map(|r| r.get(c)).map(|t| t.trim().chars().count()).max().unwrap_or(0).clamp(3, 40) as f32).collect()
         };
-        let total: f32 = want.iter().sum();
-        let cols: Vec<u32> = want.iter().map(|w| (self.width * TWIPS * w / total).floor() as u32).collect();
+        // Each column at least its longest word (as wide as Arial sets it, a bold header's 12% wider;
+        // an amount with its currency sign) and the cells' margins and borders, the rest shared as
+        // above: Word breaks no word or figure. A table whose words don't fit the text's width at
+        // the body's size is set smaller, down to 6 points, then runs on into the margin.
+        let margins = 2.0 * CELL_MARGIN / TWIPS + 2.0;
+        let longest: Vec<f32> = (0..n)
+            .map(|c| {
+                let own = |k: &usize| !spans.iter().any(|s| s.row == *k && s.col == c && s.cols > 1);
+                let ems = |k: usize, t: &str| words(t).iter().map(|w| w.chars().map(em).sum::<f32>()).fold(0.0, f32::max) * if k < header_rows { 1.12 } else { 1.0 };
+                rows.iter().enumerate().filter(|(k, _)| own(k)).filter_map(|(k, r)| r.get(c).map(|t| ems(k, t))).fold(0.0, f32::max)
+            })
+            .collect();
+        let ems: f32 = longest.iter().sum();
+        // In Word's half points, rounded down (rounded up, a word wouldn't fit after all).
+        let size = if ems * self.body.0 + n as f32 * margins <= self.width { self.body.0 } else { (((self.width - n as f32 * margins) / ems * 2.0).floor() / 2.0).clamp(6.0, self.body.0) };
+        let floors: Vec<f32> = longest.iter().map(|l| (l * size + margins).min(0.6 * self.width)).collect();
+        let room = self.width.max(floors.iter().sum());
+        // Columns whose share is under their floor take it; the others share what's left.
+        let mut held = vec![false; n];
+        let (mut left, mut shares) = (room, want.iter().sum::<f32>());
+        loop {
+            let under: Vec<usize> = (0..n).filter(|&c| !held[c] && shares > 0.0 && left * want[c] / shares < floors[c]).collect();
+            if under.is_empty() {
+                break;
+            }
+            for c in under {
+                held[c] = true;
+                left -= floors[c];
+                shares -= want[c];
+            }
+        }
+        let cols: Vec<u32> = (0..n).map(|c| (if held[c] || shares <= 0.0 { floors[c] } else { left * want[c] / shares } * TWIPS).ceil() as u32).collect();
+        let small = if size < self.body.0 { format!(r#"<w:sz w:val="{0}"/><w:szCs w:val="{0}"/>"#, (size * 2.0).round()) } else { String::new() };
         let _ = write!(out, r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="{}" w:type="dxa"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>"#, cols.iter().sum::<u32>());
         for col in &cols {
             let _ = write!(out, r#"<w:gridCol w:w="{col}"/>"#);
@@ -280,8 +313,8 @@ impl Writer {
                 let grid = if cols_over > 1 { format!(r#"<w:gridSpan w:val="{cols_over}"/>"#) } else { String::new() };
                 let text = if span.is_some_and(|s| s.row != k) { "" } else { r.get(c).map(|t| t.trim()).unwrap_or("") };
                 self.chars += text.chars().count();
-                let rpr = if head { "<w:b/><w:bCs/>" } else { "" };
-                let runs = if text.is_empty() { String::new() } else { run(text, rpr, text.chars().any(is_rtl)) };
+                let rpr = format!("{}{small}", if head { "<w:b/><w:bCs/>" } else { "" });
+                let runs = if text.is_empty() { String::new() } else { run(text, &rpr, text.chars().any(is_rtl)) };
                 let _ = write!(out, r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{grid}{merge}</w:tcPr><w:p>{}{runs}</w:p></w:tc>"#, ppr("TableText", None, rtl(text), None));
                 c += cols_over;
             }
@@ -735,10 +768,35 @@ fn styles(body: (f32, &str)) -> String {
     s
 }
 
+/// A cell's words as Word mustn't break them: a currency sign with the amount after it ("€ 399,00").
+fn words(t: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in t.split_whitespace() {
+        match out.last_mut() {
+            Some(last) if matches!(last.as_str(), "€" | "$" | "£" | "¥") => *last = format!("{last} {w}"),
+            _ => out.push(w.to_string()),
+        }
+    }
+    out
+}
+
+/// A character's width in em, about as Arial sets it (a wide face: Times and most others fit).
+fn em(c: char) -> f32 {
+    match c {
+        'M' | 'W' | 'm' | 'w' | '%' | '@' => 0.89,
+        'i' | 'j' | 'l' | '.' | ',' | ':' | ';' | '\'' | '!' | '|' => 0.28,
+        'f' | 't' | 'r' | 'I' | '-' | '(' | ')' | '[' | ']' | '/' => 0.33,
+        'A'..='Z' => 0.7,
+        'a'..='z' => 0.54,
+        '0'..='9' | '$' | '€' | '£' => 0.556,
+        c if crate::page::is_cjk(c) => 1.0,
+        _ => 0.6,
+    }
+}
+
 /// Word's built-in style ids (so Word shows them by their names in its own language, and the
 /// navigation pane and contents read the headings), and a code style of our own.
 const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{FONT}" w:hAnsi="{FONT}" w:cs="{FONT}"/><w:sz w:val="{S22}"/><w:szCs w:val="{S22}"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/><w:unhideWhenUsed/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="10"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:after="240"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:sz w:val="{S52}"/><w:szCs w:val="{S52}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="360" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="{S36}"/><w:szCs w:val="{S36}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="280" w:after="100"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="{S30}"/><w:szCs w:val="{S30}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="{S26}"/><w:szCs w:val="{S26}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="200" w:after="60"/><w:outlineLvl w:val="3"/></w:pPr><w:rPr><w:b/><w:bCs/><w:i/><w:iCs/><w:sz w:val="{S24}"/><w:szCs w:val="{S24}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading5"><w:name w:val="heading 5"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="200" w:after="40"/><w:outlineLvl w:val="4"/></w:pPr><w:rPr><w:b/><w:bCs/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading6"><w:name w:val="heading 6"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="200" w:after="40"/><w:outlineLvl w:val="5"/></w:pPr><w:rPr><w:i/><w:iCs/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="35"/><w:unhideWhenUsed/><w:qFormat/><w:rPr><w:i/><w:iCs/><w:sz w:val="{S18}"/><w:szCs w:val="{S18}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="34"/><w:qFormat/><w:pPr><w:spacing w:after="60"/><w:ind w:left="720"/><w:contextualSpacing/></w:pPr></w:style><w:style w:type="paragraph" w:customStyle="1" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:link w:val="CodeChar"/><w:qFormat/><w:pPr><w:spacing w:after="160" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Courier New"/><w:sz w:val="{S19}"/><w:szCs w:val="{S19}"/></w:rPr></w:style><w:style w:type="character" w:customStyle="1" w:styleId="CodeChar"><w:name w:val="Code Char"/><w:link w:val="Code"/><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Courier New"/></w:rPr></w:style><w:style w:type="paragraph" w:customStyle="1" w:styleId="TableText"><w:name w:val="Table Text"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style><w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="{S18}"/><w:szCs w:val="{S18}"/></w:rPr></w:style><w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style><w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:uiPriority w:val="39"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders></w:tblPr></w:style></w:styles>"#;
-
 
 #[cfg(test)]
 mod tests {
@@ -768,5 +826,38 @@ mod tests {
         let cancel = CancelToken::new();
         cancel.cancel();
         assert_eq!(write(&flow, &doc, &Options::default(), &cancel).map(|_| ()).unwrap_err().kind, ErrorKind::Cancelled);
+    }
+
+    /// The widths a table's grid gives its columns, in points, and the text size it sets, if any.
+    fn grid(w: &mut Writer, rows: &[Vec<String>], widths: &[f32]) -> (Vec<f32>, Option<f32>) {
+        let mut out = String::new();
+        w.table(&mut out, rows, 1, &[], widths);
+        let cols = out.split(r#"<w:gridCol w:w=""#).skip(1).map(|s| s[..s.find('"').unwrap()].parse::<f32>().unwrap() / TWIPS).collect();
+        let size = out.split(r#"<w:sz w:val=""#).nth(1).map(|s| s[..s.find('"').unwrap()].parse::<f32>().unwrap() / 2.0);
+        (cols, size)
+    }
+
+    /// What a cell's longest word needs at a size: its letters (a header's bold) and the margins.
+    fn need(t: &str, size: f32, head: bool) -> f32 {
+        words(t).iter().map(|x| x.chars().map(em).sum::<f32>()).fold(0.0, f32::max) * size * if head { 1.12 } else { 1.0 } + 2.0 * CELL_MARGIN / TWIPS
+    }
+
+    /// A column narrower than its longest word had Word break it across lines: Coolblue's VAT
+    /// column, drawn 3% of the table's width, came out "2 / 1 / %". A table too wide for the
+    /// text is set smaller rather than broken.
+    #[test]
+    fn no_table_column_is_narrower_than_its_longest_word() {
+        let mut w = Writer { width: 468.0, body: (8.0, "Arial"), ..Default::default() };
+        let rows: Vec<Vec<String>> = [["Artikel", "Aantal", "BTW", "Prijs incl. BTW"], ["Decoded Leather Slim Cover Apple iPad Air 2 Zwart", "1", "21%", "€ 69,99"]].iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect();
+        let (cols, size) = grid(&mut w, &rows, &[0.85, 0.05, 0.03, 0.07]);
+        assert_eq!(size, None);
+        assert!((cols.iter().sum::<f32>() - 468.0).abs() < 1.0, "{cols:?}");
+        for c in 0..4 {
+            assert!(cols[c] >= need(&rows[0][c], 8.0, true).max(need(&rows[1][c], 8.0, false)), "column {c}: {cols:?}");
+        }
+        let wide: Vec<Vec<String>> = (0..2).map(|_| vec!["Telecommunications".to_string(); 12]).collect();
+        let (cols, size) = grid(&mut w, &wide, &[]);
+        assert_eq!(size, Some(6.0));
+        assert!(cols.iter().all(|&c| c >= need("Telecommunications", 6.0, true)), "{cols:?}");
     }
 }
