@@ -7,7 +7,7 @@ use crate::app::App;
 use reader_export::{Link as FlowLink, Span as FlowSpan, TableMethod};
 use reader_i18n::t;
 use rune::{Color, El, Family, GrowthSpec, Link, ScrollSpec, Span, TextHighlight, TextStyle, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover, ScrollBar, ScrollBarStyle, SegmentedControl};
 
 /// The reader's colours. Auto, Light and Dark are the theme's own; Sepia is paper and ink of its
 /// own (no theme has one), as iOS and Android draw it.
@@ -541,7 +541,10 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
             if c.row < header {
                 cf.weight = 650.0;
             }
-            let cell = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().min_w(0.0).pr(10.0).py(3.0).border_sides([0.0, 0.0, 1.0, 0.0], i.line);
+            let words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().min_w(0.0);
+            // A label over several rows sits in their middle, as the page sets it (attention.pdf's
+            // Table 3: "(A)" beside its four rows, not atop them with blank rows under it).
+            let cell = if c.rows > 1 { col().justify_center().child(words) } else { words }.min_w(0.0).pr(10.0).py(3.0).border_sides([0.0, 0.0, 1.0, 0.0], i.line);
             grid = grid.child(cell.grid_place(c.at, c.cols, c.row, c.rows).role(if c.row < header { "columnheader" } else { "cell" }).row_index(c.row + 1).column_index(c.at + 1).row_span(c.rows).column_span(c.cols));
         }
         // Sideways only when the columns' least widths don't fit: in a scroller the grid had only
@@ -549,7 +552,9 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
         if least_all <= measure(st) - 36.0 {
             grid.w_full()
         } else {
-            col().w_full().scroll_x().child(grid.w(least_all))
+            // A bar under it, always showing, says it scrolls sideways: the columns past the edge
+            // were simply missing (Table 3 showed 5 of its 13).
+            col().w_full().scroll_x().pb(8.0).child(grid.w(least_all)).scroll_bar_styled(ScrollBarStyle::native(i.faint, i.muted).horizontal().always_visible())
         }
     } else {
         row().w_full().child(region(r, key, row_, st, i).label(t::reading_table_page(page).to_string()).role("img"))
