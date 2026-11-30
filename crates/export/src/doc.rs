@@ -581,7 +581,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
     let mut out: Vec<Pre> = Vec::new();
     let mut left_out: Vec<Source> = Vec::new();
     let mut notes = 0u32;
-    for d in drafts {
+    for mut d in drafts {
         let (h, page) = (d.size.h, d.page);
         left_out.extend(d.left.iter().map(|r| Source { page, rect: Rect::EMPTY, chars: r.clone() }));
         // Each page's start (the writers mark it, or break the page, as asked).
@@ -608,11 +608,13 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         };
         // A diagram drawn in boxes and lines read as a table: its cells mostly empty (labels in a
         // few, "• • •" in some), a figure's caption beside it. The PDF Reference's Figure 3.5.
+        // Or of marks only, any size: a halftone grid's asterisks, an axis's X (Figures 6.2-6.4).
         let drawn = |rows: &[Vec<String>], bbox: &Rect| {
             let cells: Vec<&String> = rows.iter().flatten().collect();
             let empty = cells.iter().filter(|c| c.chars().all(|ch| ch.is_whitespace() || matches!(ch, '.' | '·' | '•' | '…'))).count();
-            cells.len() >= 12
-                && empty * 4 >= cells.len() * 3
+            let marks = |c: &str| c.chars().filter(|ch| !ch.is_whitespace() && !matches!(ch, '.' | '·' | '•' | '…' | '*' | '∗')).count() <= 1;
+            let marked = cells.iter().all(|c| marks(c)) && cells.iter().any(|c| c.contains(['*', '∗']));
+            ((cells.len() >= 12 && empty * 4 >= cells.len() * 3) || marked)
                 && all.iter().any(|l| {
                     let lead = l.text.trim_start().get(..3).unwrap_or("").to_ascii_lowercase();
                     let gap = (l.bbox.y0 - bbox.y1).max(bbox.y0 - l.bbox.y1);
@@ -620,7 +622,35 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 })
         };
         let drawings: Vec<bool> = d.items.iter().map(|it| matches!(it, Item::Table { rows, bbox, .. } if drawn(rows, bbox))).collect();
+        // A drawing read as tables, one inside another (FIGURE 6.3's frame and the squares in it):
+        // one figure, the inner one's labels the outer one's.
+        let boxes: Vec<Option<Rect>> = d.items.iter().zip(&drawings).map(|(it, &dr)| match it {
+            Item::Table { bbox, .. } if dr => Some(*bbox),
+            _ => None,
+        }).collect();
+        let into: Vec<Option<usize>> = boxes
+            .iter()
+            .enumerate()
+            .map(|(k, b)| {
+                let b = (*b)?;
+                (0..boxes.len()).find(|&j| j != k && boxes[j].is_some_and(|o| o.area() > b.area() && o.intersect(&b).area() >= 0.8 * b.area()))
+            })
+            .collect();
+        for (k, j) in into.iter().enumerate() {
+            if let Some(j) = *j {
+                let moved = match &mut d.items[k] {
+                    Item::Table { lines, .. } => std::mem::take(lines),
+                    _ => Vec::new(),
+                };
+                if let Item::Table { lines, .. } = &mut d.items[j] {
+                    lines.extend(moved);
+                }
+            }
+        }
         for (k, it) in d.items.into_iter().enumerate() {
+            if into[k].is_some() {
+                continue;
+            }
             match it {
                 Item::Table { bbox, lines, .. } if drawings[k] => runs.push(Run::Float(Block::Figure { path: None, alt: String::new() }, Src::region(page, bbox, lines))),
                 Item::Table { rows, header_rows, method, bbox, lines } => {

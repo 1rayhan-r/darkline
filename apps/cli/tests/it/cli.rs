@@ -441,6 +441,84 @@ fn a_caption_over_a_header_alone_is_a_caption() {
     assert!(blocks.iter().any(|b| b["kind"] == "table" && b["rows"] == serde_json::json!([["KEY", "TYPE", "VALUE"]])), "{blocks:?}");
 }
 
+/// A figure drawn rather than placed as an image, its labels words set vertically in rows, is a
+/// figure: attention.pdf's Figures 3-5 (attention maps: lines between two rows of rotated words)
+/// drew no image, so they had no region and their words were left out as vertical text. A lone
+/// vertical line (an arXiv stamp) is still left out, and words without a drawing don't make one.
+#[test]
+fn rows_of_vertical_labels_on_a_drawing_are_a_figure() {
+    let d = tmp("drawn-figure");
+    let words = ["It", "is", "in", "this", "spirit", "that", "majority", "governments"];
+    let page = |strokes: bool| {
+        let mut c = String::new();
+        for (k, w) in words.iter().enumerate() {
+            let x = 120 + 20 * k;
+            c.push_str(&format!("BT /F1 9 Tf 0 -1 1 0 {x} 700 Tm ({w}) Tj ET\nBT /F1 9 Tf 0 -1 1 0 {x} 610 Tm ({w}) Tj ET\n"));
+            if strokes {
+                c.push_str(&format!("0.5 w {} 640 m {} 615 l S\n", x + 3, 120 + 20 * ((k + 3) % 8) + 3));
+            }
+        }
+        c.push_str("BT /F1 9 Tf 0 1 -1 0 30 300 Tm (arXiv:1706.03762v7 [cs.CL] 2 Aug 2023) Tj ET\n");
+        c.push_str("BT /F1 9 Tf 72 520 Td (Figure 3: Attention from one word to the others in the sentence.) Tj ET\n");
+        for k in 0..6 {
+            c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text of the paper runs on this line, a sentence or two of it.) Tj ET\n", 480 - 14 * k));
+        }
+        c
+    };
+    let drawn = pages_pdf(&d, &[page(true)]);
+    let flow = json(&["export", "--to", "json", s(&drawn)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    let figures: Vec<&serde_json::Value> = blocks.iter().filter(|b| b["kind"] == "figure").collect();
+    assert_eq!(figures.len(), 1, "{blocks:?}");
+    assert!(figures[0]["alt"].as_str().unwrap().starts_with("Figure 3: Attention"), "{blocks:?}");
+    let text = |b: &serde_json::Value| b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default();
+    assert!(!blocks.iter().any(|b| text(b).contains("spirit")), "the labels are the figure's: {blocks:?}");
+    assert!(!blocks.iter().any(|b| text(b).contains("arXiv")), "a lone vertical line is left out: {blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "caption" && text(b).starts_with("Figure 3:")), "{blocks:?}");
+    let plain = pages_pdf(&tmp("drawn-figure-words"), &[page(false)]);
+    let flow = json(&["export", "--to", "json", s(&plain)]);
+    assert!(!flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "figure"), "no drawing, no figure: {flow}");
+}
+
+/// A drawing of marks between two rules, its caption under it inside them, is a figure and the
+/// caption a caption: the PDF Reference's FIGURE 6.2 (a halftone cell's asterisks, read as an
+/// 11-row hybrid table) and FIGURE 6.3 (its caption read as the table's last row). A real table
+/// with a few asterisks among its words stays a table, beside a figure's caption too.
+#[test]
+fn a_drawing_of_marks_between_rules_is_a_figure() {
+    let d = tmp("marks-figure");
+    let rules = |top: i32, bottom: i32| format!("0.5 w 72 {top} m 540 {top} l S 72 {bottom} m 540 {bottom} l S\n");
+    let mut c = rules(716, 560);
+    for (r, cols) in [(0, 3..5), (1, 2..6), (2, 1..7), (3, 0..8), (4, 1..7), (5, 2..6)] {
+        for k in cols {
+            c.push_str(&format!("BT /F1 9 Tf {} {} Td (*) Tj ET\n", 220 + 18 * k, 700 - 14 * r));
+        }
+    }
+    c.push_str("BT /F2 9 Tf 200 572 Td (FIGURE 6.3) Tj ET\nBT /F1 9 Tf 260 572 Td (Angled halftone cell divided into two squares) Tj ET\n");
+    for k in 0..6 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text of the book runs on this line, a sentence or two of it.) Tj ET\n", 520 - 14 * k));
+    }
+    let f = pages_pdf(&d, &[c]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    let text = |b: &serde_json::Value| b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default();
+    assert!(!blocks.iter().any(|b| b["kind"] == "table"), "{blocks:?}");
+    let fig = blocks.iter().find(|b| b["kind"] == "figure").unwrap_or_else(|| panic!("no figure: {blocks:?}"));
+    assert!(fig["alt"].as_str().unwrap().starts_with("FIGURE 6.3 Angled"), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "caption" && text(b) == "FIGURE 6.3 Angled halftone cell divided into two squares"), "{blocks:?}");
+
+    let mut c = rules(716, 620);
+    c.push_str("BT /F2 8 Tf 72 704 Td (KEY) Tj ET\nBT /F2 8 Tf 200 704 Td (TYPE) Tj ET\nBT /F2 8 Tf 320 704 Td (VALUE) Tj ET\n");
+    for (r, (k, t, v)) in [("Length", "integer", "*"), ("Filter", "name", "(Optional) The filter"), ("DecodeParms", "*", "(Optional) Its parameters"), ("F", "string", "*")].iter().enumerate() {
+        let y = 688 - 14 * r as i32;
+        c.push_str(&format!("BT /F1 8 Tf 72 {y} Td ({k}) Tj ET\nBT /F1 8 Tf 200 {y} Td ({t}) Tj ET\nBT /F1 8 Tf 320 {y} Td ({v}) Tj ET\n"));
+    }
+    c.push_str("BT /F2 9 Tf 200 606 Td (FIGURE 3.1) Tj ET\nBT /F1 9 Tf 260 606 Td (Entries in a stream dictionary) Tj ET\n");
+    let f = pages_pdf(&tmp("marks-table"), &[c]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    assert!(flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "table" && b.to_string().contains("DecodeParms")), "{flow}");
+}
+
 /// "Figure 1. Text" is a caption, as "Figure 1: Text" is (Pro Git's), and "Figure 3 shows" is not.
 #[test]
 fn a_caption_numbered_with_a_full_stop_is_a_caption() {
