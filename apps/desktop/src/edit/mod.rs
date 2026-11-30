@@ -147,6 +147,13 @@ pub fn poll(s: &mut App) -> bool {
 }
 
 /// The document dialogs, over everything else.
+/// One of the editing dialogs is open: stamps, a document operation, the redaction question, a
+/// new signature, the page size.
+pub fn dialog_open(s: &App) -> bool {
+    let e = &s.edit;
+    e.st.open.is_some() || e.dc.open.is_some() || e.rd.confirm || e.sg.create.is_some() || e.cr.size_open
+}
+
 pub fn dialogs(s: &App, k: &Kit, layer: &mut Vec<El>) {
     stamps::layers(s, k, layer);
     crop::layers(s, k, layer);
@@ -189,8 +196,8 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
             SegmentedControl::new(labels, Some(picked))
                 .width(Some(crate::chrome::SIDEBAR_W - 16.0))
                 .label(t::sidebar())
-                .shortcut(0, crate::shortcuts::label("pages"))
-                .shortcut(1, crate::shortcuts::label("outline"))
+                .shortcut(0, crate::keymap::label("pages"))
+                .shortcut(1, crate::keymap::label("outline"))
                 .on_pick(|s: &mut App, i, _tx: &mut Tx| show_panel(s, [Panel::Pages, Panel::Outline, Panel::Changes][i.min(2)]))
         };
         // Words, each tab as wide as its own needs, where they all read whole; where they
@@ -837,7 +844,7 @@ pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
         .child(Button::new(t::dont_save()).variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(false), tx)).build(k).key("dont-save"))
         .child(rune::el().grow(1.0))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, None, tx)).build(k).key("cancel"))
-        .child(Button::new(t::save()).shortcut("↩").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save"));
+        .child(Button::new(t::save()).shortcut("↩").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save").default_button());
     let mut d = Dialog::new("closing", title).close_button(false).description(t::save_changes_about()).width(420.0).fit().open(true).on_close(|s: &mut App| s.edit.closing = None).child(actions);
     if let Some(e) = &s.edit.error {
         d = d.child(rune::text(e.clone()).font(k.ty.ui).color(k.c.text_muted).wrap().w_full().px(16.0));

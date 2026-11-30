@@ -107,7 +107,7 @@ fn settings_file(s: &App, k: &Kit) -> El {
     if let Some(p) = crate::config::path() {
         about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap_anywhere().selectable(true).w_full());
     }
-    for p in s.settings.file_note.iter().cloned().chain(crate::config::problems()).chain(crate::shortcuts::problems()) {
+    for p in s.settings.file_note.iter().cloned().chain(crate::config::problems()).chain(crate::keymap::problems()) {
         about = about.child(text(p).font(k.ty.small).color(k.c.danger.fg).wrap().w_full());
     }
     super::setting_with(k, "settings-file", t::settings_file(), Some(about), Some(buttons))

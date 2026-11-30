@@ -472,7 +472,7 @@ pub static READER: rune::Icon = rune::Icon { name: "reader", view: 16.0, body: r
 /// the tools have theirs): on while reading, in an active tool's pressed fill.
 pub fn toggle(s: &App, k: &Kit, labels: bool) -> El {
     let on = super::active(s);
-    let keys = crate::shortcuts::label("reading-mode");
+    let keys = crate::keymap::label("reading-mode");
     let press = |s: &mut App| crate::nav::jump(s, super::toggle);
     let b = if labels {
         Button::new(t::reading_read()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(&READER).pressed(on).help(t::reading_mode()).shortcut(keys).on_press(press).build(k)
@@ -535,9 +535,9 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         let size = row()
             .gap(8.0)
             .center_y()
-            .child(step("A−", t::reading_smaller(), super::smaller, "reading-smaller", crate::shortcuts::label("zoom-out")))
+            .child(step("A−", t::reading_smaller(), super::smaller, "reading-smaller", crate::keymap::label("zoom-out")))
             .child(text(t::reading_points(format!("{:.0}", st.size))).font(k.ty.small.features("'tnum' 1")).color(c.text_muted).grow(1.0).align(rune::Align::Center))
-            .child(step("A+", t::reading_bigger(), super::bigger, "reading-bigger", crate::shortcuts::label("zoom-in")));
+            .child(step("A+", t::reading_bigger(), super::bigger, "reading-bigger", crate::keymap::label("zoom-in")));
         let faces = [t::reading_serif(), t::reading_sans()];
         let themes = [t::reading_theme_auto(), t::reading_theme_light(), t::reading_theme_sepia(), t::reading_theme_dark()];
         // As wide as the words need, from 232 points (German's "Automatisch", French's "Avec

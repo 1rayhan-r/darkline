@@ -966,35 +966,36 @@ pub fn pill(s: &App) -> Option<String> {
 
 // ---- Keys ----
 
-/// Esc stops a scan, else closes what's open in the row, else the row; ⌘. stops (macOS);
-/// Return scans the next page on the glass.
-pub fn on_key(s: &mut App, e: &rune::KeyEvent) -> bool {
-    use rune::Key;
-    if !shown(s) {
-        return false;
+/// One of the row's popovers is open (its Esc is the popover's).
+pub fn popover_open(s: &App) -> bool {
+    let sc = &s.scan;
+    sc.options_open || sc.help_open || sc.address_open || sc.menu_open
+}
+
+/// A scan is running.
+pub fn scanning(s: &App) -> bool {
+    s.scan.run.is_some()
+}
+
+/// Esc on the row: stops a scan, else closes the row.
+pub fn escape(s: &mut App) {
+    if scanning(s) { press(s) } else { close(s) }
+}
+
+/// ⌘. (macOS): stops the scan.
+pub fn stop(s: &mut App) {
+    if scanning(s) {
+        press(s);
     }
-    match &e.key {
-        Key::Escape => {
-            if s.scan.run.is_some() {
-                press(s);
-            } else if s.scan.options_open || s.scan.help_open || s.scan.address_open || s.scan.menu_open {
-                let sc = &mut s.scan;
-                (sc.options_open, sc.help_open, sc.address_open, sc.menu_open) = (false, false, false, false);
-            } else {
-                close(s);
-            }
-            true
-        }
-        Key::Command('.') if cfg!(target_os = "macos") && s.scan.run.is_some() => {
-            press(s);
-            true
-        }
-        Key::Enter if s.scan.next_page && can_scan(s) && !s.scan.address_open => {
-            start(s, None);
-            true
-        }
-        _ => false,
-    }
+}
+
+/// Return can scan the next page on the glass.
+pub fn can_next_page(s: &App) -> bool {
+    s.scan.next_page && can_scan(s) && !s.scan.address_open
+}
+
+pub fn next_page(s: &mut App) {
+    start(s, None);
 }
 
 // ---- Polling ----

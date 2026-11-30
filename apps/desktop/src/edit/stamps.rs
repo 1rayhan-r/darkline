@@ -109,6 +109,11 @@ fn formats() -> [(String, String); 4] {
 /// The preview's box, in points.
 const PREVIEW: [f32; 2] = [232.0, 300.0];
 
+/// The format menu over the dialog is open (its Esc is the menu's).
+pub fn format_open(s: &App) -> bool {
+    s.edit.st.format_open
+}
+
 pub fn open(s: &mut App, kind: Kind) {
     if s.tab().is_none_or(|t| t.doc.is_none()) || super::editor(s).is_none() {
         return;

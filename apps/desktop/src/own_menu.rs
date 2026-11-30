@@ -35,7 +35,7 @@ impl Item {
     }
     /// Command `id`'s chord, as the menu bar writes it (the person's own, if changed).
     pub fn shortcut_of(mut self, id: &str) -> Self {
-        self.shortcut = crate::shortcuts::label(id);
+        self.shortcut = crate::keymap::label(id);
         self
     }
     pub fn checked(mut self, on: bool) -> Self {

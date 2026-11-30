@@ -11,7 +11,7 @@ use crate::tab::OutlineRow;
 use reader_core::outline::{GenerateFrom, Generated, OutlineSource};
 use reader_ops::edit::Op;
 use reader_ops::edit::outline::{self, Entry, Target, View};
-use rune::{Key, KeyEvent, TextEdit, Tx};
+use rune::TextEdit;
 use rune_kit::{Reorder, ReorderLanding};
 use std::sync::mpsc::{Receiver, channel};
 
@@ -304,48 +304,30 @@ pub fn dismiss(s: &mut App) {
     s.mark_dirty();
 }
 
-/// Keys while the outline list has focus (a row's rename field keeps its own).
-pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    if preview(s).is_some() {
-        if e.key == Key::Escape {
-            dismiss(s);
-            return true;
-        }
-        return false;
+/// ← and → while the outline has the keyboard (`open`: →): fold an open entry, else up to its
+/// parent; unfold, else down to its first child. `all` (⌥): everything below the entry, as
+/// Option-click on its arrow. Not while it's filtered (flat, nothing to fold).
+pub fn fold(s: &mut App, open: bool, all: bool) {
+    if crate::outline::filtering(s) {
+        return;
     }
-    match &e.key {
-        _ if crate::shortcuts::is("find", e) => crate::outline::filter_open(s, tx),
-        Key::Left | Key::Right if !crate::outline::filtering(s) => {
-            let Some(t) = s.tab() else { return false };
-            let Some(r) = target(s).and_then(|r| t.ov.listed_at(r)).map(|i| t.ov.shown[i] as usize) else { return false };
-            let (open, kids) = (t.ov.open[r], t.ov.has_children(r));
-            if e.mods.alt {
-                // ⌥← and ⌥→: everything below the entry, as Option-click on its arrow.
-                if kids {
-                    crate::outline::set(s, r, e.key == Key::Right, true);
-                }
-                return true;
-            }
-            match (e.key == Key::Right, open && kids) {
-                // ←: fold an open entry, else up to its parent; →: unfold, else down to its first child.
-                (false, true) => crate::outline::set(s, r, false, false),
-                (false, false) => s.edit.ol.selected = crate::outline::parent(&t.outline, r).or(Some(r)),
-                (true, false) if kids => crate::outline::set(s, r, true, false),
-                (true, true) => s.edit.ol.selected = Some(r + 1),
-                (true, false) => s.edit.ol.selected = Some(r),
-            }
-            s.mark_dirty();
+    let Some(t) = s.tab() else { return };
+    let Some(r) = target(s).and_then(|r| t.ov.listed_at(r)).map(|i| t.ov.shown[i] as usize) else { return };
+    let (unfolded, kids) = (t.ov.open[r], t.ov.has_children(r));
+    if all {
+        if kids {
+            crate::outline::set(s, r, open, true);
         }
-        Key::Enter if !(e.mods.shift || e.mods.cmd || e.mods.alt || e.mods.ctrl) => match target(s) {
-            Some(i) => rename(s, i),
-            None => return false,
-        },
-        Key::Backspace | Key::Delete => delete(s),
-        Key::Tab if e.mods.shift => outdent(s),
-        Key::Tab if !e.mods.ctrl && !e.mods.alt && !e.mods.cmd => indent(s),
-        _ => return false,
+        return;
     }
-    true
+    match (open, unfolded && kids) {
+        (false, true) => crate::outline::set(s, r, false, false),
+        (false, false) => s.edit.ol.selected = crate::outline::parent(&t.outline, r).or(Some(r)),
+        (true, false) if kids => crate::outline::set(s, r, true, false),
+        (true, true) => s.edit.ol.selected = Some(r + 1),
+        (true, false) => s.edit.ol.selected = Some(r),
+    }
+    s.mark_dirty();
 }
 
 /// A bookmark to act on: one picked, or the one the reader is in.

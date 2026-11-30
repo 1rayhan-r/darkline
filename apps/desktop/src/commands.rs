@@ -1,0 +1,631 @@
+//! Every action the person can take, in one table (`all`): its id, its words, the layer its
+//! keys work in, its default keys on macOS, Windows and Linux, what it runs and when it can, and
+//! where it shows (a menu, the palette, the toolbar). The menus (`menu.rs`), the palette,
+//! toolbar tooltips and Settings read it; `keymap.rs` turns key presses into its commands.
+
+use crate::app::App;
+use crate::edit::bookmarks;
+use crate::keymap::{Keys, Layer, per, same};
+use crate::tab::Fit;
+use reader_i18n::{Msg, msg, t};
+use rune::{FileDialogOptions, Icon, Tx};
+use rune_theme_opencode::icons as ic;
+use std::sync::OnceLock;
+
+/// What a command is called.
+#[derive(Clone, Copy)]
+enum Title {
+    Msg(Msg),
+    /// Show tab n, by its place.
+    Tab(u8),
+}
+
+/// One command, or a separator in a menu (no action).
+pub struct Command {
+    /// The menu it's in ("" for none: its keys, the palette and Settings reach it).
+    menu: &'static str,
+    title: Title,
+    /// Its name in Settings and the settings file: the tool id, else the title as a slug.
+    id: &'static str,
+    /// Where its keys work.
+    layer: Layer,
+    /// Its default chords on macOS, Windows and Linux (`keymap.rs`).
+    keys: Keys,
+    action: Option<fn(&mut App, &mut Tx)>,
+    /// Commands in lower layers it stands in for while its layer is open (the thumbnails' ⌘A for
+    /// Select all): the conflict test lets them share a key.
+    instead_of: &'static [&'static str],
+    /// It still hears its keys under a dialog, a menu or Settings (Settings, All commands, Quit).
+    always: bool,
+    /// It runs when its key is let go, not pressed (Space, which pans while held).
+    release: bool,
+    /// In the palette: every command in a menu, and those that say so.
+    palette: bool,
+    /// In a submenu of `menu` (File ▸ Export): its title. Neighbouring entries with the same
+    /// one share it.
+    sub: Option<Msg>,
+    /// Its full name where the submenu's isn't beside it (Settings, tooltips): "Export as Text".
+    long: Option<Msg>,
+    /// macOS: right after this standard item (`selectAll:`, after Rune's Edit items; `copy:`)
+    /// instead of the menu's end.
+    after: Option<&'static str>,
+    /// Only in the pop-up: on macOS these are Rune's standard items or the app menu's.
+    popup_only: bool,
+    /// macOS: in the app menu (after About) instead of `menu`, which places it in the pop-up.
+    app_menu: bool,
+    /// About: the app menu's first item on macOS (`MenuItem::about`), titled with the app's name.
+    about: bool,
+    /// Its id and icon in the toolbar's tool group (`tools::DEFAULT`, or the person's own list).
+    pub tool: Option<(&'static str, &'static Icon)>,
+    /// Whether it can run now; always when unset.
+    enabled: Option<fn(&App) -> bool>,
+}
+
+fn item(menu: &'static str, title: Msg, keys: Keys, action: fn(&mut App, &mut Tx)) -> Command {
+    Command { keys, ..plain(menu, title, action) }
+}
+
+fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Command {
+    Command {
+        menu,
+        title: Title::Msg(title),
+        id: "",
+        layer: Layer::Global,
+        keys: Keys::NONE,
+        action: Some(action),
+        instead_of: &[],
+        always: false,
+        release: false,
+        palette: !menu.is_empty(),
+        sub: None,
+        long: None,
+        after: None,
+        popup_only: false,
+        app_menu: false,
+        about: false,
+        tool: None,
+        enabled: None,
+    }
+}
+
+/// A command in no menu: its keys in `layer`, and Settings.
+fn key(layer: Layer, title: Msg, keys: Keys, action: fn(&mut App, &mut Tx)) -> Command {
+    Command { layer, ..item("", title, keys, action) }
+}
+
+fn separator(menu: &'static str) -> Command {
+    Command { action: None, ..plain(menu, Msg::EMPTY, |_, _| {}) }
+}
+
+fn has_document(s: &App) -> bool {
+    s.tab().is_some_and(|t| t.doc.is_some())
+}
+
+impl Command {
+    /// A tool for the toolbar: it acts on the open document, so it waits for one.
+    fn tool(self, id: &'static str, icon: &'static Icon) -> Self {
+        Self { tool: Some((id, icon)), enabled: Some(has_document), layer: Layer::Document, ..self }
+    }
+    /// Enabled only while `f` says so.
+    fn when(self, f: fn(&App) -> bool) -> Self {
+        Self { enabled: Some(f), ..self }
+    }
+    /// Its keys work while a document is open.
+    fn doc(self) -> Self {
+        Self { layer: Layer::Document, ..self }
+    }
+    fn layer_(self, layer: Layer) -> Self {
+        Self { layer, ..self }
+    }
+    fn id_(self, id: &'static str) -> Self {
+        Self { id, ..self }
+    }
+    fn instead(self, ids: &'static [&'static str]) -> Self {
+        Self { instead_of: ids, ..self }
+    }
+    fn always_(self) -> Self {
+        Self { always: true, ..self }
+    }
+    /// In the palette too, though in no menu.
+    fn listed(self) -> Self {
+        Self { palette: true, ..self }
+    }
+    fn on_release_(self) -> Self {
+        Self { release: true, ..self }
+    }
+    pub fn title(&self) -> &'static str {
+        match self.title {
+            _ if self.about => crate::about::title(),
+            Title::Msg(m) => m.text(),
+            Title::Tab(_) => "",
+        }
+    }
+    /// What Settings, the palette and tooltips call it, without the menu's ellipsis.
+    pub fn name(&self) -> String {
+        match (self.long, self.title) {
+            (Some(l), _) => l.text().to_string(),
+            (None, Title::Tab(n)) => t::show_tab_n(n),
+            // German sets a space before it ("Signieren …").
+            (None, Title::Msg(_)) => self.title().trim_end_matches('…').trim_end().to_string(),
+        }
+    }
+    pub fn id(&self) -> &'static str {
+        self.id
+    }
+    pub fn layer(&self) -> Layer {
+        self.layer
+    }
+    pub fn instead_of(&self) -> &'static [&'static str] {
+        self.instead_of
+    }
+    pub fn always(&self) -> bool {
+        self.always
+    }
+    pub fn on_release(&self) -> bool {
+        self.release
+    }
+    pub fn in_palette(&self) -> bool {
+        self.palette
+    }
+    /// In a menu (the macOS menu bar or the ≡ pop-up).
+    pub fn is_placed(&self) -> bool {
+        !self.menu.is_empty()
+    }
+    /// A command, not a separator.
+    pub fn is_command(&self) -> bool {
+        self.action.is_some()
+    }
+    pub fn default_keys(&self) -> Keys {
+        self.keys
+    }
+    pub fn menu(&self) -> &'static str {
+        self.menu
+    }
+    pub fn sub(&self) -> Option<Msg> {
+        self.sub
+    }
+    pub fn after(&self) -> Option<&'static str> {
+        self.after
+    }
+    pub fn action(&self) -> Option<fn(&mut App, &mut Tx)> {
+        self.action
+    }
+    pub fn is_app_menu(&self) -> bool {
+        self.app_menu
+    }
+    pub fn is_about(&self) -> bool {
+        self.about
+    }
+    /// Where it lives, as the palette says it: its submenu, else its menu, else its scope.
+    pub fn place(&self) -> String {
+        match self.sub {
+            Some(sub) => sub.text().to_string(),
+            None if self.menu.is_empty() => self.layer.scope().name().to_string(),
+            None => crate::menu::menu_name(self.menu).to_string(),
+        }
+    }
+    /// Where it is, beside its name: its submenu, or its menu when the submenu's name is its own
+    /// (Split view ▸ Toggle split view reads "Split view", in View).
+    pub fn group(&self) -> String {
+        match self.place() {
+            p if p == self.name() => crate::menu::menu_name(self.menu).to_string(),
+            p => p,
+        }
+    }
+    pub fn is_popup_only(&self) -> bool {
+        self.popup_only
+    }
+    pub fn is_enabled(&self, s: &App) -> bool {
+        self.enabled.is_none_or(|f| f(s))
+    }
+    pub fn run(&self, s: &mut App, tx: &mut Tx) {
+        if let Some(action) = self.action
+            && self.is_enabled(s)
+        {
+            // A page tool while reading (its shortcut, a menu, the palette): the pages first,
+            // as on iOS and Android, where the tools are.
+            if self.tool.is_some() {
+                crate::reading::leave(s);
+            }
+            action(s, tx);
+        }
+    }
+    fn after_standard(self) -> Self {
+        Self { after: Some("selectAll:"), ..self }
+    }
+    /// macOS: right after the standard item with this AppKit action.
+    fn after_(self, action: &'static str) -> Self {
+        Self { after: Some(action), ..self }
+    }
+    /// In submenu `sub`, called `long` where the submenu isn't beside it.
+    fn sub_(self, sub: Msg, long: Msg) -> Self {
+        Self { sub: Some(sub), long: Some(long), ..self }
+    }
+    fn popup_only_(self) -> Self {
+        Self { popup_only: true, ..self }
+    }
+    fn app_menu_(self) -> Self {
+        Self { app_menu: true, ..self }
+    }
+    fn about_(self) -> Self {
+        Self { about: true, app_menu: true, ..self }
+    }
+}
+
+/// Every command, built once.
+pub fn all() -> &'static [Command] {
+    static ALL: OnceLock<Vec<Command>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut list = table();
+        for c in list.iter_mut().filter(|c| c.action.is_some() && c.id.is_empty()) {
+            c.id = match (c.tool, c.sub, c.title) {
+                (Some((id, _)), _, _) => id,
+                (None, Some(sub), Title::Msg(m)) => Box::leak(slug(&format!("{} {}", sub.english(), m.english())).into_boxed_str()),
+                (None, None, Title::Msg(m)) => Box::leak(slug(m.english()).into_boxed_str()),
+                (_, _, Title::Tab(n)) => Box::leak(format!("show-tab-{n}").into_boxed_str()),
+            };
+        }
+        list
+    })
+}
+
+/// "Go to page…" as "go-to-page".
+fn slug(title: &str) -> String {
+    let words: Vec<String> = title.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    words.join("-")
+}
+
+/// The command with id `id`.
+pub fn by_id(id: &str) -> Option<&'static Command> {
+    all().iter().find(|c| c.action.is_some() && c.id == id)
+}
+
+/// The command standing for a tool id.
+pub fn tool(id: &str) -> Option<&'static Command> {
+    all().iter().find(|c| c.tool.is_some_and(|(t, _)| t == id))
+}
+
+// ---- Actions that live nowhere else ----
+
+pub fn open_dialog(tx: &mut Tx) {
+    let options = FileDialogOptions { title: t::open_dialog_title().into(), ..Default::default() }.filter("PDF", &["pdf"]);
+    tx.open_files(options, |s: &mut App, result, _tx| {
+        if let Ok(Some(paths)) = result {
+            for p in paths {
+                s.open_path(p);
+            }
+        }
+    });
+}
+
+pub fn open_search(s: &mut App, tx: &mut Tx) {
+    if s.tab().is_none_or(|t| t.doc.is_none()) {
+        return;
+    }
+    s.search_open = true;
+    if let Some(q) = s.tab().map(|t| t.search.query.clone()) {
+        s.search_edit = rune::TextEdit::new(q);
+    }
+    tx.focus("search", false);
+}
+
+pub fn close_search(s: &mut App) {
+    s.search_open = false;
+    if let Some(tab) = s.tab_mut() {
+        tab.search.stop();
+        tab.search = Default::default();
+    }
+}
+
+pub fn open_goto(s: &mut App, tx: &mut Tx) {
+    if s.tab().is_none_or(|t| t.doc.is_none()) {
+        return;
+    }
+    s.goto_open = true;
+    s.goto_edit = rune::TextEdit::new("");
+    tx.focus("goto", false);
+}
+
+/// The go-to-page field's Return: the page typed, and the field closes.
+fn goto_typed(s: &mut App) {
+    if let Ok(p) = s.goto_edit.text.trim().parse::<usize>()
+        && p >= 1
+    {
+        crate::nav::jump(s, |s| s.go_to_page(p - 1, None));
+    }
+    s.goto_open = false;
+}
+
+fn step_tab(s: &mut App, by: usize) {
+    // One document split against itself: its other pane first.
+    if crate::split::step(s, by == 1) {
+        return;
+    }
+    let n = s.tabs.len();
+    if n > 1 {
+        s.activate((s.active + by) % n);
+    }
+}
+
+/// Tab `i` by its place, `usize::MAX` for the last.
+fn show_tab(s: &mut App, i: usize) {
+    let i = i.min(s.tabs.len().saturating_sub(1));
+    if i < s.tabs.len() {
+        s.activate(i);
+    }
+}
+
+/// A screen of the page view, or of reading mode's column.
+fn screen(s: &mut App, tx: &mut Tx, down: bool) {
+    if crate::reading::active(s) {
+        tx.scroll_page("reading", if down { 1 } else { -1 });
+    } else {
+        let h = s.viewport[1] - 40.0;
+        s.scroll_by(0.0, if down { h } else { -h });
+    }
+}
+
+/// The document's first or last page, in the pages or reading mode's column.
+fn end(s: &mut App, last: bool) {
+    if crate::reading::active(s) {
+        let n = s.tab().and_then(|t| t.doc.as_ref()).map_or(0, |d| d.page_count().saturating_sub(1));
+        if last { crate::reading::go(s, n, Some(f32::MAX)) } else { crate::reading::go(s, 0, None) }
+    } else {
+        let n = s.tab().map(|t| t.view.layout.len().saturating_sub(1)).unwrap_or(0);
+        s.go_to_page(if last { n } else { 0 }, None);
+    }
+}
+
+/// The page view's own keys: not in reading mode, whose column is a scroll view of its own.
+fn on_pages(s: &App) -> bool {
+    !crate::reading::active(s)
+}
+
+/// A line's scroll by the arrows.
+const LINE: f32 = 48.0;
+
+fn table() -> Vec<Command> {
+    use Layer::*;
+    #[allow(unused_mut)]
+    let mut list = vec![
+        item("File", msg::OPEN, same("mod+o"), |_, tx| open_dialog(tx)),
+        plain("File", msg::SCAN_NEW, crate::scan::new_document),
+        item("File", msg::CLOSE_TAB, same("mod+w"), |s, _| {
+            // Split: the focused pane (only its view, for one document split against itself).
+            if crate::split::close_focused(s) {
+                return;
+            }
+            let i = s.active;
+            s.close_tab(i);
+        }),
+        separator("File"),
+        item("File", msg::SAVE, same("mod+s"), crate::edit::save_command).doc(),
+        item("File", msg::SAVE_AS, same("mod+shift+s"), crate::edit::save_as_dialog).doc(),
+        plain("File", msg::SAVE_REPAIRED_COPY, crate::repair::save_copy_dialog).when(crate::repair::is_repaired).doc(),
+        separator("File"),
+        plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &crate::tools::REDUCE),
+        plain("File", msg::ENCRYPT, |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
+        separator("File"),
+        plain("File", msg::PROPERTIES, |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
+        separator("File"),
+        plain("File", msg::SAVE_AS_PDF, crate::print::save_as_pdf).doc(),
+        plain("File", msg::EXPORT_MARKDOWN, |s, _| crate::export::open(s, crate::export::Kind::Markdown)).sub_(msg::EXPORT, msg::EXPORT_AS_MARKDOWN).when(has_document).doc(),
+        plain("File", msg::EXPORT_TEXT, |s, _| crate::export::open(s, crate::export::Kind::Text)).sub_(msg::EXPORT, msg::EXPORT_AS_TEXT).when(has_document).doc(),
+        plain("File", msg::EXPORT_WORD, |s, _| crate::export::open(s, crate::export::Kind::Word)).sub_(msg::EXPORT, msg::EXPORT_AS_WORD).when(has_document).doc(),
+        plain("File", msg::EXPORT_EXCEL, |s, _| crate::export::open(s, crate::export::Kind::Excel)).sub_(msg::EXPORT, msg::EXPORT_AS_EXCEL).when(has_document).doc(),
+        item("File", msg::PRINT, same("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
+        separator("File").popup_only_(),
+        // Titled "About <the app>" (`about::title`); its words here give it the id `about`.
+        plain("File", msg::ABOUT_BACK, crate::about::open).about_(),
+        item("File", msg::SETTINGS_MENU, same("mod+comma"), crate::settings::open).app_menu_().always_(),
+        separator("File").app_menu_(),
+        // macOS: the app menu's own ⌘Q; Windows: Alt+F4, the window's.
+        item("File", if cfg!(target_os = "windows") { msg::EXIT } else { msg::QUIT }, per("", "", "ctrl+q"), |_, tx| tx.quit()).popup_only_().always_(),
+        item("Edit", msg::UNDO, same("mod+z"), |s, _| crate::edit::undo(s)).popup_only_(),
+        item("Edit", msg::REDO, per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only_(),
+        separator("Edit").popup_only_(),
+        item("Edit", msg::COPY, same("mod+c"), |s, _| s.copy()).popup_only_(),
+        item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), |s, _| s.copy_markdown()).after_("copy:").when(crate::export::has_selection).doc(),
+        item("Edit", msg::SELECT_ALL, same("mod+a"), |s, _| s.select_all()).popup_only_(),
+        separator("Edit").after_standard(),
+        item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
+        item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
+        plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard().doc(),
+        plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard().doc(),
+        plain("Edit", msg::INSERT_FROM_FILE, crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
+        plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
+        plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT),
+        plain("Edit", msg::CROP, crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
+        plain("Edit", msg::PAGE_SIZE, crate::edit::crop::open_size).after_standard().doc(),
+        separator("Edit").after_standard(),
+        // Edit ▸ Mark up: every markup tool a command, with a shortcut (off macOS no Ctrl+Alt, see
+        // keymap.rs; Linux keeps Ctrl+Shift+U for typing a character by its code).
+        item("Edit", msg::MARKUP_HIGHLIGHT, per("ctrl+cmd+h", "ctrl+shift+h", "ctrl+shift+h"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Highlight)).after_standard().tool("highlight", &crate::edit::markup::HIGHLIGHT).sub_(msg::MARK_UP, msg::MARKUP_HIGHLIGHT),
+        item("Edit", msg::MARKUP_UNDERLINE, per("ctrl+cmd+u", "ctrl+shift+u", "ctrl+shift+l"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Underline)).after_standard().tool("underline", &crate::edit::markup::UNDERLINE).sub_(msg::MARK_UP, msg::MARKUP_UNDERLINE),
+        item("Edit", msg::MARKUP_STRIKE_THROUGH, per("ctrl+cmd+s", "ctrl+shift+x", "ctrl+shift+x"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::StrikeOut)).after_standard().tool("strike-through", &crate::edit::markup::STRIKE).sub_(msg::MARK_UP, msg::MARKUP_STRIKE_THROUGH),
+        item("Edit", msg::MARKUP_NOTE, per("ctrl+cmd+n", "ctrl+shift+m", "ctrl+shift+m"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Note)).after_standard().tool("note", &ic::COMMENT).sub_(msg::MARK_UP, msg::ADD_NOTE),
+        item("Edit", msg::DRAW, per("ctrl+cmd+d", "ctrl+shift+d", "ctrl+shift+d"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Ink)).after_standard().tool("draw", &ic::PENCIL_LINE).sub_(msg::MARK_UP, msg::DRAW),
+        item("Edit", msg::TEXT_BOX, per("ctrl+cmd+t", "ctrl+shift+t", "ctrl+shift+t"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::TextBox)).after_standard().tool("text-box", &ic::OUTLINE_TEXT).sub_(msg::MARK_UP, msg::ADD_TEXT_BOX),
+        item("Edit", msg::MARKUP_REDACT, per("shift+cmd+r", "ctrl+shift+r", "ctrl+shift+r"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Redact)).after_standard().tool("redact", &crate::edit::markup::REDACT).sub_(msg::MARK_UP, msg::MARKUP_REDACT),
+        item("Edit", msg::MARKUP_EDIT_TEXT, per("ctrl+cmd+e", "ctrl+shift+e", "ctrl+shift+e"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Text)).after_standard().tool("edit-text", &crate::edit::text_edit::ICON).sub_(msg::MARK_UP, msg::MARKUP_EDIT_TEXT),
+        item("Edit", msg::SIGN, per("ctrl+cmd+k", "ctrl+shift+k", "ctrl+shift+k"), |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
+        plain("Edit", msg::STAMP, |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &crate::tools::STAMP),
+        plain("Edit", msg::NUMBER_PAGES, |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &crate::tools::NUMBER),
+        plain("Edit", msg::ADD_IMAGE, crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
+        separator("Edit").after_standard(),
+        item("Edit", msg::FIND_MENU, same("mod+f"), open_search).after_standard().doc(),
+        item("Edit", msg::FIND_NEXT, per("mod+g", "f3", "ctrl+g"), |s, _| s.next_hit(true)).after_standard().doc(),
+        item("Edit", msg::FIND_PREVIOUS, per("mod+shift+g", "shift+f3", "ctrl+shift+g"), |s, _| s.next_hit(false)).after_standard().doc(),
+        // Destructive items last, after a separator (DESIGN.md). ⌫ while pages are selected, in
+        // the sidebar or the grid.
+        separator("Edit").after_standard(),
+        item("Edit", msg::DELETE_PAGES, same("backspace, delete"), crate::edit::pages::delete_selected).after_standard().layer_(PagesSelected).when(crate::edit::page_commands::deletable),
+        separator("Edit").after_standard(),
+        item("Edit", msg::AGENTS_STOP_MENU, same("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
+        plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),
+        // Reading mode (Page | Text): the same id, reading-mode, on every platform.
+        item("View", msg::READING_MODE, per("mod+alt+r", "ctrl+alt+r", "ctrl+alt+r"), |s, _| crate::nav::jump(s, crate::reading::toggle)).when(has_document).doc(),
+        // ⌘+ and ⌘− are these while reading (`App::zoom_step`).
+        plain("View", msg::READING_BIGGER, |s, _| crate::reading::bigger(s)).when(crate::reading::active).layer_(Reading),
+        plain("View", msg::READING_SMALLER, |s, _| crate::reading::smaller(s)).when(crate::reading::active).layer_(Reading),
+        separator("View"),
+        item("View", msg::ZOOM_IN, same("mod+plus"), |s, _| s.zoom_step(true)).doc(),
+        item("View", msg::ZOOM_OUT, same("mod+minus"), |s, _| s.zoom_step(false)).doc(),
+        separator("View"),
+        item("View", msg::FIT_WIDTH, per("mod+0", "ctrl+2", "ctrl+0"), |s, _| s.fit(Fit::Width)).doc(),
+        item("View", msg::FIT_PAGE, per("mod+alt+0", "ctrl+0", "ctrl+alt+0"), |s, _| s.fit(Fit::Page)).doc(),
+        separator("View"),
+        item("View", msg::SINGLE_PAGE, per("ctrl+cmd+1", "ctrl+6", "ctrl+shift+1"), |s, _| crate::arrange::set(s, 1)).tool("single-page", &crate::arrange::SINGLE),
+        item("View", msg::TWO_PAGES, per("ctrl+cmd+2", "ctrl+7", "ctrl+shift+2"), |s, _| crate::arrange::set(s, 2)).tool("two-pages", &crate::arrange::TWO),
+        item("View", msg::PAGE_GRID, per("ctrl+cmd+3", "ctrl+8", "ctrl+shift+3"), |s, _| crate::arrange::set(s, crate::arrange::per_row(s).max(4))).tool("page-grid", &crate::arrange::GRID),
+        plain("View", msg::COVER_PAGE_ALONE, |s, _| crate::arrange::toggle_cover(s)).tool("cover-page", &crate::arrange::COVER),
+        plain("View", msg::RIGHT_TO_LEFT, |s, _| crate::arrange::toggle_r2l(s)).tool("right-to-left", &crate::arrange::R2L),
+        separator("View"),
+        item("View", msg::GO_TO_PAGE, per("mod+alt+g", "ctrl+shift+n", "ctrl+l"), open_goto).doc(),
+        item("View", msg::BACK, per("mod+bracketleft", "alt+left", "alt+left"), |s, _| crate::nav::back(s)).tool("back", &ic::ARROW_LEFT).when(crate::nav::can_back),
+        item("View", msg::FORWARD, per("mod+bracketright", "alt+right", "alt+right"), |s, _| crate::nav::forward(s)).tool("forward", &ic::ARROW_RIGHT).when(crate::nav::can_forward),
+        item("View", msg::TOGGLE_SIDEBAR, per("mod+alt+1", "f4", "f9"), |s, _| crate::edit::toggle_sidebar(s)).doc(),
+        item("View", msg::PAGES, per("mod+alt+2", "", "ctrl+alt+2"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)).doc(),
+        item("View", msg::OUTLINE, per("mod+alt+3", "f12", "ctrl+alt+3"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)).doc(),
+        plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)),
+        // VS Code's chord first (the one shown), then ⌘K (Ctrl+K), as web apps and SumatraPDF.
+        item("View", msg::ALL_COMMANDS, same("mod+shift+p, mod+k"), crate::palette::open).always_(),
+        separator("View"),
+        item("View", msg::TOGGLE_SPLIT_VIEW, per("mod+alt+n", "shift+alt+n", "shift+alt+n"), |s, _| crate::split::toggle(s)).tool("split-view", &ic::SPLIT).sub_(msg::SPLIT_VIEW, msg::SPLIT_VIEW),
+        plain("View", msg::SYNC_SCROLLING, |s, _| crate::split::toggle_sync(s)).sub_(msg::SPLIT_VIEW, msg::SYNC_SCROLLING).when(crate::split::two),
+        plain("View", msg::MATCH_PAGES, |s, _| crate::split::match_pages(s)).sub_(msg::SPLIT_VIEW, msg::MATCH_PAGES).when(crate::split::two),
+        plain("View", msg::SWAP_SIDES, |s, _| crate::split::swap_sides(s)).sub_(msg::SPLIT_VIEW, msg::SWAP_SIDES).when(|s| crate::split::two(s) && !s.split.as_ref().is_some_and(|sp| sp.choosing())),
+        // The menu bar can't retitle an item: both, the one for the other arrangement enabled.
+        plain("View", msg::STACK_TOP_AND_BOTTOM, |s, _| crate::split::toggle_stacked(s)).sub_(msg::SPLIT_VIEW, msg::STACK_TOP_AND_BOTTOM).when(|s| crate::split::two(s) && !s.split.as_ref().is_some_and(|sp| sp.stacked)),
+        plain("View", msg::SIDE_BY_SIDE, |s, _| crate::split::toggle_stacked(s)).sub_(msg::SPLIT_VIEW, msg::SIDE_BY_SIDE).when(|s| crate::split::two(s) && s.split.as_ref().is_some_and(|sp| sp.stacked)),
+        plain("View", msg::SEPARATE_VIEWS, |s, _| crate::split::separate(s)).sub_(msg::SPLIT_VIEW, msg::SEPARATE_VIEWS).when(crate::split::shown),
+        plain("View", msg::CLOSE_PANE, |s, _| {
+            crate::split::close_focused(s);
+        })
+        .sub_(msg::SPLIT_VIEW, msg::CLOSE_PANE)
+        .when(crate::split::two),
+        plain("View", msg::COMPARE_WITH, |s, _| crate::split::compare_with(s)).sub_(msg::SPLIT_VIEW, msg::COMPARE_WITH).when(has_document),
+        item("View", msg::NEXT_CHANGE, per("mod+alt+down", "f7", "f7"), |s, _| crate::compare::next(s)).when(crate::compare::active).doc(),
+        item("View", msg::PREVIOUS_CHANGE, per("mod+alt+up", "shift+f7", "shift+f7"), |s, _| crate::compare::previous(s)).when(crate::compare::active).doc(),
+        plain("View", msg::STOP_COMPARING, |s, _| crate::compare::stop(s)).when(crate::compare::active).doc(),
+        item("Bookmarks", msg::ADD_BOOKMARK, same("mod+d"), |s, _| bookmarks::add(s)).tool("bookmark", &ic::PLUS),
+        // Return, ⌫, Tab and ⇧Tab while the outline has the keyboard.
+        item("Bookmarks", msg::RENAME_BOOKMARK, same("enter"), |s, _| {
+            if let Some(i) = bookmarks::target(s) {
+                bookmarks::rename(s, i);
+            }
+        })
+        .when(bookmarks::has_bookmark)
+        .layer_(Outline),
+        plain("Bookmarks", msg::SET_BOOKMARK_TO_CURRENT_VIEW, |s, _| bookmarks::retarget(s)).when(bookmarks::has_bookmark).doc(),
+        separator("Bookmarks"),
+        item("Bookmarks", msg::INDENT_BOOKMARK, same("tab"), |s, _| bookmarks::indent(s)).when(bookmarks::has_bookmark).layer_(Outline),
+        item("Bookmarks", msg::OUTDENT_BOOKMARK, same("shift+tab"), |s, _| bookmarks::outdent(s)).when(bookmarks::has_bookmark).layer_(Outline),
+        separator("Bookmarks"),
+        plain("Bookmarks", msg::EXPAND_ALL, |s, _| crate::outline::set_all(s, true)).when(crate::outline::has_folds).doc(),
+        plain("Bookmarks", msg::COLLAPSE_ALL, |s, _| crate::outline::set_all(s, false)).when(crate::outline::has_folds).doc(),
+        item("Bookmarks", msg::FILTER_OUTLINE, same("mod+f"), crate::outline::filter_open).when(has_document).layer_(Outline).instead(&["find"]),
+        separator("Bookmarks"),
+        plain("Bookmarks", msg::GENERATE_OUTLINE, |s, _| bookmarks::generate(s)).tool("outline-generate", &ic::OUTLINE_LIST_CHANGELOG),
+        plain("Bookmarks", msg::GENERATE_OUTLINE_FROM_CONTENTS, |s, _| bookmarks::generate_from(s, reader_core::outline::GenerateFrom::Toc)).doc(),
+        plain("Bookmarks", msg::GENERATE_OUTLINE_FROM_HEADINGS, |s, _| bookmarks::generate_from(s, reader_core::outline::GenerateFrom::Headings)).doc(),
+        plain("Bookmarks", msg::USE_GENERATED_OUTLINE, |s, _| bookmarks::accept(s)).when(|s| bookmarks::preview(s).is_some()).doc(),
+        plain("Bookmarks", msg::DISCARD_GENERATED_OUTLINE, |s, _| bookmarks::dismiss(s)).when(|s| bookmarks::preview(s).is_some()).doc(),
+        separator("Bookmarks"),
+        item("Bookmarks", msg::DELETE_BOOKMARK, same("backspace, delete"), |s, _| bookmarks::delete(s)).when(bookmarks::has_bookmark).layer_(Outline),
+        separator("Window"),
+        item("Window", msg::SHOW_NEXT_TAB, same("ctrl+tab"), |s, _| step_tab(s, 1)),
+        item("Window", msg::SHOW_PREVIOUS_TAB, same("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
+        // ---- In no menu: the keys that move around and work in a part of the window ----
+        // A tab by its place: ⌘1–8 and ⌘9 for the last, as browsers; Alt on Windows, as
+        // SumatraPDF, where Ctrl+0 and Ctrl+2 fit the page.
+        key(Global, msg::SHOW_LAST_TAB, per("mod+9", "alt+9", "mod+9"), |s, _| show_tab(s, usize::MAX)),
+        // The page view: arrows by a line, Page Up and Down and Space by a screen (Space pans
+        // while held, so it pages when let go), Home and End to the ends; ⌘↑ and ⌘↓ on macOS
+        // (Safari, Finder).
+        key(Document, msg::SCROLL_UP, same("up"), |s, _| {
+            s.scroll_by(0.0, -LINE);
+        }).when(on_pages),
+        key(Document, msg::SCROLL_DOWN, same("down"), |s, _| {
+            s.scroll_by(0.0, LINE);
+        }).when(on_pages),
+        key(Document, msg::SCROLL_LEFT, same("left"), |s, _| {
+            s.scroll_by(-LINE, 0.0);
+        }).when(on_pages),
+        key(Document, msg::SCROLL_RIGHT, same("right"), |s, _| {
+            s.scroll_by(LINE, 0.0);
+        }).when(on_pages),
+        key(Document, msg::PREVIOUS_SCREEN, same("pageup, shift+space"), |s, tx| screen(s, tx, false)),
+        key(Document, msg::NEXT_SCREEN, same("pagedown"), |s, tx| screen(s, tx, true)),
+        key(Document, msg::NEXT_SCREEN_OR_PAN, same("space"), |s, tx| screen(s, tx, true)).on_release_().id_("next-screen-or-pan"),
+        key(Document, msg::FIRST_PAGE, per("home, mod+up", "home", "home"), |s, _| end(s, false)),
+        key(Document, msg::LAST_PAGE, per("end, mod+down", "end", "end"), |s, _| end(s, true)),
+        // The page grid: arrows by a cell (mirrored right to left), Return opens the page.
+        key(Grid, msg::PAGE_ABOVE, same("up"), |s, _| crate::arrange::step(s, 0, -1)).instead(&["scroll-up"]).id_("grid-up"),
+        key(Grid, msg::PAGE_BELOW, same("down"), |s, _| crate::arrange::step(s, 0, 1)).instead(&["scroll-down"]).id_("grid-down"),
+        key(Grid, msg::PAGE_LEFT, same("left"), |s, _| crate::arrange::step(s, -1, 0)).instead(&["scroll-left"]).id_("grid-left"),
+        key(Grid, msg::PAGE_RIGHT, same("right"), |s, _| crate::arrange::step(s, 1, 0)).instead(&["scroll-right"]).id_("grid-right"),
+        key(Grid, msg::OPEN_THE_PAGE, same("enter"), |s, _| crate::arrange::open_current(s)).id_("grid-open"),
+        // The thumbnails with the keyboard on one.
+        key(Thumbnails, msg::SELECT_PAGE_BEFORE, same("up"), |s, tx| crate::edit::pages::step(s, tx, false, false)).id_("thumbnail-previous"),
+        key(Thumbnails, msg::SELECT_PAGE_AFTER, same("down"), |s, tx| crate::edit::pages::step(s, tx, true, false)).id_("thumbnail-next"),
+        key(Thumbnails, msg::ADD_PAGE_BEFORE, same("shift+up"), |s, tx| crate::edit::pages::step(s, tx, false, true)).id_("thumbnail-extend-previous"),
+        key(Thumbnails, msg::ADD_PAGE_AFTER, same("shift+down"), |s, tx| crate::edit::pages::step(s, tx, true, true)).id_("thumbnail-extend-next"),
+        key(Thumbnails, msg::OPEN_THE_PAGE, same("enter, space"), crate::edit::pages::go_focused).id_("thumbnail-open"),
+        key(Thumbnails, msg::SELECT_ALL_PAGES, same("mod+a"), |s, _| crate::edit::pages::select_all(s)).instead(&["select-all"]),
+        // The outline with the keyboard on it.
+        key(Outline, msg::FOLD_OR_PARENT, same("left"), |s, _| bookmarks::fold(s, false, false)).id_("outline-fold"),
+        key(Outline, msg::UNFOLD_OR_CHILD, same("right"), |s, _| bookmarks::fold(s, true, false)).id_("outline-unfold"),
+        key(Outline, msg::FOLD_ALL_INSIDE, same("alt+left"), |s, _| bookmarks::fold(s, false, true)).instead(&["back"]).id_("outline-fold-all"),
+        key(Outline, msg::UNFOLD_ALL_INSIDE, same("alt+right"), |s, _| bookmarks::fold(s, true, true)).instead(&["forward"]).id_("outline-unfold-all"),
+        // What's picked on the page, and the tools.
+        key(Picked, msg::DELETE_SELECTED, same("backspace, delete"), |s, _| crate::edit::markup::delete_selected(s)).instead(&["delete-pages", "remove-last-mark"]).id_("delete-selected"),
+        key(Markup, msg::REMOVE_LAST_MARK, same("backspace, delete"), |s, _| {
+            crate::edit::redact::remove_last(s);
+        })
+        .when(crate::edit::markup::redacting)
+        .instead(&["delete-pages"])
+        .id_("remove-last-mark"),
+        key(Crop, msg::CROP_BUTTON, same("enter"), |s, _| crate::edit::crop::apply(s)).instead(&["grid-open"]).id_("apply-crop"),
+        key(SplitChooser, msg::PREVIOUS_CHOICE, same("up"), |s, _| crate::split::chooser_step(s, false)).instead(&["scroll-up", "grid-up"]).id_("choose-previous"),
+        key(SplitChooser, msg::NEXT_CHOICE, same("down"), |s, _| crate::split::chooser_step(s, true)).instead(&["scroll-down", "grid-down"]).id_("choose-next"),
+        key(SplitChooser, msg::CHOOSE, same("enter"), |s, _| crate::split::chooser_pick(s)).instead(&["grid-open"]).id_("choose"),
+        key(Scan, msg::SCAN_NEXT_PAGE, same("enter"), |s, _| crate::scan::next_page(s)).when(crate::scan::can_next_page).instead(&["grid-open"]),
+        // macOS's "stop" over Stop agents while scanning; elsewhere Esc stops.
+        key(Scan, msg::STOP_SCANNING, per("mod+period", "", ""), |s, _| crate::scan::stop(s)).when(crate::scan::scanning).instead(&["stop-the-agent"]).id_("stop-scanning").listed(),
+        // Fields that belong to something.
+        key(Find, msg::NEXT_MATCH, same("enter"), |s, _| s.next_hit(true)).id_("find-bar-next"),
+        key(Find, msg::PREVIOUS_MATCH, same("shift+enter"), |s, _| s.next_hit(false)).id_("find-bar-previous"),
+        key(GoTo, msg::OPEN_THE_PAGE, same("enter"), |s, _| goto_typed(s)).id_("go-to-typed-page"),
+        key(OutlineFilter, msg::FIRST_MATCH, same("enter"), |s, _| crate::outline::filter_jump(s)).id_("outline-filter-jump"),
+        key(TextEdit, msg::FINISH_EDITING, same("enter"), |s, tx| {
+            crate::edit::text_edit::commit(s);
+            tx.blur();
+        }),
+        key(FormField, msg::NEXT_FIELD, same("tab"), |s, tx| crate::edit::forms::step(s, true, tx)),
+        key(FormField, msg::PREVIOUS_FIELD, same("shift+tab"), |s, tx| crate::edit::forms::step(s, false, tx)),
+        key(FormField, msg::PRESS_FIELD, same("enter, space"), |s, _| crate::edit::forms::act(s))
+            .when(crate::edit::forms::on_widget)
+            .instead(&["next-screen-or-pan", "grid-open", "apply-crop", "choose", "scan-next-page"])
+            .id_("press-field"),
+        // The palette, Settings, the toolbar being customised and the dialogs.
+        key(Palette, msg::PREVIOUS_COMMAND, same("up"), |s, tx| crate::palette::step(s, tx, false)).id_("palette-previous"),
+        key(Palette, msg::NEXT_COMMAND, same("down"), |s, tx| crate::palette::step(s, tx, true)).id_("palette-next"),
+        key(Palette, msg::RUN_COMMAND, same("enter"), crate::palette::run_current).id_("palette-run"),
+        key(Settings, msg::PREVIOUS_SETTINGS_PAGE, same("up"), |s, tx| crate::settings::step(s, tx, false)).id_("settings-previous-page"),
+        key(Settings, msg::NEXT_SETTINGS_PAGE, same("down"), |s, tx| crate::settings::step(s, tx, true)).id_("settings-next-page"),
+        key(Customize, msg::REMOVE_TOOL, same("backspace, delete"), crate::tools::remove_focused),
+        key(Customize, msg::MOVE_TOOL_LEFT, same("alt+left"), |s, tx| crate::tools::move_focused(s, tx, false)).instead(&["back"]),
+        key(Customize, msg::MOVE_TOOL_RIGHT, same("alt+right"), |s, tx| crate::tools::move_focused(s, tx, true)).instead(&["forward"]),
+        key(Dialog, msg::CLOSE_ABOUT, same("mod+w"), |s, _| crate::about::close(s)).when(|s| s.about.open).id_("close-about"),
+    ];
+    // Tabs 1–8 by place, after the last (Show last tab is ⌘9).
+    for n in 1..=8u8 {
+        let keys = [("mod+1", "alt+1"), ("mod+2", "alt+2"), ("mod+3", "alt+3"), ("mod+4", "alt+4"), ("mod+5", "alt+5"), ("mod+6", "alt+6"), ("mod+7", "alt+7"), ("mod+8", "alt+8")][usize::from(n - 1)];
+        list.push(Command { title: Title::Tab(n), ..key(Global, Msg::EMPTY, per(keys.0, keys.1, keys.0), SHOW_N[usize::from(n - 1)]) });
+    }
+    list
+}
+
+/// Show tab n's actions (a command's action is a plain function).
+const SHOW_N: [fn(&mut App, &mut Tx); 8] = [|s, _| show_tab(s, 0), |s, _| show_tab(s, 1), |s, _| show_tab(s, 2), |s, _| show_tab(s, 3), |s, _| show_tab(s, 4), |s, _| show_tab(s, 5), |s, _| show_tab(s, 6), |s, _| show_tab(s, 7)];

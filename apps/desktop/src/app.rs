@@ -106,6 +106,8 @@ pub struct App {
     pub keyed: bool,
     /// Space is held: Some, and true once a drag used it to pan (its release then doesn't page).
     pub space: Option<bool>,
+    /// A command waiting for its key to be let go (Space, `keymap::dispatch`), and the key.
+    pub held: Option<(&'static crate::commands::Command, rune::Key)>,
     /// A hand pan (Space or the middle button) in progress: where the pointer was last.
     pub panning: Option<[f32; 2]>,
     /// Two panes (split.rs), and the canvas they share: its size (`viewport` is the focused
@@ -193,7 +195,7 @@ pub fn apply_config(s: &mut App, agents: [bool; 2]) {
     crate::i18n::reread();
     crate::reading::reread(s);
     crate::tools::load(s);
-    crate::shortcuts::reread();
+    crate::keymap::reread();
     let [opencode, local] = agents_prefs();
     if opencode != agents[0] {
         crate::agents::set_opencode(opencode);
@@ -296,6 +298,7 @@ pub fn init() -> App {
         own_menu: None,
         keyed: false,
         space: None,
+        held: None,
         panning: None,
         split: None,
         compare: None,

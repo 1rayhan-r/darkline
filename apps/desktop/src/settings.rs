@@ -14,7 +14,7 @@ mod pages;
 
 use crate::app::App;
 use reader_i18n::t;
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use rune_theme_opencode::icons as ic;
 
@@ -60,13 +60,18 @@ struct Notice {
     id: &'static str,
     text: String,
     /// The other command holding the chord, and the chord.
-    swap: Option<(&'static str, rune::Shortcut)>,
+    swap: Option<(&'static str, rune::Chord)>,
 }
 
 impl Settings {
     /// The page to remember (`Session::settings_page`).
     pub fn page_id(&self) -> String {
         self.page.unwrap_or_default().to_string()
+    }
+
+    /// A chord being typed for a command (the keymap's Recording layer).
+    pub fn recording(&self) -> bool {
+        self.recording.is_some()
     }
 
     /// The page remembered, if it's still one.
@@ -108,7 +113,7 @@ pub fn open(s: &mut App, tx: &mut Tx) {
 
 /// Esc, Back or ⌘, again: back to the document with nothing focused, its keys the document's,
 /// as a new window starts (focus fell to the window's last control, ⋯).
-fn leave(s: &mut App, tx: &mut Tx) {
+pub fn leave(s: &mut App, tx: &mut Tx) {
     close(s);
     tx.blur();
 }
@@ -119,14 +124,9 @@ pub fn close(s: &mut App) {
     s.settings.notice = None;
 }
 
-/// Keys while Settings is open (`keys::on_key`): Esc goes back to the document, unless a chord is
-/// being typed (its own Esc cancels it first).
-pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    if e.key == Key::Escape && s.settings.recording.is_none() && !(e.mods.cmd || e.mods.ctrl || e.mods.alt || e.mods.shift) {
-        leave(s, tx);
-        return true;
-    }
-    false
+/// A key while a chord is being typed: the chord, or Esc to stop (`keys::record`).
+pub fn record(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    keys::record(s, e, tx)
 }
 
 fn go(s: &mut App, id: &'static str, tx: &mut Tx) {
@@ -140,19 +140,13 @@ fn go(s: &mut App, id: &'static str, tx: &mut Tx) {
     tx.instant();
 }
 
-/// A rail item's ↑ and ↓: the page before or after, opened, the keyboard on it.
-fn step(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    let by = match e.key {
-        Key::Up => -1,
-        Key::Down => 1,
-        _ => return false,
-    };
+/// ↑ and ↓ on the rail: the page before or after, opened, the keyboard on it.
+pub fn step(s: &mut App, tx: &mut Tx, forward: bool) {
     let list = shown(s);
     let at = list.iter().position(|p| p.id == current(s).id).unwrap_or(0) as isize;
-    let next = list[(at + by).clamp(0, list.len() as isize - 1) as usize];
+    let next = list[(at + if forward { 1 } else { -1 }).clamp(0, list.len() as isize - 1) as usize];
     go(s, next.id, tx);
     tx.focus(nav_key(next), true);
-    true
 }
 
 const TAB: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0);
@@ -181,7 +175,6 @@ fn nav_item(s: &App, k: &Kit, p: &'static Page) -> El {
         .hover_fill(if on { k.c.layer_03 } else { k.c.hover })
         .cursor(rune::Cursor::Pointer)
         .on_press_tx(move |s: &mut App, tx: &mut Tx| go(s, id, tx))
-        .on_key(step)
         .child(icon(p.icon, 16.0).color(ink))
         .child(text((p.title)()).font(TAB).color(ink).truncate())
 }

@@ -447,15 +447,14 @@ pub fn cursor(s: &App) -> Option<Cursor> {
     s.edit.sg.placing.map(|_| Cursor::Crosshair)
 }
 
-/// Esc while a signature waits to be placed, or its menu is open. True when it took the key.
-pub fn escape(s: &mut App) -> bool {
-    let sg = &mut s.edit.sg;
-    if sg.menu_open {
-        sg.menu_open = false;
-    } else if sg.placing.take().is_none() {
-        return false;
-    }
-    true
+/// The signatures' menu is open (its Esc is the menu's).
+pub fn menu_open(s: &App) -> bool {
+    s.edit.sg.menu_open
+}
+
+/// A signature waits to be placed (Esc lets go of it: `reset`).
+pub fn placing(s: &App) -> bool {
+    s.edit.sg.placing.is_some()
 }
 
 /// Another tool armed: nothing waits to be placed.

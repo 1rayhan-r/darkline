@@ -1,12 +1,13 @@
-//! The command palette (⇧⌘P or ⌘K; ⋯ ▸ All commands…): every command in the one table
-//! (`menu::entries`) that can run now, with where it lives and its shortcut, filtered as the
-//! query is typed. ↑ and ↓ move, Return runs, Esc or the shortcut again closes it. Nothing is
-//! built until it opens. It's how every command is reached where there's no menu bar.
+//! The command palette (⇧⌘P or ⌘K; ⋯ ▸ All commands…): every command of the registry
+//! (`commands::all`) in a menu or the palette that can run now, with where it lives and its
+//! shortcut, filtered as the query is typed. ↑ and ↓ move, Return runs, Esc or the shortcut again
+//! closes it (`keymap.rs`'s Palette layer). Nothing is built until it opens. It's how every
+//! command is reached where there's no menu bar.
 
 use crate::app::App;
-use crate::menu::{self, Entry};
+use crate::commands::{self, Command};
 use reader_i18n::t;
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune::{El, TextEdit, Tx, col, el, icon, row, text, text_input};
 use rune_kit::Kit;
 use rune_theme_opencode::icons as ic;
 
@@ -28,7 +29,7 @@ pub fn open(s: &mut App, tx: &mut Tx) {
     tx.focus_when_shown("palette-input", false);
 }
 
-fn close(s: &mut App) {
+pub fn close(s: &mut App) {
     s.palette.open = false;
 }
 
@@ -57,50 +58,43 @@ fn score(query: &str, name: &str) -> Option<i32> {
 }
 
 /// The commands the query lists, best first (in the table's order with no query).
-fn listed(s: &App) -> Vec<&'static Entry> {
+fn listed(s: &App) -> Vec<&'static Command> {
     let q = s.palette.query.text.trim().to_lowercase();
-    let all = menu::entries().iter().filter(|e| e.is_command() && e.id() != "all-commands" && e.is_enabled(s));
+    let all = commands::all().iter().filter(|e| e.is_command() && e.in_palette() && e.id() != "all-commands" && e.is_enabled(s));
     if q.is_empty() {
         return all.collect();
     }
     // Its name, or its title as the menu has it ("Toggle split view" for Split view).
-    let best = |e: &Entry| [e.name(), e.title().trim_end_matches('…')].iter().filter_map(|n| score(&q, &n.to_lowercase())).max();
-    let mut hits: Vec<(i32, &'static Entry)> = all.filter_map(|e| best(e).map(|n| (n, e))).collect();
+    let best = |e: &Command| [e.name().as_str(), e.title().trim_end_matches('…')].iter().filter_map(|n| score(&q, &n.to_lowercase())).max();
+    let mut hits: Vec<(i32, &'static Command)> = all.filter_map(|e| best(e).map(|n| (n, e))).collect();
     hits.sort_by_key(|h| -h.0);
     hits.into_iter().map(|h| h.1).collect()
 }
 
-fn run(s: &mut App, e: &'static Entry, tx: &mut Tx) {
+fn run(s: &mut App, e: &'static Command, tx: &mut Tx) {
     close(s);
     e.run(s, tx);
 }
 
-fn key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    if crate::shortcuts::is("all-commands", e) || crate::shortcuts::palette_alias().is_some_and(|sc| crate::shortcuts::matches(&sc, e)) {
-        close(s);
-        return true;
-    }
+/// ↑ and ↓: the row before or after highlighted, round the ends.
+pub fn step(s: &mut App, tx: &mut Tx, forward: bool) {
     let list = listed(s);
     let n = list.len();
-    let at = s.palette.at.min(n.saturating_sub(1));
-    let to = match e.key {
-        Key::Escape => {
-            close(s);
-            return true;
-        }
-        Key::Enter => {
-            if let Some(cmd) = list.get(at) {
-                run(s, cmd, tx);
-            }
-            return true;
-        }
-        Key::Down if n > 0 => (at + 1) % n,
-        Key::Up if n > 0 => (at + n - 1) % n,
-        _ => return false,
-    };
+    if n == 0 {
+        return;
+    }
+    let at = s.palette.at.min(n - 1);
+    let to = if forward { (at + 1) % n } else { (at + n - 1) % n };
     s.palette.at = to;
     tx.scroll_into_view(format!("cmd-{}", list[to].id()));
-    true
+}
+
+/// Return: the highlighted command.
+pub fn run_current(s: &mut App, tx: &mut Tx) {
+    let list = listed(s);
+    if let Some(cmd) = list.get(s.palette.at.min(list.len().saturating_sub(1))) {
+        run(s, cmd, tx);
+    }
 }
 
 /// The palette over the window, while it's open: the query, then the commands. `window`: the
@@ -112,7 +106,7 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     let c = &k.c;
     let list = listed(s);
     // The shortcuts in one column, as wide as the longest listed (so the places line up too).
-    let keys_w = list.iter().map(|e| crate::shortcuts::label(e.id()).chars().count()).max().map_or(40.0, |n| (n as f32 * 6.5).clamp(40.0, 120.0));
+    let keys_w = list.iter().map(|e| crate::keymap::label(e.id()).chars().count()).max().map_or(40.0, |n| (n as f32 * 6.5).clamp(40.0, 120.0));
     let [_, win_h] = window.unwrap_or([0.0, 0.0]);
     let top = if win_h > 0.0 && win_h < 520.0 { 16.0 } else { 64.0 };
     // The list as tall as fits under the field, up to its 352.
@@ -134,15 +128,14 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
         .color(c.text_base)
         .caret(c.text_base, k.selection())
         .on_edit(|s: &mut App| &mut s.palette.query)
-        .on_input_change(|s: &mut App, _tx: &mut Tx| s.palette.at = 0)
-        .on_input_key(key);
+        .on_input_change(|s: &mut App, _tx: &mut Tx| s.palette.at = 0);
     let rows = list.iter().enumerate().map(|(i, &e)| {
-        let keys = crate::shortcuts::label(e.id());
+        let keys = crate::keymap::label(e.id());
         let glyph = e.tool.map_or_else(|| el().size(16.0, 16.0), |(_, g)| icon(g, 16.0).color(c.icon_base));
         let r = row()
             .key(format!("cmd-{}", e.id()))
             .role("option")
-            .label(e.name().to_string())
+            .label(e.name())
             .w_full()
             .h(32.0)
             .px(10.0)
@@ -150,8 +143,8 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
             .center_y()
             .radius(k.radius.md)
             .child(glyph)
-            .child(text(e.name().to_string()).font(k.ty.ui).color(c.text_base).truncate().grow(1.0).shrink().min_w(0.0))
-            .child(text(e.group().to_string()).font(k.ty.small).color(c.text_faint))
+            .child(text(e.name()).font(k.ty.ui).color(c.text_base).truncate().grow(1.0).shrink().min_w(0.0))
+            .child(text(e.group()).font(k.ty.small).color(c.text_faint))
             .child(text(keys).font(k.ty.small.features(crate::chrome::TNUM)).color(c.text_muted).w(keys_w).align(rune::Align::End))
             .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx));
         let r = if i == at { r.fill(c.pressed).focus_selected(true) } else { r };

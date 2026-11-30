@@ -14,6 +14,7 @@ mod arrange;
 mod boot;
 mod brand;
 mod chrome;
+mod commands;
 mod compare;
 mod config;
 mod default_app;
@@ -22,7 +23,7 @@ mod export;
 mod frames;
 mod gpu;
 mod i18n;
-mod keys;
+mod keymap;
 mod launch;
 mod layout;
 mod logs;
@@ -43,7 +44,6 @@ mod repair;
 mod rest;
 mod session;
 mod settings;
-mod shortcuts;
 mod split;
 mod tab;
 mod tiles;
@@ -97,7 +97,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         })
         .accepts_drag(|s: &App, paths: &[std::path::PathBuf]| paths.iter().any(|p| edit::image_pages::is_pdf(p)) || (s.tabs.is_empty() && paths.iter().any(|p| edit::image_pages::is_image(p))))
         .accepts_files(|p| edit::image_pages::is_pdf(p) || edit::image_pages::is_image(p))
-        .on_key_up(keys::on_key_up)
+        .on_key_up(keymap::key_up)
         .on_any_press(|s: &mut App, _, _, _| s.keyed = false)
         // Nothing fades, scales or slides in (DESIGN.md); leaving keeps its motion.
         .instant_entrances()
@@ -193,13 +193,16 @@ fn main() {
     let spec = AppSpec {
         setup: Some(app::setup),
         poll: Some(app::poll),
-        on_key: Some(keys::on_key),
+        // The page's keys without modifiers, once the focused control passed them on (keymap.rs).
+        on_key: Some(keymap::after),
         min_size: Some((480.0, 360.0)),
         ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
     };
     // The tabs sit in the titlebar band, the traffic lights centred on them.
     let app = rune::App::new(spec)
         .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
+        // Every key goes to the keymap first, before whatever has focus (keymap.rs).
+        .on_key_capture(keymap::dispatch)
         // ⌥ (Alt) held moves one pane of a synced split alone.
         .on_modifiers(|s: &mut App, m: rune::Mods, tx: &mut Tx| {
             if !split::alt(s, m.alt) {
