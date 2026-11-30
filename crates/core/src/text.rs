@@ -341,6 +341,15 @@ struct G {
     style: u16,
     /// Drawn invisibly (an OCR layer's text).
     hidden: bool,
+    /// Where it goes in its line: `along`, but a big operator's limits keep the order they're
+    /// drawn in right after it (stacked, they'd interleave), and the lower one starts a word.
+    key: f32,
+    under: bool,
+}
+
+/// An n-ary operator (∑, ∏, ∐, the integrals, ⋀ ⋁ ⋂ ⋃, ⨀ to ⨌): set large, off the line's baseline.
+fn big_op(c: char) -> bool {
+    matches!(c as u32, 0x220F..=0x2211 | 0x222B..=0x2233 | 0x22C0..=0x22C3 | 0x2A00..=0x2A0C)
 }
 
 /// Pieces of one line drawn apart, each a run of its own: justified text drawn a run at a time, its
@@ -577,6 +586,9 @@ impl TextPage {
         let mut base: Option<G> = None;
         // A sub- or superscript, by its size against the line's (TeX's are 0.5 to 0.7 of it).
         let script = |size: f32, b: &G| size >= 0.45 * b.size && size < 0.85 * b.size;
+        // After a big operator, its limits: where they go (right after it, in drawn order), how
+        // many so far, and where the operator ends (a limit starts as far back as that).
+        let mut limits: Option<(f32, usize, f32)> = None;
         for g in glyphs {
             if glyph_name(&g.text) {
                 continue;
@@ -600,7 +612,7 @@ impl TextPage {
             for (c, q) in chars.into_iter().zip(parts) {
                 let (along, across, end) = project(&q, cur_dir);
                 let size = g.size.max(0.1);
-                let ng = G { c, quad: q, size, along, across, end, style, hidden: g.invisible };
+                let ng = G { c, quad: q, size, along, across, end, style, hidden: g.invisible, key: along, under: false };
                 let breaks = match last {
                     None => false,
                     Some(p) => {
@@ -613,10 +625,17 @@ impl TextPage {
                         // Only right after the glyph before (i starts under Q): not the next line
                         // of smaller type under a heading.
                         let b = base.unwrap_or(p);
-                        let near = gap <= b.size && gap >= -(p.end - p.along).abs() - 0.3 * b.size;
-                        let off = if near && script(size, &b) {
-                            (across - b.across).abs() > 0.6 * b.size
-                        } else if near && script(p.size, &b) {
+                        let near = gap <= b.size && (gap >= -(p.end - p.along).abs() - 0.3 * b.size || limits.is_some_and(|l| along >= l.2 - 0.3 * b.size));
+                        // A big operator (∑, ∫) TeX hangs from a baseline near its top, up to an em
+                        // above the line's (the extension font's); after it, its limits and the line
+                        // go on from the line's baseline.
+                        let off = if near && big_op(c) && base.is_some() {
+                            (across - b.across).abs() > 1.2 * b.size
+                        } else if near && script(size, &b) {
+                            // A limit set over or under a large operator (display style): near the
+                            // operator's own baseline too.
+                            (across - b.across).abs() > 0.6 * b.size && !(big_op(p.c) && (across - p.across).abs() <= 0.6 * b.size)
+                        } else if near && (script(p.size, &b) || big_op(p.c)) && base.is_some() {
                             (across - b.across).abs() > 0.45 * b.size.max(size)
                         } else {
                             (across - p.across).abs() > tol
@@ -631,10 +650,23 @@ impl TextPage {
                     runs.push(std::mem::take(&mut cur));
                     cur_dir = dir;
                     base = None;
+                    limits = None;
                 }
                 let (along, across, end) = project(&q, cur_dir);
-                let ng = G { along, across, end, ..ng };
-                if !base.is_some_and(|b| script(ng.size, &b)) {
+                let mut ng = G { along, across, end, key: along, ..ng };
+                let in_line = base.is_some_and(|b| script(ng.size, &b));
+                if big_op(ng.c) && base.is_some() {
+                    limits = Some((along, 0, end));
+                } else if let Some((at, n, op_end)) = limits.filter(|_| in_line) {
+                    // A limit: right after the operator, as drawn; stepping back under the one
+                    // before, the other limit.
+                    ng.key = at + (n + 1) as f32 * 1e-3 * ng.size;
+                    ng.under = last.is_some_and(|p| along < p.along - 0.3 * ng.size);
+                    limits = Some((at, n + 1, op_end));
+                } else {
+                    limits = None;
+                }
+                if !in_line && !(big_op(ng.c) && base.is_some()) {
                     base = Some(ng);
                 }
                 cur.push(ng);
@@ -668,7 +700,7 @@ impl TextPage {
             // can't interleave their letters ("tmohreings"); sorted by place, everything else.
             let ocr = run.iter().all(|g| g.hidden) && !run.iter().any(|g| is_rtl(g.c));
             if !ocr {
-                run.sort_by(|a, b| a.along.total_cmp(&b.along));
+                run.sort_by(|a, b| a.key.total_cmp(&b.key));
             }
             // Drop exact duplicates (fake bold drawn twice).
             run.dedup_by(|b, a| a.c == b.c && (a.along - b.along).abs() < 0.05 * a.size && (a.across - b.across).abs() < 0.05 * a.size);
@@ -727,7 +759,7 @@ impl TextPage {
                 let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { even.unwrap_or(WORD_GAP + track) };
                 // In an OCR layer's drawn order, a step back is the next word.
                 let next_word = drawn && gap < -0.3 * p.size.max(g.size);
-                if pending_space || gap > threshold * p.size.max(g.size) || next_word {
+                if pending_space || gap > threshold * p.size.max(g.size) || next_word || g.under {
                     let [_, ptr, pbr, _] = p.quad.points;
                     let [gtl, _, _, gbl] = g.quad.points;
                     cells.push((' ', Quad { points: [ptr, gtl, gbl, pbr] }, p.size, true, 0));

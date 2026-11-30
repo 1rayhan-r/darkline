@@ -804,6 +804,26 @@ fn brackets_in_arabic_read_the_right_way_round() {
     }
 }
 
+/// A sum in a line stays in it, its limits too: attention.pdf's footnote 4 (q · k = ∑ with dk over
+/// i=1, then qiki) read as three lines, the ∑ (TeX's extension font hangs it from a baseline near
+/// its top, 0.8 em above the line's) and dk one, i=1 and the rest of the line another.
+#[test]
+fn a_sum_and_its_limits_stay_in_their_line() {
+    let d = tmp("sum-limits");
+    let chars: Vec<(char, u32)> = "∑dki=1".chars().map(|c| (c, 500)).collect();
+    // dk 1.5 pt up; i=1 2.5 pt down, kerned back under dk (its two glyphs, 6 pt).
+    let content = format!(
+        "BT /F1 9 Tf 72 700 Td (Then their dot product, q k = ) Tj /F9 9 Tf 7 Ts {} Tj /F9 6 Tf 1.5 Ts {} Tj -2.5 Ts [1000 {}] TJ /F1 9 Tf 0 Ts ( qiki, has mean 0 and variance dk.) Tj ET\n",
+        codes(&chars, "∑"),
+        codes(&chars, "dk"),
+        codes(&chars, "i=1"),
+    );
+    let f = unicode_font_page(&d, &content, "CMEX10", false, &chars);
+    let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+    let line = out.lines().find(|l| l.contains("dot product")).unwrap_or_default();
+    assert!(line.contains("q k = ∑dk i=1 qiki, has mean 0"), "{out}");
+}
+
 /// A formula's stacked scripts stay in its line: attention.pdf's W with Q over i set Q and i
 /// apart as lines of their own, and the rest of the formula as paragraphs.
 #[test]
