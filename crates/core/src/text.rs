@@ -197,20 +197,79 @@ fn is_strong_ltr(c: char) -> bool {
 /// to its last, with the neutrals between) reversed in place, the digits in it still left to right,
 /// so an Arabic or Hebrew address in an English line reads as written. `reversed` gets the cells
 /// (in logical order) left right to left: their brackets may be the glyphs' shapes, mirrored
-/// (`mirror_brackets`).
-fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool, reversed: &mut Vec<usize>) -> bool {
+/// (`mirror_brackets`). A run of a number ends where the size steps to or from a script's
+/// (`size`): a footnote's raised mark is its own, not part of the number beside it (the Arabic
+/// Wikipedia page's "3084.676" with "[2]" after it read "2]3084.676]"). Not a run of words: a
+/// sentence in English keeps its marks ("Voodoo skies[54] and Bing Weather[55]").
+fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, size: impl Fn(&T) -> f32, page_rtl: bool, reversed: &mut Vec<usize>) -> bool {
     let rtl_n = cells.iter().filter(|c| is_rtl(ch(c))).count();
     let ltr_n = cells.iter().filter(|c| is_strong_ltr(ch(c))).count();
     let rtl = rtl_n > ltr_n || (page_rtl && rtl_n > 0);
     if rtl {
         cells.reverse();
         let mut kept = vec![false; cells.len()];
+        let script_step = |a: &T, b: &T| size(a).min(size(b)) < 0.85 * size(a).max(size(b));
         let mut i = 0;
         while i < cells.len() {
+            // Numbers with no Latin letter between them and the next right-to-left letter are European
+            // numbers in a right-to-left paragraph (the bidi algorithm's W4-W5, N1-N2): one number is
+            // its digits with a single separator between two of them ("9:10", "1990-2000",
+            // "3084.676") and the terminators beside it ("#19", "20%"); anything else between two
+            // numbers (brackets, a colon after a bracket, spaces, a spaced dash) reads right to left, so
+            // each number is a run of its own ("[25]:9:10", "1990 - 2000"). Beside Latin letters a
+            // number is theirs (W7), as below.
+            if ch(&cells[i]).is_ascii_digit() {
+                let mut end = i;
+                while end < cells.len() && !is_rtl(ch(&cells[end])) {
+                    end += 1;
+                }
+                if !(i..end).any(|k| is_strong_ltr(ch(&cells[k]))) {
+                    // The span's characters and sizes, and the one before it, read before any of it moves.
+                    let from = i.saturating_sub(1);
+                    let cs: Vec<char> = cells[from..end].iter().map(&ch).collect();
+                    let raised: Vec<bool> = (from..end).map(|k| k + 1 < end && script_step(&cells[k], &cells[k + 1])).collect();
+                    let at = |k: usize| cs[k - from];
+                    let digit = |k: usize| at(k).is_ascii_digit();
+                    let separator = |k: usize| matches!(at(k), '+' | '-' | '\u{2212}' | ',' | '.' | ':' | '/');
+                    let terminator = |k: usize| matches!(at(k), '#' | '$' | '%' | '°' | '¢' | '£' | '¤' | '¥' | '€' | '‰' | '±');
+                    // A step to or from a script's size between k and k + 1.
+                    let step = |k: usize| raised[k - from];
+                    let mut k = i;
+                    while k < end {
+                        if !digit(k) {
+                            k += 1;
+                            continue;
+                        }
+                        let (mut s, mut e) = (k, k);
+                        loop {
+                            if e + 1 < end && digit(e + 1) && !step(e) {
+                                e += 1;
+                            } else if e + 2 < end && separator(e + 1) && digit(e + 2) && !step(e) && !step(e + 1) {
+                                e += 2;
+                            } else {
+                                break;
+                            }
+                        }
+                        while s > from && s > 0 && !kept[s - 1] && terminator(s - 1) {
+                            s -= 1;
+                        }
+                        while e + 1 < end && terminator(e + 1) {
+                            e += 1;
+                        }
+                        cells[s..=e].reverse();
+                        kept[s..=e].fill(true);
+                        k = e + 1;
+                    }
+                    i = end;
+                    continue;
+                }
+            }
             if is_strong_ltr(ch(&cells[i])) || ch(&cells[i]).is_ascii_digit() {
                 let mut j = i;
                 let mut last_strong = i;
-                while j < cells.len() && !is_rtl(ch(&cells[j])) {
+                let mut words = false;
+                while j < cells.len() && !is_rtl(ch(&cells[j])) && !(j > i && !words && script_step(&cells[j - 1], &cells[j])) {
+                    words |= is_strong_ltr(ch(&cells[j]));
                     if is_strong_ltr(ch(&cells[j])) || ch(&cells[j]).is_ascii_digit() {
                         last_strong = j;
                     }
@@ -815,7 +874,7 @@ impl TextPage {
             return;
         }
         let mut back = Vec::new();
-        let rtl = to_logical(&mut cells, |c| c.0, page_rtl, &mut back);
+        let rtl = to_logical(&mut cells, |c| c.0, |c| c.2, page_rtl, &mut back);
         let start = self.chars.len();
         reversed.extend(back.into_iter().map(|k| start + k));
         let wstart = self.words.len();

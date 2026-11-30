@@ -1926,3 +1926,37 @@ fn a_page_range_exports_with_the_documents_words() {
         assert!(text.contains("information") && !text.contains("infor-mation"), "{to}: {text}");
     }
 }
+
+/// In a right-to-left line, a footnote's raised mark beside a number is its own: the number reads
+/// whole and the mark after it (the Arabic Wikipedia page's area, "3084.676" with "[2]" set small
+/// at its left, read "2]3084.676]").
+#[test]
+fn a_raised_mark_beside_a_number_stays_apart_right_to_left() {
+    let d = tmp("rtl-mark");
+    let chars: Vec<(char, u32)> = "المساحة0123456789.[] ".chars().map(|c| (c, 500)).collect();
+    // Left to right on the page: "[2]" in 8 pt, then "3084.676" in 10 pt touching it, a space, the word.
+    let c = format!(
+        "BT /F9 8 Tf 100 704 Td {} Tj ET\nBT /F9 10 Tf 112 700 Td {} Tj ET\nBT /F9 10 Tf 157 700 Td {} Tj ET\n",
+        codes(&chars, "[2]"),
+        codes(&chars, "3084.676"),
+        codes(&chars, "ةحاسملا")
+    );
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("3084.676[2]") && !text.contains("2]3084"), "{text}");
+}
+
+/// In a right-to-left line, numbers apart by brackets, a colon after a bracket, or a spaced dash are
+/// runs of their own (the bidi algorithm's W4-W5, N1-N2), and one number keeps a single separator
+/// inside it: "سنة 1990 - 2000[25]:9:10", drawn as a browser draws it, read the range backwards
+/// and the mark with its pages out of order (the Arabic Wikipedia page's "[9:10:[25").
+#[test]
+fn numbers_apart_in_a_right_to_left_line_are_runs_of_their_own() {
+    let d = tmp("rtl-numbers");
+    let chars: Vec<(char, u32)> = "سنة0123456789[]:- ".chars().map(|c| (c, 500)).collect();
+    let visual = "9:10:[25]2000 - 1990 ةنس";
+    let c = format!("BT /F9 10 Tf 100 700 Td {} Tj ET\n", codes(&chars, visual));
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("سنة 1990 - 2000[25]:9:10"), "{text}");
+}
