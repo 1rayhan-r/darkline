@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,6 +100,7 @@ import reader.app.ui.MainButton
 import reader.app.ui.Menu
 import reader.app.ui.NeutralButton
 import reader.app.ui.ReaderTheme
+import reader.app.ui.tabularDigits
 
 /**
  * Home: what was read lately and where it stopped, a scan in progress, the Scans folder, and Open
@@ -227,7 +229,17 @@ private fun Home() {
                 })
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     var scansOpen by remember { mutableStateOf(false) }
-                    LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), contentPadding = PaddingValues(bottom = clear)) {
+                    // A draft that wasn't there (a scan closed before its pages went anywhere): the list
+                    // goes to the top, its card in full view. Left where it was, the list keeps its first
+                    // row in place and the new card above it comes in half hidden or out of sight.
+                    val list = rememberLazyListState()
+                    val ids = s.drafts.map { it.first.id }.toSet()
+                    var known by remember { mutableStateOf(ids) }
+                    LaunchedEffect(ids) {
+                        if ((ids - known).isNotEmpty()) list.scrollToItem(0)
+                        known = ids
+                    }
+                    LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = clear)) {
                         items(s.drafts, key = { "scan:" + it.first.id }) { (d, thumb) ->
                             ResumeCard(d, thumb, wide, onResume = { context.startActivity(ScanActivity.resume(context, d.id)) }, onDiscard = {
                                 shown = Shown(s.recents, s.drafts.filterNot { it.first.id == d.id }, s.scans, s.offerDefault)
@@ -356,7 +368,7 @@ private fun ResumeCard(d: ScanDraft, thumb: ImageBitmap?, wide: Boolean, onResum
                 val what = d.target?.let { pluralStringResource(R.plurals.scan_for, d.pages, d.pages, it.name) } ?: pluralStringResource(R.plurals.page_count, d.pages, d.pages)
                 val now = System.currentTimeMillis()
                 val ago = if (now - d.created < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(d.created, now, DateUtils.MINUTE_IN_MILLIS).toString()
-                Text("$what · $ago", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(tabularDigits("$what · $ago"), style = MaterialTheme.typography.bodyMedium, color = t.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             if (wide) NeutralButton(stringResource(R.string.resume_scan), onResume)
             more()
@@ -388,7 +400,7 @@ private fun ScanFile(f: File, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 52.dp).padding(start = 58.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(f.name.removeSuffix(".pdf"), style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(DateUtils.getRelativeTimeSpanString(f.lastModified(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 1)
+            Text(tabularDigits(DateUtils.getRelativeTimeSpanString(f.lastModified(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()), style = MaterialTheme.typography.bodyMedium, color = t.textMuted, maxLines = 1)
         }
     }
 }
@@ -483,7 +495,7 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onShare: (()
                     val ago = if (now - r.opened < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(r.opened, now, DateUtils.MINUTE_IN_MILLIS)
                     // No page count yet (an encrypted file shared with others, not opened): when, alone.
                     // Two lines at most: the page and when, whole at the largest text in any language.
-                    Text(if (r.pages > 0) stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago else ago.toString(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(tabularDigits(if (r.pages > 0) stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago else ago.toString()), style = MaterialTheme.typography.bodyMedium, color = t.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             // The menu's anchor: the point the finger pressed.
