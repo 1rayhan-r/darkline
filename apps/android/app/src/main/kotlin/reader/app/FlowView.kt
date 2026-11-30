@@ -1848,7 +1848,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             if (more > 0) for (j in 0 until p.rows) heights[p.r + j] += more / p.rows + if (j < more % p.rows) 1 else 0
         }
         val ys = IntArray(n + 1).also { y -> for (r in 0 until n) y[r + 1] = y[r] + heights[r] + line }
-        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, xs[it.k], ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept.size)
+        // A right-to-left table's columns are in reading order: its first at the right.
+        val rtl = b.rows.flatten().joinToString(" ").firstOrNull { Character.getDirectionality(it).let { d -> d == Character.DIRECTIONALITY_LEFT_TO_RIGHT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }
+            ?.let { Character.getDirectionality(it) != Character.DIRECTIONALITY_LEFT_TO_RIGHT } ?: false
+        val x = { k: Int, w: Int -> if (rtl) xs.last() - xs[k + w] else xs[k] }
+        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, x(it.k, it.cols), ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept.size)
     }
 
     /**

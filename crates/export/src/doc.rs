@@ -780,8 +780,13 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             }
             match it {
                 Item::Table { bbox, lines, .. } if drawings[k] => runs.push(Run::Float(Block::Figure { path: None, alt: String::new() }, Src::region(page, bbox, lines))),
-                Item::Table { rows, header_rows, method, spans, widths, bbox, lines } => {
-                    let rows = rows.into_iter().map(|r| r.into_iter().map(|c| unbreak(c, &vocab)).collect()).collect();
+                Item::Table { rows, header_rows, method, mut spans, mut widths, bbox, lines } => {
+                    let mut rows: Vec<Vec<String>> = rows.into_iter().map(|r| r.into_iter().map(|c| unbreak(c, &vocab)).collect()).collect();
+                    // Columns in reading order: a right-to-left table's first is the page's rightmost
+                    // (each reading view sets it right to left, as Word does).
+                    if crate::tables::first_strong_rtl(rows.iter().flat_map(|r| r.iter().rev())) {
+                        crate::tables::mirror(&mut rows, &mut spans, &mut widths);
+                    }
                     runs.push(Run::Float(Block::Table { rows, header_rows, method, spans, widths }, Src::region(page, bbox, lines)))
                 }
                 Item::Figure { bbox, lines, .. } if !opts.keep_furniture && (bbox.width() < 0.15 * d.size.w || bbox.height() < 0.15 * h) && repeated_figure(&bbox) => {

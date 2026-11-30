@@ -2188,3 +2188,35 @@ fn a_right_to_left_tables_cells_read_right_to_left() {
     assert!(md.contains("| مدينة القاهرة |") && md.contains("| جمهورية مصر |") && !md.contains("القاهرة مدينة"), "{md}");
 }
 
+
+/// A right-to-left table's columns are in reading order, the page's rightmost first, and Word sets
+/// it right to left: the Arabic Wikipedia page's universities read "| جامعة | تاريخ التأسيس |", not
+/// the dates first (and the reading views drew the first column, the dates, at the right).
+#[test]
+fn a_right_to_left_tables_first_column_is_its_rightmost() {
+    let d = tmp("rtl-columns");
+    let chars: Vec<(char, u32)> = "جامعةتريخلأسيزهرقا0123456789 ".chars().map(|c| (c, 500)).collect();
+    let mut c = String::from("0.5 w\n");
+    for y in [700, 680, 660, 640] {
+        c.push_str(&format!("72 {y} m 400 {y} l S\n"));
+    }
+    for x in [72, 236, 400] {
+        c.push_str(&format!("{x} 640 m {x} 700 l S\n"));
+    }
+    let cells = [(686, "تاريخ التأسيس", "جامعة"), (666, "1908", "جامعة القاهرة"), (646, "970", "جامعة الأزهر")];
+    for (y, left, right) in cells {
+        for (x, t) in [(80, left), (244, right)] {
+            let visual: String = if t.starts_with(|c: char| c.is_ascii_digit()) { t.to_string() } else { t.chars().rev().collect() };
+            c.push_str(&format!("BT /F9 10 Tf {x} {y} Td {} Tj ET\n", codes(&chars, &visual)));
+        }
+    }
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| جامعة | تاريخ التأسيس |") && md.contains("| جامعة القاهرة | 1908 |"), "{md}");
+    let out = d.join("columns.docx");
+    ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut doc = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut doc).unwrap();
+    assert!(doc.contains("<w:bidiVisual/>"), "{doc}");
+}

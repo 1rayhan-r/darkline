@@ -1514,10 +1514,13 @@ final class TableGrid: UIScrollView {
         var ys = [CGFloat](repeating: 0, count: nrows + 1)
         for r in 0..<nrows { ys[r + 1] = ys[r] + heights[r] }
         var out = Layout(size: CGSize(width: xs[ncols], height: ys[nrows]))
+        // A right-to-left table's columns are in reading order: its first at the right.
+        let rtl = ReadingStyle.rightToLeft(b.rows.joined().joined(separator: " "))
         for r in 0..<nrows {
             for c in 0..<ncols where !covered.contains(r * ncols + c) && xs[c + shape(r, c).cols] > xs[c] {
                 let s = shape(r, c)
-                out.cells.append((r, c, CGRect(x: xs[c], y: ys[r], width: xs[c + s.cols] - xs[c], height: ys[r + s.rows] - ys[r])))
+                let x = rtl ? xs[ncols] - xs[c + s.cols] : xs[c]
+                out.cells.append((r, c, CGRect(x: x, y: ys[r], width: xs[c + s.cols] - xs[c], height: ys[r + s.rows] - ys[r])))
             }
         }
         return out

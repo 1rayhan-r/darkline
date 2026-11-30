@@ -288,7 +288,9 @@ impl Writer {
         }
         let cols: Vec<u32> = (0..n).map(|c| (if held[c] || shares <= 0.0 { floors[c] } else { left * want[c] / shares } * TWIPS).ceil() as u32).collect();
         let small = if size < self.body.0 { format!(r#"<w:sz w:val="{0}"/><w:szCs w:val="{0}"/>"#, (size * 2.0).round()) } else { String::new() };
-        let _ = write!(out, r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="{}" w:type="dxa"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>"#, cols.iter().sum::<u32>());
+        // A right-to-left table's columns are in reading order: Word sets its first at the right.
+        let bidi = if crate::tables::first_strong_rtl(rows.iter().flatten()) { "<w:bidiVisual/>" } else { "" };
+        let _ = write!(out, r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/>{bidi}<w:tblW w:w="{}" w:type="dxa"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>"#, cols.iter().sum::<u32>());
         for col in &cols {
             let _ = write!(out, r#"<w:gridCol w:w="{col}"/>"#);
         }
