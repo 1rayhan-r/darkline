@@ -303,6 +303,8 @@
     <string name="delete_page">Supprimer la page</string>
     <string name="straightening">Redressement…</string>
     <string name="scan_size">%1$s · recherchable</string>
+    <string name="scan_size_unsearchable">%1$s · non recherchable</string>
+    <string name="scan_unread">Impossible de télécharger la reconnaissance de texte : ce scan ne sera pas recherchable. Connectez-vous à Internet et réessayez.</string>
     <string name="colour_mode_label">Mode couleur</string>
     <string name="tip_dark">Plus de lumière aiderait</string>
     <string name="tip_dark_action">Allumer la lampe</string>

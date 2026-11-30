@@ -294,6 +294,8 @@
     <string name="delete_page">Sayfayı sil</string>
     <string name="straightening">Düzleştiriliyor…</string>
     <string name="scan_size">%1$s · aranabilir</string>
+    <string name="scan_size_unsearchable">%1$s · aranamaz</string>
+    <string name="scan_unread">Metin tanıma indirilemedi, bu yüzden bu taramada arama yapılamayacak. İnternete bağlanıp yeniden deneyin.</string>
     <string name="colour_mode_label">Renk modu</string>
     <string name="tip_dark">Daha fazla ışık iyi olur</string>
     <string name="tip_dark_action">Feneri aç</string>

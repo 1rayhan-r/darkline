@@ -303,6 +303,8 @@
     <string name="delete_page">Apagar página</string>
     <string name="straightening">Endireitando…</string>
     <string name="scan_size">%1$s · pesquisável</string>
+    <string name="scan_size_unsearchable">%1$s · não pesquisável</string>
+    <string name="scan_unread">Não foi possível baixar o reconhecimento de texto, então esta digitalização não será pesquisável. Conecte-se à internet e tente novamente.</string>
     <string name="colour_mode_label">Modo de cor</string>
     <string name="tip_dark">Mais luz ajuda</string>
     <string name="tip_dark_action">Ligar a lanterna</string>

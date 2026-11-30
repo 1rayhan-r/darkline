@@ -16,11 +16,18 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         resValue("string", "app_name", brandConst("NAME"))
-        // The ABIs the Rust core is built for (scripts/build-android-libs.sh); anything else would install and crash.
-        ndk.abiFilters += setOf("arm64-v8a", "x86_64")
     }
+    // The ABIs the Rust core is built for (scripts/build-android-libs.sh); anything else would install and crash.
+    // Debug: devices and the emulators (x86_64). Release: devices only, arm64-v8a, the APK without the
+    // emulators' 20 MB engine.
     buildTypes {
+        debug {
+            ndk.abiFilters += setOf("arm64-v8a", "x86_64")
+        }
         release {
+            // Intel Chromebooks run it through their ARM translation (lint's ChromeOsAbiSupport).
+            //noinspection ChromeOsAbiSupport
+            ndk.abiFilters += "arm64-v8a"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

@@ -29113,6 +29113,102 @@
         }
       }
     },
+    "mobile-scan-size-unsearchable" : {
+      "comment" : "Android, under the scan review's title instead of mobile-scan-size when text recognition's models couldn't be downloaded (offline): the scan's size ($size, like 296 kB), and that its text can't be searched.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · غير قابل للبحث"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · nicht durchsuchbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · not searchable"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · sin búsqueda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · non recherchable"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · खोजने योग्य नहीं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · tidak dapat dicari"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · non ricercabile"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 検索不可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 검색 불가"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · não pesquisável"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · без поиска"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · aranamaz"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 不可搜索"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 無法搜尋"
+          }
+        }
+      }
+    },
     "mobile-scan-summary" : {
       "comment" : "Android, under the review's main button: the pages, their size in the file ($size, like 44 kB), and that their text can be searched.",
       "extractionState" : "manual",
@@ -29565,6 +29661,102 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "mobile-scan-unread" : {
+      "comment" : "Android, the scan review, under its title when text recognition's models couldn't be downloaded (offline), beside Try again (which downloads them and reads the pages).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر تنزيل التعرّف على النص، لذا لن يكون هذا المسح قابلاً للبحث. اتصل بالإنترنت وحاول مرة أخرى."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Texterkennung konnte nicht geladen werden, daher ist dieser Scan nicht durchsuchbar. Bitte mit dem Internet verbinden und erneut versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text recognition couldn’t be downloaded, so this scan won’t be searchable. Connect to the internet and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo descargar el reconocimiento de texto, así que este escaneo no tendrá búsqueda. Conéctate a internet e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de télécharger la reconnaissance de texte : ce scan ne sera pas recherchable. Connectez-vous à Internet et réessayez."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टेक्स्ट पहचान डाउनलोड नहीं हो सकी, इसलिए यह स्कैन खोजने योग्य नहीं होगा। इंटरनेट से कनेक्ट करें और फिर से कोशिश करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pengenalan teks tidak dapat diunduh, jadi pindaian ini tidak dapat dicari. Sambungkan ke internet dan coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile scaricare il riconoscimento del testo, quindi questa scansione non sarà ricercabile. Connettiti a Internet e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキスト認識をダウンロードできなかったため、このスキャンは検索できません。インターネットに接続して、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "텍스트 인식을 다운로드할 수 없어 이 스캔은 검색할 수 없습니다. 인터넷에 연결한 후 다시 시도하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível baixar o reconhecimento de texto, então esta digitalização não será pesquisável. Conecte-se à internet e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить распознавание текста, поэтому по этому скану нельзя будет искать. Подключитесь к интернету и попробуйте ещё раз."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metin tanıma indirilemedi, bu yüzden bu taramada arama yapılamayacak. İnternete bağlanıp yeniden deneyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法下载文本识别，因此此扫描件将无法搜索。请连接互联网后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法下載文字辨識，因此這份掃描將無法搜尋。請連上網際網路後再試一次。"
           }
         }
       }

@@ -303,6 +303,8 @@
     <string name="delete_page">Eliminar página</string>
     <string name="straightening">Enderezando…</string>
     <string name="scan_size">%1$s · con búsqueda</string>
+    <string name="scan_size_unsearchable">%1$s · sin búsqueda</string>
+    <string name="scan_unread">No se pudo descargar el reconocimiento de texto, así que este escaneo no tendrá búsqueda. Conéctate a internet e inténtalo de nuevo.</string>
     <string name="colour_mode_label">Modo de color</string>
     <string name="tip_dark">Más luz ayudará</string>
     <string name="tip_dark_action">Encender la luz</string>

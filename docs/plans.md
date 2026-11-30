@@ -239,7 +239,7 @@ their entries.
 - **Have:** the desktop's path in the core (`ocr::plan` picks the pages; `Document::recognize_cached` and `OcrCache`; `TextPage::with_ocr` merges the words); reader-ocr with Vision (iOS too) and PP-OCR. The C interface recognises scan sessions' pages only, and `reader_edit_add_text_layer` writes words into a file.
 - **Approach:** the desktop's: the page shown and the next recognised when the plan says they're scans, cached per file; a search on a scanned document recognises the rest with progress; Make searchable writes the text layer. One engine path in the library: Vision on iOS (instead of the app's own call), PP-OCR on Android.
 - **C interface:** a call that recognises a page into the cache; the text and search calls merge cached words.
-- **Owner decision:** Android's PP-OCR models (about 47 MB) fetched on first use as now, or bundled (the competitor research's preference); fetching is one network call, asked once.
+- **Owner decision:** Android's PP-OCR models (31 MB measured: PP-OCRv6 small, detection 9.9 MB and recognition 21.2 MB) fetched on first use as now, or bundled (the competitor research's preference); fetching is one network call, asked once.
 - **Risks:** battery and heat (only pages shown, and searches asked for); about a second for the first page; the cache's size on a phone.
 - **Ready when:** on a 100-page scan, the page shown selects within about a second on a mid-range phone, search finds words on every page with progress, a reopen is instant from the cache, and a searchable copy reads back with `derringer text`; the OCR text layer stays a critical-path test.
 
