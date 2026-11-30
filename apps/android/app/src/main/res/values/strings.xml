@@ -225,6 +225,8 @@
     <string name="share_pages">Share pages…</string>
     <!-- Both apps, the app's own action in the system share sheet: the document's tables as an Excel workbook. -->
     <string name="export_to_excel">Export to Excel</string>
+    <!-- Both apps, why a document can't be opened: it's a PDF cut short before any of its pages. -->
+    <string name="truncated">It’s cut short: none of its pages are in the part that’s there.</string>
     <!-- Both apps, the reader's button that shows the markup tools (and hides them again). -->
     <string name="markup">Markup</string>
     <!-- Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen. -->

@@ -114,6 +114,7 @@
     <string name="export_to_word">Ekspor ke Word</string>
     <string name="share_pages">Bagikan halaman…</string>
     <string name="export_to_excel">Ekspor ke Excel</string>
+    <string name="truncated">File terpotong: tidak ada halamannya di bagian yang tersisa.</string>
     <string name="markup">Markup</string>
     <string name="highlight">Sorot</string>
     <string name="underline">Garis Bawah</string>

@@ -134,6 +134,8 @@ open-folder = This is a folder, not a PDF.
 open-empty = The file is empty.
 open-not-pdf = This file isn’t a PDF.
 open-damaged = The file is damaged and can’t be repaired.
+# A PDF cut short before any of its pages (only the start of a download, say).
+open-truncated = The file is cut short: none of its pages are in the part that’s there.
 open-unreadable = The file couldn’t be read.
 open-details = Details
 open-hide-details = Hide details
@@ -1635,6 +1637,8 @@ mobile-open-from-files = Open from Files…
 mobile-no-access = This app may no longer read it there. Open it again from Files.
 # iOS, why a document can't be opened: it's damaged or isn't a PDF.
 mobile-damaged = It’s damaged, or it isn’t a PDF.
+# Both apps, why a document can't be opened: it's a PDF cut short before any of its pages.
+mobile-truncated = It’s cut short: none of its pages are in the part that’s there.
 # Both apps, the reader's button that shows the markup tools (and hides them again).
 mobile-markup = Markup
 # Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.

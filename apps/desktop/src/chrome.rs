@@ -920,13 +920,15 @@ pub enum Failure {
     Empty,
     NotPdf,
     Damaged,
+    Truncated,
     Unreadable,
 }
 
 impl Failure {
     /// From a look at the file and the engine's error (`code: message`, `io` when reading it
     /// failed): gone, not this user's to read, a folder, empty, no PDF header in its first 1024
-    /// bytes (where the format allows it), else damaged past what the engine repairs.
+    /// bytes (where the format allows it), cut short before any of its pages (the engine's
+    /// `truncated`), else damaged past what the engine repairs.
     pub fn of(path: &std::path::Path, error: &str) -> Failure {
         use std::io::{ErrorKind, Read};
         match std::fs::metadata(path) {
@@ -942,6 +944,7 @@ impl Failure {
             Err(_) => Failure::Unreadable,
             Ok(n) if !head[..n].windows(5).any(|w| w == b"%PDF-") => Failure::NotPdf,
             Ok(_) if error.starts_with("io:") => Failure::Unreadable,
+            Ok(_) if error.starts_with("truncated:") => Failure::Truncated,
             Ok(_) => Failure::Damaged,
         }
     }
@@ -954,6 +957,7 @@ impl Failure {
             Failure::Empty => t::open_empty(),
             Failure::NotPdf => t::open_not_pdf(),
             Failure::Damaged => t::open_damaged(),
+            Failure::Truncated => t::open_truncated(),
             Failure::Unreadable => t::open_unreadable(),
         }
     }

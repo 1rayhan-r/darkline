@@ -118,6 +118,7 @@
     <string name="export_to_word">Esporta in Word</string>
     <string name="share_pages">Condividi pagine…</string>
     <string name="export_to_excel">Esporta in Excel</string>
+    <string name="truncated">È troncato: nessuna delle sue pagine si trova nella parte presente.</string>
     <string name="markup">Annota</string>
     <string name="highlight">Evidenzia</string>
     <string name="underline">Sottolinea</string>

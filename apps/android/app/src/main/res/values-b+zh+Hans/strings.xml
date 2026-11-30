@@ -114,6 +114,7 @@
     <string name="export_to_word">导出为 Word</string>
     <string name="share_pages">共享页面…</string>
     <string name="export_to_excel">导出为 Excel</string>
+    <string name="truncated">该文件不完整：保留下来的部分中没有任何页面。</string>
     <string name="markup">标记</string>
     <string name="highlight">高亮</string>
     <string name="underline">下划线</string>

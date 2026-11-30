@@ -316,6 +316,8 @@ extension WindowModel {
             return Failure(name: a.name, reason: Strings.noAccess, kind: .noAccess, entry: entry)
         case READER_STATUS_INVALID_PDF:
             return Failure(name: a.name, reason: Strings.damaged, kind: .damaged, entry: entry)
+        case READER_STATUS_TRUNCATED:
+            return Failure(name: a.name, reason: Strings.truncated, kind: .damaged, entry: entry)
         default:
             return Failure(name: a.name, reason: e.localizedDescription, entry: entry)
         }

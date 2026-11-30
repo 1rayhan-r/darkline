@@ -39361,6 +39361,102 @@
         }
       }
     },
+    "mobile-truncated" : {
+      "comment" : "Both apps, why a document can't be opened: it's a PDF cut short before any of its pages.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الملف مقطوع: لا توجد أي من صفحاته في الجزء المتبقي منه."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei ist unvollständig: Im vorhandenen Teil ist keine ihrer Seiten enthalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s cut short: none of its pages are in the part that’s there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Está cortado: ninguna de sus páginas está en la parte que queda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est tronqué : aucune de ses pages ne figure dans la partie présente."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह अधूरी है: बचे हुए हिस्से में इसका कोई भी पृष्ठ नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File terpotong: tidak ada halamannya di bagian yang tersisa."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "È troncato: nessuna delle sue pagine si trova nella parte presente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "途中で切れています。残っている部分にページはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일이 중간에 잘려 있어 남은 부분에 페이지가 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Está cortado: nenhuma das páginas está na parte que existe."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл обрезан: в сохранившейся части нет ни одной его страницы."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yarıda kesilmiş: mevcut kısımda sayfalarının hiçbiri yok."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该文件不完整：保留下来的部分中没有任何页面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案不完整：保留下來的部分中沒有任何頁面。"
+          }
+        }
+      }
+    },
     "mobile-try-again" : {
       "comment" : "Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS).",
       "extractionState" : "manual",

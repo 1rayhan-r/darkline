@@ -124,6 +124,7 @@
     <string name="export_to_word">التصدير إلى Word</string>
     <string name="share_pages">مشاركة صفحات…</string>
     <string name="export_to_excel">التصدير إلى Excel</string>
+    <string name="truncated">الملف مقطوع: لا توجد أي من صفحاته في الجزء المتبقي منه.</string>
     <string name="markup">تعليم</string>
     <string name="highlight">تظليل</string>
     <string name="underline">تسطير</string>
