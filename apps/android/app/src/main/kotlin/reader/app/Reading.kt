@@ -3,6 +3,7 @@ package reader.app
 import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -23,15 +24,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -65,7 +67,10 @@ import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import reader.app.ui.DarkTokens
+import reader.app.ui.LightTokens
 import reader.app.ui.LocalTokens
+import reader.app.ui.TokensTheme
 import reader.app.ui.rememberOpenSheet
 import reader.engine.Cancel
 import reader.engine.Document
@@ -189,69 +194,112 @@ fun ReadingSurface(
 fun ReadingToggle(on: Boolean, onClick: () -> Unit) {
     val t = LocalTokens.current
     val label = stringResource(R.string.reading_mode)
-    Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) t.layer03 else Color.Transparent)
-            .selectable(on, role = Role.Switch, onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(R.drawable.ic_article), null, Modifier.size(22.dp), tint = if (on) t.text else t.icon)
-    }
-}
-
-/** Aa, while reading: the text's size, font and theme. */
-@Composable
-fun AaButton(onClick: () -> Unit) {
-    val t = LocalTokens.current
-    val label = stringResource(R.string.text_options)
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Text("Aa", color = t.icon, fontSize = 17.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
-    }
-}
-
-/**
- * Aa's panel: the size (from the system's font size, then smaller or larger), Serif or Sans, the
- * theme (Auto, Light, Sepia, Dark). Each change shows at once in the flow above it, which keeps its place.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ReadingPanel(style: ReadingStyle, onStyle: (ReadingStyle) -> Unit, onDismiss: () -> Unit) {
-    val t = LocalTokens.current
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberOpenSheet(), containerColor = t.bgBase, scrimColor = Color.Transparent, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val sizeLabel = stringResource(R.string.text_size)
-            val fromSystem = stringResource(R.string.size_from_system)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("A", color = t.textMuted, fontSize = 13.sp)
-                Slider(
-                    value = style.step.toFloat(),
-                    onValueChange = { v -> v.roundToInt().let { if (it != style.step) onStyle(style.copy(step = it)) } },
-                    valueRange = ReadingStyle.STEPS.first.toFloat()..ReadingStyle.STEPS.last.toFloat(),
-                    steps = ReadingStyle.STEPS.last - ReadingStyle.STEPS.first - 1,
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics {
-                        contentDescription = sizeLabel
-                        stateDescription = if (style.step == 0) fromSystem else (if (style.step > 0) "+" else "") + style.step
-                    },
-                    colors = SliderDefaults.colors(thumbColor = t.accent, activeTrackColor = t.accent, inactiveTrackColor = t.border),
-                )
-                Text("A", color = t.textMuted, fontSize = 20.sp)
-            }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(selected = !style.sans, onClick = { onStyle(style.copy(sans = false)) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) {
-                    Text(stringResource(R.string.serif), fontFamily = FontFamily.Serif)
-                }
-                SegmentedButton(selected = style.sans, onClick = { onStyle(style.copy(sans = true)) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) {
-                    Text(stringResource(R.string.sans))
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (theme in ReadingStyle.Theme.entries) ThemeButton(theme, style.theme == theme, Modifier.weight(1f)) { onStyle(style.copy(theme = theme)) }
-            }
-            Text(fromSystem, Modifier.fillMaxWidth(), color = t.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
+    // 48 dp to touch, the lit circle 40 dp inside it.
+    Box(Modifier.size(48.dp).selectable(on, role = Role.Switch, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_article), null, Modifier.size(22.dp), tint = if (on) t.text else t.icon)
         }
     }
 }
 
-/** A theme: its paper with its ink (Auto half each), ringed in the accent when chosen. */
+/**
+ * Aa, while reading: the text's size, font and theme, in a short sheet on a phone (the flow clear above
+ * it, to see each change) or a popover from Aa in a wide window (as iOS: a sheet on the iPhone, a
+ * popover on the iPad).
+ */
+@Composable
+fun AaButton(style: ReadingStyle, wide: Boolean, onStyle: (ReadingStyle) -> Unit) {
+    val t = LocalTokens.current
+    val label = stringResource(R.string.text_options)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { open = true }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+            Text("Aa", color = t.icon, fontSize = 17.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
+        }
+        if (open && wide) {
+            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = t.bgBase, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, t.border), modifier = Modifier.width(340.dp)) {
+                ReadingOptions(style, onStyle, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            }
+        }
+    }
+    if (open && !wide) ReadingSheet(style, onStyle) { open = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReadingSheet(style: ReadingStyle, onStyle: (ReadingStyle) -> Unit, onDismiss: () -> Unit) {
+    val t = LocalTokens.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberOpenSheet(), containerColor = t.bgBase, scrimColor = Color.Transparent, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
+        ReadingOptions(style, onStyle, Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Aa's choices: the size (from the system's font size, then smaller or larger), Serif or Sans, the
+ * theme (Auto, Light, Sepia, Dark). Each change shows at once in the flow, which keeps its place.
+ * Rune's neutrals; the accent only rings what's chosen.
+ */
+@Composable
+private fun ReadingOptions(style: ReadingStyle, onStyle: (ReadingStyle) -> Unit, modifier: Modifier) {
+    val t = LocalTokens.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val sizeLabel = stringResource(R.string.text_size)
+        val fromSystem = stringResource(R.string.size_from_system)
+        val colors = SliderDefaults.colors(thumbColor = t.text, activeTrackColor = t.text, inactiveTrackColor = t.layer03, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("A", color = t.textMuted, fontSize = 13.sp)
+            val range = ReadingStyle.STEPS.first.toFloat()..ReadingStyle.STEPS.last.toFloat()
+            val slider = remember { SliderState(style.step.toFloat(), ReadingStyle.STEPS.last - ReadingStyle.STEPS.first - 1, range) }
+            Slider(
+                state = slider,
+                onValueChange = { v: Float ->
+                    slider.value = v
+                    v.roundToInt().let { s -> if (s != style.step) onStyle(style.copy(step = s)) }
+                },
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics {
+                    contentDescription = sizeLabel
+                    stateDescription = if (style.step == 0) fromSystem else (if (style.step > 0) "+" else "") + style.step
+                },
+                colors = colors,
+                // No ticks, no stop dot: a plain neutral track.
+                track = { s: SliderState -> SliderDefaults.Track(sliderState = s, colors = colors, drawStopIndicator = null, drawTick = { _: Offset, _: Color -> }) },
+            )
+            Text("A", color = t.textMuted, fontSize = 20.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(stringResource(R.string.serif), !style.sans, Modifier.weight(1f), fontFamily = FontFamily.Serif) { onStyle(style.copy(sans = false)) }
+            Chip(stringResource(R.string.sans), style.sans, Modifier.weight(1f)) { onStyle(style.copy(sans = true)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (theme in ReadingStyle.Theme.entries) ThemeButton(theme, style.theme == theme, Modifier.weight(1f)) { onStyle(style.copy(theme = theme)) }
+        }
+        Text(fromSystem, Modifier.fillMaxWidth(), color = t.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** A choice of Aa's: its words on the panel's paper, ringed in the accent when chosen. */
+@Composable
+private fun Chip(text: String, on: Boolean, modifier: Modifier, fontFamily: FontFamily? = null, onClick: () -> Unit) {
+    val t = LocalTokens.current
+    Box(
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(t.bgBase)
+            .border(if (on) 2.dp else 1.dp, if (on) t.accent else t.border, RoundedCornerShape(10.dp))
+            .selectable(on, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = t.text, fontSize = 15.sp, fontFamily = fontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** "Page 12 of 340" under the title while reading (as iOS's subtitle), the page at the middle of the view; read only here, so a page change recomposes this alone. */
+@Composable
+fun ReadingSubtitle(page: androidx.compose.runtime.IntState, count: Int) {
+    val t = LocalTokens.current
+    Text(stringResource(R.string.page_of_count, page.intValue + 1, count), color = t.textMuted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** A theme: its paper with its ink (Auto: half light, half dark, its word on a small label of its own), ringed in the accent when chosen. */
 @Composable
 private fun ThemeButton(theme: ReadingStyle.Theme, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val t = LocalTokens.current
@@ -268,16 +316,14 @@ private fun ThemeButton(theme: ReadingStyle.Theme, on: Boolean, modifier: Modifi
     )
     val paper = when (theme) {
         ReadingStyle.Theme.AUTO -> Brush.horizontalGradient(0.5f to Color(light.background), 0.5f to Color(dark.background))
-        ReadingStyle.Theme.LIGHT -> Brush.linearGradient(listOf(Color(light.background), Color(light.background)))
-        ReadingStyle.Theme.SEPIA -> Brush.linearGradient(listOf(Color(sepia.background), Color(sepia.background)))
-        ReadingStyle.Theme.DARK -> Brush.linearGradient(listOf(Color(dark.background), Color(dark.background)))
+        ReadingStyle.Theme.LIGHT -> SolidColor(Color(light.background))
+        ReadingStyle.Theme.SEPIA -> SolidColor(Color(sepia.background))
+        ReadingStyle.Theme.DARK -> SolidColor(Color(dark.background))
     }
-    // Auto's word on its two halves: a grey both carry.
     val ink = when (theme) {
-        ReadingStyle.Theme.AUTO -> Color(0xFF808080)
         ReadingStyle.Theme.DARK -> Color(dark.ink)
         ReadingStyle.Theme.SEPIA -> Color(sepia.ink)
-        ReadingStyle.Theme.LIGHT -> Color(light.ink)
+        else -> Color(light.ink)
     }
     Box(
         modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(paper)
@@ -285,8 +331,43 @@ private fun ThemeButton(theme: ReadingStyle.Theme, on: Boolean, modifier: Modifi
             .selectable(on, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val label = Modifier.then(if (theme == ReadingStyle.Theme.AUTO) Modifier.clip(RoundedCornerShape(4.dp)).background(Color(light.background)).padding(horizontal = 6.dp, vertical = 2.dp) else Modifier)
+        Text(name, label, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/**
+ * Reading mode's bars, Aa and Contents in the reading theme (as iOS sets the flow's light or dark);
+ * sepia's paper and ink on light. [bars]: the status and navigation bars' icons too (the top bar's
+ * wrapper; a sheet's leaves them).
+ */
+@Composable
+fun ReadingChrome(reading: Reading, window: android.view.Window, bars: Boolean = true, content: @Composable () -> Unit) {
+    if (!reading.on) return content()
+    val system = isSystemInDarkTheme()
+    val style = reading.style
+    val dark = style.dark(system)
+    val t = when {
+        style.theme == ReadingStyle.Theme.SEPIA -> ReadingStyle.Colors.sepia.let { c ->
+            LightTokens.copy(
+                bgBase = Color(c.background), bgDeep = Color(c.background), layer01 = Color(0xFFEFE5CC), layer02 = Color(0xFFEFE5CC), layer03 = Color(0xFFE6D9BB),
+                text = Color(c.ink), textMuted = Color(c.muted), textFaint = Color(c.faint), icon = Color(c.ink), border = Color(c.line), borderMuted = Color(c.line), surround = Color(c.background),
+            )
+        }
+        dark -> DarkTokens
+        else -> LightTokens
+    }
+    // The status and navigation bars' icons readable on the theme's paper; as they were once reading ends.
+    if (bars) DisposableEffect(dark, window) {
+        val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        c.isAppearanceLightStatusBars = !dark
+        c.isAppearanceLightNavigationBars = !dark
+        onDispose {
+            c.isAppearanceLightStatusBars = !system
+            c.isAppearanceLightNavigationBars = !system
+        }
+    }
+    TokensTheme(t, dark, content)
 }
 
 /**

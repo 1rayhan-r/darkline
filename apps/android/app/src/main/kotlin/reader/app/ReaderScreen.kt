@@ -342,7 +342,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var contents by rememberSaveable { mutableStateOf(false) }
     // Reading mode (remembered per document), its Aa panel and its Contents.
     val reading = remember(model.uri) { Reading(context, model.uri?.toString()) }
-    var textOptions by remember { mutableStateOf(false) }
     var readingContents by remember { mutableStateOf(false) }
     val headings = remember(model.uri) { Headings() }
     var goTo by rememberSaveable { mutableStateOf(false) }
@@ -753,8 +752,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         onSettled = model::savePosition,
                     )
                 }
-                if (chrome || searching || recoverable > 0 || repaired) {
-                    Column(Modifier.fillMaxWidth().background(t.bgBase)) {
+                // While reading, the bars in the reading theme.
+                if (chrome || searching || recoverable > 0 || repaired) ReadingChrome(reading, window) {
+                    Column(Modifier.fillMaxWidth().background(LocalTokens.current.bgBase)) {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
                         if (searching) {
                             key(searchKey) {
@@ -777,8 +777,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 }) else openContents.takeIf { edits == null || wide || book },
                                 reading = {
                                     ReadingToggle(reading.on, toggleReading)
-                                    if (reading.on) AaButton { textOptions = true }
+                                    if (reading.on) AaButton(reading.style, wide || book, reading::restyle)
                                 },
+                                subtitle = if (reading.on) ({ ReadingSubtitle(pageState, count) }) else null,
                                 tools = if (!toolRow || reading.on) null else ({ labels ->
                                     ToolRow(
                                         mode, labels, markKind, markColour, tool, colour,
@@ -895,8 +896,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 )
                             }
                         }
-                        // Not beside the open Add menu.
-                        if (chrome && !adding) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
+                        // Not beside the open Add menu; while reading the page is the bar's subtitle (as on iOS): no pill over the text.
+                        if (chrome && !adding && !reading.on) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
                     }
                 }
                 // A tool's help, under the top bar for a moment.
@@ -1043,13 +1044,14 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             if (reading.on) reading.flow?.show(p, 0f) else view?.goTo(p)
         }
     }
-    if (textOptions && reading.on) ReadingPanel(reading.style, onStyle = reading::restyle) { textOptions = false }
     if (readingContents && reading.on) {
         val outline by model.outline.collectAsStateWithLifecycle()
-        ReadingContents(outline, headings, pages.doc, onGo = { p, y ->
-            readingContents = false
-            reading.flow?.show(p, y)
-        }) { readingContents = false }
+        ReadingChrome(reading, window, bars = false) {
+            ReadingContents(outline, headings, pages.doc, onGo = { p, y ->
+                readingContents = false
+                reading.flow?.show(p, y)
+            }) { readingContents = false }
+        }
     }
 }
 
@@ -1112,7 +1114,7 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, reading: @Composable () -> Unit = {}, tools: (@Composable (labels: Boolean) -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, reading: @Composable () -> Unit = {}, subtitle: (@Composable () -> Unit)? = null, tools: (@Composable (labels: Boolean) -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     // The tools' names beside their icons where the bar has the room (the pane beside it takes some).
@@ -1120,10 +1122,13 @@ private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: ((
     val labels = maxWidth >= ROW_LABELS
     Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
-        Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            // Unsaved edits: a dot after the name until they're saved.
-            if (edited) EditedDot()
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                // Unsaved edits: a dot after the name until they're saved.
+                if (edited) EditedDot()
+            }
+            subtitle?.invoke()
         }
         if (tools != null) {
             tools(labels)
