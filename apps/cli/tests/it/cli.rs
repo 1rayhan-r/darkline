@@ -1868,3 +1868,19 @@ fn plain_text_keeps_a_documents_compounds() {
     assert!(text.contains("(the single-race") && !text.contains("singlerace"), "{text}");
     assert!(text.contains("information") && !text.contains("infor-mation"), "{text}");
 }
+
+/// Export of a page range joins a word hyphenated at a line's end as the whole document's export
+/// does: with the document's words, so a compound it spells on another page keeps its hyphen.
+/// The range's own words alone made the census report's "single-" / "race concept" "singlerace".
+#[test]
+fn a_page_range_exports_with_the_documents_words() {
+    let d = tmp("range-compound");
+    let one = "BT /F1 10 Tf 72 700 Td (Use of the single-race population does not imply that it is the preferred method.) Tj ET\n".to_string();
+    let two = "BT /F1 10 Tf 72 700 Td (A group may be defined as those who reported Asian alone \\(the single-) Tj ET\nBT /F1 10 Tf 72 686 Td (race concept\\) or as those who reported Asian with other infor-) Tj ET\nBT /F1 10 Tf 72 672 Td (mation about their origin.) Tj ET\n".to_string();
+    let f = pages_pdf(&d, &[one, two]);
+    for to in ["txt", "md"] {
+        let text = ok(&["export", "--to", to, "--pages", "2", s(&f), "-o", "-"]);
+        assert!(text.contains("(the single-race concept") && !text.contains("singlerace"), "{to}: {text}");
+        assert!(text.contains("information") && !text.contains("infor-mation"), "{to}: {text}");
+    }
+}
