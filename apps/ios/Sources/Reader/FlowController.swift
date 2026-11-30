@@ -335,7 +335,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                         UIAccessibility.post(notification: .screenChanged, argument: self.table.cellForRow(at: IndexPath(row: target.row, section: 0)))
                     }
                     Perf.report("reading window-ms=\(String(format: "%.1f", ms)) shown-ms=\(String(format: "%.1f", (CACurrentMediaTime() - self.startedAt) * 1000)) pages=\(count) blocks=\(blocks.count)")
-                    self.session.flowShown(target.row < self.rows.count ? self.rows[target.row].block.page : page)
+                    self.session.flowShown(self.pagePlace()?.page ?? page)
                     self.loadMore()
                     if self.session.searched { self.searchChanged(reveal: self.session.currentHitRects?.0 == page) }
                 }
@@ -759,7 +759,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         if marked != nil { layoutMarker() }
         // A figure or table on screen still waiting for its pixels.
         if table.visibleCells.contains(where: { ($0 as? RegionCell)?.waiting ?? false }) { Perf.blankFrames += 1 }
-        if let (i, _) = topPlace(), rows[i].block.page != session.currentPage { session.currentPage = rows[i].block.page }
+        // The page of the line at the top (a paragraph begun on the page before shows this one's).
+        if let p = pagePlace()?.page, p != session.currentPage { session.currentPage = p }
         loadMore()
     }
 
