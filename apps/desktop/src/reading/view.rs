@@ -86,7 +86,19 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
     let r = &tab.reading;
     // The column's top margin is outside its scroll viewport: a paragraph above the top one
     // isn't half in view there (nor counted in view), and the list starts where its content does.
-    let pane = col().key("reading-pane").grow(1.0).w_full().min_h(0.0).pt(16.0).fill(i.bg).role("document").label(t::reading_mode().to_string());
+    let pane = col().key("reading-pane").grow(1.0).w_full().min_h(0.0).pt(16.0).fill(i.bg).role("document").label(t::reading_mode().to_string())
+        // Where the pages were, it sizes them as their viewport does (viewer.rs): a resize while
+        // reading reaches the toolbar's fit and the pages to come back to.
+        .on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut Tx| {
+            if (r[2] - s.viewport[0]).abs() > 0.5 || (r[3] - s.viewport[1]).abs() > 0.5 {
+                s.viewport = [r[2], r[3]];
+                s.canvas = s.viewport;
+                s.relayout();
+            } else {
+                tx.live_only();
+            }
+            s.canvas_at = [r[0], r[1]];
+        });
     if r.rows.is_empty() || r.entering {
         // Read longer than the page view stays up: a loader where the column will be.
         return pane.center().child(rune_kit::Loader::new().size(16.0).color(i.faint).build(k));
