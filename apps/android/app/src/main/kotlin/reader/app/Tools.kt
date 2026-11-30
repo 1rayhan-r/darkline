@@ -127,9 +127,8 @@ private fun labelsFit(labels: List<String>, width: Dp): Boolean {
  * signatures) and Add (a note, a text box, a picture, a stamp, pages from the camera). [tool] is what's on.
  */
 @Composable
-internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onStamp: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
+internal fun Dock(tool: Int, adding: Boolean, onAdding: (Boolean) -> Unit, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onStamp: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
-    var adding by remember { mutableStateOf(false) }
     // The dock spans the window: its names fit its cells, or it's icons only.
     val names = listOf(stringResource(R.string.pages), stringResource(R.string.highlight), stringResource(R.string.draw), stringResource(R.string.sign), stringResource(R.string.add))
     val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -142,12 +141,12 @@ internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign:
             Place(R.drawable.ic_r_draw, names[2], tool == ON_DRAW, Role.Switch, named = named) { onTool(ON_DRAW) }
             Place(R.drawable.ic_r_sign, names[3], false, Role.Button, named = named, onClick = onSign)
             Box(Modifier.weight(1f)) {
-                Row { Place(R.drawable.ic_r_add, names[4], tool == ON_NOTE || tool == ON_TEXT_BOX || adding, Role.Button, named = named) { adding = true } }
+                Row { Place(R.drawable.ic_r_add, names[4], tool == ON_NOTE || tool == ON_TEXT_BOX || adding, Role.Button, named = named) { onAdding(true) } }
                 Box(Modifier.align(Alignment.TopEnd)) {
-                    Menu(adding, onDismissRequest = { adding = false }) {
+                    Menu(adding, onDismissRequest = { onAdding(false) }) {
                         val item: @Composable (Int, Int, () -> Unit) -> Unit = { icon, label, f ->
                             DropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp)) }, onClick = {
-                                adding = false
+                                onAdding(false)
                                 f()
                             })
                         }

@@ -420,6 +420,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var extracting by remember { mutableStateOf<Pair<List<Int>, String>?>(null) }
     // The Stamp sheet while it shows (the pages picked, if any), and what it keeps between showings.
     var stampFor by remember { mutableStateOf<StampFor?>(null) }
+    // The dock's Add menu is open (the page pill gives way to it).
+    var adding by remember { mutableStateOf(false) }
     val stampChoice = remember { StampChoice() }
     val extractTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u ->
         val (list, file) = extracting ?: return@rememberLauncherForActivityResult
@@ -821,7 +823,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         if (edits != null && !toolRow && (chrome || mode != ON_NONE)) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                                 Dock(
-                                    mode, onPages = openContents, onTool = { on ->
+                                    mode, adding, onAdding = { adding = it }, onPages = openContents, onTool = { on ->
                                         // The dock's Highlight highlights (a wide window's ▾ may have picked another mark).
                                         if (on == ON_HIGHLIGHT) {
                                             markKind = Edit.HIGHLIGHT
@@ -835,7 +837,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 )
                             }
                         }
-                        if (chrome) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
+                        // Not beside the open Add menu.
+                        if (chrome && !adding) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
                     }
                 }
                 // A tool's help, under the top bar for a moment.
@@ -1424,7 +1427,9 @@ private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, 
                     singleLine = true,
                     isError = error != null,
                     label = { Text(stringResource(R.string.password)) },
-                    supportingText = error?.let { { Text(it) } },
+                    // Its two lines kept while there's nothing to say (a phone wraps the wrong password's),
+                    // so the dialog doesn't move when there is.
+                    supportingText = { Text(error ?: "", minLines = 2) },
                     visualTransformation = PasswordVisualTransformation(),
                     shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
