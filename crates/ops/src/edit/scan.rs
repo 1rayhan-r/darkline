@@ -120,10 +120,11 @@ const ADVANCE: f64 = 500.0;
 /// word on its box: the baseline a fifth of the way up, the size its height, stretched to its
 /// width. Text extraction, selection and search then find the words where the scan shows them.
 pub(crate) fn add_text_layer(d: &mut EditDoc, page: usize, words: &[LayerWord]) -> Result<()> {
-    let words: Vec<&LayerWord> = words.iter().filter(|w| !w.text.trim().is_empty()).collect();
+    let mut words: Vec<LayerWord> = words.iter().filter(|w| !w.text.trim().is_empty()).cloned().collect();
     if words.is_empty() {
         return Ok(());
     }
+    untangle(&mut words);
     let id = d.page(page)?;
     let g = super::PageGeom::of(d, id);
     let inv = g.to_page().inverse();
@@ -192,6 +193,49 @@ pub(crate) fn add_text_layer(d: &mut EditDoc, page: usize, words: &[LayerWord]) 
 
 fn r(v: f64) -> String {
     super::images::fmt(v)
+}
+
+/// Words on one line whose boxes overlap: Vision's box for a word sometimes takes in the word beside
+/// it ("things" from where "more" starts, "simplify" over "the"), and the letters, spread evenly
+/// over each box, then interleave ("tmohreings"). The overlap goes to the word whose letters are
+/// narrower; the other's box starts (or ends) a word space (0.3 of the line's height) past it.
+fn untangle(words: &mut [LayerWord]) {
+    for i in 1..words.len() {
+        let (a, b) = (&words[i - 1], &words[i]);
+        let (bl, br, tl) = (a.quad[3], a.quad[2], a.quad[0]);
+        let width = (br[0] - bl[0]).hypot(br[1] - bl[1]);
+        let height = (tl[0] - bl[0]).hypot(tl[1] - bl[1]);
+        if !(width > 0.01 && height > 0.01) {
+            continue;
+        }
+        let u = [(br[0] - bl[0]) / width, (br[1] - bl[1]) / width];
+        // Along a's baseline from its start, and across it.
+        let rel = |p: [f64; 2]| ((p[0] - bl[0]) * u[0] + (p[1] - bl[1]) * u[1], (p[1] - bl[1]) * u[0] - (p[0] - bl[0]) * u[1]);
+        let ((b0, across), (b1, _)) = (rel(b.quad[3]), rel(b.quad[2]));
+        if across.abs() > 0.5 * height || b0 >= width || b1 <= b0 {
+            continue;
+        }
+        let (na, nb) = (a.text.chars().count().max(1) as f64, b.text.chars().count().max(1) as f64);
+        let (wa, wb) = (width / na, (b1 - b0) / nb);
+        let space = 0.3 * height;
+        if wb > wa {
+            let d = width + space - b0;
+            if b0 + d < b1 - wa / 2.0 {
+                let w = &mut words[i];
+                for k in [0, 3] {
+                    w.quad[k] = [w.quad[k][0] + u[0] * d, w.quad[k][1] + u[1] * d];
+                }
+            }
+        } else {
+            let d = width - (b0 - space);
+            if width - d > wb / 2.0 {
+                let w = &mut words[i - 1];
+                for k in [1, 2] {
+                    w.quad[k] = [w.quad[k][0] - u[0] * d, w.quad[k][1] - u[1] * d];
+                }
+            }
+        }
+    }
 }
 
 /// A Type 3 font of `chars` (codes 1 to 255 in order), every glyph `glyph` (it draws nothing),
