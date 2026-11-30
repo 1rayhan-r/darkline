@@ -876,4 +876,26 @@ enum Strings {
     static var exportCantWrite: String { NSLocalizedString("mobile-export-cant-write", comment: "") }
     /// Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
     static var exportNoTables: String { NSLocalizedString("mobile-export-no-tables", comment: "") }
+    /// Both apps, reading mode: a figure's or tile's action (TalkBack and VoiceOver), opening the image viewer.
+    static var openImage: String { NSLocalizedString("mobile-open-image", comment: "") }
+    /// Both apps, the image viewer's title and its accessibility name: the picture's place among the document's ($n of $count, numbers) and its page ($page).
+    static func imagePosition(_ n: String, _ count: Int, _ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-image-position", comment: ""), locale: locale, n, count, page)
+    }
+    /// Both apps, the image viewer: the accessibility action (and button) that steps to the next picture.
+    static var imageNext: String { NSLocalizedString("mobile-image-next", comment: "") }
+    /// Both apps, the image viewer: the accessibility action (and button) that steps to the previous picture.
+    static var imagePrevious: String { NSLocalizedString("mobile-image-previous", comment: "") }
+    /// Both apps, the image viewer: shares the picture through the system's share sheet (to save it to Photos or Files).
+    static var imageSave: String { NSLocalizedString("mobile-image-save", comment: "") }
+    /// Both apps, the image viewer: copies the picture to the clipboard.
+    static var imageCopy: String { NSLocalizedString("mobile-image-copy", comment: "") }
+    /// Both apps, the file name a shared picture gets: the document's name ($name, without .pdf) and the picture's number ($n).
+    static func imageFileName(_ name: String, _ n: String) -> String {
+        String(format: NSLocalizedString("mobile-image-file-name", comment: ""), locale: locale, name, n)
+    }
+    /// Both apps, the image viewer: said for a moment once the picture is copied.
+    static var imageCopied: String { NSLocalizedString("mobile-image-copied", comment: "") }
+    /// Both apps, the image viewer: said when the picture couldn't be saved or shared.
+    static var imageSaveFailed: String { NSLocalizedString("mobile-image-save-failed", comment: "") }
 }

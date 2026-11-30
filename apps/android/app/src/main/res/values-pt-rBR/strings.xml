@@ -372,4 +372,13 @@
     <string name="export_failed">Não foi possível exportar: %1$s</string>
     <string name="export_cant_write">Não foi possível exportar: o arquivo não pôde ser gravado.</string>
     <string name="export_no_tables">Nenhuma tabela encontrada neste documento.</string>
+    <string name="open_image">Abrir imagem</string>
+    <string name="image_position">Imagem %1$s de %2$d · página %3$d</string>
+    <string name="image_next">Próxima imagem</string>
+    <string name="image_previous">Imagem anterior</string>
+    <string name="image_save">Salvar imagem…</string>
+    <string name="image_copy">Copiar imagem</string>
+    <string name="image_file_name">%1$s imagem %2$s</string>
+    <string name="image_copied">Copiada</string>
+    <string name="image_save_failed">Não foi possível salvar a imagem</string>
 </resources>

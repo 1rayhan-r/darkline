@@ -1397,6 +1397,15 @@ mobile-exporting = Dışa aktarılıyor…
 mobile-export-failed = Dışa aktarılamadı: { $error }
 mobile-export-cant-write = Dışa aktarılamadı: Dosya yazılamadı.
 mobile-export-no-tables = Bu belgede tablo bulunamadı.
+mobile-open-image = Görüntüyü aç
+mobile-image-position = Görüntü { $n } / { $count } · sayfa { $page }
+mobile-image-next = Sonraki görüntü
+mobile-image-previous = Önceki görüntü
+mobile-image-save = Görüntüyü Kaydet…
+mobile-image-copy = Görüntüyü kopyala
+mobile-image-file-name = { $name } görüntü { $n }
+mobile-image-copied = Kopyalandı
+mobile-image-save-failed = Görüntü kaydedilemedi
 
 settings-file = Ayar dosyası
 settings-file-about = Ayarlarınız ve kısayollarınız; düzenleyebileceğiniz, yedekleyebileceğiniz veya başka bir bilgisayara kopyalayabileceğiniz bir dosyada.

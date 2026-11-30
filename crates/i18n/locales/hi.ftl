@@ -1397,6 +1397,15 @@ mobile-exporting = निर्यात किया जा रहा है…
 mobile-export-failed = निर्यात नहीं किया जा सका: { $error }
 mobile-export-cant-write = निर्यात नहीं किया जा सका: फ़ाइल लिखी नहीं जा सकी।
 mobile-export-no-tables = इस दस्तावेज़ में कोई तालिका नहीं मिली।
+mobile-open-image = छवि खोलें
+mobile-image-position = छवि { $n } / { $count } · पृष्ठ { $page }
+mobile-image-next = अगली छवि
+mobile-image-previous = पिछली छवि
+mobile-image-save = छवि सहेजें…
+mobile-image-copy = छवि कॉपी करें
+mobile-image-file-name = { $name } छवि { $n }
+mobile-image-copied = कॉपी की गई
+mobile-image-save-failed = छवि सहेजी नहीं जा सकी
 
 settings-file = सेटिंग फ़ाइल
 settings-file-about = आपकी सेटिंग और शॉर्टकट, एक ऐसी फ़ाइल में जिसे आप बदल सकते हैं, बैकअप ले सकते हैं या दूसरे कंप्यूटर पर कॉपी कर सकते हैं।

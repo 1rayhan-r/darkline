@@ -1317,6 +1317,15 @@ mobile-exporting = 書き出しています…
 mobile-export-failed = 書き出せませんでした：{ $error }
 mobile-export-cant-write = 書き出せませんでした：ファイルを書き込めませんでした。
 mobile-export-no-tables = この書類に表が見つかりませんでした。
+mobile-open-image = 画像を開く
+mobile-image-position = 画像 { $n } / { $count } · { $page } ページ
+mobile-image-next = 次の画像
+mobile-image-previous = 前の画像
+mobile-image-save = 画像を保存…
+mobile-image-copy = 画像をコピー
+mobile-image-file-name = { $name } 画像 { $n }
+mobile-image-copied = コピーしました
+mobile-image-save-failed = 画像を保存できませんでした
 
 settings-file = 設定ファイル
 settings-file-about = 設定とショートカットを1つのファイルに保存しています。編集やバックアップ、別のコンピュータへのコピーができます。

@@ -678,4 +678,22 @@
     <string name="export_cant_write">Couldn’t export: the file couldn’t be written.</string>
     <!-- Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made. -->
     <string name="export_no_tables">No tables found in this document.</string>
+    <!-- Both apps, reading mode: a figure's or tile's action (TalkBack and VoiceOver), opening the image viewer. -->
+    <string name="open_image">Open image</string>
+    <!-- Both apps, the image viewer's title and its accessibility name: the picture's place among the document's ($n of $count, numbers) and its page ($page). -->
+    <string name="image_position">Image %1$s of %2$d · page %3$d</string>
+    <!-- Both apps, the image viewer: the accessibility action (and button) that steps to the next picture. -->
+    <string name="image_next">Next image</string>
+    <!-- Both apps, the image viewer: the accessibility action (and button) that steps to the previous picture. -->
+    <string name="image_previous">Previous image</string>
+    <!-- Both apps, the image viewer: shares the picture through the system's share sheet (to save it to Photos or Files). -->
+    <string name="image_save">Save image…</string>
+    <!-- Both apps, the image viewer: copies the picture to the clipboard. -->
+    <string name="image_copy">Copy image</string>
+    <!-- Both apps, the file name a shared picture gets: the document's name ($name, without .pdf) and the picture's number ($n). -->
+    <string name="image_file_name">%1$s image %2$s</string>
+    <!-- Both apps, the image viewer: said for a moment once the picture is copied. -->
+    <string name="image_copied">Copied</string>
+    <!-- Both apps, the image viewer: said when the picture couldn't be saved or shared. -->
+    <string name="image_save_failed">Couldn’t save the image</string>
 </resources>

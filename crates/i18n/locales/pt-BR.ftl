@@ -1446,6 +1446,15 @@ mobile-exporting = Exportando…
 mobile-export-failed = Não foi possível exportar: { $error }
 mobile-export-cant-write = Não foi possível exportar: o arquivo não pôde ser gravado.
 mobile-export-no-tables = Nenhuma tabela encontrada neste documento.
+mobile-open-image = Abrir imagem
+mobile-image-position = Imagem { $n } de { $count } · página { $page }
+mobile-image-next = Próxima imagem
+mobile-image-previous = Imagem anterior
+mobile-image-save = Salvar imagem…
+mobile-image-copy = Copiar imagem
+mobile-image-file-name = { $name } imagem { $n }
+mobile-image-copied = Copiada
+mobile-image-save-failed = Não foi possível salvar a imagem
 
 settings-file = Arquivo de ajustes
 settings-file-about = Seus ajustes e atalhos, em um arquivo que você pode editar, guardar como backup ou copiar para outro computador.

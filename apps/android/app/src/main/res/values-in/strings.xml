@@ -346,4 +346,13 @@
     <string name="export_failed">Tidak dapat mengekspor: %1$s</string>
     <string name="export_cant_write">Tidak dapat mengekspor: file tidak dapat ditulis.</string>
     <string name="export_no_tables">Tidak ada tabel di dokumen ini.</string>
+    <string name="open_image">Buka gambar</string>
+    <string name="image_position">Gambar %1$s dari %2$d · halaman %3$d</string>
+    <string name="image_next">Gambar berikutnya</string>
+    <string name="image_previous">Gambar sebelumnya</string>
+    <string name="image_save">Simpan gambar…</string>
+    <string name="image_copy">Salin gambar</string>
+    <string name="image_file_name">%1$s gambar %2$s</string>
+    <string name="image_copied">Tersalin</string>
+    <string name="image_save_failed">Gambar tidak dapat disimpan</string>
 </resources>

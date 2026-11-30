@@ -1317,6 +1317,15 @@ mobile-exporting = 正在导出…
 mobile-export-failed = 无法导出：{ $error }
 mobile-export-cant-write = 无法导出：无法写入文件。
 mobile-export-no-tables = 此文稿中未找到表格。
+mobile-open-image = 打开图像
+mobile-image-position = 图像 { $n }/{ $count } · 第 { $page } 页
+mobile-image-next = 下一张图像
+mobile-image-previous = 上一张图像
+mobile-image-save = 存储图像…
+mobile-image-copy = 拷贝图像
+mobile-image-file-name = { $name } 图像 { $n }
+mobile-image-copied = 已拷贝
+mobile-image-save-failed = 无法存储图像
 
 settings-file = 设置文件
 settings-file-about = 你的设置和快捷键都在一个文件里，可以编辑、备份或复制到另一台电脑。

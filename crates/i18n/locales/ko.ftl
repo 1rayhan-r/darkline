@@ -1317,6 +1317,15 @@ mobile-exporting = 내보내는 중…
 mobile-export-failed = 내보낼 수 없습니다: { $error }
 mobile-export-cant-write = 내보낼 수 없습니다: 파일을 쓸 수 없습니다.
 mobile-export-no-tables = 이 문서에서 표를 찾지 못했습니다.
+mobile-open-image = 이미지 열기
+mobile-image-position = 이미지 { $n }/{ $count } · { $page }페이지
+mobile-image-next = 다음 이미지
+mobile-image-previous = 이전 이미지
+mobile-image-save = 이미지 저장…
+mobile-image-copy = 이미지 복사
+mobile-image-file-name = { $name } 이미지 { $n }
+mobile-image-copied = 복사됨
+mobile-image-save-failed = 이미지를 저장할 수 없습니다
 
 settings-file = 설정 파일
 settings-file-about = 설정과 단축키가 담긴 파일로, 편집하거나 백업하거나 다른 컴퓨터로 복사할 수 있습니다.

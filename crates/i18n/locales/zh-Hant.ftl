@@ -1317,6 +1317,15 @@ mobile-exporting = 正在匯出…
 mobile-export-failed = 無法匯出：{ $error }
 mobile-export-cant-write = 無法匯出：無法寫入檔案。
 mobile-export-no-tables = 此文件中找不到表格。
+mobile-open-image = 打開影像
+mobile-image-position = 影像 { $n }/{ $count } · 第 { $page } 頁
+mobile-image-next = 下一張影像
+mobile-image-previous = 上一張影像
+mobile-image-save = 儲存影像…
+mobile-image-copy = 拷貝影像
+mobile-image-file-name = { $name } 影像 { $n }
+mobile-image-copied = 已拷貝
+mobile-image-save-failed = 無法儲存影像
 
 settings-file = 設定檔
 settings-file-about = 你的設定與快速鍵都在一個檔案裡，可以編輯、備份或複製到另一台電腦。

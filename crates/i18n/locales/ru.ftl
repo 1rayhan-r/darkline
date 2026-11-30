@@ -1497,6 +1497,15 @@ mobile-exporting = Выполняется экспорт…
 mobile-export-failed = Не удалось экспортировать: { $error }
 mobile-export-cant-write = Не удалось экспортировать: не удалось записать файл.
 mobile-export-no-tables = В этом документе нет таблиц.
+mobile-open-image = Открыть изображение
+mobile-image-position = Изображение { $n } из { $count } · стр. { $page }
+mobile-image-next = Следующее изображение
+mobile-image-previous = Предыдущее изображение
+mobile-image-save = Сохранить изображение…
+mobile-image-copy = Копировать изображение
+mobile-image-file-name = { $name } изображение { $n }
+mobile-image-copied = Скопировано
+mobile-image-save-failed = Не удалось сохранить изображение
 
 settings-file = Файл настроек
 settings-file-about = Ваши настройки и сочетания клавиш в файле, который можно редактировать, сохранить в резервную копию или перенести на другой компьютер.
