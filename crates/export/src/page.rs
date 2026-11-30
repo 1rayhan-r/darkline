@@ -24,13 +24,17 @@ pub(crate) struct Line {
     pub advance: f32,
     /// Its place in the page's own order (the content stream's).
     pub order: usize,
+    /// Its characters in the page's text (two when a footnote mark set apart joined it).
+    pub chars: Vec<Range<usize>>,
 }
 
 /// Something on a page, in reading order.
 pub(crate) enum Item {
     Lines(Vec<Line>),
-    Table { rows: Vec<Vec<String>>, header_rows: usize, method: TableMethod },
-    Figure { path: Option<String> },
+    /// `bbox`: the region it covers (on the page); `lines`: the page's text in it (cells, labels),
+    /// each line's characters and box.
+    Table { rows: Vec<Vec<String>>, header_rows: usize, method: TableMethod, bbox: Rect, lines: Vec<(Range<usize>, Rect)> },
+    Figure { path: Option<String>, bbox: Rect, lines: Vec<(Range<usize>, Rect)> },
 }
 
 /// What pass 1 keeps of a page.
@@ -47,6 +51,8 @@ pub(crate) struct PageDraft {
     pub chars: usize,
     /// Glyphs drawn with no Unicode mapping.
     pub unmapped: usize,
+    /// Text left out of the flow: lines set vertically (margin stamps, spine text).
+    pub left: Vec<Range<usize>>,
 }
 
 /// The structure tree's headings by page: level, marked-content ids, alternate text.
@@ -201,7 +207,8 @@ fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], 
     // Spaces at a span's edges belong outside its emphasis.
     let text: String = spans.iter().map(|s| s.text.as_str()).collect();
     let bbox = real.iter().fold(Rect::EMPTY, |r, &i| r.union(&tp.chars[i].quad.bbox()));
-    Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= n * 9, mono, advance, order: li })
+    let chars = std::iter::once(idx[0]..idx[idx.len() - 1] + 1).collect();
+    Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= n * 9, mono, advance, order: li, chars })
 }
 
 /// Things top to bottom, those on one row (their tops within half a height) left to right.
@@ -381,8 +388,10 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
 
     let mut table_lines: Vec<Vec<usize>> = vec![Vec::new(); found.len()];
     let mut lines: Vec<Line> = Vec::new();
+    let mut left = Vec::new();
     for li in 0..tp.lines.len() {
         if vertical(&tp, li) {
+            left.push(tp.lines[li].chars.clone());
             continue;
         }
         let Some(line) = read_line(&tp, li, &flags, &links, range.as_ref()) else { continue };
@@ -420,18 +429,22 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
                 m.text = format!("{}{}", mark.text, m.text);
                 m.bbox = m.bbox.union(&mark.bbox);
                 m.order = m.order.min(mark.order);
+                m.chars.append(&mut mark.chars);
             }
             None => k += 1,
         }
     }
-    // Lines on a figure: its labels, unless it holds running text (a background).
+    // Lines on a figure: its labels, unless it holds running text (a background). The region
+    // keeps their characters.
     let mut drop = vec![false; lines.len()];
+    let mut labels: Vec<Vec<(Range<usize>, Rect)>> = Vec::new();
     figures.retain(|f| {
-        let on: Vec<usize> = (0..lines.len()).filter(|&i| f.contains(lines[i].bbox.center())).collect();
+        let on: Vec<usize> = (0..lines.len()).filter(|&i| !drop[i] && f.contains(lines[i].bbox.center())).collect();
         let prose = on.iter().filter(|&&i| lines[i].text.split_whitespace().count() > 8).count();
         if prose >= 3 {
             return false;
         }
+        labels.push(on.iter().flat_map(|&i| lines[i].chars.iter().map(|r| (r.clone(), lines[i].bbox)).collect::<Vec<_>>()).collect());
         for i in on {
             drop[i] = true;
         }
@@ -448,7 +461,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     enum Raw {
         Block(Vec<Line>),
         Table(usize),
-        Figure(Rect),
+        Figure(Rect, Vec<(Range<usize>, Rect)>),
     }
     let mut raws: Vec<(Raw, Rect, Option<usize>, usize)> = Vec::new(); // item, box, stream order, lines
     for g in groups {
@@ -461,8 +474,8 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         let order = table_lines[t].iter().min().copied().or(f.order);
         raws.push((Raw::Table(t), f.bbox, order, f.rows.len()));
     }
-    for f in &figures {
-        raws.push((Raw::Figure(*f), *f, None, 0));
+    for (f, l) in figures.iter().zip(labels) {
+        raws.push((Raw::Figure(*f, l), *f, None, 0));
     }
     // The page's own order, when it reads top to bottom within each column: no paragraph
     // comes after one that it sits above.
@@ -511,14 +524,16 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
             Some(Raw::Block(g)) => items.push(Item::Lines(in_rows(g, |l| l.bbox))),
             Some(Raw::Table(t)) => {
                 let f = found[t].take().unwrap();
-                items.push(Item::Table { rows: f.rows, header_rows: f.header_rows, method: f.method });
+                let lines = table_lines[t].iter().map(|&li| (tp.lines[li].chars.clone(), tp.lines[li].bbox)).collect();
+                let bbox = f.bbox.intersect(&Rect::new(0.0, 0.0, size.w, size.h));
+                items.push(Item::Table { rows: f.rows, header_rows: f.header_rows, method: f.method, bbox, lines });
             }
-            Some(Raw::Figure(bbox)) => {
+            Some(Raw::Figure(bbox, lines)) => {
                 let path = saved.iter().filter(|(r, _)| r.intersect(&bbox).area() > 0.5 * bbox.area().min(r.area())).max_by(|a, b| a.0.intersect(&bbox).area().total_cmp(&b.0.intersect(&bbox).area())).map(|(_, p)| p.clone());
-                items.push(Item::Figure { path });
+                items.push(Item::Figure { path, bbox, lines });
             }
             None => {}
         }
     }
-    Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped })
+    Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped, left })
 }

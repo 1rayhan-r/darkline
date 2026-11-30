@@ -198,6 +198,7 @@ fn median(mut v: Vec<f32>) -> f32 {
 }
 
 /// One page's lines as the heading heuristic reads them, for [`text_headings`].
+#[derive(Clone)]
 pub struct HeadingLines {
     page: usize,
     height: f32,
@@ -209,6 +210,10 @@ impl HeadingLines {
     /// ([`crate::Backend::content_styled`]).
     pub fn new(page: usize, height: f32, glyphs: &[crate::backend::RawGlyph]) -> Self {
         Self { page, height, lines: lines_of(page, glyphs) }
+    }
+
+    pub fn page(&self) -> usize {
+        self.page
     }
 }
 

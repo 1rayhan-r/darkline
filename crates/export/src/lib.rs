@@ -28,7 +28,7 @@ mod text;
 
 pub use doc::HeadingSource;
 pub use layout::layout;
-pub use model::{Block, Inline, Link, Span, TableMethod, plain};
+pub use model::{Block, Inline, Link, Source, Span, TableMethod, plain};
 pub use text::lines_text;
 
 use reader_core::{CancelToken, Document, Error, Rect, Result, Selection};
@@ -230,7 +230,7 @@ pub fn convert(doc: &Document, pages: &[usize], opts: &Options, images: Option<&
             }
         }
     }
-    let built = doc::build(drafts, is_tagged, opts);
+    let built = doc::build(drafts, is_tagged, opts, &[], true);
     report.heading_source = built.heading_source.map(|s| match s {
         HeadingSource::Tagged => "tagged".into(),
         HeadingSource::Text => "text".into(),
@@ -309,6 +309,94 @@ pub fn selection_markdown(doc: &Document, sel: &Selection, cancel: &CancelToken)
     let opts = Options { tables: Tables::None, ..Options::default() };
     let how = page::Read { tables: Tables::None, headings: true, images: None, tagged: None };
     let (drafts, _) = read_pages(doc, &pages, Some(&ranges), &how, 0, cancel)?;
-    let built = doc::build(drafts, false, &opts);
+    let built = doc::build(drafts, false, &opts, &[], true);
     Ok(markdown::write(&built.blocks, &opts, &doc.info()).trim_end().to_string())
 }
+
+// ---- Reflow: a window of pages as the whole document would flow it ----
+
+/// Pages a document's measures are taken from: all of a shorter document, else this many spread
+/// through it.
+const SAMPLE: usize = 24;
+/// Pages on each side of a window read for running heads and feet (four: a head set on odd pages
+/// only still shows twice).
+const NEIGHBOURS: usize = 4;
+
+/// A document's own measures (body size, running heads and feet, heading sizes, vocabulary) from a
+/// sample of its pages, and its tagged headings: taken once, kept with the document, so a window of
+/// pages converts on its own as the whole document would.
+pub struct Pass {
+    measures: doc::Measures,
+    /// Its headings are tagged: a window's come from the structure tree, for its own pages.
+    tagged: bool,
+}
+
+impl Pass {
+    pub fn sample(doc: &Document, cancel: &CancelToken) -> Result<Pass> {
+        let n = doc.page_count();
+        let pages: Vec<usize> = if n <= SAMPLE { (0..n).collect() } else { (0..SAMPLE).map(|k| k * (n - 1) / (SAMPLE - 1)).collect() };
+        // Tagged headings, from the sample's pages and the first ones (a title, the first chapter):
+        // a page at a time, not the whole structure tree (the PDF Reference's takes 150 ms to walk,
+        // and holds none).
+        let first: Vec<usize> = (0..n.min(16)).filter(|p| !pages.contains(p)).collect();
+        let tagged = pages.iter().chain(&first).map(|&p| doc.page_headings(p).len()).sum::<usize>() >= 2;
+        let how = page::Read { tables: Tables::None, headings: !tagged, images: None, tagged: None };
+        let (drafts, _) = read_pages(doc, &pages, None, &how, 0, cancel)?;
+        let mut measures = doc::Measures::default();
+        for d in &drafts {
+            measures.measure(d, !tagged);
+        }
+        Ok(Pass { measures, tagged })
+    }
+}
+
+/// A block of a flow, with where it is on the pages: its lines, and a figure's or table's region
+/// (page, box) to render in its place.
+#[derive(Clone, Debug)]
+pub struct FlowBlock {
+    pub block: Block,
+    pub source: Vec<Source>,
+    pub region: Option<(usize, Rect)>,
+}
+
+/// Pages flowed for reading.
+#[derive(Clone, Debug)]
+pub struct Flow {
+    /// The pages, 0-based, in order.
+    pub pages: Vec<usize>,
+    pub blocks: Vec<FlowBlock>,
+    /// Text left out: running heads, feet and page numbers, vertical lines.
+    pub left_out: Vec<Source>,
+}
+
+/// `pages` (0-based, in order) flowed: their blocks in reading order with their sources, the
+/// document's measures from `pass`.
+pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) -> Result<Flow> {
+    let opts = Options::default();
+    let mut tagged: page::Tagged = Default::default();
+    if pass.tagged {
+        for &p in pages {
+            let hs = doc.page_headings(p);
+            if !hs.is_empty() {
+                tagged.insert(p, hs.into_iter().map(|h| (h.level, h.mcids, h.text)).collect());
+            }
+        }
+    }
+    let how = page::Read { tables: Tables::Auto, headings: !pass.tagged, images: None, tagged: pass.tagged.then_some(&tagged) };
+    let (drafts, _) = read_pages(doc, pages, None, &how, opts.threads, cancel)?;
+    // Running heads and feet on the pages around the window too: a chapter's own.
+    let mut edges = doc::Measures::default();
+    if let (Some(&a), Some(&b)) = (pages.first(), pages.last()) {
+        for p in (a.saturating_sub(NEIGHBOURS)..a).chain(b + 1..(b + 1 + NEIGHBOURS).min(doc.page_count())) {
+            if let Ok(tp) = doc.text_page(p) {
+                edges.edges(&tp);
+            }
+        }
+    }
+    let built = doc::build(drafts, pass.tagged, &opts, &[&pass.measures, &edges], false);
+    let blocks = built.blocks.into_iter().zip(built.sources).map(|(block, s)| FlowBlock { block, source: s.lines, region: s.region }).collect();
+    Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out })
+}
+
+#[cfg(feature = "json")]
+mod json;

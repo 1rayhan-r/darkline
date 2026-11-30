@@ -331,3 +331,41 @@ fn agent_surface() {
     assert_eq!(call["isError"], false);
     assert_eq!(call["structuredContent"]["page_count"], 3);
 }
+
+/// A short line just under a heading stays in the text: reflow's check found "Sign" taken into
+/// "Third Party Designee" (its letters are inside "Designee"), so it vanished from the flow and the
+/// heading showed twice.
+#[test]
+fn a_short_line_under_a_heading_stays() {
+    let d = tmp("flow-heading");
+    let mut content = String::from("BT /F2 14 Tf 72 700 Td (3 Third Party Designee) Tj ET\nBT /F1 9 Tf 72 689 Td (Sign) Tj ET\n");
+    for k in 0..12 {
+        content.push_str(&format!("BT /F1 9 Tf 72 {} Td (Body text of the form runs on this line, as forms say what each box is for.) Tj ET\n", 600 - 12 * k));
+    }
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".to_string(),
+    ];
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut at = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        at.push(pdf.len());
+        pdf.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let x = pdf.len();
+    pdf.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+    for o in at {
+        pdf.extend(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+    let f = d.join("form.pdf");
+    std::fs::write(&f, pdf).unwrap();
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let texts: Vec<(String, String)> = flow["blocks"].as_array().unwrap().iter().map(|b| (b["kind"].as_str().unwrap_or("").to_string(), b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default())).collect();
+    assert!(texts.iter().any(|(_, t)| t.trim() == "Sign"), "{texts:?}");
+    assert_eq!(texts.iter().filter(|(_, t)| t.contains("Third Party Designee")).count(), 1, "{texts:?}");
+}

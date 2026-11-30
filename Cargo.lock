@@ -3571,6 +3571,7 @@ dependencies = [
  "reader-ops",
  "schemars",
  "serde",
+ "serde_json",
  "unicode-normalization",
 ]
 
@@ -3583,6 +3584,7 @@ dependencies = [
  "jpeg-encoder",
  "png 0.18.1",
  "reader-core",
+ "reader-export",
  "reader-ops",
  "reader-scan",
  "serde_json",

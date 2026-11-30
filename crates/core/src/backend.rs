@@ -216,6 +216,11 @@ pub trait Backend: Send + Sync {
     fn structure_headings(&self) -> Vec<StructHeading> {
         Vec::new()
     }
+    /// The structure tree's headings on page `page`, found from its marked content (none when
+    /// untagged): one page's without walking the whole tree.
+    fn page_headings(&self, _page: usize) -> Vec<StructHeading> {
+        Vec::new()
+    }
     /// The rasteriser for this document.
     fn rasterizer(&self) -> &dyn Rasterizer;
     /// The file's bytes, when the engine holds them (to recognise the file, e.g. for caches).
