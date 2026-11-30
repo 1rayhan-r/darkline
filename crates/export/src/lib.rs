@@ -34,7 +34,7 @@ mod xlsx;
 pub use doc::HeadingSource;
 pub use layout::layout;
 pub use model::{Block, CellSpan, Inline, Link, Source, Span, TableMethod, plain};
-pub use text::lines_text;
+pub use text::{Vocabulary, lines_text};
 
 use reader_core::{CancelToken, Document, Error, Rect, Result, Selection};
 use std::time::Instant;
@@ -307,6 +307,7 @@ pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&d
     let (s, mut report) = match (opts.format, opts.text_mode) {
         (Format::Text, TextMode::Lines | TextMode::Layout) => {
             let mut s = String::new();
+            let vocab = if opts.text_mode == TextMode::Lines { Vocabulary::sample(doc) } else { Vocabulary::default() };
             for (k, &p) in pages.iter().enumerate() {
                 if cancel.is_cancelled() {
                     return Err(Error::cancelled());
@@ -315,7 +316,7 @@ pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&d
                 if k > 0 {
                     s.push_str(if opts.page_breaks { "\n\x0c" } else { "\n\n" });
                 }
-                s.push_str(&if opts.text_mode == TextMode::Layout { layout(&tp) } else { lines_text(&tp) });
+                s.push_str(&if opts.text_mode == TextMode::Layout { layout(&tp) } else { lines_text(&tp, &vocab) });
             }
             s.push('\n');
             (s, Report { pages: pages.iter().map(|p| p + 1).collect(), ..Default::default() })
@@ -378,6 +379,11 @@ pub fn selection_markdown(doc: &Document, sel: &Selection, cancel: &CancelToken)
 /// Pages a document's measures are taken from: all of a shorter document, else this many spread
 /// through it.
 const SAMPLE: usize = 24;
+
+/// The pages of an `n`-page document its measures are taken from (0-based).
+pub(crate) fn sample_pages(n: usize) -> Vec<usize> {
+    if n <= SAMPLE { (0..n).collect() } else { (0..SAMPLE).map(|k| k * (n - 1) / (SAMPLE - 1)).collect() }
+}
 /// Pages on each side of a window read for running heads and feet (four: a head set on odd pages
 /// only still shows twice).
 const NEIGHBOURS: usize = 4;
@@ -400,7 +406,7 @@ impl Pass {
 
     pub fn sample(doc: &Document, cancel: &CancelToken) -> Result<Pass> {
         let n = doc.page_count();
-        let pages: Vec<usize> = if n <= SAMPLE { (0..n).collect() } else { (0..SAMPLE).map(|k| k * (n - 1) / (SAMPLE - 1)).collect() };
+        let pages = sample_pages(n);
         // Tagged headings, from the sample's pages and the first ones (a title, the first chapter):
         // a page at a time, not the whole structure tree (the PDF Reference's takes 150 ms to walk,
         // and holds none).

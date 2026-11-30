@@ -2,12 +2,34 @@
 
 use crate::model::{Block, plain};
 use crate::Options;
-use reader_core::TextPage;
+use reader_core::{Document, TextPage};
+use std::collections::HashSet;
+
+/// A document's words, for telling a word broken at a line's end from a compound ("single-race"):
+/// those of the pages export takes its measures from, read as export reads them.
+#[derive(Clone, Debug, Default)]
+pub struct Vocabulary(HashSet<String>);
+
+impl Vocabulary {
+    /// `doc`'s, from a sample of its pages (all of a short one).
+    pub fn sample(doc: &Document) -> Vocabulary {
+        let mut words = HashSet::new();
+        for p in crate::sample_pages(doc.page_count()) {
+            if let Ok(tp) = doc.text_page(p) {
+                for l in &tp.lines {
+                    crate::doc::add_words(&mut words, &tp.chars[l.chars.clone()].iter().map(|c| c.c).collect::<String>());
+                }
+            }
+        }
+        Vocabulary(words)
+    }
+}
 
 /// A page's lines in order, one per line, a word broken by a hyphen at a line's end joined
 /// on the first line (as `pdftotext` does): the hyphen goes when the next line starts in
-/// lower case, unless the page spells the word with it and never without.
-pub fn lines_text(tp: &TextPage) -> String {
+/// lower case, unless it's the word's own, as export decides it: the document's `vocab` or the
+/// page spells the word with it and not without, or its second half makes compounds.
+pub fn lines_text(tp: &TextPage, vocab: &Vocabulary) -> String {
     let chars = |l: &reader_core::TextLine| tp.chars[l.chars.clone()].iter().map(|c| c.c);
     let lines: Vec<&reader_core::TextLine> = tp.lines.iter().filter(|l| chars(l).any(|c| !c.is_whitespace())).collect();
     let broken = |a: &reader_core::TextLine, b: &reader_core::TextLine| {
@@ -18,9 +40,13 @@ pub fn lines_text(tp: &TextPage) -> String {
     if !lines.windows(2).any(|w| broken(w[0], w[1])) {
         return tp.text();
     }
-    // Whether the page spells a word (case aside, punctuation trimmed) somewhere whole.
+    // The page's own words with the document's.
     let page = tp.text();
-    let spelled = |word: &str| page.split_whitespace().any(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '-').eq_ignore_ascii_case(word));
+    let mut own = HashSet::new();
+    for l in page.lines() {
+        crate::doc::add_words(&mut own, l);
+    }
+    let has = |w: &str| vocab.0.contains(w) || own.contains(w);
     let mut out = String::with_capacity(page.len() + 16);
     // Characters of the next line already written (its first word, joined to this line's end).
     let mut skip = 0usize;
@@ -47,8 +73,8 @@ pub fn lines_text(tp: &TextPage) -> String {
             let stem = out[stem_start..out.len() - hy].to_string();
             let lead = chars(next).take_while(|c| c.is_whitespace()).count();
             let right: String = chars(next).skip(lead).take_while(|c| !c.is_whitespace()).collect();
-            let word_r: String = right.chars().take_while(|c| c.is_alphabetic()).collect();
-            let keep = !spelled(&format!("{stem}{word_r}")) && spelled(&format!("{stem}-{word_r}"));
+            let token: String = right.trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+            let keep = crate::doc::compound_hyphen_in(&stem, &token, has);
             if !keep {
                 out.truncate(out.len() - hy);
             }

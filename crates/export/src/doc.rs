@@ -84,21 +84,7 @@ impl Measures {
             let Item::Lines(lines) = it else { continue };
             for l in lines {
                 *self.sizes.entry((l.size * 2.0).round() as i32).or_default() += l.text.chars().count();
-                let words: Vec<&str> = l.text.split_whitespace().collect();
-                for (k, w) in words.iter().enumerate() {
-                    let t = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '-').to_lowercase();
-                    if t.is_empty() || (k + 1 == words.len() && t.ends_with('-')) {
-                        continue;
-                    }
-                    if t.contains('-') {
-                        for p in t.split('-') {
-                            if !p.is_empty() {
-                                self.vocab.insert(p.to_string());
-                            }
-                        }
-                    }
-                    self.vocab.insert(t);
-                }
+                add_words(&mut self.vocab, &l.text);
                 if l.bbox.y0 < 0.1 * d.size.h || l.bbox.y1 > 0.9 * d.size.h {
                     self.furniture.entry(furniture_key(&l.text)).or_default().insert(d.page);
                 }
@@ -206,6 +192,26 @@ fn tidy(inline: Inline) -> Inline {
     out
 }
 
+/// A line's words into `vocab`: lower case, punctuation trimmed, a compound and its parts; not a
+/// word broken at the line's end.
+pub(crate) fn add_words(vocab: &mut HashSet<String>, line: &str) {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    for (k, w) in words.iter().enumerate() {
+        let t = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '-').to_lowercase();
+        if t.is_empty() || (k + 1 == words.len() && t.ends_with('-')) {
+            continue;
+        }
+        if t.contains('-') {
+            for p in t.split('-') {
+                if !p.is_empty() {
+                    vocab.insert(p.to_string());
+                }
+            }
+        }
+        vocab.insert(t);
+    }
+}
+
 /// Append `next` to `acc` as the following line: a space, nothing between CJK characters, or
 /// a broken word joined (keeping its hyphen when the document writes the word with one).
 /// Whether a hyphen at a line's end, after `left` (the word's letters before it) and before
@@ -213,12 +219,17 @@ fn tidy(inline: Inline) -> Inline {
 /// "sequence-aligned") rather than a break ("parame-ter"): the document spells it so, or the second
 /// half makes compounds.
 fn compound_hyphen(left: &str, token: &str, vocab: &HashSet<String>) -> bool {
+    compound_hyphen_in(left, token, |w| vocab.contains(w))
+}
+
+/// [`compound_hyphen`] against words `has` knows (a vocabulary and the page's own).
+pub(crate) fn compound_hyphen_in(left: &str, token: &str, has: impl Fn(&str) -> bool) -> bool {
     let right: String = token.chars().take_while(|c| c.is_alphabetic()).collect();
     let l = left.to_lowercase();
     // A second half that makes compounds ("sequence-aligned", "head-wise"), after a word.
     const TAILS: [&str; 24] = ["aligned", "based", "wise", "like", "level", "free", "specific", "dependent", "independent", "oriented", "driven", "aware", "scale", "grained", "sized", "shaped", "related", "defined", "agnostic", "efficient", "intensive", "friendly", "only", "style"];
-    let compound = token.contains('-') && right.len() < token.len() || l.chars().count() >= 3 && vocab.contains(&l) && TAILS.contains(&right.as_str());
-    !vocab.contains(&format!("{l}{right}")) && (vocab.contains(&format!("{l}-{right}")) || vocab.contains(&format!("{l}-{token}")) || compound)
+    let compound = token.contains('-') && right.len() < token.len() || l.chars().count() >= 3 && has(&l) && TAILS.contains(&right.as_str());
+    !has(&format!("{l}{right}")) && (has(&format!("{l}-{right}")) || has(&format!("{l}-{token}")) || compound)
 }
 
 /// A table cell's words broken at a line's end (`tables::BREAK` after the hyphen) joined as a

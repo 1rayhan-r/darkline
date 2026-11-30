@@ -1816,3 +1816,17 @@ fn the_flow_says_its_body_size() {
         assert_eq!(flow["body_size"], 10.0, "attention.pdf: {}", flow["body_size"]);
     }
 }
+
+/// A word hyphenated at a line's end keeps its hyphen in plain text when it's a compound the
+/// document spells with one, though not on that page: the census report's "single-" / "race
+/// concept" read "singlerace" (only the page was asked). A word broken in two still joins.
+#[test]
+fn plain_text_keeps_a_documents_compounds() {
+    let d = tmp("compound-hyphen");
+    let one = "BT /F1 10 Tf 72 700 Td (Use of the single-race population does not imply that it is the preferred method.) Tj ET\n".to_string();
+    let two = "BT /F1 10 Tf 72 700 Td (A group may be defined as those who reported Asian alone \\(the single-) Tj ET\nBT /F1 10 Tf 72 686 Td (race concept\\) or as those who reported Asian with other infor-) Tj ET\nBT /F1 10 Tf 72 672 Td (mation about their origin.) Tj ET\n".to_string();
+    let f = pages_pdf(&d, &[one, two]);
+    let text = ok(&["text", "--pages", "2", s(&f)]);
+    assert!(text.contains("(the single-race") && !text.contains("singlerace"), "{text}");
+    assert!(text.contains("information") && !text.contains("infor-mation"), "{text}");
+}
