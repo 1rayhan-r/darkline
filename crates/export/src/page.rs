@@ -91,10 +91,12 @@ struct Flags {
     mono: bool,
 }
 
-/// Bold, italic and monospace for each of the page's styles (`TextChar::style` - 1).
-fn style_flags(tp: &TextPage) -> Vec<Flags> {
+/// Bold, italic and monospace for each of the page's styles (`TextChar::style` - 1); `hidden`:
+/// the fonts drawn invisibly (an OCR layer over a scan).
+fn style_flags(tp: &TextPage, hidden: &[u32]) -> Vec<Flags> {
     let n = tp.styles.len();
     let mut count = vec![0usize; n];
+    let mut cjk = vec![0usize; n];
     let mut widths: Vec<(f32, f32, std::collections::HashSet<char>)> = vec![(f32::MAX, 0.0, Default::default()); n];
     for c in &tp.chars {
         if c.style == 0 || c.synthetic || c.c.is_whitespace() {
@@ -102,9 +104,13 @@ fn style_flags(tp: &TextPage) -> Vec<Flags> {
         }
         let i = c.style as usize - 1;
         count[i] += 1;
+        cjk[i] += is_cjk(c.c) as usize;
         let w = c.quad.bbox().width() / c.size.max(0.1);
-        // Latin letters and digits only: ideographs and Hangul are all an em wide in any font.
-        if c.c.is_ascii_alphanumeric() && w > 0.0 {
+        // Upright glyphs only (a turned glyph's box isn't its width); Latin letters and digits
+        // only: ideographs and Hangul are all an em wide in any font.
+        let [p0, p1, ..] = c.quad.points;
+        let upright = (p1.y - p0.y).abs() <= 0.05 * (p1.x - p0.x).abs();
+        if c.c.is_ascii_alphanumeric() && upright && w > 0.0 {
             let e = &mut widths[i];
             e.0 = e.0.min(w);
             e.1 = e.1.max(w);
@@ -128,8 +134,17 @@ fn style_flags(tp: &TextPage) -> Vec<Flags> {
             // Every glyph as wide, over enough different letters: fixed pitch, whatever the
             // font says (tabular figures alone don't count).
             let (lo, hi, letters) = &widths[i];
-            let uniform = count[i] >= 8 && letters.len() >= 6 && *hi > 0.0 && (hi - lo) / hi < 0.03;
-            Flags { bold, italic: s.italic, mono: s.mono || uniform }
+            let spread = if letters.len() >= 2 && *hi > 0.0 { (hi - lo) / hi } else { 0.0 };
+            let uniform = count[i] >= 8 && letters.len() >= 6 && *hi > 0.0 && spread < 0.03;
+            // The font's own fixed-pitch flag, when two letters or more were measured and don't
+            // say otherwise (the Chinese UDHR's ArialUnicodeMS says fixed pitch, its Latin letters
+            // 0.28 to 0.67 em; digits are all one width in most fonts) and its text isn't mostly
+            // ideographs (every CJK font is an em a character).
+            let flagged = s.mono && letters.len() >= 2 && spread < 0.03 && cjk[i] * 2 < count[i];
+            // An OCR layer, drawn invisibly over its scan, is the page's words in whatever font
+            // was to hand (often Courier): never code.
+            let ocr = hidden.contains(&s.font);
+            Flags { bold, italic: s.italic, mono: (flagged || uniform) && !ocr }
         })
         .collect()
 }
@@ -363,7 +378,18 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
                 .collect()
         })
         .unwrap_or_default();
-    let flags = style_flags(&tp);
+    // Fonts four fifths or more of whose glyphs are drawn invisibly over an image: an OCR layer
+    // over its scan.
+    let pictures: Vec<Rect> = content.images.iter().map(|q| q.bbox()).collect();
+    let mut drawn: std::collections::HashMap<u32, (usize, usize)> = std::collections::HashMap::new();
+    for g in &content.glyphs {
+        let e = drawn.entry(g.font).or_default();
+        let c = g.quad.bbox().center();
+        e.0 += (g.invisible && pictures.iter().any(|r| r.contains(c))) as usize;
+        e.1 += 1;
+    }
+    let hidden: Vec<u32> = drawn.into_iter().filter(|(_, (i, n))| i * 5 >= n * 4).map(|(f, _)| f).collect();
+    let flags = style_flags(&tp, &hidden);
     let links: Vec<(Rect, Link)> = doc
         .links(page)
         .into_iter()
@@ -553,4 +579,65 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     }
     let fields = doc.form_fields(page);
     Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped, left, fields })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reader_core::{CharStyle, Quad, TextChar};
+
+    /// A run of text: its style, its characters and each one's width in em.
+    type Run<'a> = (u16, &'a str, &'a dyn Fn(char) -> f32);
+
+    fn page(styles: Vec<CharStyle>, runs: &[Run<'_>]) -> TextPage {
+        let mut tp = TextPage::empty(0, Size::new(612.0, 792.0));
+        tp.styles = styles;
+        let (mut x, size) = (0.0, 10.0);
+        for (style, text, width) in runs {
+            for c in text.chars() {
+                let w = width(c) * size;
+                tp.chars.push(TextChar { c, quad: Quad::from_rect(Rect::new(x, 0.0, x + w, size)), size, synthetic: false, style: *style });
+                x += w;
+            }
+        }
+        tp
+    }
+
+    fn style(name: &str, font: u32, mono: bool) -> CharStyle {
+        CharStyle { font, name: name.into(), mono, ..Default::default() }
+    }
+
+    /// Arial's widths, roughly: proportional letters, tabular digits.
+    fn arial(c: char) -> f32 {
+        match c {
+            'i' | 'l' | ',' => 0.28,
+            '0'..='9' => 0.556,
+            'm' | 'W' => 0.83,
+            _ => 0.5,
+        }
+    }
+
+    #[test]
+    fn cjk_font_flagged_fixed_pitch_is_not_code() {
+        // ArialUnicodeMS says fixed pitch: its ideographs, its digits and its proportional Latin
+        // letters are none of them code.
+        let s = vec![style("ArialUnicodeMS", 1, true), style("ArialUnicodeMS", 2, true), style("ArialUnicodeMS", 3, true)];
+        let tp = page(s, &[(1, "人人生而自由在尊严和权利上一律平等", &|_| 1.0), (2, "1948, 12", &arial), (3, "Williams", &arial)]);
+        assert!(style_flags(&tp, &[]).iter().all(|f| !f.mono));
+    }
+
+    #[test]
+    fn fixed_pitch_letters_are_code() {
+        // Courier by its flag over a couple of letters, or by measure over enough of them.
+        let tp = page(vec![style("Courier", 1, true), style("Mystery", 2, false)], &[(1, "x = y", &|_| 0.6), (2, "let mut width = 0", &|_| 0.6)]);
+        assert!(style_flags(&tp, &[]).iter().all(|f| f.mono));
+    }
+
+    #[test]
+    fn ocr_layer_is_not_code() {
+        // A scan's recognised words, set invisibly in Courier over the image.
+        let tp = page(vec![style("Courier", 7, true)], &[(1, "SCENE III. Street or dark wood", &|_| 0.6)]);
+        assert!(!style_flags(&tp, &[7])[0].mono);
+        assert!(style_flags(&tp, &[])[0].mono);
+    }
 }
