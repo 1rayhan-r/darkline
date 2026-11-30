@@ -83,7 +83,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String)
 
     /** A block as shown: its text in the reading style (measured: [height] at the width it was set for), a table shown as its cells. */
-    private class Row(val block: FlowBlock, var text: CharSequence?, var height: Int, var asText: Boolean = false)
+    private class Row(val block: FlowBlock, var text: CharSequence?, var height: Int, var asText: Boolean = false) {
+        /** Set close to the next row: both short paragraphs (see [tighten]). */
+        var tight = false
+    }
 
     private val list = RecyclerView(context)
     private val layoutManager = object : LinearLayoutManager(context) {
@@ -230,7 +233,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         params(false, s, sz)
         flowing.execute {
             // Each table as it was shown (its cells or its region), measured that way.
-            val made = blocks.mapIndexed { i, b -> make(b, s, c, sz, w, asText[i]) }
+            val made = blocks.mapIndexed { i, b -> make(b, s, c, sz, w, asText[i]) }.also { tighten(it, s, sz) }
             main.post {
                 if (gen != generation) return@post
                 rows = ArrayList(made)
@@ -318,6 +321,36 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         return Row(b, pre, top + h + bottom)
     }
 
+    /**
+     * Runs of short paragraphs set close, as lines of one block (as on the desktop and iOS): a title
+     * block's names and affiliations, an address. Short: two lines and ten words at most, not ending
+     * as a sentence or a lead-in does. Within a window (a run is on a page, and a page in one window).
+     */
+    private fun tighten(made: List<Row>, s: ReadingStyle, sz: Float) {
+        val (_, normal) = s.padding(FlowBlock.Kind.PARA, sz)
+        val close = closeGap(sz)
+        for (k in 0 until made.size - 1) {
+            if (short(made[k].block) && short(made[k + 1].block)) {
+                made[k].tight = true
+                made[k].height -= normal - close
+            }
+        }
+    }
+
+    private fun short(b: FlowBlock): Boolean {
+        if (b.kind != FlowBlock.Kind.PARA) return false
+        val t = b.text.trimEnd()
+        return b.source.sumOf { it.lineCount } <= 2 && t.split(Regex("\\s+")).count { it.isNotEmpty() } <= 10 && t.lastOrNull() !in SENTENCE_ENDS
+    }
+
+    private fun closeGap(sz: Float) = (0.2f * sz).roundToInt()
+
+    /** A row's padding above and below: its kind's, less below when it's set close to the next. */
+    private fun padding(r: Row): Pair<Int, Int> {
+        val (top, bottom) = style.padding(r.block.kind, size)
+        return top to if (r.tight) closeGap(size) else bottom
+    }
+
     private val dp get() = resources.displayMetrics.density
     private val markerHeight get() = (40 * dp).roundToInt()
     private val bannerHeight get() = (72 * dp).roundToInt()
@@ -395,7 +428,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             val t0 = SystemClock.uptimeMillis()
             val blocks = doc.flow(from, count, cancel)
             val ms = SystemClock.uptimeMillis() - t0
-            val made = blocks?.map { make(it, s, c, sz, w) }
+            val made = blocks?.map { make(it, s, c, sz, w) }?.also { tighten(it, s, sz) }
             main.post {
                 cancel.close()
                 if (gen != generation || made == null) return@post
@@ -470,7 +503,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         flowing.execute {
             if (gen != generation) return@execute
             val blocks = doc.flow(first, count, cancel)
-            val made = blocks?.map { make(it, s, c, sz, w) }
+            val made = blocks?.map { make(it, s, c, sz, w) }?.also { tighten(it, s, sz) }
             main.post {
                 cancel.close()
                 if (gen != generation || made == null || (if (isAbove) above else below) !== cancel) return@post
@@ -656,7 +689,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             if (alpha <= 0f) return
             val i = rows.indexOfFirst { it.block.key == k }.takeIf { it >= 0 } ?: return
             val v = layoutManager.findViewByPosition(i) ?: return
-            val (top, bottom) = style.padding(rows[i].block.kind, size)
+            val (top, bottom) = padding(rows[i])
             val textH = max(v.height - top - bottom, 1)
             var at = max(0f, fraction * v.height - top)
             var line = size * 1.2f
@@ -827,7 +860,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
             val r = rows[i]
             val b = r.block
-            val (top, bottom) = style.padding(b.kind, size)
+            val (top, bottom) = padding(r)
             val left = leftMargin()
             val right = width - left - textWidth()
             when (val v = h.itemView) {
@@ -1076,6 +1109,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     companion object {
         private const val TAG = "reader"
+        /** What a sentence or a lead-in ends with: such a paragraph isn't one of a run set close. */
+        private val SENTENCE_ENDS = setOf('.', '!', '?', ':')
         private const val PAGE = 0
         private const val REGION = 1
         private const val TEXT = 2
