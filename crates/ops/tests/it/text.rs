@@ -85,15 +85,35 @@ fn what_a_subset_lacks_is_set_in_a_sibling_subset() {
     text::set_font_cache_dir(Some(cache.clone()));
     let bytes = Arc::new(Bytes::Owned(doc()));
     let line = 20.0 + "abc".chars().map(|c| glyph(c).1).sum::<f64>() * 24.0 / 1000.0;
-    // The index built, then read from disk, then found damaged there (and built again).
-    for session in 0..3 {
+    let indexed = |d: &EditDoc| text::coverage_for(d, 0, 0, "abc", text::Search::Indexed).unwrap().chars.contains(&'c');
+    // The index built ahead, then read from disk, then on disk naming a font that isn't B (as an
+    // entry of another file with the same key could), then damaged there.
+    for session in 0..4 {
+        let entry = || std::fs::read_dir(&cache).unwrap().next().unwrap().unwrap().path();
         if session == 2 {
-            for e in std::fs::read_dir(&cache).unwrap() {
-                std::fs::write(e.unwrap().path(), b"{\"format\":").unwrap();
-            }
+            let store = reader_core::store::Store::new(&cache, "reader-edit-fonts/2", 20 << 20, None);
+            let key = entry().file_stem().unwrap().to_string_lossy().into_owned();
+            store.put(&key, &store.get(&key).unwrap().replace("\"num\":6,", "\"num\":9,"));
+        }
+        if session == 3 {
+            std::fs::write(entry(), b"{\"format\":").unwrap();
         }
         let mut d = EditDoc::open(Arc::new(Source::open(bytes.clone(), None, 0).unwrap()));
-        assert!(text::coverage_for(&d, 0, 0, "abc").unwrap().chars.contains(&'c'), "session {session}");
+        match session {
+            0 => {
+                // Before it's built, an indexed look finds nothing; once built, B.
+                assert!(!indexed(&d));
+                let g = text::fonts_generation(&d);
+                text::prepare_fonts(&d, 0);
+                assert_ne!(text::fonts_generation(&d), g);
+                assert!(indexed(&d));
+            }
+            1 => assert!(indexed(&d), "read from disk"),
+            // What it names is opened first, and isn't of the face: the entry is dropped.
+            2 => assert!(!indexed(&d), "a wrong entry trusted"),
+            _ => {}
+        }
+        assert!(text::coverage_for(&d, 0, 0, "abc", text::Search::Full).unwrap().chars.contains(&'c'), "session {session}");
         let s = text::edit(&mut d, 0, 0, "abc").unwrap();
         assert_eq!((s.substitute, s.missing), (None, vec![]), "session {session}");
         let runs = text::runs(&d, 0).unwrap();

@@ -22,7 +22,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-pub use super::faces::set_font_cache_dir;
+pub use super::faces::{Search, generation as fonts_generation, prepare as prepare_fonts, set_font_cache_dir};
 
 /// A run of text: one text showing operator.
 #[derive(Clone, Debug, PartialEq)]
@@ -540,13 +540,13 @@ pub fn runs(d: &EditDoc, page: usize) -> Result<Vec<Run>> {
 
 /// What run `index` of page `page` can be set in.
 pub fn coverage(d: &EditDoc, page: usize, index: usize) -> Result<Coverage> {
-    coverage_for(d, page, index, "")
+    coverage_for(d, page, index, "", Search::Indexed)
 }
 
 /// [`coverage`], with those characters of `text` the run's font lacks that another subset of its
-/// face in the document sets ([`super::faces`]) counted in: what setting the run to `text` uses
-/// the standard font for is what's left out.
-pub fn coverage_for(d: &EditDoc, page: usize, index: usize, text: &str) -> Result<Coverage> {
+/// face in the document sets ([`super::faces`], looked for as far as `search` goes) counted in:
+/// what setting the run to `text` uses the standard font for is what's left out.
+pub fn coverage_for(d: &EditDoc, page: usize, index: usize, text: &str, search: Search) -> Result<Coverage> {
     let cache = FontCache::new();
     let mut faces = HashMap::new();
     let w = walk(d, page, &cache, &mut faces)?;
@@ -559,7 +559,7 @@ pub fn coverage_for(d: &EditDoc, page: usize, index: usize, text: &str) -> Resul
     lack.sort_unstable();
     lack.dedup();
     if f.embedded && !lack.is_empty() {
-        chars.extend(super::faces::siblings(d, page, &f.key, f.own, &lack).into_keys());
+        chars.extend(super::faces::siblings(d, page, &f.key, f.own, &lack, search).into_keys());
     }
     Ok(Coverage { font: f.name.clone(), chars, embedded: f.embedded, substitute: f.substitute() })
 }
@@ -602,11 +602,11 @@ fn standard<'a>(cache: &FontCache<'a>, name: &str) -> Option<hayro_font::Font<'a
 /// [`Preview`] glyphs for a screen drawing page space at `scale` device pixels per point: hinted
 /// at their size there with the baseline on a whole pixel, as the renderer draws them (horizontal
 /// text from 4 to 128 pixels to the em), so the line looks the same while it's typed.
-pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64) -> Result<Preview> {
+pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64, search: Search) -> Result<Preview> {
     let hinting = hayro_font::HintingCache::new();
     let before = runs(d, page)?.len();
     let mut copy = d.clone();
-    let setting = edit(&mut copy, page, index, text)?;
+    let setting = edit_with(&mut copy, page, index, text, search)?;
     let cache = FontCache::new();
     let mut faces = HashMap::new();
     let w = walk(&copy, page, &cache, &mut faces)?;
@@ -667,6 +667,11 @@ enum Set {
 
 /// Set run `index` of page `page` to `text` (see the module's notes).
 pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Setting> {
+    edit_with(d, page, index, text, Search::Full)
+}
+
+/// [`edit`], looking for what the run's font lacks in its siblings as far as `search` goes.
+fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Search) -> Result<Setting> {
     let (mut ops, op, new_ops, sub, siblings, setting, pid, fonts) = {
         let cache = FontCache::new();
         let mut faces = HashMap::new();
@@ -695,7 +700,7 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
         let mut lack: Vec<char> = middle.chars().filter(|c| *c != ' ' && !f.inverse().contains_key(c)).collect();
         lack.sort_unstable();
         lack.dedup();
-        let found = if f.embedded && !f.type3 { super::faces::siblings(d, page, &f.key, f.own, &lack) } else { HashMap::new() };
+        let found = if f.embedded && !f.type3 { super::faces::siblings(d, page, &f.key, f.own, &lack, search) } else { HashMap::new() };
         let mut siblings: Vec<Ref> = found.values().copied().collect();
         siblings.sort_unstable();
         siblings.dedup();

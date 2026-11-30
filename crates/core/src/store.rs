@@ -23,6 +23,20 @@ pub fn file_key(bytes: &[u8]) -> [u8; 32] {
     *blake3::hash(bytes).as_bytes()
 }
 
+/// A cheap stand-in for [`file_key`]: the file's size and modification time, and its first and
+/// last MiB hashed. Two files can share it, so what's kept under it is a hint to check, never to
+/// trust.
+pub fn quick_file_key(bytes: &[u8], modified: Option<SystemTime>) -> [u8; 32] {
+    const MIB: usize = 1 << 20;
+    let mut h = blake3::Hasher::new();
+    h.update(&(bytes.len() as u64).to_le_bytes());
+    let t = modified.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    h.update(&t.to_le_bytes());
+    h.update(&bytes[..bytes.len().min(MIB)]);
+    h.update(&bytes[bytes.len().saturating_sub(MIB)..]);
+    *h.finalize().as_bytes()
+}
+
 /// The cache folder an app with this id uses, as `rune::dirs::AppDirs::cache` places it (so a
 /// CLI without Rune finds the app's cache): `~/Library/Caches/<id>` on macOS,
 /// `%LOCALAPPDATA%\<id>\Cache` on Windows, `$XDG_CACHE_HOME/<id>` (`~/.cache`) elsewhere,

@@ -17,7 +17,7 @@ use reader_ops::edit::text::{self as engine, Coverage, Preview, Run};
 use rune::shape::Shape;
 use rune::{Color, Drag, El, Icon, Key, KeyEvent, Phase, TextEdit, Tx, canvas, el, row, text, text_input};
 use rune_kit::Kit;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -30,8 +30,10 @@ pub struct Open {
     run: Run,
     cov: Coverage,
     /// Characters typed that the line's font lacks, once looked for in the document's other
-    /// subsets of its face: those found there.
+    /// subsets of its face: those found there (so far: the index of them is built on a worker,
+    /// `prepare`, and when it has more this is looked at again).
     sibling: RefCell<HashMap<char, bool>>,
+    generation: Cell<u64>,
 }
 
 /// Each page's runs, for the document shown (keyed by its id: an edit shows a new one).
@@ -60,8 +62,9 @@ struct Linger {
     drawn: Rc<Drawn>,
 }
 
-/// What the open line was drawn for: the text, and the pixels per point (as bits).
-type DrawnFor = (String, u32);
+/// What the open line was drawn for: the text, the pixels per point (as bits), and what the
+/// document's font index knew ([`engine::fonts_generation`]: a sibling found since is drawn in).
+type DrawnFor = (String, u32, u64);
 
 /// The open line as typed: the preview, and its glyphs as pixels (by the renderer's own
 /// rasteriser, as the page's tiles are drawn) over paper at `origin` (view points on the page),
@@ -79,16 +82,18 @@ fn drawn(s: &App, o: &Open, z: f32) -> Option<Rc<Drawn>> {
     // Hinted and drawn for the pixels it's shown on, as the page's tiles are.
     let ds = s.scale;
     let px = (z * ds) as f64;
-    let key = (s.edit.te.text.text.clone(), px.to_bits() as u32 ^ (px.to_bits() >> 32) as u32);
+    let ed = s.tab().and_then(|tab| tab.edit.editor.as_ref())?;
+    let key = (s.edit.te.text.text.clone(), px.to_bits() as u32 ^ (px.to_bits() >> 32) as u32, engine::fonts_generation(&ed.doc));
     let mut cache = s.edit.te.drawn.borrow_mut();
     if let Some((was, d)) = cache.as_ref()
         && *was == key
     {
         return Some(d.clone());
     }
-    let ed = s.tab().and_then(|tab| tab.edit.editor.as_ref())?;
     let t0 = std::time::Instant::now();
-    let Ok(p) = engine::preview(&ed.doc, o.page, o.run.index, &key.0, px) else { return cache.as_ref().map(|c| c.1.clone()) };
+    // What's known of the document's fonts: what's typed before the index is ready is drawn in a
+    // standard font until it is.
+    let Ok(p) = engine::preview(&ed.doc, o.page, o.run.index, &key.0, px, engine::Search::Indexed) else { return cache.as_ref().map(|c| c.1.clone()) };
     // The area the line takes now and took before (and the caret after it), on whole pixels.
     let end = p.carets.last().copied().unwrap_or(p.rect[2]);
     let r = [p.rect[0].min(o.run.rect[0]), p.rect[1].min(o.run.rect[1]), p.rect[2].max(o.run.rect[2]).max(end + 1.0), p.rect[3].max(o.run.rect[3])];
@@ -138,9 +143,14 @@ fn active(s: &App) -> bool {
 /// The characters typed that neither the line's font nor another subset of its face in the
 /// document has (set in the substitute), and those no standard font has either (refused).
 fn lacking(o: &Open, doc: Option<&reader_ops::pdf::EditDoc>, t: &str) -> (Vec<char>, Vec<char>) {
+    if let Some(g) = doc.map(engine::fonts_generation)
+        && o.generation.replace(g) != g
+    {
+        o.sibling.borrow_mut().clear();
+    }
     let new: String = t.chars().filter(|c| !o.cov.chars.contains(c) && !o.sibling.borrow().contains_key(c)).collect();
     if let (false, Some(d)) = (new.is_empty(), doc) {
-        let found = engine::coverage_for(d, o.page, o.run.index, &new).map(|c| c.chars).unwrap_or_default();
+        let found = engine::coverage_for(d, o.page, o.run.index, &new, engine::Search::Indexed).map(|c| c.chars).unwrap_or_default();
         o.sibling.borrow_mut().extend(new.chars().map(|c| (c, found.contains(&c))));
     }
     let mut sub: Vec<char> = Vec::new();
@@ -170,6 +180,7 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     let Some(tab) = s.tab() else { return };
     let tab_id = tab.id;
     let Some(ed) = tab.edit.editor.as_ref() else { return };
+    prepare(&ed.doc, page);
     let cov = match engine::coverage(&ed.doc, page, run.index) {
         Ok(c) => c,
         Err(e) => {
@@ -189,7 +200,34 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     }
     s.edit.te.text = t;
     *s.edit.te.drawn.borrow_mut() = None;
-    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, sibling: RefCell::default() });
+    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, sibling: RefCell::default(), generation: Cell::default() });
+}
+
+/// Edit text started on the page in view: the document's font index built for it.
+pub fn started(s: &App) {
+    let viewport = s.viewport;
+    let Some(tab) = s.tab() else { return };
+    let page = tab.view.current_page(viewport);
+    if let Some(ed) = tab.edit.editor.as_ref() {
+        prepare(&ed.doc, page);
+    }
+}
+
+/// Build the document's index of its fonts for edits on `page` on a worker (nothing to do when
+/// it's done), and draw the open line again when it's ready.
+fn prepare(doc: &reader_ops::pdf::EditDoc, page: usize) {
+    let doc = doc.clone();
+    std::thread::Builder::new()
+        .name("text-fonts".into())
+        .spawn(move || {
+            reader_core::memtag::set(reader_core::memtag::Tag::Edit);
+            let g = engine::fonts_generation(&doc);
+            engine::prepare_fonts(&doc, page);
+            if engine::fonts_generation(&doc) != g {
+                crate::boot::wake();
+            }
+        })
+        .expect("spawn text-fonts");
 }
 
 /// A press or drag on the open line: the caret, or a selection, where the glyphs are.

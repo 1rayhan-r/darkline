@@ -165,6 +165,9 @@ pub fn set_tool(s: &mut App, t: Tool) {
     if t != Tool::Select {
         let _ = super::editor(s);
     }
+    if t == Tool::Text {
+        super::text_edit::started(s);
+    }
 }
 
 /// Whether a press on the pages goes to a tool (armed, or a signature waiting to be placed)
