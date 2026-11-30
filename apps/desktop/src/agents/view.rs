@@ -22,7 +22,7 @@ pub fn pill(s: &App, k: &Kit) -> Option<El> {
     let button = |words: &str, variant: ButtonVariant, key: &str, f: fn(&mut App)| Button::new(words.to_string()).variant(variant).control_size(ControlSize::Small).on_press(f).build(k).key(key.to_string());
     let words = |w: String, ink: rune::Color| text(w).font(k.ty.small_medium).color(ink).truncate().shrink().min_w(0.0);
     // The grid at Desktop's progress size, in its busy ink (`busy_glyph`); its dots start a point in.
-    let mark = super::grid::grid(pose(s, w), s.agents.fading.map(|f| f.0), 16.0, c.icon_muted);
+    let mark = super::grid::grid(pose(s, w), s.agents.fading.map(|f| f.0), 16.0, c.icon_base);
     let mut p = row().key("agent-pill").h(28.0).pl(9.0).pr(4.0).gap(6.0).radius(14.0).center_y().fill(c.bg_base).shrink().min_w(0.0).child(mark);
     if s.agents.stopped.contains(&w.session) {
         p = p.child(words(t::agents_stopped(&agent), c.text_muted)).child(button(t::agents_undo_changes(), ButtonVariant::Ghost, "agent-undo", super::undo_stopped)).child(button(t::agents_resume(), ButtonVariant::Neutral, "agent-resume", super::resume));
@@ -59,10 +59,11 @@ pub(super) fn pose(s: &App, w: &super::Working) -> Pose {
 /// grid, in phase with it, at the tab ring's size and ink (rune-kit's `busy_ring`).
 pub fn tab_mark(s: &App, tab: u64, k: &Kit) -> Option<El> {
     let w = s.agents.working.as_ref().filter(|w| w.tab == tab && !s.agents.stopped.contains(&w.session))?;
-    Some(super::grid::grid(pose(s, w), None, 14.0, if k.dark { k.c.icon_base } else { k.c.icon_muted }))
+    Some(super::grid::grid(pose(s, w), None, 14.0, k.c.icon_base))
 }
 
-/// The outlines an agent points at on page `i` (at zoom `z`), in the text colour: not saved.
+/// The outlines an agent points at on page `i` (at zoom `z`), as the app marks what has focus:
+/// the focus ring's blue, rounded, over a faint wash of it. Not saved.
 pub fn pointers(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     let Some(tab) = s.tab() else { return e };
     let Some((doc, page, rects)) = &s.agents.pointers else { return e };
@@ -70,10 +71,10 @@ pub fn pointers(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         return e;
     }
     // Paper is light in both appearances.
-    let ink = crate::chrome::kit(false).c.text_base;
+    let ink = crate::chrome::kit(false).c.border_focus;
     for (n, r) in rects.iter().enumerate() {
         let (x0, y0, x1, y1) = (r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3]));
-        e = e.child(el().key(format!("agent-pointer-{n}")).absolute(x0 * z - 3.0, y0 * z - 3.0).size((x1 - x0) * z + 6.0, (y1 - y0) * z + 6.0).radius(3.0).border(2.0, ink).fill(rune::Color { a: 0.06, ..k.c.text_base }));
+        e = e.child(el().key(format!("agent-pointer-{n}")).absolute(x0 * z - 4.0, y0 * z - 4.0).size((x1 - x0) * z + 8.0, (y1 - y0) * z + 8.0).radius(k.radius.md).border(2.0, ink).fill(ink.alpha(0.08)));
     }
     e
 }

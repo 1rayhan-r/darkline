@@ -96,6 +96,8 @@ impl PrintPath for Panel {
 /// Print as image's resolution on paper, and in the panel's preview.
 const IMAGE_DPI: f32 = reader_ops::print::IMAGE_DPI;
 const PREVIEW_DPI: f32 = 144.0;
+/// The print panel's options column, in points (macOS 15 and 26): our accessory takes its width.
+const ACCESSORY_W: f64 = 456.0;
 
 struct State {
     job: Job,
@@ -663,8 +665,12 @@ impl Options {
         stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
         stack.setSpacing(8.0);
         stack.setEdgeInsets(NSEdgeInsets { top: 12.0, left: 20.0, bottom: 12.0, right: 20.0 });
-        // The panel shows the accessory at its frame's size.
-        stack.setFrameSize(stack.fittingSize());
+        // As wide as the panel's own options (Paper Size, Scaling), so its box lines up with theirs
+        // instead of hugging the two boxes: the panel lays the accessory out by its constraints
+        // (its frame alone didn't widen it).
+        let fit = stack.fittingSize();
+        stack.widthAnchor().constraintGreaterThanOrEqualToConstant(ACCESSORY_W).setActive(true);
+        stack.setFrameSize(NSSize::new(fit.width.max(ACCESSORY_W), fit.height));
         this.setView(&stack);
         this.setTitle(Some(&NSString::from_str(crate::brand::NAME)));
         drop(st);
