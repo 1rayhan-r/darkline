@@ -152,10 +152,37 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         if hi.len() < 2 || vi.len() < 2 {
             continue;
         }
-        let ys = cluster(hi.iter().map(|&i| hs[i].at).collect(), 3.0);
-        let xs = cluster(vi.iter().map(|&i| vs[i].at).collect(), 3.0);
+        let mut ys = cluster(hi.iter().map(|&i| hs[i].at).collect(), 3.0);
+        let mut xs = cluster(vi.iter().map(|&i| vs[i].at).collect(), 3.0);
         if ys.len() < 2 || xs.len() < 3 {
             continue;
+        }
+        // The grid ends where its rules do: a form rules its rows across the page but its columns
+        // only inside (the W-4's "Step 1" down the left), and its columns up past the top row. Not
+        // where a word beyond them has the grid's edge through its middle: no rule is drawn there
+        // (the 1040's "Third Party / Designee" beside its last row).
+        let (left, right) = hi.iter().fold((f32::MAX, f32::MIN), |(a, b), &i| (a.min(hs[i].a), b.max(hs[i].b)));
+        let (top, bottom) = vi.iter().fold((f32::MAX, f32::MIN), |(a, b), &i| (a.min(vs[i].a), b.max(vs[i].b)));
+        let through = |a: f32, b: f32, at: f32| (at - (a + b) / 2.0).abs() < (b - a) / 4.0;
+        let open = |strip: (f32, f32), ends: (f32, f32), rows: bool| {
+            words.iter().enumerate().any(|(k, w)| {
+                let (along, a, b) = if rows { (w.bbox.center().x, w.bbox.y0, w.bbox.y1) } else { (w.bbox.center().y, w.bbox.x0, w.bbox.x1) };
+                !used[k] && along > strip.0 && along < strip.1 && (through(a, b, ends.0) || through(a, b, ends.1))
+            })
+        };
+        let (x0, x1, y0, y1) = (xs[0], xs[xs.len() - 1], ys[0], ys[ys.len() - 1]);
+        let (top, bottom) = (if top < y0 - 3.0 { top } else { y0 }, if bottom > y1 + 3.0 { bottom } else { y1 });
+        let left = if left < x0 - 3.0 && !open((left, x0), (top, bottom), true) { left } else { x0 };
+        let right = if right > x1 + 3.0 && !open((x1, right), (top, bottom), true) { right } else { x1 };
+        let top = if top < y0 && !open((top, y0), (left, right), false) { top } else { y0 };
+        let bottom = if bottom > y1 && !open((y1, bottom), (left, right), false) { bottom } else { y1 };
+        for (edges, lo, hi) in [(&mut xs, left, right), (&mut ys, top, bottom)] {
+            if lo < edges[0] {
+                edges.insert(0, lo);
+            }
+            if hi > edges[edges.len() - 1] {
+                edges.push(hi);
+            }
         }
         let bbox = Rect::new(xs[0], ys[0], *xs.last().unwrap(), *ys.last().unwrap());
         let (nr, nc) = (ys.len() - 1, xs.len() - 1);
