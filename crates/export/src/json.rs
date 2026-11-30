@@ -1,5 +1,7 @@
 //! A flow as JSON (`reader.flow/1`): what `reader_flow` returns and `derringer export --to json`
-//! writes. Pages are 1-based, as in every `reader.*` schema; points from the page's top-left.
+//! writes. Pages are 1-based, as in every `reader.*` schema; points from the page's top-left. At
+//! the root, `body_size`: the document's body text size in points (left out when it has no text),
+//! so a reader draws a page's figure or table at the scale its own text has to the page's.
 
 use crate::{Block, Flow, Link, Source, Span};
 use reader_core::Rect;
@@ -144,11 +146,15 @@ impl Flow {
                 o
             })
             .collect();
-        json!({
+        let mut root = json!({
             "schema": "reader.flow/1",
             "first_page": self.pages.first().map_or(0, |p| p + 1),
             "page_count": self.pages.len(),
             "blocks": blocks,
-        })
+        });
+        if let Some(size) = self.body_size {
+            root["body_size"] = json!(r2(size));
+        }
+        root
     }
 }

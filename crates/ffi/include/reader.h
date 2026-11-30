@@ -1219,7 +1219,9 @@ enum ReaderStatus reader_selection_text(const struct ReaderSelection *selection,
  * **The arguments are 0-based; every `page` in the JSON is 1-based** (one `reader.flow/1` for the
  * apps, the CLI and agents): convert where the JSON is parsed.
  *
- * `{"schema": "reader.flow/1", "first_page": 1, "page_count": 3, "blocks": [...]}`. Each block has `kind` and `source`, where it is on the
+ * `{"schema": "reader.flow/1", "first_page": 1, "page_count": 3, "body_size": 10, "blocks": [...]}`
+ * (`body_size`: the document's body text size in points, to draw a figure at its page's scale to
+ * the text; left out when the document has no text). Each block has `kind` and `source`, where it is on the
  * pages: `[{"page", "chars": [start, end], "rects": [[x0, y0, x1, y1], ...]}]`, one entry per page
  * it covers (a paragraph continued on the next page has two), `chars` the span of its characters
  * in that page's text (reader_text_chars' indices), `rects` its lines, in points from the page's

@@ -433,6 +433,8 @@ pub struct Flow {
     pub blocks: Vec<FlowBlock>,
     /// Text left out: running heads, feet and page numbers, vertical lines.
     pub left_out: Vec<Source>,
+    /// The document's body text size in points ([`Pass::body_size`]), when it has text.
+    pub body_size: Option<f32>,
 }
 
 /// A figure of the document, as `figures` lists them.
@@ -505,7 +507,7 @@ pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) 
     }
     let built = doc::build(drafts, pass.tagged, &opts, &[&pass.measures, &edges], false);
     let blocks = built.blocks.into_iter().zip(built.sources).map(|(block, s)| FlowBlock { block, source: s.lines, region: s.region }).collect();
-    Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out })
+    Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out, body_size: pass.body_size() })
 }
 
 #[cfg(feature = "json")]
