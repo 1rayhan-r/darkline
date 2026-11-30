@@ -1,6 +1,7 @@
 //! Editing a document's own content through the edit session (the desktop's operations, each one
 //! undo step, journaled): a page's text runs edited in place, the images it draws moved, resized,
-//! removed or added, and its pages turned, removed, reordered or extracted to a new file.
+//! removed or added, its pages turned, removed, reordered or extracted to a new file, blank pages
+//! inserted, and text stamped on pages (the desktop's Stamp).
 //!
 //! Text is edited within PDF's limits (reader-ops' edit/text.rs): one run (a text showing
 //! operator) at a time, no reflow; what the run's font lacks is set in the standard font matching
@@ -340,6 +341,41 @@ pub unsafe extern "C" fn reader_edit_set_pages(edit: *mut ReaderEdit, order: *co
             s.apply(vec![Op::SetPages { picks, options: Default::default() }])
         })
     })
+}
+
+/// Stamp positions (reader_edit_add_stamp), the desktop's Stamp: at an edge or a corner of the
+/// page, 28 points in, or across its middle at 45 degrees as a watermark.
+pub const READER_STAMP_TOP_LEFT: u32 = 0;
+pub const READER_STAMP_TOP: u32 = 1;
+pub const READER_STAMP_TOP_RIGHT: u32 = 2;
+pub const READER_STAMP_LEFT: u32 = 3;
+pub const READER_STAMP_CENTER: u32 = 4;
+pub const READER_STAMP_RIGHT: u32 = 5;
+pub const READER_STAMP_BOTTOM_LEFT: u32 = 6;
+pub const READER_STAMP_BOTTOM: u32 = 7;
+pub const READER_STAMP_BOTTOM_RIGHT: u32 = 8;
+pub const READER_STAMP_WATERMARK: u32 = 9;
+
+/// Stamp `text` on pages `pages` (`count` indices) at `place` (READER_STAMP_*), as the desktop's
+/// Stamp does: bold Helvetica in `style`'s colour and opacity, its width the size in points (the
+/// desktop's: 36 at opacity 0.6 at an edge, 72 at 0.25 as a watermark), drawn into the pages'
+/// content, not an annotation. `{page}` (its number), `{pages}` (the count) and `{file}` (the
+/// file's name, opened from a path; else nothing) are filled in on each page. One undo step.
+/// READER_STATUS_INVALID_ARGUMENT for a character the standard fonts can't show (they have
+/// Western European text only), nothing changed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_add_stamp(edit: *mut ReaderEdit, pages: *const u32, count: usize, text: *const c_char, place: u32, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
+    let _ = (edit, pages, count, text, place, style, state);
+    call(|| Err(Fail(ReaderStatus::Unsupported, "reader_edit_add_stamp isn't built yet".into())))
+}
+
+/// A blank page after page `after` (-1: before the first), `width` by `height` points; both 0:
+/// the size of page `after` as shown (the first page's for -1), as the desktop's Insert blank page.
+/// One undo step; reader_edit_page_map then has -1 for it (new).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_insert_blank_page(edit: *mut ReaderEdit, after: i32, width: f32, height: f32, state: *mut ReaderEditState) -> ReaderStatus {
+    let _ = (edit, after, width, height, state);
+    call(|| Err(Fail(ReaderStatus::Unsupported, "reader_edit_insert_blank_page isn't built yet".into())))
 }
 
 /// A new document of pages `pages` (`count` indices, in this order) as edited now: `path`
