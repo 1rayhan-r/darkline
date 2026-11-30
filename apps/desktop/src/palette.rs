@@ -118,12 +118,15 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     // The list as tall as fits under the field, up to its 352.
     let list_h = if win_h > 0.0 { (win_h - top - 16.0 - 48.0).clamp(96.0, 352.0) } else { 352.0 };
     let at = s.palette.at.min(list.len().saturating_sub(1));
+    let name = t::all_commands().trim_end_matches('…').trim_end().to_string();
     // An input's 13 on a 16 line, as tall as its line: the row centres it, the glyph, the
     // placeholder, the text and the caret on one line (a taller box drew its line at the top).
     let input = text_input(&s.palette.query, k.ty.ui_compact)
         .key("palette-input")
         .single_line()
-        .label(t::all_commands().trim_end_matches('…').to_string())
+        .label(name.clone())
+        // The highlighted row, as a screen reader hears it while focus stays in the field.
+        .active_descendant(list.get(at).map_or(String::new(), |e| format!("cmd-{}", e.id())))
         .placeholder(t::search_commands().to_string(), c.text_faint)
         .grow(1.0)
         .shrink()
@@ -151,7 +154,7 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
             .child(text(e.group().to_string()).font(k.ty.small).color(c.text_faint))
             .child(text(keys).font(k.ty.small.features(crate::chrome::TNUM)).color(c.text_muted).w(keys_w).align(rune::Align::End))
             .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx));
-        let r = if i == at { r.fill(c.pressed) } else { r };
+        let r = if i == at { r.fill(c.pressed).focus_selected(true) } else { r };
         k.interactive(r)
     });
     let body = if list.is_empty() {
@@ -162,21 +165,21 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     let card = col()
         .key("palette")
         .role("dialog")
-        .label(t::all_commands().trim_end_matches('…').to_string())
+        .label(name)
         .w_full()
         .max_w(600.0)
         .radius(12.0)
         .fill(c.bg_base)
         .border(1.0, c.border_base)
         .clip_rounded(12.0)
-        .hit()
-        .on_press(|_: &mut App| {})
+        // Modal: the window behind it inert and hidden from a screen reader, a press outside or Esc
+        // closes it, and focus goes back where it was (it fell to the window's last control).
+        .modal(true, close)
         // OpenCode's palette (`switcher-search`): a 28 pt field 6 in from the card, the glyph 6 in
         // and 6 from the text, a hairline 6 under it and 2 over the list (whose rows start 4 lower).
         .child(col().key("palette-search").w_full().pt(6.0).px(6.0).child(row().key("palette-field").h(28.0).px(6.0).gap(6.0).center_y().child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(c.icon_muted)).child(input)))
         .child(rune::hairline(c.border_muted).w_full().mt(6.0).mb(2.0))
         .child(body);
-    // A press outside closes it.
-    let backdrop = col().key("palette-backdrop").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().pt(top).px(16.0).hit().on_press(close).child(k.elevate(card, &k.elevation.floating));
+    let backdrop = col().key("palette-backdrop").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().pt(top).px(16.0).child(k.elevate(card, &k.elevation.floating));
     layer.push(backdrop);
 }

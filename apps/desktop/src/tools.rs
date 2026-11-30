@@ -73,7 +73,7 @@ fn end_w(s: &App, labels: bool) -> f32 {
 }
 
 fn label(e: &Entry) -> &'static str {
-    e.title().trim_end_matches('…')
+    e.title().trim_end_matches('…').trim_end()
 }
 
 /// How the group fits the toolbar now: with words or not, and how many tools before the rest
