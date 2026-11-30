@@ -14,6 +14,10 @@
 //! more than any other (`Detector::spine`).
 //! A page on a desk as light as it is, or past the frame's edges, isn't found: the camera's
 //! shutter works all the same, and the corners are set by hand.
+//! A page taken isn't taken again: not until the frame changes as a page turning does, nor then
+//! if it's the same page again (`crate::same`, a hand's jolt being as large a change).
+
+use crate::same::Signature;
 
 /// The frame's working width.
 const WORK: usize = 320;
@@ -123,6 +127,11 @@ pub struct Detector {
     stir: std::collections::VecDeque<(f64, f32)>,
     /// A page was taken (`taken`) and the frame hasn't changed since: no auto-capture.
     taken: bool,
+    /// The last page taken (its signature, from the steady frame Auto took), and the page steady
+    /// now, about to be taken: a hand's jolt counts as a turn, so the same page steady again
+    /// isn't taken twice.
+    signature: Option<Signature>,
+    pending: Option<Signature>,
     /// The tip shown, and the one that would replace it and for how long it has lasted.
     tip: Tip,
     next: Tip,
@@ -142,12 +151,15 @@ impl Detector {
         self.coarse.clear();
         self.stir.clear();
         (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0.0);
+        (self.signature, self.pending) = (None, None);
     }
 
     /// A page was just taken: not again until a page turns or the camera moves ([`TURNED`]), so
-    /// a book held still on one page isn't taken twice while a turned one is.
+    /// a book held still on one page isn't taken twice while a turned one is; nor then if it's the
+    /// same page (taken when steady: a shutter pressed at another time leaves nothing to compare).
     pub fn taken(&mut self) {
         (self.taken, self.progress, self.steady) = (true, 0.0, false);
+        self.signature = self.pending.take();
         // Only what happens after: the frames that brought the page in aren't its turn.
         self.stir.clear();
         self.window.clear();
@@ -248,7 +260,21 @@ impl Detector {
         self.steady = steady;
         self.last = quad;
         let small = quad.is_some_and(|q| area(&q) < 0.35);
-        let steady = steady && !small;
+        let mut steady = steady && !small;
+        // About to be taken: the page's signature, once while it stays steady. The same page as
+        // the last taken (a jolt re-armed it) isn't taken again; unsure, it is.
+        if !steady {
+            self.pending = None;
+        } else if self.pending.is_none()
+            && let Some(q) = quad
+        {
+            let now = Signature::of(luma, w, h, stride, rotation, &q);
+            if self.signature.as_ref().is_some_and(|s| s.same(&now)) {
+                (self.taken, self.progress, self.steady, steady) = (true, 0.0, false, false);
+            } else {
+                self.pending = Some(now);
+            }
+        }
         let tip = match found {
             Ok(_) => Tip::Found,
             Err(_) if dark => Tip::Dark,

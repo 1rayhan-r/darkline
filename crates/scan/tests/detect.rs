@@ -175,15 +175,59 @@ fn an_outline_goes_at_once_when_the_page_turns() {
     assert!(run(&[&turning], 1, &mut d, 10)[0].quad.is_none());
 }
 
+/// A page of words (lengths and gaps from `seed`) on `back`, over `PAGE`: pages that differ as
+/// two pages of a book do, not one pattern shifted.
+fn words(back: u8, seed: u32) -> Vec<u8> {
+    let mut f = vec![back; W * H];
+    let mut s = seed.wrapping_mul(2_654_435_761).max(1);
+    let mut next = |n: u32| {
+        s ^= s << 13;
+        s ^= s >> 17;
+        s ^= s << 5;
+        s % n
+    };
+    for y in PAGE.2..PAGE.3 {
+        for x in PAGE.0..PAGE.1 {
+            f[y * W + x] = 220;
+        }
+    }
+    for line in (PAGE.2 + 24..PAGE.3 - 24).step_by(16) {
+        let mut x = PAGE.0 + 24;
+        while x + 8 < PAGE.1 - 24 {
+            let word = 6 + next(30) as usize;
+            for y in line..line + 6 {
+                for xx in x..(x + word).min(PAGE.1 - 24) {
+                    f[y * W + xx] = if (xx + y + next(3) as usize).is_multiple_of(5) { 120 } else { 40 };
+                }
+            }
+            x += word + 5 + next(6) as usize;
+        }
+    }
+    f
+}
+
 #[test]
 fn a_page_taken_isnt_taken_again_until_another_is_there() {
-    let (page, turning) = (frame(70, 220, PAGE), frame(150, 160, (0, 640, 0, 480)));
+    let (page, next, turning) = (words(70, 1), words(70, 2), frame(150, 160, (0, 640, 0, 480)));
     let mut d = Detector::new();
     assert!(run(&[&page], 15, &mut d, 0).iter().any(|s| s.steady));
     d.taken();
     assert!(run(&[&page], 60, &mut d, 15).iter().all(|s| !s.steady), "the same page again");
     run(&[&turning], 3, &mut d, 75);
-    assert!(run(&[&page], 15, &mut d, 78).iter().any(|s| s.steady), "the page after a turn");
+    assert!(run(&[&next], 15, &mut d, 78).iter().any(|s| s.steady), "the page after a turn");
+}
+
+#[test]
+fn the_same_page_after_a_jolt_isnt_taken_again() {
+    // A hand's jolt is as large a change as a turn; the page after it is the one taken.
+    let (page, turning) = (words(70, 1), frame(150, 160, (0, 640, 0, 480)));
+    let mut d = Detector::new();
+    assert!(run(&[&page], 15, &mut d, 0).iter().any(|s| s.steady));
+    d.taken();
+    run(&[&turning], 3, &mut d, 15);
+    assert!(run(&[&page], 60, &mut d, 18).iter().all(|s| !s.steady), "the same page again");
+    run(&[&turning], 3, &mut d, 78);
+    assert!(run(&[&words(70, 2)], 15, &mut d, 81).iter().any(|s| s.steady), "the next page");
 }
 
 #[test]
