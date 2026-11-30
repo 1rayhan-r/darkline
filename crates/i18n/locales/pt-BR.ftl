@@ -1460,3 +1460,4 @@ stop-scanning = Parar de digitalizar
 close-about = Fechar Sobre
 previous-page = Página anterior
 next-page = Próxima página
+rescan-selected-pages = Digitalizar de novo as páginas selecionadas

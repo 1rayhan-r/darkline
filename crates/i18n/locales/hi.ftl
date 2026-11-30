@@ -1428,3 +1428,4 @@ stop-scanning = स्कैन रोकें
 close-about = परिचय बंद करें
 previous-page = पिछला पेज
 next-page = अगला पेज
+rescan-selected-pages = चुने हुए पेज फिर से स्कैन करें

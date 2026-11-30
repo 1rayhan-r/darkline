@@ -1348,3 +1348,4 @@ stop-scanning = スキャンを停止
 close-about = 情報を閉じる
 previous-page = 前のページ
 next-page = 次のページ
+rescan-selected-pages = 選択したページをスキャンし直す

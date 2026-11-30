@@ -2348,3 +2348,5 @@ stop-scanning = Stop scanning
 close-about = Close About
 previous-page = Previous page
 next-page = Next page
+# The palette and Settings: the next pages scanned replace the selected pages (the pages' menus say how many).
+rescan-selected-pages = Rescan selected pages

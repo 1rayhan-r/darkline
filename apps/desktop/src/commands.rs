@@ -387,6 +387,11 @@ fn by_page(s: &mut App, next: bool) {
     if reading { crate::reading::go(s, to, None) } else { s.go_to_page(to, None) }
 }
 
+/// Interleaving takes two pages or more.
+fn two_selected(s: &App) -> bool {
+    crate::edit::page_commands::count(s) >= 2
+}
+
 /// The page view's own keys: not in reading mode, whose column is a scroll view of its own.
 fn on_pages(s: &App) -> bool {
     !crate::reading::active(s)
@@ -442,12 +447,16 @@ fn table() -> Vec<Command> {
         separator("Edit").after_standard(),
         item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
         item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
-        plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard().doc(),
+        // The page commands (edit/page_commands.rs, which builds the pages' menus by these ids): on
+        // the selection, the pages-selected layer (Rotate's keys stay the document's, since it
+        // turns the page in view with nothing selected); into a gap or on the document, the
+        // document's (an insert with no gap pointed at goes where `page_commands::insert_gap` says).
+        plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard().layer_(PagesSelected),
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard().doc(),
         // Acrobat's.
         item("Edit", msg::INSERT_FROM_FILE, same("mod+shift+i"), crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
         plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
-        plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT),
+        plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT).layer_(PagesSelected),
         plain("Edit", msg::CROP, crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
         plain("Edit", msg::PAGE_SIZE, crate::edit::crop::open_size).after_standard().doc(),
         separator("Edit").after_standard(),
@@ -578,6 +587,11 @@ fn table() -> Vec<Command> {
         key(Document, msg::LAST_PAGE, per("end, mod+down", "end, ctrl+end", "end, ctrl+end"), |s, _| end(s, true)),
         key(Document, msg::PREVIOUS_PAGE, per("alt+up", "ctrl+pageup", "ctrl+pageup"), |s, _| by_page(s, false)),
         key(Document, msg::NEXT_PAGE, per("alt+down", "ctrl+pagedown", "ctrl+pagedown"), |s, _| by_page(s, true)),
+        // The selection's page commands in no menu bar menu (the pages' menus have them).
+        key(PagesSelected, msg::PAGES_INTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Interleave)).when(two_selected).listed().id_("interleave"),
+        key(PagesSelected, msg::PAGES_INTERLEAVE_REVERSED, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::BacksReversed)).when(two_selected).listed().id_("interleave-reversed"),
+        key(PagesSelected, msg::PAGES_DEINTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave)).when(two_selected).listed().id_("deinterleave"),
+        key(PagesSelected, msg::RESCAN_SELECTED_PAGES, Keys::NONE, crate::scan::rescan).when(has_document).listed().id_("rescan-pages"),
         // The page grid: arrows by a cell (mirrored right to left), Return opens the page.
         key(Grid, msg::PAGE_ABOVE, same("up"), |s, _| crate::arrange::step(s, 0, -1)).instead(&["scroll-up"]).id_("grid-up"),
         key(Grid, msg::PAGE_BELOW, same("down"), |s, _| crate::arrange::step(s, 0, 1)).instead(&["scroll-down"]).id_("grid-down"),

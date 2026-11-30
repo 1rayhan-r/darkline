@@ -1454,3 +1454,4 @@ stop-scanning = Arrêter la numérisation
 close-about = Fermer À propos
 previous-page = Page précédente
 next-page = Page suivante
+rescan-selected-pages = Numériser à nouveau les pages sélectionnées

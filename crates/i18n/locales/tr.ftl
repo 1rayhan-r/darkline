@@ -1428,3 +1428,4 @@ stop-scanning = Taramayı durdur
 close-about = Hakkında’yı kapat
 previous-page = Önceki sayfa
 next-page = Sonraki sayfa
+rescan-selected-pages = Seçili sayfaları yeniden tara

@@ -1348,3 +1348,4 @@ stop-scanning = Hentikan pemindaian
 close-about = Tutup Tentang
 previous-page = Halaman sebelumnya
 next-page = Halaman berikutnya
+rescan-selected-pages = Pindai ulang halaman yang dipilih

@@ -1348,3 +1348,4 @@ stop-scanning = 停止掃描
 close-about = 關閉「關於」
 previous-page = 上一頁
 next-page = 下一頁
+rescan-selected-pages = 重新掃描所選頁面

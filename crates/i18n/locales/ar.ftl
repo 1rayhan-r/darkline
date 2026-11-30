@@ -1623,3 +1623,4 @@ stop-scanning = إيقاف المسح
 close-about = إغلاق «حول»
 previous-page = الصفحة السابقة
 next-page = الصفحة التالية
+rescan-selected-pages = إعادة مسح الصفحات المحددة

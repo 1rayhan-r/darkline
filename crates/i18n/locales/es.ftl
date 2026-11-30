@@ -1458,3 +1458,4 @@ stop-scanning = Detener el escaneo
 close-about = Cerrar Acerca de
 previous-page = Página anterior
 next-page = Página siguiente
+rescan-selected-pages = Volver a escanear las páginas seleccionadas
