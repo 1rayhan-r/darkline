@@ -200,6 +200,8 @@ pub fn run(a: &TextArgs, g: &Global) -> Result<(), Fail> {
         if format == Format::Markdown {
             return crate::cmd::export::markdown_pages(input, &pages, g.threads);
         }
+        // The document's words, for the hyphens at lines' ends (plain text only).
+        let vocab = if format == Format::Plain && !a.layout { reader_export::Vocabulary::sample(input.doc()?) } else { reader_export::Vocabulary::default() };
         stream_pages(input, &pages, g.threads, |i, tp| match format {
             Format::Json => {
                 let text = if a.layout { layout(&tp) } else { tp.text() };
@@ -207,7 +209,7 @@ pub fn run(a: &TextArgs, g: &Global) -> Result<(), Fail> {
             }
             Format::Plain => {
                 let mut s = if i > 0 { "\x0c".to_string() } else { String::new() };
-                s.push_str(&if a.layout { layout(&tp) } else { reader_export::lines_text(&tp) });
+                s.push_str(&if a.layout { layout(&tp) } else { reader_export::lines_text(&tp, &vocab) });
                 line(s)
             }
             Format::Markdown => Ok(()),
