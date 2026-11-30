@@ -242,6 +242,80 @@ fn vertical(tp: &TextPage, li: usize) -> bool {
     dir.y.abs() > 0.7
 }
 
+/// A page's drawn figures: rows of vertical labels (not in a table, nor on an image figure),
+/// each line within two line widths of the next, six or more, most a word or two and starting
+/// or ending on one line; rows one above another joined when the
+/// drawing between them is at most 2.5 times as tall as they are (a diagram's rows of labels);
+/// six lines or more, an inch or more each way.
+/// Each figure's box (its labels' and the drawing between them) and its lines.
+fn drawn_figures(tp: &TextPage, in_table: &dyn Fn(&Rect) -> Option<usize>, images: &[Rect]) -> Vec<(Rect, Vec<usize>)> {
+    let mut groups: Vec<(Rect, Vec<usize>)> = Vec::new();
+    for li in (0..tp.lines.len()).filter(|&li| vertical(tp, li) && in_table(&tp.lines[li].bbox).is_none()) {
+        let b = tp.lines[li].bbox;
+        let d = 2.0 * b.width().max(4.0);
+        let near = Rect::new(b.x0 - d, b.y0 - d, b.x1 + d, b.y1 + d);
+        let mut g = (b, vec![li]);
+        groups.retain(|(r, ls)| {
+            if r.intersect(&near).area() > 0.0 {
+                g.0 = g.0.union(r);
+                g.1.extend(ls);
+                false
+            } else {
+                true
+            }
+        });
+        groups.push(g);
+    }
+    // Rows of labels only: most words of a row start or end on one line, and are a word or two
+    // each (not a map's names, nor a drawing's title block).
+    groups.retain(|(_, ls)| {
+        let n = ls.len();
+        let aligned = |edge: fn(&Rect) -> f32| {
+            let mut v: Vec<f32> = ls.iter().map(|&li| edge(&tp.lines[li].bbox)).collect();
+            v.sort_by(f32::total_cmp);
+            let m = v[n / 2];
+            v.iter().filter(|&&y| (y - m).abs() <= 2.0).count() * 5 >= n * 4
+        };
+        let short = ls.iter().filter(|&&li| tp.chars[tp.lines[li].chars.clone()].iter().filter(|c| c.c == ' ').count() <= 1).count();
+        n >= 6 && short * 5 >= n * 4 && (aligned(|r| r.y0) || aligned(|r| r.y1))
+    });
+    // Rows of labels above and below a drawing: one figure.
+    let mut i = 0;
+    while i < groups.len() {
+        let j = (0..groups.len()).find(|&j| {
+            let (a, b) = (&groups[i].0, &groups[j].0);
+            let overlap = a.x1.min(b.x1) - a.x0.max(b.x0);
+            j != i && overlap > 0.5 * a.width().min(b.width()) && (b.y0 - a.y1).max(a.y0 - b.y1) <= 2.5 * a.height().max(b.height())
+        });
+        match j {
+            Some(j) => {
+                let (r, ls) = groups.remove(j);
+                let i = if j < i { i - 1 } else { i };
+                groups[i].0 = groups[i].0.union(&r);
+                groups[i].1.extend(ls);
+                // Look again from the start: the joined box may reach another.
+            }
+            None => i += 1,
+        }
+        if j.is_some() {
+            i = 0;
+        }
+    }
+    groups.retain(|(r, ls)| ls.len() >= 6 && r.width() >= 54.0 && r.height() >= 54.0 && !images.iter().any(|f| f.intersect(r).area() > 0.5 * f.area().min(r.area())));
+    // The drawing reaches past its labels (an attention map's cells under its words): up to a
+    // row's height more above and below, short of the text there (the caption, a heading).
+    for (r, ls) in &mut groups {
+        ls.sort_unstable();
+        let row = ls.iter().map(|&li| tp.lines[li].bbox.height()).fold(0.0, f32::max);
+        let text: Vec<Rect> = (0..tp.lines.len()).filter(|&li| !vertical(tp, li)).map(|li| tp.lines[li].bbox).filter(|b| b.x1.min(r.x1) > b.x0.max(r.x0)).collect();
+        let below = text.iter().filter(|b| b.y0 >= r.y1).map(|b| b.y0 - 2.0).fold(r.y1 + row, f32::min);
+        let above = text.iter().filter(|b| b.y1 <= r.y0).map(|b| b.y1 + 2.0).fold(r.y0 - row, f32::max);
+        *r = Rect::new(r.x0, above.min(r.y0), r.x1, below.max(r.y1));
+    }
+    groups.sort_by(|a, b| a.0.y0.total_cmp(&b.0.y0));
+    groups
+}
+
 /// Lines into blocks: a line joins the block whose last line is just above it, overlapping it
 /// or aligned with it, in the same size and kind (code, bold).
 fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
@@ -401,13 +475,28 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     };
     figures.sort_by(|a, b| a.y0.total_cmp(&b.y0));
     figures.dedup_by(|b, a| a.intersect(b).area() > 0.8 * b.area().min(a.area()));
+    // Figures drawn, not placed as images: many words set vertically among the page's paths, a
+    // chart's or an attention map's labels (attention.pdf's Figures 3-5 draw no image). Their box
+    // is the figure and the words its labels, where they were text left out. A lone vertical
+    // line (an arXiv stamp, spine text) is still left out.
+    let images = figures.len();
+    let drawn = if tp.source == TextSource::Pdf && range.is_none() && content.paths > 0 { drawn_figures(&tp, &in_table, &figures) } else { Vec::new() };
+    let mut owner: Vec<Option<usize>> = vec![None; tp.lines.len()];
+    for (k, (f, ls)) in drawn.iter().enumerate() {
+        figures.push(*f);
+        for &li in ls {
+            owner[li] = Some(k);
+        }
+    }
 
     let mut table_lines: Vec<Vec<usize>> = vec![Vec::new(); found.len()];
     let mut lines: Vec<Line> = Vec::new();
     let mut left = Vec::new();
     for li in 0..tp.lines.len() {
         if vertical(&tp, li) {
-            left.push(tp.lines[li].chars.clone());
+            if owner.get(li).copied().flatten().is_none() {
+                left.push(tp.lines[li].chars.clone());
+            }
             continue;
         }
         let Some(line) = read_line(&tp, li, &flags, &links, range.as_ref()) else { continue };
@@ -454,13 +543,20 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     // keeps their characters.
     let mut drop = vec![false; lines.len()];
     let mut labels: Vec<Vec<(Range<usize>, Rect)>> = Vec::new();
+    let mut at = 0usize;
     figures.retain(|f| {
+        let ours = at.checked_sub(images).map(|k| &drawn[k].1);
+        at += 1;
         let on: Vec<usize> = (0..lines.len()).filter(|&i| !drop[i] && f.contains(lines[i].bbox.center())).collect();
         let prose = on.iter().filter(|&&i| lines[i].text.split_whitespace().count() > 8).count();
         if prose >= 3 {
+            // Not a figure after all: a drawn one's words are left out, as before.
+            left.extend(ours.into_iter().flatten().map(|&li| tp.lines[li].chars.clone()));
             return false;
         }
-        labels.push(on.iter().flat_map(|&i| lines[i].chars.iter().map(|r| (r.clone(), lines[i].bbox)).collect::<Vec<_>>()).collect());
+        let mut l: Vec<(Range<usize>, Rect)> = on.iter().flat_map(|&i| lines[i].chars.iter().map(|r| (r.clone(), lines[i].bbox)).collect::<Vec<_>>()).collect();
+        l.extend(ours.into_iter().flatten().map(|&li| (tp.lines[li].chars.clone(), tp.lines[li].bbox)));
+        labels.push(l);
         for i in on {
             drop[i] = true;
         }

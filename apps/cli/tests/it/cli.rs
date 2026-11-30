@@ -441,6 +441,45 @@ fn a_caption_over_a_header_alone_is_a_caption() {
     assert!(blocks.iter().any(|b| b["kind"] == "table" && b["rows"] == serde_json::json!([["KEY", "TYPE", "VALUE"]])), "{blocks:?}");
 }
 
+/// A figure drawn rather than placed as an image, its labels words set vertically in rows, is a
+/// figure: attention.pdf's Figures 3-5 (attention maps: lines between two rows of rotated words)
+/// drew no image, so they had no region and their words were left out as vertical text. A lone
+/// vertical line (an arXiv stamp) is still left out, and words without a drawing don't make one.
+#[test]
+fn rows_of_vertical_labels_on_a_drawing_are_a_figure() {
+    let d = tmp("drawn-figure");
+    let words = ["It", "is", "in", "this", "spirit", "that", "majority", "governments"];
+    let page = |strokes: bool| {
+        let mut c = String::new();
+        for (k, w) in words.iter().enumerate() {
+            let x = 120 + 20 * k;
+            c.push_str(&format!("BT /F1 9 Tf 0 -1 1 0 {x} 700 Tm ({w}) Tj ET\nBT /F1 9 Tf 0 -1 1 0 {x} 610 Tm ({w}) Tj ET\n"));
+            if strokes {
+                c.push_str(&format!("0.5 w {} 640 m {} 615 l S\n", x + 3, 120 + 20 * ((k + 3) % 8) + 3));
+            }
+        }
+        c.push_str("BT /F1 9 Tf 0 1 -1 0 30 300 Tm (arXiv:1706.03762v7 [cs.CL] 2 Aug 2023) Tj ET\n");
+        c.push_str("BT /F1 9 Tf 72 520 Td (Figure 3: Attention from one word to the others in the sentence.) Tj ET\n");
+        for k in 0..6 {
+            c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text of the paper runs on this line, a sentence or two of it.) Tj ET\n", 480 - 14 * k));
+        }
+        c
+    };
+    let drawn = pages_pdf(&d, &[page(true)]);
+    let flow = json(&["export", "--to", "json", s(&drawn)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    let figures: Vec<&serde_json::Value> = blocks.iter().filter(|b| b["kind"] == "figure").collect();
+    assert_eq!(figures.len(), 1, "{blocks:?}");
+    assert!(figures[0]["alt"].as_str().unwrap().starts_with("Figure 3: Attention"), "{blocks:?}");
+    let text = |b: &serde_json::Value| b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default();
+    assert!(!blocks.iter().any(|b| text(b).contains("spirit")), "the labels are the figure's: {blocks:?}");
+    assert!(!blocks.iter().any(|b| text(b).contains("arXiv")), "a lone vertical line is left out: {blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "caption" && text(b).starts_with("Figure 3:")), "{blocks:?}");
+    let plain = pages_pdf(&tmp("drawn-figure-words"), &[page(false)]);
+    let flow = json(&["export", "--to", "json", s(&plain)]);
+    assert!(!flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "figure"), "no drawing, no figure: {flow}");
+}
+
 /// "Figure 1. Text" is a caption, as "Figure 1: Text" is (Pro Git's), and "Figure 3 shows" is not.
 #[test]
 fn a_caption_numbered_with_a_full_stop_is_a_caption() {
