@@ -253,6 +253,14 @@
     <string name="add_text_box">Add text box</string>
     <!-- Both apps, a command in the reader's search: puts a picture from the photos on the page (the desktop's Add image…). -->
     <string name="add_image">Add image…</string>
+    <!-- Both apps, a command in the reader's search and the selected pages' menu: turns the pages a quarter turn counter-clockwise (the desktop's Rotate left). -->
+    <string name="rotate_left">Rotate left</string>
+    <!-- Both apps, a command in the reader's search: turns the selected pages (else the page in view) a quarter turn clockwise (the desktop's Rotate right). -->
+    <string name="rotate_right">Rotate right</string>
+    <!-- Both apps, a command in the reader's search: saves the selected pages (else the page in view) as a new PDF, put where the person picks (the desktop's Extract pages…). -->
+    <string name="extract_pages">Extract pages…</string>
+    <!-- Both apps, a command in the reader's search: removes the selected pages (the desktop's Delete pages). -->
+    <string name="delete_pages">Delete pages</string>
     <!-- Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number. -->
     <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->

@@ -352,6 +352,14 @@ enum Strings {
     static var addTextBox: String { NSLocalizedString("mobile-add-text-box", comment: "") }
     /// Both apps, a command in the reader's search: puts a picture from the photos on the page (the desktop's Add image…).
     static var addImage: String { NSLocalizedString("mobile-add-image", comment: "") }
+    /// Both apps, a command in the reader's search and the selected pages' menu: turns the pages a quarter turn counter-clockwise (the desktop's Rotate left).
+    static var rotateLeft: String { NSLocalizedString("mobile-rotate-left", comment: "") }
+    /// Both apps, a command in the reader's search: turns the selected pages (else the page in view) a quarter turn clockwise (the desktop's Rotate right).
+    static var rotateRight: String { NSLocalizedString("mobile-rotate-right", comment: "") }
+    /// Both apps, a command in the reader's search: saves the selected pages (else the page in view) as a new PDF, put where the person picks (the desktop's Extract pages…).
+    static var extractPages: String { NSLocalizedString("mobile-extract-pages", comment: "") }
+    /// Both apps, a command in the reader's search: removes the selected pages (the desktop's Delete pages).
+    static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
     /// Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
     static func goToPageNumber(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-go-to-page-number", comment: ""), locale: locale, page)

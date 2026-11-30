@@ -382,6 +382,28 @@ final class DocumentEdit: @unchecked Sendable {
         CGRect(x: CGFloat(r.x0), y: CGFloat(r.y0), width: CGFloat(r.x1 - r.x0), height: CGFloat(r.y1 - r.y0))
     }
 
+    // MARK: Pages
+
+    /// Pages `pages` turned `degrees` clockwise (a multiple of 90): one step to undo.
+    func rotate(pages: [Int], by degrees: Int) throws -> Change {
+        let p = pages.map { UInt32($0) }
+        return try change { s in reader_edit_rotate_pages(handle, p, p.count, Int32(degrees), &s) }
+    }
+
+    /// The document's pages as they'll be: pages now, in their new order (one left out is
+    /// removed): one step to undo.
+    func setPages(_ order: [Int]) throws -> Change {
+        let o = order.map { UInt32($0) }
+        return try change { s in reader_edit_set_pages(handle, o, o.count, &s) }
+    }
+
+    /// A new document at `url` of pages `pages`, in this order, as edited now; this one doesn't change.
+    func extract(pages: [Int], to url: URL) throws {
+        let p = pages.map { UInt32($0) }
+        let status = url.withUnsafeFileSystemRepresentation { reader_edit_extract_pages(handle, p, p.count, $0, -1) }
+        guard status == READER_STATUS_OK else { throw Failure(status: status, detail: FfiDocument.lastError) }
+    }
+
     // MARK: Scans
 
     /// A scan's pages into the document at `at` (0: before the first page), each processed in its

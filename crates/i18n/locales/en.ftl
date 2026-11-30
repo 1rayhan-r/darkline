@@ -1596,6 +1596,14 @@ mobile-add-note = Add note
 mobile-add-text-box = Add text box
 # Both apps, a command in the reader's search: puts a picture from the photos on the page (the desktop's Add image…).
 mobile-add-image = Add image…
+# Both apps, a command in the reader's search and the selected pages' menu: turns the pages a quarter turn counter-clockwise (the desktop's Rotate left).
+mobile-rotate-left = Rotate left
+# Both apps, a command in the reader's search: turns the selected pages (else the page in view) a quarter turn clockwise (the desktop's Rotate right).
+mobile-rotate-right = Rotate right
+# Both apps, a command in the reader's search: saves the selected pages (else the page in view) as a new PDF, put where the person picks (the desktop's Extract pages…).
+mobile-extract-pages = Extract pages…
+# Both apps, a command in the reader's search: removes the selected pages (the desktop's Delete pages).
+mobile-delete-pages = Delete pages
 # Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
 mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.

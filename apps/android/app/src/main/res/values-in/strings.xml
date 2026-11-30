@@ -128,6 +128,10 @@
     <string name="add_note">Tambahkan catatan</string>
     <string name="add_text_box">Tambahkan kotak teks</string>
     <string name="add_image">Tambahkan gambar…</string>
+    <string name="rotate_left">Putar kiri</string>
+    <string name="rotate_right">Putar kanan</string>
+    <string name="extract_pages">Ekstrak halaman…</string>
+    <string name="delete_pages">Hapus halaman</string>
     <string name="go_to_page_number">Pergi ke halaman %1$d</string>
     <string name="save">Simpan</string>
     <string name="save_copy">Simpan salinan…</string>

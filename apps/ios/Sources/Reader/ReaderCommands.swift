@@ -5,8 +5,10 @@ extension FocusedValues {
     @Entry var reader: ReaderSession?
 }
 
-/// The iPad's menu bar (and the list ⌘ shows): finding and zooming in the focused window's
-/// document. Arrows turn pages from the pages themselves (`ReaderController.keyCommands`).
+/// The iPad's menu bar (and the list ⌘ shows): undoing, turning and deleting pages (the selected
+/// ones, else the page in view; the desktop's keys), finding and zooming in the focused window's
+/// document, wherever the focus is in it. Arrows turn pages from the pages themselves
+/// (`ReaderController.keyCommands`).
 struct ReaderCommands: Commands {
     @FocusedValue(\.reader) private var session
 
@@ -18,6 +20,18 @@ struct ReaderCommands: Commands {
             Button(Strings.redo) { session?.redo() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!(session?.editState.canRedo ?? false))
+        }
+        CommandGroup(after: .undoRedo) {
+            Section {
+                Button(Strings.rotateLeft) { session.map { $0.rotatePages($0.targetPages, by: -90) } }
+                    .keyboardShortcut("l")
+                Button(Strings.rotateRight) { session.map { $0.rotatePages($0.targetPages, by: 90) } }
+                    .keyboardShortcut("r")
+                // The selected pages only (deletePages keeps a page).
+                Button(Strings.deletePages) { if let s = session, !s.selectedPages.isEmpty { s.deletePages(s.targetPages) } }
+                    .keyboardShortcut(.delete)
+            }
+            .disabled(session?.editing == nil)
         }
         CommandGroup(after: .textEditing) {
             Section {
@@ -76,6 +90,12 @@ extension ReaderSession {
         add("sign", Strings.sign, "signature") { self.sign() }
         add("image", Strings.addImage, "photo") { self.imagePicking = true }
         add("scan", Strings.scanPages, "doc.viewfinder") { self.onScan?() }
+        add("rotate-left", Strings.rotateLeft, "rotate.left") { self.rotatePages(self.targetPages, by: -90) }
+        add("rotate-right", Strings.rotateRight, "rotate.right") { self.rotatePages(self.targetPages, by: 90) }
+        add("extract", Strings.extractPages, "doc.badge.arrow.up") { self.extractPages(self.targetPages) }
+        if !selectedPages.isEmpty {
+            add("delete-pages", Strings.deletePages, "trash") { self.deletePages(self.targetPages) }
+        }
         add("go-to-page", Strings.goToPage, "arrow.turn.down.right") { self.goToShown = true }
         add("copy-page-text", Strings.copyPageText, "doc.on.doc") { self.copyPageText() }
         add("print", Strings.printDialog, "printer") { self.print() }

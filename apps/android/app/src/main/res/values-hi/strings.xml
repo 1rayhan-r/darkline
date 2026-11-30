@@ -130,6 +130,10 @@
     <string name="add_note">नोट जोड़ें</string>
     <string name="add_text_box">टेक्स्ट बॉक्स जोड़ें</string>
     <string name="add_image">छवि जोड़ें…</string>
+    <string name="rotate_left">बाएँ घुमाएँ</string>
+    <string name="rotate_right">दाएँ घुमाएँ</string>
+    <string name="extract_pages">पृष्ठ निकालें…</string>
+    <string name="delete_pages">पृष्ठ हटाएँ</string>
     <string name="go_to_page_number">पृष्ठ %1$d पर जाएँ</string>
     <string name="save">सहेजें</string>
     <string name="save_copy">प्रति सहेजें…</string>

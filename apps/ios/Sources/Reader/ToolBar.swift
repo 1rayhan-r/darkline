@@ -138,11 +138,14 @@ struct BarButton: View {
 struct BarLabel<Icon: View>: View {
     let title: String
     var on = false
+    /// Destructive: in the danger colour.
+    var danger = false
     @ViewBuilder let icon: Icon
 
-    init(_ title: String, on: Bool = false, @ViewBuilder icon: () -> Icon) {
+    init(_ title: String, on: Bool = false, danger: Bool = false, @ViewBuilder icon: () -> Icon) {
         self.title = title
         self.on = on
+        self.danger = danger
         self.icon = icon()
     }
 
@@ -154,7 +157,7 @@ struct BarLabel<Icon: View>: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(danger ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         .frame(maxWidth: .infinity, minHeight: 52)
         .background(on ? Color.primary.opacity(0.12) : .clear, in: .rect(cornerRadius: 14))
         .contentShape(.rect)
@@ -164,8 +167,8 @@ struct BarLabel<Icon: View>: View {
 }
 
 extension BarLabel where Icon == Image {
-    init(_ title: String, _ symbol: String, on: Bool = false) {
-        self.init(title, on: on) { Image(systemName: symbol) }
+    init(_ title: String, _ symbol: String, on: Bool = false, danger: Bool = false) {
+        self.init(title, on: on, danger: danger) { Image(systemName: symbol) }
     }
 }
 

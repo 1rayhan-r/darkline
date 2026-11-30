@@ -132,6 +132,10 @@
     <string name="add_note">Ajouter une note</string>
     <string name="add_text_box">Ajouter une zone de texte</string>
     <string name="add_image">Ajouter une image…</string>
+    <string name="rotate_left">Pivoter à gauche</string>
+    <string name="rotate_right">Pivoter à droite</string>
+    <string name="extract_pages">Extraire les pages…</string>
+    <string name="delete_pages">Supprimer les pages</string>
     <string name="go_to_page_number">Aller à la page %1$d</string>
     <string name="save">Enregistrer</string>
     <string name="save_copy">Enregistrer une copie…</string>

@@ -379,12 +379,77 @@ final class ReaderSession: Hashable, Identifiable {
         clearSearch()
         currentPage = map.firstIndex { $0 == was } ?? min(was, max(map.count - 1, 0))
         surface?.pagesMoved()
-        NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": Set(map.indices)])
+        NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": Set(map.indices), "moved": true])
         let doc = document
         DispatchQueue.global(qos: .utility).async {
             let o = doc.outline()
             DispatchQueue.main.async { MainActor.assumeIsolated { self.outline = o } }
         }
+    }
+
+    // MARK: Pages
+
+    /// Pages ▸ Select: the thumbnails pick pages for Rotate, Extract and Delete, and drag to reorder.
+    var selectingPages = false {
+        didSet { if !selectingPages { selectedPages = [] } }
+    }
+    var selectedPages: Set<Int> = []
+    /// Pages extracted to a new file, for the reader to put somewhere.
+    var extracted: URL?
+
+    /// The pages a page command acts on: those selected, else the page in view.
+    var targetPages: [Int] { selectedPages.isEmpty ? [currentPage] : selectedPages.sorted() }
+
+    /// Pages turned a quarter turn (90: clockwise), one step to undo; they stay selected.
+    func rotatePages(_ pages: [Int], by degrees: Int) {
+        edit { try $0.rotate(pages: pages, by: degrees) }
+    }
+
+    /// Pages removed, one step to undo; not all of them: a document keeps a page (it says so).
+    func deletePages(_ pages: [Int]) {
+        let gone = Set(pages)
+        let order = (0..<document.pageCount).filter { !gone.contains($0) }
+        guard !order.isEmpty else { return show(hint: Strings.keepOnePage) }
+        selectedPages = []
+        edit { try $0.setPages(order) }
+    }
+
+    /// Page `from` moved to be page `to` (a thumbnail dragged), one step to undo.
+    func movePage(from: Int, to: Int) {
+        guard from != to else { return }
+        var moved = Array(0..<document.pageCount)
+        moved.insert(moved.remove(at: from), at: to)
+        let order = moved
+        selectedPages = []
+        edit { try $0.setPages(order) }
+    }
+
+    /// Pages saved as a new PDF (named for the document and the pages, "report, pages 2–3, 5",
+    /// as Android names it), offered to put where the reader picks; the document doesn't change.
+    func extractPages(_ pages: [Int]) {
+        guard let editing else { return }
+        let base = (name as NSString).pathExtension.lowercased() == "pdf" ? (name as NSString).deletingPathExtension : name
+        let url = URL.temporaryDirectory.appending(path: Strings.extractedName(pages.count, base, Self.pageRuns(pages)) + ".pdf")
+        try? FileManager.default.removeItem(at: url)
+        editing.run({ try $0.extract(pages: pages, to: url) }) { [weak self] r in
+            switch r {
+            case .success: self?.extracted = url
+            case let .failure(e): self?.show(hint: Strings.errorOther((e as? DocumentEdit.Failure)?.detail ?? ""))
+            }
+        }
+    }
+
+    /// Pages as people count them, in runs: "2–3, 5".
+    static func pageRuns(_ pages: [Int]) -> String {
+        let s = pages.sorted().map { $0 + 1 }
+        var runs: [String] = [], i = 0
+        while i < s.count {
+            var j = i
+            while j + 1 < s.count, s[j + 1] == s[j] + 1 { j += 1 }
+            runs.append(j > i ? "\(s[i])–\(s[j])" : "\(s[i])")
+            i = j + 1
+        }
+        return runs.joined(separator: ", ")
     }
 
     // MARK: Forms
@@ -865,7 +930,8 @@ extension ReaderSession {
 }
 
 extension Notification.Name {
-    /// An edit redrew pages of a session (`object`): userInfo "pages", a Set<Int>.
+    /// An edit redrew pages of a session (`object`): userInfo "pages", a Set<Int>; "moved" when
+    /// pages were added, removed, turned or reordered (every thumbnail made again).
     static let pagesRedrawn = Notification.Name("pagesRedrawn")
 }
 
