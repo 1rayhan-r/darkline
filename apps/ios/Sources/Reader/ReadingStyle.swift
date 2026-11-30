@@ -127,7 +127,13 @@ struct ReadingStyle: Equatable, Sendable {
         case .list, .para:
             break
         }
-        let attrs: [NSAttributedString.Key: Any] = [.font: base, .foregroundColor: color, .paragraphStyle: para]
+        var attrs: [NSAttributedString.Key: Any] = [.font: base, .foregroundColor: color, .paragraphStyle: para]
+        // A title or heading's level, for VoiceOver (with the header trait its text view carries).
+        switch b.kind {
+        case .title: attrs[.accessibilityTextHeadingLevel] = 1
+        case let .heading(level): attrs[.accessibilityTextHeadingLevel] = level
+        default: break
+        }
         let out = NSMutableAttributedString()
         func add(_ spans: [FlowBlock.Span]) {
             for sp in spans {

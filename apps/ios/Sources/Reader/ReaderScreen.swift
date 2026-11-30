@@ -106,7 +106,7 @@ struct ReaderScreen: View {
                         .popover(isPresented: $readingPanelShown) {
                             ReadingPanel(style: $readingStyle)
                                 // As tall as what it holds (the text size changes it).
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { readingPanelHeight = max($0, 200) }
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { readingPanelHeight = max($0 + 16, 200) }
                                 .presentationCompactAdaptation(.sheet)
                                 .presentationDetents([.height(readingPanelHeight)])
                                 // The flow stays clear above it, to see each change.
@@ -620,7 +620,6 @@ private struct RepairedBanner: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(Strings.repairedNotice(About.name))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // Side by side, or one above the other where they don't fit (a large text size).
             ViewThatFits(in: .horizontal) {
@@ -633,7 +632,10 @@ private struct RepairedBanner: View {
         }
         .padding(16)
         .frame(maxWidth: 520)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        // Opaque: legible over any page (glass let a coloured cover through; the accessibility
+        // audit's contrast failed).
+        .background(Color(.systemBackground), in: .rect(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
         .accessibilityElement(children: .contain)
     }
 

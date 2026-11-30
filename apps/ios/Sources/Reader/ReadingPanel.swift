@@ -58,7 +58,7 @@ struct ReadingPanel: View {
         let on = style.theme == t
         let light = ReadingStyle.Colors.light, dark = ReadingStyle.Colors.dark, sepia = ReadingStyle.Colors.sepia
         let ink = t == .dark ? dark.ink : t == .sepia ? sepia.ink : light.ink
-        let word = Text(name(t)).font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
+        let word = Text(name(t)).font(.subheadline).lineLimit(2).multilineTextAlignment(.center)
         return Button { style.theme = t } label: {
             word
                 .foregroundStyle(Color(ink))
@@ -67,6 +67,7 @@ struct ReadingPanel: View {
                 .overlay {
                     if t == .auto {
                         word.foregroundStyle(Color(dark.ink)).mask { HStack(spacing: 0) { Color.clear; Color.black } }
+                            .accessibilityHidden(true)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)

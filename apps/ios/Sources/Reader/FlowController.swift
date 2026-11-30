@@ -801,7 +801,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             return c
         }
         let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
-        c.show(query.isEmpty ? text(at: ip.row) : highlighted(ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom), colors: colors)
+        let level: Int? = switch b.kind { case .title: 1; case let .heading(l): l; default: nil }
+        c.show(query.isEmpty ? text(at: ip.row) : highlighted(ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom), colors: colors, heading: level)
         c.textView.delegate = self
         return c
     }
@@ -948,9 +949,11 @@ final class TextCell: UITableViewCell {
         shown = text
     }
 
-    func show(_ text: NSAttributedString?, frame: CGRect, colors: ReadingStyle.Colors) {
+    /// `heading`: a title or heading's level, for VoiceOver's headings (the rotor moves between them).
+    func show(_ text: NSAttributedString?, frame: CGRect, colors: ReadingStyle.Colors, heading: Int? = nil) {
         // The same text at the same size (a reload): left as it's laid out.
         if text == nil || text !== shown || textView.frame.size != frame.size { set(text) }
+        textView.accessibilityTraits = heading == nil ? [] : .header
         textView.frame = frame
         textView.linkTextAttributes = [.foregroundColor: colors.ink, .underlineStyle: NSUnderlineStyle.single.rawValue]
     }
@@ -991,8 +994,11 @@ final class MarkerCell: UITableViewCell {
         backgroundColor = .clear
         selectionStyle = .none
         label.textAlignment = .center
+        label.adjustsFontForContentSizeCategory = true
         banner.layer.cornerRadius = 10
         bannerText.numberOfLines = 0
+        bannerText.adjustsFontForContentSizeCategory = true
+        pageButton.titleLabel?.adjustsFontForContentSizeCategory = true
         pageButton.contentHorizontalAlignment = .leading
         pageButton.addAction(UIAction { [weak self] _ in self?.onPage?() }, for: .primaryActionTriggered)
         banner.addSubview(bannerText)
@@ -1005,7 +1011,8 @@ final class MarkerCell: UITableViewCell {
     required init?(coder: NSCoder) { fatalError() }
 
     func show(page: Int, empty: Bool, form: Bool = false, width: CGFloat = 0, colors: ReadingStyle.Colors, style: ReadingStyle, traits: UITraitCollection) {
-        label.font = Self.font(traits)
+        // Scaled fonts (not fixed to these traits), so they follow Dynamic Type as it changes.
+        label.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .regular))
         label.textColor = colors.faint
         label.text = empty ? "\(page + 1) · " + Strings.pageNoText : "\(page + 1)"
         left.backgroundColor = colors.line
@@ -1016,12 +1023,13 @@ final class MarkerCell: UITableViewCell {
         self.width = width
         // A form's row: VoiceOver reads the number (a header), the note, then Show on page.
         isAccessibilityElement = !form
+        accessibilityElements = form ? [label, bannerText, pageButton] : nil
         label.isAccessibilityElement = form
         label.accessibilityLabel = name
         label.accessibilityTraits = .header
         if form {
             banner.backgroundColor = colors.line.withAlphaComponent(0.08)
-            bannerText.font = Self.bannerFont(traits)
+            bannerText.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13))
             bannerText.textColor = colors.muted
             bannerText.text = Strings.pageForm
             let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .medium), compatibleWith: traits)
