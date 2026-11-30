@@ -463,8 +463,10 @@ fn big_op(c: char) -> bool {
 /// lines' pieces interleaved (the census report's footnotes read "per c ent", "Na tiv e", in any
 /// direction). Runs in one direction, size and baseline, end to end with at most 0.8 em between them
 /// (a word space; a gutter between columns is wider), are one, where the first of them was, when
-/// one of them splits a word. Pieces split only at spaces stay apart (an invoice's labels and values
-/// drawn a word at a time: the export reads those as pairs).
+/// one of them splits a word, or, in a right-to-left line, two touch with no space between (its
+/// numbers and brackets drawn in visual pieces). Pieces split only at spaces stay apart (an
+/// invoice's labels and values drawn a word at a time: the export reads those as pairs), and so do
+/// a table's cells, which don't touch.
 fn join_pieces(runs: Vec<Vec<G>>) -> Vec<Vec<G>> {
     struct Piece {
         dir: Point,
@@ -526,8 +528,14 @@ fn join_pieces(runs: Vec<Vec<G>>) -> Vec<Vec<G>> {
                 && gap >= -0.15 * s
             {
                 let (l, r) = if b.lo >= a.hi - 0.15 * s { (i, j) } else { (j, i) };
+                // Or, in a right-to-left line drawn in visual pieces, two that touch with no space between
+                // (issue11656's "סעיף 15(ב)(4)": its number and brackets drawn after the words to their
+                // right, each piece ending where the one before began).
+                let rtl = |k: usize| runs[k].iter().any(|g| is_rtl(g.c));
                 let word = match (edge(&runs[l], true), edge(&runs[r], false)) {
-                    (Some((p, sp)), Some((q, sq))) => !sp && !sq && p.c.is_alphanumeric() && q.c.is_alphanumeric() && q.along - p.end < WORD_GAP * s,
+                    (Some((p, sp)), Some((q, sq))) => {
+                        !sp && !sq && (p.c.is_alphanumeric() && q.c.is_alphanumeric() && q.along - p.end < WORD_GAP * s || (q.along - p.end).abs() < 0.1 * s && (rtl(l) || rtl(r)))
+                    }
                     _ => false,
                 };
                 joins.push((i, j, word));
