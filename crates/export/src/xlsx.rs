@@ -3,7 +3,7 @@
 //! into one; numbers written as numbers, column by column, and what only looks like one (an ID, a
 //! postcode, a date) kept as text.
 
-use crate::model::{Block, plain};
+use crate::model::{Block, CellSpan, plain};
 use crate::{Flow, Options, Sheets};
 use reader_core::{Error, ErrorKind, Result};
 use rust_xlsxwriter::{Format, Note, Workbook, XlsxError};
@@ -20,6 +20,9 @@ struct Table {
     last: usize,
     header_rows: usize,
     rows: Vec<Vec<String>>,
+    /// Cells over several rows or columns, and the columns' shares of its width (its first page's).
+    spans: Vec<CellSpan>,
+    widths: Vec<f32>,
 }
 
 /// An .xlsx of the flow's tables (or, with none, its paragraphs, one a row). Returns the file,
@@ -29,6 +32,7 @@ pub(crate) fn write(flow: &Flow, opts: &Options) -> Result<(Vec<u8>, usize, usiz
     let mark = document_mark(&tables);
     let mut wb = Workbook::new();
     let bold = Format::new().set_bold();
+    let plain_format = Format::new();
     let mut chars = 0;
     let x = |e: XlsxError| Error::new(ErrorKind::Io, e.to_string());
     if tables.is_empty() {
@@ -79,6 +83,20 @@ pub(crate) fn write(flow: &Flow, opts: &Options) -> Result<(Vec<u8>, usize, usiz
             let first = r;
             let n = t.rows.iter().map(|row| row.len()).max().unwrap_or(0);
             let kinds: Vec<Vec<Cell>> = (0..n).map(|c| column(t, c, mark)).collect();
+            // Cells over several rows or columns merged (their text written into the first), and
+            // columns at least their share of the page's width (a hundred characters' worth).
+            for s in t.spans.iter().filter(|s| s.row + s.rows <= t.rows.len() && s.col + s.cols <= n && s.rows * s.cols > 1) {
+                let f = if s.row < t.header_rows { &bold } else { &plain_format };
+                ws.merge_range(first + s.row as u32, s.col as u16, first + (s.row + s.rows - 1) as u32, (s.col + s.cols - 1) as u16, "", f).map_err(x)?;
+            }
+            if widths.len() < n {
+                widths.resize(n, MIN_WIDTH);
+            }
+            if t.widths.len() == n {
+                for (c, share) in t.widths.iter().enumerate() {
+                    widths[c] = widths[c].max(((share * 100.0).round() as usize).clamp(MIN_WIDTH, MAX_WIDTH));
+                }
+            }
             for (j, row) in t.rows.iter().enumerate() {
                 for c in 0..n {
                     let text = row.get(c).map(|s| clean(s.trim())).unwrap_or_default();
@@ -87,10 +105,10 @@ pub(crate) fn write(flow: &Flow, opts: &Options) -> Result<(Vec<u8>, usize, usiz
                     }
                     chars += text.chars().count();
                     let (rr, cc) = (r, c as u16);
-                    if widths.len() <= c {
-                        widths.resize(c + 1, MIN_WIDTH);
+                    // A cell over several columns widens none of them.
+                    if !t.spans.iter().any(|s| s.row == j && s.col == c && s.cols > 1) {
+                        widths[c] = widths[c].max(text.chars().count().min(MAX_WIDTH));
                     }
-                    widths[c] = widths[c].max(text.chars().count().min(MAX_WIDTH));
                     if j < t.header_rows {
                         ws.write_string_with_format(rr, cc, &text, &bold).map_err(x)?;
                         continue;
@@ -139,16 +157,19 @@ fn tables(flow: &Flow, join: bool) -> Vec<Table> {
         match &b.block {
             Block::Page { .. } => {}
             Block::Caption(t) if !between && caption.as_deref().is_some_and(|c| label(c) == label(&plain(t))) => continue,
-            Block::Table { rows, header_rows, .. } if !rows.is_empty() => {
+            Block::Table { rows, header_rows, spans, widths, .. } if !rows.is_empty() => {
                 let page = b.region.map(|r| r.0).or_else(|| b.source.first().map(|s| s.page)).unwrap_or(0);
                 let width = rows.iter().map(|r| r.len()).max().unwrap_or(0);
                 let runs_on = join && !between && out.last().is_some_and(|t| t.last + 1 == page && t.rows.iter().map(|r| r.len()).max().unwrap_or(0) == width);
                 if runs_on && let Some(t) = out.last_mut() {
                     let repeats = *header_rows > 0 && rows.len() > *header_rows && t.rows.len() >= *header_rows && rows[..*header_rows] == t.rows[..*header_rows];
-                    t.rows.extend(rows.iter().skip(if repeats { *header_rows } else { 0 }).cloned());
+                    let skip = if repeats { *header_rows } else { 0 };
+                    let at = t.rows.len();
+                    t.spans.extend(spans.iter().filter(|s| s.row >= skip).map(|s| CellSpan { row: s.row - skip + at, ..*s }));
+                    t.rows.extend(rows.iter().skip(skip).cloned());
                     t.last = page;
                 } else {
-                    out.push(Table { page, last: page, header_rows: (*header_rows).min(rows.len()), rows: rows.clone() });
+                    out.push(Table { page, last: page, header_rows: (*header_rows).min(rows.len()), rows: rows.clone(), spans: spans.clone(), widths: widths.clone() });
                     caption = seen.take();
                 }
                 between = false;

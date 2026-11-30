@@ -33,7 +33,7 @@ mod xlsx;
 
 pub use doc::HeadingSource;
 pub use layout::layout;
-pub use model::{Block, Inline, Link, Source, Span, TableMethod, plain};
+pub use model::{Block, CellSpan, Inline, Link, Source, Span, TableMethod, plain};
 pub use text::lines_text;
 
 use reader_core::{CancelToken, Document, Error, Rect, Result, Selection};
