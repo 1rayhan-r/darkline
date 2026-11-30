@@ -11,6 +11,7 @@
 //! Switching keeps the place: the paragraph at the top of the column is the one the page view
 //! opens on, and back; a mark in its margin shows it for `MARK`.
 
+mod grid;
 pub mod images;
 pub mod view;
 
@@ -747,6 +748,13 @@ pub fn current_page(s: &App) -> Option<usize> {
         return None;
     }
     let n = tab.doc.as_ref()?.page_count();
+    // At the top of the document (nothing above the view but page markers: a switch or Home opens
+    // on the first paragraph, its page's marker just above), its first page: a short cover put
+    // page 2 at the middle (the PDF Reference's), as iOS and Android have it.
+    let at_top = r.rows.get(..r.visible.start).is_some_and(|above| above.iter().all(|x| matches!(x.block.block, Block::Page { .. })));
+    if !r.rows.is_empty() && r.lo == 0 && r.held.is_empty() && !r.visible.is_empty() && at_top {
+        return Some(0);
+    }
     if !r.rows.is_empty() && r.visible.end >= r.rows.len() && r.hi >= n.div_ceil(WINDOW) {
         return Some(n.saturating_sub(1));
     }
