@@ -1,0 +1,80 @@
+package reader.app
+
+import android.app.ActivityManager
+import android.app.NotificationManager
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
+import android.os.Build
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import android.view.View
+
+/**
+ * The app's one sound and its haptics (Settings ▸ Sounds and haptics). The sound is a quiet boop
+ * when Auto-capture adds a page. It plays only with the app in front, at most once a second, and
+ * not in silent or vibrate mode or under Do Not Disturb. Haptics are the system's own feedback
+ * constants, never patterns of ours, so the system's touch feedback setting applies to them too.
+ * Nothing loads until the scanner opens with sounds on.
+ */
+object Feedback {
+    /** Settings' store and its keys (the desktop and iOS use the same keys). A key that isn't set is on. */
+    const val PREFS = "feedback"
+    const val SOUNDS = "sounds"
+    const val SOUND_PAGE_ADDED = "sound-page-added"
+    const val HAPTICS = "haptics"
+
+    private var pool: SoundPool? = null
+    private var pageAdded = 0
+    private var ready = false
+    private var last = 0L
+
+    private fun on(context: Context, key: String) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, true)
+
+    private fun soundOn(context: Context) = on(context, SOUNDS) && on(context, SOUND_PAGE_ADDED)
+
+    /** A haptic, unless Haptics is off. */
+    fun haptic(view: View, constant: Int) {
+        if (on(view.context, HAPTICS)) view.performHapticFeedback(constant)
+    }
+
+    /** A page let go of in a new place: the end of the long press that picked it up. */
+    fun dropped(view: View) {
+        if (Build.VERSION.SDK_INT >= 30) haptic(view, HapticFeedbackConstants.GESTURE_END)
+    }
+
+    /** The scanner opened: the boop loaded, if it may play (on the main thread). */
+    fun prepare(context: Context) {
+        if (pool != null || !soundOn(context)) return
+        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        val p = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attributes).build()
+        p.setOnLoadCompleteListener { _, _, status -> ready = status == 0 }
+        pageAdded = p.load(context.applicationContext, R.raw.sound_page_added, 1)
+        pool = p
+    }
+
+    /** Auto-capture added a page: a firm confirm, and the boop. */
+    fun pageAdded(view: View) {
+        haptic(view, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+        val c = view.context
+        if (!soundOn(c) || !quiet(c)) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - last < GAP_MS) return
+        val p = pool ?: return prepare(c)
+        if (!ready) return
+        last = now
+        p.play(pageAdded, 1f, 1f, 0, 0, 1f)
+    }
+
+    /** Whether a sound may play now: the app in front, the ringer on, Do Not Disturb off. */
+    private fun quiet(context: Context): Boolean {
+        val front = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        val ringer = context.getSystemService(AudioManager::class.java)?.ringerMode == AudioManager.RINGER_MODE_NORMAL
+        val dnd = context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter.let { it != null && it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
+        return front && ringer && !dnd
+    }
+
+    /** The least time between two sounds. */
+    private const val GAP_MS = 1000L
+}

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateUtils
+import android.view.HapticFeedbackConstants
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,11 +69,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -305,7 +305,7 @@ private const val DRAFT_THUMB = 160
 @Composable
 private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onShare: (() -> Unit)?, onRemove: () -> Unit) {
     val t = LocalTokens.current
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     var menu by remember { mutableStateOf(false) }
     var pressAt by remember { mutableStateOf(Offset.Zero) }
     val remove = stringResource(R.string.remove_recent)
@@ -330,7 +330,7 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onShare: (()
                     // Where the finger went down: a long press's menu opens there.
                     .pointerInput(Unit) { awaitEachGesture { pressAt = awaitFirstDown(requireUnconsumed = false).position } }
                     .combinedClickable(onClick = onOpen, onLongClickLabel = stringResource(R.string.more), onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        Feedback.haptic(view, HapticFeedbackConstants.LONG_PRESS)
                         menu = true
                     })
                     .semantics {

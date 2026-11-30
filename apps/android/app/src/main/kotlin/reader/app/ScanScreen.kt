@@ -107,7 +107,7 @@ internal class CameraUi(val camera: ScanSource?, val allowed: Boolean, val faile
 internal class Notice(val text: String, val action: String?, val onAction: () -> Unit)
 
 @Composable
-internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice: Notice?, torch: Boolean, onTorch: (Boolean) -> Unit, onClose: () -> Unit, onTake: () -> Unit, onReview: () -> Unit) {
+internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice: Notice?, torch: Boolean, onTorch: (Boolean) -> Unit, onClose: () -> Unit, onTake: (auto: Boolean) -> Unit, onReview: () -> Unit) {
     val pages by model.pages.collectAsStateWithLifecycle()
     val thumbs by model.thumbs.collectAsStateWithLifecycle()
     val seen by model.seen.collectAsStateWithLifecycle()
@@ -121,7 +121,7 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
     // page turned, the camera moved), or after a resume until that page has left (the model's armed).
     val arming = ui.allowed && seen.quad != null && !seen.small && auto && armed
     val take = arming && seen.steady
-    LaunchedEffect(take) { if (take) onTake() }
+    LaunchedEffect(take) { if (take) onTake(true) }
     // The arc goes on to each frame's progress over a frame's time, so it fills rather than steps,
     // and leaks back the same way; only to nothing (a capture, the page lost) is it there at once.
     val ring = remember { Animatable(0f) }
@@ -139,7 +139,7 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
         val wide = maxWidth > maxHeight
         val preview: @Composable (Modifier) -> Unit = { m -> Preview(ui, seen, guide, if (wide) 4f / 3f else 3f / 4f, m) }
         val stack: @Composable () -> Unit = { PageStack(pages, thumbs, onReview) }
-        val shutter: @Composable () -> Unit = { Shutter(if (arming) ring.value else null, onTake) }
+        val shutter: @Composable () -> Unit = { Shutter(if (arming) ring.value else null) { onTake(false) } }
         val control: @Composable () -> Unit = { AutoControl(auto, model::setAuto) }
         val bar: @Composable () -> Unit = { TopBar(title, onClose, torch.takeIf { ui.camera?.hasTorch == true }, onTorch) }
         if (wide) {
