@@ -771,6 +771,37 @@ fn a_ruled_off_header_heads_the_rows_under_it() {
     assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
 }
 
+/// Word's styles in the document's body type: the size most of its letters are set in and a font
+/// of their family every word processor has (Times New Roman for a serif, Arial for a sans; a
+/// font flagged fixed pitch but named Sans is a sans, as generators flag DejaVu Sans).
+#[test]
+fn word_keeps_the_bodys_font_and_size() {
+    let d = tmp("word-type");
+    for (base, size, flagged, font, half_points) in [("Helvetica", 9, false, "Arial", 18), ("Times-Roman", 12, false, "Times New Roman", 24), ("DejaVuSans", 10, true, "Arial", 20)] {
+        let mut c = String::new();
+        for k in 0..20 {
+            c.push_str(&format!("BT /F1 {size} Tf 72 {} Td (The body of the letter runs on in its own type, line after line.) Tj ET\n", 720 - 16 * k));
+        }
+        let descriptor = if flagged { " /FontDescriptor 6 0 R" } else { "" };
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+            format!("<< /Type /Font /Subtype /Type1 /BaseFont /{base}{descriptor} >>"),
+            format!("<< /Type /FontDescriptor /FontName /{base} /Flags 33 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 >>"),
+        ];
+        let f = write_pdf(&d, &objs);
+        let out = d.join("type.docx");
+        ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        let mut styles = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/styles.xml").unwrap(), &mut styles).unwrap();
+        let defaults = styles.split("<w:rPrDefault>").nth(1).and_then(|s| s.split("</w:rPrDefault>").next()).unwrap_or_default();
+        assert!(defaults.contains(&format!("w:ascii=\"{font}\"")) && defaults.contains(&format!("<w:sz w:val=\"{half_points}\"/>")), "{base}: {defaults}");
+    }
+}
+
 /// A soft hyphen drawn inside a line is a hyphen the reader sees (TeX's fonts map theirs to
 /// U+00AD): "high-impact", not "highimpact".
 #[test]
