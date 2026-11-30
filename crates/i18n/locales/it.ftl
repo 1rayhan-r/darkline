@@ -983,6 +983,31 @@ mobile-rotate-right = Ruota a destra
 mobile-extract-pages = Estrai pagine…
 mobile-delete-pages = Elimina pagine
 mobile-duplicate-pages = Duplica pagine
+mobile-insert-blank-page = Inserisci pagina vuota
+mobile-stamp = Timbro
+mobile-add-stamp = Aggiungi timbro
+mobile-watermark = Filigrana
+mobile-stamp-text = Testo
+mobile-stamp-text-help = I codici { $number }, { $total } e { $file } vengono sostituiti automaticamente.
+mobile-stamp-text-needed = Digita il testo del timbro.
+mobile-stamp-position = Posizione
+mobile-at-top-left = In alto a sinistra
+mobile-at-top = In alto
+mobile-at-top-right = In alto a destra
+mobile-at-left = A sinistra
+mobile-at-centre = Al centro
+mobile-at-right = A destra
+mobile-at-bottom-left = In basso a sinistra
+mobile-at-bottom = In basso
+mobile-at-bottom-right = In basso a destra
+mobile-stamp-size = Dimensione
+mobile-stamp-opacity = Opacità
+mobile-stamp-all-pages = Tutte le pagine
+mobile-stamp-selected-pages = { $count ->
+    [one] Pagina selezionata
+   *[other] { $count } pagine selezionate
+}
+mobile-stamp-cant-set = I font standard non possono mostrare alcuni di questi caratteri: hanno solo lettere dell’Europa occidentale
 mobile-go-to-page-number = Vai alla pagina { $page }
 mobile-save = Salva
 mobile-save-copy = Salva una copia…

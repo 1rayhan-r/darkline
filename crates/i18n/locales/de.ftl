@@ -966,6 +966,31 @@ mobile-rotate-right = Nach rechts drehen
 mobile-extract-pages = Seiten extrahieren …
 mobile-delete-pages = Seiten löschen
 mobile-duplicate-pages = Seiten duplizieren
+mobile-insert-blank-page = Leere Seite einfügen
+mobile-stamp = Stempel
+mobile-add-stamp = Stempel hinzufügen
+mobile-watermark = Wasserzeichen
+mobile-stamp-text = Text
+mobile-stamp-text-help = { $number }, { $total } und { $file } werden eingesetzt.
+mobile-stamp-text-needed = Stempeltext eingeben.
+mobile-stamp-position = Position
+mobile-at-top-left = Oben links
+mobile-at-top = Oben
+mobile-at-top-right = Oben rechts
+mobile-at-left = Links
+mobile-at-centre = Mitte
+mobile-at-right = Rechts
+mobile-at-bottom-left = Unten links
+mobile-at-bottom = Unten
+mobile-at-bottom-right = Unten rechts
+mobile-stamp-size = Größe
+mobile-stamp-opacity = Deckkraft
+mobile-stamp-all-pages = Alle Seiten
+mobile-stamp-selected-pages = { $count ->
+    [one] Ausgewählte Seite
+   *[other] { $count } ausgewählte Seiten
+}
+mobile-stamp-cant-set = Die Standardschriften können einige dieser Zeichen nicht darstellen: Sie enthalten nur westeuropäische Buchstaben
 mobile-go-to-page-number = Gehe zu Seite { $page }
 mobile-save = Sichern
 mobile-save-copy = Kopie sichern …

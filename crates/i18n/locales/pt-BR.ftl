@@ -984,6 +984,32 @@ mobile-rotate-right = Girar à direita
 mobile-extract-pages = Extrair páginas…
 mobile-delete-pages = Apagar páginas
 mobile-duplicate-pages = Duplicar páginas
+mobile-insert-blank-page = Inserir página em branco
+mobile-stamp = Carimbo
+mobile-add-stamp = Adicionar carimbo
+mobile-watermark = Marca d'água
+mobile-stamp-text = Texto
+mobile-stamp-text-help = Os códigos { $number }, { $total } e { $file } são preenchidos.
+mobile-stamp-text-needed = O texto do carimbo é obrigatório.
+mobile-stamp-position = Posição
+mobile-at-top-left = Superior esquerdo
+mobile-at-top = Superior
+mobile-at-top-right = Superior direito
+mobile-at-left = Esquerda
+mobile-at-centre = Centro
+mobile-at-right = Direita
+mobile-at-bottom-left = Inferior esquerdo
+mobile-at-bottom = Inferior
+mobile-at-bottom-right = Inferior direito
+mobile-stamp-size = Tamanho
+mobile-stamp-opacity = Opacidade
+mobile-stamp-all-pages = Todas as páginas
+mobile-stamp-selected-pages = { $count ->
+    [one] { $count } página selecionada
+    [many] { $count } páginas selecionadas
+   *[other] { $count } páginas selecionadas
+}
+mobile-stamp-cant-set = As fontes padrão não conseguem mostrar alguns destes caracteres: elas têm apenas letras da Europa Ocidental
 mobile-go-to-page-number = Ir para a página { $page }
 mobile-save = Salvar
 mobile-save-copy = Salvar uma cópia…

@@ -966,6 +966,31 @@ mobile-rotate-right = दाएँ घुमाएँ
 mobile-extract-pages = पृष्ठ निकालें…
 mobile-delete-pages = पृष्ठ हटाएँ
 mobile-duplicate-pages = पृष्ठ डुप्लिकेट करें
+mobile-insert-blank-page = खाली पृष्ठ डालें
+mobile-stamp = स्टांप
+mobile-add-stamp = स्टांप जोड़ें
+mobile-watermark = वॉटरमार्क
+mobile-stamp-text = टेक्स्ट
+mobile-stamp-text-help = यहाँ { $number }, { $total } और { $file } भर दिए जाते हैं।
+mobile-stamp-text-needed = स्टांप का टेक्स्ट लिखें।
+mobile-stamp-position = स्थिति
+mobile-at-top-left = ऊपर बाएँ
+mobile-at-top = ऊपर
+mobile-at-top-right = ऊपर दाएँ
+mobile-at-left = बाएँ
+mobile-at-centre = मध्य
+mobile-at-right = दाएँ
+mobile-at-bottom-left = नीचे बाएँ
+mobile-at-bottom = नीचे
+mobile-at-bottom-right = नीचे दाएँ
+mobile-stamp-size = आकार
+mobile-stamp-opacity = अपारदर्शिता
+mobile-stamp-all-pages = सभी पृष्ठ
+mobile-stamp-selected-pages = { $count ->
+    [one] { $count } चयनित पृष्ठ
+   *[other] { $count } चयनित पृष्ठ
+}
+mobile-stamp-cant-set = मानक फ़ॉन्ट इनमें से कुछ वर्ण नहीं दिखा सकते: उनमें केवल पश्चिमी यूरोपीय अक्षर हैं
 mobile-go-to-page-number = पृष्ठ { $page } पर जाएँ
 mobile-save = सहेजें
 mobile-save-copy = प्रति सहेजें…

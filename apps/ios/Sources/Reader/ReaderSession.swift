@@ -422,6 +422,39 @@ final class ReaderSession: Hashable, Identifiable {
         edit { try $0.setPages(order) }
     }
 
+    /// An empty page after the last page picked (else the page in view), its size: one step to undo.
+    func insertBlankPage() {
+        let after = selectedPages.max() ?? currentPage
+        selectedPages = []
+        edit { try $0.insertBlankPage(after: after) }
+    }
+
+    /// Add ▸ Stamp: its sheet shows.
+    var stamping: StampEntry?
+
+    /// The stamp as the sheet has it on its pages (all, or those picked), one step to undo; the
+    /// sheet stays, saying why, when it can't be (no text, a character the standard fonts lack).
+    func commit(_ s: StampEntry) {
+        guard !s.working else { return }
+        let text = s.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { s.problem = Strings.stampTextNeeded; return }
+        let pages = s.selectedOnly && !selectedPages.isEmpty ? selectedPages.sorted() : Array(0..<document.pageCount)
+        let place = UInt32(s.watermark ? Int(READER_STAMP_WATERMARK) : s.place)
+        var style = s.colour.style(.textBox, width: Float(s.size))
+        style.opacity = Float(s.opacity)
+        s.working = true
+        s.problem = nil
+        let st = style
+        edit({ try $0.addStamp(pages: pages, text: text, place: place, style: st) }) { [weak self] r in
+            s.working = false
+            switch r {
+            case .success: self?.stamping = nil
+            case let .failure(e as DocumentEdit.Failure) where e.status == READER_STATUS_INVALID_ARGUMENT: s.problem = Strings.stampCantSet
+            case let .failure(e): s.problem = Strings.errorOther((e as? DocumentEdit.Failure)?.detail ?? "")
+            }
+        }
+    }
+
     /// Page `from` moved to be page `to` (a thumbnail dragged), one step to undo.
     func movePage(from: Int, to: Int) {
         guard from != to else { return }

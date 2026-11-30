@@ -101,6 +101,7 @@ struct ReaderScreen: View {
         .sheet(item: $session.textEntry) { TextEntrySheet(entry: $0, session: session) }
         .sheet(item: $session.choosing) { ChoiceSheet(entry: $0, session: session) }
         .sheet(item: $session.signing) { _ in SignSheet(session: session) }
+        .sheet(item: $session.stamping) { StampSheet(entry: $0, session: session) }
         .alert(Strings.goToPage, isPresented: $session.goToShown) {
             TextField(Strings.pageNumber(session.document.pageCount), text: $goToText)
                 .keyboardType(.numberPad)
@@ -199,7 +200,8 @@ struct ReaderScreen: View {
 }
 
 /// The iPad's tools in the top bar, labelled, the desktop's group by default (Highlight, Note,
-/// Draw, Text box, Sign), and Image and Scan pages to add with the system's toolbar customisation. Not at
+/// Draw, Text box, Sign), and Image, Stamp and Scan pages to add with the system's toolbar
+/// customisation. Not at
 /// compact width, where the bar under the pages has them.
 private struct ToolGroup: ViewModifier {
     let session: ReaderSession
@@ -227,6 +229,9 @@ private struct ToolGroup: ViewModifier {
                     }
                     ToolbarItem(id: "image", placement: .secondaryAction, showsByDefault: false) {
                         tool(Strings.image, "photo") { session.imagePicking = true }
+                    }
+                    ToolbarItem(id: "stamp", placement: .secondaryAction, showsByDefault: false) {
+                        tool(Strings.stamp, "seal") { session.stamping = StampEntry() }
                     }
                     ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
                         tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }

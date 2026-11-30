@@ -89,9 +89,11 @@ extension ReaderSession {
         add("text-box", Strings.addTextBox, "textformat") { self.place(.textBox) }
         add("sign", Strings.sign, "signature") { self.sign() }
         add("image", Strings.addImage, "photo") { self.imagePicking = true }
+        add("stamp", Strings.stamp, "seal") { self.stamping = StampEntry() }
         add("scan", Strings.scanPages, "doc.viewfinder") { self.onScan?() }
         add("rotate-left", Strings.rotateLeft, "rotate.left") { self.rotatePages(self.targetPages, by: -90) }
         add("rotate-right", Strings.rotateRight, "rotate.right") { self.rotatePages(self.targetPages, by: 90) }
+        add("insert-blank-page", Strings.insertBlankPage, "doc.badge.plus") { self.insertBlankPage() }
         add("extract", Strings.extractPages, "doc.badge.arrow.up") { self.extractPages(self.targetPages) }
         if !selectedPages.isEmpty {
             add("duplicate-pages", Strings.duplicatePages, "plus.square.on.square") { self.duplicatePages(self.targetPages) }

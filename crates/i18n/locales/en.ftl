@@ -1606,6 +1606,53 @@ mobile-extract-pages = Extract pages…
 mobile-delete-pages = Delete pages
 # Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
 mobile-duplicate-pages = Duplicate pages
+# Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
+mobile-insert-blank-page = Insert blank page
+# Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.
+mobile-stamp = Stamp
+# Both apps, the Stamp sheet's button that stamps the pages.
+mobile-add-stamp = Add stamp
+# Both apps, the Stamp sheet's style choice: large faint text across the page.
+mobile-watermark = Watermark
+# Both apps, the Stamp sheet's text field's label.
+mobile-stamp-text = Text
+# Both apps, under the Stamp sheet's text field: $number, $total and $file are codes the person types ({page}, {pages}, {file}), shown as they are.
+mobile-stamp-text-help = { $number }, { $total } and { $file } are filled in.
+# Both apps, under the Stamp sheet's text field when Add stamp is tapped with no text.
+mobile-stamp-text-needed = Type the stamp’s text.
+# Both apps, the Stamp sheet's label over the 3 × 3 grid of where the stamp goes.
+mobile-stamp-position = Position
+# Both apps, a place in the Stamp sheet's grid, as a screen reader names it.
+mobile-at-top-left = Top left
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-top = Top
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-top-right = Top right
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-left = Left
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-centre = Centre
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-right = Right
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-bottom-left = Bottom left
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-bottom = Bottom
+# Both apps, a place in the Stamp sheet's grid.
+mobile-at-bottom-right = Bottom right
+# Both apps, the Stamp sheet's slider: the text's size in points.
+mobile-stamp-size = Size
+# Both apps, the Stamp sheet's slider: how see-through the stamp is.
+mobile-stamp-opacity = Opacity
+# Both apps, the Stamp sheet's choice of pages (when some are picked): every page.
+mobile-stamp-all-pages = All pages
+# Both apps, the Stamp sheet's choice of pages: the picked ones; $count how many.
+mobile-stamp-selected-pages = { $count ->
+    [one] Selected page
+   *[other] { $count } selected pages
+}
+# Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show.
+mobile-stamp-cant-set = The standard fonts can’t show some of these characters: they have Western European letters only
 # Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
 mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.
